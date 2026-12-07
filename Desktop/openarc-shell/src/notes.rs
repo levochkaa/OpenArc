@@ -174,6 +174,22 @@ impl NotesStore {
         }
     }
 
+    /// A note as another window of the profile made or changed it, already written: this store shows it too.
+    pub fn accept(&mut self, note: Note) {
+        self.index.set(note.text());
+        self.notes.insert(note.id.clone(), note);
+    }
+
+    /// A note another window of the profile deleted: this store forgets it.
+    pub fn forget(&mut self, id: &str) {
+        if let Some(note) = self.notes.remove(id) {
+            self.index.remove(id.to_owned());
+            for image in note.image_ids() {
+                self.images.remove(&image);
+            }
+        }
+    }
+
     /// Deletes a note for good. Returns whether it was there.
     pub fn delete(&mut self, id: &str) -> bool {
         let Some(note) = self.notes.remove(id) else { return false };

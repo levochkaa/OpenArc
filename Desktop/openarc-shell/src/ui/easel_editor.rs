@@ -2031,8 +2031,14 @@ impl EaselView {
         let current = core::text_link_at(typing.formats.clone(), location).unwrap_or_default();
         let id = typing.id.clone();
         cx.spawn_in(window, async move |this, cx| {
-            let Some(answer) = openarc_native::link_prompt("Link to", &current, "https://", "Link", "Remove Link")
-            else {
+            let Some(answer) = openarc_native::link_prompt(
+                "Link to",
+                &current,
+                "https://",
+                "Link",
+                "Remove Link",
+                openarc_native::RemoveButton::Second,
+            ) else {
                 return;
             };
             let link = match answer {

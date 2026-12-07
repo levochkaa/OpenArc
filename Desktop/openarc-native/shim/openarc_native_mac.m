@@ -1156,7 +1156,7 @@ char* oa_native_prompt(const char* title, const char* value) {
 /// Asks for an address in a modal alert with `confirm`, `remove` and Cancel: `chosen` is 0, 1 or 2 for the button, and
 /// the answer the field's text, trimmed. The caller frees it with `oa_native_free`.
 char* oa_native_link_prompt(const char* title, const char* value, const char* placeholder, const char* confirm,
-                            const char* remove, int32_t* chosen) {
+                            const char* remove, int32_t remove_last, int32_t* chosen) {
   @autoreleasepool {
     NSTextField* field = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 280, 24)];
     field.stringValue = [NSString stringWithUTF8String:value];
@@ -1164,12 +1164,24 @@ char* oa_native_link_prompt(const char* title, const char* value, const char* pl
     NSAlert* alert = [[NSAlert alloc] init];
     alert.messageText = [NSString stringWithUTF8String:title];
     alert.accessoryView = field;
+    // The buttons in order, each with what it answers: 0 confirms, 1 removes, 2 cancels. An empty `remove` leaves
+    // its button out.
+    NSMutableArray<NSNumber*>* answers = [NSMutableArray arrayWithObject:@0];
     [alert addButtonWithTitle:[NSString stringWithUTF8String:confirm]];
-    [alert addButtonWithTitle:[NSString stringWithUTF8String:remove]];
+    BOOL removes = remove[0] != 0;
+    if (removes && !remove_last) {
+      [alert addButtonWithTitle:[NSString stringWithUTF8String:remove]];
+      [answers addObject:@1];
+    }
     [alert addButtonWithTitle:@"Cancel"];
+    [answers addObject:@2];
+    if (removes && remove_last) {
+      [alert addButtonWithTitle:[NSString stringWithUTF8String:remove]];
+      [answers addObject:@1];
+    }
     alert.window.initialFirstResponder = field;
-    NSModalResponse response = [alert runModal];
-    *chosen = response == NSAlertFirstButtonReturn ? 0 : response == NSAlertSecondButtonReturn ? 1 : 2;
+    NSInteger index = [alert runModal] - NSAlertFirstButtonReturn;
+    *chosen = index >= 0 && index < (NSInteger)answers.count ? answers[index].intValue : 2;
     NSString* text = [field.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     return strdup(text.UTF8String ?: "");
   }

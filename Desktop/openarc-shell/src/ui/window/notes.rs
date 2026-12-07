@@ -40,6 +40,7 @@ impl BrowserWindow {
             self.dismiss_command_bar(window, cx);
         }
         let note = self.notes.create();
+        self.share_note(&note.id, cx);
         let tab = self.session.open_tab_at_top(&notes::url(&note.id));
         self.session.set_title(&tab, &note.display_title());
         self.show_current_tab(window, cx);
@@ -115,6 +116,41 @@ impl BrowserWindow {
         self.notes.delete(note_id);
         for tab in tabs {
             self.close_tab_quietly(&tab, window, cx);
+        }
+        // The profile's other windows close their tabs of it too.
+        for peer in super::windows::peers(cx.entity_id(), cx) {
+            peer.update(cx, |view, window, cx| {
+                view.notes.forget(note_id);
+                let tabs: Vec<String> = view
+                    .session
+                    .tabs()
+                    .iter()
+                    .filter(|tab| notes::note_id(tab.url()).as_deref() == Some(note_id))
+                    .map(|tab| tab.id().to_owned())
+                    .collect();
+                for tab in tabs {
+                    view.close_tab_quietly(&tab, window, cx);
+                }
+            })
+            .ok();
+        }
+    }
+
+    /// The profile's other windows take a note's change, as the Mac app's windows share one store: their notes, the
+    /// titles of their tabs of it, and their editors of it.
+    fn share_note(&self, note_id: &str, cx: &mut Context<Self>) {
+        let Some(note) = self.notes.note(note_id).cloned() else { return };
+        for peer in super::windows::peers(cx.entity_id(), cx) {
+            let note = note.clone();
+            peer.update(cx, |view, window, cx| {
+                let id = note.id.clone();
+                view.notes.accept(note);
+                view.refresh_note_titles(&id);
+                view.reload_editors(&id, None, window, cx);
+                view.schedule_save(cx);
+                cx.notify();
+            })
+            .ok();
         }
     }
 
@@ -193,12 +229,14 @@ impl BrowserWindow {
                 if self.notes.update(&note_id, Some(title), None, Default::default()) {
                     self.refresh_note_titles(&note_id);
                     self.schedule_save(cx);
-                    self.reload_other_editors(&note_id, editor, window, cx);
+                    self.reload_editors(&note_id, Some(editor), window, cx);
+                    self.share_note(&note_id, cx);
                 }
             }
             NoteEditorEvent::BodyChanged { markdown, images } => {
                 if self.notes.update(&note_id, None, Some(markdown), images.clone()) {
-                    self.reload_other_editors(&note_id, editor, window, cx);
+                    self.reload_editors(&note_id, Some(editor), window, cx);
+                    self.share_note(&note_id, cx);
                 }
             }
             NoteEditorEvent::OpenLink(url) => {
@@ -211,17 +249,17 @@ impl BrowserWindow {
         cx.notify();
     }
 
-    /// Another editor of the same note shows the change.
-    fn reload_other_editors(
+    /// The window's editors of the note but the one it changed in show the change.
+    fn reload_editors(
         &mut self,
         note_id: &str,
-        origin: &Entity<NoteEditor>,
+        origin: Option<&Entity<NoteEditor>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(note) = self.notes.note(note_id).cloned() else { return };
         for (_, editor, _) in &self.notes_state.editors {
-            if editor != origin && editor.read(cx).note_id == note_id {
+            if Some(editor) != origin && editor.read(cx).note_id == note_id {
                 editor.update(cx, |editor, cx| editor.reload(&note.title, &note.markdown, window, cx));
             }
         }

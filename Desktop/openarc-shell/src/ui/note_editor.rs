@@ -8,10 +8,10 @@ use std::{collections::HashMap, ops::Range, rc::Rc, sync::Arc, time::Duration};
 
 use gpui::{
     App, Bounds, ClipboardEntry, ClipboardItem, Context, CursorStyle, ElementInputHandler, EntityInputHandler,
-    EventEmitter, FocusHandle, Focusable, Font, FontStyle, FontWeight, Hsla, KeyBinding, MouseButton, MouseDownEvent,
-    MouseMoveEvent, Pixels, Point, RenderImage, Role, ScrollHandle, ShapedLine, SharedString, StrikethroughStyle, Task,
-    TextRun, UTF16Selection, UnderlineStyle, Window, WrappedLine, actions, canvas, div, fill, point, prelude::*, px,
-    size,
+    EventEmitter, ExternalPaths, FocusHandle, Focusable, Font, FontStyle, FontWeight, Hsla, KeyBinding, MouseButton,
+    MouseDownEvent, MouseMoveEvent, Pixels, Point, RenderImage, Role, ScrollHandle, ShapedLine, SharedString,
+    StrikethroughStyle, Task, TextRun, UTF16Selection, UnderlineStyle, Window, WrappedLine, actions, canvas, div, fill,
+    point, prelude::*, px, size,
 };
 use openarc_core::notes::markdown::CoreNoteBlock;
 use unicode_segmentation::UnicodeSegmentation as _;
@@ -913,15 +913,69 @@ impl NoteEditor {
             _ => None,
         });
         if let Some(png) = image {
+            self.insert_pictures(selection, vec![png], cx);
+        }
+    }
+
+    /// Pictures pasted or dropped come in where the text is, each on a line of its own, as the editor draws a picture
+    /// only alone in its line.
+    fn insert_pictures(&mut self, at: Range<usize>, pictures: Vec<Vec<u8>>, cx: &mut Context<Self>) {
+        if pictures.is_empty() {
+            return;
+        }
+        self.snapshot(false);
+        let plain = Marks::default();
+        let document = &mut self.body.document;
+        document.replace(at.clone(), "", &plain);
+        let mut offset = at.start;
+        if offset > document.paragraph_range(document.paragraph_at(offset)).start {
+            document.replace(offset..offset, "\n", &plain);
+            offset += 1;
+        }
+        for (index, data) in pictures.into_iter().enumerate() {
+            if index > 0 {
+                document.replace(offset..offset, "\n", &plain);
+                offset += 1;
+            }
             let id = crate::session::new_id();
             let marks = Marks { image: Some(id.clone()), ..Marks::default() };
-            self.snapshot(false);
-            self.body.document.replace(selection.clone(), &IMAGE_CHARACTER.to_string(), &marks);
-            let caret = selection.start + IMAGE_CHARACTER.len_utf8();
-            self.body.select(caret, caret);
-            self.unsaved_images.insert(id, png);
-            self.changed(Field::Body, cx);
+            document.replace(offset..offset, &IMAGE_CHARACTER.to_string(), &marks);
+            offset += IMAGE_CHARACTER.len_utf8();
+            self.unsaved_images.insert(id, data);
         }
+        if offset < document.paragraph_range(document.paragraph_at(offset)).end {
+            document.replace(offset..offset, "\n", &plain);
+        }
+        self.body.select(offset, offset);
+        self.changed(Field::Body, cx);
+    }
+
+    /// Picture files dropped on the text come in where they were let go, as a text view takes them: a file the
+    /// editor can read as it is, else a PNG of it through the system's image reader.
+    fn drop_pictures(&mut self, paths: &ExternalPaths, window: &mut Window, cx: &mut Context<Self>) {
+        if self.missing {
+            return;
+        }
+        let (field, index) = self.hit(window.mouse_position() - self.origin);
+        if field != Field::Body {
+            return;
+        }
+        let pictures: Vec<Vec<u8>> = paths
+            .paths()
+            .iter()
+            .filter_map(|path| {
+                let data = std::fs::read(path).ok()?;
+                if crate::ui::favicons::decode(&data).is_some() {
+                    return Some(data);
+                }
+                openarc_native::thumbnail_png(&path.to_string_lossy(), 16384)
+            })
+            .collect();
+        if pictures.is_empty() {
+            return;
+        }
+        self.focus_field(Field::Body, window, cx);
+        self.insert_pictures(index..index, pictures, cx);
     }
 
     fn restore(&mut self, snapshot: Snapshot, window: &mut Window, cx: &mut Context<Self>) {
@@ -950,18 +1004,28 @@ impl NoteEditor {
 
     // MARK: Links, menus
 
-    /// Asks for an address and links the selection to it, as AppKit's sheet does.
+    /// Asks for an address and links the selection to it, as AppKit's sheet does: Add Link, Cancel, and Remove Link
+    /// while the selection starts in a link.
     fn edit_link(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use openarc_native::{LinkAnswer, RemoveButton};
         if self.focused(window) != Field::Body || self.body.selection.is_empty() {
             return;
         }
-        let current = self.body.document.link_at(self.body.selection.start).unwrap_or_default().to_owned();
+        let current = self.body.document.link_at(self.body.selection.start).map(str::to_owned);
+        let remove = if current.is_some() { RemoveButton::Last } else { RemoveButton::Hidden };
+        let current = current.unwrap_or_default();
         cx.spawn_in(window, async move |this, cx| {
-            let Some(typed) = openarc_native::prompt("Link to", &current) else { return };
-            let url =
-                if typed.contains("://") || typed.starts_with("mailto:") { typed } else { format!("https://{typed}") };
+            let answer =
+                openarc_native::link_prompt("Link to", &current, "https://", "Add Link", "Remove Link", remove);
+            let link = match answer {
+                Some(LinkAnswer::Link(typed)) if typed.is_empty() => return,
+                Some(LinkAnswer::Link(typed)) if typed.contains("://") || typed.starts_with("mailto:") => Some(typed),
+                Some(LinkAnswer::Link(typed)) => Some(format!("https://{typed}")),
+                Some(LinkAnswer::Remove) => None,
+                None => return,
+            };
             this.update_in(cx, |this, window, cx| {
-                this.edit_body(cx, |document, range| document.set_link(Some(&url), range));
+                this.edit_body(cx, |document, range| document.set_link(link.as_deref(), range));
                 this.focus_field(Field::Body, window, cx);
             })
             .ok();
@@ -2041,6 +2105,7 @@ impl Render for NoteEditor {
                     .inset_0()
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
+                    .on_drop(cx.listener(Self::drop_pictures))
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
                     .on_mouse_move(cx.listener(Self::mouse_move))
                     .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, _| this.selecting = None))

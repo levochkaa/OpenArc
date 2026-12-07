@@ -113,6 +113,7 @@ mod ffi {
             placeholder: *const std::ffi::c_char,
             confirm: *const std::ffi::c_char,
             remove: *const std::ffi::c_char,
+            remove_last: i32,
             chosen: *mut i32,
         ) -> *mut std::ffi::c_char;
         pub fn oa_native_guard_touch_bar_finder();
@@ -1117,11 +1118,31 @@ pub enum LinkAnswer {
     Remove,
 }
 
-/// macOS: asks for an address in a modal alert with `confirm`, `remove` and Cancel, the field showing `placeholder`
-/// while empty; `None` when cancelled, and elsewhere. It runs its own event loop: call it outside any GPUI update.
-pub fn link_prompt(title: &str, value: &str, placeholder: &str, confirm: &str, remove: &str) -> Option<LinkAnswer> {
+/// Where a link prompt puts its Remove button.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RemoveButton {
+    /// Between `confirm` and Cancel.
+    Second,
+    /// After Cancel.
+    Last,
+    /// None: the text has no link to remove.
+    Hidden,
+}
+
+/// macOS: asks for an address in a modal alert with `confirm`, Cancel and `remove` where `place` puts it, the field
+/// showing `placeholder` while empty; `None` when cancelled, and elsewhere. It runs its own event loop: call it outside
+/// any GPUI update.
+pub fn link_prompt(
+    title: &str,
+    value: &str,
+    placeholder: &str,
+    confirm: &str,
+    remove: &str,
+    place: RemoveButton,
+) -> Option<LinkAnswer> {
     #[cfg(target_os = "macos")]
     {
+        let remove = if place == RemoveButton::Hidden { "" } else { remove };
         let strings = [title, value, placeholder, confirm, remove].map(std::ffi::CString::new);
         let [Ok(title), Ok(value), Ok(placeholder), Ok(confirm), Ok(remove)] = strings else { return None };
         let mut chosen = -1;
@@ -1133,6 +1154,7 @@ pub fn link_prompt(title: &str, value: &str, placeholder: &str, confirm: &str, r
                 placeholder.as_ptr(),
                 confirm.as_ptr(),
                 remove.as_ptr(),
+                i32::from(place == RemoveButton::Last),
                 &mut chosen,
             )
         };
@@ -1150,7 +1172,7 @@ pub fn link_prompt(title: &str, value: &str, placeholder: &str, confirm: &str, r
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (title, value, placeholder, confirm, remove);
+        let _ = (title, value, placeholder, confirm, remove, place);
         None
     }
 }

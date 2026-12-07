@@ -923,10 +923,15 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   `note-search` 0.7 %, and the Markdown both copies keep after the run is the same, byte for byte; forty typed lines
   scroll to the same place line for line; a note with a picture between two lines, written into both profiles,
   lays out within a pixel of AppKit's. Checked live in GPUI: a note reopens after a restart, a click on a link
-  opens its page, an empty note closed is deleted. Not yet: a picture beside text in one line (pictures show only
-  alone in a line), dragging pictures in, Remove Link (the shell's prompt has OK and Cancel), spelling, Writing Tools
-  and the text services, Import Notes… and Export Notes… (shown unavailable), New Note in the command bar's
-  commands, and a note open in two windows following another's edits (the shell has one window). The "…" menu and the
+  opens its page, an empty note closed is deleted. ⌘K asks for the address in AppKit's alert: Add Link, Cancel and,
+  while the selection starts in a link, Remove Link. Picture files dropped on the text come in where they are let go
+  (a file the image decoder reads as it is, others as a PNG through ImageIO), and a pasted or dropped picture takes a
+  line of its own, as the shell draws a picture only alone in its line. Not yet: a picture beside text in one line
+  (GPUI's text shaping has no inline boxes, so it needs a line breaker of the shell's own), spelling, Writing Tools and
+  the text services, Import Notes… and Export Notes… (shown unavailable), and New Note among the command bar's
+  commands (the bar lists no commands yet, see **Command bar**). A note made, changed or deleted in one window shows
+  so in the profile's other windows (their stores, tab titles and editors of it), as the Mac app's windows share one
+  store: checked live with two windows of the GPUI copy, a line typed in one showing in the other. The "…" menu and the
   delete sheet are the system's, unchecked against AppKit's in the harness.
 - Easels (`BrowserEaselView`, `BrowserEaselEditor`). GPUI: a tab at `openarc://easel/<id>` loads no page; the canvas
   (`ui/easel_editor.rs`, `window/easels.rs`) fills its page's frame, cut to its corners, or its Split View pane.
