@@ -61,6 +61,8 @@ def log(message: str) -> None:
 # Whether steps may bring a copy to the front, move the real pointer or show a menu over the screen. Off unless
 # OPENARC_PARITY_ALLOW_FRONT=1: someone may be working at the Mac, and any of these takes their focus.
 FRONT_ALLOWED = os.environ.get("OPENARC_PARITY_ALLOW_FRONT") == "1"
+# The run's own display while a run plays (`RunDisplay`).
+DISPLAY: list = [None]
 # What brings a window to the front or moves the pointer in a script the run gives Swift.
 FRONT_MARKERS = ("activate(options", "cghidEventTap", ".post(tap:")
 # cua-driver's tools that click or move the pointer (a menu they open shows over the screen and takes the keys).
@@ -211,7 +213,9 @@ class Copy:
 
     def launch(self, suffix: str | None = None, extra: list[str] | None = None, env: dict | None = None) -> int:
         # The audio steps' page plays without a click first.
-        arguments = [f"--runtime-suffix={suffix or self.suffix}", "--no-activate", "--use-mock-keychain",
+        # `--parity-background`: the copy never activates itself and its panels never take the person's typing.
+        arguments = [f"--runtime-suffix={suffix or self.suffix}", "--no-activate", "--parity-background",
+                     "--use-mock-keychain",
                      f"--openarc-engine={ENGINE}", "--autoplay-policy=no-user-gesture-required",
                      # Page input with modifier keys, in the background (`parity/cdp.mjs`).
                      f"--remote-debugging-port={self.debugging_port()}", *(extra or [])]
@@ -583,6 +587,46 @@ def build_tools() -> None:
         if not binary.exists() or binary.stat().st_mtime < source.stat().st_mtime:
             log(f"Compiling {tool} …")
             run(["/usr/bin/xcrun", "swiftc", "-O", "-o", str(binary), str(source)], timeout=600, env=env)
+    source, binary = HERE / "display.m", BIN / "display"
+    if not binary.exists() or binary.stat().st_mtime < source.stat().st_mtime:
+        log("Compiling display …")
+        run(["/usr/bin/xcrun", "clang", "-O2", "-fobjc-arc", "-framework", "AppKit", "-framework",
+             "ApplicationServices", "-framework", "CoreGraphics", "-o", str(binary), str(source)], timeout=600, env=env)
+
+
+class RunDisplay:
+    """The run's own screen (`parity/display.m`): a virtual display beside the person's at one corner, where both
+    copies' windows go, so their popovers, panels and menus open there and nothing of theirs shows on the person's
+    screens. It also moves any window of a copy that shows on another display there, and hands the front back from a
+    copy that takes it; what it did is kept per step (`screen_problem`)."""
+
+    def __init__(self) -> None:
+        self.process = subprocess.Popen([str(BIN / "display"), str(WORK)], stdin=subprocess.PIPE,
+                                        stdout=subprocess.PIPE, text=True)
+        first = self.process.stdout.readline().split()
+        if len(first) != 6 or first[0] != "display":
+            self.process.kill()
+            raise RuntimeError(f"no virtual display: {' '.join(first)}")
+        self.frame = tuple(int(float(value)) for value in first[2:])
+        self.events: list[str] = []
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self) -> None:
+        for line in self.process.stdout:
+            log(f"screen: {line.strip()}")
+            self.events.append(line.strip())
+
+    def take_events(self) -> list[str]:
+        events, self.events = self.events, []
+        return events
+
+    def close(self) -> None:
+        if self.process.poll() is None:
+            self.process.stdin.close()
+            try:
+                self.process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
 
 
 def prepare(source: Path) -> None:
@@ -1393,7 +1437,8 @@ def needs_front(step: dict) -> bool:
     windows activate the app whatever it was started with (the Settings package's `show` does)."""
     if step.get("pointer") or step.get("activate") or step.get("front"):
         return True
-    return any(key in step for key in ("settings", "about", "account", "sync"))
+    # On the run's own display the copies cannot activate (`--parity-background`) and nothing of theirs shows.
+    return DISPLAY[0] is None and any(key in step for key in ("settings", "about", "account", "sync"))
 
 
 def frontmost() -> tuple[int | None, str]:
@@ -1499,7 +1544,13 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
     _OWN_INPUT[0] = time.monotonic() - idle
     pages = Pages()
     results = []
+    global WINDOW_FRAME
     try:
+        # The copies' windows on the run's own display, at the same place in it as on a screen of their own.
+        DISPLAY[0] = RunDisplay()
+        dx, dy = DISPLAY[0].frame[0], DISPLAY[0].frame[1]
+        WINDOW_FRAME = (dx + 80, dy + 60, 1280, 820)
+        log(f"Display {DISPLAY[0].frame}")
         # The person's app in front, which gets the front back when a copy takes it.
         person_front = frontmost_pid()
         for copy in copies:
@@ -1544,10 +1595,18 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
                 give_front_back(person_front)
                 log(f"Step {step['name']} brought a copy to the front: given back")
                 results[-1]["front_problem"] = "a copy came to the front; given back"
+            seen = DISPLAY[0].take_events()
+            if seen:
+                results[-1]["screen_problem"] = "; ".join(seen)[:500]
             # What has run so far, for a run that stops early.
             (out / "results.json").write_text(json.dumps(results, indent=1))
     finally:
         pages.close()
+        if DISPLAY[0] is not None:
+            for copy in copies:
+                copy.stop()
+            DISPLAY[0].close()
+            DISPLAY[0] = None
     return results
 
 

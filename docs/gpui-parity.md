@@ -78,6 +78,19 @@ the front by itself during a step gives the front back to the app that had it at
 `front_problem`. A step that fails no longer ends the run: it is reported with `run_problem`, and `results.json` is
 written after every step.
 
+**The run's own display.** A run plays on a virtual display of its own (`parity/display.m`, CoreGraphics' private
+`CGVirtualDisplay`, 1600 × 1000 points at twice the pixels), placed so only one corner touches the person's displays
+and the pointer does not wander onto it; it goes when the run ends. Both windows are put there, so the popovers,
+panels, menus, the small window's launcher, Peek and the video window open there too, and nothing of the copies
+shows on the person's screens; captures by window id work there as anywhere. The helper also watches every window of
+an app started from the run's folder: one on another display is moved onto the run's (`screen_problem` names it;
+each launch's first window, before the run places it), and such an app coming to the front gives the front back.
+The copies start with `--parity-background` (only honoured beside `--runtime-suffix`, `BrowserMain.mm`): for the whole
+process activating the app does nothing, panels are made without `nonactivatingPanel` (key inside the copy, where
+the run's keys go, but never the system's key window while another app is active, so the person's typing cannot land
+in one) and stay shown although the app is not active, and `NSScreen.mainScreen` is the copy's window's screen. Steps
+that opened Settings, About or the Task Manager run again. The pointer tier still needs `OPENARC_PARITY_ALLOW_FRONT=1`.
+
 A `menu` step opens a row's context menu in each copy, reads its items over accessibility and closes it with
 Escape; the report lists both menus and the items one has that the other lacks. With `choose` it picks that item
 instead and compares the windows after (`duplicate-tab`, which opens both menus with cua-driver's right click). AppKit's rows open their menu
