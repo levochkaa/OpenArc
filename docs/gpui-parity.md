@@ -93,12 +93,14 @@ event makes one), an activation that still happens is undone, it is an accessory
 `nonactivatingPanel` (key inside the copy, where the run's keys go, but never the system's key window while another
 app is active, so the person's typing cannot land in one) and stay shown although the app is not active,
 `NSScreen.mainScreen` is the copy's window's screen, and a window is made on the run's display, or moved there before
-it shows or when an interface moves it off. Each step also reports what the copies' `--parity-background` stopped
+it shows or when an interface moves it off. A click from cua-driver activates a copy for AppKit only (the system keeps
+the person's app in front): once that activation is through, the copy is told it is not active, or AppKit would go on
+making its next window key as a window closes. Each step also reports what the copies' `--parity-background` stopped
 (`parity-background:` lines in their logs). Steps that opened Settings, About or the Task Manager run again, and
-cua-driver's background click is allowed there; window close buttons (`browser.window.control.0`) and Settings'
-panes are pressed over accessibility (`ax closewindow`, `ax presstoolbar`), as a click from cua-driver made a copy
-active for a moment. The pointer tier, and the context menus, which take the keyboard while
-open, still need `OPENARC_PARITY_ALLOW_FRONT=1`.
+cua-driver's background click is allowed there; window close buttons (`browser.window.control.0`, of the window by its
+number, as two windows can share a corner) and Settings' panes are pressed over accessibility (`ax closewindow`,
+`ax presstoolbar`), as a click from cua-driver made a copy active for a moment. The pointer tier, and the context
+menus, which take the keyboard while open, still need `OPENARC_PARITY_ALLOW_FRONT=1`.
 
 A `menu` step opens a row's context menu in each copy, reads its items over accessibility and closes it with
 Escape; the report lists both menus and the items one has that the other lacks. With `choose` it picks that item
@@ -161,7 +163,6 @@ text systems and, over a theme's gradient, the translucent fills (see below). Ab
 
 | Steps | Differs | Why |
 | --- | --- | --- |
-| `library-download-preview` | 49 % | Quick Look's panel is smaller in GPUI (525 × 710 pt against 673 × 901). Both open the panel the same way; the panel loads its first preview with a deadline, and in the GPUI copy the PDF's preview misses it (`-[QLPreviewView _timedOut]`), so the panel sizes for the placeholder and keeps a smaller frame once the page arrives; the AppKit copy's preview loads in time. Not fixed |
 | `accounts-signed-in` | 13.6 % | Signed in in both now; Settings' window is shorter in GPUI and the delete line wraps a word later |
 | `notify-me`, `describe-boost` | 12 %, 5 % | Apple Intelligence: the shell has none, so its sheets say what happens without it (see Page tools) |
 | `webapp-extensions`, `site-controls*` | 2–13 % | The popover material over a page differs where the page behind it shows through: both show `NSPopover`'s glass behind the card at the same place; the glass bends the window's edge behind it differently. Not changed |
@@ -169,13 +170,14 @@ text systems and, over a theme's gradient, the translucent fills (see below). Ab
 | `onboarding-look`, `small-window-find-typed`, `webapp-extensions-selected` | 2.0–2.3 % | Glyph edges |
 
 Menus compared item by item (no picture): `app-menus` differ only in Enter Full Screen's key (⌃⌘F against fn-F);
-`window-menu-order` matches but for Pin Tab's title, which AppKit sets when it last checked the item, and, after an
-incognito window closed earlier in the run, the system's Full Screen Tile and Move to items, which GPUI's Window menu
-then lacks; `webapp-menus` in Enter Full Screen in View rather than Window, and Peek.
+`window-menu-order` matches but for Pin Tab's title, which AppKit sets when it last checked the item; `webapp-menus`
+match item for item and in order.
 
 Played again after the fixes below (groups of the affected steps, 2026-12-07): `boost-code` … `boost-two-closed`
 0.4–1.5 %, `pip-faded` 1.5 %, `accounts-signed-in` 13.6 % (above), `sync` 0.2 % right after it,
-`blank-window-closed` 0.1 %.
+`blank-window-closed` 0.1 %. Later the same day (groups of the affected steps): `library-download-preview` 0.0 %
+(48.9 % before), `webapp-menus` and `window-menu-order` as above, `incognito-closed` 0.1 %, `blank-window-closed`
+0.3 % with both copies' windows closed over accessibility and neither copy becoming active.
 
 Curves (from each one's first moving frame): `pinned-expand`, `next-space`, `previous-space`, `folder-expand`,
 `site-controls-close-motion` end within 8 ms of AppKit's; `pinned-collapse` 37 ms, `close-tab` 46 ms, the address row's
@@ -199,9 +201,17 @@ earlier message showing; a window behind the front one no longer sets the menus 
 installed site's Undo, Redo and Paste and Match Style have their keys. The run: each copy's video window opens at its
 own place instead of moving there after it showed (the 385 pt were the run's own separation), the copies' own
 activation requests are dropped, Settings' panes and GPUI's close buttons are pressed over accessibility, and the
-accounts step leaves the profiles as the fixture had them. Still open: Quick Look's size, the popover glass, and the
-AppKit copy becoming active for a moment when one of its windows closes (no call of its own: the window server
-activates it; undone at once, logged as `parity-background: activated`).
+accounts step leaves the profiles as the fixture had them. Then: Quick Look opens from the run loop instead of
+inside the shell's click, a main-queue block from which the panel's wait for its first preview could not take the
+preview, so it timed out and sized itself for the placeholder; an installed site's window stays out of the Window
+menu, with Enter Full Screen in Window after Fill and Center and Writing Tools where AppKit adds it; and in AppKit,
+the Chrome engine's hidden window, a transparent child of the browser window, left the accessibility tree, where
+VoiceOver listed it as a second window whose close button closed the engine's window and its pages. The run: AppKit's
+window closes go over accessibility too, by window number; the AppKit copy's activations on a window's close came
+from the click this fell back on, when the press found the engine's window or the window sharing the corner (AppKit
+opens a Blank Window at the corner of the window before it, GPUI 28 pt further). Still open: the popover glass, and
+the AppKit copy becoming active for a moment on a step's click (`new-window-tab`; undone at once, logged as
+`parity-background: activated`).
 
 The pointer tier through per-process events: most of it cannot go that way. A background window gets no hover (AppKit
 tracks rows only in the key window); cua-driver refuses modified clicks in the background and cannot finish a macOS
