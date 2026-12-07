@@ -992,6 +992,14 @@ SCENARIO: list[dict] = [
     # tab stays muted and the page's tone is far below hearing.
     {"name": "mini-player-volume", "drag": "browser.mini-player.mute", "by": [0, 0], "hold": True, "hold_for": 0.9,
      "settle": 1.0, "pointer": True},
+    # The app's own light appearance (View ▸ Appearance ▸ Light) over the system's dark one: the window, and the
+    # volume slider as a regular `NSSlider` draws it in the light; then back to the system's.
+    {"name": "appearance-light", "menubar_press": "View > Appearance > Light",
+     "gpui_action": "openarc::UseLightAppearance", "capture": "window", "settle": 2.0},
+    {"name": "mini-player-volume-light", "drag": "browser.mini-player.mute", "by": [0, 0], "hold": True,
+     "hold_for": 0.9, "settle": 1.0, "pointer": True},
+    {"name": "appearance-automatic", "menubar_press": "View > Appearance > Automatic",
+     "gpui_action": "openarc::UseAutomaticAppearance", "capture": "window", "settle": 2.0},
     {"name": "mini-player-back", "press": "browser.mini-player.tab", "settle": 1.5},
     # Last, as it changes the Spaces: the folder (renamed Projects above) becomes a Space of its own.
     {"name": "folder-into-space", "menu": "browser.sidebar.folder.", "right_click": True,
@@ -1100,6 +1108,12 @@ SCENARIO: list[dict] = [
     {"name": "note-search-open", "keys": ["cmd", "t"], "settle": 0.8},
     {"name": "note-search", "type": "butter", "settle": 1.5},
     {"name": "note-search-closed", "keys": ["escape"], "settle": 0.8},
+    # Spelling while typing: a misspelled word gets the checker's red dots once the word after it starts.
+    {"name": "note-misspelled", "keys": ["cmd", "down"], "type": "\nTher is a mispelled wrd here ", "settle": 1.5},
+    # The app's commands among the typed text's rows: their symbols on tiles and their shortcuts on badges.
+    {"name": "command-bar-commands-open", "keys": ["cmd", "t"], "settle": 0.8},
+    {"name": "command-bar-commands", "type": "new no", "settle": 1.5},
+    {"name": "command-bar-commands-closed", "keys": ["escape"], "settle": 0.8},
     # Control-Tab over the note: its card shows the note as the window drew it, as a page's shows the page.
     {"name": "note-switcher", "keys": ["ctrl", "tab"], "flags": "ctrl",
      "gpui_control": "action tab_switcher::ShowNextTab", "settle": 1.5},
