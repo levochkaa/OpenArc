@@ -299,11 +299,20 @@ impl BrowserWindow {
 
     /// Files let go over the list open as background tabs at the line, in their order; the shown tab stays.
     pub(super) fn drop_files(&mut self, paths: &gpui::ExternalPaths, window: &mut Window, cx: &mut Context<Self>) {
+        let urls: Vec<String> = paths.paths().iter().filter_map(|path| file_url(path)).collect();
+        self.open_dropped_urls(&urls, window, cx);
+    }
+
+    /// Links from pages and other apps, as files.
+    pub(super) fn drop_links(&mut self, links: &gpui::ExternalLinks, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_dropped_urls(&sidebar_drop::link_urls(links), window, cx);
+    }
+
+    fn open_dropped_urls(&mut self, urls: &[String], window: &mut Window, cx: &mut Context<Self>) {
         let Some(proposal) = self.sidebar_drop.take() else { return };
         let shown = self.session.shown_tab().map(|tab| tab.id().to_owned());
-        for path in paths.paths() {
-            let Some(url) = file_url(path) else { continue };
-            let tab = self.session.open_background_tab(&url);
+        for url in urls {
+            let tab = self.session.open_background_tab(url);
             self.session.drop_tab_into(&tab, proposal.container.clone(), proposal.before.clone());
         }
         if let Some(shown) = shown {

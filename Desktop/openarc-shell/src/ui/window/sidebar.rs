@@ -1205,6 +1205,7 @@ impl BrowserWindow {
         };
         let list_scroll = scroll.clone();
         let files_scroll = scroll.clone();
+        let links_scroll = scroll.clone();
         // The list's empty places move the window: a layer over what it shows, wherever it is scrolled.
         let scrolled = scroll.offset();
         let list = div()
@@ -1248,7 +1249,27 @@ impl BrowserWindow {
                         cx.notify();
                     }
                 }))
-                .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, window, cx| this.drop_files(paths, window, cx)))
+                .on_drop(
+                    cx.listener(|this, paths: &gpui::ExternalPaths, window, cx| this.drop_files(paths, window, cx)),
+                )
+                // So do links from pages and other apps.
+                .on_drag_move(cx.listener(move |this, event: &gpui::DragMoveEvent<gpui::ExternalLinks>, _, cx| {
+                    let position = event.event.position;
+                    let links = event.drag(cx);
+                    let carries = !sidebar_drop::link_urls(links).is_empty();
+                    let proposal = (carries && event.bounds.contains(&position)).then(|| {
+                        let y = position.y - event.bounds.origin.y - links_scroll.offset().y;
+                        this.link_drop_proposal(f32::from(y))
+                    });
+                    let proposal = proposal.flatten();
+                    if this.sidebar_drop != proposal {
+                        this.sidebar_drop = proposal;
+                        cx.notify();
+                    }
+                }))
+                .on_drop(
+                    cx.listener(|this, links: &gpui::ExternalLinks, window, cx| this.drop_links(links, window, cx)),
+                )
                 .on_drop(cx.listener(|this, dragged: &DraggedTab, window, cx| {
                     if this.drop_with_extras(&dragged.tab, this.sidebar_drop.clone(), window, cx) {
                         this.sidebar_drop = None;

@@ -337,5 +337,48 @@ pub fn plan(
     (ordered_containers(&values) != previous).then_some(plan)
 }
 
+/// The links a drag brings the sidebar: its web and file addresses (`urls`, as dragged), or else its `text` when that
+/// is a web address with a host. Mail, script and other addresses bring none. The AppKit sidebar's
+/// `BrowserSidebarLinkDrop` reads its pasteboard the same way.
+pub fn link_drop_urls(urls: Vec<String>, text: Option<String>) -> Vec<String> {
+    use crate::import::foundation::{url_host, url_scheme, url_string};
+    let scheme = |url: &str| url_scheme(url).map(|scheme| scheme.to_ascii_lowercase());
+    let links: Vec<String> =
+        urls.into_iter().filter(|url| matches!(scheme(url).as_deref(), Some("http" | "https" | "file"))).collect();
+    if !links.is_empty() {
+        return links;
+    }
+    let Some(text) = text.map(|text| text.trim().to_owned()) else { return Vec::new() };
+    let web = matches!(scheme(&text).as_deref(), Some("http" | "https"))
+        && url_host(&text).is_some_and(|host| !host.is_empty());
+    web.then(|| url_string(&text)).flatten().into_iter().collect()
+}
+
+#[cfg(test)]
+mod link_tests {
+    use super::link_drop_urls;
+
+    #[test]
+    fn a_drag_brings_its_web_and_file_addresses_or_else_a_web_address_typed() {
+        let urls = |list: &[&str]| list.iter().map(|url| (*url).to_owned()).collect::<Vec<_>>();
+        assert_eq!(
+            link_drop_urls(urls(&["file:///tmp/page.html", "mailto:a@example.com"]), None),
+            urls(&["file:///tmp/page.html"])
+        );
+        assert_eq!(
+            link_drop_urls(urls(&["HTTPS://a.example/x"]), Some("https://b.example".into())),
+            urls(&["HTTPS://a.example/x"])
+        );
+        assert_eq!(
+            link_drop_urls(Vec::new(), Some("  https://text.example/a  ".into())),
+            urls(&["https://text.example/a"])
+        );
+        assert!(link_drop_urls(Vec::new(), Some("javascript:alert(1)".into())).is_empty());
+        assert!(link_drop_urls(Vec::new(), Some("https://".into())).is_empty());
+        assert!(link_drop_urls(Vec::new(), Some("just words".into())).is_empty());
+        assert!(link_drop_urls(urls(&["mailto:a@example.com"]), None).is_empty());
+    }
+}
+
 #[cfg(test)]
 mod fixture_tests;
