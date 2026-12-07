@@ -53,13 +53,41 @@ static void BrowserApplyParityBackground(int argc, char* argv[]) {
   for (int index = 1; index < argc; index++) {
     if (strcmp(argv[index], "--parity-background") == 0) {
       background = YES;
-    } else if (strncmp(argv[index], "--runtime-suffix=", 17) == 0 && argv[index][17] != '\0') {
+    } else if ((strncmp(argv[index], "--runtime-suffix=", 17) == 0 && argv[index][17] != '\0') ||
+               (strncmp(argv[index], "--web-app-bundle=", 17) == 0 && argv[index][17] != '\0')) {
       isolated = YES;
     }
   }
   if (!background || !isolated) {
     return;
   }
+  // The run's display (`OPENARC_PARITY_DISPLAY`, a display id): a window rect on another display moves onto it, at
+  // the same place in it, so the person never sees the window; one off every display stays where it is.
+  const char* display_variable = getenv("OPENARC_PARITY_DISPLAY");
+  CGDirectDisplayID parity_display = display_variable ? (CGDirectDisplayID)strtoul(display_variable, nullptr, 10) : 0;
+  NSRect (^onto)(NSRect) = ^NSRect(NSRect frame) {
+    if (!parity_display) {
+      return frame;
+    }
+    NSScreen* target = nil;
+    NSScreen* current = nil;
+    for (NSScreen* screen in NSScreen.screens) {
+      if ([screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue] == parity_display) {
+        target = screen;
+      } else if (NSIntersectsRect(frame, screen.frame)) {
+        current = screen;
+      }
+    }
+    if (!target || !current || NSIntersectsRect(frame, target.frame)) {
+      return frame;
+    }
+    NSRect area = target.frame;
+    NSPoint origin = NSMakePoint(area.origin.x + frame.origin.x - current.frame.origin.x,
+                                 area.origin.y + frame.origin.y - current.frame.origin.y);
+    origin.x = MAX(area.origin.x, MIN(origin.x, NSMaxX(area) - frame.size.width));
+    origin.y = MAX(area.origin.y, MIN(origin.y, NSMaxY(area) - frame.size.height));
+    return NSMakeRect(origin.x, origin.y, frame.size.width, frame.size.height);
+  };
   for (NSString* name in @[ @"activateIgnoringOtherApps:", @"activate" ]) {
     Method method = class_getInstanceMethod(NSApplication.class, NSSelectorFromString(name));
     if (method) {
@@ -92,7 +120,7 @@ static void BrowserApplyParityBackground(int argc, char* argv[]) {
         method, imp_implementationWithBlock(^id(id window, NSRect rect, NSWindowStyleMask style,
                                                 NSBackingStoreType backing, BOOL defer) {
           NSWindow* made =
-              initialize(window, selector, rect, style & ~NSWindowStyleMaskNonactivatingPanel, backing, defer);
+              initialize(window, selector, onto(rect), style & ~NSWindowStyleMaskNonactivatingPanel, backing, defer);
           // A panel hides while its app is not active, which the copy never is.
           made.hidesOnDeactivate = NO;
           return made;
@@ -110,11 +138,116 @@ static void BrowserApplyParityBackground(int argc, char* argv[]) {
                              }
                              return main_screen_original(screen_class, @selector(mainScreen));
                            }));
+  // A window coming on screen, or moved, off the run's display goes onto it first.
+  if (parity_display) {
+    void (^place)(NSWindow*) = ^(NSWindow* window) {
+      NSRect placed = onto(window.frame);
+      if (!NSEqualRects(placed, window.frame)) {
+        [window setFrameOrigin:placed.origin];
+      }
+    };
+    Method order = class_getInstanceMethod(NSWindow.class, @selector(orderWindow:relativeTo:));
+    auto order_original = reinterpret_cast<void (*)(id, SEL, NSWindowOrderingMode, NSInteger)>(
+        method_getImplementation(order));
+    method_setImplementation(order, imp_implementationWithBlock(^(NSWindow* window, NSWindowOrderingMode mode,
+                                                                  NSInteger other) {
+                               if (mode != NSWindowOut && !window.isVisible) {
+                                 place(window);
+                               }
+                               order_original(window, @selector(orderWindow:relativeTo:), mode, other);
+                             }));
+    // A window moved off the run's display (an interface restoring a saved frame on the main display) moves back.
+    Method set_frame = class_getInstanceMethod(NSWindow.class, @selector(setFrame:display:));
+    auto set_frame_original = reinterpret_cast<void (*)(id, SEL, NSRect, BOOL)>(method_getImplementation(set_frame));
+    method_setImplementation(set_frame, imp_implementationWithBlock(^(NSWindow* window, NSRect frame, BOOL display) {
+                               set_frame_original(window, @selector(setFrame:display:), frame, display);
+                               if (window.isVisible) {
+                                 place(window);
+                               }
+                             }));
+    for (NSString* name in @[ @"orderFront:", @"orderBack:", @"makeKeyAndOrderFront:" ]) {
+      SEL selector = NSSelectorFromString(name);
+      Method method = class_getInstanceMethod(NSWindow.class, selector);
+      auto original = reinterpret_cast<void (*)(id, SEL, id)>(method_getImplementation(method));
+      method_setImplementation(method, imp_implementationWithBlock(^(NSWindow* window, id sender) {
+                                 if (!window.isVisible) {
+                                   place(window);
+                                 }
+                                 original(window, selector, sender);
+                               }));
+    }
+    Method regardless = class_getInstanceMethod(NSWindow.class, @selector(orderFrontRegardless));
+    auto regardless_original = reinterpret_cast<void (*)(id, SEL)>(method_getImplementation(regardless));
+    method_setImplementation(regardless, imp_implementationWithBlock(^(NSWindow* window) {
+                               if (!window.isVisible) {
+                                 place(window);
+                               }
+                               regardless_original(window, @selector(orderFrontRegardless));
+                             }));
+  }
+  // No Dock icon and no bouncing: an accessory app from before it finishes launching, whatever an interface asks
+  // for, whose attention requests do nothing. What would have drawn attention or
+  // activated the app is logged, for the run to report.
+  Method policy = class_getInstanceMethod(NSApplication.class, @selector(setActivationPolicy:));
+  auto policy_original = reinterpret_cast<BOOL (*)(id, SEL, NSApplicationActivationPolicy)>(
+      method_getImplementation(policy));
+  method_setImplementation(policy, imp_implementationWithBlock(^BOOL(id app, NSApplicationActivationPolicy) {
+                             return policy_original(app, @selector(setActivationPolicy:),
+                                                    NSApplicationActivationPolicyAccessory);
+                           }));
+  Method finish = class_getInstanceMethod(NSApplication.class, @selector(finishLaunching));
+  auto finish_original = reinterpret_cast<void (*)(id, SEL)>(method_getImplementation(finish));
+  method_setImplementation(finish, imp_implementationWithBlock(^(NSApplication* app) {
+                             policy_original(app, @selector(setActivationPolicy:),
+                                             NSApplicationActivationPolicyAccessory);
+                             finish_original(app, @selector(finishLaunching));
+                           }));
+  Method attention = class_getInstanceMethod(NSApplication.class, @selector(requestUserAttention:));
+  method_setImplementation(attention, imp_implementationWithBlock(^NSInteger(id, NSRequestUserAttentionType) {
+                             fprintf(stderr, "parity-background: attention requested\n");
+                             return 0;
+                           }));
+  // Anything that still activates it (a modal session, a system panel) is undone at once.
+  [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidBecomeActiveNotification
+                                                  object:nil
+                                                   queue:nil
+                                              usingBlock:^(NSNotification*) {
+                                                fprintf(stderr, "parity-background: activated, deactivating\n");
+                                                [NSApp deactivate];
+                                              }];
   Method set_hides = class_getInstanceMethod(NSWindow.class, @selector(setHidesOnDeactivate:));
   auto set_hides_original = reinterpret_cast<void (*)(id, SEL, BOOL)>(method_getImplementation(set_hides));
   method_setImplementation(set_hides, imp_implementationWithBlock(^(id window, BOOL) {
                              set_hides_original(window, @selector(setHidesOnDeactivate:), NO);
                            }));
+  // The same for the initializer that names a screen, which GPUI uses.
+  NSMutableSet<NSValue*>* wrapped_screen = [NSMutableSet set];
+  for (Class window_class in @[ NSPanel.class, NSWindow.class ]) {
+    SEL selector = @selector(initWithContentRect:styleMask:backing:defer:screen:);
+    Method method = class_getInstanceMethod(window_class, selector);
+    if (!method || [wrapped_screen containsObject:[NSValue valueWithPointer:method]]) {
+      continue;
+    }
+    [wrapped_screen addObject:[NSValue valueWithPointer:method]];
+    auto initialize = reinterpret_cast<id (*)(id, SEL, NSRect, NSWindowStyleMask, NSBackingStoreType, BOOL, NSScreen*)>(
+        method_getImplementation(method));
+    method_setImplementation(
+        method, imp_implementationWithBlock(^id(id window, NSRect rect, NSWindowStyleMask style,
+                                                NSBackingStoreType backing, BOOL defer, NSScreen* screen) {
+          // The rect counts from the screen's corner: on the run's display it takes that screen.
+          NSRect placed = onto(rect);
+          NSScreen* on = screen;
+          for (NSScreen* candidate in NSScreen.screens) {
+            if (!NSEqualRects(placed, rect) && NSContainsRect(candidate.frame, placed)) {
+              on = candidate;
+            }
+          }
+          NSWindow* made = initialize(window, selector, placed, style & ~NSWindowStyleMaskNonactivatingPanel, backing,
+                                      defer, on);
+          made.hidesOnDeactivate = NO;
+          return made;
+        }));
+  }
   Method set_style = class_getInstanceMethod(NSWindow.class, @selector(setStyleMask:));
   auto set = reinterpret_cast<void (*)(id, SEL, NSWindowStyleMask)>(method_getImplementation(set_style));
   method_setImplementation(set_style, imp_implementationWithBlock(^(id window, NSWindowStyleMask style) {

@@ -161,9 +161,20 @@ pub fn open_web_app(
 
 /// The display of the app's window in front, where AppKit opens a new window or panel (`NSScreen.main`, the key
 /// window's screen); the main display without a window.
+/// A parity run's copy (`--parity-background`) opens its first window on the run's own display
+/// (`OPENARC_PARITY_DISPLAY`, docs/gpui-parity.md).
 pub(crate) fn front_display(cx: &mut gpui::App) -> Option<std::rc::Rc<dyn gpui::PlatformDisplay>> {
     let front = cx.active_window().or_else(|| cx.window_stack().and_then(|stack| stack.first().copied()));
     front
         .and_then(|window| window.update(cx, |_, window, cx| window.display(cx)).ok().flatten())
+        .or_else(|| parity_display(cx))
         .or_else(|| cx.primary_display())
+}
+
+fn parity_display(cx: &gpui::App) -> Option<std::rc::Rc<dyn gpui::PlatformDisplay>> {
+    if !std::env::args().any(|argument| argument == "--parity-background") {
+        return None;
+    }
+    let id: u64 = std::env::var("OPENARC_PARITY_DISPLAY").ok()?.parse().ok()?;
+    cx.displays().into_iter().find(|display| u64::from(display.id()) == id)
 }

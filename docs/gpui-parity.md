@@ -83,13 +83,19 @@ written after every step.
 and the pointer does not wander onto it; it goes when the run ends. Both windows are put there, so the popovers,
 panels, menus, the small window's launcher, Peek and the video window open there too, and nothing of the copies
 shows on the person's screens; captures by window id work there as anywhere. The helper also watches every window of
-an app started from the run's folder: one on another display is moved onto the run's (`screen_problem` names it;
-each launch's first window, before the run places it), and such an app coming to the front gives the front back.
-The copies start with `--parity-background` (only honoured beside `--runtime-suffix`, `BrowserMain.mm`): for the whole
-process activating the app does nothing, panels are made without `nonactivatingPanel` (key inside the copy, where
-the run's keys go, but never the system's key window while another app is active, so the person's typing cannot land
-in one) and stay shown although the app is not active, and `NSScreen.mainScreen` is the copy's window's screen. Steps
-that opened Settings, About or the Task Manager run again. The pointer tier still needs `OPENARC_PARITY_ALLOW_FRONT=1`.
+an app started from the run's folder: one on another display is moved onto the run's, and such an app coming to the
+front gives the front back (both named in the step's `screen_problem`; none in a run now). The copies and their web
+apps start with `--parity-background` (only honoured beside `--runtime-suffix` or `--web-app-bundle`,
+`BrowserMain.mm`) and `OPENARC_PARITY_DISPLAY`, the display's id: for the whole process activating the app does
+nothing (and an activation that still happens is undone), it is an accessory app from before it finishes launching
+(no Dock icon after its first moment, no bouncing) whose attention requests do nothing, panels are made without
+`nonactivatingPanel` (key inside the copy, where the run's keys go, but never the system's key window while another
+app is active, so the person's typing cannot land in one) and stay shown although the app is not active,
+`NSScreen.mainScreen` is the copy's window's screen, and a window is made on the run's display, or moved there before
+it shows or when an interface moves it off. Each step also reports what the copies' `--parity-background` stopped
+(`parity-background:` lines in their logs). Steps that opened Settings, About or the Task Manager run again, and
+cua-driver's background click is allowed there. The pointer tier, and the context menus, which take the keyboard while
+open, still need `OPENARC_PARITY_ALLOW_FRONT=1`.
 
 A `menu` step opens a row's context menu in each copy, reads its items over accessibility and closes it with
 Escape; the report lists both menus and the items one has that the other lacks. With `choose` it picks that item

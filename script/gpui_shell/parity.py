@@ -80,7 +80,10 @@ def refuse_front(command: list[str]) -> None:
     script = " ".join(command[2:]) if command[:2] == ["/usr/bin/swift", "-e"] else ""
     if any(marker in script for marker in FRONT_MARKERS):
         raise FrontRefused("brings a copy to the front or moves the pointer (OPENARC_PARITY_ALLOW_FRONT=1)")
-    if command[:2] == ["cua-driver", "call"] and len(command) > 2 and command[2] in FRONT_CUA_TOOLS:
+    # cua-driver's click goes to the window's process without the pointer; on the run's own display it shows nothing.
+    background_click = DISPLAY[0] is not None and len(command) > 2 and command[2] == "click"
+    if command[:2] == ["cua-driver", "call"] and len(command) > 2 and command[2] in FRONT_CUA_TOOLS \
+            and not background_click:
         raise FrontRefused(f"cua-driver {command[2]} (OPENARC_PARITY_ALLOW_FRONT=1)")
     # The helper's commands that raise windows over other apps', show a menu over the screen or post through the
     # system's event stream to whatever lies under the pointer.
@@ -228,6 +231,9 @@ class Copy:
         # LaunchServices with -g keeps the copy in the background; started from a shell it would come to the front.
         # Another browser's data comes from the run's fixture home (`import_home`), never the person's browsers.
         environment = ["--env", f"OPENARC_IMPORT_HOME={IMPORT_HOME}"]
+        # Its windows come on screen on the run's own display, never first on the person's (`BrowserMain.mm`).
+        if DISPLAY[0] is not None:
+            environment += ["--env", f"OPENARC_PARITY_DISPLAY={DISPLAY[0].display_id}"]
         for key, value in (env or {}).items():
             environment += ["--env", f"{key}={value}"]
         if self.gpui:
@@ -237,8 +243,7 @@ class Copy:
             # OPENARC_SHELL_LOG=debug for the run logs the shell's input and page events too.
             if os.environ.get("OPENARC_SHELL_LOG"):
                 environment += ["--env", f"OPENARC_SHELL_LOG={os.environ['OPENARC_SHELL_LOG']}"]
-        run(["/usr/bin/open", "-g", "-n", "-a", str(self.app), *environment, "--stdout", str(log_path), "--stderr",
-             str(log_path), "--args", *arguments])
+        start_app(self.app, arguments, environment, log_path)
         executable = str(self.app / "Contents" / "MacOS" / "OpenArc")
 
         def main_pid():
@@ -346,6 +351,14 @@ class Copy:
     def capture(self, path: Path) -> Path:
         run(["/usr/sbin/screencapture", "-x", "-o", f"-l{self.window}", str(path)])
         return path
+
+
+def start_app(app: Path, arguments: list[str], environment: list[str], log_path: Path) -> None:
+    """Starts the copy through LaunchServices in the background (`open -g`; started from a shell it would come to the
+    front), with `environment`'s `--env NAME=VALUE` pairs. It shows in the Dock until it checks in, then turns into an
+    accessory app (`--parity-background`)."""
+    run(["/usr/bin/open", "-g", "-n", "-a", str(app), *environment, "--stdout", str(log_path), "--stderr",
+         str(log_path), "--args", *arguments])
 
 
 def set_identity(plist: Path, bundle_id: str, name: str | None) -> None:
@@ -607,6 +620,7 @@ class RunDisplay:
         if len(first) != 6 or first[0] != "display":
             self.process.kill()
             raise RuntimeError(f"no virtual display: {' '.join(first)}")
+        self.display_id = int(first[1])
         self.frame = tuple(int(float(value)) for value in first[2:])
         self.events: list[str] = []
         threading.Thread(target=self._read, daemon=True).start()
@@ -1431,6 +1445,25 @@ def someone_uses_the_mac() -> bool:
     return input_idle() + 2 < time.monotonic() - _OWN_INPUT[0]
 
 
+# How far each copy's log was read for `--parity-background`'s notes.
+_LOG_READ: dict = {}
+
+
+def background_notes() -> list[str]:
+    """What the copies' `--parity-background` stopped since the last call: attention requests, activations."""
+    notes = []
+    for path in sorted(WORK.glob("*.log")):
+        size = path.stat().st_size
+        start = _LOG_READ.get(path, 0) if _LOG_READ.get(path, 0) <= size else 0
+        _LOG_READ[path] = size
+        if size > start:
+            with path.open("rb") as file:
+                file.seek(start)
+                text = file.read().decode(errors="replace")
+            notes += [f"{path.stem}: {line.strip()}" for line in text.splitlines() if "parity-background:" in line]
+    return notes
+
+
 def needs_front(step: dict) -> bool:
     """A step that brings a copy to the front, moves the real pointer or shows a menu over the screen: the pointer
     tier, `activate`, steps marked `front`, and the ones that open Settings, About or the Task Manager, whose AppKit
@@ -1565,6 +1598,7 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
             copy.elements("browser.sidebar.")
         if not FRONT_ALLOWED and copy_in_front():
             give_front_back(person_front)
+        background_notes()
         for step in steps:
             if needs_front(step) and not FRONT_ALLOWED:
                 results.append({"name": step["name"], "skipped": "brings a copy to the front or moves the pointer "
@@ -1595,7 +1629,7 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
                 give_front_back(person_front)
                 log(f"Step {step['name']} brought a copy to the front: given back")
                 results[-1]["front_problem"] = "a copy came to the front; given back"
-            seen = DISPLAY[0].take_events()
+            seen = DISPLAY[0].take_events() + background_notes()
             if seen:
                 results[-1]["screen_problem"] = "; ".join(seen)[:500]
             # What has run so far, for a run that stops early.
@@ -2578,7 +2612,7 @@ def web_app_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     for copy in copies:
         bundle = web_app_bundle(copy)
         if step["web_app"] == "open":
-            arguments = [f"--web-app-bundle={bundle}", "--no-activate", "--use-mock-keychain",
+            arguments = [f"--web-app-bundle={bundle}", "--no-activate", "--parity-background", "--use-mock-keychain",
                          f"--openarc-engine={ENGINE}", f"--remote-debugging-port={WEB_APP_PORTS[copy.kind]}",
                          f"--load-extension={ROOT / 'script' / 'cef_smoke_test' / 'fixtures' / 'extension'}",
                          # The web app's own socket: the default one is the person's OpenArc's.
@@ -2587,8 +2621,8 @@ def web_app_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                 arguments.insert(0, "--openarc-ui=gpui")
             shutil.rmtree(SUPPORT / f"Session-web-app-app-parity-{copy.kind}", ignore_errors=True)
             log_path = WORK / f"{copy.kind}-web-app.log"
-            run(["/usr/bin/open", "-g", "-n", "-a", str(copy.app), "--stdout", str(log_path), "--stderr",
-                 str(log_path), "--args", *arguments])
+            placed = ["--env", f"OPENARC_PARITY_DISPLAY={DISPLAY[0].display_id}"] if DISPLAY[0] is not None else []
+            start_app(copy.app, arguments, placed, log_path)
 
             def app_pid():
                 output = run(["/usr/bin/pgrep", "-f", f"web-app-bundle={bundle}"], check=False).stdout.split()
