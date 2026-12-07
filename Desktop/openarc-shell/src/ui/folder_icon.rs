@@ -6,11 +6,12 @@
 //! SVG image; the motion picks the nearest of a few drawn steps.
 
 use std::{
+    cell::RefCell,
     collections::HashMap,
-    sync::{Mutex, OnceLock},
+    sync::{Arc, Mutex, OnceLock},
 };
 
-use gpui::{Rgba, SharedString};
+use gpui::{App, RenderImage, Rgba, SharedString};
 
 /// The icon's side in points.
 pub const SIDE: f32 = 17.;
@@ -149,6 +150,21 @@ pub fn icon(openness: f32, stroke: Rgba, back: Rgba, front: Rgba) -> SharedStrin
     let mut cache = cache().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     cache.entry(path.clone()).or_insert_with(|| draw(step, stroke, back, front));
     path.into()
+}
+
+/// The icon open by `openness`, drawn now: an image asset loads on a background task and shows nothing until it
+/// arrives, so each new step of the swing would leave a frame without the icon.
+pub fn image(openness: f32, stroke: Rgba, back: Rgba, front: Rgba, cx: &App) -> Option<Arc<RenderImage>> {
+    thread_local! {
+        static DRAWN: RefCell<HashMap<SharedString, Arc<RenderImage>>> = RefCell::default();
+    }
+    let path = icon(openness, stroke, back, front);
+    if let Some(image) = DRAWN.with(|drawn| drawn.borrow().get(&path).cloned()) {
+        return Some(image);
+    }
+    let image = cx.svg_renderer().render_single_frame(&load(&path)?, 1.).ok()?;
+    DRAWN.with(|drawn| drawn.borrow_mut().insert(path, image.clone()));
+    Some(image)
 }
 
 /// The SVG of an icon `icon` made, for the asset source.

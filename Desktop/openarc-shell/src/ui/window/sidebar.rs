@@ -1893,8 +1893,22 @@ impl BrowserWindow {
         if opening {
             window.request_animation_frame();
         }
-        let folder_icon =
-            folder_icon::icon(open, theme.sidebar_folder_stroke, theme.sidebar_folder_back, theme.sidebar_folder_fill);
+        let folder_icon: gpui::ImageSource = match folder_icon::image(
+            open,
+            theme.sidebar_folder_stroke,
+            theme.sidebar_folder_back,
+            theme.sidebar_folder_fill,
+            cx,
+        ) {
+            Some(image) => image.into(),
+            None => folder_icon::icon(
+                open,
+                theme.sidebar_folder_stroke,
+                theme.sidebar_folder_back,
+                theme.sidebar_folder_fill,
+            )
+            .into(),
+        };
         // A folder with an icon of its own shows it in place of the folder's.
         let own_icon = self
             .session
