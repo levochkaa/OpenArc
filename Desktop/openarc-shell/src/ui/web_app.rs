@@ -186,15 +186,14 @@ fn set_menus(configuration: &WebAppConfiguration, cx: &mut App) {
             MenuItem::action(t("browser.web_app.close_window_action"), CloseTab),
         ]),
         Menu::new("Edit").items([
-            // A page undoes its own typing: its view takes ⌘Z before the menu.
-            MenuItem::action("Undo", crate::ui::app_menu::Unavailable("Undo")).disabled(true),
-            MenuItem::action("Redo", crate::ui::app_menu::Unavailable("Redo")).disabled(true),
+            // A page undoes its own typing: the items go to the view with the keyboard, with their keys.
+            MenuItem::os_action("Undo", crate::ui::text_services::Undo, OsAction::Responder("undo:")),
+            MenuItem::os_action("Redo", crate::ui::text_services::Redo, OsAction::Responder("redo:")),
             MenuItem::separator(),
             MenuItem::os_action("Cut", text_input::Cut, OsAction::Cut),
             MenuItem::os_action("Copy", text_input::Copy, OsAction::Copy),
             MenuItem::os_action("Paste", text_input::Paste, OsAction::Paste),
-            MenuItem::action("Paste and Match Style", crate::ui::app_menu::Unavailable("Paste and Match Style"))
-                .disabled(true),
+            crate::ui::text_services::paste_and_match_style(),
             MenuItem::separator(),
             MenuItem::os_action("Select All", text_input::SelectAll, OsAction::SelectAll),
             MenuItem::separator(),

@@ -3144,11 +3144,13 @@ impl Render for BrowserWindow {
             self.window_title = title;
         }
         self.update_handoff(window);
-        let menus = self.menu_state(window, cx);
-        // The front window's state sets the menus.
-        if self.menu_state.as_ref() != Some(&menus) && self.is_front_window(cx) {
-            super::app_menu::set(&menus, cx);
-            self.menu_state = Some(menus);
+        // The front window's state sets the menus; a window behind it leaves them, Edit's undo names included.
+        if self.is_front_window(cx) {
+            let menus = self.menu_state(window, cx);
+            if self.menu_state.as_ref() != Some(&menus) {
+                super::app_menu::set(&menus, cx);
+                self.menu_state = Some(menus);
+            }
         }
         // The keys and the menus act from the focused element up: focus left on a page no longer shown (its Space
         // left the screen, or a Space without pages is shown), or on nothing, would reach none of the window's
