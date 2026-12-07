@@ -1323,6 +1323,9 @@ impl BrowserWindow {
     /// page's top trailing corner.
     fn zoom(&mut self, step: crate::ui::zoom::Step, cx: &mut Context<Self>) {
         use crate::ui::zoom;
+        if self.zoom_peek(step, cx) {
+            return;
+        }
         let Some(page) = self.shown_page() else { return };
         let Some(percent) = zoom::stepped(zoom::percent(self.engine.zoom_level(page)), step) else { return };
         self.engine.set_zoom_level(page, zoom::level(percent));

@@ -337,7 +337,7 @@ impl PeekPanel {
 
     /// Zoom In, Zoom Out and Zoom to Actual Size on the card's page, its new zoom in a note at the page's top
     /// trailing corner (`BrowserPeekPanel.zoom(step:)`).
-    fn zoom(&mut self, step: zoom::Step, cx: &mut Context<Self>) {
+    pub(crate) fn zoom(&mut self, step: zoom::Step, cx: &mut Context<Self>) {
         let Some((page, _)) = &self.page else { return };
         let page = *page;
         let Some(percent) = zoom::stepped(zoom::percent(self.engine.zoom_level(page)), step) else { return };

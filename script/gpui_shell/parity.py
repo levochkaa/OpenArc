@@ -2395,6 +2395,11 @@ PEEK_STEPS: list[dict] = [
      "pointer": True},
     {"name": "peek-front-find", "peek": "keys", "keys": ["cmd", "f"], "front": True, "record": 0.6, "settle": 0.5,
      "pointer": True},
+    # A click into the card makes it the key window, so ⌘= and ⌘0 zoom its page, as a person's keys do.
+    {"name": "peek-card-zoomed", "peek": "keys", "keys": ["cmd", "="], "front": True, "click_card": True,
+     "record": 0.6, "settle": 0.5, "pointer": True},
+    {"name": "peek-card-zoom-reset", "peek": "keys", "keys": ["cmd", "0"], "front": True, "record": 0.6,
+     "settle": 5.5, "pointer": True},
     {"name": "peek-closed", "peek": "keys", "keys": ["escape"], "record": 1.0, "settle": 1.0},
     {"name": "peek-page-back", "keys": ["cmd", "["], "settle": 1.5},
 ]
@@ -2480,6 +2485,25 @@ def peek_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                 run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
                      f"{copy.pid})?.activate(options: [])"], check=False)
                 time.sleep(0.8)
+            if step.get("click_card"):
+                # `click_card`: a click in the card's page first, which makes the card the key window, as a person
+                # clicks into it before zooming it.
+                card = next((w for w in cua("list_windows", {"pid": copy.pid}).get("windows", [])
+                             if w["window_id"] != copy.window and w.get("is_on_screen")
+                             and w.get("title") != "OpenArc Engine Host"
+                             and w["bounds"]["width"] > 600 and w["bounds"]["height"] > 400), None)
+                if card:
+                    b = card["bounds"]
+                    x, y = b["x"] + b["width"] / 2, b["y"] + b["height"] / 2 + 60
+                    run(["/usr/bin/swift", "-e", "import CoreGraphics; import Foundation\n"
+                         f"let p = CGPoint(x: {x}, y: {y})\n"
+                         "for t in [CGEventType.leftMouseDown, .leftMouseUp] { CGEvent(mouseEventSource: nil, "
+                         "mouseType: t, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap); "
+                         "usleep(30000) }"], check=False)
+                    note_own_input()
+                    time.sleep(0.6)
+                else:
+                    result[f"{copy.kind}_problem"] = "no card to click"
             sent[copy.kind] = copy.keys(step["keys"], post=copy.gpui and step.get("post_gpui", False))
     recorder.wait(timeout=step["record"] + 60)
     result["motion"] = analyse_motion(name, frames_dir, copies, sent, out)

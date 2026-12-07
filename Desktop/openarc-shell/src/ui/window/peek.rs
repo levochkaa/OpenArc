@@ -31,6 +31,16 @@ impl Default for PeekState {
 }
 
 impl BrowserWindow {
+    /// The zoom commands while a Peek card shows over the shown tab: they zoom the card's page, as the Mac app's card
+    /// takes them, and the page behind keeps its zoom. False without a card.
+    pub(super) fn zoom_peek(&mut self, step: crate::ui::zoom::Step, cx: &mut Context<Self>) -> bool {
+        let shown = self.session.shown_tab().map(|tab| tab.id().to_owned());
+        let Some(panel) = self.peek.panel.filter(|_| !self.peek.hidden && self.peek.tab == shown) else { return false };
+        panel.update(cx, |panel, _, cx| panel.zoom(step, cx)).is_ok()
+    }
+}
+
+impl BrowserWindow {
     /// A Shift-clicked link of the window's page opens in Peek; another Shift-click replaces the card's page.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub(crate) fn open_peek(&mut self, url: String, window: &mut Window, cx: &mut Context<Self>) {
