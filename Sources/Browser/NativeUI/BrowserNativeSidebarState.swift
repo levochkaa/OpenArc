@@ -96,6 +96,14 @@ import QuartzCore
 
     var hasSpacePagerReleaseVelocity: Bool { spacePagerScrollVelocity != 0 }
 
+    /// The pick as the core hands it over, in the order the rows show.
+    var sidebarPick: CoreSidebarPick {
+        let visible = visibleSidebarTabIDs
+        let ordered = visible.filter(selectedSidebarTabIDs.contains)
+            + selectedSidebarTabIDs.subtracting(visible).sorted()
+        return CoreSidebarPick(tabIds: ordered, anchorId: sidebarTabSelectionAnchorID)
+    }
+
     private var visibleSidebarTabIDs: [String] {
         guard let spaceID = snapshot.selectedSpaceID else { return [] }
         let collapsed = model.supportsSpaces && snapshot.isPinnedSectionCollapsed(in: spaceID)
@@ -187,11 +195,13 @@ import QuartzCore
         snapshot = newSnapshot
         updateRevealedPinnedFolderTabs(for: snapshot)
         drag.modelDidChange()
-        let listTabIDs = Set((snapshot.spacePinnedTabs + snapshot.temporaryTabs).map(\.id))
-        selectedSidebarTabIDs.formIntersection(listTabIDs)
-        if let anchor = sidebarTabSelectionAnchorID, !listTabIDs.contains(anchor) {
-            sidebarTabSelectionAnchorID = nil
-        }
+        // The pick keeps only tabs the selected Space still lists.
+        let kept = coreSidebarPickKept(
+            pick: sidebarPick,
+            listed: (snapshot.spacePinnedTabs + snapshot.temporaryTabs).map(\.id),
+        )
+        selectedSidebarTabIDs = Set(kept.tabIds)
+        sidebarTabSelectionAnchorID = kept.anchorId
         if let draggedTabID, !snapshot.containsTab(withID: draggedTabID) {
             clearTabDragState()
         }
@@ -570,37 +580,24 @@ import QuartzCore
         model.toggleCommandBar()
     }
 
+    /// A click on a tab's row. The core decides the pick: Command adds or removes the tab, Shift adds the rows
+    /// from the anchor, a plain click starts over and shows the tab.
     func handleSidebarTabSelection(
         _ tab: BrowserChromeModel.Tab,
         in section: BrowserSidebarTabSection,
         modifiers: NSEvent.ModifierFlags = [],
     ) {
-        guard section != .app else {
-            clearSidebarTabSelection()
-            model.selectTab(id: tab.id)
-            return
-        }
-
-        if modifiers.contains(.shift) {
-            selectSidebarTabRange(endingAt: tab.id)
-            return
-        }
-
-        if modifiers.contains(.command) {
-            // The active tab already looks selected, so the first Command-click
-            // starts the selection with it: dragging either tab moves both.
-            if selectedSidebarTabIDs.isEmpty, let activeID = snapshot.selectedTabID, activeID != tab.id,
-               visibleSidebarTabIDs.contains(activeID)
-            {
-                toggleSidebarTabSelection(activeID)
+        let click: CoreSidebarClick =
+            if modifiers.contains(.shift) {
+                .extend
+            } else if modifiers.contains(.command) {
+                .toggle
+            } else {
+                .plain
             }
-            toggleSidebarTabSelection(tab.id)
-            return
+        if applySidebarClick(click, on: tab.id, favorite: section == .app, shown: snapshot.selectedTabID) {
+            model.selectTab(id: tab.id)
         }
-
-        clearSidebarTabSelection()
-        sidebarTabSelectionAnchorID = tab.id
-        model.selectTab(id: tab.id)
     }
 
     func updateRevealedPinnedFolderTabs(for snapshot: BrowserSidebarSnapshot) {
@@ -631,30 +628,11 @@ import QuartzCore
     }
 
     func toggleSidebarTabSelection(_ tabID: String) {
-        guard visibleSidebarTabIDs.contains(tabID) else { return }
-        if selectedSidebarTabIDs.contains(tabID) {
-            selectedSidebarTabIDs.remove(tabID)
-        } else {
-            selectedSidebarTabIDs.insert(tabID)
-            sidebarTabSelectionAnchorID = sidebarTabSelectionAnchorID ?? tabID
-        }
-
-        if selectedSidebarTabIDs.isEmpty {
-            sidebarTabSelectionAnchorID = nil
-        }
+        applySidebarClick(.toggle, on: tabID, favorite: false, shown: nil)
     }
 
     func selectSidebarTabRange(endingAt tabID: String) {
-        let listTabIDs = visibleSidebarTabIDs
-        guard let endIndex = listTabIDs.firstIndex(of: tabID) else {
-            return
-        }
-
-        let anchorID = sidebarTabSelectionAnchorID ?? snapshot.selectedTabID ?? tabID
-        let startIndex = listTabIDs.firstIndex(of: anchorID) ?? endIndex
-        let range = min(startIndex, endIndex)...max(startIndex, endIndex)
-        selectedSidebarTabIDs.formUnion(listTabIDs[range])
-        sidebarTabSelectionAnchorID = anchorID
+        applySidebarClick(.extend, on: tabID, favorite: false, shown: snapshot.selectedTabID)
     }
 
     func clearSidebarTabSelection() {
@@ -865,6 +843,29 @@ import QuartzCore
     func withoutSidebarDragAnimation(_ updates: () -> Void) {
         updates()
         invalidate()
+    }
+
+    /// Applies a click to the pick and returns whether the tab shows.
+    @discardableResult private func applySidebarClick(
+        _ click: CoreSidebarClick,
+        on tabID: String,
+        favorite: Bool,
+        shown: String?,
+    ) -> Bool {
+        let result = coreSidebarPickClick(
+            pick: sidebarPick,
+            click: click,
+            clicked: tabID,
+            favorite: favorite,
+            shown: shown,
+            visible: visibleSidebarTabIDs,
+        )
+        let picked = Set(result.pick.tabIds)
+        if picked != selectedSidebarTabIDs {
+            selectedSidebarTabIDs = picked
+        }
+        sidebarTabSelectionAnchorID = result.pick.anchorId
+        return result.showsTab
     }
 
     /// Follows the pull toward a new Space, with a tap of the trackpad when it is ready.

@@ -267,16 +267,14 @@ struct BrowserSidebarPinnedTabFolderCreationSelection: Equatable {
     let selectedTabIDs: Set<String>
     let listTabIDs: Set<String>
 
+    /// The pick, the shown tab and the clicked one, those of them in the list, as the core gathers them.
     var tabIDs: Set<String> {
-        var tabIDs = selectedTabIDs.intersection(listTabIDs)
-        if let activeTabID, listTabIDs.contains(activeTabID) {
-            tabIDs.insert(activeTabID)
-        }
-        if listTabIDs.contains(clickedTabID) {
-            tabIDs.insert(clickedTabID)
-        }
-
-        return tabIDs
+        Set(coreSidebarFolderCreationTabs(
+            pick: CoreSidebarPick(tabIds: selectedTabIDs.sorted(), anchorId: nil),
+            clicked: clickedTabID,
+            shown: activeTabID,
+            listed: listTabIDs.sorted(),
+        ))
     }
 }
 

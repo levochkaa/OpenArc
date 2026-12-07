@@ -4403,7 +4403,11 @@ enum BrowserWindowMode: Equatable {
 
     /// Command-W: the tabs picked in the sidebar together, or else the shown one.
     @discardableResult func archiveSelectedTab() -> Bool {
-        let picked = tabs.filter { sidebarMultiSelection.contains($0.id) }.map(\.id)
+        let picked = coreSidebarArchiveTabs(
+            pick: CoreSidebarPick(tabIds: sidebarMultiSelection.sorted(), anchorId: nil),
+            shown: selectedTabID,
+            open: tabs.map(\.id),
+        )
         if picked.count > 1, !isShuttingDown {
             var archived = false
             // Their rows leave the sidebar in one step.

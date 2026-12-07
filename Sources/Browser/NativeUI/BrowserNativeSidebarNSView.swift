@@ -584,13 +584,16 @@ final class BrowserNativeSidebarNSView: NSView {
         switch item {
         case .tab(let id):
             guard state.snapshot.containsTab(withID: id) else { return false }
-            if state.selectedSidebarTabIDs.contains(id) {
-                ids = state.selectedSidebarTabIDs
-            } else {
+            // The pick travels whole; else the tab, and a Split View row carries every pane as one group.
+            let carried = coreSidebarDragTabs(
+                pick: state.sidebarPick,
+                dragged: id,
+                split: state.snapshot.splitMembers(ofTabID: id) ?? [],
+            )
+            if !carried.keepsPick {
                 state.clearSidebarTabSelection()
-                // A Split View row carries every pane, so the split moves as one group.
-                ids = Set(state.snapshot.splitMembers(ofTabID: id) ?? [id])
             }
+            ids = Set(carried.tabIds)
         case .folder(let id):
             guard let folder = tree.folders[id] else { return false }
             ids = Set(tree.tabIDs(in: .pinned(folder.spaceID, folderID: id)))
