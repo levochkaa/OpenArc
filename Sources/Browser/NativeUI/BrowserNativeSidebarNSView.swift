@@ -1933,11 +1933,16 @@ final class BrowserNativeSidebarNSView: NSView {
                     _ = model.replacePinnedURLWithCurrent(forTabID: tab.id)
                 }
             BrowserNativeMenus.add(BrowserStrings.pinnedTabEditURLAction, to: pinned) {
-                if let url = BrowserNativeMenus.prompt(
-                    title: BrowserStrings.pinnedTabEditURLPromptTitle,
-                    defaultValue: tab.pinnedURLString ?? tab.urlString,
-                ) {
-                    _ = model.setPinnedURLString(url, forTabID: tab.id)
+                // Once the menus are gone: an assistive press of a submenu's item runs it with them still up.
+                RunLoop.main.perform(inModes: [.default]) {
+                    MainActor.assumeIsolated {
+                        if let url = BrowserNativeMenus.prompt(
+                            title: BrowserStrings.pinnedTabEditURLPromptTitle,
+                            defaultValue: tab.pinnedURLString ?? tab.urlString,
+                        ) {
+                            _ = model.setPinnedURLString(url, forTabID: tab.id)
+                        }
+                    }
                 }
             }
         }
