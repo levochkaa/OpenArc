@@ -118,6 +118,8 @@ pub struct CommandBar {
     pub recent_searches: bool,
     /// Where the magnifier was drawn, in the window, for its menu.
     magnifier_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<Pixels>>>,
+    /// The pointer's press showed the menu, so the click it ends in shows none.
+    menu_pressed: bool,
     _subscription: Subscription,
 }
 
@@ -156,6 +158,7 @@ impl CommandBar {
             search_menu: false,
             recent_searches: false,
             magnifier_bounds: Default::default(),
+            menu_pressed: false,
             _subscription: subscription,
         }
     }
@@ -777,9 +780,16 @@ impl Render for CommandBar {
                                         gpui::MouseButton::Left,
                                         cx.listener(|this, _, window, cx| {
                                             cx.stop_propagation();
+                                            this.menu_pressed = true;
                                             this.show_search_menu(window, cx);
                                         }),
                                     )
+                                    // A press from assistive technology arrives as a click alone.
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        if !std::mem::take(&mut this.menu_pressed) {
+                                            this.show_search_menu(window, cx);
+                                        }
+                                    }))
                             })
                     })
                     .child(
