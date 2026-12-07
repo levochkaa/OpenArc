@@ -2493,11 +2493,10 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                 result[f"{copy.kind}_reloaded"] = after != origin
             wait_until(lambda: len(browser_windows(copy)) != len(windows), 3, 0.3)
         elif step["windows"] == "close" and newest and len(windows) > 1:
-            # GPUI's close button pressed over accessibility: a click there from cua-driver made the copy active for
-            # a moment. AppKit's still takes the click: pressed over accessibility, a Blank Window closed but left the
-            # browser window with another sidebar (`blank-window-closed` 82 %), and the copy became active anyway.
-            pressed = copy.gpui and run([str(BIN / "ax"), "closewindow", str(copy.pid), str(newest["bounds"]["x"]),
-                                         str(newest["bounds"]["y"])], check=False).returncode == 0
+            # The close button pressed over accessibility: a click there from cua-driver made the copy active for
+            # a moment.
+            pressed = run([str(BIN / "ax"), "closewindow", str(copy.pid), str(newest["bounds"]["x"]),
+                           str(newest["bounds"]["y"])], check=False).returncode == 0
             note_own_input()
             if not pressed or not wait_until(lambda: len(browser_windows(copy)) < len(windows), 3, 0.3):
                 click_in_window(copy, newest, *CLOSE_BUTTON)

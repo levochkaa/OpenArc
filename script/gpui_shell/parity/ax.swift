@@ -482,8 +482,8 @@ case "closewindow", "presstoolbar":
         var point = CGPoint.zero
         return AXValueGetValue(value as! AXValue, .cgPoint, &point) ? point : nil
     }
-    guard let window = windows.first(where: { origin($0).map { abs($0.x - x) < 2 && abs($0.y - y) < 2 } ?? false })
-    else {
+    let placed = windows.filter { origin($0).map { abs($0.x - x) < 2 && abs($0.y - y) < 2 } ?? false }
+    guard var window = placed.first else {
         FileHandle.standardError.write("no window at \(x), \(y)\n".data(using: .utf8)!)
         exit(1)
     }
@@ -491,13 +491,18 @@ case "closewindow", "presstoolbar":
     if arguments[1] == "closewindow" {
         // The window's own close button, which both interfaces draw and name `browser.window.control.0`: the system's
         // stays hidden in the browser window, where pressing it closes a tab. A window without one has the system's.
-        _ = walk(window) { element in
-            guard target == nil else { return false }
-            if attribute(element, kAXIdentifierAttribute) as? String == "browser.window.control.0" {
-                target = element
-                return false
+        // Of the windows at that place, the one with that button: another window riding along with the browser
+        // window may share its corner.
+        for candidate in placed where target == nil {
+            _ = walk(candidate) { element in
+                guard target == nil else { return false }
+                if attribute(element, kAXIdentifierAttribute) as? String == "browser.window.control.0" {
+                    target = element
+                    window = candidate
+                    return false
+                }
+                return true
             }
-            return true
         }
         if target == nil, let button = attribute(window, kAXCloseButtonAttribute) {
             target = (button as! AXUIElement)
