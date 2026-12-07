@@ -152,9 +152,14 @@ fn marquee_offset(distance: f32, elapsed: f32) -> f32 {
 }
 
 /// The player's fill: the sidebar material over the window's background, as AppKit's `NSVisualEffectView`
-/// (`.sidebar`, within the window) shows it there.
+/// (`.sidebar`, within the window) shows it there: white at 0.133 over the dark window, an even 221 gray in the
+/// app's light appearance.
 fn fill(theme: &Theme) -> gpui::Rgba {
-    if theme.dark { gpui::Rgba { r: 1., g: 1., b: 1., a: 0.133 } } else { gpui::Rgba { r: 1., g: 1., b: 1., a: 0.5 } }
+    if theme.dark {
+        gpui::Rgba { r: 1., g: 1., b: 1., a: 0.133 }
+    } else {
+        gpui::Rgba { r: 221. / 255., g: 221. / 255., b: 221. / 255., a: 1. }
+    }
 }
 
 /// The 1 pt line around a player: the label color at 0.08.
@@ -656,8 +661,13 @@ impl BrowserWindow {
                     .w(px(knob_x + KNOB / 2.))
                     .h(px(TRACK))
                     .rounded(px(TRACK / 2.))
-                    // The fill the slider draws in the text color comes out a little brighter in the dark.
-                    .bg(if theme.dark { gpui::hsla(0., 0., 251. / 255., 1.).into() } else { theme.primary_text }),
+                    // The fill the slider draws in the text color comes out a little brighter in the dark, and darker in
+                    // the light.
+                    .bg(if theme.dark {
+                        gpui::hsla(0., 0., 251. / 255., 1.)
+                    } else {
+                        gpui::hsla(0., 0., 8. / 255., 1.)
+                    }),
             )
             .child(
                 div()
