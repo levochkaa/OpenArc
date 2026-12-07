@@ -133,9 +133,11 @@ extension BrowserChromeModel {
             guard let first = local.first else { return false }
             let payload = BrowserSidebarDragPayload(primary: .tab(first), tabIDs: Set(local))
             let move: @MainActor () -> Bool = { [weak self] in
-                guard let self, withArrangementUndo(BrowserStrings.undoMoveAction, {
+                guard let self else { return false }
+                // A drop where the tabs already are moves nothing; the window still shows the first.
+                withArrangementUndo(BrowserStrings.undoMoveAction) {
                     self.commitSidebarDrop(payload: payload, destination: destination)
-                }) else { return false }
+                }
                 selectTab(id: first)
                 return true
             }

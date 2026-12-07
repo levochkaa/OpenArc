@@ -70,6 +70,21 @@ import Testing
         #expect(!pair.second.acceptTabs(ids: [y.id], fromWindowOf: source, at: .init(container: .app)))
     }
 
+    @Test func aTabDroppedWhereItAlreadyIsInTheOtherWindowShowsThere() throws {
+        let pair = Pair(temporary: ["x", "y", "z"])
+        let source = pair.first.model
+        let y = try #require(source.tabs.first { $0.userTitleOverride == "y" })
+        let zHere = try #require(pair.second.tabs.first { $0.userTitleOverride == "z" })
+        #expect(pair.second.acceptTabs(
+            ids: [y.id],
+            fromWindowOf: source,
+            at: .init(container: .temporary("s"), beforeItem: .tab(zHere.id)),
+        ))
+        #expect(pair.second.sidebarSnapshot.temporaryTabs(in: "s").map { $0.userTitleOverride ?? $0.title }
+            == ["x", "y", "z"])
+        #expect(pair.second.tabs.first { $0.id == pair.second.selectedTabID }?.syncID == y.syncID)
+    }
+
     @Test func anAdditionalWindowStartsWithTheSameTabsAndNoPages() {
         let pair = Pair()
         #expect(pair.second.tabs.map(\.syncID) == pair.first.model.tabs.map(\.syncID))
