@@ -1250,17 +1250,24 @@ impl PipOverlay {
             return button.opacity(0.4).into_any_element();
         }
         let command = key.command;
+        let run = move |this: &mut Self, cx: &mut Context<Self>| {
+            match command {
+                Command::Send(command) => this.send(command, None),
+                Command::PlayPause => this.toggle_play(),
+                Command::SeekBy(seconds) => this.seek_by(seconds),
+            }
+            cx.notify();
+        };
+        let entity = cx.entity().downgrade();
         button
             .hover(move |style| style.bg(hover))
             .active(move |style| style.bg(pressed))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                match command {
-                    Command::Send(command) => this.send(command, None),
-                    Command::PlayPause => this.toggle_play(),
-                    Command::SeekBy(seconds) => this.seek_by(seconds),
-                }
-                cx.notify();
-            }))
+            .on_click(cx.listener(move |this, _, _, cx| run(this, cx)))
+            // A press from assistive technology works the key alone, as a button's does: no click goes through the
+            // window, so the pointer's idle timer is left as it was.
+            .on_a11y_action(gpui::accesskit::Action::Click, move |_, _, cx| {
+                entity.update(cx, |this, cx| run(this, cx)).ok();
+            })
             .into_any_element()
     }
 
@@ -1337,6 +1344,12 @@ impl PipOverlay {
                             .child(host),
                     )
                     .on_click(cx.listener(|this, _, _, _| this.send("backToTab", None)))
+                    .on_a11y_action(gpui::accesskit::Action::Click, {
+                        let entity = cx.entity().downgrade();
+                        move |_, _, cx| {
+                            entity.update(cx, |this, _| this.send("backToTab", None)).ok();
+                        }
+                    })
                     .into_any_element(),
             );
         }
