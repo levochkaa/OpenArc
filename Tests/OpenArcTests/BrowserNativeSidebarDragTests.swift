@@ -239,6 +239,19 @@ import Testing
         #expect(h.rows.allSatisfy { $0.dragOpacity == 1 && !$0.isDragging && !$0.isPressed })
     }
 
+    @Test func aDraggedTabKeepsTooltipsAway() throws {
+        let f = SidebarDragFixture()
+        let h = SidebarDragHarness(f)
+        defer { h.close() }
+        let presenter = BrowserNativeTooltipPresenter.shared
+        try h.begin("x")
+        h.move(CGPoint(x: 500, y: 200))
+        let suppressed = presenter.isSuppressed
+        h.view.cancelDragging()
+        #expect(suppressed, "No row shows its tooltip while a tab is dragged over it")
+        #expect(!presenter.isSuppressed, "Tooltips come back once the drag ends")
+    }
+
     @Test func immediateRedragUsesCommittedIdentityAndCurrentPreviewPosition() async throws {
         let f = SidebarDragFixture()
         let h = SidebarDragHarness(f)

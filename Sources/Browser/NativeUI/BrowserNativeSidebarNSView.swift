@@ -2304,6 +2304,8 @@ final class BrowserNativeSidebarNSView: NSView {
     private func updateDragPresentation() {
         if reportedDragging != state.drag.isDragging {
             reportedDragging = state.drag.isDragging
+            // Rows passing under a dragged tab show no tooltips, and the one shown goes.
+            BrowserNativeTooltipPresenter.shared.isSuppressed = reportedDragging || state.isSpacePagerDragging
             onDragInteractionChange(reportedDragging)
         }
         highlightedDropRow?.setDropHighlighted(false)
