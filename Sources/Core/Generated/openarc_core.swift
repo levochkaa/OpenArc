@@ -17640,6 +17640,63 @@ public func FfiConverterTypeCoreShortcut_lift(_ buf: RustBuffer) throws -> CoreS
 
 
 /**
+ * A click's result: the pick after it, and whether the clicked tab shows.
+ */
+public struct CoreSidebarClickResult: Equatable, Hashable {
+    public var pick: CoreSidebarPick
+    public var showsTab: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(pick: CoreSidebarPick, showsTab: Bool) {
+        self.pick = pick
+        self.showsTab = showsTab
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSidebarClickResult: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSidebarClickResult: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSidebarClickResult {
+        return
+            try CoreSidebarClickResult(
+                pick: FfiConverterTypeCoreSidebarPick.read(from: &buf), 
+                showsTab: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSidebarClickResult, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreSidebarPick.write(value.pick, into: &buf)
+        FfiConverterBool.write(value.showsTab, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSidebarClickResult_lift(_ buf: RustBuffer) throws -> CoreSidebarClickResult {
+    return try FfiConverterTypeCoreSidebarClickResult.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSidebarClickResult_lower(_ value: CoreSidebarClickResult) -> RustBuffer {
+    return FfiConverterTypeCoreSidebarClickResult.lower(value)
+}
+
+
+/**
  * A list of siblings: Favorites, a Space's pinned items or one of its folders, or a Space's other tabs.
  */
 public struct CoreSidebarContainer: Equatable, Hashable {
@@ -17751,6 +17808,64 @@ public func FfiConverterTypeCoreSidebarContainerItems_lift(_ buf: RustBuffer) th
 #endif
 @Sendable public func FfiConverterTypeCoreSidebarContainerItems_lower(_ value: CoreSidebarContainerItems) -> RustBuffer {
     return FfiConverterTypeCoreSidebarContainerItems.lower(value)
+}
+
+
+/**
+ * What a drag from `dragged`'s row carries: the whole pick when the tab is in it; else the tab, or every pane of
+ * its Split View (`split`, empty for none), and the pick goes.
+ */
+public struct CoreSidebarDragTabs: Equatable, Hashable {
+    public var tabIds: [String]
+    public var keepsPick: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(tabIds: [String], keepsPick: Bool) {
+        self.tabIds = tabIds
+        self.keepsPick = keepsPick
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSidebarDragTabs: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSidebarDragTabs: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSidebarDragTabs {
+        return
+            try CoreSidebarDragTabs(
+                tabIds: FfiConverterSequenceString.read(from: &buf), 
+                keepsPick: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSidebarDragTabs, into buf: inout [UInt8]) {
+        FfiConverterSequenceString.write(value.tabIds, into: &buf)
+        FfiConverterBool.write(value.keepsPick, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSidebarDragTabs_lift(_ buf: RustBuffer) throws -> CoreSidebarDragTabs {
+    return try FfiConverterTypeCoreSidebarDragTabs.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSidebarDragTabs_lower(_ value: CoreSidebarDragTabs) -> RustBuffer {
+    return FfiConverterTypeCoreSidebarDragTabs.lower(value)
 }
 
 
@@ -18008,6 +18123,69 @@ public func FfiConverterTypeCoreSidebarMovePlan_lift(_ buf: RustBuffer) throws -
 #endif
 @Sendable public func FfiConverterTypeCoreSidebarMovePlan_lower(_ value: CoreSidebarMovePlan) -> RustBuffer {
     return FfiConverterTypeCoreSidebarMovePlan.lower(value)
+}
+
+
+/**
+ * The tabs picked in a window's sidebar and the one a Shift-click counts from.
+ */
+public struct CoreSidebarPick: Equatable, Hashable {
+    /**
+     * In the order the rows show.
+     */
+    public var tabIds: [String]
+    public var anchorId: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * In the order the rows show.
+         */tabIds: [String], anchorId: String?) {
+        self.tabIds = tabIds
+        self.anchorId = anchorId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSidebarPick: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSidebarPick: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSidebarPick {
+        return
+            try CoreSidebarPick(
+                tabIds: FfiConverterSequenceString.read(from: &buf), 
+                anchorId: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSidebarPick, into buf: inout [UInt8]) {
+        FfiConverterSequenceString.write(value.tabIds, into: &buf)
+        FfiConverterOptionString.write(value.anchorId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSidebarPick_lift(_ buf: RustBuffer) throws -> CoreSidebarPick {
+    return try FfiConverterTypeCoreSidebarPick.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSidebarPick_lower(_ value: CoreSidebarPick) -> RustBuffer {
+    return FfiConverterTypeCoreSidebarPick.lower(value)
 }
 
 
@@ -29922,6 +30100,91 @@ public func FfiConverterTypeCoreShortcutConflict_lift(_ buf: RustBuffer) throws 
 #endif
 @Sendable public func FfiConverterTypeCoreShortcutConflict_lower(_ value: CoreShortcutConflict) -> RustBuffer {
     return FfiConverterTypeCoreShortcutConflict.lower(value)
+}
+
+
+
+/**
+ * How a row was clicked.
+ */
+
+public enum CoreSidebarClick: Equatable, Hashable {
+    
+    /**
+     * No modifier: the pick starts over and the tab shows.
+     */
+    case plain
+    /**
+     * Command: the tab joins the pick or leaves it.
+     */
+    case toggle
+    /**
+     * Shift: the tabs from the anchor to the clicked one join the pick.
+     */
+    case extend
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreSidebarClick: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSidebarClick: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSidebarClick
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSidebarClick {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .plain
+        
+        case 2: return .toggle
+        
+        case 3: return .extend
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreSidebarClick, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .plain:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .toggle:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .extend:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSidebarClick_lift(_ buf: RustBuffer) throws -> CoreSidebarClick {
+    return try FfiConverterTypeCoreSidebarClick.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSidebarClick_lower(_ value: CoreSidebarClick) -> RustBuffer {
+    return FfiConverterTypeCoreSidebarClick.lower(value)
 }
 
 
@@ -43816,6 +44079,74 @@ public func coreSidebarDropTarget(item: CoreSyncEntityRef, position: CoreDropPos
 })
 }
 /**
+ * The tabs ⌘W archives: the pick when it holds more than one tab still open (`open`), else the shown tab.
+ */
+public func coreSidebarArchiveTabs(pick: CoreSidebarPick, shown: String?, `open`: [String]) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sidebar_archive_tabs(
+        FfiConverterTypeCoreSidebarPick_lower(pick),
+        FfiConverterOptionString.lower(shown),
+        FfiConverterSequenceString.lower(`open`),uniffiCallStatus
+    )
+})
+}
+public func coreSidebarDragTabs(pick: CoreSidebarPick, dragged: String, split: [String]) -> CoreSidebarDragTabs  {
+    return try!  FfiConverterTypeCoreSidebarDragTabs_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sidebar_drag_tabs(
+        FfiConverterTypeCoreSidebarPick_lower(pick),
+        FfiConverterString.lower(dragged),
+        FfiConverterSequenceString.lower(split),uniffiCallStatus
+    )
+})
+}
+/**
+ * The tabs New Folder from `clicked`'s menu gathers: the pick, the shown tab and the clicked one, those of them
+ * among `listed` (the selected Space's pinned and other tabs), in `listed`'s order.
+ */
+public func coreSidebarFolderCreationTabs(pick: CoreSidebarPick, clicked: String, shown: String?, listed: [String]) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sidebar_folder_creation_tabs(
+        FfiConverterTypeCoreSidebarPick_lower(pick),
+        FfiConverterString.lower(clicked),
+        FfiConverterOptionString.lower(shown),
+        FfiConverterSequenceString.lower(listed),uniffiCallStatus
+    )
+})
+}
+/**
+ * A click on the row of `clicked`. `favorite` is a Favorite's tile, which picks nothing; `visible` lists the tab
+ * rows the selected Space shows, in order; `shown` is the tab on screen.
+ */
+public func coreSidebarPickClick(pick: CoreSidebarPick, click: CoreSidebarClick, clicked: String, favorite: Bool, shown: String?, visible: [String]) -> CoreSidebarClickResult  {
+    return try!  FfiConverterTypeCoreSidebarClickResult_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sidebar_pick_click(
+        FfiConverterTypeCoreSidebarPick_lower(pick),
+        FfiConverterTypeCoreSidebarClick_lower(click),
+        FfiConverterString.lower(clicked),
+        FfiConverterBool.lower(favorite),
+        FfiConverterOptionString.lower(shown),
+        FfiConverterSequenceString.lower(visible),uniffiCallStatus
+    )
+})
+}
+/**
+ * The pick once the sidebar changed: only tabs still among `listed` (the selected Space's pinned and other tabs)
+ * stay, and the anchor only while its tab does.
+ */
+public func coreSidebarPickKept(pick: CoreSidebarPick, listed: [String]) -> CoreSidebarPick  {
+    return try!  FfiConverterTypeCoreSidebarPick_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sidebar_pick_kept(
+        FfiConverterTypeCoreSidebarPick_lower(pick),
+        FfiConverterSequenceString.lower(listed),uniffiCallStatus
+    )
+})
+}
+/**
  * An origin as a prompt shows it: its host, and its port when it has one.
  */
 public func coreSitePermissionDisplayOrigin(origin: String) -> String  {
@@ -47034,6 +47365,21 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_sidebar_drop_target() != 48123) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sidebar_archive_tabs() != 6889) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sidebar_drag_tabs() != 60307) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sidebar_folder_creation_tabs() != 52748) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sidebar_pick_click() != 32147) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sidebar_pick_kept() != 29092) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_site_permission_display_origin() != 55133) {
