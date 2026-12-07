@@ -1248,9 +1248,33 @@ SCENARIO: list[dict] = [
      "pointer": True},
     {"name": "easel-fixture-nudged", "keys": ["shift", "right"], "settle": 1.0, "easel_fixture": True},
     {"name": "easel-fixture-cleared", "keys": ["escape"], "settle": 1.0, "easel_fixture": True},
+    # The Easel's menus, at places in the window (its objects have no elements): the row's, Share's, the canvas's,
+    # and each kind of object's (text with a link, a title, a link card, a picture card, a live card's bar). A
+    # secondary click selects the object under it, so the last step clears the selection again.
+    {"name": "easel-row-menu", "menu": "browser.sidebar.tab.", "label": "Parity Easel", "right_click": True,
+     "easel_fixture": True, "pointer": True},
+    {"name": "easel-share-menu", "menu": "browser.easel.share", "at": [1214, 754, 44, 44], "menu_press": True,
+     "easel_fixture": True, "pointer": True},
+    {"name": "easel-canvas-menu", "menu": "browser.easel.canvas", "at": [400, 700, 40, 40], "right_click": True,
+     "easel_fixture": True, "pointer": True},
+    {"name": "easel-text-menu", "menu": "browser.easel.canvas", "at": [860, 204, 20, 16], "right_click": True,
+     "easel_fixture": True, "pointer": True},
+    {"name": "easel-heading-menu", "menu": "browser.easel.canvas", "at": [480, 136, 40, 20], "right_click": True,
+     "easel_fixture": True, "pointer": True},
+    {"name": "easel-title-menu", "menu": "browser.easel.canvas", "at": [728, 56, 40, 20], "right_click": True,
+     "easel_fixture": True, "pointer": True},
+    {"name": "easel-link-menu", "menu": "browser.easel.canvas", "at": [960, 300, 40, 20], "right_click": True,
+     "easel_fixture": True, "pointer": True},
+    {"name": "easel-card-menu", "menu": "browser.easel.canvas", "at": [416, 600, 40, 20], "right_click": True,
+     "easel_fixture": True, "pointer": True},
+    {"name": "easel-live-menu", "menu": "browser.easel.canvas", "at": [874, 390, 40, 16], "right_click": True,
+     "easel_fixture": True, "pointer": True},
+    {"name": "easel-menus-done", "keys": ["escape"], "settle": 1.0, "easel_fixture": True},
     {"name": "easel-fixture-zoomed", "pinch": [600, 420, 10, 0.06], "settle": 1.5, "easel_fixture": True,
      "pointer": True},
-    # A page of the fixture's own site for Boosts in Violet's tab: a heading, two paragraphs and a box.
+    # A page of the fixture's own site for Boosts in Violet's tab: a heading, two paragraphs and a box. The steps
+    # before leave the new Space shown, and the GPUI sidebar lists no other Space's rows, so its Space comes first.
+    {"name": "boost-space", "agent": "run", "args": ["space", "select", "Space 1"], "settle": 1.5},
     {"name": "boost-tab", "press": "browser.sidebar.tab.", "label": "Violet", "settle": 1.0},
     {"name": "boost-page-open", "keys": ["cmd", "l"], "settle": 0.8},
     {"name": "boost-page", "type": "openarc-parity.localhost:47731/boost.html\n", "settle": 2.5},
@@ -1625,14 +1649,15 @@ def menu_items(step: dict, copy: Copy, fallback: list | None = None) -> list[str
     """Opens the row's context menu, reads its items and closes it. An element AppKit lists no accessibility for
     takes the other copy's frame (`fallback`): both lay out alike."""
     elements = [e for e in copy.elements(step["menu"]) if e["label"].startswith(step.get("label", ""))]
-    if not elements and fallback:
+    if fallback and (not elements or "at" in step):
+        # `at` names a place in the window, for what has no element of its own (an Easel's objects).
         elements = [{"id": "", "frame": fallback}]
     if not elements:
         return f"no element {step['menu']}* labelled {step.get('label')!r}"
     # AppKit's rows show their menu through accessibility; GPUI's take a right click, which cua-driver delivers to
     # the background window (an event posted to the process does not reach it).
     shown = False
-    if step.get("menu_press"):
+    if step.get("menu_press") and elements[0]["id"]:
         # A control whose press shows its menu, as the command bar's magnifier.
         shown = copy.press(elements[0]["id"])
     elif not step.get("right_click"):
@@ -1645,8 +1670,10 @@ def menu_items(step: dict, copy: Copy, fallback: list | None = None) -> list[str
         shot = cua("get_window_state", {"pid": copy.pid, "window_id": copy.window, "include_accessibility_tree": False,
                                         "screenshot_out_file": str(WORK / "menu-scale.png")})
         scale = shot.get("screenshot_width", window_width) / window_width
-        cua("right_click", {"pid": copy.pid, "window_id": copy.window,
-                            "x": (x + width / 2 - window_x) * scale, "y": (y + height / 2 - window_y) * scale})
+        # A control without an element whose press shows its menu takes a click there (the Easel's Share).
+        cua("click" if step.get("menu_press") else "right_click",
+            {"pid": copy.pid, "window_id": copy.window,
+             "x": (x + width / 2 - window_x) * scale, "y": (y + height / 2 - window_y) * scale})
         note_own_input()
     items: list[str] = []
     for _ in range(10):
@@ -2019,7 +2046,8 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                 result["differs"] = 1.0
         return result
     if "menu" in step:
-        frame = hover_frame({"hover": step["menu"], "label": step.get("label", "")}, copies)
+        place = {"at": step["at"]} if "at" in step else {}
+        frame = hover_frame({"hover": step["menu"], "label": step.get("label", ""), **place}, copies)
         menus = {copy.kind: menu_items(step, copy, frame) for copy in copies}
         result["menu"] = menus
         appkit, gpui = menus["appkit"], menus["gpui"]

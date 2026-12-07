@@ -1140,7 +1140,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   picture of its part every 5 s while its Easel shows and the page is open in the window, as AppKit's `refreshLiveCapture`
   does, and the canvas draws it (the store tells views a picture was written again under its name): the fixture's
   Easel has a live capture of the Orange tab's page below its first screen, gray until the page is open, and the
-  control file's `easel-picture` shows it orange 5 s after. Not yet: web addresses dropped from other apps (GPUI's drops carry only files), and the color picker, text menu, menus, ⌘K's prompt, link fetching and drops checked
+  control file's `easel-picture` shows it orange 5 s after. The Easel's menus have steps at places in the window
+  (pointer, run only when named): the row's (`easel-row-menu`), Share's (`easel-share-menu`), the canvas's
+  (`easel-canvas-menu`) and each kind of object's (`easel-text-menu`, `easel-heading-menu`, `easel-title-menu`,
+  `easel-link-menu`, `easel-card-menu`, `easel-live-menu`); not yet run, as they need the pointer. Not yet: web addresses dropped from other apps (GPUI's drops carry only files), and the color picker, text menu, menus, ⌘K's prompt, link fetching and drops checked
   against AppKit in the harness (they need the pointer or the network). A pinch magnifies a live page as AppKit
   magnifies its web view: laid out at 1×, its view scaled by its layer (`NativeView::set_scale`); the color picker
   and the text menu are laid out at 1× and grow with the zoom, as on AppKit's magnified canvas. The tools show the
