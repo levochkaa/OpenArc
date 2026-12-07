@@ -339,6 +339,7 @@ impl AreaCaptureOverlay {
         cx.notify();
     }
 
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     fn drag_to(&mut self, to: Point<Pixels>, cx: &mut Context<Self>) {
         let Some(start) = self.start else { return };
         let now = self.clamped(to);
@@ -1520,6 +1521,8 @@ impl BrowserWindow {
             })
             .detach();
         }
+        #[cfg(not(target_os = "macos"))]
+        let _ = cx;
     }
 
     /// A step of a Shift-Command drag over the page: it captures the outlined part to the clipboard.
