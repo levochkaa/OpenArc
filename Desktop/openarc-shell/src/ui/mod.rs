@@ -171,7 +171,8 @@ pub(crate) fn front_display(cx: &mut gpui::App) -> Option<std::rc::Rc<dyn gpui::
         .or_else(|| cx.primary_display())
 }
 
-fn parity_display(cx: &gpui::App) -> Option<std::rc::Rc<dyn gpui::PlatformDisplay>> {
+/// A parity run's own display, where its copy's windows open; none outside a run.
+pub(crate) fn parity_display(cx: &gpui::App) -> Option<std::rc::Rc<dyn gpui::PlatformDisplay>> {
     if !std::env::args().any(|argument| argument == "--parity-background") {
         return None;
     }

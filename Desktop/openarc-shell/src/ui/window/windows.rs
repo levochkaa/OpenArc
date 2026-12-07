@@ -11,7 +11,7 @@ use gpui::{
     WindowBounds, WindowHandle, WindowOptions, actions, point, px, size,
 };
 
-use super::{BrowserWindow, LivePage, reserve_shortcuts};
+use super::{BrowserWindow, LivePage, reserve_shortcuts, screen_frames};
 use crate::{
     engine::{PageEngine, PageEvent, PageId},
     platform::PageSurface,
@@ -28,9 +28,9 @@ const RESTORE_WINDOWS_KEY: &str = "browser.settings.restoreWindowsOnLaunch";
 const DEFAULT_PROFILE_ID: &str = "Default";
 /// A new window opens this far right of and below the window it comes from, at its size.
 const NEW_WINDOW_OFFSET: f32 = 28.;
-/// A new window's size when it comes from no window or a full-screen one.
-const NEW_WINDOW_SIZE: (f32, f32) = (1360., 860.);
-const FIRST_WINDOW_SIZE: (f32, f32) = (1280., 820.);
+/// A window's size where nothing gives it one: the profile's first window before its frame is kept, and a new window
+/// from none or a full-screen one.
+const WINDOW_SIZE: (f32, f32) = (1360., 860.);
 const WINDOW_MIN_SIZE: (f32, f32) = (470., 382.);
 
 /// How a window comes to be.
@@ -46,6 +46,8 @@ pub struct Opening {
     /// A Blank Window: a session of its own that no one saves, outside the Spaces, with the profile's pages; tabs
     /// dragged out of every window land in one.
     pub blank: bool,
+    /// The display its bounds count on: the front window's without one.
+    pub display: Option<gpui::DisplayId>,
 }
 
 /// What a window knows of its place among the others.
@@ -186,8 +188,7 @@ pub(crate) fn open_first(
     cx: &mut App,
 ) -> anyhow::Result<()> {
     start(engine, storage.clone(), events, activate, cx);
-    let bounds = Bounds::centered(None, size(px(FIRST_WINDOW_SIZE.0), px(FIRST_WINDOW_SIZE.1)), cx);
-    open(session, None, WindowBounds::Windowed(bounds), Opening::default(), cx)?;
+    open_profile_first(session, cx)?;
     restore_additional(cx);
     crate::ui::sync::start(storage.as_ref(), cx);
     crate::ui::favicons::start_service(cx);
@@ -220,6 +221,30 @@ pub(crate) fn open_first(
         cx.activate(true);
     }
     Ok(())
+}
+
+/// The profile's first window on `session`: where the profile's first window was left (the frame the Mac app keeps
+/// under its autosave name), else at 1360 x 860 centered on the primary display (the run's own in a check), as
+/// `NSWindow.center` places a window made at the screen's origin. It keeps its frame from then on.
+fn open_profile_first(session: Session, cx: &mut App) -> anyhow::Result<WindowHandle<BrowserWindow>> {
+    let (display, bounds) = match screen_frames::saved_first_frame(DEFAULT_PROFILE_ID, cx) {
+        Some((display, bounds)) => (Some(display), bounds),
+        None => {
+            let display = crate::ui::parity_display(cx).or_else(|| cx.primary_display()).map(|display| display.id());
+            (display, system_centered(size(px(WINDOW_SIZE.0), px(WINDOW_SIZE.1)), display, cx))
+        }
+    };
+    let handle = open(session, None, WindowBounds::Windowed(bounds), Opening { display, ..Opening::default() }, cx)?;
+    handle
+        .update(cx, |_, window, cx| {
+            screen_frames::save_first_frame(DEFAULT_PROFILE_ID, window, cx);
+            cx.observe_window_bounds(window, |_, window, cx| {
+                screen_frames::save_first_frame(DEFAULT_PROFILE_ID, window, cx);
+            })
+            .detach();
+        })
+        .ok();
+    Ok(handle)
 }
 
 /// What every launch sets up before its first window: the windows' list, the route of engine events to them, and
@@ -311,11 +336,9 @@ fn open(
     // An incognito window keeps nothing; the profile's windows share its storage.
     let storage = if incognito { None } else { storage.or(profile_storage) };
     let (sender, receiver) = async_channel::unbounded();
-    // On the display of the app's window in front, as AppKit opens one on the key window's screen.
-    let options = WindowOptions {
-        display_id: crate::ui::front_display(cx).map(|display| display.id()),
-        ..window_options(bounds)
-    };
+    // On the display of the app's window in front, as AppKit opens one on the key window's screen, unless it says.
+    let display_id = opening.display.or_else(|| crate::ui::front_display(cx).map(|display| display.id()));
+    let options = WindowOptions { display_id, ..window_options(bounds) };
     let handle = cx.open_window(options, |window, cx| {
         cx.new(|cx| BrowserWindow::new(session, storage, engine, receiver, opening, window, cx))
     })?;
@@ -342,8 +365,19 @@ fn open(
 /// File ▸ New Window: another window of the profile beside the one it comes from, at its size a step down and to the
 /// right (full screen when it is), on the Space it shows and with its sidebar's width, the command bar open for a page.
 /// It comes from the profile window in front of the active app, else the one that was in front last, else the first.
+/// With none open (incognito windows alone), the profile's first window opens again, as at launch: on the session as
+/// saved, where the first window was left.
 pub(crate) fn new_window(cx: &mut App) {
-    let Some(source) = profile_source(cx) else { return };
+    let Some(source) = source(cx, true) else {
+        let storage = cx.try_global::<Windows>().and_then(|windows| windows.storage.clone());
+        let snapshot = storage.and_then(|storage| {
+            storage.load().map_err(|error| log::error!("cannot read the session: {error:#}")).ok().flatten()
+        });
+        if let Err(error) = open_profile_first(Session::new(snapshot), cx) {
+            log::error!("cannot open a window: {error:#}");
+        }
+        return;
+    };
     let Ok((snapshot, today, space, sidebar_width, bounds, visible)) = source.update(cx, |view, window, cx| {
         (
             view.session.snapshot(),
@@ -366,6 +400,7 @@ pub(crate) fn new_window(cx: &mut App) {
         sidebar_width: Some(sidebar_width),
         incognito: false,
         blank: false,
+        display: None,
     };
     if let Err(error) = open(session, None, bounds, opening, cx) {
         log::error!("cannot open a window: {error:#}");
@@ -389,7 +424,7 @@ fn open_incognito_window(url: Option<&str>, cx: &mut App) {
     if !engine.has_private_pages() {
         return;
     }
-    let bounds = beside(source_frame(any_source(cx), cx), cx);
+    let bounds = beside(source_frame(source(cx, false), cx), cx);
     let mut session = Session::new(None);
     let tab = url.map(|url| session.open_tab(url));
     let opening = Opening { incognito: true, tab, ..Opening::default() };
@@ -401,7 +436,7 @@ fn open_incognito_window(url: Option<&str>, cx: &mut App) {
 /// File ▸ Blank Window: a window of the profile outside its Spaces, placed as an incognito window, with a session of
 /// its own that nothing saves; the command bar asks where to go.
 pub(crate) fn new_blank_window(cx: &mut App) {
-    let bounds = beside(source_frame(any_source(cx), cx), cx);
+    let bounds = beside(source_frame(source(cx, false), cx), cx);
     let opening = Opening { blank: true, ..Opening::default() };
     if let Err(error) = open(Session::new(None), None, bounds, opening, cx) {
         log::error!("cannot open a blank window: {error:#}");
@@ -428,9 +463,9 @@ fn beside(source: Option<SourceFrame>, cx: &mut App) -> WindowBounds {
             WindowBounds::Windowed(cascaded(bounds, visible))
         }
         Some((WindowBounds::Fullscreen(_), _)) => {
-            WindowBounds::Fullscreen(system_centered(size(px(NEW_WINDOW_SIZE.0), px(NEW_WINDOW_SIZE.1)), None, cx))
+            WindowBounds::Fullscreen(system_centered(size(px(WINDOW_SIZE.0), px(WINDOW_SIZE.1)), None, cx))
         }
-        None => WindowBounds::Windowed(system_centered(size(px(NEW_WINDOW_SIZE.0), px(NEW_WINDOW_SIZE.1)), None, cx)),
+        None => WindowBounds::Windowed(system_centered(size(px(WINDOW_SIZE.0), px(WINDOW_SIZE.1)), None, cx)),
     }
 }
 
@@ -474,39 +509,48 @@ fn centered_in(visible: Bounds<Pixels>, size: gpui::Size<Pixels>) -> Bounds<Pixe
     }
 }
 
-/// The browser window in front of the active app: the one with the keys, or the one last in front while another of
-/// the app's windows has them. None while the app is in the background.
-fn active_entry(cx: &App) -> Option<&Entry> {
-    let active = cx.active_window()?;
-    let entries = &cx.try_global::<Windows>()?.entries;
-    entries
-        .iter()
-        .find(|entry| entry.handle.window_id() == active.window_id())
-        .or_else(|| entries.iter().filter(|entry| entry.key > 0).max_by_key(|entry| entry.key))
+/// What the source choice knows of a window: whether it is an incognito or Blank Window, and when it last got the keys
+/// (0 before it has).
+#[derive(Clone, Copy)]
+struct Candidate {
+    incognito: bool,
+    key: u64,
 }
 
-/// The window a new profile window comes from: the active profile window, else the profile window that had the keys
-/// last, else the first one open.
-fn profile_source(cx: &App) -> Option<WindowHandle<BrowserWindow>> {
-    if let Some(entry) = active_entry(cx).filter(|entry| !entry.incognito) {
-        return Some(entry.handle);
+/// Which window opens a new one, by its index in `windows`, `active` the window with the keys: the browser window in
+/// front of the active app is that one, or the one that had the keys last while another of the app's windows has
+/// them. A new profile window comes from that window when it is a profile window, else the profile window that had
+/// the keys last, else the first one open; none without a profile window, when the profile's first window opens
+/// again. An incognito or Blank Window comes from that window of any kind, else the first profile window.
+fn source_index(windows: &[Candidate], active: Option<Option<usize>>, profile: bool) -> Option<usize> {
+    let last_key = |profile_only: bool| {
+        windows
+            .iter()
+            .enumerate()
+            .filter(|(_, window)| window.key > 0 && !(profile_only && window.incognito))
+            .max_by_key(|(_, window)| window.key)
+            .map(|(index, _)| index)
+    };
+    let in_front = active.and_then(|active| active.or_else(|| last_key(false)));
+    if let Some(index) = in_front.filter(|index| !profile || !windows[*index].incognito) {
+        return Some(index);
     }
-    let entries = &cx.try_global::<Windows>()?.entries;
-    entries
-        .iter()
-        .filter(|entry| !entry.incognito && entry.key > 0)
-        .max_by_key(|entry| entry.key)
-        .or_else(|| entries.iter().find(|entry| !entry.incognito))
-        .map(|entry| entry.handle)
+    let first = windows.iter().position(|window| !window.incognito);
+    if profile { last_key(true).or(first) } else { first }
 }
 
-/// The window an incognito or Blank Window comes from: the active browser window of any kind, else the first profile
-/// window open.
-fn any_source(cx: &App) -> Option<WindowHandle<BrowserWindow>> {
-    if let Some(entry) = active_entry(cx) {
-        return Some(entry.handle);
-    }
-    cx.try_global::<Windows>()?.entries.iter().find(|entry| !entry.incognito).map(|entry| entry.handle)
+/// The window a new window comes from ([`source_index`]): `profile` for a profile window, else for an incognito or
+/// Blank Window.
+fn source(cx: &App, profile: bool) -> Option<WindowHandle<BrowserWindow>> {
+    let entries = &cx.try_global::<Windows>()?.entries;
+    let candidates: Vec<Candidate> =
+        entries.iter().map(|entry| Candidate { incognito: entry.incognito, key: entry.key }).collect();
+    // None while the app is in the background; Some(None) while a window of the app that is not a browser window has
+    // the keys.
+    let active = cx
+        .active_window()
+        .map(|active| entries.iter().position(|entry| entry.handle.window_id() == active.window_id()));
+    source_index(&candidates, active, profile).map(|index| entries[index].handle)
 }
 
 /// The front window: the one that came forward last.
@@ -1021,33 +1065,7 @@ fn quit(cx: &mut App) {
     }
 }
 
-/// `NSStringFromRect` of a window's frame: Cocoa's screen coordinates start at the primary screen's bottom left.
-fn frame_string(bounds: Bounds<Pixels>, primary_height: f32) -> String {
-    let (x, top) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
-    let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-    let y = primary_height - top - height;
-    format!("{{{{{x}, {y}}}, {{{width}, {height}}}}}")
-}
-
-/// The frame `NSStringFromRect` wrote, in GPUI's coordinates (origin at the primary screen's top left).
-fn parse_frame(frame: &str, primary_height: f32) -> Option<Bounds<Pixels>> {
-    let numbers: Vec<f32> = frame
-        .split(|character: char| !(character.is_ascii_digit() || matches!(character, '.' | '-' | 'e')))
-        .filter(|part| !part.is_empty())
-        .map(str::parse)
-        .collect::<Result<_, _>>()
-        .ok()?;
-    let [x, y, width, height] = numbers[..] else { return None };
-    (width > 0. && height > 0.)
-        .then(|| Bounds { origin: point(px(x), px(primary_height - y - height)), size: size(px(width), px(height)) })
-}
-
-fn primary_height(cx: &App) -> f32 {
-    cx.primary_display().map_or(0., |display| f32::from(display.bounds().size.height))
-}
-
 fn record_additional(cx: &mut App) {
-    let primary = primary_height(cx);
     let handles: Vec<WindowHandle<BrowserWindow>> = cx
         .try_global::<Windows>()
         .map(|windows| windows.entries.iter().map(|entry| entry.handle).collect())
@@ -1056,10 +1074,11 @@ fn record_additional(cx: &mut App) {
         .into_iter()
         .filter_map(|handle| {
             handle
-                .update(cx, |view, window, _| {
+                .update(cx, |view, window, cx| {
+                    let frame = screen_frames::rect_string(window, cx)?;
                     view.windows.additional.then(|| WindowRecord {
                         profile_id: DEFAULT_PROFILE_ID.to_owned(),
-                        frame: frame_string(window.bounds(), primary),
+                        frame,
                         space_id: Some(view.session.selected_space().id.clone()),
                         selected_tab_sync_id: view.session.shown_tab().map(|tab| tab.id().to_owned()),
                     })
@@ -1106,7 +1125,6 @@ fn restore_additional(cx: &mut App) {
     if records.is_empty() || !openarc_native::defaults_bool(RESTORE_WINDOWS_KEY, true) {
         return;
     }
-    let primary = primary_height(cx);
     for record in records.into_iter().filter(|record| record.profile_id == DEFAULT_PROFILE_ID) {
         let Some(source) = front(cx) else { return };
         let Ok((snapshot, today, sidebar_width)) = source.update(cx, |view, _, _| {
@@ -1114,8 +1132,10 @@ fn restore_additional(cx: &mut App) {
         }) else {
             return;
         };
-        let bounds = parse_frame(&record.frame, primary)
-            .unwrap_or_else(|| Bounds::centered(None, size(px(FIRST_WINDOW_SIZE.0), px(FIRST_WINDOW_SIZE.1)), cx));
+        let (display, bounds) = match screen_frames::from_rect_string(&record.frame, cx) {
+            Some((display, bounds)) => (Some(display), bounds),
+            None => (None, system_centered(size(px(WINDOW_SIZE.0), px(WINDOW_SIZE.1)), None, cx)),
+        };
         let mut session = Session::new(Some(snapshot));
         session.set_today_groups(today);
         let opening = Opening {
@@ -1125,6 +1145,7 @@ fn restore_additional(cx: &mut App) {
             sidebar_width: Some(sidebar_width),
             incognito: false,
             blank: false,
+            display,
         };
         if let Err(error) = open(session, None, WindowBounds::Windowed(bounds), opening, cx) {
             log::error!("cannot restore a window: {error:#}");
@@ -1539,14 +1560,6 @@ impl BrowserWindow {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_frame_reads_back_as_written() {
-        let bounds = Bounds { origin: point(px(120.), px(80.)), size: size(px(1360.), px(860.)) };
-        let frame = frame_string(bounds, 1117.);
-        assert_eq!(frame, "{{120, 177}, {1360, 860}}");
-        assert_eq!(parse_frame(&frame, 1117.), Some(bounds));
-    }
-
     fn rect(x: f32, y: f32, width: f32, height: f32) -> Bounds<Pixels> {
         Bounds { origin: point(px(x), px(y)), size: size(px(width), px(height)) }
     }
@@ -1568,6 +1581,31 @@ mod tests {
         assert_eq!(centered_in(visible, size(px(1120.), px(760.))), rect(720., 193., 1120., 760.));
         assert_eq!(centered_in(visible, size(px(1360.), px(860.))), rect(600., 168., 1360., 860.));
         assert_eq!(centered_in(visible, size(px(1121.), px(761.))), rect(719., 193., 1121., 761.));
+    }
+
+    #[test]
+    fn a_new_window_comes_from_the_window_the_mac_app_picks() {
+        let window = |incognito: bool, key: u64| Candidate { incognito, key };
+        // A profile window, an incognito window with the keys, a second profile window that had them before.
+        let windows = [window(false, 0), window(true, 3), window(false, 2)];
+        assert_eq!(source_index(&windows, Some(Some(1)), true), Some(2));
+        assert_eq!(source_index(&windows, Some(Some(1)), false), Some(1));
+        assert_eq!(source_index(&windows, Some(Some(0)), true), Some(0));
+        // Settings has the keys: the browser window that had them last is in front.
+        assert_eq!(source_index(&windows, Some(None), false), Some(1));
+        // In the background: the profile window that had the keys last, or the first profile window.
+        assert_eq!(source_index(&windows, None, true), Some(2));
+        assert_eq!(source_index(&windows, None, false), Some(0));
+    }
+
+    #[test]
+    fn without_a_profile_window_the_first_one_opens_again() {
+        let windows = [Candidate { incognito: true, key: 4 }];
+        assert_eq!(source_index(&windows, Some(Some(0)), true), None);
+        assert_eq!(source_index(&windows, None, true), None);
+        assert_eq!(source_index(&[], None, true), None);
+        // An incognito window still comes from the incognito one in front.
+        assert_eq!(source_index(&windows, Some(Some(0)), false), Some(0));
     }
 
     #[test]

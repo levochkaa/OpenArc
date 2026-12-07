@@ -336,6 +336,33 @@ pub fn window_number_at(x: f64, y: f64) -> i64 {
     i64::from(unsafe { ffi::oa_native_window_number_at(x, y) })
 }
 
+/// macOS: where display `id` sits among the displays, `[x, y, width, height]` from the primary display's top left
+/// with y down (`CGDisplayBounds`); none for a display that is gone, and none elsewhere.
+pub fn display_frame(id: u32) -> Option<[f64; 4]> {
+    #[cfg(target_os = "macos")]
+    {
+        #[repr(C)]
+        struct Rect {
+            x: f64,
+            y: f64,
+            width: f64,
+            height: f64,
+        }
+        #[link(name = "CoreGraphics", kind = "framework")]
+        unsafe extern "C" {
+            fn CGDisplayBounds(display: u32) -> Rect;
+        }
+        // SAFETY: a plain query; an unknown display gives an empty rectangle.
+        let rect = unsafe { CGDisplayBounds(id) };
+        (rect.width > 0. && rect.height > 0.).then_some([rect.x, rect.y, rect.width, rect.height])
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = id;
+        None
+    }
+}
+
 /// Whether the system asks for less motion: the chrome then changes at once instead of animating.
 pub fn reduce_motion() -> bool {
     #[cfg(target_os = "macos")]

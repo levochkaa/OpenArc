@@ -1,5 +1,5 @@
 //! A control file for checks (`script/gpui_shell/parity.py` on Windows and Linux, where no accessibility API reaches
-//! the shell from a script): with `OPENARC_SHELL_CONTROL=<file>`, the window reads one command a line as the file
+//! the shell from a script): with `OPENARC_SHELL_CONTROL=<file>`, the app reads one command a line as the file
 //! grows and appends each answer, numbered as its line, to `<file>.out`. Presses go through the same code as a
 //! click; keys and text come through the system as a person's do. Each command goes to the front window: the one that
 //! opened or came forward last.
@@ -35,13 +35,14 @@ use gpui::{Context, Window};
 use super::BrowserWindow;
 
 impl BrowserWindow {
-    /// Starts reading the control file `OPENARC_SHELL_CONTROL` names, when it names one.
-    pub(super) fn start_control(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Starts reading the control file `OPENARC_SHELL_CONTROL` names, when it names one, for the life of the app: the
+    /// window that starts it may close while others stay.
+    pub(super) fn start_control(&mut self, cx: &mut Context<Self>) {
         let Some(path) = std::env::var_os("OPENARC_SHELL_CONTROL").map(PathBuf::from) else { return };
         let answers = path.with_extension("out");
         let _ = std::fs::write(&answers, "");
         log::info!("reading commands from {}", path.display());
-        self.control_task = Some(cx.spawn_in(window, async move |this, cx| {
+        cx.spawn(async move |_, cx| {
             let mut done = 0usize;
             loop {
                 cx.background_executor().timer(Duration::from_millis(150)).await;
@@ -51,8 +52,8 @@ impl BrowserWindow {
                 let lines: Vec<String> = complete.lines().skip(done).map(str::to_owned).collect();
                 for line in lines {
                     done += 1;
-                    // The front window takes it, outside this window's own update.
-                    let front = this.update(cx, |_, cx| Self::front_window(cx)).ok().flatten();
+                    // The front window takes it, outside any window's own update.
+                    let front = cx.update(|cx| Self::front_window(cx));
                     let answer = front
                         .and_then(|front| {
                             front.update(cx, |view, window, cx| view.control(line.trim(), window, cx)).ok()
@@ -63,7 +64,8 @@ impl BrowserWindow {
                     let _ = std::fs::write(&answers, out);
                 }
             }
-        }));
+        })
+        .detach();
     }
 
     fn control(&mut self, line: &str, window: &mut Window, cx: &mut Context<Self>) -> String {

@@ -295,6 +295,7 @@ pub use page_extras::{
 pub(crate) mod page_tools;
 use page_tools::PageToolsHost as _;
 mod peek;
+mod screen_frames;
 mod share;
 mod sidebar;
 mod sidebar_drag;
@@ -494,8 +495,6 @@ pub struct BrowserWindow {
     bars: site_toolbar::Bars,
     area_capture: area_capture::AreaCaptureState,
     page_tools: page_tools::PageToolsState,
-    /// Reads the control file of checks (`control.rs`).
-    control_task: Option<Task<()>>,
     /// What the app menus were last set for.
     menu_state: Option<super::app_menu::MenuState>,
     window_title: String,
@@ -645,7 +644,6 @@ impl BrowserWindow {
             hover_sidebar_task: None,
             menu_state: None,
             _activation: None,
-            control_task: None,
             permission_requests: Vec::new(),
             permission_prompt: None,
             password_prompt: None,
@@ -724,7 +722,7 @@ impl BrowserWindow {
         this.install_boost_scripts();
         this.session.set_viewing(window.is_window_active());
         if Self::is_first_window(cx) {
-            this.start_control(window, cx);
+            this.start_control(cx);
         }
         Self::start_page_extras(cx);
         this._activation = Some(cx.observe_window_activation(window, |this, window, cx| {
