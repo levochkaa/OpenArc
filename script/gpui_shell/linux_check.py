@@ -195,6 +195,10 @@ def scenario(shell: Shell) -> list[tuple[str, object]]:
         ("close-tab", press("action openarc::CloseTab"), dict(shown=lambda title: title is not None)),
         ("audio-playing", open_location(f"{SITE}/audio.html"), dict(url=lambda url: url.endswith("/audio.html"))),
         ("downloads", press("action openarc::ViewDownloads"), dict(downloads=lambda count: count is not None)),
+        # The Library takes the sidebar's place on its Downloads, then leaves and comes back on the section used last.
+        ("library-closed", press("action openarc::ViewLibrary"), dict(library=None)),
+        ("library-open", press("action openarc::ViewLibrary"), dict(library="Downloads")),
+        ("library-spaces", press("action openarc::ManageSpaces"), dict(library="Spaces")),
     ]
 
 

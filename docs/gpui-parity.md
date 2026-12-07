@@ -1220,8 +1220,9 @@ Checked live on Linux (WSL, Xvfb, `script/gpui_shell.sh linux-run -- --openarc-e
 - **Downloads:** Chrome saves them (to the folder chosen in Settings, else `~/Downloads`, which the shim tells the
   engine as the Mac app does, `setDownloadDirectory:`) and reports each to the shell (`download_updated`), which
   lists them in AppKit's tray above the Library button (`downloads.rs`: name, state, progress, Open and Show in
-  Folder, Clear Finished; ⇧⌘J). While one runs, the button shows a download arrow and a dot. The shell has no
-  Library window yet, so the button opens the tray.
+  Folder, Clear Finished). While one runs, the button shows a download arrow and a dot. The Library takes the
+  sidebar's place as on the Mac (⇧⌘J on its Downloads, View Library, Manage Spaces; `linux_check.py`'s
+  `library-closed`, `library-open` and `library-spaces`, 2026-12-07).
 - **Permissions:** Chrome's requests come to the shell's own prompt (`permission_prompt.rs`, a pop-up over the page
   on Windows and Linux): Allow and Block reach the page (location allowed, notifications denied), and Chrome keeps
   the site's answer. The Mac's GPUI shell takes the same prompt from the macOS layer.
@@ -1238,7 +1239,8 @@ Checked live on Linux (WSL, Xvfb, `script/gpui_shell.sh linux-run -- --openarc-e
   sign-in, and the site's form later offers it and fills it. GPUI patch 0012 names each keyring item by its address
   instead of Zed's "zed-github-account".
 
-Left: extension buttons, the Library window, and all of it on Windows (its engine predates the hidden
+Left: the pinned extensions' buttons beside Copy Link are the Mac's code and unchecked live here, and all of it on
+Windows (its engine predates the hidden
 `Browser`; a new Windows tree needs about 100 GB on a disk with 101 GB free).
 
 Also seen on Linux under Xvfb: Mesa's device-select Vulkan layer waits forever on WSLg's Wayland socket while GPUI
