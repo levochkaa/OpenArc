@@ -682,8 +682,14 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   `command-bar-previous-group` 1.3 %). The magnifier opens the search engines, the current one checked, and the
   latest eight searches (`CoreHistoryStore::recent_searches`, none in an incognito window); an engine chosen
   searches the typed text there from now on, a search chosen is searched again (`command-bar-search-menu`, pointer:
-  the same items). Left: the magnifier's tooltip (the bar has no tooltips yet), and the app's commands and internal
-  pages as rows.
+  the same items). The app's commands follow the pages and searches for typed text, six at most and before the
+  plugins' (`menu_commands/command_rows.rs`): the commands of Settings ▸ Shortcuts the shell does and the window can
+  do now, found by their titles, help titles, IDs, other words and shortcut as `commandActionSuggestions` finds them
+  (the words and symbols are written into `shortcut_catalog.rs` by `shortcut_catalog.py`, the matching and the
+  shortcut's words are the core's `command_bar::matching_commands` and `shortcut_search_aliases`), each on a tile with
+  its symbol and its shortcut on a badge, white on the selected row; a switch names what it does next (Pin Tab, Hide
+  Bookmarks Bar); choosing one does it as its menu item does. `command-bar-commands` 0.9 % ("new no": New Note with
+  ⌃⇧N). Left: the magnifier's tooltip (the bar has no tooltips yet), and the internal pages as rows.
 - Instant answers (`BrowserInstantAnswerCardView`). GPUI: the same card above the list (`command_bar.rs`), 66 pt
   under an 8 pt gap, its tile colored by kind, the answer, what it answers, the source and copy or open. Sums and
   unit conversions come from the core as they are typed; rates (open.er-api.com), weather (Open-Meteo), flights
@@ -964,10 +970,29 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   opens its page, an empty note closed is deleted. ⌘K asks for the address in AppKit's alert: Add Link, Cancel and,
   while the selection starts in a link, Remove Link. Picture files dropped on the text come in where they are let go
   (a file the image decoder reads as it is, others as a PNG through ImageIO), and a pasted or dropped picture takes a
-  line of its own, as the shell draws a picture only alone in its line. Not yet: a picture beside text in one line
-  (GPUI's text shaping has no inline boxes, so it needs a line breaker of the shell's own), spelling, Writing Tools and
-  the text services, Import Notes… and Export Notes… (shown unavailable), and New Note among the command bar's
-  commands (the bar lists no commands yet, see **Command bar**). A note made, changed or deleted in one window shows
+  line of its own, as the shell draws a picture only alone in its line. Edit's text services work in the note as in
+  the Mac app's `NSTextView` (`note_editor/text_services.rs`): Undo and Redo name their step (Undo Typing, Paste,
+  Cut, Delete), Delete, Paste and Match Style, Format ▸ Font, Make Upper Case, Make Lower Case and Capitalize (the
+  selection or the word at the caret, each run keeping its marks), Start and Stop Speaking (the selection, or the
+  field), and the system's spelling checker (`openarc_native::commands`, `NSSpellChecker`): Check Spelling While
+  Typing marks misspellings with red dots and, with Check Grammar With Spelling, grammar with green ones, once typing
+  pauses 0.3 s and the word at the caret is done; Check Document Now selects the next misspelling and moves the
+  Spelling and Grammar panel to it, and the panel's Change and Ignore reach the note (the app's delegate takes
+  `changeSpelling:` and `ignoreSpelling:` for it); Correct Spelling Automatically, Smart Quotes, Smart Dashes and Text
+  Replacement finish what the typed character ends, Smart Links links typed addresses, Smart Copy/Paste adds and
+  removes a space around a whole word, Show Substitutions shows the system's panel. They start as a fresh text view
+  of that editor has them: checking while typing off, grammar with it on, correction as the system's Text Input
+  setting, quotes, dashes and replacement off, links and smart copy and paste on; the items tick the focused note's.
+  Fields take Delete, Paste and Match Style, the transformations and speech. `note-misspelled` 0.5 % (checking
+  starts off in both). File ▸ Import Notes… and Export Notes… (`menu_commands/notes_transfer.rs`): Markdown, text and
+  HTML files, folders of them and zip archives become notes, pictures beside a Markdown file and in an HTML file
+  becoming the note's own, the files' dates kept, the first new note opening and the count told in a sheet; every
+  note becomes a Markdown file in the chosen folder named by the core, its pictures in `attachments/`, its dates
+  kept, and the Finder shows the first. HTML is read by the system's HTML reader into the core's runs. Not yet: a
+  picture beside text in one line (GPUI's text shaping has no inline boxes: it needs a line breaker of the shell's
+  own in the layout, the caret, hit testing and selection, which all read GPUI's wrapped lines now), Writing Tools
+  (it needs the shell's text view to adopt `NSWritingToolsCoordinator` through GPUI: contexts, replacements and
+  previews), the text view's context menu with the checker's guesses, and Data Detectors (ticked only). A note made, changed or deleted in one window shows
   so in the profile's other windows (their stores, tab titles and editors of it), as the Mac app's windows share one
   store: checked live with two windows of the GPUI copy, a line typed in one showing in the other. The "…" menu and the
   delete sheet are the system's, unchecked against AppKit's in the harness.
@@ -1032,11 +1057,16 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   picture of its part every 5 s while its Easel shows and the page is open in the window, as AppKit's `refreshLiveCapture`
   does, and the canvas draws it (the store tells views a picture was written again under its name): the fixture's
   Easel has a live capture of the Orange tab's page below its first screen, gray until the page is open, and the
-  control file's `easel-picture` shows it orange 5 s after. Not yet: web addresses dropped from other apps (GPUI's drops carry only files), a live page that scales
-  with a pinch (the engine page lays out again at the zoomed size; AppKit magnifies its web view), the color
-  picker and text menu growing with a pinch, a non-Latin layout finding ⌘B, ⌘I, ⌘U, ⇧⌘X and ⌘K by key position,
-  tool tooltips, the cards' press scale, and the color picker, text menu, menus, ⌘K's prompt, link fetching and
-  drops checked against AppKit in the harness (they need the pointer or the network).
+  control file's `easel-picture` shows it orange 5 s after. Not yet: web addresses dropped from other apps (GPUI's drops carry only files), and the color picker, text menu, menus, ⌘K's prompt, link fetching and drops checked
+  against AppKit in the harness (they need the pointer or the network). A pinch magnifies a live page as AppKit
+  magnifies its web view: laid out at 1×, its view scaled by its layer (`NativeView::set_scale`); the color picker
+  and the text menu are laid out at 1× and grow with the zoom, as on AppKit's magnified canvas. The tools show the
+  system's tooltip, "Select (V)", through tooltip rectangles on the window's view (`set_tool_tips`), and their
+  accessibility labels are the tools' titles. The Library's Easel cards draw in to 0.97 while pressed, on the press
+  spring. With Command or Control, a key a layout types as no Latin character is read by its place on a US keyboard
+  (GPUI's `parse_keystroke`, patch 0021), so ⌘B, ⌘I, ⌘U, ⇧⌘X and ⌘K and every other shortcut work on such layouts;
+  layouts whose Command keys type Latin letters, as the system's Russian, were read so already. Checked by a unit
+  test of the key table only: the person's layout is not switched for a check.
 - Boosts (`BrowserBoostEditorViewController`, `BrowserChromeModel+Boosts`). GPUI: `boosts.rs` keeps them where the
   Mac app does and the core matches and scripts them; a site may keep several, each known by its identity
   (`BoostTarget`, as `BrowserBoostTarget`), and every Boost of the closest domain with one applies, in the order they
@@ -1199,8 +1229,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   (pointer: the title row grown; glyph edges of the title), `mini-player-back` 0.1 %. The volume slider is drawn as
   macOS draws a regular `NSSlider`, a 6 pt track and a 20 by 16 pt capsule knob, light gray in the dark appearance:
   `mini-player-volume` 0.4 % (pointer: a held press on the speaker of the muted tab), the slider alike pixel for
-  pixel. Left: the slider's empty part and its knob in the light appearance are unmeasured (only a drag moves it off
-  full); the player's fill in the light appearance (white at 0.5 over the sidebar) is unmeasured; Windows
+  pixel. In the app's own light appearance (View ▸ Appearance ▸ Light over the system's dark one) the player's fill is an
+  even 221 gray and the slider's fill 8 gray, the knob white, as AppKit draws them there (`appearance-light` 0.4 % at rest,
+  `mini-player-volume-light` 0.4 %, pointer, from 2.1 %). Left: the slider's empty part is unmeasured (only a drag moves it off full); Windows
   and Linux report no media beyond sound, so they show no players yet.
 - The app menus and every shortcut of `BrowserKeyboardShortcuts` (the shortcut editor, non-Latin layouts through
   the physical-key monitor). GPUI: the menus list AppKit's items in its order with its shortcuts (`app-menus` reads
@@ -1212,12 +1243,45 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Folders, Clear Today, Edit Theme…, Manage Spaces…, Open Library… (⇧⌘L), View Downloads… (⇧⌘J), View Media…,
   Minimize, Zoom and Bring All to Front with AppKit's own selectors (GPUI patch 0011), so
   AppKit adds its window items after Zoom as in the AppKit interface. The window takes the shown page's title, as the
-  Window menu lists it. The rest shows unavailable with AppKit's shortcut (`app_menu::Unavailable`). Writing Tools,
-  which AppKit adds to the Edit menu by itself and puts at its end when the menu's Find items have no AppKit actions,
-  moves right after Find each time the menus are set or AppKit adds it again (`openarc_native::place_writing_tools`),
-  so both Edit menus list the same items in the same order. Left: every item shown unavailable.
-- Accessibility labels and roles for every control (started: the controls the scenario uses have AppKit's
-  identifiers).
+  Window menu lists it. The other items work as the Mac app's do (`window/menu_commands.rs`, their state in
+  `MenuExtras`): Set as Default Browser (ticked and dimmed once it is), Restore Last Closed Tab (⇧⌘T: the newest tab
+  closed into the Archive since launch), New Profile (Settings ▸ Profiles), Import and Export Notes, Share… (the
+  system's picker; the Mac only), Capture Full Page (the page as tall as its content, through DevTools, on the
+  clipboard), Save Page As (⇧⌘S: AppKit's panel with its Format popup, the engine saving), Print, Add Bookmark,
+  Copy URL as Quote (the selection widened to words as a text fragment, published as a quote when signed in), Find
+  Next and Previous (⌘G, ⇧⌘G, while the find bar has matches), Use Selection to Find (the page writes its selection to
+  the find pasteboard), Jump to Selection, View ▸ Appearance (the app's own, ticked), Force Refresh, Clear Cookies
+  and Clear Cache and Refresh, Open or Close Picture in Picture (for a tab with video), Cast (the engine's own,
+  which the Chrome engine's contract lacks in both interfaces), View Source, Developer Tools, Inspect Elements,
+  JavaScript Console and Network Inspector (the Chrome engine's own panels), Allow JavaScript from Apple Events
+  (the setting, ticked), Turn on or off Developer Mode for this site, Pin and Unpin Tab (⌘D), Reset all tabs in this
+  Space, View History, View Archive… and Clear Archive… (the Library's Archive and AppKit's question), the
+  Extensions menu with the enabled extensions, Add Extension… and Manage Extensions…, Stay On Top (ticked), and Help's
+  Welcome, Getting Started, Essential Keyboard Shortcuts, Contact the Team, Report an Issue, Privacy Policy, Terms of
+  Use, Reveal OpenArc Data and Copy OpenArc Info. Edit's Undo, Redo, Delete, Paste and Match Style and its Spelling
+  and Grammar, Substitutions, Transformations and Speech items carry AppKit's own selectors (`checkSpelling:`,
+  `uppercaseWord:`, GPUI patch 0020), so a page's own view takes them as in the Mac app, and the shell's editors take
+  them otherwise (`ui/text_services.rs`, see **Notes**); Format ▸ Font's Bold, Italic and Underline style the note, the
+  Easel's text or the page's selection. A disabled item gets no action, so AppKit's validation cannot enable it again
+  (patch 0020). The shortcut overrides reach every one of these commands. Writing Tools, which AppKit adds to the
+  Edit menu by itself, moves right after Find each time the menus are set or AppKit adds it again
+  (`openarc_native::place_writing_tools`), with no separator left doubled, so both Edit menus list the same items in
+  the same order (`app-menus` 0.0 %). Left unavailable: Check for Updates… (the shell has no updater; Sparkle is the
+  Mac app's), Capture in Portrait Mode (AppKit's portrait card, `BrowserPortraitCaptureView`, is not in the shell),
+  Restore Data (the restore points' window), Record Trace… (the CEF trace recorder; the Chrome engine's contract has
+  no trace), Find and Replace (unavailable in the Mac app's browser windows too), and Open Page in WebKit, Add
+  Add-on to WebKit Pages and its submenu (the shell has no WebKit pages beside its engine's). A copy in the
+  background shows its items unavailable in GPUI, as GPUI enables an item only for its active window, so the
+  harness compares titles, shortcuts and ticks.
+- Accessibility labels and roles for every control. The controls the scenario uses have AppKit's identifiers, and
+  the labels of the main window, its sidebar rows, header and footer, the command bar and Settings read as the AppKit
+  interface's (compared element by element over accessibility in both copies): Hide and Show sidebar, Go back, Go
+  forward, Reload this page (also while it shows Stop), View Library, each Space button by its Space's title, the
+  window buttons (`browser.window.control.0`–`2`: Close Window, Minimize Window, Full Screen), the command bar's
+  field (`browser.command.query`, Search or Enter URL...), the Easel's tools by their titles. Left: AccessKit gives a
+  control's label as its title where AppKit gives a description, Settings' switches are check boxes where AppKit's
+  are buttons, the command bar's rows are buttons where AppKit's are table cells, the other Spaces' rows are not in
+  the tree while their Space is off screen, and help texts (the search menu's) are not given.
 
 ## What GPUI gives and what it lacks
 
