@@ -225,6 +225,8 @@ fn show<V: HasTooltips>(
     }
     let margin = px(MARGIN);
     let options = WindowOptions {
+        // On the browser window's display: GPUI places a window on the main one otherwise.
+        display_id: window.display(cx).map(|display| display.id()),
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(
             top_left - point(margin, margin),
             size(bubble.width + margin * 2., bubble.height + margin * 2.),

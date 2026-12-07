@@ -72,8 +72,9 @@ pub fn open(cx: &mut App) {
     let info = Info::current();
     let window_size = size(px(WIDTH), px(HEIGHT + TITLE_BAR));
     // `NSWindow.center`: centered across, a quarter of the free height above it.
-    let visible = cx
-        .primary_display()
+    let display = crate::ui::front_display(cx);
+    let visible = display
+        .as_ref()
         .map(|display| display.visible_bounds())
         .unwrap_or_else(|| Bounds::new(point(px(0.), px(0.)), size(px(1440.), px(900.))));
     let origin = point(
@@ -82,6 +83,7 @@ pub fn open(cx: &mut App) {
     );
     let title = tf("browser.about.window_title", &[&info.name]);
     let options = WindowOptions {
+        display_id: display.map(|display| display.id()),
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(origin, window_size))),
         titlebar: Some(TitlebarOptions {
             title: Some(title.into()),

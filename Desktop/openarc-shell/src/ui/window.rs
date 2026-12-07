@@ -928,6 +928,8 @@ impl BrowserWindow {
         let popup = if crate::platform::PAGES_COVER_THE_WINDOW {
             let height = view.read(cx).height();
             let options = WindowOptions {
+                // On the browser window's display: GPUI places a window on the main one otherwise.
+                display_id: window.display(cx).map(|display| display.id()),
                 window_bounds: Some(WindowBounds::Windowed(Bounds::new(
                     window.bounds().origin + point(x, y),
                     size(downloads::WIDTH, height),
@@ -1035,6 +1037,8 @@ impl BrowserWindow {
             let y = self.page_top() + password_prompt::INSET;
             let height = view.read(cx).height();
             let options = WindowOptions {
+                // On the browser window's display: GPUI places a window on the main one otherwise.
+                display_id: window.display(cx).map(|display| display.id()),
                 window_bounds: Some(WindowBounds::Windowed(Bounds::new(
                     window.bounds().origin + point(x, y),
                     size(password_prompt::WIDTH, height),
@@ -1194,6 +1198,8 @@ impl BrowserWindow {
             let y = self.page_top() + permission_prompt::INSET;
             let height = view.read(cx).height();
             let options = WindowOptions {
+                // On the browser window's display: GPUI places a window on the main one otherwise.
+                display_id: window.display(cx).map(|display| display.id()),
                 window_bounds: Some(WindowBounds::Windowed(Bounds::new(
                     window.bounds().origin + point(x, y),
                     size(permission_prompt::WIDTH, height),
@@ -2079,6 +2085,8 @@ impl BrowserWindow {
         let x = content_left + content_width - find_bar::INSET - find_bar::WIDTH;
         let y = self.page_top() + find_bar::INSET;
         let options = WindowOptions {
+            // On the browser window's display: GPUI places a window on the main one otherwise.
+            display_id: window.display(cx).map(|display| display.id()),
             window_bounds: Some(WindowBounds::Windowed(Bounds::new(
                 window.bounds().origin + point(x, y),
                 size(find_bar::WIDTH, find_bar::HEIGHT),
@@ -2246,6 +2254,8 @@ impl BrowserWindow {
         let top = self.command_bar_top(window);
         let bounds = Bounds::new(window.bounds().origin + point(x, top), size(width, height));
         let options = WindowOptions {
+            // On the browser window's display: GPUI places a window on the main one otherwise.
+            display_id: window.display(cx).map(|display| display.id()),
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: None,
             kind: WindowKind::PopUp,

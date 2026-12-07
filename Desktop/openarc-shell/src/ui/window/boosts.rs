@@ -199,6 +199,8 @@ pub(crate) trait BoostsHost: Sized + 'static {
         let height = boost_editor::height(false, None, zapped);
         let placed = centered_boost_editor(height, window, cx);
         let options = gpui::WindowOptions {
+            // On the browser window's display: GPUI places a window on the main one otherwise.
+            display_id: window.display(cx).map(|display| display.id()),
             window_bounds: Some(gpui::WindowBounds::Windowed(placed)),
             titlebar: None,
             kind: gpui::WindowKind::PopUp,
@@ -401,6 +403,8 @@ pub(crate) trait BoostsHost: Sized + 'static {
         let visible = window.display(cx).map(|display| display.visible_bounds());
         let placed = boost_editor::placed(origin, (width, height), visible);
         let options = gpui::WindowOptions {
+            // On the browser window's display: GPUI places a window on the main one otherwise.
+            display_id: window.display(cx).map(|display| display.id()),
             window_bounds: Some(gpui::WindowBounds::Windowed(placed)),
             titlebar: None,
             kind: gpui::WindowKind::PopUp,

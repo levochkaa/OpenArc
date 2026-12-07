@@ -42,8 +42,9 @@ fn open(cx: &mut App) {
     {
         return;
     }
-    let visible = cx
-        .primary_display()
+    let display = crate::ui::front_display(cx);
+    let visible = display
+        .as_ref()
         .map(|display| display.visible_bounds())
         .unwrap_or_else(|| Bounds::new(point(px(0.), px(0.)), size(px(1440.), px(900.))));
     // A window with a title bar takes its content's size.
@@ -54,6 +55,7 @@ fn open(cx: &mut App) {
     );
     let title = t("browser.menu.task_manager").replace("Open ", "");
     let options = WindowOptions {
+        display_id: display.map(|display| display.id()),
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(origin, window_size))),
         titlebar: Some(TitlebarOptions {
             title: Some(title.into()),

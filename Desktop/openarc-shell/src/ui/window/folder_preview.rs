@@ -199,6 +199,8 @@ impl BrowserWindow {
         let bounds = beside(row, preferred, window, cx);
         let browser_window = window.window_handle();
         let options = WindowOptions {
+            // On the browser window's display: GPUI places a window on the main one otherwise.
+            display_id: window.display(cx).map(|display| display.id()),
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: None,
             kind: WindowKind::PopUp,

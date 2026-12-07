@@ -102,8 +102,9 @@ fn open(import_only: bool, cx: &mut App) {
     {
         return;
     }
-    let visible = cx
-        .primary_display()
+    let display = crate::ui::front_display(cx);
+    let visible = display
+        .as_ref()
         .map(|display| display.visible_bounds())
         .unwrap_or_else(|| Bounds::new(point(px(0.), px(0.)), size(px(1440.), px(900.))));
     let profiles = detected();
@@ -115,6 +116,7 @@ fn open(import_only: bool, cx: &mut App) {
         visible.origin.y + (visible.size.height - window_size.height) / 4.,
     );
     let options = WindowOptions {
+        display_id: display.map(|display| display.id()),
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(origin, window_size))),
         titlebar: Some(TitlebarOptions {
             title: Some("".into()),

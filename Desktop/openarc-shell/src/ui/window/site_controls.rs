@@ -803,6 +803,8 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
         let dark = snapshot.dark;
         let (origin, tip_x) = self.site_controls_place(height, window);
         let options = gpui::WindowOptions {
+            // On the browser window's display: GPUI places a window on the main one otherwise.
+            display_id: window.display(cx).map(|display| display.id()),
             window_bounds: Some(gpui::WindowBounds::Windowed(gpui::Bounds::new(
                 window.bounds().origin + origin,
                 size(px(WIDTH), px(height + ARROW)),

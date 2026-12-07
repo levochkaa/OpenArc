@@ -1578,6 +1578,8 @@ fn open_over_page<T: 'static, V: Render + Focusable + 'static>(
     build: impl FnOnce(&mut Window, &mut gpui::App) -> Entity<V> + 'static,
 ) -> Option<WindowHandle<V>> {
     let options = gpui::WindowOptions {
+        // On the browser window's display: GPUI places a window on the main one otherwise.
+        display_id: window.display(cx).map(|display| display.id()),
         window_bounds: Some(gpui::WindowBounds::Windowed(Bounds::new(
             window.bounds().origin + frame.origin,
             frame.size,

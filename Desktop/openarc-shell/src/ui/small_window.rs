@@ -106,6 +106,17 @@ pub fn frame_in(visible: Bounds<Pixels>) -> Bounds<Pixels> {
     }
 }
 
+/// The visible area of the display the app's front window is on, as AppKit takes the browser window's screen; the
+/// main display without one.
+fn visible_area(cx: &mut App) -> (Bounds<Pixels>, Option<gpui::DisplayId>) {
+    let display = crate::ui::front_display(cx);
+    let visible = display
+        .as_ref()
+        .map(|display| display.visible_bounds())
+        .unwrap_or_else(|| Bounds::new(point(px(0.), px(0.)), size(px(1280.), px(800.))));
+    (visible, display.map(|display| display.id()))
+}
+
 /// The launcher's width, and its distance from the visible area's top right corner.
 const LAUNCHER_WIDTH: Pixels = px(490.);
 const LAUNCHER_MARGIN: Pixels = px(20.);
@@ -114,13 +125,11 @@ const LAUNCHER_MARGIN: Pixels = px(20.);
 /// first, as the AppKit interface's `BrowserLittleWindowLauncher`; what it opens goes to a small window. Escape or a
 /// click elsewhere closes it.
 pub fn launch(cx: &mut App) {
-    let visible = cx
-        .primary_display()
-        .map(|display| display.visible_bounds())
-        .unwrap_or_else(|| Bounds::new(point(px(0.), px(0.)), size(px(1280.), px(800.))));
+    let (visible, display_id) = visible_area(cx);
     let bar_height = crate::ui::command_bar::panel_height(0, false);
     let origin = point(visible.right() - LAUNCHER_MARGIN - LAUNCHER_WIDTH, visible.top() + LAUNCHER_MARGIN);
     let options = WindowOptions {
+        display_id,
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(origin, size(LAUNCHER_WIDTH, bar_height)))),
         titlebar: None,
         kind: gpui::WindowKind::PopUp,
@@ -220,11 +229,9 @@ pub fn launch(cx: &mut App) {
 /// Opens a small window on `url`, or on an empty page with its address field taking the keyboard.
 pub fn open(url: Option<String>, cx: &mut App) -> Option<WindowHandle<SmallWindow>> {
     let (engine, activate) = crate::ui::window::windows::engine(cx)?;
-    let visible = cx
-        .primary_display()
-        .map(|display| display.visible_bounds())
-        .unwrap_or_else(|| Bounds::new(point(px(0.), px(0.)), size(px(1280.), px(800.))));
+    let (visible, display_id) = visible_area(cx);
     let options = WindowOptions {
+        display_id,
         window_bounds: Some(WindowBounds::Windowed(frame_in(visible))),
         titlebar: Some(TitlebarOptions {
             title: Some("".into()),

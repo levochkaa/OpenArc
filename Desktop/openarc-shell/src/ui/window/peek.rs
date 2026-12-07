@@ -71,6 +71,8 @@ impl BrowserWindow {
             PageProfile { incognito: self.windows.incognito, path: crate::profiles::path(directory.as_deref()) }
         };
         let options = gpui::WindowOptions {
+            // On the browser window's display: GPUI places a window on the main one otherwise.
+            display_id: window.display(cx).map(|display| display.id()),
             window_bounds: Some(gpui::WindowBounds::Windowed(panel_bounds)),
             titlebar: None,
             kind: gpui::WindowKind::PopUp,

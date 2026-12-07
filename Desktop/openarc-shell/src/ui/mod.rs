@@ -158,3 +158,12 @@ pub fn open_web_app(
 ) {
     window::windows::open_web_app(configuration, engine, events, activate, cx);
 }
+
+/// The display of the app's window in front, where AppKit opens a new window or panel (`NSScreen.main`, the key
+/// window's screen); the main display without a window.
+pub(crate) fn front_display(cx: &mut gpui::App) -> Option<std::rc::Rc<dyn gpui::PlatformDisplay>> {
+    let front = cx.active_window().or_else(|| cx.window_stack().and_then(|stack| stack.first().copied()));
+    front
+        .and_then(|window| window.update(cx, |_, window, cx| window.display(cx)).ok().flatten())
+        .or_else(|| cx.primary_display())
+}

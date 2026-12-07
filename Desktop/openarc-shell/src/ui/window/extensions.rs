@@ -115,6 +115,8 @@ pub(crate) fn open_popup(
     };
     let origin = window.bounds().origin + point(px(POPUP_OFFSET.0), px(POPUP_OFFSET.1));
     let options = WindowOptions {
+        // On the browser window's display: GPUI places a window on the main one otherwise.
+        display_id: window.display(cx).map(|display| display.id()),
         window_bounds: Some(WindowBounds::Windowed(gpui::Bounds::new(origin, size(px(POPUP_WIDTH), px(POPUP_HEIGHT))))),
         titlebar: Some(gpui::TitlebarOptions { title: None, appears_transparent: false, traffic_light_position: None }),
         kind: gpui::WindowKind::Floating,

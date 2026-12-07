@@ -2835,6 +2835,8 @@ impl BrowserWindow {
         // The arrow's tip at the pointer, the picker centered under it.
         let origin = window.bounds().origin + gpui::point(position.x - SIZE / 2., position.y);
         let options = gpui::WindowOptions {
+            // On the browser window's display: GPUI places a window on the main one otherwise.
+            display_id: window.display(cx).map(|display| display.id()),
             window_bounds: Some(gpui::WindowBounds::Windowed(gpui::Bounds::new(
                 origin,
                 gpui::size(SIZE, SIZE + ARROW),
@@ -2938,6 +2940,8 @@ impl BrowserWindow {
             origin.x = origin.x.min(visible.right() - margin - WIDTH).max(visible.left() + margin);
         }
         let options = gpui::WindowOptions {
+            // On the browser window's display: GPUI places a window on the main one otherwise.
+            display_id: window.display(cx).map(|display| display.id()),
             window_bounds: Some(gpui::WindowBounds::Windowed(gpui::Bounds::new(origin, gpui::size(WIDTH, HEIGHT)))),
             titlebar: None,
             kind: gpui::WindowKind::PopUp,

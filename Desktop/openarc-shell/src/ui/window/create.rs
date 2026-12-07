@@ -304,6 +304,8 @@ impl BrowserWindow {
         let tail = f32::from(button.center().x - x);
         let y = button.top() - px(1.) - size.height;
         let options = gpui::WindowOptions {
+            // On the browser window's display: GPUI places a window on the main one otherwise.
+            display_id: window.display(cx).map(|display| display.id()),
             window_bounds: Some(gpui::WindowBounds::Windowed(gpui::Bounds::new(origin + point(x, y), size))),
             titlebar: None,
             kind: gpui::WindowKind::PopUp,
