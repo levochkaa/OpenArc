@@ -78,6 +78,14 @@ the front by itself during a step gives the front back to the app that had it at
 `front_problem`. A step that fails no longer ends the run: it is reported with `run_problem`, and `results.json` is
 written after every step.
 
+With `OPENARC_PARITY_ALLOW_FRONT=1` (and `--pointer`) the copies take the front for real: an activation from the run
+stays (`BrowserMain.mm` and the display helper undo it only without the variable), panels keep their own style, and
+the windows still open on the run's display only. Such a run stops at the first step after someone used the Mac
+again, stopping both copies. A copy that was active once keys its main window when it comes back, so the steps that
+send keys to a small window or a Peek card click into it first, as a person does. `OPENARC_PARITY_FRONT_CURVES=1`
+beside it records each motion step with its copy in front in turn, active and uncovered, both captured inactive
+after: the frame-exact curves.
+
 **The run's own display.** A run plays on a virtual display of its own (`parity/display.m`, CoreGraphics' private
 `CGVirtualDisplay`, 1600 × 1000 points at twice the pixels), placed so only one corner touches the person's displays
 and the pointer does not wander onto it; it goes when the run ends. Both windows are put there, so the popovers,
@@ -156,8 +164,8 @@ The whole scenario runs after each change to shared code, so a fix in one place 
 379 steps, played in groups of about 20 steps (each group from the fixture again, so a few steps that build on an
 earlier group's state were played again in one group: the web app, the welcome, the downloads' preview, Settings).
 286 steps ran; 93 need the front or the real pointer (the pointer tier, context menus, steps marked `activate`) and
-were skipped, as `OPENARC_PARITY_ALLOW_FRONT` stayed off while the owner worked at the Mac. The fixture steps run by
-name (Easel, note, bookmarks, drag extras, picked tabs, shortcuts, userscript, theme, plugins) were not part of it.
+were skipped there, as `OPENARC_PARITY_ALLOW_FRONT` stayed off while the owner worked at the Mac; they and the
+fixture steps run by name played in the front runs below.
 Of the 275 steps with a picture, 205 differ by 1 % or less and 247 by 2 % or less (median 0.2 %): glyph edges of two
 text systems and, over a theme's gradient, the translucent fills (see below). Above 2 %:
 
@@ -169,6 +177,30 @@ text systems and, over a theme's gradient, the translucent fills (see below). Ab
 | `settings-engine-relaunch`, `task-manager`, `about`, `settings-shortcuts`, `create-menu` | 3–12 % | Engine relaunch: AppKit lists no `browser.settings.chrome-engine` control; the Task Manager's rows and About's text set differently; the create menu's card capture takes in the window under its corners |
 | `onboarding-look`, `small-window-find-typed`, `webapp-extensions-selected` | 2.0–2.3 % | Glyph edges |
 
+**The front runs (2026-12-07, Debug, `OPENARC_PARITY_ALLOW_FRONT=1 --pointer`, the owner away).** The 93 steps the
+background run skipped and the 81 steps run by name (Easel and note fixtures, bookmarks and toolbar, drag extras,
+picked tabs, shortcuts, userscript, interface theme, plugins), in 21 groups of up to 23 steps with the steps each
+builds on, groups with fixed steps played again. Of the 93, 73 differ by 1 % or less and 80 by 2 % or less; of the 81,
+64 and 71. Above 2 %:
+
+| Steps | Differs | Why |
+| --- | --- | --- |
+| `pip-dragged`, `pip-resized` | 97 %, 16 % | The video window is the engine's own in both copies: its controls show while the pointer is over it, and each copy's window lies 385 pt apart (the run's slots), so the pointer leaves them at different moments. After the throw both land on the same corner (`pip-thrown` 0.7 %, `pip-idle` 0.0 %, `pip-faded` 3.4 %, 88 % in the background) |
+| `tab-move-to-window`, `tab-move-window-closed`, `tab-move-out-closed` | 80 % | A tab dropped on the first window from the second lands where AppKit puts it now (it opened a new window before, fixed below), but GPUI's first window shows its page only after the hand-off (about 2 s), blank at the capture; closing the second window then leaves AppKit's first window on Green, the tab the second one showed, and GPUI's on the dropped tab. Not changed |
+| `recently-closed-menu` | 33 % | The same items; AppKit's menu as read over accessibility ends with a separator |
+| `icon-picker` | 25 % | Opens in both now (AppKit opened nothing from a menu of a window in the background, fixed below): the same grid and categories; AppKit's popover glass shows the page through its edge, GPUI's search field shows its focus ring (the AppKit copy is not the active app there) |
+| `plugin-view` | 7.5 % | The rows' icons match now (size and tint, fixed below); their titles start 3 pt further right in GPUI |
+| `library-tooltip`, `tray-remove`, `tray-tooltip` | 3–7 % | Over the Library button while the downloads tray shows, AppKit shows the button's tooltip (View Library ⇧⌘L) and GPUI shows none; the tray and the file's name tooltip match. Open |
+| `edit-pinned-url`, `-again` | 4.4 % | Edit Pinned URL… sits in a submenu: AppKit's menu stays drawn while its alert runs from an item pressed over accessibility; the steps after match (0.1 %) |
+| `folder-preview`, `share`, `small-window-front-zoomed` | 2–4 % | The screen around the window in the hover's capture; the share sheet's text a pixel off; glyph edges |
+| `plugin-toolbar`, `plugin-theme`, `toolbar-*`, `easel-fixture-*` | 2–3 % | Glyph edges, as in the background |
+
+Steps that needed the steps before them (folder-preview after the welcome's import, the drag extras without
+`page-aside` before them, whose moved tab took the row `drag-margin-space` carries) were played in groups that have
+them. `window-move-*` and `window-zoom-*` land both windows on the same frame (`window-zoom-fill` too, played again
+on its own); context menus match item for item (`favorite-menu`, `tab-menu`, `pinned-tab-menu`, `folder-menu`,
+`space-menu`, `command-bar-search-menu`, `library-space-menu`, the Easel's eight); hovers and tooltips 0–1.8 %.
+
 Menus compared item by item (no picture): `app-menus` differ only in Enter Full Screen's key (⌃⌘F against fn-F);
 `window-menu-order` matches but for Pin Tab's title, which AppKit sets when it last checked the item; `webapp-menus`
 match item for item and in order.
@@ -179,14 +211,29 @@ Played again after the fixes below (groups of the affected steps, 2026-12-07): `
 (48.9 % before), `webapp-menus` and `window-menu-order` as above, `incognito-closed` 0.1 %, `blank-window-closed`
 0.3 % with both copies' windows closed over accessibility and neither copy becoming active.
 
-Curves (from each one's first moving frame): `pinned-expand`, `next-space`, `previous-space`, `folder-expand`,
-`site-controls-close-motion` end within 8 ms of AppKit's; `pinned-collapse` 37 ms, `close-tab` 46 ms, the address row's
-slide 22–35 ms, Peek's open 50 ms longer and its zoom 50 ms shorter, `library-spaces` 167 ms shorter. Recorded with
-both windows on a display nobody looks at while the owner worked on another; the window server paces a covered,
-inactive window's frames, so these are rough, and the frame-exact checks need the front (`OPENARC_PARITY_ALLOW_FRONT`).
-The landing of a drop into the Favorites (135 ms against 99 ms before) came from the sidebar losing its hover during
-the drag: the address row's actions and Clear faded back in after the drop. The sidebar now keeps its hover (pointer
-step, not played again in this run).
+Curves with both windows in front in turn (`OPENARC_PARITY_FRONT_CURVES`, 2026-12-07; each from its own first
+moving frame, AppKit against GPUI): `sidebar-hide` 52 / 48 ms and `sidebar-show` 67 / 67 ms (the sidebar's edge, now
+measured on a page of any color), `folder-expand` 166 / 169 ms and `folder-collapse` 166 / 185 ms (132 ms short
+before: GPUI's folder icon vanished for most of its swing, fixed below), `pinned-collapse` 102 / 117 ms and
+`pinned-expand` 100 / 116 ms, `next-space` 135 / 118 ms and `previous-space` 154 / 134 ms, `close-tab` and `reload`
+within a frame, `peek-open` 167 / 150 ms. Outside 16 ms, with the reason: the address row's slide
+(`address-slide-out` 151 / 117 ms, `-in` 165 / 132 ms) holds still for two frames in AppKit while the page changes on
+its main thread and is the same curve after it; `library-spaces` widens on the spring in GPUI (133 ms) where AppKit
+shows Spaces at full width at once, as noted under Library; `library-downloads` is one frame in GPUI and 49 ms of
+the section icon in AppKit. Landings (`record_release`, from the release): the drop into the Favorites
+(`drag-to-favorites`, b20da356) ends 101 ms after it in AppKit and 116 ms in GPUI (99 / 135 ms in the background
+before); `drag-to-pinned` and `landing-folder` settle at 150 ms in both, GPUI's middle about 30 ms behind. The empty
+Favorites' guide: `favorites-empty` 0.8 %, `favorites-guide` 0.5 % (held over the guide), `favorites-guide-dropped`
+0.5 %; `favorites-first` records no motion in either.
+
+Fixed in the front runs: GPUI's folder icon blinked out for most of its swing (each step of the swing was an
+image loaded on a background task, now drawn on the spot); system symbols drawn with a one-color palette lost their
+cut-out parts (the icon picker's smiling face was a disk; now monochrome); a plugin list row squeezed its icon beside
+a long title and drew it in the label's color; a tab dropped on another window on a display other than the primary
+one missed that window, its point counted from the wrong corner, and opened a new one (a drop on a row's lower half
+now goes after the row, as in the list); and in AppKit, Change Icon… from a menu of a window in the background opened
+nothing (no key or main window). Still open from them: the Library button's tooltip while the downloads tray shows,
+and the page of a tab dropped from another window showing late.
 
 Fixed on the way: the sidebar's hover during a drag; the empty Favorites' guide and first drop; the tab switcher's
 order (a Space's tab counts as picked when the Space is selected); site icons after the icon service failed; GPUI's
