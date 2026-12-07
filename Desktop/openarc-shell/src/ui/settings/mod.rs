@@ -8,6 +8,7 @@
 
 pub(crate) mod accounts;
 mod advanced;
+pub(crate) use advanced::short_date;
 pub mod controls;
 mod general;
 mod icon;

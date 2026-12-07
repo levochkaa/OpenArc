@@ -143,6 +143,41 @@ impl Session {
         counts
     }
 
+    /// A folder from another browser or a shared link, at the top of `space_id`'s pinned rows with its tabs dormant
+    /// (`BrowserChromeModel.addImportedFolder`). Returns the folder's ID; `None` for a tab or a Space not here.
+    pub fn add_imported_folder(
+        &mut self,
+        node: &CoreImportedSidebarNode,
+        space_id: &str,
+        icon_exists: &dyn Fn(&str) -> bool,
+    ) -> Option<String> {
+        if !matches!(node, CoreImportedSidebarNode::Folder { .. }) || !self.spaces.iter().any(|s| s.id == space_id) {
+            return None;
+        }
+        let mut planned = Vec::new();
+        let mut counts = SidebarImportCounts::default();
+        let added = self.add_dormant_nodes(
+            std::slice::from_ref(node),
+            space_id,
+            None,
+            now(),
+            icon_exists,
+            &mut planned,
+            &mut counts,
+        );
+        let Some(CoreSidebarItem::Folder { id }) = added.first().cloned() else { return None };
+        let tree = self.tree();
+        let root = container(space_id, None);
+        let mut items = added.clone();
+        items.extend(tree.items(root.clone()).into_iter().filter(|item| !added.contains(item)));
+        planned.push((root, items));
+        for (container, items) in planned {
+            tree.set_items(container, items);
+        }
+        self.apply_ranks(&tree);
+        Some(id)
+    }
+
     /// A Space for an imported profile no imported Space went to, so its sign-ins have pages to use them, titled
     /// with the profile's name; `false` when a Space already uses the profile.
     pub fn add_profile_space(&mut self, title: &str, profile: &str) -> bool {
@@ -356,6 +391,25 @@ mod tests {
         assert!(!session.add_profile_space("Personal", "Profile 1"));
         assert!(session.add_profile_space("Personal", "Profile 3"));
         assert_eq!(session.spaces.last().unwrap().title, "Personal");
+    }
+
+    #[test]
+    fn a_shared_folder_goes_to_the_top_of_the_space_with_its_tabs_dormant() {
+        let mut session = super::super::tests::sample();
+        let folder = CoreImportedSidebarNode::Folder {
+            title: Some("Shared".to_owned()),
+            icon: None,
+            children: vec![tab("https://one.example/", None), tab("https://two.example/", None)],
+        };
+        assert_eq!(session.add_imported_folder(&tab("https://x.example/", None), "work", &|_| true), None);
+        assert_eq!(session.add_imported_folder(&folder, "nowhere", &|_| true), None);
+        let id = session.add_imported_folder(&folder, "work", &|_| true).expect("a folder");
+        let rows = session.rows("work").pinned;
+        assert!(matches!(&rows[0], SidebarRow::Folder { id: first, title, .. } if *first == id && title == "Shared"));
+        let tabs = session.folder_tabs(&id);
+        assert_eq!(tabs.len(), 2);
+        assert!(tabs.iter().all(|tab| session.unloaded.contains(tab)));
+        assert!(rows.iter().any(|row| matches!(row, SidebarRow::Tab { id, .. } if id == "a")));
     }
 
     use super::super::SidebarRow;

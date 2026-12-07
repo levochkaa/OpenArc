@@ -2859,6 +2859,7 @@ enum SpaceMenuAction {
     SetProfile(String),
     NewProfile,
     GitHubLiveFolder,
+    Share,
     Manage,
     Reset,
     Delete,
@@ -2866,8 +2867,7 @@ enum SpaceMenuAction {
 }
 
 impl BrowserWindow {
-    /// The Space's menu, item for item as the AppKit interface's (`BrowserNativeMenus.space`), at the pointer. What
-    /// the shell does not do yet shows unavailable.
+    /// The Space's menu, item for item as the AppKit interface's (`BrowserNativeMenus.space`), at the pointer.
     pub(super) fn show_space_menu(
         &mut self,
         space_id: &str,
@@ -2919,7 +2919,7 @@ impl BrowserWindow {
             items.push((MenuItem::new("Live Folders", true), SpaceMenuAction::None));
             items.push((MenuItem::new("GitHub", true).nested(1), SpaceMenuAction::GitHubLiveFolder));
         }
-        items.push((MenuItem::new("Share Space…", false), SpaceMenuAction::None));
+        items.push((MenuItem::new("Share Space…", true), SpaceMenuAction::Share));
         if !others.is_empty() {
             items.push((MenuItem::separator(), SpaceMenuAction::None));
             items.push((MenuItem::new(format!("Export “{title}” into Folder"), true), SpaceMenuAction::None));
@@ -2965,6 +2965,7 @@ impl BrowserWindow {
                     cx.notify();
                 }
                 SpaceMenuAction::GitHubLiveFolder => this.create_github_live_folder(&space_id, window, cx),
+                SpaceMenuAction::Share => this.share(crate::share::ShareKind::Space, &space_id, window, cx),
                 SpaceMenuAction::NewProfile => this.move_space_to_new_profile(&space_id, window, cx),
                 SpaceMenuAction::SetProfile(directory) => this.request_space_profile(&space_id, &directory, window, cx),
                 SpaceMenuAction::Manage => this.open_library(super::library::LibrarySection::Spaces, window, cx),
@@ -3116,13 +3117,13 @@ enum FolderMenuAction {
     ChangeIcon,
     FolderIcon,
     Rename,
+    Share,
     Delete,
     None,
 }
 
 impl BrowserWindow {
-    /// A folder's menu, item for item as AppKit's (`BrowserNativeMenus.folder`), at the pointer; what the shell does not
-    /// do yet shows unavailable.
+    /// A folder's menu, item for item as AppKit's (`BrowserNativeMenus.folder`), at the pointer.
     fn show_folder_menu(
         &mut self,
         folder_id: &str,
@@ -3138,7 +3139,7 @@ impl BrowserWindow {
             (MenuItem::new("New Nested Folder…", true), FolderMenuAction::NewNested),
             (MenuItem::new(format!("Turn “{}” into Space", folder.title), true), FolderMenuAction::TurnIntoSpace),
             (MenuItem::new("Copy All Links", true), FolderMenuAction::CopyAllLinks),
-            (MenuItem::new("Share Folder…", false), FolderMenuAction::None),
+            (MenuItem::new("Share Folder…", true), FolderMenuAction::Share),
             (MenuItem::separator(), FolderMenuAction::None),
             (MenuItem::new("Change Icon…", true), FolderMenuAction::ChangeIcon),
         ];
@@ -3191,6 +3192,7 @@ impl BrowserWindow {
                         this.session.set_folder_icon(&folder_id, None);
                     }
                     FolderMenuAction::Rename => this.begin_rename_folder(&folder_id, window, cx),
+                    FolderMenuAction::Share => this.share(crate::share::ShareKind::Folder, &folder_id, window, cx),
                     FolderMenuAction::Duplicate => {
                         this.session.duplicate_folder(&folder_id);
                     }

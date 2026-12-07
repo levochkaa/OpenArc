@@ -34,6 +34,8 @@ use openarc_core::{
 mod import;
 pub use import::{ProfileChoice, SidebarImportCounts};
 mod live;
+mod share;
+pub use share::ShareNode;
 mod split;
 pub use split::SplitInsertion;
 mod today;

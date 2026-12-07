@@ -76,7 +76,7 @@ fn message(error: &AccountError) -> String {
 }
 
 /// Reads the saved session at launch and hands it to sync, as the Mac app's account store does when it is made, and
-/// takes the address a provider's page ends a web sign-in at.
+/// takes the address a provider's page ends a web sign-in at, and a shared page's Add to OpenArc link.
 pub(crate) fn load_account(cx: &mut App) {
     model(cx);
     #[cfg(target_os = "macos")]
@@ -87,7 +87,10 @@ pub(crate) fn load_account(cx: &mut App) {
         });
         cx.spawn(async move |cx| {
             while let Ok(url) = receiver.recv().await {
-                cx.update(|cx| web_sign_in_returned(url, cx));
+                cx.update(|cx| match openarc_core::share::link_id(&url) {
+                    Some(id) => crate::ui::window::windows::open_share_link(id, cx),
+                    None => web_sign_in_returned(url, cx),
+                });
             }
         })
         .detach();
@@ -704,6 +707,14 @@ fn shared_link_rows(colors: &Colors, cx: &mut Context<SettingsWindow>) -> Vec<An
                     colors,
                     move |_, _| openarc_native::settings::copy_text(&url),
                 );
+                let stopped = link.clone();
+                let stop = controls::button(
+                    SharedString::from(format!("browser.settings.shared-link.stop.{}", link.id)),
+                    t("browser.settings.shared_links.stop"),
+                    true,
+                    colors,
+                    move |_, cx| confirm_stop_sharing(&stopped, cx),
+                );
                 let symbol = match link.kind.as_str() {
                     "space" => "square.stack",
                     "folder" => "folder",
@@ -722,10 +733,80 @@ fn shared_link_rows(colors: &Colors, cx: &mut Context<SettingsWindow>) -> Vec<An
                             .h(glyph.size.height)
                             .text_color(colors.secondary),
                     )
-                    .child(controls::title_detail(link.title.clone(), Some(link.share_url.clone()), colors));
-                controls::row(label, copy).into_any_element()
+                    .child(controls::title_detail(link.title.clone(), Some(shared_link_detail(&link)), colors));
+                let buttons = div().flex().flex_row().items_center().gap(px(8.)).child(copy).child(stop);
+                controls::row(label, buttons).into_any_element()
             })
             .collect(),
+    }
+}
+
+/// What a shared link's row says under its title (`sharedLinkRow`): its kind, its tabs or the quote, and the day it
+/// was last shared.
+fn shared_link_detail(link: &SharedLink) -> String {
+    let kind = match link.kind.as_str() {
+        "space" => t("browser.share.kind.space"),
+        "folder" => t("browser.share.kind.folder"),
+        _ => t("browser.share.kind.quote"),
+    };
+    let what = match (&link.excerpt, link.kind.as_str()) {
+        (Some(excerpt), "quote") => format!("“{excerpt}”"),
+        _ if link.item_count == 1 => t("browser.share.count.tab"),
+        _ => crate::ui::settings::strings::tf("browser.share.count.tabs", &[&link.item_count.to_string()]),
+    };
+    let mut parts = vec![kind, what];
+    parts.extend(link.updated_at.map(super::short_date));
+    parts.join(" · ")
+}
+
+/// Stop Sharing asks first; the link then stops working for everyone (`confirmStopSharing`).
+fn confirm_stop_sharing(link: &SharedLink, cx: &mut App) {
+    let answer = openarc_native::settings::alert(
+        &crate::ui::settings::strings::tf("browser.settings.shared_links.stop.title", &[&link.title]),
+        &t("browser.settings.shared_links.stop.detail"),
+        &[&t("browser.settings.shared_links.stop"), &t("browser.share.cancel")],
+    );
+    if answer != 0 {
+        return;
+    }
+    let Some(session) = model(cx).session.clone() else { return };
+    let id = link.id.clone();
+    let task = cx.background_executor().spawn(async move {
+        crate::share::ShareServer::current()
+            .map_or(Err(crate::share::ShareError::SignedOut), |server| server.remove(&id, &session))
+    });
+    let id = link.id.clone();
+    cx.spawn(async move |cx| {
+        let removed = task.await;
+        cx.update(|cx| {
+            match removed {
+                Ok(()) => {
+                    if let Shares::Loaded(links) = &mut model(cx).shares {
+                        links.retain(|link| link.id != id);
+                    }
+                }
+                Err(error) => {
+                    let detail = match error {
+                        crate::share::ShareError::SignedOut => t("browser.share.signed_out"),
+                        crate::share::ShareError::TooManyRequests(Some(message))
+                        | crate::share::ShareError::Rejected(Some(message))
+                        | crate::share::ShareError::Server(Some(message)) => message,
+                        _ => t("browser.share.failed.detail"),
+                    };
+                    openarc_native::settings::alert(&t("browser.share.failed"), &detail, &["OK"]);
+                }
+            }
+            refresh(cx);
+        });
+    })
+    .detach();
+}
+
+/// A link was shared from a window: the list loads again the next time Accounts shows.
+pub(crate) fn shares_changed(cx: &mut App) {
+    if cx.has_global::<AccountModel>() {
+        cx.global_mut::<AccountModel>().shares = Shares::Idle;
+        refresh(cx);
     }
 }
 

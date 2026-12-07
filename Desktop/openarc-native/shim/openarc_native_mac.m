@@ -910,7 +910,10 @@ void oa_native_confirm_sheet(void* view,
   alert.messageText = [NSString stringWithUTF8String:title];
   alert.informativeText = [NSString stringWithUTF8String:message];
   [alert addButtonWithTitle:[NSString stringWithUTF8String:confirm]];
-  [alert addButtonWithTitle:[NSString stringWithUTF8String:cancel]];
+  // An empty second button leaves the alert with the first alone, as a message to acknowledge.
+  if (cancel[0]) {
+    [alert addButtonWithTitle:[NSString stringWithUTF8String:cancel]];
+  }
   if (suppression) {
     alert.showsSuppressionButton = YES;
     alert.suppressionButton.title = [NSString stringWithUTF8String:suppression];

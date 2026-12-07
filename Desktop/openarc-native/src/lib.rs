@@ -1148,7 +1148,8 @@ pub struct Confirmation<'a> {
 }
 
 /// macOS: a warning sheet on `view`'s window (a modal alert while another sheet is up); `done` gets whether the
-/// first button was chosen and whether the box was ticked. Elsewhere `done` gets a yes at once.
+/// first button was chosen and whether the box was ticked. An empty `cancel` shows the first button alone. Elsewhere
+/// `done` gets a yes at once.
 ///
 /// # Safety
 ///

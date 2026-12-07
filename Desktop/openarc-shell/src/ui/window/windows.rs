@@ -703,6 +703,14 @@ fn open_peek(page: PageId, url: String, cx: &mut App) {
     }
 }
 
+/// A shared page's Add to OpenArc link: the front profile window asks to add its Space or folder (`openShareLink`).
+pub(crate) fn open_share_link(id: String, cx: &mut App) {
+    let Some(windows) = cx.try_global::<Windows>() else { return };
+    let front = windows.entries.iter().filter(|entry| !entry.incognito).max_by_key(|entry| entry.forward);
+    let Some(handle) = front.map(|entry| entry.handle) else { return };
+    handle.update(cx, |view, window, cx| view.add_shared(id, window, cx)).ok();
+}
+
 /// The front window's selected Space, by its title, for a small window's Open in.
 pub(crate) fn front_space_title(cx: &App) -> Option<String> {
     let front = front(cx)?;

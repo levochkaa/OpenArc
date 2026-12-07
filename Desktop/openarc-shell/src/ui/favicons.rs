@@ -105,6 +105,30 @@ pub fn icon_data(page_url: &str) -> Option<Vec<u8>> {
     STORE.get()?.page_own_icon(page_url)
 }
 
+/// The page's recorded icon, or its site's, drawn into a PNG at most `side` pixels a side, for a shared link
+/// (`BrowserShareConversion.png`).
+pub fn png(page_url: &str, side: u32) -> Option<Vec<u8>> {
+    let store = STORE.get()?;
+    let data = store.page_own_icon(page_url).or_else(|| {
+        let mut icons = store.page_icons(vec![page_url.to_owned()]);
+        icons.remove(page_url).map(|data| data.0)
+    })?;
+    let image = match image::load_from_memory(&data) {
+        Ok(image) => image,
+        Err(_) => image::DynamicImage::ImageRgba8(rasterize_svg(&data)?),
+    };
+    encode_png(image, side)
+}
+
+/// `image` fitted into `side` pixels a side, keeping its shape, as a PNG.
+pub(crate) fn encode_png(image: image::DynamicImage, side: u32) -> Option<Vec<u8>> {
+    let image =
+        if image.width() > side || image.height() > side { image.thumbnail(side, side) } else { image }.into_rgba8();
+    let mut png = Vec::new();
+    image.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).ok()?;
+    Some(png)
+}
+
 /// Fetches an icon's address off the main thread (macOS).
 pub async fn fetch(icon_url: String, executor: gpui::BackgroundExecutor) -> Option<Vec<u8>> {
     executor.spawn(async move { openarc_native::fetch(&icon_url) }).await

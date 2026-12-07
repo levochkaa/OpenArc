@@ -105,11 +105,13 @@ static void* g_sign_in_callback_context;
   return NO;
 }
 
-/// An address a frame is about to load: a web sign-in's callback (`openarc-auth://callback?…`) goes to the shell, after
-/// Chrome cancelled the navigation to it.
+/// An address a frame is about to load: a web sign-in's callback (`openarc-auth://callback?…`) and a shared page's Add
+/// to OpenArc link (`openarc://share/<id>`) go to the shell, after Chrome cancelled the navigation to them.
 - (BOOL)chromePage:(id)page handsOverURLString:(NSString*)urlString mainFrame:(BOOL)mainFrame {
-  NSString* scheme = [NSURLComponents componentsWithString:urlString].scheme.lowercaseString;
-  if (!g_sign_in_callback || ![scheme isEqualToString:@"openarc-auth"]) {
+  NSURLComponents* components = [NSURLComponents componentsWithString:urlString];
+  NSString* scheme = components.scheme.lowercaseString;
+  const BOOL shareLink = [scheme isEqualToString:@"openarc"] && [components.host.lowercaseString isEqualToString:@"share"];
+  if (!g_sign_in_callback || !([scheme isEqualToString:@"openarc-auth"] || shareLink)) {
     return NO;
   }
   const oa_page_id pageID = self.pageID;

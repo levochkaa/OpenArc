@@ -374,8 +374,9 @@ pub fn set_peek_link(handler: impl Fn(PageId, &str) + 'static) {
     unsafe { oa_chrome_set_peek_link(trampoline, Box::into_raw(handler).cast()) }
 }
 
-/// Takes the address a web sign-in ends at (`openarc-auth://callback?…`) and the page that went there: Chrome cancels
-/// the navigation. Set once; it lives for the process.
+/// Takes the address a web sign-in ends at (`openarc-auth://callback?…`), or a shared page's Add to OpenArc link
+/// (`openarc://share/<id>`), and the page that went there: Chrome cancels the navigation. Set once; it lives for the
+/// process.
 pub fn set_sign_in_callback(handler: impl Fn(PageId, &str) + 'static) {
     extern "C" fn trampoline(context: *mut c_void, page: PageId, url: *const c_char) {
         // SAFETY: the box `set_sign_in_callback` leaked for the process.

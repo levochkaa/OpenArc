@@ -182,6 +182,41 @@ pub struct SharedLink {
     pub title: String,
     pub share_url: String,
     pub item_count: i64,
+    /// The Space or folder it shares.
+    pub source_id: String,
+    /// A quote's opening words.
+    pub excerpt: Option<String>,
+    /// When it was last shared, in seconds since 1970.
+    pub updated_at: Option<f64>,
+}
+
+impl SharedLink {
+    /// A link as the server lists it (`ShareSummary`).
+    pub(crate) fn from_json(share: &Value) -> Option<Self> {
+        let text = |key: &str| share.get(key).and_then(Value::as_str).map(str::to_owned);
+        Some(Self {
+            id: text("id")?,
+            kind: text("kind")?,
+            title: text("title").unwrap_or_default(),
+            share_url: text("url")?,
+            item_count: share.get("itemCount").and_then(Value::as_i64).unwrap_or(0),
+            source_id: text("sourceID").unwrap_or_default(),
+            excerpt: text("excerpt"),
+            updated_at: text("updatedAt").as_deref().and_then(parse_date),
+        })
+    }
+}
+
+/// An ISO 8601 date from the server, with or without fractions of a second.
+pub(crate) fn parse_date(text: &str) -> Option<f64> {
+    use openarc_core::sync::dates::parse;
+    parse(text).or_else(|| {
+        // `2026-12-07T10:00:00.123Z`: the whole seconds, then the fraction.
+        let (whole, rest) = text.split_once('.')?;
+        let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+        let fraction: f64 = format!("0.{}", &rest[..digits]).parse().ok()?;
+        Some(parse(&format!("{whole}{}", &rest[digits..]))? + fraction)
+    })
 }
 
 /// The server's account API the panel uses.
@@ -204,7 +239,13 @@ pub struct HttpAccountServer {
 }
 
 impl HttpAccountServer {
-    fn send(&self, method: &str, path: &str, body: Option<Value>, token: Option<&str>) -> Option<(u16, Value)> {
+    pub(crate) fn send(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<Value>,
+        token: Option<&str>,
+    ) -> Option<(u16, Value)> {
         let url = format!("{}{path}", self.base_url);
         let authorization = token.map(|token| format!("Bearer {token}"));
         let mut headers = vec![("Accept", "application/json")];
@@ -330,21 +371,7 @@ impl AccountServer for HttpAccountServer {
         Ok(body
             .get("shares")
             .and_then(Value::as_array)
-            .map(|shares| {
-                shares
-                    .iter()
-                    .filter_map(|share| {
-                        let text = |key: &str| share.get(key).and_then(Value::as_str).map(str::to_owned);
-                        Some(SharedLink {
-                            id: text("id")?,
-                            kind: text("kind")?,
-                            title: text("title").unwrap_or_default(),
-                            share_url: text("url")?,
-                            item_count: share.get("itemCount").and_then(Value::as_i64).unwrap_or(0),
-                        })
-                    })
-                    .collect()
-            })
+            .map(|shares| shares.iter().filter_map(SharedLink::from_json).collect())
             .unwrap_or_default())
     }
 }

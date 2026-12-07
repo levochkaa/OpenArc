@@ -288,6 +288,7 @@ pub use page_extras::{DescribeBoost, HideDistractingItems, ReopenClosedTab, Watc
 pub(crate) mod page_tools;
 use page_tools::PageToolsHost as _;
 mod peek;
+mod share;
 mod sidebar;
 pub(crate) mod site_controls;
 
