@@ -137,8 +137,19 @@ impl Tab {
 /// One row of a Space's sidebar.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SidebarRow {
-    Folder { id: String, title: String, depth: usize, expanded: bool },
-    Tab { id: TabId, depth: usize },
+    /// `shows_open_tabs`: closed with some of its tabs shown under it (the one on screen), which its icon marks with
+    /// three dots.
+    Folder {
+        id: String,
+        title: String,
+        depth: usize,
+        expanded: bool,
+        shows_open_tabs: bool,
+    },
+    Tab {
+        id: TabId,
+        depth: usize,
+    },
 }
 
 /// A Space's sidebar: its pinned rows, then its other tabs.
@@ -912,13 +923,14 @@ impl Session {
             .pinned_rows(space_id.to_owned(), pinned_ids, Vec::new(), selected)
             .into_iter()
             .map(|row| match row {
-                CoreSidebarPinnedRow::Folder { folder_id, depth, .. } => {
+                CoreSidebarPinnedRow::Folder { folder_id, depth, shows_open_tabs, .. } => {
                     let folder = titles.get(folder_id.as_str());
                     SidebarRow::Folder {
                         title: folder.map(|folder| folder.title.clone()).unwrap_or_default(),
                         expanded: folder.is_some_and(|folder| folder.is_expanded),
                         id: folder_id,
                         depth: depth as usize,
+                        shows_open_tabs,
                     }
                 }
                 CoreSidebarPinnedRow::Tab { tab_id, depth, .. } => {
@@ -2458,7 +2470,13 @@ mod tests {
             rows.pinned,
             vec![
                 SidebarRow::Tab { id: "a".into(), depth: 0 },
-                SidebarRow::Folder { id: folder.clone(), title: "Untitled".into(), depth: 0, expanded: true },
+                SidebarRow::Folder {
+                    id: folder.clone(),
+                    title: "Untitled".into(),
+                    depth: 0,
+                    expanded: true,
+                    shows_open_tabs: false
+                },
                 SidebarRow::Tab { id: "b".into(), depth: 1 },
                 SidebarRow::Tab { id: "c".into(), depth: 1 },
             ]
@@ -2486,7 +2504,13 @@ mod tests {
         let folder = session.create_empty_folder("work");
         assert_eq!(
             session.rows("work").pinned.last(),
-            Some(&SidebarRow::Folder { id: folder, title: "Untitled".into(), depth: 0, expanded: true })
+            Some(&SidebarRow::Folder {
+                id: folder,
+                title: "Untitled".into(),
+                depth: 0,
+                expanded: true,
+                shows_open_tabs: false
+            })
         );
         assert_eq!(session.space_tabs("home"), vec!["d".to_owned()]);
         assert!(session.delete_space("work"));

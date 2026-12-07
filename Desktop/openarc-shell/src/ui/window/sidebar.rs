@@ -1189,10 +1189,10 @@ impl BrowserWindow {
                         self.render_tab_row(id, *depth, width, theme, window, cx),
                     ),
                 },
-                SidebarRow::Folder { id, title, depth, expanded } => (
+                SidebarRow::Folder { id, title, depth, expanded, shows_open_tabs } => (
                     format!("folder:{id}"),
                     theme::ROW_HEIGHT,
-                    self.render_folder_row(id, title, *depth, *expanded, width, theme, window, cx),
+                    self.render_folder_row(id, title, *depth, *expanded, *shows_open_tabs, width, theme, window, cx),
                 ),
             });
         }
@@ -1226,7 +1226,7 @@ impl BrowserWindow {
                 TodayRow::Folder { id, title, expanded } => (
                     format!("folder:{id}"),
                     theme::ROW_HEIGHT,
-                    self.render_folder_row(&id, &title, 0, expanded, width, theme, window, cx),
+                    self.render_folder_row(&id, &title, 0, expanded, false, width, theme, window, cx),
                 ),
                 TodayRow::Heading { id, title, run } => (
                     format!("heading:{id}:{run}"),
@@ -1877,6 +1877,7 @@ impl BrowserWindow {
         title: &str,
         depth: usize,
         expanded: bool,
+        shows_open_tabs: bool,
         width: Pixels,
         theme: &Theme,
         window: &mut Window,
@@ -1887,16 +1888,22 @@ impl BrowserWindow {
         let indent = theme::FOLDER_INDENT * depth as f32;
         let folder = id.to_owned();
         let hover_id = row_id.clone();
-        // The icon opens with the folder over 0.25 s.
-        let openness =
-            self.folder_openness.entry(id.to_owned()).or_insert_with(|| Animated::new(if expanded { 1. } else { 0. }));
-        openness.set(if expanded { 1. } else { 0. }, Curve::STANDARD);
+        // The icon opens with the folder over 0.25 s, and while a tab carried over the row would go in.
+        let open_target = expanded || self.folder_drop_lit(id);
+        let openness = self
+            .folder_openness
+            .entry(id.to_owned())
+            .or_insert_with(|| Animated::new(if open_target { 1. } else { 0. }));
+        openness.set(if open_target { 1. } else { 0. }, Curve::STANDARD);
+        // Three dots on its front while it is closed with some of its tabs shown under it.
+        let dots = shows_open_tabs && !expanded;
         let (open, opening) = (openness.value(), openness.is_running());
         if opening {
             window.request_animation_frame();
         }
         let folder_icon: gpui::ImageSource = match folder_icon::image(
             open,
+            dots,
             theme.sidebar_folder_stroke,
             theme.sidebar_folder_back,
             theme.sidebar_folder_fill,
@@ -1905,6 +1912,7 @@ impl BrowserWindow {
             Some(image) => image.into(),
             None => folder_icon::icon(
                 open,
+                dots,
                 theme.sidebar_folder_stroke,
                 theme.sidebar_folder_back,
                 theme.sidebar_folder_fill,
@@ -3386,6 +3394,10 @@ impl BrowserWindow {
     /// The tab let go over the list lands where the line or the lit folder showed.
     fn drop_in_list(&mut self, dragged: &DraggedTab, window: &mut Window, cx: &mut Context<Self>) {
         let Some(proposal) = self.sidebar_drop.take() else { return };
+        // The folder that takes the tab shows its icon at rest at once, where AppKit's row lies flat on the drop.
+        if let DropFeedback::Folder(folder) = &proposal.feedback {
+            self.folder_openness.remove(folder);
+        }
         self.rows_follow_drop();
         if self.session.drop_tabs_into(&dragged.tab, &dragged.tabs, proposal.container, proposal.before) {
             self.show_current_tab(window, cx);

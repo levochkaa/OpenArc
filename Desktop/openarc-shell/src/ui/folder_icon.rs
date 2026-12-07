@@ -123,7 +123,18 @@ fn css(color: Rgba) -> String {
     )
 }
 
-fn draw(step: u32, stroke: Rgba, back: Rgba, front: Rgba) -> String {
+/// Three dots across the front panel's middle, 2.5 across and 4 apart, which swing with it.
+fn dots_svg(matrix: &Matrix, fill: &str) -> String {
+    [-4., 0., 4.]
+        .iter()
+        .map(|offset| {
+            let (x, y) = project(matrix, 13., SIDE as f64 / 2. + offset, 6.5);
+            format!(r#"<circle cx="{x:.3}" cy="{y:.3}" r="1.25" fill="{fill}"/>"#)
+        })
+        .collect()
+}
+
+fn draw(step: u32, dots: bool, stroke: Rgba, back: Rgba, front: Rgba) -> String {
     let t = step as f64 / STEPS as f64;
     let back_matrix = mix(&FLAT, &BACK_TILTED, t);
     let front_matrix = mix(&FLAT, &FRONT_TILTED, t);
@@ -133,8 +144,9 @@ fn draw(step: u32, stroke: Rgba, back: Rgba, front: Rgba) -> String {
     let back_shade = 0.2 + 0.8 * t;
     let front_shade = t;
     let (s, b, f) = (css(stroke), css(back), css(front));
+    let dots = if dots { dots_svg(&front_matrix, &s) } else { String::new() };
     format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" width="25" height="25" viewBox="-4 -4 25 25"><defs><linearGradient id="bs" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="black" stop-opacity="0"/><stop offset="1" stop-color="black" stop-opacity="0.36"/></linearGradient><linearGradient id="fs" x1="0.1" y1="0" x2="0.9" y2="1"><stop offset="0" stop-color="black" stop-opacity="0"/><stop offset="1" stop-color="black" stop-opacity="0.15"/></linearGradient></defs><path d="{back_d}" fill="{b}" stroke="{s}" stroke-width="1.5"/><path d="{back_d}" fill="url(#bs)" opacity="{back_shade:.3}"/><path d="{front_d}" fill="{f}" stroke="{s}" stroke-width="1.5"/><path d="{front_d}" fill="url(#fs)" opacity="{front_shade:.3}"/></svg>"#
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="25" height="25" viewBox="-4 -4 25 25"><defs><linearGradient id="bs" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="black" stop-opacity="0"/><stop offset="1" stop-color="black" stop-opacity="0.36"/></linearGradient><linearGradient id="fs" x1="0.1" y1="0" x2="0.9" y2="1"><stop offset="0" stop-color="black" stop-opacity="0"/><stop offset="1" stop-color="black" stop-opacity="0.15"/></linearGradient></defs><path d="{back_d}" fill="{b}" stroke="{s}" stroke-width="1.5"/><path d="{back_d}" fill="url(#bs)" opacity="{back_shade:.3}"/><path d="{front_d}" fill="{f}" stroke="{s}" stroke-width="1.5"/><path d="{front_d}" fill="url(#fs)" opacity="{front_shade:.3}"/>{dots}</svg>"#
     )
 }
 
@@ -143,23 +155,24 @@ fn cache() -> &'static Mutex<HashMap<String, String>> {
     CACHE.get_or_init(Default::default)
 }
 
-/// The icon open by `openness` (0 flat, 1 open), as an image asset path.
-pub fn icon(openness: f32, stroke: Rgba, back: Rgba, front: Rgba) -> SharedString {
+/// The icon open by `openness` (0 flat, 1 open), with `dots` on its front, as an image asset path.
+pub fn icon(openness: f32, dots: bool, stroke: Rgba, back: Rgba, front: Rgba) -> SharedString {
     let step = (openness.clamp(0., 1.) * STEPS).round() as u32;
-    let key = format!("{step}-{}-{}-{}", css(stroke), css(back), css(front)).replace(['(', ')', ',', ' '], "_");
+    let key = format!("{step}-{}-{}-{}-{}", u8::from(dots), css(stroke), css(back), css(front))
+        .replace(['(', ')', ',', ' '], "_");
     let path = format!("folder-icon/{key}.svg");
     let mut cache = cache().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    cache.entry(path.clone()).or_insert_with(|| draw(step, stroke, back, front));
+    cache.entry(path.clone()).or_insert_with(|| draw(step, dots, stroke, back, front));
     path.into()
 }
 
 /// The icon open by `openness`, drawn now: an image asset loads on a background task and shows nothing until it
 /// arrives, so each new step of the swing would leave a frame without the icon.
-pub fn image(openness: f32, stroke: Rgba, back: Rgba, front: Rgba, cx: &App) -> Option<Arc<RenderImage>> {
+pub fn image(openness: f32, dots: bool, stroke: Rgba, back: Rgba, front: Rgba, cx: &App) -> Option<Arc<RenderImage>> {
     thread_local! {
         static DRAWN: RefCell<HashMap<SharedString, Arc<RenderImage>>> = RefCell::default();
     }
-    let path = icon(openness, stroke, back, front);
+    let path = icon(openness, dots, stroke, back, front);
     if let Some(image) = DRAWN.with(|drawn| drawn.borrow().get(&path).cloned()) {
         return Some(image);
     }
@@ -192,7 +205,20 @@ mod tests {
         let (_, flat_top) = project(&FRONT_TILTED, 13., 8., 0.);
         assert!(flat_top > 4., "the open front panel's top comes down: {flat_top}");
         let white = Rgba { r: 1., g: 1., b: 1., a: 1. };
-        let path = icon(1., white, white, white);
+        let path = icon(1., false, white, white, white);
         assert!(load(&path).is_some_and(|svg| svg.starts_with(b"<svg")));
+    }
+
+    #[test]
+    fn a_closed_folder_showing_its_tabs_has_three_dots() {
+        let white = Rgba { r: 1., g: 1., b: 1., a: 1. };
+        let count = |dots| {
+            let svg = load(&icon(0., dots, white, white, white)).unwrap_or_default();
+            String::from_utf8_lossy(&svg).matches("<circle").count()
+        };
+        assert_eq!((count(true), count(false)), (3, 0));
+        // Flat, they sit across the front panel's middle: 6.5 down its 13, which starts 4 below the icon's top.
+        let (x, y) = project(&FLAT, 13., SIDE as f64 / 2. - 4., 6.5);
+        assert!((x - 4.5).abs() < 1e-9 && (y - 10.5).abs() < 1e-9);
     }
 }
