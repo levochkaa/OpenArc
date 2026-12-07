@@ -2309,6 +2309,9 @@ impl BrowserWindow {
         let browser = cx.entity().downgrade();
         let tab = tab_id.to_owned();
         let opened = cx.open_window(options, move |popup, cx| {
+            // NSPopover's dark material behind the picker, in its outline with the arrow at the pointer.
+            crate::platform::make_popover_window(popup);
+            crate::platform::popover_material(popup, Some(f32::from(SIZE) / 2.), f32::from(ARROW), Some(true));
             let picker = cx.new(IconPicker::new);
             popup.focus(&picker.focus_handle(cx), cx);
             let picked_for = tab.clone();
@@ -2407,6 +2410,8 @@ impl BrowserWindow {
         let space = space_id.to_owned();
         let opened = cx.open_window(options, move |popup, cx| {
             crate::platform::make_popover_window(popup);
+            // NSPopover's dark material behind the editor's card, its anchor hidden as AppKit's popover hides it.
+            crate::platform::popover_material(popup, None, 0., Some(true));
             let editor = cx.new(|cx| ThemeEditor::new(theme, cx));
             popup.focus(&editor.focus_handle(cx), cx);
             let for_events = browser.clone();

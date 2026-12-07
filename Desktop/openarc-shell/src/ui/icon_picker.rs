@@ -186,8 +186,10 @@ impl Focusable for IconPicker {
 impl Render for IconPicker {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let emoji = self.tab == Tab::Emoji;
-        // The popover's dark material, without the blur of what lies behind it.
-        let fill = gpui::hsla(0., 0., 0.13, 0.94);
+        // On the Mac the popover's own material shows through from behind the window; elsewhere a dark fill
+        // without the blur of what lies behind it.
+        let fill =
+            if crate::platform::POPOVER_MATERIAL { gpui::hsla(0., 0., 0., 0.) } else { gpui::hsla(0., 0., 0.13, 0.94) };
         let search_focused = self.search.focus_handle(cx).is_focused(window);
         let rows = self.items.len().div_ceil(COLUMNS);
         let grid_top = if emoji { SEARCH_TOP } else { TABS_TOP };
@@ -329,7 +331,7 @@ impl Render for IconPicker {
             .w(SIZE)
             .h(SIZE + ARROW)
             .font_family(theme::ui_font_family())
-            .child(arrow)
+            .when(!crate::platform::POPOVER_MATERIAL, |picker| picker.child(arrow))
             .child(root)
     }
 }
