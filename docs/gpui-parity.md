@@ -147,8 +147,56 @@ The whole scenario runs after each change to shared code, so a fix in one place 
 
 ## Where it stands
 
-Share of pixels that differ per step, on the Debug build (glyph edges of two text systems make up most of what
-remains):
+**The last full run (2026-12-07, Debug build, background only on the run's own display).** The default scenario,
+379 steps, played in groups of about 20 steps (each group from the fixture again, so a few steps that build on an
+earlier group's state were played again in one group: the web app, the welcome, the downloads' preview, Settings).
+286 steps ran; 93 need the front or the real pointer (the pointer tier, context menus, steps marked `activate`) and
+were skipped, as `OPENARC_PARITY_ALLOW_FRONT` stayed off while the owner worked at the Mac. The fixture steps run by
+name (Easel, note, bookmarks, drag extras, picked tabs, shortcuts, userscript, theme, plugins) were not part of it.
+Of the 275 steps with a picture, 205 differ by 1 % or less and 247 by 2 % or less (median 0.2 %): glyph edges of two
+text systems and, over a theme's gradient, the translucent fills (see below). Above 2 %:
+
+| Steps | Differs | Why |
+| --- | --- | --- |
+| `boost-css`, `boost-library`, `boost-switch`, `boost-library-closed`, `boost-code` | 14–16 % | The Boost editor's code panel sits higher and is taller in GPUI, and its CSS/JavaScript switch draws at another place |
+| `boost-two-open` … `boost-two-switch`, then `download-*-open`, `download-*`, `library-download-thumbnails` in the same group | 32–64 % | ⌘L while the Boost editor's code panel has the keyboard: AppKit's menu key equivalent opens the command bar, GPUI's panel window takes the keys and the address goes into the CSS; the page never opens and the steps after differ from there. Played again alone the downloads match (0.2–1.4 %) |
+| `library-download-preview` | 49 % | Quick Look's panel sizes itself after another screen in GPUI (smaller) |
+| `pip-faded` | 89 % | The native picture-in-picture window lands 385 pt further left in GPUI (`pip-faded-window`, the browser window, 0.2 %) |
+| `accounts-signed-in`, `sync` | 18 %, no picture | The GPUI copy reads the fixture's account as from another server ("Sign in again…"); `sync`'s agent calls time out in a full run |
+| `notify-me`, `describe-boost` | 12 %, 5 % | Apple Intelligence: the shell has none, so its sheets say what happens without it (see Page tools) |
+| `webapp-extensions`, `site-controls*` | 2–13 % | The popover material over a page differs where the page behind it shows through |
+| `settings-engine-relaunch`, `task-manager`, `about`, `settings-shortcuts`, `create-menu` | 3–12 % | Engine relaunch: AppKit lists no `browser.settings.chrome-engine` control; the Task Manager's rows and About's text set differently; the create menu's card capture takes in the window under its corners |
+| `onboarding-look`, `small-window-find-typed`, `webapp-extensions-selected` | 2.0–2.3 % | Glyph edges |
+
+Menus compared item by item (no picture): `app-menus` differ only in Enter Full Screen's key (⌃⌘F against fn-F);
+`window-menu-order` in Undo's title (GPUI names the step, "Undo New Tab…") and the Window menu's window entry
+(the tab's address where AppKit shows its title "Orange") and AppKit's Full Screen Tile; `webapp-menus` in Undo and
+Redo without keys and Paste and Match Style in GPUI, Enter Full Screen in View rather than Window, and Peek.
+
+Curves (from each one's first moving frame): `pinned-expand`, `next-space`, `previous-space`, `folder-expand`,
+`site-controls-close-motion` end within 8 ms of AppKit's; `pinned-collapse` 37 ms, `close-tab` 46 ms, the address row's
+slide 22–35 ms, Peek's open 50 ms longer and its zoom 50 ms shorter, `library-spaces` 167 ms shorter. Recorded with
+both windows on a display nobody looks at while the owner worked on another; the window server paces a covered,
+inactive window's frames, so these are rough, and the frame-exact checks need the front (`OPENARC_PARITY_ALLOW_FRONT`).
+The landing of a drop into the Favorites (135 ms against 99 ms before) came from the sidebar losing its hover during
+the drag: the address row's actions and Clear faded back in after the drop. The sidebar now keeps its hover (pointer
+step, not played again in this run).
+
+Fixed on the way: the sidebar's hover during a drag; the empty Favorites' guide and first drop; the tab switcher's
+order (a Space's tab counts as picked when the Space is selected); site icons after the icon service failed; GPUI's
+popovers, panels, Settings and new windows opening on the main display instead of the browser window's; a pinned
+Easel's tab taken to a web page; and in AppKit, the keys going nowhere after the command bar closed. Still open: the
+Boost code panel's ⌘L, its layout, Quick Look's size, the picture-in-picture window's place, the account fixture, and
+the copies still becoming active for a moment when AppKit's Settings opens or a window closes (undone at once, logged
+per step as `parity-background: activated`).
+
+The pointer tier through per-process events: most of it cannot go that way. A background window gets no hover (AppKit
+tracks rows only in the key window); cua-driver refuses modified clicks in the background and cannot finish a macOS
+drag-and-drop session there, which the sidebar's drags are; a context menu takes the keyboard while it is open; window
+moves, swipes and pinches go through the window server. Only plain clicks go per process (cua-driver's background
+click, allowed on the run's display).
+
+The older table, from runs before the run's own display:
 
 | Step | Differs | Left |
 | --- | --- | --- |
