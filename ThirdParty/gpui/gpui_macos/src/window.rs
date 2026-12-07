@@ -9,7 +9,7 @@ use block2::RcBlock;
 use dispatch2::DispatchQueue;
 use gpui::{
     AnyWindowHandle, BackgroundExecutor, Bounds, Capslock, CursorStyle, ExternalDragPayload,
-    ExternalPaths, FileDropEvent, ForegroundExecutor, FrameRequestSource, KeyDownEvent,
+    ExternalLinks, ExternalPaths, FileDropEvent, ForegroundExecutor, FrameRequestSource, KeyDownEvent,
     KeybindingKeystroke, Keystroke, Modifiers, ModifiersChangedEvent, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Pixels, PlatformAtlas, PlatformDisplay, PlatformFrameSignal,
     PlatformInput, PlatformInputHandler, PlatformWindow, Point, PromptButton, PromptLevel,
@@ -1128,10 +1128,15 @@ impl MacWindow {
                 deprecated,
                 reason = "File-drop decoding expects a property-list array of paths; replacing NSFilenamesPboardType requires migrating both registration and decoding to file URLs"
             )]
+            // Links and text too, which reach the app as `ExternalLinks` when no files come along.
             let () = msg_send![
                 native_window,
                 registerForDraggedTypes:
-                    &*NSArray::from_slice(&[NSFilenamesPboardType])
+                    &*NSArray::from_slice(&[
+                        NSFilenamesPboardType,
+                        &*NSString::from_str("public.url"),
+                        &*NSString::from_str("public.utf8-plain-text"),
+                    ])
             ];
             let () = msg_send![
                 native_window,
@@ -4048,7 +4053,12 @@ extern "C" fn dragging_entered(
     let window_state = unsafe { get_window_state(this) };
     let position = drag_event_position(&window_state, dragging_info);
     let paths = external_paths_from_event(dragging_info);
-    if let Some(event) = paths.map(|paths| FileDropEvent::Entered { position, paths })
+    let event = match paths {
+        Some(paths) => Some(FileDropEvent::Entered { position, paths }),
+        None => external_links_from_event(dragging_info)
+            .map(|links| FileDropEvent::LinksEntered { position, links }),
+    };
+    if let Some(event) = event
         && send_file_drop_event(window_state, event)
     {
         if is_source_window {
@@ -4114,6 +4124,45 @@ fn external_paths_from_event(dragging_info: *mut AnyObject) -> Option<ExternalPa
         paths.push(PathBuf::from(path))
     }
     Some(ExternalPaths(paths))
+}
+
+/// The addresses on the drag's pasteboard but files', and its text; `None` with neither.
+fn external_links_from_event(dragging_info: *mut AnyObject) -> Option<ExternalLinks> {
+    // SAFETY: `dragging_info` is the live dragging session AppKit passed in, on the main thread.
+    unsafe {
+        let pasteboard: *mut AnyObject = msg_send![dragging_info, draggingPasteboard];
+        if pasteboard.is_null() {
+            return None;
+        }
+        let mut urls = Vec::new();
+        let classes: *mut AnyObject = msg_send![class!(NSArray), arrayWithObject: class!(NSURL)];
+        let objects: *mut AnyObject =
+            msg_send![pasteboard, readObjectsForClasses: classes, options: ptr::null_mut::<AnyObject>()];
+        if !objects.is_null() {
+            let count: NSUInteger = msg_send![objects, count];
+            for index in 0..count {
+                let url: *mut AnyObject = msg_send![objects, objectAtIndex: index];
+                let is_file: Bool = msg_send![url, isFileURL];
+                let text: *mut AnyObject = msg_send![url, absoluteString];
+                if is_file.as_bool() || text.is_null() {
+                    continue;
+                }
+                let text: *const std::os::raw::c_char = msg_send![text, UTF8String];
+                if !text.is_null() {
+                    urls.push(CStr::from_ptr(text).to_string_lossy().into_owned());
+                }
+            }
+        }
+        let text: *mut AnyObject =
+            msg_send![pasteboard, stringForType: &*NSString::from_str("public.utf8-plain-text")];
+        let text = if text.is_null() {
+            None
+        } else {
+            let text: *const std::os::raw::c_char = msg_send![text, UTF8String];
+            (!text.is_null()).then(|| CStr::from_ptr(text).to_string_lossy().into_owned())
+        };
+        (!urls.is_empty() || text.is_some()).then_some(ExternalLinks { urls, text })
+    }
 }
 
 extern "C" fn conclude_drag_operation(this: &AnyObject, _: Sel, _: *mut AnyObject) {
@@ -4208,7 +4257,7 @@ fn send_file_drop_event(
     file_drop_event: FileDropEvent,
 ) -> bool {
     let external_files_dragged = match file_drop_event {
-        FileDropEvent::Entered { .. } => Some(true),
+        FileDropEvent::Entered { .. } | FileDropEvent::LinksEntered { .. } => Some(true),
         FileDropEvent::Exited | FileDropEvent::Ended => Some(false),
         _ => None,
     };

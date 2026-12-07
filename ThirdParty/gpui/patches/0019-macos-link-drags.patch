@@ -1,0 +1,173 @@
+Links dragged in on macOS: the window takes web addresses and text besides files. A drag that brings no files but
+addresses or text enters as FileDropEvent::LinksEntered, which starts an external drag of ExternalLinks (the
+addresses, files left out, and the dragged text), dropped as files are, so an element takes it with on_drop.
+
+diff --git a/gpui/src/interactive.rs b/gpui/src/interactive.rs
+index cfb1410c..5fff9543 100644
+--- a/gpui/src/interactive.rs
++++ b/gpui/src/interactive.rs
+@@ -753,6 +753,22 @@ impl Render for ExternalPaths {
+     }
+ }
+ 
++/// Links dragged in from the platform, without files: the addresses dragged, and the dragged text, which may be one.
++#[derive(Debug, Clone, Default, Eq, PartialEq)]
++pub struct ExternalLinks {
++    /// The addresses, in the order they were dragged; no file's.
++    pub urls: Vec<String>,
++    /// The plain text dragged along, if any.
++    pub text: Option<String>,
++}
++
++impl Render for ExternalLinks {
++    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
++        // the platform draws the dragged links
++        Empty
++    }
++}
++
+ /// A file drop event from the platform, generated when files are dragged and dropped onto the window.
+ #[derive(Debug, Clone)]
+ pub enum FileDropEvent {
+@@ -763,6 +779,13 @@ pub enum FileDropEvent {
+         /// The paths of the files that are being dragged.
+         paths: ExternalPaths,
+     },
++    /// Links, and no files, have entered the window.
++    LinksEntered {
++        /// The position of the mouse relative to the window.
++        position: Point<Pixels>,
++        /// The links that are being dragged.
++        links: ExternalLinks,
++    },
+     /// The files are being dragged over the window
+     Pending {
+         /// The position of the mouse relative to the window.
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index 94a72fd7..e8b4f612 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -6701,6 +6701,24 @@ impl Window {
+                         modifiers: Modifiers::default(),
+                     })
+                 }
++                FileDropEvent::LinksEntered { position, links } => {
++                    self.mouse_position = position;
++                    let source_window = self.handle.window_id();
++                    if !cx.restore_platform_drag(source_window) && cx.active_drag.is_none() {
++                        cx.active_drag = Some(AnyDrag {
++                            value: Arc::new(links.clone()),
++                            view: cx.new(|_| links).into(),
++                            cursor_offset: position,
++                            cursor_style: None,
++                            external_payload_source: None,
++                        });
++                    }
++                    PlatformInput::MouseMove(MouseMoveEvent {
++                        position,
++                        pressed_button: Some(MouseButton::Left),
++                        modifiers: Modifiers::default(),
++                    })
++                }
+                 FileDropEvent::Pending { position } => {
+                     self.mouse_position = position;
+                     PlatformInput::MouseMove(MouseMoveEvent {
+diff --git a/gpui_macos/src/window.rs b/gpui_macos/src/window.rs
+index fc794866..0b9531d9 100644
+--- a/gpui_macos/src/window.rs
++++ b/gpui_macos/src/window.rs
+@@ -9,7 +9,7 @@ use block2::RcBlock;
+ use dispatch2::DispatchQueue;
+ use gpui::{
+     AnyWindowHandle, BackgroundExecutor, Bounds, Capslock, CursorStyle, ExternalDragPayload,
+-    ExternalPaths, FileDropEvent, ForegroundExecutor, FrameRequestSource, KeyDownEvent,
++    ExternalLinks, ExternalPaths, FileDropEvent, ForegroundExecutor, FrameRequestSource, KeyDownEvent,
+     KeybindingKeystroke, Keystroke, Modifiers, ModifiersChangedEvent, MouseButton, MouseDownEvent,
+     MouseMoveEvent, MouseUpEvent, Pixels, PlatformAtlas, PlatformDisplay, PlatformFrameSignal,
+     PlatformInput, PlatformInputHandler, PlatformWindow, Point, PromptButton, PromptLevel,
+@@ -1128,10 +1128,15 @@ impl MacWindow {
+                 deprecated,
+                 reason = "File-drop decoding expects a property-list array of paths; replacing NSFilenamesPboardType requires migrating both registration and decoding to file URLs"
+             )]
++            // Links and text too, which reach the app as `ExternalLinks` when no files come along.
+             let () = msg_send![
+                 native_window,
+                 registerForDraggedTypes:
+-                    &*NSArray::from_slice(&[NSFilenamesPboardType])
++                    &*NSArray::from_slice(&[
++                        NSFilenamesPboardType,
++                        &*NSString::from_str("public.url"),
++                        &*NSString::from_str("public.utf8-plain-text"),
++                    ])
+             ];
+             let () = msg_send![
+                 native_window,
+@@ -4048,7 +4053,12 @@ extern "C" fn dragging_entered(
+     let window_state = unsafe { get_window_state(this) };
+     let position = drag_event_position(&window_state, dragging_info);
+     let paths = external_paths_from_event(dragging_info);
+-    if let Some(event) = paths.map(|paths| FileDropEvent::Entered { position, paths })
++    let event = match paths {
++        Some(paths) => Some(FileDropEvent::Entered { position, paths }),
++        None => external_links_from_event(dragging_info)
++            .map(|links| FileDropEvent::LinksEntered { position, links }),
++    };
++    if let Some(event) = event
+         && send_file_drop_event(window_state, event)
+     {
+         if is_source_window {
+@@ -4116,6 +4126,45 @@ fn external_paths_from_event(dragging_info: *mut AnyObject) -> Option<ExternalPa
+     Some(ExternalPaths(paths))
+ }
+ 
++/// The addresses on the drag's pasteboard but files', and its text; `None` with neither.
++fn external_links_from_event(dragging_info: *mut AnyObject) -> Option<ExternalLinks> {
++    // SAFETY: `dragging_info` is the live dragging session AppKit passed in, on the main thread.
++    unsafe {
++        let pasteboard: *mut AnyObject = msg_send![dragging_info, draggingPasteboard];
++        if pasteboard.is_null() {
++            return None;
++        }
++        let mut urls = Vec::new();
++        let classes: *mut AnyObject = msg_send![class!(NSArray), arrayWithObject: class!(NSURL)];
++        let objects: *mut AnyObject =
++            msg_send![pasteboard, readObjectsForClasses: classes, options: ptr::null_mut::<AnyObject>()];
++        if !objects.is_null() {
++            let count: NSUInteger = msg_send![objects, count];
++            for index in 0..count {
++                let url: *mut AnyObject = msg_send![objects, objectAtIndex: index];
++                let is_file: Bool = msg_send![url, isFileURL];
++                let text: *mut AnyObject = msg_send![url, absoluteString];
++                if is_file.as_bool() || text.is_null() {
++                    continue;
++                }
++                let text: *const std::os::raw::c_char = msg_send![text, UTF8String];
++                if !text.is_null() {
++                    urls.push(CStr::from_ptr(text).to_string_lossy().into_owned());
++                }
++            }
++        }
++        let text: *mut AnyObject =
++            msg_send![pasteboard, stringForType: &*NSString::from_str("public.utf8-plain-text")];
++        let text = if text.is_null() {
++            None
++        } else {
++            let text: *const std::os::raw::c_char = msg_send![text, UTF8String];
++            (!text.is_null()).then(|| CStr::from_ptr(text).to_string_lossy().into_owned())
++        };
++        (!urls.is_empty() || text.is_some()).then_some(ExternalLinks { urls, text })
++    }
++}
++
+ extern "C" fn conclude_drag_operation(this: &AnyObject, _: Sel, _: *mut AnyObject) {
+     let window_state = unsafe { get_window_state(this) };
+     send_file_drop_event(window_state, FileDropEvent::Exited);
+@@ -4208,7 +4257,7 @@ fn send_file_drop_event(
+     file_drop_event: FileDropEvent,
+ ) -> bool {
+     let external_files_dragged = match file_drop_event {
+-        FileDropEvent::Entered { .. } => Some(true),
++        FileDropEvent::Entered { .. } | FileDropEvent::LinksEntered { .. } => Some(true),
+         FileDropEvent::Exited | FileDropEvent::Ended => Some(false),
+         _ => None,
+     };
