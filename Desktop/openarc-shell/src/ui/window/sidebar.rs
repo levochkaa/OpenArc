@@ -1276,6 +1276,14 @@ impl BrowserWindow {
         .role(Role::Button)
         .accessibility_id(id)
         .aria_label(title)
+        // Unread mail on a Gmail tab: a red dot 8 pt across, 4 pt in from the row's trailing and bottom edges.
+        .when(self.unread_mail(tab_id) > 0, |row| {
+            row.child(div().absolute().right(px(4.)).bottom(px(4.)).size(px(8.)).rounded(px(4.)).bg(if theme.dark {
+                gpui::rgb(0xFF453A)
+            } else {
+                gpui::rgb(0xFF3B30)
+            }))
+        })
         .when(away, |row| {
             let zone_tab = tab_id.to_owned();
             let back_tab = tab_id.to_owned();

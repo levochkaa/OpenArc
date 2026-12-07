@@ -33,11 +33,13 @@ impl BrowserWindow {
         self.refresh_live_folders(true, window, cx);
     }
 
-    /// The window came to the front: the folders look again once their last round is old enough.
+    /// The window came to the front: the folders look again once their last round is old enough, and the Gmail tabs'
+    /// mail with them (`refreshLiveFoldersIfDue`).
     pub(super) fn refresh_live_folders_if_due(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.live_refreshed.is_some_and(|last| last.elapsed() < REFRESH_INTERVAL) {
             return;
         }
+        self.refresh_mail_previews(window, cx);
         self.refresh_live_folders(false, window, cx);
     }
 

@@ -1,7 +1,7 @@
 //! Link previews, as the AppKit interface's `BrowserFolderPreviewCoordinator` and `BrowserFolderPreviewPanel` show
 //! them: resting the pointer on a collapsed folder for 0.5 s lists its tabs beside the sidebar (Folder previews), and
 //! on a pinned tab or Favorite of a site that keeps recent pages, the latest pages visited there (Recent Pages
-//! previews). The list's search field takes the keyboard at once; a click or Return opens a row, Escape closes it,
+//! previews), and on a pinned Gmail tab its unread mail (Mail previews, `mail.rs`). The list's search field takes the keyboard at once; a click or Return opens a row, Escape closes it,
 //! and leaving it with nothing typed closes it 0.25 s later.
 
 use std::time::Duration;
@@ -83,6 +83,9 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) {
         if hovered {
+            if let PreviewSource::RecentPages(tab) = &source {
+                self.refresh_mail_preview(tab, window, cx);
+            }
             self.link_previews.hovered = Some(source.clone());
             // Passing over another row keeps this preview's pending hide; that row's own preview replaces it if the
             // pointer rests.
@@ -112,6 +115,10 @@ impl BrowserWindow {
 
     /// Whether a pinned tab or Favorite lists its site's recent pages on hover (`recentPagesPreviewID`).
     pub(super) fn has_recent_pages_preview(&self, tab_id: &str) -> bool {
+        // A Gmail tab lists its unread mail instead, while Mail previews are on.
+        if self.mail_feed(tab_id).is_some() {
+            return true;
+        }
         let Some(tab) = self.session.tab(tab_id) else { return false };
         if !tab.is_pinned() && !tab.is_favorite() || !prefs::flag(prefs::key::RECENT_PAGES_PREVIEWS, true) {
             return false;
@@ -144,6 +151,9 @@ impl BrowserWindow {
                     .collect()
             }
             PreviewSource::RecentPages(tab_id) => {
+                if self.mail_feed(tab_id).is_some() {
+                    return self.mail_preview_items(tab_id);
+                }
                 if !self.has_recent_pages_preview(tab_id) {
                     return Vec::new();
                 }
@@ -254,6 +264,24 @@ impl BrowserWindow {
             })
             .ok();
         }));
+    }
+
+    /// A Gmail tab's mail came: its preview, if it shows, lists it (`refreshShown`).
+    pub(super) fn mail_preview_changed(&mut self, tab_id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let source = PreviewSource::RecentPages(tab_id.to_owned());
+        let Some((_, handle)) = self.link_previews.shown.as_ref().filter(|(shown, _)| *shown == source) else {
+            return;
+        };
+        let handle = *handle;
+        let items = self.preview_items(&source);
+        let _ = window;
+        handle
+            .update(cx, |list, popup, cx| {
+                popup.resize(PreviewList::size_for(&items));
+                list.items = items;
+                list.filter(cx);
+            })
+            .ok();
     }
 
     pub(super) fn dismiss_link_preview(&mut self, cx: &mut Context<Self>) {
