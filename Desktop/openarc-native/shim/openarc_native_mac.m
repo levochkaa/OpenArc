@@ -808,6 +808,21 @@ void oa_native_make_popover_window(void* view) {
   [window invalidateShadow];
 }
 
+/// A titled panel the shell opened (`WindowKind::Floating`) as a utility panel: the small title bar, the normal
+/// window level with its browser window, keys only for a field, and the app left in the background.
+void oa_native_make_utility_panel(void* view) {
+  NSWindow* window = ((__bridge NSView*)view).window;
+  if (![window isKindOfClass:NSPanel.class]) {
+    return;
+  }
+  NSPanel* panel = (NSPanel*)window;
+  panel.styleMask |= NSWindowStyleMaskUtilityWindow | NSWindowStyleMaskNonactivatingPanel;
+  panel.floatingPanel = NO;
+  panel.level = NSNormalWindowLevel;
+  panel.becomesKeyOnlyIfNeeded = YES;
+  panel.hidesOnDeactivate = NO;
+}
+
 /// The continuous corner `NSPopover` draws on macOS 26 (20 points), as offsets along its two edges.
 static const CGFloat OpenArcPopoverCorner[7] = {30.5733, 21.7698, 17.3681, 12.6299, 1.4982, 7.4565, 3.3812};
 

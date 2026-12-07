@@ -343,6 +343,18 @@ pub fn make_popover_window(window: &Window) {
     let _ = window;
 }
 
+/// macOS: a titled panel's window a utility panel's, as the Mac app's plugin views are: its small title bar, at the
+/// normal level with the browser window, taking keys only for a field and leaving the app in the background.
+pub fn make_utility_panel(window: &Window) {
+    #[cfg(target_os = "macos")]
+    if let Some(view) = ns_view(window) {
+        // SAFETY: the window's own view, on the main thread.
+        unsafe { openarc_native::make_utility_panel(view) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = window;
+}
+
 /// macOS: the system popover's material behind a popover window's card (made with [`make_popover_window`]), with
 /// its arrow `arrow` tall at the top and its tip `tip` from the leading edge, or none. Elsewhere the card stays the
 /// solid fill the popover draws itself.

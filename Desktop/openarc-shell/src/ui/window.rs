@@ -1280,7 +1280,7 @@ impl BrowserWindow {
                 self.schedule_save(cx);
             }
             PageEvent::Opened { page, url, foreground, .. } => {
-                let tab = if foreground { self.session.open_tab(&url) } else { self.session.open_background_tab(&url) };
+                let tab = self.session.open_page_tab(&url, foreground);
                 match PageSurface::new(window, cx, reserve_shortcuts) {
                     // SAFETY: the surface's handle is live while the surface is.
                     Ok(surface) if unsafe { self.engine.attach_page(page, surface.parent()) } => {
@@ -2235,6 +2235,17 @@ impl BrowserWindow {
                 local.push(suggestion(CoreCommandSuggestionKind::History, title, url, Vec::new()));
             }
         }
+        // The commands of plugins that are on, as actions after the pages, six at most.
+        let plugin_commands = crate::plugins::command_rows(query);
+        local.extend(plugin_commands.iter().map(|command| CoreCommandSuggestion {
+            is_action: true,
+            ..suggestion(
+                CoreCommandSuggestionKind::Command,
+                command.title.clone(),
+                crate::plugins::command_url(command),
+                Vec::new(),
+            )
+        }));
         let remote: Vec<CoreCommandSuggestion> = self
             .remote_suggestions
             .iter()
@@ -2273,6 +2284,18 @@ impl BrowserWindow {
                         let detail =
                             notes.iter().find(|(note, _, _)| *note == id).and_then(|(_, _, detail)| detail.clone());
                         Suggestion::Note { note: id, title: chosen.display_text.clone(), detail }
+                    }
+                    CoreCommandSuggestionKind::Command => {
+                        let command = plugin_commands
+                            .iter()
+                            .find(|command| crate::plugins::command_url(command) == chosen.resolved_url)?;
+                        Suggestion::Command {
+                            plugin: command.plugin.clone(),
+                            command: command.name.clone(),
+                            title: command.title.clone(),
+                            detail: command.plugin_title.clone(),
+                            symbol: command.symbol.clone(),
+                        }
                     }
                     CoreCommandSuggestionKind::OpenTab => Suggestion::SwitchToTab {
                         tab: row.tab_ids.first().cloned().or_else(|| chosen.tab_ids.first().cloned())?,
@@ -2355,6 +2378,10 @@ impl BrowserWindow {
             Suggestion::Note { note, .. } => {
                 self.pending_split_anchor = None;
                 self.open_note(&note, window, cx);
+            }
+            Suggestion::Command { plugin, command, .. } => {
+                self.pending_split_anchor = None;
+                crate::plugins::run_from_window(&plugin, &command, None, cx);
             }
             Suggestion::SwitchToTab { tab, .. } => match self.pending_split_anchor.take() {
                 Some(anchor) if self.session.can_open_in_split(&tab, &anchor) => {
@@ -3129,6 +3156,7 @@ impl Render for BrowserWindow {
                 deferred(anchored().position(point(x, y)).child(open.view.clone())).with_priority(1)
             }))
             .children(self.render_agent_presence(content_left, content_width, window, cx))
+            .children(self.render_plugin_toast(window, cx))
             .children(self.find_bar.as_ref().filter(|(_, _, popup)| popup.is_none()).map(|(bar, ..)| {
                 // 10 pt inside the page's top trailing corner.
                 let x = content_left + content_width - find_bar::INSET - find_bar::WIDTH;

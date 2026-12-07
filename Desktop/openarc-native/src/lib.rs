@@ -79,6 +79,7 @@ mod ffi {
         pub fn oa_native_perform_close(view: *mut c_void);
         pub fn oa_native_ignore_mouse(view: *mut c_void);
         pub fn oa_native_make_popover_window(view: *mut c_void);
+        pub fn oa_native_make_utility_panel(view: *mut c_void);
         pub fn oa_native_popover_material(view: *mut c_void, tip: f64, arrow: f64, appearance: i32);
         pub fn oa_native_place_window(view: *mut c_void, x: f64, y: f64, width: f64, height: f64);
         pub fn oa_native_attach_child_window(parent: *mut c_void, child: *mut c_void);
@@ -624,6 +625,18 @@ pub unsafe fn ignore_mouse(view: *mut std::ffi::c_void) {
 pub unsafe fn make_popover_window(view: *mut std::ffi::c_void) {
     // SAFETY: the caller vouches for the view.
     unsafe { ffi::oa_native_make_popover_window(view) }
+}
+
+/// macOS: makes the panel holding `view` a utility panel: its small title bar, at the normal level, taking keys only
+/// when a control needs them and never activating the app.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in an `NSPanel`, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn make_utility_panel(view: *mut std::ffi::c_void) {
+    // SAFETY: the caller vouches for the view.
+    unsafe { ffi::oa_native_make_utility_panel(view) }
 }
 
 /// macOS: puts the system popover's material (the glass `NSPopover` shows on macOS 26) behind what a popover's

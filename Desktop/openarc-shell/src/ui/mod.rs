@@ -26,6 +26,7 @@ pub mod peek;
 pub mod permission_prompt;
 #[cfg(target_os = "macos")]
 pub mod pip;
+pub mod plugin_view;
 pub mod settings;
 mod shortcut_overrides;
 pub mod small_window;

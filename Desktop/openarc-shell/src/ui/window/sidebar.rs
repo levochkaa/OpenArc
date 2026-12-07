@@ -1800,6 +1800,8 @@ enum TabMenuAction {
     /// An Easel's row: the tab goes, the Easel stays in the Library.
     RemoveEasel,
     DeleteEasel(String),
+    /// A plugin's command, which gets the tab: the plugin and the command.
+    Plugin(String, String),
     /// A separator, a submenu, a sharing service the menu handles itself, or what AppKit shows that the shell does
     /// not do yet.
     None,
@@ -1835,6 +1837,14 @@ impl BrowserWindow {
         let mut share = MenuItem::new("Share", true);
         share.share = Some((tab.url().to_owned(), tab.display_title()));
         items.push((share, TabMenuAction::None));
+        // Commands the plugins that are on add to a tab's menu; each gets the tab.
+        let plugin_commands = crate::plugins::tab_menu_commands(cx);
+        if !plugin_commands.is_empty() {
+            items.push((MenuItem::separator(), TabMenuAction::None));
+            for command in plugin_commands {
+                items.push((MenuItem::new(command.title, true), TabMenuAction::Plugin(command.plugin, command.name)));
+            }
+        }
         items.push((MenuItem::separator(), TabMenuAction::None));
         items.push((MenuItem::new("Change Icon…", true), TabMenuAction::ChangeIcon));
         if tab.record.system_image_name.is_some() {
@@ -2143,6 +2153,10 @@ impl BrowserWindow {
             }
             TabMenuAction::DeleteEasel(easel) => {
                 self.confirm_delete_easel(&easel, window, cx);
+                return;
+            }
+            TabMenuAction::Plugin(plugin, command) => {
+                crate::plugins::run_from_window(&plugin, &command, Some(tab_id.to_owned()), cx);
                 return;
             }
             TabMenuAction::None => return,

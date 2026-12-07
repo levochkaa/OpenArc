@@ -205,18 +205,10 @@ pub(super) fn config_folder() -> PathBuf {
     crate::userscripts::config_folder()
 }
 
-/// The themes of the config folder's `themes`, by name, and the one `config.json` picks.
+/// The themes of the config folder's `themes`, by name, then the plugins', and the one `config.json` picks.
 fn themes() -> (Vec<String>, Option<String>) {
     let folder = config_folder();
-    let mut names: Vec<String> = std::fs::read_dir(folder.join("themes"))
-        .map(|entries| {
-            entries
-                .filter_map(Result::ok)
-                .filter_map(|entry| entry.file_name().to_str()?.strip_suffix(".json").map(str::to_owned))
-                .collect()
-        })
-        .unwrap_or_default();
-    names.sort();
+    let names = crate::ui::interface_theme::available();
     let chosen = std::fs::read_to_string(folder.join("config.json"))
         .ok()
         .and_then(openarc_core::chrome_theme::config_theme_name);
@@ -261,24 +253,13 @@ fn plugin_rows(view: &mut SettingsWindow, colors: &Colors, cx: &mut Context<Sett
         let title = manifest.as_ref().map_or(name.clone(), |manifest| manifest.title.clone());
         let detail = problem.or_else(|| manifest.as_ref().map(|m| m.description.clone()).filter(|d| !d.is_empty()));
         let enabled = crate::plugins::is_enabled(&name, cx);
+        // On while the consent panel waits too. A press goes by what the plugin is now, not by what the switch last
+        // drew: a window in the background may not have drawn the last change yet.
+        let shown_on = enabled || crate::plugins::is_enabling(&name, cx);
         let control =
-            controls::switch(format!("browser.settings.plugin:{name}"), title.clone(), enabled, true, colors, {
+            controls::switch(format!("browser.settings.plugin:{name}"), title.clone(), shown_on, true, colors, {
                 let name = name.clone();
-                move |on, _, cx| {
-                    if on {
-                        let name = name.clone();
-                        cx.spawn(async move |cx| {
-                            if let Err(problem) = crate::plugins::enable(&name, cx).await {
-                                log::info!("plugin {name} stays off: {problem}");
-                            }
-                            cx.update(refresh);
-                        })
-                        .detach();
-                    } else {
-                        crate::plugins::disable(&name, cx);
-                        refresh(cx);
-                    }
-                }
+                move |_, _, cx| crate::plugins::toggle_from_settings(&name, cx)
             });
         rows.push(
             controls::setting_row(Some(&format!("plugin:{name}")), title, detail, control, colors).into_any_element(),

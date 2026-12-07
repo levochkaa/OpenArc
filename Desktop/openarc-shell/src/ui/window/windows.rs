@@ -1018,7 +1018,7 @@ impl BrowserWindow {
         let Some(profile) = profile else { return suggestions };
         let url_of = |suggestion: &Suggestion| match suggestion {
             Suggestion::Open { url, .. } | Suggestion::SwitchToTab { url, .. } => Some(url.clone()),
-            Suggestion::Note { .. } => None,
+            Suggestion::Note { .. } | Suggestion::Command { .. } => None,
         };
         let mut seen: std::collections::HashSet<String> = suggestions.iter().filter_map(url_of).collect();
         let others = profile.read(cx).session.recent_tabs(MAXIMUM_VISIBLE_SUGGESTIONS);

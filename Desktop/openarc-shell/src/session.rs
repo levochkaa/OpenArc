@@ -56,6 +56,27 @@ const BLANK_PAGE: &str = "about:blank";
 
 pub type TabId = String;
 
+/// What a hook decides for a new tab's address.
+pub enum TabOpening {
+    Open,
+    /// Another address opens instead.
+    Redirect(String),
+    /// No tab opens.
+    Cancel,
+}
+
+thread_local! {
+    /// Asked for the address of each tab an address opens (plugins' `tab.opening`, `crate::plugins`), as the Mac app's
+    /// `BrowserChromeModel.decideTabOpening` is in `createTab`; a page the engine made itself is not asked.
+    static TAB_OPENING: std::cell::RefCell<Option<Box<dyn Fn(&str) -> TabOpening>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Sets what every session asks before an address opens a tab.
+pub fn set_tab_opening_hook(hook: Option<Box<dyn Fn(&str) -> TabOpening>>) {
+    TAB_OPENING.with(|current| *current.borrow_mut() = hook);
+}
+
 /// A tab as the shell shows it: the stored record and what its page reports.
 #[derive(Clone, Debug)]
 pub struct Tab {
@@ -547,8 +568,21 @@ impl Session {
         self.selection_history.push(id.to_owned());
     }
 
-    /// Opens a new tab at the end of the selected Space's other tabs and shows it.
+    /// Opens a new tab at the end of the selected Space's other tabs and shows it. A `tab.opening` hook may send it
+    /// elsewhere, or stop it: then no tab opens and the id names none.
     pub fn open_tab(&mut self, url: &str) -> TabId {
+        let decided = TAB_OPENING.with(|hook| hook.borrow().as_ref().map(|hook| hook(url)));
+        match decided {
+            Some(TabOpening::Cancel) => new_id(),
+            Some(TabOpening::Redirect(url)) => self.open_page_tab(&url, true),
+            Some(TabOpening::Open) | None => self.open_page_tab(url, true),
+        }
+    }
+
+    /// Opens a tab for a page the engine made (a link opening a new tab), at the end of the selected Space's other
+    /// tabs, shown or in the background; no hook is asked, as the page is there already.
+    pub fn open_page_tab(&mut self, url: &str, foreground: bool) -> TabId {
+        let shown = (!foreground).then(|| self.shown.get(&self.selected_space).cloned()).flatten();
         let id = new_id();
         let record = CoreTabSnapshot {
             id: Some(id.clone()),
@@ -565,6 +599,9 @@ impl Session {
         };
         self.tabs.push(Tab { record, loading: false, can_go_back: false, can_go_forward: false });
         self.select_tab(&id);
+        if let Some(shown) = shown {
+            self.select_tab(&shown);
+        }
         id
     }
 
@@ -2168,6 +2205,33 @@ mod tests {
         assert_eq!(session.tab(&id).map(Tab::space_id), Some("home"));
         assert_eq!(session.rows("home").temporary.last(), Some(&id));
         assert_eq!(session.shown_tab().map(Tab::id), Some(id.as_str()));
+    }
+
+    #[test]
+    fn a_tab_opening_hook_sends_an_address_elsewhere_or_stops_it() {
+        set_tab_opening_hook(Some(Box::new(|url| {
+            if url.contains("blocked") {
+                TabOpening::Cancel
+            } else if url.contains("old") {
+                TabOpening::Redirect("https://new.example/".into())
+            } else {
+                TabOpening::Open
+            }
+        })));
+        let mut session = sample();
+        let shown = session.shown_tab().map(|tab| tab.id().to_owned());
+        let count = session.tabs().len();
+        let stopped = session.open_tab("https://blocked.example/");
+        assert!(session.tab(&stopped).is_none());
+        assert_eq!(session.tabs().len(), count);
+        assert_eq!(session.shown_tab().map(|tab| tab.id().to_owned()), shown);
+        let sent = session.open_tab("https://old.example/");
+        assert_eq!(session.tab(&sent).map(Tab::url), Some("https://new.example/"));
+        // A page the engine made opens as it is.
+        let page = session.open_page_tab("https://blocked.example/", false);
+        assert!(session.tab(&page).is_some());
+        assert_eq!(session.shown_tab().map(Tab::id), Some(sent.as_str()));
+        set_tab_opening_hook(None);
     }
 
     #[test]

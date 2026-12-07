@@ -219,9 +219,11 @@ impl BrowserWindow {
         }
         // The address makes room for the actions at once and takes it back once they have faded out.
         let action_size = px(28.);
-        // The pinned extensions' buttons stand before Copy Link, one action's width each.
+        // The pinned extensions' buttons stand before Copy Link, one action's width each, then the toolbar buttons of
+        // the plugins that are on.
         let pinned = self.pinned_extensions.clone();
-        let actions_width = action_size * (2 + pinned.len()) as f32 + px(5.);
+        let plugin_buttons = crate::plugins::toolbar_buttons(cx);
+        let actions_width = action_size * (2 + pinned.len() + plugin_buttons.len()) as f32 + px(5.);
         let masked = if shows_actions || actions_opacity > 0. { actions_width } else { px(3.) };
         // An Easel or a note is named by its title, not by its address's id.
         let url = self
@@ -333,7 +335,41 @@ impl BrowserWindow {
                     cx.notify();
                 }
             }));
-        let count = pinned.len();
+        let count = pinned.len() + plugin_buttons.len();
+        let plugin_count = plugin_buttons.len();
+        let plugin_buttons: Vec<gpui::AnyElement> = plugin_buttons
+            .into_iter()
+            .enumerate()
+            .map(|(index, button)| {
+                let id: gpui::SharedString = format!("browser.plugin.toolbar.{}.{}", button.plugin, button.id).into();
+                let tip = self.button_tooltip(id.clone(), TooltipContent::new(button.title.clone()), cx);
+                chrome_button_hovered(
+                    id.clone(),
+                    &button.symbol,
+                    ButtonStyle::current_url(theme),
+                    PressEffect::Compress,
+                    true,
+                    theme,
+                    window,
+                    cx,
+                    tip,
+                )
+                .child(tooltip::anchor(&self.tooltips.anchors, id.clone()))
+                .role(Role::Button)
+                .accessibility_id(id)
+                .aria_label(button.title.clone())
+                .absolute()
+                .right(px(5.) + action_size * (1 + plugin_count - index) as f32)
+                .top((theme::ROW_HEIGHT - action_size) / 2.)
+                .opacity(actions_opacity)
+                .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(move |_, _, cx| {
+                    cx.stop_propagation();
+                    crate::plugins::run_from_window(&button.plugin, &button.command, None, cx);
+                })
+                .into_any_element()
+            })
+            .collect();
         let extension_buttons: Vec<gpui::AnyElement> = pinned
             .into_iter()
             .enumerate()
@@ -449,7 +485,7 @@ impl BrowserWindow {
                 }))
             })
             .when(has_page && (shows_actions || actions_opacity > 0.), |row| {
-                row.children(extension_buttons).child(copy).child(site)
+                row.children(extension_buttons).children(plugin_buttons).child(copy).child(site)
             })
             .into_any_element()
     }

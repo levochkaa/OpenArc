@@ -296,8 +296,20 @@ these modules directly instead of through UniFFI. Nothing in the core depends on
      ask decide hooks where it opens tabs (`plugins::decision` reads the answer).
 
 The shell does this in `Desktop/openarc-shell/src/plugins.rs` on the Mac: the registry, the consent panel, the host
-and its channel, the requests above, `openarc plugins` and Settings' switches and settings. Its views, toasts,
-command bar rows, toolbar buttons, tab menu items, decide hooks and plugin themes are not drawn or asked yet.
+and its channel, the requests above, `openarc plugins` and Settings' switches and settings. What plugins add:
+
+- Views in a utility panel per plugin and view over the front browser window (`ui/plugin_view.rs`, as
+  `BrowserPluginViewPanel`), drawn with the shell's controls; an action opens its address, copies its text or sends
+  its handler id with the form's values and draws the tree the plugin answers. Toasts over the window's bottom for
+  three seconds (`ui/window/plugins.rs`).
+- Command bar rows: the commands are local actions handed to `command_bar_assemble`, as the Mac app's model hands
+  them, so a command whose title starts with the typed text comes first. Toolbar buttons after the pinned extensions
+  at the address row's end, tab menu items after Share, each command getting the tab.
+- `tab.opening`: `Session::open_tab` asks the hook (`set_tab_opening_hook`) for every tab an address opens; a page
+  the engine opened itself is not asked, as in the Mac app. `link.opening` has nothing to ask yet: the shell takes no
+  links from other apps.
+- Plugin themes join the folder's (`plugin:<plugin>/<id>`) in Settings and `openarc themes`; their colors apply, as
+  the folder's themes' do.
 
 ## Not covered yet
 

@@ -150,6 +150,10 @@ pub fn launch(cx: &mut App) {
                     let url = match suggestion {
                         Suggestion::Open { url, .. } | Suggestion::SwitchToTab { url, .. } => Some(url.clone()),
                         Suggestion::Note { .. } => None,
+                        Suggestion::Command { plugin, command, .. } => {
+                            crate::plugins::run_from_window(plugin, command, None, cx);
+                            None
+                        }
                     };
                     close(cx);
                     if let Some(url) = url {

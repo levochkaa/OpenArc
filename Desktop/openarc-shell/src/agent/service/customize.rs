@@ -120,21 +120,10 @@ async fn test_script(cx: &gpui::AsyncApp, params: &Params) -> Answer {
 
 // MARK: - Themes
 
-/// `<config>/themes`, the theme files' names without `.json`, and `config.json`.
+/// `<config>/themes`, the theme files' names without `.json` then the plugins' themes, and `config.json`.
 fn themes_folder() -> (std::path::PathBuf, Vec<String>, std::path::PathBuf) {
     let config = userscripts::config_folder();
-    let folder = config.join("themes");
-    let mut names: Vec<String> = std::fs::read_dir(&folder)
-        .map(|entries| {
-            entries
-                .filter_map(Result::ok)
-                .filter(|entry| entry.path().is_file())
-                .filter_map(|entry| entry.file_name().to_str()?.strip_suffix(".json").map(str::to_owned))
-                .collect()
-        })
-        .unwrap_or_default();
-    names.sort();
-    (folder, names, config.join("config.json"))
+    (config.join("themes"), crate::ui::interface_theme::available(), config.join("config.json"))
 }
 
 pub(super) fn themes(cx: &gpui::AsyncApp, method: &str, params: &Params) -> Answer {
@@ -162,7 +151,7 @@ pub(super) fn themes(cx: &gpui::AsyncApp, method: &str, params: &Params) -> Answ
     let chosen = std::fs::read_to_string(&config_file).ok().and_then(chrome_theme::config_theme_name);
     let mut problems = Vec::new();
     let active = chosen.as_ref().and_then(|name| {
-        let path = folder.join(format!("{name}.json"));
+        let path = crate::ui::interface_theme::theme_file(name).unwrap_or_else(|| folder.join(format!("{name}.json")));
         let Ok(json) = std::fs::read_to_string(&path) else {
             problems.push(format!("config.json picks the theme {name}, and themes/{name}.json doesn't exist"));
             return None;

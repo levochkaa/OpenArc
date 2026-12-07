@@ -73,6 +73,14 @@ pub enum Suggestion {
         title: String,
         detail: Option<String>,
     },
+    /// A plugin's command (`crate::plugins`): its title, the plugin's after a dash, on a tile with its symbol.
+    Command {
+        plugin: String,
+        command: String,
+        title: String,
+        detail: String,
+        symbol: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -222,9 +230,13 @@ impl CommandBar {
         let white: gpui::Rgba = gpui::white().into();
         let page_icon = match suggestion {
             Suggestion::SwitchToTab { url, .. } | Suggestion::Open { url, search: false, .. } => favicons::icon(url),
-            Suggestion::Open { .. } | Suggestion::Note { .. } => None,
+            Suggestion::Open { .. } | Suggestion::Note { .. } | Suggestion::Command { .. } => None,
         };
+        let tiled = matches!(suggestion, Suggestion::Command { .. });
         let (symbol_name, title, detail, switches) = match suggestion {
+            Suggestion::Command { title, detail, symbol, .. } => {
+                (symbol.as_str(), title.clone(), format!("— {detail}"), false)
+            }
             Suggestion::Open { title, search, .. } => (
                 if *search { "magnifyingglass" } else { "globe" },
                 title.clone(),
@@ -259,6 +271,18 @@ impl CommandBar {
                 this.selected = index;
                 this.confirm(cx);
             }))
+            // A command sits on a tile, white on the selected row.
+            .when(tiled, |row| {
+                row.child(
+                    div()
+                        .absolute()
+                        .left(px(10.))
+                        .top((ROW_HEIGHT - px(24.)) / 2.)
+                        .size(px(24.))
+                        .rounded(px(6.))
+                        .bg(if selected { white } else { theme.command_bar_panel_border }),
+                )
+            })
             .child(
                 div()
                     .absolute()
@@ -270,13 +294,15 @@ impl CommandBar {
                     .justify_center()
                     .map(|column| match page_icon {
                         Some(image) => column.child(gpui::img(image).size(px(16.)).mt(px(-1.))),
-                        None => column.child(
-                            svg().path(glyph.path).w(glyph.size.width).h(glyph.size.height).text_color(if selected {
-                                white
-                            } else {
-                                theme.command_bar_row_icon
-                            }),
-                        ),
+                        None => {
+                            column.child(svg().path(glyph.path).w(glyph.size.width).h(glyph.size.height).text_color(
+                                match (selected, tiled) {
+                                    (true, true) => self.selection,
+                                    (true, false) => white,
+                                    (false, _) => theme.command_bar_row_icon,
+                                },
+                            ))
+                        }
                     }),
             )
             .child(
@@ -550,6 +576,7 @@ impl Render for CommandBar {
             _ if self.query(cx).is_empty() => "magnifyingglass",
             Some(Suggestion::Open { search: true, .. }) | None => "magnifyingglass",
             Some(Suggestion::Note { .. }) => "note.text",
+            Some(Suggestion::Command { symbol, .. }) => symbol.as_str(),
             Some(_) => "globe",
         };
         let magnifier = symbol(field_symbol, 18., Weight::Semibold);

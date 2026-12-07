@@ -10,15 +10,18 @@
 //! requests and logs come to the main thread, answers to the shell's calls are matched on the reading thread.
 
 use std::{
+    cell::RefCell,
     collections::{BTreeMap, HashMap, HashSet},
     path::PathBuf,
     rc::Rc,
     sync::{Arc, Mutex},
-    time::{Duration, SystemTime},
+    time::{Duration, Instant, SystemTime},
 };
 
-use gpui::{App, AsyncApp, BorrowAppContext as _, Global};
-use openarc_core::plugins::{self, CorePluginManifest, CorePluginPlatform, CorePluginSetting};
+use gpui::{App, AsyncApp, BorrowAppContext as _, EntityId, Global};
+use openarc_core::plugins::{
+    self, CorePluginDecision, CorePluginManifest, CorePluginNode, CorePluginPlatform, CorePluginSetting,
+};
 use serde_json::{Map, Value, json};
 
 use crate::ui::window::{BrowserWindow, windows};
@@ -33,6 +36,52 @@ const MAX_STORAGE: usize = 2 << 20;
 const MAX_FETCH: usize = 8 << 20;
 /// How often the folder is looked at for changes, and the tabs for the events plugins asked for.
 const WATCH_INTERVAL: Duration = Duration::from_millis(500);
+/// How long a toast shows.
+const TOAST_DURATION: Duration = Duration::from_secs(3);
+/// How long each plugin with a decide hook may take to answer.
+const DECIDE_TIMEOUT: Duration = Duration::from_millis(250);
+/// At most this many plugin commands join the command bar's rows.
+const MAX_COMMAND_ROWS: usize = 6;
+/// The symbol of a command that names none.
+const COMMAND_SYMBOL: &str = "puzzlepiece";
+
+/// A command of a plugin that is on: a command bar row, a toolbar button's or a tab menu item's.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Command {
+    pub plugin: String,
+    pub plugin_title: String,
+    pub name: String,
+    pub title: String,
+    pub symbol: String,
+}
+
+/// A toolbar button of a plugin that is on, which runs one of its commands.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ToolbarButton {
+    pub plugin: String,
+    pub id: String,
+    pub title: String,
+    pub symbol: String,
+    pub command: String,
+}
+
+/// A plugin's short message over a browser window, as `BrowserPluginToast` shows it.
+#[derive(Clone)]
+struct Toast {
+    window: EntityId,
+    text: String,
+    shown: Instant,
+}
+
+thread_local! {
+    /// The running hosts of plugins with decide hooks, in the folder's order, for the hooks asked without the app at
+    /// hand (`Session::open_tab`).
+    static DECIDERS: RefCell<Vec<(String, Vec<String>, Rc<host::Host>)>> = const { RefCell::new(Vec::new()) };
+    /// The themes of the plugins that are on, as `plugin:<plugin>/<id>`, and their files.
+    static THEMES: RefCell<Vec<(String, PathBuf)>> = const { RefCell::new(Vec::new()) };
+    /// The commands of the plugins that are on, for the command bar, which lists rows without the app at hand.
+    static COMMANDS: RefCell<Vec<Command>> = const { RefCell::new(Vec::new()) };
+}
 
 /// A folder of `<config>/plugins`, read.
 #[derive(Clone)]
@@ -70,6 +119,11 @@ pub struct Plugins {
     /// The folder's plugins and their manifests' change times, read again when they change.
     signature: Vec<(String, Option<SystemTime>)>,
     started: bool,
+    toast: Option<Toast>,
+    /// The plugins Settings is turning on, while the person answers the consent panel.
+    enabling: HashSet<String>,
+    /// The plugins that were on when the windows last took what they add.
+    shown: Vec<CorePluginManifest>,
 }
 
 impl Global for Plugins {}
@@ -264,6 +318,11 @@ pub fn start(cx: &mut App) {
     let mut plugins = Plugins { started: true, ..Plugins::default() };
     plugins.load_registry();
     cx.set_global(plugins);
+    crate::session::set_tab_opening_hook(Some(Box::new(|url| match decide("tab.opening", url) {
+        Some(decision) if decision.kind == "cancel" => crate::session::TabOpening::Cancel,
+        Some(CorePluginDecision { url: Some(url), .. }) => crate::session::TabOpening::Redirect(url),
+        _ => crate::session::TabOpening::Open,
+    })));
     reload(cx);
     cx.spawn(async move |cx| {
         loop {
@@ -321,6 +380,56 @@ pub fn reload(cx: &mut App) {
     for name in to_start {
         start_host(&name, cx);
     }
+    let active = cx.global::<Plugins>().active();
+    if active != cx.global::<Plugins>().shown {
+        cx.update_global::<Plugins, _>(|plugins, _| plugins.shown = active);
+        additions_changed(cx);
+    }
+}
+
+/// What the plugins that are on add came or went: the windows draw their buttons, menus and themes again, and an
+/// off plugin's views close.
+fn additions_changed(cx: &mut App) {
+    let plugins = cx.global::<Plugins>();
+    let active: HashSet<String> = plugins.active().into_iter().map(|manifest| manifest.name).collect();
+    let themes: Vec<(String, PathBuf)> = plugins
+        .entries
+        .iter()
+        .filter(|entry| active.contains(&entry.name))
+        .flat_map(|entry| {
+            let folder = entry.folder.canonicalize().unwrap_or_else(|_| entry.folder.clone());
+            entry.manifest.iter().flat_map(|manifest| manifest.themes.clone()).filter_map(move |theme| {
+                // A theme's file stays inside its plugin's folder.
+                let file = folder.join(&theme.file).canonicalize().ok().filter(|file| file.starts_with(&folder))?;
+                Some((format!("plugin:{}/{}", entry.name, theme.id), file))
+            })
+        })
+        .collect();
+    THEMES.with(|current| *current.borrow_mut() = themes);
+    let commands = commands(cx);
+    COMMANDS.with(|current| *current.borrow_mut() = commands);
+    sync_deciders(cx);
+    let closed: Vec<String> =
+        crate::ui::plugin_view::open_plugins(cx).into_iter().filter(|n| !active.contains(n)).collect();
+    for name in closed {
+        crate::ui::plugin_view::close(&name, cx);
+    }
+    crate::ui::interface_theme::reload();
+    crate::ui::window::windows::redraw_all(cx);
+}
+
+/// Keeps the hosts decide hooks are asked of in step with the running plugins.
+fn sync_deciders(cx: &App) {
+    let plugins = cx.global::<Plugins>();
+    let deciders = plugins
+        .active()
+        .into_iter()
+        .filter(|manifest| !manifest.hooks.is_empty())
+        .filter_map(|manifest| {
+            Some((manifest.name.clone(), manifest.hooks, plugins.hosts.get(&manifest.name)?.clone()))
+        })
+        .collect();
+    DECIDERS.with(|current| *current.borrow_mut() = deciders);
 }
 
 fn stop_host(name: &str, cx: &mut App) {
@@ -330,6 +439,7 @@ fn stop_host(name: &str, cx: &mut App) {
         }
         plugins.subscriptions.remove(name);
     });
+    sync_deciders(cx);
 }
 
 fn start_host(name: &str, cx: &mut App) {
@@ -354,6 +464,7 @@ fn start_host(name: &str, cx: &mut App) {
                 plugins.hosts.insert(name.to_owned(), host.clone());
                 plugins.set_problem(name, None);
             });
+            sync_deciders(cx);
             let name = name.to_owned();
             cx.spawn(async move |cx| {
                 while let Ok(event) = events.recv().await {
@@ -380,11 +491,14 @@ fn host_event(name: &str, host: &Rc<host::Host>, event: host::Event, cx: &mut Ap
         host::Event::Log { level, text } => {
             cx.update_global::<Plugins, _>(|plugins, _| plugins.log(name, format!("{level}: {text}")));
         }
-        host::Event::Exit(status) => cx.update_global::<Plugins, _>(|plugins, _| {
-            plugins.hosts.remove(name);
-            plugins.subscriptions.remove(name);
-            plugins.set_problem(name, Some(format!("its host stopped (status {status})")));
-        }),
+        host::Event::Exit(status) => {
+            cx.update_global::<Plugins, _>(|plugins, _| {
+                plugins.hosts.remove(name);
+                plugins.subscriptions.remove(name);
+                plugins.set_problem(name, Some(format!("its host stopped (status {status})")));
+            });
+            sync_deciders(cx);
+        }
         host::Event::Request { id, method, params } => answer(name, host.clone(), id, method, params, cx),
     }
 }
@@ -526,8 +640,56 @@ async fn ask_consent(manifest: &CorePluginManifest, cx: &AsyncApp) -> bool {
     answer.recv().await.unwrap_or(false)
 }
 
-/// Runs a plugin's command. A command with a view answers with what the view holds.
+/// Runs a plugin's command, as `openarc plugins run` asks. A command with a view shows it and answers with what it
+/// holds.
 pub async fn run(name: &str, command_name: &str, cx: &AsyncApp) -> Result<Value, String> {
+    run_for_tab(name, command_name, None, cx).await
+}
+
+/// Runs a plugin's command from the window: a command bar row, a toolbar button or a tab's menu item, which hands the
+/// command its tab. What goes wrong goes to the log, as the Mac app's `try?` drops it.
+pub fn run_from_window(name: &str, command: &str, tab: Option<String>, cx: &mut App) {
+    let (name, command) = (name.to_owned(), command.to_owned());
+    cx.spawn(async move |cx| {
+        if let Err(problem) = run_for_tab(&name, &command, tab, cx).await {
+            log::info!("plugin {name}'s {command}: {problem}");
+        }
+    })
+    .detach();
+}
+
+/// Turns a plugin on or off from Settings' switch, from what it is now rather than what the switch last showed: a
+/// window in the background may not have drawn the last change. A press while the consent panel waits does nothing.
+pub fn toggle_from_settings(name: &str, cx: &mut App) {
+    if cx.global::<Plugins>().enabling.contains(name) {
+        return;
+    }
+    if is_enabled(name, cx) {
+        disable(name, cx);
+        crate::ui::settings::refresh(cx);
+        return;
+    }
+    cx.update_global::<Plugins, _>(|plugins, _| plugins.enabling.insert(name.to_owned()));
+    crate::ui::settings::refresh(cx);
+    let name = name.to_owned();
+    cx.spawn(async move |cx| {
+        if let Err(problem) = enable(&name, cx).await {
+            log::info!("plugin {name} stays off: {problem}");
+        }
+        cx.update(|cx| {
+            cx.update_global::<Plugins, _>(|plugins, _| plugins.enabling.remove(&name));
+            crate::ui::settings::refresh(cx);
+        });
+    })
+    .detach();
+}
+
+/// Whether Settings is turning the plugin on: its switch shows on while the person answers.
+pub fn is_enabling(name: &str, cx: &App) -> bool {
+    cx.try_global::<Plugins>().is_some_and(|plugins| plugins.enabling.contains(name))
+}
+
+async fn run_for_tab(name: &str, command_name: &str, tab: Option<String>, cx: &AsyncApp) -> Result<Value, String> {
     let found = cx.update(|cx| {
         let plugins = cx.global::<Plugins>();
         let manifest = plugins.active().into_iter().find(|manifest| manifest.name == name)?;
@@ -539,15 +701,185 @@ pub async fn run(name: &str, command_name: &str, cx: &AsyncApp) -> Result<Value,
     };
     let host = host.ok_or_else(|| format!("{} isn't running.", manifest.title))?;
     host.wait_until_ready(Duration::from_secs(5), cx).await;
+    let mut context = json!({});
+    if let Some(tab) = tab.and_then(|tab| cx.update(|cx| tab_info(&tab, cx))) {
+        context["tab"] = tab;
+    }
     if let Some(view) = command.view {
-        let answer: Value = host.call(json!({ "view": view, "context": {} }), Duration::from_secs(30), cx).await?;
-        let node = plugins::read_view(answer.to_string()).map_err(|error| error.to_string())?;
-        fn count(node: &plugins::CorePluginNode) -> usize {
+        let node = render(name, &view, None, None, context, cx).await?;
+        fn count(node: &CorePluginNode) -> usize {
             1 + node.children.iter().map(count).sum::<usize>()
         }
-        return Ok(json!({ "view": view, "kind": node.kind, "nodes": count(&node) }));
+        let answer = json!({ "view": view, "kind": node.kind, "nodes": count(&node) });
+        let title = command.title.clone();
+        cx.update(|cx| crate::ui::plugin_view::show(name, &view, &title, node, cx));
+        return Ok(answer);
     }
-    host.call(json!({ "command": command_name, "context": {} }), Duration::from_secs(30), cx).await
+    host.call(json!({ "command": command_name, "context": context }), Duration::from_secs(30), cx).await
+}
+
+/// Asks the plugin for its view's tree, after running `handler` with `args` when one of its actions was used.
+pub async fn render(
+    name: &str,
+    view: &str,
+    handler: Option<String>,
+    args: Option<Value>,
+    context: Value,
+    cx: &AsyncApp,
+) -> Result<CorePluginNode, String> {
+    let host = cx
+        .update(|cx| cx.global::<Plugins>().hosts.get(name).cloned())
+        .ok_or_else(|| format!("{name} isn't running."))?;
+    let mut payload = json!({ "view": view, "context": context });
+    if let Some(handler) = handler {
+        payload["handler"] = handler.into();
+    }
+    if let Some(args) = args {
+        payload["args"] = args;
+    }
+    let answer: Value = host.call(payload, Duration::from_secs(30), cx).await?;
+    plugins::read_view(answer.to_string()).map_err(|error| error.to_string())
+}
+
+/// Asks every running plugin with this decide hook, in order, at most 250 ms each; the first decision wins.
+pub fn decide(event: &str, url: &str) -> Option<CorePluginDecision> {
+    let deciders = DECIDERS.with(|deciders| deciders.borrow().clone());
+    for (name, hooks, host) in deciders {
+        if !hooks.iter().any(|hook| hook == event) || !host.is_running() {
+            continue;
+        }
+        let Some(answer) = host.call_now(json!({ "decide": event, "event": { "url": url } }), DECIDE_TIMEOUT) else {
+            continue;
+        };
+        let decision = plugins::decision(answer.to_string());
+        if decision.kind != "none" {
+            log::info!("plugin {name} decided {} for {event} {url}", decision.kind);
+            return Some(decision);
+        }
+    }
+    None
+}
+
+// MARK: - What the window shows of plugins
+
+/// The commands of the plugins that are on, in the folder's order.
+pub fn commands(cx: &App) -> Vec<Command> {
+    let Some(plugins) = cx.try_global::<Plugins>() else { return Vec::new() };
+    plugins
+        .active()
+        .into_iter()
+        .flat_map(|manifest| {
+            let commands = manifest.commands.clone();
+            commands.into_iter().map(move |command| Command {
+                plugin: manifest.name.clone(),
+                plugin_title: manifest.title.clone(),
+                name: command.name,
+                title: command.title,
+                symbol: command.icon.unwrap_or_else(|| COMMAND_SYMBOL.to_owned()),
+            })
+        })
+        .collect()
+}
+
+/// The command bar's rows for plugin commands whose title holds the typed text, at most six.
+pub fn command_rows(query: &str) -> Vec<Command> {
+    let wanted = query.trim().to_lowercase();
+    COMMANDS
+        .with(|commands| commands.borrow().clone())
+        .into_iter()
+        .filter(|command| wanted.is_empty() || command.title.to_lowercase().contains(&wanted))
+        .take(MAX_COMMAND_ROWS)
+        .collect()
+}
+
+/// The address a command bar row carries for a plugin's command, as the Mac app's `commandURLPrefix` makes it.
+pub fn command_url(command: &Command) -> String {
+    format!("openarc-plugin-command:{}/{}", command.plugin, command.name)
+}
+
+/// The toolbar buttons of the plugins that are on, which stand after the pinned extensions.
+pub fn toolbar_buttons(cx: &App) -> Vec<ToolbarButton> {
+    let Some(plugins) = cx.try_global::<Plugins>() else { return Vec::new() };
+    plugins
+        .active()
+        .into_iter()
+        .flat_map(|manifest| {
+            let plugin = manifest.name.clone();
+            manifest.toolbar.into_iter().map(move |item| ToolbarButton {
+                plugin: plugin.clone(),
+                id: item.id,
+                title: item.title,
+                symbol: item.icon,
+                command: item.command,
+            })
+        })
+        .collect()
+}
+
+/// The commands the plugins that are on add to a tab's menu.
+pub fn tab_menu_commands(cx: &App) -> Vec<Command> {
+    let Some(plugins) = cx.try_global::<Plugins>() else { return Vec::new() };
+    let all = commands(cx);
+    plugins
+        .active()
+        .into_iter()
+        .flat_map(|manifest| {
+            let all = &all;
+            manifest.tab_menu.into_iter().filter_map(move |name| {
+                all.iter().find(|command| command.plugin == manifest.name && command.name == name).cloned()
+            })
+        })
+        .collect()
+}
+
+/// The themes the plugins that are on offer, as `plugin:<plugin>/<id>`.
+pub fn theme_names() -> Vec<String> {
+    THEMES.with(|themes| themes.borrow().iter().map(|(name, _)| name.clone()).collect())
+}
+
+/// The file of a theme a plugin that is on offers, by its `plugin:<plugin>/<id>` name.
+pub fn theme_file(name: &str) -> Option<PathBuf> {
+    THEMES.with(|themes| themes.borrow().iter().find(|(theme, _)| theme == name).map(|(_, file)| file.clone()))
+}
+
+/// The toast over the browser window `window`, "Plugin: text", while it shows.
+pub fn toast(window: EntityId, cx: &App) -> Option<String> {
+    let toast = cx.try_global::<Plugins>()?.toast.as_ref()?;
+    (toast.window == window && toast.shown.elapsed() < TOAST_DURATION).then(|| toast.text.clone())
+}
+
+/// Shows a plugin's toast over the front browser window for three seconds; a new one replaces it.
+fn show_toast(title: &str, text: &str, cx: &mut App) {
+    let Some(handle) = windows::agent_windows(cx).into_iter().next() else { return };
+    let Ok(window) = handle.update(cx, |_, _, cx| {
+        cx.notify();
+        cx.entity_id()
+    }) else {
+        return;
+    };
+    let previous = cx.global::<Plugins>().toast.as_ref().map(|toast| toast.window);
+    let shown = Instant::now();
+    cx.update_global::<Plugins, _>(|plugins, _| {
+        plugins.toast = Some(Toast { window, text: format!("{title}: {text}"), shown });
+    });
+    if previous.is_some_and(|previous| previous != window) {
+        crate::ui::window::windows::redraw_all(cx);
+    }
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(TOAST_DURATION).await;
+        cx.update(|cx| {
+            if cx.global::<Plugins>().toast.as_ref().is_some_and(|toast| toast.shown == shown) {
+                cx.update_global::<Plugins, _>(|plugins, _| plugins.toast = None);
+                handle.update(cx, |_, _, cx| cx.notify()).ok();
+            }
+        });
+    })
+    .detach();
+}
+
+/// A tab as plugins see it, by its id.
+fn tab_info(id: &str, cx: &App) -> Option<Value> {
+    all_tabs(cx).as_array()?.iter().find(|tab| tab["id"].as_str() == Some(id)).cloned()
 }
 
 /// A setting's value: what the person set in Settings ▸ Plugins, else the manifest's default.
@@ -653,11 +985,17 @@ fn perform(
                 params.get("text").and_then(Value::as_str).unwrap_or_default().chars().take(500).collect();
             cx.update_global::<Plugins, _>(|plugins, _| {
                 plugins.log(name, format!("toast: {text}"));
-                plugins.last_toast.insert(name.to_owned(), text);
+                plugins.last_toast.insert(name.to_owned(), text.clone());
             });
+            show_toast(&manifest.title, &text, cx);
             Ok(json!({ "ok": true }))
         }
-        "ui.refresh" | "log" => Ok(json!({ "ok": true })),
+        "ui.refresh" => {
+            let view = params.get("view").and_then(Value::as_str).unwrap_or_default();
+            crate::ui::plugin_view::refresh(name, view, cx);
+            Ok(json!({ "ok": true }))
+        }
+        "log" => Ok(json!({ "ok": true })),
         "settings.get" => {
             let setting = manifest
                 .settings
@@ -1048,6 +1386,36 @@ mod host {
                 })
                 .detach();
             receiver.recv().await.unwrap_or_else(|_| Err("The plugin isn't running.".into()))
+        }
+
+        /// Asks the plugin and waits on this thread for its answer, at most `timeout`: the reading thread matches it,
+        /// so the main thread may wait. A decide hook's question.
+        pub(super) fn call_now(&self, mut payload: Value, timeout: Duration) -> Option<Value> {
+            let (sender, receiver) = async_channel::bounded(2);
+            let id = {
+                let mut shared = self.lock();
+                if shared.closed || !shared.ready {
+                    return None;
+                }
+                let id = shared.next_call;
+                shared.next_call += 1;
+                shared.waiting.insert(id, sender);
+                id
+            };
+            payload["call"] = id.into();
+            self.send(&payload);
+            let deadline = Instant::now() + timeout;
+            loop {
+                match receiver.try_recv() {
+                    Ok(answer) => return answer.ok(),
+                    Err(async_channel::TryRecvError::Closed) => return None,
+                    Err(async_channel::TryRecvError::Empty) if Instant::now() >= deadline => {
+                        self.lock().waiting.remove(&id);
+                        return None;
+                    }
+                    Err(async_channel::TryRecvError::Empty) => std::thread::sleep(Duration::from_millis(1)),
+                }
+            }
         }
 
         pub(super) fn stop(&self) {
