@@ -224,7 +224,9 @@ impl BrowserWindow {
     /// pointer is over the sidebar of the key window, Copy Link and the site's controls fade in at its end (0.15 s),
     /// as the AppKit row's `BrowserSiteControlsNSView` shows them, and the address fades out before them.
     fn render_address_row(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let has_page = self.session.shown_tab().is_some();
+        // A tab whose page another window took shows the search prompt, as one without a tab does.
+        let shown = self.session.shown_tab().filter(|_| !self.shows_moved_page());
+        let has_page = shown.is_some();
         let shows_actions = self.sidebar_hovered && window.is_window_active() && has_page;
         self.address_actions.set(if shows_actions { 1. } else { 0. }, Curve::APPEARANCE);
         let actions_opacity = self.address_actions.value();
@@ -240,9 +242,7 @@ impl BrowserWindow {
         let actions_width = action_size * (2 + pinned.len() + plugin_buttons.len()) as f32 + px(5.);
         let masked = if shows_actions || actions_opacity > 0. { actions_width } else { px(3.) };
         // An Easel or a note is named by its title, not by its address's id.
-        let url = self
-            .session
-            .shown_tab()
+        let url = shown
             .map(|tab| {
                 if crate::easels::easel_id(tab.url()).is_some() || crate::notes::note_id(tab.url()).is_some() {
                     tab.display_title()

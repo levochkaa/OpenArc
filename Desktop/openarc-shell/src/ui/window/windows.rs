@@ -7,8 +7,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext as _, Bounds, Context, EntityId, Global, Pixels, Task, TitlebarOptions, WeakEntity, Window,
-    WindowBounds, WindowHandle, WindowOptions, actions, point, px, size,
+    AnyElement, App, AppContext as _, Bounds, Context, EntityId, Global, Pixels, Task, TitlebarOptions, WeakEntity,
+    Window, WindowBounds, WindowHandle, WindowOptions, actions, div, point, prelude::*, px, size,
 };
 
 use super::{BrowserWindow, LivePage, reserve_shortcuts, screen_frames};
@@ -32,6 +32,8 @@ const NEW_WINDOW_OFFSET: f32 = 28.;
 /// from none or a full-screen one.
 const WINDOW_SIZE: (f32, f32) = (1360., 860.);
 const WINDOW_MIN_SIZE: (f32, f32) = (470., 382.);
+/// The opacity of the picture a window shows of its tab's page while another window shows the page.
+const MOVED_PAGE_OPACITY: f32 = 0.6;
 
 /// How a window comes to be.
 #[derive(Clone, Debug, Default)]
@@ -117,7 +119,9 @@ impl Global for PageHandoff {}
 
 /// Hands the page of `tab` in `from` to the window that next loads `url`. One left unclaimed a moment later closes.
 fn hand_off_page(from: WindowHandle<BrowserWindow>, tab: &str, url: &str, cx: &mut App) {
-    let Ok(Some((live, reported))) = from.update(cx, |view, _, cx| view.give_page(tab, cx)) else { return };
+    let Ok(Some((live, reported))) = from.update(cx, |view, window, cx| view.give_page(tab, window, cx)) else {
+        return;
+    };
     let engine = cx.global::<Windows>().engine.clone();
     if let Some((_, previous, _)) = cx.default_global::<PageHandoff>().0.replace((url.to_owned(), live, reported)) {
         previous.surface.release();
@@ -1429,13 +1433,13 @@ impl BrowserWindow {
         }
         for peer in peers(cx.entity_id(), cx) {
             let given = peer
-                .update(cx, |view, _, cx| {
+                .update(cx, |view, window, cx| {
                     if cfg!(target_os = "linux") {
                         view.unload_page(tab);
                         cx.notify();
                         None
                     } else {
-                        view.give_page(tab, cx)
+                        view.give_page(tab, window, cx)
                     }
                 })
                 .ok()
@@ -1468,6 +1472,7 @@ impl BrowserWindow {
                 self.engine.set_hidden(page, hidden);
                 self.tabs_by_page.insert(page, tab.to_owned());
                 self.pages.insert(tab.to_owned(), LivePage::new(page, surface, window, cx));
+                self.moved_pages.remove(tab);
                 self.session.set_loading(tab, loading, can_go_back, can_go_forward);
                 // The surface the page left goes only now that the page sits in its new one.
                 drop(live);
@@ -1509,12 +1514,21 @@ impl BrowserWindow {
 
     /// Another window shows the tab: its page leaves this window, which keeps the row without a page until it is
     /// picked here again. `None` when this window has no page for it.
-    fn give_page(&mut self, tab: &str, cx: &mut Context<Self>) -> Option<(LivePage, (bool, bool, bool))> {
+    fn give_page(
+        &mut self,
+        tab: &str,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<(LivePage, (bool, bool, bool))> {
         let live = self.pages.remove(tab)?;
         self.tabs_by_page.remove(&live.page);
         live.surface.yield_focus();
         if self.shown_page == Some(live.page) {
             self.shown_page = None;
+            // The tab stays shown here, as a faded picture of the page, which the engine takes where it went.
+            self.moved_pages.insert(tab.to_owned(), None);
+            let width = f32::from(window.viewport_size().width) * window.scale_factor();
+            self.capture_moved_page(tab, live.page, width, cx);
         }
         self.engine.set_hidden(live.page, true);
         let reported = self
@@ -1524,6 +1538,81 @@ impl BrowserWindow {
         self.session.set_loading(tab, false, false, false);
         cx.notify();
         Some((live, reported))
+    }
+
+    /// Asks the engine for a picture of a page that went to another window, at the page's size here.
+    fn capture_moved_page(&mut self, tab: &str, page: PageId, width: f32, cx: &mut Context<Self>) {
+        // The engine may answer at once, inside this update: the answer waits for the next turn.
+        let (sender, receiver) = async_channel::bounded(1);
+        self.engine.capture_preview(
+            page,
+            f64::from(width.max(1.)),
+            Box::new(move |png| {
+                sender.try_send(png).ok();
+            }),
+        );
+        let tab = tab.to_owned();
+        cx.spawn(async move |this, cx| {
+            let png = receiver.recv().await.ok().flatten();
+            let image = cx
+                .background_executor()
+                .spawn(async move {
+                    let mut image = image::load_from_memory(png.as_deref()?).ok()?.into_rgba8();
+                    // GPUI takes BGRA.
+                    for pixel in image.chunks_exact_mut(4) {
+                        pixel.swap(0, 2);
+                    }
+                    Some(std::sync::Arc::new(gpui::RenderImage::new(vec![image::Frame::new(image)])))
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                if let (Some(image), Some(slot)) = (image, this.moved_pages.get_mut(&tab)) {
+                    *slot = Some(image);
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Whether the shown tab's page is in another window, which took it while this one showed it.
+    pub(super) fn shows_moved_page(&self) -> bool {
+        self.session
+            .shown_tab()
+            .is_some_and(|tab| self.moved_pages.contains_key(tab.id()) && !self.pages.contains_key(tab.id()))
+    }
+
+    /// The shown tab's page is in another window: its picture at 0.6, over the frame's background and cut to its
+    /// corners, which brings the page back here on a click.
+    pub(super) fn moved_page_element(&self, corners: [gpui::Rgba; 4], cx: &mut Context<Self>) -> Option<AnyElement> {
+        let tab = self.session.shown_tab()?.id().to_owned();
+        let picture = self.moved_pages.get(&tab)?.clone();
+        let fills = self.windows.fills_screen;
+        Some(
+            div()
+                .id("browser.content.moved-page")
+                .role(gpui::Role::Button)
+                .accessibility_id("browser.content.moved-page")
+                .aria_label("Shown in Another Window")
+                .relative()
+                .size_full()
+                .children(picture.map(|picture| {
+                    gpui::img(gpui::ImageSource::Render(picture))
+                        .size_full()
+                        .object_fit(gpui::ObjectFit::Cover)
+                        .opacity(MOVED_PAGE_OPACITY)
+                }))
+                .when(!fills, |frame| frame.child(super::rounded_corners(corners)))
+                .on_mouse_down(
+                    gpui::MouseButton::Left,
+                    cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        this.select_tab(&tab, window, cx);
+                    }),
+                )
+                .into_any_element(),
+        )
     }
 
     /// The window is closing. The last one saves and leaves its pages to the engine, which closes them as the app

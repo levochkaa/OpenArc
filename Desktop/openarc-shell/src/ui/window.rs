@@ -469,6 +469,9 @@ pub struct BrowserWindow {
     /// The tab switcher while Control is held after Control-Tab, and the pictures of the tabs it shows.
     tab_switcher: Option<crate::ui::tab_switcher::TabSwitcher>,
     tab_previews: switcher::TabPreviews,
+    /// Tabs whose page another window took while this one showed it, with the page's picture once it comes: the
+    /// window shows it faded until the tab is picked here again (`windows.rs`).
+    moved_pages: HashMap<String, Option<std::sync::Arc<gpui::RenderImage>>>,
     /// The Peek card over the page and the picture of the page behind it (`window/peek.rs`).
     peek: peek::PeekState,
     /// Sites whose sign-ins the shell never asks to keep (Never), for this run.
@@ -674,6 +677,7 @@ impl BrowserWindow {
             page_aside: Default::default(),
             tab_switcher: None,
             tab_previews: Default::default(),
+            moved_pages: HashMap::new(),
             peek: Default::default(),
             never_save_passwords: Default::default(),
             window_title: String::new(),
@@ -2816,7 +2820,12 @@ impl BrowserWindow {
             _ => None,
         };
         let fills = self.windows.fills_screen;
-        let note = note.or(easel.map(|easel| {
+        // The page another window took: its picture, faded, a click bringing the page back.
+        let moved = match (&page, &note, &easel) {
+            (None, None, None) => self.moved_page_element(corners, cx),
+            _ => None,
+        };
+        let note = note.or(moved).or(easel.map(|easel| {
             div()
                 .relative()
                 .size_full()
