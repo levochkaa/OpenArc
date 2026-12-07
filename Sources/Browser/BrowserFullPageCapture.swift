@@ -19,9 +19,8 @@ import AppKit
         completion: @escaping @MainActor (Data?) -> Void,
     ) {
         devTools("Page.getLayoutMetrics", "{}") { metrics in
-            // A page that reports no layout (Ladybird's) draws its whole content itself.
-            guard let params = metrics.map({ coreCaptureFullPageScreenshotParams(layoutMetrics: $0) })
-                ?? #"{"format":"png","fromSurface":true,"captureBeyondViewport":true}"#
+            guard let metrics,
+                  let params = coreCaptureFullPageScreenshotParams(layoutMetrics: metrics)
             else {
                 completion(nil)
                 return

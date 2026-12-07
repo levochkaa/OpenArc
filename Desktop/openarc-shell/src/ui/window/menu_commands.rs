@@ -283,21 +283,14 @@ impl BrowserWindow {
             "Page.getLayoutMetrics",
             "{}",
             Box::new(move |metrics| {
-                let size =
-                    metrics.and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok()).and_then(|value| {
-                        let content = value.get("cssContentSize").or_else(|| value.get("contentSize"))?;
-                        Some((content.get("width")?.as_f64()?, content.get("height")?.as_f64()?))
-                    });
-                let Some((width, height)) = size else { return };
-                let params = serde_json::json!({
-                    "format": "png",
-                    "captureBeyondViewport": true,
-                    "clip": { "x": 0, "y": 0, "width": width, "height": height, "scale": 1 },
-                });
+                // The content at the page's zoom, as the Mac app's capture asks for it.
+                let Some(params) = metrics.and_then(openarc_core::captures::full_page_screenshot_params) else {
+                    return;
+                };
                 capture.devtools(
                     page,
                     "Page.captureScreenshot",
-                    &params.to_string(),
+                    &params,
                     Box::new(move |answer| {
                         let Some(png) = answer
                             .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
