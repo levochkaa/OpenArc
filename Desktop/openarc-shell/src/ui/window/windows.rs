@@ -280,6 +280,9 @@ fn window_options(bounds: WindowBounds) -> WindowOptions {
             appears_transparent: cfg!(target_os = "macos"),
             traffic_light_position: Some(point(px(16.), px(16.))),
         }),
+        // The window keeps its title bar strip's presses, so the bars' items drag; the places that move the window
+        // do so themselves (`window_drag.rs`).
+        app_owns_titlebar_drag: true,
         window_min_size: Some(size(px(WINDOW_MIN_SIZE.0), px(WINDOW_MIN_SIZE.1))),
         // A window in the background keeps its motion at the display's rate, as the AppKit window does.
         inactive_frame_interval: None,

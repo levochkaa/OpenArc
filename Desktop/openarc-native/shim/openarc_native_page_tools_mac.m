@@ -949,6 +949,91 @@ void oa_page_tools_watch_capture_drag(void* view, OpenArcCaptureDragCallback cal
                                         }];
 }
 
+/// "Allow window dragging from the top of websites" (`BrowserPageTopWindowDrag`): a press without keys on a page, in
+/// the strip `callback` takes (asked with a point in the window from its top left), waits until the pointer moves 3 pt,
+/// which moves the window from the press, or the button comes up, which hands the page the press and then the release.
+typedef bool (*OpenArcPageTopCallback)(void* context, double x, double y);
+
+void oa_page_tools_watch_page_top_drag(void* view, OpenArcPageTopCallback callback, void* context) {
+  NSView* gpuiView = (__bridge NSView*)view;
+  NSWindow* window = gpuiView.window;
+  if (!window) {
+    return;
+  }
+  __weak NSWindow* weakWindow = window;
+  __weak NSView* weakView = gpuiView;
+  __block NSEvent* pending = nil;
+  __block BOOL replaying = NO;
+  NSEventMask mask = NSEventMaskLeftMouseDown | NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp;
+  [NSEvent addLocalMonitorForEventsMatchingMask:mask
+                                        handler:^NSEvent*(NSEvent* event) {
+                                          NSWindow* watched = weakWindow;
+                                          if (replaying || !watched || event.window != watched) {
+                                            return event;
+                                          }
+                                          switch (event.type) {
+                                            case NSEventTypeLeftMouseDown: {
+                                              pending = nil;
+                                              NSEventModifierFlags keys =
+                                                  event.modifierFlags &
+                                                  (NSEventModifierFlagCommand | NSEventModifierFlagShift |
+                                                   NSEventModifierFlagOption | NSEventModifierFlagControl);
+                                              if (event.clickCount != 1 || keys) {
+                                                return event;
+                                              }
+                                              NSView* content = watched.contentView;
+                                              NSPoint point = [content convertPoint:event.locationInWindow
+                                                                           fromView:nil];
+                                              double y =
+                                                  content.isFlipped ? point.y : NSHeight(content.bounds) - point.y;
+                                              // Only a press a page itself would take: the pages lie under GPUI's
+                                              // view, which answers for what it draws over them.
+                                              NSView* frame = content.superview ?: content;
+                                              NSPoint at = frame.superview ? [frame.superview
+                                                                                 convertPoint:event.locationInWindow
+                                                                                     fromView:nil]
+                                                                           : event.locationInWindow;
+                                              NSView* hit = [frame hitTest:at];
+                                              NSView* gpui = weakView;
+                                              if (!hit || hit == content || hit == gpui || ![hit isDescendantOf:content] ||
+                                                  [hit isDescendantOf:gpui] || !callback(context, point.x, y)) {
+                                                return event;
+                                              }
+                                              pending = event;
+                                              return nil;
+                                            }
+                                            case NSEventTypeLeftMouseDragged: {
+                                              if (!pending) {
+                                                return event;
+                                              }
+                                              NSPoint from = pending.locationInWindow;
+                                              NSPoint to = event.locationInWindow;
+                                              if (hypot(to.x - from.x, to.y - from.y) <= 3) {
+                                                return nil;
+                                              }
+                                              NSEvent* press = pending;
+                                              pending = nil;
+                                              [watched performWindowDragWithEvent:press];
+                                              return nil;
+                                            }
+                                            case NSEventTypeLeftMouseUp: {
+                                              if (!pending) {
+                                                return event;
+                                              }
+                                              // Only a click: the page's after all.
+                                              NSEvent* press = pending;
+                                              pending = nil;
+                                              replaying = YES;
+                                              [watched sendEvent:press];
+                                              replaying = NO;
+                                              return event;
+                                            }
+                                            default:
+                                              return event;
+                                          }
+                                        }];
+}
+
 /// A capsule with the page's icon and title, as links show while dragged.
 static NSImage* OpenArcLinkDragImage(NSString* title, NSImage* favicon) {
   NSFont* font = [NSFont systemFontOfSize:13 weight:NSFontWeightMedium];

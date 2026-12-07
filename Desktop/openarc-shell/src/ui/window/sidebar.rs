@@ -13,6 +13,7 @@ use super::{
     BrowserWindow, DraggedTab, NewTab,
     folder_preview::PreviewSource,
     sidebar_drop::{self, DropFeedback, DropProposal, DropRow},
+    window_drag::{self, BarPress},
 };
 use crate::{
     session::{SidebarRow, TODAY_FOLDER_PREFIX, TodayRow},
@@ -429,6 +430,9 @@ impl BrowserWindow {
             .flex()
             .flex_col()
             .p(theme::SIDEBAR_OUTER_PADDING)
+            // Its empty places move the window, as AppKit's sidebar view does.
+            .relative()
+            .child(window_drag::area(BarPress::Drag))
             .child(header)
             .children(favorites)
             .child(
@@ -602,6 +606,7 @@ impl BrowserWindow {
                 .mt(theme::SIDEBAR_LIST_TOP_SPACING)
                 .w(width)
                 .h(height)
+                .child(window_drag::area(BarPress::Drag))
                 .children(tiles)
                 // Let go between the tiles, a tab becomes the last Favorite.
                 .on_drop(cx.listener(|this, dragged: &DraggedTab, window, cx| {
@@ -1200,6 +1205,8 @@ impl BrowserWindow {
         };
         let list_scroll = scroll.clone();
         let files_scroll = scroll.clone();
+        // The list's empty places move the window: a layer over what it shows, wherever it is scrolled.
+        let scrolled = scroll.offset();
         let list = div()
             .id(SharedString::from(format!("sidebar-list-{}", space.id)))
             .flex_1()
@@ -1250,6 +1257,14 @@ impl BrowserWindow {
                     this.drop_in_list(&dragged.tab, window, cx);
                 }))
             })
+            .child(
+                div()
+                    .absolute()
+                    .left(-scrolled.x)
+                    .top(-scrolled.y)
+                    .size_full()
+                    .child(window_drag::area(BarPress::Drag)),
+            )
             .child(div().relative().w(width).h(total).children(drop_band).children(placed).children(drop_line));
         // An incognito window shows no Space's title above its tabs.
         let title_row = (!self.is_spaceless()).then_some(title_row);

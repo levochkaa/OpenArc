@@ -37,6 +37,11 @@ mod ffi {
             callback: extern "C" fn(*mut c_void, i32, f64, f64) -> bool,
             context: *mut c_void,
         );
+        pub fn oa_page_tools_watch_page_top_drag(
+            view: *mut c_void,
+            callback: extern "C" fn(*mut c_void, f64, f64) -> bool,
+            context: *mut c_void,
+        );
         pub fn oa_page_tools_begin_file_drag(
             view: *mut c_void,
             path: *const c_char,
@@ -347,6 +352,27 @@ pub unsafe fn watch_capture_drag(
     let handler: Box<Handler> = Box::new(Box::new(handler));
     // SAFETY: the caller vouches for `view`; the handler is never freed, as the event monitor keeps it.
     unsafe { ffi::oa_page_tools_watch_capture_drag(view, call, Box::into_raw(handler).cast()) }
+}
+
+/// macOS: lets the top of the pages in the window holding `view` move the window (`BrowserPageTopWindowDrag`): a
+/// press without keys on a page where `region` answers true (a point in the window from its top left) moves the window
+/// once the pointer has moved 3 pt; a press that never moved goes to the page after all. The region lives as long as
+/// the app.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn watch_page_top_drag(view: *mut std::ffi::c_void, region: impl Fn(f64, f64) -> bool + 'static) {
+    type Region = Box<dyn Fn(f64, f64) -> bool>;
+    extern "C" fn call(context: *mut std::ffi::c_void, x: f64, y: f64) -> bool {
+        // SAFETY: the region leaked below, called on the main thread only.
+        let region = unsafe { &*context.cast::<Region>() };
+        region(x, y)
+    }
+    let region: Box<Region> = Box::new(Box::new(region));
+    // SAFETY: the caller vouches for `view`; the region is never freed, as the event monitor keeps it.
+    unsafe { ffi::oa_page_tools_watch_page_top_drag(view, call, Box::into_raw(region).cast()) }
 }
 
 /// macOS: starts dragging the downloaded file at `path` out of the window holding `view`, with the pointer's drag

@@ -15,7 +15,11 @@ use gpui::{
 };
 use openarc_core::bookmarks::{CoreBookmarkDrop, CoreBookmarkItem, CoreBookmarkSpan, bookmark_drop};
 
-use super::{BrowserWindow, site_toolbar::BAR_HEIGHT};
+use super::{
+    BrowserWindow,
+    site_toolbar::BAR_HEIGHT,
+    window_drag::{self, BarPress},
+};
 use crate::{
     bookmarks::{self, display_title},
     ui::{
@@ -484,6 +488,8 @@ impl BrowserWindow {
                     cx.stop_propagation();
                     this.perform_bookmark_drop(dragged, window, cx);
                 }))
+                // The bar's empty places move the window, as AppKit's bar view does.
+                .child(window_drag::area(BarPress::Drag))
                 .children(buttons)
                 .children(more)
                 .child(star)

@@ -9,7 +9,10 @@ use gpui::{
     linear_gradient, prelude::*, px, svg,
 };
 
-use super::{BrowserWindow, GoBack, GoForward, OpenLocation, Reload, ToggleSidebar};
+use super::{
+    BrowserWindow, GoBack, GoForward, OpenLocation, Reload, ToggleSidebar,
+    window_drag::{self, BarPress},
+};
 use crate::ui::{
     chrome_button::{ButtonStyle, PressEffect, chrome_button_hovered},
     motion::Curve,
@@ -173,6 +176,7 @@ impl BrowserWindow {
             .h(theme::CHROME_BUTTON_SIZE)
             .flex_none()
             .window_control_area(WindowControlArea::Drag)
+            .child(window_drag::area(BarPress::DragOrDoubleClick))
             .when_some(controls, |row, controls| {
                 row.child(
                     div()
@@ -195,11 +199,14 @@ impl BrowserWindow {
             // With the site toolbar the navigation buttons and the address row are the toolbar's.
             .when(!toolbar, |row| row.child(back).child(forward).child(reload));
 
+        // Its empty places move the window, and a double click there zooms it, as AppKit's header does.
         div()
+            .relative()
             .flex()
             .flex_col()
             .flex_none()
             .gap(theme::SIDEBAR_SECTION_SPACING)
+            .child(window_drag::area(BarPress::DragOrDoubleClick))
             .child(buttons)
             // A Space being set up takes the address row away, as AppKit's header does.
             .when(self.space_draft.is_none() && !toolbar, |header| {

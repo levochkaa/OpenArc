@@ -342,6 +342,7 @@ pub use web_app_install::InstallCurrentSiteAsApp;
 mod plugins;
 mod split;
 mod switcher;
+mod window_drag;
 pub mod windows;
 
 impl crate::ui::tooltip::HasTooltips for BrowserWindow {
@@ -2853,6 +2854,8 @@ impl BrowserWindow {
             .top(px(0.))
             .bottom(px(0.))
             .w(theme::CONTENT_EDGE_INSET)
+            // A press on the edge moves the window, as AppKit's `BrowserNativeSidebarRevealEdge` does.
+            .child(window_drag::area(window_drag::BarPress::Drag))
             .on_hover(cx.listener(|this, hovered: &bool, window, cx| {
                 if !*hovered || !window.is_window_active() {
                     this.hover_sidebar_task = None;
@@ -3205,6 +3208,21 @@ impl Render for BrowserWindow {
             indicator_color,
             window,
         );
+        let page_frame = gpui::Bounds::new(
+            point(content_left, self.page_top()),
+            gpui::size(content_width, window.viewport_size().height - self.page_top() - inset),
+        );
+        // The page's top moves the window while nothing lies above it (`pageTopDragRegion`).
+        let page_top_strip = (crate::ui::settings::prefs::flag(
+            crate::ui::settings::prefs::key::WINDOW_DRAGGING_FROM_PAGE_TOP,
+            true,
+        ) && !window.is_fullscreen()
+            && !self.shows_site_toolbar()
+            && !self.shows_bookmarks_bar()
+            && self.displayed_split().is_none()
+            && self.shown_page().is_some())
+        .then(|| gpui::Bounds::new(page_frame.origin, gpui::size(content_width, px(window_drag::PAGE_TOP_STRIP))));
+        window_drag::set_page_top(window, page_top_strip);
         div()
             .id("browser-window")
             // The tab switcher's Escape works while it is open.
@@ -3215,6 +3233,10 @@ impl Render for BrowserWindow {
             .overflow_hidden()
             .bg(theme.solid_background)
             .child(background)
+            // The window's margins around the page move it, and a double click there zooms it.
+            .when(!window.is_fullscreen(), |root| {
+                root.child(window_drag::area_except(window_drag::BarPress::DragOrDoubleClick, Some(page_frame)))
+            })
             .font_family(theme::ui_font_family())
             .text_color(theme.primary_text)
             .map(|root| Self::page_extra_actions(root, cx))

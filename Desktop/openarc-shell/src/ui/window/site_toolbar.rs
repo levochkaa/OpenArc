@@ -11,7 +11,11 @@ use gpui::{
 };
 use openarc_core::toolbar::{toolbar_items, toolbar_spans, toolbar_standard, toolbar_symbol};
 
-use super::{BrowserWindow, GoBack, GoForward, OpenLocation, Reload, site_controls::SiteControlsHost as _};
+use super::{
+    BrowserWindow, GoBack, GoForward, OpenLocation, Reload,
+    site_controls::SiteControlsHost as _,
+    window_drag::{self, BarPress},
+};
 use crate::ui::{
     chrome_button::{ButtonStyle, PressEffect, chrome_button_hovered},
     motion::{Animated, Curve},
@@ -388,6 +392,7 @@ impl BrowserWindow {
                         this.show_toolbar_menu(event.position, window, cx);
                     }),
                 )
+                .child(window_drag::area(BarPress::Drag))
                 .children(children)
                 .children(overlay)
                 .into_any_element(),
