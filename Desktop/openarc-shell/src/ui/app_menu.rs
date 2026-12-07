@@ -57,6 +57,8 @@ pub struct MenuState {
     pub site_has_boost: bool,
     /// Archive ▸ Recently Closed: the latest closed tabs, by Archive entry and title.
     pub recently_closed: Vec<(String, String)>,
+    /// Archive ▸ From iPhone: the account's phone and tablet tabs, the latest used first, by title and address.
+    pub mobile_tabs: Vec<(String, String)>,
     /// Notify Me and New Boost from Description can show their sheets for the shown page.
     pub can_watch_page: bool,
     pub can_describe_boost: bool,
@@ -69,6 +71,11 @@ pub struct MenuState {
     /// The shown page is a website with a web app manifest: File offers Install Current Site as App.
     pub can_install_site: bool,
 }
+
+/// Archive ▸ From iPhone ▸ a tab: its page opens here as a new tab of the front window, the phone keeping its own.
+#[derive(Clone, Debug, PartialEq, gpui::Action)]
+#[action(namespace = openarc, no_json)]
+pub struct OpenMobileTab(pub String);
 
 fn unavailable(title: &'static str) -> MenuItem {
     MenuItem::action(title, Unavailable(title)).disabled(true)
@@ -428,7 +435,15 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                     .map(|(id, title)| MenuItem::action(title.clone(), ReopenClosedTab(id.clone())))
                     .collect()
             })),
-            MenuItem::submenu(Menu::new("From iPhone").items([unavailable("No Tabs on iPhone or iPad")])),
+            MenuItem::submenu(Menu::new("From iPhone").items(if state.mobile_tabs.is_empty() {
+                vec![unavailable("No Tabs on iPhone or iPad")]
+            } else {
+                state
+                    .mobile_tabs
+                    .iter()
+                    .map(|(title, url)| MenuItem::action(title.clone(), OpenMobileTab(url.clone())))
+                    .collect()
+            })),
             unavailable("View Archive…"),
             unavailable("Clear Archive…"),
         ]),

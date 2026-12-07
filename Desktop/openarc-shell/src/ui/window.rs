@@ -1650,6 +1650,15 @@ impl BrowserWindow {
             can_edit_boost: self.current_boost_host().is_some(),
             site_has_boost: self.current_site_has_boost(),
             recently_closed: self.recently_closed(),
+            mobile_tabs: crate::ui::sync::mobile_tabs()
+                .into_iter()
+                .take(50)
+                .map(|tab| {
+                    let url = tab.record.url_string;
+                    let address = openarc_core::search::text::page_address(url.clone());
+                    (tab.record.title.or(address).unwrap_or_else(|| url.clone()), url)
+                })
+                .collect(),
             can_watch_page: self.can_watch_page(),
             can_describe_boost: self.can_describe_boost(),
             can_use_page_tools: self.can_use_page_tools(),
@@ -2206,6 +2215,25 @@ impl BrowserWindow {
         local.extend(notes.iter().map(|(id, title, _)| {
             suggestion(CoreCommandSuggestionKind::Note, title.clone(), crate::notes::url(id), Vec::new())
         }));
+        // Then the tabs open on the account's phones and tablets, three at most, matched by the Rust core.
+        if !self.is_incognito() {
+            let mobile = crate::ui::sync::mobile_tabs();
+            let texts = mobile
+                .iter()
+                .map(|tab| openarc_core::command_bar::CoreMobileTabText {
+                    title: tab.record.title.clone(),
+                    url_string: tab.record.url_string.clone(),
+                })
+                .collect();
+            for index in openarc_core::command_bar::command_bar_mobile_tabs(query.to_owned(), texts, 3) {
+                let Some(tab) = mobile.get(index as usize) else { continue };
+                let url = tab.record.url_string.clone();
+                let title = tab.record.title.clone().unwrap_or_else(|| {
+                    openarc_core::search::text::page_address_text(url.clone()).unwrap_or_else(|| url.clone())
+                });
+                local.push(suggestion(CoreCommandSuggestionKind::History, title, url, Vec::new()));
+            }
+        }
         let remote: Vec<CoreCommandSuggestion> = self
             .remote_suggestions
             .iter()
@@ -2253,7 +2281,7 @@ impl BrowserWindow {
                     kind => Suggestion::Open {
                         url: chosen.resolved_url.clone(),
                         title: chosen.display_text.clone(),
-                        search: kind != CoreCommandSuggestionKind::Url,
+                        search: !matches!(kind, CoreCommandSuggestionKind::Url | CoreCommandSuggestionKind::History),
                     },
                 })
             })

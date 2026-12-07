@@ -18,7 +18,7 @@ use openarc_core::{
     },
     store::CoreSessionStore,
     sync::{
-        model::CoreSyncBoostEntry,
+        model::{CoreSyncBoostEntry, CoreSyncMobileTabEntry},
         service::{CoreSyncEffect, CoreSyncEffectResult, CoreSyncJob, CoreSyncPhase, CoreSyncService},
     },
 };
@@ -181,6 +181,7 @@ pub(crate) fn start(storage: Option<&Rc<dyn SessionStorage>>, cx: &mut App) {
     })
     .detach();
     reconcile_boosts(cx);
+    reload_mobile_tabs(cx);
     if cfg!(target_os = "macos") {
         crate::ui::settings::accounts::load_account(cx);
         return;
@@ -212,6 +213,41 @@ fn persist_session(data: Option<Vec<u8>>, cx: &mut App) {
         }
     })
     .detach();
+}
+
+thread_local! {
+    /// The tabs of the account's phones and tablets, as a computer lists them under From iPhone
+    /// (`BrowserMobileTabsFeed`): the latest used first. A computer only reads them.
+    static MOBILE_TABS: std::cell::RefCell<Vec<CoreSyncMobileTabEntry>> = std::cell::RefCell::default();
+}
+
+/// The account's mobile tabs, the latest used first; none while the profile does not sync them.
+pub(crate) fn mobile_tabs() -> Vec<CoreSyncMobileTabEntry> {
+    MOBILE_TABS.with(|tabs| tabs.borrow().clone())
+}
+
+/// The latest used first, then by ID (`BrowserMobileTabsFeed.ordered`).
+fn ordered_mobile_tabs(mut tabs: Vec<CoreSyncMobileTabEntry>) -> Vec<CoreSyncMobileTabEntry> {
+    let used = |tab: &CoreSyncMobileTabEntry| tab.record.last_activity_at.unwrap_or(tab.record.created_at);
+    tabs.sort_by(|left, right| used(right).total_cmp(&used(left)).then_with(|| left.id.cmp(&right.id)));
+    tabs
+}
+
+/// Reads the mobile tabs again after sync changed them; the windows and menus show them.
+fn reload_mobile_tabs(cx: &mut App) {
+    let Some(runtime) = cx.try_global::<SyncRuntime>() else { return };
+    let tabs = match runtime.store.load_sync_mobile_tab_state() {
+        Ok(state) => ordered_mobile_tabs(state.map(|state| state.entries()).unwrap_or_default()),
+        Err(error) => {
+            log::error!("cannot read the mobile tabs: {error:#}");
+            return;
+        }
+    };
+    if MOBILE_TABS.with(|known| *known.borrow() == tabs) {
+        return;
+    }
+    MOBILE_TABS.with(|known| *known.borrow_mut() = tabs);
+    super::window::windows::redraw_all(cx);
 }
 
 fn sync_runtime(cx: &mut App) -> Option<&mut SyncRuntime> {
@@ -499,8 +535,7 @@ fn perform(event: HostEvent, cx: &mut App) {
     match event {
         HostEvent::Snapshot(snapshot) => super::window::windows::apply_synced_session(snapshot, cx),
         HostEvent::ArchiveChanged => super::window::windows::archive_did_change(cx),
-        // Nothing in the shell shows another device's mobile tabs yet.
-        HostEvent::MobileTabsChanged => {}
+        HostEvent::MobileTabsChanged => reload_mobile_tabs(cx),
         HostEvent::BoostsChanged => apply_synced_boosts(cx),
         HostEvent::Succeeded(_) => {
             if let Some(runtime) = sync_runtime(cx) {
@@ -617,5 +652,31 @@ fn apply_synced_boosts(cx: &mut App) {
     let merged = boost_sync_merged(local.clone(), state);
     if merged != local {
         super::window::BrowserWindow::set_synced_boosts(merged, cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use openarc_core::sync::model::CoreSyncMobileTabRecord;
+
+    use super::*;
+
+    fn tab(id: &str, created_at: f64, last_activity_at: Option<f64>) -> CoreSyncMobileTabEntry {
+        CoreSyncMobileTabEntry {
+            id: id.to_owned(),
+            record: CoreSyncMobileTabRecord {
+                url_string: format!("https://{id}.example/"),
+                title: None,
+                created_at,
+                last_activity_at,
+            },
+        }
+    }
+
+    #[test]
+    fn mobile_tabs_list_the_latest_used_first() {
+        let tabs = ordered_mobile_tabs(vec![tab("a", 10., None), tab("c", 1., Some(30.)), tab("b", 10., None)]);
+        let ids: Vec<&str> = tabs.iter().map(|tab| tab.id.as_str()).collect();
+        assert_eq!(ids, ["c", "a", "b"]);
     }
 }

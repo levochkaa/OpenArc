@@ -313,6 +313,8 @@ enum Row {
     /// Two Easels' cards, or one at the end: each one's id and title.
     Easels(Vec<(String, String)>),
     Boost(openarc_core::boosts::CoreBoost),
+    /// A tab open on the account's phone or tablet.
+    Mobile(openarc_core::sync::model::CoreSyncMobileTabEntry),
 }
 
 /// The archived page's address without `https://` and `www.`, its path and query kept; other schemes stay whole.
@@ -462,6 +464,26 @@ impl BrowserWindow {
                     last = Some(day);
                 }
                 rows.push(Row::Archived(entry));
+            }
+        }
+        if section == LibrarySection::Mobile {
+            // The account's phone and tablet tabs under the day each was last used, the latest first.
+            let mut last: Option<String> = None;
+            for tab in crate::ui::sync::mobile_tabs() {
+                let record = &tab.record;
+                if !query.is_empty()
+                    && !record.title.as_deref().is_some_and(|title| title.to_lowercase().contains(&query))
+                    && !record.url_string.to_lowercase().contains(&query)
+                {
+                    continue;
+                }
+                let used = record.last_activity_at.unwrap_or(record.created_at).max(0.);
+                let day = day_header(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs_f64(used));
+                if last.as_ref() != Some(&day) {
+                    rows.push(Row::Header(day.clone()));
+                    last = Some(day);
+                }
+                rows.push(Row::Mobile(tab));
             }
         }
         if section == LibrarySection::Media {
@@ -692,6 +714,7 @@ impl BrowserWindow {
                 Row::Download(download) => self.render_download_row(&download, list_width, theme, window, cx),
                 Row::Archived(entry) => self.render_archived_row(entry, list_width, theme, window, cx),
                 Row::Boost(boost) => self.render_boost_row(&boost, list_width, theme, window, cx),
+                Row::Mobile(tab) => self.render_mobile_row(tab, list_width, theme, window, cx),
             });
         }
         root.child(list).into_any_element()
@@ -1168,6 +1191,82 @@ impl BrowserWindow {
                 this.close_library(cx);
             }));
         div().flex_none().relative().w(px(width)).h(px(ROW_HEIGHT)).child(row).into_any_element()
+    }
+
+    /// A phone's or tablet's tab (`mobileTabRows`): a click opens it here as an ordinary tab, the phone keeping its
+    /// own; its menu opens it or copies its address.
+    fn render_mobile_row(
+        &mut self,
+        tab: openarc_core::sync::model::CoreSyncMobileTabEntry,
+        width: f32,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let id: SharedString = format!("browser.library.mobile.{}", tab.id).into();
+        let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && window.is_window_active();
+        let url = tab.record.url_string.clone();
+        let detail = archive_detail(&url);
+        let title = tab.record.title.clone().unwrap_or_else(|| detail.clone());
+        let hover_id = id.clone();
+        let icon = div()
+            .absolute()
+            .left(px(14.))
+            .top(px((ROW_HEIGHT - 16.) / 2.))
+            .size(px(16.))
+            .child(match crate::ui::favicons::page_or_site_icon(&url) {
+                Some(image) => gpui::img(image).size_full().into_any_element(),
+                None => super::sidebar::page_icon(&url, theme),
+            })
+            .into_any_element();
+        let (open_url, menu_url) = (url.clone(), url);
+        let row = library_row(id, title, detail, icon, width - 17., 33., 42., hovered, theme)
+            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.show_mobile_tab_menu(menu_url.clone(), event.position, window, cx);
+                }),
+            )
+            .on_click(cx.listener(move |this, _, window, cx| this.open_mobile_tab(&open_url, window, cx)));
+        div().flex_none().relative().w(px(width)).h(px(ROW_HEIGHT)).child(row).into_any_element()
+    }
+
+    /// Opens a phone's tab here as a new tab, shown, and closes the Library.
+    fn open_mobile_tab(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.session.open_tab(url);
+        self.show_current_tab(window, cx);
+        self.schedule_save(cx);
+        self.close_library(cx);
+        cx.notify();
+    }
+
+    fn show_mobile_tab_menu(
+        &mut self,
+        url: String,
+        position: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use openarc_native::MenuItem;
+        let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
+        cx.spawn_in(window, async move |this, cx| {
+            let menu = vec![
+                MenuItem::new(crate::ui::settings::t("browser.bookmarks.open_new_tab"), true),
+                MenuItem::new(crate::ui::settings::t("browser.library.capture.copy_url"), true),
+            ];
+            let Some(chosen) = anchor.show(position, &menu) else { return };
+            this.update_in(cx, |this, window, cx| {
+                if chosen == 0 {
+                    this.open_mobile_tab(&url, window, cx);
+                } else {
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(url.clone()));
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Restore: the page comes back as a new tab, shown, and leaves the Archive in the same write.

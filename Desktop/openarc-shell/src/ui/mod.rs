@@ -76,6 +76,10 @@ pub fn install(cx: &mut App) {
     task_manager::install(cx);
     cx.on_action(|_: &window::windows::NewIncognitoWindow, cx| cx.defer(window::windows::new_incognito_window));
     cx.on_action(|_: &window::windows::NewBlankWindow, cx| cx.defer(window::windows::new_blank_window));
+    cx.on_action(|action: &app_menu::OpenMobileTab, cx| {
+        let url = action.0.clone();
+        cx.defer(move |cx| window::windows::open_url_as_tab(&url, cx));
+    });
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.on_action(|_: &window::HideApp, cx| cx.hide());
     cx.on_action(|_: &window::HideOtherApps, cx| cx.hide_other_apps());
