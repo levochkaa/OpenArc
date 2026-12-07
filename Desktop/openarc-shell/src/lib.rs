@@ -14,7 +14,6 @@ pub mod media;
 pub mod notes;
 pub mod page_watches;
 pub mod platform;
-pub mod plugins;
 mod profiles;
 pub mod session;
 pub mod share;
