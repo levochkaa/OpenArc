@@ -327,6 +327,7 @@ use page_tools::PageToolsHost as _;
 mod peek;
 mod share;
 mod sidebar;
+mod sidebar_drag;
 mod sidebar_drop;
 pub(crate) mod site_controls;
 mod site_toolbar;
@@ -550,6 +551,8 @@ pub struct BrowserWindow {
     space_drop_lit: Option<String>,
     /// The dock icon a dragged tab rests on, and the timer that shows its Space.
     dock_drop: Option<(String, Task<()>)>,
+    /// A sidebar drag's autoscroll, Space switching in the side margins, and the split it offers (`sidebar_drag`).
+    drag_extras: sidebar_drag::SidebarDragExtras,
     /// The note showing the shown page's new zoom, and the timer that draws it again as it starts to fade.
     zoom_note: Option<crate::ui::zoom::ZoomNote>,
     zoom_note_task: Option<Task<()>>,
@@ -707,6 +710,7 @@ impl BrowserWindow {
             sidebar_drop: None,
             space_drop_lit: None,
             dock_drop: None,
+            drag_extras: Default::default(),
             zoom_note: None,
             zoom_note_task: None,
             page_note: Default::default(),

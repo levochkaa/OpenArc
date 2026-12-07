@@ -1668,10 +1668,13 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
                  f"{copy.pid})?.activate(options: [])"], check=False)
             time.sleep(0.8)
+            # `alt`: Option held through the drag, as a copying drag holds it.
+            flags = ".maskAlternate" if step.get("alt") else "[]"
             prelude = ("import CoreGraphics; import Foundation\n"
                        f"let s = CGPoint(x: {start[0]}, y: {start[1]})\n"
-                       "func post(_ t: CGEventType, _ p: CGPoint) { CGEvent(mouseEventSource: nil, mouseType: t, "
-                       "mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap); usleep(16000) }\n")
+                       "func post(_ t: CGEventType, _ p: CGPoint) { let e = CGEvent(mouseEventSource: nil, "
+                       f"mouseType: t, mouseCursorPosition: p, mouseButton: .left); e?.flags = {flags}; "
+                       "e?.post(tap: .cghidEventTap); usleep(16000) }\n")
             # `slow`: a pause after the press and 60 steps, for drags AppKit starts as a dragging session.
             steps = 60 if step.get("slow") else 20
             # `rest_at`: the pointer rests there first (points in the window), as on the edge that brings the hidden
@@ -1690,7 +1693,8 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             if step.get("hold"):
                 # `hold`: the copy is captured with the element still held over the place, then let go.
                 run(["/usr/bin/swift", "-e", prelude + carry], check=False)
-                time.sleep(0.6)
+                # `hold_for`: how long it rests there first, for what waits on a resting drag.
+                time.sleep(step.get("hold_for", 0.6))
                 copy.capture(out / f"{name}.{copy.kind}.png")
                 run(["/usr/bin/swift", "-e", prelude + release], check=False)
             else:
@@ -2421,6 +2425,24 @@ BAR_STEPS: list[dict] = [
 for _step in BAR_STEPS:
     _step["bookmarks_fixture"] = True
 SCENARIO.extend(BAR_STEPS)
+
+# Sidebar drags that rest or copy (pointer): Orange resting on the middle of Violet's row offers a Split View, the
+# half it will take lit, and lands there in one; Violet resting in the sidebar's right margin goes on to the next
+# Space; Google carried with Option onto the pinned rows leaves a copy there and stays in Today.
+DRAG_EXTRA_STEPS: list[dict] = [
+    {"name": "drag-split", "drag": "browser.sidebar.tab.", "label": "Orange", "by": [0, 41], "hold": True,
+     "hold_for": 1.0, "slow": True, "settle": 1.0, "pointer": True},
+    {"name": "drag-split-dropped", "settle": 1.5},
+    {"name": "drag-margin-space", "drag": "browser.sidebar.tab.", "label": "A Long Article", "by": [110, 0],
+     "hold": True, "hold_for": 1.2, "slow": True, "settle": 1.0, "pointer": True},
+    {"name": "drag-margin-space-dropped", "settle": 1.0},
+    {"name": "drag-copy", "drag": "browser.sidebar.tab.", "label": "Google", "by": [0, -154], "hold": True,
+     "alt": True, "slow": True, "settle": 1.0, "pointer": True},
+    {"name": "drag-copy-dropped", "settle": 1.0},
+]
+for _step in DRAG_EXTRA_STEPS:
+    _step["drag_extras"] = True
+SCENARIO.extend(DRAG_EXTRA_STEPS)
 
 
 def peek_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
@@ -3942,7 +3964,7 @@ def main() -> None:
         # Steps on the fixture's own Easel run only when named: the Easel adds a row to the sidebar.
         steps = [s for s in SCENARIO
                  if (s["name"] in options.names if options.names
-                     else not s.get("easel_fixture") and not s.get("bookmarks_fixture")
+                     else not s.get("easel_fixture") and not s.get("bookmarks_fixture") and not s.get("drag_extras")
                      and not s.get("shortcut_overrides") and not s.get("userscript")
                      and not s.get("interface_theme") and "plugin" not in s and not s.get("plugin_fixture"))]
         if options.names and "window" not in options.names:

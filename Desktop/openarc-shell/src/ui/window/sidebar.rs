@@ -1190,6 +1190,7 @@ impl BrowserWindow {
             self.sidebar_drop = None;
             self.space_drop_lit = None;
             self.dock_drop = None;
+            self.end_sidebar_drag_extras();
         }
         let (drop_band, drop_line) = if selected {
             self.drop_rows = self.drop_rows_of(&space.id, &measured);
@@ -1198,6 +1199,7 @@ impl BrowserWindow {
             (None, None)
         };
         let list_scroll = scroll.clone();
+        let files_scroll = scroll.clone();
         let list = div()
             .id(SharedString::from(format!("sidebar-list-{}", space.id)))
             .flex_1()
@@ -1205,8 +1207,17 @@ impl BrowserWindow {
             .overflow_y_scroll()
             .track_scroll(&scroll)
             .when(selected, |list| {
-                list.on_drag_move(cx.listener(move |this, event: &gpui::DragMoveEvent<DraggedTab>, _, cx| {
+                list.on_drag_move(cx.listener(move |this, event: &gpui::DragMoveEvent<DraggedTab>, window, cx| {
                     let position = event.event.position;
+                    // Near the edges it scrolls, in the margins it changes Spaces, on a row's middle it offers a
+                    // split, which takes the place of the line.
+                    let tab = event.drag(cx).tab.clone();
+                    if this.sidebar_drag_moved(&tab, position, event.bounds, &list_scroll, window, cx) {
+                        if this.sidebar_drop.take().is_some() {
+                            cx.notify();
+                        }
+                        return;
+                    }
                     let proposal = event.bounds.contains(&position).then(|| {
                         let y = position.y - event.bounds.origin.y - list_scroll.offset().y;
                         this.drop_proposal(&event.drag(cx).tab, f32::from(y))
@@ -1217,7 +1228,25 @@ impl BrowserWindow {
                         cx.notify();
                     }
                 }))
+                // Files from other apps find the line as a tab does, and open there.
+                .on_drag_move(cx.listener(move |this, event: &gpui::DragMoveEvent<gpui::ExternalPaths>, _, cx| {
+                    let position = event.event.position;
+                    let proposal = event.bounds.contains(&position).then(|| {
+                        let y = position.y - event.bounds.origin.y - files_scroll.offset().y;
+                        this.link_drop_proposal(f32::from(y))
+                    });
+                    let proposal = proposal.flatten();
+                    if this.sidebar_drop != proposal {
+                        this.sidebar_drop = proposal;
+                        cx.notify();
+                    }
+                }))
+                .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, window, cx| this.drop_files(paths, window, cx)))
                 .on_drop(cx.listener(|this, dragged: &DraggedTab, window, cx| {
+                    if this.drop_with_extras(&dragged.tab, this.sidebar_drop.clone(), window, cx) {
+                        this.sidebar_drop = None;
+                        return;
+                    }
                     this.drop_in_list(&dragged.tab, window, cx);
                 }))
             })
@@ -1430,6 +1459,8 @@ impl BrowserWindow {
         .role(Role::Button)
         .accessibility_id(id)
         .aria_label(title)
+        // A drag resting on the row's middle offers a split: the half the tab will take shows.
+        .children(self.split_drop_halves(tab_id, indent, width, theme))
         // Unread mail on a Gmail tab: a red dot 8 pt across, 4 pt in from the row's trailing and bottom edges.
         .when(self.unread_mail(tab_id) > 0, |row| {
             row.child(div().absolute().right(px(4.)).bottom(px(4.)).size(px(8.)).rounded(px(4.)).bg(if theme.dark {
