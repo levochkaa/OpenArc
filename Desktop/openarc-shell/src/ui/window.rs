@@ -240,19 +240,26 @@ struct OpenCommandBar {
     _subscriptions: Vec<Subscription>,
 }
 
-/// The tab being dragged in the sidebar: its row as the pointer carries it, as wide as the row.
+/// The tab being dragged in the sidebar: its row as the pointer carries it, as wide as the row. `tabs` are the tabs
+/// it carries: itself, or every tab picked with it.
 #[derive(Clone)]
 struct DraggedTab {
     tab: TabId,
+    tabs: Vec<TabId>,
     title: SharedString,
     url: String,
     width: Pixels,
+    /// A Favorite's tile carries a preview of its own size and look.
+    tile: Option<gpui::Size<Pixels>>,
 }
 
 impl Render for DraggedTab {
     fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::for_window(window);
-        let preview = sidebar_drag::tab_preview(&self.title, &self.url, self.width, &theme);
+        let preview = match self.tile {
+            Some(size) => sidebar_drag::tile_preview(&self.url, size, &theme),
+            None => sidebar_drag::tab_preview(&self.title, &self.url, self.width, &theme),
+        };
         sidebar_drag::clip_to_sidebar(preview.into_any_element(), window)
     }
 }
@@ -267,6 +274,7 @@ mod control;
 mod create;
 mod easels;
 pub(crate) mod extensions;
+mod favorites_drag;
 mod folder_preview;
 mod header;
 mod import;
@@ -291,6 +299,7 @@ mod share;
 mod sidebar;
 mod sidebar_drag;
 mod sidebar_drop;
+mod sidebar_pick;
 pub(crate) mod site_controls;
 mod site_toolbar;
 pub use site_toolbar::{CustomizeToolbar, ToggleBookmark, ToggleBookmarksBar, ToggleSiteToolbar};
@@ -442,8 +451,13 @@ pub struct BrowserWindow {
     split_area: Option<gpui::Bounds<Pixels>>,
     pane_pages: Vec<PageId>,
     pending_split_anchor: Option<String>,
-    /// The sidebar tab held now: let go outside the window, it goes to another window or a new one.
-    tab_drag: Option<TabId>,
+    /// The sidebar tabs held now (the held one, or the tabs picked with it): let go outside the window, they go to
+    /// another window or a new one.
+    tab_drag: Option<Vec<TabId>>,
+    /// The tabs picked together in the sidebar with Command- and Shift-clicks (`window/sidebar_pick.rs`).
+    sidebar_pick: openarc_core::sidebar_selection::CoreSidebarPick,
+    /// The Favorites' tiles moving and the grid's height while tabs are dragged over them.
+    favorites_motion: favorites_drag::FavoritesMotion,
     /// Expand Current Split: the pane shown alone while its Split View stays.
     expanded_split_pane: Option<String>,
     /// A pane held by its grip, and the pane it would land on.
@@ -654,6 +668,8 @@ impl BrowserWindow {
             pane_pages: Vec::new(),
             pending_split_anchor: None,
             tab_drag: None,
+            sidebar_pick: Default::default(),
+            favorites_motion: Default::default(),
             expanded_split_pane: None,
             pane_drag: None,
             page_drop: None,
@@ -1712,6 +1728,10 @@ impl BrowserWindow {
             self.dismiss_command_bar(window, cx);
             return;
         }
+        // Several tabs picked in the sidebar leave together.
+        if self.archive_picked(window, cx) {
+            return;
+        }
         if let Some(tab) = self.session.shown_tab().map(|tab| tab.id().to_owned()) {
             self.close_tab_id(&tab, window, cx);
         }
@@ -2128,6 +2148,8 @@ impl BrowserWindow {
 
     fn open_command_bar(&mut self, mode: CommandBarMode, window: &mut Window, cx: &mut Context<Self>) {
         log::debug!("opening the command bar for {mode:?}");
+        // The command bar takes the place of what the sidebar picked, as AppKit's `toggleCommandBar` drops it.
+        self.clear_pick();
         if let Some(open) = &self.command_bar {
             let focus = open.bar.focus_handle(cx);
             match open.popup {
@@ -3348,10 +3370,12 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(|this, _: &CollapseAllFolders, _, cx| this.set_all_folders_expanded(false, cx)))
             .on_action(cx.listener(|this, _: &ExpandAllFolders, _, cx| this.set_all_folders_expanded(true, cx)))
             .on_drag_move(cx.listener(|this, event: &DragMoveEvent<DraggedTab>, _, cx| {
-                // Over the page, a held tab shows the half it would take; over the sidebar, none.
+                // Over the page, a held tab shows the half it would take; over the sidebar, none. Tabs picked together
+                // split no page.
                 let tab = event.drag(cx).tab.clone();
-                this.tab_drag = Some(tab.clone());
-                let over_page = this.split_area.is_some_and(|area| {
+                let single = event.drag(cx).tabs.len() == 1;
+                this.tab_drag = Some(event.drag(cx).tabs.clone());
+                let over_page = single && this.split_area.is_some_and(|area| {
                     let x = event.event.position.x;
                     x >= area.origin.x && x <= area.right()
                 });

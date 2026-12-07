@@ -102,13 +102,51 @@ pub(super) fn tab_preview(title: &SharedString, url: &str, width: Pixels, theme:
         )
 }
 
+/// A Favorite's drag preview, or a tab landing on the Favorites: the tile's look (its page's icon on the field fill)
+/// on the preview's translucent card, as AppKit's preview shows a row view laid out as a tile.
+pub(super) fn tile_preview(url: &str, size: gpui::Size<Pixels>, theme: &Theme) -> Div {
+    let outline = theme.sidebar_drop_indicator;
+    div()
+        .relative()
+        .w(size.width)
+        .h(size.height)
+        .rounded(theme::ROW_RADIUS)
+        .bg(gpui::Rgba { a: 0.7, ..theme.solid_background })
+        .border_1()
+        .border_color(gpui::Rgba { a: 0.28, ..outline })
+        .shadow(vec![gpui::BoxShadow {
+            color: gpui::hsla(0., 0., 0., 0.32),
+            offset: point(px(0.), px(8.)),
+            blur_radius: px(14.),
+            spread_radius: px(0.),
+            inset: false,
+        }])
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .rounded(theme::ROW_RADIUS)
+                .bg(theme.current_url_row)
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(div().size(px(18.)).child(super::sidebar::page_icon(url, theme))),
+        )
+}
+
 /// A tab let go in the list: its preview travels from where it was let go to the tab's row on the drop landing's
-/// curve (0.12 s), and the row shows once it arrives, as AppKit's drop lands.
+/// curve (0.12 s), and the row shows once it arrives, as AppKit's drop lands. Let go on the Favorites it turns into a
+/// tile and lands on its tile; inside a closed folder, or a closed pinned section, it travels to the folder's row (the
+/// Space's title) fading as it goes, and with no place to show it fades where it was.
 pub(super) struct Landing {
     pub(super) tab: String,
     from: Bounds<Pixels>,
     /// Where the row is in the window, as it was drawn last.
     pub(super) to: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// `to` is a row standing in for the tab's own, which shows on: the preview fades on the way.
+    pub(super) stand_in: Rc<Cell<bool>>,
+    /// It lands on a Favorite's tile, looking like one.
+    tile: bool,
     progress: Animated,
     title: SharedString,
     url: String,
@@ -265,7 +303,7 @@ pub(super) fn margin_direction(point: Point<Pixels>, list: Bounds<Pixels>, paddi
 
 impl BrowserWindow {
     /// A tab let go in the list lands there from where its preview was.
-    pub(super) fn begin_landing(&mut self, dragged: &super::DraggedTab, window: &Window) {
+    pub(super) fn begin_landing(&mut self, dragged: &super::DraggedTab, tile: bool, window: &Window) {
         let Some(from) = PREVIEW.with_borrow(|previews| previews.get(&window.window_handle().window_id()).copied())
         else {
             return;
@@ -276,6 +314,8 @@ impl BrowserWindow {
             tab: dragged.tab.clone(),
             from,
             to: Rc::default(),
+            stand_in: Rc::default(),
+            tile,
             progress,
             title: dragged.title.clone(),
             url: dragged.url.clone(),
@@ -291,11 +331,20 @@ impl BrowserWindow {
         }
         window.request_animation_frame();
         let progress = landing.progress.value();
-        let (from, to) = (landing.from, landing.to.get().unwrap_or(landing.from));
+        let target = landing.to.get();
+        let (from, to) = (landing.from, target.unwrap_or(landing.from));
         let origin = from.origin + (to.origin - from.origin) * progress;
         let width = from.size.width + (to.size.width - from.size.width) * progress;
         let clip = LAST_SIDEBAR.with_borrow(|sidebars| sidebars.get(&window.window_handle().window_id()).copied());
-        let preview = tab_preview(&landing.title, &landing.url, width, theme).into_any_element();
+        let preview = if landing.tile {
+            let height = from.size.height + (to.size.height - from.size.height) * progress;
+            tile_preview(&landing.url, gpui::size(width, height), theme)
+        } else {
+            tab_preview(&landing.title, &landing.url, width, theme)
+        };
+        // Onto a row standing in for it, or nowhere to be seen, it fades on its way.
+        let fades = target.is_none() || landing.stand_in.get();
+        let preview = preview.opacity(if fades { 1. - progress } else { 1. }).into_any_element();
         Some(
             deferred(anchored().position(origin).child(ClippedPreview { clip, preview, records: false }))
                 .into_any_element(),
@@ -308,6 +357,7 @@ impl BrowserWindow {
     pub(super) fn sidebar_drag_moved(
         &mut self,
         dragged: &str,
+        single: bool,
         position: Point<Pixels>,
         list: Bounds<Pixels>,
         scroll: &ScrollHandle,
@@ -328,8 +378,8 @@ impl BrowserWindow {
             self.drag_extras.edge =
                 direction.map(|direction| (direction, self.edge_spring(direction, EDGE_SPRING_DELAY, window, cx)));
         }
-        // The middle of another tab's row offers a split after a rest.
-        let candidate = list.contains(&position).then(|| {
+        // The middle of another tab's row offers a split after a rest, to a single tab.
+        let candidate = (single && list.contains(&position)).then(|| {
             let y = f32::from(position.y - list.origin.y - scroll.offset().y);
             self.split_candidate(dragged, y, f32::from(position.x - list.origin.x), f32::from(list.size.width))
         });
@@ -458,18 +508,21 @@ impl BrowserWindow {
 
     /// The drag ended, dropped or not: nothing of it waits any longer.
     pub(super) fn end_sidebar_drag_extras(&mut self) {
-        self.drag_extras = SidebarDragExtras::default();
+        // A landing outlives the drag it ends.
+        let landing = self.drag_extras.landing.take();
+        self.drag_extras = SidebarDragExtras { landing, ..SidebarDragExtras::default() };
     }
 
     /// A tab let go over the list: into the split it offered, a copy of it at the line with Option held, or itself
     /// at the line. Returns whether it handled the drop.
     pub(super) fn drop_with_extras(
         &mut self,
-        dragged: &str,
+        held: &super::DraggedTab,
         proposal: Option<DropProposal>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        let dragged = held.tab.as_str();
         let split = self.drag_extras.split.take();
         self.end_sidebar_drag_extras();
         if let Some(split) = split {
@@ -487,12 +540,25 @@ impl BrowserWindow {
         }
         let Some(proposal) = proposal else { return true };
         let shown = self.session.shown_tab().map(|tab| tab.id().to_owned());
-        let Some(copy) = self.session.duplicate_tab(dragged) else { return true };
-        self.session.drop_tab_into(&copy, proposal.container, proposal.before);
+        // Each tab carried leaves a copy; the copies land together at the line.
+        let copies: Vec<(String, String)> = held
+            .tabs
+            .iter()
+            .filter_map(|tab| self.session.duplicate_tab(tab).map(|copy| (tab.clone(), copy)))
+            .collect();
+        let Some(primary) =
+            copies.iter().find(|(tab, _)| tab == dragged).or(copies.first()).map(|(_, copy)| copy.clone())
+        else {
+            return true;
+        };
+        let ids: Vec<String> = copies.iter().map(|(_, copy)| copy.clone()).collect();
+        self.session.drop_tabs_into(&primary, &ids, proposal.container, proposal.before);
         // The copy of the tab on screen takes its place on screen; any other copy leaves the shown tab shown.
         match shown {
-            Some(shown) if shown == dragged => self.session.select_tab(&copy),
-            Some(shown) => self.session.select_tab(&shown),
+            Some(shown) => match copies.iter().find(|(tab, _)| *tab == shown) {
+                Some((_, copy)) => self.session.select_tab(copy),
+                None => self.session.select_tab(&shown),
+            },
             None => {}
         }
         self.show_current_tab(window, cx);

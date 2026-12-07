@@ -1,0 +1,335 @@
+//! The Favorites while a tab is dragged over them, as AppKit's sidebar shows its app grid (`BrowserSidebarDragGeometry`
+//! and the grid's projection in `BrowserNativeSidebarNSView`): the tiles take the order the drop would give them, the
+//! dragged tab's tile at its place among them, moving on the list's curve (0.12 s), and the grid grows a row when the
+//! tab needs one. Leaving the grid puts the tiles back at once but keeps the grid as tall as it got until the drag
+//! ends, so the list below does not move away from the pointer; after the drag it settles to its height. A drag that
+//! starts on a tile carries a tile-shaped preview.
+
+use std::collections::HashMap;
+
+use gpui::{Bounds, Pixels, Point, point, px, size};
+use openarc_core::sidebar::CoreSidebarItem;
+
+use crate::session::TabId;
+use crate::ui::motion::{Animated, Curve};
+
+/// Up to four tiles a row, two rows, 8 pt apart, as `BrowserSidebarAppTabGridLayout`.
+pub(super) const COLUMNS: usize = 4;
+pub(super) const ROWS: usize = 2;
+pub(super) const SPACING: f32 = 8.;
+/// How far from a slot's middle a point between slots still reaches it, as the list's gaps.
+const SNAP_DISTANCE: f32 = 36. * 0.62;
+
+/// The tiles' frames for `count` Favorites in a grid `width` wide: square tiles a quarter of the width less the gaps,
+/// a shorter row's tiles sharing its width.
+pub(super) fn tile_frames(count: usize, width: f32) -> Vec<Bounds<Pixels>> {
+    let count = count.min(COLUMNS * ROWS);
+    let side = tile_side(width);
+    let mut frames = Vec::with_capacity(count);
+    let mut remaining = count;
+    let mut row = 0;
+    while remaining > 0 && row < ROWS {
+        let in_row = remaining.min(COLUMNS);
+        let tile_width = (width - SPACING * (in_row - 1) as f32) / in_row as f32;
+        for column in 0..in_row {
+            frames.push(Bounds::new(
+                point(px((tile_width + SPACING) * column as f32), px((side + SPACING) * row as f32)),
+                size(px(tile_width), px(side)),
+            ));
+        }
+        remaining -= in_row;
+        row += 1;
+    }
+    frames
+}
+
+fn tile_side(width: f32) -> f32 {
+    ((width - SPACING * (COLUMNS - 1) as f32) / COLUMNS as f32).max(0.)
+}
+
+/// The grid's height for `count` Favorites.
+pub(super) fn grid_height(count: usize, width: f32) -> f32 {
+    let rows = count.div_ceil(COLUMNS).min(ROWS);
+    if rows == 0 {
+        return 0.;
+    }
+    tile_side(width) * rows as f32 + SPACING * (rows - 1) as f32
+}
+
+/// Where in the Favorites a drop would go: before `before`, or last; `slot` is the place among the tiles left.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct GridSlot {
+    pub(super) before: Option<String>,
+    pub(super) slot: usize,
+}
+
+/// The slot a point (in the grid, `height` tall now) is over, as AppKit's geometry finds it: the frames the grid
+/// would have with the dragged tab among `remaining` (the Favorites without it), cut by the grid's height; a full
+/// row's last 6 pt when the tab is no Favorite yet, which lets it start a new row; between slots, the nearest within
+/// reach. A slot the pointer stays near (3 pt) keeps it.
+pub(super) fn grid_slot(
+    at: Point<Pixels>,
+    remaining: &[TabId],
+    original_count: usize,
+    width: f32,
+    height: f32,
+    previous: Option<&GridSlot>,
+) -> Option<GridSlot> {
+    let (x, y) = (f32::from(at.x), f32::from(at.y));
+    if x < 0. || x > width || y < 0. || y > height {
+        return None;
+    }
+    // Each slot: its place, the part of the grid it covers, and its middle.
+    let mut slots: Vec<(usize, (f32, f32, f32, f32))> = Vec::new();
+    let frames = tile_frames(remaining.len() + 1, width);
+    for (index, frame) in frames.iter().enumerate() {
+        let (left, top) = (f32::from(frame.origin.x), f32::from(frame.origin.y));
+        let (right, bottom) = (left + f32::from(frame.size.width), (top + f32::from(frame.size.height)).min(height));
+        if bottom > top {
+            slots.push((index, (left, top, right, bottom)));
+        }
+    }
+    if original_count > 0
+        && original_count.is_multiple_of(COLUMNS)
+        && remaining.len() == original_count
+        && frames.len() > original_count
+    {
+        let bottom = grid_height(original_count, width);
+        slots.push((remaining.len(), (0., bottom - 6., width, bottom)));
+    }
+    let make = |slot: usize| GridSlot { before: remaining.get(slot).cloned(), slot };
+    let inside = |(left, top, right, bottom): (f32, f32, f32, f32), grow: f32| {
+        x >= left && x <= right && y >= top - grow && y <= bottom + grow
+    };
+    if let Some(previous) = previous
+        && slots.iter().any(|(slot, rect)| *slot == previous.slot && inside(*rect, 3.))
+    {
+        return Some(make(previous.slot));
+    }
+    // The slots under the point, or else those within reach of it; the one whose middle is nearest wins.
+    let distance = |(_, top, _, bottom): &(f32, f32, f32, f32)| (y - (top + bottom) / 2.).abs();
+    let direct: Vec<_> = slots.iter().filter(|(_, rect)| inside(*rect, 0.)).collect();
+    let candidates: Vec<_> = if direct.is_empty() {
+        slots
+            .iter()
+            .filter(|(_, rect @ (left, _, right, _))| {
+                x >= left - 8. && x <= right + 8. && distance(rect) <= SNAP_DISTANCE
+            })
+            .collect()
+    } else {
+        direct
+    };
+    candidates.into_iter().min_by(|(_, a), (_, b)| distance(a).total_cmp(&distance(b))).map(|(slot, _)| make(*slot))
+}
+
+/// The Favorites' order with the dragged tab at `slot` among the others.
+pub(super) fn projected_order(favorites: &[TabId], dragged: &str, slot: usize) -> Vec<TabId> {
+    let mut order: Vec<TabId> = favorites.iter().filter(|id| *id != dragged).cloned().collect();
+    order.insert(slot.min(order.len()), dragged.to_owned());
+    order.truncate(COLUMNS * ROWS);
+    order
+}
+
+/// A tile on its way to its place, and fading in or out.
+pub(super) struct TilePlace {
+    pub(super) x: Animated,
+    pub(super) y: Animated,
+    pub(super) width: Animated,
+    pub(super) height: Animated,
+    pub(super) opacity: Animated,
+}
+
+impl TilePlace {
+    fn at(frame: Bounds<Pixels>, opacity: f32) -> Self {
+        Self {
+            x: Animated::new(f32::from(frame.origin.x)),
+            y: Animated::new(f32::from(frame.origin.y)),
+            width: Animated::new(f32::from(frame.size.width)),
+            height: Animated::new(f32::from(frame.size.height)),
+            opacity: Animated::new(opacity),
+        }
+    }
+
+    /// Moves to `frame`, on the list's curve or at once.
+    pub(super) fn go(&mut self, frame: Bounds<Pixels>, animated: bool) {
+        let targets = [
+            (&mut self.x, f32::from(frame.origin.x)),
+            (&mut self.y, f32::from(frame.origin.y)),
+            (&mut self.width, f32::from(frame.size.width)),
+            (&mut self.height, f32::from(frame.size.height)),
+        ];
+        for (value, target) in targets {
+            if animated {
+                value.set(target, Curve::ROW_LIST);
+            } else {
+                value.jump(target);
+            }
+        }
+    }
+
+    pub(super) fn frame(&self) -> Bounds<Pixels> {
+        Bounds::new(
+            point(px(self.x.value()), px(self.y.value())),
+            size(px(self.width.value()), px(self.height.value())),
+        )
+    }
+
+    pub(super) fn is_running(&self) -> bool {
+        [&self.x, &self.y, &self.width, &self.height, &self.opacity].iter().any(|value| value.is_running())
+    }
+}
+
+/// The Favorites' motion, kept across drags.
+#[derive(Default)]
+pub(super) struct FavoritesMotion {
+    /// The slot the dragged tab is over now, with the tab.
+    pub(super) projection: Option<(TabId, GridSlot)>,
+    was_projecting: bool,
+    /// The height the grid takes during a drag: never less than it got.
+    reserved: f32,
+    height: Option<Animated>,
+    pub(super) places: HashMap<TabId, TilePlace>,
+}
+
+/// What the grid draws this frame: its height and each tile's frame and opacity, leaving tiles included.
+pub(super) struct GridFrame {
+    pub(super) height: f32,
+    pub(super) tiles: Vec<(TabId, Bounds<Pixels>, f32)>,
+    pub(super) running: bool,
+}
+
+impl FavoritesMotion {
+    /// Lays the grid out for `order` (the Favorites, projected while a drag is over them), `dragging` while a tab is
+    /// held anywhere in the window.
+    pub(super) fn layout(&mut self, order: &[TabId], width: f32, dragging: bool) -> GridFrame {
+        let projecting = self.projection.is_some();
+        // Leaving the grid during a drag freezes it as it is: the tiles go back at once, the height stays.
+        let leaving = self.was_projecting && !projecting && dragging;
+        self.was_projecting = projecting && dragging;
+        let natural = grid_height(order.len(), width);
+        let height = self.height.get_or_insert_with(|| Animated::new(natural));
+        if leaving {
+            let now = height.value();
+            height.jump(now);
+            self.reserved = now;
+        }
+        if dragging {
+            self.reserved = self.reserved.max(natural);
+            height.set(self.reserved, Curve::ROW_LIST);
+        } else {
+            self.reserved = 0.;
+            height.set(natural, Curve::ROW_LIST);
+        }
+        let mut running = height.is_running();
+        let height = height.value();
+        let frames = tile_frames(order.len(), width);
+        let mut tiles = Vec::new();
+        for (id, frame) in order.iter().zip(frames) {
+            let mut fresh = false;
+            let place = self.places.entry(id.clone()).or_insert_with(|| {
+                fresh = true;
+                TilePlace::at(frame, 0.)
+            });
+            place.go(frame, !leaving && !fresh);
+            place.opacity.set(1., Curve::ROW_LIST);
+            running |= place.is_running();
+            tiles.push((id.clone(), place.frame(), place.opacity.value()));
+        }
+        // A tile no longer in the grid fades where it was.
+        let mut gone = Vec::new();
+        for (id, place) in &mut self.places {
+            if order.contains(id) {
+                continue;
+            }
+            place.opacity.set(0., Curve::ROW_LIST);
+            if !place.opacity.is_running() && place.opacity.value() <= 0. {
+                gone.push(id.clone());
+                continue;
+            }
+            running = true;
+            tiles.push((id.clone(), place.frame(), place.opacity.value()));
+        }
+        for id in gone {
+            self.places.remove(&id);
+        }
+        GridFrame { height, tiles, running }
+    }
+
+    /// The tiles appear where they are, with no motion, as the window's first layout places them.
+    pub(super) fn place_at_once(&mut self, order: &[TabId], width: f32) {
+        if !self.places.is_empty() {
+            return;
+        }
+        for (id, frame) in order.iter().zip(tile_frames(order.len(), width)) {
+            self.places.insert(id.clone(), TilePlace::at(frame, 1.));
+        }
+        self.height = Some(Animated::new(grid_height(order.len(), width)));
+    }
+
+    /// Where a drop lands now: before this Favorite, or last.
+    pub(super) fn drop_before(&self) -> Option<Option<CoreSidebarItem>> {
+        let (_, slot) = self.projection.as_ref()?;
+        Some(slot.before.clone().map(|id| CoreSidebarItem::Tab { id }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ids(names: &[&str]) -> Vec<TabId> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    #[test]
+    fn a_shorter_row_shares_its_width() {
+        let frames = tile_frames(5, 248.);
+        assert_eq!(frames.len(), 5);
+        assert_eq!(f32::from(frames[0].size.width), 56.);
+        assert_eq!(f32::from(frames[4].size.width), 248.);
+        assert_eq!(f32::from(frames[4].origin.y), 64.);
+        assert_eq!(grid_height(5, 248.), 120.);
+        assert_eq!(grid_height(9, 248.), 120.);
+    }
+
+    #[test]
+    fn the_slot_under_the_pointer_is_where_the_tab_goes() {
+        // Two Favorites and a tab from the list: three slots across one row.
+        let remaining = ids(&["a", "b"]);
+        let slot = |x: f32| grid_slot(point(px(x), px(20.)), &remaining, 2, 248., 56., None);
+        assert_eq!(slot(10.), Some(GridSlot { before: Some("a".into()), slot: 0 }));
+        assert_eq!(slot(120.), Some(GridSlot { before: Some("b".into()), slot: 1 }));
+        assert_eq!(slot(240.), Some(GridSlot { before: None, slot: 2 }));
+        assert_eq!(grid_slot(point(px(10.), px(80.)), &remaining, 2, 248., 56., None), None);
+    }
+
+    #[test]
+    fn a_full_row_lets_a_tab_start_the_next_from_its_bottom_edge() {
+        let remaining = ids(&["a", "b", "c", "d"]);
+        let at_edge = grid_slot(point(px(30.), px(53.)), &remaining, 4, 248., 56., None);
+        assert_eq!(at_edge, Some(GridSlot { before: None, slot: 4 }));
+        // Once the grid has grown, the new row's slot is the place.
+        let grown = grid_slot(point(px(30.), px(100.)), &remaining, 4, 248., 120., None);
+        assert_eq!(grown, Some(GridSlot { before: None, slot: 4 }));
+    }
+
+    #[test]
+    fn the_dragged_tab_takes_its_slot_among_the_others() {
+        assert_eq!(projected_order(&ids(&["a", "b", "c"]), "a", 2), ids(&["b", "c", "a"]));
+        assert_eq!(projected_order(&ids(&["a", "b"]), "x", 0), ids(&["x", "a", "b"]));
+    }
+
+    #[test]
+    fn leaving_the_grid_keeps_its_height_until_the_drag_ends() {
+        let mut motion = FavoritesMotion::default();
+        motion.place_at_once(&ids(&["a", "b", "c", "d"]), 248.);
+        motion.projection = Some(("x".into(), GridSlot { before: None, slot: 4 }));
+        let grown = motion.layout(&ids(&["a", "b", "c", "d", "x"]), 248., true);
+        assert!(grown.running);
+        motion.projection = None;
+        let left = motion.layout(&ids(&["a", "b", "c", "d"]), 248., true);
+        // Frozen where it was, which is more than a row.
+        assert!(left.height >= 56.);
+        assert_eq!(motion.layout(&ids(&["a", "b", "c", "d"]), 248., true).height, left.height);
+    }
+}

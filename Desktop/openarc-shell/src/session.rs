@@ -2104,6 +2104,8 @@ pub(crate) fn new_id() -> String {
     format!("{}-{}-{}-{}-{}", &hex[0..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..32])
 }
 
+mod pick;
+
 #[cfg(test)]
 mod tests {
     use super::*;

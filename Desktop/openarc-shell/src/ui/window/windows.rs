@@ -597,23 +597,27 @@ pub(crate) fn remove_page_owner(id: EntityId, cx: &mut App) {
 /// along; a Blank Window opens its address as a tab of its own, and a tab of Today leaves the window it came from.
 /// Outside every window the tab goes to a new Blank Window there, at its window's size. Incognito windows neither
 /// give nor take tabs.
-pub(crate) fn move_tab_out(source: EntityId, tab: TabId, point: gpui::Point<Pixels>, cx: &mut App) {
+pub(crate) fn move_tab_out(source: EntityId, tabs: Vec<TabId>, point: gpui::Point<Pixels>, cx: &mut App) {
     let Some(windows) = cx.try_global::<Windows>() else { return };
     let Some(from) = windows.entries.iter().find(|entry| entry.view.entity_id() == source) else { return };
     let from_handle = from.handle;
-    let Ok((incognito, own_session, url, temporary, size)) = from_handle.update(cx, |view, window, _| {
-        let record = view.session.tab_record(&tab);
-        (
-            view.windows.incognito,
-            view.windows.blank,
-            view.session.tab(&tab).map(|tab| tab.url().to_owned()).unwrap_or_default(),
-            record.is_some_and(|record| record.placement == openarc_core::sync::model::CoreTabPlacement::Temporary),
-            window.bounds().size,
-        )
+    // Each tab carried (tabs picked together go as one), with its address and whether it is a tab of Today.
+    let Ok((incognito, own_session, carried, size)) = from_handle.update(cx, |view, window, _| {
+        let carried: Vec<(TabId, String, bool)> =
+            tabs.iter()
+                .filter_map(|tab| {
+                    let url = view.session.tab(tab).map(|tab| tab.url().to_owned()).filter(|url| !url.is_empty())?;
+                    let temporary = view.session.tab_record(tab).is_some_and(|record| {
+                        record.placement == openarc_core::sync::model::CoreTabPlacement::Temporary
+                    });
+                    Some((tab.clone(), url, temporary))
+                })
+                .collect();
+        (view.windows.incognito, view.windows.blank, carried, window.bounds().size)
     }) else {
         return;
     };
-    if incognito || url.is_empty() {
+    if incognito || carried.is_empty() {
         return;
     }
     // The other window on top at the point: on the Mac the screen says which, another app's included, and a point
@@ -643,41 +647,57 @@ pub(crate) fn move_tab_out(source: EntityId, tab: TabId, point: gpui::Point<Pixe
         }
     }
     let target = under.into_iter().max_by_key(|(forward, ..)| *forward);
+    // Tabs of Today leave the window they came from.
+    let leaving: Vec<TabId> =
+        carried.iter().filter(|(_, _, temporary)| *temporary).map(|(tab, ..)| tab.clone()).collect();
     let leaves = |cx: &mut App| {
-        if temporary {
-            from_handle
-                .update(cx, |view, window, cx| {
-                    view.session.close_tab(&tab);
-                    view.show_current_tab(window, cx);
-                    view.schedule_save(cx);
-                    cx.notify();
-                })
-                .ok();
+        if leaving.is_empty() {
+            return;
+        }
+        from_handle
+            .update(cx, |view, window, cx| {
+                for tab in &leaving {
+                    view.session.close_tab(tab);
+                }
+                view.show_current_tab(window, cx);
+                view.schedule_save(cx);
+                cx.notify();
+            })
+            .ok();
+    };
+    // The window takes one page as it is, the held tab's; the others load there again.
+    let hand_off = |cx: &mut App| {
+        if let Some((tab, url, _)) = carried.iter().find(|(_, _, temporary)| *temporary) {
+            hand_off_page(from_handle, tab, url, cx);
         }
     };
     match target {
         Some((_, _, true, _)) => {}
         Some((_, handle, false, blank)) if !blank && !own_session => {
-            // The same tabs: the window shows it, taking its page, at the line it was let go on in its sidebar.
-            let tab = tab.clone();
+            // The same tabs: the window shows the first, taking its page, at the line they were let go on in its
+            // sidebar.
+            let tabs: Vec<TabId> = carried.iter().map(|(tab, ..)| tab.clone()).collect();
             handle
                 .update(cx, |view, window, cx| {
                     let local = point - window.bounds().origin;
-                    if let Some(row) = view.tab_row_at(local).filter(|row| *row != tab) {
-                        view.move_tab_before(&tab, &row, window, cx);
+                    if let Some(row) = view.tab_row_at(local).filter(|row| !tabs.contains(row)) {
+                        for tab in &tabs {
+                            view.move_tab_before(tab, &row, window, cx);
+                        }
                     }
-                    view.select_tab(&tab, window, cx);
+                    view.select_tab(&tabs[0], window, cx);
                     window.activate_window();
                 })
                 .ok();
         }
         Some((_, handle, false, _)) => {
-            if temporary {
-                hand_off_page(from_handle, &tab, &url, cx);
-            }
+            hand_off(cx);
+            let urls: Vec<String> = carried.iter().map(|(_, url, _)| url.clone()).collect();
             handle
                 .update(cx, |view, window, cx| {
-                    view.session.open_tab(&url);
+                    for url in &urls {
+                        view.session.open_tab(url);
+                    }
                     view.show_current_tab(window, cx);
                     view.schedule_save(cx);
                     window.activate_window();
@@ -697,18 +717,22 @@ pub(crate) fn move_tab_out(source: EntityId, tab: TabId, point: gpui::Point<Pixe
                 Some(visible) => dropped_frame(point, size, visible),
                 None => Bounds::new(point, size),
             };
-            if temporary {
-                hand_off_page(from_handle, &tab, &url, cx);
-            }
+            hand_off(cx);
+            // One new window for all of them, the first shown.
             let mut session = Session::new(None);
-            session.open_tab(&url);
+            for (_, url, _) in &carried {
+                session.open_tab(url);
+            }
+            if let Some(first) = session.selected_rows().temporary.last().cloned() {
+                session.select_tab(&first);
+            }
             let opening = Opening { blank: true, ..Opening::default() };
             match open(session, None, WindowBounds::Windowed(bounds), opening, cx) {
                 Ok(handle) => {
                     handle.update(cx, |_, window, _| window.activate_window()).ok();
                     leaves(cx);
                 }
-                Err(error) => log::error!("cannot open a window for the tab: {error:#}"),
+                Err(error) => log::error!("cannot open a window for the tabs: {error:#}"),
             }
         }
     }
@@ -1105,7 +1129,7 @@ impl BrowserWindow {
                                 return;
                             }
                             let Some(view) = browser.upgrade() else { return };
-                            let Some(tab) = view.update(cx, |this, _| this.tab_drag.take()) else { return };
+                            let Some(tabs) = view.update(cx, |this, _| this.tab_drag.take()) else { return };
                             let size = window.viewport_size();
                             let inside = event.position.x >= px(0.)
                                 && event.position.y >= px(0.)
@@ -1116,7 +1140,7 @@ impl BrowserWindow {
                             }
                             let point = window.bounds().origin + event.position;
                             let source = view.entity_id();
-                            cx.defer(move |cx| move_tab_out(source, tab, point, cx));
+                            cx.defer(move |cx| move_tab_out(source, tabs, point, cx));
                         });
                     },
                 )

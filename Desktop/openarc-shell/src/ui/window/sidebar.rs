@@ -11,6 +11,7 @@ use openarc_core::sidebar::{CoreSidebarContainer, CoreSidebarItem, CoreSidebarSe
 
 use super::{
     BrowserWindow, DraggedTab, NewTab,
+    favorites_drag::{self, COLUMNS, ROWS},
     folder_preview::PreviewSource,
     sidebar_drop::{self, DropFeedback, DropProposal, DropRow},
     window_drag::{self, BarPress},
@@ -365,13 +366,10 @@ fn developer_caption(url: &str) -> Option<String> {
     Some(port.map_or_else(|| host.clone(), |port| format!("{host}:{port}")))
 }
 
-/// The Favorites' grid: up to four in a row and two rows, 8 pt apart.
-const COLUMNS: usize = 4;
-const ROWS: usize = 2;
-const FAVORITE_SPACING: f32 = 8.;
-
 impl BrowserWindow {
     pub(super) fn render_sidebar(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        // Tabs picked together stay picked only while the selected Space lists them.
+        self.keep_pick();
         let header = self.render_header(theme, window, cx);
         // A Space being set up hides the Favorites, as AppKit's sidebar does.
         let favorites = if self.space_draft.is_some() { None } else { self.render_favorites(theme, window, cx) };
@@ -467,137 +465,145 @@ impl BrowserWindow {
         if count == 0 {
             return None;
         }
-        let spacing = px(FAVORITE_SPACING);
         let width = self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2.;
-        let side = ((width - spacing * (COLUMNS - 1) as f32) / COLUMNS as f32).max(px(0.));
-        let rows = count.div_ceil(COLUMNS);
-        Some(side * rows as f32 + spacing * (rows - 1) as f32)
+        Some(px(favorites_drag::grid_height(count, f32::from(width))))
     }
 
     /// Favorites: tiles above the Spaces' pages, as AppKit's `BrowserSidebarAppTabGridLayout` lays them out: up to
     /// four in a row and two rows, square tiles a quarter of the width less the gaps, and a shorter row's tiles
-    /// sharing its width. A tile shows its page's icon on the field fill; the one shown looks no different.
+    /// sharing its width. A tile shows its page's icon on the field fill; the one shown looks no different. A tab
+    /// dragged over them makes room for itself where it would land (`window/favorites_drag.rs`).
     fn render_favorites(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let spacing = px(FAVORITE_SPACING);
         let favorites: Vec<String> = self.session.favorites().into_iter().take(COLUMNS * ROWS).collect();
-        let height = self.favorites_height()?;
         let width = self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2.;
-        let side = ((width - spacing * (COLUMNS - 1) as f32) / COLUMNS as f32).max(px(0.));
+        let dragging = cx.has_active_drag();
+        if !dragging {
+            self.favorites_motion.projection = None;
+        }
+        // While a tab is over them, the Favorites take the order the drop would give them.
+        let order = match &self.favorites_motion.projection {
+            Some((tab, slot)) => favorites_drag::projected_order(&favorites, tab, slot.slot),
+            None => favorites.clone(),
+        };
+        self.favorites_motion.place_at_once(&order, f32::from(width));
+        let grid = self.favorites_motion.layout(&order, f32::from(width), dragging);
+        if grid.running {
+            window.request_animation_frame();
+        }
+        if order.is_empty() && grid.tiles.is_empty() && grid.height <= 0. {
+            return None;
+        }
+        // A tab landing on the Favorites: its tile waits, hidden, for the preview to arrive.
+        let landing = self
+            .drag_extras
+            .landing
+            .as_ref()
+            .filter(|landing| landing.is_landing())
+            .map(|landing| (landing.tab.clone(), landing.to.clone()));
         let mut tiles = Vec::new();
-        for (index, chunk) in favorites.chunks(COLUMNS).enumerate() {
-            let tile_width = (width - spacing * (chunk.len() - 1) as f32) / chunk.len() as f32;
-            for (column, tab_id) in chunk.iter().enumerate() {
-                let Some(tab) = self.session.tab(tab_id) else { continue };
-                let id: SharedString = format!("browser.sidebar.tab.{tab_id}").into();
-                let hovered = self.row_hovered(&id, window);
-                let title: SharedString = tab.display_title().into();
-                let icon_size = px(18.);
-                let icon = match tab.record.system_image_name.as_deref() {
-                    Some(name) => crate::ui::icon_picker::icon(name, 18. * 0.8, Weight::Semibold, theme.primary_text),
-                    None => page_icon(tab.url(), theme),
-                };
-                let (motion, scale) = row_press(&id, window, cx);
-                let hover_id = id.clone();
-                let select_id = tab_id.clone();
-                let click_id = tab_id.clone();
-                let preview_tab = tab_id.clone();
-                let tip = TooltipContent::new(title.clone());
-                let dragged = DraggedTab {
-                    tab: tab_id.clone(),
-                    title: title.clone(),
-                    url: tab.url().to_owned(),
-                    width: self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2.,
-                };
-                let drop_before = tab_id.clone();
-                let lit = theme.row_selected;
-                tiles.push(
-                    div()
-                        .id(id.clone())
-                        .role(Role::Button)
-                        .accessibility_id(id.clone())
-                        .aria_label(title)
-                        .absolute()
-                        .left((tile_width + spacing) * column as f32)
-                        .top((side + spacing) * index as f32)
-                        .w(tile_width)
-                        .h(side)
-                        // A press shrinks the tile about its middle, as it scales the AppKit row's layer.
-                        .child(
-                            div()
-                                .absolute()
-                                .left(tile_width * (1. - scale) / 2.)
-                                .top(side * (1. - scale) / 2.)
-                                .w(tile_width * scale)
-                                .h(side * scale)
-                                .rounded(theme::ROW_RADIUS * scale)
-                                .bg(if hovered { theme.current_url_row_hover } else { theme.current_url_row })
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .child(
-                                    div().flex().items_center().justify_center().size(icon_size * scale).child(icon),
-                                ),
-                        )
-                        .child(tooltip::anchor(&self.tooltips.anchors, hover_id.clone()))
-                        .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
-                            this.set_hovered_row(&hover_id, *hovered, cx);
-                            tooltip::hover(
-                                this,
+        for (tab_id, frame, opacity) in grid.tiles {
+            let Some(tab) = self.session.tab(&tab_id) else { continue };
+            let (tile_width, side) = (frame.size.width, frame.size.height);
+            let id: SharedString = format!("browser.sidebar.tab.{tab_id}").into();
+            let hovered = self.row_hovered(&id, window);
+            let title: SharedString = tab.display_title().into();
+            let icon_size = px(18.);
+            let icon = match tab.record.system_image_name.as_deref() {
+                Some(name) => crate::ui::icon_picker::icon(name, 18. * 0.8, Weight::Semibold, theme.primary_text),
+                None => page_icon(tab.url(), theme),
+            };
+            let (motion, scale) = row_press(&id, window, cx);
+            let hover_id = id.clone();
+            let select_id = tab_id.clone();
+            let click_id = tab_id.clone();
+            let preview_tab = tab_id.clone();
+            let tip = TooltipContent::new(title.clone());
+            let dragged = DraggedTab {
+                tab: tab_id.clone(),
+                tabs: vec![tab_id.clone()],
+                title: title.clone(),
+                url: tab.url().to_owned(),
+                width,
+                tile: Some(frame.size),
+            };
+            let landing_here = landing.as_ref().filter(|(tab, _)| *tab == tab_id).map(|(_, to)| to.clone());
+            tiles.push(
+                div()
+                    .id(id.clone())
+                    .role(Role::Button)
+                    .accessibility_id(id.clone())
+                    .aria_label(title)
+                    .absolute()
+                    .left(frame.origin.x)
+                    .top(frame.origin.y)
+                    .w(tile_width)
+                    .h(side)
+                    .opacity(if landing_here.is_some() { 0. } else { opacity })
+                    .children(landing_here.map(|to| {
+                        gpui::canvas(move |bounds, _, _| to.set(Some(bounds)), |_, _, _, _| {}).absolute().inset_0()
+                    }))
+                    // A press shrinks the tile about its middle, as it scales the AppKit row's layer.
+                    .child(
+                        div()
+                            .absolute()
+                            .left(tile_width * (1. - scale) / 2.)
+                            .top(side * (1. - scale) / 2.)
+                            .w(tile_width * scale)
+                            .h(side * scale)
+                            .rounded(theme::ROW_RADIUS * scale)
+                            .bg(if hovered { theme.current_url_row_hover } else { theme.current_url_row })
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(div().flex().items_center().justify_center().size(icon_size * scale).child(icon)),
+                    )
+                    .child(tooltip::anchor(&self.tooltips.anchors, hover_id.clone()))
+                    .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
+                        this.set_hovered_row(&hover_id, *hovered, cx);
+                        tooltip::hover(this, hover_id.clone(), TooltipTarget::Row, tip.clone(), *hovered, window, cx);
+                        if this.has_recent_pages_preview(&preview_tab) {
+                            this.link_preview_hover(
+                                PreviewSource::RecentPages(preview_tab.clone()),
                                 hover_id.clone(),
-                                TooltipTarget::Row,
-                                tip.clone(),
                                 *hovered,
                                 window,
                                 cx,
                             );
-                            if this.has_recent_pages_preview(&preview_tab) {
-                                this.link_preview_hover(
-                                    PreviewSource::RecentPages(preview_tab.clone()),
-                                    hover_id.clone(),
-                                    *hovered,
-                                    window,
-                                    cx,
-                                );
-                            }
-                        }))
-                        // A press shows its page at once, as AppKit's tile selects on the press.
-                        .on_mouse_down(MouseButton::Left, {
-                            let motion = motion.clone();
-                            cx.listener(move |this, _, window, cx| {
-                                set_press(&motion, true, cx);
-                                tooltip::dismiss(this, cx);
-                                this.finish_rename(true, window, cx);
-                                this.select_tab(&select_id, window, cx);
-                            })
+                        }
+                    }))
+                    // A press shows its page at once, as AppKit's tile selects on the press.
+                    .on_mouse_down(MouseButton::Left, {
+                        let motion = motion.clone();
+                        cx.listener(move |this, _, window, cx| {
+                            set_press(&motion, true, cx);
+                            tooltip::dismiss(this, cx);
+                            this.finish_rename(true, window, cx);
+                            this.clear_pick();
+                            this.select_tab(&select_id, window, cx);
                         })
-                        .on_mouse_up(MouseButton::Left, {
-                            let motion = motion.clone();
-                            move |_, _, cx| set_press(&motion, false, cx)
+                    })
+                    .on_mouse_up(MouseButton::Left, {
+                        let motion = motion.clone();
+                        move |_, _, cx| set_press(&motion, false, cx)
+                    })
+                    .on_mouse_up_out(MouseButton::Left, move |_, _, cx| set_press(&motion, false, cx))
+                    .on_mouse_down(MouseButton::Right, {
+                        let menu_tab = tab_id.clone();
+                        cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            this.show_tab_menu(&menu_tab, event.position, window, cx);
                         })
-                        .on_mouse_up_out(MouseButton::Left, move |_, _, cx| set_press(&motion, false, cx))
-                        .on_mouse_down(MouseButton::Right, {
-                            let menu_tab = tab_id.clone();
-                            cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
-                                cx.stop_propagation();
-                                this.show_tab_menu(&menu_tab, event.position, window, cx);
-                            })
-                        })
-                        // An accessibility press, or a press the mouse down did not already show.
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            if this.session.shown_tab().is_none_or(|shown| shown.id() != click_id) {
-                                this.select_tab(&click_id, window, cx);
-                            }
-                        }))
-                        // Dragged, a tile goes where the sidebar's rows take it; a tab let go on one goes before it.
-                        .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
-                        .drag_over::<DraggedTab>(move |style, _, _, _| style.bg(lit).rounded(theme::ROW_RADIUS))
-                        .on_drop(cx.listener(move |this, dragged: &DraggedTab, window, cx| {
-                            let before = CoreSidebarItem::Tab { id: drop_before.clone() };
-                            this.drop_in_favorites(&dragged.tab, Some(before), window, cx);
-                        }))
-                        .into_any_element(),
-                );
-            }
+                    })
+                    // An accessibility press, or a press the mouse down did not already show.
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        if this.session.shown_tab().is_none_or(|shown| shown.id() != click_id) {
+                            this.select_tab(&click_id, window, cx);
+                        }
+                    }))
+                    // Dragged, a tile goes where the sidebar's rows take it, its preview a tile.
+                    .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
+                    .into_any_element(),
+            );
         }
         Some(
             div()
@@ -606,12 +612,43 @@ impl BrowserWindow {
                 .flex_none()
                 .mt(theme::SIDEBAR_LIST_TOP_SPACING)
                 .w(width)
-                .h(height)
+                .h(px(grid.height))
                 .child(window_drag::area(BarPress::Drag))
                 .children(tiles)
-                // Let go between the tiles, a tab becomes the last Favorite.
+                // A tab over the grid finds its slot among the others, which make room for it.
+                .on_drag_move(cx.listener(move |this, event: &gpui::DragMoveEvent<DraggedTab>, _, cx| {
+                    let dragged = event.drag(cx);
+                    let (tab, tabs) = (dragged.tab.clone(), dragged.tabs.clone());
+                    let at = event.event.position - event.bounds.origin;
+                    let favorites: Vec<String> = this.session.favorites().into_iter().take(COLUMNS * ROWS).collect();
+                    let remaining: Vec<String> = favorites.iter().filter(|id| **id != tab).cloned().collect();
+                    let previous = this.favorites_motion.projection.as_ref().map(|(_, slot)| slot);
+                    let slot = favorites_drag::grid_slot(
+                        at,
+                        &remaining,
+                        favorites.len(),
+                        f32::from(event.bounds.size.width),
+                        f32::from(event.bounds.size.height),
+                        previous,
+                    )
+                    .filter(|slot| {
+                        let container =
+                            CoreSidebarContainer { section: CoreSidebarSection::App, space_id: None, folder_id: None };
+                        let before = slot.before.clone().map(|id| CoreSidebarItem::Tab { id });
+                        this.session.can_drop_tabs_into(&tab, &tabs, container, before)
+                    });
+                    let projection = slot.map(|slot| (tab, slot));
+                    if this.favorites_motion.projection != projection {
+                        this.favorites_motion.projection = projection;
+                        cx.notify();
+                    }
+                }))
+                // Let go there, the tab lands in its slot, turning into a tile.
                 .on_drop(cx.listener(|this, dragged: &DraggedTab, window, cx| {
-                    this.drop_in_favorites(&dragged.tab, None, window, cx);
+                    let Some(before) = this.favorites_motion.drop_before() else { return };
+                    this.favorites_motion.projection = None;
+                    this.begin_landing(dragged, true, window);
+                    this.drop_in_favorites(dragged, before, window, cx);
                 }))
                 .into_any_element(),
         )
@@ -976,7 +1013,7 @@ impl BrowserWindow {
             let target = space.id.clone();
             cx.listener(move |this, dragged: &DraggedTab, window, cx| {
                 this.space_drop_lit = None;
-                this.drop_on_space_title(&dragged.tab, &target, window, cx);
+                this.drop_on_space_title(dragged, &target, window, cx);
             })
         })
         .on_click({
@@ -1087,13 +1124,32 @@ impl BrowserWindow {
         let mut reveal_at = None;
         // Where each row lies, for a drag's drop.
         let mut measured: Vec<(String, f32, f32)> = Vec::new();
-        // A tab landing from a drop: its row waits, in place, for the preview to arrive.
-        let landing = self
-            .drag_extras
-            .landing
-            .as_ref()
-            .filter(|landing| landing.is_landing())
-            .map(|landing| (format!("{}/tab:{}", space.id, landing.tab), landing.to.clone()));
+        // A tab landing from a drop: its row waits, in place, for the preview to arrive. A tab gone into a closed
+        // folder lands on the nearest folder row that shows, one in a closed pinned section on the Space's title, as
+        // AppKit's `restingFrame(for:)` finds them; those rows stay.
+        let mut header_landing = None;
+        let landing = self.drag_extras.landing.as_ref().filter(|landing| landing.is_landing()).and_then(|landing| {
+            let has = |key: &str| entries.iter().any(|(entry, ..)| entry == key);
+            let own = format!("tab:{}", landing.tab);
+            if has(&own) {
+                landing.stand_in.set(false);
+                return Some((format!("{}/{own}", space.id), landing.to.clone(), true));
+            }
+            let tab = self.session.tab(&landing.tab).filter(|tab| tab.is_pinned() && tab.space_id() == space.id)?;
+            landing.stand_in.set(true);
+            let mut folder = tab.record.pinned_folder_id.clone();
+            while let Some(id) = folder {
+                let key = format!("folder:{id}");
+                if has(&key) {
+                    return Some((format!("{}/{key}", space.id), landing.to.clone(), false));
+                }
+                folder = self.session.folders.iter().find(|candidate| candidate.id == id)?.parent_folder_id.clone();
+            }
+            if collapsed {
+                header_landing = Some(landing.to.clone());
+            }
+            None
+        });
         for (key, height, element) in entries {
             if reveal_keys.contains(&key) {
                 reveal_at = Some((y, height));
@@ -1124,8 +1180,10 @@ impl BrowserWindow {
                 place.opacity.set(1., curve);
             }
             place.ghost = ghost;
-            let landing_here = landing.as_ref().filter(|(landing, _)| *landing == key);
-            if landing_here.is_some() {
+            let landing_here = landing.as_ref().filter(|(landing, ..)| *landing == key);
+            // Its own row hides until the preview arrives; a row standing in for it shows on.
+            let hidden = landing_here.is_some_and(|(.., own)| *own);
+            if hidden {
                 place.y.jump(target);
             } else {
                 place.y.set(target, curve);
@@ -1138,8 +1196,8 @@ impl BrowserWindow {
                     .w(width)
                     .top(px(place.y.value()))
                     .h(height)
-                    .opacity(if landing_here.is_some() { 0. } else { place.opacity.value() })
-                    .children(landing_here.map(|(_, to)| {
+                    .opacity(if hidden { 0. } else { place.opacity.value() })
+                    .children(landing_here.map(|(_, to, _)| {
                         let to = to.clone();
                         gpui::canvas(move |bounds, _, _| to.set(Some(bounds)), |_, _, _, _| {}).absolute().inset_0()
                     }))
@@ -1237,7 +1295,8 @@ impl BrowserWindow {
                     // Near the edges it scrolls, in the margins it changes Spaces, on a row's middle it offers a
                     // split, which takes the place of the line.
                     let tab = event.drag(cx).tab.clone();
-                    if this.sidebar_drag_moved(&tab, position, event.bounds, &list_scroll, window, cx) {
+                    let single = event.drag(cx).tabs.len() == 1;
+                    if this.sidebar_drag_moved(&tab, single, position, event.bounds, &list_scroll, window, cx) {
                         if this.sidebar_drop.take().is_some() {
                             cx.notify();
                         }
@@ -1245,7 +1304,8 @@ impl BrowserWindow {
                     }
                     let proposal = event.bounds.contains(&position).then(|| {
                         let y = position.y - event.bounds.origin.y - list_scroll.offset().y;
-                        this.drop_proposal(&event.drag(cx).tab, f32::from(y))
+                        let dragged = event.drag(cx);
+                        this.drop_proposal(&dragged.tab, &dragged.tabs, f32::from(y))
                     });
                     let proposal = proposal.flatten();
                     if this.sidebar_drop != proposal {
@@ -1288,14 +1348,14 @@ impl BrowserWindow {
                     cx.listener(|this, links: &gpui::ExternalLinks, window, cx| this.drop_links(links, window, cx)),
                 )
                 .on_drop(cx.listener(|this, dragged: &DraggedTab, window, cx| {
-                    if this.drop_with_extras(&dragged.tab, this.sidebar_drop.clone(), window, cx) {
+                    if this.drop_with_extras(dragged, this.sidebar_drop.clone(), window, cx) {
                         this.sidebar_drop = None;
                         return;
                     }
                     if this.sidebar_drop.is_some() {
-                        this.begin_landing(dragged, window);
+                        this.begin_landing(dragged, false, window);
                     }
-                    this.drop_in_list(&dragged.tab, window, cx);
+                    this.drop_in_list(dragged, window, cx);
                 }))
             })
             .child(
@@ -1309,7 +1369,10 @@ impl BrowserWindow {
             .child(div().relative().w(width).h(total).children(drop_band).children(placed).children(drop_line))
             .children(self.render_landing(theme, window));
         // An incognito window shows no Space's title above its tabs.
-        let title_row = (!self.is_spaceless()).then_some(title_row);
+        let title_row =
+            (!self.is_spaceless()).then_some(title_row.children(header_landing.map(|to| {
+                gpui::canvas(move |bounds, _, _| to.set(Some(bounds)), |_, _, _, _| {}).absolute().inset_0()
+            })));
         div().size_full().flex().flex_col().children(title_row).child(list).into_any_element()
     }
 
@@ -1464,7 +1527,18 @@ impl BrowserWindow {
         let select_id = tab_id.to_owned();
         let title_for_tip = title.clone();
         let hover_id = id.clone();
-        let dragged = DraggedTab { tab: tab_id.to_owned(), title: title.clone(), url: tab.url().to_owned(), width };
+        // A row picked with Command or Shift shows the selection's fill a little fainter, unless it is the one shown;
+        // a drag from it carries every picked tab.
+        let picked = !selected && self.is_picked(tab_id);
+        let carried = self.drag_tabs_of(tab_id);
+        let dragged = DraggedTab {
+            tab: tab_id.to_owned(),
+            tabs: carried.tab_ids,
+            title: title.clone(),
+            url: tab.url().to_owned(),
+            width,
+            tile: None,
+        };
         row_frame(
             RowLook {
                 id: id.clone(),
@@ -1487,6 +1561,11 @@ impl BrowserWindow {
                 icon_size: gpui::size(theme::FAVICON_SIZE, theme::FAVICON_SIZE),
                 fill: if selected {
                     Some(theme.row_selected)
+                } else if picked {
+                    Some(gpui::Rgba {
+                        a: theme.row_selected.a * super::sidebar_pick::PICKED_FILL_SCALE,
+                        ..theme.row_selected
+                    })
                 } else {
                     (hovered && !icon_hovered).then_some(theme.row_hover)
                 },
@@ -1495,7 +1574,8 @@ impl BrowserWindow {
                 slash: slash_visible.then_some(theme.sidebar_pinned_slash),
                 title_field,
                 icon_fill: icon_hovered.then_some((theme.row_hover, selected)),
-                fill_left: (away && hovered && !selected && !icon_hovered).then(|| indent + theme::ROW_HEIGHT - px(4.)),
+                fill_left: (away && hovered && !selected && !picked && !icon_hovered)
+                    .then(|| indent + theme::ROW_HEIGHT - px(4.)),
                 // Command held over the icon: a press separates the page instead, as the caption says.
                 caption: (caption_progress > 0.).then(|| {
                     let separates = icon_hovered && window.modifiers().platform;
@@ -1551,7 +1631,10 @@ impl BrowserWindow {
                     .on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
                         cx.stop_propagation();
                         let modifiers = event.modifiers();
-                        if modifiers.platform && !modifiers.shift {
+                        // Shift picks the row, as on its title; Command separates the page.
+                        if modifiers.shift {
+                            this.pick_on_click(&back_tab, &modifiers, cx);
+                        } else if modifiers.platform {
                             this.separate_from_pinned_tab(&back_tab, window, cx);
                         } else {
                             this.back_to_pinned_page(&back_tab, window, cx);
@@ -1599,13 +1682,17 @@ impl BrowserWindow {
             move |_, _, cx| set_press(&motion, false, cx)
         })
         .on_mouse_up_out(MouseButton::Left, move |_, _, cx| set_press(&motion, false, cx))
-        // A click on the tab shown renames it, as a double click does; on any other it shows that tab.
-        .on_click(cx.listener(move |this, _, window, cx| {
+        // A click on the tab shown renames it, as a double click does; on any other it shows that tab. With Command
+        // or Shift held it picks the row instead.
+        .on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
             if this
                 .renaming
                 .as_ref()
                 .is_some_and(|renaming| renaming.kind == RenameKind::Tab && renaming.tab == select_id)
             {
+                return;
+            }
+            if this.pick_on_click(&select_id, &event.modifiers(), cx) {
                 return;
             }
             let shown = !this.opens_new_tab() && this.session.shown_tab().is_some_and(|shown| shown.id() == select_id);
@@ -1626,14 +1713,19 @@ impl BrowserWindow {
         // Starting to drag a tab shows it, as AppKit's press does; a cancelled drop leaves it shown. A press with a
         // modifier key held selects nothing there, so such a drag leaves the page shown, which then moves aside for
         // the tab.
+        // Picked tabs travel together and leave the page shown; a tab outside the pick drops it.
         .on_drag(dragged, {
             let browser = cx.entity().downgrade();
+            let keeps_pick = carried.keeps_pick;
             move |dragged, _, window, cx| {
                 let tab = dragged.tab.clone();
                 let modified = window.modifiers().modified();
                 browser
                     .update(cx, |this, cx| {
-                        if !modified && this.session.shown_tab().is_none_or(|shown| shown.id() != tab) {
+                        if !keeps_pick {
+                            this.clear_pick();
+                        }
+                        if !keeps_pick && !modified && this.session.shown_tab().is_none_or(|shown| shown.id() != tab) {
                             this.select_tab(&tab, window, cx);
                         }
                     })
@@ -2031,7 +2123,7 @@ impl BrowserWindow {
                         let target = id.clone();
                         cx.listener(move |this, dragged: &DraggedTab, window, cx| {
                             this.dock_drop = None;
-                            if this.session.move_tab_to_space(&dragged.tab, &target) {
+                            if this.session.move_tabs_to_space(&dragged.tabs, &target) {
                                 this.show_current_tab(window, cx);
                                 this.schedule_save(cx);
                             }
@@ -2140,10 +2232,11 @@ impl BrowserWindow {
             items.push((MenuItem::new("Site Icon", true), TabMenuAction::SiteIcon));
         }
         let in_today = tab.record.placement == openarc_core::sync::model::CoreTabPlacement::Temporary;
-        let folder_tabs = self.session.folder_creation_tabs(tab_id);
+        let folder_tabs = self.picked_folder_tabs(tab_id);
         if !folder_tabs.is_empty() && in_today {
             // Today tabs get a folder in Today, in the order they are listed.
-            let ordered = self.session.today_folder_tabs(tab_id);
+            let ordered: Vec<String> =
+                self.session.rows(tab.space_id()).temporary.into_iter().filter(|id| folder_tabs.contains(id)).collect();
             items.push((MenuItem::new("New Folder", true), TabMenuAction::NewTodayFolder(ordered)));
         } else if !folder_tabs.is_empty() {
             items.push((MenuItem::new("New Folder", true), TabMenuAction::NewFolder(folder_tabs)));
@@ -2357,6 +2450,7 @@ impl BrowserWindow {
                 return;
             }
             TabMenuAction::NewFolder(ids) => {
+                self.clear_pick();
                 self.session.create_folder(&ids);
                 self.show_current_tab(window, cx);
                 self.schedule_save(cx);
@@ -2375,6 +2469,7 @@ impl BrowserWindow {
                 return;
             }
             TabMenuAction::NewTodayFolder(ids) => {
+                self.clear_pick();
                 // The new folder's name turns into a field at once, as AppKit's does.
                 if let Some(folder) = self.session.create_today_folder(&ids) {
                     self.schedule_save(cx);
@@ -3051,8 +3146,9 @@ impl BrowserWindow {
             .collect()
     }
 
-    /// Where a tab dragged `y` down the selected Space's list would land, when the core plans a change there.
-    fn drop_proposal(&self, tab: &str, y: f32) -> Option<DropProposal> {
+    /// Where a tab dragged `y` down the selected Space's list, with the picked `tabs` it carries, would land, when
+    /// the core plans a change there.
+    fn drop_proposal(&self, tab: &str, tabs: &[String], y: f32) -> Option<DropProposal> {
         let slots = sidebar_drop::slots(
             &self.drop_rows,
             f32::from(theme::SIDEBAR_LIST_SPACING),
@@ -3060,7 +3156,9 @@ impl BrowserWindow {
             |folder| self.session.folder_and_descendants(folder),
         );
         let proposal = sidebar_drop::proposal(&slots, &self.drop_rows, y, self.sidebar_drop.as_ref())?;
-        self.session.can_drop_tab_into(tab, proposal.container.clone(), proposal.before.clone()).then_some(proposal)
+        self.session
+            .can_drop_tabs_into(tab, tabs, proposal.container.clone(), proposal.before.clone())
+            .then_some(proposal)
     }
 
     /// The marks of where a drag would land: a folder's band behind the rows, and the insertion line over them with
@@ -3134,9 +3232,9 @@ impl BrowserWindow {
     }
 
     /// The tab let go over the list lands where the line or the lit folder showed.
-    fn drop_in_list(&mut self, tab: &str, window: &mut Window, cx: &mut Context<Self>) {
+    fn drop_in_list(&mut self, dragged: &DraggedTab, window: &mut Window, cx: &mut Context<Self>) {
         let Some(proposal) = self.sidebar_drop.take() else { return };
-        if self.session.drop_tab_into(tab, proposal.container, proposal.before) {
+        if self.session.drop_tabs_into(&dragged.tab, &dragged.tabs, proposal.container, proposal.before) {
             self.show_current_tab(window, cx);
             self.schedule_save(cx);
         }
@@ -3144,14 +3242,14 @@ impl BrowserWindow {
     }
 
     /// A tab let go on a Space's title goes first among its pinned rows.
-    fn drop_on_space_title(&mut self, tab: &str, space: &str, window: &mut Window, cx: &mut Context<Self>) {
+    fn drop_on_space_title(&mut self, dragged: &DraggedTab, space: &str, window: &mut Window, cx: &mut Context<Self>) {
         let container = CoreSidebarContainer {
             section: CoreSidebarSection::SpacePinned,
             space_id: Some(space.to_owned()),
             folder_id: None,
         };
         let first = self.session.sidebar_items(container.clone()).into_iter().next();
-        if self.session.drop_tab_into(tab, container, first) {
+        if self.session.drop_tabs_into(&dragged.tab, &dragged.tabs, container, first) {
             self.show_current_tab(window, cx);
             self.schedule_save(cx);
         }
@@ -3161,13 +3259,13 @@ impl BrowserWindow {
     /// A tab let go on the Favorites goes before the tile it was over, or last.
     fn drop_in_favorites(
         &mut self,
-        tab: &str,
+        dragged: &DraggedTab,
         before: Option<CoreSidebarItem>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let container = CoreSidebarContainer { section: CoreSidebarSection::App, space_id: None, folder_id: None };
-        if self.session.drop_tab_into(tab, container, before) {
+        if self.session.drop_tabs_into(&dragged.tab, &dragged.tabs, container, before) {
             self.show_current_tab(window, cx);
             self.schedule_save(cx);
         }
@@ -3239,6 +3337,8 @@ impl BrowserWindow {
     ) -> AnyElement {
         let shown = self.session.shown_tab().map(|tab| tab.id().to_owned());
         let selected = shown.as_ref().is_some_and(|shown| members.contains(shown));
+        // Any of its panes picked shows the row picked.
+        let picked = !selected && members.iter().any(|member| self.is_picked(member));
         let indent = theme::FOLDER_INDENT * depth as f32;
         let count = members.len() as f32;
         // A named split shows its icon and name, its panes as square chips of their icons at the end, as AppKit's
@@ -3269,7 +3369,13 @@ impl BrowserWindow {
             .h(theme::ROW_HEIGHT)
             .rounded(theme::ROW_RADIUS)
             .when(selected, |row| row.bg(theme.row_selected))
-            .when(hovered && !selected, |row| row.bg(theme.row_hover))
+            .when(picked, |row| {
+                row.bg(gpui::Rgba {
+                    a: theme.row_selected.a * super::sidebar_pick::PICKED_FILL_SCALE,
+                    ..theme.row_selected
+                })
+            })
+            .when(hovered && !selected && !picked, |row| row.bg(theme.row_hover))
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)))
             .on_mouse_down(MouseButton::Right, {
                 let members = members.to_vec();
