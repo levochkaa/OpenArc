@@ -189,7 +189,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   monitor holds a press on the page there until the pointer has moved 3 pt, then moves the window from the press, or
   hands the page the click. Pointer steps `window-move-header`, `-margin`, `-top-margin`, `-sidebar`, `-dock`,
   `-page-top`, `-toolbar`, `-bookmarks-bar` move both windows to the same frame, `-page` and `-page-top-bars` (bars
-  above the page) neither, and `window-zoom-header`, `-margin` zoom both while `-sidebar` zooms neither. A Space
+  above the page) neither, and `window-zoom-header`, `-margin` zoom both while `-sidebar` zooms neither. The shell
+  reads System Settings' choice as the app's defaults read it and zooms for everything but Minimize and Do Nothing,
+  Fill included, as the AppKit window does (GPUI's own handler filled the screen; unit test of the mapping;
+  `window-zoom-fill`, pointer, sets Fill in each copy's own domain, never the person's: both zoom to the same
+  frame). A Space
   theme's gradient no longer darkens the window's
   edges (the scaled image carries a copied border past them), and the page's corners take the theme's color there
   instead of black (`window`, `next-space`, `previous-space` 0.1 %).
@@ -530,10 +534,16 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   now show in GPUI too (resvg). A tile's menu matches AppKit's item for item but Open in Split View
   (`favorite-menu`): Close Tab closes its page and keeps the tile, Remove Favorite moves it last among the Space's
   tabs. Closing a pinned tab or a Favorite keeps it, back on its pinned page, as AppKit does. Rename… asks in an
-  alert (see Rename in place above). A tile drags as a row does, and a tab let go on a tile goes before it, on the
-  grid's gaps last, the tile under the pointer lit. Left: AppKit's grid shows the planned order while the tab is over
-  it (its tiles making room, the preview turning into a tile); GPUI's stays as it is, so the drop into the grid is
-  checked by unit tests of the plan only, and a Space without Favorites has no grid to drop on.
+  alert (see Rename in place above). A tile drags as a row does, with a tile-shaped preview. While a tab is over the
+  grid it takes the order the drop would give (`window/favorites_drag.rs`, slots as AppKit's
+  `BrowserSidebarDragGeometry` finds them: the grid's frames with the tab among them, a full row's bottom 6 pt to
+  start a new one), the tab's tile at its place and the others moving there on the list's curve (0.12 s), the grid
+  growing a row when it needs one; leaving it puts the tiles back at once and keeps the grid's height until the drag
+  ends. A drop lands on its tile, the preview turning into a tile on the way (`drag-to-favorites` 0.8 % held with
+  the three tiles in place in both, `-dropped` 0.2 %; the landing ends 99 ms after the release in AppKit, 135 ms in
+  GPUI; `drag-favorites-leave` 1.0 %, over the grid and back to the list, and `-dropped` 0.2 %). Several tabs never
+  go in together, as the core's plan says. Left: a Space without Favorites has no grid to
+  drop on (AppKit's empty guide above the list).
 - Pinned section header with disclosure chevron (spring 0.3 s / 0.6), collapse and expand animation (0.12 s).
   GPUI: a press on the Space's title row hides its pinned rows (the divider stays) and shows them again, the rows
   moving and fading as AppKit's (`pinned-collapse` and `pinned-expand`, 0.2–0.3 %); over it the pointer shows the
@@ -608,10 +618,23 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   again against a rebuilt copy) and `-dropped` 0.1 %, `drag-copy` 1.3 % and `-dropped` 0.6 %, `link-dragged-in` 1.0 % (the page's
   link carried into the sidebar opens there in both). `drag-to-pinned` records the drop (`record_release`): the
   landing ends 100 ms after the release in AppKit and 117 ms in GPUI. Autoscroll and files are unit-tested only (the
-  fixture's list does not scroll; no file drag from another app in the run). Left: dragging several tabs and folders
-  (the GPUI sidebar has no multiple selection yet: Command- and Shift-click select nothing), Favorites making room
-  for the dragged tab in their projected order with an empty cell where it will land, and the landing into Favorites
-  and folders; between windows see Several windows above.
+  fixture's list does not scroll; no file drag from another app in the run). Tabs picked together
+  (`window/sidebar_pick.rs`, the rules in the core's `sidebar_selection`, which the AppKit sidebar reads too):
+  Command-click adds a tab or takes it out (the first one picks the tab shown too), Shift-click adds the rows from the
+  anchor in the order the list shows them (not a closed folder's tabs or a closed pinned section's), a plain click
+  starts over; picked rows take the selection's fill at 0.82. A drag from a picked row carries them all, wherever a
+  tab goes: the list (one plan of the core, so they land side by side in their order), a Space's title, its icon,
+  another window or a new one; with Option they are copied; no Split View. ⌘W archives them (one Undo), New Folder
+  gathers them with the shown and the clicked tab. AppKit showed a pressed row's tab at once, which started the pick
+  over, so its drag carried one tab; a picked row now waits for the release (unit test). As in AppKit, folders are
+  not picked and the preview shows the held row alone. Steps (pointer, run by name): `pick-command` 0.2 %,
+  `pick-shift` 0.2 %, `pick-drag` 1.0 % (held, the four picked rows in place, the preview over the pinned rows) and
+  `-dropped` 0.2 % (all four pinned, in their order), `pick-archive-picked` 0.2 % and `pick-archive` 0.2 % (both
+  gone). A tab let go into a closed folder lands on the nearest folder row that shows, one in a closed pinned
+  section on the Space's title, fading as AppKit's `restingFrame(for:)` lands it. A single dragged tab is shown from
+  the drag's start, so a closed folder shows it under its row and it lands on that row in both (`landing-folder`
+  1.5 %, `-dropped` 1.0 %); the fade onto the folder's row is for picked tabs and copies, unchecked live. A landing
+  now outlives the drag it ends (the list's reset took it before it drew). Between windows see Several windows above.
 
 ### Spaces
 

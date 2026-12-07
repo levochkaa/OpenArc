@@ -1327,6 +1327,16 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
                 run(["/usr/bin/defaults", "delete", copy.bundle_id, key], check=False)
             else:
                 run(["/usr/bin/defaults", "write", copy.bundle_id, key, "-bool", "YES" if value else "NO"])
+        # Text settings a step needs, in the copy's own domain, which comes before the global one: System Settings'
+        # choice for a title bar's double click this way, never the person's own.
+        launch_strings = {"AppleActionOnDoubleClick": None}
+        for step in steps:
+            launch_strings.update(step.get("launch_strings", {}))
+        for key, value in launch_strings.items():
+            if value is None:
+                run(["/usr/bin/defaults", "delete", copy.bundle_id, key], check=False)
+            else:
+                run(["/usr/bin/defaults", "write", copy.bundle_id, key, "-string", value])
         overrides = next((step["shortcut_overrides"] for step in steps if "shortcut_overrides" in step), None)
         if overrides:
             run(["/usr/bin/defaults", "write", copy.bundle_id, "browser.settings.shortcutOverrides", "-data",
@@ -1687,6 +1697,43 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         return result
     if "window_move" in step:
         return window_move_step(step, copies)
+    if "click" in step:
+        # The real pointer clicks an element with modifier keys held (`modifiers`: cmd, shift), in each copy brought
+        # to the front, as a person picks rows together.
+        frame = hover_frame({"hover": step["click"], "label": step.get("label", "")}, copies)
+        if frame is None:
+            return {"name": name, "differs": 1.0, "gpui_problem": f"no element {step['click']}*"}
+        x, y, width, height = frame
+        flags = " | ".join({"cmd": ".maskCommand", "shift": ".maskShift"}[key] for key in step.get("modifiers", []))
+        keys = {"cmd": 55, "shift": 56}
+        for copy in copies:
+            run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
+                 f"{copy.pid})?.activate(options: [])"], check=False)
+            time.sleep(0.8)
+            # The keys go down before the press and up after the release, so none is left held.
+            script = ("import CoreGraphics; import Foundation\n"
+                      f"let p = CGPoint(x: {x + width / 2}, y: {y + height / 2})\n"
+                      f"let flags: CGEventFlags = [{flags}]\n"
+                      "func key(_ code: UInt16, _ down: Bool) { let e = CGEvent(keyboardEventSource: nil, virtualKey: "
+                      "code, keyDown: down); e?.type = .flagsChanged; e?.flags = down ? flags : []; "
+                      "e?.post(tap: .cghidEventTap); usleep(30000) }\n"
+                      "func post(_ t: CGEventType) { let e = CGEvent(mouseEventSource: nil, mouseType: t, "
+                      "mouseCursorPosition: p, mouseButton: .left); e?.flags = t == .mouseMoved ? [] : flags; "
+                      "e?.post(tap: .cghidEventTap); usleep(40000) }\n"
+                      "post(.mouseMoved); usleep(200000)\n")
+            codes = [keys[key] for key in step.get("modifiers", [])]
+            script += "".join(f"key({code}, true)\n" for code in codes)
+            script += "post(.leftMouseDown); post(.leftMouseUp)\n"
+            script += "".join(f"key({code}, false)\n" for code in reversed(codes))
+            run(["/usr/bin/swift", "-e", script], check=False)
+            note_own_input()
+            time.sleep(0.3)
+            move_pointer(x + 900, y + 300)
+        time.sleep(step.get("settle", 1.0))
+        settle_both(copies, out / f"{name}.settle")
+        shots = {copy.kind: capture_step_window(step, copy, out / f"{name}.{copy.kind}.png") for copy in copies}
+        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+        return result
     if "drag" in step:
         # The real pointer presses an element, carries it `by` points and lets go, in each copy brought to the front.
         # `at` places the press in the window, in points from its top left, for what lists no element.
@@ -1724,9 +1771,17 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                 rest += "for i in 1...10 { post(.mouseMoved, CGPoint(x: " + f"{rx} + (s.x - {rx}) * Double(i) / 10, "
                 rest += f"y: {ry} + (s.y - {ry}) * Double(i) / 10)) }}\n"
             carry = (rest + "post(.mouseMoved, s); post(.leftMouseDown, s)\n"
-                     + ("usleep(300000)\n" if step.get("slow") else "")
-                     + f"for i in 1...{steps} {{ post(.leftMouseDragged, CGPoint(x: s.x + {bx} * Double(i) / {steps}, "
-                     f"y: s.y + {by} * Double(i) / {steps})) }}\n")
+                     + ("usleep(300000)\n" if step.get("slow") else ""))
+            if "via" in step:
+                # `via`: the pointer passes there first (points from the press) and rests a moment, then goes on.
+                vx, vy = step["via"]
+                carry += (f"for i in 1...{steps} {{ post(.leftMouseDragged, CGPoint(x: s.x + {vx} * Double(i) / "
+                          f"{steps}, y: s.y + {vy} * Double(i) / {steps})) }}\nusleep(600000)\n")
+                carry += (f"for i in 1...{steps} {{ post(.leftMouseDragged, CGPoint(x: s.x + {vx} + ({bx} - {vx}) * "
+                          f"Double(i) / {steps}, y: s.y + {vy} + ({by} - {vy}) * Double(i) / {steps})) }}\n")
+            else:
+                carry += (f"for i in 1...{steps} {{ post(.leftMouseDragged, CGPoint(x: s.x + {bx} * Double(i) / "
+                          f"{steps}, y: s.y + {by} * Double(i) / {steps})) }}\n")
             release = f"post(.leftMouseUp, CGPoint(x: s.x + {bx}, y: s.y + {by}))\n"
             if step.get("alt"):
                 # Option goes down before the press and up after the release, so it is not left held.
@@ -2551,6 +2606,45 @@ DRAG_EXTRA_STEPS: list[dict] = [
 for _step in DRAG_EXTRA_STEPS:
     _step["drag_extras"] = True
 SCENARIO.extend(DRAG_EXTRA_STEPS)
+
+# Tabs picked together (pointer, run by name): Command-click on Orange picks it with the tab shown, Green; Shift-click
+# on Violet adds the rows from Green down to it; dragging Violet carries all four onto the pinned rows. Then, from the
+# fixture again, Orange shown and Violet Command-clicked leave together on ⌘W.
+PICK_STEPS: list[dict] = [
+    {"name": "pick-command", "click": "browser.sidebar.tab.", "label": "Orange", "modifiers": ["cmd"],
+     "pointer": True},
+    {"name": "pick-shift", "click": "browser.sidebar.tab.", "label": "Violet", "modifiers": ["shift"],
+     "pointer": True},
+    {"name": "pick-drag", "drag": "browser.sidebar.tab.", "label": "Violet", "by": [0, -236], "hold": True,
+     "slow": True, "settle": 1.0, "pointer": True},
+    {"name": "pick-drag-dropped", "settle": 1.0},
+    {"name": "pick-archive-shown", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 1.0},
+    {"name": "pick-archive-picked", "click": "browser.sidebar.tab.", "label": "Violet", "modifiers": ["cmd"],
+     "pointer": True},
+    {"name": "pick-archive", "keys": ["cmd", "w"], "settle": 1.0},
+    # A Today tab over the Favorites: the tiles make room for it in the order the drop would give, its tile among
+    # them, and it lands there turning into a tile; another carried over them and back to the list leaves them as
+    # they were.
+    {"name": "drag-to-favorites", "drag": "browser.sidebar.tab.", "label": "Violet", "by": [60, -354], "hold": True,
+     "hold_for": 0.8, "record_release": 0.6, "slow": True, "settle": 1.0, "pointer": True},
+    {"name": "drag-to-favorites-dropped", "settle": 1.0},
+    {"name": "drag-favorites-leave", "drag": "browser.sidebar.tab.", "label": "Orange", "via": [60, -313],
+     "by": [0, -96], "hold": True, "slow": True, "settle": 1.0, "pointer": True},
+    {"name": "drag-favorites-leave-dropped", "settle": 1.0},
+    # A tab let go on a closed folder goes in and its preview fades into the folder's row.
+    {"name": "landing-folder-closed", "press": "browser.sidebar.folder.", "settle": 1.0},
+    {"name": "landing-folder", "drag": "browser.sidebar.tab.", "label": "Google", "by": [0, -99], "hold": True,
+     "record_release": 0.6, "slow": True, "settle": 1.0, "pointer": True},
+    {"name": "landing-folder-dropped", "settle": 1.0},
+]
+for _step in PICK_STEPS:
+    _step["drag_extras"] = True
+SCENARIO.extend(PICK_STEPS)
+
+# System Settings' Fill for a title bar's double click, set in each copy's own domain: the AppKit window zooms for it,
+# and so does the GPUI window.
+SCENARIO.append({"name": "window-zoom-fill", "window_move": [115, 22], "double_click": True, "pointer": True,
+                 "launch_strings": {"AppleActionOnDoubleClick": "Fill"}, "drag_extras": True})
 
 
 def peek_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
