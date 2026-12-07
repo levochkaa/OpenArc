@@ -81,15 +81,18 @@ pub(crate) fn load_account(cx: &mut App) {
     model(cx);
     #[cfg(target_os = "macos")]
     {
-        let (sender, receiver) = async_channel::unbounded::<String>();
-        openarc_chrome::set_sign_in_callback(move |_, url| {
-            sender.try_send(url.to_owned()).ok();
+        let (sender, receiver) = async_channel::unbounded::<(openarc_chrome::PageId, String)>();
+        openarc_chrome::set_sign_in_callback(move |page, url| {
+            sender.try_send((page, url.to_owned())).ok();
         });
         cx.spawn(async move |cx| {
-            while let Ok(url) = receiver.recv().await {
-                cx.update(|cx| match openarc_core::share::link_id(&url) {
-                    Some(id) => crate::ui::window::windows::open_share_link(id, cx),
-                    None => web_sign_in_returned(url, cx),
+            while let Ok((page, url)) = receiver.recv().await {
+                cx.update(|cx| {
+                    crate::ui::window::windows::link_handed_over(page, &url, cx);
+                    match openarc_core::share::link_id(&url) {
+                        Some(id) => crate::ui::window::windows::open_share_link(id, cx),
+                        None => web_sign_in_returned(url, cx),
+                    }
                 });
             }
         })

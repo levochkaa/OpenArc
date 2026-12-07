@@ -764,6 +764,13 @@ impl Session {
         }
     }
 
+    /// A tab whose page never left the blank page it starts on, as when the address it was given went to the app.
+    pub fn reset_url_to_blank(&mut self, id: &str) {
+        if let Some(tab) = self.tab_mut(id) {
+            tab.record.url_string = BLANK_PAGE.to_owned();
+        }
+    }
+
     pub fn set_title(&mut self, id: &str, title: &str) {
         if let Some(tab) = self.tab_mut(id)
             && title != BLANK_PAGE

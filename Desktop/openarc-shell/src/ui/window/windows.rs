@@ -452,7 +452,7 @@ fn front_entry(cx: &App) -> Option<&Entry> {
 
 /// The profile's other windows than `this`, in the order they opened: none for an incognito window, which shares
 /// nothing with them.
-fn peers(this: EntityId, cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
+pub(super) fn peers(this: EntityId, cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
     let Some(windows) = cx.try_global::<Windows>() else { return Vec::new() };
     if windows.entries.iter().any(|entry| entry.view.entity_id() == this && entry.incognito) {
         return Vec::new();
@@ -857,6 +857,19 @@ pub(crate) fn open_url_in_space(url: &str, space: &str, cx: &mut App) {
             cx.notify();
         })
         .ok();
+}
+
+/// A link the engine handed to the app instead of loading it (a shared Space's link, a web sign-in's callback): the
+/// tab whose page went there shows what its page still shows.
+pub(crate) fn link_handed_over(page: PageId, url: &str, cx: &mut App) {
+    let Some(windows) = cx.try_global::<Windows>() else { return };
+    let owner = windows.entries.iter().find_map(|entry| {
+        let view = entry.view.upgrade()?;
+        view.read(cx).owns_page(page).then_some(view)
+    });
+    if let Some(view) = owner {
+        view.update(cx, |view, cx| view.page_handed_over(page, url, cx));
+    }
 }
 
 /// The browser windows, oldest first.
