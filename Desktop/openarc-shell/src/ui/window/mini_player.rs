@@ -604,7 +604,8 @@ impl BrowserWindow {
             .into_any_element()
     }
 
-    /// The volume slider, from silent to full, filled in the text color.
+    /// The volume slider, from silent to full, filled in the text color: a regular `NSSlider` as macOS draws it, a
+    /// 6 pt track and a 20 by 16 pt capsule knob, light gray in the dark appearance.
     #[allow(clippy::too_many_arguments)]
     fn render_mini_player_volume(
         &mut self,
@@ -616,8 +617,9 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         const SLIDER_HEIGHT: f32 = 20.;
-        const TRACK: f32 = 4.;
-        const KNOB: f32 = 16.;
+        const TRACK: f32 = 6.;
+        const KNOB: f32 = 20.;
+        const KNOB_HEIGHT: f32 = 16.;
         let slider_width = width - VOLUME_INSET * 2.;
         let top = height - VOLUME_ROW_HEIGHT * progress + ((VOLUME_ROW_HEIGHT - SLIDER_HEIGHT) / 2.).round();
         let volume = item.volume.clamp(0., 1.) as f32;
@@ -654,16 +656,18 @@ impl BrowserWindow {
                     .w(px(knob_x + KNOB / 2.))
                     .h(px(TRACK))
                     .rounded(px(TRACK / 2.))
-                    .bg(theme.primary_text),
+                    // The fill the slider draws in the text color comes out a little brighter in the dark.
+                    .bg(if theme.dark { gpui::hsla(0., 0., 251. / 255., 1.).into() } else { theme.primary_text }),
             )
             .child(
                 div()
                     .absolute()
                     .left(px(knob_x))
-                    .top(px((SLIDER_HEIGHT - KNOB) / 2.))
-                    .size(px(KNOB))
+                    .top(px((SLIDER_HEIGHT - KNOB_HEIGHT) / 2.))
+                    .w(px(KNOB))
+                    .h(px(KNOB_HEIGHT))
                     .rounded_full()
-                    .bg(gpui::white())
+                    .bg(if theme.dark { gpui::hsla(0., 0., 222. / 255., 1.) } else { gpui::white() })
                     .shadow(vec![gpui::BoxShadow {
                         color: gpui::hsla(0., 0., 0., 0.3),
                         offset: gpui::point(px(0.), px(0.5)),

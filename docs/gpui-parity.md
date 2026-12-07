@@ -1187,9 +1187,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   engine's shim reports what a page plays (`didChangeMediaAudible:playing:paused:video:title:`), Picture in Picture
   and capture, and sends `controlMedia:`, `setMediaVolume:` and `setPictureInPicture:`; the engine itself is
   unchanged. `mini-player` 0.1 % (the Orange tab shown, the audio tab muted behind it), `mini-player-hover` 0.7 %
-  (pointer: the title row grown; glyph edges of the title), `mini-player-back` 0.1 %. Left: the volume slider is
-  drawn by the shell (track, fill, round knob), unchecked against NSSlider, which only a long press with the real
-  pointer shows; the player's fill in the light appearance (white at 0.5 over the sidebar) is unmeasured; Windows
+  (pointer: the title row grown; glyph edges of the title), `mini-player-back` 0.1 %. The volume slider is drawn as
+  macOS draws a regular `NSSlider`, a 6 pt track and a 20 by 16 pt capsule knob, light gray in the dark appearance:
+  `mini-player-volume` 0.4 % (pointer: a held press on the speaker of the muted tab), the slider alike pixel for
+  pixel. Left: the slider's empty part and its knob in the light appearance are unmeasured (only a drag moves it off
+  full); the player's fill in the light appearance (white at 0.5 over the sidebar) is unmeasured; Windows
   and Linux report no media beyond sound, so they show no players yet.
 - The app menus and every shortcut of `BrowserKeyboardShortcuts` (the shortcut editor, non-Latin layouts through
   the physical-key monitor). GPUI: the menus list AppKit's items in its order with its shortcuts (`app-menus` reads

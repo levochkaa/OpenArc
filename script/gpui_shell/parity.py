@@ -982,6 +982,10 @@ SCENARIO: list[dict] = [
     # The pointer over the player grows it upward by the title row with Close (0.2 s).
     {"name": "mini-player-hover", "hover": "browser.mini-player.", "label": "Audio running", "wait": 0.8,
      "pointer": True},
+    # A press held on the speaker opens the volume row under the controls (0.5 s), the slider at the tab's volume; the
+    # tab stays muted and the page's tone is far below hearing.
+    {"name": "mini-player-volume", "drag": "browser.mini-player.mute", "by": [0, 0], "hold": True, "hold_for": 0.9,
+     "settle": 1.0, "pointer": True},
     {"name": "mini-player-back", "press": "browser.mini-player.tab", "settle": 1.5},
     # Last, as it changes the Spaces: the folder (renamed Projects above) becomes a Space of its own.
     {"name": "folder-into-space", "menu": "browser.sidebar.folder.", "right_click": True,
