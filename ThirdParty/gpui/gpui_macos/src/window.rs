@@ -1418,7 +1418,8 @@ impl MacWindow {
                 return None;
             }
 
-            if msg_send![main_window, isKindOfClass: WINDOW_CLASS] {
+            // A panel that took main, as a key pop-up does, is the active window as well.
+            if is_gpui_window(main_window) {
                 let handle = get_window_state(&*main_window).lock().handle;
                 Some(handle)
             } else {

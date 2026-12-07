@@ -1,0 +1,18 @@
+A GPUI panel that took main (a pop-up made key, as the Peek card is once clicked) is the active window on macOS, as a
+window is: before, the app had no active window then, so the menus validated against nothing and their key
+equivalents (View > Zoom In for the card) did nothing.
+
+diff --git a/gpui_macos/src/window.rs b/gpui_macos/src/window.rs
+index 0b9531d9..9600b62b 100644
+--- a/gpui_macos/src/window.rs
++++ b/gpui_macos/src/window.rs
+@@ -1418,7 +1418,8 @@ impl MacWindow {
+                 return None;
+             }
+ 
+-            if msg_send![main_window, isKindOfClass: WINDOW_CLASS] {
++            // A panel that took main, as a key pop-up does, is the active window as well.
++            if is_gpui_window(main_window) {
+                 let handle = get_window_state(&*main_window).lock().handle;
+                 Some(handle)
+             } else {
