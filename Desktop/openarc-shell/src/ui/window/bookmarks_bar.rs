@@ -541,10 +541,14 @@ impl BrowserWindow {
             .when(selected, |item| item.bg(theme.row_hover))
             .hover(|item| item.bg(theme.row_hover))
             .child(tooltip::anchor(&self.tooltips.anchors, tip_id))
-            .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
-                tip(hovered, window, cx);
-                this.hover_bookmark_item(&hover_item, *hovered, level, cx);
-            }))
+            .on_hover({
+                // The tooltip updates the window itself: it runs outside the window's own update.
+                let browser = cx.entity().downgrade();
+                move |hovered: &bool, window, cx| {
+                    tip(hovered, window, cx);
+                    browser.update(cx, |this, cx| this.hover_bookmark_item(&hover_item, *hovered, level, cx)).ok();
+                }
+            })
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
                 cx.stop_propagation();

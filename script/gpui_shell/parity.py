@@ -2420,7 +2420,17 @@ BAR_STEPS: list[dict] = [
     {"name": "bookmarks-folder-closed", "press": "browser.bookmarks.item.", "label": "Pages", "settle": 1.0},
     {"name": "toolbar-customize", "menubar_press": "View > Customize Toolbar…",
      "gpui_action": "openarc::CustomizeToolbar", "capture": "window", "composite": "appkit", "settle": 1.0},
+    # With the real pointer: Copy Link carried to the bar's start, Split View carried off it, then the defaults back.
+    {"name": "toolbar-item-moved", "drag": "browser.site.copy-url", "by": [-150, 0], "slow": True, "settle": 1.0,
+     "pointer": True, "composite": "appkit"},
+    {"name": "toolbar-item-removed", "drag": "browser.site.split-view", "by": [0, 200], "slow": True, "settle": 1.0,
+     "pointer": True, "composite": "appkit"},
+    {"name": "toolbar-customize-reset", "press": "browser.toolbar.customize-reset", "settle": 1.0,
+     "composite": "appkit"},
     {"name": "toolbar-customize-done", "press": "browser.toolbar.customize-done", "settle": 1.0},
+    # Gray carried past Pages along the bookmarks bar.
+    {"name": "bookmark-moved", "drag": "browser.bookmarks.item.", "label": "Gray", "by": [75, 0], "slow": True,
+     "settle": 1.0, "pointer": True},
     {"name": "bookmarks-bar-hidden", "menubar_press": "View > Show Bookmarks Bar",
      "gpui_action": "openarc::ToggleBookmarksBar", "capture": "window", "settle": 1.0},
     {"name": "site-toolbar-hidden", "menubar_press": "View > Hide Toolbar",
