@@ -44,6 +44,8 @@ struct AccountModel {
     binding_state: Option<CoreSyncBindingState>,
     providers: Option<Vec<String>>,
     loading_providers: bool,
+    /// The last load of the sign-in methods failed: the pane offers Show Sign-In Options instead of loading again.
+    providers_failed: bool,
     /// The email a code went to, while the code is typed.
     email_sign_in: Option<String>,
     can_resend: bool,
@@ -245,18 +247,25 @@ fn load_providers(cx: &mut App) {
         return;
     }
     state.loading_providers = true;
+    // Their own failure's message goes once they load; one from before (a session of another server) stays.
+    let retry = std::mem::take(&mut state.providers_failed);
     request(
         cx,
         |server| server.providers(),
-        |answer, cx| {
+        move |answer, cx| {
             let state = model(cx);
             state.loading_providers = false;
             match answer {
                 Ok(providers) => {
                     state.providers = Some(providers);
-                    state.last_error = None;
+                    if retry {
+                        state.last_error = None;
+                    }
                 }
-                Err(error) => state.last_error = Some(message(&error)),
+                Err(error) => {
+                    state.providers_failed = true;
+                    state.last_error = Some(message(&error));
+                }
             }
         },
     );
@@ -473,7 +482,9 @@ pub(super) fn render(
         );
     } else {
         let state = model(cx);
-        if state.server.is_some() && state.providers.is_none() && state.last_error.is_none() {
+        // A message from before, as a session of another server, still lets the sign-in methods load
+        // (`viewWillAppear`); only their own failure waits for Show Sign-In Options.
+        if state.server.is_some() && state.providers.is_none() && !state.providers_failed {
             load_providers(cx);
         }
         let panel = sign_in_panel(view, colors, window, cx);
