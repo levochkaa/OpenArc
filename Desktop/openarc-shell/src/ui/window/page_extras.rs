@@ -4,6 +4,7 @@
 //! Hide Distracting Items, and Handoff of the shown page. Sheets are AppKit's own on the Mac, as the Mac app shows
 //! them; elsewhere their items are unavailable.
 
+use super::boosts::BoostsHost as _;
 use std::{cell::RefCell, time::Duration};
 
 use gpui::{Context, Entity, Task, Window, actions};
@@ -302,76 +303,9 @@ impl BrowserWindow {
 
     #[cfg(target_os = "macos")]
     fn show_watch_sheet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        use crate::page_watches::{Frequency, PageWatch};
         let Some(tab) = self.session.shown_tab() else { return };
         let (url, title) = (tab.url().to_owned(), tab.display_title());
-        let existing = page_watches::watch_for(&url);
-        {
-            let Some(view) = crate::platform::native_view(window) else { return };
-            let minute =
-                existing.as_ref().map_or_else(|| page_watches::minute_of_day_now() + 1, |watch| watch.daily_minute);
-            let frequency = existing
-                .as_ref()
-                .and_then(|watch| Frequency::ALL.iter().position(|frequency| *frequency == watch.frequency))
-                .unwrap_or(2);
-            let condition = existing.as_ref().map(|watch| watch.condition.clone()).unwrap_or_default();
-            let browser = cx.entity().downgrade();
-            let mut async_cx = window.to_async(cx);
-            // SAFETY: the window's own view, on the main thread.
-            unsafe {
-                openarc_native::page_tools::watch_sheet(
-                    view,
-                    &condition,
-                    frequency,
-                    (minute % (24 * 60)) as i32,
-                    existing.is_some(),
-                    move |answer| {
-                        use openarc_native::page_tools::WatchSheetAnswer;
-                        match answer {
-                            WatchSheetAnswer::Cancel => {}
-                            WatchSheetAnswer::Stop => {
-                                if let Some(existing) = &existing {
-                                    page_watches::remove(&existing.id);
-                                }
-                            }
-                            WatchSheetAnswer::Save { condition, frequency, minute } => {
-                                let watch = PageWatch {
-                                    id: existing.as_ref().map_or_else(new_watch_id, |watch| watch.id.clone()),
-                                    url: url.clone(),
-                                    title: if title.is_empty() { url.clone() } else { title.clone() },
-                                    condition,
-                                    frequency: Frequency::ALL.get(frequency).copied().unwrap_or(Frequency::Daily),
-                                    daily_minute: i64::from(minute),
-                                    created_at: existing
-                                        .as_ref()
-                                        .map_or_else(page_watches::now, |watch| watch.created_at),
-                                    last_checked: existing.as_ref().and_then(|watch| watch.last_checked),
-                                    last_text: existing.as_ref().and_then(|watch| watch.last_text.clone()),
-                                    last_notified: existing.as_ref().and_then(|watch| watch.last_notified),
-                                };
-                                let first = watch.last_text.is_none();
-                                page_watches::save(watch.clone());
-                                // Asks for notifications now, while the person is here, and reads the page as it
-                                // is today.
-                                openarc_native::page_tools::request_notifications();
-                                if first {
-                                    async_cx
-                                        .update(|_, cx| {
-                                            cx.background_executor()
-                                                .spawn(async move {
-                                                    page_watches::check(&watch);
-                                                })
-                                                .detach();
-                                        })
-                                        .ok();
-                                }
-                            }
-                        }
-                        async_cx.update(|_, cx| browser.update(cx, |_, cx| cx.notify()).ok()).ok();
-                    },
-                );
-            }
-        }
+        show_watch_sheet(url, title, window, cx);
     }
 
     /// New Boost from Description works where Edit Boost does, in a sheet the Mac draws.
@@ -381,13 +315,7 @@ impl BrowserWindow {
 
     fn describe_boost(&mut self, _: &DescribeBoost, window: &mut Window, _: &mut Context<Self>) {
         let Some(host) = self.current_boost_host().filter(|_| self.can_describe_boost()) else { return };
-        #[cfg(target_os = "macos")]
-        if let Some(view) = crate::platform::native_view(window) {
-            // SAFETY: the window's own view, on the main thread.
-            unsafe { openarc_native::page_tools::boost_description_sheet(view, &host, DESCRIBE_UNAVAILABLE) };
-        }
-        #[cfg(not(target_os = "macos"))]
-        let _ = (host, window, DESCRIBE_UNAVAILABLE);
+        show_boost_description_sheet(&host, window);
     }
 
     // MARK: Handoff
@@ -473,6 +401,89 @@ impl BrowserWindow {
                 cx.listener(|this, _: &HideDistractingItems, window, cx| this.hide_distracting_items(window, cx)),
             )
     }
+}
+
+/// Notify Me's sheet over `window` for the page at `url`: what to look for and how often, or its watch with Stop
+/// Notifying; `T`'s view draws again once it is answered.
+#[cfg(target_os = "macos")]
+pub(crate) fn show_watch_sheet<T: 'static>(url: String, title: String, window: &mut Window, cx: &mut Context<T>) {
+    use crate::page_watches::{Frequency, PageWatch};
+    let existing = page_watches::watch_for(&url);
+    {
+        let Some(view) = crate::platform::native_view(window) else { return };
+        let minute =
+            existing.as_ref().map_or_else(|| page_watches::minute_of_day_now() + 1, |watch| watch.daily_minute);
+        let frequency = existing
+            .as_ref()
+            .and_then(|watch| Frequency::ALL.iter().position(|frequency| *frequency == watch.frequency))
+            .unwrap_or(2);
+        let condition = existing.as_ref().map(|watch| watch.condition.clone()).unwrap_or_default();
+        let browser = cx.entity().downgrade();
+        let mut async_cx = window.to_async(cx);
+        // SAFETY: the window's own view, on the main thread.
+        unsafe {
+            openarc_native::page_tools::watch_sheet(
+                view,
+                &condition,
+                frequency,
+                (minute % (24 * 60)) as i32,
+                existing.is_some(),
+                move |answer| {
+                    use openarc_native::page_tools::WatchSheetAnswer;
+                    match answer {
+                        WatchSheetAnswer::Cancel => {}
+                        WatchSheetAnswer::Stop => {
+                            if let Some(existing) = &existing {
+                                page_watches::remove(&existing.id);
+                            }
+                        }
+                        WatchSheetAnswer::Save { condition, frequency, minute } => {
+                            let watch = PageWatch {
+                                id: existing.as_ref().map_or_else(new_watch_id, |watch| watch.id.clone()),
+                                url: url.clone(),
+                                title: if title.is_empty() { url.clone() } else { title.clone() },
+                                condition,
+                                frequency: Frequency::ALL.get(frequency).copied().unwrap_or(Frequency::Daily),
+                                daily_minute: i64::from(minute),
+                                created_at: existing.as_ref().map_or_else(page_watches::now, |watch| watch.created_at),
+                                last_checked: existing.as_ref().and_then(|watch| watch.last_checked),
+                                last_text: existing.as_ref().and_then(|watch| watch.last_text.clone()),
+                                last_notified: existing.as_ref().and_then(|watch| watch.last_notified),
+                            };
+                            let first = watch.last_text.is_none();
+                            page_watches::save(watch.clone());
+                            // Asks for notifications now, while the person is here, and reads the page as it
+                            // is today.
+                            openarc_native::page_tools::request_notifications();
+                            if first {
+                                async_cx
+                                    .update(|_, cx| {
+                                        cx.background_executor()
+                                            .spawn(async move {
+                                                page_watches::check(&watch);
+                                            })
+                                            .detach();
+                                    })
+                                    .ok();
+                            }
+                        }
+                    }
+                    async_cx.update(|_, cx| browser.update(cx, |_, cx| cx.notify()).ok()).ok();
+                },
+            );
+        }
+    }
+}
+
+/// New Boost from Description's sheet over `window` for the site `host`.
+pub(crate) fn show_boost_description_sheet(host: &str, window: &Window) {
+    #[cfg(target_os = "macos")]
+    if let Some(view) = crate::platform::native_view(window) {
+        // SAFETY: the window's own view, on the main thread.
+        unsafe { openarc_native::page_tools::boost_description_sheet(view, host, DESCRIBE_UNAVAILABLE) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (host, window, DESCRIBE_UNAVAILABLE);
 }
 
 /// A new watch's id, as a UUID.

@@ -1966,6 +1966,16 @@ WEB_APP_STEPS: list[dict] = [
     {"name": "webapp-back", "web_app": "keys", "keys": ["cmd", "["], "settle": 2.0},
     # Extensions: the site control center under the button, as the browser window's; Escape closes it.
     {"name": "webapp-extensions", "web_app": "popup", "press": "browser.webapp.extensions", "settle": 1.5},
+    # While it shows, the Extensions button shows itself selected.
+    {"name": "webapp-extensions-selected", "web_app": "panel", "settle": 1.0},
+    # Its keys work in the app's window as in the browser window: Dark Mode for This Site turns the page around (and
+    # back), Capture grays the page for outlining, New Boost opens the editor beside the window.
+    {"name": "webapp-dark", "web_app": "panel", "press": "browser.site-control.dark-mode", "settle": 2.0},
+    {"name": "webapp-dark-back", "web_app": "panel", "press": "browser.site-control.dark-mode", "settle": 2.0},
+    {"name": "webapp-capture", "web_app": "panel", "press": "browser.site-control.capture", "settle": 1.5,
+     "composite": True},
+    {"name": "webapp-new-boost", "web_app": "panel", "press": "browser.site-control.boost", "settle": 1.5,
+     "popup": True, "close_press": "browser.boost-editor.close"},
     {"name": "webapp-closed", "web_app": "close", "settle": 1.5},
 ]
 SCENARIO.extend(WEB_APP_STEPS)
@@ -2014,6 +2024,12 @@ def web_app_copy(copy: Copy) -> types.SimpleNamespace:
 
     app.bounds = bounds
     app.popup = lambda: Copy.popup(app)
+
+    def capture(path: Path) -> Path:
+        run(["/usr/sbin/screencapture", "-x", "-o", f"-l{app.window}", str(path)])
+        return path
+
+    app.capture = capture
     app.keys = lambda keys: run([str(BIN / "ax"), "key", str(app.pid), "+".join(keys)], check=False)
     return app
 
@@ -2088,6 +2104,39 @@ def web_app_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                     result[f"{copy.kind}_quit_s"] = None
                     run(["/usr/bin/pkill", "-9", "-f", f"web-app-bundle={bundle}"], check=False)
             WEB_APPS.pop(copy.kind, None)
+    if step["web_app"] == "panel":
+        # The control center from the Extensions button, a key in it pressed, and the window after (with `composite`
+        # the GPUI app's own windows over it), or with `popup` the panel the key opened; Escape (or `close_press`)
+        # ends it.
+        apps = tuple(web_app_copy(copy) for copy in copies if WEB_APPS.get(copy.kind))
+        for app in apps:
+            run([str(BIN / "ax"), "press", str(app.pid), "browser.webapp.extensions"], check=False)
+            note_own_input()
+        time.sleep(1.0)
+        for app in apps if "press" in step else ():
+            # GPUI builds a new window's accessibility tree once a client asks for it.
+            if not wait_until(lambda: run([str(BIN / "ax"), "press", str(app.pid), step["press"]],
+                                          check=False).returncode == 0, 5, 0.5):
+                result[f"{app.kind}_problem"] = f"no {step['press']}"
+            note_own_input()
+        time.sleep(step.get("settle", 1.0))
+        if step.get("popup"):
+            result.update(capture_popups(name, apps, out, inset=step.get("popup_inset", 0), close=False))
+        else:
+            shots = {app.kind: capture_step_window(step, app, out / f"{name}.{app.kind}.png") for app in apps}
+            if len(shots) == 2:
+                result.update(compare(name, shots["appkit"], shots["gpui"], out))
+            else:
+                result["differs"] = 1.0
+        for app in apps:
+            if "close_press" in step:
+                # Pressed until the panel goes: a new GPUI window may not answer the first press.
+                wait_until(lambda: run([str(BIN / "ax"), "press", str(app.pid), step["close_press"]],
+                                       check=False).returncode == 0 and not wait_until(app.popup, 1, 0.2), 5, 0.3)
+            else:
+                run([str(BIN / "ax"), "key", str(app.pid), "escape"], check=False)
+        time.sleep(0.8)
+        return result
     if step["web_app"] == "popup":
         # Each app's popover, cut and placed as the browser windows' are, then Escape to the app.
         apps = tuple(web_app_copy(copy) for copy in copies if WEB_APPS.get(copy.kind))

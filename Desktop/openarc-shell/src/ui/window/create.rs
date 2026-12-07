@@ -3,6 +3,7 @@
 //! the last Space where a new one is set up (`BrowserSpaceCreationView`): a picture, a name with its icon, the
 //! profile, the theme, Create Space and Cancel.
 
+use super::boosts::BoostsHost as _;
 use std::{
     sync::{Arc, OnceLock},
     time::Instant,

@@ -25,7 +25,10 @@ use crate::{
         settings::strings::{t, tf},
         text_input,
         theme::{self, Theme},
-        window::{CloseTab, CloseWindow, CopyUrl, FindInPage, GoBack, GoForward, Quit, Reload, StopLoading},
+        window::{
+            CloseTab, CloseWindow, CopyUrl, FindInPage, GoBack, GoForward, Quit, Reload, StopLoading,
+            boosts::BoostsHost as _, page_tools::PageToolsHost as _,
+        },
         window_controls,
     },
 };
@@ -259,6 +262,19 @@ impl WebApp {
                 }
             }
         });
+        // Open pages turn dark or light with the appearance, as Adaptive Dark Mode and a site's exception decide.
+        cx.observe_window_appearance(window, |this, window, cx| {
+            this.apply_site_dark_mode(window);
+            cx.notify();
+        })
+        .detach();
+        // The Boost editor keeps its place on the window's trailing edge.
+        cx.observe_window_bounds(window, |this, window, cx| this.place_boost_editor(window, cx)).detach();
+        // Pages run their site's Boosts as each document starts, as the browser window's do.
+        let store = crate::boosts::shared();
+        engine.set_document_scripts(Box::new(move |url| {
+            store.try_borrow().map(|store| store.document_scripts(url)).unwrap_or_default()
+        }));
         let start = configuration.start_url.clone();
         let mut this = Self {
             configuration,
@@ -335,6 +351,8 @@ impl WebApp {
                 if let Some(page) = self.page_mut(page) {
                     page.url = url;
                 }
+                // The editor of another site's Boost goes.
+                self.sync_boost_editor(window, cx);
             }
             PageEvent::TitleChanged(page, title) => {
                 if let Some(page) = self.page_mut(page) {
@@ -351,6 +369,8 @@ impl WebApp {
                         cx.background_executor().timer(STOP_DELAY).await;
                         this.update(cx, |_, cx| cx.notify()).ok();
                     }));
+                } else {
+                    self.site_page_loaded(page, window, cx);
                 }
             }
             PageEvent::Created(page) => {
@@ -398,6 +418,17 @@ impl WebApp {
 
     fn shown(&self) -> Option<&Page> {
         self.pages.last()
+    }
+
+    /// Where the page shows in the window, below the toolbar and inside the window's edge.
+    fn page_frame(&self, window: &Window) -> Bounds<Pixels> {
+        let inset = if window.is_fullscreen() { px(0.) } else { EDGE };
+        let top = if self.shows_toolbar(window) { EDGE + TOOLBAR_HEIGHT + EDGE } else { inset };
+        let viewport = window.viewport_size();
+        Bounds::new(
+            point(inset, top),
+            size((viewport.width - inset * 2.).max(px(0.)), (viewport.height - top - inset).max(px(0.))),
+        )
     }
 
     fn focus_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -480,8 +511,9 @@ impl WebApp {
         }
     }
 
-    /// The window is closing: its pages go with it.
+    /// The window is closing: its pages go with it, and the panels it opened beside it.
     fn close_pages(&mut self, cx: &mut Context<Self>) {
+        self.close_site_panels(cx);
         for page in self.pages.drain(..) {
             page.surface.release();
             self.engine.close(page.id);
@@ -710,11 +742,14 @@ impl WebApp {
                     let x = width - EDGE - TOOLBAR_PADDING - button;
                     this.show_more(point(x, EDGE + button), window, cx);
                 }));
-        // The site control center, as the browser window's site button shows it.
+        // The site control center, as the browser window's site button shows it; the button shows itself selected
+        // while the panel is open.
+        let extensions_style =
+            if self.site_controls.is_open() { ButtonStyle { foreground: theme.primary_text, ..style } } else { style };
         let extensions = chrome_button(
             "browser.webapp.extensions",
             "puzzlepiece.extension",
-            style,
+            extensions_style,
             PressEffect::Compress,
             has_page,
             theme,

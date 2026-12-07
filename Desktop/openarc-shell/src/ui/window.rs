@@ -264,8 +264,10 @@ impl Render for DraggedTab {
 }
 
 pub(crate) mod agent;
-mod area_capture;
-mod boosts;
+pub(crate) mod area_capture;
+use area_capture::AreaCaptureHost as _;
+pub(crate) mod boosts;
+use boosts::BoostsHost as _;
 mod control;
 mod create;
 mod easels;
@@ -277,12 +279,14 @@ mod library;
 mod library_icon;
 mod library_tray;
 mod live;
+mod mail;
 pub(crate) mod media;
 mod mini_player;
 mod notes;
-mod page_extras;
+pub(crate) mod page_extras;
 pub use page_extras::{DescribeBoost, HideDistractingItems, ReopenClosedTab, WatchPage};
-mod page_tools;
+pub(crate) mod page_tools;
+use page_tools::PageToolsHost as _;
 mod peek;
 mod sidebar;
 pub(crate) mod site_controls;
@@ -1260,7 +1264,7 @@ impl BrowserWindow {
                     self.session.set_loading(&tab, loading, can_go_back, can_go_forward);
                     self.note_loading(&tab, loading, cx);
                     if !loading {
-                        self.page_tools_page_loaded(&tab, window, cx);
+                        self.tab_page_loaded(&tab, window, cx);
                     }
                 }
             }

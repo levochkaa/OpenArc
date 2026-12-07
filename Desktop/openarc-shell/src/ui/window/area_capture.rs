@@ -53,7 +53,7 @@ fn frame_color() -> Rgba {
 
 /// What the capture card's Send To menu does with the picture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum CardAction {
+pub(crate) enum CardAction {
     ToggleLibrary,
     Copy,
     Save,
@@ -823,7 +823,9 @@ struct OpenCard {
 
 /// The window's Capture… overlay and capture card.
 #[derive(Default)]
-pub(super) struct AreaCaptureState {
+pub(crate) struct AreaCaptureState {
+    /// The window they show over, which takes the keys back as they go.
+    parent: Option<gpui::AnyWindowHandle>,
     overlay: Option<OpenOverlay>,
     card: Option<OpenCard>,
     /// The gray page from the last overlay, behind the card.
@@ -832,121 +834,58 @@ pub(super) struct AreaCaptureState {
     easel_target: Option<String>,
 }
 
-impl BrowserWindow {
-    /// A page is shown and its engine pictures a part of it (the Chrome engine on the Mac).
-    pub(super) fn can_capture_area(&self) -> bool {
-        cfg!(target_os = "macos")
-            && self.engine.name() == "chrome"
-            && self.shown_page().is_some()
-            && self.session.shown_tab().is_some()
-    }
-
-    /// The frame of the tab's page in the window: its pane's under the pane's bar in a Split View, else the content
-    /// area's.
-    fn capture_page_frame(&self, tab: &str, window: &Window) -> Bounds<Pixels> {
-        use openarc_core::sync::model::CoreTabSplitOrientation;
-        if let (Some(area), Some(group)) = (self.split_area, self.shown_split()) {
-            let expanded = self.expanded_split_pane.as_deref().filter(|pane| group.tab_ids.iter().any(|id| id == pane));
-            let (panes, fractions): (Vec<&str>, Option<&[f64]>) = match expanded {
-                Some(pane) => (vec![pane], None),
-                None => (group.tab_ids.iter().map(String::as_str).collect(), group.fractions.as_deref()),
-            };
-            if let Some(index) = panes.iter().position(|pane| *pane == tab) {
-                let frames = super::split::pane_frames(
-                    f32::from(area.size.width),
-                    f32::from(area.size.height),
-                    f32::from(theme::CONTENT_EDGE_INSET),
-                    panes.len(),
-                    group.orientation == CoreTabSplitOrientation::Vertical,
-                    fractions,
-                );
-                let frame = frames[index];
-                let bar = super::split::PANE_BAR;
-                return Bounds::new(
-                    area.origin + point(px(frame.origin.x), px(frame.origin.y + bar)),
-                    size(px(frame.size.width), px((frame.size.height - bar).max(0.))),
-                );
-            }
-        }
-        let inset = theme::CONTENT_EDGE_INSET;
-        let viewport = window.viewport_size();
-        let (left, width) = self.page_frame_at_rest(viewport.width);
-        Bounds::new(point(left, inset), size(width, viewport.height - inset * 2.))
-    }
-
-    /// A window of its own over the page, which covers the browser window's drawing.
-    fn open_over_page<V: Render + Focusable + 'static>(
-        &self,
-        frame: Bounds<Pixels>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-        build: impl FnOnce(&mut Window, &mut gpui::App) -> Entity<V> + 'static,
-    ) -> Option<WindowHandle<V>> {
-        let options = gpui::WindowOptions {
-            window_bounds: Some(gpui::WindowBounds::Windowed(Bounds::new(
-                window.bounds().origin + frame.origin,
-                frame.size,
-            ))),
-            titlebar: None,
-            kind: gpui::WindowKind::PopUp,
-            focus: true,
-            show: true,
-            is_movable: false,
-            is_resizable: false,
-            is_minimizable: false,
-            window_background: gpui::WindowBackgroundAppearance::Transparent,
-            ..gpui::WindowOptions::default()
-        };
-        let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
-        let opened = cx.open_window(options, move |popup, cx| {
-            crate::platform::attach_child_window(parent, popup);
-            let view = build(popup, cx);
-            popup.focus(&view.focus_handle(cx), cx);
-            view
-        });
-        match opened {
-            Ok(handle) => Some(handle),
-            Err(error) => {
-                log::error!("cannot open the capture window: {error:#}");
-                None
-            }
-        }
-    }
-
-    /// Capture…: the person outlines part of the page, which opens in the capture card.
-    pub(super) fn capture_area(&mut self, _: &CaptureArea, window: &mut Window, cx: &mut Context<Self>) {
-        self.begin_area_capture(window, cx);
-    }
-
-    /// The Easel's capture button with a page beside the Easel: that page shows, and the part outlined on it joins
-    /// the Easel.
-    pub(super) fn begin_easel_capture(
+/// A window Capture… works in: the browser window's tabs, an installed site's pages (as the Mac app's web-app
+/// windows capture through the same content view).
+pub(crate) trait AreaCaptureHost: Sized + 'static {
+    fn area_capture(&mut self) -> &mut AreaCaptureState;
+    fn capture_engine(&self) -> std::rc::Rc<dyn crate::engine::PageEngine>;
+    /// The shown page: what tells it apart in the window, and its engine page.
+    fn capture_shown(&self) -> Option<(TabId, PageId)>;
+    /// The frame of that page in the window.
+    fn capture_page_frame(&self, tab: &str, window: &Window) -> Bounds<Pixels>;
+    /// The address and title of `tab` while it is still the one shown.
+    fn capture_shown_page_info(&self, tab: &str) -> Option<(String, String)>;
+    /// Whether the card offers Save to Library and New Easel.
+    fn capture_card_offers(&self) -> (bool, bool);
+    /// New Easel from the card; a window without Easels offers none.
+    fn new_easel_with_capture(
         &mut self,
-        easel_id: String,
-        page_tab: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
+        _png: Vec<u8>,
+        _fraction: [f64; 4],
+        _url: &str,
+        _title: &str,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
     ) {
-        self.select_tab(page_tab, window, cx);
-        self.begin_area_capture(window, cx);
-        if self.area_capture.overlay.is_some() {
-            self.area_capture.easel_target = Some(easel_id);
-        }
+    }
+    /// The part joins the Easel whose capture button asked; a window without Easels has none.
+    fn add_capture_to_easel(
+        &mut self,
+        _png: Vec<u8>,
+        _fraction: [f64; 4],
+        _url: &str,
+        _title: &str,
+        _easel_id: &str,
+        _cx: &mut Context<Self>,
+    ) {
     }
 
-    pub(super) fn begin_area_capture(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(page), Some(tab)) = (self.shown_page(), self.session.shown_tab().map(|tab| tab.id().to_owned()))
-        else {
-            return;
-        };
+    /// A page is shown and its engine pictures a part of it (the Chrome engine on the Mac).
+    fn can_capture_area(&self) -> bool {
+        cfg!(target_os = "macos") && self.capture_engine().name() == "chrome" && self.capture_shown().is_some()
+    }
+
+    /// Capture…: the person outlines part of the shown page, which opens in the capture card.
+    fn begin_area_capture(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((tab, page)) = self.capture_shown() else { return };
         self.close_capture_card(cx);
         self.cancel_area_capture(cx);
-        self.area_capture.easel_target = None;
-        self.window_handle = Some(window.window_handle());
+        self.area_capture().easel_target = None;
+        self.area_capture().parent = Some(window.window_handle());
         let frame = self.capture_page_frame(&tab, window);
         let page_size = (f32::from(frame.size.width), f32::from(frame.size.height));
         let Some(handle) =
-            self.open_over_page(frame, window, cx, move |_, cx| cx.new(|cx| AreaCaptureOverlay::new(page_size, cx)))
+            open_over_page(frame, window, cx, move |_, cx| cx.new(|cx| AreaCaptureOverlay::new(page_size, cx)))
         else {
             return;
         };
@@ -978,7 +917,7 @@ impl BrowserWindow {
                 }
             }),
         ];
-        self.area_capture.overlay = Some(OpenOverlay {
+        self.area_capture().overlay = Some(OpenOverlay {
             handle,
             view,
             tab,
@@ -991,7 +930,7 @@ impl BrowserWindow {
         // The page as it looks now, for the gray page and the part in color.
         let scale = window.scale_factor();
         let (sender, receiver) = async_channel::bounded(1);
-        self.engine.capture_preview(
+        self.capture_engine().capture_preview(
             page,
             f64::from(f32::from(frame.size.width) * scale),
             Box::new(move |png| {
@@ -1003,9 +942,10 @@ impl BrowserWindow {
             let Some(png) = receiver.recv().await.ok().flatten() else { return };
             let Some(pictures) = executor.spawn(async move { pictures(&png) }).await else { return };
             this.update(cx, |this, cx| {
-                let Some(overlay) = &this.area_capture.overlay else { return };
-                this.area_capture.backdrop = Some(pictures.1.clone());
-                overlay.view.update(cx, |overlay, cx| overlay.set_pictures(pictures, cx));
+                let state = this.area_capture();
+                let Some(view) = state.overlay.as_ref().map(|overlay| overlay.view.clone()) else { return };
+                state.backdrop = Some(pictures.1.clone());
+                view.update(cx, |overlay, cx| overlay.set_pictures(pictures, cx));
             })
             .ok();
         })
@@ -1014,7 +954,7 @@ impl BrowserWindow {
     }
 
     fn ask_element_under(&mut self, x: f32, y: f32, cx: &mut Context<Self>) {
-        let Some(overlay) = &mut self.area_capture.overlay else { return };
+        let Some(overlay) = &mut self.area_capture().overlay else { return };
         if overlay.asking {
             overlay.next_hover = Some((x, y));
             return;
@@ -1022,7 +962,7 @@ impl BrowserWindow {
         overlay.asking = true;
         let page = overlay.page;
         let (sender, receiver) = async_channel::bounded(1);
-        self.engine.evaluate(
+        self.capture_engine().evaluate(
             page,
             &element_frame_script(x, y),
             Box::new(move |answer| {
@@ -1032,7 +972,7 @@ impl BrowserWindow {
         cx.spawn(async move |this, cx| {
             let answer = receiver.recv().await.ok().flatten();
             this.update(cx, |this, cx| {
-                let Some(overlay) = &mut this.area_capture.overlay else { return };
+                let Some(overlay) = &mut this.area_capture().overlay else { return };
                 overlay.asking = false;
                 let frame = element_frame(answer.as_deref());
                 overlay.view.update(cx, |overlay, cx| overlay.show_hovered(frame, cx));
@@ -1046,7 +986,7 @@ impl BrowserWindow {
     }
 
     fn cancel_area_capture(&mut self, cx: &mut Context<Self>) {
-        if let Some(overlay) = self.area_capture.overlay.take() {
+        if let Some(overlay) = self.area_capture().overlay.take() {
             let handle = overlay.handle;
             cx.defer(move |cx| {
                 handle.update(cx, |_, popup, _| popup.remove_window()).ok();
@@ -1056,22 +996,22 @@ impl BrowserWindow {
 
     /// The overlay goes without a capture; the keys go back to the page.
     fn end_area_capture(&mut self, cx: &mut Context<Self>) {
-        let Some(page) = self.area_capture.overlay.as_ref().map(|overlay| overlay.page) else { return };
-        self.area_capture.easel_target = None;
+        let Some(page) = self.area_capture().overlay.as_ref().map(|overlay| overlay.page) else { return };
+        self.area_capture().easel_target = None;
         self.cancel_area_capture(cx);
         self.reactivate_browser_window(cx);
-        self.engine.set_focus(page, true);
+        self.capture_engine().set_focus(page, true);
     }
 
-    fn reactivate_browser_window(&self, cx: &mut Context<Self>) {
-        if let Some(browser) = self.window_handle {
-            browser.update(cx, |_, window, _| window.activate_window()).ok();
+    fn reactivate_browser_window(&mut self, cx: &mut Context<Self>) {
+        if let Some(parent) = self.area_capture().parent {
+            parent.update(cx, |_, window, _| window.activate_window()).ok();
         }
     }
 
     /// The overlay goes and the engine pictures the outlined part, which opens in the card.
     fn capture_outlined_part(&mut self, fraction: [f64; 4], window: &mut Window, cx: &mut Context<Self>) {
-        let Some(overlay) = self.area_capture.overlay.as_ref() else { return };
+        let Some(overlay) = self.area_capture().overlay.as_ref() else { return };
         let (tab, page, frame) = (overlay.tab.clone(), overlay.page, overlay.frame);
         self.cancel_area_capture(cx);
         window.activate_window();
@@ -1079,7 +1019,7 @@ impl BrowserWindow {
             return;
         }
         let (sender, receiver) = async_channel::bounded(1);
-        self.engine.capture_region(
+        self.capture_engine().capture_region(
             page,
             fraction,
             Box::new(move |png| {
@@ -1093,9 +1033,8 @@ impl BrowserWindow {
             };
             this.update_in(cx, |this, window, cx| {
                 // Another tab shown meanwhile refuses.
-                let easel = this.area_capture.easel_target.take();
-                let Some(shown) = this.session.shown_tab().filter(|shown| shown.id() == tab) else { return };
-                let (url, title) = (shown.url().to_owned(), shown.display_title().to_owned());
+                let easel = this.area_capture().easel_target.take();
+                let Some((url, title)) = this.capture_shown_page_info(&tab) else { return };
                 match easel {
                     Some(easel) => this.add_capture_to_easel(png, fraction, &url, &title, &easel, cx),
                     None => this.present_capture_card(png, fraction, frame, window, cx),
@@ -1117,16 +1056,13 @@ impl BrowserWindow {
         let Some(picture) = render_image(&png) else { return };
         self.close_capture_card(cx);
         let page_size = (f32::from(frame.size.width), f32::from(frame.size.height));
-        let menu = SendToMenu {
-            can_save_to_library: !self.windows.incognito && super::media::captures_directory().is_some(),
-            can_create_easel: !self.windows.incognito,
-            ..SendToMenu::default()
-        };
-        let backdrop = self.area_capture.backdrop.clone();
+        let (can_save_to_library, can_create_easel) = self.capture_card_offers();
+        let menu = SendToMenu { can_save_to_library, can_create_easel, ..SendToMenu::default() };
+        let backdrop = self.area_capture().backdrop.clone();
         let picture_frame = part_of(fraction, page_size);
-        let url = self.session.shown_tab().map(|tab| tab.url().to_owned()).unwrap_or_default();
-        let title = self.session.shown_tab().map(|tab| tab.display_title().to_owned()).unwrap_or_default();
-        let Some(handle) = self.open_over_page(frame, window, cx, move |_, cx| {
+        let (url, title) =
+            self.capture_shown().and_then(|(tab, _)| self.capture_shown_page_info(&tab)).unwrap_or_default();
+        let Some(handle) = open_over_page(frame, window, cx, move |_, cx| {
             cx.new(|cx| CaptureCard {
                 page: page_size,
                 backdrop,
@@ -1151,7 +1087,7 @@ impl BrowserWindow {
                 }
             }),
         ];
-        self.area_capture.card = Some(OpenCard {
+        self.area_capture().card = Some(OpenCard {
             handle,
             view,
             png,
@@ -1166,21 +1102,21 @@ impl BrowserWindow {
         cx.notify();
     }
 
-    pub(super) fn close_capture_card(&mut self, cx: &mut Context<Self>) {
-        let Some(card) = self.area_capture.card.take() else { return };
+    fn close_capture_card(&mut self, cx: &mut Context<Self>) {
+        let Some(card) = self.area_capture().card.take() else { return };
         let handle = card.handle;
         cx.defer(move |cx| {
             handle.update(cx, |_, popup, _| popup.remove_window()).ok();
         });
         self.reactivate_browser_window(cx);
-        if let Some(page) = self.shown_page() {
-            self.engine.set_focus(page, true);
+        if let Some((_, page)) = self.capture_shown() {
+            self.capture_engine().set_focus(page, true);
         }
         cx.notify();
     }
 
     fn perform_card_action(&mut self, action: CardAction, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(card) = &mut self.area_capture.card else { return };
+        let Some(card) = &mut self.area_capture().card else { return };
         match action {
             CardAction::ToggleLibrary => {
                 let Some(directory) = super::media::captures_directory() else { return };
@@ -1221,13 +1157,13 @@ impl BrowserWindow {
                 .detach();
             }
             CardAction::SendMessage => {
-                if let Some(path) = Self::card_file(card) {
+                if let Some(path) = card_file(card) {
                     openarc_native::send_message(&path.to_string_lossy());
                 }
                 self.close_capture_card(cx);
             }
             CardAction::Edit => {
-                if let Some(path) = Self::card_file(card) {
+                if let Some(path) = card_file(card) {
                     openarc_native::open_in_preview(&path.to_string_lossy());
                 }
             }
@@ -1244,20 +1180,6 @@ impl BrowserWindow {
         }
     }
 
-    /// The picture's file for Messages and Preview, one folder per card.
-    fn card_file(card: &mut OpenCard) -> Option<PathBuf> {
-        if let Some((path, _)) = &card.file {
-            return Some(path.clone());
-        }
-        let directory = std::env::temp_dir().join("OpenArc Captures").join(crate::session::new_id());
-        let path = directory.join(format!("{FILE_NAME}.png"));
-        std::fs::create_dir_all(&directory).ok()?;
-        std::fs::write(&path, &card.png).ok()?;
-        let modified = std::fs::metadata(&path).and_then(|metadata| metadata.modified()).ok();
-        card.file = Some((path.clone(), modified));
-        Some(path)
-    }
-
     /// While the card shows, what Preview saves comes back into it, and into the Library when it is saved there.
     fn schedule_card_edit_watch(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
@@ -1265,7 +1187,7 @@ impl BrowserWindow {
                 cx.background_executor().timer(Duration::from_millis(500)).await;
                 let open = this
                     .update(cx, |this, cx| {
-                        let Some(card) = &mut this.area_capture.card else { return false };
+                        let Some(card) = &mut this.area_capture().card else { return false };
                         let Some((path, seen)) = &card.file else { return true };
                         let modified = std::fs::metadata(path).and_then(|metadata| metadata.modified()).ok();
                         if modified.is_none() || modified == *seen {
@@ -1293,6 +1215,62 @@ impl BrowserWindow {
             }
         })
         .detach();
+    }
+}
+
+impl AreaCaptureHost for BrowserWindow {
+    fn area_capture(&mut self) -> &mut AreaCaptureState {
+        &mut self.area_capture
+    }
+
+    fn capture_engine(&self) -> std::rc::Rc<dyn crate::engine::PageEngine> {
+        self.engine.clone()
+    }
+
+    fn capture_shown(&self) -> Option<(TabId, PageId)> {
+        Some((self.session.shown_tab()?.id().to_owned(), self.shown_page()?))
+    }
+
+    /// The frame of the tab's page in the window: its pane's under the pane's bar in a Split View, else the content
+    /// area's.
+    fn capture_page_frame(&self, tab: &str, window: &Window) -> Bounds<Pixels> {
+        use openarc_core::sync::model::CoreTabSplitOrientation;
+        if let (Some(area), Some(group)) = (self.split_area, self.shown_split()) {
+            let expanded = self.expanded_split_pane.as_deref().filter(|pane| group.tab_ids.iter().any(|id| id == pane));
+            let (panes, fractions): (Vec<&str>, Option<&[f64]>) = match expanded {
+                Some(pane) => (vec![pane], None),
+                None => (group.tab_ids.iter().map(String::as_str).collect(), group.fractions.as_deref()),
+            };
+            if let Some(index) = panes.iter().position(|pane| *pane == tab) {
+                let frames = super::split::pane_frames(
+                    f32::from(area.size.width),
+                    f32::from(area.size.height),
+                    f32::from(theme::CONTENT_EDGE_INSET),
+                    panes.len(),
+                    group.orientation == CoreTabSplitOrientation::Vertical,
+                    fractions,
+                );
+                let frame = frames[index];
+                let bar = super::split::PANE_BAR;
+                return Bounds::new(
+                    area.origin + point(px(frame.origin.x), px(frame.origin.y + bar)),
+                    size(px(frame.size.width), px((frame.size.height - bar).max(0.))),
+                );
+            }
+        }
+        let inset = theme::CONTENT_EDGE_INSET;
+        let viewport = window.viewport_size();
+        let (left, width) = self.page_frame_at_rest(viewport.width);
+        Bounds::new(point(left, inset), size(width, viewport.height - inset * 2.))
+    }
+
+    fn capture_shown_page_info(&self, tab: &str) -> Option<(String, String)> {
+        let shown = self.session.shown_tab().filter(|shown| shown.id() == tab)?;
+        Some((shown.url().to_owned(), shown.display_title().to_owned()))
+    }
+
+    fn capture_card_offers(&self) -> (bool, bool) {
+        (!self.windows.incognito && super::media::captures_directory().is_some(), !self.windows.incognito)
     }
 
     /// New Easel from the card: the picture on a new Easel, linked to its part of the page, as the Mac app's
@@ -1356,6 +1334,82 @@ impl BrowserWindow {
         self.easels.borrow_mut().save(&document);
         self.reload_easel_editors(easel_id, cx);
     }
+}
+
+impl BrowserWindow {
+    /// File ▸ Capture….
+    pub(super) fn capture_area(&mut self, _: &CaptureArea, window: &mut Window, cx: &mut Context<Self>) {
+        self.window_handle = Some(window.window_handle());
+        self.begin_area_capture(window, cx);
+    }
+
+    /// The Easel's capture button with a page beside the Easel: that page shows, and the part outlined on it joins
+    /// the Easel.
+    pub(super) fn begin_easel_capture(
+        &mut self,
+        easel_id: String,
+        page_tab: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.select_tab(page_tab, window, cx);
+        self.begin_area_capture(window, cx);
+        if self.area_capture.overlay.is_some() {
+            self.area_capture.easel_target = Some(easel_id);
+        }
+    }
+}
+
+/// A window of its own over the page, which covers the browser window's drawing.
+fn open_over_page<T: 'static, V: Render + Focusable + 'static>(
+    frame: Bounds<Pixels>,
+    window: &mut Window,
+    cx: &mut Context<T>,
+    build: impl FnOnce(&mut Window, &mut gpui::App) -> Entity<V> + 'static,
+) -> Option<WindowHandle<V>> {
+    let options = gpui::WindowOptions {
+        window_bounds: Some(gpui::WindowBounds::Windowed(Bounds::new(
+            window.bounds().origin + frame.origin,
+            frame.size,
+        ))),
+        titlebar: None,
+        kind: gpui::WindowKind::PopUp,
+        focus: true,
+        show: true,
+        is_movable: false,
+        is_resizable: false,
+        is_minimizable: false,
+        window_background: gpui::WindowBackgroundAppearance::Transparent,
+        ..gpui::WindowOptions::default()
+    };
+    let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
+    let opened = cx.open_window(options, move |popup, cx| {
+        crate::platform::attach_child_window(parent, popup);
+        let view = build(popup, cx);
+        popup.focus(&view.focus_handle(cx), cx);
+        view
+    });
+    match opened {
+        Ok(handle) => Some(handle),
+        Err(error) => {
+            log::error!("cannot open the capture window: {error:#}");
+            None
+        }
+    }
+}
+
+/// The picture's file for Messages and Preview, one folder per card.
+fn card_file(card: &mut OpenCard) -> Option<PathBuf> {
+    if let Some((path, _)) = &card.file {
+        return Some(path.clone());
+    }
+    let directory = std::env::temp_dir().join("OpenArc Captures").join(crate::session::new_id());
+    let path = directory.join(format!("{FILE_NAME}.png"));
+    std::fs::create_dir_all(&directory).ok()?;
+    std::fs::write(&path, &card.png).ok()?;
+    let modified = std::fs::metadata(&path).and_then(|metadata| metadata.modified()).ok();
+    card.file = Some((path.clone(), modified));
+    Some(path)
 }
 
 #[cfg(test)]

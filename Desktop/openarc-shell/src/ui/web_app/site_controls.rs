@@ -1,9 +1,14 @@
 //! The Extensions button of an installed site's window: the browser window's site control center, its arrow under
 //! the button, as AppKit's `BrowserWebAppToolbarNSView` shows `BrowserNativeExtensionPopoverPresenter`'s. The panel
 //! lists the app profile's extensions, whose popups open in their panel beside the window, the site's Boosts and
-//! settings, and the connection. What only the browser window does (a new Boost, Capture, Reader, Dark Mode,
-//! Summarize, Notify Me, the video viewer) stays off here; an address the panel links to opens in the window over
-//! the page, as a page the site opens does, so it reads the app's own profile.
+//! settings, and the connection. New Boost and a Boost's arrow open the Boost editor beside the window, Capture
+//! outlines part of the page, and Reader, Dark Mode for This Site, Summarize, the video viewer and Notify Me work on
+//! the app's pages, as on the browser window's tabs (`BoostsHost`, `AreaCaptureHost`, `PageToolsHost`) and as the
+//! Mac app's web-app windows run the same model's tools; Manage Boosts needs the browser window's Library. An
+//! address the panel links to opens in the window over the page, as a page the site opens does, so it reads the
+//! app's own profile.
+
+use std::rc::Rc;
 
 use gpui::{Context, Pixels, Point, Window, point, px};
 
@@ -15,7 +20,10 @@ use crate::{
     ui::{
         theme::{self, Theme},
         window::{
+            area_capture::{AreaCaptureHost, AreaCaptureState},
+            boosts::{BoostsHost, BoostsState},
             extensions as popups,
+            page_tools::{self, PageToolsHost, PageToolsState},
             site_controls::{
                 self as panel, BoostRow, Key, SiteControlsEvent, SiteControlsHost, SiteControlsState, Snapshot, Tile,
             },
@@ -33,6 +41,19 @@ pub(super) struct WebAppSiteControls {
     state: SiteControlsState,
     extensions: Vec<Extension>,
     popup: Option<gpui::AnyWindowHandle>,
+    /// Which pages show Reader, the video viewer or dark mode.
+    page_tools: PageToolsState<PageId>,
+    /// Capture…'s overlay and card.
+    area_capture: AreaCaptureState,
+    /// The Boost editor and zapping.
+    boosts: BoostsState,
+}
+
+impl WebAppSiteControls {
+    /// Whether the control center shows, so its button looks selected.
+    pub(super) fn is_open(&self) -> bool {
+        self.state.is_open()
+    }
 }
 
 impl WebApp {
@@ -47,6 +68,30 @@ impl WebApp {
         }
         self.site_controls.extensions = popups::installed(self.engine.as_ref());
         self.open_site_panel(window, cx);
+    }
+
+    /// Notify Me: its sheet over the window for the shown page.
+    fn watch_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(page) = self.shown().filter(|page| page_tools::is_web(&page.url)) else { return };
+        let (url, title) = (page.url.clone(), page.title.clone());
+        #[cfg(target_os = "macos")]
+        crate::ui::window::page_extras::show_watch_sheet(url, title, window, cx);
+        #[cfg(not(target_os = "macos"))]
+        let _ = (url, title, window, cx);
+    }
+
+    /// The control center, an extension's popup, the Boost editor and Capture go with the window.
+    pub(super) fn close_site_panels(&mut self, cx: &mut Context<Self>) {
+        self.close_site_panel(cx);
+        self.close_extension_popup(cx);
+        self.close_boost_editor_with_window(cx);
+        self.cancel_area_capture(cx);
+        self.close_capture_card(cx);
+    }
+
+    /// A page that finished loading gets its site's dark mode again.
+    pub(super) fn site_page_loaded(&mut self, page: PageId, window: &mut Window, cx: &mut Context<Self>) {
+        self.page_tools_page_loaded(&page, window, cx);
     }
 
     fn close_extension_popup(&mut self, cx: &mut Context<Self>) {
@@ -133,10 +178,14 @@ impl WebApp {
             Manage,
             Add,
             AllSettings,
+            VideoViewer,
+            NewBoost,
+            DescribeBoost,
             None,
         }
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
         let has_page = self.site_page().is_some();
+        let can_edit_boost = self.current_boost_host().is_some() && page_tools::is_web(&url);
         let mut items = vec![
             (MenuItem::new("Clear Cache", has_page), Choice::ClearCache),
             (MenuItem::new("Clear Cookies", has_page), Choice::ClearCookies),
@@ -148,11 +197,15 @@ impl WebApp {
             items.push((MenuItem::new(title, true), Choice::DeveloperMode));
         }
         items.extend([
+            // The Boosts' list is the browser window's Library.
             (MenuItem::new("Manage Boosts…", false), Choice::None),
-            (MenuItem::new("New Boost…", false), Choice::None),
-            (MenuItem::new("New Boost from Description…", false), Choice::None),
+            (MenuItem::new("New Boost…", can_edit_boost), Choice::NewBoost),
+            (
+                MenuItem::new("New Boost from Description…", can_edit_boost && cfg!(target_os = "macos")),
+                Choice::DescribeBoost,
+            ),
             (MenuItem::separator(), Choice::None),
-            (MenuItem::new("Show Video Viewer", false), Choice::None),
+            (MenuItem::new("Show Video Viewer", self.can_use_page_tools()), Choice::VideoViewer),
             (MenuItem::new("Manage", true), Choice::Manage),
             (MenuItem::new("Add Extension…", true), Choice::Add),
             (MenuItem::separator(), Choice::None),
@@ -190,6 +243,13 @@ impl WebApp {
                     Choice::Manage => this.open_site_link("openarc://extensions/", window, cx),
                     Choice::Add => this.open_site_link("https://chromewebstore.google.com/", window, cx),
                     Choice::AllSettings => this.open_all_site_settings(&url, window, cx),
+                    Choice::VideoViewer => this.toggle_video_viewer_tool(window, cx),
+                    Choice::NewBoost => this.new_current_site_boost(window, cx),
+                    Choice::DescribeBoost => {
+                        if let Some(host) = this.current_boost_host() {
+                            crate::ui::window::page_extras::show_boost_description_sheet(&host, window);
+                        }
+                    }
                     Choice::DeveloperMode | Choice::None => {}
                 }
             })
@@ -199,12 +259,94 @@ impl WebApp {
     }
 }
 
+impl PageToolsHost for WebApp {
+    type Key = PageId;
+
+    fn page_tools(&mut self) -> &mut PageToolsState<PageId> {
+        &mut self.site_controls.page_tools
+    }
+
+    fn page_tools_ref(&self) -> &PageToolsState<PageId> {
+        &self.site_controls.page_tools
+    }
+
+    fn tools_engine(&self) -> Rc<dyn PageEngine> {
+        self.engine.clone()
+    }
+
+    fn shown_tool_page(&self) -> Option<(PageId, PageId, String)> {
+        self.shown().map(|page| (page.id, page.id, page.url.clone()))
+    }
+
+    fn tool_pages(&self) -> Vec<(PageId, PageId, String)> {
+        self.pages.iter().map(|page| (page.id, page.id, page.url.clone())).collect()
+    }
+}
+
+impl AreaCaptureHost for WebApp {
+    fn area_capture(&mut self) -> &mut AreaCaptureState {
+        &mut self.site_controls.area_capture
+    }
+
+    fn capture_engine(&self) -> Rc<dyn PageEngine> {
+        self.engine.clone()
+    }
+
+    fn capture_shown(&self) -> Option<(String, PageId)> {
+        self.shown().map(|page| (page.id.to_string(), page.id))
+    }
+
+    fn capture_page_frame(&self, _: &str, window: &Window) -> gpui::Bounds<Pixels> {
+        self.page_frame(window)
+    }
+
+    fn capture_shown_page_info(&self, tab: &str) -> Option<(String, String)> {
+        let page = self.shown().filter(|page| page.id.to_string() == tab)?;
+        Some((page.url.clone(), page.title.clone()))
+    }
+
+    /// Captures go to the Library's Media; an installed site's window has no Easels.
+    fn capture_card_offers(&self) -> (bool, bool) {
+        (crate::ui::window::media::captures_directory().is_some(), false)
+    }
+}
+
+impl BoostsHost for WebApp {
+    fn boosts_state(&mut self) -> &mut BoostsState {
+        &mut self.site_controls.boosts
+    }
+
+    fn boosts_state_ref(&self) -> &BoostsState {
+        &self.site_controls.boosts
+    }
+
+    fn boosts_store(&self) -> Rc<std::cell::RefCell<boosts::BoostStore>> {
+        boosts::shared()
+    }
+
+    fn boosts_engine(&self) -> Rc<dyn PageEngine> {
+        self.engine.clone()
+    }
+
+    fn boost_shown(&self) -> Option<(String, PageId, String)> {
+        self.shown().map(|page| (page.id.to_string(), page.id, page.url.clone()))
+    }
+
+    fn boost_page(&self, tab: &str) -> Option<PageId> {
+        self.pages.iter().find(|page| page.id.to_string() == tab).map(|page| page.id)
+    }
+
+    fn boost_pages(&self) -> (Vec<PageId>, Vec<String>) {
+        self.pages.iter().map(|page| (page.id, page.url.clone())).unzip()
+    }
+}
+
 impl SiteControlsHost for WebApp {
     fn site_controls_state(&mut self) -> &mut SiteControlsState {
         &mut self.site_controls.state
     }
 
-    fn site_engine(&self) -> std::rc::Rc<dyn PageEngine> {
+    fn site_engine(&self) -> Rc<dyn PageEngine> {
         self.engine.clone()
     }
 
@@ -219,9 +361,32 @@ impl SiteControlsHost for WebApp {
     fn site_snapshot(&self, window: &Window) -> Snapshot {
         let url = self.site_url().unwrap_or_default();
         let web = url.starts_with("http://") || url.starts_with("https://");
+        let tools = self.can_use_page_tools();
         let mut enabled = vec![Key::Share];
+        if web && self.current_boost_host().is_some() {
+            enabled.push(Key::NewBoost);
+        }
+        if self.can_capture_area() {
+            enabled.push(Key::Capture);
+        }
         if self.site_page().is_some() {
             enabled.push(Key::CaptureFullPage);
+        }
+        if tools {
+            enabled.extend([Key::Reader, Key::DarkMode, Key::Summarize]);
+            if cfg!(target_os = "macos") {
+                enabled.push(Key::NotifyMe);
+            }
+        }
+        let mut lit = Vec::new();
+        if self.is_reader_shown() {
+            lit.push(Key::Reader);
+        }
+        if self.is_site_dark_mode_on() {
+            lit.push(Key::DarkMode);
+        }
+        if web && crate::page_watches::watch_for(&url).is_some() {
+            lit.push(Key::NotifyMe);
         }
         let tiles = self
             .site_controls
@@ -247,7 +412,7 @@ impl SiteControlsHost for WebApp {
         let scheme = url.split_once(':').map(|(scheme, _)| scheme.to_ascii_lowercase());
         Snapshot {
             enabled,
-            lit: Vec::new(),
+            lit,
             tiles,
             boosts,
             settings: panel::site_setting_rows(self.engine.as_ref(), self.site_page(), &url),
@@ -278,8 +443,19 @@ impl SiteControlsHost for WebApp {
             }
             SiteControlsEvent::Key(key, _) => {
                 self.close_site_panel(cx);
-                if key == Key::CaptureFullPage {
-                    self.capture_full_page(window, cx);
+                match key {
+                    Key::CaptureFullPage => self.capture_full_page(window, cx),
+                    Key::Reader => self.toggle_reader_tool(window, cx),
+                    Key::DarkMode => self.toggle_site_dark_mode_tool(window, cx),
+                    Key::Summarize => self.summarize_page_tool(window, cx),
+                    Key::NotifyMe => self.watch_page(window, cx),
+                    Key::Capture => self.begin_area_capture(window, cx),
+                    Key::NewBoost => {
+                        if let Some(target) = self.current_site_boost_target() {
+                            self.open_boost_editor(target, window, cx);
+                        }
+                    }
+                    Key::Share => {}
                 }
             }
             SiteControlsEvent::Extension(id) => {
@@ -301,8 +477,13 @@ impl SiteControlsHost for WebApp {
                 self.toggle_boost(&id);
                 self.refresh_site_panel(window, cx);
             }
-            // The Boost editor is the browser window's.
-            SiteControlsEvent::EditBoost(_) => {}
+            SiteControlsEvent::EditBoost(id) => {
+                self.close_site_panel(cx);
+                let target = boosts::shared().borrow().boost(&id).map(boosts::BoostTarget::of);
+                if let Some(target) = target {
+                    self.open_boost_editor(target, window, cx);
+                }
+            }
             SiteControlsEvent::Setting(kind, value, position) => {
                 self.show_site_setting_menu(kind, value, url, origin + position, window, cx)
             }

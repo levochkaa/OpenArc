@@ -6,6 +6,7 @@
 //! window of its own, its arrow pointing at the site button, and goes as a transient popover goes. An installed
 //! site's window shows the same panel from its Extensions button ([`SiteControlsHost`]).
 
+use super::boosts::BoostsHost as _;
 use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla, KeyDownEvent,
     MouseButton, Pixels, Rgba, SharedString, Subscription, Window, WindowHandle, actions, canvas, div, point,
@@ -15,7 +16,8 @@ use openarc_core::site_controls::{self as rules, SiteSettingKind, SiteSettingVal
 
 use super::{
     BrowserWindow,
-    page_tools::{self, SummarizePage, ToggleReader, ToggleSiteDarkMode, ToggleVideoViewer},
+    area_capture::AreaCaptureHost as _,
+    page_tools::{self, PageToolsHost as _, SummarizePage, ToggleReader, ToggleSiteDarkMode, ToggleVideoViewer},
 };
 use crate::{
     boosts::{self, BoostTarget},

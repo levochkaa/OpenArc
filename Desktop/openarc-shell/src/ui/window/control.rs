@@ -25,6 +25,7 @@
 //!   boost-css <css>            the open editor's Boost takes this CSS, as the code panel's
 //!   type-boost-code <text>     types into the code panel's editor (`\n` for a new line), as its keys do
 
+use super::boosts::BoostsHost as _;
 use std::{fmt::Write as _, path::PathBuf, time::Duration};
 
 use gpui::{Context, Window};

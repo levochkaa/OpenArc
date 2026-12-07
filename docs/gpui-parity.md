@@ -295,11 +295,21 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
     AppKit's popover sits; the app profile's extensions with their popups and menus (`window/extensions.rs`), the
     site's Boosts, settings and connection, Share, Capture Full Page and "…". An address it links to (Manage, Add
     Extension, All Site Settings, an extension's page) opens in the app's window over the page, as AppKit's web-app
-    model opens a tab, so it reads the app's own profile. Step `webapp-extensions` (the run's apps load the smoke
-    test's extension): the card's frame and place match AppKit's to the point (940, 46, 236 x 327); it differs 65–72 %
-    because AppKit's popover material takes the light page behind it while GPUI's card is solid, and because the
-    keys only the browser window does (New Boost, Capture, Reader, Dark Mode, Summarize, Notify Me) are off here,
-    and in "…" Manage Boosts, both New Boost items and the video viewer.
+    model opens a tab, so it reads the app's own profile. The keys work as in the browser window, as AppKit's web-app windows run
+    the same model's tools: New Boost and a Boost's arrow open the Boost editor beside the window (`BoostsHost`,
+    the app's pages running their site's Boosts as each document starts), Capture outlines part of the page with
+    its card (`AreaCaptureHost`; no New Easel, as the app's window has no Easels), Reader, Dark Mode for This Site
+    (the app's pages follow Adaptive Dark Mode as they load and as the appearance changes), Summarize and the video
+    viewer (`PageToolsHost`), Notify Me and New Boost from Description in their sheets; Manage Boosts is off, as the
+    window has no Library. The Extensions button shows itself selected while the panel is open, and the panels go
+    with the window. Steps (the run's apps load the smoke test's extension): `webapp-extensions` 5.6 % (65–72 %
+    with the solid card and the keys off; the rest is the panel's glyph edges), the card's frame and place AppKit's
+    to the point; `webapp-extensions-selected` 1.8 %, `webapp-dark` and `-dark-back` 0.2 %, `webapp-capture`
+    0.4 %, `webapp-new-boost` 2.1 % (the editor beside the window). AppKit fixes from the comparison: its web-app
+    window enabled New Boost, Notify Me and New Boost from Description but opened nothing for them (the editor and
+    the sheets were the browser window's), and Manage Boosts did nothing there; the window now opens the editor and
+    the sheets (`BrowserBoostEditorPresenter`, shared with the browser window), and Manage Boosts is off without a
+    Library (`canViewBoosts`).
   - File ▸ Install Current Site as App… (`window/web_app_install.rs`), shown only for a website whose page names a web
     app manifest: once a page has loaded, the core's script (`web_apps/manifest.js`, the one the AppKit tabs run too)
     reads it through DevTools; the item asks for the name in AppKit's sheet (the manifest's name first), makes the
