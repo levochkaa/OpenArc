@@ -91,6 +91,26 @@ fn from_cocoa(frame: [f32; 4], screens: &[Screen], primary_height: f32) -> Optio
     Some((index, Bounds { origin: global.origin - screen.origin, size: global.size }))
 }
 
+/// A point of `window` (from its top left) among all the displays: from the primary display's top left, y down.
+pub(super) fn global_point(window: &Window, local: Point<Pixels>, cx: &App) -> Point<Pixels> {
+    let origin = window.display(cx).map_or(point(px(0.), px(0.)), |display| screen(display.as_ref()).origin);
+    origin + window.bounds().origin + local
+}
+
+/// A global point ([`global_point`]) from `window`'s top left.
+pub(super) fn local_point(window: &Window, global: Point<Pixels>, cx: &App) -> Point<Pixels> {
+    global - global_point(window, point(px(0.), px(0.)), cx)
+}
+
+/// The display a global point lies on: its id, the point in its windows' coordinates and its visible area there.
+pub(super) fn display_at(global: Point<Pixels>, cx: &App) -> Option<(DisplayId, Point<Pixels>, Bounds<Pixels>)> {
+    Screens::current(cx)
+        .list
+        .into_iter()
+        .find(|screen| screen.area.contains(&global))
+        .map(|screen| (screen.id, global - screen.origin, screen.visible))
+}
+
 /// A window's frame as `NSStringFromRect` writes it, for the record of the windows besides the first.
 pub(super) fn rect_string(window: &Window, cx: &App) -> Option<String> {
     let screens = Screens::current(cx);

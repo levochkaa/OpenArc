@@ -701,7 +701,7 @@ pub(crate) fn remove_page_owner(id: EntityId, cx: &mut App) {
     }
 }
 
-/// A tab let go outside its window at `point` (global): the window under it takes it, as the AppKit sidebar's
+/// A tab let go outside its window at `point` (from the primary display's top left): the window under it takes it, as the AppKit sidebar's
 /// `finishDragging` hands it over. A window of the same profile lists the same tabs and shows it, its page coming
 /// along; a Blank Window opens its address as a tab of its own, and a tab of Today leaves the window it came from.
 /// Outside every window the tab goes to a new Blank Window there, at its window's size. Incognito windows neither
@@ -788,7 +788,7 @@ pub(crate) fn move_tab_out(source: EntityId, tabs: Vec<TabId>, point: gpui::Poin
             let tabs: Vec<TabId> = carried.iter().map(|(tab, ..)| tab.clone()).collect();
             handle
                 .update(cx, |view, window, cx| {
-                    let local = point - window.bounds().origin;
+                    let local = screen_frames::local_point(window, point, cx);
                     if let Some(row) = view.tab_row_at(local).filter(|row| !tabs.contains(row)) {
                         for tab in &tabs {
                             view.move_tab_before(tab, &row, window, cx);
@@ -816,15 +816,10 @@ pub(crate) fn move_tab_out(source: EntityId, tabs: Vec<TabId>, point: gpui::Poin
             leaves(cx);
         }
         None => {
-            let visible = cx
-                .displays()
-                .into_iter()
-                .map(|display| display.visible_bounds())
-                .find(|visible| visible.contains(&point))
-                .or_else(|| cx.primary_display().map(|display| display.visible_bounds()));
-            let bounds = match visible {
-                Some(visible) => dropped_frame(point, size, visible),
-                None => Bounds::new(point, size),
+            // On the display under the point, counted from its corner as a window's bounds are.
+            let (display, bounds) = match screen_frames::display_at(point, cx) {
+                Some((display, at, visible)) => (Some(display), dropped_frame(at, size, visible)),
+                None => (None, Bounds::new(point, size)),
             };
             hand_off(cx);
             // One new window for all of them, the first shown.
@@ -835,7 +830,7 @@ pub(crate) fn move_tab_out(source: EntityId, tabs: Vec<TabId>, point: gpui::Poin
             if let Some(first) = session.selected_rows().temporary.last().cloned() {
                 session.select_tab(&first);
             }
-            let opening = Opening { blank: true, ..Opening::default() };
+            let opening = Opening { blank: true, display, ..Opening::default() };
             match open(session, None, WindowBounds::Windowed(bounds), opening, cx) {
                 Ok(handle) => {
                     handle.update(cx, |_, window, _| window.activate_window()).ok();
@@ -1224,7 +1219,7 @@ impl BrowserWindow {
                             if inside {
                                 return;
                             }
-                            let point = window.bounds().origin + event.position;
+                            let point = screen_frames::global_point(window, event.position, cx);
                             let source = view.entity_id();
                             cx.defer(move |cx| move_tab_out(source, tabs, point, cx));
                         });
@@ -1491,11 +1486,25 @@ impl BrowserWindow {
     fn tab_row_at(&self, point: gpui::Point<Pixels>) -> Option<TabId> {
         let space = self.session.selected_space().id.clone();
         let anchors = self.tooltips.anchors.borrow();
-        anchors.iter().find_map(|(id, bounds)| {
-            let tab = id.strip_prefix("browser.sidebar.tab.")?;
-            (bounds.contains(&point) && self.session.tab(tab).is_some_and(|tab| tab.space_id() == space))
-                .then(|| tab.to_owned())
-        })
+        let rows: Vec<(TabId, Bounds<Pixels>)> = anchors
+            .iter()
+            .filter_map(|(id, bounds)| {
+                let tab = id.strip_prefix("browser.sidebar.tab.")?;
+                self.session.tab(tab).is_some_and(|tab| tab.space_id() == space).then(|| (tab.to_owned(), *bounds))
+            })
+            .collect();
+        let (tab, bounds) = rows.iter().find(|(_, bounds)| bounds.contains(&point))?;
+        if point.y < bounds.center().y {
+            return Some(tab.clone());
+        }
+        // A row's lower half puts the tabs after it, as a drop in the list does: before the row under it (the last
+        // row's keeps them where the session has them).
+        rows.iter()
+            .filter(|(_, below)| {
+                below.top() >= bounds.center().y && below.left() < bounds.right() && below.right() > bounds.left()
+            })
+            .min_by(|a, b| a.1.top().partial_cmp(&b.1.top()).unwrap_or(std::cmp::Ordering::Equal))
+            .map(|(tab, _)| tab.clone())
     }
 
     /// Another window shows the tab: its page leaves this window, which keeps the row without a page until it is
