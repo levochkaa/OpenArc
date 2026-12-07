@@ -19,6 +19,9 @@ import Foundation
     // MARK: Private
 
     @Published private var imagesByURL = [URL: NSImage]()
+    /// The icon each page showed last in this run, by the page's address: an unloaded tab of the same page, such as
+    /// a new window's Favorite, shows it at once instead of waiting for the engine to write it to its records.
+    private var shownIconURLByPage = [String: URL]()
 
     private let dataLoader: DataLoader
     private var failedURLs = Set<URL>()
@@ -75,8 +78,18 @@ import Foundation
         guard let url else {
             return nil
         }
+        if let image = imagesByURL[url] {
+            return image
+        }
+        return Self.pageURLString(forPageIconURL: url)
+            .flatMap { shownIconURLByPage[$0] }
+            .flatMap { imagesByURL[$0] }
+    }
 
-        return imagesByURL[url]
+    /// Notes the icon `page` shows, for unloaded tabs of the same page.
+    func noteShown(_ url: URL, forPage page: String) {
+        guard url.scheme != Self.pageIconScheme, shownIconURLByPage[page] != url else { return }
+        shownIconURLByPage[page] = url
     }
 
     func store(_ image: NSImage, for url: URL) {
@@ -87,7 +100,7 @@ import Foundation
     func loadImageIfNeeded(from url: URL?) async {
         guard
             let url,
-            imagesByURL[url] == nil,
+            image(for: url) == nil,
             !failedURLs.contains(url)
         else {
             return

@@ -84,6 +84,21 @@ import Testing
     #expect(requested.map(\.host) == ["www.google.com"], "A page without a record asks the service")
 }
 
+/// A page shown with its own icon in one window shows it in another where it is not loaded (a new window's Favorites),
+/// before the engine has written it to its records.
+@Test @MainActor func anUnloadedPageShowsTheIconItShowedElsewhere() throws {
+    let cache = BrowserFaviconCache { _ in nil }
+    let icon = try #require(URL(string: "https://example.com/favicon.ico"))
+    cache.store(NSImage(size: NSSize(width: 16, height: 16)), for: icon)
+    let shown = BrowserFaviconNSView(cache: cache)
+    shown.update(url: icon, pageURLString: "https://example.com/article")
+
+    let unloaded = try #require(makeFaviconTab(urlString: "https://example.com/article").faviconURL)
+    #expect(cache.image(for: unloaded) === cache.image(for: icon))
+    let other = try #require(makeFaviconTab(urlString: "https://example.com/other").faviconURL)
+    #expect(cache.image(for: other) == nil, "Only the same page")
+}
+
 private func makeFaviconTab(
     urlString: String,
     faviconURLString: String? = nil,

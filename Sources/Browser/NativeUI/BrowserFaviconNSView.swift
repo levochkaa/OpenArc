@@ -76,6 +76,9 @@ final class BrowserFaviconNSView: NSImageView {
         } else if BrowserFaviconFallbackStyle.style(forPageURLString: pageURLString) == .chromiumWebUI {
             show(NSImage(named: "ChromiumWebUIFavicon"), tint: nil)
         } else if let cached = cache.image(for: url) {
+            if let url, let pageURLString {
+                cache.noteShown(url, forPage: pageURLString)
+            }
             show(cached, tint: nil)
         } else if fallback == .square {
             show(Self.squareImage, tint: NSColor.labelColor.withAlphaComponent(0.13))
