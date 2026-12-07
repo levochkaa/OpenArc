@@ -2190,6 +2190,8 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         return tray_tooltip_step(step, copies, out)
     if "windows" in step:
         return windows_step(step, copies, out)
+    if step.get("relaunch_frames"):
+        return relaunch_frames_step(step, copies, out)
     if "web_app" in step:
         return web_app_step(step, copies, out)
     if step.get("account"):
@@ -2329,6 +2331,21 @@ WINDOW_STEPS: list[dict] = [
     {"name": "incognito-closed", "windows": "close", "settle": 1.5},
 ]
 SCENARIO.extend(WINDOW_STEPS)
+
+# File ▸ New Window with only an incognito window open: the profile's first window opens again on its saved session,
+# where the closed one was left (its kept frame). The incognito window closes after, leaving that one.
+LONE_INCOGNITO_STEPS: list[dict] = [
+    {"name": "lone-incognito-window", "windows": "new", "menu_path": "File > New Incognito Window",
+     "gpui_action": "openarc::NewIncognitoWindow", "settle": 1.5},
+    {"name": "lone-incognito-first-closed", "windows": "close", "oldest": True, "settle": 1.5},
+    {"name": "lone-incognito-new-window", "windows": "new", "settle": 2.5},
+    {"name": "lone-incognito-closed", "windows": "close", "oldest": True, "settle": 1.5},
+    # Both copies again from launch: the first window opens at the frame each kept, under the same key; without
+    # one, centered at 1360 x 860.
+    {"name": "first-window-frame-restored", "relaunch_frames": True},
+    {"name": "first-window-frame-centered", "relaunch_frames": True, "forget": True},
+]
+SCENARIO.extend(LONE_INCOGNITO_STEPS)
 
 # A sidebar tab carried out of its window with the real pointer: into the window behind, which shows it, and past
 # every window, which opens a Blank Window with it there.
@@ -2494,14 +2511,19 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             wait_until(lambda: len(browser_windows(copy)) != len(windows), 3, 0.3)
         elif step["windows"] == "close" and newest and len(windows) > 1:
             # The close button pressed over accessibility: a click there from cua-driver made the copy active for
-            # a moment.
-            pressed = run([str(BIN / "ax"), "closewindow", str(copy.pid), str(newest["bounds"]["x"]),
-                           str(newest["bounds"]["y"]), str(newest["window_id"])], check=False).returncode == 0
+            # a moment. `oldest` closes the oldest window instead of the newest.
+            closing = windows[0] if step.get("oldest") else newest
+            pressed = run([str(BIN / "ax"), "closewindow", str(copy.pid), str(closing["bounds"]["x"]),
+                           str(closing["bounds"]["y"]), str(closing["window_id"])], check=False).returncode == 0
             note_own_input()
             if not pressed or not wait_until(lambda: len(browser_windows(copy)) < len(windows), 3, 0.3):
-                click_in_window(copy, newest, *CLOSE_BUTTON)
+                click_in_window(copy, closing, *CLOSE_BUTTON)
             if not wait_until(lambda: len(browser_windows(copy)) < len(windows), 10, 0.3):
                 result[f"{copy.kind}_problem"] = "the window stays"
+            # The window the next steps capture, when the one they did closed.
+            left = browser_windows(copy)
+            if left and copy.window not in [w["window_id"] for w in left]:
+                copy.window = left[0]["window_id"]
     time.sleep(step.get("settle", 1.0))
     shots, frames = {}, {}
     for copy in copies:
@@ -2523,6 +2545,38 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         # The first window, whose tab's page went to the new one.
         first = {copy.kind: copy.capture(out / f"{name}-first.{copy.kind}.png") for copy in copies}
         result["first_window"] = compare(f"{name}-first", first["appkit"], first["gpui"], out)
+    return result
+
+
+def relaunch_frames_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    """Both copies quit and start again: the frame each first window opens at, before the run places it, and the
+    frame each keeps under the first window's autosave key then are compared. `forget` drops the kept frames first,
+    so both open centered at their own size."""
+    name = step["name"]
+    result: dict = {"name": name, "frames": {}, "saved": {}}
+
+    def key(copy: Copy) -> str:
+        return f"NSWindow Frame OpenArc Window Default {copy.suffix}"
+
+    for copy in copies:
+        copy.stop()
+        if step.get("forget"):
+            run(["/usr/bin/defaults", "delete", copy.bundle_id, key(copy)], check=False)
+    for copy in copies:
+        copy.launch()
+        copy.find_window()
+    time.sleep(step.get("settle", 4.0))
+    for copy in copies:
+        result["frames"][copy.kind] = list(copy.bounds())
+        result["saved"][copy.kind] = run(["/usr/bin/defaults", "read", copy.bundle_id, key(copy)],
+                                         check=False).stdout.strip()
+    frames, saved = result["frames"], result["saved"]
+    same = frames.get("appkit") == frames.get("gpui") and saved.get("appkit") == saved.get("gpui")
+    result["frames_differ"] = not same
+    result["differs"] = 0.0 if same else 1.0
+    for copy in copies:
+        copy.place()
+        copy.elements("browser.sidebar.")
     return result
 
 

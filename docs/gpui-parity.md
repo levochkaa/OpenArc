@@ -322,7 +322,16 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   top above the display's visible area is pulled down (and up again to its bottom when taller), as
   `constrainFrameRect` does; nothing pulls a window back from the right or bottom edge. From a full-screen window,
   or none, the new one is centered at 1360 × 860 (full screen in the first case), as `NSWindow.center` places it: a
-  quarter of the free height above, rounded down; an installed site's window is centered the same way. Each window keeps a session of its own with the same Spaces and tabs
+  quarter of the free height above, rounded down; an installed site's window is centered the same way. The
+  profile's first window opens where it was left, from the frame the Mac app keeps under its autosave name (the
+  defaults key `NSWindow Frame OpenArc Window Default`, the runtime suffix after it, as `x y width height` and the
+  screen's visible area in Cocoa's whole points), else at 1360 × 860 centered on the primary display; it writes the
+  same key on every move and resize (`window/screen_frames.rs`), so either interface reopens the other's frame. With
+  only incognito windows open, File ▸ New Window opens that first window again on the saved session. Steps
+  `lone-incognito-window` 0.4 %, `lone-incognito-first-closed` 0.4 %, `lone-incognito-new-window` 0.2 % (both at the
+  kept frame), `lone-incognito-closed` 0.2 %, `first-window-frame-restored` and `first-window-frame-centered` (both
+  copies quit and start again, with and without a kept frame: the same launch frames and the same kept strings),
+  the frames alike. Each window keeps a session of its own with the same Spaces and tabs
   and its own selected Space and tab; a change in one shows in the others at once (`Session::follow_peer`), and only
   the first saves it. A tab's page moves to the window that picks it (the engine's `attach_page`; on Linux it closes
   there and loads anew); the other keeps the row. Engine events go to the window whose page they are about. Closing
