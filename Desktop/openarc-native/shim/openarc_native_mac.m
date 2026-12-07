@@ -1057,6 +1057,67 @@ static void oa_native_apply_full_screen_shortcut(NSMenu *menu) {
   }
 }
 
+/// Whether a menu item is the Writing Tools submenu AppKit adds to an Edit menu by itself.
+static BOOL OAIsWritingToolsItem(NSMenuItem* item) {
+  for (NSMenuItem* entry in item.submenu.itemArray) {
+    if (entry.action && [NSStringFromSelector(entry.action) rangeOfString:@"WritingTools"].location != NSNotFound) {
+      return YES;
+    }
+  }
+  return NO;
+}
+
+/// Puts Writing Tools right after Find, where AppKit puts it in an Edit menu whose items have its own actions: in the
+/// shell's it lands at the end, after a separator of its own, which goes.
+static void OAPlaceWritingTools(void) {
+  for (NSMenuItem* top in NSApp.mainMenu.itemArray) {
+    NSMenu* menu = top.submenu;
+    NSInteger tools = -1, find = -1;
+    for (NSInteger index = 0; index < menu.numberOfItems; index++) {
+      NSMenuItem* item = [menu itemAtIndex:index];
+      if (item.submenu && OAIsWritingToolsItem(item)) {
+        tools = index;
+      } else if (item.submenu && [item.title isEqualToString:@"Find"]) {
+        find = index;
+      }
+    }
+    if (tools < 0 || find < 0 || tools == find + 1) {
+      continue;
+    }
+    NSMenuItem* item = [menu itemAtIndex:tools];
+    [menu removeItemAtIndex:tools];
+    [menu insertItem:item atIndex:find < tools ? find + 1 : find];
+    for (NSInteger index = menu.numberOfItems - 1; index > 0; index--) {
+      if ([menu itemAtIndex:index].isSeparatorItem && [menu itemAtIndex:index - 1].isSeparatorItem) {
+        [menu removeItemAtIndex:index];
+      }
+    }
+  }
+}
+
+/// Writing Tools after Find in the menus just set, and whenever AppKit adds it again.
+void oa_native_place_writing_tools(void) {
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    [NSNotificationCenter.defaultCenter
+        addObserverForName:NSMenuDidAddItemNotification
+                    object:nil
+                     queue:nil
+                usingBlock:^(NSNotification* note) {
+                  NSMenu* menu = note.object;
+                  NSInteger index = [note.userInfo[@"NSMenuItemIndex"] integerValue];
+                  if (index < menu.numberOfItems && OAIsWritingToolsItem([menu itemAtIndex:index])) {
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                      OAPlaceWritingTools();
+                    });
+                  }
+                }];
+  });
+  dispatch_async(dispatch_get_main_queue(), ^{
+    OAPlaceWritingTools();
+  });
+}
+
 /// Full screen is Control-Command-F: AppKit gives its item Globe-F as the menus are set, so the shortcut is set again
 /// after, as the AppKit interface's `applyFullScreenShortcut` does.
 void oa_native_full_screen_shortcut(void) {

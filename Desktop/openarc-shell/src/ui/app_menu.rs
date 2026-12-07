@@ -182,6 +182,7 @@ pub fn set(state: &MenuState, cx: &gpui::App) {
     openarc_native::full_screen_shortcut();
     // AppKit lists the windows anew, front first; the Window menu keeps them oldest first.
     openarc_native::order_windows_menu();
+    openarc_native::place_writing_tools();
 }
 
 /// The app menus for the window's state.

@@ -1165,9 +1165,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Folders, Clear Today, Edit Theme…, Manage Spaces…, Open Library… (⇧⌘L), View Downloads… (⇧⌘J), View Media…,
   Minimize, Zoom and Bring All to Front with AppKit's own selectors (GPUI patch 0011), so
   AppKit adds its window items after Zoom as in the AppKit interface. The window takes the shown page's title, as the
-  Window menu lists it. The rest shows unavailable with AppKit's shortcut (`app_menu::Unavailable`). Left: Writing
-  Tools sits after Format instead of after Find (AppKit places it by the text items' selectors), and every item
-  shown unavailable.
+  Window menu lists it. The rest shows unavailable with AppKit's shortcut (`app_menu::Unavailable`). Writing Tools,
+  which AppKit adds to the Edit menu by itself and puts at its end when the menu's Find items have no AppKit actions,
+  moves right after Find each time the menus are set or AppKit adds it again (`openarc_native::place_writing_tools`),
+  so both Edit menus list the same items in the same order. Left: every item shown unavailable.
 - Accessibility labels and roles for every control (started: the controls the scenario uses have AppKit's
   identifiers).
 

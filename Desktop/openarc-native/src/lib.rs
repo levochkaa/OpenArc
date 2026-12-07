@@ -35,6 +35,7 @@ mod ffi {
         pub fn oa_native_order_window_back(view: *mut c_void);
         pub fn oa_native_reduce_motion() -> bool;
         pub fn oa_native_order_windows_menu();
+        pub fn oa_native_place_writing_tools();
         pub fn oa_native_window_number(view: *mut c_void) -> std::ffi::c_long;
         pub fn oa_native_window_number_at(x: f64, y: f64) -> std::ffi::c_long;
         pub fn oa_native_set_app_appearance(preference: *const std::ffi::c_char);
@@ -290,6 +291,16 @@ pub fn order_windows_menu() {
     // SAFETY: no arguments; the shim works on the main queue.
     unsafe {
         ffi::oa_native_order_windows_menu()
+    };
+}
+
+/// macOS: puts the Edit menu's Writing Tools, which AppKit adds by itself, right after Find, as in the AppKit
+/// interface's menu, for menus just set and whenever AppKit adds it again. Elsewhere a no-op.
+pub fn place_writing_tools() {
+    #[cfg(target_os = "macos")]
+    // SAFETY: no arguments; the shim works on the main queue.
+    unsafe {
+        ffi::oa_native_place_writing_tools()
     };
 }
 
