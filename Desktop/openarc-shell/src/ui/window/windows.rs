@@ -307,7 +307,12 @@ fn open(
     // An incognito window keeps nothing; the profile's windows share its storage.
     let storage = if incognito { None } else { storage.or(profile_storage) };
     let (sender, receiver) = async_channel::unbounded();
-    let handle = cx.open_window(window_options(bounds), |window, cx| {
+    // On the display of the app's window in front, as AppKit opens one on the key window's screen.
+    let options = WindowOptions {
+        display_id: crate::ui::front_display(cx).map(|display| display.id()),
+        ..window_options(bounds)
+    };
+    let handle = cx.open_window(options, |window, cx| {
         cx.new(|cx| BrowserWindow::new(session, storage, engine, receiver, opening, window, cx))
     })?;
     let view = handle.update(cx, |_, _, cx| cx.entity().downgrade())?;

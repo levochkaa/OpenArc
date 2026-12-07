@@ -104,8 +104,10 @@ fn full_urls_key(identifier: &str) -> String {
 /// Opens the app's window on its start page, centered, and quits once it closes. With `activate` false the app
 /// stays in the background and the window opens behind other apps'.
 pub fn open(configuration: WebAppConfiguration, engine: Rc<dyn PageEngine>, activate: bool, cx: &mut App) {
-    let bounds = Bounds::centered(None, size(px(WINDOW_SIZE.0), px(WINDOW_SIZE.1)), cx);
+    let display_id = crate::ui::front_display(cx).map(|display| display.id());
+    let bounds = Bounds::centered(display_id, size(px(WINDOW_SIZE.0), px(WINDOW_SIZE.1)), cx);
     let options = WindowOptions {
+        display_id,
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions {
             title: Some(configuration.name.clone().into()),
