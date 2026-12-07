@@ -165,7 +165,10 @@ pub fn open(pane: Option<Pane>, cx: &mut App) {
     let width = controls::WINDOW_WIDTH;
     let height = controls::TOOLBAR_HEIGHT + controls::CONTENT_HEIGHT;
     let parent = front_browser_window(cx);
-    let parent_bounds = parent.and_then(|parent| parent.update(cx, |_, window, _| window.bounds()).ok());
+    let parent_frame = parent.and_then(|parent| {
+        parent.update(cx, |_, window, cx| (window.bounds(), window.display(cx).map(|display| display.id()))).ok()
+    });
+    let (parent_bounds, display_id) = (parent_frame.map(|(bounds, _)| bounds), parent_frame.and_then(|(_, id)| id));
     let origin = match parent_bounds {
         Some(bounds) => point(
             bounds.origin.x + (bounds.size.width - px(width)) / 2.,
@@ -175,6 +178,8 @@ pub fn open(pane: Option<Pane>, cx: &mut App) {
     };
     let pane = pane.unwrap_or_else(|| Pane::available()[0]);
     let options = WindowOptions {
+        // Over the browser window, on its display: its bounds count from that display.
+        display_id,
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(origin, size(px(width), px(height))))),
         titlebar: Some(TitlebarOptions {
             title: Some(pane.title().into()),
