@@ -208,8 +208,8 @@ menu, with Enter Full Screen in Window after Fill and Center and Writing Tools w
 the Chrome engine's hidden window, a transparent child of the browser window, left the accessibility tree, where
 VoiceOver listed it as a second window whose close button closed the engine's window and its pages. The run: AppKit's
 window closes go over accessibility too, by window number; the AppKit copy's activations on a window's close came
-from the click this fell back on, when the press found the engine's window or the window sharing the corner (AppKit
-opens a Blank Window at the corner of the window before it, GPUI 28 pt further). Still open: the popover glass, and
+from the click this fell back on, when the press found the engine's window or the window sharing the corner (a
+Blank Window opened in the background shares the second window's corner: both come from the first window). Still open: the popover glass, and
 the AppKit copy becoming active for a moment on a step's click (`new-window-tab`; undone at once, logged as
 `parity-background: activated`).
 
@@ -315,8 +315,14 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   500 pt, haptics (`BrowserNativeResizeHandle`). GPUI: all of it, the trackpad's alignment tap as the width snaps
   included, and the handle's line once the pointer has rested on the edge (0.5 s) or while it drags.
 - Several windows (`BrowserProfileWindowGroup`). GPUI (`window/windows.rs`): File ▸ New Window (⌘N) opens one
-  beside the front window, at its size 28 pt right and down (full screen when it is), on its Space with its sidebar
-  width, the command bar open and no tab shown. Each window keeps a session of its own with the same Spaces and tabs
+  beside a profile window, at its size 28 pt right and down, on its Space with its sidebar width, the command bar
+  open and no tab shown. It comes from the active profile window, else the profile window that had the keys last,
+  else the first one open; an incognito or Blank Window comes from the active browser window of any kind, else the
+  first profile window (in the background, where no window is active, all three come from the first window). Only a
+  top above the display's visible area is pulled down (and up again to its bottom when taller), as
+  `constrainFrameRect` does; nothing pulls a window back from the right or bottom edge. From a full-screen window,
+  or none, the new one is centered at 1360 × 860 (full screen in the first case), as `NSWindow.center` places it: a
+  quarter of the free height above, rounded down; an installed site's window is centered the same way. Each window keeps a session of its own with the same Spaces and tabs
   and its own selected Space and tab; a change in one shows in the others at once (`Session::follow_peer`), and only
   the first saves it. A tab's page moves to the window that picks it (the engine's `attach_page`; on Linux it closes
   there and loads anew); the other keeps the row. Engine events go to the window whose page they are about. Closing
@@ -343,8 +349,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 - Blank windows (`BrowserWindowMode.blank`). GPUI: File ▸ Blank Window (⌃⌘N), and a tab dragged out of every
   window, open a window of the profile outside its Spaces with a session of its own that nothing saves, its tabs
   under This Window, its title Blank Window; before anything is typed its command bar offers the profile window's
-  latest pages after its own. Steps `blank-window` 1.2 % (the command bar's suggestions: the same pages, the
-  profile's own recent order), `blank-window-page` 0.1 %, `blank-window-closed` 0.1 %.
+  latest pages after its own. Steps `blank-window` 1.6 % at the same frames with two windows open (the command
+  bar's suggestions: the same pages, the profile's own recent order), `blank-window-page` 0.1 %, `blank-window-closed` 0.1 %.
 - Small window (the standalone `BrowserPeekPanel`). GPUI (`ui/small_window.rs`): File ▸ New Small Window (⌥⌘N) first
   asks where to go in a command bar 490 pt wide, 20 pt from the visible area's top right corner, above every window
   (`BrowserLittleWindowLauncher`; Escape or a click elsewhere closes it), then opens the page in a small window in

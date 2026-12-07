@@ -28,6 +28,8 @@ const RESTORE_WINDOWS_KEY: &str = "browser.settings.restoreWindowsOnLaunch";
 const DEFAULT_PROFILE_ID: &str = "Default";
 /// A new window opens this far right of and below the window it comes from, at its size.
 const NEW_WINDOW_OFFSET: f32 = 28.;
+/// A new window's size when it comes from no window or a full-screen one.
+const NEW_WINDOW_SIZE: (f32, f32) = (1360., 860.);
 const FIRST_WINDOW_SIZE: (f32, f32) = (1280., 820.);
 const WINDOW_MIN_SIZE: (f32, f32) = (470., 382.);
 
@@ -145,6 +147,8 @@ struct Entry {
     incognito: bool,
     /// When the window last came forward: the largest is the front window.
     forward: u64,
+    /// When the window last got the keys, 0 before it has: new windows come from it.
+    key: u64,
 }
 
 /// The app's browser windows, in the order they opened, and what they share.
@@ -319,7 +323,7 @@ fn open(
     let windows = cx.global_mut::<Windows>();
     windows.forward += 1;
     let forward = windows.forward;
-    windows.entries.push(Entry { handle, view, events: sender, incognito, forward });
+    windows.entries.push(Entry { handle, view, events: sender, incognito, forward, key: 0 });
     handle.update(cx, |_, window, cx| {
         let view = cx.entity();
         window.on_window_should_close(cx, move |_, cx| {
@@ -335,27 +339,24 @@ fn open(
     Ok(handle)
 }
 
-/// File ▸ New Window: another window of the profile beside the front one, at its size a step down and to the right
-/// (full screen when it is), on the Space it shows and with its sidebar's width, the command bar open for a page.
+/// File ▸ New Window: another window of the profile beside the one it comes from, at its size a step down and to the
+/// right (full screen when it is), on the Space it shows and with its sidebar's width, the command bar open for a page.
+/// It comes from the profile window in front of the active app, else the one that was in front last, else the first.
 pub(crate) fn new_window(cx: &mut App) {
-    let Some(source) = front(cx) else { return };
-    let Ok((snapshot, today, space, sidebar_width, bounds)) = source.update(cx, |view, window, _| {
+    let Some(source) = profile_source(cx) else { return };
+    let Ok((snapshot, today, space, sidebar_width, bounds, visible)) = source.update(cx, |view, window, cx| {
         (
             view.session.snapshot(),
             view.session.today_groups().to_vec(),
             view.session.selected_space().id.clone(),
             view.sidebar_width,
             window.window_bounds(),
+            window.display(cx).map(|display| display.visible_bounds()),
         )
     }) else {
         return;
     };
-    let bounds = match bounds {
-        WindowBounds::Fullscreen(bounds) => WindowBounds::Fullscreen(bounds),
-        WindowBounds::Windowed(bounds) | WindowBounds::Maximized(bounds) => {
-            WindowBounds::Windowed(constrained(offset(bounds), cx))
-        }
-    };
+    let bounds = beside(Some((bounds, visible)), cx);
     let mut session = Session::new(Some(snapshot));
     session.set_today_groups(today);
     let opening = Opening {
@@ -371,8 +372,9 @@ pub(crate) fn new_window(cx: &mut App) {
     }
 }
 
-/// File ▸ New Incognito Window: a window of its own session, beside the front one as a new window opens, whose pages
-/// keep no data; the command bar asks where to go. Engines without such pages open none.
+/// File ▸ New Incognito Window: a window of its own session, beside the browser window in front of the active app (the
+/// first profile window without one) as a new window opens, whose pages keep no data; the command bar asks where to
+/// go. Engines without such pages open none.
 pub(crate) fn new_incognito_window(cx: &mut App) {
     open_incognito_window(None, cx);
 }
@@ -387,15 +389,7 @@ fn open_incognito_window(url: Option<&str>, cx: &mut App) {
     if !engine.has_private_pages() {
         return;
     }
-    let bounds = match front(cx).and_then(|source| source.update(cx, |_, window, _| window.window_bounds()).ok()) {
-        Some(WindowBounds::Fullscreen(bounds)) => WindowBounds::Fullscreen(bounds),
-        Some(WindowBounds::Windowed(bounds) | WindowBounds::Maximized(bounds)) => {
-            WindowBounds::Windowed(constrained(offset(bounds), cx))
-        }
-        None => {
-            WindowBounds::Windowed(Bounds::centered(None, size(px(FIRST_WINDOW_SIZE.0), px(FIRST_WINDOW_SIZE.1)), cx))
-        }
-    };
+    let bounds = beside(source_frame(any_source(cx), cx), cx);
     let mut session = Session::new(None);
     let tab = url.map(|url| session.open_tab(url));
     let opening = Opening { incognito: true, tab, ..Opening::default() };
@@ -404,49 +398,115 @@ fn open_incognito_window(url: Option<&str>, cx: &mut App) {
     }
 }
 
-/// File ▸ Blank Window: a window of the profile outside its Spaces, beside the front one as a new window opens, with
-/// a session of its own that nothing saves; the command bar asks where to go.
+/// File ▸ Blank Window: a window of the profile outside its Spaces, placed as an incognito window, with a session of
+/// its own that nothing saves; the command bar asks where to go.
 pub(crate) fn new_blank_window(cx: &mut App) {
-    let bounds = match front(cx).and_then(|source| source.update(cx, |_, window, _| window.window_bounds()).ok()) {
-        Some(WindowBounds::Fullscreen(bounds)) => WindowBounds::Fullscreen(bounds),
-        Some(WindowBounds::Windowed(bounds) | WindowBounds::Maximized(bounds)) => {
-            WindowBounds::Windowed(constrained(offset(bounds), cx))
-        }
-        None => {
-            WindowBounds::Windowed(Bounds::centered(None, size(px(FIRST_WINDOW_SIZE.0), px(FIRST_WINDOW_SIZE.1)), cx))
-        }
-    };
+    let bounds = beside(source_frame(any_source(cx), cx), cx);
     let opening = Opening { blank: true, ..Opening::default() };
     if let Err(error) = open(Session::new(None), None, bounds, opening, cx) {
         log::error!("cannot open a blank window: {error:#}");
     }
 }
 
-fn offset(bounds: Bounds<Pixels>) -> Bounds<Pixels> {
-    Bounds { origin: bounds.origin + point(px(NEW_WINDOW_OFFSET), px(NEW_WINDOW_OFFSET)), size: bounds.size }
+/// A window's frame and the visible area of its display.
+type SourceFrame = (WindowBounds, Option<Bounds<Pixels>>);
+
+fn source_frame(source: Option<WindowHandle<BrowserWindow>>, cx: &mut App) -> Option<SourceFrame> {
+    source?
+        .update(cx, |_, window, cx| {
+            (window.window_bounds(), window.display(cx).map(|display| display.visible_bounds()))
+        })
+        .ok()
 }
 
-/// Keeps a window that would leave the screen on it, as AppKit's `constrainFrameRect` does: down and right first.
-fn constrained(bounds: Bounds<Pixels>, cx: &App) -> Bounds<Pixels> {
-    let Some(screen) = cx
-        .displays()
-        .into_iter()
-        .map(|display| display.bounds())
-        .find(|screen| screen.contains(&bounds.origin))
-        .or_else(|| cx.primary_display().map(|display| display.bounds()))
-    else {
-        return bounds;
-    };
-    let mut bounds = bounds;
-    let right = screen.origin.x + screen.size.width;
-    let bottom = screen.origin.y + screen.size.height;
-    if bounds.origin.x + bounds.size.width > right {
-        bounds.origin.x = (right - bounds.size.width).max(screen.origin.x);
+/// Where a new window opens from the window it comes from: a step down and to the right at its size, its top kept
+/// under the top of the display's visible area. From a full-screen window, or none, it opens centered at its own size,
+/// full screen in the first case.
+fn beside(source: Option<SourceFrame>, cx: &mut App) -> WindowBounds {
+    match source {
+        Some((WindowBounds::Windowed(bounds) | WindowBounds::Maximized(bounds), visible)) => {
+            WindowBounds::Windowed(cascaded(bounds, visible))
+        }
+        Some((WindowBounds::Fullscreen(_), _)) => {
+            WindowBounds::Fullscreen(system_centered(size(px(NEW_WINDOW_SIZE.0), px(NEW_WINDOW_SIZE.1)), None, cx))
+        }
+        None => WindowBounds::Windowed(system_centered(size(px(NEW_WINDOW_SIZE.0), px(NEW_WINDOW_SIZE.1)), None, cx)),
     }
-    if bounds.origin.y + bounds.size.height > bottom {
-        bounds.origin.y = (bottom - bounds.size.height).max(screen.origin.y);
+}
+
+/// `bounds` a step down and to the right. A window whose top would be above the visible area comes down to its top,
+/// and up to its bottom when taller than it; nothing pulls it back from the right or the bottom.
+fn cascaded(bounds: Bounds<Pixels>, visible: Option<Bounds<Pixels>>) -> Bounds<Pixels> {
+    let mut bounds =
+        Bounds { origin: bounds.origin + point(px(NEW_WINDOW_OFFSET), px(NEW_WINDOW_OFFSET)), size: bounds.size };
+    if let Some(visible) = visible
+        && bounds.origin.y < visible.origin.y
+    {
+        bounds.origin.y = visible.origin.y;
+        if bounds.bottom() > visible.bottom() {
+            bounds.origin.y = visible.bottom() - bounds.size.height;
+        }
     }
     bounds
+}
+
+/// Where the system centers a window of `size` in the visible area of `display` (the front window's without one):
+/// across the middle, with a quarter of the free height above it and three quarters below, rounded down to points.
+pub(crate) fn system_centered(
+    size: gpui::Size<Pixels>,
+    display: Option<gpui::DisplayId>,
+    cx: &mut App,
+) -> Bounds<Pixels> {
+    let display = display.and_then(|id| cx.find_display(id)).or_else(|| crate::ui::front_display(cx));
+    let Some(visible) = display.map(|display| display.visible_bounds()) else {
+        return Bounds { origin: point(px(0.), px(0.)), size };
+    };
+    centered_in(visible, size)
+}
+
+fn centered_in(visible: Bounds<Pixels>, size: gpui::Size<Pixels>) -> Bounds<Pixels> {
+    let free_width = f32::from(visible.size.width - size.width);
+    let free_height = f32::from(visible.size.height - size.height);
+    let below = (free_height * 0.75).floor();
+    Bounds {
+        origin: point(visible.origin.x + px((free_width / 2.).floor()), visible.origin.y + px(free_height - below)),
+        size,
+    }
+}
+
+/// The browser window in front of the active app: the one with the keys, or the one last in front while another of
+/// the app's windows has them. None while the app is in the background.
+fn active_entry(cx: &App) -> Option<&Entry> {
+    let active = cx.active_window()?;
+    let entries = &cx.try_global::<Windows>()?.entries;
+    entries
+        .iter()
+        .find(|entry| entry.handle.window_id() == active.window_id())
+        .or_else(|| entries.iter().filter(|entry| entry.key > 0).max_by_key(|entry| entry.key))
+}
+
+/// The window a new profile window comes from: the active profile window, else the profile window that had the keys
+/// last, else the first one open.
+fn profile_source(cx: &App) -> Option<WindowHandle<BrowserWindow>> {
+    if let Some(entry) = active_entry(cx).filter(|entry| !entry.incognito) {
+        return Some(entry.handle);
+    }
+    let entries = &cx.try_global::<Windows>()?.entries;
+    entries
+        .iter()
+        .filter(|entry| !entry.incognito && entry.key > 0)
+        .max_by_key(|entry| entry.key)
+        .or_else(|| entries.iter().find(|entry| !entry.incognito))
+        .map(|entry| entry.handle)
+}
+
+/// The window an incognito or Blank Window comes from: the active browser window of any kind, else the first profile
+/// window open.
+fn any_source(cx: &App) -> Option<WindowHandle<BrowserWindow>> {
+    if let Some(entry) = active_entry(cx) {
+        return Some(entry.handle);
+    }
+    cx.try_global::<Windows>()?.entries.iter().find(|entry| !entry.incognito).map(|entry| entry.handle)
 }
 
 /// The front window: the one that came forward last.
@@ -1235,6 +1295,7 @@ impl BrowserWindow {
         let forward = windows.forward;
         if let Some(entry) = windows.entries.iter_mut().find(|entry| entry.view.entity_id() == this) {
             entry.forward = forward;
+            entry.key = forward;
         }
         self.menu_state = None;
         cx.notify();
@@ -1484,6 +1545,29 @@ mod tests {
         let frame = frame_string(bounds, 1117.);
         assert_eq!(frame, "{{120, 177}, {1360, 860}}");
         assert_eq!(parse_frame(&frame, 1117.), Some(bounds));
+    }
+
+    fn rect(x: f32, y: f32, width: f32, height: f32) -> Bounds<Pixels> {
+        Bounds { origin: point(px(x), px(y)), size: size(px(width), px(height)) }
+    }
+
+    #[test]
+    fn a_new_window_steps_down_and_right_past_the_screen_edges() {
+        let visible = Some(rect(0., 30., 2560., 1410.));
+        assert_eq!(cascaded(rect(80., 60., 1280., 820.), visible), rect(108., 88., 1280., 820.));
+        // Nothing pulls it back from the right or the bottom.
+        assert_eq!(cascaded(rect(2000., 1000., 1280., 820.), visible), rect(2028., 1028., 1280., 820.));
+        // Its top stays under the menu bar; a window taller than the area keeps its bottom at the area's.
+        assert_eq!(cascaded(rect(80., -100., 1280., 820.), visible), rect(108., 30., 1280., 820.));
+        assert_eq!(cascaded(rect(80., -100., 1280., 1500.), visible), rect(108., -60., 1280., 1500.));
+    }
+
+    #[test]
+    fn a_centered_window_sits_a_quarter_of_the_free_height_down() {
+        let visible = rect(0., 30., 2560., 1410.);
+        assert_eq!(centered_in(visible, size(px(1120.), px(760.))), rect(720., 193., 1120., 760.));
+        assert_eq!(centered_in(visible, size(px(1360.), px(860.))), rect(600., 168., 1360., 860.));
+        assert_eq!(centered_in(visible, size(px(1121.), px(761.))), rect(719., 193., 1121., 761.));
     }
 
     #[test]

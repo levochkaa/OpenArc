@@ -105,7 +105,8 @@ fn full_urls_key(identifier: &str) -> String {
 /// stays in the background and the window opens behind other apps'.
 pub fn open(configuration: WebAppConfiguration, engine: Rc<dyn PageEngine>, activate: bool, cx: &mut App) {
     let display_id = crate::ui::front_display(cx).map(|display| display.id());
-    let bounds = Bounds::centered(display_id, size(px(WINDOW_SIZE.0), px(WINDOW_SIZE.1)), cx);
+    let bounds =
+        crate::ui::window::windows::system_centered(size(px(WINDOW_SIZE.0), px(WINDOW_SIZE.1)), display_id, cx);
     let options = WindowOptions {
         display_id,
         window_bounds: Some(WindowBounds::Windowed(bounds)),
