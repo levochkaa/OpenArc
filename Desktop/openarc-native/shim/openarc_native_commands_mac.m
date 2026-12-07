@@ -367,6 +367,71 @@ void oa_native_look_up(void* view, double x, double y, const char* text) {
   [target showDefinitionForAttributedString:string atPoint:point];
 }
 
+/// A text view's Share… for selected text: the system's share picker for the string, under `rect` (points from the
+/// view's top left).
+void oa_native_share_text(void* view, double x, double y, double width, double height, const char* text) {
+  NSView* host = (__bridge NSView*)view;
+  NSRect rect = NSMakeRect(x, host.isFlipped ? y : NSHeight(host.bounds) - y - height, width, height);
+  NSSharingServicePicker* picker = [[NSSharingServicePicker alloc] initWithItems:@[ @(text ?: "") ]];
+  [picker showRelativeToRect:rect ofView:host preferredEdge:NSRectEdgeMinY];
+}
+
+/// A text view that only stands where the selected text is, for the system's Translate to anchor to: it draws
+/// nothing and takes no clicks.
+@interface OATranslationAnchorView : NSTextView
+@end
+
+@implementation OATranslationAnchorView
+- (NSView*)hitTest:(NSPoint)point {
+  return nil;
+}
+- (BOOL)acceptsFirstResponder {
+  return NO;
+}
+@end
+
+static OATranslationAnchorView* translationAnchor;
+
+/// A text view's Translate for selected text: AppKit's own translation popover, which only a text view offers,
+/// shown for `text` over `rect` (points from the view's top left) through a text view of its own there that draws
+/// nothing. False when the system offers no translation.
+bool oa_native_translate(void* view, double x, double y, double width, double height, const char* text) {
+  NSView* host = (__bridge NSView*)view;
+  NSRect rect = NSMakeRect(x, host.isFlipped ? y : NSHeight(host.bounds) - y - height, MAX(width, 1),
+                           MAX(height, 1));
+  [translationAnchor removeFromSuperview];
+  OATranslationAnchorView* anchor = [[OATranslationAnchorView alloc] initWithFrame:rect];
+  anchor.string = @(text ?: "");
+  anchor.editable = NO;
+  anchor.selectable = YES;
+  anchor.drawsBackground = NO;
+  anchor.textColor = NSColor.clearColor;
+  anchor.textContainerInset = NSZeroSize;
+  [host addSubview:anchor];
+  translationAnchor = anchor;
+  [anchor setSelectedRange:NSMakeRange(0, anchor.string.length)];
+  NSPoint inWindow = [anchor convertPoint:NSMakePoint(NSMidX(anchor.bounds), NSMidY(anchor.bounds)) toView:nil];
+  NSEvent* event = [NSEvent mouseEventWithType:NSEventTypeRightMouseDown
+                                      location:inWindow
+                                 modifierFlags:0
+                                     timestamp:NSProcessInfo.processInfo.systemUptime
+                                  windowNumber:host.window.windowNumber
+                                       context:nil
+                                   eventNumber:0
+                                    clickCount:1
+                                      pressure:1];
+  NSMenu* menu = [anchor menuForEvent:event];
+  for (NSMenuItem* item in menu.itemArray) {
+    NSString* selector = item.action ? NSStringFromSelector(item.action) : @"";
+    if ([selector rangeOfString:@"ranslat"].location != NSNotFound) {
+      return [NSApp sendAction:item.action to:item.target from:item];
+    }
+  }
+  [anchor removeFromSuperview];
+  translationAnchor = nil;
+  return false;
+}
+
 // MARK: Capture in Portrait Mode
 
 /// Capture in Portrait Mode's picture, as `BrowserPortraitCaptureView.composed` draws it: the page centered on a

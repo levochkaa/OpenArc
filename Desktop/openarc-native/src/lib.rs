@@ -13,6 +13,7 @@ pub mod plugins;
 pub mod settings;
 #[cfg(target_os = "macos")]
 pub mod web_app;
+pub mod writing_tools;
 #[cfg(target_os = "linux")]
 mod x11;
 #[cfg(target_os = "linux")]

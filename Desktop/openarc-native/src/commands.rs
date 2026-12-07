@@ -48,6 +48,15 @@ mod ffi {
         pub fn oa_native_system_version() -> *mut c_char;
         pub fn oa_native_watch_page_typing(typed: extern "C" fn());
         pub fn oa_native_look_up(view: *mut c_void, x: f64, y: f64, text: *const c_char);
+        pub fn oa_native_share_text(view: *mut c_void, x: f64, y: f64, width: f64, height: f64, text: *const c_char);
+        pub fn oa_native_translate(
+            view: *mut c_void,
+            x: f64,
+            y: f64,
+            width: f64,
+            height: f64,
+            text: *const c_char,
+        ) -> bool;
         #[allow(clippy::too_many_arguments)]
         pub fn oa_native_show_restore_data(
             title: *const c_char,
@@ -602,6 +611,39 @@ pub unsafe fn look_up(view: *mut std::ffi::c_void, x: f64, y: f64, text: &str) {
     };
     #[cfg(not(target_os = "macos"))]
     let _ = (view, x, y, text);
+}
+
+/// A text view's Share… for selected text: the system's share picker for `text` under `rect` (x, y, width, height in
+/// points from the view's top left).
+///
+/// # Safety
+/// `view` is a live `NSView`, on the main thread.
+pub unsafe fn share_text(view: *mut std::ffi::c_void, rect: (f64, f64, f64, f64), text: &str) {
+    #[cfg(target_os = "macos")]
+    // SAFETY: as the caller promises; the shim copies the string.
+    unsafe {
+        ffi::oa_native_share_text(view, rect.0, rect.1, rect.2, rect.3, c(text).as_ptr())
+    };
+    #[cfg(not(target_os = "macos"))]
+    let _ = (view, rect, text);
+}
+
+/// A text view's Translate for selected text: the system's translation popover for `text`, anchored to `rect` (x, y,
+/// width, height in points from the view's top left). False where the system offers none.
+///
+/// # Safety
+/// `view` is a live `NSView`, on the main thread.
+pub unsafe fn translate(view: *mut std::ffi::c_void, rect: (f64, f64, f64, f64), text: &str) -> bool {
+    #[cfg(target_os = "macos")]
+    // SAFETY: as the caller promises; the shim copies the string.
+    unsafe {
+        ffi::oa_native_translate(view, rect.0, rect.1, rect.2, rect.3, c(text).as_ptr())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (view, rect, text);
+        false
+    }
 }
 
 /// Help ▸ Restore Data's texts, in the app's language.

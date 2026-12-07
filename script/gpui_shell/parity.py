@@ -771,6 +771,45 @@ def add_easel_fixture(session: Path) -> None:
         )
 
 
+NOTE_FIXTURE_ID = "6B9F2D4E-8C3A-4F7B-8D2E-3A4C5B6D7E8F"
+
+
+def add_note_fixture(session: Path) -> None:
+    """A note pinned in the first Space, in the stored format both interfaces read, with pictures beside its text:
+    one inside a sentence long enough to wrap, a tall one that makes its line taller, and two side by side."""
+    def picture(width: int, height: int, fill: tuple) -> bytes:
+        image = Image.new("RGB", (width, height), fill)
+        ImageDraw.Draw(image).rectangle([0, 0, width - 1, height - 1], outline=(40, 40, 40))
+        with __import__("io").BytesIO() as buffer:
+            image.save(buffer, "PNG")
+            return buffer.getvalue()
+
+    pictures = {
+        "00000000-0000-4000-9000-000000000001": picture(48, 32, (232, 93, 117)),
+        "00000000-0000-4000-9000-000000000002": picture(64, 96, (91, 141, 239)),
+        "00000000-0000-4000-9000-000000000003": picture(40, 40, (72, 187, 120)),
+        "00000000-0000-4000-9000-000000000004": picture(40, 40, (246, 196, 83)),
+    }
+    ids = list(pictures)
+    markdown = (f"A small picture ![](note-image:{ids[0]}) sits inside this sentence, which runs on long enough "
+                f"to wrap onto the next line of the column after the picture and the words around it.\n\n"
+                f"A tall one ![](note-image:{ids[1]}) makes its line taller.\n\n"
+                f"Two side by side ![](note-image:{ids[2]})![](note-image:{ids[3]}) and text after them.")
+    with sqlite3.connect(session / "OpenArc.sqlite") as connection:
+        connection.execute("insert or replace into browser_notes (id, title, markdown, created_at, updated_at)"
+                           " values (?, 'Parity Note', ?, 786700000, 786700000)", (NOTE_FIXTURE_ID, markdown))
+        for image, data in pictures.items():
+            connection.execute("insert or replace into browser_note_images (id, note_id, data) values (?, ?, ?)",
+                               (image, NOTE_FIXTURE_ID, data))
+        url = f"openarc://notes/{NOTE_FIXTURE_ID}"
+        position = connection.execute("select coalesce(max(position), -1) + 1 from browser_tabs").fetchone()[0]
+        connection.execute(
+            "insert into browser_tabs (id, url_string, placement, space_id, position, pinned_url_string, page_title,"
+            " user_title_override) values (?, ?, 'spacePinned', 'default-space', ?, ?, 'Parity Note', NULL)",
+            (str(uuid.uuid4()).upper(), url, position, url),
+        )
+
+
 def seed(appkit: Copy) -> None:
     """Writes the profile fixture with the AppKit copy's agent interface: two Spaces, pinned and temporary tabs."""
     log("Writing the profile fixture …")
@@ -1152,6 +1191,10 @@ SCENARIO: list[dict] = [
      "gpui_control": "action tab_switcher::ShowNextTab", "settle": 1.5},
     {"name": "note-switcher-closed", "keys": ["escape"], "flags": "",
      "gpui_control": "action tab_switcher::CancelTabSwitcher", "settle": 1.0},
+    # A note of the fixture's own (`note_fixture`, run only when named, as it adds a sidebar row): pictures beside its
+    # text, inside a sentence that wraps, one that makes its line taller and two side by side.
+    {"name": "note-fixture", "press": "browser.sidebar.tab.", "label": "Parity Note", "settle": 2.5,
+     "note_fixture": True},
     # File ▸ New Easel: a pinned tab at the end of the Space's pinned rows, its canvas with the title selected for
     # typing; the title typed, Escape leaves it selected with its handles and text menu, and Shift-arrows move it.
     {"name": "new-easel", "menubar_press": "File > New Easel", "gpui_action": "openarc::NewEasel", "capture": "window",
@@ -1414,6 +1457,8 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
         copy.restore_profile()
         if any(step.get("easel_fixture") for step in steps):
             add_easel_fixture(SUPPORT / f"Session-{copy.suffix}")
+        if any(step.get("note_fixture") for step in steps):
+            add_note_fixture(SUPPORT / f"Session-{copy.suffix}")
         if any(step.get("bookmarks_fixture") for step in steps):
             add_bookmarks_fixture(SUPPORT / f"CEF-{copy.suffix}" / "Default")
     gpui.refresh_library()
@@ -4335,7 +4380,8 @@ def main() -> None:
         # Steps on the fixture's own Easel run only when named: the Easel adds a row to the sidebar.
         steps = [s for s in SCENARIO
                  if (s["name"] in options.names if options.names
-                     else not s.get("easel_fixture") and not s.get("bookmarks_fixture") and not s.get("drag_extras")
+                     else not s.get("easel_fixture") and not s.get("note_fixture") and not s.get("bookmarks_fixture")
+                     and not s.get("drag_extras")
                      and not s.get("shortcut_overrides") and not s.get("userscript")
                      and not s.get("interface_theme") and "plugin" not in s and not s.get("plugin_fixture"))]
         if options.names and "window" not in options.names:

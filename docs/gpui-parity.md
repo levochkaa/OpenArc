@@ -1025,8 +1025,15 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   lays out within a pixel of AppKit's. Checked live in GPUI: a note reopens after a restart, a click on a link
   opens its page, an empty note closed is deleted. ⌘K asks for the address in AppKit's alert: Add Link, Cancel and,
   while the selection starts in a link, Remove Link. Picture files dropped on the text come in where they are let go
-  (a file the image decoder reads as it is, others as a PNG through ImageIO), and a pasted or dropped picture takes a
-  line of its own, as the shell draws a picture only alone in its line. Edit's text services work in the note as in
+  (a file the image decoder reads as it is, others as a PNG through ImageIO), and a pasted or dropped picture goes
+  where the caret is, beside the text. A picture beside text is a box in its line, as an `NSTextView` lays out a
+  text attachment (`note_editor/inline.rs`): as wide as it shows, standing on the text's baseline, its line as tall
+  as the tallest picture over the text's descent; lines break after spaces and on either side of a picture, and the
+  caret, hit testing, selection, the spelling marks and scrolling read those lines. GPUI's text shaping has no inline
+  boxes, so the editor breaks such a paragraph itself and shapes each run of text between pictures on its own.
+  `note-fixture` 0.7 % (a note of the run's own, run only when named: a picture inside a sentence that wraps, one
+  that makes its line taller and two side by side). Up and Down step over the spacing between paragraphs to the next
+  line, where from a paragraph's last line they went to the text's start or end. Edit's text services work in the note as in
   the Mac app's `NSTextView` (`note_editor/text_services.rs`): Undo and Redo name their step (Undo Typing, Paste,
   Cut, Delete), Delete, Paste and Match Style, Format ▸ Font, Make Upper Case, Make Lower Case and Capitalize (the
   selection or the word at the caret, each run keeping its marks), Start and Stop Speaking (the selection, or the
@@ -1044,18 +1051,27 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   HTML files, folders of them and zip archives become notes, pictures beside a Markdown file and in an HTML file
   becoming the note's own, the files' dates kept, the first new note opening and the count told in a sheet; every
   note becomes a Markdown file in the chosen folder named by the core, its pictures in `attachments/`, its dates
-  kept, and the Finder shows the first. HTML is read by the system's HTML reader into the core's runs. Not yet: a
-  picture beside text in one line (GPUI's text shaping has no inline boxes: it needs a line breaker of the shell's
-  own in the layout, the caret, hit testing and selection, which all read GPUI's wrapped lines now), Writing Tools
-  (it needs the shell's text view to adopt `NSWritingToolsCoordinator` through GPUI: contexts, replacements and
-  previews), and Data Detectors (ticked only). A secondary click shows the text view's own context menu, item for item
+  kept, and the Finder shows the first. HTML is read by the system's HTML reader into the core's runs. Writing
+  Tools (macOS 15.2 and later): the window's view carries an `NSWritingToolsCoordinator`
+  (`openarc_native::writing_tools`, `note_editor/writing_tools.rs`) whose delegate gives Writing Tools the focused
+  field's text with its selection, the text's rectangles for its marks and the offset at a point, and puts its
+  changes and selections back into the note, one undo step each; it gives no previews, so Writing Tools animates
+  nothing over the text. The context menu's Show Writing Tools, Proofread and Rewrite run the app menus' own items.
+  Not checked live: Writing Tools needs the copy in front (its items act on the key window's first responder), which
+  the parity run may not take while the Mac is in use. Not done: Data Detectors stays ticked only. An `NSTextView`
+  with them on adds nothing to its text for a date, an address or a phone number (checked with a text view off
+  screen: only links get an attribute); DataDetectors' own hover highlight and action menu draw them, and those are
+  private, while the public `NSDataDetector` gives the ranges without the actions. A secondary click shows the text view's own context menu, item for item
   as `NSTextView.menu(for:)` builds it with the note editor's settings (`note_editor/context_menu.rs`): the checker's
   guesses for a misspelled word with Ignore and Learn Spelling, Look Up (the system's definition panel), Search With
   Google (in a new tab), the clipboard's items, and the Spelling and Grammar, Substitutions, Transformations, Speech
   and Layout Orientation submenus with the editor's ticks; a click outside the selection selects the word first.
-  Checked with the pointer: the same items as AppKit's for a misspelled word, and a guess chosen replaces it. Shown
-  unavailable: Translate, Share… for text, Writing Tools' items, the Substitutions that rewrite the selection and the
-  vertical layout. A note made, changed or deleted in one window shows
+  Checked with the pointer: the same items as AppKit's for a misspelled word, and a guess chosen replaces it.
+  Translate shows the system's translation popover for the selection, through a text view of the shell's that draws
+  nothing over the selected text, since only a text view offers it; Share… shows the share picker for the selected
+  text; Substitutions' Replace Quotes, Replace Dashes, Add Links and Replace Text rewrite the selection with what the
+  spelling checker finds of each, as `replaceQuotesInSelection:` and its siblings do, in one undo step. Shown
+  unavailable: the vertical layout. A note made, changed or deleted in one window shows
   so in the profile's other windows (their stores, tab titles and editors of it), as the Mac app's windows share one
   store: checked live with two windows of the GPUI copy, a line typed in one showing in the other. The "…" menu and the
   delete sheet are the system's, unchecked against AppKit's in the harness.

@@ -3,9 +3,10 @@
 //! items, and the Spelling and Grammar, Substitutions, Transformations, Speech and Layout Orientation submenus, which
 //! tick the editor's checks. A click outside the selection selects the word under it first, as a text view does.
 //!
-//! Shown and unavailable, as the shell has no way to them yet: Translate (the system's translation of a text view),
-//! Share… for text, Writing Tools (a text view's `NSWritingToolsCoordinator`), the Substitutions that rewrite the
-//! selection, and the vertical layout.
+//! Translate shows the system's translation popover over the selection, Share… the share picker for its text, and
+//! Substitutions' Replace Quotes, Replace Dashes, Add Links and Replace Text rewrite the selection as the checker
+//! finds it, as a text view's `replaceQuotesInSelection:` and its siblings do. Shown and unavailable: the vertical
+//! layout, which the editor does not lay out.
 
 use gpui::{Action, Context, MouseDownEvent, Window};
 use openarc_native::{
@@ -29,6 +30,11 @@ enum Choice {
     Copy,
     Paste,
     PasteAndMatchStyle,
+    Translate(String),
+    Share(String),
+    /// Rewrites the selection with the checker's findings of these types (see `checking`).
+    Substitute(u64),
+    WritingTools(&'static str),
     Action(fn() -> Box<dyn Action>),
 }
 
@@ -104,7 +110,7 @@ impl NoteEditor {
                 word.to_owned()
             };
             items.push((MenuItem::new(format!("Look Up “{quoted}”"), true), Choice::LookUp(word.to_owned())));
-            items.push((MenuItem::new(format!("Translate “{quoted}”"), false), Choice::None));
+            items.push((MenuItem::new(format!("Translate “{quoted}”"), true), Choice::Translate(word.to_owned())));
             items.push(separator());
             items.push((MenuItem::new("Search With Google", true), Choice::Search(word.to_owned())));
             items.push(separator());
@@ -115,12 +121,12 @@ impl NoteEditor {
         items.push((MenuItem::new("Paste and Match Style", true), Choice::PasteAndMatchStyle));
         items.push(separator());
         if has_selection {
-            items.push((MenuItem::new("Share…", false), Choice::None));
+            items.push((MenuItem::new("Share…", true), Choice::Share(selected.to_owned())));
             items.push(separator());
         }
         items.push(separator());
         for title in ["Show Writing Tools", "Proofread", "Rewrite"] {
-            items.push((MenuItem::new(title, false), Choice::None));
+            items.push((MenuItem::new(title, self.writing_tools.is_available()), Choice::WritingTools(title)));
         }
         items.push(separator());
         let checks = self.checks;
@@ -143,8 +149,13 @@ impl NoteEditor {
             Box::new(services::ToggleAutomaticSpellingCorrection)
         }));
         items.push((MenuItem::new("Substitutions", true), Choice::None));
-        for title in ["Replace Quotes", "Replace Dashes", "Add Links", "Replace Text"] {
-            items.push((MenuItem::new(title, false).nested(1), Choice::None));
+        for (title, types) in [
+            ("Replace Quotes", checking::QUOTE),
+            ("Replace Dashes", checking::DASH),
+            ("Add Links", checking::LINK),
+            ("Replace Text", checking::REPLACEMENT),
+        ] {
+            items.push((MenuItem::new(title, has_selection).nested(1), Choice::Substitute(types)));
         }
         items.push((MenuItem::separator().nested(1), Choice::None));
         items.push(action("Show Substitutions", true, false, || Box::new(services::ShowSubstitutions)));
@@ -170,6 +181,61 @@ impl NoteEditor {
         items.push((horizontal, Choice::None));
         items.push((MenuItem::new("Vertical", false).nested(1), Choice::None));
         items
+    }
+
+    /// The selection's bounds in the window, (x, y, width, height) in points, or a point's when it shows none.
+    fn selection_rect(&self, field: Field, point: gpui::Point<gpui::Pixels>) -> (f64, f64, f64, f64) {
+        let rects = self.selection_rects(field, &self.area(field).selection);
+        let value = |pixels: gpui::Pixels| f64::from(f32::from(pixels));
+        match rects.iter().copied().reduce(|union, rect| union.union(&rect)) {
+            Some(union) => {
+                let origin = union.origin + self.origin;
+                (value(origin.x), value(origin.y), value(union.size.width), value(union.size.height))
+            }
+            None => (value(point.x), value(point.y), 1., 1.),
+        }
+    }
+
+    /// Substitutions' Replace Quotes, Replace Dashes, Add Links and Replace Text: what the checker finds of `types`
+    /// in the selection rewritten in one undo step, links as link marks, the selection kept around the result.
+    fn substitute_in_selection(&mut self, field: Field, types: u64, cx: &mut Context<Self>) {
+        let area = self.area(field);
+        let selection = area.selection.clone();
+        if selection.is_empty() {
+            return;
+        }
+        let text = area.document.text()[selection.clone()].to_owned();
+        let mut findings = native::check_text(&text, types, self.spell_tag, None);
+        findings.retain(|(_, finding)| matches!(finding, Finding::Replace(_) | Finding::Link(_)));
+        if findings.is_empty() {
+            return;
+        }
+        findings.sort_by_key(|(range, _)| std::cmp::Reverse(range.start));
+        self.undo_name = Some(match types {
+            checking::QUOTE => "Replace Quotes",
+            checking::DASH => "Replace Dashes",
+            checking::LINK => "Add Links",
+            _ => "Replace Text",
+        });
+        self.snapshot(false);
+        let area = self.area_mut(field);
+        let mut grown = 0isize;
+        for (range, finding) in findings {
+            let range =
+                selection.start + utf16_to_byte(&text, range.start)..selection.start + utf16_to_byte(&text, range.end);
+            match finding {
+                Finding::Replace(replacement) => {
+                    let marks = area.document.marks_at(range.start).clone();
+                    grown += replacement.len() as isize - range.len() as isize;
+                    area.document.replace(range, &replacement, &marks);
+                }
+                Finding::Link(url) => area.document.set_link(Some(&url), &range),
+                _ => {}
+            }
+        }
+        let end = (selection.end as isize + grown) as usize;
+        area.select(selection.start, end);
+        self.changed(field, cx);
     }
 
     fn choose(
@@ -220,6 +286,20 @@ impl NoteEditor {
             Choice::Copy => self.copy(window, cx),
             Choice::Paste => self.paste(false, window, cx),
             Choice::PasteAndMatchStyle => self.paste(true, window, cx),
+            Choice::Translate(text) => {
+                if let Some(view) = view {
+                    // SAFETY: the window's own view, live while the window is, on the main thread.
+                    unsafe { native::translate(view, self.selection_rect(field, point), &text) };
+                }
+            }
+            Choice::Share(text) => {
+                if let Some(view) = view {
+                    // SAFETY: the window's own view, live while the window is, on the main thread.
+                    unsafe { native::share_text(view, self.selection_rect(field, point), &text) };
+                }
+            }
+            Choice::Substitute(types) => self.substitute_in_selection(field, types, cx),
+            Choice::WritingTools(title) => self.perform_writing_tools(title),
             Choice::Action(make) => window.dispatch_action(make(), cx),
         }
     }

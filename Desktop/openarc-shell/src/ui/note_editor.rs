@@ -30,7 +30,9 @@ use crate::{
 };
 
 mod context_menu;
+mod inline;
 mod text_services;
+mod writing_tools;
 
 actions!(
     note_editor,
@@ -281,6 +283,8 @@ struct ParagraphLayout {
     line: WrappedLine,
     marker: Option<ShapedLine>,
     image: Option<(Arc<RenderImage>, gpui::Size<Pixels>)>,
+    /// The lines of a paragraph with pictures beside its text, which the editor breaks itself; `line` is then unused.
+    inline: Option<Vec<inline::InlineLine>>,
 }
 
 struct AreaLayout {
@@ -430,6 +434,9 @@ pub struct NoteEditor {
     check_task: Option<Task<()>>,
     /// The name the next undo step takes, when it is not typing.
     undo_name: Option<&'static str>,
+    /// What Writing Tools reads of the note and the changes it hands back.
+    writing_tools: Rc<writing_tools::Host>,
+    _writing_tools_task: Task<()>,
 }
 
 impl EventEmitter<NoteEditorEvent> for NoteEditor {}
@@ -444,6 +451,14 @@ impl NoteEditor {
         cx: &mut Context<Self>,
     ) -> Self {
         let (title, markdown) = note.unwrap_or_default();
+        let (edits, received) = async_channel::unbounded();
+        let writing_tools_task = cx.spawn(async move |this, cx| {
+            while let Ok(edit) = received.recv().await {
+                if this.update(cx, |this, cx| this.apply_writing_tools_edit(edit, cx)).is_err() {
+                    break;
+                }
+            }
+        });
         Self {
             note_id,
             missing: note.is_none(),
@@ -472,6 +487,8 @@ impl NoteEditor {
             spell_tag: openarc_native::commands::spell_document_tag(),
             check_task: None,
             undo_name: None,
+            writing_tools: writing_tools::Host::new(edits),
+            _writing_tools_task: writing_tools_task,
         }
     }
 
@@ -840,7 +857,13 @@ impl NoteEditor {
         let Some(position) = self.caret_position(field, caret) else { return };
         let x = self.area(field).goal_x.unwrap_or(position.0.x);
         let target = if down { position.0.y + position.1 + px(1.) } else { position.0.y - px(1.) };
-        match self.index_at(field, point(x, target)) {
+        // The spacing between paragraphs holds no line: past it, by a line at a time, to the next one.
+        let step = if down { position.1 } else { -position.1 };
+        let found = (0..4)
+            .map(|steps| self.index_at(field, point(x, target + step * steps as f32)))
+            .find(|index| index.is_none_or(|index| index != caret))
+            .unwrap_or(Some(caret));
+        match found {
             Some(index) if index != caret || !extend => {
                 self.move_to(field, index, extend, cx);
             }
@@ -947,8 +970,7 @@ impl NoteEditor {
         }
     }
 
-    /// Pictures pasted or dropped come in where the text is, each on a line of its own, as the editor draws a picture
-    /// only alone in its line.
+    /// Pictures pasted or dropped come in where the text is, beside it in its line.
     fn insert_pictures(&mut self, at: Range<usize>, pictures: Vec<Vec<u8>>, cx: &mut Context<Self>) {
         if pictures.is_empty() {
             return;
@@ -957,24 +979,14 @@ impl NoteEditor {
         let plain = Marks::default();
         let document = &mut self.body.document;
         document.replace(at.clone(), "", &plain);
+        // Where the caret is, beside the text around it, as a text view inserts an attachment.
         let mut offset = at.start;
-        if offset > document.paragraph_range(document.paragraph_at(offset)).start {
-            document.replace(offset..offset, "\n", &plain);
-            offset += 1;
-        }
-        for (index, data) in pictures.into_iter().enumerate() {
-            if index > 0 {
-                document.replace(offset..offset, "\n", &plain);
-                offset += 1;
-            }
+        for data in pictures {
             let id = crate::session::new_id();
             let marks = Marks { image: Some(id.clone()), ..Marks::default() };
             document.replace(offset..offset, &IMAGE_CHARACTER.to_string(), &marks);
             offset += IMAGE_CHARACTER.len_utf8();
             self.unsaved_images.insert(id, data);
-        }
-        if offset < document.paragraph_range(document.paragraph_at(offset)).end {
-            document.replace(offset..offset, "\n", &plain);
         }
         self.body.select(offset, offset);
         self.changed(Field::Body, cx);
@@ -1286,6 +1298,7 @@ impl NoteEditor {
                     line,
                     marker: None,
                     image: Some((image, image_size)),
+                    inline: None,
                 });
                 top += image_size.height + descent * LINE_HEIGHT_MULTIPLE + style.after;
                 continue;
@@ -1326,11 +1339,37 @@ impl NoteEditor {
                 runs.push(piece);
             }
             let wrap = (width - style.indent).max(px(20.));
-            let line = text_system
-                .shape_text(text.into(), style.size, &runs, Some(wrap), None)
-                .ok()
-                .and_then(|mut lines| lines.pop())
-                .unwrap_or_default();
+            // Pictures beside text: the editor breaks the lines itself, each picture a box in its line.
+            let inline =
+                (field == Field::Body && document.text()[range.clone()].contains(IMAGE_CHARACTER)).then(|| {
+                    let paragraph_text = document.text()[range.clone()].to_owned();
+                    let ids: Vec<(usize, String)> = document
+                        .runs(index)
+                        .iter()
+                        .filter_map(|(run_range, marks)| {
+                            marks.image.clone().map(|id| (run_range.start - range.start, id))
+                        })
+                        .collect();
+                    let metrics = inline::Metrics { font_size: style.size, line_height, baseline, descent };
+                    let mut picture = |offset: usize| {
+                        let id = ids.iter().find(|(start, _)| *start == offset).map(|(_, id)| id.clone())?;
+                        let image = self.image(&id)?;
+                        let pixels = image.size(0);
+                        let (w, h) = (px(u32::from(pixels.width) as f32), px(u32::from(pixels.height) as f32));
+                        let scale = (wrap.min(MAXIMUM_IMAGE_WIDTH) / w).min(1.);
+                        Some((image, size((w * scale).floor(), (h * scale).floor())))
+                    };
+                    inline::lay_out(&paragraph_text, &runs, wrap, &metrics, &mut picture, window)
+                });
+            let line = if inline.is_some() {
+                WrappedLine::default()
+            } else {
+                text_system
+                    .shape_text(text.into(), style.size, &runs, Some(wrap), None)
+                    .ok()
+                    .and_then(|mut lines| lines.pop())
+                    .unwrap_or_default()
+            };
             let lines = line.wrap_boundaries().len() + 1;
             let marker = openarc_core::notes::markdown::list_marker(block, numbers.get(index).copied().unwrap_or(1))
                 .filter(|_| field == Field::Body)
@@ -1343,7 +1382,10 @@ impl NoteEditor {
                         None,
                     )
                 });
-            let height = line_height * lines as f32;
+            let height = match &inline {
+                Some(inline) => inline.iter().map(|line| line.height).sum(),
+                None => line_height * lines as f32,
+            };
             paragraphs.push(ParagraphLayout {
                 range: range.clone(),
                 top,
@@ -1357,6 +1399,7 @@ impl NoteEditor {
                 line,
                 marker,
                 image: None,
+                inline,
             });
             top += height;
             // A paragraph's spacing after it, the last one's too.
@@ -1409,6 +1452,13 @@ impl NoteEditor {
             let x = if local == 0 { px(0.) } else { image_size.width };
             return Some((origin + point(paragraph.x + x, paragraph.top), paragraph.height));
         }
+        if let Some(lines) = &paragraph.inline {
+            let line = lines.iter().find(|line| local < line.range.end).or(lines.last())?;
+            return Some((
+                origin + point(paragraph.x + line.x_for(local), paragraph.top + line.top + line.text_top),
+                paragraph.line_height,
+            ));
+        }
         let position = paragraph.line.position_for_index(local, paragraph.line_height).unwrap_or_default();
         Some((origin + point(paragraph.x + position.x, paragraph.top + position.y), paragraph.line_height))
     }
@@ -1435,6 +1485,11 @@ impl NoteEditor {
     /// The text offset nearest a point in the content, in a field.
     fn index_at(&self, field: Field, position: Point<Pixels>) -> Option<usize> {
         let layout = self.layout.as_ref()?;
+        Self::index_in(layout, field, self.area(field).document.text(), position)
+    }
+
+    /// [`Self::index_at`] for a layout of `text`.
+    fn index_in(layout: &NoteLayout, field: Field, text: &str, position: Point<Pixels>) -> Option<usize> {
         let origin = Self::field_origin(layout, field);
         let local = position - origin;
         let area = layout.area(field);
@@ -1453,6 +1508,16 @@ impl NoteEditor {
             return Some(if after { paragraph.range.end } else { paragraph.range.start });
         }
         let y = (local.y - paragraph.top).min(paragraph.height - px(1.)).max(px(0.));
+        if let Some(lines) = &paragraph.inline {
+            let last = lines.len().saturating_sub(1);
+            let (row, line) = lines
+                .iter()
+                .enumerate()
+                .find(|(_, line)| y < line.top + line.height)
+                .or(lines.last().map(|line| (last, line)))?;
+            let text = text.get(paragraph.range.clone()).unwrap_or_default();
+            return Some(paragraph.range.start + line.index_for_x(local.x - paragraph.x, text, row == last));
+        }
         let index =
             match paragraph.line.closest_index_for_position(point(local.x - paragraph.x, y), paragraph.line_height) {
                 Ok(index) | Err(index) => index,
@@ -1479,6 +1544,15 @@ impl NoteEditor {
     fn visual_line(&self, field: Field, offset: usize) -> Option<Range<usize>> {
         let layout = self.layout.as_ref()?;
         let paragraph = layout.area(field).paragraphs.iter().find(|paragraph| offset <= paragraph.range.end)?;
+        if let Some(lines) = &paragraph.inline {
+            let local = offset - paragraph.range.start;
+            let last = lines.len().saturating_sub(1);
+            let row = lines.iter().position(|line| local < line.range.end).unwrap_or(last);
+            let line = lines.get(row)?;
+            let text = &self.area(field).document.text()[paragraph.range.clone()];
+            let end = line.visible_end(text, row == last);
+            return Some(paragraph.range.start + line.range.start..paragraph.range.start + end);
+        }
         let mut starts = vec![0];
         for boundary in paragraph.line.wrap_boundaries() {
             starts.push(paragraph.line.unwrapped_layout.runs[boundary.run_ix].glyphs[boundary.glyph_ix].index);
@@ -1500,6 +1574,11 @@ impl NoteEditor {
     /// The selection's rectangles in the content.
     fn selection_rects(&self, field: Field, selection: &Range<usize>) -> Vec<Bounds<Pixels>> {
         let Some(layout) = self.layout.as_ref() else { return Vec::new() };
+        Self::rects_in(layout, field, selection)
+    }
+
+    /// [`Self::selection_rects`] in a layout.
+    fn rects_in(layout: &NoteLayout, field: Field, selection: &Range<usize>) -> Vec<Bounds<Pixels>> {
         let origin = Self::field_origin(layout, field);
         let area = layout.area(field);
         let mut rects = Vec::new();
@@ -1518,6 +1597,27 @@ impl NoteEditor {
             }
             let start = selection.start.max(range.start) - range.start;
             let end = selection.end.min(range.end) - range.start;
+            if let Some(lines) = &paragraph.inline {
+                for (row, line) in lines.iter().enumerate() {
+                    let last_row = row + 1 == lines.len();
+                    let (line_start, line_end) = (line.range.start, line.range.end);
+                    if end < line_start || start > line_end || (start == line_end && !last_row) {
+                        continue;
+                    }
+                    let x1 = line.x_for(start.max(line_start));
+                    let reaches_edge = (last_row && through_break) || (!last_row && end >= line_end);
+                    let x2 = if reaches_edge { area.right - paragraph.x } else { line.x_for(end.min(line_end)) };
+                    if x2 <= x1 && !reaches_edge {
+                        continue;
+                    }
+                    let height = line.height + if last_row { paragraph.after } else { px(0.) };
+                    rects.push(Bounds::new(
+                        origin + point(paragraph.x + x1, paragraph.top + line.top),
+                        size((x2 - x1).max(px(4.)), height),
+                    ));
+                }
+                continue;
+            }
             let line = &paragraph.line;
             let mut starts = vec![0usize];
             for boundary in line.wrap_boundaries() {
@@ -1792,6 +1892,39 @@ impl NoteEditor {
                         .ok();
                     continue;
                 }
+                if let Some(lines) = &paragraph.inline {
+                    for line in lines {
+                        for piece in &line.pieces {
+                            match piece {
+                                inline::Piece::Text { x, line: shaped, .. } => {
+                                    shaped
+                                        .paint(
+                                            top_left + point(*x, line.top + line.text_top + paragraph.shift),
+                                            paragraph.line_height,
+                                            gpui::TextAlign::Left,
+                                            None,
+                                            window,
+                                            cx,
+                                        )
+                                        .ok();
+                                }
+                                inline::Piece::Picture { x, image, size: picture, .. } => {
+                                    let at = top_left + point(*x, line.top + line.baseline - picture.height);
+                                    window
+                                        .paint_image(
+                                            Bounds::new(at, *picture),
+                                            Bounds::new(at, *picture),
+                                            Default::default(),
+                                            image.clone(),
+                                            0,
+                                            false,
+                                        )
+                                        .ok();
+                                }
+                            }
+                        }
+                    }
+                }
                 paragraph
                     .line
                     .paint(
@@ -1805,9 +1938,12 @@ impl NoteEditor {
                     .ok();
                 if let Some(marker) = &paragraph.marker {
                     let x = top_left.x - MARKER_GAP - marker.width;
+                    // On the first line's baseline, which a picture in it lowers.
+                    let first =
+                        paragraph.inline.as_ref().and_then(|lines| lines.first()).map_or(px(0.), |line| line.text_top);
                     marker
                         .paint(
-                            point(x, top_left.y + paragraph.shift),
+                            point(x, top_left.y + first + paragraph.shift),
                             paragraph.line_height,
                             gpui::TextAlign::Left,
                             None,
@@ -1850,6 +1986,11 @@ impl NoteEditor {
             Field::Body => self.body_focus.clone(),
         };
         window.handle_input(&focus, ElementInputHandler::new(bounds, cx.entity()), cx);
+        if has_focus {
+            self.offer_writing_tools(window);
+        } else {
+            self.withdraw_writing_tools();
+        }
     }
 
     fn render_missing(&self) -> gpui::AnyElement {

@@ -318,6 +318,22 @@ impl NoteEditor {
             }
             let start = range.start.max(paragraph_range.start) - paragraph_range.start;
             let end = range.end.min(paragraph_range.end) - paragraph_range.start;
+            let glyphs_bottom = (paragraph.line_height - paragraph.ascent - paragraph.descent) / 2.
+                + paragraph.shift
+                + paragraph.ascent
+                + paragraph.descent;
+            if let Some(lines) = &paragraph.inline {
+                for line in lines {
+                    if end <= line.range.start || start >= line.range.end {
+                        continue;
+                    }
+                    let x1 = line.x_for(start.max(line.range.start));
+                    let x2 = line.x_for(end.min(line.range.end));
+                    let y = paragraph.top + line.top + line.text_top + glyphs_bottom - px(DOT / 2.);
+                    spans.push((point(paragraph.x + x1, y), x2 - x1));
+                }
+                continue;
+            }
             let line = &paragraph.line;
             let mut starts = vec![0usize];
             for boundary in line.wrap_boundaries() {
