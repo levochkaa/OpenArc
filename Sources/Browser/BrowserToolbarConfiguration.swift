@@ -106,7 +106,7 @@ struct BrowserToolbarConfiguration: Equatable {
 
     /// Places items along a bar: fixed widths in order, and flexible spaces sharing
     /// what remains. Two flexible spaces center what stands between them, as far
-    /// as the items on either side allow.
+    /// as the items on either side allow (`Core/openarc-core/src/toolbar.rs`).
     static func spans(
         for widths: [CGFloat?],
         spacing: CGFloat,
@@ -114,28 +114,13 @@ struct BrowserToolbarConfiguration: Equatable {
         length: CGFloat,
         flexibleMinimum: CGFloat = 0,
     ) -> [(start: CGFloat, width: CGFloat)] {
-        let fixed = widths.compactMap(\.self).reduce(0, +)
-        let flexibleIndices = widths.indices.filter { widths[$0] == nil }
-        let gaps = spacing * CGFloat(max(widths.count - 1, 0))
-        let free = max(length - padding * 2 - fixed - gaps, 0)
-        var flexibleWidths = [Int: CGFloat]()
-        if flexibleIndices.count == 2 {
-            let before = widths[..<flexibleIndices[0]].compactMap(\.self).reduce(0, +)
-            let after = widths[(flexibleIndices[1] + 1)...].compactMap(\.self).reduce(0, +)
-            let first = min(max((free + after - before) / 2, 0), free)
-            flexibleWidths[flexibleIndices[0]] = max(first, flexibleMinimum)
-            flexibleWidths[flexibleIndices[1]] = max(free - first, flexibleMinimum)
-        } else {
-            for index in flexibleIndices {
-                flexibleWidths[index] = max(free / CGFloat(flexibleIndices.count), flexibleMinimum)
-            }
-        }
-        var x = padding
-        return widths.enumerated().map { index, width in
-            let span = (start: x, width: width ?? flexibleWidths[index] ?? 0)
-            x += span.width + spacing
-            return span
-        }
+        coreToolbarSpans(
+            widths: widths.map { $0.map(Double.init) },
+            spacing: spacing,
+            padding: padding,
+            length: length,
+            flexibleMinimum: flexibleMinimum,
+        ).map { (start: CGFloat($0.start), width: CGFloat($0.width)) }
     }
 
     private static func items(_ values: [String]) -> [BrowserToolbarItem] {

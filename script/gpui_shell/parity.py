@@ -1690,6 +1690,14 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                      + f"for i in 1...{steps} {{ post(.leftMouseDragged, CGPoint(x: s.x + {bx} * Double(i) / {steps}, "
                      f"y: s.y + {by} * Double(i) / {steps})) }}\n")
             release = f"post(.leftMouseUp, CGPoint(x: s.x + {bx}, y: s.y + {by}))\n"
+            if step.get("alt"):
+                # Option goes down before the press and up after the release, so it is not left held.
+                option = ("func option(_ down: Bool) { let e = CGEvent(keyboardEventSource: nil, virtualKey: 58, "
+                          "keyDown: down); e?.type = .flagsChanged; e?.flags = down ? .maskAlternate : []; "
+                          "e?.post(tap: .cghidEventTap); usleep(30000) }\n")
+                prelude += option
+                carry = "option(true)\n" + carry
+                release += "option(false)\n"
             if step.get("hold"):
                 # `hold`: the copy is captured with the element still held over the place, then let go.
                 run(["/usr/bin/swift", "-e", prelude + carry], check=False)

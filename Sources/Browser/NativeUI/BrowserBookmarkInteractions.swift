@@ -11,22 +11,26 @@ enum BrowserBookmarkDrop: Equatable {
 
     /// `spans` are the items on screen with their edges along the drag axis, and
     /// `baseIndex` is the first one's place in its folder. The middle of a folder
-    /// means inside it, and everything else means before or after an item.
+    /// means inside it, and everything else means before or after an item
+    /// (`Core/openarc-core/src/bookmarks/mod.rs`).
     static func location(
         at position: CGFloat,
         spans: [(item: BrowserBookmarkItem, start: CGFloat, end: CGFloat)],
         folderID: String?,
         baseIndex: Int = 0,
     ) -> BrowserBookmarkDrop {
-        for (offset, span) in spans.enumerated() where position < span.end {
-            let width = span.end - span.start
-            if span.item.isFolder, position > span.start + width / 4, position < span.end - width / 4 {
-                return .into(folderID: span.item.id)
-            }
-            let isFirstHalf = position < span.start + width / 2
-            return .between(folderID: folderID, index: baseIndex + offset + (isFirstHalf ? 0 : 1))
+        let drop = coreBookmarkDrop(
+            position: position,
+            spans: spans.map {
+                CoreBookmarkSpan(id: $0.item.id, isFolder: $0.item.isFolder, start: $0.start, end: $0.end)
+            },
+            folderId: folderID,
+            baseIndex: Int64(baseIndex),
+        )
+        switch drop {
+        case .between(let folderID, let index): return .between(folderID: folderID, index: Int(index))
+        case .into(let folderID): return .into(folderID: folderID)
         }
-        return .between(folderID: folderID, index: baseIndex + spans.count)
     }
 }
 

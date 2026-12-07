@@ -249,9 +249,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   page unchanged. `small-window-front-zoomed`, `-front-find`, `-front-reset` (pointer, each copy brought to the
   front): GPUI's page zooms with the note and opens the find bar, while the AppKit copy's panel still took neither
   (activation brings its browser window forward), so the comparison is against `BrowserPeekPanel`'s code. Left: there
-  GPUI's page also shows the engine's own zoom bubble, as the page itself takes ⌘= besides the shell's action
-  (`reserve_action` does not keep it from the page in the small window); the background `-zoomed` steps reach neither
-  copy. A
+  GPUI's page also shows Chrome's own zoom bubble. The key does not reach the page besides the shell's action (one
+  step: the bubble and the note both read 110 %); the bubble is the engine's answer to the shell's `setZoomLevel` on
+  the small window's page, which the browser windows' pages do not show (both copies' browser windows in front, ⌘=:
+  the note alone). Keeping it away takes the engine (its zoom controller's bubble), not rebuilt here. The background
+  `-zoomed` steps reach neither copy. A
   small window not in front for the time set in Settings ▸ Links (12 hours unless changed, never with Never) closes,
   looked for every minute as the Mac app's `sweepSmallWindows` does (unit test of the rule). Left: the launcher's own
   curve and look, unchecked (the step captures the small window); links from other apps, which go through link
@@ -275,10 +277,12 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   `peek-tab-back` 0.5 %, the card hidden and back in both). Open as Tab's menu (a right click on it, or ⇧⌘O) lists
   the window's Spaces under Open In with their icons, and the one chosen takes the page as a tab. ⌘F finds in the
   card's page and the zoom commands zoom it, the note at its top trailing corner. `peek-find` shows GPUI's find bar
-  in the card (the background AppKit card takes ⌘F as nothing and Escape then closes it). The zoom is unchecked live
-  in GPUI's card: neither the background steps (`peek-zoomed`, `peek-zoom-reset`: AppKit's card zooms with its note)
-  nor the front ones (`peek-front-zoomed`: activation leaves the GPUI browser window key, so ⌘= goes there) reach it,
-  and Open In's menu is unchecked live too. Left: links from pinned tabs to other sites (link rules), Undo for a
+  in the card (the background AppKit card takes ⌘F as nothing and Escape then closes it). The browser window's zoom
+  commands zoom the card's page while a card shows over the shown tab, as AppKit's card takes them (the window's
+  View ▸ Zoom In through the control file: the card's page at 110 % with its note at the card's top trailing corner,
+  where AppKit's shows). The keys themselves still reach neither GPUI window: `peek-zoomed` (background) and
+  `peek-card-zoomed` (pointer: the copy in front, a click into the card's page, then ⌘=) zoom AppKit's card and not
+  GPUI's; and Open In's menu is unchecked live too. Left: links from pinned tabs to other sites (link rules), Undo for a
   closed card.
 - Incognito windows. GPUI: File ▸ New Incognito Window (⇧⌘N) opens a window of its own session beside the front
   one, which nothing saves and the profile's windows do not share; its pages keep no data (the engine's ephemeral
@@ -366,13 +370,33 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   (`extension_bridge.mm` on main), so before any page has had focus an action does nothing. Back, Forward, Reload
   and Stop, the address and Copy Link are the header's (see the tooltips and current-URL rows); the Split View button
   and toolbar customization show only in the site toolbar, the next item.
-- The site toolbar over the page (⇧⌘D) and the bookmarks bar (`BrowserBookmarksBarNSView`). Not in GPUI yet: View ▸
-  Show Toolbar, Customize Toolbar… and Show Bookmarks Bar show unavailable. The toolbar is the site controls in
-  their toolbar mode (Back, Forward, Reload, the address, Copy Link, the extensions, Split View with its menu and the
-  site control center, in the order `BrowserToolbarCustomization` keeps, with its sheet of items to drag in); the bar
-  lists the profile's bookmarks with folder panels and their drags (`BrowserBookmarkFolderPanel`,
-  `BrowserBookmarkInteractions`). Each is a surface of its own, some 1,000 lines of AppKit, left for a pass of its
-  own; the sidebar's header row, which these share their buttons with, is done (above).
+- The site toolbar over the page (⇧⌘D) and the bookmarks bar (`BrowserBookmarksBarNSView`). GPUI
+  (`window/site_toolbar.rs`, `toolbar_customize.rs`, `bookmarks_bar.rs`): View ▸ Show/Hide Toolbar, Customize
+  Toolbar… and Show Bookmarks Bar (⇧⌘B, checked) work, on AppKit's settings (`siteURLToolbarEnabled`,
+  `toolbarConfiguration`, `bookmarksBarVisible`). The toolbar holds the stored items in their order (the core's
+  `toolbar` rules, its standard items, palette, symbols and spans, which the Swift toolbar now uses too): Back,
+  Forward, Reload/Stop, Copy Link, the address (centered, cut in its middle, the full address with Show Full URL), the
+  pinned extensions and plugin buttons, Split View (its menu in a split), the site control center (its popover hangs
+  from the toolbar's button) and any command of the palette. The sidebar's header leaves out the navigation buttons and
+  the address row meanwhile, the page and everything placed on it (prompts, the find bar, the zoom note, the split
+  panes, captures) start below the bars, and both bars appear at once and fade on the sidebar's curve. The toolbar's
+  and the address's menu are AppKit's item for item. Customize Toolbar… outlines the items (flexible spaces dashed)
+  and shows the palette 8 pt under the toolbar (its hint, the tiles, Restore Defaults and Done), drawn in the window
+  where AppKit's is a child window. The bookmarks bar lists the bar's bookmarks and folders (icon, 12.5 pt title, at
+  most 220 pt), the » button with the rest, the star (filled for a bookmarked page); a folder opens its 280 pt panel
+  under it, a folder in a panel its own beside its row, moving along the bar switches folders; items and the bar have
+  `BrowserBookmarkInteractions`' menus (open in a tab, small window, split, incognito; Edit… and Rename… in the
+  bookmark editor, a native sheet of the same fields; cut, copy, paste, delete; Add Page…, Add Folder…, Manage, Hide);
+  bookmarks drag between items and into a folder's middle half, which opens after 0.45 s (the core's
+  `bookmark_drop`, used by both interfaces). Steps (the `BAR_STEPS`, run by name with their bookmarks fixture):
+  `site-toolbar` 0.3 %, `bookmarks-bar` 0.4 %, `bookmarks-folder` 0.6 % (AppKit's panel composed into its window),
+  `bookmarks-folder-closed` 0.4 %, `toolbar-customize` 2.5 % (the palette's glyph edges), `toolbar-customize-done`,
+  `-hidden` 0.2–0.3 %. Left: the toolbar and the bookmarks bar lie in the window's title bar strip, whose drags
+  AppKit's titled window takes over after a few points: carried with the real pointer (`toolbar-item-moved`,
+  `-removed`, `bookmark-moved`), a toolbar item or bookmark stays where it was in GPUI (the window takes the drag)
+  while AppKit's move, so those drags are checked by the unit tests of the drop rules only; Escape in a folder panel
+  (the page keeps the keys); the panels and the palette show over the page on Windows and Linux only where the page
+  leaves room.
 - Current-URL action visibility (0.15 s in, 0.12 s out), the trailing URL mask. GPUI: while the pointer is over the
   sidebar of the key window, Copy Link (⇧⌘C) and the site's controls (AppKit's drawn glyph) fade in at the address
   row's end and the address fades out before them. Without a page the search prompt and its magnifier slide in
@@ -554,10 +578,17 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   AppKit's outline and shadow, held where it was taken. A tab that changes section takes the page it comes back to
   from the core (`core_pinned_url_after_move`, which the shell's drops skipped before). Steps `drag-to-pinned` 1.0 %
   (held: the line over the pinned row, the preview in place) and `-dropped` 0.2 %, `drag-into-folder` 1.0 % and
-  `-dropped` 0.2 % (pointer). Left: dragging several tabs and folders, the Split View a tab makes resting 0.5 s on a
-  row's middle, the preview landing (0.12 s) and the rows placed by the drop, edge autoscroll, the side margins that
-  switch Spaces, ⌥-drops that copy, Favorites' projected order, and links and files dragged in from pages or other
-  apps; between windows see Several windows above.
+  `-dropped` 0.2 % (pointer). Also (`window/sidebar_drag.rs`): near the list's top or bottom edge it scrolls, up to 480
+  pt a second deeper into the edge's 32 pt; resting in the sidebar's side margin beside the rows switches to the Space
+  on that side after 0.5 s, and on every 0.9 s; resting 0.5 s on the middle half of another tab's row offers a Split
+  View, the half it will take lit, and the drop makes it; Option held at the drop leaves a copy at the line; files
+  dragged in from other apps find the line and open there as background tabs. Steps (pointer, run by name):
+  `drag-split` 1.0 % and `-dropped` 0.5 %, `drag-margin-space` 0.9 % (both on the next Space; GPUI's preview floats
+  over the page where AppKit's is clipped to the sidebar) and `-dropped` 0.1 %, `drag-copy` 1.3 % and `-dropped` 0.6 %.
+  Autoscroll and files are unit-tested only (the fixture's list does not scroll; no file drag from another app in the
+  run). Left: dragging several tabs and folders, the preview landing (0.12 s) and the rows placed by the drop,
+  Favorites' projected order, and links dragged in from pages or other apps (GPUI's window takes file drags only:
+  it needs a GPUI patch for the pasteboard's URL types); between windows see Several windows above.
 
 ### Spaces
 
@@ -631,8 +662,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   `share-add` 7.4 %: AppKit's flow makes the window key before its sheet, so its default button shows blue where
   the background GPUI copy's stays gray; `share-folder-confirm` also crops the GPUI sheet short), Accounts' links
   6.5 % (the GPUI copy, reading the list after both shared, also lists the AppKit copy's folder), the window with
-  the added folder at the top of the Space 3.2 %. Left: the added link's tab keeps `openarc://share/<id>` as its
-  address where AppKit's shows about:blank; Windows and Linux hand no link over yet (their engine has no hand-over hook), and their
+  the added folder at the top of the Space 3.2 %. A tab opened at the link (by a page's link, the agent or the command
+  bar) shows about:blank once the engine hands the link over, as AppKit's (unit test; the live `share` step stopped
+  this round at its first sheet's capture). Left: Windows and Linux hand no link over yet (their engine has no hand-over hook), and their
   alerts are GPUI's own.
 
 ### Command bar
