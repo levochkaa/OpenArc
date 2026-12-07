@@ -1267,10 +1267,14 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Minimize, Zoom and Bring All to Front with AppKit's own selectors (GPUI patch 0011), so
   AppKit adds its window items after Zoom as in the AppKit interface. The window takes the shown page's title, as the
   Window menu lists it. The other items work as the Mac app's do (`window/menu_commands.rs`, their state in
-  `MenuExtras`): Set as Default Browser (ticked and dimmed once it is), Restore Last Closed Tab (⇧⌘T: the newest tab
-  closed into the Archive since launch), New Profile (Settings ▸ Profiles), Import and Export Notes, Share… (the
-  system's picker; the Mac only), Capture Full Page (the page as tall as its content, through DevTools, on the
-  clipboard), Save Page As (⇧⌘S: AppKit's panel with its Format popup, the engine saving), Print, Add Bookmark,
+  `MenuExtras`): Set as Default Browser (ticked and dimmed once it is), Restore Last Closed Tab (⇧⌘T: Undo while the
+  latest step closed tabs, else the newest tab closed into the Archive since launch), New Profile (Settings ▸ Profiles), Import and Export Notes, Share… (the
+  system's picker; the Mac only), Capture Full Page (the page as tall as its content at its zoom, through DevTools, on
+  the clipboard; the core makes the screenshot's parameters for both interfaces, and the AppKit interface now captures
+  Chrome engine pages too, which it left out), Capture in Portrait Mode (also in the site menu: AppKit's dark card
+  over the page's middle, its picture and hue slider drawn by the system as `BrowserPortraitCaptureView` draws them,
+  the copy with the capture's sound and note, Escape or a click outside closing it; the card 3.8 % against AppKit's,
+  its text's antialiasing and the page's picture at another window size, the slider and backdrop to the pixel), Save Page As (⇧⌘S: AppKit's panel with its Format popup, the engine saving), Print, Add Bookmark,
   Copy URL as Quote (the selection widened to words as a text fragment, published as a quote when signed in), Find
   Next and Previous (⌘G, ⇧⌘G, while the find bar has matches), Use Selection to Find (the page writes its selection to
   the find pasteboard), Jump to Selection, View ▸ Appearance (the app's own, ticked), Force Refresh, Clear Cookies
@@ -1281,7 +1285,16 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Space, View History, View Archive… and Clear Archive… (the Library's Archive and AppKit's question), the
   Extensions menu with the enabled extensions, Add Extension… and Manage Extensions…, Stay On Top (ticked), and Help's
   Welcome, Getting Started, Essential Keyboard Shortcuts, Contact the Team, Report an Issue, Privacy Policy, Terms of
-  Use, Reveal OpenArc Data and Copy OpenArc Info. Edit's Undo, Redo, Delete, Paste and Match Style and its Spelling
+  Use, Reveal OpenArc Data, Copy OpenArc Info and Restore Data (AppKit's window over the profile's dated copies, its
+  confirmation sheet, then a restart into the copy chosen; the shell keeps a copy a day and puts a chosen one in place
+  before the profile's database opens, as the Mac app's `BrowserSessionSnapshots` does). Edit's Undo and Redo name and
+  take back the person's tab actions as the Mac app's `BrowserTabUndoManager` does (`session/undo.rs`,
+  `window/undo.rs`): a new tab closes again ("Undo New Tab…"), a closed one comes back where it was and out of the
+  Archive ("Undo Archive Tab"), and moving, pinning ("Undo Pin Tab"), renaming, folders and Split View are put back,
+  only what that edit changed, through the drop path with the core's arrangement rules; Clear's closes are one step.
+  A page typed in after the latest step undoes its own typing first, as the Mac app's undo target routes it
+  (`openarc_native::commands::watch_page_typing`). Checked side by side in both copies: the same titles after opening,
+  closing, undoing and redoing a tab and after pinning one, and the same tabs in the same places. Edit's Undo, Redo, Delete, Paste and Match Style and its Spelling
   and Grammar, Substitutions, Transformations and Speech items carry AppKit's own selectors (`checkSpelling:`,
   `uppercaseWord:`, GPUI patch 0020), so a page's own view takes them as in the Mac app, and the shell's editors take
   them otherwise (`ui/text_services.rs`, see **Notes**); Format ▸ Font's Bold, Italic and Underline style the note, the
@@ -1290,8 +1303,7 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Edit menu by itself, moves right after Find each time the menus are set or AppKit adds it again
   (`openarc_native::place_writing_tools`), with no separator left doubled, so both Edit menus list the same items in
   the same order (`app-menus` 0.0 %). Left unavailable: Check for Updates… (the shell has no updater; Sparkle is the
-  Mac app's), Capture in Portrait Mode (AppKit's portrait card, `BrowserPortraitCaptureView`, is not in the shell),
-  Restore Data (the restore points' window), Record Trace… (the CEF trace recorder; the Chrome engine's contract has
+  Mac app's), Record Trace… (the CEF trace recorder; the Chrome engine's contract has
   no trace), Find and Replace (unavailable in the Mac app's browser windows too), and Open Page in WebKit, Add
   Add-on to WebKit Pages and its submenu (the shell has no WebKit pages beside its engine's). A copy in the
   background shows its items unavailable in GPUI, as GPUI enables an item only for its active window, so the
@@ -1301,9 +1313,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   interface's (compared element by element over accessibility in both copies): Hide and Show sidebar, Go back, Go
   forward, Reload this page (also while it shows Stop), View Library, each Space button by its Space's title, the
   window buttons (`browser.window.control.0`–`2`: Close Window, Minimize Window, Full Screen), the command bar's
-  field (`browser.command.query`, Search or Enter URL...), the Easel's tools by their titles. Left: AccessKit gives a
-  control's label as its title where AppKit gives a description, Settings' switches are check boxes where AppKit's
-  are buttons, the command bar's rows are buttons where AppKit's are table cells, the other Spaces' rows are not in
+  field (`browser.command.query`, Search or Enter URL...), the Easel's tools by their titles. A control's label is its
+  AXDescription with no AXTitle, and an element without a subrole has none, as AppKit's controls give them (GPUI patch
+  0022 over AccessKit's element class; the main window's buttons compared element by element). Left: Settings'
+  switches are check boxes where AppKit's are buttons, the command bar's rows are buttons where AppKit's are table cells, the other Spaces' rows are not in
   the tree while their Space is off screen, and help texts (the search menu's) are not given.
 
 ## What GPUI gives and what it lacks
