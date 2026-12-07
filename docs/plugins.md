@@ -166,7 +166,7 @@ contributions: changing any of them asks the person again; changing the version 
 | `state.events` | `tabs` (the tab list after each change), `navigation` (each tab's new address) |
 | `state.intents` | `open`, `group` (a Today folder), `move` (within the tab's section) |
 | `storage` | a private key-value store, 2 MB |
-| `secrets` | Keychain items of its own, and secret settings |
+| `secrets` | Keychain items of its own (a copy with a runtime suffix keeps its own), and secret settings |
 | `network` | `net.fetch` to these hosts (`*.domain` included); a redirect off them is refused |
 
 `core_plugin_check_request` holds every request to these before the browser does anything; `ui.toast`,
@@ -295,7 +295,12 @@ these modules directly instead of through UniFFI. Nothing in the core depends on
    - Add commands to the command bar, toolbar items next to its page controls, tab menu items to its sidebar menu, and
      ask decide hooks where it opens tabs (`plugins::decision` reads the answer).
 
+The shell does this in `Desktop/openarc-shell/src/plugins.rs` on the Mac: the registry, the consent panel, the host
+and its channel, the requests above, `openarc plugins` and Settings' switches and settings. Its views, toasts,
+command bar rows, toolbar buttons, tab menu items, decide hooks and plugin themes are not drawn or asked yet.
+
 ## Not covered yet
 
-- Plugins on Linux and Windows; userscripts in Ladybird frames and before a Ladybird page has loaded.
+- Plugins on Linux and Windows: the core has no sandbox there, so `PluginSandbox` refuses and every plugin stays off
+  with that reason, in both shells. Userscripts in Ladybird frames and before a Ladybird page has loaded.
 - Plugin pages (web views of the plugin's own files) and sidecar programs; JSX needs a bundler, as for userscripts.

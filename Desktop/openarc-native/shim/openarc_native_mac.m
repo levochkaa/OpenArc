@@ -326,6 +326,170 @@ uint8_t* oa_native_request(const char* method, const char* url, const char* head
   }
 }
 
+/// Sends an HTTP request as `oa_native_request` does, cookie-free and uncached, and also hands back the address the
+/// answer came from after redirects (`final_url`) and its header lines (`name: value`, lowercase names, one a line),
+/// both for the caller to free with `oa_native_free`. NULL with a zero status when no answer came.
+uint8_t* oa_native_request_detailed(const char* method, const char* url, const char* headers, const uint8_t* body,
+                                    size_t body_length, int32_t* status, char** final_url, char** response_headers,
+                                    size_t* length) {
+  @autoreleasepool {
+    *status = 0;
+    *length = 0;
+    *final_url = NULL;
+    *response_headers = NULL;
+    NSURL* address = [NSURL URLWithString:[NSString stringWithUTF8String:url]];
+    if (!address) {
+      return NULL;
+    }
+    NSURLSessionConfiguration* configuration = NSURLSessionConfiguration.ephemeralSessionConfiguration;
+    configuration.HTTPCookieStorage = nil;
+    configuration.HTTPShouldSetCookies = NO;
+    configuration.URLCache = nil;
+    configuration.timeoutIntervalForRequest = 30;
+    configuration.timeoutIntervalForResource = 30;
+    NSURLSession* session = [NSURLSession sessionWithConfiguration:configuration];
+    NSMutableURLRequest* request = [NSMutableURLRequest requestWithURL:address];
+    request.HTTPMethod = [NSString stringWithUTF8String:method];
+    for (NSString* line in [[NSString stringWithUTF8String:headers] componentsSeparatedByString:@"\n"]) {
+      NSRange colon = [line rangeOfString:@":"];
+      if (colon.location == NSNotFound) {
+        continue;
+      }
+      NSString* value = [[line substringFromIndex:colon.location + 1]
+          stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+      [request setValue:value forHTTPHeaderField:[line substringToIndex:colon.location]];
+    }
+    if (body && body_length) {
+      request.HTTPBody = [NSData dataWithBytes:body length:body_length];
+    }
+    __block NSData* answer = nil;
+    __block NSHTTPURLResponse* reply = nil;
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    NSURLSessionDataTask* task = [session dataTaskWithRequest:request
+                                            completionHandler:^(NSData* data, NSURLResponse* response, NSError* error) {
+                                              if (!error && [response isKindOfClass:NSHTTPURLResponse.class]) {
+                                                reply = (NSHTTPURLResponse*)response;
+                                                answer = data;
+                                              }
+                                              dispatch_semaphore_signal(done);
+                                            }];
+    [task resume];
+    dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 31 * NSEC_PER_SEC));
+    [session finishTasksAndInvalidate];
+    if (!reply) {
+      return NULL;
+    }
+    *status = (int32_t)reply.statusCode;
+    *final_url = strdup(reply.URL.absoluteString.UTF8String ?: "");
+    NSMutableArray<NSString*>* lines = [NSMutableArray array];
+    [reply.allHeaderFields enumerateKeysAndObjectsUsingBlock:^(id name, id value, BOOL* stop) {
+      [lines addObject:[NSString stringWithFormat:@"%@: %@", [[name description] lowercaseString], value]];
+    }];
+    *response_headers = strdup([lines componentsJoinedByString:@"\n"].UTF8String ?: "");
+    uint8_t* bytes = malloc(MAX(answer.length, 1));
+    memcpy(bytes, answer.bytes, answer.length);
+    *length = answer.length;
+    return bytes;
+  }
+}
+
+/// The panel that asks the person to turn a plugin on: its title asks, the body lists what the plugin may do, and Leave
+/// Off (Escape) or Turn On (Return) answers. A non-activating panel over `view`'s window, as the AppKit interface's
+/// `BrowserPluginConsentPanel`; `done` runs once with the answer.
+@interface OpenArcPluginConsentPanel : NSPanel
+@property(nonatomic, copy) void (^answer)(BOOL);
+@end
+
+@implementation OpenArcPluginConsentPanel
+
+- (BOOL)canBecomeMainWindow {
+  return NO;
+}
+
+- (void)finish:(BOOL)approved {
+  void (^answer)(BOOL) = self.answer;
+  self.answer = nil;
+  [self.parentWindow removeChildWindow:self];
+  [self orderOut:nil];
+  if (answer) {
+    answer(approved);
+  }
+}
+
+- (void)allow:(id)sender {
+  [self finish:YES];
+}
+
+- (void)leave:(id)sender {
+  [self finish:NO];
+}
+
+@end
+
+void oa_native_plugin_consent(void* view, const char* title, const char* body, const char* allow, const char* leave,
+                              void (*done)(void* context, bool approved), void* context) {
+  NSWindow* parent = view ? ((__bridge NSView*)view).window : nil;
+  OpenArcPluginConsentPanel* panel =
+      [[OpenArcPluginConsentPanel alloc] initWithContentRect:NSMakeRect(0, 0, 380, 10)
+                                                   styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskNonactivatingPanel
+                                                     backing:NSBackingStoreBuffered
+                                                       defer:YES];
+  panel.title = [NSString stringWithUTF8String:title];
+  panel.releasedWhenClosed = NO;
+  panel.becomesKeyOnlyIfNeeded = YES;
+  panel.hidesOnDeactivate = NO;
+  panel.accessibilityIdentifier = @"browser.plugin.consent";
+  NSTextField* text = [NSTextField wrappingLabelWithString:[NSString stringWithUTF8String:body]];
+  text.font = [NSFont systemFontOfSize:12];
+  text.preferredMaxLayoutWidth = 320;
+  [text.widthAnchor constraintEqualToConstant:320].active = YES;
+  NSButton* leaveButton = [NSButton buttonWithTitle:[NSString stringWithUTF8String:leave]
+                                             target:panel
+                                             action:@selector(leave:)];
+  NSButton* allowButton = [NSButton buttonWithTitle:[NSString stringWithUTF8String:allow]
+                                             target:panel
+                                             action:@selector(allow:)];
+  leaveButton.bezelStyle = NSBezelStyleRounded;
+  allowButton.bezelStyle = NSBezelStyleRounded;
+  allowButton.keyEquivalent = @"\r";
+  leaveButton.keyEquivalent = @"\033";
+  NSStackView* buttons = [NSStackView stackViewWithViews:@[ leaveButton, allowButton ]];
+  buttons.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+  buttons.spacing = 8;
+  NSStackView* stack = [NSStackView stackViewWithViews:@[ text, buttons ]];
+  stack.orientation = NSUserInterfaceLayoutOrientationVertical;
+  stack.spacing = 14;
+  stack.alignment = NSLayoutAttributeLeading;
+  stack.edgeInsets = NSEdgeInsetsMake(16, 20, 16, 20);
+  panel.contentView = stack;
+  [panel setContentSize:stack.fittingSize];
+  // Kept until answered.
+  static NSMutableSet<OpenArcPluginConsentPanel*>* open;
+  if (!open) {
+    open = [NSMutableSet set];
+  }
+  [open addObject:panel];
+  __weak OpenArcPluginConsentPanel* weakPanel = panel;
+  panel.answer = ^(BOOL approved) {
+    done(context, approved);
+    OpenArcPluginConsentPanel* shown = weakPanel;
+    if (shown) {
+      dispatch_async(dispatch_get_main_queue(), ^{
+        [open removeObject:shown];
+      });
+    }
+  };
+  if (parent) {
+    NSRect frame = parent.frame;
+    [panel setFrameOrigin:NSMakePoint(NSMidX(frame) - NSWidth(panel.frame) / 2,
+                                      NSMidY(frame) - NSHeight(panel.frame) / 2)];
+    [parent addChildWindow:panel ordered:NSWindowAbove];
+  } else {
+    [panel center];
+    [panel orderFront:nil];
+  }
+}
+
 /// Fetches a page with a browser's user agent and `Accept`, waiting for it: the body when the answer succeeds, its type
 /// contains `mime` and it is at most `limit` bytes, else NULL. The caller frees it with `oa_native_free`.
 uint8_t* oa_native_fetch_page(const char* url, const char* user_agent, const char* accept, const char* mime,

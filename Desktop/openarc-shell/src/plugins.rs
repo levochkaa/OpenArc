@@ -1,0 +1,1156 @@
+//! Plugins (docs/plugins.md): `<config>/plugins/<name>/plugin.json` and a JavaScript main, as the Mac app's
+//! `BrowserPlugins` runs them. A plugin starts only after the person approved what its manifest asks for, and again
+//! after any change to that; its main runs in `openarc-plugin-host`, confined by the sandbox the core gives for this
+//! system (macOS's Seatbelt; Linux and Windows have none yet, so their plugins stay off with the core's reason), and
+//! the core checks every request against the manifest before the shell does anything. The registry (`plugins.json`:
+//! on, approved, values) and each plugin's `storage.json` are the Mac app's, beside the engine's profiles, so a
+//! person's approvals carry between the interfaces.
+//!
+//! The channel is descriptor 3 of the host, newline-delimited JSON both ways (`BrowserPluginHost`): the host's
+//! requests and logs come to the main thread, answers to the shell's calls are matched on the reading thread.
+
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    path::PathBuf,
+    rc::Rc,
+    sync::{Arc, Mutex},
+    time::{Duration, SystemTime},
+};
+
+use gpui::{App, AsyncApp, BorrowAppContext as _, Global};
+use openarc_core::plugins::{self, CorePluginManifest, CorePluginPlatform, CorePluginSetting};
+use serde_json::{Map, Value, json};
+
+use crate::ui::window::{BrowserWindow, windows};
+
+/// How much memory a plugin's main may use.
+const MEMORY_MB: u32 = 128;
+/// At most this many plugins are read.
+const MAX_PLUGINS: usize = 64;
+/// A plugin's storage holds at most this much.
+const MAX_STORAGE: usize = 2 << 20;
+/// An answer `net.fetch` hands back is at most this large.
+const MAX_FETCH: usize = 8 << 20;
+/// How often the folder is looked at for changes, and the tabs for the events plugins asked for.
+const WATCH_INTERVAL: Duration = Duration::from_millis(500);
+
+/// A folder of `<config>/plugins`, read.
+#[derive(Clone)]
+struct Entry {
+    name: String,
+    folder: PathBuf,
+    manifest: Option<CorePluginManifest>,
+    /// Why the plugin can't run: its manifest broke a rule, or its host couldn't start or stopped.
+    problem: Option<String>,
+}
+
+/// What `plugins.json` keeps for a plugin.
+#[derive(Clone, Default, PartialEq)]
+struct Record {
+    enabled: bool,
+    /// The manifest's approval key when the person approved it.
+    approved: Option<String>,
+    values: BTreeMap<String, String>,
+    toggles: BTreeMap<String, bool>,
+}
+
+/// The person's plugins and the hosts that run them.
+#[derive(Default)]
+pub struct Plugins {
+    entries: Vec<Entry>,
+    registry: BTreeMap<String, Record>,
+    hosts: HashMap<String, Rc<host::Host>>,
+    last_toast: HashMap<String, String>,
+    logs: HashMap<String, Vec<String>>,
+    /// The topics each plugin listens to.
+    subscriptions: HashMap<String, HashSet<String>>,
+    /// Each tab's address and the tab list as the plugins last heard of them.
+    last_urls: HashMap<String, String>,
+    last_tabs: Option<Value>,
+    /// The folder's plugins and their manifests' change times, read again when they change.
+    signature: Vec<(String, Option<SystemTime>)>,
+    started: bool,
+}
+
+impl Global for Plugins {}
+
+/// The config folder's `plugins`.
+pub fn folder() -> PathBuf {
+    crate::userscripts::config_folder().join("plugins")
+}
+
+/// Where the shell keeps what plugins hold: `Plugins` beside the engine's profiles, `Plugins-<suffix>` for a copy.
+fn data_folder() -> PathBuf {
+    let name = match crate::session::runtime_suffix(std::env::args()) {
+        Some(suffix) => format!("Plugins-{suffix}"),
+        None => "Plugins".to_owned(),
+    };
+    if cfg!(target_os = "macos") {
+        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+        home.join("Library/Application Support/OpenArc").join(name)
+    } else {
+        crate::data_directory().join(name)
+    }
+}
+
+/// `openarc-plugin-host`, beside the app's other tools (`Contents/Resources/bin` on the Mac).
+fn host_binary() -> Option<PathBuf> {
+    let executable = std::env::current_exe().ok()?;
+    let directory = executable.parent()?;
+    let name = if cfg!(windows) { "openarc-plugin-host.exe" } else { "openarc-plugin-host" };
+    [directory.join("../Resources/bin").join(name), directory.join(name), directory.join("bin").join(name)]
+        .into_iter()
+        .find(|path| path.is_file())
+        .and_then(|path| path.canonicalize().ok())
+}
+
+fn platform() -> CorePluginPlatform {
+    if cfg!(target_os = "macos") {
+        CorePluginPlatform::Mac
+    } else if cfg!(windows) {
+        CorePluginPlatform::Windows
+    } else {
+        CorePluginPlatform::Linux
+    }
+}
+
+/// A keychain service name as the Mac app's `BrowserRuntimeIdentity.keychainService` makes it: a copy with a
+/// runtime suffix keeps its own items.
+fn keychain_service(service: &str) -> String {
+    match crate::session::runtime_suffix(std::env::args()) {
+        Some(suffix) => format!("{service}.runtime-{suffix}"),
+        None => service.to_owned(),
+    }
+}
+
+/// `plugins.json` as the Mac app's `JSONEncoder` writes it: `{"plugins": {name: {enabled, approved?, values,
+/// toggles}}}`.
+fn parse_registry(value: &Value) -> BTreeMap<String, Record> {
+    let Some(plugins) = value.get("plugins").and_then(Value::as_object) else { return BTreeMap::new() };
+    plugins
+        .iter()
+        .map(|(name, record)| {
+            let values = record.get("values").and_then(Value::as_object).map_or_else(BTreeMap::new, |values| {
+                values.iter().filter_map(|(key, value)| Some((key.clone(), value.as_str()?.to_owned()))).collect()
+            });
+            let toggles = record.get("toggles").and_then(Value::as_object).map_or_else(BTreeMap::new, |values| {
+                values.iter().filter_map(|(key, value)| Some((key.clone(), value.as_bool()?))).collect()
+            });
+            let record = Record {
+                enabled: record.get("enabled").and_then(Value::as_bool).unwrap_or(false),
+                approved: record.get("approved").and_then(Value::as_str).map(str::to_owned),
+                values,
+                toggles,
+            };
+            (name.clone(), record)
+        })
+        .collect()
+}
+
+fn registry_json(registry: &BTreeMap<String, Record>) -> Value {
+    let plugins: Map<String, Value> = registry
+        .iter()
+        .map(|(name, record)| {
+            let mut object = json!({ "enabled": record.enabled, "values": record.values, "toggles": record.toggles });
+            if let Some(approved) = &record.approved {
+                object["approved"] = approved.clone().into();
+            }
+            (name.clone(), object)
+        })
+        .collect();
+    json!({ "plugins": plugins })
+}
+
+impl Plugins {
+    fn registry_path() -> PathBuf {
+        data_folder().join("plugins.json")
+    }
+
+    fn load_registry(&mut self) {
+        if let Some(value) =
+            std::fs::read(Self::registry_path()).ok().and_then(|data| serde_json::from_slice::<Value>(&data).ok())
+        {
+            self.registry = parse_registry(&value);
+        }
+    }
+
+    fn save_registry(&self) {
+        let _ = std::fs::create_dir_all(data_folder());
+        if let Ok(text) = serde_json::to_string_pretty(&registry_json(&self.registry)) {
+            let path = Self::registry_path();
+            let temporary = path.with_extension("json.tmp");
+            if std::fs::write(&temporary, text).is_ok() {
+                let _ = std::fs::rename(temporary, path);
+            }
+        }
+    }
+
+    fn should_run(&self, entry: &Entry) -> bool {
+        let (Some(manifest), Some(record)) = (&entry.manifest, self.registry.get(&entry.name)) else { return false };
+        record.enabled && record.approved.as_deref() == Some(manifest.approval_key.as_str())
+    }
+
+    /// The plugins whose additions show: on and approved.
+    fn active(&self) -> Vec<CorePluginManifest> {
+        self.entries.iter().filter(|entry| self.should_run(entry)).filter_map(|entry| entry.manifest.clone()).collect()
+    }
+
+    fn log(&mut self, name: &str, line: String) {
+        let lines = self.logs.entry(name.to_owned()).or_default();
+        lines.push(line);
+        if lines.len() > 200 {
+            lines.drain(..lines.len() - 200);
+        }
+    }
+
+    fn set_problem(&mut self, name: &str, problem: Option<String>) {
+        if let Some(entry) = self.entries.iter_mut().find(|entry| entry.name == name && entry.manifest.is_some()) {
+            entry.problem = problem;
+        }
+    }
+
+    fn folder_signature() -> Vec<(String, Option<SystemTime>)> {
+        let folder = folder();
+        let mut names: Vec<(String, Option<SystemTime>)> = std::fs::read_dir(&folder)
+            .map(|entries| {
+                entries
+                    .filter_map(Result::ok)
+                    .filter_map(|entry| entry.file_name().to_str().map(str::to_owned))
+                    .filter(|name| !name.starts_with('.'))
+                    .map(|name| {
+                        let modified = std::fs::metadata(folder.join(&name).join("plugin.json"))
+                            .and_then(|metadata| metadata.modified())
+                            .ok();
+                        (name, modified)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        names.sort();
+        names
+    }
+
+    fn read_folder() -> Vec<Entry> {
+        let folder = folder();
+        Self::folder_signature()
+            .into_iter()
+            .take(MAX_PLUGINS)
+            .filter(|(name, _)| folder.join(name).is_dir())
+            .map(|(name, _)| {
+                let path = folder.join(&name);
+                let manifest_path = path.join("plugin.json");
+                let read = match std::fs::metadata(&manifest_path) {
+                    Ok(metadata) if metadata.is_file() && metadata.len() <= 1 << 20 => {
+                        std::fs::read_to_string(&manifest_path).map_err(|_| "plugin.json is missing".to_owned())
+                    }
+                    _ => Err("plugin.json is missing".to_owned()),
+                }
+                .and_then(|json| plugins::read_manifest(name.clone(), json).map_err(|error| error.to_string()));
+                match read {
+                    Ok(manifest) => Entry { name, folder: path, manifest: Some(manifest), problem: None },
+                    Err(problem) => Entry { name, folder: path, manifest: None, problem: Some(problem) },
+                }
+            })
+            .collect()
+    }
+}
+
+/// Reads the folder and starts the plugins that are on and approved; then follows the folder and, for the plugins
+/// that asked, the tabs. Once for the app.
+pub fn start(cx: &mut App) {
+    if cx.try_global::<Plugins>().is_some_and(|plugins| plugins.started) {
+        return;
+    }
+    let mut plugins = Plugins { started: true, ..Plugins::default() };
+    plugins.load_registry();
+    cx.set_global(plugins);
+    reload(cx);
+    cx.spawn(async move |cx| {
+        loop {
+            cx.background_executor().timer(WATCH_INTERVAL).await;
+            cx.update(|cx| {
+                if Plugins::folder_signature() != cx.global::<Plugins>().signature {
+                    reload(cx);
+                }
+                send_tab_events(cx);
+            });
+        }
+    })
+    .detach();
+}
+
+/// Reads the folder again: hosts start for plugins turned on, stop for those turned off or whose manifest changed.
+pub fn reload(cx: &mut App) {
+    if cx.try_global::<Plugins>().is_none() {
+        cx.set_global(Plugins::default());
+    }
+    let read = Plugins::read_folder();
+    let signature = Plugins::folder_signature();
+    let (to_stop, to_start) = cx.update_global::<Plugins, _>(|plugins, _| {
+        let previous = std::mem::replace(&mut plugins.entries, read);
+        plugins.signature = signature;
+        let mut to_stop = Vec::new();
+        let mut to_start = Vec::new();
+        for entry in plugins.entries.clone() {
+            let was = previous.iter().find(|old| old.name == entry.name).and_then(|old| old.manifest.clone());
+            let running = plugins.hosts.contains_key(&entry.name);
+            if running && (was != entry.manifest || !plugins.should_run(&entry)) {
+                to_stop.push(entry.name.clone());
+            }
+            if plugins.should_run(&entry) && (!running || was != entry.manifest) {
+                to_start.push(entry.name.clone());
+            }
+            // A problem a host left stays until it starts again.
+            if let Some(old) = previous.iter().find(|old| old.name == entry.name)
+                && entry.manifest.is_some()
+                && old.manifest.is_some()
+                && !to_start.contains(&entry.name)
+                && let Some(found) = plugins.entries.iter_mut().find(|found| found.name == entry.name)
+            {
+                found.problem = old.problem.clone();
+            }
+        }
+        to_stop.extend(
+            plugins.hosts.keys().filter(|name| !plugins.entries.iter().any(|entry| &entry.name == *name)).cloned(),
+        );
+        (to_stop, to_start)
+    });
+    for name in to_stop {
+        stop_host(&name, cx);
+    }
+    for name in to_start {
+        start_host(&name, cx);
+    }
+}
+
+fn stop_host(name: &str, cx: &mut App) {
+    cx.update_global::<Plugins, _>(|plugins, _| {
+        if let Some(host) = plugins.hosts.remove(name) {
+            host.stop();
+        }
+        plugins.subscriptions.remove(name);
+    });
+}
+
+fn start_host(name: &str, cx: &mut App) {
+    let Some(entry) = cx.global::<Plugins>().entries.iter().find(|entry| entry.name == name).cloned() else { return };
+    let Some(main) = entry.manifest.as_ref().and_then(|manifest| manifest.main.clone()) else { return };
+    let started = (|| {
+        let host = host_binary().ok_or_else(|| "openarc-plugin-host isn't in this build".to_owned())?;
+        let folder = entry.folder.canonicalize().unwrap_or_else(|_| entry.folder.clone());
+        let request = plugins::CorePluginLaunchRequest {
+            host: host.to_string_lossy().into_owned(),
+            plugin_folder: folder.to_string_lossy().into_owned(),
+            main,
+            memory_mb: MEMORY_MB,
+        };
+        let argv = plugins::sandbox(platform()).command(&request).map_err(|error| error.to_string())?;
+        host::Host::spawn(name, &argv)
+    })();
+    match started {
+        Ok((host, events)) => {
+            let host = Rc::new(host);
+            cx.update_global::<Plugins, _>(|plugins, _| {
+                plugins.hosts.insert(name.to_owned(), host.clone());
+                plugins.set_problem(name, None);
+            });
+            let name = name.to_owned();
+            cx.spawn(async move |cx| {
+                while let Ok(event) = events.recv().await {
+                    let name = name.clone();
+                    let host = host.clone();
+                    cx.update(|cx| host_event(&name, &host, event, cx));
+                }
+            })
+            .detach();
+        }
+        Err(problem) => {
+            log::info!("plugin {name} doesn't start: {problem}");
+            cx.update_global::<Plugins, _>(|plugins, _| plugins.set_problem(name, Some(problem)));
+        }
+    }
+}
+
+fn host_event(name: &str, host: &Rc<host::Host>, event: host::Event, cx: &mut App) {
+    let current = cx.global::<Plugins>().hosts.get(name).is_some_and(|running| Rc::ptr_eq(running, host));
+    if !current {
+        return;
+    }
+    match event {
+        host::Event::Log { level, text } => {
+            cx.update_global::<Plugins, _>(|plugins, _| plugins.log(name, format!("{level}: {text}")));
+        }
+        host::Event::Exit(status) => cx.update_global::<Plugins, _>(|plugins, _| {
+            plugins.hosts.remove(name);
+            plugins.subscriptions.remove(name);
+            plugins.set_problem(name, Some(format!("its host stopped (status {status})")));
+        }),
+        host::Event::Request { id, method, params } => answer(name, host.clone(), id, method, params, cx),
+    }
+}
+
+// MARK: - What the agent and Settings ask
+
+/// Whether the plugin is on and approved.
+pub fn is_enabled(name: &str, cx: &App) -> bool {
+    cx.try_global::<Plugins>()
+        .and_then(|plugins| {
+            plugins.entries.iter().find(|entry| entry.name == name).map(|entry| plugins.should_run(entry))
+        })
+        .unwrap_or(false)
+}
+
+pub fn is_running(name: &str, cx: &App) -> bool {
+    cx.try_global::<Plugins>().and_then(|plugins| plugins.hosts.get(name)).is_some_and(|host| host.is_running())
+}
+
+/// The plugins as `openarc plugins list` and Settings show them: name, manifest and problem.
+pub fn listed(cx: &App) -> Vec<(String, Option<CorePluginManifest>, Option<String>)> {
+    cx.try_global::<Plugins>()
+        .map(|plugins| {
+            plugins
+                .entries
+                .iter()
+                .map(|entry| (entry.name.clone(), entry.manifest.clone(), entry.problem.clone()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// `openarc plugins list`, as the Mac app answers it.
+pub fn list(cx: &mut App) -> Value {
+    reload(cx);
+    let plugins = cx.global::<Plugins>();
+    let listed: Vec<Value> = plugins
+        .entries
+        .iter()
+        .map(|entry| {
+            let manifest = entry.manifest.as_ref();
+            json!({
+                "name": entry.name,
+                "title": manifest.map_or(entry.name.clone(), |manifest| manifest.title.clone()),
+                "version": manifest.map_or(String::new(), |manifest| manifest.version.clone()),
+                "enabled": plugins.should_run(entry),
+                "running": plugins.hosts.get(&entry.name).is_some_and(|host| host.is_running()),
+                "problem": entry.problem,
+                "commands": manifest.map_or(Vec::new(), |m| m.commands.iter().map(|c| c.name.clone()).collect()),
+                "toolbar": manifest.map_or(Vec::new(), |m| m.toolbar.iter().map(|item| item.id.clone()).collect()),
+                "hooks": manifest.map_or(Vec::new(), |manifest| manifest.hooks.clone()),
+                "consent": manifest.cloned().map_or(Vec::new(), plugins::consent_lines),
+                "lastToast": plugins.last_toast.get(&entry.name),
+                "log": plugins.logs.get(&entry.name).map_or(Vec::new(), |lines| {
+                    lines[lines.len().saturating_sub(20)..].to_vec()
+                }),
+            })
+        })
+        .collect();
+    json!({ "folder": folder().to_string_lossy(), "plugins": listed })
+}
+
+/// Turns a plugin on. The person approves its reach first in the consent panel, unless they approved this manifest
+/// already; waits for its main to run.
+pub async fn enable(name: &str, cx: &AsyncApp) -> Result<(), String> {
+    cx.update(reload);
+    let entry = cx
+        .update(|cx| cx.global::<Plugins>().entries.iter().find(|entry| entry.name == name).cloned())
+        .ok_or_else(|| format!("No plugin is called {name}. Plugins live in {}.", folder().display()))?;
+    let Some(manifest) = entry.manifest.clone() else {
+        return Err(format!(
+            "{name} can't run: {}.",
+            entry.problem.unwrap_or_else(|| "its manifest is unreadable".into())
+        ));
+    };
+    let approved = cx.update(|cx| cx.global::<Plugins>().registry.get(name).and_then(|record| record.approved.clone()));
+    if approved.as_deref() != Some(manifest.approval_key.as_str()) {
+        if !ask_consent(&manifest, cx).await {
+            return Err(format!("{} wasn't approved.", manifest.title));
+        }
+        cx.update_global::<Plugins, _>(|plugins, _| {
+            plugins.registry.entry(name.to_owned()).or_default().approved = Some(manifest.approval_key.clone());
+        });
+    }
+    cx.update(|cx| {
+        cx.update_global::<Plugins, _>(|plugins, _| {
+            plugins.registry.entry(name.to_owned()).or_default().enabled = true;
+            plugins.save_registry();
+        });
+        reload(cx);
+    });
+    if let Some(host) = cx.update(|cx| cx.global::<Plugins>().hosts.get(name).cloned()) {
+        host.wait_until_ready(Duration::from_secs(5), cx).await;
+    }
+    Ok(())
+}
+
+/// Turns a plugin off: everything it added goes at once.
+pub fn disable(name: &str, cx: &mut App) {
+    cx.update_global::<Plugins, _>(|plugins, _| {
+        plugins.registry.entry(name.to_owned()).or_default().enabled = false;
+        plugins.save_registry();
+    });
+    reload(cx);
+}
+
+/// Asks the person in the consent panel, over the front browser window.
+async fn ask_consent(manifest: &CorePluginManifest, cx: &AsyncApp) -> bool {
+    let (sender, answer) = async_channel::bounded::<bool>(1);
+    let title = crate::ui::settings::tf("browser.plugins.consent.title", &[&manifest.title]);
+    let lines = plugins::consent_lines(manifest.clone());
+    let shown = cx.update(|cx| {
+        #[cfg(target_os = "macos")]
+        {
+            let view = windows::agent_windows(cx)
+                .first()
+                .and_then(|handle| handle.update(cx, |_, window, _| crate::platform::native_view(window)).ok())
+                .flatten()
+                .unwrap_or(std::ptr::null_mut());
+            let allow = crate::ui::settings::t("browser.plugins.consent.allow");
+            let leave = crate::ui::settings::t("browser.plugins.consent.cancel");
+            // SAFETY: the window's own view or none, on the main thread.
+            unsafe {
+                openarc_native::plugins::consent(view, &title, &lines, &allow, &leave, move |approved| {
+                    sender.try_send(approved).ok();
+                })
+            };
+            true
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (cx, &title, &lines, sender);
+            false
+        }
+    });
+    if !shown {
+        return false;
+    }
+    answer.recv().await.unwrap_or(false)
+}
+
+/// Runs a plugin's command. A command with a view answers with what the view holds.
+pub async fn run(name: &str, command_name: &str, cx: &AsyncApp) -> Result<Value, String> {
+    let found = cx.update(|cx| {
+        let plugins = cx.global::<Plugins>();
+        let manifest = plugins.active().into_iter().find(|manifest| manifest.name == name)?;
+        let command = manifest.commands.iter().find(|command| command.name == command_name)?.clone();
+        Some((manifest, command, plugins.hosts.get(name).cloned()))
+    });
+    let Some((manifest, command, host)) = found else {
+        return Err(format!("{name} has no command {command_name}, or it is off."));
+    };
+    let host = host.ok_or_else(|| format!("{} isn't running.", manifest.title))?;
+    host.wait_until_ready(Duration::from_secs(5), cx).await;
+    if let Some(view) = command.view {
+        let answer: Value = host.call(json!({ "view": view, "context": {} }), Duration::from_secs(30), cx).await?;
+        let node = plugins::read_view(answer.to_string()).map_err(|error| error.to_string())?;
+        fn count(node: &plugins::CorePluginNode) -> usize {
+            1 + node.children.iter().map(count).sum::<usize>()
+        }
+        return Ok(json!({ "view": view, "kind": node.kind, "nodes": count(&node) }));
+    }
+    host.call(json!({ "command": command_name, "context": {} }), Duration::from_secs(30), cx).await
+}
+
+/// A setting's value: what the person set in Settings ▸ Plugins, else the manifest's default.
+pub fn setting_value(name: &str, setting: &CorePluginSetting, cx: &App) -> Value {
+    let record = cx.try_global::<Plugins>().and_then(|plugins| plugins.registry.get(name));
+    match setting.kind.as_str() {
+        "toggle" => {
+            record.and_then(|record| record.toggles.get(&setting.key).copied()).unwrap_or(setting.default_on).into()
+        }
+        "secret" => openarc_native::settings::keychain_data(
+            &keychain_service(&format!("OpenArc plugin setting {name}")),
+            &setting.key,
+        )
+        .and_then(|data| String::from_utf8(data).ok())
+        .unwrap_or_default()
+        .into(),
+        _ => record
+            .and_then(|record| record.values.get(&setting.key).cloned())
+            .or_else(|| setting.default_text.clone())
+            .unwrap_or_default()
+            .into(),
+    }
+}
+
+pub fn set_setting_value(name: &str, setting: &CorePluginSetting, value: Value, cx: &mut App) {
+    if setting.kind == "secret" {
+        let text = value.as_str().unwrap_or_default();
+        openarc_native::settings::set_keychain_data(
+            &keychain_service(&format!("OpenArc plugin setting {name}")),
+            &setting.key,
+            &format!("OpenArc plugin setting {name}"),
+            (!text.is_empty()).then_some(text.as_bytes()),
+        );
+        return;
+    }
+    cx.update_global::<Plugins, _>(|plugins, _| {
+        let record = plugins.registry.entry(name.to_owned()).or_default();
+        if setting.kind == "toggle" {
+            record.toggles.insert(setting.key.clone(), value.as_bool().unwrap_or(false));
+        } else {
+            record.values.insert(setting.key.clone(), value.as_str().unwrap_or_default().to_owned());
+        }
+        plugins.save_registry();
+    });
+}
+
+// MARK: - Requests
+
+/// Answers a request of the plugin's main, after the core held it to the manifest.
+fn answer(name: &str, host: Rc<host::Host>, id: Value, method: String, params: String, cx: &mut App) {
+    let Some(manifest) = cx.global::<Plugins>().active().into_iter().find(|manifest| manifest.name == name) else {
+        return;
+    };
+    let verdict = plugins::check_request(manifest.clone(), method.clone(), params.clone());
+    if !verdict.allowed {
+        cx.update_global::<Plugins, _>(|plugins, _| plugins.log(name, format!("refused {method}: {}", verdict.reason)));
+        host.send(&json!({ "id": id, "error": format!("refused: {}", verdict.reason) }));
+        return;
+    }
+    let params: Map<String, Value> = serde_json::from_str(&params).unwrap_or_default();
+    if method == "net.fetch" {
+        let name = name.to_owned();
+        cx.spawn(async move |cx| {
+            let request = params.clone();
+            let answer = cx.background_executor().spawn(async move { fetch(&request, &manifest) }).await;
+            let reply = match answer {
+                Ok(result) => json!({ "id": id, "result": result }),
+                Err(error) => {
+                    cx.update_global::<Plugins, _>(|plugins, _| plugins.log(&name, format!("net.fetch: {error}")));
+                    json!({ "id": id, "error": error })
+                }
+            };
+            host.send(&reply);
+        })
+        .detach();
+        return;
+    }
+    let reply = match perform(name, &manifest, &method, &params, cx) {
+        Ok(result) => json!({ "id": id, "result": result }),
+        Err(error) => json!({ "id": id, "error": error }),
+    };
+    host.send(&reply);
+}
+
+fn perform(
+    name: &str,
+    manifest: &CorePluginManifest,
+    method: &str,
+    params: &Map<String, Value>,
+    cx: &mut App,
+) -> Result<Value, String> {
+    let key = params.get("key").and_then(Value::as_str).unwrap_or_default().to_owned();
+    let ids = || -> Vec<String> {
+        params
+            .get("tabs")
+            .and_then(Value::as_array)
+            .map(|tabs| tabs.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+            .unwrap_or_default()
+    };
+    match method {
+        "ui.toast" => {
+            let text: String =
+                params.get("text").and_then(Value::as_str).unwrap_or_default().chars().take(500).collect();
+            cx.update_global::<Plugins, _>(|plugins, _| {
+                plugins.log(name, format!("toast: {text}"));
+                plugins.last_toast.insert(name.to_owned(), text);
+            });
+            Ok(json!({ "ok": true }))
+        }
+        "ui.refresh" | "log" => Ok(json!({ "ok": true })),
+        "settings.get" => {
+            let setting = manifest
+                .settings
+                .iter()
+                .find(|setting| setting.key == key)
+                .ok_or_else(|| format!("No setting is called {key}."))?;
+            Ok(json!({ "value": setting_value(name, setting, cx) }))
+        }
+        "tabs.list" => Ok(all_tabs(cx)),
+        "tabs.open" => {
+            let urls: Vec<String> = params
+                .get("urls")
+                .and_then(Value::as_array)
+                .map(|urls| urls.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+                .unwrap_or_default();
+            let window = windows::agent_windows(cx).into_iter().next().ok_or("No window is open.")?;
+            let opened = window
+                .update(cx, |view, window, cx| {
+                    urls.iter().map(|url| view.agent_open(url, true, window, cx)).collect::<Vec<_>>()
+                })
+                .map_err(|_| "No window is open.".to_owned())?;
+            Ok(json!({ "tabs": opened }))
+        }
+        "tabs.group" | "tabs.move" => {
+            let ids = ids();
+            let window = windows::agent_windows(cx)
+                .into_iter()
+                .find(|window| {
+                    window.read(cx).is_ok_and(|view| {
+                        let tabs = view.agent_tabs();
+                        !ids.is_empty() && ids.iter().all(|id| tabs.iter().any(|tab| &tab.id == id))
+                    })
+                })
+                .ok_or("Those tabs aren't in one window.")?;
+            if method == "tabs.group" {
+                let group = window
+                    .update(cx, |view, _, cx| view.plugin_group(&ids, cx))
+                    .ok()
+                    .flatten()
+                    .ok_or("Those tabs can't make a folder.")?;
+                Ok(json!({ "group": group }))
+            } else {
+                let index = params.get("index").and_then(Value::as_u64).unwrap_or(0) as usize;
+                window.update(cx, |view, _, cx| view.plugin_move(&ids, index, cx)).ok();
+                Ok(json!({ "ok": true }))
+            }
+        }
+        "state.subscribe" => {
+            let topics: HashSet<String> = params
+                .get("topics")
+                .and_then(Value::as_array)
+                .map(|topics| topics.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+                .unwrap_or_default();
+            cx.update_global::<Plugins, _>(|plugins, _| {
+                plugins.subscriptions.insert(name.to_owned(), topics);
+                plugins.last_tabs = None;
+            });
+            Ok(json!({ "ok": true }))
+        }
+        "storage.get" => Ok(json!({ "value": storage(name).remove(&key).unwrap_or(Value::Null) })),
+        "storage.set" | "storage.delete" => {
+            let mut all = storage(name);
+            if method == "storage.set" {
+                all.insert(key, params.get("value").cloned().unwrap_or(Value::Null));
+            } else {
+                all.remove(&key);
+            }
+            save_storage(name, &all)?;
+            Ok(json!({ "ok": true }))
+        }
+        "secrets.get" | "secrets.set" | "secrets.delete" => {
+            let service = keychain_service(&format!("OpenArc plugin {name}"));
+            match method {
+                "secrets.get" => Ok(json!({
+                    "value": openarc_native::settings::keychain_data(&service, &key)
+                        .and_then(|data| String::from_utf8(data).ok())
+                })),
+                _ => {
+                    let value = params.get("value").and_then(Value::as_str).filter(|_| method == "secrets.set");
+                    openarc_native::settings::set_keychain_data(
+                        &service,
+                        &key,
+                        &service,
+                        value.filter(|value| !value.is_empty()).map(str::as_bytes),
+                    );
+                    Ok(json!({ "ok": true }))
+                }
+            }
+        }
+        _ => Err(format!("{method} isn't available.")),
+    }
+}
+
+/// Every browser window's tabs as plugins see them.
+fn all_tabs(cx: &App) -> Value {
+    let tabs: Vec<Value> = windows::agent_windows(cx)
+        .into_iter()
+        .enumerate()
+        .flat_map(|(index, window)| {
+            window.read(cx).map(BrowserWindow::agent_tabs).unwrap_or_default().into_iter().map(move |tab| {
+                json!({
+                    "id": tab.id,
+                    "window": index,
+                    "title": tab.title,
+                    "url": tab.url,
+                    "pinned": tab.pinned,
+                    "active": tab.selected,
+                })
+            })
+        })
+        .collect();
+    tabs.into()
+}
+
+/// Sends the tab list after a change, and each tab's new address, to the plugins that asked for them.
+fn send_tab_events(cx: &mut App) {
+    if cx.global::<Plugins>().subscriptions.is_empty() {
+        return;
+    }
+    let tabs = all_tabs(cx);
+    let changed = cx.global::<Plugins>().last_tabs.as_ref() != Some(&tabs);
+    if !changed {
+        return;
+    }
+    cx.update_global::<Plugins, _>(|plugins, _| {
+        let mut navigations = Vec::new();
+        for tab in tabs.as_array().into_iter().flatten() {
+            let (Some(id), Some(url)) = (tab["id"].as_str(), tab["url"].as_str()) else { continue };
+            match plugins.last_urls.insert(id.to_owned(), url.to_owned()) {
+                Some(previous) if previous != url => {
+                    navigations.push(json!({ "tabId": id, "url": url, "title": tab["title"] }));
+                }
+                _ => {}
+            }
+        }
+        for (name, topics) in &plugins.subscriptions {
+            let Some(host) = plugins.hosts.get(name) else { continue };
+            if topics.contains("tabs") {
+                host.send(&json!({ "event": "tabs", "data": { "tabs": tabs } }));
+            }
+            if topics.contains("navigation") {
+                for navigation in &navigations {
+                    host.send(&json!({ "event": "navigation", "data": navigation }));
+                }
+            }
+        }
+        plugins.last_tabs = Some(tabs);
+    });
+}
+
+fn storage_path(name: &str) -> PathBuf {
+    data_folder().join(name).join("storage.json")
+}
+
+fn storage(name: &str) -> Map<String, Value> {
+    std::fs::read(storage_path(name)).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default()
+}
+
+fn save_storage(name: &str, values: &Map<String, Value>) -> Result<(), String> {
+    let text = serde_json::to_string(values).map_err(|error| error.to_string())?;
+    if text.len() > MAX_STORAGE {
+        return Err("A plugin's storage holds at most 2 MB.".into());
+    }
+    let path = storage_path(name);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    std::fs::write(path, text).map_err(|error| error.to_string())
+}
+
+/// `net.fetch`, off the main thread: the answer's status, headers and body, refused when a redirect took it off the
+/// manifest's hosts.
+fn fetch(params: &Map<String, Value>, manifest: &CorePluginManifest) -> Result<Value, String> {
+    let url = params.get("url").and_then(Value::as_str).ok_or("Bad address.")?;
+    let method = params.get("method").and_then(Value::as_str).unwrap_or("GET").to_ascii_uppercase();
+    let headers: Vec<(String, String)> = params
+        .get("headers")
+        .and_then(Value::as_object)
+        .map(|headers| headers.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))).collect())
+        .unwrap_or_default();
+    let body = params.get("body").and_then(Value::as_str).map(str::as_bytes);
+    #[cfg(target_os = "macos")]
+    {
+        let answer = openarc_native::plugins::request(&method, url, &headers, body)
+            .ok_or_else(|| format!("{url} didn't answer."))?;
+        if answer.body.len() > MAX_FETCH {
+            return Err("The answer is over 8 MB.".into());
+        }
+        // A redirect that left the manifest's hosts gives the plugin nothing.
+        let final_url = if answer.final_url.is_empty() { url.to_owned() } else { answer.final_url.clone() };
+        let verdict =
+            plugins::check_request(manifest.clone(), "net.fetch".into(), json!({ "url": final_url }).to_string());
+        if !verdict.allowed {
+            return Err(format!("refused: the answer came from {final_url}, outside permissions.network"));
+        }
+        let headers: Map<String, Value> =
+            answer.headers.into_iter().map(|(name, value)| (name, value.into())).collect();
+        Ok(json!({
+            "status": answer.status,
+            "headers": headers,
+            "body": String::from_utf8_lossy(&answer.body),
+        }))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (method, headers, body, manifest);
+        Err(format!("net.fetch isn't available on this system: {url}"))
+    }
+}
+
+// MARK: - The host
+
+mod host {
+    use super::*;
+
+    /// What a host tells the main thread.
+    pub(super) enum Event {
+        Request { id: Value, method: String, params: String },
+        Log { level: String, text: String },
+        Exit(i32),
+    }
+
+    #[derive(Default)]
+    struct Shared {
+        next_call: u64,
+        waiting: HashMap<u64, async_channel::Sender<Result<Value, String>>>,
+        ready: bool,
+        closed: bool,
+        ready_waiters: Vec<async_channel::Sender<bool>>,
+    }
+
+    /// One plugin's running main, with its channel.
+    pub(super) struct Host {
+        shared: Arc<Mutex<Shared>>,
+        #[cfg(unix)]
+        writer: Mutex<std::os::unix::net::UnixStream>,
+        pid: u32,
+    }
+
+    impl Host {
+        /// Starts the host from `argv` (its executable first), the channel as its descriptor 3.
+        #[cfg(unix)]
+        pub(super) fn spawn(name: &str, argv: &[String]) -> Result<(Self, async_channel::Receiver<Event>), String> {
+            use std::{
+                io::{BufRead as _, BufReader},
+                os::{fd::AsRawFd as _, unix::process::CommandExt as _},
+                process::{Command, Stdio},
+            };
+            unsafe extern "C" {
+                fn dup(fd: i32) -> i32;
+                fn dup2(from: i32, to: i32) -> i32;
+                fn close(fd: i32) -> i32;
+            }
+            let (mine, theirs) = std::os::unix::net::UnixStream::pair()
+                .map_err(|error| format!("Can't make the plugin's channel: {error}."))?;
+            let channel = theirs.as_raw_fd();
+            let mut command = Command::new(argv.first().ok_or("No host to start.")?);
+            command.args(&argv[1..]).env_clear().env("LANG", "en_US.UTF-8").stdin(Stdio::null());
+            // SAFETY: only async-signal-safe calls between fork and exec. The copy `dup` makes carries no
+            // close-on-exec flag, so descriptor 3 reaches the host; every other descriptor of ours closes on exec.
+            unsafe {
+                command.pre_exec(move || {
+                    let copy = dup(channel);
+                    if copy < 0 || dup2(copy, 3) < 0 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                    if copy != 3 {
+                        close(copy);
+                    }
+                    Ok(())
+                });
+            }
+            let mut child = command.spawn().map_err(|error| format!("Can't start the plugin's host: {error}."))?;
+            drop(theirs);
+            let pid = child.id();
+            let reader = mine.try_clone().map_err(|error| error.to_string())?;
+            let shared = Arc::new(Mutex::new(Shared { next_call: 1, ..Shared::default() }));
+            let (events, receiver) = async_channel::unbounded();
+            let thread_shared = shared.clone();
+            std::thread::Builder::new()
+                .name(format!("OpenArc plugin {name}"))
+                .spawn(move || {
+                    let mut lines = BufReader::new(reader);
+                    let mut line = Vec::new();
+                    loop {
+                        line.clear();
+                        match lines.read_until(b'\n', &mut line) {
+                            Ok(0) | Err(_) => break,
+                            Ok(_) if line.len() > MAX_FETCH => break,
+                            Ok(_) => {}
+                        }
+                        let Ok(message) = serde_json::from_slice::<Value>(&line) else { continue };
+                        handle(&thread_shared, &events, message);
+                    }
+                    let (waiting, ready_waiters) = {
+                        let mut shared = thread_shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                        shared.closed = true;
+                        (std::mem::take(&mut shared.waiting), std::mem::take(&mut shared.ready_waiters))
+                    };
+                    for (_, waiter) in waiting {
+                        waiter.try_send(Err("The plugin isn't running.".into())).ok();
+                    }
+                    for waiter in ready_waiters {
+                        waiter.try_send(false).ok();
+                    }
+                    let _ = unsafe_kill(pid);
+                    let status = child.wait().ok().and_then(|status| status.code()).unwrap_or(-1);
+                    events.try_send(Event::Exit(status)).ok();
+                })
+                .map_err(|error| error.to_string())?;
+            Ok((Self { shared, writer: Mutex::new(mine), pid }, receiver))
+        }
+
+        #[cfg(not(unix))]
+        pub(super) fn spawn(_name: &str, _argv: &[String]) -> Result<(Self, async_channel::Receiver<Event>), String> {
+            Err("Plugins don't run on this system yet.".into())
+        }
+
+        pub(super) fn is_running(&self) -> bool {
+            !self.lock().closed
+        }
+
+        fn lock(&self) -> std::sync::MutexGuard<'_, Shared> {
+            self.shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        }
+
+        pub(super) fn send(&self, message: &Value) {
+            #[cfg(unix)]
+            {
+                use std::io::Write as _;
+                if self.lock().closed {
+                    return;
+                }
+                let mut line = message.to_string().into_bytes();
+                line.push(b'\n');
+                if let Ok(mut writer) = self.writer.lock() {
+                    let _ = writer.write_all(&line);
+                }
+            }
+            #[cfg(not(unix))]
+            let _ = message;
+        }
+
+        /// Waits until the plugin's main has run, or `timeout` passes.
+        pub(super) async fn wait_until_ready(&self, timeout: Duration, cx: &AsyncApp) -> bool {
+            let (sender, receiver) = async_channel::bounded(2);
+            {
+                let mut shared = self.lock();
+                if shared.ready || shared.closed {
+                    return shared.ready;
+                }
+                shared.ready_waiters.push(sender.clone());
+            }
+            cx.background_executor()
+                .spawn({
+                    let timer = cx.background_executor().timer(timeout);
+                    async move {
+                        timer.await;
+                        sender.try_send(false).ok();
+                    }
+                })
+                .detach();
+            receiver.recv().await.unwrap_or(false)
+        }
+
+        /// Asks the plugin (a command, a view) and waits for its answer, at most `timeout`.
+        pub(super) async fn call(&self, mut payload: Value, timeout: Duration, cx: &AsyncApp) -> Result<Value, String> {
+            let (sender, receiver) = async_channel::bounded(2);
+            let id = {
+                let mut shared = self.lock();
+                if shared.closed {
+                    return Err("The plugin isn't running.".into());
+                }
+                let id = shared.next_call;
+                shared.next_call += 1;
+                shared.waiting.insert(id, sender.clone());
+                id
+            };
+            payload["call"] = id.into();
+            self.send(&payload);
+            let shared = self.shared.clone();
+            let timer = cx.background_executor().timer(timeout);
+            cx.background_executor()
+                .spawn(async move {
+                    timer.await;
+                    shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).waiting.remove(&id);
+                    sender.try_send(Err("The plugin didn't answer in time.".into())).ok();
+                })
+                .detach();
+            receiver.recv().await.unwrap_or_else(|_| Err("The plugin isn't running.".into()))
+        }
+
+        pub(super) fn stop(&self) {
+            let (waiting, ready_waiters) = {
+                let mut shared = self.lock();
+                if shared.closed {
+                    return;
+                }
+                shared.closed = true;
+                (std::mem::take(&mut shared.waiting), std::mem::take(&mut shared.ready_waiters))
+            };
+            #[cfg(unix)]
+            if let Ok(writer) = self.writer.lock() {
+                let _ = writer.shutdown(std::net::Shutdown::Both);
+            }
+            let _ = unsafe_kill(self.pid);
+            for (_, waiter) in waiting {
+                waiter.try_send(Err("The plugin isn't running.".into())).ok();
+            }
+            for waiter in ready_waiters {
+                waiter.try_send(false).ok();
+            }
+        }
+    }
+
+    impl Drop for Host {
+        fn drop(&mut self) {
+            self.stop();
+        }
+    }
+
+    /// Ends the host's process.
+    fn unsafe_kill(pid: u32) -> bool {
+        #[cfg(unix)]
+        {
+            unsafe extern "C" {
+                fn kill(pid: i32, signal: i32) -> i32;
+            }
+            // SAFETY: a plain system call on the host's process id.
+            unsafe { kill(pid as i32, 9) == 0 }
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = pid;
+            false
+        }
+    }
+
+    /// A line from the host: an answer to a call, the main having run, a log line or a request.
+    fn handle(shared: &Arc<Mutex<Shared>>, events: &async_channel::Sender<Event>, message: Value) {
+        if let Some(reply) = message.get("reply").and_then(Value::as_u64) {
+            let waiter = shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).waiting.remove(&reply);
+            if let Some(waiter) = waiter {
+                let answer = match message.get("error").and_then(Value::as_str) {
+                    Some(error) => Err(error.to_owned()),
+                    None => Ok(message.get("result").cloned().unwrap_or(Value::Null)),
+                };
+                waiter.try_send(answer).ok();
+            }
+        } else if message.get("ready").and_then(Value::as_bool) == Some(true) {
+            let waiters = {
+                let mut shared = shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                shared.ready = true;
+                std::mem::take(&mut shared.ready_waiters)
+            };
+            for waiter in waiters {
+                waiter.try_send(true).ok();
+            }
+        } else if let Some(text) = message.get("log").and_then(Value::as_str) {
+            let level = message.get("level").and_then(Value::as_str).unwrap_or("log").to_owned();
+            events.try_send(Event::Log { level, text: text.to_owned() }).ok();
+        } else if let (Some(id), Some(method)) = (message.get("id"), message.get("method").and_then(Value::as_str)) {
+            let params = message.get("params").map_or_else(|| "{}".to_owned(), Value::to_string);
+            events.try_send(Event::Request { id: id.clone(), method: method.to_owned(), params }).ok();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_registry_reads_what_the_mac_app_writes_and_writes_it_back() {
+        let written = r#"{
+          "plugins" : {
+            "example" : { "approved" : "abc", "enabled" : true, "toggles" : { "t" : true }, "values" : { "greeting" : "Hi" } },
+            "off" : { "enabled" : false, "toggles" : {}, "values" : {} }
+          }
+        }"#;
+        let registry = parse_registry(&serde_json::from_str(written).unwrap());
+        assert_eq!(registry["example"].approved.as_deref(), Some("abc"));
+        assert!(registry["example"].enabled && registry["example"].toggles["t"]);
+        assert_eq!(registry["example"].values["greeting"], "Hi");
+        assert!(!registry["off"].enabled && registry["off"].approved.is_none());
+        let again = registry_json(&registry);
+        assert!(again["plugins"]["off"].get("approved").is_none(), "no approval is left out, as Swift leaves nil out");
+        assert!(parse_registry(&again) == registry);
+    }
+
+    #[test]
+    fn a_copy_keeps_its_own_keychain_items_and_folder() {
+        assert_eq!(keychain_service("OpenArc plugin x"), "OpenArc plugin x");
+        assert!(data_folder().ends_with("Plugins"));
+    }
+}

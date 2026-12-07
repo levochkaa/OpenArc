@@ -1,10 +1,9 @@
 //! `openarc scripts`, `openarc themes` and `openarc plugins` against the config folder (docs/plugins.md), as the
-//! AppKit interface's `BrowserAgentService+Customize` answers them. The shell starts no plugin host, so its plugins
-//! are listed and never run.
+//! AppKit interface's `BrowserAgentService+Customize` answers them; plugins run in their hosts (`crate::plugins`).
 
 use std::path::Path;
 
-use openarc_core::{chrome_theme, plugins, userscripts as core_scripts};
+use openarc_core::{chrome_theme, userscripts as core_scripts};
 use serde_json::{Map, Value, json};
 
 use super::{Answer, Params, find, open, required, run, text, windows};
@@ -205,57 +204,31 @@ fn points(size: gpui::Pixels) -> Value {
 
 // MARK: - Plugins
 
-pub(super) fn plugins(method: &str) -> Answer {
+/// `openarc plugins`, as the Mac app's `BrowserAgentService.plugins` answers it (`crate::plugins`): `enable` shows
+/// the consent panel and waits for the person.
+pub(super) async fn plugins(cx: &gpui::AsyncApp, method: &str, params: &Params) -> Answer {
+    let name = || params.get("name").and_then(Value::as_str).filter(|name| !name.is_empty());
     match method {
-        "plugins.list" => {
-            let folder = userscripts::config_folder().join("plugins");
-            let mut names: Vec<String> = std::fs::read_dir(&folder)
-                .map(|entries| {
-                    entries
-                        .filter_map(Result::ok)
-                        .filter(|entry| entry.path().is_dir())
-                        .filter_map(|entry| entry.file_name().to_str().map(str::to_owned))
-                        .filter(|name| !name.starts_with('.'))
-                        .collect()
-                })
-                .unwrap_or_default();
-            names.sort();
-            let listed: Vec<Value> = names.iter().map(|name| describe_plugin(&folder, name)).collect();
-            Ok(json!({"folder": folder.to_string_lossy(), "plugins": listed}))
+        "plugins.list" => Ok(cx.update(crate::plugins::list)),
+        "plugins.enable" => {
+            let name = name().ok_or("Name the plugin: `openarc plugins enable <name>`.")?;
+            crate::plugins::enable(name, cx).await?;
+            let running = cx.update(|cx| crate::plugins::is_running(name, cx));
+            Ok(json!({ "enabled": name, "running": running }))
         }
-        "plugins.enable" | "plugins.disable" | "plugins.run" => Err(
-            "The GPUI shell runs no plugins yet: it starts no plugin host. Turn plugins on and run them in the AppKit \
-             interface."
-                .into(),
-        ),
+        "plugins.disable" => {
+            let name = name().ok_or("Name the plugin: `openarc plugins disable <name>`.")?;
+            cx.update(|cx| crate::plugins::disable(name, cx));
+            Ok(json!({ "disabled": name }))
+        }
+        "plugins.run" => {
+            let name = name().ok_or("Name the plugin: `openarc plugins run <name> <command>`.")?;
+            let command = params
+                .get("command")
+                .and_then(Value::as_str)
+                .ok_or("Name the command: `openarc plugins run <name> <command>`.")?;
+            Ok(json!({ "result": crate::plugins::run(name, command, cx).await? }))
+        }
         _ => Err(format!("Unknown command {method}. Run `openarc plugins help`.")),
     }
-}
-
-fn describe_plugin(folder: &Path, name: &str) -> Value {
-    let read = std::fs::read_to_string(folder.join(name).join("plugin.json"))
-        .map_err(|_| "plugin.json is missing".to_owned())
-        .and_then(|json| plugins::read_manifest(name.to_owned(), json).map_err(|error| error.to_string()));
-    let (manifest, problem) = match read {
-        Ok(manifest) => (Some(manifest), None),
-        Err(problem) => (None, Some(problem)),
-    };
-    json!({
-        "name": name,
-        "title": manifest.as_ref().map_or(name.to_owned(), |manifest| manifest.title.clone()),
-        "version": manifest.as_ref().map_or(String::new(), |manifest| manifest.version.clone()),
-        "enabled": false,
-        "running": false,
-        "problem": problem,
-        "commands": manifest.as_ref().map_or(Vec::new(), |manifest| {
-            manifest.commands.iter().map(|command| command.name.clone()).collect()
-        }),
-        "toolbar": manifest.as_ref().map_or(Vec::new(), |manifest| {
-            manifest.toolbar.iter().map(|item| item.id.clone()).collect()
-        }),
-        "hooks": manifest.as_ref().map_or(Vec::new(), |manifest| manifest.hooks.clone()),
-        "consent": manifest.map_or(Vec::new(), plugins::consent_lines),
-        "lastToast": Value::Null,
-        "log": Vec::<String>::new(),
-    })
 }

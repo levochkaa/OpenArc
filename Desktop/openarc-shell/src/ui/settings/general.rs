@@ -3,7 +3,10 @@
 
 use std::path::PathBuf;
 
-use gpui::{AnyElement, App, Context, FontWeight, IntoElement, ParentElement, Styled, Window, div, px};
+use gpui::{
+    AnyElement, App, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement as _, Styled, Window, div, px,
+};
 use openarc_core::content_blocking::blocker::CoreContentBlockingSettings;
 
 use super::{
@@ -11,10 +14,10 @@ use super::{
 };
 
 pub(super) fn render(
-    _view: &mut SettingsWindow,
+    view: &mut SettingsWindow,
     colors: &Colors,
     window: &mut Window,
-    _cx: &mut Context<SettingsWindow>,
+    cx: &mut Context<SettingsWindow>,
 ) -> Vec<AnyElement> {
     let hosted = super::accounts::hosted_service_enabled();
     let mut general = vec![toggle(
@@ -135,7 +138,8 @@ pub(super) fn render(
     let blocking = crate::content_blocking::stored_settings();
     vec![
         controls::section(t("browser.settings.general"), general, colors).into_any_element(),
-        controls::section(t("browser.settings.plugins.section"), plugin_rows(colors), colors).into_any_element(),
+        controls::section(t("browser.settings.plugins.section"), plugin_rows(view, colors, cx), colors)
+            .into_any_element(),
         controls::section(
             t("browser.settings.privacy"),
             vec![
@@ -248,43 +252,76 @@ fn theme_row(colors: &Colors, window: &Window) -> AnyElement {
     )
 }
 
-/// A switch per plugin in the config folder, or where to put them. The shell runs no plugins yet: their switches
-/// show the stored choice and change nothing.
-fn plugin_rows(colors: &Colors) -> Vec<AnyElement> {
-    let folder = config_folder().join("plugins");
-    let mut names: Vec<String> = std::fs::read_dir(&folder)
-        .map(|entries| {
-            entries
-                .filter_map(Result::ok)
-                .filter(|entry| entry.path().is_dir())
-                .filter_map(|entry| entry.file_name().to_str().map(str::to_owned))
-                .filter(|name| !name.starts_with('.'))
-                .collect()
-        })
-        .unwrap_or_default();
-    names.sort();
+/// A switch per plugin in the config folder, then each plugin's own settings while it is on, or where to put
+/// plugins (`crate::plugins`). Turning one on asks the person to approve what it may do.
+fn plugin_rows(view: &mut SettingsWindow, colors: &Colors, cx: &mut Context<SettingsWindow>) -> Vec<AnyElement> {
+    crate::plugins::reload(cx);
     let mut rows = Vec::new();
-    for name in names.into_iter().take(64) {
-        let manifest = std::fs::read_to_string(folder.join(&name).join("plugin.json"))
-            .map_err(|_| "plugin.json is missing".to_owned())
-            .and_then(|json| {
-                openarc_core::plugins::read_manifest(name.clone(), json).map_err(|error| error.to_string())
+    for (name, manifest, problem) in crate::plugins::listed(cx) {
+        let title = manifest.as_ref().map_or(name.clone(), |manifest| manifest.title.clone());
+        let detail = problem.or_else(|| manifest.as_ref().map(|m| m.description.clone()).filter(|d| !d.is_empty()));
+        let enabled = crate::plugins::is_enabled(&name, cx);
+        let control =
+            controls::switch(format!("browser.settings.plugin:{name}"), title.clone(), enabled, true, colors, {
+                let name = name.clone();
+                move |on, _, cx| {
+                    if on {
+                        let name = name.clone();
+                        cx.spawn(async move |cx| {
+                            if let Err(problem) = crate::plugins::enable(&name, cx).await {
+                                log::info!("plugin {name} stays off: {problem}");
+                            }
+                            cx.update(refresh);
+                        })
+                        .detach();
+                    } else {
+                        crate::plugins::disable(&name, cx);
+                        refresh(cx);
+                    }
+                }
             });
-        let (title, detail) = match &manifest {
-            Ok(manifest) => (manifest.title.clone(), Some(manifest.description.clone()).filter(|d| !d.is_empty())),
-            Err(problem) => (name.clone(), Some(problem.clone())),
-        };
-        let control = controls::switch(
-            format!("browser.settings.plugin:{name}"),
-            title.clone(),
-            false,
-            false,
-            colors,
-            |_, _, _| {},
-        );
         rows.push(
             controls::setting_row(Some(&format!("plugin:{name}")), title, detail, control, colors).into_any_element(),
         );
+        let Some(manifest) = manifest.filter(|_| enabled) else { continue };
+        for setting in manifest.settings.iter().filter(|setting| setting.kind != "toggle") {
+            let value = crate::plugins::setting_value(&name, setting, cx);
+            let field = view.field(
+                &format!("plugin-{name}.{}", setting.key),
+                value.as_str().unwrap_or_default(),
+                "",
+                colors,
+                {
+                    let (name, setting) = (name.clone(), setting.clone());
+                    move |text, cx| crate::plugins::set_setting_value(&name, &setting, text.into(), cx)
+                },
+                cx,
+            );
+            let field = div()
+                .id(SharedString::from(format!("browser.settings.plugin-{name}.{}", setting.key)))
+                .accessibility_id(SharedString::from(format!("browser.settings.plugin-{name}.{}", setting.key)))
+                .w(px(controls::PICKER_WIDTH))
+                .child(field);
+            rows.push(
+                controls::row(controls::title_detail(format!("  {}", setting.title), None, colors), field)
+                    .into_any_element(),
+            );
+        }
+        for setting in manifest.settings.iter().filter(|setting| setting.kind == "toggle") {
+            let on = crate::plugins::setting_value(&name, setting, cx).as_bool().unwrap_or(false);
+            let id = format!("browser.settings.plugin:{name}:{}", setting.key);
+            let control = controls::switch(id, setting.title.clone(), on, true, colors, {
+                let (name, setting) = (name.clone(), setting.clone());
+                move |on, _, cx| {
+                    crate::plugins::set_setting_value(&name, &setting, on.into(), cx);
+                    refresh(cx);
+                }
+            });
+            rows.push(
+                controls::row(controls::title_detail(format!("  {}", setting.title), None, colors), control)
+                    .into_any_element(),
+            );
+        }
     }
     if rows.is_empty() {
         rows.push(

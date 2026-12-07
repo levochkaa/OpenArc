@@ -409,7 +409,7 @@ fn handle<'a>(cx: &'a AsyncApp, method: String, params: Params, caller: Option<C
             "signin" => data::sign_in(cx, &params).await,
             method if method.starts_with("scripts.") => customize::scripts(cx, method, &params).await,
             method if method.starts_with("themes.") => customize::themes(cx, method, &params),
-            method if method.starts_with("plugins.") => customize::plugins(method),
+            method if method.starts_with("plugins.") => customize::plugins(cx, method, &params).await,
             _ => Err(format!("Unknown command {method}. Run `openarc help`.")),
         }
     })

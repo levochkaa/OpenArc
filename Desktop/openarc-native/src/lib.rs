@@ -6,6 +6,8 @@ pub mod page_tools;
 pub mod processes;
 #[cfg(target_os = "macos")]
 pub mod pip;
+#[cfg(target_os = "macos")]
+pub mod plugins;
 pub mod settings;
 #[cfg(target_os = "macos")]
 pub mod web_app;

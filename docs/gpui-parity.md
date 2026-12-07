@@ -591,8 +591,23 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   served, each answer checked alike against the AppKit copy's through the copies' own `openarc`: history, notes,
   note, downloads, download (the tab's cookies and referrer reach the server), logins, signin (the same alert; the
   password lands in the page and `eval` is refused after), `scripts list|install|test|uninstall`, `themes
-  list|use` and `plugins list`. Left: `plugins enable|disable|run` (the shell starts no plugin host), `upload`,
-  `bookmarks`, `split`, `commandbar`, `commands`, `command`.
+  list|use` and `plugins list|enable|disable|run` (`crate::plugins`, below). Left: `upload`, `bookmarks`, `split`,
+  `commandbar`, `commands`, `command`.
+- Plugins (`BrowserPlugins`, `BrowserPluginHost`; docs/plugins.md). GPUI: `crate::plugins` reads
+  `<config>/plugins`, keeps the Mac app's `plugins.json` and storage beside the profiles (approvals carry between the
+  interfaces), shows the consent panel (`openarc_native::plugins::consent`, the AppKit panel's title, lines and
+  buttons) and starts `openarc-plugin-host` from the app's `Resources/bin` through the core's sandbox with the
+  channel as descriptor 3; it answers every request the core allowed: `ui.toast`, `settings.get`, `tabs.list`,
+  `tabs.open`, `tabs.group` (a Today folder), `tabs.move`, tab and navigation events, storage, secrets (Keychain
+  items of the copy's runtime) and `net.fetch` (a redirect off the manifest's hosts refused). `openarc plugins
+  enable|disable|run` and Settings ▸ General ▸ Plugins (a switch per plugin, its text and toggle settings while on)
+  act on it. Checked live on an isolated copy with the smoke test's plugin: the consent panel, then `hello` twice
+  (setting and stored count, the toast), the `tabs` view's tree (25 nodes), `open`, `fetch` (200 from 127.0.0.1,
+  example.com refused), `arrange` (folder, moved order), a navigation event, `disable` (the host gone) and Settings'
+  switch turning it off. Left: the view panel and toasts are not drawn (`run` answers with the view's kind and
+  size), commands in the command bar, toolbar buttons, tab menu items, decide hooks (`tab.opening`,
+  `link.opening`) and plugin themes; Linux and Windows have no sandbox for the host, so plugins there stay off with
+  the core's reason.
 - Group Tabs by Topic, Max's Tidy Tabs without a click: it needs Apple Intelligence, as Tidy Tabs does, so the
   shell runs it no more than the Mac app does where Apple Intelligence is unavailable.
 
@@ -909,15 +924,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
     interface, and both show Accounts with Last synced, then the Space after starting again. Checked by hand the same
     way: a Space, a pinned tab and a Boost (Library switch) made in either copy show in the other. Left: automatic
     archiving of expired tabs through sync (the host offers no expiry schedule yet, as the AppKit desktop keeps it
-    off until restoring from the archive syncs), the archive list does not refresh on a pull, mobile tabs (nothing in
-    the shell shows them). On Windows and Linux the session goes to the system's credential store through GPUI
+    off until restoring from the archive syncs), the archive list does not refresh on a pull. On Windows and Linux the session goes to the system's credential store through GPUI
     (`openarc-account://<bundle id>.sync/auth-session`), built there but not signed in live yet.
 
   Kept but not acted on by the shell yet: updates and the edition (the shell has no updater: as with automatic
-  updates off in the AppKit interface it never checks, and Sparkle stays the Mac app's), Mail previews (the shell
-  reads no mail feed for pinned mail tabs yet), plugins (their
-  switches show off and stay unchangeable: the shell starts no plugin host, so their commands, views, toolbar and
-  menu items and hooks wait for it, and on Linux and Windows the core has no sandbox for one), protected video (the
+  updates off in the AppKit interface it never checks, and Sparkle stays the Mac app's), protected video (the
   shell has no WebKit pages to move streaming sites to, and FairPlay in Chromium is the engine's), Max (every
   feature needs Apple Intelligence, which the shell does not call; the pane keeps the choices), Warn Before Quitting,
   the blurred background (the shell draws it solid), the split focus ring, Battery Saver, small-window and Peek

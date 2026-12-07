@@ -136,6 +136,8 @@ pub fn open_window(
     // The welcome, for someone new: a session of a tab at most.
     let is_new = session.tabs().len() <= 1;
     window::windows::open_first(session, storage, engine, events, activate, cx)?;
+    // The plugins that are on start with the browser's windows.
+    crate::plugins::start(cx);
     onboarding::open_at_launch(is_new, cx);
     Ok(())
 }

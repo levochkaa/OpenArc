@@ -297,6 +297,7 @@ pub use page_tools::{SummarizePage, ToggleReader, ToggleSiteDarkMode, ToggleVide
 pub use site_controls::OpenExtensions;
 mod web_app_install;
 pub use web_app_install::InstallCurrentSiteAsApp;
+mod plugins;
 mod split;
 mod switcher;
 pub mod windows;
