@@ -61,6 +61,8 @@ def log(message: str) -> None:
 # Whether steps may bring a copy to the front, move the real pointer or show a menu over the screen. Off unless
 # OPENARC_PARITY_ALLOW_FRONT=1: someone may be working at the Mac, and any of these takes their focus.
 FRONT_ALLOWED = os.environ.get("OPENARC_PARITY_ALLOW_FRONT") == "1"
+# OPENARC_PARITY_FRONT_CURVES=1 beside it: a step that records motion brings each copy to the front in turn.
+FRONT_CURVES = FRONT_ALLOWED and os.environ.get("OPENARC_PARITY_FRONT_CURVES") == "1"
 # The run's own display while a run plays (`RunDisplay`).
 DISPLAY: list = [None]
 # What brings a window to the front or moves the pointer in a script the run gives Swift.
@@ -237,6 +239,9 @@ class Copy:
             # The video window opens a window's width and 40 pt left of where the engine puts it, the GPUI copy's two:
             # neither covers the other, and none moves once it shows.
             environment += ["--env", f"OPENARC_PARITY_FLOATING_SLOT={2 if self.gpui else 1}"]
+        if FRONT_ALLOWED:
+            # The steps that bring the copy forward keep it there (`BrowserMain.mm`).
+            environment += ["--env", "OPENARC_PARITY_ALLOW_FRONT=1"]
         for key, value in (env or {}).items():
             environment += ["--env", f"{key}={value}"]
         if self.gpui:
@@ -1501,6 +1506,21 @@ def copy_in_front() -> bool:
     return str(WORK) in frontmost()[1]
 
 
+def bring_to_front(copy: "Copy") -> None:
+    """The copy active with its windows in front (`OPENARC_PARITY_ALLOW_FRONT` only)."""
+    run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
+         f"{copy.pid})?.activate(options: [])"], check=False)
+    run([str(BIN / "ax"), "raiseall", str(copy.pid)], check=False)
+    time.sleep(0.8)
+
+
+def send_to_back() -> None:
+    """Finder in front again, so both copies are captured inactive."""
+    run(["/usr/bin/swift", "-e", "import AppKit; NSRunningApplication.runningApplications(withBundleIdentifier: "
+         "\"com.apple.finder\").first?.activate(options: [])"], check=False)
+    time.sleep(0.5)
+
+
 def give_front_back(pid: int | None) -> None:
     """Puts the app that was in front before the step back there (the person's own app, never a copy)."""
     if pid:
@@ -1602,7 +1622,13 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
         if not FRONT_ALLOWED and copy_in_front():
             give_front_back(person_front)
         background_notes()
-        for step in steps:
+        for index, step in enumerate(steps):
+            if FRONT_ALLOWED and not mac_free and someone_uses_the_mac():
+                # Someone came back to the Mac: the copies leave the front now, the rest waits for another run.
+                log("Someone is using the Mac: the run stops")
+                results += [{"name": rest["name"], "skipped": "someone is using the Mac: the run stopped"}
+                            for rest in steps[index:]]
+                break
             if needs_front(step) and not FRONT_ALLOWED:
                 results.append({"name": step["name"], "skipped": "brings a copy to the front or moves the pointer "
                                 "(OPENARC_PARITY_ALLOW_FRONT=1)"})
@@ -1752,7 +1778,7 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
 def menu_items(step: dict, copy: Copy, fallback: list | None = None) -> list[str] | str:
     """Opens the row's context menu, reads its items and closes it. An element AppKit lists no accessibility for
     takes the other copy's frame (`fallback`): both lay out alike."""
-    elements = [e for e in copy.elements(step["menu"]) if e["label"].startswith(step.get("label", ""))]
+    elements = shown_first([e for e in copy.elements(step["menu"]) if e["label"].startswith(step.get("label", ""))])
     if fallback and (not elements or "at" in step):
         # `at` names a place in the window, for what has no element of its own (an Easel's objects).
         elements = [{"id": "", "frame": fallback}]
@@ -1786,6 +1812,10 @@ def menu_items(step: dict, copy: Copy, fallback: list | None = None) -> list[str
         if items:
             break
     if "choose" in step:
+        if FRONT_ALLOWED and step.get("popup"):
+            # What the item opens shows at the pointer, which a person's right click left on the row.
+            x, y, width, height = elements[0]["frame"]
+            move_pointer(x + width / 2, y + height / 2)
         chosen = run([str(BIN / "ax"), "menupress", str(copy.pid), step["choose"]], check=False).returncode == 0
         note_own_input()
         if not chosen:
@@ -1828,6 +1858,17 @@ def move_pointer(x: float, y: float) -> None:
     note_own_input()
 
 
+def shown_first(elements: list[dict]) -> list[dict]:
+    """Elements in the window's frame first: GPUI lays out every Space's sidebar page for assistive technology, as
+    AppKit does, so a control of a page out of sight shares its identifier with the shown one's."""
+    x, y, width, height = WINDOW_FRAME
+
+    def inside(element: dict) -> bool:
+        ex, ey, ew, eh = element["frame"]
+        return x <= ex + ew / 2 <= x + width and y <= ey + eh / 2 <= y + height
+    return sorted(elements, key=lambda element: not inside(element))
+
+
 def hover_frame(step: dict, copies: tuple[Copy, Copy]) -> list | None:
     """Where the element is: both windows lay out alike, and AppKit lists no header button over accessibility.
     `at` gives a place in the window instead, in points from its top left corner, for what has no element."""
@@ -1835,7 +1876,7 @@ def hover_frame(step: dict, copies: tuple[Copy, Copy]) -> list | None:
         x, y, width, height = step["at"]
         return [WINDOW_FRAME[0] + x, WINDOW_FRAME[1] + y, width, height]
     for copy in reversed(copies):
-        elements = [e for e in copy.elements(step["hover"]) if e["label"].startswith(step.get("label", ""))]
+        elements = shown_first([e for e in copy.elements(step["hover"]) if e["label"].startswith(step.get("label", ""))])
         if elements:
             return elements[0]["frame"]
     return None
@@ -2225,7 +2266,29 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             shots = {copy.kind: copy.capture(out / f"{name}-window.{copy.kind}.png") for copy in copies}
             result["window"] = compare(f"{name}-window", shots["appkit"], shots["gpui"], out)
         return result
-    if "record" in step:
+    if "record" in step and FRONT_CURVES:
+        # Each copy in front in turn, its window recorded alone: a window in front, active and uncovered, is paced
+        # frame for frame, as a person sees it. Both are captured inactive after, behind Finder.
+        frames_dir = out / "frames" / name
+        shutil.rmtree(frames_dir, ignore_errors=True)
+        sent = {}
+        for copy in copies:
+            bring_to_front(copy)
+            recorder = subprocess.Popen([str(BIN / "frames"), str(step["record"] + 0.3), str(frames_dir),
+                                         str(copy.window)], stdout=subprocess.PIPE, text=True)
+            if recorder.stdout.readline().strip() != "START":
+                recorder.kill()
+                raise RuntimeError("the frame recorder did not start")
+            problem = act(step, copy, sent)
+            if problem:
+                result[f"{copy.kind}_problem"] = problem
+            recorder.wait(timeout=step["record"] + 60)
+        send_to_back()
+        result["motion"] = analyse_motion(name, frames_dir, copies, sent, out, step.get("edge_y"))
+        result["motion"]["front"] = True
+        result["sent_ms"] = sent
+        time.sleep(0.3)
+    elif "record" in step:
         frames_dir = out / "frames" / name
         shutil.rmtree(frames_dir, ignore_errors=True)
         recorder = subprocess.Popen([str(BIN / "frames"), str(step["record"] + 0.3), str(frames_dir),
@@ -2685,6 +2748,8 @@ def web_app_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             shutil.rmtree(SUPPORT / f"Session-web-app-app-parity-{copy.kind}", ignore_errors=True)
             log_path = WORK / f"{copy.kind}-web-app.log"
             placed = ["--env", f"OPENARC_PARITY_DISPLAY={DISPLAY[0].display_id}"] if DISPLAY[0] is not None else []
+            if FRONT_ALLOWED:
+                placed += ["--env", "OPENARC_PARITY_ALLOW_FRONT=1"]
             start_app(copy.app, arguments, placed, log_path)
 
             def app_pid():
@@ -3773,9 +3838,11 @@ def compare(name: str, appkit_path: Path, gpui_path: Path, out: Path) -> dict:
 
 
 def leading_edge(image: Image.Image, y: int) -> float | None:
-    """The first bright column on line `y`: where the white page starts."""
-    row = image.crop((0, y, image.width, y + 1)).convert("L").getdata()
-    return next((float(x) for x, value in enumerate(row) if value > 200), None)
+    """Where the page starts on line `y`: the first column of the page's color, as the window's right half shows it
+    (a page of any color, the fixture's gray one too)."""
+    row = list(image.crop((0, y, image.width, y + 1)).convert("L").getdata())
+    page = row[image.width * 3 // 4]
+    return next((float(x) for x, value in enumerate(row) if abs(value - page) <= 12 and value > 60), None)
 
 
 def analyse_motion(name: str, frames_dir: Path, copies: tuple[Copy, Copy], sent: dict, out: Path,

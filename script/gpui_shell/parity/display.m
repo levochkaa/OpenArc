@@ -113,6 +113,12 @@ static void watch(void) {
     fflush(stdout);
   }
   NSRunningApplication* front = NSWorkspace.sharedWorkspace.frontmostApplication;
+  // OPENARC_PARITY_ALLOW_FRONT=1: the run brings the copies forward itself and they stay there.
+  const char* allowFront = getenv("OPENARC_PARITY_ALLOW_FRONT");
+  BOOL frontAllowed = allowFront && strcmp(allowFront, "1") == 0;
+  if (front && isCopy(front.processIdentifier) && frontAllowed) {
+    return;
+  }
   if (front && isCopy(front.processIdentifier)) {
     printf("front %d\n", front.processIdentifier);
     fflush(stdout);

@@ -62,6 +62,12 @@ static void BrowserApplyParityBackground(int argc, char* argv[]) {
   if (!background || !isolated) {
     return;
   }
+  // `OPENARC_PARITY_ALLOW_FRONT=1`: the run's steps that need the front (the real pointer, context menus) bring the
+  // copy forward, so it activates and its panels take the keyboard as in a person's use; its windows still come on
+  // screen on the run's own display only.
+  const char* front_variable = getenv("OPENARC_PARITY_ALLOW_FRONT");
+  const BOOL front_allowed = front_variable && strcmp(front_variable, "1") == 0;
+  const NSWindowStyleMask stripped_style = front_allowed ? 0 : NSWindowStyleMaskNonactivatingPanel;
   // The run's display (`OPENARC_PARITY_DISPLAY`, a display id): a window rect on another display moves onto it, at
   // the same place in it, so the person never sees the window; one off every display stays where it is.
   const char* display_variable = getenv("OPENARC_PARITY_DISPLAY");
@@ -91,7 +97,7 @@ static void BrowserApplyParityBackground(int argc, char* argv[]) {
   };
   for (NSString* name in @[ @"activateIgnoringOtherApps:", @"activate" ]) {
     Method method = class_getInstanceMethod(NSApplication.class, NSSelectorFromString(name));
-    if (method) {
+    if (method && !front_allowed) {
       method_setImplementation(method, imp_implementationWithBlock(^(id, BOOL) {
                                }));
     }
@@ -121,7 +127,7 @@ static void BrowserApplyParityBackground(int argc, char* argv[]) {
         method, imp_implementationWithBlock(^id(id window, NSRect rect, NSWindowStyleMask style,
                                                 NSBackingStoreType backing, BOOL defer) {
           NSWindow* made =
-              initialize(window, selector, onto(rect), style & ~NSWindowStyleMaskNonactivatingPanel, backing, defer);
+              initialize(window, selector, onto(rect), style & ~stripped_style, backing, defer);
           // A panel hides while its app is not active, which the copy never is.
           made.hidesOnDeactivate = NO;
           return made;
@@ -225,7 +231,7 @@ static void BrowserApplyParityBackground(int argc, char* argv[]) {
   // AppKit's own activation requests, as the launch's open event makes (`_activateUsingEvent:…`), all go through
   // `_activateWithInfo:`: they are dropped there.
   Method activate_with_info = class_getInstanceMethod(NSApplication.class, NSSelectorFromString(@"_activateWithInfo:"));
-  if (activate_with_info) {
+  if (activate_with_info && !front_allowed) {
     method_setImplementation(activate_with_info, imp_implementationWithBlock(^BOOL(id, id) {
                                fprintf(stderr, "parity-background: activation request stopped\n");
                                return NO;
@@ -240,6 +246,9 @@ static void BrowserApplyParityBackground(int argc, char* argv[]) {
                   object:nil
                    queue:nil
               usingBlock:^(NSNotification*) {
+                if (front_allowed) {
+                  return;
+                }
                 fprintf(stderr, "parity-background: activated, deactivating\n");
                 [NSApp deactivate];
                 dispatch_async(dispatch_get_main_queue(), ^{
@@ -278,7 +287,7 @@ static void BrowserApplyParityBackground(int argc, char* argv[]) {
               on = candidate;
             }
           }
-          NSWindow* made = initialize(window, selector, placed, style & ~NSWindowStyleMaskNonactivatingPanel, backing,
+          NSWindow* made = initialize(window, selector, placed, style & ~stripped_style, backing,
                                       defer, on);
           made.hidesOnDeactivate = NO;
           return made;
@@ -287,7 +296,7 @@ static void BrowserApplyParityBackground(int argc, char* argv[]) {
   Method set_style = class_getInstanceMethod(NSWindow.class, @selector(setStyleMask:));
   auto set = reinterpret_cast<void (*)(id, SEL, NSWindowStyleMask)>(method_getImplementation(set_style));
   method_setImplementation(set_style, imp_implementationWithBlock(^(id window, NSWindowStyleMask style) {
-                             set(window, @selector(setStyleMask:), style & ~NSWindowStyleMaskNonactivatingPanel);
+                             set(window, @selector(setStyleMask:), style & ~stripped_style);
                            }));
 }
 
