@@ -594,15 +594,35 @@ impl ThemeEditor {
                 canvas(
                     |_, _, _| {},
                     |bounds: Bounds<Pixels>, _, window, _| {
-                        let dot = white(0.4);
+                        // A 1 pt oval at a 1.5 pt column: on a 1x display it falls between two pixels, which an
+                        // antialiased oval shares; GPUI snaps a quad to whole pixels, so there the dot is drawn as
+                        // a pixel-wide quad on each side, each with its share of the oval's coverage.
+                        let scale = window.scale_factor();
+                        let pixel = 1. / scale;
                         let mut y = 1.;
                         while y < PAD_SIZE {
                             let mut x = 1.5;
                             while x < PAD_SIZE {
-                                window.paint_quad(
-                                    fill(Bounds::new(bounds.origin + point(px(x), px(y)), size(px(1.), px(1.))), dot)
+                                let left = (f32::from(bounds.origin.x) + x) * scale;
+                                let fraction = left - left.floor();
+                                let top = bounds.origin.y + px(y);
+                                if (0.05..0.95).contains(&fraction) {
+                                    let column = left.floor() / scale;
+                                    for (offset, share) in [(0., 1. - fraction), (pixel, fraction)] {
+                                        window.paint_quad(fill(
+                                            Bounds::new(point(px(column + offset), top), size(px(pixel), px(1.))),
+                                            white(0.4 * std::f32::consts::FRAC_PI_4 * share),
+                                        ));
+                                    }
+                                } else {
+                                    window.paint_quad(
+                                        fill(
+                                            Bounds::new(bounds.origin + point(px(x), px(y)), size(px(1.), px(1.))),
+                                            white(0.4),
+                                        )
                                         .corner_radii(px(0.5)),
-                                );
+                                    );
+                                }
                                 x += 5.;
                             }
                             y += 5.;
