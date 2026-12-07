@@ -68,6 +68,16 @@ with `--pointer`: only while nobody uses the Mac. They are skipped unless the ru
 input on the Mac and no input but the run's own has come since (the input the run posts resets the system's idle
 time too, so the run keeps the moment of its own last input). A background window gets no hover from macOS.
 
+Nothing comes to the front unless `OPENARC_PARITY_ALLOW_FRONT=1` is set, as idle time does not tell that nobody
+works at the Mac: without it every step that brings a copy forward, moves the real pointer or shows a menu over the
+screen is skipped and listed so in the report (the pointer tier, `activate`, steps marked `front`, and those opening
+Settings, About or the Task Manager, whose AppKit windows activate the app however it started). The helpers refuse
+such input on their own as well (`refuse_front`: Swift scripts that activate an app or post through the system's
+event stream, cua-driver's clicks, `ax raiseall`, `pinch`, `showmenu`), and a copy or web app of a copy that comes to
+the front by itself during a step gives the front back to the app that had it at once, the step marked
+`front_problem`. A step that fails no longer ends the run: it is reported with `run_problem`, and `results.json` is
+written after every step.
+
 A `menu` step opens a row's context menu in each copy, reads its items over accessibility and closes it with
 Escape; the report lists both menus and the items one has that the other lacks. With `choose` it picks that item
 instead and compares the windows after (`duplicate-tab`, which opens both menus with cua-driver's right click). AppKit's rows open their menu

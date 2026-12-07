@@ -58,7 +58,37 @@ def log(message: str) -> None:
     print(f"[parity] {message}", flush=True)
 
 
+# Whether steps may bring a copy to the front, move the real pointer or show a menu over the screen. Off unless
+# OPENARC_PARITY_ALLOW_FRONT=1: someone may be working at the Mac, and any of these takes their focus.
+FRONT_ALLOWED = os.environ.get("OPENARC_PARITY_ALLOW_FRONT") == "1"
+# What brings a window to the front or moves the pointer in a script the run gives Swift.
+FRONT_MARKERS = ("activate(options", "cghidEventTap", ".post(tap:")
+# cua-driver's tools that click or move the pointer (a menu they open shows over the screen and takes the keys).
+FRONT_CUA_TOOLS = {"click", "right_click", "double_click", "drag", "move_cursor", "bring_to_front", "type_text",
+                   "press_key", "hotkey", "scroll"}
+
+
+class FrontRefused(RuntimeError):
+    """A step would have brought a copy to the front or moved the pointer while that is not allowed."""
+
+
+def refuse_front(command: list[str]) -> None:
+    if FRONT_ALLOWED:
+        return
+    script = " ".join(command[2:]) if command[:2] == ["/usr/bin/swift", "-e"] else ""
+    if any(marker in script for marker in FRONT_MARKERS):
+        raise FrontRefused("brings a copy to the front or moves the pointer (OPENARC_PARITY_ALLOW_FRONT=1)")
+    if command[:2] == ["cua-driver", "call"] and len(command) > 2 and command[2] in FRONT_CUA_TOOLS:
+        raise FrontRefused(f"cua-driver {command[2]} (OPENARC_PARITY_ALLOW_FRONT=1)")
+    # The helper's commands that raise windows over other apps', show a menu over the screen or post through the
+    # system's event stream to whatever lies under the pointer.
+    if command and command[0] == str(BIN / "ax") and len(command) > 1 and (
+            command[1] in ("raiseall", "pinch", "showmenu") or (command[1] == "swipe" and command[-1] == "hid")):
+        raise FrontRefused(f"ax {command[1]} (OPENARC_PARITY_ALLOW_FRONT=1)")
+
+
 def run(command: list[str], check: bool = True, timeout: float = 120, env: dict | None = None):
+    refuse_front(command)
     result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, env=env)
     if check and result.returncode != 0:
         raise RuntimeError(f"{command[0]}: {(result.stderr or result.stdout).strip()[:500]}")
@@ -1282,6 +1312,46 @@ def someone_uses_the_mac() -> bool:
     return input_idle() + 2 < time.monotonic() - _OWN_INPUT[0]
 
 
+def needs_front(step: dict) -> bool:
+    """A step that brings a copy to the front, moves the real pointer or shows a menu over the screen: the pointer
+    tier, `activate`, steps marked `front`, and the ones that open Settings, About or the Task Manager, whose AppKit
+    windows activate the app whatever it was started with (the Settings package's `show` does)."""
+    if step.get("pointer") or step.get("activate") or step.get("front"):
+        return True
+    return any(key in step for key in ("settings", "about", "account", "sync"))
+
+
+def frontmost() -> tuple[int | None, str]:
+    """The app in front: its pid and bundle path."""
+    asn = run(["/usr/bin/lsappinfo", "front"], check=False).stdout.strip()
+    info = run(["/usr/bin/lsappinfo", "info", "-only", "pid,bundlepath", asn], check=False).stdout if asn else ""
+    pid, path = None, ""
+    for line in info.splitlines():
+        key, _, value = line.partition("=")
+        value = value.strip().strip('"')
+        if key.strip('"') == "pid" and value.isdigit():
+            pid = int(value)
+        elif key.strip('"') == "LSBundlePath":
+            path = value
+    return pid, path
+
+
+def frontmost_pid() -> int | None:
+    return frontmost()[0]
+
+
+def copy_in_front() -> bool:
+    """A process of a copy is in front: a browser copy, or a web app it started from its own bundle."""
+    return str(WORK) in frontmost()[1]
+
+
+def give_front_back(pid: int | None) -> None:
+    """Puts the app that was in front before the step back there (the person's own app, never a copy)."""
+    if pid:
+        subprocess.run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
+                        f"{pid})?.activate(options: [])"], capture_output=True, timeout=60, check=False)
+
+
 def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) -> list[dict]:
     appkit, gpui = Copy("appkit"), Copy("gpui")
     copies = (appkit, gpui)
@@ -1353,6 +1423,8 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
     pages = Pages()
     results = []
     try:
+        # The person's app in front, which gets the front back when a copy takes it.
+        person_front = frontmost_pid()
         for copy in copies:
             copy.launch()
             copy.find_window()
@@ -1363,7 +1435,13 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
         for copy in copies:
             copy.place()
             copy.elements("browser.sidebar.")
+        if not FRONT_ALLOWED and copy_in_front():
+            give_front_back(person_front)
         for step in steps:
+            if needs_front(step) and not FRONT_ALLOWED:
+                results.append({"name": step["name"], "skipped": "brings a copy to the front or moves the pointer "
+                                "(OPENARC_PARITY_ALLOW_FRONT=1)"})
+                continue
             if step.get("pointer") and not pointer:
                 results.append({"name": step["name"], "skipped": "needs the Mac to itself (--pointer)"})
                 continue
@@ -1371,7 +1449,26 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
                 results.append({"name": step["name"], "skipped": "someone is using the Mac"})
                 continue
             log(f"Step {step['name']}")
-            results.append(play_step(step, copies, out))
+            pid, path = frontmost()
+            if str(WORK) not in path:
+                person_front = pid
+            try:
+                results.append(play_step(step, copies, out))
+            except FrontRefused as refused:
+                # Stopped before it acted: nothing came to the front.
+                log(f"Step {step['name']} skipped: {refused}")
+                results.append({"name": step["name"], "skipped": str(refused)})
+            except Exception as error:  # noqa: BLE001 - one step's failure is reported, the run goes on
+                log(f"Step {step['name']} failed: {error!r}")
+                results.append({"name": step["name"], "differs": 1.0, "run_problem": repr(error)[:300]})
+            # A copy that came to the front by itself (the app activating a window it opens) gives it back at once,
+            # and the step is named, so it can be marked `front`.
+            if not FRONT_ALLOWED and copy_in_front():
+                give_front_back(person_front)
+                log(f"Step {step['name']} brought a copy to the front: given back")
+                results[-1]["front_problem"] = "a copy came to the front; given back"
+            # What has run so far, for a run that stops early.
+            (out / "results.json").write_text(json.dumps(results, indent=1))
     finally:
         pages.close()
     return results
@@ -3801,7 +3898,14 @@ def sync_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             result[f"{copy.kind}_problem"] = f"no {identifier}"
 
     def agent(copy: Copy, *arguments: str) -> str:
-        output, _ = agent_command(copy, *arguments).communicate(timeout=60)
+        process = agent_command(copy, *arguments)
+        try:
+            output, _ = process.communicate(timeout=60)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.communicate()
+            result[f"{copy.kind}_problem"] = f"openarc {' '.join(arguments)} gave no answer in 60 s"
+            return ""
         return output
 
     try:
