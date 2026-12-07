@@ -166,10 +166,25 @@ impl Session {
             &mut counts,
         );
         let Some(CoreSidebarItem::Folder { id }) = added.first().cloned() else { return None };
-        let tree = self.tree();
         let root = container(space_id, None);
         let mut items = added.clone();
-        items.extend(tree.items(root.clone()).into_iter().filter(|item| !added.contains(item)));
+        items.extend(self.tree().items(root.clone()).into_iter().filter(|item| !added.contains(item)));
+        // The Space's top rows are ranked anew in their new order: kept ranks would leave the folder below them.
+        for item in &items {
+            match item {
+                CoreSidebarItem::Tab { id } => {
+                    if let Some(tab) = self.tabs.iter_mut().find(|tab| tab.id() == id) {
+                        tab.record.pinned_sibling_rank = None;
+                    }
+                }
+                CoreSidebarItem::Folder { id } => {
+                    if let Some(folder) = self.folders.iter_mut().find(|folder| folder.id == *id) {
+                        folder.pinned_sibling_rank = None;
+                    }
+                }
+            }
+        }
+        let tree = self.tree();
         planned.push((root, items));
         for (container, items) in planned {
             tree.set_items(container, items);
@@ -410,6 +425,19 @@ mod tests {
         assert_eq!(tabs.len(), 2);
         assert!(tabs.iter().all(|tab| session.unloaded.contains(tab)));
         assert!(rows.iter().any(|row| matches!(row, SidebarRow::Tab { id, .. } if id == "a")));
+        // Over folders already there too.
+        let existing = session.create_folder(&["a".to_owned()]).expect("a folder");
+        let second = session.add_imported_folder(&folder, "work", &|_| true).expect("a folder");
+        let roots: Vec<String> = session
+            .rows("work")
+            .pinned
+            .into_iter()
+            .filter_map(|row| match row {
+                SidebarRow::Folder { id, depth: 0, .. } => Some(id),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(roots, vec![second, id, existing]);
     }
 
     use super::super::SidebarRow;
