@@ -6,9 +6,9 @@
 use std::{cell::RefCell, collections::HashMap, rc::Rc, time::Duration};
 
 use gpui::{
-    AppContext as _, Bounds, Context, Font, FontWeight, IntoElement, Pixels, Point, Render,
-    SharedString, Task, TextRun, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind,
-    WindowOptions, canvas, div, point, prelude::*, px, size,
+    AppContext as _, Bounds, Context, Font, FontWeight, IntoElement, Pixels, Point, Render, SharedString, Task,
+    TextRun, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions, canvas, div,
+    point, prelude::*, px, size,
 };
 
 use super::{
@@ -212,16 +212,18 @@ fn show<V: HasTooltips>(
             Placement::BelowLeading => {
                 point(anchor.left() + anchor.size.width * x_fraction, anchor.top() + anchor.size.height * ANCHOR_Y)
             }
-            Placement::AboveCapsule => {
-                point(anchor.center().x - bubble.width / 2., anchor.top() - gap - bubble.height)
-            }
+            Placement::AboveCapsule => point(anchor.center().x - bubble.width / 2., anchor.top() - gap - bubble.height),
             Placement::TrailingCapsule => point(anchor.right() + gap, anchor.center().y - bubble.height / 2.),
         };
     if let Some(display) = window.display(cx) {
         let screen = display.visible_bounds();
         let padding = px(VIEWPORT_PADDING);
-        top_left.x = top_left.x.clamp(screen.left() + padding, (screen.right() - bubble.width - padding).max(screen.left() + padding));
-        top_left.y = top_left.y.clamp(screen.top() + padding, (screen.bottom() - bubble.height - padding).max(screen.top() + padding));
+        top_left.x = top_left
+            .x
+            .clamp(screen.left() + padding, (screen.right() - bubble.width - padding).max(screen.left() + padding));
+        top_left.y = top_left
+            .y
+            .clamp(screen.top() + padding, (screen.bottom() - bubble.height - padding).max(screen.top() + padding));
     }
     let margin = px(MARGIN);
     let options = WindowOptions {
@@ -260,11 +262,19 @@ fn show<V: HasTooltips>(
 fn measure(content: &TooltipContent, window: &mut Window) -> gpui::Size<Pixels> {
     let width_of = |text: &SharedString, font_size: f32, weight: FontWeight, window: &mut Window| -> f32 {
         let font = Font { weight, ..gpui::font(theme::ui_font_family()) };
-        let run = TextRun { len: text.len(), font, color: gpui::black(), background_color: None, underline: None, strikethrough: None };
+        let run = TextRun {
+            len: text.len(),
+            font,
+            color: gpui::black(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
         f32::from(window.text_system().shape_line(text.clone(), px(font_size), &[run], None).width)
     };
     let title = width_of(&content.title, TITLE_SIZE, FontWeight::MEDIUM, window);
-    let caption = content.caption.as_ref().map_or(0., |caption| width_of(caption, CAPTION_SIZE, FontWeight::NORMAL, window));
+    let caption =
+        content.caption.as_ref().map_or(0., |caption| width_of(caption, CAPTION_SIZE, FontWeight::NORMAL, window));
     let keys: Vec<f32> = content
         .keys
         .iter()
@@ -278,8 +288,11 @@ fn measure(content: &TooltipContent, window: &mut Window) -> gpui::Size<Pixels> 
     let title_height = line_height(TITLE_SIZE);
     let caption_height = if content.caption.is_some() { line_height(CAPTION_SIZE) } else { 0. };
     let padding = if content.caption.is_some() { CAPTION_VERTICAL_PADDING } else { VERTICAL_PADDING };
-    let bubble_height = (title_height + caption_height + padding * 2.)
-        .max(if keys.is_empty() { 0. } else { KEY_HEIGHT + VERTICAL_PADDING * 2. - 4. });
+    let bubble_height = (title_height + caption_height + padding * 2.).max(if keys.is_empty() {
+        0.
+    } else {
+        KEY_HEIGHT + VERTICAL_PADDING * 2. - 4.
+    });
     size(
         px((text_width - 4. + accessory + HORIZONTAL_PADDING * 2. + BORDER).min(MAXIMUM_WIDTH)),
         px(bubble_height + BORDER),

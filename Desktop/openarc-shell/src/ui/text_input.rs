@@ -546,7 +546,8 @@ impl Element for TextElement {
             // opaque grey (70 of 255 in the dark).
             let color = if window.is_window_active() {
                 input.selection_color
-            } else if matches!(window.appearance(), gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark) {
+            } else if matches!(window.appearance(), gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark)
+            {
                 gpui::rgb(0x464646).into()
             } else {
                 gpui::rgb(0xdcdcdc).into()

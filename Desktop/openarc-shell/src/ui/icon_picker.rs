@@ -206,9 +206,10 @@ impl Render for IconPicker {
                 .when(selected, |cell| cell.bg(theme::accent_color()))
                 .text_size(px(13.))
                 .text_color(gpui::hsla(0., 0., 1., if selected { 1. } else { 0.85 }))
-                .on_mouse_down(gpui::MouseButton::Left, cx.listener(move |this, _, window, cx| {
-                    this.select_tab(tab, window, cx)
-                }))
+                .on_mouse_down(
+                    gpui::MouseButton::Left,
+                    cx.listener(move |this, _, window, cx| this.select_tab(tab, window, cx)),
+                )
                 .child(title)
         };
         let mut root = div()
@@ -234,9 +235,13 @@ impl Render for IconPicker {
                     .child(tab_cell("Icon", Tab::Icon, !emoji, cx)),
             )
             .child(
-                uniform_list("browser.icon-picker.grid", rows, cx.processor(|this, range: Range<usize>, _, cx| {
-                    range.map(|row| this.row(row, cx)).collect::<Vec<_>>()
-                }))
+                uniform_list(
+                    "browser.icon-picker.grid",
+                    rows,
+                    cx.processor(|this, range: Range<usize>, _, cx| {
+                        range.map(|row| this.row(row, cx)).collect::<Vec<_>>()
+                    }),
+                )
                 .track_scroll(&self.scroll)
                 .absolute()
                 .left(px(0.))
@@ -258,7 +263,11 @@ impl Render for IconPicker {
                     .bg(gpui::hsla(0., 0., 1., 0.06))
                     .border_1()
                     // The focus ring AppKit draws around the field the picker opens in.
-                    .border_color(if search_focused { theme::accent_color().opacity(0.75) } else { gpui::hsla(0., 0., 1., 0.1) })
+                    .border_color(if search_focused {
+                        theme::accent_color().opacity(0.75)
+                    } else {
+                        gpui::hsla(0., 0., 1., 0.1)
+                    })
                     .flex()
                     .items_center()
                     .gap(px(5.))

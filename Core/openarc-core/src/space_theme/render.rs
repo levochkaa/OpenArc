@@ -201,8 +201,7 @@ fn sand(size: usize, random: &mut SplitMix) -> Vec<f32> {
 fn tweed(size: usize, random: &mut SplitMix) -> Vec<f32> {
     let lattice = 12i32;
     let heights: Vec<f32> = (0..lattice * lattice).map(|_| random.unit()).collect();
-    let height =
-        |x: i32, y: i32| heights[(((y + lattice) % lattice) * lattice + (x + lattice) % lattice) as usize];
+    let height = |x: i32, y: i32| heights[(((y + lattice) % lattice) * lattice + (x + lattice) % lattice) as usize];
     let smooth = |t: f32| t * t * (3. - 2. * t);
     let mut values = vec![0f32; size * size];
     for y in 0..size {
@@ -274,7 +273,9 @@ mod tests {
 
     #[test]
     fn textures_repeat_the_same_on_every_call() {
-        for texture in [CoreThemeTexture::Grain, CoreThemeTexture::Sand, CoreThemeTexture::Denim, CoreThemeTexture::Tweed] {
+        for texture in
+            [CoreThemeTexture::Grain, CoreThemeTexture::Sand, CoreThemeTexture::Denim, CoreThemeTexture::Tweed]
+        {
             let tile = texture_tile(texture);
             assert_eq!(tile.len(), 200 * 200 * 4);
             assert_eq!(tile, texture_tile(texture));
