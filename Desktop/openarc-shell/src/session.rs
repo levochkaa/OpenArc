@@ -1312,8 +1312,10 @@ impl Session {
         copy
     }
 
+    /// Ranks every pinned row by its place in `tree`, as the Mac app's `applyPinnedTree` does: a rank kept from
+    /// before would put a row that moved back where it was.
     fn apply_ranks(&mut self, tree: &CoreSidebarTree) {
-        let ranked = tree.assign_pinned_ranks(self.layout().tabs, true);
+        let ranked = tree.assign_pinned_ranks(self.layout().tabs, false);
         for planned in ranked {
             if let Some(tab) = self.tab_mut(&planned.id) {
                 tab.record.pinned_sibling_rank = planned.pinned_sibling_rank;
@@ -1336,17 +1338,7 @@ impl Session {
             .collect();
         items.push(CoreSidebarItem::Folder { id: folder_id.to_owned() });
         tree.set_items(container, items);
-        let ranked = tree.assign_pinned_ranks(self.layout().tabs, true);
-        for planned in ranked {
-            if let Some(tab) = self.tab_mut(&planned.id) {
-                tab.record.pinned_sibling_rank = planned.pinned_sibling_rank;
-            }
-        }
-        for planned in tree.folders() {
-            if let Some(folder) = self.folders.iter_mut().find(|folder| folder.id == planned.id) {
-                folder.pinned_sibling_rank = planned.pinned_sibling_rank;
-            }
-        }
+        self.apply_ranks(&tree);
     }
 
     /// New Folder from a Space's menu: an empty open folder "Untitled" after the Space's pinned rows.
