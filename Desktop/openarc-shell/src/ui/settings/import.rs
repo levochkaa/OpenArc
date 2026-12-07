@@ -223,6 +223,27 @@ fn read(
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0.0, |duration| duration.as_secs_f64());
+    if source.engine() == CoreImportEngine::Safari {
+        // Safari's data comes from the ZIP it exported, which stands in for its profile (`BrowserSafariArchive`).
+        for profile in chosen {
+            let archive = profile.directory.clone();
+            if bookmarks
+                && let Some(items) = core::safari::import_safari_archive_bookmarks(
+                    archive.clone(),
+                    t("browser.bookmarks.untitled_folder"),
+                )
+            {
+                read.bookmarks.push((profile.name.clone(), items));
+            }
+            if history {
+                read.history.extend(core::safari::import_safari_archive_history(archive.clone(), HISTORY_LIMIT));
+            }
+            if passwords {
+                read.logins.extend(core::safari::import_safari_archive_logins(archive));
+            }
+        }
+        return read;
+    }
     for profile in chosen {
         let directory = profile.directory.clone();
         if bookmarks && let Some(items) = core::import_profile_bookmarks(source, directory.clone()) {

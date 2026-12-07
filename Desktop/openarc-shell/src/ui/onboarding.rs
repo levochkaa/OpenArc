@@ -171,6 +171,8 @@ struct Onboarding {
     selected: Option<usize>,
     unchecked: Vec<CoreImportItem>,
     skipped_profiles: Vec<String>,
+    /// The ZIP Safari exported, once chosen: Safari keeps its data out of other apps' reach.
+    safari_archive: Option<std::path::PathBuf>,
     import: ImportState,
     pictures: std::collections::HashMap<String, Option<Arc<gpui::Image>>>,
     /// The step left for the one shown, fading out under it (0.25 s) as AppKit's step views cross-fade.
@@ -197,6 +199,7 @@ impl Onboarding {
             selected,
             unchecked: Vec::new(),
             skipped_profiles: Vec::new(),
+            safari_archive: None,
             import: ImportState::Choosing,
             pictures: Default::default(),
             leaving: None,
@@ -620,12 +623,32 @@ impl Onboarding {
         let selected = self.selected.map(|index| self.profiles[index].clone());
         if let Some(found) = &selected {
             if found.source.engine() == CoreImportEngine::Safari {
-                body = body.child(div().max_w(px(600.)).child(label(
-                    t("browser.onboarding.safari_export_hint"),
-                    13.,
-                    FontWeight::NORMAL,
-                    palette::INK,
-                )));
+                // Which exported ZIP, with a way to choose another, or how to get one.
+                body = body.child(match &self.safari_archive {
+                    None => div().max_w(px(600.)).child(label(
+                        t("browser.onboarding.safari_export_hint"),
+                        13.,
+                        FontWeight::NORMAL,
+                        palette::INK,
+                    )),
+                    Some(archive) => {
+                        let name =
+                            archive.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+                        let change = button(
+                            t("browser.onboarding.choose_another"),
+                            ButtonStyle::Quiet,
+                            !matches!(self.import, ImportState::Running) && !finished,
+                            cx.listener(|this, _, window, cx| this.choose_safari_archive(window, cx)),
+                        );
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(div().max_w(px(400.)).child(label(name, 13., FontWeight::MEDIUM, palette::INK)))
+                            .child(change)
+                    }
+                });
             } else if found.profiles.len() > 1 {
                 let boxes = found
                     .profiles
@@ -695,12 +718,25 @@ impl Onboarding {
                     true,
                     cx.listener(|this, _, window, cx| this.advance(window, cx)),
                 );
-                let import = button(
-                    tf("browser.onboarding.import_from", &[name]),
-                    ButtonStyle::Primary,
-                    selected.is_some(),
-                    cx.listener(|this, _, window, cx| this.run_import(window, cx)),
-                );
+                // Safari's data comes from the ZIP it exports, chosen first.
+                let needs_archive =
+                    selected.as_ref().is_some_and(|found| found.source.engine() == CoreImportEngine::Safari)
+                        && self.safari_archive.is_none();
+                let import = if needs_archive {
+                    button(
+                        t("browser.onboarding.choose_safari_export"),
+                        ButtonStyle::Primary,
+                        true,
+                        cx.listener(|this, _, window, cx| this.choose_safari_archive(window, cx)),
+                    )
+                } else {
+                    button(
+                        tf("browser.onboarding.import_from", &[name]),
+                        ButtonStyle::Primary,
+                        selected.is_some(),
+                        cx.listener(|this, _, window, cx| this.run_import(window, cx)),
+                    )
+                };
                 vec![skip.into_any_element(), import.into_any_element()]
             }
             ImportState::Running => {
@@ -822,11 +858,42 @@ impl Onboarding {
 
     /// Imports what the person ticked from the chosen browser (`ui::settings::import::run`), showing the progress
     /// line meanwhile and the result after.
+    /// Asks for the ZIP Safari exported, which then stands in for its profile (`chooseArchive`).
+    fn choose_safari_archive(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: None,
+        });
+        let handle = window.window_handle();
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = paths.await else { return };
+            let Some(archive) = paths.into_iter().next() else { return };
+            cx.update_window(handle, |_, window, cx| {
+                this.update(cx, |this, cx| {
+                    this.safari_archive = Some(archive);
+                    this.import = ImportState::Choosing;
+                    this.fit(window);
+                    cx.notify();
+                })
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn run_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if matches!(self.import, ImportState::Running) {
             return;
         }
-        let Some(found) = self.selected.map(|index| self.profiles[index].clone()) else { return };
+        let Some(mut found) = self.selected.map(|index| self.profiles[index].clone()) else { return };
+        if found.source.engine() == CoreImportEngine::Safari {
+            // The exported ZIP is Safari's profile.
+            let Some(archive) = &self.safari_archive else { return };
+            found.profile_directory = archive.to_string_lossy().into_owned();
+            found.profiles.clear();
+        }
         let items: Vec<CoreImportItem> =
             found.source.supported_items().into_iter().filter(|item| !self.unchecked.contains(item)).collect();
         let request = super::settings::import::Request { found, skipped: self.skipped_profiles.clone(), items };
