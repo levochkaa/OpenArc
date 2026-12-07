@@ -13,7 +13,7 @@ pub mod controls;
 mod general;
 mod icon;
 pub mod import;
-mod links;
+pub(crate) mod links;
 mod max;
 pub mod prefs;
 mod profiles;

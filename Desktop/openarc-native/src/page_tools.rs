@@ -189,8 +189,9 @@ extern "C" fn open_link(url: *const std::ffi::c_char) {
     }
 }
 
-/// Pages handed over from the person's other devices (Handoff) and the pages of clicked Notify Me notifications
-/// go to `handler`, on the main thread. The first handler stays.
+/// Links other apps open with the app (web pages, files, OpenArc's own links), pages handed over from the person's
+/// other devices (Handoff) and the pages of clicked Notify Me notifications go to `handler`, on the main thread. The
+/// first handler stays.
 pub fn handle_links(handler: impl Fn(String) + Send + Sync + 'static) {
     if link_handler().set(Box::new(handler)).is_err() {
         return;

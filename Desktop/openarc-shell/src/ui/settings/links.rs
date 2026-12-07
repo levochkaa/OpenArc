@@ -106,7 +106,8 @@ pub(super) fn render(
     ]
 }
 
-fn stored_routes() -> Vec<CoreLinkRoute> {
+/// The link rules, as Settings keeps them.
+pub(crate) fn stored_routes() -> Vec<CoreLinkRoute> {
     prefs::data(key::LINK_ROUTES)
         .map(|data| openarc_core::preferences::link_routes_read(data.into()))
         .unwrap_or_default()

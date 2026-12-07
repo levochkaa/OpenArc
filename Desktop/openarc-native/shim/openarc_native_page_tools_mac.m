@@ -118,9 +118,17 @@ static void OpenArcOpenHandedOver(NSURL* url) {
   }
 }
 
-/// A page handed over from another device, and a Notify Me notification clicked, go to `open` on the main thread.
-/// The app's delegate (GPUI's, or the Chrome engine's, which would open the page in a window of its own) hands
-/// browsing activities to the shell and anything else to what it did before.
+/// A link another app opens with OpenArc that the shell takes: a web page, a file, or OpenArc's own (a shared Space).
+static BOOL OpenArcTakesLink(NSURL* url) {
+  NSString* scheme = url.scheme.lowercaseString;
+  return [scheme isEqualToString:@"http"] || [scheme isEqualToString:@"https"] || [scheme isEqualToString:@"file"] ||
+         [scheme isEqualToString:@"openarc"];
+}
+
+/// Links other apps open with OpenArc, a page handed over from another device, and a Notify Me notification clicked
+/// go to `open` on the main thread. The app's delegate (GPUI's, or the Chrome engine's, which would open the page in a
+/// window of its own) hands those links and browsing activities to the shell and anything else to what it did
+/// before.
 void oa_page_tools_handle_links(void (*open)(const char*)) {
   OpenArcOpenLink = open;
   Class delegate = [NSApp.delegate class];
@@ -143,6 +151,28 @@ void oa_page_tools_handle_links(void (*open)(const char*)) {
     method_setImplementation(existing, continueActivity);
   } else {
     class_addMethod(delegate, continueSelector, continueActivity, "c@:@@@?");
+  }
+  SEL openSelector = @selector(application:openURLs:);
+  typedef void (*OpenURLs)(id, SEL, NSApplication*, NSArray<NSURL*>*);
+  Method existingOpen = class_getInstanceMethod(delegate, openSelector);
+  OpenURLs originalOpen = existingOpen ? (OpenURLs)method_getImplementation(existingOpen) : NULL;
+  IMP openURLs = imp_implementationWithBlock(^(id self, NSApplication* app, NSArray<NSURL*>* urls) {
+    NSMutableArray<NSURL*>* others = [NSMutableArray array];
+    for (NSURL* url in urls) {
+      if (OpenArcOpenLink && OpenArcTakesLink(url)) {
+        OpenArcOpenLink(url.absoluteString.UTF8String);
+      } else {
+        [others addObject:url];
+      }
+    }
+    if (others.count > 0 && originalOpen) {
+      originalOpen(self, openSelector, app, others);
+    }
+  });
+  if (existingOpen) {
+    method_setImplementation(existingOpen, openURLs);
+  } else {
+    class_addMethod(delegate, openSelector, openURLs, "v@:@@");
   }
   SEL willSelector = @selector(application:willContinueUserActivityWithType:);
   typedef BOOL (*WillContinue)(id, SEL, NSApplication*, NSString*);

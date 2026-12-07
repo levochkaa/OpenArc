@@ -50,8 +50,9 @@ pub(super) struct PageExtrasState {
 }
 
 impl BrowserWindow {
-    /// Once for the app, with its first window: pages other devices hand over and Notify Me's clicked notifications
-    /// open in the front window, and the due watches are checked while the shell runs.
+    /// Once for the app, with its first window: links from other apps, pages other devices hand over and Notify Me's
+    /// clicked notifications open as [`open_link_from_elsewhere`] says, and the due watches are checked while the
+    /// shell runs.
     pub(super) fn start_page_extras(cx: &mut gpui::App) {
         static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         if STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
@@ -63,11 +64,7 @@ impl BrowserWindow {
         });
         cx.spawn(async move |cx| {
             while let Ok(url) = receiver.recv().await {
-                cx.update(|cx| {
-                    if let Some(front) = Self::front_window(cx) {
-                        front.update(cx, |this, window, cx| this.open_link_in_new_tab(&url, window, cx)).ok();
-                    }
-                });
+                cx.update(|cx| open_link_from_elsewhere(url, cx));
             }
         })
         .detach();
@@ -92,7 +89,7 @@ impl BrowserWindow {
         .detach();
     }
 
-    /// A page from another device or a clicked notification: a new tab, shown.
+    /// A link from elsewhere: a new tab, shown.
     fn open_link_in_new_tab(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.session.open_tab(url);
         self.show_current_tab(window, cx);
@@ -510,4 +507,82 @@ fn new_watch_id() -> String {
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
     let hex: String = bytes.iter().map(|byte| format!("{byte:02X}")).collect();
     format!("{}-{}-{}-{}-{}", &hex[..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..])
+}
+
+/// A link from another app, a page handed over from another device or a clicked notification, as the Mac app's
+/// app controller opens one: a shared Space's link adds it; a plugin's `link.opening` may drop a web link or send it
+/// elsewhere; the first link rule that matches sends it to its Space or the small window; with Settings' small
+/// window for links from other apps on, a web link opens there; anything else opens as a new tab of the front
+/// window, which comes forward unless the app started with `--no-activate`.
+pub(crate) fn open_link_from_elsewhere(url: String, cx: &mut gpui::App) {
+    use crate::ui::settings::prefs::{self, key};
+    use openarc_core::preferences::CoreLinkRouteDestination;
+    if let Some(id) = openarc_core::share::link_id(&url) {
+        super::windows::open_share_link(id, cx);
+        return;
+    }
+    let mut url = url;
+    let web = |url: &str| {
+        let lower = url.to_ascii_lowercase();
+        lower.starts_with("http:") || lower.starts_with("https:")
+    };
+    if web(&url)
+        && let Some(decision) = crate::plugins::decide("link.opening", &url)
+    {
+        match (decision.kind.as_str(), decision.url) {
+            ("cancel", _) => return,
+            (_, Some(redirect)) => url = redirect,
+            _ => {}
+        }
+    }
+    let Some(front) = BrowserWindow::front_window(cx) else { return };
+    let (spaces, small_window) = front
+        .read(cx)
+        .map(|view| {
+            let spaces: Vec<String> = view.session.spaces().iter().map(|space| space.id.clone()).collect();
+            (spaces, !view.is_incognito())
+        })
+        .unwrap_or_default();
+    let activate = super::windows::engine(cx).is_some_and(|(_, activate)| activate);
+    let routes = crate::ui::settings::links::stored_routes();
+    let rules = routes
+        .iter()
+        .map(|route| openarc_core::link_routing::CoreLinkRouteRule {
+            kind: if route.site_match {
+                openarc_core::link_routing::CoreLinkRouteMatch::Site
+            } else {
+                openarc_core::link_routing::CoreLinkRouteMatch::Contains
+            },
+            pattern: route.pattern.clone(),
+        })
+        .collect();
+    let routed =
+        openarc_core::link_routing::link_route(url.clone(), rules).and_then(|index| routes.get(index as usize));
+    match routed.map(|route| &route.destination) {
+        // A rule's Space that is gone, or a small window this window cannot open, leaves the link to open as usual.
+        Some(CoreLinkRouteDestination::Space { space_id, .. }) if spaces.contains(space_id) => {
+            super::windows::open_url_in_space(&url, space_id, cx);
+            bring_forward(front, activate, cx);
+            return;
+        }
+        Some(CoreLinkRouteDestination::LittleWindow) if small_window => {
+            crate::ui::small_window::open(Some(url), cx);
+            return;
+        }
+        _ => {}
+    }
+    if small_window && web(&url) && prefs::flag(key::LITTLE_WINDOW, true) {
+        crate::ui::small_window::open(Some(url), cx);
+        return;
+    }
+    front.update(cx, |this, window, cx| this.open_link_in_new_tab(&url, window, cx)).ok();
+    bring_forward(front, activate, cx);
+}
+
+/// The window a link opened in comes to the front with the keyboard, except after `--no-activate`.
+fn bring_forward(front: gpui::WindowHandle<BrowserWindow>, activate: bool, cx: &mut gpui::App) {
+    if activate {
+        front.update(cx, |_, window, _| window.activate_window()).ok();
+        cx.activate(true);
+    }
 }
