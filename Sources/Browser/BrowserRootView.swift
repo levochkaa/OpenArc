@@ -70,7 +70,7 @@ final class BrowserRootView: NSView {
     /// The open Library's width at the last refresh: Spaces are wider than other sections.
     private var lastLibraryWidth: CGFloat?
     private var spaceThemePopover: BrowserNativePopover?
-    private var boostEditor: BrowserBoostEditorPanelController?
+    private let boostEditor = BrowserBoostEditorPresenter()
     private let extensionResize = BrowserNativeResizeHandle()
     private var extensionPanel: BrowserExtensionSidePanelNSView?
     /// The chat panel, on the window edge across from the sidebar; see `BrowserChromeModel+Chat`.
@@ -1464,22 +1464,7 @@ final class BrowserRootView: NSView {
     /// while the page is used, so zapping can click it; its close button,
     /// Escape, another site's page or another site's editor closes it.
     private func presentBoostEditor(_ target: BrowserBoostTarget) {
-        if let boostEditor, boostEditor.target == target {
-            return
-        }
-        boostEditor?.close()
-        guard let window else { return }
-        let editor = BrowserBoostEditorPanelController(model: model, target: target, parent: window)
-        editor.editor.onStartZapping = { [weak self] in
-            self?.window?.makeKey()
-            self?.model.focusSelectedPage()
-        }
-        editor.onClose = { [weak self, weak editor] in
-            guard let self, boostEditor === editor else { return }
-            boostEditor = nil
-        }
-        boostEditor = editor
-        editor.show()
+        boostEditor.present(target, model: model, in: window)
     }
 
     /// A site was just allowed to notify, yet macOS has notifications off for

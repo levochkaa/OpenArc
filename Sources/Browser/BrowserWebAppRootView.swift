@@ -33,6 +33,7 @@ final class BrowserWebAppRootView: NSView {
     private var previousShowsToolbar: Bool?
     private var animateNextLayout = false
     private let frameTransitions = BrowserNativeFrameTransitions()
+    private let boostEditor = BrowserBoostEditorPresenter()
     private let toolbarVisibility = BrowserNativeVisibilityAnimation()
     /// Model changes refresh the view once per run loop pass.
     private lazy var coalescedRefresh = BrowserCoalescedRefresh { [weak self] in self?.refresh() }
@@ -67,6 +68,20 @@ final class BrowserWebAppRootView: NSView {
         }
         find.bind(to: model)
         content.bindTabCreation(to: model)
+        // New Boost, Notify Me and New Boost from Description open what the
+        // browser window opens for them, over this window.
+        model.onEditBoost = { [weak self] target in
+            guard let self else { return }
+            boostEditor.present(target, model: self.model, in: window)
+        }
+        model.onPresentPageWatch = { [weak self] urlString, title in
+            guard let window = self?.window else { return }
+            BrowserPageWatchSheet.present(urlString: urlString, title: title, in: window)
+        }
+        model.onPresentBoostDescription = { [weak self] host in
+            guard let self, let window else { return }
+            BrowserBoostDescriptionSheet.present(model: model, host: host, in: window)
+        }
         fullscreen.onFullscreenStateChange = { [weak self] state in self?.isFullscreen = state.isFullscreen
             self?.refresh()
         }

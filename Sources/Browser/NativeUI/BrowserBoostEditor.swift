@@ -1661,3 +1661,31 @@ private final class BrowserBoostPanelContainer: NSView {
         return frame
     }
 }
+
+// MARK: - BrowserBoostEditorPresenter
+
+/// Opens the editor beside a window, one at a time: the same Boost's editor
+/// stays, another one's replaces it. The browser window and an installed
+/// site's window each keep one, so New Boost works in both.
+@MainActor final class BrowserBoostEditorPresenter {
+    private var controller: BrowserBoostEditorPanelController?
+
+    func present(_ target: BrowserBoostTarget, model: BrowserChromeModel, in window: NSWindow?) {
+        if let controller, controller.target == target {
+            return
+        }
+        controller?.close()
+        guard let window else { return }
+        let editor = BrowserBoostEditorPanelController(model: model, target: target, parent: window)
+        editor.editor.onStartZapping = { [weak window, weak model] in
+            window?.makeKey()
+            model?.focusSelectedPage()
+        }
+        editor.onClose = { [weak self, weak editor] in
+            guard let self, controller === editor else { return }
+            controller = nil
+        }
+        controller = editor
+        editor.show()
+    }
+}

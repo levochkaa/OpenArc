@@ -117,8 +117,13 @@ extension BrowserChromeModel {
     }
 
     /// The Library's Boosts.
+    /// The window's Library lists the Boosts; an installed site's window has none.
+    var canViewBoosts: Bool {
+        librarySections.contains(.boosts)
+    }
+
     @discardableResult func viewBoosts() -> Bool {
-        guard librarySections.contains(.boosts) else { return false }
+        guard canViewBoosts else { return false }
         openLibrary(section: .boosts)
         return true
     }

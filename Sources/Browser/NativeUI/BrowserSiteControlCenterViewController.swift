@@ -466,9 +466,10 @@ final class BrowserSiteControlCenterViewController: NSViewController {
             ) { [weak model] in model?.toggleDeveloperMode() }
         }
         if !model.isIncognito {
-            BrowserNativeMenus.add(BrowserStrings.siteControlManageBoosts, to: menu) { [weak self] in
-                self?.onAction(.manageBoosts)
-            }
+            BrowserNativeMenus
+                .add(BrowserStrings.siteControlManageBoosts, to: menu, enabled: model.canViewBoosts) { [weak self] in
+                    self?.onAction(.manageBoosts)
+                }
             BrowserNativeMenus.add(BrowserStrings.siteControlNewBoostMenu, to: menu, enabled: model.canEditBoost) {
                 [weak self] in self?.onAction(.newBoost)
             }

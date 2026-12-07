@@ -582,6 +582,24 @@ import Testing
         #expect(model.librarySection == .boosts)
     }
 
+    @Test func anInstalledSitesWindowEditsBoostsWithoutTheLibrary() throws {
+        let app = try BrowserWebAppConfiguration(
+            identifier: "test.boosts", name: "Test", startURL: #require(URL(string: "https://example.com")),
+            scopeURL: #require(URL(string: "https://example.com")), profileDirectoryName: "web-app",
+            profileName: "Test",
+            hostBundleURL: URL(fileURLWithPath: "/tmp/Browser.app"), bundleURL: URL(fileURLWithPath: "/tmp/Test.app"),
+        )
+        // An installed site's window keeps no session: it shows a page of its own.
+        let (model, _) = makeBoostModel(urls: [], windowMode: .webApp(app))
+        let host = try #require(model.currentBoostHost)
+        var edited = [String]()
+        model.onEditBoost = { edited.append($0.host) }
+        #expect(model.canEditBoost && model.newCurrentSiteBoost())
+        #expect(edited == [host], "New Boost opens the editor the window gives it")
+        #expect(!model.canViewBoosts, "Manage Boosts is off without a Library")
+        #expect(!model.viewBoosts())
+    }
+
     @Test func zappedElementsJoinTheBoostUntilThePageEndsZapping() throws {
         let (model, driver) = makeBoostModel(urls: ["https://example.com"])
         let tabID = try #require(model.selectedTabID)
@@ -644,7 +662,10 @@ import Testing
 
 // MARK: - Model fixture
 
-@MainActor private func makeBoostModel(urls: [String]) -> (BrowserChromeModel, FakeBrowserTabDriver) {
+@MainActor private func makeBoostModel(
+    urls: [String],
+    windowMode: BrowserWindowMode = .normal,
+) -> (BrowserChromeModel, FakeBrowserTabDriver) {
     let driver = FakeBrowserTabDriver()
     let defaults = UserDefaults(suiteName: BrowserTestDefaults.suiteName("BrowserBoostsModelTests"))!
     let model = BrowserChromeModel(
@@ -657,6 +678,7 @@ import Testing
         userPreferencesStore: BrowserUserPreferencesStore(userDefaults: defaults),
         shortcutStore: BrowserShortcutStore(userDefaults: defaults),
         extensionManager: FakeBrowserExtensionManager(),
+        windowMode: windowMode,
         windowTitleHandler: { _ in },
         allTabsClosedHandler: {},
     )
