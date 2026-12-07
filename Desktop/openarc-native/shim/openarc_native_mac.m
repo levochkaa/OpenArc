@@ -989,15 +989,17 @@ void oa_native_popover_material(void* view, double tip, double arrow, int appear
   [material reshape];
 }
 
-/// Places the window holding `view` at `x`, `y` (its top left, in points from the primary screen's top left, as GPUI
-/// counts) with `width` by `height`, at once: a panel that grows keeps its top where it was.
+/// Places the window holding `view` at `x`, `y` (its top left, in points from its display's top left, as GPUI counts
+/// a window's bounds) with `width` by `height`, at once: a panel that grows keeps its top where it was. A child window
+/// counts from its parent's display, where the caller measured it.
 void oa_native_place_window(void* view, double x, double y, double width, double height) {
   NSWindow* window = ((__bridge NSView*)view).window;
-  NSScreen* primary = NSScreen.screens.firstObject;
-  if (!window || !primary) {
+  NSScreen* screen = window.parentWindow.screen ?: window.screen ?: NSScreen.screens.firstObject;
+  if (!window || !screen) {
     return;
   }
-  const NSRect frame = NSMakeRect(x, NSMaxY(primary.frame) - y - height, width, height);
+  const NSRect display = screen.frame;
+  const NSRect frame = NSMakeRect(NSMinX(display) + x, NSMaxY(display) - y - height, width, height);
   // After the caller's update: the window reports its new size to GPUI, which must not be busy then.
   dispatch_async(dispatch_get_main_queue(), ^{
     [window setFrame:frame display:YES];
