@@ -461,6 +461,16 @@ pub(super) fn parse_keystroke(native_event: &NSEvent) -> Keystroke {
                 chars_ignoring_modifiers = chars_with_cmd;
             }
 
+            // A layout whose Command keys still type its own letters (Cyrillic, Greek, Hebrew without a Latin
+            // Command layout): with Command or Control the key's place on a US keyboard names it, as AppKit apps
+            // find their shortcuts by the physical key.
+            if (command || control) && !chars_ignoring_modifiers.is_ascii() {
+                if let Some((plain, shifted)) = us_key_equivalent(native_event.keyCode()) {
+                    chars_ignoring_modifiers = plain.to_string();
+                    chars_with_shift = shifted.to_string();
+                }
+            }
+
             if !control && !command && !function {
                 let mut mods = NO_MOD;
                 if shift {
@@ -499,6 +509,23 @@ pub(super) fn parse_keystroke(native_event: &NSEvent) -> Keystroke {
         key,
         key_char,
     }
+}
+
+/// The characters a key types on a US keyboard, without and with Shift, by its virtual key code.
+pub(crate) fn us_key_equivalent(key_code: u16) -> Option<(char, char)> {
+    const KEYS: &[(u16, char, char)] = &[
+        (0, 'a', 'A'), (1, 's', 'S'), (2, 'd', 'D'), (3, 'f', 'F'), (4, 'h', 'H'), (5, 'g', 'G'),
+        (6, 'z', 'Z'), (7, 'x', 'X'), (8, 'c', 'C'), (9, 'v', 'V'), (11, 'b', 'B'), (12, 'q', 'Q'),
+        (13, 'w', 'W'), (14, 'e', 'E'), (15, 'r', 'R'), (16, 'y', 'Y'), (17, 't', 'T'), (18, '1', '!'),
+        (19, '2', '@'), (20, '3', '#'), (21, '4', '$'), (22, '6', '^'), (23, '5', '%'), (24, '=', '+'),
+        (25, '9', '('), (26, '7', '&'), (27, '-', '_'), (28, '8', '*'), (29, '0', ')'), (30, ']', '}'),
+        (31, 'o', 'O'), (32, 'u', 'U'), (33, '[', '{'), (34, 'i', 'I'), (35, 'p', 'P'), (37, 'l', 'L'),
+        (38, 'j', 'J'), (39, '\'', '"'), (40, 'k', 'K'), (41, ';', ':'), (42, '\\', '|'), (43, ',', '<'),
+        (44, '/', '?'), (45, 'n', 'N'), (46, 'm', 'M'), (47, '.', '>'), (50, '`', '~'),
+    ];
+    KEYS.iter()
+        .find(|(code, ..)| *code == key_code)
+        .map(|(_, plain, shifted)| (*plain, *shifted))
 }
 
 fn always_use_command_layout() -> bool {
@@ -576,4 +603,21 @@ fn chars_for_modified_key(code: CGKeyCode, modifiers: u32) -> String {
         let _: () = msg_send![keyboard, release];
     }
     String::from_utf16(&buffer[..buffer_size]).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod us_key_tests {
+    use super::us_key_equivalent;
+
+    #[test]
+    fn a_key_is_named_by_its_place_on_a_us_keyboard() {
+        // B, I, U, X and K, where a Cyrillic layout types и, ш, г, ч and л.
+        assert_eq!(us_key_equivalent(11), Some(('b', 'B')));
+        assert_eq!(us_key_equivalent(34), Some(('i', 'I')));
+        assert_eq!(us_key_equivalent(32), Some(('u', 'U')));
+        assert_eq!(us_key_equivalent(7), Some(('x', 'X')));
+        assert_eq!(us_key_equivalent(40), Some(('k', 'K')));
+        assert_eq!(us_key_equivalent(33), Some(('[', '{')));
+        assert_eq!(us_key_equivalent(36), None);
+    }
 }
