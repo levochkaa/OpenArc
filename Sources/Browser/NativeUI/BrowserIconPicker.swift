@@ -301,13 +301,15 @@ private final class BrowserIconPickerCategoryButton: NSView {
     var onAction: () -> Void = {}
 
     init(symbol: String) {
-        super.init(frame: .zero)
+        // At its size from the start: the symbol's view grows with the button, and one sized under a button of no
+        // size grew past it, its symbol off the button's middle.
+        super.init(frame: NSRect(x: 0, y: 0, width: 31, height: 28))
         let image = NSImageView()
         image.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 13, weight: .regular))
         image.contentTintColor = NSColor.white.withAlphaComponent(0.7)
         image.autoresizingMask = [.width, .height]
-        image.frame = NSRect(x: 0, y: 0, width: 31, height: 28)
+        image.frame = bounds
         addSubview(image)
     }
 
