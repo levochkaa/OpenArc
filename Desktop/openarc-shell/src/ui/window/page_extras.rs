@@ -100,6 +100,16 @@ impl BrowserWindow {
         self.schedule_save(cx);
     }
 
+    /// The title of a tab's Space when it is not the Space shown, which the tab's command bar row names where others
+    /// say Switch to Tab (`BrowserCommandSuggestion.spaceTitle`).
+    pub(super) fn other_space_title(&self, tab: &crate::session::Tab) -> Option<String> {
+        let space = tab.space_id();
+        if space == self.session.selected_space().id {
+            return None;
+        }
+        self.session.spaces().iter().find(|candidate| candidate.id == space).map(|space| space.title.clone())
+    }
+
     // MARK: Instant answers
 
     /// Sums and conversions answer at once; fetched answers once typing pauses, keeping the last one of the same
@@ -172,10 +182,15 @@ impl BrowserWindow {
         let Some(open) = &self.command_bar else { return };
         let query = open.bar.read(cx).query(cx);
         let suggestion = match url {
-            Some(url) => Suggestion::Open { title: url.clone(), url, search: false },
+            Some(url) => Suggestion::Open { title: url.clone(), url, search: false, detail: None },
             None => {
                 let Some(resolution) = self.session.resolve(&query) else { return };
-                Suggestion::Open { url: resolution.resolved_url, title: resolution.display_text, search: true }
+                Suggestion::Open {
+                    url: resolution.resolved_url,
+                    title: resolution.display_text,
+                    search: true,
+                    detail: None,
+                }
             }
         };
         self.confirm_suggestion(suggestion, window, cx);

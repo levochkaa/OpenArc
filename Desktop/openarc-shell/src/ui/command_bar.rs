@@ -18,7 +18,10 @@ use crate::{
     },
 };
 
-actions!(command_bar, [DismissCommandBar, SelectPreviousSuggestion, SelectNextSuggestion]);
+actions!(
+    command_bar,
+    [DismissCommandBar, SelectPreviousSuggestion, SelectNextSuggestion, SelectPreviousGroup, SelectNextGroup]
+);
 
 const KEY_CONTEXT: &str = "CommandBar";
 /// The AppKit interface's `BrowserCommandBarLayout`, standard style.
@@ -45,6 +48,13 @@ pub fn key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("escape", DismissCommandBar, Some(KEY_CONTEXT)),
         KeyBinding::new("up", SelectPreviousSuggestion, Some(KEY_CONTEXT)),
         KeyBinding::new("down", SelectNextSuggestion, Some(KEY_CONTEXT)),
+        // Command-Up and Command-Down: between pages, searches and commands.
+        KeyBinding::new(
+            super::keys(format!("{}-up", super::primary_modifier())),
+            SelectPreviousGroup,
+            Some(KEY_CONTEXT),
+        ),
+        KeyBinding::new(super::keys(format!("{}-down", super::primary_modifier())), SelectNextGroup, Some(KEY_CONTEXT)),
     ]
 }
 
@@ -61,26 +71,20 @@ pub enum Suggestion {
         url: String,
         title: String,
         search: bool,
+        /// A bookmark's or a visited page's address, after its title.
+        detail: Option<String>,
     },
     SwitchToTab {
         tab: TabId,
         title: String,
         url: String,
+        /// The tab's Space, for a tab of another Space than the one shown: it names it where others say Switch to Tab.
+        space: Option<String>,
     },
     /// A note whose title or text match: its title, and a line of its text around the match.
-    Note {
-        note: String,
-        title: String,
-        detail: Option<String>,
-    },
+    Note { note: String, title: String, detail: Option<String> },
     /// A plugin's command (`crate::plugins`): its title, the plugin's after a dash, on a tile with its symbol.
-    Command {
-        plugin: String,
-        command: String,
-        title: String,
-        detail: String,
-        symbol: String,
-    },
+    Command { plugin: String, command: String, title: String, detail: String, symbol: String },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -108,6 +112,12 @@ pub struct CommandBar {
     answer: Option<InstantAnswer>,
     answer_picture: Option<std::sync::Arc<gpui::RenderImage>>,
     answer_copied: Option<gpui::Task<()>>,
+    /// The magnifier opens the search engines and the latest searches (the browser window's bar, not the small
+    /// window's), and whether those searches are listed (not in an incognito window).
+    pub search_menu: bool,
+    pub recent_searches: bool,
+    /// Where the magnifier was drawn, in the window, for its menu.
+    magnifier_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<Pixels>>>,
     _subscription: Subscription,
 }
 
@@ -143,6 +153,9 @@ impl CommandBar {
             answer: None,
             answer_picture: None,
             answer_copied: None,
+            search_menu: false,
+            recent_searches: false,
+            magnifier_bounds: Default::default(),
             _subscription: subscription,
         }
     }
@@ -199,6 +212,16 @@ impl CommandBar {
         self.input.read(cx).text().trim().to_owned()
     }
 
+    /// Types `text` into the field in place of what it holds, as an agent's `commandbar` does.
+    pub fn set_query(&mut self, text: &str, cx: &mut Context<Self>) {
+        let text = text.to_owned();
+        self.input.update(cx, |input, cx| input.set_text(text, false, cx));
+    }
+
+    pub fn suggestions(&self) -> &[Suggestion] {
+        &self.suggestions
+    }
+
     pub fn set_suggestions(&mut self, suggestions: Vec<Suggestion>, cx: &mut Context<Self>) {
         self.selected = self.selected.min(suggestions.len().saturating_sub(1));
         self.suggestions = suggestions;
@@ -224,24 +247,109 @@ impl CommandBar {
         }
     }
 
+    /// Command-Down and Command-Up: the first row of the next or previous group, as pages, searches and commands
+    /// come in turn; the Rust core picks it.
+    fn select_group(&mut self, forward: bool, cx: &mut Context<Self>) {
+        if self.suggestions.is_empty() {
+            return;
+        }
+        let groups = self
+            .suggestions
+            .iter()
+            .map(|suggestion| match suggestion {
+                Suggestion::Open { search: true, .. } => 1,
+                Suggestion::Command { .. } => 2,
+                _ => 0,
+            })
+            .collect();
+        self.selected =
+            openarc_core::command_bar::command_bar_group_target(groups, self.selected as u32, forward) as usize;
+        cx.notify();
+    }
+
+    /// The magnifier's menu: the search engines, the current one checked, then the latest searches. An engine chosen
+    /// searches the typed text there from now on; a search chosen is searched again.
+    fn show_search_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::ui::settings::{
+            prefs::{self, SEARCH_ENGINES, key},
+            strings::t,
+        };
+        use openarc_native::MenuItem;
+        if !self.search_menu {
+            return;
+        }
+        let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
+        let current = prefs::choice(
+            key::SEARCH_ENGINE,
+            &SEARCH_ENGINES.iter().map(|(value, _)| *value).collect::<Vec<_>>(),
+            "google",
+        )
+        .to_owned();
+        let mut items = vec![MenuItem::header(t("browser.command_bar.search_engine_section"))];
+        items.extend(
+            SEARCH_ENGINES
+                .iter()
+                .map(|(value, title)| MenuItem { checked: *value == current, ..MenuItem::new(t(title), true) }),
+        );
+        let recent = if self.recent_searches { crate::ui::favicons::recent_searches(8) } else { Vec::new() };
+        if !recent.is_empty() {
+            items.push(MenuItem::separator());
+            items.push(MenuItem::header(t("browser.command_bar.recent_searches_section")));
+            items.extend(recent.iter().map(|text| MenuItem::new(text.clone(), true).symbol("magnifyingglass")));
+        }
+        let engines = SEARCH_ENGINES.len();
+        let bounds = self.magnifier_bounds.get();
+        let position = gpui::point(bounds.left(), bounds.bottom() + px(8.));
+        // The menu runs its own event loop, so it shows outside this update.
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(chosen) = anchor.show(position, &items) else { return };
+            this.update(cx, |this, cx| {
+                if let Some((value, _)) = chosen.checked_sub(1).and_then(|index| SEARCH_ENGINES.get(index)) {
+                    prefs::set_text(key::SEARCH_ENGINE, Some(value));
+                    let query = this.query(cx);
+                    cx.emit(CommandBarEvent::QueryChanged(query));
+                } else if let Some(text) = chosen.checked_sub(engines + 3).and_then(|index| recent.get(index)) {
+                    let resolved =
+                        openarc_core::web::navigation::resolve_navigation(text.clone(), prefs::search_engine());
+                    if let Some(resolved) = resolved {
+                        cx.emit(CommandBarEvent::Confirmed(Suggestion::Open {
+                            url: resolved.resolved_url,
+                            title: text.clone(),
+                            search: true,
+                            detail: None,
+                        }));
+                    }
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn render_row(&self, index: usize, suggestion: &Suggestion, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = &self.theme;
         let selected = index == self.selected;
         let white: gpui::Rgba = gpui::white().into();
         let page_icon = match suggestion {
-            Suggestion::SwitchToTab { url, .. } | Suggestion::Open { url, search: false, .. } => favicons::icon(url),
+            Suggestion::SwitchToTab { url, .. } | Suggestion::Open { url, search: false, .. } => {
+                favicons::shown_icon(url)
+            }
             Suggestion::Open { .. } | Suggestion::Note { .. } | Suggestion::Command { .. } => None,
         };
         let tiled = matches!(suggestion, Suggestion::Command { .. });
+        let switch_label = match suggestion {
+            Suggestion::SwitchToTab { space: Some(space), .. } => space.clone(),
+            _ => "Switch to Tab".to_owned(),
+        };
         let (symbol_name, title, detail, switches) = match suggestion {
             Suggestion::Command { title, detail, symbol, .. } => {
                 (symbol.as_str(), title.clone(), format!("— {detail}"), false)
             }
-            Suggestion::Open { title, search, .. } => (
+            // "Title — address" for a bookmark or a visited page; the typed text's own page shows only its address.
+            Suggestion::Open { title, search, detail, .. } => (
                 if *search { "magnifyingglass" } else { "globe" },
                 title.clone(),
-                // The typed text's own page shows only its address.
-                String::new(),
+                detail.as_ref().map(|detail| format!("— {detail}")).unwrap_or_default(),
                 false,
             ),
             // An open tab shows only its title, with Switch to Tab.
@@ -359,7 +467,7 @@ impl CommandBar {
                         .text_size(px(13.))
                         .font_weight(gpui::FontWeight::MEDIUM)
                         .text_color(if selected { white } else { theme.secondary_text })
-                        .child("Switch to Tab"),
+                        .child(switch_label),
                 )
                 .child(
                     div()
@@ -596,6 +704,8 @@ impl Render for CommandBar {
             .on_mouse_down_out(cx.listener(|_, _, _, cx| cx.emit(CommandBarEvent::Dismissed)))
             .on_action(cx.listener(|this, _: &SelectPreviousSuggestion, _, cx| this.select(-1, cx)))
             .on_action(cx.listener(|this, _: &SelectNextSuggestion, _, cx| this.select(1, cx)))
+            .on_action(cx.listener(|this, _: &SelectPreviousGroup, _, cx| this.select_group(false, cx)))
+            .on_action(cx.listener(|this, _: &SelectNextGroup, _, cx| this.select_group(true, cx)))
             .on_action(cx.listener(|_, _: &DismissCommandBar, _, cx| cx.emit(CommandBarEvent::Dismissed)))
             .flex()
             .flex_col()
@@ -635,8 +745,10 @@ impl Render for CommandBar {
                     .mt(OUTER_PADDING)
                     .h(FIELD_HEIGHT)
                     .flex_none()
-                    .child(
+                    .child({
+                        let bounds = self.magnifier_bounds.clone();
                         div()
+                            .id("browser.command.search-menu")
                             .absolute()
                             .left(FIELD_LEADING)
                             .top((FIELD_HEIGHT - px(18.)) / 2.)
@@ -650,8 +762,26 @@ impl Render for CommandBar {
                                     .w(magnifier.size.width)
                                     .h(magnifier.size.height)
                                     .text_color(theme.primary_text),
-                            ),
-                    )
+                            )
+                            .child(
+                                gpui::canvas(move |area, _, _| bounds.set(area), |_, _, _, _| {})
+                                    .absolute()
+                                    .size_full(),
+                            )
+                            .when(self.search_menu, |magnifier| {
+                                magnifier
+                                    .role(Role::Button)
+                                    .accessibility_id("browser.command.search-menu")
+                                    .aria_label(crate::ui::settings::strings::t("browser.command_bar.search_menu"))
+                                    .on_mouse_down(
+                                        gpui::MouseButton::Left,
+                                        cx.listener(|this, _, window, cx| {
+                                            cx.stop_propagation();
+                                            this.show_search_menu(window, cx);
+                                        }),
+                                    )
+                            })
+                    })
                     .child(
                         div()
                             .absolute()

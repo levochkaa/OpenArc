@@ -1029,7 +1029,12 @@ impl BrowserWindow {
             if tab.url().is_empty() || !seen.insert(tab.url().to_owned()) {
                 continue;
             }
-            suggestions.push(Suggestion::Open { url: tab.url().to_owned(), title: tab.display_title(), search: false });
+            suggestions.push(Suggestion::Open {
+                url: tab.url().to_owned(),
+                title: tab.display_title(),
+                search: false,
+                detail: openarc_core::search::text::address_text(tab.url()),
+            });
         }
         suggestions
     }

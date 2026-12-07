@@ -2103,9 +2103,12 @@ impl BrowserWindow {
         let selection = self
             .shown_space_theme()
             .map_or(theme.command_bar_neutral_selection, |theme| space_theme::accent_fill(&theme));
+        let incognito = self.is_incognito();
         bar.update(cx, |bar, _| {
             bar.width = width;
             bar.selection = selection;
+            bar.search_menu = true;
+            bar.recent_searches = !incognito;
         });
         let events = cx.subscribe_in(&bar, window, |this, bar, event: &CommandBarEvent, window, cx| match event {
             CommandBarEvent::QueryChanged(query) => {
@@ -2232,8 +2235,12 @@ impl BrowserWindow {
             && let Some(page) = self.session.tab(tab)
             && query == page.url()
         {
-            let mut suggestions =
-                vec![Suggestion::Open { url: page.url().to_owned(), title: page.display_title(), search: false }];
+            let mut suggestions = vec![Suggestion::Open {
+                url: page.url().to_owned(),
+                title: page.display_title(),
+                search: false,
+                detail: None,
+            }];
             suggestions.extend(
                 self.session
                     .recent_tabs(command_bar::MAXIMUM_VISIBLE_SUGGESTIONS - 1)
@@ -2243,6 +2250,7 @@ impl BrowserWindow {
                         tab: recent.id().to_owned(),
                         title: recent.display_title(),
                         url: recent.url().to_owned(),
+                        space: self.other_space_title(recent),
                     }),
             );
             return suggestions;
@@ -2257,6 +2265,7 @@ impl BrowserWindow {
                     tab: tab.id().to_owned(),
                     title: tab.display_title(),
                     url: tab.url().to_owned(),
+                    space: self.other_space_title(tab),
                 })
                 .collect();
         }
@@ -2341,6 +2350,8 @@ impl BrowserWindow {
         local.extend(notes.iter().map(|(id, title, _)| {
             suggestion(CoreCommandSuggestionKind::Note, title.clone(), crate::notes::url(id), Vec::new())
         }));
+        // What a page row shows after its title: its address, or where a phone's tab comes from.
+        let mut details = std::collections::HashMap::<String, String>::new();
         // Then the tabs open on the account's phones and tablets, three at most, matched by the Rust core.
         if !self.is_incognito() {
             let mobile = crate::ui::sync::mobile_tabs();
@@ -2357,7 +2368,31 @@ impl BrowserWindow {
                 let title = tab.record.title.clone().unwrap_or_else(|| {
                     openarc_core::search::text::page_address_text(url.clone()).unwrap_or_else(|| url.clone())
                 });
+                details.insert(
+                    url.clone(),
+                    format!(
+                        "{} · {}",
+                        crate::ui::settings::strings::t("browser.menu.from_iphone"),
+                        openarc_core::search::text::address_text(&url).unwrap_or_else(|| url.clone())
+                    ),
+                );
                 local.push(suggestion(CoreCommandSuggestionKind::History, title, url, Vec::new()));
+            }
+        }
+        // Then bookmarks and the profile's history, up to the core's count of pages.
+        let room = |local: &Vec<CoreCommandSuggestion>| {
+            openarc_core::command_bar::MAXIMUM_PAGES.saturating_sub(local.len()) as u32
+        };
+        for (title, url) in crate::bookmarks::matching(query, room(&local)) {
+            if let Some(address) = openarc_core::search::text::address_text(&url) {
+                details.entry(url.clone()).or_insert(address);
+            }
+            local.push(suggestion(CoreCommandSuggestionKind::Bookmark, title, url, Vec::new()));
+        }
+        if !self.is_incognito() {
+            for page in crate::ui::favicons::history_suggestions(query, room(&local)) {
+                details.entry(page.url_string.clone()).or_insert_with(|| page.detail.unwrap_or_default());
+                local.push(suggestion(CoreCommandSuggestionKind::History, page.title, page.url_string, Vec::new()));
             }
         }
         // The commands of plugins that are on, as actions after the pages, six at most.
@@ -2422,15 +2457,30 @@ impl BrowserWindow {
                             symbol: command.symbol.clone(),
                         }
                     }
-                    CoreCommandSuggestionKind::OpenTab => Suggestion::SwitchToTab {
-                        tab: row.tab_ids.first().cloned().or_else(|| chosen.tab_ids.first().cloned())?,
-                        title: chosen.display_text.clone(),
-                        url: chosen.resolved_url.clone(),
-                    },
+                    CoreCommandSuggestionKind::OpenTab => {
+                        let tab = row.tab_ids.first().cloned().or_else(|| chosen.tab_ids.first().cloned())?;
+                        Suggestion::SwitchToTab {
+                            space: self.session.tab(&tab).and_then(|tab| self.other_space_title(tab)),
+                            tab,
+                            title: chosen.display_text.clone(),
+                            url: chosen.resolved_url.clone(),
+                        }
+                    }
                     kind => Suggestion::Open {
                         url: chosen.resolved_url.clone(),
                         title: chosen.display_text.clone(),
-                        search: !matches!(kind, CoreCommandSuggestionKind::Url | CoreCommandSuggestionKind::History),
+                        search: !matches!(
+                            kind,
+                            CoreCommandSuggestionKind::Url
+                                | CoreCommandSuggestionKind::History
+                                | CoreCommandSuggestionKind::Bookmark
+                        ),
+                        detail: matches!(
+                            kind,
+                            CoreCommandSuggestionKind::History | CoreCommandSuggestionKind::Bookmark
+                        )
+                        .then(|| details.get(&chosen.resolved_url).cloned())
+                        .flatten(),
                     },
                 })
             })

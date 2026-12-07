@@ -26,9 +26,12 @@ thread_local! {
     static SITE_MISSES: RefCell<HashMap<String, std::time::Instant>> = RefCell::default();
 }
 
-/// Reads icons from the engine's profile folder from here on.
+/// Reads icons and the history from the engine's profile folder from here on.
 pub fn set_profile(directory: PathBuf) {
-    let _ = STORE.set(CoreHistoryStore::new(vec![directory.to_string_lossy().into_owned()]));
+    let store = CoreHistoryStore::new(vec![directory.to_string_lossy().into_owned()]);
+    // The history is read into memory on another thread now, so the command bar's first typed text finds it.
+    store.prepare_search_index();
+    let _ = STORE.set(store);
 }
 
 /// The pages the profile visited, from the same history the icons come from: the best matches of `query`, or the
@@ -47,6 +50,25 @@ pub fn import_history(documents: Vec<openarc_core::import::CoreSearchDocument>) 
     if let Some(store) = STORE.get() {
         store.import_documents(documents);
     }
+}
+
+/// The visited pages best matching typed text, for the command bar's list, the search engine's results pages left
+/// out (`BrowserChromeModel.localCommandSuggestions`).
+pub fn history_suggestions(query: &str, maximum: u32) -> Vec<openarc_core::search::history::CoreHistorySuggestion> {
+    let Some(store) = STORE.get() else { return Vec::new() };
+    if maximum == 0 {
+        return Vec::new();
+    }
+    store.prepare_search_index();
+    let engine = crate::ui::settings::prefs::search_engine();
+    store.suggestions(query.to_owned(), maximum, Some(openarc_core::web::search_engine::search_results_prefix(engine)))
+}
+
+/// The latest searches with the search engine, newest first, for the menu on the command bar's magnifier.
+pub fn recent_searches(maximum: u32) -> Vec<String> {
+    let Some(store) = STORE.get() else { return Vec::new() };
+    store.prepare_search_index();
+    store.recent_searches(crate::ui::settings::prefs::search_engine(), maximum)
 }
 
 /// The latest pages visited on `host`, as title and address, for a pinned tab's recent pages

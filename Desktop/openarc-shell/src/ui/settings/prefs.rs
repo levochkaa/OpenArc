@@ -34,6 +34,20 @@ pub fn choice<'a>(key: &str, options: &[&'a str], default: &'a str) -> &'a str {
     options.iter().copied().find(|option| stored.as_deref() == Some(*option)).unwrap_or(default)
 }
 
+/// The search engines Settings and the command bar's magnifier offer: the stored value and its title's string key,
+/// in `BrowserSearchEngine`'s order.
+pub const SEARCH_ENGINES: &[(&str, &str)] = &[
+    ("google", "browser.settings.search_engine.google"),
+    ("microsoftBing", "browser.settings.search_engine.microsoft_bing"),
+    ("yahoo", "browser.settings.search_engine.yahoo"),
+    ("duckDuckGo", "browser.settings.search_engine.duckduckgo"),
+    ("ecosia", "browser.settings.search_engine.ecosia"),
+    ("brave", "browser.settings.search_engine.brave"),
+    ("qwant", "browser.settings.search_engine.qwant"),
+    ("yandex", "browser.settings.search_engine.yandex"),
+    ("baidu", "browser.settings.search_engine.baidu"),
+];
+
 /// The search engine the address field and the command bar search with (Settings ▸ Profiles ▸ Search Engine), read
 /// each time, so a change shows at once.
 pub fn search_engine() -> openarc_core::web::search_engine::CoreSearchEngine {

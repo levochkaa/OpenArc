@@ -826,6 +826,14 @@ SCENARIO: list[dict] = [
     {"name": "command-bar", "keys": ["cmd", "t"], "settle": 0.8},
     {"name": "command-bar-typed", "type": "47731", "settle": 1.0},
     {"name": "command-bar-closed", "keys": ["escape"], "settle": 0.6},
+    # Typed text lists bookmarks and history after the open tabs; Command-Down and Command-Up move between pages,
+    # searches and commands; the magnifier's menu lists the search engines and the latest searches.
+    {"name": "command-bar-pages-open", "keys": ["cmd", "t"], "settle": 0.8},
+    {"name": "command-bar-pages", "type": "gr", "settle": 1.2},
+    {"name": "command-bar-next-group", "keys": ["cmd", "down"], "settle": 0.6},
+    {"name": "command-bar-previous-group", "keys": ["cmd", "up"], "settle": 0.6},
+    {"name": "command-bar-search-menu", "menu": "browser.command.search-menu", "menu_press": True, "pointer": True},
+    {"name": "command-bar-pages-closed", "keys": ["escape"], "settle": 0.6},
     # Instant answers above the list: a sum and a unit conversion, worked out as they are typed.
     {"name": "answer-open", "keys": ["cmd", "t"], "settle": 0.8},
     {"name": "answer-sum", "type": "12*(3+4)", "settle": 1.2},
@@ -1382,7 +1390,10 @@ def menu_items(step: dict, copy: Copy, fallback: list | None = None) -> list[str
     # AppKit's rows show their menu through accessibility; GPUI's take a right click, which cua-driver delivers to
     # the background window (an event posted to the process does not reach it).
     shown = False
-    if not step.get("right_click"):
+    if step.get("menu_press"):
+        # A control whose press shows its menu, as the command bar's magnifier.
+        shown = copy.press(elements[0]["id"])
+    elif not step.get("right_click"):
         shown = run([str(BIN / "ax"), "showmenu", str(copy.pid), elements[0]["id"]], check=False).returncode == 0
         note_own_input()
     if not shown:
