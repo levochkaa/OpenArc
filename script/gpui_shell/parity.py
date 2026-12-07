@@ -3493,6 +3493,13 @@ def tray_tooltip_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     return result
 
 
+def capture_with_tooltip(copy: Copy, path: Path) -> None:
+    """The screen over the copy's window, in front, and a little below it, with the Library button's tooltip: GPUI's
+    tooltip is a window of its own, which a capture of the browser window leaves out."""
+    x, y, width, height = copy.bounds()
+    run(["/usr/sbin/screencapture", "-x", f"-R{round(x)},{round(y)},{round(width)},{round(height) + 30}", str(path)])
+
+
 def tray_remove_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     """The real pointer rests on the Library button, which shows the downloads tray; the tray's row of the file then
     takes a right click and its menu's Remove from List, the pointer still on the button. Both trays are captured
@@ -3515,13 +3522,13 @@ def tray_remove_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         time.sleep(0.1)
         move_pointer(x + width / 2, y + height / 2)
         time.sleep(1.0)
-        copy.capture(out / f"{name}-shown.{copy.kind}.png")
+        capture_with_tooltip(copy, out / f"{name}-shown.{copy.kind}.png")
         rows = [e for e in copy.elements("browser.sidebar.downloads-tray.") if e["label"] == step["tray_remove"]]
         row = rows[0]["frame"] if rows else row
         menus[copy.kind] = menu_items({"menu": "browser.sidebar.downloads-tray.", "label": step["tray_remove"],
                                        "right_click": True, "choose": "Remove from List"}, copy, row)
         time.sleep(step.get("settle", 1.0))
-        copy.capture(out / f"{name}.{copy.kind}.png")
+        capture_with_tooltip(copy, out / f"{name}.{copy.kind}.png")
         move_pointer(x + 900, y - 300)
         time.sleep(0.8)
     result["menu"] = menus
