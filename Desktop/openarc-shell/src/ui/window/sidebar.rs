@@ -284,7 +284,7 @@ fn ghost_row(ghost: &RowGhost, key: &str, width: Pixels, theme: &Theme) -> AnyEl
     .into_any_element()
 }
 
-/// A page's recorded site icon, or the sidebar's plain rounded square without one.
+/// A page's icon (its own, its site's, or the icon service's once it arrives), or the sidebar's plain rounded square.
 pub(super) fn page_icon(url: &str, theme: &Theme) -> AnyElement {
     // An Easel shows the Easel symbol as a tab's chosen icon shows: drawn at the icon's size, fitted to its square.
     if crate::easels::easel_id(url).is_some() {
@@ -324,7 +324,7 @@ pub(super) fn page_icon(url: &str, theme: &Theme) -> AnyElement {
             )
             .into_any_element();
     }
-    match favicons::icon(url) {
+    match favicons::shown_icon(url) {
         Some(image) => gpui::img(image).size_full().into_any_element(),
         None => fallback_icon(theme),
     }

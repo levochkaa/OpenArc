@@ -186,6 +186,7 @@ pub(crate) fn open_first(
     open(session, None, WindowBounds::Windowed(bounds), Opening::default(), cx)?;
     restore_additional(cx);
     crate::ui::sync::start(storage.as_ref(), cx);
+    crate::ui::favicons::start_service(cx);
     // An Option-Command-clicked link the person sends to a small window (macOS, the Chrome engine).
     #[cfg(target_os = "macos")]
     {

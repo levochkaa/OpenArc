@@ -93,6 +93,56 @@ pub fn page_or_site_icon(page_url: &str) -> Option<Arc<RenderImage>> {
     image
 }
 
+/// The pages whose icon the icon service is asked for, each once, and where the answers go.
+static SERVICE: OnceLock<async_channel::Sender<String>> = OnceLock::new();
+
+thread_local! {
+    static REQUESTED: RefCell<std::collections::HashSet<String>> = RefCell::default();
+}
+
+/// Asks the icon service for the icons of web pages the profile has no record of, from here on, and draws the
+/// windows again as each arrives (`BrowserFaviconCache.loadImageIfNeeded`).
+pub fn start_service(cx: &mut gpui::App) {
+    let (sender, receiver) = async_channel::unbounded::<String>();
+    if SERVICE.set(sender).is_err() {
+        return;
+    }
+    cx.spawn(async move |cx| {
+        while let Ok(page_url) = receiver.recv().await {
+            let Some(service) = openarc_core::web::links::favicon_service_url(page_url.clone()) else { continue };
+            let fetched = cx.background_executor().spawn(async move {
+                openarc_native::request("GET", &service, &[], None)
+                    .filter(|(status, _)| (200..300).contains(status))
+                    .map(|(_, body)| body)
+            });
+            cx.spawn(async move |cx| {
+                if let Some(data) = fetched.await
+                    && store(&page_url, &data)
+                {
+                    cx.update(crate::ui::window::windows::redraw_all);
+                }
+            })
+            .detach();
+        }
+    })
+    .detach();
+}
+
+/// The icon a row shows for a page (`Tab.faviconURL`): the page's own, else its site's from the profile's records,
+/// else the icon service's for a web page, which arrives later.
+pub fn shown_icon(page_url: &str) -> Option<Arc<RenderImage>> {
+    if let Some(image) = icon(page_url).or_else(|| page_or_site_icon(page_url)) {
+        return Some(image);
+    }
+    if openarc_core::share::is_web_address(page_url)
+        && let Some(service) = SERVICE.get()
+        && REQUESTED.with(|requested| requested.borrow_mut().insert(page_url.to_owned()))
+    {
+        service.try_send(page_url.to_owned()).ok();
+    }
+    None
+}
+
 /// Takes the icon a page just showed, fetched from its address.
 pub fn store(page_url: &str, data: &[u8]) -> bool {
     let Some(image) = decode(data) else { return false };
