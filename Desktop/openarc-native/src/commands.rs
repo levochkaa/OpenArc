@@ -47,6 +47,7 @@ mod ffi {
         pub fn oa_native_set_find_pasteboard_string(text: *const c_char);
         pub fn oa_native_system_version() -> *mut c_char;
         pub fn oa_native_watch_page_typing(typed: extern "C" fn());
+        pub fn oa_native_look_up(view: *mut c_void, x: f64, y: f64, text: *const c_char);
         #[allow(clippy::too_many_arguments)]
         pub fn oa_native_show_restore_data(
             title: *const c_char,
@@ -586,6 +587,21 @@ pub fn system_version() -> String {
     return take_string(unsafe { ffi::oa_native_system_version() }).unwrap_or_default();
     #[cfg(not(target_os = "macos"))]
     String::new()
+}
+
+/// macOS: a text view's Look Up for `text`, the system's definition panel with its baseline at (`x`, `y`) points from
+/// the top left of `view`. Elsewhere a no-op.
+///
+/// # Safety
+/// `view` is a live `NSView`, on the main thread.
+pub unsafe fn look_up(view: *mut std::ffi::c_void, x: f64, y: f64, text: &str) {
+    #[cfg(target_os = "macos")]
+    // SAFETY: as the caller promises; the shim copies the string.
+    unsafe {
+        ffi::oa_native_look_up(view, x, y, c(text).as_ptr())
+    };
+    #[cfg(not(target_os = "macos"))]
+    let _ = (view, x, y, text);
 }
 
 /// Help ▸ Restore Data's texts, in the app's language.

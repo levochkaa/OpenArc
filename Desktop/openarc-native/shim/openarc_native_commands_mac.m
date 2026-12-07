@@ -356,6 +356,17 @@ char* oa_native_system_version(void) {
   return OpenArcCommandsCopyString(NSProcessInfo.processInfo.operatingSystemVersionString);
 }
 
+// MARK: Look Up
+
+/// A text view's Look Up: the system's definition panel for `text`, its baseline at (`x`, `y`) from the top left of
+/// `view`.
+void oa_native_look_up(void* view, double x, double y, const char* text) {
+  NSView* target = (__bridge NSView*)view;
+  NSPoint point = NSMakePoint(x, target.isFlipped ? y : target.bounds.size.height - y);
+  NSAttributedString* string = [[NSAttributedString alloc] initWithString:@(text ?: "")];
+  [target showDefinitionForAttributedString:string atPoint:point];
+}
+
 // MARK: Capture in Portrait Mode
 
 /// Capture in Portrait Mode's picture, as `BrowserPortraitCaptureView.composed` draws it: the page centered on a

@@ -1015,7 +1015,14 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   picture beside text in one line (GPUI's text shaping has no inline boxes: it needs a line breaker of the shell's
   own in the layout, the caret, hit testing and selection, which all read GPUI's wrapped lines now), Writing Tools
   (it needs the shell's text view to adopt `NSWritingToolsCoordinator` through GPUI: contexts, replacements and
-  previews), the text view's context menu with the checker's guesses, and Data Detectors (ticked only). A note made, changed or deleted in one window shows
+  previews), and Data Detectors (ticked only). A secondary click shows the text view's own context menu, item for item
+  as `NSTextView.menu(for:)` builds it with the note editor's settings (`note_editor/context_menu.rs`): the checker's
+  guesses for a misspelled word with Ignore and Learn Spelling, Look Up (the system's definition panel), Search With
+  Google (in a new tab), the clipboard's items, and the Spelling and Grammar, Substitutions, Transformations, Speech
+  and Layout Orientation submenus with the editor's ticks; a click outside the selection selects the word first.
+  Checked with the pointer: the same items as AppKit's for a misspelled word, and a guess chosen replaces it. Shown
+  unavailable: Translate, Share… for text, Writing Tools' items, the Substitutions that rewrite the selection and the
+  vertical layout. A note made, changed or deleted in one window shows
   so in the profile's other windows (their stores, tab titles and editors of it), as the Mac app's windows share one
   store: checked live with two windows of the GPUI copy, a line typed in one showing in the other. The "…" menu and the
   delete sheet are the system's, unchecked against AppKit's in the harness.
@@ -1068,7 +1075,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   and without a picture and a live one: `easel-fixture` 1.3 %, `easel-fixture-all` 2.2 % (pointer; each outline
   off by a pixel), `easel-fixture-nudged` 2.2 %, `easel-fixture-cleared` 1.3 %, `easel-fixture-zoomed` 2.6 %
   (pointer: the same zoom and place; AppKit magnifies the live page's web view and keeps text wrapped as at 1×,
-  where GPUI lays both out again at the zoomed size). Left in these: EB Garamond sets about 1.5 % narrower, a
+  where GPUI lays both out again at the zoomed size). Run again with the pointer on 2026-12-07 after the live pages
+  were magnified: `easel-fixture` 1.8 %, `easel-fixture-zoomed` 3.9 %: the text sits one or two points off after
+  the zoom, and GPUI's Share panel in the bottom trailing corner does not show over the magnified live page there,
+  where AppKit's does. Left in these: EB Garamond sets about 1.5 % narrower, a
   card's last summary line keeps a word less before its ellipsis, and text sits half a point higher.
   Comparing them found two AppKit bugs, fixed there: no tool showed selected until another was picked, and Escape
   out of typing left the canvas without the keyboard, so arrows and Delete did nothing. Share's menu draws the

@@ -29,6 +29,7 @@ use crate::{
     },
 };
 
+mod context_menu;
 mod text_services;
 
 actions!(
@@ -2148,6 +2149,7 @@ impl Render for NoteEditor {
                     .track_scroll(&self.scroll)
                     .on_drop(cx.listener(Self::drop_pictures))
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
+                    .on_mouse_down(MouseButton::Right, cx.listener(Self::show_context_menu))
                     .on_mouse_move(cx.listener(Self::mouse_move))
                     .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, _| this.selecting = None))
                     .child(
