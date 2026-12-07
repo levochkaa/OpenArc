@@ -275,6 +275,17 @@ NSMenuDelegate, NSUserInterfaceValidations {
         (NSApp.keyWindow as? BrowserPeekPanel).flatMap { $0.canFind ? $0 : nil }
     }
 
+    /// The browser window a plugin's toast, view and consent panel show over: the active one, else the frontmost, so
+    /// a plugin of an app in the background still shows them over a window.
+    private var pluginWindow: NSWindow? {
+        if let window = activeProfileWindowSession?.window {
+            return window
+        }
+        let browserWindows = Set(profileWindowSessions.map { ObjectIdentifier($0.window) })
+        return NSApp.orderedWindows.first { browserWindows.contains(ObjectIdentifier($0)) }
+            ?? profileWindowSessions.first?.window
+    }
+
     override public init() {
         self.webAppConfiguration = BrowserWebAppConfiguration.current()
         super.init()
@@ -4990,11 +5001,11 @@ NSMenuDelegate, NSUserInterfaceValidations {
             await BrowserPluginConsentPanel.ask(
                 title: String(format: BrowserStrings.pluginConsentTitle, manifest.title),
                 lines: lines,
-                over: self?.activeProfileWindowSession?.window ?? self?.profileWindowSessions.first?.window,
+                over: self?.pluginWindow,
             )
         }
         plugins.showToast = { [weak self] title, text in
-            BrowserPluginToast.show(title: title, text: text, near: self?.activeProfileWindowSession?.window)
+            BrowserPluginToast.show(title: title, text: text, near: self?.pluginWindow)
         }
         plugins.presentView = { [weak self] plugin, view, title, node in
             BrowserPluginViewPanel.show(
@@ -5002,7 +5013,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
                 view: view,
                 title: title,
                 node: node,
-                near: self?.activeProfileWindowSession?.window,
+                near: self?.pluginWindow,
             )
         }
         plugins.refreshView = { plugin, view in BrowserPluginViewPanel.refresh(plugin: plugin, view: view) }
