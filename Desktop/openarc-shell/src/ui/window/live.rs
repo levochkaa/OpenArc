@@ -22,7 +22,7 @@ impl BrowserWindow {
     /// Live Folders ▸ GitHub: an empty folder named GitHub that the window fills; the first round asks to sign in.
     pub(super) fn create_github_live_folder(&mut self, space_id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let folder = self.session.create_empty_folder(space_id);
-        self.session.set_folder_title(&folder, "GitHub");
+        self.session.set_folder_title_now(&folder, "GitHub");
         let mut ids = openarc_native::defaults_strings(LIVE_FOLDER_IDS);
         if !ids.contains(&folder) {
             ids.push(folder);

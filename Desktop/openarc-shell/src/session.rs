@@ -39,6 +39,8 @@ pub use share::ShareNode;
 mod split;
 pub use split::SplitInsertion;
 mod today;
+mod undo;
+pub use undo::{ARCHIVE_TAB, CLEAR, UndoStep};
 mod windows;
 
 pub use live::{GITHUB_LOGIN_URL, GITHUB_PULLS_EXPRESSION, GITHUB_PULLS_URL, LiveOutcome, LivePage, live_outcome};
@@ -417,6 +419,8 @@ pub struct Session {
     /// When the session was restored: a tab saved without a last use counts as used then, as the Mac app restores
     /// it.
     restored_at: f64,
+    /// Undo and Redo of the person's tab actions (`undo.rs`).
+    undo: undo::UndoStack,
 }
 
 impl Session {
@@ -458,6 +462,7 @@ impl Session {
             unloaded: Default::default(),
             today_seen: Vec::new(),
             restored_at: now(),
+            undo: Default::default(),
         };
         session.restore_shown_tabs();
         session
@@ -570,7 +575,7 @@ impl Session {
 
     /// Opens a new tab at the end of the selected Space's other tabs and shows it. A `tab.opening` hook may send it
     /// elsewhere, or stop it: then no tab opens and the id names none.
-    pub fn open_tab(&mut self, url: &str) -> TabId {
+    pub(crate) fn open_tab_now(&mut self, url: &str) -> TabId {
         let decided = TAB_OPENING.with(|hook| hook.borrow().as_ref().map(|hook| hook(url)));
         match decided {
             Some(TabOpening::Cancel) => new_id(),
@@ -606,7 +611,7 @@ impl Session {
     }
 
     /// Opens a new tab at the top of the selected Space's other tabs and shows it, as a new note opens.
-    pub fn open_tab_at_top(&mut self, url: &str) -> TabId {
+    pub(crate) fn open_tab_at_top_now(&mut self, url: &str) -> TabId {
         let first = self.rows(&self.selected_space.clone()).temporary.first().cloned();
         let id = self.open_tab(url);
         if let Some(first) = first {
@@ -617,7 +622,7 @@ impl Session {
 
     /// Opens a tab pinned after the selected Space's last top-level pinned tab, before any folder below it, and shows
     /// it, as a new Easel opens.
-    pub fn open_pinned_tab_last(&mut self, url: &str) -> TabId {
+    pub(crate) fn open_pinned_tab_last_now(&mut self, url: &str) -> TabId {
         let space = self.selected_space.clone();
         let roots: Vec<SidebarRow> = self
             .rows(&space)
@@ -690,7 +695,7 @@ impl Session {
     }
 
     /// Opens a tab after the selected Space's other tabs without showing it.
-    pub fn open_background_tab(&mut self, url: &str) -> TabId {
+    pub(crate) fn open_background_tab_now(&mut self, url: &str) -> TabId {
         let shown = self.shown.get(&self.selected_space).cloned();
         let id = self.open_tab(url);
         if let Some(shown) = shown {
@@ -890,7 +895,7 @@ impl Session {
     }
 
     /// Rename Space: the title trimmed; an empty one gives the Space "Space N" by its place, as the Mac app does.
-    pub fn set_space_title(&mut self, space_id: &str, title: &str) -> bool {
+    pub(crate) fn set_space_title_now(&mut self, space_id: &str, title: &str) -> bool {
         let Some(index) = self.spaces.iter().position(|space| space.id == space_id) else { return false };
         let title = openarc_core::tab_selection::trimmed_title(Some(title.to_owned()))
             .unwrap_or_else(|| format!("Space {}", index + 1));
@@ -1003,7 +1008,7 @@ impl Session {
     }
 
     /// Rename a folder: the title trimmed; an empty one keeps "Untitled".
-    pub fn set_folder_title(&mut self, folder_id: &str, title: &str) -> bool {
+    pub(crate) fn set_folder_title_now(&mut self, folder_id: &str, title: &str) -> bool {
         let title = openarc_core::tab_selection::trimmed_title(Some(title.to_owned()))
             .unwrap_or_else(|| DEFAULT_FOLDER_TITLE.to_owned());
         match self.folders.iter_mut().find(|folder| folder.id == folder_id) {
@@ -1114,7 +1119,7 @@ impl Session {
     /// its Space, whose pinned rows are what the folder held, in its order. The folder itself goes; the new Space is
     /// selected. As the Mac app's `turnFolderIntoSpace`.
     /// A Space dragged to another place among the Spaces, as the Mac app's `moveSpace`. Returns whether it moved.
-    pub fn move_space(&mut self, id: &str, index: usize) -> bool {
+    pub(crate) fn move_space_now(&mut self, id: &str, index: usize) -> bool {
         let Some(from) = self.spaces.iter().position(|space| space.id == id) else { return false };
         let target = index.min(self.spaces.len() - 1);
         if from == target {
@@ -1197,7 +1202,7 @@ impl Session {
         Some(space_id)
     }
 
-    pub fn move_folder_to_space(&mut self, folder_id: &str, space_id: &str) -> bool {
+    pub(crate) fn move_folder_to_space_now(&mut self, folder_id: &str, space_id: &str) -> bool {
         let Some(folder) = self.folders.iter().find(|folder| folder.id == folder_id) else { return false };
         if folder.space_id == space_id || !self.spaces.iter().any(|space| space.id == space_id) {
             return false;
@@ -1491,7 +1496,7 @@ impl Session {
 
     /// Moves a tab before another in the sidebar, into that tab's section and folder, as the core plans
     /// the drop. Returns whether anything moved.
-    pub fn move_tab_before(&mut self, dragged: &str, target: &str) -> bool {
+    pub(crate) fn move_tab_before_now(&mut self, dragged: &str, target: &str) -> bool {
         if dragged == target {
             return false;
         }
@@ -1556,7 +1561,7 @@ impl Session {
 
     /// A sidebar drag let `dragged` go into `container`, before `before` or last, as the core plans it. Returns
     /// whether it moved.
-    pub fn drop_tab_into(
+    pub(crate) fn drop_tab_into_now(
         &mut self,
         dragged: &str,
         container: CoreSidebarContainer,
@@ -1648,7 +1653,7 @@ impl Session {
 
     /// Move to: the tab goes to the top of the same section in another Space and is the tab that Space shows; the
     /// window stays, showing another tab if it showed this one.
-    pub fn move_tab_to_space(&mut self, id: &str, space_id: &str) -> bool {
+    pub(crate) fn move_tab_to_space_now(&mut self, id: &str, space_id: &str) -> bool {
         let Some(tab) = self.tab(id) else {
             return false;
         };
@@ -1689,7 +1694,7 @@ impl Session {
     }
 
     /// The title the person gave a tab, trimmed; an empty one gives the row the page's title back.
-    pub fn set_user_title(&mut self, id: &str, title: &str) -> bool {
+    pub(crate) fn set_user_title_now(&mut self, id: &str, title: &str) -> bool {
         let title = openarc_core::tab_selection::trimmed_title(Some(title.to_owned()));
         match self.tab_mut(id) {
             Some(tab) if tab.record.user_title_override != title => {
@@ -1702,7 +1707,7 @@ impl Session {
 
     /// Pins a tab of the selected Space after its last top-level pinned tab, its page becoming its pinned one.
     /// Returns whether it moved.
-    pub fn pin(&mut self, id: &str) -> bool {
+    pub(crate) fn pin_now(&mut self, id: &str) -> bool {
         let Some(tab) = self.tab(id) else {
             return false;
         };
@@ -1741,7 +1746,7 @@ impl Session {
     }
 
     /// Remove Pin: a pinned tab of the selected Space goes last among its other tabs and keeps no pinned page.
-    pub fn unpin(&mut self, id: &str) -> bool {
+    pub(crate) fn unpin_now(&mut self, id: &str) -> bool {
         let Some(tab) = self.tab(id) else {
             return false;
         };
@@ -1854,7 +1859,7 @@ impl Session {
 
     /// Duplicate: a new tab with the same page, shown, right below a temporary original or at the top of the
     /// other tabs.
-    pub fn duplicate_tab(&mut self, id: &str) -> Option<TabId> {
+    pub(crate) fn duplicate_tab_now(&mut self, id: &str) -> Option<TabId> {
         if !self.can_duplicate(id) {
             return None;
         }
@@ -1897,7 +1902,7 @@ impl Session {
 
     /// New Folder: the tabs move into a new open folder "Untitled" among the selected Space's pinned rows, where
     /// the first of them was pinned, or after the pinned rows. Returns the folder's ID.
-    pub fn create_folder(&mut self, tab_ids: &[TabId]) -> Option<String> {
+    pub(crate) fn create_folder_now(&mut self, tab_ids: &[TabId]) -> Option<String> {
         let space = self.selected_space.clone();
         let pinned_root = |space: &str| CoreSidebarContainer {
             section: CoreSidebarSection::SpacePinned,

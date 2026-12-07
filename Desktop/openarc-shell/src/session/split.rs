@@ -67,7 +67,7 @@ impl Session {
 
     /// As [`Self::open_in_split`], with the new pane before or after the anchor's (a tab dropped on a page's
     /// edge); `orientation` applies when this makes the split, an existing one keeping its own.
-    pub fn open_in_split_at(
+    pub(crate) fn open_in_split_at_now(
         &mut self,
         tab_id: &str,
         anchor_id: &str,
@@ -125,7 +125,7 @@ impl Session {
 
     /// A tab dropped in the middle of a pane takes that pane's place, keeping its size; the pane's tab stays in the
     /// sidebar, after the split, as the Mac app's `replaceSplitPane`. A pane of the same split swaps places instead.
-    pub fn replace_split_pane(&mut self, anchor_id: &str, tab_id: &str) -> bool {
+    pub(crate) fn replace_split_pane_now(&mut self, anchor_id: &str, tab_id: &str) -> bool {
         if !self.can_replace_split_pane(anchor_id, tab_id) {
             return false;
         }
@@ -150,7 +150,7 @@ impl Session {
     }
 
     /// Separate: a tab leaves its Split View, which dissolves below two panes.
-    pub fn separate_tab(&mut self, tab_id: &str) -> bool {
+    pub(crate) fn separate_tab_now(&mut self, tab_id: &str) -> bool {
         if self.split_group_of(tab_id).is_none() {
             return false;
         }
@@ -159,7 +159,7 @@ impl Session {
     }
 
     /// Separate all: the Split View goes; its tabs stay.
-    pub fn separate_group(&mut self, group_id: &str) -> bool {
+    pub(crate) fn separate_group_now(&mut self, group_id: &str) -> bool {
         let mut groups = self.groups();
         let before = groups.len();
         groups.retain(|group| group.id != group_id);
@@ -189,7 +189,7 @@ impl Session {
     }
 
     /// Side by side or one above the other.
-    pub fn set_split_orientation(&mut self, group_id: &str, orientation: CoreTabSplitOrientation) -> bool {
+    pub(crate) fn set_split_orientation_now(&mut self, group_id: &str, orientation: CoreTabSplitOrientation) -> bool {
         match self.split_groups.as_mut().and_then(|groups| groups.iter_mut().find(|group| group.id == group_id)) {
             Some(group) if group.orientation != orientation => {
                 group.orientation = orientation;
@@ -200,7 +200,7 @@ impl Session {
     }
 
     /// Rename Split View…: the title trimmed, at most 80 characters; empty restores the pane chips.
-    pub fn set_split_title(&mut self, group_id: &str, title: Option<&str>) -> bool {
+    pub(crate) fn set_split_title_now(&mut self, group_id: &str, title: Option<&str>) -> bool {
         let value = title
             .map(str::trim)
             .filter(|title| !title.is_empty())
@@ -226,7 +226,7 @@ impl Session {
     }
 
     /// Move to on a split row: every pane goes to the Space, in pane order, and the split stays together.
-    pub fn move_split_to_space(&mut self, tab_id: &str, space_id: &str) -> bool {
+    pub(crate) fn move_split_to_space_now(&mut self, tab_id: &str, space_id: &str) -> bool {
         let panes = self.split_panes(tab_id);
         if panes.len() < 2 {
             return false;

@@ -80,6 +80,17 @@ thread_local! {
     /// What Undo and Redo of the editor with the keyboard would undo and redo ("Typing"), for their titles.
     static UNDO_NAMES: std::cell::Cell<(Option<&'static str>, Option<&'static str>)> =
         const { std::cell::Cell::new((None, None)) };
+    /// Whether Undo and Redo are the window's browser steps (`ui/window/undo.rs`), which a page with the keyboard
+    /// does not take, rather than the focused view's own.
+    static BROWSER_ROUTE: std::cell::Cell<(bool, bool)> = const { std::cell::Cell::new((false, false)) };
+}
+
+/// Undo and Redo go to the window's browser steps (`true`) or to the focused view first, as a page that was typed
+/// in takes them.
+pub fn set_browser_undo_route(undo: bool, redo: bool, cx: &gpui::App) {
+    if BROWSER_ROUTE.with(|route| route.replace((undo, redo))) != (undo, redo) {
+        super::app_menu::refresh(cx);
+    }
 }
 
 /// The focused editor's next undo and redo steps changed: Edit ▸ Undo and Redo name them, as "Undo Typing".
@@ -104,16 +115,26 @@ fn item(title: &'static str, action: impl Action, selector: &'static str) -> Men
     MenuItem::os_action(title, action, OsAction::Responder(selector))
 }
 
-/// Undo and Redo: a page's own typing goes to the page, the shell's editors undo their own, the step named.
+/// Undo and Redo: a page's own typing goes to the page, the shell's editors undo their own, and the window its browser
+/// steps, the step named.
 pub fn undo_items() -> [MenuItem; 2] {
     let (undo, redo) = UNDO_NAMES.with(std::cell::Cell::get);
     let title = |verb: &str, name: Option<&str>| match name {
         Some(name) if !name.is_empty() => format!("{verb} {name}"),
         _ => verb.to_owned(),
     };
+    let (browser_undo, browser_redo) = BROWSER_ROUTE.with(std::cell::Cell::get);
     [
-        MenuItem::os_action(title("Undo", undo), Undo, OsAction::Responder("undo:")),
-        MenuItem::os_action(title("Redo", redo), Redo, OsAction::Responder("redo:")),
+        if browser_undo {
+            MenuItem::action(title("Undo", undo), Undo)
+        } else {
+            MenuItem::os_action(title("Undo", undo), Undo, OsAction::Responder("undo:"))
+        },
+        if browser_redo {
+            MenuItem::action(title("Redo", redo), Redo)
+        } else {
+            MenuItem::os_action(title("Redo", redo), Redo, OsAction::Responder("redo:"))
+        },
     ]
 }
 

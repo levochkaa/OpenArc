@@ -58,7 +58,8 @@ impl BrowserWindow {
         let title = self.easels.borrow_mut().document(easel_id).map(|document| easels::title(&document));
         let tab = self.session.open_pinned_tab_last(&easels::url(easel_id));
         if let Some(title) = title {
-            self.session.set_user_title(&tab, &title);
+            // The Easel names its tab: no step of its own for Undo.
+            self.session.set_user_title_now(&tab, &title);
         }
         self.show_current_tab(window, cx);
         self.schedule_save(cx);
@@ -364,7 +365,7 @@ impl BrowserWindow {
             self.easels_state.editors[index].3 = Some(title.clone());
             if self.session.tab(&tab).and_then(|row| row.record.user_title_override.as_deref()) != Some(title.as_str())
             {
-                changed |= self.session.set_user_title(&tab, &title);
+                changed |= self.session.set_user_title_now(&tab, &title);
             }
         }
         if changed {

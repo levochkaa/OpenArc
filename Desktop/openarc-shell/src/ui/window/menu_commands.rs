@@ -176,11 +176,13 @@ fn getting_started_url() -> Option<String> {
 impl BrowserWindow {
     /// The menus' state of these commands for this window.
     pub(super) fn menu_extras(&self, window: &Window, cx: &Context<Self>) -> MenuExtras {
-        // Edit's ticks and undo names come from a note editor with the keyboard, and from none without one.
-        if !self.note_editor_has_focus(window, cx) {
+        // Edit's ticks and undo names come from a note editor with the keyboard, and from the window's browser steps
+        // without one.
+        let note_editor = self.note_editor_has_focus(window, cx);
+        if !note_editor {
             crate::ui::text_services::set_checks(Default::default(), cx);
-            crate::ui::text_services::set_undo_names(None, None, cx);
         }
+        self.show_browser_undo(note_editor, window, cx);
         let shown = self.session.shown_tab();
         let url = shown.map(|tab| tab.url().to_owned()).unwrap_or_default();
         let web_page = {
@@ -197,7 +199,8 @@ impl BrowserWindow {
             .collect();
         MenuExtras {
             default_browser: is_default_browser(),
-            can_restore_closed: self.last_closed_this_launch(cx.entity_id()).is_some(),
+            can_restore_closed: self.last_closed_this_launch(cx.entity_id()).is_some()
+                || matches!(self.session.undo_name(false), Some(crate::session::ARCHIVE_TAB | crate::session::CLEAR)),
             has_tab: shown.is_some(),
             web_page,
             can_step_find: self.find_bar.as_ref().is_some_and(|(bar, ..)| bar.read(cx).has_matches()),
@@ -251,6 +254,11 @@ impl BrowserWindow {
     }
 
     fn restore_last_closed_tab(&mut self, _: &RestoreLastClosedTab, window: &mut Window, cx: &mut Context<Self>) {
+        // Undo, when the latest step closed tabs, as the Mac app's: the tab comes back where it was.
+        if matches!(self.session.undo_name(false), Some(crate::session::ARCHIVE_TAB | crate::session::CLEAR)) {
+            self.browser_undo(false, window, cx);
+            return;
+        }
         if let Some(id) = self.last_closed_this_launch(cx.entity_id()) {
             self.reopen_closed_tab(&super::page_extras::ReopenClosedTab(id), window, cx);
         }

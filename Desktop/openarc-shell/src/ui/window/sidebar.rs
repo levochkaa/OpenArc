@@ -2933,9 +2933,12 @@ impl BrowserWindow {
         let temporary = self.session.rows(space_id).temporary;
         let shown = self.session.shown_tab().map(|tab| tab.id().to_owned()).filter(|id| temporary.contains(id));
         let includes_active = temporary.len() == 1 || (shown.is_some() && self.clear_kept == shown);
+        // One Undo brings them all back.
+        self.session.begin_undo_batch(crate::session::CLEAR);
         for id in temporary.iter().filter(|id| includes_active || Some(*id) != shown.as_ref()) {
             self.close_tab_id(id, window, cx);
         }
+        self.session.end_undo_batch();
         self.clear_kept = if includes_active { None } else { shown };
         cx.notify();
     }

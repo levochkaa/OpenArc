@@ -1,0 +1,124 @@
+//! Edit ▸ Undo and Redo of the person's tab actions, as the Mac app's `BrowserUndoCommandTarget` routes them: a page
+//! field typed in after the latest step undoes its own typing; otherwise the window undoes its browser steps
+//! (`session/undo.rs` keeps them), naming them in the menu ("Undo Archive Tab"). The shell's editors with the
+//! keyboard undo their own first.
+
+use std::{cell::Cell, collections::HashMap, time::Instant};
+
+use gpui::{Context, Focusable as _, InteractiveElement as _, Window};
+
+use super::BrowserWindow;
+use crate::{
+    session::UndoStep,
+    ui::{settings::strings::t, text_services},
+};
+
+thread_local! {
+    /// When a key was last typed into a page (or another view that is not GPUI's).
+    static PAGE_TYPED_AT: Cell<Option<Instant>> = const { Cell::new(None) };
+    /// The steps' names in the app's language, kept for the menus' titles.
+    static NAMES: std::cell::RefCell<HashMap<&'static str, &'static str>> = std::cell::RefCell::new(HashMap::new());
+}
+
+/// Starts noting typing in pages, once for the app.
+fn watch_page_typing() {
+    thread_local!(static WATCHING: Cell<bool> = const { Cell::new(false) });
+    if !WATCHING.with(|watching| watching.replace(true)) {
+        openarc_native::commands::watch_page_typing(|| PAGE_TYPED_AT.with(|typed| typed.set(Some(Instant::now()))));
+    }
+}
+
+fn localized(key: &'static str) -> &'static str {
+    NAMES.with(|names| *names.borrow_mut().entry(key).or_insert_with(|| Box::leak(t(key).into_boxed_str())))
+}
+
+impl BrowserWindow {
+    /// The page with the keyboard was typed in after the latest step, so it undoes its own typing.
+    fn page_typed_since_step(&self, window: &Window, cx: &gpui::App) -> bool {
+        let page_has_keyboard = self
+            .session
+            .shown_tab()
+            .and_then(|tab| self.pages.get(tab.id()))
+            .is_some_and(|live| live.surface.focus_handle(cx).is_focused(window));
+        let typed = PAGE_TYPED_AT.with(Cell::get);
+        page_has_keyboard
+            && typed.is_some_and(|typed| self.session.undo_changed_at().is_none_or(|changed| typed > changed))
+    }
+
+    /// Edit's Undo and Redo for this window when no editor of the shell has the keyboard: the browser steps by
+    /// name, unless the page with the keyboard was typed in after the latest one or there is none, when the page
+    /// takes them.
+    pub(super) fn show_browser_undo(&self, editor_has_keyboard: bool, window: &Window, cx: &gpui::App) {
+        watch_page_typing();
+        if editor_has_keyboard {
+            text_services::set_browser_undo_route(false, false, cx);
+            return;
+        }
+        let page = self.page_typed_since_step(window, cx);
+        let undo = self.session.undo_name(false).filter(|_| !page).map(localized);
+        let redo = self.session.undo_name(true).filter(|_| !page).map(localized);
+        text_services::set_undo_names(undo, redo, cx);
+        text_services::set_browser_undo_route(undo.is_some(), redo.is_some(), cx);
+    }
+
+    /// Undo (or Redo) the latest browser step.
+    pub(super) fn browser_undo(&mut self, redo: bool, window: &mut Window, cx: &mut Context<Self>) {
+        // The page took the keyboard and was typed in since the menu was set: its own typing goes back.
+        if self.page_typed_since_step(window, cx) {
+            openarc_native::web_app::send_action(if redo { "redo:" } else { "undo:" });
+            return;
+        }
+        let Some(entry) = self.session.take_undo(redo) else { return };
+        let inverse = self.perform_undo_step(entry.step.clone(), window, cx);
+        self.session.finish_undo(redo, &entry, inverse);
+        self.show_current_tab(window, cx);
+        self.schedule_save(cx);
+        cx.notify();
+    }
+
+    /// Performs a step; its inverse, for the other stack.
+    fn perform_undo_step(&mut self, step: UndoStep, window: &mut Window, cx: &mut Context<Self>) -> Option<UndoStep> {
+        match step {
+            UndoStep::Close { tab, archives } => {
+                self.session.tab(&tab)?;
+                if archives {
+                    self.close_tab_id(&tab, window, cx);
+                } else {
+                    let record = self.session.tab_record(&tab)?;
+                    let place = self.session.place_of(&tab)?;
+                    self.close_tab_quietly(&tab, window, cx);
+                    if self.session.tab(&tab).is_none() {
+                        self.session.record_closed(record, place, None);
+                    }
+                }
+                self.session.take_closed_while_applying().map(UndoStep::Reopen)
+            }
+            UndoStep::Reopen(closed) => {
+                let id = self.session.reopen(&closed)?;
+                if let (Some(archive), Some(storage)) = (&closed.archive_id, &self.storage) {
+                    if let Err(error) = storage.restore_archived(self.session.snapshot(), archive, &id) {
+                        log::error!("bringing the closed tab back failed: {error:#}");
+                    }
+                    self.library.archive_revision += 1;
+                }
+                Some(UndoStep::Close { tab: id, archives: closed.archive_id.is_some() })
+            }
+            UndoStep::Arrange { target, changed } => {
+                self.session.apply_arrangement(&target, &changed);
+                Some(UndoStep::Arrange { target: changed, changed: target })
+            }
+            UndoStep::Steps(steps) => {
+                let mut inverses: Vec<UndoStep> =
+                    steps.into_iter().rev().filter_map(|step| self.perform_undo_step(step, window, cx)).collect();
+                inverses.reverse();
+                (!inverses.is_empty()).then_some(UndoStep::Steps(inverses))
+            }
+        }
+    }
+
+    /// The actions of this file, on the window's root: the shell's editors with the keyboard take them first.
+    pub(super) fn undo_actions(root: gpui::Stateful<gpui::Div>, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
+        root.on_action(cx.listener(|this, _: &text_services::Undo, window, cx| this.browser_undo(false, window, cx)))
+            .on_action(cx.listener(|this, _: &text_services::Redo, window, cx| this.browser_undo(true, window, cx)))
+    }
+}

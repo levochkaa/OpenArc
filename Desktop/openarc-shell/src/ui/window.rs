@@ -304,6 +304,7 @@ pub use web_app_install::InstallCurrentSiteAsApp;
 mod plugins;
 mod split;
 mod switcher;
+mod undo;
 mod window_drag;
 pub mod windows;
 
@@ -1545,23 +1546,41 @@ impl BrowserWindow {
         if archived.is_some() && self.save_task.is_some() {
             self.save_now();
         }
+        // Where it was, for Undo, which brings it back there.
+        let place = archived.as_ref().and_then(|_| self.session.place_of(tab));
         self.close_tab_quietly(tab, window, cx);
-        let (Some((record, title)), Some(storage)) = (archived, &self.storage) else { return };
+        let Some((record, title)) = archived else { return };
         if self.session.tab(tab).is_some() {
             return;
         }
+        let Some(storage) = &self.storage else {
+            if let Some(place) = place {
+                self.session.record_closed(record, place, None);
+            }
+            return;
+        };
         self.session.prune_today_groups();
         let entry = openarc_core::sync::model::CoreTabArchiveEntry {
             id: crate::session::new_id(),
-            tab: record,
+            tab: record.clone(),
             archived_at: std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0., |since| since.as_secs_f64()),
             title: Some(title),
         };
-        match storage.archive(self.session.snapshot(), entry) {
-            Ok(()) => self.library.archive_revision += 1,
-            Err(error) => log::error!("archiving the tab failed: {error:#}"),
+        let archive_id = entry.id.clone();
+        let archived = match storage.archive(self.session.snapshot(), entry) {
+            Ok(()) => {
+                self.library.archive_revision += 1;
+                Some(archive_id)
+            }
+            Err(error) => {
+                log::error!("archiving the tab failed: {error:#}");
+                None
+            }
+        };
+        if let Some(place) = place {
+            self.session.record_closed(record, place, archived);
         }
     }
 
@@ -3240,6 +3259,7 @@ impl Render for BrowserWindow {
             .text_color(theme.primary_text)
             .map(|root| Self::page_extra_actions(root, cx))
             .map(|root| Self::menu_command_actions(root, cx))
+            .map(|root| Self::undo_actions(root, cx))
             .map(|root| Self::toolbar_drop_actions(Self::bar_actions(root, cx), cx))
             .on_action(cx.listener(Self::new_tab))
             .on_action(cx.listener(Self::new_note))
