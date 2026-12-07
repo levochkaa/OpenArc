@@ -1824,7 +1824,15 @@ def menu_items(step: dict, copy: Copy, fallback: list | None = None) -> list[str
     else:
         copy.keys(["escape"])
     time.sleep(0.4)
-    return items or "no menu opened"
+    # A separator at a menu's ends or after another draws nothing: AppKit's context menus read over accessibility can
+    # end with one the menu does not show.
+    drawn: list[str] = []
+    for item in items:
+        if item != "—" or (drawn and drawn[-1] != "—"):
+            drawn.append(item)
+    while drawn and drawn[-1] == "—":
+        drawn.pop()
+    return drawn or "no menu opened"
 
 
 # A still step compares where each window comes to rest: after its pause, each window is captured until it stays the
@@ -1954,10 +1962,11 @@ def open_link_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
 
 
 def capture_popups(name: str, copies: tuple, out: Path, inset: float = MARGIN_OF_POPOVERS, close: bool = True,
-                   gpui_arrow: float = 0) -> dict:
+                   gpui_arrow: float = 0, screen: bool = False) -> dict:
     """The popover each copy shows: its picture, and where it sits from the window's origin. Escape closes it, unless
     the next steps work in it (`keep_open`). A GPUI popover draws its arrow inside its window, `gpui_arrow` points
-    above the card; NSPopover draws it in the margin the card is cut from."""
+    above the card; NSPopover draws it in the margin the card is cut from. `screen` takes the screen where the
+    popover lies, as a person sees it with its copy in front: its glass over the window behind it."""
     result: dict = {}
     shots, placed = {}, {}
     for copy in copies:
@@ -1969,7 +1978,11 @@ def capture_popups(name: str, copies: tuple, out: Path, inset: float = MARGIN_OF
         b = popup["bounds"]
         placed[copy.kind] = [round(b["x"] - window_x), round(b["y"] - window_y), round(b["width"]), round(b["height"])]
         path = out / f"{name}.{copy.kind}.png"
-        run(["/usr/sbin/screencapture", "-x", "-o", f"-l{popup['window_id']}", str(path)])
+        if screen:
+            region = ",".join(str(round(value)) for value in (b["x"], b["y"], b["width"], b["height"]))
+            run(["/usr/sbin/screencapture", "-x", f"-R{region}", str(path)])
+        else:
+            run(["/usr/sbin/screencapture", "-x", "-o", f"-l{popup['window_id']}", str(path)])
         # A popover's window carries room for its shadow around the card, and its capture can take in the window
         # it points from too: keep the card.
         inset_here = inset if not copy.gpui else 0
@@ -2204,6 +2217,31 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     if "menu" in step:
         place = {"at": step["at"]} if "at" in step else {}
         frame = hover_frame({"hover": step["menu"], "label": step.get("label", ""), **place}, copies)
+        if FRONT_ALLOWED and step.get("popup") and "choose" in step:
+            # In front, each copy is the active app as a person's is: its menu's item opens the popover with the
+            # keyboard in it, which is captured before the other copy comes forward.
+            menus, popups, placed = {}, {}, {}
+            for copy in copies:
+                bring_to_front(copy)
+                menus[copy.kind] = menu_items(step, copy, frame)
+                time.sleep(step.get("settle", 1.0))
+                popups[copy.kind] = capture_popups(name, (copy,), out, gpui_arrow=step.get("popup_arrow", 0),
+                                                   screen=True)
+                placed.update(popups[copy.kind].get("popup", {}))
+            send_to_back()
+            result["menu"] = menus
+            appkit, gpui = menus["appkit"], menus["gpui"]
+            if isinstance(appkit, list) and isinstance(gpui, list):
+                odd = [item for item in appkit if item not in gpui] + [item for item in gpui if item not in appkit]
+                result["menu_differs"] = round(len(odd) / max(len(appkit), 1), 4)
+            result["popup"] = placed
+            for kind in ("appkit", "gpui"):
+                result.update({key: value for key, value in popups[kind].items() if key.endswith("_problem")})
+            if all((out / f"{name}.{kind}.png").exists() for kind in ("appkit", "gpui")) and len(placed) == 2:
+                result.update(compare(name, out / f"{name}.appkit.png", out / f"{name}.gpui.png", out))
+            else:
+                result["differs"] = 1.0
+            return result
         menus = {copy.kind: menu_items(step, copy, frame) for copy in copies}
         result["menu"] = menus
         appkit, gpui = menus["appkit"], menus["gpui"]
@@ -2430,11 +2468,11 @@ TAB_MOVE_STEPS: list[dict] = [
     {"name": "window-menu-order", "menubar": True, "window_items": True},
     # The first window's left edge, which the new window (28 pt right and down) leaves uncovered.
     {"name": "tab-move-to-window", "windows": "drag_out", "press": "browser.sidebar.tab.", "label": "Orange",
-     "to": [WINDOW_FRAME[0] + 12, WINDOW_FRAME[1] + 400], "settle": 2.0, "pointer": True},
+     "to_window": [12, 400], "settle": 2.0, "pointer": True},
     {"name": "tab-move-window-closed", "windows": "close", "settle": 1.5},
     # A Today tab's page goes along without loading again (`origin`: its document's start before and after).
     {"name": "tab-move-out", "windows": "drag_out", "press": "browser.sidebar.tab.", "label": "Violet",
-     "to": [WINDOW_FRAME[0] + WINDOW_FRAME[2] + 200, WINDOW_FRAME[1] + 300], "settle": 2.5, "pointer": True,
+     "to_window": [WINDOW_FRAME[2] + 200, 300], "settle": 2.5, "pointer": True,
      "origin": "violet.html"},
     {"name": "tab-move-out-closed", "windows": "close", "settle": 1.5},
     # File ▸ Blank Window: a window of the profile without Spaces, its own tabs under This Window.
@@ -2582,7 +2620,9 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                 continue
             x, y, width, height = rows[0]["frame"]
             origin = page_origin(copy, step["origin"]) if "origin" in step else None
-            drag_pointer(copy, (x + 40, y + height / 2), tuple(step["to"]))
+            # `to_window`: from the first window's top left, wherever the run's display lies.
+            to = (WINDOW_FRAME[0] + step["to_window"][0], WINDOW_FRAME[1] + step["to_window"][1])
+            drag_pointer(copy, (x + 40, y + height / 2), to)
             if origin is not None:
                 time.sleep(1.0)
                 after = page_origin(copy, step["origin"])
@@ -3331,9 +3371,15 @@ def pip_pointer(step: dict, copy: Copy, out: Path, result: dict) -> None:
 def pip_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
+    # Each copy's video window as it shows the same moment after its own pointer action, wherever it lies: the copies
+    # take the pointer in turn, and the controls fade a while after it leaves.
+    captured: dict = {}
     for copy in copies:
         if step["pip"] in ("hold", "drag", "throw", "resize", "idle"):
             pip_pointer(step, copy, out, result)
+            if step["pip"] in ("drag", "throw", "resize"):
+                time.sleep(step.get("settle", 1.0))
+                captured[copy.kind] = (compose_pip(copy, out / f"{name}.{copy.kind}.png"), pip_windows(copy))
         elif step["pip"] == "press_label":
             # GPUI builds a new window's accessibility tree once a client asks for it, and a press before then has
             # nowhere to go: the tree is read first.
@@ -3363,12 +3409,17 @@ def pip_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                     cua("set_window_frame", {"pid": copy.pid, "window_id": windows[-1]["window_id"], "x": x,
                                              "y": b["y"], "width": b["width"], "height": b["height"]})
                     time.sleep(0.5)
-    time.sleep(step.get("settle", 1.0))
+    if not captured:
+        time.sleep(step.get("settle", 1.0))
     shots: dict = {}
     for copy in copies:
-        windows = pip_windows(copy)
+        windows = captured[copy.kind][1] if copy.kind in captured else pip_windows(copy)
         result[f"{copy.kind}_pip"] = ([round(windows[0]["bounds"][key]) for key in ("x", "y", "width", "height")]
                                       if windows else None)
+        if copy.kind in captured:
+            if captured[copy.kind][0]:
+                shots[copy.kind] = captured[copy.kind][0]
+            continue
         if step["pip"] == "hold":
             # Captured while the key was held.
             if result.get(f"{copy.kind}_held"):
