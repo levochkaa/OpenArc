@@ -286,6 +286,30 @@ import Testing
         #expect(renames == 1)
     }
 
+    @Test func pressingAPickedTabWaitsForTheReleaseSoADragCarriesThePick() throws {
+        let row = BrowserNativeSidebarRowNSView(frame: NSRect(x: 0, y: 0, width: 240, height: 36))
+        var selections = 0
+        row.onSelect = { selections += 1 }
+        func event(_ type: NSEvent.EventType) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(
+                with: type, location: CGPoint(x: 120, y: 18), modifierFlags: [], timestamp: 1,
+                windowNumber: 0, context: nil, eventNumber: 1, clickCount: 1, pressure: 1,
+            ))
+        }
+        row.update(
+            tab: tab(),
+            selected: false,
+            multiSelected: true,
+            isResizing: false,
+            closeDescriptor: BrowserCommands.archiveTab,
+        )
+        try row.mouseDown(with: event(.leftMouseDown))
+        #expect(selections == 0)
+        // Released without a drag, the click starts over from the tab.
+        try row.mouseUp(with: event(.leftMouseUp))
+        #expect(selections == 1)
+    }
+
     @Test func renamingALongTitleKeepsItsTextWhereTheTitleWas() throws {
         _ = NSApplication.shared
         let window = NSWindow(

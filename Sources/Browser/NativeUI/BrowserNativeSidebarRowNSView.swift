@@ -949,7 +949,8 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
         else { return false }
         switch kind {
         case .tab:
-            if selected {
+            // A picked row waits for the release: a drag from it carries every picked tab.
+            if selected || multiSelected {
                 return false
             }
             if splitPinnedControls {
