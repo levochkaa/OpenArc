@@ -1375,7 +1375,7 @@ impl AreaCaptureHost for BrowserWindow {
         let inset = theme::CONTENT_EDGE_INSET;
         let viewport = window.viewport_size();
         let (left, width) = self.page_frame_at_rest(viewport.width);
-        Bounds::new(point(left, inset), size(width, viewport.height - inset * 2.))
+        Bounds::new(point(left, self.page_top()), size(width, viewport.height - self.page_top() - inset))
     }
 
     fn capture_shown_page_info(&self, tab: &str) -> Option<(String, String)> {

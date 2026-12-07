@@ -7,8 +7,60 @@ use crate::ui::settings::strings::t;
 
 /// The bookmarks bar's bookmarks and folders, read now; none before the profile's folder is known.
 pub fn bar_items() -> Vec<CoreBookmarkItem> {
-    let Some(directory) = crate::profiles::directory(crate::profiles::WINDOW_PROFILE) else { return Vec::new() };
-    CoreBookmarkStore::new(vec![directory], t("browser.bookmarks.untitled_folder")).bookmark_bar_items()
+    store().map(|store| store.bookmark_bar_items()).unwrap_or_default()
+}
+
+/// The window profile's bookmarks, read and written in its `Bookmarks` file as the Mac app's store does.
+pub fn store() -> Option<std::sync::Arc<CoreBookmarkStore>> {
+    let directory = crate::profiles::directory(crate::profiles::WINDOW_PROFILE)?;
+    Some(CoreBookmarkStore::new(vec![directory], t("browser.bookmarks.untitled_folder")))
+}
+
+/// When the profile's bookmarks last changed on disk, to read them again only then.
+pub fn modified() -> Option<std::time::SystemTime> {
+    let directory = crate::profiles::directory(crate::profiles::WINDOW_PROFILE)?;
+    std::fs::metadata(std::path::Path::new(&directory).join("Bookmarks")).and_then(|meta| meta.modified()).ok()
+}
+
+/// The bookmark or folder with `id` among `items`, at any depth.
+pub fn find<'a>(items: &'a [CoreBookmarkItem], id: &str) -> Option<&'a CoreBookmarkItem> {
+    items.iter().find_map(|item| if item.id == id { Some(item) } else { find(&item.children, id) })
+}
+
+/// The folder holding `id`: `Some(None)` for the bar itself, `None` when no item has that id.
+pub fn parent_folder(items: &[CoreBookmarkItem], id: &str) -> Option<Option<String>> {
+    if items.iter().any(|item| item.id == id) {
+        return Some(None);
+    }
+    items.iter().filter(|item| item.is_folder).find_map(|folder| match parent_folder(&folder.children, id)? {
+        None => Some(Some(folder.id.clone())),
+        nested => Some(nested),
+    })
+}
+
+/// Every bookmark's address in a folder and its folders, in order (`flattenedBookmarkURLStrings`).
+pub fn addresses(item: &CoreBookmarkItem) -> Vec<String> {
+    match &item.url_string {
+        Some(url) => vec![url.clone()],
+        None => item.children.iter().flat_map(addresses).collect(),
+    }
+}
+
+/// The folders a bookmark can move into, each as "Parent / Child", leaving out `excluded` and what it holds
+/// (`BrowserBookmarkFolderDestination.destinations`).
+pub fn folder_destinations(items: &[CoreBookmarkItem], excluded: Option<&str>) -> Vec<(String, String)> {
+    items
+        .iter()
+        .filter(|item| item.is_folder && Some(item.id.as_str()) != excluded)
+        .flat_map(|item| {
+            let title = display_title(item);
+            std::iter::once((item.id.clone(), title.clone())).chain(
+                folder_destinations(&item.children, excluded)
+                    .into_iter()
+                    .map(move |(id, nested)| (id, format!("{title} / {nested}"))),
+            )
+        })
+        .collect()
 }
 
 /// What a bookmark shows: its title, or its site's host without one, or New Tab (`BrowserBookmarkItem.displayTitle`).

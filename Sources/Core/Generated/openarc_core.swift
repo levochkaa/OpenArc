@@ -8296,6 +8296,71 @@ public func FfiConverterTypeCoreBookmarkItem_lift(_ buf: RustBuffer) throws -> C
 
 
 /**
+ * An item on screen with its edges along the drag's axis.
+ */
+public struct CoreBookmarkSpan: Equatable, Hashable {
+    public var id: String
+    public var isFolder: Bool
+    public var start: Double
+    public var end: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, isFolder: Bool, start: Double, end: Double) {
+        self.id = id
+        self.isFolder = isFolder
+        self.start = start
+        self.end = end
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreBookmarkSpan: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreBookmarkSpan: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreBookmarkSpan {
+        return
+            try CoreBookmarkSpan(
+                id: FfiConverterString.read(from: &buf), 
+                isFolder: FfiConverterBool.read(from: &buf), 
+                start: FfiConverterDouble.read(from: &buf), 
+                end: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreBookmarkSpan, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterBool.write(value.isFolder, into: &buf)
+        FfiConverterDouble.write(value.start, into: &buf)
+        FfiConverterDouble.write(value.end, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreBookmarkSpan_lift(_ buf: RustBuffer) throws -> CoreBookmarkSpan {
+    return try FfiConverterTypeCoreBookmarkSpan.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreBookmarkSpan_lower(_ value: CoreBookmarkSpan) -> RustBuffer {
+    return FfiConverterTypeCoreBookmarkSpan.lower(value)
+}
+
+
+/**
  * A site's boost as this device keeps it.
  */
 public struct CoreBoost: Equatable, Hashable {
@@ -23421,6 +23486,63 @@ public func FfiConverterTypeCoreTodayTab_lift(_ buf: RustBuffer) throws -> CoreT
 
 
 /**
+ * Where an item sits along the bar.
+ */
+public struct CoreToolbarSpan: Equatable, Hashable {
+    public var start: Double
+    public var width: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(start: Double, width: Double) {
+        self.start = start
+        self.width = width
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreToolbarSpan: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreToolbarSpan: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreToolbarSpan {
+        return
+            try CoreToolbarSpan(
+                start: FfiConverterDouble.read(from: &buf), 
+                width: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreToolbarSpan, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.start, into: &buf)
+        FfiConverterDouble.write(value.width, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreToolbarSpan_lift(_ buf: RustBuffer) throws -> CoreToolbarSpan {
+    return try FfiConverterTypeCoreToolbarSpan.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreToolbarSpan_lower(_ value: CoreToolbarSpan) -> RustBuffer {
+    return FfiConverterTypeCoreToolbarSpan.lower(value)
+}
+
+
+/**
  * One unread message.
  */
 public struct CoreUnreadMail: Equatable, Hashable {
@@ -24300,6 +24422,82 @@ public func FfiConverterTypeCoreAmoAddonError_lift(_ buf: RustBuffer) throws -> 
 @Sendable public func FfiConverterTypeCoreAmoAddonError_lower(_ value: CoreAmoAddonError) -> RustBuffer {
     return FfiConverterTypeCoreAmoAddonError.lower(value)
 }
+
+
+/**
+ * Where a dragged bookmark lands: between two items of a folder (`None` for the bar), or inside a folder.
+ */
+
+public enum CoreBookmarkDrop: Equatable, Hashable {
+    
+    case between(folderId: String?, index: Int64
+    )
+    case into(folderId: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreBookmarkDrop: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreBookmarkDrop: FfiConverterRustBuffer {
+    typealias SwiftType = CoreBookmarkDrop
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreBookmarkDrop {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .between(folderId: try FfiConverterOptionString.read(from: &buf), index: try FfiConverterInt64.read(from: &buf)
+        )
+        
+        case 2: return .into(folderId: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreBookmarkDrop, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .between(folderId,index):
+            writeInt(&buf, Int32(1))
+            FfiConverterOptionString.write(folderId, into: &buf)
+            FfiConverterInt64.write(index, into: &buf)
+            
+        
+        case let .into(folderId):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(folderId, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreBookmarkDrop_lift(_ buf: RustBuffer) throws -> CoreBookmarkDrop {
+    return try FfiConverterTypeCoreBookmarkDrop.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreBookmarkDrop_lower(_ value: CoreBookmarkDrop) -> RustBuffer {
+    return FfiConverterTypeCoreBookmarkDrop.lower(value)
+}
+
 
 
 /**
@@ -35814,6 +36012,31 @@ fileprivate struct FfiConverterSequenceTypeCoreBookmarkItem: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreBookmarkSpan: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreBookmarkSpan]
+
+    public static func write(_ value: [CoreBookmarkSpan], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreBookmarkSpan.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreBookmarkSpan] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreBookmarkSpan]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreBookmarkSpan.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreBoost: FfiConverterRustBuffer {
     typealias SwiftType = [CoreBoost]
 
@@ -38414,6 +38637,31 @@ fileprivate struct FfiConverterSequenceTypeCoreTodayTab: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreToolbarSpan: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreToolbarSpan]
+
+    public static func write(_ value: [CoreToolbarSpan], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreToolbarSpan.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreToolbarSpan] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreToolbarSpan]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreToolbarSpan.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreUnreadMail: FfiConverterRustBuffer {
     typealias SwiftType = [CoreUnreadMail]
 
@@ -38981,6 +39229,31 @@ fileprivate struct FfiConverterSequenceOptionUInt32: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterOptionUInt32.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceOptionDouble: FfiConverterRustBuffer {
+    typealias SwiftType = [Double?]
+
+    public static func write(_ value: [Double?], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterOptionDouble.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Double?] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Double?]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterOptionDouble.read(from: &buf))
         }
         return seq
     }
@@ -39841,6 +40114,21 @@ public func coreSavedCard(fields: [String: String]) -> [String: String]?  {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_saved_card(
         FfiConverterDictionaryStringString.lower(fields),uniffiCallStatus
+    )
+})
+}
+/**
+ * The drop at `position` over `spans`, the items of `folder_id` from its `base_index`th on: the middle half of a
+ * folder means inside it, anything else before or after the item under it, and past the last item after it.
+ */
+public func coreBookmarkDrop(position: Double, spans: [CoreBookmarkSpan], folderId: String?, baseIndex: Int64) -> CoreBookmarkDrop  {
+    return try!  FfiConverterTypeCoreBookmarkDrop_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_bookmark_drop(
+        FfiConverterDouble.lower(position),
+        FfiConverterSequenceTypeCoreBookmarkSpan.lower(spans),
+        FfiConverterOptionString.lower(folderId),
+        FfiConverterInt64.lower(baseIndex),uniffiCallStatus
     )
 })
 }
@@ -44928,12 +45216,59 @@ public func coreToolbarMoving(items: [String], from: Int64, to: Int64) -> [Strin
     )
 })
 }
+/**
+ * Everything the customization palette offers: the built-in controls, then the commands.
+ */
+public func coreToolbarPalette() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_toolbar_palette(uniffiCallStatus
+    )
+})
+}
 public func coreToolbarRemoving(items: [String], index: Int64) -> [String]  {
     return try!  FfiConverterSequenceString.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_toolbar_removing(
         FfiConverterSequenceString.lower(items),
         FfiConverterInt64.lower(index),uniffiCallStatus
+    )
+})
+}
+/**
+ * Places items along a bar: fixed widths (`Some`) in order, and flexible spaces (`None`) sharing what remains. Two
+ * flexible spaces center what stands between them, as far as the items on either side allow.
+ */
+public func coreToolbarSpans(widths: [Double?], spacing: Double, padding: Double, length: Double, flexibleMinimum: Double) -> [CoreToolbarSpan]  {
+    return try!  FfiConverterSequenceTypeCoreToolbarSpan.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_toolbar_spans(
+        FfiConverterSequenceOptionDouble.lower(widths),
+        FfiConverterDouble.lower(spacing),
+        FfiConverterDouble.lower(padding),
+        FfiConverterDouble.lower(length),
+        FfiConverterDouble.lower(flexibleMinimum),uniffiCallStatus
+    )
+})
+}
+/**
+ * The toolbar nothing was changed on.
+ */
+public func coreToolbarStandard() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_toolbar_standard(uniffiCallStatus
+    )
+})
+}
+/**
+ * The symbol a palette item shows, `None` for an item the palette does not offer.
+ */
+public func coreToolbarSymbol(item: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_toolbar_symbol(
+        FfiConverterString.lower(item),uniffiCallStatus
     )
 })
 }
@@ -45670,6 +46005,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_saved_card() != 17786) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_bookmark_drop() != 41363) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_bookmark_normalized_text() != 8996) {
@@ -47085,7 +47423,19 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_toolbar_moving() != 62675) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_toolbar_palette() != 38900) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_toolbar_removing() != 4445) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_toolbar_spans() != 40727) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_toolbar_standard() != 17435) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_toolbar_symbol() != 13381) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_toolbar_unique() != 2704) {

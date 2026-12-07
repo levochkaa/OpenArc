@@ -1303,6 +1303,15 @@ impl SiteControlsHost for BrowserWindow {
 
     /// The popover's place: its card centered under the site button, the arrow's tip below it, kept in the window.
     fn site_controls_place(&self, height: f32, window: &Window) -> (gpui::Point<Pixels>, f32) {
+        let viewport = window.viewport_size();
+        // In the site toolbar it hangs under the toolbar's button, its arrow's tip 2 pt below it as in the sidebar.
+        if let Some(button) = self.toolbar_item_bounds("siteControls") {
+            let center = button.center().x;
+            let left = (center - px(WIDTH / 2.)).max(px(5.)).min(viewport.width - px(WIDTH + 5.));
+            let top =
+                (button.bottom() + px(TIP_BELOW_ROW - 32.)).min(viewport.height - px(height + ARROW + 5.)).max(px(0.));
+            return (point(left, top), f32::from(center - left));
+        }
         let row_right = if self.sidebar_visible {
             self.in_sidebar(
                 theme::SIDEBAR_OUTER_PADDING + self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2.,
@@ -1313,7 +1322,6 @@ impl SiteControlsHost for BrowserWindow {
         };
         let button_center = row_right - px(5. + 14.);
         let row_top = theme::SIDEBAR_OUTER_PADDING + theme::CHROME_BUTTON_SIZE + theme::SIDEBAR_SECTION_SPACING;
-        let viewport = window.viewport_size();
         let left = (button_center - px(WIDTH / 2.)).max(px(5.)).min(viewport.width - px(WIDTH + 5.));
         let top = (row_top + px(TIP_BELOW_ROW)).min(viewport.height - px(height + ARROW + 5.)).max(px(0.));
         (point(left, top), f32::from(button_center - left))

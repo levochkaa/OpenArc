@@ -300,6 +300,7 @@ pub(crate) mod agent;
 pub(crate) mod area_capture;
 use area_capture::AreaCaptureHost as _;
 pub(crate) mod boosts;
+mod bookmarks_bar;
 use boosts::BoostsHost as _;
 mod control;
 mod create;
@@ -328,6 +329,9 @@ mod share;
 mod sidebar;
 mod sidebar_drop;
 pub(crate) mod site_controls;
+mod site_toolbar;
+pub use site_toolbar::{CustomizeToolbar, ToggleBookmark, ToggleBookmarksBar, ToggleSiteToolbar};
+mod toolbar_customize;
 
 pub use area_capture::CaptureArea;
 pub use page_tools::{SummarizePage, ToggleReader, ToggleSiteDarkMode, ToggleVideoViewer};
@@ -502,6 +506,8 @@ pub struct BrowserWindow {
     /// The site control center and the page tools its keys run.
     site_controls: site_controls::SiteControlsState,
     web_app_install: web_app_install::WebAppInstallState,
+    /// The site toolbar and the bookmarks bar over the page (`site_toolbar`, `bookmarks_bar`).
+    bars: site_toolbar::Bars,
     area_capture: area_capture::AreaCaptureState,
     page_tools: page_tools::PageToolsState,
     /// Reads the control file of checks (`control.rs`).
@@ -609,6 +615,7 @@ impl BrowserWindow {
             page_extras: Default::default(),
             site_controls: Default::default(),
             web_app_install: Default::default(),
+            bars: Default::default(),
             area_capture: Default::default(),
             page_tools: Default::default(),
             session,
@@ -1030,10 +1037,9 @@ impl BrowserWindow {
             this.close_password_prompt(cx);
         });
         let popup = if crate::platform::PAGES_COVER_THE_WINDOW {
-            let inset = theme::CONTENT_EDGE_INSET;
             let (content_left, content_width) = self.page_frame_at_rest(window.viewport_size().width);
             let x = content_left + content_width - password_prompt::INSET - password_prompt::WIDTH;
-            let y = inset + password_prompt::INSET;
+            let y = self.page_top() + password_prompt::INSET;
             let height = view.read(cx).height();
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::new(
@@ -1190,10 +1196,9 @@ impl BrowserWindow {
                 this.sync_permission_prompt(window, cx);
             });
         let popup = if crate::platform::PAGES_COVER_THE_WINDOW {
-            let inset = theme::CONTENT_EDGE_INSET;
             let (content_left, _) = self.page_frame_at_rest(window.viewport_size().width);
             let x = content_left + permission_prompt::INSET;
-            let y = inset + permission_prompt::INSET;
+            let y = self.page_top() + permission_prompt::INSET;
             let height = view.read(cx).height();
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::new(
@@ -1345,7 +1350,7 @@ impl BrowserWindow {
         Some(
             div()
                 .absolute()
-                .top(theme::CONTENT_EDGE_INSET + px(crate::ui::zoom::NOTE_TOP))
+                .top(self.page_top() + px(crate::ui::zoom::NOTE_TOP))
                 .right(right)
                 .child(card)
                 .into_any_element(),
@@ -1781,6 +1786,8 @@ impl BrowserWindow {
             can_install_site: self.can_install_site(),
             can_highlight_selection: self.can_highlight_selection(),
             can_go_back: self.session.shown_tab().is_some_and(|tab| tab.can_go_back),
+            site_toolbar: self.shows_site_toolbar(),
+            bookmarks_bar: self.shows_bookmarks_bar(),
         }
     }
 
@@ -2049,10 +2056,9 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<WindowHandle<find_bar::FindBar>> {
-        let inset = theme::CONTENT_EDGE_INSET;
         let (content_left, content_width) = self.page_frame_at_rest(window.viewport_size().width);
         let x = content_left + content_width - find_bar::INSET - find_bar::WIDTH;
-        let y = inset + find_bar::INSET;
+        let y = self.page_top() + find_bar::INSET;
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::new(
                 window.bounds().origin + point(x, y),
@@ -2684,7 +2690,7 @@ impl BrowserWindow {
     ) -> impl IntoElement {
         let shift = left - frame_left;
         // A note's editor fills the page's frame, clipped to its corners as a page is not.
-        let height = window_height - self.content_edge() * 2.;
+        let height = window_height - self.page_top() - self.content_edge();
         // Behind a Peek card the page steps back about its middle, its view scaled by the compositor.
         let behind = self.peek_page_behind(width, height);
         let page = self.session.shown_tab().and_then(|tab| self.pages.get(tab.id())).map(|live| {
@@ -2719,7 +2725,7 @@ impl BrowserWindow {
                 .when(!fills, |frame| frame.child(rounded_corners(corners)))
                 .into_any_element()
         }));
-        div().id("content").absolute().left(left).w(width).top(self.content_edge()).bottom(self.content_edge()).child(
+        div().id("content").absolute().left(left).w(width).top(self.page_top()).bottom(self.content_edge()).child(
             div()
                 .size_full()
                 .when(!fills, |frame| frame.rounded(theme::CONTENT_RADIUS))
@@ -3082,7 +3088,7 @@ impl Render for BrowserWindow {
             let (width, height) = (f32::from(size.width).max(1.), f32::from(size.height).max(1.));
             let aspect = width / height;
             let (left, right) = (f32::from(content_left), f32::from(content_left + content_width));
-            let (top, bottom) = (f32::from(inset), height - f32::from(inset));
+            let (top, bottom) = (f32::from(self.page_top()), height - f32::from(inset));
             [(left, top), (right, top), (right, bottom), (left, bottom)].map(|(x, y)| match &selected_theme {
                 Some(space_theme) => space_theme::color_at(
                     space_theme,
@@ -3144,6 +3150,7 @@ impl Render for BrowserWindow {
             .font_family(theme::ui_font_family())
             .text_color(theme.primary_text)
             .map(|root| Self::page_extra_actions(root, cx))
+            .map(|root| Self::toolbar_drop_actions(Self::bar_actions(root, cx), cx))
             .on_action(cx.listener(Self::new_tab))
             .on_action(cx.listener(Self::new_note))
             .on_action(cx.listener(Self::new_note_in_split_view))
@@ -3280,15 +3287,15 @@ impl Render for BrowserWindow {
                         || self.expanded_split_pane != self.session.shown_tab().map(|tab| tab.id().to_owned())
                 }) {
                     Some(group) => {
-                        let height = window.viewport_size().height - theme::CONTENT_EDGE_INSET * 2.;
+                        let height = window.viewport_size().height - self.page_top() - theme::CONTENT_EDGE_INSET;
                         self.split_area = Some(gpui::Bounds::new(
-                            point(content_left, theme::CONTENT_EDGE_INSET),
+                            point(content_left, self.page_top()),
                             gpui::size(content_width, height),
                         ));
                         // The pane bars take their own clicks: a press on one never drags the window, as the
                         // AppKit bars refuse to move it.
                         window.set_titlebar_opaque_rect(Some(gpui::Bounds::new(
-                            point(content_left, theme::CONTENT_EDGE_INSET),
+                            point(content_left, self.page_top()),
                             gpui::size(content_width, px(split::PANE_BAR)),
                         )));
                         let split = self.render_split(&group, &theme, content_left, content_width, height, window, cx);
@@ -3335,9 +3342,9 @@ impl Render for BrowserWindow {
                     }
                     None => {
                         window.set_titlebar_opaque_rect(None);
-                        let height = window.viewport_size().height - theme::CONTENT_EDGE_INSET * 2.;
+                        let height = window.viewport_size().height - self.page_top() - theme::CONTENT_EDGE_INSET;
                         self.split_area = Some(gpui::Bounds::new(
-                            point(content_left, theme::CONTENT_EDGE_INSET),
+                            point(content_left, self.page_top()),
                             gpui::size(content_width, height),
                         ));
                         let window_height = window.viewport_size().height;
@@ -3354,6 +3361,11 @@ impl Render for BrowserWindow {
                     }
                 },
             )
+            // The site toolbar and the bookmarks bar over the page, along its frame.
+            .children(self.render_site_toolbar(content_left, content_width, &theme, window, cx))
+            .children(self.render_bookmarks_bar(content_left, content_width, &theme, window, cx))
+            .children(self.render_toolbar_palette(&theme, window, cx))
+            .children(self.render_bookmark_panels(&theme, window, cx))
             .children(self.render_page_drop(cx))
             .child(self.render_tab_drag_watch(cx))
             .children(library_panel)
@@ -3362,7 +3374,7 @@ impl Render for BrowserWindow {
             .children(self.permission_prompt.as_ref().filter(|open| open.popup.is_none()).map(|open| {
                 // Over the top of the asking page, 12 pt in, as AppKit's prompt sits.
                 let x = content_left + permission_prompt::INSET;
-                let y = theme::CONTENT_EDGE_INSET + permission_prompt::INSET;
+                let y = self.page_top() + permission_prompt::INSET;
                 deferred(anchored().position(point(x, y)).child(open.view.clone())).with_priority(1)
             }))
             .children(self.downloads_tray.as_ref().filter(|open| open.popup.is_none()).map(|open| {
@@ -3382,7 +3394,7 @@ impl Render for BrowserWindow {
             .children(self.password_prompt.as_ref().filter(|open| open.popup.is_none()).map(|open| {
                 // Over the page's top trailing corner, 12 pt in, as AppKit's prompt sits.
                 let x = content_left + content_width - password_prompt::INSET - password_prompt::WIDTH;
-                let y = theme::CONTENT_EDGE_INSET + password_prompt::INSET;
+                let y = self.page_top() + password_prompt::INSET;
                 deferred(anchored().position(point(x, y)).child(open.view.clone())).with_priority(1)
             }))
             .children(self.render_agent_presence(content_left, content_width, window, cx))
@@ -3392,7 +3404,7 @@ impl Render for BrowserWindow {
             .children(self.find_bar.as_ref().filter(|(_, _, popup)| popup.is_none()).map(|(bar, ..)| {
                 // 10 pt inside the page's top trailing corner.
                 let x = content_left + content_width - find_bar::INSET - find_bar::WIDTH;
-                let y = theme::CONTENT_EDGE_INSET + find_bar::INSET;
+                let y = self.page_top() + find_bar::INSET;
                 deferred(anchored().position(point(x, y)).child(bar.clone())).with_priority(1)
             }))
             .children(command_bar)

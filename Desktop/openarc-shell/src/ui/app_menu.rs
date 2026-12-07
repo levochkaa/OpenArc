@@ -74,6 +74,9 @@ pub struct MenuState {
     /// Highlight Selection works on the shown page; it can go back, as Back to Search Results does.
     pub can_highlight_selection: bool,
     pub can_go_back: bool,
+    /// View ▸ Show Toolbar and Show Bookmarks Bar are on.
+    pub site_toolbar: bool,
+    pub bookmarks_bar: bool,
 }
 
 /// Archive ▸ From iPhone ▸ a tab: its page opens here as a new tab of the front window, the phone keeping its own.
@@ -111,6 +114,8 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         KeyBinding::new("ctrl-shift-=", AddSplitView, None),
         KeyBinding::new("ctrl-shift--", CloseSplitPane, None),
         KeyBinding::new("ctrl-shift-e", NewEasel, None),
+        KeyBinding::new(key(format!("{p}-shift-d")), super::window::ToggleSiteToolbar, None),
+        KeyBinding::new(key(format!("{p}-shift-b")), super::window::ToggleBookmarksBar, None),
     ];
     bindings.extend(super::zoom::key_bindings(primary));
     if cfg!(target_os = "macos") {
@@ -145,8 +150,6 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         ("cmd-g", "Find Next"),
         ("cmd-shift-g", "Find Previous"),
         ("cmd-j", "Jump to Selection"),
-        ("cmd-shift-d", "Show Toolbar"),
-        ("cmd-shift-b", "Show Bookmarks Bar"),
         ("cmd-shift-r", "Force Refresh the Page"),
         ("cmd-0", "Zoom to Actual Size"),
         ("cmd-=", "Zoom In"),
@@ -306,9 +309,12 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                 if state.sidebar_on_right { "Move Sidebar to the Left" } else { "Move Sidebar to the Right" },
                 ToggleSidebarPosition,
             ),
-            unavailable("Show Toolbar"),
-            unavailable("Customize Toolbar…"),
-            unavailable("Show Bookmarks Bar"),
+            MenuItem::action(
+                if state.site_toolbar { "Hide Toolbar" } else { "Show Toolbar" },
+                super::window::ToggleSiteToolbar,
+            ),
+            MenuItem::action("Customize Toolbar…", super::window::CustomizeToolbar),
+            MenuItem::action("Show Bookmarks Bar", super::window::ToggleBookmarksBar).checked(state.bookmarks_bar),
             MenuItem::action(
                 if state.pinned_collapsed { "Expand Pinned Tabs" } else { "Collapse Pinned Tabs" },
                 ToggleOpenPinnedTabs,

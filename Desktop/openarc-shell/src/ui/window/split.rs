@@ -495,7 +495,7 @@ impl BrowserWindow {
             self.session.shown_tab().map(|tab| tab.id().to_owned())
         };
         let mut area =
-            div().id("browser.split").absolute().left(left).w(width).top(theme::CONTENT_EDGE_INSET).h(height);
+            div().id("browser.split").absolute().left(left).w(width).top(self.page_top()).h(height);
         for (index, (tab_id, frame)) in group.tab_ids.iter().zip(&frames).enumerate() {
             let is_focused = focused.as_deref() == Some(tab_id.as_str());
             let page = self.pages.get(tab_id).map(|live| {

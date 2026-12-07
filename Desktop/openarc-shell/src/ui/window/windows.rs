@@ -366,6 +366,15 @@ pub(crate) fn new_window(cx: &mut App) {
 /// File ▸ New Incognito Window: a window of its own session, beside the front one as a new window opens, whose pages
 /// keep no data; the command bar asks where to go. Engines without such pages open none.
 pub(crate) fn new_incognito_window(cx: &mut App) {
+    open_incognito_window(None, cx);
+}
+
+/// A bookmark's Open in Incognito Window: a new incognito window showing `url`.
+pub(crate) fn new_incognito_window_at(url: &str, cx: &mut App) {
+    open_incognito_window(Some(url), cx);
+}
+
+fn open_incognito_window(url: Option<&str>, cx: &mut App) {
     let Some((engine, _)) = engine(cx) else { return };
     if !engine.has_private_pages() {
         return;
@@ -379,8 +388,10 @@ pub(crate) fn new_incognito_window(cx: &mut App) {
             WindowBounds::Windowed(Bounds::centered(None, size(px(FIRST_WINDOW_SIZE.0), px(FIRST_WINDOW_SIZE.1)), cx))
         }
     };
-    let opening = Opening { incognito: true, ..Opening::default() };
-    if let Err(error) = open(Session::new(None), None, bounds, opening, cx) {
+    let mut session = Session::new(None);
+    let tab = url.map(|url| session.open_tab(url));
+    let opening = Opening { incognito: true, tab, ..Opening::default() };
+    if let Err(error) = open(session, None, bounds, opening, cx) {
         log::error!("cannot open an incognito window: {error:#}");
     }
 }

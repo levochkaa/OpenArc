@@ -2026,6 +2026,11 @@ RustBuffer uniffi_openarc_core_fn_func_core_card_summary(RustBuffer fields, Rust
 RustBuffer uniffi_openarc_core_fn_func_core_saved_card(RustBuffer fields, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOKMARK_DROP
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOKMARK_DROP
+RustBuffer uniffi_openarc_core_fn_func_core_bookmark_drop(double position, RustBuffer spans, RustBuffer folder_id, int64_t base_index, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOKMARK_NORMALIZED_TEXT
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOKMARK_NORMALIZED_TEXT
 RustBuffer uniffi_openarc_core_fn_func_core_bookmark_normalized_text(RustBuffer text, RustCallStatus *_Nonnull out_status
@@ -4392,9 +4397,31 @@ RustBuffer uniffi_openarc_core_fn_func_core_toolbar_items(RustBuffer stored, Rus
 RustBuffer uniffi_openarc_core_fn_func_core_toolbar_moving(RustBuffer items, int64_t from, int64_t to, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_PALETTE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_PALETTE
+RustBuffer uniffi_openarc_core_fn_func_core_toolbar_palette(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_REMOVING
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_REMOVING
 RustBuffer uniffi_openarc_core_fn_func_core_toolbar_removing(RustBuffer items, int64_t index, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_SPANS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_SPANS
+RustBuffer uniffi_openarc_core_fn_func_core_toolbar_spans(RustBuffer widths, double spacing, double padding, double length, double flexible_minimum, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_STANDARD
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_STANDARD
+RustBuffer uniffi_openarc_core_fn_func_core_toolbar_standard(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_SYMBOL
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_SYMBOL
+RustBuffer uniffi_openarc_core_fn_func_core_toolbar_symbol(RustBuffer item, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_UNIQUE
@@ -5202,6 +5229,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_card_summary(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SAVED_CARD
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SAVED_CARD
 uint16_t uniffi_openarc_core_checksum_func_core_saved_card(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOKMARK_DROP
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOKMARK_DROP
+uint16_t uniffi_openarc_core_checksum_func_core_bookmark_drop(void
     
 );
 #endif
@@ -8013,9 +8046,33 @@ uint16_t uniffi_openarc_core_checksum_func_core_toolbar_moving(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TOOLBAR_PALETTE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TOOLBAR_PALETTE
+uint16_t uniffi_openarc_core_checksum_func_core_toolbar_palette(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TOOLBAR_REMOVING
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TOOLBAR_REMOVING
 uint16_t uniffi_openarc_core_checksum_func_core_toolbar_removing(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TOOLBAR_SPANS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TOOLBAR_SPANS
+uint16_t uniffi_openarc_core_checksum_func_core_toolbar_spans(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TOOLBAR_STANDARD
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TOOLBAR_STANDARD
+uint16_t uniffi_openarc_core_checksum_func_core_toolbar_standard(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TOOLBAR_SYMBOL
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TOOLBAR_SYMBOL
+uint16_t uniffi_openarc_core_checksum_func_core_toolbar_symbol(void
     
 );
 #endif

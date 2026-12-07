@@ -635,6 +635,33 @@ def add_favorites(database: Path) -> None:
             )
 
 
+def add_bookmarks_fixture(profile: Path) -> None:
+    """The bookmarks bar's fixture in a copy's engine profile: a bookmark, a folder with two, and enough long ones
+    after them that the last go behind the » button."""
+    bar = [{"type": "url", "name": "Gray", "url": Pages.url("gray.html")},
+           {"type": "folder", "name": "Pages", "children": [
+               {"type": "url", "name": "Green", "url": Pages.url("green.html")},
+               {"type": "url", "name": "Orange", "url": Pages.url("orange.html")}]}]
+    bar += [{"type": "url", "name": f"A long bookmark title number {index}", "url": Pages.url("blue.html")}
+            for index in range(1, 6)]
+    roots = {"bookmark_bar": {"type": "folder", "name": "Bookmarks Bar", "children": bar},
+             "other": {"type": "folder", "name": "Other Bookmarks", "children": []},
+             "synced": {"type": "folder", "name": "Mobile Bookmarks", "children": []}}
+    # Every node with its id, as the engine writes them: the AppKit copy reads the file once, before the engine
+    # would add them.
+    ids = iter(range(1, 100))
+
+    def number(node: dict) -> None:
+        node["id"] = str(next(ids))
+        for child in node.get("children", []):
+            number(child)
+
+    for root in roots.values():
+        number(root)
+    profile.mkdir(parents=True, exist_ok=True)
+    (profile / "Bookmarks").write_text(json.dumps({"roots": roots, "version": 1}))
+
+
 EASEL_FIXTURE_ID = "5A8E1C3D-7B2F-4E6A-9C1D-2F3B4A5C6D7E"
 
 
@@ -1264,6 +1291,8 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
         copy.restore_profile()
         if any(step.get("easel_fixture") for step in steps):
             add_easel_fixture(SUPPORT / f"Session-{copy.suffix}")
+        if any(step.get("bookmarks_fixture") for step in steps):
+            add_bookmarks_fixture(SUPPORT / f"CEF-{copy.suffix}" / "Default")
     gpui.refresh_library()
     idle = input_idle()
     idle_at_start = idle >= POINTER_IDLE
@@ -2351,6 +2380,32 @@ PEEK_STEPS: list[dict] = [
 ]
 SCENARIO.extend(PEEK_STEPS)
 
+# MARK: - Site toolbar and bookmarks bar
+
+# View ▸ Show Toolbar puts the site controls over the page and takes them out of the sidebar's header; Show Bookmarks
+# Bar adds the fixture's bookmarks under it (Gray, and the folder Pages, whose panel a press opens). Customize
+# Toolbar… shows the palette under the toolbar, a child window of AppKit's that the shell draws in its window.
+BAR_STEPS: list[dict] = [
+    {"name": "site-toolbar", "menubar_press": "View > Show Toolbar", "gpui_action": "openarc::ToggleSiteToolbar",
+     "capture": "window", "settle": 1.0},
+    {"name": "bookmarks-bar", "menubar_press": "View > Show Bookmarks Bar",
+     "gpui_action": "openarc::ToggleBookmarksBar", "capture": "window", "settle": 1.0},
+    {"name": "bookmarks-folder", "press": "browser.bookmarks.item.", "label": "Pages", "composite": "appkit",
+     "settle": 1.0},
+    {"name": "bookmarks-folder-closed", "press": "browser.bookmarks.item.", "label": "Pages", "settle": 1.0},
+    {"name": "toolbar-customize", "menubar_press": "View > Customize Toolbar…",
+     "gpui_action": "openarc::CustomizeToolbar", "capture": "window", "composite": "appkit", "settle": 1.0},
+    {"name": "toolbar-customize-done", "press": "browser.toolbar.customize-done", "settle": 1.0},
+    {"name": "bookmarks-bar-hidden", "menubar_press": "View > Show Bookmarks Bar",
+     "gpui_action": "openarc::ToggleBookmarksBar", "capture": "window", "settle": 1.0},
+    {"name": "site-toolbar-hidden", "menubar_press": "View > Hide Toolbar",
+     "gpui_action": "openarc::ToggleSiteToolbar", "capture": "window", "settle": 1.0},
+]
+# They run only when named, as the bookmarks they add would show among the command bar's suggestions elsewhere.
+for _step in BAR_STEPS:
+    _step["bookmarks_fixture"] = True
+SCENARIO.extend(BAR_STEPS)
+
 
 def peek_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     name = step["name"]
@@ -3216,8 +3271,11 @@ SCENARIO.extend(CAPTURE_AREA_STEPS)
 
 def capture_step_window(step: dict, copy: Copy, path: Path) -> Path:
     """The copy's window, or with `composite` the GPUI copy's window with its other windows over it, as the screen
-    shows them: the shell's overlays over a page are windows of their own, where AppKit's are views in the window."""
-    if not step.get("composite") or not copy.gpui:
+    shows them: the shell's overlays over a page are windows of their own, where AppKit's are views in the window.
+    `composite: "appkit"` does it for the AppKit copy instead, whose panels over the page are child windows where the
+    shell draws them in its window (the toolbar's palette, the bookmarks bar's folders)."""
+    wanted = step.get("composite")
+    if not wanted or copy.gpui != (wanted != "appkit"):
         return copy.capture(path)
     copy.capture(path)
     found = cua("list_windows", {"pid": copy.pid}).get("windows", [])
@@ -3233,6 +3291,9 @@ def capture_step_window(step: dict, copy: Copy, path: Path) -> Path:
                    and w.get("layer", 0) >= 0), key=lambda w: -w.get("z_index", 0))
     for index, window in enumerate(over):
         b = window["bounds"]
+        # The engine's host window, and any other that covers the whole window, is no panel over it.
+        if window.get("title") == "OpenArc Engine Host" or (b["width"] >= mb["width"] and b["height"] >= mb["height"]):
+            continue
         if b["x"] >= mb["x"] + mb["width"] or b["y"] >= mb["y"] + mb["height"] or b["x"] + b["width"] <= mb["x"] \
                 or b["y"] + b["height"] <= mb["y"]:
             continue
@@ -3865,7 +3926,8 @@ def main() -> None:
         # Steps on the fixture's own Easel run only when named: the Easel adds a row to the sidebar.
         steps = [s for s in SCENARIO
                  if (s["name"] in options.names if options.names
-                     else not s.get("easel_fixture") and not s.get("shortcut_overrides") and not s.get("userscript")
+                     else not s.get("easel_fixture") and not s.get("bookmarks_fixture")
+                     and not s.get("shortcut_overrides") and not s.get("userscript")
                      and not s.get("interface_theme") and "plugin" not in s and not s.get("plugin_fixture"))]
         if options.names and "window" not in options.names:
             steps.insert(0, SCENARIO[0])

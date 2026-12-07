@@ -57,6 +57,7 @@ impl BrowserWindow {
         // A sidebar on the right mirrors the row, as AppKit's header does: the window controls and the toggle at
         // the right edge, Back, Forward and Reload at the left.
         let mirrored = self.sidebar_on_right;
+        let toolbar = self.shows_site_toolbar();
 
         let toggle_tip = self.button_tooltip(
             "browser.sidebar.toggle",
@@ -191,9 +192,8 @@ impl BrowserWindow {
                 )
             })
             .child(toggle)
-            .child(back)
-            .child(forward)
-            .child(reload);
+            // With the site toolbar the navigation buttons and the address row are the toolbar's.
+            .when(!toolbar, |row| row.child(back).child(forward).child(reload));
 
         div()
             .flex()
@@ -202,7 +202,9 @@ impl BrowserWindow {
             .gap(theme::SIDEBAR_SECTION_SPACING)
             .child(buttons)
             // A Space being set up takes the address row away, as AppKit's header does.
-            .when(self.space_draft.is_none(), |header| header.child(self.render_address_row(theme, window, cx)))
+            .when(self.space_draft.is_none() && !toolbar, |header| {
+                header.child(self.render_address_row(theme, window, cx))
+            })
             .into_any_element()
     }
 
@@ -318,22 +320,8 @@ impl BrowserWindow {
             .aria_label("Copy Link")
             .on_click(cx.listener(|this, _, _, cx| {
                 cx.stop_propagation();
-                if let Some(url) =
-                    this.session.shown_tab().map(|tab| tab.url().to_owned()).filter(|url| !url.is_empty())
-                {
-                    let link = openarc_core::web::tracking::remove_tracking_parameters(url);
-                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(link));
-                    // The link turns into a check, held 1.2 s, then back.
-                    this.link_copied = Some(cx.spawn(async move |this, cx| {
-                        cx.background_executor().timer(std::time::Duration::from_millis(1200)).await;
-                        this.update(cx, |this, cx| {
-                            this.link_copied = None;
-                            cx.notify();
-                        })
-                        .ok();
-                    }));
-                    cx.notify();
-                }
+                // The link turns into a check, held 1.2 s, then back.
+                this.copy_shown_link(cx);
             }));
         let count = pinned.len() + plugin_buttons.len();
         let plugin_count = plugin_buttons.len();

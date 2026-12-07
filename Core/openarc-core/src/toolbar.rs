@@ -80,6 +80,151 @@ pub fn toolbar_removing(mut items: Vec<String>, index: i64) -> Vec<String> {
     items
 }
 
+/// The toolbar as it has always looked: navigation, the centered address, actions.
+const STANDARD: [&str; 10] = [
+    "back",
+    "forward",
+    "reload",
+    FLEXIBLE_SPACE,
+    "copyLink",
+    "address",
+    FLEXIBLE_SPACE,
+    "pinnedExtensions",
+    "splitView",
+    "siteControls",
+];
+
+/// The built-in controls with their symbols, in the order the palette shows them.
+const BUILT_IN_SYMBOLS: [(&str, &str); 9] = [
+    ("back", "arrow.backward"),
+    ("forward", "arrow.forward"),
+    ("reload", "arrow.clockwise"),
+    ("address", "textformat.abc"),
+    ("copyLink", "link"),
+    (FLEXIBLE_SPACE, "arrow.left.and.right"),
+    ("pinnedExtensions", "puzzlepiece.extension"),
+    ("splitView", "rectangle.split.2x1"),
+    ("siteControls", "slider.horizontal.2.square"),
+];
+
+/// The commands that make sense as a button, with their symbols, in the order the palette shows them.
+const PALETTE_COMMANDS: [(&str, &str); 41] = [
+    ("newTab", "plus"),
+    ("toggleSidebar", "sidebar.left"),
+    ("toggleBookmark", "star"),
+    ("viewDownloads", "arrow.down.circle"),
+    ("viewLibrary", "books.vertical"),
+    ("openHistory", "clock.arrow.circlepath"),
+    ("findInPage", "doc.text.magnifyingglass"),
+    ("shareTab", "square.and.arrow.up"),
+    ("translatePage", "character.book.closed"),
+    ("togglePictureInPicture", "pip"),
+    ("captureArea", "crop"),
+    ("captureFullPage", "camera.viewfinder"),
+    ("capturePortrait", "person.crop.rectangle"),
+    ("zoomIn", "plus.magnifyingglass"),
+    ("zoomOut", "minus.magnifyingglass"),
+    ("resetZoom", "1.magnifyingglass"),
+    ("printPage", "printer"),
+    ("savePage", "square.and.arrow.down"),
+    ("archiveTab", "archivebox"),
+    ("togglePinTab", "pin"),
+    ("duplicateTab", "plus.square.on.square"),
+    ("newLittleWindow", "macwindow.badge.plus"),
+    ("newIncognitoWindow", "eye.slash"),
+    ("newWindow", "macwindow"),
+    ("forceReload", "arrow.clockwise.circle"),
+    ("javaScriptConsole", "terminal"),
+    ("networkInspector", "network"),
+    ("inspectElements", "cursorarrow.rays"),
+    ("toggleDeveloperMode", "hammer"),
+    ("openExtensions", "puzzlepiece.extension"),
+    ("muteAllTabs", "speaker.slash"),
+    ("openSettings", "gearshape"),
+    ("toggleReader", "doc.plaintext"),
+    ("summarizePage", "sparkles.rectangle.stack"),
+    ("toggleSiteDarkMode", "moon"),
+    ("hideDistractingItems", "eye.slash"),
+    ("highlightSelection", "highlighter"),
+    ("toggleVideoViewer", "play.rectangle"),
+    ("watchPage", "bell.badge"),
+    ("describeBoost", "wand.and.stars"),
+    ("showMobileTabs", "iphone"),
+];
+
+/// The toolbar nothing was changed on.
+#[uniffi::export(name = "core_toolbar_standard")]
+pub fn toolbar_standard() -> Vec<String> {
+    STANDARD.iter().map(|item| (*item).to_owned()).collect()
+}
+
+/// Everything the customization palette offers: the built-in controls, then the commands.
+#[uniffi::export(name = "core_toolbar_palette")]
+pub fn toolbar_palette() -> Vec<String> {
+    BUILT_IN_SYMBOLS
+        .iter()
+        .map(|(item, _)| (*item).to_owned())
+        .chain(PALETTE_COMMANDS.iter().map(|(id, _)| format!("{COMMAND_PREFIX}{id}")))
+        .collect()
+}
+
+/// The symbol a palette item shows, `None` for an item the palette does not offer.
+#[uniffi::export(name = "core_toolbar_symbol")]
+pub fn toolbar_symbol(item: String) -> Option<String> {
+    let symbols = |table: &[(&str, &'static str)], name: &str| {
+        table.iter().find(|(known, _)| *known == name).map(|(_, symbol)| (*symbol).to_owned())
+    };
+    match item.strip_prefix(COMMAND_PREFIX) {
+        Some(id) => symbols(&PALETTE_COMMANDS, id),
+        None => symbols(&BUILT_IN_SYMBOLS, &item),
+    }
+}
+
+/// Where an item sits along the bar.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct CoreToolbarSpan {
+    pub start: f64,
+    pub width: f64,
+}
+
+/// Places items along a bar: fixed widths (`Some`) in order, and flexible spaces (`None`) sharing what remains. Two
+/// flexible spaces center what stands between them, as far as the items on either side allow.
+#[uniffi::export(name = "core_toolbar_spans")]
+pub fn toolbar_spans(
+    widths: Vec<Option<f64>>,
+    spacing: f64,
+    padding: f64,
+    length: f64,
+    flexible_minimum: f64,
+) -> Vec<CoreToolbarSpan> {
+    let fixed: f64 = widths.iter().flatten().sum();
+    let flexible: Vec<usize> = widths.iter().enumerate().filter(|(_, width)| width.is_none()).map(|(i, _)| i).collect();
+    let gaps = spacing * widths.len().saturating_sub(1) as f64;
+    let free = (length - padding * 2. - fixed - gaps).max(0.);
+    let mut flexible_widths = vec![0.; widths.len()];
+    if let [first, second] = flexible[..] {
+        let before: f64 = widths[..first].iter().flatten().sum();
+        let after: f64 = widths[second + 1..].iter().flatten().sum();
+        let leading = ((free + after - before) / 2.).max(0.).min(free);
+        flexible_widths[first] = leading.max(flexible_minimum);
+        flexible_widths[second] = (free - leading).max(flexible_minimum);
+    } else {
+        for &index in &flexible {
+            flexible_widths[index] = (free / flexible.len() as f64).max(flexible_minimum);
+        }
+    }
+    let mut x = padding;
+    widths
+        .iter()
+        .enumerate()
+        .map(|(index, width)| {
+            let span = CoreToolbarSpan { start: x, width: width.unwrap_or(flexible_widths[index]) };
+            x += span.width + spacing;
+            span
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::Read;
@@ -133,5 +278,31 @@ mod tests {
             failures.len(),
             failures[..failures.len().min(10)].join("\n")
         );
+        // The fixture was written before the palette's later commands, which follow its own.
+        assert_eq!(toolbar_palette()[..palette.len()], palette[..]);
+        assert!(palette.iter().all(|item| toolbar_symbol(item.clone()).is_some()));
+        assert_eq!(toolbar_items(toolbar_standard(), commands), toolbar_standard());
+    }
+
+    #[test]
+    fn two_flexible_spaces_center_what_stands_between_them() {
+        let spans = |widths: Vec<Option<f64>>, length: f64, minimum: f64| {
+            toolbar_spans(widths, 6., 6., length, minimum)
+                .into_iter()
+                .map(|span| (span.start, span.width))
+                .collect::<Vec<_>>()
+        };
+        // 28, flexible, 100, flexible, 28 along 400 pt with 6 pt padding and gaps: the address centered at 200.
+        assert_eq!(
+            spans(vec![Some(28.), None, Some(100.), None, Some(28.)], 400., 0.),
+            vec![(6., 28.), (40., 104.), (150., 100.), (256., 104.), (366., 28.)]
+        );
+        // More on the left than the right: the first space gives way.
+        let uneven = spans(vec![Some(28.), Some(28.), Some(28.), None, Some(100.), None, Some(28.)], 400., 0.);
+        assert_eq!(uneven[3], (108., 42.));
+        assert_eq!(uneven[6], (366., 28.));
+        // No room: flexible spaces keep their minimum while customizing.
+        assert_eq!(spans(vec![None, Some(400.)], 300., 28.), vec![(6., 28.), (40., 400.)]);
+        assert_eq!(spans(vec![], 300., 0.), vec![]);
     }
 }

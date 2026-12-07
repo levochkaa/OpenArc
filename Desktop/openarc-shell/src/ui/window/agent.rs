@@ -323,7 +323,7 @@ impl BrowserWindow {
             PRESENCE_INSET + icon_width + label_width + PRESENCE_SPACING * 2. + stop_width + PRESENCE_INSET / 2.;
         let width = preferred.min((content_width - px(32.)).max(px(0.)));
         let x = (content_left + content_width / 2. - width / 2.).round();
-        let y = self.content_edge() + PRESENCE_TOP;
+        let y = self.page_top() + PRESENCE_TOP;
         let fill = if dark { gpui::Rgba { r: 0.16, g: 0.16, b: 0.16, a: 0.96 } } else { rgba(0xfffffff5) };
         let stroke = gpui::Rgba {
             r: if dark { 1. } else { 0. },

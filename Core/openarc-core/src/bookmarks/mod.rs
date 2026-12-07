@@ -851,6 +851,69 @@ pub fn bookmark_normalized_text(text: String) -> String {
     normalized_text(&text)
 }
 
+/// Where a dragged bookmark lands: between two items of a folder (`None` for the bar), or inside a folder.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum CoreBookmarkDrop {
+    Between { folder_id: Option<String>, index: i64 },
+    Into { folder_id: String },
+}
+
+/// An item on screen with its edges along the drag's axis.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CoreBookmarkSpan {
+    pub id: String,
+    pub is_folder: bool,
+    pub start: f64,
+    pub end: f64,
+}
+
+/// The drop at `position` over `spans`, the items of `folder_id` from its `base_index`th on: the middle half of a
+/// folder means inside it, anything else before or after the item under it, and past the last item after it.
+#[uniffi::export(name = "core_bookmark_drop")]
+pub fn bookmark_drop(
+    position: f64,
+    spans: Vec<CoreBookmarkSpan>,
+    folder_id: Option<String>,
+    base_index: i64,
+) -> CoreBookmarkDrop {
+    for (offset, span) in spans.iter().enumerate() {
+        if position >= span.end {
+            continue;
+        }
+        let width = span.end - span.start;
+        if span.is_folder && position > span.start + width / 4. && position < span.end - width / 4. {
+            return CoreBookmarkDrop::Into { folder_id: span.id.clone() };
+        }
+        let after = position >= span.start + width / 2.;
+        return CoreBookmarkDrop::Between { folder_id, index: base_index + offset as i64 + i64::from(after) };
+    }
+    CoreBookmarkDrop::Between { folder_id, index: base_index + spans.len() as i64 }
+}
+
+#[cfg(test)]
+mod drop_tests {
+    use super::*;
+
+    #[test]
+    fn a_folders_middle_takes_the_bookmark_in_and_its_edges_put_it_beside() {
+        let span = |id: &str, folder: bool, start: f64| CoreBookmarkSpan {
+            id: id.to_owned(),
+            is_folder: folder,
+            start,
+            end: start + 100.,
+        };
+        let spans = vec![span("a", false, 0.), span("f", true, 100.)];
+        let between = |index| CoreBookmarkDrop::Between { folder_id: Some("bar".to_owned()), index };
+        let at = |position| bookmark_drop(position, spans.clone(), Some("bar".to_owned()), 2);
+        assert_eq!(at(10.), between(2));
+        assert_eq!(at(60.), between(3));
+        assert_eq!(at(110.), between(3));
+        assert_eq!(at(150.), CoreBookmarkDrop::Into { folder_id: "f".to_owned() });
+        assert_eq!(at(190.), between(4));
+        assert_eq!(at(400.), between(4));
+    }
+}
+
 #[cfg(test)]
 mod matching_tests {
     use super::*;
