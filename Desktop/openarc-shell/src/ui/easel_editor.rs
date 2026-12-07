@@ -1439,9 +1439,13 @@ impl EaselView {
     fn image(&mut self, name: &str) -> Option<Arc<RenderImage>> {
         let revision = self.store.borrow().revision;
         if revision != self.images_revision {
-            // A live capture may have written a new picture under the same name.
+            // A picture missing before may be there now, and a live capture may have written a new one under the
+            // same name.
+            let store = self.store.borrow();
+            let since = self.images_revision;
+            self.images.retain(|name, image| image.is_some() && !store.written_since(name, &self.easel_id, since));
+            drop(store);
             self.images_revision = revision;
-            self.images.retain(|_, image| image.is_some());
         }
         if let Some(image) = self.images.get(name) {
             return image.clone();

@@ -81,12 +81,21 @@ pub struct EaselStore {
     loaded_all: bool,
     /// Bumped by every change, so views read again.
     pub revision: u64,
+    /// The revision each picture was last written at, by `<easel>/<file>`: a view drops a picture it decoded before.
+    written: HashMap<String, u64>,
 }
 
 impl EaselStore {
     /// The store in `directory`; `None` keeps everything in memory, as in tests.
     pub fn new(directory: Option<PathBuf>) -> Self {
-        Self { directory, documents: HashMap::new(), images: HashMap::new(), loaded_all: false, revision: 0 }
+        Self {
+            directory,
+            documents: HashMap::new(),
+            images: HashMap::new(),
+            loaded_all: false,
+            revision: 0,
+            written: HashMap::new(),
+        }
     }
 
     /// The folder of an Easel whose identity is safe as a folder name.
@@ -166,6 +175,12 @@ impl EaselStore {
         }
         self.images.insert(format!("{easel_id}/{name}"), Some(Arc::new(data)));
         self.revision += 1;
+        self.written.insert(format!("{easel_id}/{name}"), self.revision);
+    }
+
+    /// Whether a picture was written after `revision`, as a live capture rewrites its file.
+    pub fn written_since(&self, name: &str, easel_id: &str, revision: u64) -> bool {
+        self.written.get(&format!("{easel_id}/{name}")).is_some_and(|written| *written > revision)
     }
 
     /// A picture's bytes, read once.
@@ -255,5 +270,18 @@ mod tests {
         assert_eq!(easel_id("https://example.com"), None);
         // An identity that is no folder name keeps no files.
         assert!(EaselStore::new(Some(scratch())).folder("../x").is_none());
+    }
+
+    #[test]
+    fn a_rewritten_picture_is_read_again() {
+        let mut store = EaselStore::new(None);
+        store.write_image(vec![1], "capture.png", "E");
+        let seen = store.revision;
+        assert!(!store.written_since("capture.png", "E", seen));
+        // A live capture writes a new picture under the same name.
+        store.write_image(vec![2], "capture.png", "E");
+        assert!(store.written_since("capture.png", "E", seen));
+        assert!(!store.written_since("other.png", "E", seen));
+        assert_eq!(store.image_data("capture.png", "E").as_deref(), Some(&vec![2]));
     }
 }

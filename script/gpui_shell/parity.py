@@ -707,6 +707,11 @@ def add_easel_fixture(session: Path) -> None:
              "The page's summary, which runs on for a while so that it takes more than one line of the card.",
              "card.png"),
         link(f"http://127.0.0.1:{PORT}/blue.html", "Blue", [[400, 360], [480, 340]], live=True),
+        # A live capture of the Orange tab's page, below the first screen: it starts gray and takes the page's
+        # picture while the Easel shows and the page is open (`easel-live-capture`).
+        {"frame": [[40, 900], [320, 200]], "content": {"capture": {"_0": {
+            "fileName": "live.png", "urlString": Pages.url("orange.html"), "title": "Orange",
+            "region": [[0, 0], [1, 1]], "isLive": True, "capturedAt": "2026-12-06T10:00:00Z"}}}},
     ]
     for index, item in enumerate(objects):
         item["id"] = f"00000000-0000-4000-8000-{index:012d}"
@@ -722,6 +727,7 @@ def add_easel_fixture(session: Path) -> None:
     for band, fill in enumerate([(232, 93, 117), (91, 141, 239), (72, 187, 120)]):
         draw.rectangle([0, 90 + band * 90, 640, 180 + band * 90], fill=fill)
     picture.save(folder / "images" / "card.png")
+    Image.new("RGB", (640, 400), (128, 128, 128)).save(folder / "images" / "live.png")
     url = f"openarc://easel/{EASEL_FIXTURE_ID}"
     with sqlite3.connect(session / "OpenArc.sqlite") as connection:
         position = connection.execute("select coalesce(max(position), -1) + 1 from browser_tabs").fetchone()[0]

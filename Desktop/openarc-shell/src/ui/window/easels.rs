@@ -17,7 +17,14 @@ pub(super) struct EaselsState {
     /// The editors of the Easel tabs on screen, by tab, with the title the tab's row showed when the two were last
     /// matched.
     editors: Vec<(String, Entity<EaselView>, Subscription, Option<String>)>,
+    /// Refreshes the live captures of the Easels on screen while any shows one.
+    live_task: Option<gpui::Task<()>>,
+    /// Live captures waiting for their page's picture, by Easel and object.
+    refreshing: std::collections::HashSet<(String, String)>,
 }
+
+/// How often a live capture asks its page for a new picture (`easelLiveCaptureInterval`).
+const LIVE_CAPTURE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
 
 impl BrowserWindow {
     /// The Easel a tab shows, if it shows one: its pinned page's or its own.
@@ -177,6 +184,96 @@ impl BrowserWindow {
             }
         }
         self.sync_easel_titles(window, cx);
+        self.update_live_captures(cx);
+    }
+
+    /// The Easels on screen with a live capture refresh them now and every 5 s, as the Mac app's `BrowserEaselView`
+    /// keeps its timer while it shows one.
+    fn update_live_captures(&mut self, cx: &mut Context<Self>) {
+        if self.shown_live_captures(cx).is_empty() {
+            self.easels_state.live_task = None;
+            return;
+        }
+        if self.easels_state.live_task.is_some() {
+            return;
+        }
+        self.refresh_live_captures(cx);
+        self.easels_state.live_task = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(LIVE_CAPTURE_INTERVAL).await;
+                let going = this
+                    .update(cx, |this, cx| {
+                        let shows = !this.shown_live_captures(cx).is_empty();
+                        if shows {
+                            this.refresh_live_captures(cx);
+                        }
+                        shows
+                    })
+                    .unwrap_or(false);
+                if !going {
+                    break;
+                }
+            }
+        }));
+    }
+
+    /// The live captures of the Easels on screen: each one's Easel and object, and the capture.
+    fn shown_live_captures(&self, cx: &Context<Self>) -> Vec<(String, String, openarc_core::easels::CoreEaselCapture)> {
+        let mut captures = Vec::new();
+        for (_, editor, _, _) in &self.easels_state.editors {
+            let easel_id = editor.read(cx).easel_id.clone();
+            let Some(document) = self.easels.borrow_mut().document(&easel_id) else { continue };
+            for object in &document.objects {
+                if let openarc_core::easels::CoreEaselContent::Capture { capture } = &object.content
+                    && capture.is_live
+                {
+                    captures.push((easel_id.clone(), object.id.clone(), capture.clone()));
+                }
+            }
+        }
+        captures
+    }
+
+    /// Asks each live capture's page for a new picture of its part, when that page is open in this window, as the
+    /// Mac app's `refreshLiveCapture`; the picture replaces the capture's file and the canvas draws it.
+    fn refresh_live_captures(&mut self, cx: &mut Context<Self>) {
+        for (easel_id, object_id, capture) in self.shown_live_captures(cx) {
+            let key = (easel_id.clone(), object_id);
+            if self.easels_state.refreshing.contains(&key) {
+                continue;
+            }
+            let page = self
+                .session
+                .tabs()
+                .iter()
+                .filter(|tab| tab.url() == capture.url_string)
+                .find_map(|tab| self.pages.get(tab.id()).map(|live| live.page));
+            let Some(page) = page else { continue };
+            self.easels_state.refreshing.insert(key.clone());
+            let region = capture.region;
+            let fraction = [region.x, region.y, region.width, region.height];
+            // The engine may answer at once, inside this update: the answer waits for the next turn.
+            let (sender, receiver) = async_channel::bounded(1);
+            self.engine.capture_region(
+                page,
+                fraction,
+                Box::new(move |png| {
+                    sender.try_send(png).ok();
+                }),
+            );
+            let file_name = capture.file_name.clone();
+            cx.spawn(async move |this, cx| {
+                let png = receiver.recv().await.ok().flatten();
+                this.update(cx, |this, cx| {
+                    this.easels_state.refreshing.remove(&key);
+                    let Some(png) = png.filter(|png| crate::ui::favicons::decode(png).is_some()) else { return };
+                    this.easels.borrow_mut().write_image(png, &file_name, &key.0);
+                    this.reload_easel_editors(&key.0, cx);
+                })
+                .ok();
+            })
+            .detach();
+        }
     }
 
     fn easel_event(

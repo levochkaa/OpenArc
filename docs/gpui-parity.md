@@ -1028,8 +1028,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   its last object and 300 points at least, in the window's appearance, through GPUI's renderer
   (`Window::render_element_to_image`, patch 0017) with the canvas's own drawing; Share via… shows the system's share
   picker for it under the Share panel, Save as Image… a save panel, Copy as Image puts it on the clipboard (the control
-  file's `easel-picture` writes it; on Windows and Linux the three show unavailable). Not yet: live captures
-  refreshing from their page, web addresses dropped from other apps (GPUI's drops carry only files), a live page that scales
+  file's `easel-picture` writes it; on Windows and Linux the three show unavailable). A live capture asks its page for a new
+  picture of its part every 5 s while its Easel shows and the page is open in the window, as AppKit's `refreshLiveCapture`
+  does, and the canvas draws it (the store tells views a picture was written again under its name): the fixture's
+  Easel has a live capture of the Orange tab's page below its first screen, gray until the page is open, and the
+  control file's `easel-picture` shows it orange 5 s after. Not yet: web addresses dropped from other apps (GPUI's drops carry only files), a live page that scales
   with a pinch (the engine page lays out again at the zoomed size; AppKit magnifies its web view), the color
   picker and text menu growing with a pinch, a non-Latin layout finding ⌘B, ⌘I, ⌘U, ⇧⌘X and ⌘K by key position,
   tool tooltips, the cards' press scale, and the color picker, text menu, menus, ⌘K's prompt, link fetching and
