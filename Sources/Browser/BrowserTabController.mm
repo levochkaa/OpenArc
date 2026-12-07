@@ -8410,6 +8410,19 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   if (it == _tabRecords.end()) {
     return;
   }
+  // Chrome's page view takes pasteAndMatchStyle:, and a WebKit or Ladybird page's view pasteAsPlainText:, which
+  // the responder chain only reaches while the page has the keyboard; CEF's frame pastes itself.
+  if (id<BrowserChromePage> page = ChromePageOfRecord(it->second)) {
+    [page sendAction:NSSelectorFromString(@"pasteAndMatchStyle:")];
+    return;
+  }
+  if (it->second.peerPage != nil) {
+    NSView *view = it->second.peerPage.view;
+    if ([view respondsToSelector:@selector(pasteAsPlainText:)]) {
+      [NSApp sendAction:@selector(pasteAsPlainText:) to:view from:nil];
+    }
+    return;
+  }
 
   PasteAndMatchStyleBrowserOnUI(it->second.browser);
 }
