@@ -124,7 +124,7 @@ remains):
 | Step | Differs | Left |
 | --- | --- | --- |
 | Window at rest, rows selected | 0.2 % | Back stays dimmed after a restore, since the GPUI shell keeps no page history across launches |
-| ⌘T, typing, ⌘L | 1.0–1.9 % | History, bookmarks, phones' tabs, commands and internal pages among the typed suggestions (open tabs, notes, the typed text's page and the search engine's suggestions are there, ordered by `core_command_bar_assemble`) |
+| ⌘T, typing, ⌘L | 1.0–1.9 % | History, bookmarks, commands and internal pages among the typed suggestions (open tabs, notes, the phones' tabs, the typed text's page and the search engine's suggestions are there, ordered by `core_command_bar_assemble`); a phone's tab shows its address where AppKit adds From iPhone before it |
 | ⌘S hide and show | 0.1–0.3 % | Show matches AppKit's curve within a frame. Hide can stall about 50 ms in its middle while Chromium resizes the page on the main thread, which AppKit's render-server animation does not wait for |
 | Tab menu, Duplicate, rename in place | menus: all items but Split View alike; 0.3 % after | Split View is unavailable in GPUI. The AppKit icon picker opens only in the active app at the real pointer, so the check compares it by hand |
 | ⌥⌘→ ⌥⌘← (Space pager, theme) | 0.3–1.1 % | The address row's fade on a theme samples the gradient at one point |
@@ -448,7 +448,7 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   chevron turning with the section.
 - Folder menu: GPUI shows AppKit's item for item (`folder-menu`): New Nested Folder…, Turn into Space (a new
   Space with the folder's name, icon and pinned rows, `folder-into-space`), Copy All Links, Change Icon… (and No
-  Icon), Rename…, Duplicate, Move to and Delete work; Share Folder… shows unavailable. The Space menu's Export into
+  Icon), Rename…, Duplicate, Move to, Delete and Share Folder… (see **Sharing** below) work. The Space menu's Export into
   Folder works too (the Space becomes a closed folder atop the other Space's pinned rows).
 - Folders: icon with swinging panels (0.25 s), collapse 0.2 s / expand 0.25 s row motion, folder preview on hover
   (0.5 s, `BrowserFolderPreview`), rename, New Folder, nesting. GPUI: folders toggle at once with a rotated chevron.
@@ -456,10 +456,16 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   it was last used, beside the sidebar on the page's side, and on a pinned tab or Favorite of linear.app, Notion or
   Figma the latest pages visited there; the search field takes the keys, Up/Down pick, Return or a click opens,
   Escape closes, and leaving with nothing typed closes it after 0.25 s. Settings' Folder and Recent Pages previews
-  switch them off. Step `folder-preview` 11.6 % (pointer, after `import-sidebar`, on the imported folder Papers): the
-  card matches but for its rows' page icons (AppKit shows the pages' own, the shell the plain square, as in
-  `import-sidebar`); the rest is the screen around each copy's window, which the welcome's relaunch leaves at
-  different places.
+  switch them off. With Mail previews on, a pinned Gmail tab or Favorite lists its unread mail instead
+  (`ui/window/mail.rs`: Gmail's Atom feed read with the window profile's cookies, which a blank hidden page reports
+  through DevTools, at most once a minute, parsed by the core's `mail_feed`), or Checking your mail…, Sign in to
+  Gmail… or No unread mail, and its row shows the red dot while mail is unread. The Mac app's Chrome engine said
+  Sign in for every account (its request went through CEF, which a Chrome page has none of); it now sends the
+  profile's cookies too. Checked by unit tests only (the cookie header, the core's feed reading): no Gmail account
+  may sign in here, so no parity step yet. Step `folder-preview` 11.3 % (pointer, after `import-sidebar`, on the
+  imported folder Papers): the card matches, its rows with their pages' icons (here the site's, which the profile
+  recorded); the rest is the screen around each copy's window, which the welcome's relaunch leaves at different
+  places.
 - Clear: GPUI shows it at the divider's end while the pointer is over the sidebar, the line stopping short of it
   (`clear-shown`, 0.6 %); the first press archives the other tabs and keeps the one shown, an arrow then drops in
   before the word, and the second press archives that one too.
@@ -513,7 +519,7 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   lists exactly those pages, a shown one that left staying until let go; signed out, the first round opens GitHub's
   sign-in page, and coming back to the window looks again after 5 minutes. The folders are the Mac app's setting
   (`gitHubLiveFolderIDs`). Checked live signed out (the sign-in page opens); the signed-in list is covered by
-  `session/live.rs` tests. Share Space… shows unavailable (`space-menu` 11.8 %, `library-space-menu` 15.4 %: Share alone); a Library card's menu leaves out New Folder, Live Folders and Manage Spaces…, as AppKit's); the Space dock in the footer with icons, press and hover (0.13 s /
+  `session/live.rs` tests. Share Space… shares it (see **Sharing** below; `space-menu` and `library-space-menu` 0.0 %, `folder-menu` 0.0 %); a Library card's menu leaves out New Folder, Live Folders and Manage Spaces…, as AppKit's); the Space dock in the footer with icons, press and hover (0.13 s /
   0.25 s); Space creation (`BrowserSpaceCreationView`), icons (`BrowserSpaceIconCatalog`), profiles per Space. GPUI:
   dots that switch Spaces at once. The + over the dock opens the floating menu (`window/create.rs`,
   `ui/floating_menu.rs`) where AppKit's opens, its tail on the button and its plus turned into a cross (`create-menu`
@@ -536,6 +542,22 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   dial was checked live with the real pointer on an idle Mac (the key color lands where the drag ends, the window
   takes it), and their geometry by unit tests; it has no parity step yet, as cua-driver refuses background input to
   a GPUI popover.
+- **Sharing** (`share.rs`, `ui/window/share.rs`, as `BrowserShareFlowController`): Share Space… and Share Folder…
+  (Space header, Library card and folder menus) ask signed out to open Settings; signed in they read the account's
+  links for when this Space or folder was shared before, ask with what the link shows, publish its pinned tabs and
+  folders with their icons (32 px PNGs) and the Space's colors and symbol (`/v1/shares`; the core's `share` makes the
+  list), copy the link and offer Open Link. A shared page's Add to OpenArc link (`openarc://share/<id>`) reaches the
+  shell through the Chrome engine's hand-over (the core keeps it from becoming `chrome://share`, in both interfaces)
+  and asks to add the Space (after the others, then shown; one already here says so) or the folder (at the top of
+  the shown Space). Accounts lists the links with kind, tabs and date, Copy Link and Stop Sharing. Step `share`
+  (pointer: both copies on one throwaway account of `parity/sync_server.sh`, sync paused): the questions and alerts
+  match word for word (`share-space-confirm` 11 %, `share-space-copied` 6.4 %, `share-folder-copied` 7.6 %,
+  `share-add` 7.4 %: AppKit's flow makes the window key before its sheet, so its default button shows blue where
+  the background GPUI copy's stays gray; `share-folder-confirm` also crops the GPUI sheet short), Accounts' links
+  6.5 % (the GPUI copy, reading the list after both shared, also lists the AppKit copy's folder), the window with
+  the added folder at the top of the Space 3.2 %. Left: the added link's tab keeps `openarc://share/<id>` as its
+  address where AppKit's shows about:blank; Windows and Linux hand no link over yet (their engine has no hand-over hook), and their
+  alerts are GPUI's own.
 
 ### Command bar
 
@@ -732,8 +754,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   pink Easel mark over its bold name (three lines at most); a click opens it, its menu has Open and Delete Easel…
   (`easel-library` 0.4 %; the fixture's run starts with none, so `library-easels` shows the empty state). Boosts and
   Boosts lists each Boost, several of one site on rows of their own (`boost-library` 0.6 %, `boost-two-library` 0.6 %,
-  `boost-two-switch` 0.6 %); Mobile
-  shows the empty state, as the shell has none. A finished download's row shows the file itself, as the tray does
+  `boost-two-switch` 0.6 %); Mobile lists the tabs of the account's phones and tablets that sync brings
+  (`ui/sync.rs` reads them from the profile's database after each change), under the day each was last used, the
+  latest first; a click opens one here as a new tab and its menu has Open in New Tab and Copy URL. Archive ▸ From
+  iPhone lists them too (fifty at most), and the command bar three among its pages. Checked with unit tests and
+  against the empty state only: no device here makes mobile tabs. A finished download's row shows the file itself, as the tray does
   (the picture, or its QuickLook thumbnail; `library-download-thumbnails` 0.6 %), and a click previews it over the
   window among the other finished downloads (`library-download-preview`: the same panel and file, which QuickLook
   sizes 761 by 1015 pt for AppKit's copy and 566 by 763 pt for the shell's).
@@ -956,8 +981,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Again when nothing came, and grows for the result line. The parity copies read other browsers from a fixture home
   (`OPENARC_IMPORT_HOME`, written by `import_home`: Cra's sidebar and a profile with bookmarks, history and a site
   search). Steps `onboarding-import-run` 2.4 % (the same result line in both; `onboarding-import` is 2.8 % already)
-  and `import-sidebar` 0.1 % (the imported Space; AppKit's Long read shows its page's icon, the shell's the plain
-  square). Left: Safari's export archive cannot be chosen yet; passwords and sign-ins are checked with unit tests
+  and `import-sidebar` 0.1 % (the imported Space; a page without an icon of its own shows its site's, or the icon
+  service's, as AppKit's `BrowserFaviconCache` falls back). Safari's import asks for the ZIP Safari's File ▸ Export
+  Browsing Data to File saves (Choose Safari Export…, then the file's name with Choose Another…) and reads its
+  bookmarks, history and passwords through the core's `safari` reader; the file panel takes any file, where AppKit's
+  takes ZIPs only. Left: passwords and sign-ins are checked with unit tests
   only, as reading another browser's key asks the person (the parity step unticks them). A new step fades in over the one left in
   0.25 s, as AppKit's do (none with reduced motion).
 - The task manager (`BrowserTaskManagerWindow`): Help ▸ Troubleshooting ▸ Open Task Manager opens

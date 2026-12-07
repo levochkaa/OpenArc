@@ -1645,6 +1645,8 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         return account_step(step, copies, out)
     if step.get("sync"):
         return sync_step(step, copies, out)
+    if step.get("share"):
+        return share_step(step, copies, out)
     if "agent" in step:
         return agent_step(step, copies, out)
     if "today_groups" in step:
@@ -2578,6 +2580,12 @@ SCENARIO.append({"name": "accounts-signed-in", "account": True, "settle": 1.5})
 # copy makes a Space with a pinned page, and once the GPUI copy pulled it both show Accounts with the last-sync line
 # (`sync-account`), then the Space after starting again (`sync`). They sign out and start from the fixture after.
 SCENARIO.append({"name": "sync", "sync": True, "settle": 2.0})
+# Sharing against OpenArc's own server (`SyncServer`): both copies sign in to one throwaway account and pause sync;
+# each shares the first Space (`share-space-confirm`, `share-space-copied`), puts Blue into a folder of its own and
+# shares that (`share-folder-confirm`, `share-folder-copied`) from the row menus, Accounts lists both links
+# (`share-links`), and each adds the folder back from its `openarc://share/<id>` link (`share-add`, then the window
+# with it, `share`). The person's clipboard, which the copied links go to, comes back after.
+SCENARIO.append({"name": "share", "share": True, "settle": 1.5, "pointer": True})
 # Resting on the imported closed folder lists its tabs beside the sidebar after 0.5 s, the search field taking the keys.
 SCENARIO.append({"name": "folder-preview", "hover": "browser.sidebar.folder.", "label": "Papers", "wait": 1.2,
                  "capture_beside": (420, 160), "own_frame": True, "pointer": True})
@@ -3219,6 +3227,145 @@ def sync_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         time.sleep(1.0)
     finally:
         server.close()
+        for copy in copies:
+            copy.stop()
+            copy.restore_profile()
+        for copy in copies:
+            copy.launch()
+            copy.find_window()
+        time.sleep(6)
+        for copy in copies:
+            copy.place()
+    return result
+
+
+def share_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    name = step["name"]
+    result: dict = {"name": name}
+    server = SyncServer()
+    clipboard = run(["/usr/bin/pbpaste"], check=False).stdout
+
+    def start(copy: Copy) -> None:
+        copy.stop()
+        copy.launch(env={"OPENARC_SYNC_BASE_URL": SyncServer.url()})
+        copy.window = wait_until(copy.find_window, 30, 0.5)
+
+    def press(copy: Copy, identifier: str) -> None:
+        if not wait_until(lambda: copy.press(identifier), 8, 0.5):
+            result[f"{copy.kind}_problem"] = f"no {identifier}"
+
+    def windows(copy: Copy) -> set:
+        return {w["window_id"] for w in cua("list_windows", {"pid": copy.pid}).get("windows", [])}
+
+    def sheet(copy: Copy, known: set) -> dict | None:
+        """The alert sheet that came after `known`: a window of its own, narrower than Settings."""
+        def found() -> dict | None:
+            listed = cua("list_windows", {"pid": copy.pid}).get("windows", [])
+            return next((w for w in listed if w["window_id"] not in known and w.get("is_on_screen")
+                         and w["bounds"]["width"] < 600 and w.get("title") != "OpenArc Engine Host"), None)
+        return wait_until(found, 10, 0.3)
+
+    def sheets(part: str, open_it, answer: str) -> None:
+        """Each copy's sheet after `open_it`, captured, then answered by its button `answer`. Without `open_it` the
+        sheet the last answer led to, which may already show."""
+        shots, opened = {}, {}
+        for copy in copies:
+            known = windows(copy) if open_it else set()
+            problem = open_it(copy) if open_it else None
+            window = sheet(copy, known) if not problem else None
+            if window is None:
+                result[f"{copy.kind}_problem"] = problem or f"no sheet for {part}"
+                continue
+            time.sleep(step.get("settle", 1.0))
+            path = out / f"{name}-{part}.{copy.kind}.png"
+            capture_settings(copy, window, path)
+            shots[copy.kind], opened[copy.kind] = path, window
+        for copy in copies:
+            if copy.kind in opened and run([str(BIN / "ax"), "presslabel", str(copy.pid), answer],
+                                           check=False).returncode:
+                result[f"{copy.kind}_problem"] = f"no button {answer!r}"
+            note_own_input()
+            time.sleep(0.8)
+        result[part] = (compare(f"{name}-{part}", shots["appkit"], shots["gpui"], out) if len(shots) == 2
+                        else {"differs": 1.0})
+
+    def from_menu(prefix: str, item: str, label: str = ""):
+        def open_it(copy: Copy) -> str | None:
+            # The topmost such row: the two interfaces list their rows in different orders.
+            rows = sorted((e for e in copy.elements(prefix) if e["label"].startswith(label)), key=lambda e: e["frame"][1])
+            frame = rows[0]["frame"] if rows else hover_frame({"hover": prefix, "label": label}, copies)
+            menu = rows[0]["id"] if rows else prefix
+            items = menu_items({"menu": menu, "label": label, "right_click": True, "choose": item}, copy, frame)
+            return items if isinstance(items, str) else None
+        return open_it
+
+    links: list[str] = []
+    try:
+        for copy in copies:
+            start(copy)
+        opened = settings_step({"name": f"{name}-open", "settings": "Accounts", "settle": 2.0}, copies, out)
+        result.update({key: value for key, value in opened.items() if key.endswith("_problem")})
+        for copy in copies:
+            mailed = len(server.codes())
+            act({"focus": "browser.settings.account.email", "type": SYNC_EMAIL}, copy)
+            press(copy, "browser.settings.account.send-code")
+            codes = wait_until(lambda: (codes := server.codes()) and len(codes) > mailed and codes, 20, 0.5)
+            if not codes:
+                result[f"{copy.kind}_problem"] = "no sign-in code came"
+                continue
+            act({"focus": "browser.settings.account.code", "type": codes[-1]}, copy)
+            press(copy, "browser.settings.account.sign-in-with-code")
+            time.sleep(2.0)
+            # Sync pauses, so what one copy adds stays out of the other.
+            press(copy, "browser.settings.account.sync")
+        time.sleep(1.0)
+        # The fixture's folder is empty: Blue goes into a folder of its own, the first one, to share.
+        for copy in copies:
+            frame = hover_frame({"hover": "browser.sidebar.tab.", "label": "Blue"}, copies)
+            problem = menu_items({"menu": "browser.sidebar.tab.", "label": "Blue", "right_click": True,
+                                  "choose": "New Folder"}, copy, frame)
+            if isinstance(problem, str):
+                result[f"{copy.kind}_problem"] = problem
+            time.sleep(0.8)
+            copy.keys(["escape"])
+        time.sleep(1.0)
+        for kind, prefix, item, label in (("space", "browser.sidebar.space-header.", "Share Space…", ""),
+                                          ("folder", "browser.sidebar.folder.", "Share Folder…", "")):
+            sheets(f"{kind}-confirm", from_menu(prefix, item, label), "Share and Copy Link")
+            copied = run(["/usr/bin/pbpaste"], check=False).stdout.strip()
+            if copied:
+                links.append(copied)
+            sheets(f"{kind}-copied", None, "Done")
+        result["links"] = links
+        result["share-links"] = settings_step({"name": f"{name}-links", "settings": "Accounts", "settle": 2.0},
+                                              copies, out)
+        share_id = links[-1].rstrip("/").rsplit("/", 1)[-1] if links else ""
+
+        def from_link(copy: Copy) -> str | None:
+            # The page's navigation stops where the app takes the link, so the command may wait on it: the sheet is
+            # what counts.
+            command = agent_command(copy, "open", f"openarc://share/{share_id}")
+            try:
+                command.communicate(timeout=10)
+            except subprocess.TimeoutExpired:
+                command.kill()
+            return None
+
+        if share_id:
+            sheets("add", from_link, "Add Folder")
+        time.sleep(step.get("settle", 1.5))
+        for copy in copies:
+            copy.place()
+        settle_both(copies, out / f"{name}.settle")
+        shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
+        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+        settings_step({"name": f"{name}-close", "settings": "Accounts", "settle": 1.5}, copies, out)
+        for copy in copies:
+            copy.press("browser.settings.account.sign-out")
+        time.sleep(1.0)
+    finally:
+        server.close()
+        subprocess.run(["/usr/bin/pbcopy"], input=clipboard, text=True, check=False)
         for copy in copies:
             copy.stop()
             copy.restore_profile()
