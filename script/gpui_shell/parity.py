@@ -366,10 +366,18 @@ def signing_identity() -> str:
     return "-"
 
 
+# The cua-driver session's label: a new one each run, and again whenever cua-driver ended the last one.
+_CUA_SESSION = [0]
+
+
 def cua(tool: str, arguments: dict) -> dict:
-    # A label per run: cua-driver ends an idle session, and an ended label stays refused.
-    payload = dict(arguments, session=f"openarc-parity-{os.getpid()}")
-    result = run(["cua-driver", "call", tool, json.dumps(payload)], check=False)
+    # A label per run: cua-driver ends an idle session, and an ended label stays refused, so the next one is taken.
+    for _ in range(2):
+        payload = dict(arguments, session=f"openarc-parity-{os.getpid()}-{_CUA_SESSION[0]}")
+        result = run(["cua-driver", "call", tool, json.dumps(payload)], check=False)
+        if result.returncode == 0 or "session has ended" not in (result.stderr + result.stdout):
+            break
+        _CUA_SESSION[0] += 1
     text = result.stdout.strip()
     try:
         data = json.loads(text) if text else {}
@@ -2810,6 +2818,25 @@ PICK_STEPS: list[dict] = [
 for _step in PICK_STEPS:
     _step["drag_extras"] = True
 SCENARIO.extend(PICK_STEPS)
+
+# No Favorites (both taken out through their menus; pointer, run by name): a Today tab held over the header shows the
+# guide under it and the list moves down for it; carried into the guide's place the grid opens with the tab's tile, and
+# let go there the tab lands as the first Favorite.
+EMPTY_FAVORITES_STEPS: list[dict] = [
+    {"name": "favorites-empty-red", "menu": "browser.sidebar.tab.", "label": "Red", "right_click": True,
+     "choose": "Remove Favorite", "settle": 1.0, "pointer": True},
+    {"name": "favorites-empty", "menu": "browser.sidebar.tab.", "label": "Teal", "right_click": True,
+     "choose": "Remove Favorite", "settle": 1.0, "pointer": True},
+    {"name": "favorites-guide", "drag": "browser.sidebar.tab.", "label": "Violet", "by": [-116, -319], "hold": True,
+     "slow": True, "settle": 1.0, "pointer": True},
+    {"name": "favorites-guide-dropped", "settle": 1.0},
+    {"name": "favorites-first", "drag": "browser.sidebar.tab.", "label": "Violet", "by": [0, -316], "hold": True,
+     "hold_for": 0.8, "record_release": 0.6, "slow": True, "settle": 1.0, "pointer": True},
+    {"name": "favorites-first-dropped", "settle": 1.0},
+]
+for _step in EMPTY_FAVORITES_STEPS:
+    _step["drag_extras"] = True
+SCENARIO.extend(EMPTY_FAVORITES_STEPS)
 
 # System Settings' Fill for a title bar's double click, set in each copy's own domain: the AppKit window zooms for it,
 # and so does the GPUI window.
