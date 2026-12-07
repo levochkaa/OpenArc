@@ -976,7 +976,7 @@ SCENARIO: list[dict] = [
     {"name": "tab-menu", "menu": "browser.sidebar.tab.", "label": "Orange", "pointer": True},
     # Change Icon… from the row's menu: the picker in a popover at the pointer, on the popover's material.
     {"name": "icon-picker", "menu": "browser.sidebar.tab.", "label": "Orange", "choose": "Change Icon…",
-     "popup": True, "settle": 1.0, "pointer": True},
+     "popup": True, "popup_arrow": 13, "settle": 1.0, "pointer": True},
     {"name": "pinned-tab-menu", "menu": "browser.sidebar.tab.", "label": "Blue", "pointer": True},
     {"name": "folder-menu", "menu": "browser.sidebar.folder.", "right_click": True, "pointer": True},
     {"name": "folder-rename", "menu": "browser.sidebar.folder.", "right_click": True, "choose": "Rename…",
@@ -1851,6 +1851,17 @@ def settle_both(copies: tuple[Copy, Copy], scratch: Path) -> None:
         scratch.with_suffix(f".{copy.kind}.png").unlink(missing_ok=True)
 
 
+def click_at(x: float, y: float) -> None:
+    """A click of the real pointer at a point of the screen."""
+    run(["/usr/bin/swift", "-e", "import CoreGraphics; import Foundation\n"
+         f"let p = CGPoint(x: {x}, y: {y})\n"
+         "for t in [CGEventType.leftMouseDown, .leftMouseUp] { CGEvent(mouseEventSource: nil, "
+         "mouseType: t, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap); "
+         "usleep(30000) }"], check=False)
+    note_own_input()
+    time.sleep(0.6)
+
+
 def move_pointer(x: float, y: float) -> None:
     """Moves the real pointer, as a person's hand does: the window under it gets the move."""
     run(["/usr/bin/swift", "-e", "import CoreGraphics; CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, "
@@ -2209,7 +2220,7 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         time.sleep(step.get("settle", 1.0))
         if step.get("popup"):
             menu_differs = result["differs"]
-            result.update(capture_popups(name, copies, out))
+            result.update(capture_popups(name, copies, out, gpui_arrow=step.get("popup_arrow", 0)))
             result["menu_differs"] = menu_differs
             return result
         shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
@@ -2531,10 +2542,15 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             if "type" in step:
                 copy.type(step["type"])
             if step.get("front"):
-                # `front`: the copy comes to the front first, as a person's keys reach the app in front.
+                # `front`: the copy comes to the front first, as a person's keys reach the app in front, and a click in
+                # the window's page makes it the key window, as a person clicks into it: activating an app makes its
+                # main window key, not a small window over it.
                 run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
                      f"{copy.pid})?.activate(options: [])"], check=False)
                 time.sleep(0.8)
+                if newest:
+                    click_at(newest["bounds"]["x"] + newest["bounds"]["width"] / 2,
+                             newest["bounds"]["y"] + newest["bounds"]["height"] / 2 + 60)
             # `post_gpui`: the GPUI copy's menus are off in the background, so its keys go to the window itself.
             copy.keys(step["keys"], post=copy.gpui and step.get("post_gpui", False))
         elif step["windows"] == "click" and newest:
@@ -3099,29 +3115,23 @@ def peek_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             if problem:
                 result[f"{copy.kind}_problem"] = problem
         else:
-            if step.get("front"):
+            if step.get("front") or FRONT_ALLOWED:
                 # `front`: the copy comes to the front first, as a person's keys reach the app in front (a pointer
-                # step, as it takes the focus).
+                # step, as it takes the focus). With the front allowed every key step does, and clicks into the card
+                # below: a copy that was active once keys its main window, not the card, when it comes back.
                 run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
                      f"{copy.pid})?.activate(options: [])"], check=False)
                 time.sleep(0.8)
-            if step.get("click_card"):
+            if step.get("click_card") or FRONT_ALLOWED:
                 # `click_card`: a click in the card's page first, which makes the card the key window, as a person
-                # clicks into it before zooming it.
+                # clicks into it before zooming it; a copy brought to the front makes its main window key instead.
                 card = next((w for w in cua("list_windows", {"pid": copy.pid}).get("windows", [])
                              if w["window_id"] != copy.window and w.get("is_on_screen")
                              and w.get("title") != "OpenArc Engine Host"
                              and w["bounds"]["width"] > 600 and w["bounds"]["height"] > 400), None)
                 if card:
                     b = card["bounds"]
-                    x, y = b["x"] + b["width"] / 2, b["y"] + b["height"] / 2 + 60
-                    run(["/usr/bin/swift", "-e", "import CoreGraphics; import Foundation\n"
-                         f"let p = CGPoint(x: {x}, y: {y})\n"
-                         "for t in [CGEventType.leftMouseDown, .leftMouseUp] { CGEvent(mouseEventSource: nil, "
-                         "mouseType: t, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap); "
-                         "usleep(30000) }"], check=False)
-                    note_own_input()
-                    time.sleep(0.6)
+                    click_at(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2 + 60)
                 else:
                     result[f"{copy.kind}_problem"] = "no card to click"
             sent[copy.kind] = copy.keys(step["keys"], post=copy.gpui and step.get("post_gpui", False))
