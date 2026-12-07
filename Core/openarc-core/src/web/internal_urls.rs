@@ -16,8 +16,10 @@ pub const CREDITS_HOST: &str = "credits";
 pub const EASEL_HOST: &str = "easel";
 /// Notes open at openarc://notes/<id>; the window draws the note over an empty page.
 pub const NOTES_HOST: &str = "notes";
+/// A shared Space's or folder's link, `openarc://share/<id>`: the app takes it and offers to add what it shares.
+pub const SHARE_HOST: &str = "share";
 /// Hosts the app serves itself rather than Chromium's internal pages.
-const APP_SERVED_HOSTS: &[&str] = &[CREDITS_HOST, EASEL_HOST, NOTES_HOST];
+const APP_SERVED_HOSTS: &[&str] = &[CREDITS_HOST, EASEL_HOST, NOTES_HOST, SHARE_HOST];
 
 const CREDITS_URL: &str = "openarc://credits/";
 const CHROMIUM_CREDITS_URL: &str = "chrome://credits/";
@@ -241,5 +243,17 @@ mod internal_pages_tests {
                 ),
             ]
         );
+    }
+}
+
+#[cfg(test)]
+mod chrome_engine_tests {
+    use super::*;
+
+    #[test]
+    fn a_shared_link_stays_the_apps_while_settings_go_to_chromium() {
+        let shared = "openarc://share/abcdefghij".to_owned();
+        assert_eq!(chrome_engine_load_url(shared.clone()), shared);
+        assert_eq!(chrome_engine_load_url("openarc://settings".to_owned()), "chrome://settings/");
     }
 }
