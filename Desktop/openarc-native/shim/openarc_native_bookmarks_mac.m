@@ -70,3 +70,22 @@ char* oa_native_bookmark_editor(const char* title,
                        (long)destinations.indexOfSelectedItem];
   return strdup(answer.UTF8String);
 }
+
+/// Escape anywhere in the window holding `view` goes to `callback` before the page or the window's own view sees it,
+/// as the Mac app's folder panels watch the app's keys (`startDismissMonitors`): when it answers true, a panel closed
+/// and the key goes no further.
+void oa_native_bookmarks_watch_escape(void* view, bool (*callback)(void* context), void* context) {
+  NSWindow* window = ((__bridge NSView*)view).window;
+  if (!window) {
+    return;
+  }
+  __weak NSWindow* weakWindow = window;
+  [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown
+                                        handler:^NSEvent*(NSEvent* event) {
+                                          NSWindow* watched = weakWindow;
+                                          if (!watched || event.window != watched || event.keyCode != 53) {
+                                            return event;
+                                          }
+                                          return callback(context) ? nil : event;
+                                        }];
+}

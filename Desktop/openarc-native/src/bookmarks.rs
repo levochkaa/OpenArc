@@ -1,11 +1,17 @@
 //! The bookmark editor (`shim/openarc_native_bookmarks_mac.m`): a modal alert asking for a bookmark's name, its
-//! address and its folder, as the Mac app's `BrowserBookmarkEditor` asks. Elsewhere it answers nothing.
+//! address and its folder, as the Mac app's `BrowserBookmarkEditor` asks, and the folder panels' Escape. Elsewhere
+//! they answer nothing.
 
 #[cfg(target_os = "macos")]
 mod ffi {
-    use std::ffi::c_char;
+    use std::ffi::{c_char, c_void};
 
     unsafe extern "C" {
+        pub fn oa_native_bookmarks_watch_escape(
+            view: *mut c_void,
+            callback: extern "C" fn(*mut c_void) -> bool,
+            context: *mut c_void,
+        );
         pub fn oa_native_bookmark_editor(
             title: *const c_char,
             name: *const c_char,
@@ -79,6 +85,25 @@ pub fn edit(editor: &Editor<'_>) -> Option<Edited> {
         let _ = editor;
         None
     }
+}
+
+/// macOS: Escape in the window holding `view` goes to `close` before the page or the window's view sees it; when it
+/// answers true (a folder panel closed) the key goes no further. `close` lives as long as the app.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn watch_escape(view: *mut std::ffi::c_void, close: impl Fn() -> bool + 'static) {
+    type Close = Box<dyn Fn() -> bool>;
+    extern "C" fn call(context: *mut std::ffi::c_void) -> bool {
+        // SAFETY: the closure leaked below, called on the main thread only.
+        let close = unsafe { &*context.cast::<Close>() };
+        close()
+    }
+    let close: Box<Close> = Box::new(Box::new(close));
+    // SAFETY: the caller vouches for `view`; the closure is never freed, as the event monitor keeps it.
+    unsafe { ffi::oa_native_bookmarks_watch_escape(view, call, Box::into_raw(close).cast()) }
 }
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]

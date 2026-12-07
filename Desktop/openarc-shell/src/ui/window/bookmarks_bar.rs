@@ -79,6 +79,8 @@ pub(super) struct BookmarksBarState {
     drop: Option<(CoreBookmarkDrop, Bounds<Pixels>)>,
     spring: Option<(String, Task<()>)>,
     hover: Option<Task<()>>,
+    /// Whether a panel is open, for the window's Escape watch (macOS), once it watches.
+    escape: Option<std::rc::Rc<std::cell::Cell<bool>>>,
 }
 
 impl BookmarksBarState {
@@ -713,6 +715,46 @@ impl BrowserWindow {
         cx.notify();
     }
 
+    /// Escape closes the last panel even while the page has the keys, as AppKit's panels watch the app's keys
+    /// (`startDismissMonitors`); the window watches them once, and this keeps whether a panel is open up to date.
+    fn watch_panel_escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let open = !self.bars.bookmarks_bar.panels.is_empty();
+        if let Some(watched) = &self.bars.bookmarks_bar.escape {
+            watched.set(open);
+            return;
+        }
+        let watched = std::rc::Rc::new(std::cell::Cell::new(open));
+        self.bars.bookmarks_bar.escape = Some(watched.clone());
+        #[cfg(target_os = "macos")]
+        if let Some(view) = crate::platform::native_view(window) {
+            let (sender, receiver) = async_channel::unbounded::<()>();
+            // SAFETY: the window's own view, on the main thread.
+            unsafe {
+                openarc_native::bookmarks::watch_escape(view, move || {
+                    let open = watched.get();
+                    if open {
+                        sender.try_send(()).ok();
+                    }
+                    open
+                })
+            };
+            cx.spawn_in(window, async move |this, cx| {
+                while receiver.recv().await.is_ok() {
+                    let closed = this.update(cx, |this, cx| {
+                        let last = this.bars.bookmarks_bar.panels.len().saturating_sub(1);
+                        this.close_bookmark_panels(last, cx);
+                    });
+                    if closed.is_err() {
+                        break;
+                    }
+                }
+            })
+            .detach();
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = (window, cx, watched);
+    }
+
     pub(super) fn close_bookmark_panels(&mut self, from: usize, cx: &mut Context<Self>) {
         let state = &mut self.bars.bookmarks_bar;
         if state.panels.len() > from {
@@ -729,6 +771,7 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
+        self.watch_panel_escape(window, cx);
         if self.bars.bookmarks_bar.panels.is_empty() {
             self.bars.bookmarks_bar.panel_bounds.clear();
             return None;
