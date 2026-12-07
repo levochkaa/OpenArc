@@ -27,10 +27,10 @@ pub(super) struct EaselsState {
 const LIVE_CAPTURE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
 
 impl BrowserWindow {
-    /// The Easel a tab shows, if it shows one: its pinned page's or its own.
+    /// The Easel a tab shows, if it shows one, by its address now (`easelID(forTabID:)`): a pinned Easel's tab taken
+    /// to a web page shows that page, back on its pinned Easel once it goes home.
     pub(super) fn easel_of_tab(&self, tab: &str) -> Option<String> {
-        let tab = self.session.tab(tab)?;
-        tab.record.pinned_url_string.as_deref().and_then(easels::easel_id).or_else(|| easels::easel_id(tab.url()))
+        easels::easel_id(self.session.tab(tab)?.url())
     }
 
     fn easel_tabs(&self, easel_id: &str) -> Vec<String> {
