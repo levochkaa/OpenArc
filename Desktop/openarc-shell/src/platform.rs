@@ -419,16 +419,19 @@ pub fn bring_back_child_window(parent: *mut c_void, child: &Window) {
     let _ = (parent, child);
 }
 
-/// Closes a window as its close button does: it may refuse, as a window asking first does. The close waits until the
-/// window's own update is over, so the window's close handler can run (GPUI skips it for a window being updated).
+/// Closes a window as its close button does: it may refuse, as a window asking first does. The close waits until no
+/// update holds the app, not only the window's own: AppKit asks the window's close handler at once, and GPUI skips
+/// a handler it can't reach the app for and closes the window anyway (a web app's window would go without quitting
+/// the app, a browser window without saving its session).
 pub fn perform_close(window: &mut Window, cx: &mut App) {
     #[cfg(target_os = "macos")]
     if let Some(view) = ns_view(window) {
         let view = view as usize;
-        cx.defer(move |_| {
+        cx.spawn(async move |_| {
             // SAFETY: the view belongs to a window GPUI still holds (it closes only through this), on the main thread.
             unsafe { openarc_native::perform_close(view as *mut c_void) };
-        });
+        })
+        .detach();
         return;
     }
     let handle = window.window_handle();
