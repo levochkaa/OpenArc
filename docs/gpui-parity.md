@@ -87,14 +87,17 @@ an app started from the run's folder: one on another display is moved onto the r
 front gives the front back (both named in the step's `screen_problem`; none in a run now). The copies and their web
 apps start with `--parity-background` (only honoured beside `--runtime-suffix` or `--web-app-bundle`,
 `BrowserMain.mm`) and `OPENARC_PARITY_DISPLAY`, the display's id: for the whole process activating the app does
-nothing (and an activation that still happens is undone), it is an accessory app from before it finishes launching
+nothing, AppKit's own activation requests are dropped where they all pass (`_activateWithInfo:`; the launch's open
+event makes one), an activation that still happens is undone, it is an accessory app from before it finishes launching
 (no Dock icon after its first moment, no bouncing) whose attention requests do nothing, panels are made without
 `nonactivatingPanel` (key inside the copy, where the run's keys go, but never the system's key window while another
 app is active, so the person's typing cannot land in one) and stay shown although the app is not active,
 `NSScreen.mainScreen` is the copy's window's screen, and a window is made on the run's display, or moved there before
 it shows or when an interface moves it off. Each step also reports what the copies' `--parity-background` stopped
 (`parity-background:` lines in their logs). Steps that opened Settings, About or the Task Manager run again, and
-cua-driver's background click is allowed there. The pointer tier, and the context menus, which take the keyboard while
+cua-driver's background click is allowed there; window close buttons (`browser.window.control.0`) and Settings'
+panes are pressed over accessibility (`ax closewindow`, `ax presstoolbar`), as a click from cua-driver made a copy
+active for a moment. The pointer tier, and the context menus, which take the keyboard while
 open, still need `OPENARC_PARITY_ALLOW_FRONT=1`.
 
 A `menu` step opens a row's context menu in each copy, reads its items over accessibility and closes it with
@@ -158,20 +161,21 @@ text systems and, over a theme's gradient, the translucent fills (see below). Ab
 
 | Steps | Differs | Why |
 | --- | --- | --- |
-| `boost-css`, `boost-library`, `boost-switch`, `boost-library-closed`, `boost-code` | 14–16 % | The Boost editor's code panel sits higher and is taller in GPUI, and its CSS/JavaScript switch draws at another place |
-| `boost-two-open` … `boost-two-switch`, then `download-*-open`, `download-*`, `library-download-thumbnails` in the same group | 32–64 % | ⌘L while the Boost editor's code panel has the keyboard: AppKit's menu key equivalent opens the command bar, GPUI's panel window takes the keys and the address goes into the CSS; the page never opens and the steps after differ from there. Played again alone the downloads match (0.2–1.4 %) |
-| `library-download-preview` | 49 % | Quick Look's panel sizes itself after another screen in GPUI (smaller) |
-| `pip-faded` | 89 % | The native picture-in-picture window lands 385 pt further left in GPUI (`pip-faded-window`, the browser window, 0.2 %) |
-| `accounts-signed-in`, `sync` | 18 %, no picture | The GPUI copy reads the fixture's account as from another server ("Sign in again…"); `sync`'s agent calls time out in a full run |
+| `library-download-preview` | 49 % | Quick Look's panel is smaller in GPUI (525 × 710 pt against 673 × 901). Both open the panel the same way; the panel loads its first preview with a deadline, and in the GPUI copy the PDF's preview misses it (`-[QLPreviewView _timedOut]`), so the panel sizes for the placeholder and keeps a smaller frame once the page arrives; the AppKit copy's preview loads in time. Not fixed |
+| `accounts-signed-in` | 13.6 % | Signed in in both now; Settings' window is shorter in GPUI and the delete line wraps a word later |
 | `notify-me`, `describe-boost` | 12 %, 5 % | Apple Intelligence: the shell has none, so its sheets say what happens without it (see Page tools) |
-| `webapp-extensions`, `site-controls*` | 2–13 % | The popover material over a page differs where the page behind it shows through |
+| `webapp-extensions`, `site-controls*` | 2–13 % | The popover material over a page differs where the page behind it shows through: both show `NSPopover`'s glass behind the card at the same place; the glass bends the window's edge behind it differently. Not changed |
 | `settings-engine-relaunch`, `task-manager`, `about`, `settings-shortcuts`, `create-menu` | 3–12 % | Engine relaunch: AppKit lists no `browser.settings.chrome-engine` control; the Task Manager's rows and About's text set differently; the create menu's card capture takes in the window under its corners |
 | `onboarding-look`, `small-window-find-typed`, `webapp-extensions-selected` | 2.0–2.3 % | Glyph edges |
 
 Menus compared item by item (no picture): `app-menus` differ only in Enter Full Screen's key (⌃⌘F against fn-F);
-`window-menu-order` in Undo's title (GPUI names the step, "Undo New Tab…") and the Window menu's window entry
-(the tab's address where AppKit shows its title "Orange") and AppKit's Full Screen Tile; `webapp-menus` in Undo and
-Redo without keys and Paste and Match Style in GPUI, Enter Full Screen in View rather than Window, and Peek.
+`window-menu-order` matches but for Pin Tab's title, which AppKit sets when it last checked the item, and, after an
+incognito window closed earlier in the run, the system's Full Screen Tile and Move to items, which GPUI's Window menu
+then lacks; `webapp-menus` in Enter Full Screen in View rather than Window, and Peek.
+
+Played again after the fixes below (groups of the affected steps, 2026-12-07): `boost-code` … `boost-two-closed`
+0.4–1.5 %, `pip-faded` 1.5 %, `accounts-signed-in` 13.6 % (above), `sync` 0.2 % right after it,
+`blank-window-closed` 0.1 %.
 
 Curves (from each one's first moving frame): `pinned-expand`, `next-space`, `previous-space`, `folder-expand`,
 `site-controls-close-motion` end within 8 ms of AppKit's; `pinned-collapse` 37 ms, `close-tab` 46 ms, the address row's
@@ -185,10 +189,19 @@ step, not played again in this run).
 Fixed on the way: the sidebar's hover during a drag; the empty Favorites' guide and first drop; the tab switcher's
 order (a Space's tab counts as picked when the Space is selected); site icons after the icon service failed; GPUI's
 popovers, panels, Settings and new windows opening on the main display instead of the browser window's; a pinned
-Easel's tab taken to a web page; and in AppKit, the keys going nowhere after the command bar closed. Still open: the
-Boost code panel's ⌘L, its layout, Quick Look's size, the picture-in-picture window's place, the account fixture, and
-the copies still becoming active for a moment when AppKit's Settings opens or a window closes (undone at once, logged
-per step as `parity-background: activated`).
+Easel's tab taken to a web page; and in AppKit, the keys going nowhere after the command bar closed. After this run:
+keys the Boost editor's windows do not take (⌘L) go on to the browser window, whose command bar then takes the
+keyboard (the address used to go into the CSS); a pop-up window that moves or grows is placed on its own display
+(GPUI counts a window's bounds from its display's corner, the shell placed it from the primary one's, so the Boost
+editor rose 157 pt as Advanced opened); picture in picture's keys work on an assistive press without the click that
+counted as the pointer moving (its controls faded in GPUI); the account pane loads its sign-in methods with an
+earlier message showing; a window behind the front one no longer sets the menus (Undo named its own step); an
+installed site's Undo, Redo and Paste and Match Style have their keys. The run: each copy's video window opens at its
+own place instead of moving there after it showed (the 385 pt were the run's own separation), the copies' own
+activation requests are dropped, Settings' panes and GPUI's close buttons are pressed over accessibility, and the
+accounts step leaves the profiles as the fixture had them. Still open: Quick Look's size, the popover glass, and the
+AppKit copy becoming active for a moment when one of its windows closes (no call of its own: the window server
+activates it; undone at once, logged as `parity-background: activated`).
 
 The pointer tier through per-process events: most of it cannot go that way. A background window gets no hover (AppKit
 tracks rows only in the key window); cua-driver refuses modified clicks in the background and cannot finish a macOS
@@ -1245,10 +1258,13 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   pointer, each copy in front in turn (`--pointer`): a drag, a throw into a corner and an edge resize leave the video
   window at the same frame in both, the idle fade hides the controls in both (`pip-idle` 0.0 %), a held key 3.5 %.
   `pip-open` and `pip-dragged` differ where AppKit has hidden the controls after the pointer left a window the other
-  copy's covered; the harness now moves each copy's video window to a place of its own, clear of the other's and
-  of the pointer, as it opens (`pip-open` 1.3 %). Faded controls stay laid out at no opacity and take presses, as
-  AppKit's do, so assistive technology lists and presses them: `pip-faded` 0.0 % (Play pressed over accessibility,
-  both fade after 3 s) and `pip-back` presses Back to Tab while they are faded in both.
+  copy's covered; each copy's video window now opens at a place of its own, a window's width and 40 pt apart
+  (`OPENARC_PARITY_FLOATING_SLOT`, which `--parity-background` applies before the window shows, so it never jumps;
+  without the run's display the harness still moves it after it opened) (`pip-open` 1.4 %). Faded controls stay laid
+  out at no opacity and take presses, as AppKit's do, so assistive technology lists and presses them. An assistive
+  press works a key alone, as a button's does, without a click through the window that would count as the pointer
+  moving: `pip-faded` 1.5 % (Play pressed over accessibility, the controls stay in both as no pointer moved) and
+  `pip-back` presses Back to Tab.
 - Settings (`BrowserSettingsViewController`, `BrowserMaxSettingsViewController`): OpenArc ▸ Settings… (⌘,) opens
   `ui/settings/` over the browser window, its child, 684 × 650 pt with the title and the row of panes drawn by the
   shell (symbols at the large symbol scale, dimmed in a window in the background) and each pane's sections in cards.
