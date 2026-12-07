@@ -17,7 +17,7 @@ pub(crate) mod links;
 mod max;
 pub mod prefs;
 mod profiles;
-mod shortcut_catalog;
+pub(crate) mod shortcut_catalog;
 pub(crate) mod shortcuts;
 pub mod strings;
 

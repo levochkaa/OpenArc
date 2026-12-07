@@ -182,6 +182,41 @@ impl BrowserWindow {
         self.select_space(id, window, cx);
     }
 
+    /// Opens `url` in a new tab beside the tab shown, in a Split View with it, and shows them; false without a tab
+    /// shown (`openURLInSplitView`).
+    pub(crate) fn agent_split(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(anchor) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return false };
+        let opened = self.session.open_tab(url);
+        if opened != anchor {
+            self.session.open_in_split(&opened, &anchor);
+        }
+        self.show_current_tab(window, cx);
+        self.schedule_save(cx);
+        cx.notify();
+        true
+    }
+
+    /// Shows the command bar with `query` typed in it, or closes it with `None`; whether it shows after, and what it
+    /// lists as kind, title and address.
+    pub(crate) fn agent_command_bar(
+        &mut self,
+        query: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::Entity<crate::ui::command_bar::CommandBar>> {
+        let Some(query) = query else {
+            self.dismiss_command_bar(window, cx);
+            return None;
+        };
+        if self.command_bar.is_none() {
+            self.open_command_bar(crate::ui::command_bar::CommandBarMode::NewTab, window, cx);
+        }
+        let bar = self.command_bar.as_ref()?.bar.clone();
+        let query = query.to_owned();
+        bar.update(cx, |bar, cx| bar.set_query(&query, cx));
+        Some(bar)
+    }
+
     /// Pins a tab of the Space shown, or unpins a pinned one; whether it is pinned after.
     pub(crate) fn agent_toggle_pin(&mut self, tab: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let pinned = self.session.tab(tab).is_some_and(|tab| tab.is_pinned());

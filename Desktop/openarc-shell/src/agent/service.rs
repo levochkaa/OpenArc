@@ -35,6 +35,7 @@ use crate::{
     },
 };
 
+mod browser;
 mod customize;
 mod data;
 
@@ -407,6 +408,12 @@ fn handle<'a>(cx: &'a AsyncApp, method: String, params: Params, caller: Option<C
             "download" => data::download(cx, &params).await,
             "logins" => data::logins(&params),
             "signin" => data::sign_in(cx, &params).await,
+            "bookmarks" => browser::bookmarks(cx, &params),
+            "split" => browser::split(cx, &params),
+            "commandbar" => browser::command_bar(cx, &params),
+            "commands" => browser::commands(cx, &params),
+            "command" => browser::command(cx, &params),
+            "upload" => reporting(cx, &params, caller, upload(cx, &params)).await,
             method if method.starts_with("scripts.") => customize::scripts(cx, method, &params).await,
             method if method.starts_with("themes.") => customize::themes(cx, method, &params),
             method if method.starts_with("plugins.") => customize::plugins(cx, method, &params).await,
@@ -1447,6 +1454,68 @@ async fn choose(cx: &AsyncApp, params: &Params) -> Answer {
     .await?;
     let mut result = summary(cx, &target.tab.id);
     result.insert("selected".into(), if chosen.is_null() { json!([]) } else { chosen });
+    Ok(result.into())
+}
+
+/// Puts files into a file field, as if the person picked them. The target may be the field, or a button, label or
+/// drop zone standing for it: a field inside it or named by its label, else the one the page opens when it is
+/// clicked, caught before the file picker shows. The engine's DevTools give the field the files.
+async fn upload(cx: &AsyncApp, params: &Params) -> Answer {
+    let (target, page) = loaded_target(cx, params).await?;
+    let files: Vec<String> = params
+        .get("files")
+        .and_then(Value::as_array)
+        .map(|files| files.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+        .unwrap_or_default();
+    if files.is_empty() {
+        return Err("Missing files.".into());
+    }
+    if let Some(file) = files.iter().find(|file| !(file.starts_with('/') && std::path::Path::new(file).exists())) {
+        return Err(format!("No file at {file}. Give full paths."));
+    }
+    let node = node(cx, params, &target, page, false).await?;
+    let key = format!("{}Upload", store_key());
+    let literal = openarc_core::agent::javascript_literal(key.clone());
+    let found =
+        call(cx, page, &openarc_core::agent::report::file_field_function(key.clone()), Vec::new(), &node).await?;
+    if found.as_bool() != Some(true) {
+        run(cx, page, &openarc_core::agent::report::file_chooser_watch_script(key.clone())).await?;
+        let clicked = click(cx, params, 1).await;
+        let mut caught = false;
+        if clicked.is_ok() {
+            for _ in 0..20 {
+                caught = run(cx, page, &format!("!!window[{literal}]?.input")).await?.as_bool() == Some(true);
+                if caught {
+                    break;
+                }
+                sleep(cx, 50).await;
+            }
+        }
+        run(cx, page, &format!("window[{literal}]?.restore?.()")).await.ok();
+        clicked?;
+        if !caught {
+            return Err("That element is no file field and opened none when clicked. Point upload at the field or \
+                        the button that picks files (`snapshot -i`)."
+                .into());
+        }
+    }
+    devtools(cx, page, "DOM.enable", json!({})).await?;
+    let field =
+        devtools(cx, page, "Runtime.evaluate", json!({"expression": format!("window[{literal}].input")})).await?;
+    let object = field
+        .get("result")
+        .and_then(|result| result.get("objectId"))
+        .and_then(Value::as_str)
+        .ok_or("The file field is gone from the page.")?;
+    let described = devtools(cx, page, "DOM.describeNode", json!({"objectId": object})).await?;
+    let backend = described
+        .get("node")
+        .and_then(|node| node.get("backendNodeId"))
+        .and_then(Value::as_i64)
+        .ok_or("The file field is gone from the page.")?;
+    devtools(cx, page, "DOM.setFileInputFiles", json!({"files": files, "backendNodeId": backend})).await?;
+    let mut result = summary(cx, &target.tab.id);
+    result.insert("files".into(), files.into());
     Ok(result.into())
 }
 

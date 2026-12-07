@@ -28,7 +28,7 @@ pub mod permission_prompt;
 pub mod pip;
 pub mod plugin_view;
 pub mod settings;
-mod shortcut_overrides;
+pub(crate) mod shortcut_overrides;
 pub mod small_window;
 pub mod space_theme;
 pub mod symbols;

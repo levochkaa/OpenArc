@@ -14,7 +14,7 @@ const OPTION: u64 = 1 << 19;
 const CONTROL: u64 = 1 << 18;
 
 /// The shell's action for a command of `BrowserCommandID`, where it does that command.
-fn action(command: &str) -> Option<Box<dyn Action>> {
+pub(crate) fn action(command: &str) -> Option<Box<dyn Action>> {
     use window::*;
     Some(match command {
         "openSettings" => Box::new(settings::OpenSettings),

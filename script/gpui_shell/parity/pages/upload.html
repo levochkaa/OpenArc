@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Upload</title>
+<style>html,body{margin:0;height:100%;background:#5b6b8a;color:#fff;font:600 32px -apple-system,system-ui,sans-serif}
+body{display:flex;flex-direction:column;gap:24px;align-items:center;justify-content:center}
+input{display:none}</style>
+<body>
+<label for="file" id="pick">Choose a picture</label>
+<input id="file" type="file">
+<button id="drop" onclick="document.querySelector('#file').click()">Drop zone</button>
+<div id="chosen">Nothing chosen</div>
+<script>
+document.querySelector('#file').addEventListener('change', (event) => {
+  document.querySelector('#chosen').textContent = [...event.target.files].map((file) => file.name).join(', ');
+});
+</script>
+</body>

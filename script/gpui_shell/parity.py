@@ -3222,6 +3222,26 @@ AGENT_STEPS: list[dict] = [
     {"name": "agent-presence-gone", "agent": "wait", "settle": 5.0},
 ]
 SCENARIO.extend(AGENT_STEPS)
+# What agents reach beyond pages, run by name after `agent-consent`: the same answers in both copies (`answers`
+# compares them as JSON, `keep` the fields it compares), and the windows after a Split View, a command, the command
+# bar and an upload.
+AGENT_BROWSER_STEPS: list[dict] = [
+    {"name": "agent-bookmarks", "agent": "answers", "args": ["bookmarks", "--json"]},
+    {"name": "agent-bookmarks-query", "agent": "answers", "args": ["bookmarks", "green", "--json"]},
+    {"name": "agent-commandbar", "agent": "answers", "args": ["commandbar", "gr", "--json"], "keep": ["results"],
+     "capture": True, "settle": 1.5},
+    {"name": "agent-commandbar-closed", "agent": "run", "args": ["commandbar", "--close"], "settle": 0.8},
+    {"name": "agent-commands", "agent": "commands"},
+    {"name": "agent-command", "agent": "run", "args": ["command", "toggleSidebar"], "settle": 1.2},
+    {"name": "agent-command-back", "agent": "run", "args": ["command", "toggleSidebar"], "settle": 1.2},
+    {"name": "agent-split", "agent": "run", "args": ["split", "PAGE:blue.html"], "settle": 2.0},
+    {"name": "agent-split-closed", "agent": "run", "args": ["command", "separateSplitView"], "settle": 1.2},
+    {"name": "agent-upload-page", "agent": "run", "args": ["open", "PAGE:upload.html"], "settle": 1.5},
+    {"name": "agent-upload", "agent": "run", "args": ["upload", "#drop", "PAGE_FILE:chart.png"], "settle": 1.0},
+    {"name": "agent-upload-label", "agent": "run", "args": ["upload", "#pick", "PAGE_FILE:pixel.gif"],
+     "settle": 1.0},
+]
+SCENARIO.extend(AGENT_BROWSER_STEPS)
 # The variables a coding agent's session comes from (`core_agent_cli_session`): without them a command goes to the tab
 # the person looks at.
 AGENT_SESSION_VARIABLES = ("OPENARC_SESSION", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "T3CODE_THREAD_ID",
@@ -3543,6 +3563,46 @@ def agent_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         else:
             result["differs"] = 1.0
         return result
+    if step["agent"] in ("answers", "commands"):
+        answers = {}
+        for copy in copies:
+            arguments = step.get("args", ["commands", "--json"])
+            command = agent_command(copy, *arguments)
+            try:
+                output, errors = command.communicate(timeout=30)
+            except subprocess.TimeoutExpired:
+                command.kill()
+                output, errors = "", "no answer"
+            try:
+                answers[copy.kind] = json.loads(output)
+            except ValueError:
+                answers[copy.kind] = (output.strip() or errors.strip())[:300]
+        if step["agent"] == "commands":
+            # Every command both list, and those whose availability differs.
+            listed = {kind: {entry["id"]: entry for entry in answer} if isinstance(answer, list) else {}
+                      for kind, answer in answers.items()}
+            appkit, gpui = listed["appkit"], listed["gpui"]
+            result["missing"] = [id for id in appkit if id not in gpui]
+            result["titles_differ"] = [id for id in appkit if id in gpui and appkit[id]["title"] != gpui[id]["title"]]
+            result["available_only_appkit"] = [id for id in appkit if appkit[id]["available"]
+                                               and not gpui.get(id, {}).get("available")]
+            result["available_only_gpui"] = [id for id in gpui if gpui[id]["available"]
+                                             and not appkit.get(id, {}).get("available")]
+            result["differs"] = round(len(result["missing"]) / max(len(appkit), 1), 4)
+            return result
+        if step.get("keep"):
+            answers = {kind: {key: answer.get(key) for key in step["keep"]} if isinstance(answer, dict) else answer
+                       for kind, answer in answers.items()}
+        result["answers"] = answers
+        result["differs"] = 0.0 if answers["appkit"] == answers["gpui"] else 1.0
+        if not step.get("capture"):
+            return result
+        answers_differ = result["differs"]
+        time.sleep(step.get("settle", 1.0))
+        shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
+        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+        result["answers_differ"] = answers_differ
+        return result
     if step["agent"] == "run":
         for copy in copies:
             if step.get("press_first"):
@@ -3550,7 +3610,10 @@ def agent_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                 time.sleep(1.0)
             # The welcome's steps start the copies again: their browser windows are new.
             copy.window = copy.find_window()
-            command = agent_command(copy, *step["args"])
+            arguments = [Pages.url(argument[5:]) if argument.startswith("PAGE:")
+                         else str(HERE / "pages" / argument[10:]) if argument.startswith("PAGE_FILE:") else argument
+                         for argument in step["args"]]
+            command = agent_command(copy, *arguments)
             try:
                 _, errors = command.communicate(timeout=30)
             except subprocess.TimeoutExpired:
