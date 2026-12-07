@@ -86,7 +86,8 @@ impl IconPicker {
         let search = cx.new(|cx| {
             let mut input = TextInput::new("Search", cx);
             input.text_color = gpui::hsla(0., 0., 1., 0.85).into();
-            input.placeholder_color = gpui::hsla(0., 0., 1., 0.25);
+            // The dark search field's placeholder, as bright as its magnifier.
+            input.placeholder_color = gpui::hsla(0., 0., 1., 0.55);
             input
         });
         let subscription = cx.subscribe(&search, |this, _, event: &TextInputEvent, cx| {
@@ -259,19 +260,29 @@ impl Render for IconPicker {
                     .top(px(46.))
                     .w(SIZE - px(16.))
                     .h(px(26.))
-                    .rounded(px(7.))
-                    .bg(gpui::hsla(0., 0., 1., 0.06))
-                    .border_1()
-                    // The focus ring AppKit draws around the field the picker opens in.
-                    .border_color(if search_focused {
-                        theme::accent_color().opacity(0.75)
-                    } else {
-                        gpui::hsla(0., 0., 1., 0.1)
+                    // The dark search field's capsule, filled solid.
+                    .rounded(px(13.))
+                    .bg(gpui::rgb(0x1b1b1b))
+                    // The focus ring AppKit draws around the field the picker opens in: 3.5 pt, from 2 pt outside
+                    // the field's edge.
+                    .when(search_focused, |field| {
+                        field.child(
+                            div()
+                                .absolute()
+                                .left(px(-2.))
+                                .top(px(-2.))
+                                .right(px(-2.))
+                                .bottom(px(-2.))
+                                .rounded(px(15.))
+                                .border(px(3.5))
+                                .border_color(gpui::rgb(0x1b638d)),
+                        )
                     })
                     .flex()
                     .items_center()
-                    .gap(px(5.))
-                    .px(px(7.))
+                    .gap(px(2.))
+                    .pl(px(6.))
+                    .pr(px(7.))
                     .text_size(px(13.))
                     .child(
                         svg()
