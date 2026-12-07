@@ -42,6 +42,7 @@ pub mod tooltip;
 pub mod web_app;
 pub mod window;
 pub mod window_controls;
+pub mod zoom;
 
 use std::rc::Rc;
 

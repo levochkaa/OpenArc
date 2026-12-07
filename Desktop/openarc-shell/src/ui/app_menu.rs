@@ -106,6 +106,7 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         KeyBinding::new("ctrl-shift--", CloseSplitPane, None),
         KeyBinding::new("ctrl-shift-e", NewEasel, None),
     ];
+    bindings.extend(super::zoom::key_bindings(primary));
     if cfg!(target_os = "macos") {
         bindings.extend([
             KeyBinding::new("cmd-h", HideApp, None),
@@ -334,9 +335,9 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             )
             .disabled(!state.in_split),
             MenuItem::separator(),
-            unavailable("Zoom to Actual Size"),
-            unavailable("Zoom In"),
-            unavailable("Zoom Out"),
+            MenuItem::action("Zoom to Actual Size", super::zoom::ZoomToActualSize),
+            MenuItem::action("Zoom In", super::zoom::ZoomIn),
+            MenuItem::action("Zoom Out", super::zoom::ZoomOut),
             MenuItem::separator(),
             MenuItem::action("Show Reader", ToggleReader)
                 .checked(state.reader_shown)

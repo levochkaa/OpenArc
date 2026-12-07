@@ -3,7 +3,8 @@
 //! with Close, Open in Split View and Open as Tab, and the page under it. It springs out of a strip of its top around
 //! the pointer, as wide as the page behind, which steps back and dims ([`PAGE_SCALE`], [`PAGE_OPACITY`]); closing
 //! springs it back into that strip as it fades. Escape, ⌘W, Close or a click beside the card close it; ⌘O and Open as
-//! Tab make its page a tab of the window.
+//! Tab make its page a tab of the window, and Open as Tab's menu (or ⇧⌘O) a tab of another Space. ⌘F finds in its
+//! page and the zoom commands zoom it, as in a tab.
 
 use std::{rc::Rc, sync::Arc};
 
@@ -16,13 +17,16 @@ use crate::{
     engine::{PageEngine, PageEvent, PageId},
     platform::PageSurface,
     ui::{
+        find_bar::{self, FindBar, FindEvent},
         motion::{Animated, Curve},
         symbols::{Weight, symbol},
         theme::{self, Theme},
+        window::FindInPage,
+        zoom::{self, ZoomNote},
     },
 };
 
-actions!(openarc, [ClosePeek, OpenPeekInTab]);
+actions!(openarc, [ClosePeek, OpenPeekInTab, ShowPeekSpaces]);
 
 const KEY_CONTEXT: &str = "Peek";
 const BAR_HEIGHT: f32 = 36.;
@@ -47,6 +51,7 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         KeyBinding::new("escape", ClosePeek, Some(KEY_CONTEXT)),
         KeyBinding::new(crate::ui::keys(format!("{primary}-w")), ClosePeek, Some(KEY_CONTEXT)),
         KeyBinding::new(crate::ui::keys(format!("{primary}-o")), OpenPeekInTab, Some(KEY_CONTEXT)),
+        KeyBinding::new(crate::ui::keys(format!("{primary}-shift-o")), ShowPeekSpaces, Some(KEY_CONTEXT)),
     ]
 }
 
@@ -74,6 +79,16 @@ pub enum PeekEvent {
     OpenInTab(String),
     /// Open in Split View, beside the page behind.
     OpenInSplit(String),
+    /// Open In ▸ a Space: the card's address, as a tab of that Space.
+    OpenInSpace(String, String),
+}
+
+/// A Space Open In offers: its id, title and symbol, in the sidebar's order.
+#[derive(Clone, Debug)]
+pub struct PeekSpace {
+    pub id: String,
+    pub title: String,
+    pub icon: String,
 }
 
 /// How the card's page is made: in the window's profile, or kept nowhere for an incognito window.
@@ -104,6 +119,13 @@ pub struct PeekPanel {
     /// The card waits, unseen, for its page's document to arrive, so it springs out with the page drawn in it rather
     /// than the engine's blank page; it goes after [`OPENS_WITHOUT_DOCUMENT`] without one.
     waiting: bool,
+    /// The window's Spaces, for Open In.
+    spaces: Vec<PeekSpace>,
+    /// Find in the card's page, over its top trailing corner as in a tab.
+    find_bar: Option<(gpui::Entity<FindBar>, gpui::Subscription)>,
+    /// The note showing the page's new zoom, and the timer that draws it again as it starts to fade.
+    zoom_note: Option<ZoomNote>,
+    zoom_note_task: Option<Task<()>>,
     _opening: Option<Task<()>>,
     focus_handle: FocusHandle,
     _events: Task<()>,
@@ -113,11 +135,13 @@ pub struct PeekPanel {
 impl EventEmitter<PeekEvent> for PeekPanel {}
 
 impl PeekPanel {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         engine: Rc<dyn PageEngine>,
         url: String,
         profile: PageProfile,
         placement: Placement,
+        spaces: Vec<PeekSpace>,
         events: async_channel::Receiver<PageEvent>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -142,6 +166,10 @@ impl PeekPanel {
             picture: None,
             // Elsewhere the card's window cannot be unseen: it springs out at once.
             waiting: cfg!(target_os = "macos"),
+            spaces,
+            find_bar: None,
+            zoom_note: None,
+            zoom_note_task: None,
             _opening: None,
             focus_handle: cx.focus_handle(),
             _events: events,
@@ -196,6 +224,9 @@ impl PeekPanel {
         let surface = match PageSurface::new(window, cx, |view| {
             view.reserve_action::<ClosePeek>();
             view.reserve_action::<OpenPeekInTab>();
+            view.reserve_action::<ShowPeekSpaces>();
+            view.reserve_action::<FindInPage>();
+            zoom::reserve(view);
         }) {
             Ok(surface) => surface,
             Err(error) => {
@@ -259,9 +290,91 @@ impl PeekPanel {
                     self.page = None;
                 }
             }
+            PageEvent::FindResult { page, matches, active, .. } => {
+                if self.owns_page(page)
+                    && let Some((bar, _)) = &self.find_bar
+                {
+                    bar.update(cx, |bar, cx| bar.set_matches(matches, active, cx));
+                }
+            }
             _ => {}
         }
         cx.notify();
+    }
+
+    /// ⌘F: the find bar over the card's page, at its top trailing corner, or the keyboard back in it.
+    fn find_in_page(&mut self, _: &FindInPage, window: &mut Window, cx: &mut Context<Self>) {
+        if self.page.is_none() || self.closing {
+            return;
+        }
+        if let Some((bar, _)) = &self.find_bar {
+            window.focus(&bar.focus_handle(cx), cx);
+            return;
+        }
+        let bar = cx.new(|cx| FindBar::new(Theme::for_window(window), cx));
+        let subscription = cx.subscribe_in(&bar, window, |this, _, event: &FindEvent, window, cx| {
+            let Some(page) = this.page.as_ref().map(|(page, _)| *page) else { return };
+            match event {
+                FindEvent::Find { text, forward, next } => {
+                    if text.is_empty() {
+                        this.engine.stop_finding(page);
+                    } else {
+                        this.engine.find(page, text, *forward, *next);
+                    }
+                }
+                FindEvent::Dismissed => {
+                    this.engine.stop_finding(page);
+                    this.find_bar = None;
+                    this.focus_page(window, cx);
+                    cx.notify();
+                }
+            }
+        });
+        window.focus(&bar.focus_handle(cx), cx);
+        self.find_bar = Some((bar, subscription));
+        cx.notify();
+    }
+
+    /// Zoom In, Zoom Out and Zoom to Actual Size on the card's page, its new zoom in a note at the page's top
+    /// trailing corner (`BrowserPeekPanel.zoom(step:)`).
+    fn zoom(&mut self, step: zoom::Step, cx: &mut Context<Self>) {
+        let Some((page, _)) = &self.page else { return };
+        let page = *page;
+        let Some(percent) = zoom::stepped(zoom::percent(self.engine.zoom_level(page)), step) else { return };
+        self.engine.set_zoom_level(page, zoom::level(percent));
+        self.zoom_note = Some(ZoomNote::new(percent));
+        self.zoom_note_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(ZoomNote::hold()).await;
+            this.update(cx, |_, cx| cx.notify()).ok();
+        }));
+        cx.notify();
+    }
+
+    /// Open In: a menu of the window's Spaces under its header, at `position` in the card's window; the Space
+    /// chosen takes the page as a tab, as AppKit's Open as Tab menu does.
+    fn show_open_in(&mut self, position: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        use openarc_native::MenuItem;
+        if self.closing || self.url.is_empty() || self.url == "about:blank" || self.spaces.is_empty() {
+            return;
+        }
+        let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
+        let mut items = vec![MenuItem::new("Open In", false)];
+        items.extend(self.spaces.iter().map(|space| MenuItem::new(space.title.clone(), true).symbol(&space.icon)));
+        let spaces = self.spaces.clone();
+        // The menu runs its own event loop, so it shows outside this update.
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(chosen) = anchor.show(position, &items) else { return };
+            let Some(space) = chosen.checked_sub(1).and_then(|index| spaces.get(index)) else { return };
+            let space = space.id.clone();
+            this.update(cx, |this, cx| {
+                if !this.closing {
+                    this.closing = true;
+                    cx.emit(PeekEvent::OpenInSpace(this.url.clone(), space));
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     pub fn focus_page(&self, window: &mut Window, cx: &mut Context<Self>) {
@@ -489,6 +602,18 @@ impl Render for PeekPanel {
             |this, cx| this.open_in_split(cx),
             cx,
         );
+        let open_in_at = point(
+            card.origin.x + px(width - 6. - BUTTON),
+            card.origin.y + px((BAR_HEIGHT - BUTTON) / 2. + BUTTON + 4.),
+        );
+        if self.zoom_note.is_some_and(|note| note.fading()) {
+            window.request_animation_frame();
+        }
+        let (note_fill, note_ink) = zoom::panel_colors(theme.dark);
+        let zoom_note = self.zoom_note.and_then(|note| note.render(note_fill, note_ink));
+        if zoom_note.is_none() {
+            self.zoom_note = None;
+        }
         let label_x = 6. + BUTTON + 8.;
         let label_width = (width - 6. - BUTTON * 2. - 2. - 8. - label_x).max(0.);
         let page_top = BAR_HEIGHT * scale;
@@ -525,6 +650,18 @@ impl Render for PeekPanel {
             .text_color(theme.primary_text)
             .on_action(cx.listener(|this, _: &ClosePeek, _, cx| this.close(cx)))
             .on_action(cx.listener(|this, _: &OpenPeekInTab, _, cx| this.open_in_tab(cx)))
+            .on_action(cx.listener(move |this, _: &ShowPeekSpaces, window, cx| {
+                // Under Open as Tab, as AppKit pops its menu up below the button.
+                this.show_open_in(open_in_at, window, cx);
+            }))
+            .on_action(cx.listener(Self::find_in_page))
+            .when(self.page.is_some(), |root| {
+                root.on_action(cx.listener(|this, _: &zoom::ZoomIn, _, cx| this.zoom(zoom::Step::In, cx)))
+                    .on_action(cx.listener(|this, _: &zoom::ZoomOut, _, cx| this.zoom(zoom::Step::Out, cx)))
+                    .on_action(
+                        cx.listener(|this, _: &zoom::ZoomToActualSize, _, cx| this.zoom(zoom::Step::ActualSize, cx)),
+                    )
+            })
             // A click beside the card, on the page behind, closes it.
             .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| this.close(cx)))
             .child(
@@ -580,6 +717,21 @@ impl Render for PeekPanel {
                     )
                     .child(split)
                     .child(open)
+                    // Open as Tab's menu, from a right click on it.
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px((width - 6. - BUTTON) * scale))
+                            .top(px((BAR_HEIGHT - BUTTON) / 2. * scale))
+                            .size(px(BUTTON * scale))
+                            .on_mouse_down(
+                                MouseButton::Right,
+                                cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
+                                    cx.stop_propagation();
+                                    this.show_open_in(event.position, window, cx);
+                                }),
+                            ),
+                    )
                     .child(
                         div()
                             .id("browser.peek.page")
@@ -589,7 +741,14 @@ impl Render for PeekPanel {
                             .w(px(width * scale))
                             .h(px(page_height))
                             .child(page),
-                    ),
+                    )
+                    // Over the page's top trailing corner: the find bar, the zoom note.
+                    .children(self.find_bar.as_ref().filter(|_| settled).map(|(bar, _)| {
+                        div().absolute().top(px(page_top) + find_bar::INSET).right(find_bar::INSET).child(bar.clone())
+                    }))
+                    .children(zoom_note.filter(|_| settled).map(|note| {
+                        div().absolute().top(px(page_top + zoom::NOTE_TOP)).right(px(zoom::NOTE_TRAILING)).child(note)
+                    })),
             )
     }
 }

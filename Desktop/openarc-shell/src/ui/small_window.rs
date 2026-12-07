@@ -16,10 +16,13 @@ use crate::{
     ui::command_bar::{CommandBar, CommandBarEvent, CommandBarMode, Suggestion},
     ui::{
         chrome_button::{ButtonStyle, PressEffect, chrome_button},
+        find_bar::{self, FindBar, FindEvent},
         symbols::{Weight, symbol},
         text_input::{TextInput, TextInputEvent},
         theme::{self, Theme},
+        window::FindInPage,
         window_controls,
+        zoom::{self, ZoomNote},
     },
 };
 
@@ -31,7 +34,9 @@ actions!(
         EditSmallWindowAddress,
         CancelSmallWindowAddress,
         SpacePickerUp,
-        SpacePickerDown
+        SpacePickerDown,
+        /// ⇧⌘O: Open in's Space picker.
+        ShowSmallWindowSpaces
     ]
 );
 
@@ -63,11 +68,22 @@ const OPEN_IN_TRAILING: Pixels = px(8.);
 const SCREEN_FRACTION: (f32, f32) = (1185. / 1728., 832. / 1084.);
 const SCREEN_MARGIN: f32 = 20.;
 const MIN_SIZE: (f32, f32) = (480., 360.);
+/// How often unused small windows are looked for, the setting of how long one stays open (seconds, 0 for ever),
+/// shared with the Mac app, and its default.
+const SWEEP_INTERVAL: std::time::Duration = std::time::Duration::from_secs(60);
+const LIFETIME_KEY: &str = crate::ui::settings::prefs::key::SMALL_WINDOW_LIFETIME;
+const DEFAULT_LIFETIME: std::time::Duration = std::time::Duration::from_secs(12 * 60 * 60);
+
+/// Whether a small window last in front `unused` ago has outlived `lifetime` seconds; 0 keeps it open.
+fn unused_too_long(unused: std::time::Duration, lifetime: f64) -> bool {
+    lifetime > 0. && unused.as_secs_f64() >= lifetime
+}
 
 pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
     vec![
         KeyBinding::new(crate::ui::keys(format!("{primary}-alt-n")), NewSmallWindow, None),
         KeyBinding::new(crate::ui::keys(format!("{primary}-o")), OpenSmallWindowInTab, Some(KEY_CONTEXT)),
+        KeyBinding::new(crate::ui::keys(format!("{primary}-shift-o")), ShowSmallWindowSpaces, Some(KEY_CONTEXT)),
         KeyBinding::new(crate::ui::keys(format!("{primary}-l")), EditSmallWindowAddress, Some(KEY_CONTEXT)),
         KeyBinding::new("escape", CancelSmallWindowAddress, Some(KEY_CONTEXT)),
         KeyBinding::new("up", SpacePickerUp, Some(SPACE_PICKER_CONTEXT)),
@@ -280,9 +296,17 @@ pub struct SmallWindow {
     address: Entity<TextInput>,
     editing: bool,
     link_copied: Option<Task<()>>,
+    /// Find in the page, over its top trailing corner as in a tab.
+    find_bar: Option<(Entity<FindBar>, Subscription)>,
+    /// The note showing the page's new zoom, and the timer that draws it again as it starts to fade.
+    zoom_note: Option<ZoomNote>,
+    zoom_note_task: Option<Task<()>>,
+    /// When the window was last in front: an unused one closes after the person's chosen time.
+    last_used: std::time::Instant,
     focus_handle: FocusHandle,
     _address_events: Subscription,
     _events: Task<()>,
+    _sweep: Task<()>,
 }
 
 impl SmallWindow {
@@ -313,6 +337,25 @@ impl SmallWindow {
                 }
             }
         });
+        // Every minute: a window in front counts as used; one unused for longer than Settings ▸ Links ▸ Close
+        // Unused Small Windows After closes, as the Mac app's `sweepSmallWindows`.
+        let sweep = cx.spawn_in(window, async move |this, cx| {
+            loop {
+                cx.background_executor().timer(SWEEP_INTERVAL).await;
+                let swept = this.update_in(cx, |this, window, cx| {
+                    let lifetime =
+                        crate::ui::settings::prefs::defaults_double(LIFETIME_KEY, DEFAULT_LIFETIME.as_secs_f64());
+                    if window.is_window_active() {
+                        this.last_used = std::time::Instant::now();
+                    } else if unused_too_long(this.last_used.elapsed(), lifetime) {
+                        crate::platform::perform_close(window, cx);
+                    }
+                });
+                if swept.is_err() {
+                    break;
+                }
+            }
+        });
         let mut this = Self {
             engine,
             picker: None,
@@ -322,16 +365,24 @@ impl SmallWindow {
             address,
             editing: false,
             link_copied: None,
+            find_bar: None,
+            zoom_note: None,
+            zoom_note_task: None,
+            last_used: std::time::Instant::now(),
             focus_handle: cx.focus_handle(),
             _address_events: address_events,
             _events: events,
+            _sweep: sweep,
         };
         this.create_page(&url, window, cx);
         this
     }
 
     fn create_page(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let surface = match PageSurface::new(window, cx, |_| {}) {
+        let surface = match PageSurface::new(window, cx, |view| {
+            view.reserve_action::<FindInPage>();
+            zoom::reserve(view);
+        }) {
             Ok(surface) => surface,
             Err(error) => {
                 log::error!("no page surface: {error:#}");
@@ -380,8 +431,63 @@ impl SmallWindow {
                     self.page = None;
                 }
             }
+            PageEvent::FindResult { page, matches, active, .. } => {
+                if self.owns_page(page)
+                    && let Some((bar, _)) = &self.find_bar
+                {
+                    bar.update(cx, |bar, cx| bar.set_matches(matches, active, cx));
+                }
+            }
             _ => {}
         }
+        cx.notify();
+    }
+
+    /// ⌘F: the find bar over the page's top trailing corner, or the keyboard back in it, as in a tab.
+    fn find_in_page(&mut self, _: &FindInPage, window: &mut Window, cx: &mut Context<Self>) {
+        if self.page.is_none() {
+            return;
+        }
+        if let Some((bar, _)) = &self.find_bar {
+            window.focus(&bar.focus_handle(cx), cx);
+            return;
+        }
+        let bar = cx.new(|cx| FindBar::new(Theme::for_window(window), cx));
+        let subscription = cx.subscribe_in(&bar, window, |this, _, event: &FindEvent, window, cx| {
+            let Some(page) = this.page.as_ref().map(|(page, _)| *page) else { return };
+            match event {
+                FindEvent::Find { text, forward, next } => {
+                    if text.is_empty() {
+                        this.engine.stop_finding(page);
+                    } else {
+                        this.engine.find(page, text, *forward, *next);
+                    }
+                }
+                FindEvent::Dismissed => {
+                    this.engine.stop_finding(page);
+                    this.find_bar = None;
+                    this.focus_page(window, cx);
+                    cx.notify();
+                }
+            }
+        });
+        window.focus(&bar.focus_handle(cx), cx);
+        self.find_bar = Some((bar, subscription));
+        cx.notify();
+    }
+
+    /// Zoom In, Zoom Out and Zoom to Actual Size on the page, its new zoom in a note at the page's top trailing
+    /// corner, as AppKit's small window shows it (`BrowserPeekPanel.zoom(step:)`).
+    fn zoom(&mut self, step: zoom::Step, cx: &mut Context<Self>) {
+        let Some((page, _)) = &self.page else { return };
+        let page = *page;
+        let Some(percent) = zoom::stepped(zoom::percent(self.engine.zoom_level(page)), step) else { return };
+        self.engine.set_zoom_level(page, zoom::level(percent));
+        self.zoom_note = Some(ZoomNote::new(percent));
+        self.zoom_note_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(ZoomNote::hold()).await;
+            this.update(cx, |_, cx| cx.notify()).ok();
+        }));
         cx.notify();
     }
 
@@ -876,6 +982,16 @@ impl Render for SmallWindow {
         let open_in = self.render_open_in(&theme, cx);
         let picker = self.render_picker(cx);
         let page = self.page.as_ref().map(|(_, surface)| surface.element());
+        if self.zoom_note.is_some_and(|note| note.fading()) {
+            window.request_animation_frame();
+        }
+        let (fill, ink) = zoom::panel_colors(theme.dark);
+        let zoom_note = self.zoom_note.and_then(|note| note.render(fill, ink)).map(|note| {
+            div().absolute().top(BAR_HEIGHT + px(zoom::NOTE_TOP)).right(px(zoom::NOTE_TRAILING)).child(note)
+        });
+        if zoom_note.is_none() {
+            self.zoom_note = None;
+        }
         div()
             .id("browser.peek")
             .key_context(KEY_CONTEXT)
@@ -888,6 +1004,15 @@ impl Render for SmallWindow {
             .on_action(cx.listener(Self::open_in_tab))
             .on_action(cx.listener(|this, _: &EditSmallWindowAddress, window, cx| this.edit_address(window, cx)))
             .on_action(cx.listener(Self::cancel_address))
+            .on_action(cx.listener(|this, _: &ShowSmallWindowSpaces, window, cx| this.show_picker(window, cx)))
+            .on_action(cx.listener(Self::find_in_page))
+            .when(self.page.is_some(), |root| {
+                root.on_action(cx.listener(|this, _: &zoom::ZoomIn, _, cx| this.zoom(zoom::Step::In, cx)))
+                    .on_action(cx.listener(|this, _: &zoom::ZoomOut, _, cx| this.zoom(zoom::Step::Out, cx)))
+                    .on_action(
+                        cx.listener(|this, _: &zoom::ZoomToActualSize, _, cx| this.zoom(zoom::Step::ActualSize, cx)),
+                    )
+            })
             .when(self.picker.is_some(), |root| {
                 root.on_mouse_down(
                     gpui::MouseButton::Left,
@@ -926,6 +1051,10 @@ impl Render for SmallWindow {
                     .child(pill)
                     .child(open_in),
             )
+            .children(self.find_bar.as_ref().map(|(bar, _)| {
+                div().absolute().top(BAR_HEIGHT + find_bar::INSET).right(find_bar::INSET).child(bar.clone())
+            }))
+            .children(zoom_note)
             .children(picker)
     }
 }
@@ -949,6 +1078,14 @@ mod tests {
         let visible = Bounds { origin: point(px(0.), px(33.)), size: size(px(1728.), px(1084.)) };
         let frame = frame_in(visible);
         assert_eq!(frame, Bounds { origin: point(px(523.), px(53.)), size: size(px(1185.), px(832.)) });
+    }
+
+    #[test]
+    fn an_unused_small_window_closes_after_its_lifetime_unless_kept() {
+        let hour = std::time::Duration::from_secs(3600);
+        assert!(!unused_too_long(hour / 2, 3600.));
+        assert!(unused_too_long(hour, 3600.));
+        assert!(!unused_too_long(hour * 100, 0.));
     }
 
     #[test]

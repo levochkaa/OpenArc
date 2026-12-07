@@ -8,7 +8,7 @@ use gpui::{Bounds, Context, Pixels, Point, Subscription, Window, WindowHandle, p
 use super::{BrowserWindow, windows};
 use crate::ui::{
     motion::Animated,
-    peek::{self, PageProfile, PeekEvent, PeekPanel, Placement},
+    peek::{self, PageProfile, PeekEvent, PeekPanel, PeekSpace, Placement},
 };
 
 /// The window's Peek card and how far the page behind it has stepped back.
@@ -72,11 +72,25 @@ impl BrowserWindow {
             window_background: gpui::WindowBackgroundAppearance::Transparent,
             ..gpui::WindowOptions::default()
         };
+        // Open In offers the window's Spaces, none in a window without them.
+        let spaces: Vec<PeekSpace> = if self.is_spaceless() {
+            Vec::new()
+        } else {
+            self.session
+                .spaces
+                .iter()
+                .map(|space| PeekSpace {
+                    id: space.id.clone(),
+                    title: if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() },
+                    icon: space.system_image_name.clone(),
+                })
+                .collect()
+        };
         let engine = self.engine.clone();
         let (sender, receiver) = async_channel::unbounded();
         let parent = crate::platform::native_view(window);
         let opened = cx.open_window(options, move |popup, cx| {
-            cx.new(|cx| PeekPanel::new(engine, url, profile, placement, receiver, popup, cx))
+            cx.new(|cx| PeekPanel::new(engine, url, profile, placement, spaces, receiver, popup, cx))
         });
         let Ok(handle) = opened else { return };
         let Ok(panel) = handle.update(cx, |panel, popup, cx| {
@@ -130,6 +144,15 @@ impl BrowserWindow {
             PeekEvent::Closed => self.remove_peek(cx),
             PeekEvent::OpenInTab(url) => {
                 self.dismiss_peek(cx);
+                self.session.open_tab(&url);
+                self.show_current_tab(window, cx);
+                self.schedule_save(cx);
+            }
+            PeekEvent::OpenInSpace(url, space) => {
+                self.dismiss_peek(cx);
+                if self.session.selected_space().id != space {
+                    self.select_space(&space, window, cx);
+                }
                 self.session.open_tab(&url);
                 self.show_current_tab(window, cx);
                 self.schedule_save(cx);
