@@ -266,9 +266,9 @@ impl PluginView {
             }
             "Item" => {
                 let icon = node.icon.as_deref().map(|name| {
-                    // An image view's symbol at its default size and tint (the secondary label's), never squeezed
-                    // by a long title beside it.
-                    let glyph = symbol(name, 15., Weight::Regular);
+                    // An image view's symbol at its default size (13 pt) and tint (the secondary label's), never
+                    // squeezed by a long title beside it.
+                    let glyph = symbol(name, 13., Weight::Regular);
                     svg()
                         .path(glyph.path)
                         .flex_none()
