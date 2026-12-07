@@ -25,6 +25,15 @@ const FAVICON_SIDE: u32 = 32;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const ICON_SIDE: u32 = 64;
 
+/// The address a page the engine opened starts its tab with. A shared Space's link (`openarc://share/<id>`) and a
+/// web sign-in's callback go to the app and never load, so their page stays blank, and so does its tab, as the Mac
+/// app's tab follows the page there.
+pub(crate) fn opened_page_address(url: &str) -> &str {
+    let handed_over =
+        openarc_core::share::link_id(url).is_some() || url.to_ascii_lowercase().starts_with("openarc-auth:");
+    if handed_over { "about:blank" } else { url }
+}
+
 /// The text of a share call's failure (`BrowserShareStore.message(for:)`).
 fn message(error: &ShareError) -> String {
     match error {
@@ -448,5 +457,13 @@ mod tests {
         assert_eq!(icon_ink(&[]), [0x31, 0x39, 0xFB]);
         assert_eq!(icon_ink(&["#000000".to_owned()]), [0xFF, 0xFA, 0xDD]);
         assert_eq!(icon_ink(&["#FFFFFF".to_owned()]), [0x1B, 0x1D, 0x3A]);
+    }
+
+    #[test]
+    fn a_page_opened_at_a_link_the_app_takes_stays_blank() {
+        assert_eq!(opened_page_address("openarc://share/abcdefghij"), "about:blank");
+        assert_eq!(opened_page_address("OpenArc-Auth://callback?code=1"), "about:blank");
+        assert_eq!(opened_page_address("https://example.com/"), "https://example.com/");
+        assert_eq!(opened_page_address("openarc://settings"), "openarc://settings");
     }
 }

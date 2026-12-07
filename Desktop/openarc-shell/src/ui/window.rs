@@ -1392,7 +1392,7 @@ impl BrowserWindow {
                 self.schedule_save(cx);
             }
             PageEvent::Opened { page, url, foreground, .. } => {
-                let tab = self.session.open_page_tab(&url, foreground);
+                let tab = self.session.open_page_tab(share::opened_page_address(&url), foreground);
                 match PageSurface::new(window, cx, reserve_shortcuts) {
                     // SAFETY: the surface's handle is live while the surface is.
                     Ok(surface) if unsafe { self.engine.attach_page(page, surface.parent()) } => {
