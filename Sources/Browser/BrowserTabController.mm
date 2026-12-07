@@ -3674,6 +3674,33 @@ bool RunBasicPageContextCommand(CefRefPtr<CefBrowser> browser,
   }
 }
 
+/// A cookie as the Chrome engine's cookie visitor reports it, for the URL loading system: a domain with a leading dot
+/// goes to its subdomains too, one without stays with its host. Nil when it lacks a name or a domain.
+NSHTTPCookie *ChromiumHTTPCookie(NSDictionary<NSString *, id> *cookie) {
+  NSString *name = cookie[@"name"];
+  NSString *domain = cookie[@"domain"];
+  if (![name isKindOfClass:NSString.class] || ![domain isKindOfClass:NSString.class] || domain.length == 0) {
+    return nil;
+  }
+  NSString *path = [cookie[@"path"] isKindOfClass:NSString.class] && [cookie[@"path"] length] > 0 ? cookie[@"path"]
+                                                                                                  : @"/";
+  NSMutableDictionary<NSHTTPCookiePropertyKey, id> *properties = [@{
+    NSHTTPCookieName : name,
+    NSHTTPCookieValue : [cookie[@"value"] isKindOfClass:NSString.class] ? cookie[@"value"] : @"",
+    NSHTTPCookieDomain : domain,
+    NSHTTPCookiePath : path,
+  } mutableCopy];
+  if ([cookie[@"secure"] boolValue]) {
+    properties[NSHTTPCookieSecure] = @"TRUE";
+  }
+  if ([cookie[@"hasExpires"] boolValue]) {
+    // Microseconds since 1601, Chromium's clock.
+    const double seconds = [cookie[@"expires"] doubleValue] / 1e6 - 11644473600.0;
+    properties[NSHTTPCookieExpires] = [NSDate dateWithTimeIntervalSince1970:seconds];
+  }
+  return [NSHTTPCookie cookieWithProperties:properties];
+}
+
 /// One GET, read to the end. A 401 fails it here instead of opening Chromium's password window.
 class BrowserTextRequestClient final : public CefURLRequestClient {
  public:
@@ -7860,6 +7887,13 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
             inTabWithID:(NSString *)tabID
              completion:(void (^)(NSString *))completion {
   auto it = _tabRecords.find(ToStdString(tabID));
+  if (it != _tabRecords.end() && !it->second.browser && ChromePageOfRecord(it->second) != nil) {
+    [self fetchChromeText:urlString
+        firstPartyURLString:firstPartyURLString
+                profilePath:it->second.profileCachePath ?: _profileCachePath
+                 completion:completion];
+    return;
+  }
   if (it == _tabRecords.end() || !it->second.browser) {
     completion(nil);
     return;
@@ -7871,6 +7905,54 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   request->SetFlags(UR_FLAG_ALLOW_STORED_CREDENTIALS | UR_FLAG_SKIP_CACHE);
   CefRefPtr<BrowserTextRequestClient> client = new BrowserTextRequestClient(completion);
   client->Start(request, it->second.browser->GetHost()->GetRequestContext());
+}
+
+/// The Chrome engine's side of fetchText: Chrome makes no requests for the app, so the request goes out from here
+/// with the profile's cookies, from which the URL loading system picks those of the address, as the page would send
+/// them. `completion` gets nil for anything but a 200 answer.
+- (void)fetchChromeText:(NSString *)urlString
+    firstPartyURLString:(NSString *)firstPartyURLString
+            profilePath:(nullable NSString *)profilePath
+             completion:(void (^)(NSString *))completion {
+  Class<BrowserChromeEngine> engine = BrowserChromeEngineClass();
+  NSURL *url = [NSURL URLWithString:urlString];
+  if (url == nil || ![(Class)engine respondsToSelector:@selector(copyCookiesOfProfilePath:ephemeral:completion:)]) {
+    completion(nil);
+    return;
+  }
+  void (^done)(NSString *) = [completion copy];
+  NSURL *firstParty = [NSURL URLWithString:firstPartyURLString];
+  [engine copyCookiesOfProfilePath:profilePath.length > 0 ? profilePath : nil
+                         ephemeral:_usesEphemeralRequestContext
+                        completion:^(NSArray<NSDictionary<NSString *, id> *> *cookies) {
+                          NSURLSessionConfiguration *configuration =
+                              NSURLSessionConfiguration.ephemeralSessionConfiguration;
+                          configuration.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
+                          for (NSDictionary<NSString *, id> *cookie in cookies) {
+                            NSHTTPCookie *made = ChromiumHTTPCookie(cookie);
+                            if (made != nil) {
+                              [configuration.HTTPCookieStorage setCookie:made];
+                            }
+                          }
+                          NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
+                          request.mainDocumentURL = firstParty ?: url;
+                          NSURLSession *session = [NSURLSession sessionWithConfiguration:configuration];
+                          [[session dataTaskWithRequest:request
+                                      completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+                                        const NSInteger status =
+                                            [response isKindOfClass:NSHTTPURLResponse.class]
+                                                ? ((NSHTTPURLResponse *)response).statusCode
+                                                : 0;
+                                        NSString *text = error == nil && status == 200 && data != nil
+                                                             ? [[NSString alloc] initWithData:data
+                                                                                     encoding:NSUTF8StringEncoding]
+                                                             : nil;
+                                        dispatch_async(dispatch_get_main_queue(), ^{
+                                          done(text);
+                                        });
+                                      }] resume];
+                          [session finishTasksAndInvalidate];
+                        }];
 }
 
 - (NSInteger)importCookies:(NSArray<NSDictionary<NSString *, id> *> *)cookies
