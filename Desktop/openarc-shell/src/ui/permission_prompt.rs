@@ -82,7 +82,13 @@ impl PermissionPrompt {
         px(PADDING * 2. + 20. + 12. + self.kinds.len() as f32 * 24. + 12. + BUTTON_HEIGHT)
     }
 
-    fn answer(&mut self, answer: Option<bool>, cx: &mut Context<Self>) {
+    /// "<site> wants to: <kind>, <kind>", for checks.
+    pub fn describe(&self) -> String {
+        format!("{}: {}", self.title, self.kinds.join(", "))
+    }
+
+    /// Answers as the prompt's button does, once its input delay is over.
+    pub fn answer(&mut self, answer: Option<bool>, cx: &mut Context<Self>) {
         if self.shown_at.elapsed() < INPUT_DELAY {
             return;
         }

@@ -69,6 +69,14 @@ impl PasswordPrompt {
         Self { ask, theme }
     }
 
+    /// What it asks: "save <site> <username>" or "fill <site> <username>…", for checks.
+    pub fn describe(&self) -> String {
+        match &self.ask {
+            PasswordAsk::Save { host, username, .. } => format!("save {host} {username}"),
+            PasswordAsk::Fill { host, accounts } => format!("fill {host} {}", accounts.join(" ")),
+        }
+    }
+
     pub fn height(&self) -> Pixels {
         match &self.ask {
             PasswordAsk::Save { .. } => px(96.),

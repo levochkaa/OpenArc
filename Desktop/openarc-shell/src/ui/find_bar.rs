@@ -103,6 +103,15 @@ impl FindBar {
         cx.notify();
     }
 
+    /// How many matches the engine counted for the text, when it counted any.
+    pub fn match_count(&self) -> Option<i64> {
+        match self.result {
+            FindResult::Matches { count, .. } => Some(count),
+            FindResult::NotFound => Some(0),
+            FindResult::None => None,
+        }
+    }
+
     /// Matches were found, which Find Next and Find Previous step through.
     pub fn has_matches(&self) -> bool {
         matches!(self.result, FindResult::Matches { count, .. } if count > 0)

@@ -26,11 +26,14 @@
 //!   type-boost-code <text>     types into the code panel's editor (`\n` for a new line), as its keys do
 //!   easel-picture <path>       writes the shown Easel's picture to a PNG at the path, as Save as Image… does
 //!   window-picture <path>      writes the window's last frame, rendered again off screen, to a PNG at the path
+//!   permission allow|block     answers the shown page's permission prompt, as its buttons do
+//!   password save|not-now|never|fill
+//!                              answers the password prompt, as its buttons do (fill: its first sign-in)
 
 use super::boosts::BoostsHost as _;
 use std::{fmt::Write as _, path::PathBuf, time::Duration};
 
-use gpui::{Context, Window};
+use gpui::{App, Context, Window};
 
 use super::BrowserWindow;
 
@@ -130,6 +133,29 @@ impl BrowserWindow {
                 self.open_extension(argument, window, cx);
                 if self.extension_popup.is_some() { "ok".to_owned() } else { "error: no popup".to_owned() }
             }
+            "permission" => {
+                let answer = match argument {
+                    "allow" => Some(true),
+                    "block" => Some(false),
+                    _ => return format!("error: allow or block, not {argument}"),
+                };
+                let Some(open) = &self.permission_prompt else { return "error: no permission prompt".to_owned() };
+                open.view.update(cx, |prompt, cx| prompt.answer(answer, cx));
+                "ok".to_owned()
+            }
+            "password" => {
+                use crate::ui::password_prompt::PasswordChoice;
+                let choice = match argument {
+                    "save" => PasswordChoice::Save,
+                    "not-now" => PasswordChoice::NotNow,
+                    "never" => PasswordChoice::Never,
+                    "fill" => PasswordChoice::Fill(0),
+                    _ => return format!("error: save, not-now, never or fill, not {argument}"),
+                };
+                let Some(open) = &self.password_prompt else { return "error: no password prompt".to_owned() };
+                open.view.clone().update(cx, |_, cx| cx.emit(choice));
+                "ok".to_owned()
+            }
             "github-live-folder" => {
                 let space = self.session.selected_space().id.clone();
                 self.create_github_live_folder(&space, window, cx);
@@ -171,7 +197,7 @@ impl BrowserWindow {
                 openarc_native::set_app_appearance(argument);
                 "ok".to_owned()
             }
-            "state" => self.control_state(),
+            "state" => self.control_state(cx),
             "windows" => self.describe_windows(window, cx),
             "boosts" => self.control_boosts(),
             "edit-boost" => {
@@ -216,7 +242,7 @@ impl BrowserWindow {
     }
 
     /// What the window shows, as JSON.
-    fn control_state(&self) -> String {
+    fn control_state(&self, cx: &App) -> String {
         let text = |value: &str| {
             let mut quoted = String::from("\"");
             for character in value.chars() {
@@ -252,8 +278,24 @@ impl BrowserWindow {
             .collect();
         let shown = self.session.shown_tab();
         let space = self.session.selected_space();
+        let optional = |value: Option<String>| value.as_deref().map_or("null".to_owned(), text);
+        let downloads: Vec<String> = self
+            .downloads
+            .iter()
+            .map(|download| text(&format!("{} {:?} {}", download.file_name, download.state, download.path)))
+            .collect();
+        let extras = format!(
+            ",\"permission\":{},\"password\":{},\"find_matches\":{},\"download_items\":[{}]",
+            optional(self.permission_prompt.as_ref().map(|open| open.view.read(cx).describe())),
+            optional(self.password_prompt.as_ref().map(|open| open.view.read(cx).describe())),
+            self.find_bar
+                .as_ref()
+                .and_then(|(bar, ..)| bar.read(cx).match_count())
+                .map_or("null".to_owned(), |count| count.to_string()),
+            downloads.join(","),
+        );
         format!(
-            "{{\"space\":{},\"shown\":{},\"url\":{},\"sidebar\":{},\"pinned_collapsed\":{},\"command_bar\":{},\"find_bar\":{},\"favorites\":{},\"pinned\":[{}],\"tabs\":{},\"downloads\":{},\"theme\":{},\"library\":{}}}",
+            "{{\"space\":{},\"shown\":{},\"url\":{},\"sidebar\":{},\"pinned_collapsed\":{},\"command_bar\":{},\"find_bar\":{},\"favorites\":{},\"pinned\":[{}],\"tabs\":{},\"downloads\":{},\"theme\":{},\"library\":{}{extras}}}",
             text(&space.title),
             text(&shown.map(|tab| tab.display_title()).unwrap_or_default()),
             text(shown.map_or("", |tab| tab.url())),
