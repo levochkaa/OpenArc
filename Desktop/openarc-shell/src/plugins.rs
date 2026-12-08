@@ -33,6 +33,7 @@ const MAX_PLUGINS: usize = 64;
 /// A plugin's storage holds at most this much.
 const MAX_STORAGE: usize = 2 << 20;
 /// An answer `net.fetch` hands back is at most this large.
+#[cfg_attr(not(unix), allow(dead_code))]
 const MAX_FETCH: usize = 8 << 20;
 /// How often the folder is looked at for changes, and the tabs for the events plugins asked for.
 const WATCH_INTERVAL: Duration = Duration::from_millis(500);
@@ -1211,7 +1212,8 @@ fn fetch(params: &Map<String, Value>, manifest: &CorePluginManifest) -> Result<V
 mod host {
     use super::*;
 
-    /// What a host tells the main thread.
+    /// What a host tells the main thread. Windows starts no host yet.
+    #[cfg_attr(not(unix), allow(dead_code))]
     pub(super) enum Event {
         Request { id: Value, method: String, params: String },
         Log { level: String, text: String },
@@ -1465,6 +1467,7 @@ mod host {
     }
 
     /// A line from the host: an answer to a call, the main having run, a log line or a request.
+    #[cfg_attr(not(unix), allow(dead_code))]
     fn handle(shared: &Arc<Mutex<Shared>>, events: &async_channel::Sender<Event>, message: Value) {
         if let Some(reply) = message.get("reply").and_then(Value::as_u64) {
             let waiter = shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).waiting.remove(&reply);
