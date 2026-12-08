@@ -54,20 +54,25 @@ extension BrowserAgentService {
             throw error
         }
         await settle(model, tab.id, from: startURL)
-        // The person's own tab gets its dialogs back; an agent's tab keeps answering them.
+        // The person's own tab gets its dialogs back; an agent's tab keeps answering them. This is the last thing
+        // the action asks the page: a print() it held opens the print dialog now, and Chromium's print preview
+        // holds the page until it closes, so the controls are read before.
         let agentTab = sessions.values.contains { $0.owned.contains(tab.id) }
-        let dialogs = try? await run(
-            model,
-            tab.id,
-            script: coreAgentDialogTakeScript(key: dialogKey, restore: !agentTab),
-        )
-        guard reports else { return result }
-        var report = [String]()
-        if let dialogs = dialogs as? [[String: Any]], !dialogs.isEmpty,
-           let json = try? JSONSerialization.data(withJSONObject: dialogs)
-        {
-            report.append(coreAgentDialogReport(dialogsJson: String(decoding: json, as: UTF8.self)))
+        func takeDialogs() async -> [String] {
+            guard let dialogs = try? await run(
+                model,
+                tab.id,
+                script: coreAgentDialogTakeScript(key: dialogKey, restore: !agentTab),
+            ) as? [[String: Any]], !dialogs.isEmpty,
+                  let json = try? JSONSerialization.data(withJSONObject: dialogs)
+            else { return [] }
+            return [coreAgentDialogReport(dialogsJson: String(decoding: json, as: UTF8.self))]
         }
+        guard reports else {
+            _ = await takeDialogs()
+            return result
+        }
+        var report = [String]()
         for opened in model.tabs where !tabsBefore.contains(opened.id) {
             report.append("opened tab \(opened.id): \(opened.urlString)")
         }
@@ -87,6 +92,7 @@ extension BrowserAgentService {
         } else if let before, let after = await controls(model, current) {
             report.append(coreAgentChanges(before: before, after: after, limit: coreAgentChangesBudget()))
         }
+        await report.insert(contentsOf: takeDialogs(), at: 0)
         result["changes"] = report.joined(separator: "\n")
         return result
     }
