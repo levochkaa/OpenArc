@@ -960,7 +960,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   0.6 %, `max-tidy-done` 1.7 %, `max-pin-title` 0.9 %, `max-pin-title-done` 0.8 %, `max-ask-row` 1.1 %,
   `max-ask-answer` 1.2 %, `max-ask-closed` 0.8 %, `max-preview-loading` 1.4 %, `max-preview` 1.6 %,
   `max-preview-closed` 0.9 %, `max-download` 2.0 % (the AppKit copy also shows the engine's own download bubble, a
-  window of the engine over the address field: open), `max-download-undo` 0.8 % (Undo pressed through accessibility
+  window of the engine over the address field: the engine's hidden window rides along over the AppKit window and
+  the bubble hangs from its toolbar, while the shell's hidden window stays off screen with its bubble;
+  `download-bubble.patch` turns Chrome's download UI off and waits for the next engine build, see
+  [chrome-engine.md](chrome-engine.md)), `max-download-undo` 0.8 % (Undo pressed through accessibility
   takes the name back in both), `max-instant-blank` 1.4 %, `max-instant` 1.4 % (2026-12-08). Left: no beep when Tidy
   Tabs finds nothing to group (the checks play no sound).
 - Handoff. GPUI: the window offers its shown web page as an `NSUserActivityTypeBrowsingWeb` activity, current while
