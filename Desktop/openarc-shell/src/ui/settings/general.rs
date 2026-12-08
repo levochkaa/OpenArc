@@ -27,7 +27,8 @@ pub(super) fn render(
         key::AUTOMATIC_UPDATES,
         true,
         colors,
-        |_, _| {},
+        // The Mac app's updater takes it at once, as the toast's checkbox does.
+        |on, _| openarc_native::updates::set_automatic(on),
     )];
     if hosted {
         general.push(string_picker(

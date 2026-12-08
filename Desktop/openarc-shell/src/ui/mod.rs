@@ -40,6 +40,7 @@ pub mod text_services;
 pub mod theme;
 pub mod theme_editor;
 pub mod tooltip;
+pub mod updates;
 pub mod web_app;
 pub mod window;
 pub mod window_controls;

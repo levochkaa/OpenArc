@@ -1,0 +1,57 @@
+// Updates for the shell. Sparkle and the AppKit interface's update policy live in the Mac app the shell runs in, whose
+// `OpenArcUpdates` class (`Sources/Browser/GPUIShell/BrowserGPUIUpdates.swift`) runs them; the shell draws the toast
+// it reports. Everything here runs on the main thread.
+
+#import <Foundation/Foundation.h>
+
+#include <stdbool.h>
+
+@protocol OpenArcUpdatesBridge
++ (void)startWithChanged:(void (^)(NSString* _Nullable title, NSString* _Nullable action))changed;
++ (void)performToastAction;
++ (void)checkForUpdates;
++ (BOOL)canCheckForUpdates;
++ (BOOL)isInstallingUpdate;
++ (BOOL)automaticUpdatesEnabled;
++ (void)setAutomaticUpdatesEnabled:(BOOL)enabled;
+@end
+
+static Class<OpenArcUpdatesBridge> OpenArcUpdatesClass(void) {
+  Class bridge = NSClassFromString(@"OpenArcUpdates");
+  return [bridge respondsToSelector:@selector(startWithChanged:)] ? (Class<OpenArcUpdatesBridge>)bridge : nil;
+}
+
+typedef void (*OpenArcUpdatesChanged)(void* context, const char* title, const char* action);
+
+/// Starts the updater; `changed` gets the toast's title and action title, or NULLs, now and each time it changes.
+/// False when the app has no bridge (a shell outside the Mac app).
+bool oa_updates_start(OpenArcUpdatesChanged changed, void* context) {
+  Class<OpenArcUpdatesBridge> bridge = OpenArcUpdatesClass();
+  if (!bridge) {
+    return false;
+  }
+  [bridge startWithChanged:^(NSString* title, NSString* action) {
+    changed(context, title.UTF8String, action.UTF8String);
+  }];
+  return true;
+}
+
+void oa_updates_perform_toast_action(void) {
+  [OpenArcUpdatesClass() performToastAction];
+}
+
+void oa_updates_check(void) {
+  [OpenArcUpdatesClass() checkForUpdates];
+}
+
+bool oa_updates_can_check(void) {
+  return [OpenArcUpdatesClass() canCheckForUpdates];
+}
+
+bool oa_updates_installing(void) {
+  return [OpenArcUpdatesClass() isInstallingUpdate];
+}
+
+void oa_updates_set_automatic(bool enabled) {
+  [OpenArcUpdatesClass() setAutomaticUpdatesEnabled:enabled];
+}

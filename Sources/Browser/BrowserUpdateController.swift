@@ -96,6 +96,7 @@ import Sparkle
             updaterDelegate: self,
             userDriverDelegate: nil,
         )
+        showParityToast()
     }
 
     deinit {
@@ -227,6 +228,17 @@ import Sparkle
         }
 
         updaterController?.updater.checkForUpdatesInBackground()
+    }
+
+    /// A parity run's copy (`--parity-background`, script/gpui_shell/parity.py) shows the toast without an update:
+    /// `OPENARC_PARITY_UPDATE_TOAST` is `ready` or `failed`.
+    private func showParityToast() {
+        guard CommandLine.arguments.contains("--parity-background") else { return }
+        switch ProcessInfo.processInfo.environment["OPENARC_PARITY_UPDATE_TOAST"] {
+        case "ready": toastState.updateDownloaded(fullArchiveURL: nil)
+        case "failed": toastState.updateFailed(sparkleErrorCode: 4000)
+        default: break
+        }
     }
 
     private func showDownloadedUpdateToast(for item: SUAppcastItem) {

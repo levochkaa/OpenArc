@@ -202,7 +202,9 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                 .disabled(extra.default_browser),
             MenuItem::separator(),
             MenuItem::action("Import from Another Browser…", super::onboarding::ImportFromBrowser),
-            unavailable("Check for Updates…"),
+            // Sparkle's, from the Mac app the shell runs in; none elsewhere.
+            MenuItem::action("Check for Updates…", super::updates::CheckForUpdates)
+                .disabled(!openarc_native::updates::can_check()),
             MenuItem::separator(),
             MenuItem::os_submenu("Services", SystemMenuType::Services),
             MenuItem::separator(),

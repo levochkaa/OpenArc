@@ -329,6 +329,7 @@ pub use portrait::CaptureInPortraitMode;
 mod scroll_gestures;
 mod switcher;
 mod undo;
+mod update_toast;
 mod window_drag;
 pub mod windows;
 
@@ -415,6 +416,8 @@ pub struct BrowserWindow {
     muted: std::collections::HashSet<TabId>,
     /// Tabs whose renderer went away (`window/sad_tab.rs`).
     crashes: sad_tab::Crashes,
+    /// The update toast over the dock (`window/update_toast.rs`).
+    update_toast: update_toast::UpdateToastState,
     /// What the tabs play, and the mini players above the dock (`window/mini_player.rs`).
     tab_media: crate::media::TabMedia,
     mini_players: mini_player::MiniPlayers,
@@ -674,6 +677,7 @@ impl BrowserWindow {
             audible: Default::default(),
             muted: Default::default(),
             crashes: Default::default(),
+            update_toast: Default::default(),
             tab_media: Default::default(),
             mini_players: Default::default(),
             sidebar_visible: true,

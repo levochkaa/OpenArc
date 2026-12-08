@@ -12,6 +12,7 @@ pub mod pip;
 pub mod plugins;
 pub mod processes;
 pub mod settings;
+pub mod updates;
 #[cfg(target_os = "macos")]
 pub mod web_app;
 pub mod writing_tools;

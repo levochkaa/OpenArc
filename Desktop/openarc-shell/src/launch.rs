@@ -141,6 +141,7 @@ impl Startup {
                 ui::open_web_app(configuration, engine, events, self.activate, cx);
                 return;
             }
+            ui::updates::start(cx);
             let session = Session::new(self.snapshot);
             if let Err(error) = ui::open_window(session, self.storage, engine, events, self.activate, cx) {
                 log::error!("cannot open a window: {error:#}");
