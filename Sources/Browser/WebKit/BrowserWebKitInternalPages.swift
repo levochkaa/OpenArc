@@ -75,7 +75,7 @@ import WebKit
             return notFound
         case .passwords:
             return html(coreInternalMessagePageHtml(
-                title: BrowserStrings.settingsPasswords,
+                title: BrowserStrings.settingsPasswordsTab,
                 message: BrowserStrings.passwordsInSettingsMessage,
                 linkTitle: BrowserStrings.shareOpenSettings,
                 linkUrl: passwordSettingsURLString,

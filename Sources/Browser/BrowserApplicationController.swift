@@ -252,7 +252,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
             object: nil,
             queue: .main,
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.presentSettingsWindow(pane: .profiles) }
+            MainActor.assumeIsolated { self?.presentSettingsWindow(pane: .passwords) }
         }
         // SIGTERM (logout, shutdown, an update, kill): the engine ends its session on the main thread and then ends
         // the process at once, so the usual quit never runs. Save what quitting saves, synchronously, before that.

@@ -3,6 +3,8 @@
 import AppKit
 import Testing
 
+// MARK: - BrowserNativeSettingsTests
+
 @Suite(.serialized)
 @MainActor struct BrowserNativeSettingsTests {
     // MARK: Private
@@ -163,6 +165,38 @@ import Testing
 
     @Test func accountsPaneExistsOnlyWithTheHostedService() {
         #expect(BrowserSettingsPane.available.contains(.accounts) == BrowserHostedService.isEnabled)
+    }
+
+    @Test func savedSignInsHaveTheirOwnPaneOutsideProfiles() throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanup() }
+        let store = SettingsPasswordStore()
+        let login = BrowserSavedLogin(origin: "https://example.com", username: "lev")
+        _ = store.save("secret", for: login)
+        fixture.model.passwordStore = store
+        func shows(_ host: String, in pane: BrowserSettingsPane) -> Bool {
+            descendants(fixture.controller(pane).view).contains { ($0 as? NSTextField)?.stringValue == host }
+        }
+        #expect(shows(login.host, in: .passwords))
+        #expect(!shows(login.host, in: .profiles))
+        #expect(BrowserSettingsPane.passwords.title == BrowserStrings.settingsPasswordsTab)
+
+        let later = BrowserSavedLogin(origin: "https://example.org", username: "lev")
+        let controller = fixture.controller(.passwords)
+        _ = controller.view
+        _ = store.save("secret", for: later)
+        controller.viewWillAppear()
+        #expect(descendants(controller.view).contains { ($0 as? NSTextField)?.stringValue == later.host })
+
+        // A row without a username keeps its buttons at the trailing edge, as the others do.
+        _ = store.save("secret", for: BrowserSavedLogin(origin: "https://example.net", username: ""))
+        controller.viewWillAppear()
+        controller.view.layoutSubtreeIfNeeded()
+        let edges = descendants(controller.view)
+            .filter { ($0 as? BrowserActionButton)?.title == BrowserStrings.passwordEdit }
+            .map { $0.convert($0.bounds, to: controller.view).maxX }
+        #expect(edges.count == 3)
+        #expect(try #require(edges.max()) - #require(edges.min()) < 0.5)
     }
 
     @Test func everyPaneLaysOutNativeContentWithinTheViewport() throws {
@@ -388,4 +422,19 @@ import Testing
         }
         #expect(predicate())
     }
+}
+
+// MARK: - SettingsPasswordStore
+
+private final class SettingsPasswordStore: BrowserPasswordStoring {
+    var items = [BrowserSavedLogin: String]()
+
+    func allLogins() -> [BrowserSavedLogin] { items.keys.sorted { $0.id < $1.id } }
+    func password(for login: BrowserSavedLogin) -> String? { items[login] }
+    func save(_ password: String, for login: BrowserSavedLogin) -> Bool {
+        items[login] = password
+        return true
+    }
+
+    func delete(_ login: BrowserSavedLogin) { items[login] = nil }
 }

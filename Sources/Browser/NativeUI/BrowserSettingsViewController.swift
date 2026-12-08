@@ -361,6 +361,7 @@ enum BrowserSettingsPane: String, CaseIterable, Hashable {
     case accounts
     case general
     case profiles
+    case passwords
     case max
     case links
     case shortcuts
@@ -383,6 +384,8 @@ enum BrowserSettingsPane: String, CaseIterable, Hashable {
             BrowserStrings.settingsLinksTab
         case .profiles:
             BrowserStrings.settingsProfilesTab
+        case .passwords:
+            BrowserStrings.settingsPasswordsTab
         case .max:
             BrowserStrings.maxPaneTitle
         case .shortcuts:
@@ -404,6 +407,8 @@ enum BrowserSettingsPane: String, CaseIterable, Hashable {
             "link"
         case .profiles:
             "person.2"
+        case .passwords:
+            "key"
         case .max:
             "sparkles"
         case .shortcuts:
@@ -547,6 +552,10 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             // Spaces may have changed since the pane was built.
             refreshLinkRoutes()
         }
+        if pane == .passwords {
+            // Pages may have saved sign-ins since the pane was built.
+            refreshPasswords()
+        }
         if pane == .accounts, let accountStore, !accountStore.isAuthenticated, accountStore.providers == nil {
             Task { await accountStore.loadProviders() }
         }
@@ -665,6 +674,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         case .general: configureGeneral()
         case .links: configureLinks()
         case .profiles: configureProfiles()
+        case .passwords: configurePasswords()
         case .max: break
         case .shortcuts: configureShortcuts()
         case .icon: configureIcon()
@@ -1505,7 +1515,6 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                 ),
             ]),
             section(BrowserStrings.settingsDownloadsTitle, rows: [downloadLocationRow()]),
-            section(BrowserStrings.settingsPasswords, body: passwordsBody),
             section(BrowserStrings.settingsAddresses, body: addressesBody),
             section(BrowserStrings.settingsCards, body: cardsBody),
             section(BrowserStrings.settingsYourData, rows: [
@@ -1515,10 +1524,24 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             ]),
         ])
         refreshSiteSearches()
-        refreshPasswords()
         refreshAddresses()
         refreshCards()
         refreshProfiles()
+    }
+
+    /// The window's profile keeps its own sign-ins; the intro names it.
+    private func configurePasswords() {
+        let profileName = profileStore.profile(withID: currentProfileID)?.displayName
+            ?? BrowserProfile.defaultProfile.displayName
+        scrollView.setViews([
+            BrowserNativeControls.label(
+                BrowserStrings.settingsPasswordsIntro(profileName),
+                color: .secondaryLabelColor,
+                wraps: true,
+            ),
+            card(passwordsBody),
+        ])
+        refreshPasswords()
     }
 
     private func refreshCards() {

@@ -65,7 +65,7 @@ carries no CEF either.
   - **`openarc://` addresses.** Settings opens Ladybird's own page (`about:settings`) and shows under `openarc://`.
     The Easel's and the note's empty pages, the credits and a short "Not Available in Ladybird" page for extensions,
     history and bookmarks (OpenArc keeps those itself; Ladybird's own pages for them belong to its Qt UI) come from
-    the app (`BrowserWebKitInternalPages.ladybirdPageHTML`). The passwords page opens Settings ▸ Profiles, where OpenArc
+    the app (`BrowserWebKitInternalPages.ladybirdPageHTML`). The passwords page opens Settings ▸ Passwords, where OpenArc
     keeps saved sign-ins. A shared page's Add to OpenArc button goes to the app.
   - **Sign-ins.** The layer watches a page's password fields with a script of its own: the app learns a page has a
     sign-in form, offers to save what a sent form held (on submit, or when a page with typed fields navigates away), and

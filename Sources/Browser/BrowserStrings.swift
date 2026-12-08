@@ -3987,9 +3987,9 @@ enum BrowserStrings {
         comment: "Privacy and security settings link title.",
     )
 
-    static let settingsPasswords = NSLocalizedString(
-        "browser.settings.profiles.passwords",
-        comment: "Passwords settings link title.",
+    static let settingsPasswordsTab = NSLocalizedString(
+        "browser.settings.passwords",
+        comment: "Title for the passwords settings tab.",
     )
 
     static let settingsNotifications = NSLocalizedString(
@@ -5022,6 +5022,16 @@ enum BrowserStrings {
                 comment: "Command bar suggestion title for opening the query in the selected AI provider.",
             ),
             providerName,
+        )
+    }
+
+    static func settingsPasswordsIntro(_ profileName: String) -> String {
+        String(
+            format: NSLocalizedString(
+                "browser.settings.passwords.intro",
+                comment: "Intro above the saved passwords list in Settings. The argument is the profile's name.",
+            ),
+            profileName,
         )
     }
 

@@ -629,6 +629,8 @@
 "browser.settings.profiles.rename_prompt.title" = "Rename Profile";
 "browser.settings.profiles.rename_prompt.confirm" = "Rename";
 "browser.settings.profiles.directory" = "Chromium directory: %@";
+"browser.settings.passwords" = "Passwords";
+"browser.settings.passwords.intro" = "Sign-ins saved in the “%@” profile. Editing one asks for Touch ID or your Mac’s password.";
 "browser.settings.search" = "Search";
 "browser.settings.search_engine" = "Search Engine";
 "browser.settings.search_engine.google" = "Google";
@@ -649,7 +651,6 @@
 "browser.settings.ai_search_provider.perplexity" = "Perplexity";
 "browser.settings.ai_search_provider.deepseek" = "DeepSeek";
 "browser.settings.profiles.privacy_and_security" = "Privacy and Security";
-"browser.settings.profiles.passwords" = "Passwords";
 "browser.settings.profiles.notifications" = "Notifications";
 "browser.settings.profiles.clear_browsing_data" = "Clear Browsing Data";
 "browser.settings.shortcuts" = "Shortcuts";
@@ -1122,7 +1123,7 @@
 "browser.settings.engine.ladybird" = "Use Ladybird for every page";
 "browser.settings.engine.ladybird.detail" = "Pages switch to Ladybird at once—an independent engine with its own HTML, CSS, and JavaScript. Launching on Ladybird loads no Chromium. Ladybird keeps its own cookies and data, so sites ask you to sign in again. Experimental: many sites still break; extensions, Peek cards, small windows, protected video, and picture in picture are unavailable.";
 "browser.settings.engine.ladybird.missing" = "This build doesn't include Ladybird.";
-"browser.internal_page.passwords_in_settings" = "Your saved passwords are in Settings, under Profiles.";
+"browser.internal_page.passwords_in_settings" = "Your saved passwords are in Settings, under Passwords.";
 "browser.ladybird_engine.internal_page.title" = "Not Available in Ladybird";
 "browser.ladybird_engine.internal_page" = "This page belongs to Chromium and isn't available while OpenArc runs on Ladybird.";
 "browser.about.ladybird_version" = "Ladybird %@";
