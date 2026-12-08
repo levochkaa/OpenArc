@@ -18,6 +18,7 @@ fn main() {
             .file("shim/openarc_native_bookmarks_mac.m")
             .file("shim/openarc_native_commands_mac.m")
             .file("shim/openarc_native_writing_tools_mac.m")
+            .file("shim/openarc_native_intelligence_mac.m")
             .flag("-fobjc-arc")
             .compile("openarc_native_shim");
         // Settings, About and the welcome window.

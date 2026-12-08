@@ -10,6 +10,7 @@ pub mod easels;
 pub mod engine;
 mod extensions;
 pub mod instant_answers;
+pub mod intelligence;
 mod launch;
 pub mod media;
 pub mod notes;

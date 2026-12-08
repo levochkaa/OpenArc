@@ -4,6 +4,7 @@
 pub mod agent;
 pub mod bookmarks;
 pub mod commands;
+pub mod intelligence;
 pub mod page_tools;
 #[cfg(target_os = "macos")]
 pub mod pip;
