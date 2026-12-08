@@ -489,15 +489,24 @@ final class BrowserAuthSessionStore {
 
     private let service: String
     private let sessionAccount: String
+    /// `OPENARC_PARITY_ACCOUNT_DIR`: the session is a file in that folder instead of a keychain item. The parity
+    /// check's copies (docs/gpui-parity.md) keep it there, so they never write to the person's keychain and start
+    /// signed out once the run clears the folder.
+    private let sessionFile: URL?
 
     private var cacheKey: String { "\(service)\u{1F}\(sessionAccount)" }
 
     init(
         service: String = Bundle.main.bundleIdentifier ?? "com.levochkaa.OpenArc",
         namespace: BrowserAuthSessionNamespace = .defaultProfile,
+        environment: [String: String] = ProcessInfo.processInfo.environment,
     ) {
+        let name = "\(service).sync.\(namespace.keychainAccount).json"
         self.service = "\(service).sync"
         self.sessionAccount = namespace.keychainAccount
+        self.sessionFile = environment["OPENARC_PARITY_ACCOUNT_DIR"].flatMap { folder in
+            folder.isEmpty ? nil : URL(fileURLWithPath: folder, isDirectory: true).appendingPathComponent(name)
+        }
     }
 
     // MARK: Internal
@@ -527,6 +536,13 @@ final class BrowserAuthSessionStore {
     func clearSession() throws {
         let key = cacheKey
         Self.sessionCache.withLock { $0[key] = nil }
+        if let sessionFile {
+            do {
+                try FileManager.default.removeItem(at: sessionFile)
+            } catch CocoaError.fileNoSuchFile {}
+            Self.sessionCache.withLock { $0[key] = .some(nil) }
+            return
+        }
         let status = SecItemDelete(keychainQuery(account: sessionAccount) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw BrowserAuthSessionStoreError.keychain(status)
@@ -535,6 +551,9 @@ final class BrowserAuthSessionStore {
     }
 
     private func keychainData(account: String) -> Data? {
+        if let sessionFile {
+            return try? Data(contentsOf: sessionFile)
+        }
         var query = keychainQuery(account: account)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -549,6 +568,13 @@ final class BrowserAuthSessionStore {
     }
 
     private func setKeychainData(_ data: Data, account: String) throws {
+        if let sessionFile {
+            try FileManager.default.createDirectory(
+                at: sessionFile.deletingLastPathComponent(), withIntermediateDirectories: true,
+            )
+            try data.write(to: sessionFile, options: .atomic)
+            return
+        }
         let query = keychainQuery(account: account)
         let attributes = [kSecValueData as String: data]
         let updateStatus = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)

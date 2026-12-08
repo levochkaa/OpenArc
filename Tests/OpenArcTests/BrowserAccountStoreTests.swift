@@ -530,4 +530,26 @@ private func accountTestURL(_ value: String) -> URL { URL(string: value)! }
         let other = BrowserAuthSessionStore(service: service, namespace: .profile("other"))
         #expect(other.loadSession() == nil, "Another profile keeps its own session")
     }
+
+    /// A parity copy keeps its session in a file of the folder the run names, never in the keychain, so clearing the
+    /// folder signs it out.
+    @Test func aParityCopyKeepsItsSessionInTheNamedFolder() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let service = "com.levochkaa.OpenArc.tests.\(UUID().uuidString)"
+        let environment = ["OPENARC_PARITY_ACCOUNT_DIR": folder.path]
+        let store = BrowserAuthSessionStore(service: service, environment: environment)
+        let session = BrowserAuthSession(accessToken: "token", userID: "user", userEmail: nil, deviceID: "device")
+        try store.saveSession(session)
+        let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        #expect(files == ["\(service).sync.\(BrowserAuthSessionNamespace.defaultProfile.keychainAccount).json"])
+        #expect(BrowserAuthSessionStore(service: service).loadSession() == session, "One profile shares the session")
+        try store.clearSession()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+        try store.clearSession()
+        try store.saveSession(session)
+        try FileManager.default.removeItem(at: folder)
+        try store.clearSession()
+        #expect(BrowserAuthSessionStore(service: service, environment: environment).loadSession() == nil)
+    }
 }

@@ -119,9 +119,24 @@ pub fn restore_session(data: Option<&[u8]>) {
     *cached_session() = Some(data.and_then(|data| AuthSession::from_json(&serde_json::from_slice(data).ok()?)));
 }
 
+/// `OPENARC_PARITY_ACCOUNT_DIR`: the session is a file in that folder instead of the keychain or the credential store.
+/// The parity check's copies (docs/gpui-parity.md) keep it there, so they never write to the person's keychain and
+/// start signed out once the run clears the folder (`BrowserAuthSessionStore`'s `sessionFile`).
+fn session_file() -> Option<std::path::PathBuf> {
+    let folder = std::env::var_os("OPENARC_PARITY_ACCOUNT_DIR").filter(|folder| !folder.is_empty())?;
+    Some(std::path::PathBuf::from(folder).join(format!("{}.{SESSION_ACCOUNT}.json", keychain_service())))
+}
+
 /// The session saved in the keychain (macOS), or restored from the credential store at launch.
 pub fn load_session() -> Option<AuthSession> {
     if let Some(session) = cached_session().clone() {
+        return session;
+    }
+    if let Some(file) = session_file() {
+        let session = std::fs::read(file)
+            .ok()
+            .and_then(|data| AuthSession::from_json(&serde_json::from_slice(&data).ok()?));
+        *cached_session() = Some(session.clone());
         return session;
     }
     if !cfg!(target_os = "macos") {
@@ -137,7 +152,12 @@ pub fn load_session() -> Option<AuthSession> {
 pub fn save_session(session: &AuthSession) -> bool {
     let data = session.json().to_string();
     *cached_session() = None;
+    let file = session_file();
     let saved = match PERSISTENCE.get().filter(|_| !cfg!(target_os = "macos")) {
+        _ if file.is_some() => file.as_deref().is_some_and(|file| {
+            file.parent().is_some_and(|folder| std::fs::create_dir_all(folder).is_ok())
+                && std::fs::write(file, data.as_bytes()).is_ok()
+        }),
         Some(persist) => {
             persist(Some(data.into_bytes()));
             true
@@ -154,7 +174,12 @@ pub fn save_session(session: &AuthSession) -> bool {
 
 pub fn clear_session() -> bool {
     *cached_session() = None;
+    let file = session_file();
     let cleared = match PERSISTENCE.get().filter(|_| !cfg!(target_os = "macos")) {
+        _ if file.is_some() => file.as_deref().is_some_and(|file| match std::fs::remove_file(file) {
+            Ok(()) => true,
+            Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+        }),
         Some(persist) => {
             persist(None);
             true
