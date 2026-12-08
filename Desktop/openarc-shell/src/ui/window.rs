@@ -1479,12 +1479,13 @@ impl BrowserWindow {
                     }
                     self.session.set_loading(&tab, loading, can_go_back, can_go_forward);
                     self.note_loading(&tab, loading, cx);
-                    // The shown page loading becomes Chrome's active tab again, as the Mac app's refreshes make it
-                    // (`updateBrowserVisibilityFocusingActiveTab`): a page shown before its window was ready never
-                    // became it, and Chrome keeps the tab-modal dialogs of the others hidden (the HTTP sign-in
-                    // prompt).
-                    if loading && self.shown_page == Some(page) {
-                        self.engine.set_hidden(page, false);
+                    // The shown page that starts loading with the keyboard takes it again, so the engine's dialogs for
+                    // it (the HTTP sign-in prompt) come over this window (`PageSurface::refocus`).
+                    if loading
+                        && self.shown_page == Some(page)
+                        && let Some(live) = self.pages.get(&tab)
+                    {
+                        live.surface.refocus();
                     }
                     if !loading {
                         self.tab_page_loaded(&tab, window, cx);
