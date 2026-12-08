@@ -166,8 +166,9 @@ pub struct LibraryState {
     card_dragged: bool,
     /// Media's pictures as made small for their tiles.
     thumbnails: super::media::Thumbnails,
-    /// The section whose icon plays its motion, and since when.
-    icon_motion: Option<(LibrarySection, std::time::Instant)>,
+    /// The section whose icon plays its motion, from the first frame that draws it (`None` until then), as a layer's
+    /// animation starts when the change that adds it is drawn.
+    icon_motion: Option<(LibrarySection, Option<std::time::Instant>)>,
     /// Finder's icons for downloaded files, by name extension.
     file_icons: HashMap<String, Option<std::sync::Arc<gpui::RenderImage>>>,
 }
@@ -375,7 +376,7 @@ impl BrowserWindow {
         }
         // A section that becomes the shown one plays its icon's motion as it fills in.
         if section != self.library.last && !crate::ui::motion::reduce_motion() {
-            self.library.icon_motion = Some((section, std::time::Instant::now()));
+            self.library.icon_motion = Some((section, None));
         }
         self.library.section = Some(section);
         self.library.last = section;
@@ -982,11 +983,18 @@ impl BrowserWindow {
             outline: if selected { theme.library_section_selected_icon } else { theme.library_section_text },
             fill: theme.library_section_selected_icon_fill,
         };
+        if selected
+            && let Some((playing, start @ None)) = &mut self.library.icon_motion
+            && *playing == section
+        {
+            *start = Some(std::time::Instant::now());
+        }
         let picture = self
             .library
             .icon_motion
             .filter(|(playing, _)| selected && *playing == section)
-            .and_then(|(_, start)| super::library_icon::picture_at(section, start.elapsed().as_secs_f32()));
+            .and_then(|(_, start)| start)
+            .and_then(|start| super::library_icon::picture_at(section, start.elapsed().as_secs_f32()));
         if picture.is_some() {
             window.request_animation_frame();
         } else if self.library.icon_motion.is_some_and(|(playing, _)| playing == section) {
