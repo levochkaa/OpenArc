@@ -834,6 +834,18 @@ impl PageEngine for EmbeddedChromeEngine {
         openarc_chrome::embed::set_muted(page, muted);
     }
 
+    fn installed_extensions(&self, profile_path: &str) -> Option<String> {
+        openarc_chrome::embed::installed_extensions(profile_path)
+    }
+
+    fn run_extension_action(&self, profile_path: &str, extension_id: &str) -> Option<String> {
+        openarc_chrome::embed::run_extension_action(profile_path, extension_id)
+    }
+
+    fn remove_extension(&self, profile_path: &str, extension_id: &str) -> bool {
+        openarc_chrome::embed::remove_extension(profile_path, extension_id)
+    }
+
     fn reserve_key(&self, keystroke: &gpui::Keystroke, id: u32) -> bool {
         let Some((code, flags)) = reserved_key(keystroke) else {
             return false;

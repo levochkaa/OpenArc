@@ -17,6 +17,7 @@
 
 #include "base/compiler_specific.h"
 #include "base/functional/bind.h"
+#include "base/files/file_path.h"
 #include "base/json/json_writer.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
@@ -27,6 +28,7 @@
 #include "base/task/single_thread_task_runner.h"
 #include "base/values.h"
 #include "build/build_config.h"
+#include "chrome/browser/download/download_prefs.h"
 #include "chrome/browser/lifetime/browser_shutdown.h"
 #include "chrome/browser/openarc_engine_hooks.h"
 #include "chrome/browser/openarc_permission_hooks.h"
@@ -178,7 +180,12 @@ class PageHost : public TabStripModelObserver {
     g_adding_own_page = true;
     browser_->GetTabStripModel()->AppendWebContents(std::move(contents), /*foreground=*/false);
     g_adding_own_page = false;
-    KeepPlaceholderActive();
+    // The page in use stays the active tab (an extension's popup opening over it must still see it); with none,
+    // the blank one is.
+    content::WebContents* active = browser_->GetTabStripModel()->GetActiveWebContents();
+    if (!active || !PageFor(active)) {
+      KeepPlaceholderActive();
+    }
   }
 
   void KeepPlaceholderActive() {
@@ -384,7 +391,8 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
   // and extensions see the tab the user is on.
   void BecomeActiveTab() {
     PageHost* host = contents_ ? HostOf(contents_) : nullptr;
-    if (!host) {
+    // An extension's popup the shell shows stays out of it, so the popup sees the page it was opened over.
+    if (!host || contents_->GetVisibleURL().SchemeIs("chrome-extension")) {
       return;
     }
     TabStripModel* tabs = host->browser()->GetTabStripModel();
@@ -789,6 +797,16 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
     }
     managers_.insert(manager);
     manager->AddObserver(this);
+    ApplyDirectory(manager);
+  }
+
+  // The shell's download folder (Settings ▸ Downloads): Chrome's own download and Save Page folders follow it in
+  // every profile.
+  void SetDirectory(const base::FilePath& directory) {
+    directory_ = directory;
+    for (content::DownloadManager* manager : managers_) {
+      ApplyDirectory(manager);
+    }
   }
 
   void Cancel(uint32_t identifier) {
@@ -826,7 +844,21 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
  private:
   void Report(download::DownloadItem* item);
 
+  void ApplyDirectory(content::DownloadManager* manager) {
+    DownloadPrefs* prefs = directory_.empty() ? nullptr : DownloadPrefs::FromDownloadManager(manager);
+    if (!prefs) {
+      return;
+    }
+    if (prefs->DownloadPath() != directory_) {
+      prefs->SetDownloadPath(directory_);
+    }
+    if (prefs->SaveFilePath() != directory_) {
+      prefs->SetSaveFilePath(directory_);
+    }
+  }
+
   std::set<raw_ptr<content::DownloadManager>> managers_;
+  base::FilePath directory_;
 };
 
 DownloadsWatch& Downloads() {
@@ -914,8 +946,25 @@ void SetProfile(Profile* profile) {
   Downloads().Watch(profile);
 }
 
+Profile* PagesProfile() {
+  return g_profile;
+}
+
+content::WebContents* PageInUse(Profile* profile) {
+  auto it = Hosts().find(profile);
+  if (it == Hosts().end() || !it->second->browser()) {
+    return nullptr;
+  }
+  content::WebContents* active = it->second->browser()->GetTabStripModel()->GetActiveWebContents();
+  return active && PageFor(active) ? active : nullptr;
+}
+
 void CancelDownload(uint32_t download) {
   Downloads().Cancel(download);
+}
+
+void SetDownloadDirectory(const char* path) {
+  Downloads().SetDirectory(path && *path ? base::FilePath::FromUTF8Unsafe(path) : base::FilePath());
 }
 
 void FillPassword(oa_chrome_page_id page,
@@ -991,10 +1040,12 @@ oa_chrome_page_id CreatePage(uint64_t parent, int width, int height, const char*
   auto page = std::make_unique<Page>(id, contents);
   Page* raw = page.get();
   Pages()[id] = std::move(page);
-  raw->Attach(ParentWidget(parent), gfx::Size(width, height), hidden);
+  // Loading first gives the page its address before it shows, which keeps an extension's popup from becoming the
+  // active tab.
   if (url && *url) {
     raw->Load(url);
   }
+  raw->Attach(ParentWidget(parent), gfx::Size(width, height), hidden);
   // Reported once the shell's call returned, as CEF reports a page it made.
   Later(base::BindOnce(
       [](oa_chrome_page_id id) {

@@ -120,11 +120,7 @@ impl Default for LibraryTray {
 
 /// The folder downloads go to, as the Mac app's `BrowserDownloadLocation` takes it.
 fn download_folder() -> PathBuf {
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-    openarc_native::defaults_string(None, "browser.settings.downloadDirectoryPath")
-        .filter(|path| !path.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home.join("Downloads"))
+    crate::ui::downloads::folder().0
 }
 
 /// The newest visible items of `folder`, newest last; unfinished downloads and the files taken out of the tray

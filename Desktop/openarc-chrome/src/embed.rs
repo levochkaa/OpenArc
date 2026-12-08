@@ -10,7 +10,7 @@ use std::{
 use crate::{Download, DownloadState, PageEvent, PageId};
 
 /// `OA_CHROME_EMBED_VERSION` this side speaks.
-pub const VERSION: u32 = 5;
+pub const VERSION: u32 = 6;
 
 pub mod key_modifiers {
     pub const SHIFT: u32 = 1 << 0;
@@ -67,6 +67,11 @@ pub struct Api {
     permission_answer: extern "C" fn(u64, c_int),
     page_fill_password: extern "C" fn(PageId, *const c_char, *const c_char, *const c_char, *const c_char),
     download_cancel: extern "C" fn(u32),
+    set_download_directory: extern "C" fn(*const c_char),
+    extensions_installed: extern "C" fn(*const c_char) -> *mut c_char,
+    extension_run_action: extern "C" fn(*const c_char, *const c_char) -> *mut c_char,
+    extension_remove: extern "C" fn(*const c_char, *const c_char) -> bool,
+    free_string: extern "C" fn(*mut c_char),
 }
 
 // SAFETY: the engine's table is immutable and lives for the process; it is only called on the UI thread.
@@ -308,6 +313,41 @@ pub fn answer_permission(prompt: u64, allowed: Option<bool>) {
 /// Cancels a download [`PageEvent::DownloadUpdated`] reported.
 pub fn cancel_download(id: u32) {
     (api().download_cancel)(id);
+}
+
+/// A string the engine allocated, freed with its own call.
+fn take_string(value: *mut c_char) -> Option<String> {
+    if value.is_null() {
+        return None;
+    }
+    // SAFETY: a NUL-terminated string the engine made, live until free_string.
+    let text = unsafe { std::ffi::CStr::from_ptr(value) }.to_string_lossy().into_owned();
+    (api().free_string)(value);
+    Some(text)
+}
+
+/// The profile's extensions as JSON, as the Mac engine's `OpenArcCopyInstalledExtensionsJSON` gives them.
+pub fn installed_extensions(profile_path: &str) -> Option<String> {
+    let profile = CString::new(profile_path).unwrap_or_default();
+    take_string((api().extensions_installed)(profile.as_ptr()))
+}
+
+/// Runs an extension's toolbar action on the page in use: what it did, as JSON.
+pub fn run_extension_action(profile_path: &str, extension_id: &str) -> Option<String> {
+    let [profile, id] = [profile_path, extension_id].map(|value| CString::new(value).unwrap_or_default());
+    take_string((api().extension_run_action)(profile.as_ptr(), id.as_ptr()))
+}
+
+/// Remove from OpenArc: whether the extension went.
+pub fn remove_extension(profile_path: &str, extension_id: &str) -> bool {
+    let [profile, id] = [profile_path, extension_id].map(|value| CString::new(value).unwrap_or_default());
+    (api().extension_remove)(profile.as_ptr(), id.as_ptr())
+}
+
+/// Downloads and Save Page go to this folder in every profile.
+pub fn set_download_directory(path: &str) {
+    let path = CString::new(path).unwrap_or_default();
+    (api().set_download_directory)(path.as_ptr());
 }
 
 /// Fills a saved sign-in into the frame [`PageEvent::PasswordFormFound`] named, only while its address still starts

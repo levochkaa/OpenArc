@@ -17,6 +17,22 @@ const INSET: f32 = 14.;
 const ROW_WIDTH: f32 = 332.;
 const MAX_BODY: f32 = 320.;
 
+/// The home folder: `HOME`, or on Windows `USERPROFILE`.
+pub fn home() -> std::path::PathBuf {
+    std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(Into::into).unwrap_or_default()
+}
+
+/// The folder downloads go to: the one chosen in Settings while it exists, else Downloads in the home folder (the
+/// Mac app's `BrowserDownloadLocation`), and whether Settings chose it.
+pub fn folder() -> (std::path::PathBuf, bool) {
+    match openarc_native::defaults_string(None, "browser.settings.downloadDirectoryPath")
+        .filter(|path| !path.is_empty() && std::path::Path::new(path).is_dir())
+    {
+        Some(path) => (path.into(), true),
+        None => (home().join("Downloads"), false),
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum DownloadsEvent {
     Open(String),

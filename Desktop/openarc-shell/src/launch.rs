@@ -339,6 +339,7 @@ pub fn attach_to_chrome(args: Vec<String>) -> i32 {
         sender.try_send(EmbeddedChromeEngine::event(event)).ok();
     });
     let handle = Startup::new(&options).open(application, Rc::new(EmbeddedChromeEngine), receiver);
+    follow_download_folder();
     #[cfg(target_os = "linux")]
     match gpui_platform::attached_event_loop_fd() {
         Some(fd) => openarc_chrome::embed::watch_fd(fd, 16, || {
@@ -349,6 +350,18 @@ pub fn attach_to_chrome(args: Vec<String>) -> i32 {
     // GPUI's app lives for the rest of the process, which Chrome ends.
     std::mem::forget(handle);
     0
+}
+
+/// Windows and Linux: Chrome saves downloads into the folder Settings chose, also after it changes, as the Mac app
+/// tells its engine.
+#[cfg(not(target_os = "macos"))]
+fn follow_download_folder() {
+    let apply = || {
+        let (folder, _) = ui::downloads::folder();
+        openarc_chrome::embed::set_download_directory(&folder.to_string_lossy());
+    };
+    apply();
+    openarc_native::settings::observe_defaults(apply);
 }
 
 /// macOS: WebKit pages on GPUI's own loop; no Chromium is loaded.

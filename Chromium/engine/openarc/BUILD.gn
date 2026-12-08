@@ -7,6 +7,8 @@
 if (is_win || is_linux) {
   source_set("embed") {
     sources = [
+      "embed_extensions.cc",
+      "embed_extensions.h",
       "embed_main.cc",
       "embed_main.h",
       "embed_page.cc",
@@ -32,8 +34,11 @@ if (is_win || is_linux) {
       "//components/permissions",
       "//components/tabs:public",
       "//components/keep_alive_registry",
+      "//components/sessions",
       "//content/public/browser",
       "//content/public/common",
+      "//extensions/browser",
+      "//extensions/common",
       "//third_party/blink/public/common",
       "//ui/aura",
       "//ui/base",

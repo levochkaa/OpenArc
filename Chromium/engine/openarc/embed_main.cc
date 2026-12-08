@@ -25,6 +25,7 @@
 #include "components/keep_alive_registry/keep_alive_types.h"
 #include "components/keep_alive_registry/scoped_keep_alive.h"
 #include "content/public/common/content_switches.h"
+#include "openarc/embed_extensions.h"
 #include "openarc/embed_page.h"
 #include "openarc/openarc_embed.h"
 
@@ -98,7 +99,8 @@ const oa_chrome_api kApi = {
     &embed::LoadPage,        &embed::CommandPage,      &embed::SetPageHidden,     &embed::SetPageFocus,
     &embed::SetPageBounds,   &embed::ClosePage,        &Quit,                     &WatchFd,
     &embed::AttachPage,      &embed::FindInPage,       &embed::StopFindingInPage, &embed::SetPageMuted,
-    &embed::AnswerPermission, &embed::FillPassword,      &embed::CancelDownload,
+    &embed::AnswerPermission, &embed::FillPassword,      &embed::CancelDownload,    &embed::SetDownloadDirectory,
+    &embed::InstalledExtensions, &embed::RunExtensionAction, &embed::RemoveExtension, &embed::FreeString,
 };
 
 class EmbedParts : public ChromeBrowserMainExtraParts {

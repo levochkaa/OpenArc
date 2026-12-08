@@ -613,17 +613,13 @@ fn temporary_tab_rows(colors: &Colors, window: &Window, cx: &mut Context<Setting
 
 /// The download folder: the chosen one while it exists, else Downloads (`BrowserDownloadLocation`).
 fn download_folder() -> (String, bool) {
-    let custom = prefs::text(key::DOWNLOAD_DIRECTORY).filter(|path| std::path::Path::new(path).is_dir());
-    let home = std::env::var("HOME").unwrap_or_default();
-    match custom {
-        Some(path) => (path, true),
-        None => (format!("{home}/Downloads"), false),
-    }
+    let (folder, custom) = crate::ui::downloads::folder();
+    (folder.to_string_lossy().into_owned(), custom)
 }
 
 fn download_location_row(colors: &Colors) -> AnyElement {
     let (folder, custom) = download_folder();
-    let home = std::env::var("HOME").unwrap_or_default();
+    let home = crate::ui::downloads::home().to_string_lossy().into_owned();
     let shown = match folder.strip_prefix(&home) {
         Some(rest) if !home.is_empty() => format!("~{rest}"),
         _ => folder.clone(),

@@ -9,10 +9,17 @@
 
 class Profile;
 
+namespace content {
+class WebContents;
+}
+
 namespace openarc::embed {
 
 // The profile new pages open in, set once the browser has started.
 void SetProfile(Profile* profile);
+Profile* PagesProfile();
+// The page in use in a profile: its hidden browser's active tab, when that is one of OpenArc's pages.
+content::WebContents* PageInUse(Profile* profile);
 
 void SetEvents(const oa_chrome_events* events);
 void ReserveKey(int windows_key_code, uint32_t modifiers, uint32_t id);
@@ -29,6 +36,7 @@ void SetPageMuted(oa_chrome_page_id page, bool muted);
 // 1 allows, 0 blocks, -1 closes the prompt without an answer.
 void AnswerPermission(uint64_t prompt, int answer);
 void CancelDownload(uint32_t download);
+void SetDownloadDirectory(const char* path);
 void FillPassword(oa_chrome_page_id page,
                   const char* frame,
                   const char* url_prefix,

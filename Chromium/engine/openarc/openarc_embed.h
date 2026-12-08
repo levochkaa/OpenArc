@@ -14,7 +14,7 @@
 extern "C" {
 #endif
 
-#define OA_CHROME_EMBED_VERSION 5u
+#define OA_CHROME_EMBED_VERSION 6u
 
 /// A page the engine made, numbered from 1. 0 is no page.
 typedef uint64_t oa_chrome_page_id;
@@ -142,6 +142,15 @@ typedef struct oa_chrome_api {
                              const char* password);
   /// Version 5. Cancels a download download_updated reported.
   void (*download_cancel)(uint32_t download);
+  /// Version 6. Downloads and Save Page go to the folder at `path` (UTF-8) in every profile, as Settings chose it.
+  void (*set_download_directory)(const char* path);
+  /// The profile's extensions as JSON; `profile_path` falls back to the profile pages open in. free_string frees it.
+  char* (*extensions_installed)(const char* profile_path);
+  /// Runs an extension's toolbar action on the page in use: JSON with "kind" ("popup" with "urlString",
+  /// "sidePanel" or "handled"), or NULL; free_string frees it.
+  char* (*extension_run_action)(const char* profile_path, const char* extension_id);
+  bool (*extension_remove)(const char* profile_path, const char* extension_id);
+  void (*free_string)(char* value);
 } oa_chrome_api;
 
 /// The shell library's entry: starts the shell on Chrome's UI thread and returns 0, or not 0 when it cannot run.
