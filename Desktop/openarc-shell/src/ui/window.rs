@@ -3474,8 +3474,10 @@ impl Render for BrowserWindow {
         window_drag::set_page_top(window, page_top_strip);
         sidebar_drag::forget_sidebar_bounds(window);
         // Settings' blurred background, on by default as in the Mac app: what lies behind the window shows blurred
-        // under the theme, as `BrowserChromeBackgroundNSView` draws it; an incognito window keeps its slate.
-        let blurred = !self.windows.incognito
+        // under the theme, as `BrowserChromeBackgroundNSView` draws it; an incognito window keeps its slate. Windows
+        // and Linux keep the solid background.
+        let blurred = cfg!(target_os = "macos")
+            && !self.windows.incognito
             && crate::ui::settings::prefs::flag(crate::ui::settings::prefs::key::BLURRED_BACKGROUND, true);
         if self.background_mode != Some((blurred, theme.dark)) {
             self.background_mode = Some((blurred, theme.dark));

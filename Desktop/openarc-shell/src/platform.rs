@@ -576,21 +576,24 @@ pub fn popover_disappear(window: &Window, tip: gpui::Point<gpui::Pixels>, durati
 }
 
 /// The window's background blurring what lies behind it, as the AppKit interface's `BrowserChromeBackgroundNSView`
-/// in its blurred mode (Settings' blurred background), or its solid color: GPUI's blurred background with AppKit's
-/// material on the Mac (the HUD window's in the dark, the sidebar's in the light); GPUI's own elsewhere.
+/// in its blurred mode (Settings' blurred background), or its solid color: a transparent window over AppKit's
+/// material (the HUD window's in the dark, the sidebar's in the light, with their tint). macOS only; elsewhere the
+/// window stays solid.
 pub fn set_window_blur(window: &mut Window, blurred: bool, dark: bool) {
-    window.set_background_appearance(if blurred {
-        gpui::WindowBackgroundAppearance::Blurred
-    } else {
-        gpui::WindowBackgroundAppearance::Opaque
-    });
     #[cfg(target_os = "macos")]
-    if blurred && let Some(view) = ns_view(window) {
-        // SAFETY: the window's own view, on the main thread.
-        unsafe { openarc_native::window_blur_material(view, dark) };
+    {
+        window.set_background_appearance(if blurred {
+            gpui::WindowBackgroundAppearance::Transparent
+        } else {
+            gpui::WindowBackgroundAppearance::Opaque
+        });
+        if let Some(view) = ns_view(window) {
+            // SAFETY: the window's own view, on the main thread.
+            unsafe { openarc_native::window_backdrop(view, blurred, dark) };
+        }
     }
     #[cfg(not(target_os = "macos"))]
-    let _ = dark;
+    let _ = (window, blurred, dark);
 }
 
 /// macOS: opens a floating menu's window with `BrowserFloatingMenu`'s motion around its `tail` (points from the

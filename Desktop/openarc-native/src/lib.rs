@@ -169,7 +169,7 @@ mod ffi {
         );
         pub fn oa_native_popover_appear(view: *mut c_void, x: f64, y: f64);
         pub fn oa_native_menu_appear(view: *mut c_void, x: f64, y: f64);
-        pub fn oa_native_window_blur_material(view: *mut c_void, dark: bool);
+        pub fn oa_native_window_backdrop(view: *mut c_void, blurred: bool, dark: bool);
         pub fn oa_native_menu_disappear(view: *mut c_void, x: f64, y: f64);
         pub fn oa_native_dismiss_on_outside_click(
             view: *mut c_void,
@@ -768,16 +768,17 @@ pub unsafe fn popover_appear(view: *mut std::ffi::c_void, x: f64, y: f64) {
     unsafe { ffi::oa_native_popover_appear(view, x, y) }
 }
 
-/// macOS: gives the blur GPUI puts behind the window holding `view` (its `Blurred` background) the material the
-/// AppKit interface's window background takes: the HUD window's in the dark, the sidebar's in the light.
+/// macOS: puts what lies behind the window holding `view` under what it draws, blurred with the material the AppKit
+/// interface's window background takes (the HUD window's in the dark, the sidebar's in the light, with their tint),
+/// or takes it away. The window is to be transparent while it shows.
 ///
 /// # Safety
 ///
 /// `view` must be a live NSView in a window, on the main thread.
 #[cfg(target_os = "macos")]
-pub unsafe fn window_blur_material(view: *mut std::ffi::c_void, dark: bool) {
+pub unsafe fn window_backdrop(view: *mut std::ffi::c_void, blurred: bool, dark: bool) {
     // SAFETY: the caller vouches for the view.
-    unsafe { ffi::oa_native_window_blur_material(view, dark) }
+    unsafe { ffi::oa_native_window_backdrop(view, blurred, dark) }
 }
 
 /// macOS: shows a floating menu's window as `BrowserFloatingMenu` opens: it fades in over 0.05 s while what it draws

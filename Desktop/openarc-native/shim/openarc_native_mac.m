@@ -1250,19 +1250,40 @@ void oa_native_place_window(void* view, double x, double y, double width, double
   });
 }
 
-/// The material of the blur GPUI puts behind the window holding `view` (its `Blurred` background), as the AppKit
-/// interface's `BrowserChromeBackgroundNSView` chooses it in its blurred mode: the HUD window's in the dark, the
-/// sidebar's in the light, blending what lies behind the window.
-void oa_native_window_blur_material(void* view, bool dark) {
+/// What lies behind a browser window, blurred under its theme, as the AppKit interface's `BrowserChromeBackgroundNSView`
+/// draws it in its blurred mode: the HUD window's material in the dark, the sidebar's in the light, with their tint
+/// (GPUI's own blurred background takes the tint away).
+@interface OpenArcWindowBackdropView : NSVisualEffectView
+@end
+
+@implementation OpenArcWindowBackdropView
+- (NSView*)hitTest:(NSPoint)point {
+  return nil;
+}
+@end
+
+/// Puts the blur under what the window holding `view` draws (`blurred`), or takes it away; GPUI's window is to be
+/// transparent while it shows.
+void oa_native_window_backdrop(void* view, bool blurred, bool dark) {
   NSView* content = ((__bridge NSView*)view).window.contentView;
+  OpenArcWindowBackdropView* backdrop = nil;
   for (NSView* subview in content.subviews) {
-    if ([subview isKindOfClass:NSVisualEffectView.class]) {
-      NSVisualEffectView* effect = (NSVisualEffectView*)subview;
-      effect.material = dark ? NSVisualEffectMaterialHUDWindow : NSVisualEffectMaterialSidebar;
-      effect.blendingMode = NSVisualEffectBlendingModeBehindWindow;
-      effect.state = NSVisualEffectStateActive;
+    if ([subview isKindOfClass:OpenArcWindowBackdropView.class]) {
+      backdrop = (OpenArcWindowBackdropView*)subview;
     }
   }
+  if (!blurred) {
+    [backdrop removeFromSuperview];
+    return;
+  }
+  if (!backdrop) {
+    backdrop = [[OpenArcWindowBackdropView alloc] initWithFrame:content.bounds];
+    backdrop.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    backdrop.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+    backdrop.state = NSVisualEffectStateActive;
+    [content addSubview:backdrop positioned:NSWindowBelow relativeTo:nil];
+  }
+  backdrop.material = dark ? NSVisualEffectMaterialHUDWindow : NSVisualEffectMaterialSidebar;
 }
 
 /// Keeps the window holding `child` over the window holding `parent`, moving with it, as AppKit's child windows do:
