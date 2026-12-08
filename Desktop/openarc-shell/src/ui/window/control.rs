@@ -134,7 +134,15 @@ impl BrowserWindow {
                 .unwrap_or_else(|| "error: no answer".to_owned()),
             "open-extension" => {
                 self.open_extension(argument, window, cx);
-                if self.extension_popup.is_some() { "ok".to_owned() } else { "error: no popup".to_owned() }
+                #[cfg(target_os = "macos")]
+                let panel = self.side_panel_open();
+                #[cfg(not(target_os = "macos"))]
+                let panel = false;
+                if self.extension_popup.is_some() || panel {
+                    "ok".to_owned()
+                } else {
+                    "error: no popup or side panel".to_owned()
+                }
             }
             "permission" => {
                 let answer = match argument {
@@ -207,11 +215,6 @@ impl BrowserWindow {
                 }
                 self.show_current_tab(window, cx);
                 self.schedule_save(cx);
-                "ok".to_owned()
-            }
-            // An extension's toolbar action, as Extensions ▸ its item runs it.
-            "open-extension" => {
-                self.open_extension(argument, window, cx);
                 "ok".to_owned()
             }
             "action" => match cx.build_action(argument, None) {

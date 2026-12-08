@@ -59,6 +59,11 @@ impl BrowserWindow {
         if panels.extension.is_some() && panels.open && !panels.shown.is_running() { px(WIDTH + GAP) } else { px(0.) }
     }
 
+    /// Whether an extension's side panel shows or is coming in.
+    pub(super) fn side_panel_open(&self) -> bool {
+        self.side_panels.extension.is_some() && self.side_panels.open
+    }
+
     /// Opens the extension's side panel, or shows its page again in the one open.
     pub(super) fn open_extension_side_panel(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(extension) = self.extensions.iter().find(|extension| extension.id == id && extension.enabled).cloned()
