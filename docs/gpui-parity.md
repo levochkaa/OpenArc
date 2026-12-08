@@ -209,7 +209,7 @@ both `reload`, `slow-loading`, `peek-other-tab` and `favorites-first`. Outside a
 | --- | --- | --- |
 | `address-slide-in` | 151 / 170 ms (100 / 134 ms played again) | AppKit's slide holds still for two frames while the page changes on its main thread, the same curve after it |
 | `next-space` | 135 / 167 ms | AppKit's own spread from run to run is as wide (135–168 ms; 150 / 150 ms in the group before; 135 / 150 ms played again later on 2026-12-08) |
-| `close-tab` | 1 frame / 19 ms | The next tab's page is a live site, which GPUI's window shows drawing again a frame or two after it appears |
+| `close-tab` | 1 frame / 19 ms | The next tab's page is a live site, which GPUI's window shows drawing again a frame or two after it appears. Since fixed: after a fresh start GPUI showed Google where AppKit showed Orange, as the pinned tabs it restored had pages; they now come back without them and closing the shown tab passes them over (`restore_pinned_unloaded`) |
 | `folder-collapse` | 167 / 203 ms | With the tab shown inside, the closed folder's icon carries its three dots: GPUI's icon is an image of 96 drawn steps whose last ones still move a dot by a pixel about 50 ms after AppKit's last visible change (165 / 184 ms without the dots) |
 | `landing-folder` | 167 / 118 ms | Both rows settle at the same frame from the release (356 / 327 ms); AppKit's folder row then keeps a hover fill until its landing ends (its row view apparently keeps the hover the carried tab's row had) |
 | `library-spaces` | one frame / 131 ms | Played again: AppKit 350 ms (104–454 ms), GPUI 166 ms. Both widen on the 0.2 s spring their layout asks for; AppKit's page takes its final size when its spring settles, and in the final run its copy showed the width at once. Not GPUI's |
@@ -726,9 +726,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   (`today-folder`, `today-folder-named` 0.2 %), its tabs indented, a closed one showing only the shown tab; Move to
   Folder, Remove from Folder or Group, the folder's menu (Rename…, Remove Folder, Archive Tabs in Folder) and the
   heading's (Ungroup, Archive Tabs in Group); groups follow closes and drags; headings Tidy Tabs left
-  (`today-headings` 0.2 %, the run seeding both copies with the same groups). Tidy Tabs itself asks Apple
-  Intelligence, which the shell can't reach and which has no fallback in the Mac app: the shell shows what the Mac
-  app shows without it, no Tidy button beside Clear and no grouping by itself. Tabs ▸ New Folder… and the Space menu's New Folder make an empty pinned folder
+  (`today-headings` 0.2 %, the run seeding both copies with the same groups). Tidy Tabs itself is Max's
+  (**Max** under Page tools): Tidy beside Clear and its wave, headings by the model of the Mac. Tabs ▸ New Folder… and the Space menu's New Folder make an empty pinned folder
   and rename it, as the Mac app does (`new-folder`, `new-folder-named` 0.2 %).
 
 ### Drag and drop
@@ -930,6 +929,34 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   to `BrowserBoostWriter`, the sheet shows it working, and the Boost goes into the page's Boost with its editor open
   (`ai-boost-create`, a grayscale Boost written in both, 0.2 %). `notify-me` and `describe-boost` 0.0 %. Windows and
   Linux have no such model: there each feature says so.
+- **Max** (`BrowserMaxCoordinator`, docs/max.md). GPUI: `ui/window/max.rs`, each feature while its switch in
+  Settings ▸ Max is on, the window is not incognito and the model answers (Windows and Linux: none, as Settings ▸
+  Max says); the tasks are the Mac app's (`BrowserGPUIIntelligence.swift`). Tidy Tabs: Tidy (brush, "Tidy") before
+  Clear with a bar between them while the pointer is over the sidebar and Today has six tabs, and the divider's line
+  as a sine wave sliding a period every 0.45 s while the model sorts; the headings go under the tabs it leaves, in one
+  Undo step, folders left alone (`apply_tidy_groups`, the core's `groups_tidied` and `groups_regrouped`); Tidy Today
+  Tabs in the command bar and Settings ▸ Shortcuts. Grouping without a click is gone from both interfaces. Tidy Tab
+  Titles: a tab the person moves from Today to the pinned tabs or the Favorites gets the model's shorter title as a
+  rename (Undo), its row sweeping once and saying "Double-click to rename" for 3 s; another window's or device's
+  changes are left alone. Tidy Downloads: a finished download is renamed on disk (" (1)" for a taken name), the
+  card above the sidebar's footer for 8 s, held while the pointer is on it, Undo and Close. 5-Second Previews: the
+  Chrome engine reports the link under the pointer (`PageEvent::StatusChanged`, the shim's `didChangeStatus`); Shift
+  held 0.3 s, or a rest of 0.5 s on search results, shows the card by the pointer with the site, the title (read off
+  the fetched page at once), the main point and the facts, loading bars pulsing meanwhile; the page is fetched
+  without cookies (`openarc_native::fetch_page`), the last 40 summaries kept; a key, a scroll, a click elsewhere or
+  Escape closes it, as an app-wide event monitor sees them over the page (`openarc_native::intelligence::watch_input`,
+  which also follows Shift). Ask on Page: Find's text with three words or a question mark offers "Ask about this
+  page" with ⌘↩ under the bar; ⌘↩, or Return without a match, reads the page's text and streams the answer into a
+  card there. Instant Links: Shift-Return on a search opens a blank tab at the top of Today at once, each search the
+  model plans in a tab below it, each going to its first results (the core's `instant_links` script), then side by
+  side or in a Today folder when asked. Steps (`max-*`, background, behind a proxy that answers nothing; the model
+  words each copy's answers afresh): `max-tidy-wave` 2.4 %, `max-tidy-done` 1.7 %, `max-pin-title` 1.0 %,
+  `max-pin-title-done` 0.9 %, `max-ask-row` 1.2 %, `max-ask-answer` 1.2 %, `max-ask-closed` 0.9 %,
+  `max-preview-loading` 3.1 %, `max-preview` 2.0 %, `max-preview-closed` 1.2 %, `max-download` 0.5 %,
+  `max-download-undo` 0.3 % (Undo pressed through accessibility takes the name back in GPUI only: the AppKit card's
+  buttons answer no press action), `max-instant-blank` 1.8 %, `max-instant` 1.4 %. Left: no beep when Tidy Tabs finds
+  nothing to group (the checks play no sound), a search loaded from the blank tab keeps it in Back, and the link
+  status pill.
 - Handoff. GPUI: the window offers its shown web page as an `NSUserActivityTypeBrowsingWeb` activity, current while
   the window is key, and a page handed over from another device opens in a new tab (the app delegate, GPUI's or the
   Chrome engine's, learns `application:continueUserActivity:restorationHandler:`). Siri and Shortcuts
@@ -997,8 +1024,6 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   **Links from other apps**). Left: a theme's
   metrics, type and hidden parts (as for the folder's themes); Linux and Windows have no sandbox for the host, so
   plugins there stay off with the core's reason.
-- Group Tabs by Topic, Max's Tidy Tabs without a click: it needs Apple Intelligence, as Tidy Tabs does, so the
-  shell runs it no more than the Mac app does where Apple Intelligence is unavailable.
 
 ### Over the page
 
@@ -1416,9 +1441,7 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 
   Kept but not acted on by the shell yet: updates and the edition (the shell has no updater: as with automatic
   updates off in the AppKit interface it never checks, and Sparkle stays the Mac app's), protected video (the
-  shell has no WebKit pages to move streaming sites to, and FairPlay in Chromium is the engine's), Max (the
-  features need Apple Intelligence, which the shell reaches on the Mac, but their places in the window are not
-  there yet; the pane keeps the choices and says when Apple Intelligence is unavailable), the blurred background (the shell draws it solid), the split focus ring, Battery Saver, small-window and Peek
+  shell has no WebKit pages to move streaming sites to, and FairPlay in Chromium is the engine's), the blurred background (the shell draws it solid), the split focus ring, Battery Saver, small-window and Peek
   options besides the small window for links from other apps, sound effects besides the capture sound, theme
   sharing,
   new-document app. Left: web sign-in works on the Mac's Chrome engine only (see **Accounts** below); Export Data is

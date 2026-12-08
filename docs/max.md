@@ -35,6 +35,10 @@ The model's context window is 4,096 tokens, so `BrowserMaxText.trimmed` cuts pag
 
 Settings › Max also holds "Ask AI in the Command Bar" (`showsAISearchSuggestion`, off by default), in its own card below the features. It needs no Apple Intelligence and stays out of Turn On All: the command bar's Ask row opens the typed text on the assistant's site, which is chosen per profile in Settings › Profiles › Search (`aiSearchProvider`). The row's picture and description name that assistant; the picture is drawn in its colors (`commandBarColor`, a light tint for the tile).
 
+## The GPUI shell
+
+The shell (docs/gpui-shell.md) runs the same features from `Desktop/openarc-shell/src/ui/window/max.rs`, with the same settings and the tasks above through the Mac app (`GPUIShell/BrowserGPUIIntelligence.swift`). Windows and Linux have no Apple Intelligence, so there none runs and Settings › Max says why. See the Max entry in [gpui-parity.md](gpui-parity.md).
+
 ## Checking
 
-Unit tests: `Tests/OpenArcTests/BrowserMaxTests.swift`. Live checks need Apple Intelligence on: run an isolated copy as `script/cef_smoke_test.sh` does, set `browser.settings.max` in its defaults domain, and drive it with the agent CLI (`openarc commandbar`, `openarc command tidyTodayTabs`, `openarc hover`) and cua-driver.
+Unit tests: `Tests/OpenArcTests/BrowserMaxTests.swift`. Live checks need Apple Intelligence on: run an isolated copy as `script/cef_smoke_test.sh` does, set `browser.settings.max` in its defaults domain, and drive it with the agent CLI (`openarc commandbar`, `openarc command tidyTodayTabs`, `openarc hover`) and cua-driver. The parity run's `max-*` steps (`script/gpui_shell/parity.py`) do this for both interfaces on the fixture's `max/` pages.
