@@ -33,10 +33,10 @@ pub(super) struct Crashes {
 }
 
 impl Crashes {
-    /// A tab that loads again, or closed, has no crash page.
-    pub(super) fn forget(&mut self, tab: &str) {
-        self.codes.remove(tab);
+    /// A tab that loads again, or closed, has no crash page; whether it showed one.
+    pub(super) fn forget(&mut self, tab: &str) -> bool {
         self.reload_when_shown.remove(tab);
+        self.codes.remove(tab).is_some()
     }
 
     pub(super) fn code(&self, tab: &str) -> Option<i32> {
@@ -55,11 +55,15 @@ impl BrowserWindow {
         self.session.shown_tab().map(|tab| self.session.shown_split_panes(tab.id())).unwrap_or_default()
     }
 
-    /// The engine says a page's renderer went away.
-    pub(super) fn page_gone(&mut self, page: PageId, status: i32, cx: &mut Context<Self>) {
+    /// The engine says a page's renderer went away. The window takes the keyboard from a page shown, whose view
+    /// would swallow its keys with no renderer to hand them to.
+    pub(super) fn page_gone(&mut self, page: PageId, status: i32, window: &mut gpui::Window, cx: &mut Context<Self>) {
         let Some(tab) = self.tabs_by_page.get(&page).cloned() else { return };
         if self.visible_tabs().contains(&tab) {
-            self.crashes.codes.insert(tab, status);
+            self.crashes.codes.insert(tab.clone(), status);
+            if self.session.shown_tab().is_some_and(|shown| shown.id() == tab) {
+                window.focus(&self.focus_handle, cx);
+            }
         } else {
             self.crashes.reload_when_shown.insert(tab);
         }

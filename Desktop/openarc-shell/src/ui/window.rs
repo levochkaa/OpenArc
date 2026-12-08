@@ -1380,9 +1380,11 @@ impl BrowserWindow {
         if self.focus_shown_note(window, cx) || self.focus_shown_easel(window, cx) {
             return;
         }
+        // A crashed page's view has no renderer to take keys: the window keeps them.
         let focus = self
             .session
             .shown_tab()
+            .filter(|tab| self.crashes.code(tab.id()).is_none())
             .and_then(|tab| self.pages.get(tab.id()))
             .map(|live| live.surface.focus_handle(cx))
             .unwrap_or_else(|| self.focus_handle.clone());
@@ -1464,9 +1466,12 @@ impl BrowserWindow {
             }
             PageEvent::LoadingChanged { page, loading, can_go_back, can_go_forward } => {
                 if let Some(tab) = tab_of(&page) {
-                    // A crashed page that loads again is back.
-                    if loading {
-                        self.crashes.forget(&tab);
+                    // A crashed page that loads again is back, with the keyboard if it is shown.
+                    if loading
+                        && self.crashes.forget(&tab)
+                        && self.session.shown_tab().is_some_and(|shown| shown.id() == tab)
+                    {
+                        self.focus_page(window, cx);
                     }
                     self.session.set_loading(&tab, loading, can_go_back, can_go_forward);
                     self.note_loading(&tab, loading, cx);
@@ -1622,7 +1627,7 @@ impl BrowserWindow {
                 self.link_status_changed(page, &url, cx);
                 self.max_link_status(page, &url, cx);
             }
-            PageEvent::RenderProcessGone { page, status } => self.page_gone(page, status, cx),
+            PageEvent::RenderProcessGone { page, status } => self.page_gone(page, status, window, cx),
             PageEvent::AllClosed => {}
         }
         cx.notify();
