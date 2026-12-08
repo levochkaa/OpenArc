@@ -2543,15 +2543,36 @@ def browser_windows(copy: Copy) -> list[dict]:
     return sorted(found, key=lambda w: w["window_id"])
 
 
+def drop_covered(copy: Copy, point: tuple) -> bool:
+    """A window of the copy lies at the point (screen points) under another app's window."""
+    if not any(w["bounds"]["x"] <= point[0] < w["bounds"]["x"] + w["bounds"]["width"]
+               and w["bounds"]["y"] <= point[1] < w["bounds"]["y"] + w["bounds"]["height"]
+               for w in browser_windows(copy)):
+        return False
+    top = run([str(BIN / "ax"), "topat", str(copy.pid), str(point[0]), str(point[1])], check=False).stdout.strip()
+    return top.isdigit() and int(top) != copy.pid
+
+
 def drag_pointer(copy: Copy, start: tuple, end: tuple) -> None:
     """The real pointer presses at `start`, carries to `end` (screen points) in 30 steps and lets go, the copy in
     front with all its windows."""
     run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
          f"{copy.pid})?.activate(options: [])"], check=False)
     time.sleep(0.5)
-    # Every window of the copy over the other apps', as a person who sees them all would have them.
-    run([str(BIN / "ax"), "raiseall", str(copy.pid)], check=False)
-    time.sleep(0.5)
+    # Every window of the copy over the other apps', as a person who sees them all would have them. A raise can miss a
+    # window while the activation settles (GPUI's first window stayed under the other copy's after the small window's
+    # steps, and the tab dropped on it opened a Blank Window): until the copy's window under the drop point is the
+    # topmost one there, the copy raises its windows again.
+    covered = None
+    for _ in range(4):
+        run([str(BIN / "ax"), "raiseall", str(copy.pid)], check=False)
+        time.sleep(0.5)
+        covered = drop_covered(copy, end)
+        if not covered:
+            break
+        log(f"Another app's window over the {copy.kind} copy's at {end}: raised again")
+    if covered:
+        log(f"The {copy.kind} copy's window at {end} stays under another app's")
     script = ("import CoreGraphics; import Foundation\n"
               f"let s = CGPoint(x: {start[0]}, y: {start[1]}); let e = CGPoint(x: {end[0]}, y: {end[1]})\n"
               "func post(_ t: CGEventType, _ p: CGPoint) { CGEvent(mouseEventSource: nil, mouseType: t, "

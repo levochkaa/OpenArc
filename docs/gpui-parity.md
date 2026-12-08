@@ -230,9 +230,15 @@ over a lone incognito window, where AppKit opens it on the Space it was left on 
 once the build host had restarted: their check for a running Xvfb matched the remote shell running it.
 
 Still open: the popover glass; the AppKit copy becoming active for a moment on a step's click (`new-window-tab`;
-undone at once, logged as `parity-background: activated`); in front groups, a tab carried to the window behind after
-the small window's front steps lands under the AppKit copy's window, which `ax raiseall` leaves over GPUI's first
-window there, so GPUI opens a Blank Window (`tab-move-to-window` 0.2 % without those steps before it).
+undone at once, logged as `parity-background: activated`).
+
+Fixed since: in front groups, a tab carried to the window behind after the small window's front steps landed under
+the AppKit copy's window, as the first `ax raiseall` after GPUI's activation left GPUI's first window there, so GPUI
+opened a Blank Window (`tab-move-to-window` 82 %). A real-pointer drag now raises the copy's windows until its window
+at the drop point is the topmost one there (`ax topat`, up to four times; it took a second raise for one copy in each
+run), and `ax raiseall` raises them in the window server's stacking order, not AX's list; F09 as a group 0.1 %, its
+first window 0.2 % (2026-12-08). The group leaves its small window open, so its `tab-move-out` finds no Violet row in
+the newest window in either copy; the whole scenario moves the small window into a Space first.
 
 The pointer tier through per-process events: most of it cannot go that way. A background window gets no hover (AppKit
 tracks rows only in the key window); cua-driver refuses modified clicks in the background and cannot finish a macOS
@@ -357,8 +363,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   window it came from. Let go where no window of the app is, it opens in a new Blank Window there (40 pt left of
   the point, its top 20 pt above, at its window's size). Steps `tab-move-out` 0.1 % (the new window at the same frame,
   the first window 0.1 %) and `tab-move-to-window` 0.1 %, real pointer drags; in that run the window behind lay under
-  another app's window at the drop, so both copies opened a Blank Window there too, and a drop onto another window of
-  the app (`ax raiseall` now lifts the copy's windows first) is still unchecked live. A tab let go on another window's
+  another app's window at the drop, so both copies opened a Blank Window there too. A drop onto another window of
+  the app shows the tab there in both (`tab-move-to-window` 0.1 % after the small window's front steps, 2026-12-08;
+  the drag raises the copy's windows until its window is the topmost one at the drop point). A tab let go on another window's
   sidebar goes before the row under the point, and a Today tab's live page moves into a Blank Window without loading
   again (the engine's page handed over; `tab-move-out`: neither copy's page reloaded, by its document's start through
   DevTools). A drop on the line the tab already holds shows it there too (AppKit showed it only after a move), and the

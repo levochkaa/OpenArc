@@ -1,4 +1,7 @@
-// The parity check's accessibility helper (docs/gpui-parity.md). The AppKit and GPUI windows name their controls with the
+// ax.swift
+
+// The parity check's accessibility helper (docs/gpui-parity.md). The AppKit and GPUI windows name their controls with
+// the
 // same identifiers (`browser.sidebar.tab.<id>`, `browser.site.back`), so one scenario finds them in both.
 //
 //   ax list PID [PREFIX]   JSON lines: {"id", "role", "label", "frame": [x, y, w, h]} of every element whose
@@ -15,6 +18,7 @@
 //   ax menubar PID         the app menus, one item a line: its path of titles, then its shortcut (`⇧⌘N`)
 //   ax fillfield PID TEXT  sets an alert's text field to TEXT
 //   ax presslabel PID LABEL  presses the first button labelled LABEL in any window
+//   ax topat PID X Y       the pid owning the topmost window at that screen point (top-left origin), or nothing
 //
 // Keys carry their Latin character, so the user's keyboard layout does not change what the app reads. A combo that
 // is a menu item's key equivalent presses that item, as the key would in an active app: a background app's menus get
@@ -41,9 +45,29 @@ func milliseconds() -> Double { Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) 
 /// Posts one combo to the process; false when a part is unknown.
 func post(_ combo: String, to pid: pid_t) -> Bool {
     // Characters typed with Shift, by the key under them.
-    let shifted: [String: String] = [":": ";", "?": "/", "_": "-", "+": "=", "&": "7", "%": "5", "#": "3",
-                                    "*": "8", "~": "`", "!": "1", "(": "9", ")": "0", "{": "[", "}": "]",
-                                    "\"": "'", "<": ",", ">": ".", "|": "\\", "@": "2", "$": "4", "^": "6"]
+    let shifted: [String: String] = [
+        ":": ";",
+        "?": "/",
+        "_": "-",
+        "+": "=",
+        "&": "7",
+        "%": "5",
+        "#": "3",
+        "*": "8",
+        "~": "`",
+        "!": "1",
+        "(": "9",
+        ")": "0",
+        "{": "[",
+        "}": "]",
+        "\"": "'",
+        "<": ",",
+        ">": ".",
+        "|": "\\",
+        "@": "2",
+        "$": "4",
+        "^": "6",
+    ]
     var parts = combo == "+" ? ["+"] : combo.split(separator: "+").map(String.init)
     let typed = parts.last ?? ""
     var shift = false
@@ -105,6 +129,7 @@ guard arguments.count >= 3, let pid = pid_t(arguments[2]) else {
     FileHandle.standardError.write("usage: ax list PID [PREFIX] | ax press PID ID\n".data(using: .utf8)!)
     exit(2)
 }
+
 /// The window number of an accessibility window (HIServices).
 @_silgen_name("_AXUIElementGetWindow")
 func _AXUIElementGetWindow(_ element: AXUIElement, _ window: UnsafeMutablePointer<CGWindowID>) -> AXError
@@ -171,9 +196,11 @@ case "menu":
         exit(1)
     }
     exit(AXUIElementPerformAction(item, kAXPressAction as CFString) == .success ? 0 : 1)
-case "key", "type", "post":
+case "key", "post", "type":
     // `post` sends the keys to the process even where a menu item has them, as a view that takes them first does.
-    let combos = arguments[1] != "type" ? Array(arguments[3...]) : arguments[3].map { $0 == "\n" ? "return" : $0 == " " ? "space" : String($0) }
+    let combos = arguments[1] != "type"
+        ? Array(arguments[3...])
+        : arguments[3].map { $0 == "\n" ? "return" : $0 == " " ? "space" : String($0) }
     if arguments[1] == "key", combos.count == 1, let item = menuItem(for: combos[0], in: app) {
         print(String(format: "%.2f", milliseconds()))
         exit(AXUIElementPerformAction(item, kAXPressAction as CFString) == .success ? 0 : 1)
@@ -325,10 +352,10 @@ case "dump":
     let prefix = arguments.count > 3 ? arguments[3] : "browser."
     func text(_ value: CFTypeRef?) -> Any {
         switch value {
-        case let string as String: return string
-        case let number as NSNumber: return number
-        case nil: return NSNull()
-        default: return String(describing: value!)
+        case let string as String: string
+        case let number as NSNumber: number
+        case nil: NSNull()
+        default: String(describing: value!)
         }
     }
     func dump(_ element: AXUIElement, ancestors: [String], depth: Int) {
@@ -364,8 +391,14 @@ case "swipe":
           let dx = Double(arguments[5]), let windowNumber = Int64(arguments[6]) else { exit(2) }
     let steps = 12
     func post(_ phase: Int64, _ delta: Double) {
-        guard let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0,
-                                  wheel2: Int32(delta.rounded()), wheel3: 0) else { return }
+        guard let event = CGEvent(
+            scrollWheelEvent2Source: nil,
+            units: .pixel,
+            wheelCount: 2,
+            wheel1: 0,
+            wheel2: Int32(delta.rounded()),
+            wheel3: 0,
+        ) else { return }
         event.location = CGPoint(x: x, y: y)
         event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
         event.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: delta)
@@ -380,17 +413,37 @@ case "swipe":
         } else {
             event.postToPid(pid)
         }
-        usleep(16_000)
+        usleep(16000)
     }
     post(1, 0) // began
     for _ in 0..<steps {
         post(2, dx / Double(steps)) // changed
     }
     post(4, 0) // ended
+case "topat":
+    // What a drop at the point lands on: the frontmost ordinary window there, of any app.
+    guard arguments.count > 4, let x = Double(arguments[3]), let y = Double(arguments[4]) else { exit(2) }
+    let listed = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+    for info in listed where (info[kCGWindowLayer as String] as? Int) == 0 {
+        var frame = CGRect.zero
+        guard let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+              CGRectMakeWithDictionaryRepresentation(bounds, &frame), frame.contains(CGPoint(x: x, y: y)),
+              let owner = info[kCGWindowOwnerPID as String] as? Int32 else { continue }
+        print(owner)
+        break
+    }
 case "raiseall":
-    // Raises every window of the app over other apps' windows, back to front as AX lists them front first, so
-    // the front one stays in front.
-    for window in windows.reversed() {
+    // Raises every window of the app over other apps' windows, back to front as the window server stacks them, so
+    // they keep their order among themselves. AX's own list need not follow the stacking (the window a tab was
+    // carried from could end under the one it was carried to); a window off screen goes first.
+    let stacked = (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [])
+        .compactMap { $0[kCGWindowNumber as String] as? CGWindowID }
+    func depth(_ window: AXUIElement) -> Int {
+        var number: CGWindowID = 0
+        _ = _AXUIElementGetWindow(window, &number)
+        return stacked.firstIndex(of: number) ?? Int.max
+    }
+    for window in windows.sorted(by: { depth($0) > depth($1) }) {
         AXUIElementPerformAction(window, kAXRaiseAction as CFString)
     }
 case "pinch":
@@ -409,7 +462,7 @@ case "pinch":
         event.setDoubleValueField(amount, value: magnification)
         event.setIntegerValueField(stage, value: phase)
         event.post(tap: .cghidEventTap)
-        usleep(16_000)
+        usleep(16000)
     }
     pinch(1, 0) // began
     for _ in 0..<count {
@@ -434,7 +487,9 @@ case "fillfield":
         FileHandle.standardError.write("no alert field\n".data(using: .utf8)!)
         exit(1)
     }
-    exit(AXUIElementSetAttributeValue(field, kAXValueAttribute as CFString, arguments[3] as CFString) == .success ? 0 : 1)
+    exit(AXUIElementSetAttributeValue(field, kAXValueAttribute as CFString, arguments[3] as CFString) == .success
+        ? 0
+        : 1)
 case "focus":
     // Puts the keyboard in the element with this identifier, as a click in a text field does: a window in the
     // background gives none of its fields the keyboard on its own.
@@ -523,7 +578,8 @@ case "closewindow", "presstoolbar":
             guard attribute(element, kAXRoleAttribute) as? String == "AXToolbar" else { return true }
             _ = walk(element) { item in
                 if target == nil, attribute(item, kAXRoleAttribute) as? String == "AXButton",
-                   attribute(item, kAXTitleAttribute) as? String == arguments[5] {
+                   attribute(item, kAXTitleAttribute) as? String == arguments[5]
+                {
                     target = item
                 }
                 return target == nil
