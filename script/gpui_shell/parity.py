@@ -2572,13 +2572,11 @@ UPDATE_STEPS: list[dict] = [
 ]
 SCENARIO.extend(UPDATE_STEPS)
 
-# A small window and a Peek card whose page's renderer ends (killed, as a crash ends it) close, as the Mac app closes
-# them rather than leave them empty; the window's own page behind shows the crash page, which Reload takes back.
+# A Peek card and a small window whose page's renderer ends (killed, as a crash ends it) close, as the Mac app closes
+# them rather than leave them empty; the window's own page behind shows the crash page, which Reload takes back. With
+# the small window gone a GPUI copy in the background has no key window, whose menus GPUI enables only, so its Reload
+# goes through the control file.
 CRASH_CLOSES_STEPS: list[dict] = [
-    {"name": "crash-small-window", "windows": "small", "url": "openarc-parity.localhost:47731/green.html",
-     "settle": 2.5},
-    {"name": "crash-small-window-gone", "windows": "kill", "settle": 2.5},
-    {"name": "crash-small-window-reloaded", "keys": ["cmd", "r"], "settle": 2.5},
     {"name": "crash-peek-page-open", "keys": ["cmd", "l"], "settle": 0.5},
     {"name": "crash-peek-page", "type": "openarc-parity.localhost:47731/peek.html\n", "settle": 2.0},
     {"name": "crash-peek-open", "peek": "shift_click", "page": "peek.html", "at": [400, 300], "record": 1.0,
@@ -2586,6 +2584,11 @@ CRASH_CLOSES_STEPS: list[dict] = [
     {"name": "crash-peek-gone", "kill_renderers": True, "settle": 2.5, "composite": "both"},
     {"name": "crash-peek-reloaded", "keys": ["cmd", "r"], "settle": 2.5},
     {"name": "crash-peek-back", "keys": ["cmd", "["], "settle": 1.5},
+    {"name": "crash-small-window", "windows": "small", "url": "openarc-parity.localhost:47731/green.html",
+     "settle": 2.5},
+    {"name": "crash-small-window-gone", "windows": "kill", "settle": 2.5},
+    {"name": "crash-small-window-reloaded", "keys": ["cmd", "r"], "gpui_control": "action openarc::Reload",
+     "settle": 2.5},
 ]
 SCENARIO.extend(CRASH_CLOSES_STEPS)
 
