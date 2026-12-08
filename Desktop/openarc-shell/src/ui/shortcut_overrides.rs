@@ -47,6 +47,7 @@ pub(crate) fn action(command: &str) -> Option<Box<dyn Action>> {
         "toggleReader" => Box::new(ToggleReader),
         "findInPage" => Box::new(FindInPage),
         "clearTemporaryTabs" => Box::new(ClearToday),
+        "tidyTodayTabs" => Box::new(window::TidyTodayTabs),
         "togglePinTab" => Box::new(menu_commands::TogglePinTab),
         "duplicateTab" => Box::new(DuplicateTab),
         "renameTab" => Box::new(RenameTab),

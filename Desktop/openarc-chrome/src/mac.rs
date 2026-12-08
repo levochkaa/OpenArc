@@ -31,6 +31,7 @@ struct Callbacks {
     picture_in_picture_changed: extern "C" fn(*mut c_void, PageId, bool),
     capture_changed: extern "C" fn(*mut c_void, PageId, bool, bool),
     document_scripts: DocumentScripts,
+    status_changed: extern "C" fn(*mut c_void, PageId, *const c_char),
 }
 
 type DocumentScripts = extern "C" fn(
@@ -209,6 +210,9 @@ extern "C" fn media_changed(
 ) {
     sink(context)(PageEvent::MediaChanged { page, audible, playing, paused, video, title: text(title) });
 }
+extern "C" fn status_changed(context: *mut c_void, page: PageId, url: *const c_char) {
+    sink(context)(PageEvent::StatusChanged(page, text(url)));
+}
 extern "C" fn picture_in_picture_changed(context: *mut c_void, page: PageId, active: bool) {
     sink(context)(PageEvent::PictureInPictureChanged { page, active });
 }
@@ -331,6 +335,7 @@ pub fn run(args: &[String], sink: impl Fn(PageEvent) + 'static, ready: impl FnOn
         picture_in_picture_changed,
         capture_changed,
         document_scripts,
+        status_changed,
     };
     ARGS.set(args.to_vec()).ok();
     // Chromium keeps argv for the whole process.

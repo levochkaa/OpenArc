@@ -171,7 +171,7 @@ pub fn launch(cx: &mut App) {
                     });
                     handle.update(cx, |_, popup, _| popup.resize(size(LAUNCHER_WIDTH, height))).ok();
                 }
-                CommandBarEvent::Confirmed(suggestion) => {
+                CommandBarEvent::Confirmed(suggestion) | CommandBarEvent::ConfirmedWithInstantLinks(suggestion) => {
                     let url = match suggestion {
                         Suggestion::Open { url, .. } | Suggestion::SwitchToTab { url, .. } => Some(url.clone()),
                         Suggestion::Note { .. } => None,
@@ -468,6 +468,12 @@ impl SmallWindow {
                         this.engine.stop_finding(page);
                     } else {
                         this.engine.find(page, text, *forward, *next);
+                    }
+                }
+                // No Ask on Page here: Command-Return finds the next match.
+                FindEvent::Ask(text) => {
+                    if !text.is_empty() {
+                        this.engine.find(page, text, true, true);
                     }
                 }
                 FindEvent::Dismissed => {

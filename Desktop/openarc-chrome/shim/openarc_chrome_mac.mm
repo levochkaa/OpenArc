@@ -43,6 +43,8 @@ typedef struct oa_chrome_callbacks {
   /// with `list`, in order, before it returns.
   void (*document_scripts)(void* context, oa_page_id page, const char* frame_url, const char* document_url,
                            bool main_frame, void (*add)(void* list, const char* script), void* list);
+  /// The link under the pointer, empty when it leaves one.
+  void (*status_changed)(void* context, oa_page_id page, const char* url);
 } oa_chrome_callbacks;
 
 static oa_chrome_callbacks g_callbacks;
@@ -229,6 +231,9 @@ static void* g_sign_in_callback_context;
 }
 
 - (void)chromePage:(id)page didChangeStatus:(NSString*)status {
+  if (g_callbacks.status_changed) {
+    g_callbacks.status_changed(g_callbacks.context, self.pageID, Text(status));
+  }
 }
 
 static void AddDocumentScript(void* list, const char* script) {

@@ -15,7 +15,7 @@ use crate::ui::{
     theme::{self, Theme},
 };
 
-actions!(find_bar, [DismissFind, FindPrevious]);
+actions!(find_bar, [DismissFind, FindPrevious, AskAboutPage]);
 
 const KEY_CONTEXT: &str = "FindBar";
 pub const WIDTH: Pixels = px(300.);
@@ -27,6 +27,7 @@ pub fn key_bindings() -> Vec<KeyBinding> {
     vec![
         KeyBinding::new("escape", DismissFind, Some(KEY_CONTEXT)),
         KeyBinding::new("shift-enter", FindPrevious, Some(KEY_CONTEXT)),
+        KeyBinding::new(super::keys(format!("{}-enter", super::primary_modifier())), AskAboutPage, Some(KEY_CONTEXT)),
     ]
 }
 
@@ -46,6 +47,9 @@ pub enum FindEvent {
         forward: bool,
         next: bool,
     },
+    /// Command-Return, or Return while nothing matches: Ask on Page for text that reads as a question, the next
+    /// match otherwise (`BrowserFindBarNSView`).
+    Ask(String),
     Dismissed,
 }
 
@@ -76,6 +80,7 @@ impl FindBar {
                     }
                     cx.emit(FindEvent::Find { text, forward: true, next: false });
                 }
+                TextInputEvent::Confirmed if this.result == FindResult::NotFound => cx.emit(FindEvent::Ask(text)),
                 TextInputEvent::Confirmed => cx.emit(FindEvent::Find { text, forward: true, next: true }),
             }
         });
@@ -165,6 +170,7 @@ impl Render for FindBar {
             .occlude()
             .on_action(cx.listener(|_, _: &DismissFind, _, cx| cx.emit(FindEvent::Dismissed)))
             .on_action(cx.listener(|this, _: &FindPrevious, _, cx| this.step(false, cx)))
+            .on_action(cx.listener(|this, _: &AskAboutPage, _, cx| cx.emit(FindEvent::Ask(this.text(cx)))))
             .relative()
             .w(WIDTH)
             .h(HEIGHT)

@@ -15,6 +15,7 @@ mod icon;
 pub mod import;
 pub(crate) mod links;
 mod max;
+pub use max::feature_enabled as max_feature_enabled;
 pub mod prefs;
 mod profiles;
 pub(crate) mod shortcut_catalog;

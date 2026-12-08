@@ -80,6 +80,7 @@ pub fn install(cx: &mut App) {
     text_services::install(cx);
     window::menu_commands::note_launch();
     task_manager::install(cx);
+    window::install_max(cx);
     cx.on_action(|_: &window::windows::NewIncognitoWindow, cx| cx.defer(window::windows::new_incognito_window));
     cx.on_action(|_: &window::windows::NewBlankWindow, cx| cx.defer(window::windows::new_blank_window));
     cx.on_action(|action: &app_menu::OpenMobileTab, cx| {

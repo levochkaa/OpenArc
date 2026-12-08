@@ -481,6 +481,12 @@ impl WebApp {
                         this.engine.find(page, text, *forward, *next);
                     }
                 }
+                // No Ask on Page here: Command-Return finds the next match.
+                find_bar::FindEvent::Ask(text) => {
+                    if !text.is_empty() {
+                        this.engine.find(page, text, true, true);
+                    }
+                }
                 find_bar::FindEvent::Dismissed => {
                     this.engine.stop_finding(page);
                     this.find_bar = None;

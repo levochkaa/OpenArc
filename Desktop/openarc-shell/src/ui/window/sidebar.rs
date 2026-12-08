@@ -1594,11 +1594,17 @@ impl BrowserWindow {
         let slash_visible = away && !(hovered && (!selected || icon_hovered));
         // A site in Developer Mode shows its host (and port) under the title, as AppKit's row does.
         let developer_host = developer_caption(tab.url());
+        // A pinned row Tidy Tab Titles just renamed says how to rename it, as its title sweeps once.
+        let (rename_hint, sweep) = match self.rename_hint(tab_id, window) {
+            Some((hint, sweep)) if !tab.is_favorite() => (Some(hint), sweep),
+            _ => (None, None),
+        };
         let caption = self
             .row_captions
             .entry(tab_id.to_owned())
             .or_insert_with(|| Animated::new(if developer_host.is_some() { 1. } else { 0. }));
-        caption.set(if icon_hovered || developer_host.is_some() { 1. } else { 0. }, Curve::CAPTION);
+        let captioned = icon_hovered || developer_host.is_some() || rename_hint.is_some();
+        caption.set(if captioned { 1. } else { 0. }, Curve::CAPTION);
         let caption_progress = caption.value();
         if caption.is_running() {
             window.request_animation_frame();
@@ -1756,10 +1762,12 @@ impl BrowserWindow {
                     let separates = icon_hovered && window.modifiers().platform;
                     let text: SharedString = if separates {
                         "Separate From Pinned Tab".into()
-                    } else if icon_hovered || developer_host.is_none() {
+                    } else if icon_hovered || (developer_host.is_none() && rename_hint.is_none()) {
                         "Back to Pinned URL".into()
+                    } else if let Some(host) = &developer_host {
+                        host.clone().into()
                     } else {
-                        developer_host.clone().unwrap_or_default().into()
+                        rename_hint.clone().unwrap_or_default()
                     };
                     (text, caption_progress)
                 }),
@@ -1771,6 +1779,11 @@ impl BrowserWindow {
         .role(Role::Button)
         .accessibility_id(id)
         .aria_label(title)
+        .children(sweep.map(|progress| {
+            let title_left = label_x + px(2.) + if speaker.is_some() { MUTE_BUTTON_SIZE - px(1.) } else { px(0.) };
+            let trailing = if close.is_some() { close_x } else { width - theme::ROW_TRAILING_PADDING };
+            Self::render_sweep(progress, title_left, width - trailing)
+        }))
         // A drag resting on the row's middle offers a split: the half the tab will take shows.
         .children(self.split_drop_halves(tab_id, indent, width, theme))
         // Unread mail on a Gmail tab: a red dot 8 pt across, 4 pt in from the row's trailing and bottom edges.
@@ -3155,7 +3168,41 @@ impl BrowserWindow {
         // The line stops 10 pt short of the word (or its arrow), not of the button's padding.
         let full_end = f32::from(width - theme::DIVIDER_INSET);
         let clear_end = button_x + padding - 10.;
-        let line_end = full_end - (full_end - clear_end) * progress;
+        let mut line_end = full_end - (full_end - clear_end) * progress;
+        // Tidy Tabs: the brush and "Tidy" before Clear, a bar between them, while the pointer is over the sidebar
+        // and the Space has enough Today tabs, and while its tabs are sorted (`updateTidy`).
+        let tidying = self.tidying_since(space_id);
+        let tidy_target = tidying.is_some()
+            || (self.sidebar_hovered && window.is_window_active() && is_selected_space && self.can_tidy_tabs(space_id));
+        let tidy_progress = if is_selected_space || tidying.is_some() {
+            let visible = &mut self.max.tidy_visible;
+            visible.set(if tidy_target { 1. } else { 0. }, Curve::HOVER);
+            if visible.is_running() {
+                window.request_animation_frame();
+            }
+            visible.value()
+        } else {
+            0.
+        };
+        let tidy_title = crate::ui::settings::strings::t("browser.max.sidebar.tidy");
+        let tidy_run = gpui::TextRun {
+            len: tidy_title.len(),
+            font: gpui::Font { weight: gpui::FontWeight::BOLD, ..gpui::font(theme::ui_font_family()) },
+            color: gpui::black(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let tidy_text_width =
+            f32::from(window.text_system().shape_line(tidy_title.clone().into(), px(10.), &[tidy_run], None).width)
+                .ceil()
+                + 4.;
+        let tidy_width = 12. + 3. + tidy_text_width + padding * 2.;
+        let tidy_end = button_x + padding * (1. - progress);
+        let tidy_x = tidy_end - 1. - tidy_width;
+        if tidy_target || tidy_progress > 0. {
+            line_end = line_end.min(tidy_x + padding - 10.);
+        }
         let mix = |from: gpui::Rgba, to: gpui::Rgba, t: f32| gpui::Rgba {
             r: from.r + (to.r - from.r) * t,
             g: from.g + (to.g - from.g) * t,
@@ -3170,7 +3217,77 @@ impl BrowserWindow {
             .w(px((line_end - f32::from(theme::DIVIDER_INSET)).max(0.)))
             .h(theme::DIVIDER_THICKNESS)
             .bg(theme.sidebar_divider);
-        let mut divider = div().relative().size_full().child(line);
+        let mut divider = div().relative().size_full();
+        divider = match tidying {
+            Some(since) => divider.child(self.render_tidy_wave(
+                since,
+                theme::DIVIDER_INSET,
+                px((line_end - f32::from(theme::DIVIDER_INSET)).max(0.)),
+                theme,
+                window,
+            )),
+            None => divider.child(line),
+        };
+        if tidy_progress > 0. {
+            let space = space_id.to_owned();
+            let hovered = self.max.tidy_hovered && tidying.is_none();
+            let tidy_color = if hovered { theme.secondary_text } else { theme.sidebar_clear_button_foreground };
+            let brush = symbol("paintbrush.pointed.fill", 9., Weight::Bold);
+            if progress > 0. {
+                divider = divider.child(
+                    div()
+                        .absolute()
+                        .left(px(tidy_end - 1.))
+                        .top((theme::DIVIDER_HEIGHT - px(10.)) / 2.)
+                        .w(px(1.))
+                        .h(px(10.))
+                        .opacity(tidy_progress)
+                        .bg(theme.sidebar_divider),
+                );
+            }
+            divider = divider.child(
+                div()
+                    .id("browser.sidebar.tidy-tabs")
+                    .role(Role::Button)
+                    .accessibility_id("browser.sidebar.tidy-tabs")
+                    .aria_label(crate::ui::settings::strings::t("browser.max.sidebar.tidy.help"))
+                    .absolute()
+                    .left(px(tidy_x))
+                    .top(px(0.))
+                    .w(px(tidy_width))
+                    .h(theme::DIVIDER_HEIGHT)
+                    .opacity(tidy_progress)
+                    .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                        this.max.tidy_hovered = *hovered;
+                        cx.notify();
+                    }))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(cx.listener(move |this, _, _, cx| this.tidy_tabs(&space, cx)))
+                    .child(
+                        svg()
+                            .path(brush.path.clone())
+                            .absolute()
+                            .left(px(padding) + (px(12.) - brush.size.width) / 2.)
+                            .top((theme::DIVIDER_HEIGHT - brush.size.height) / 2. - px(0.5))
+                            .w(brush.size.width)
+                            .h(brush.size.height)
+                            .text_color(tidy_color),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px(padding + 12. + 3. + 2.))
+                            .top((theme::DIVIDER_HEIGHT - px(16.)) / 2.)
+                            .h(px(16.))
+                            .whitespace_nowrap()
+                            .text_size(px(10.))
+                            .line_height(px(16.))
+                            .font_weight(gpui::FontWeight::BOLD)
+                            .text_color(tidy_color)
+                            .child(tidy_title),
+                    ),
+            );
+        }
         if progress > 0. {
             let space = space_id.to_owned();
             let drop = 8. * (1. - arrow);

@@ -116,6 +116,8 @@ pub struct MenuExtras {
     pub library_open: bool,
     /// The window profile's extensions that are on, by ID and name.
     pub extensions: Vec<(String, String)>,
+    /// Max's Tidy Tabs can sort the shown Space's Today tabs.
+    pub can_tidy_tabs: bool,
 }
 
 /// The app's own commands, which work without a window.
@@ -201,7 +203,10 @@ impl BrowserWindow {
         MenuExtras {
             default_browser: is_default_browser(),
             can_restore_closed: self.last_closed_this_launch(cx.entity_id()).is_some()
-                || matches!(self.session.undo_name(false), Some(crate::session::ARCHIVE_TAB | crate::session::CLEAR | crate::session::PEEK_CLOSE)),
+                || matches!(
+                    self.session.undo_name(false),
+                    Some(crate::session::ARCHIVE_TAB | crate::session::CLEAR | crate::session::PEEK_CLOSE)
+                ),
             has_tab: shown.is_some(),
             web_page,
             can_step_find: self.find_bar.as_ref().is_some_and(|(bar, ..)| bar.read(cx).has_matches()),
@@ -222,6 +227,7 @@ impl BrowserWindow {
             selected_space: self.session.spaces().iter().position(|candidate| candidate.id == space),
             library_open: self.library.section.is_some(),
             extensions,
+            can_tidy_tabs: self.can_tidy_tabs(&space),
         }
     }
 
@@ -256,7 +262,10 @@ impl BrowserWindow {
 
     fn restore_last_closed_tab(&mut self, _: &RestoreLastClosedTab, window: &mut Window, cx: &mut Context<Self>) {
         // Undo, when the latest step closed tabs, as the Mac app's: the tab comes back where it was.
-        if matches!(self.session.undo_name(false), Some(crate::session::ARCHIVE_TAB | crate::session::CLEAR | crate::session::PEEK_CLOSE)) {
+        if matches!(
+            self.session.undo_name(false),
+            Some(crate::session::ARCHIVE_TAB | crate::session::CLEAR | crate::session::PEEK_CLOSE)
+        ) {
             self.browser_undo(false, window, cx);
             return;
         }

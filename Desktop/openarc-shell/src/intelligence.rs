@@ -5,7 +5,9 @@
 
 use serde_json::Value;
 
-pub use openarc_native::intelligence::{Availability, Stream, StreamEvent, availability, unavailable_message};
+pub use openarc_native::intelligence::{
+    Availability, InputEvent, Stream, StreamEvent, availability, shift_down, unavailable_message, watch_input,
+};
 
 /// The model is there and ready.
 pub fn is_available() -> bool {
@@ -87,4 +89,111 @@ pub fn stream_page_answer(
 /// The Mac app's message for a task that failed without one of its own.
 pub fn failure_message() -> String {
     crate::ui::settings::strings::t("browser.max.answer.failed")
+}
+
+/// Tidy Tabs: headings for Today tabs, each a name and the places of its tabs in `tabs` (title, host).
+pub async fn tidy_tabs(tabs: &[(String, String)]) -> Result<Vec<(String, Vec<usize>)>, Option<String>> {
+    let tabs: Vec<Value> =
+        tabs.iter().map(|(title, host)| serde_json::json!({ "title": title, "host": host })).collect();
+    let answer = ask("tidyTabs", &serde_json::json!({ "tabs": tabs })).await?;
+    let groups = answer.get("groups").and_then(Value::as_array).cloned().unwrap_or_default();
+    Ok(groups
+        .iter()
+        .filter_map(|group| {
+            let name = group.get("name")?.as_str()?.to_owned();
+            let tabs =
+                group.get("tabs")?.as_array()?.iter().filter_map(Value::as_u64).map(|tab| tab as usize).collect();
+            Some((name, tabs))
+        })
+        .collect())
+}
+
+/// Tidy Tab Titles: a shorter title for a newly pinned tab, or `None` to keep the page's own.
+pub async fn tidy_title(title: &str, url: &str) -> Result<Option<String>, Option<String>> {
+    let answer = ask("tidyTitle", &serde_json::json!({ "title": title, "url": url })).await?;
+    Ok(answer.get("title").and_then(Value::as_str).map(str::to_owned).filter(|title| !title.is_empty()))
+}
+
+/// Tidy Downloads: a clearer name for a finished download, keeping its extension, or `None` to keep it.
+pub async fn tidy_download_name(
+    file_name: &str,
+    source_url: &str,
+    page_title: Option<&str>,
+) -> Result<Option<String>, Option<String>> {
+    let request = serde_json::json!({ "fileName": file_name, "sourceURL": source_url, "pageTitle": page_title });
+    let answer = ask("tidyDownloadName", &request).await?;
+    Ok(answer.get("name").and_then(Value::as_str).map(str::to_owned).filter(|name| !name.is_empty()))
+}
+
+/// A 5-Second Preview's summary of a page's HTML: the page's title, its main point and a few facts.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LinkSummary {
+    pub title: Option<String>,
+    pub headline: String,
+    pub points: Vec<String>,
+}
+
+pub async fn link_summary(url: &str, html: &str) -> Result<LinkSummary, Option<String>> {
+    let answer = ask("linkSummary", &serde_json::json!({ "url": url, "html": html })).await?;
+    let text = |value: &Value| value.as_str().map(str::to_owned);
+    Ok(LinkSummary {
+        title: answer.get("title").and_then(text).filter(|title| !title.is_empty()),
+        headline: answer.get("headline").and_then(text).unwrap_or_default(),
+        points: answer
+            .get("points")
+            .and_then(Value::as_array)
+            .map(|points| points.iter().filter_map(text).collect())
+            .unwrap_or_default(),
+    })
+}
+
+/// How Instant Links opens what a search asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InstantLinksLayout {
+    Tabs,
+    Split,
+    Folder,
+}
+
+/// Instant Links' plan for typed text: the searches, how many results of each open, and how.
+#[derive(Clone, Debug, PartialEq)]
+pub struct InstantLinksPlan {
+    pub searches: Vec<String>,
+    pub results_per_search: usize,
+    pub layout: InstantLinksLayout,
+    pub folder_name: String,
+}
+
+impl InstantLinksPlan {
+    /// One search for the text, its top result in a tab: what happens without the model's plan.
+    pub fn single(query: &str) -> Self {
+        Self {
+            searches: vec![query.to_owned()],
+            results_per_search: 1,
+            layout: InstantLinksLayout::Tabs,
+            folder_name: String::new(),
+        }
+    }
+}
+
+pub async fn instant_links_plan(query: &str) -> Result<InstantLinksPlan, Option<String>> {
+    let answer = ask("instantLinks", &serde_json::json!({ "query": query })).await?;
+    let searches: Vec<String> = answer
+        .get("searches")
+        .and_then(Value::as_array)
+        .map(|searches| searches.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+        .unwrap_or_default();
+    if searches.is_empty() {
+        return Err(None);
+    }
+    Ok(InstantLinksPlan {
+        searches,
+        results_per_search: answer.get("resultsPerSearch").and_then(Value::as_u64).unwrap_or(1).max(1) as usize,
+        layout: match answer.get("layout").and_then(Value::as_str) {
+            Some("split") => InstantLinksLayout::Split,
+            Some("folder") => InstantLinksLayout::Folder,
+            _ => InstantLinksLayout::Tabs,
+        },
+        folder_name: answer.get("folderName").and_then(Value::as_str).unwrap_or_default().to_owned(),
+    })
 }

@@ -91,6 +91,8 @@ pub enum PageEvent {
         video: bool,
         title: String,
     },
+    /// The link under the pointer, empty once it leaves one (macOS).
+    StatusChanged(PageId, String),
     /// A video of the page went into Picture in Picture or came out (macOS).
     PictureInPictureChanged {
         page: PageId,

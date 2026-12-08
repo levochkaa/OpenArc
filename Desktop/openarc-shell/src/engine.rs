@@ -50,6 +50,8 @@ pub enum PageEvent {
         video: bool,
         title: String,
     },
+    /// The link under the pointer, empty once it leaves one (5-Second Previews); engines that do not tell send none.
+    StatusChanged(PageId, String),
     /// A video of the page went into Picture in Picture or came out.
     PictureInPictureChanged {
         page: PageId,
@@ -508,6 +510,7 @@ impl ChromeEngine {
             Chrome::MediaChanged { page, audible, playing, paused, video, title } => {
                 PageEvent::MediaChanged { page, audible, playing, paused, video, title }
             }
+            Chrome::StatusChanged(page, url) => PageEvent::StatusChanged(page, url),
             Chrome::PictureInPictureChanged { page, active } => PageEvent::PictureInPictureChanged { page, active },
             Chrome::CaptureChanged { page, video, audio } => PageEvent::CaptureChanged { page, video, audio },
             Chrome::FindResult { page, matches, active, final_update } => {
@@ -738,6 +741,7 @@ impl EmbeddedChromeEngine {
             Chrome::MediaChanged { page, audible, playing, paused, video, title } => {
                 PageEvent::MediaChanged { page, audible, playing, paused, video, title }
             }
+            Chrome::StatusChanged(page, url) => PageEvent::StatusChanged(page, url),
             Chrome::PictureInPictureChanged { page, active } => PageEvent::PictureInPictureChanged { page, active },
             Chrome::CaptureChanged { page, video, audio } => PageEvent::CaptureChanged { page, video, audio },
             Chrome::FindResult { page, matches, active, final_update } => {

@@ -228,3 +228,76 @@ pub fn stream(task: &str, request: &str, event: impl FnMut(StreamEvent) + 'stati
         None
     }
 }
+
+/// An event a 5-Second Preview follows, of any view of the app's windows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum InputEvent {
+    /// The modifier keys changed: whether Shift is held.
+    Modifiers {
+        shift: bool,
+    },
+    /// A key went down; `escape` for Escape.
+    Key {
+        escape: bool,
+    },
+    Scroll,
+    /// A click at a point of the window's content, from its top left.
+    Click {
+        x: f64,
+        y: f64,
+    },
+}
+
+/// Calls `handler` with each [`InputEvent`] of the app's windows and their window numbers, on the main thread, before
+/// the window has it; `true` from it keeps the event from the window. Once per app; nothing outside the Mac.
+pub fn watch_input(handler: impl Fn(InputEvent, i64) -> bool + 'static) {
+    #[cfg(target_os = "macos")]
+    {
+        use std::ffi::c_void;
+        type Handler = Box<dyn Fn(InputEvent, i64) -> bool>;
+        unsafe extern "C" {
+            fn oa_max_watch_events(
+                callback: extern "C" fn(*mut c_void, i32, bool, bool, std::ffi::c_long, f64, f64) -> bool,
+                context: *mut c_void,
+            );
+        }
+        extern "C" fn call(
+            context: *mut c_void,
+            kind: i32,
+            shift: bool,
+            escape: bool,
+            window: std::ffi::c_long,
+            x: f64,
+            y: f64,
+        ) -> bool {
+            // SAFETY: the box `watch_input` leaked, alive for the app's life.
+            let handler = unsafe { &*context.cast::<Handler>() };
+            let event = match kind {
+                1 => InputEvent::Key { escape },
+                2 => InputEvent::Scroll,
+                3 => InputEvent::Click { x, y },
+                _ => InputEvent::Modifiers { shift },
+            };
+            handler(event, i64::from(window))
+        }
+        let handler: Box<Handler> = Box::new(Box::new(handler));
+        // SAFETY: the box lives as long as the app; the shim calls back on the main thread.
+        unsafe { oa_max_watch_events(call, Box::into_raw(handler).cast()) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = handler;
+}
+
+/// Whether Shift is held now; false outside the Mac.
+pub fn shift_down() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        unsafe extern "C" {
+            fn oa_max_shift_down() -> bool;
+        }
+        // SAFETY: no arguments; reads the keyboard's state.
+        unsafe { oa_max_shift_down() }
+    }
+    #[cfg(not(target_os = "macos"))]
+    false
+}

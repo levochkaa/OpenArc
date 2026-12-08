@@ -20,7 +20,14 @@ use crate::{
 
 actions!(
     command_bar,
-    [DismissCommandBar, SelectPreviousSuggestion, SelectNextSuggestion, SelectPreviousGroup, SelectNextGroup]
+    [
+        DismissCommandBar,
+        SelectPreviousSuggestion,
+        SelectNextSuggestion,
+        SelectPreviousGroup,
+        SelectNextGroup,
+        ConfirmWithInstantLinks
+    ]
 );
 
 const KEY_CONTEXT: &str = "CommandBar";
@@ -46,6 +53,8 @@ pub const MAXIMUM_VISIBLE_SUGGESTIONS: usize = 5;
 pub fn key_bindings() -> Vec<KeyBinding> {
     vec![
         KeyBinding::new("escape", DismissCommandBar, Some(KEY_CONTEXT)),
+        // Shift-Return on a search opens its top results (Instant Links).
+        KeyBinding::new("shift-enter", ConfirmWithInstantLinks, Some(KEY_CONTEXT)),
         KeyBinding::new("up", SelectPreviousSuggestion, Some(KEY_CONTEXT)),
         KeyBinding::new("down", SelectNextSuggestion, Some(KEY_CONTEXT)),
         // Command-Up and Command-Down: between pages, searches and commands.
@@ -92,6 +101,8 @@ pub enum Suggestion {
 pub enum CommandBarEvent {
     QueryChanged(String),
     Confirmed(Suggestion),
+    /// Shift-Return: a search goes through Instant Links where it can, anything else as with Return.
+    ConfirmedWithInstantLinks(Suggestion),
     /// A click on an answer that opens a page: its own, or a search for the typed text.
     OpenAnswer(Option<String>),
     Dismissed,
@@ -751,6 +762,11 @@ impl Render for CommandBar {
             .on_action(cx.listener(|this, _: &SelectNextSuggestion, _, cx| this.select(1, cx)))
             .on_action(cx.listener(|this, _: &SelectPreviousGroup, _, cx| this.select_group(false, cx)))
             .on_action(cx.listener(|this, _: &SelectNextGroup, _, cx| this.select_group(true, cx)))
+            .on_action(cx.listener(|this, _: &ConfirmWithInstantLinks, _, cx| {
+                if let Some(suggestion) = this.suggestions.get(this.selected).cloned() {
+                    cx.emit(CommandBarEvent::ConfirmedWithInstantLinks(suggestion));
+                }
+            }))
             .on_action(cx.listener(|_, _: &DismissCommandBar, _, cx| cx.emit(CommandBarEvent::Dismissed)))
             .flex()
             .flex_col()

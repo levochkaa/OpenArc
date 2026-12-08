@@ -182,6 +182,12 @@ pub struct Animated {
     delay: f64,
 }
 
+impl Default for Animated {
+    fn default() -> Self {
+        Self::new(0.)
+    }
+}
+
 impl Animated {
     pub fn new(value: f32) -> Self {
         Self { from: value, to: value, curve: Curve::HOVER, moving: false, start: Cell::new(None), delay: 0. }

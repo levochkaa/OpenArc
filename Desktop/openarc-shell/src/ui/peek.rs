@@ -327,6 +327,12 @@ impl PeekPanel {
                         this.engine.find(page, text, *forward, *next);
                     }
                 }
+                // No Ask on Page here: Command-Return finds the next match.
+                FindEvent::Ask(text) => {
+                    if !text.is_empty() {
+                        this.engine.find(page, text, true, true);
+                    }
+                }
                 FindEvent::Dismissed => {
                     this.engine.stop_finding(page);
                     this.find_bar = None;

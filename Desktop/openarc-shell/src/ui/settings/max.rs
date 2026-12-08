@@ -31,6 +31,11 @@ fn settings() -> CoreMaxSettings {
         })
 }
 
+/// Whether a Max feature is on in Settings, by its stored name (`BrowserMaxSettings.isEnabled`).
+pub fn feature_enabled(name: &str) -> bool {
+    settings().enabled_features.iter().any(|enabled| enabled == name)
+}
+
 fn save(settings: CoreMaxSettings) {
     let data = openarc_core::preferences::max_settings_write(settings);
     prefs::set_data(key::MAX, Some(&data));

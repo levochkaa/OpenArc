@@ -162,6 +162,7 @@ fn available(id: &str, state: &MenuState, has_tab: bool, loading: bool, incognit
         "togglePinTab" => extra.can_toggle_pin || state.shown_pinned,
         "resetSpaceTabs" => extra.can_reset_space,
         "captureArea" => state.can_capture_area,
+        "tidyTodayTabs" => extra.can_tidy_tabs,
         "selectNextSpace" | "selectPreviousSpace" => state.spaces.len() > 1,
         "addSplitView" => state.can_add_split,
         "closeSplitPane"

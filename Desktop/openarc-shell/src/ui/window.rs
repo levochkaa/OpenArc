@@ -47,6 +47,7 @@ actions!(
         NextTab,
         PreviousTab,
         ClearToday,
+        TidyTodayTabs,
         UnpinTab,
         HideApp,
         HideOtherApps,
@@ -287,6 +288,8 @@ mod library_icon;
 mod library_tray;
 mod live;
 mod mail;
+mod max;
+pub(crate) use max::install as install_max;
 pub(crate) mod media;
 pub(crate) mod menu_commands;
 mod mini_player;
@@ -493,6 +496,8 @@ pub struct BrowserWindow {
     boosts_state: boosts::BoostsState,
     /// Instant answers, Recently Closed, Notify Me, Handoff (`window/page_extras.rs`).
     page_extras: page_extras::PageExtrasState,
+    /// Max's Apple Intelligence features (`window/max.rs`).
+    max: max::MaxState,
     /// The site control center and the page tools its keys run.
     site_controls: site_controls::SiteControlsState,
     /// Capture in Portrait Mode's card (`window/portrait.rs`).
@@ -612,6 +617,7 @@ impl BrowserWindow {
             boosts: crate::boosts::shared(),
             boosts_state: Default::default(),
             page_extras: Default::default(),
+            max: Default::default(),
             site_controls: Default::default(),
             portrait: None,
             web_app_install: Default::default(),
@@ -811,6 +817,8 @@ impl BrowserWindow {
         if self.session.prune_today_groups() {
             cx.notify();
         }
+        // A tab the person moved from Today to the pinned tabs or the Favorites gets a shorter title (Max).
+        self.max_tabs_changed(true, cx);
         self.share_session(cx);
         self.schedule_store(cx);
     }
@@ -1449,7 +1457,8 @@ impl BrowserWindow {
             PageEvent::PasswordFormFound { page, frame, url } => {
                 self.password_form_found(page, frame, url, window, cx);
             }
-            PageEvent::DownloadUpdated(download) => {
+            PageEvent::DownloadUpdated(mut download) => {
+                self.max_download_updated(&mut download, cx);
                 self.library.seen.entry(download.id).or_insert_with(std::time::SystemTime::now);
                 match self.downloads.iter_mut().find(|known| known.id == download.id) {
                     Some(known) => *known = download,
@@ -1545,6 +1554,7 @@ impl BrowserWindow {
                     self.focus_split_pane(&tab, window, cx);
                 }
             }
+            PageEvent::StatusChanged(page, url) => self.max_link_status(page, &url, cx),
             PageEvent::AllClosed => {}
         }
         cx.notify();
@@ -1878,6 +1888,11 @@ impl BrowserWindow {
         }
     }
 
+    /// Tidy Today Tabs: Max's Tidy Tabs for the shown Space.
+    fn tidy_today_tabs(&mut self, _: &TidyTodayTabs, _: &mut Window, cx: &mut Context<Self>) {
+        self.tidy_shown_space(cx);
+    }
+
     fn clear_today(&mut self, _: &ClearToday, window: &mut Window, cx: &mut Context<Self>) {
         let space = self.session.selected_space().id.clone();
         self.clear_temporary_tabs(&space, window, cx);
@@ -2073,13 +2088,26 @@ impl BrowserWindow {
             let Some(page) = this.shown_page else { return };
             match event {
                 find_bar::FindEvent::Find { text, forward, next } => {
+                    // New text: Ask on Page's answer to the old goes.
+                    if !*next {
+                        this.clear_page_answer();
+                    }
                     if text.is_empty() {
                         this.engine.stop_finding(page);
                     } else {
                         this.engine.find(page, text, *forward, *next);
                     }
                 }
+                // Command-Return, or Return without a match: Ask on Page for a question, else the next match.
+                find_bar::FindEvent::Ask(text) => {
+                    if this.offers_ask_on_page(text) {
+                        this.ask_on_page(text, window, cx);
+                    } else if !text.is_empty() {
+                        this.engine.find(page, text, true, true);
+                    }
+                }
                 find_bar::FindEvent::Dismissed => {
+                    this.clear_page_answer();
                     this.engine.stop_finding(page);
                     if let Some((_, _, Some(popup))) = this.find_bar.take() {
                         popup.update(cx, |_, popup, _| popup.remove_window()).ok();
@@ -2223,6 +2251,9 @@ impl BrowserWindow {
             }
             CommandBarEvent::OpenAnswer(url) => this.open_instant_answer(url.clone(), window, cx),
             CommandBarEvent::Confirmed(suggestion) => this.confirm_suggestion(suggestion.clone(), window, cx),
+            CommandBarEvent::ConfirmedWithInstantLinks(suggestion) => {
+                this.confirm_with_instant_links(suggestion.clone(), window, cx)
+            }
             CommandBarEvent::Dismissed => this.dismiss_command_bar(window, cx),
         });
         let focus_before = window.focused(cx);
@@ -2654,6 +2685,22 @@ impl BrowserWindow {
         }
         cx.notify();
         Some(open)
+    }
+
+    /// Shift-Return in the command bar: a search opens its top results through Instant Links where Max runs it,
+    /// anything else goes as with Return (`submitSelectionWithInstantLinks`).
+    fn confirm_with_instant_links(&mut self, suggestion: Suggestion, window: &mut Window, cx: &mut Context<Self>) {
+        let searches = matches!(&suggestion, Suggestion::Open { search: true, title, .. } if !title.trim().is_empty());
+        if !searches || !self.max_active("instantLinks") {
+            self.confirm_suggestion(suggestion, window, cx);
+            return;
+        }
+        if self.close_command_bar(cx).is_none() {
+            return;
+        }
+        self.pending_split_anchor = None;
+        self.open_instant_links(&suggestion, window, cx);
+        self.focus_page(window, cx);
     }
 
     fn confirm_suggestion(&mut self, suggestion: Suggestion, window: &mut Window, cx: &mut Context<Self>) {
@@ -3389,6 +3436,7 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(Self::cancel_tab_switcher))
             .on_modifiers_changed(cx.listener(Self::tab_switcher_modifiers_changed))
             .on_action(cx.listener(Self::clear_today))
+            .on_action(cx.listener(Self::tidy_today_tabs))
             .on_action(cx.listener(Self::unpin_tab))
             .on_action(cx.listener(|_, _: &MinimizeWindow, window, _| window.minimize_window()))
             .on_action(cx.listener(|_, _: &ZoomWindow, window, _| window.zoom_window()))
@@ -3601,6 +3649,7 @@ impl Render for BrowserWindow {
                 let y = self.page_top() + find_bar::INSET;
                 deferred(anchored().position(point(x, y)).child(bar.clone())).with_priority(1)
             }))
+            .children(self.render_max_overlays(content_left, content_width, window, cx))
             .children(command_bar)
             .children(tab_switcher)
             // The page takes the mouse wherever it shows, so a resize follows the pointer with an

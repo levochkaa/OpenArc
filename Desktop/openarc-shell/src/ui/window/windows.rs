@@ -603,6 +603,7 @@ fn event_page(event: &PageEvent) -> Option<PageId> {
         | PageEvent::AudibleChanged { page, .. }
         | PageEvent::MediaChanged { page, .. }
         | PageEvent::PictureInPictureChanged { page, .. }
+        | PageEvent::StatusChanged(page, _)
         | PageEvent::CaptureChanged { page, .. }
         | PageEvent::FindResult { page, .. }
         | PageEvent::PermissionRequested { page, .. }
@@ -908,6 +909,13 @@ pub(crate) fn front_storage(cx: &App) -> Option<Rc<dyn crate::session::SessionSt
 }
 
 /// The profile's windows: every browser window but the incognito and blank ones, which keep sessions of their own.
+/// Every browser window, incognito ones too.
+pub(crate) fn browser_windows(cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
+    cx.try_global::<Windows>()
+        .map(|windows| windows.entries.iter().map(|entry| entry.handle).collect())
+        .unwrap_or_default()
+}
+
 fn profile_windows(cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
     cx.try_global::<Windows>()
         .map(|windows| windows.entries.iter().filter(|entry| !entry.incognito).map(|entry| entry.handle).collect())
@@ -1396,6 +1404,8 @@ impl BrowserWindow {
         let shown_before = self.session.shown_tab().map(|tab| tab.id().to_owned());
         let space_before = self.session.selected_space().id.clone();
         self.session.follow_peer(snapshot, today);
+        // Max acts on the person's changes in this window, not on what another window or device changed.
+        self.max_note_placements();
         let gone: Vec<TabId> = self.pages.keys().filter(|tab| self.session.tab(tab).is_none()).cloned().collect();
         for tab in gone {
             self.unload_page(&tab);
