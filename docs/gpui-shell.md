@@ -90,8 +90,10 @@ The goal is to match the AppKit interface on the Mac first, then on Windows and 
 | `Sources/Browser/GPUIShell` | The Mac app's side: `main()` loads the library from `Contents/Frameworks` and hands it the process with the runtime paths (`BrowserRuntimeConfiguration`). |
 | `script/gpui_shell.sh` | Builds, stages, runs and tests the shell; `windows-build`, `windows-run`, `windows-shot`, `windows-stop` drive the Windows build, and `linux-build`, `linux-run`, `linux-shot`, `linux-stop` the Linux one. |
 | `script/gpui_shell/parity.py`, `script/gpui_shell/parity/` | The parity check: the AppKit and GPUI windows side by side, the same steps on both, pictures and frame-by-frame transitions ([gpui-parity.md](gpui-parity.md)). |
-| `script/gpui_shell/linux_check.py` | Plays the parity scenario's steps on the Linux build host (Xvfb, the Chrome engine) through the shell's control file, and checks and captures each. |
-| `script/gpui_shell/windows_check.ps1` | Runs on the Windows machine: starts the shell in the signed-in user's session, captures its windows (only its own) and sends it clicks and keys there, from an SSH session. |
+| `script/gpui_shell/checks.py` | The scenario both of the next two play: the parity scenario's steps without the pointer's, then the Chrome engine's own (hidden browser, extension content script and popup, find, `window.opener`, permission prompts, a kept and filled sign-in, a download into the run's folder, the renderers' sandbox), each checked through the shell's control file and captured. |
+| `script/gpui_shell/linux_check.py` | `checks.py` on the Linux build host (Xvfb, the Chrome engine): keys, text and clicks through the X server, sign-ins in a Secret Service of the run's own (oo7-daemon on a private session bus). |
+| `script/gpui_shell/windows_check.py` | `checks.py` on the Windows laptop, through `windows_check.ps1`, with pages served from the Linux build host over the shared loopback. |
+| `script/gpui_shell/windows_check.ps1` | Runs on the Windows machine: starts the shell in the signed-in user's session, captures its windows (only its own), sends it clicks and keys there, lists its windows and processes, and takes a check's sign-ins out of the credential store, from an SSH session. |
 
 ## Building and checking on a Mac
 
@@ -132,8 +134,15 @@ script/gpui_shell.sh windows-shot /tmp/shot.png
 script/gpui_shell.sh windows-close      # as the window's close button; windows-stop ends the process
 ```
 
+`script/gpui_shell/windows_check.py` plays the scenario of `checks.py` there (52 steps, the parity scenario's and the
+Chrome engine's; [gpui-parity.md](gpui-parity.md)), from `parity.py prepare`'s fixture, with the pages served from
+the Linux build host over the shared loopback (`networkingMode=mirrored`), its own data and download folders under
+`C:\Users\lev\OpenArcGPUI` and its own sign-ins (`--runtime-suffix=parity-check`, taken out of the credential
+store at the end); `linux_check.py` plays the same on Linux.
+
 Windows of the desktop session are out of reach from SSH (session 0), so `windows_check.ps1` runs itself as a
-scheduled task in the user's session (`schtasks /IT`). Its input is posted to the shell's windows: clicks and text
+scheduled task in the user's session (`schtasks /IT`), under a headless console host (`conhost --headless`), so no
+console window comes up on the user's desktop or takes its focus. Its input is posted to the shell's windows: clicks and text
 work, and a shortcut holds Ctrl down in the shell's thread's keyboard state while its keys are handled. The wheel
 (`wheel`) does not scroll a page there: Chromium sends a wheel message on to the window under its screen point,
 and the shell's window is behind the user's windows. The profile is
@@ -191,6 +200,15 @@ C++ tools and the Windows SDK that `script/cef_cross/win_toolchain.sh` downloads
 depot_tools (the owner accepted Microsoft's licence for it; Ardia's recipe, Apache-2.0). The Chrome engine for
 Windows carries chrome.exe's side-by-side `<version>.manifest`.
 
+The Windows engine can share the Linux engine's checkout instead of a tree of its own, as Chromium's own
+cross-build does: `target_os = ['linux', 'win']` in `~/chrome-engine-linux/chromium/.gclient` (then `gclient sync
+--nohooks --no-history` and, with the toolchain's `env.sh` sourced, `gclient runhooks`), `~/chrome-engine-win/chromium`
+a link to that checkout, and `~/cef-win` holding the Windows toolchain (`win_toolchain.sh ~/cef-win`, about 11 GB) with
+links to `~/cef-linux`'s `depot_tools` and `cef` and to the shared checkout. The two engines build in their own out
+dirs (`out/OpenArc_x64`, `out/OpenArc_win_x64`) from the same layer, and Windows' Chromium deps add only a few GB.
+`apply.sh` keeps each patch as applied (`.openarc-applied` in the tree), so a changed patch replaces its previous
+version in a tree that outlives it.
+
 The trees are large: each target's CEF tree and engine tree take 50–80 GB, and the host's disk is a VHDX on the
 laptop's C: drive, which grows with them. When C: filled, WSL's disk returned I/O errors and the host stopped. Keep
 only `artifacts/dist` of a tree no longer built (delete the rest), and give the space back to Windows: shut WSL down
@@ -220,7 +238,7 @@ message hook, since CEF's loop has no call for GPUI. Nothing of Helium's or unde
 | Keyboard between page and UI, scrolling, resizing | done | done (scrolling not checked) | done |
 | CEF | OpenArc's own build | OpenArc's own build (cross-built on the Linux host) | OpenArc's own build |
 | IME in GPUI fields | marked text checked (a dead key); a full composition needs the app active | — | done (XIM; ibus pinyin checked) |
-| Chrome engine (`ChromeMain`) under the shell | done | done (pages, keys, quit; no tab helpers) | done (pages, keys, quit; no tab helpers) |
+| Chrome engine (`ChromeMain`) under the shell | done | done (hidden browser; extensions, passwords, permissions, downloads, find, `window.opener`, sandbox checked) | done (the same, `linux_check.py`) |
 | WebKit (`--openarc-engine=webkit`, GPUI's own loop) | done (WKWebView) | — | — |
 | Quit: pages close, the engine's loop ends, no helper left | done (both engines) | done (closing the window) | done |
 
@@ -251,8 +269,8 @@ slot.
 - Windows: the CEF sandbox, IME into pages, and the `RefCell already borrowed` errors logged while the
   pop-up closes (Windows sends activation messages during GPUI's update; nothing is lost but those events).
 - Linux: the CEF sandbox, native Wayland, IME into pages, and fonts beyond the first installed of a short list of desktop faces (`theme::choose_ui_font`).
-- On the Chrome engine: extensions' buttons checked live on Windows and Linux, several sign-ins per site in the
-  password store, and the Windows engine rebuilt with the hidden `Browser`.
+- On the Chrome engine: a press on an extension's toolbar button itself on Windows and Linux (the checks run the
+  action as the button does), and several sign-ins per site in the password store.
 - What of the AppKit interface the shell still lacks or draws differently is listed feature by feature in
   [gpui-parity.md](gpui-parity.md) (its inventory, and **Where it stands** for the measured differences).
 - Sync: the shell runs the core's sync service with the account ([gpui-parity.md](gpui-parity.md), **Sync**); on

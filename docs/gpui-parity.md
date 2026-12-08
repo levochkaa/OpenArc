@@ -1670,8 +1670,31 @@ Every platform now holds a profile's pages as tabs of one hidden Chrome `Browser
 On Windows and Linux `Chromium/engine/openarc/embed_page.cc` makes it with `CreateBrowserWindow` and never shows its
 window (`page-dialogs.patch` keeps `BrowserView::Show`, `ShowInactive` and `Activate` from it, as a link opening a
 tab would show it); each page's contents sit in a views widget that is a child window of the shell's page holder
-(`hosted-pages.patch`), and Chrome's active tab follows the page shown or focused, as permission prompts need.
-Embedding table version 5 (`openarc_embed.h`).
+(`hosted-pages.patch`), and Chrome's active tab follows the page shown or focused, as permission prompts need; a
+page added to the hidden browser leaves the page in use active, and an extension's popup the shell shows never
+becomes it. Embedding table version 6 (`openarc_embed.h`): version 6 adds the download folder and the extension
+calls (`embed_extensions.cc`).
+
+Both platforms play the same scenario: `script/gpui_shell/checks.py`, the parity scenario's steps without the
+pointer's and then the engine's own, through `linux_check.py` and `windows_check.py`. The engine's steps:
+`hidden-browser` (Chrome's browser window exists and never shows), `extension-listed`, `extension-content` (the
+smoke test extension's content script runs, and `chrome.tabs` lists the page among the browser's tabs),
+`extension-popup` (its action opens the popup, which sees the page as the active tab), `find-matches` (Chrome's
+`FindTabHelper` counts the matches), `opener-child` (a page opened by `window.open` posts to its opener),
+`permission-asked`, `-allowed`, `-asked-again`, `-blocked` (the shell's prompt; Allow and Block reach the page),
+`password-save-asked`, `-saved`, `-fill-asked`, `-filled` (a sent sign-in is offered to keep, kept in the run's own
+credential store, then offered and filled on the form), `download` (into the run's folder from Settings) and
+`sandbox` (the renderers run sandboxed).
+
+Checked live on Windows 11 (the laptop, `script/gpui_shell/windows_check.py`, 2026-12-08): 52 of 52 steps, the
+engine rebuilt from this branch in the Linux engine's checkout ([gpui-shell.md](gpui-shell.md)). The run keeps to
+its own data folder, download folder and sign-ins (`--runtime-suffix`), which it takes out of Windows' Credential
+Manager at the end, and leaves no process. What it found and fixed: the embedding layer had no extension calls (the
+list, actions and popups were the Mac's only), Chrome saved downloads to the user's Downloads whatever Settings said,
+`--runtime-suffix` and `--load-extension` never reached Chrome (a copy's sign-ins would have gone to the person's),
+an extension's popup made Chrome's blank tab the active one (permission prompts, `window.open` and sign-ins then
+went nowhere), and `page-bridge.patch` called the Mac's renderer bridge on every platform (chrome.dll did not
+link).
 
 Checked live on Linux (WSL, Xvfb, `script/gpui_shell.sh linux-run -- --openarc-engine=chrome`, 2026-12-06):
 
@@ -1682,8 +1705,8 @@ Checked live on Linux (WSL, Xvfb, `script/gpui_shell.sh linux-run -- --openarc-e
   without, as Chrome's implied `noopener` does. Both become shell tabs with their contents.
 - **Find in page:** Chrome's `FindTabHelper` finds and highlights; the shell's find bar shows in a pop-up window
   over the page (a page's X11 window covers anything the GPUI window draws there).
-- **Downloads:** Chrome saves them (to the folder chosen in Settings, else `~/Downloads`, which the shim tells the
-  engine as the Mac app does, `setDownloadDirectory:`) and reports each to the shell (`download_updated`), which
+- **Downloads:** Chrome saves them (to the folder chosen in Settings, else Downloads in the home folder, which the
+  shell tells the engine and follows, `set_download_directory`, as the Mac app's `setDownloadDirectory:`) and reports each to the shell (`download_updated`), which
   lists them in AppKit's tray above the Library button (`downloads.rs`: name, state, progress, Open and Show in
   Folder, Clear Finished). While one runs, the button shows a download arrow and a dot. The Library takes the
   sidebar's place as on the Mac (⇧⌘J on its Downloads, View Library, Manage Spaces; `linux_check.py`'s
@@ -1691,7 +1714,8 @@ Checked live on Linux (WSL, Xvfb, `script/gpui_shell.sh linux-run -- --openarc-e
 - **Permissions:** Chrome's requests come to the shell's own prompt (`permission_prompt.rs`, a pop-up over the page
   on Windows and Linux): Allow and Block reach the page (location allowed, notifications denied), and Chrome keeps
   the site's answer. The Mac's GPUI shell takes the same prompt from the macOS layer.
-- **Extensions:** an unpacked extension's content script runs in the pages (`--load-extension`), and
+- **Extensions:** an unpacked extension's content script runs in the pages (`--load-extension`, which the shell hands
+  Chrome), its action runs on the page in use and opens its popup in a window of the shell's, and
   `openarc://extensions` (or `chrome://extensions`) shows Chromium's page listing it: the shell loads `openarc://`
   addresses of Chromium's pages as those pages and shows `chrome://` ones under `openarc://`, through the Rust
   core's `chrome_engine_load_url` and `chrome_engine_display_url`, as the AppKit tabs do. Their toolbar buttons are
@@ -1704,9 +1728,14 @@ Checked live on Linux (WSL, Xvfb, `script/gpui_shell.sh linux-run -- --openarc-e
   sign-in, and the site's form later offers it and fills it. GPUI patch 0012 names each keyring item by its address
   instead of Zed's "zed-github-account".
 
-Left: the pinned extensions' buttons beside Copy Link are the Mac's code and unchecked live here, and all of it on
-Windows (its engine predates the hidden
-`Browser`; a new Windows tree needs about 100 GB on a disk with 101 GB free).
+Checked live on Linux the same day with the rebuilt engine (`script/gpui_shell/linux_check.py`, WSL, Xvfb): 52
+of 52 steps, sign-ins kept in a Secret Service of the run's own (oo7-daemon on a private session bus, its login
+keyring unlocked with the run's password), renderers under seccomp-bpf without `--no-sandbox`.
+
+Left: a press on a pinned extension's toolbar button itself (the checks run the action through the control file,
+the same code the button calls), several sign-ins per site in the password store, and on Windows an extension's
+popup that stays open while the shell's window is in the background (it closes when the window is activated,
+which a background check never does).
 
 Also seen on Linux under Xvfb: Mesa's device-select Vulkan layer waits forever on WSLg's Wayland socket while GPUI
 picks its GPU (`linux-run` sets `NODEVICE_SELECT=1`); without a compositor, tooltips and rounded pop-ups show black
