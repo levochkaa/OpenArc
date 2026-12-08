@@ -198,11 +198,12 @@ impl BrowserWindow {
             window.focus(&hosted.view.focus_handle(cx), cx);
         }
         // The panel's view hands the keyboard to its first control as it takes it; the message field takes it after.
-        cx.spawn(async move |this, cx| {
+        // Without one (signed out, no agent) the page keeps it, as `BrowserChatPanelView.focus` leaves it there.
+        cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(std::time::Duration::from_millis(50)).await;
-            this.update(cx, |this, _| {
-                if let Some(hosted) = &this.chat_panel.hosted {
-                    hosted.panel.focus();
+            this.update_in(cx, |this, window, cx| {
+                if !this.chat_panel.hosted.as_ref().is_some_and(|hosted| hosted.panel.focus()) {
+                    this.focus_page(window, cx);
                 }
             })
             .ok();
