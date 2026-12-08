@@ -1120,7 +1120,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
     renderers killed, `kill_renderers`), `sad-tab-reloaded` (⌘R), `sad-tab-back`: 0.2 %, 0.1 %, 0.1 % (2026-12-08).
     A Peek card or small window whose page crashes closes, as the Mac app's (`BrowserPeekChromePageDelegate`), the
     card without its page's picture: `crash-peek-gone` 0.2 %, `crash-small-window-gone` 0.3 %, then Reload
-    0.1 % (2026-12-08). CEF, WebKit, Ladybird and the Windows and Linux Chrome engine do not report it yet.
+    0.1 % (2026-12-08). Any window of ours closing while the app is in front leaves the keys with the browser window
+    highest on screen (`windows::give_keys_to_front_browser_window`), as AppKit makes the next window key: GPUI
+    could leave none key, and ⌘R after the small window closed reloaded nothing (front mode, 2026-12-09:
+    `crash-small-window-reloaded` 79.5 % before, 0.2 % after; `devtools-right` 57.6 % and `devtools-right-closed`
+    79.5 %, which followed it, 0.2 %). CEF, WebKit, Ladybird and the Windows and Linux Chrome engine do not report it yet.
   - HTTP sign-in. Both interfaces show the Chrome engine's own prompt (Sign in, Username, Password, Cancel, Sign In)
     over the page. In the shell the engine's hidden window, which holds it, never followed the shell's window when
     the page had not gained focus there since launch, and the prompt stayed off screen; the shown page that starts
@@ -1331,7 +1335,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   0.2 %). A download row's menu, from a right click or its "…" while the pointer is over it, is the Mac app's (Open or Open Image, Copy File or Copy Image, Show in Finder, Remove from
   List, Move to Trash; Cancel Download while it runs); a Space card's ✎ edits its theme and its "…" and right click
   show the Space's menu (`library-space-menu`); a card dragged sideways follows the pointer over the others and
-  takes the place it is let go at, a card and its gap a place (`library-card-drag` 0.6 %, and the sidebar after it
+  takes the place it is let go at, a card and its gap a place (`library-card-drag` 0.6 %, also with the pointer
+  in front mode on 2026-12-09; the press waits until the copy is active and topmost there, as a press on an inactive
+  AppKit window only brings it forward, and the sidebar after it
   shows the selected Space, `library-closed` 0.2 %). Media lists the pictures in Documents, Desktop, the screenshots folder, the captures and the download
   folder (Settings' hidden ones left out, `hiddenMediaSources`), newest first, at most 120, as 132 pt tiles two to
   a row, each picture made small with ImageIO (`thumbnail_png`, as `BrowserImageThumbnailer`) and fitted in a
