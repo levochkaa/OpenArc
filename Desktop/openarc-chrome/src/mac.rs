@@ -337,7 +337,6 @@ pub fn run(args: &[String], sink: impl Fn(PageEvent) + 'static, ready: impl FnOn
         document_scripts,
         status_changed,
     };
-    ARGS.set(args.to_vec()).ok();
     // Chromium keeps argv for the whole process.
     let strings: &'static [CString] =
         Box::leak(args.iter().map(|arg| CString::new(arg.as_str()).unwrap_or_default()).collect());
@@ -637,11 +636,7 @@ pub fn stop_finding(page: PageId) {
 pub fn quit() {
     // SAFETY: on the main thread.
     unsafe { oa_chrome_quit() }
-    crate::devtools::release_client(ARGS.get().cloned().unwrap_or_default());
 }
-
-/// Chrome's switches for this launch, for [`quit`].
-static ARGS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
 
 /// Runs a DevTools protocol method on the page with `params` (JSON); `done` gets the result's JSON, `None` on
 /// failure.

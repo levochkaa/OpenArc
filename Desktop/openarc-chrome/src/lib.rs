@@ -139,6 +139,8 @@ pub enum PageEvent {
     ReservedKey(PageId, u32),
 }
 
+// The macOS framework's quit lets go of a DevTools client's hold itself (`Chromium/engine/openarc/engine_main.mm`).
+#[cfg(any(not(target_os = "macos"), test))]
 mod devtools;
 #[cfg(target_os = "macos")]
 mod mac;

@@ -1,8 +1,12 @@
 //! Chrome started with remote debugging and without a start-up window (an automated copy) keeps running for its
 //! DevTools client after its windows close, until that client sends `Browser.close`: quitting alone left the process
 //! with the engine's hidden window. The shell's quit is that close, sent once the engine has begun closing its
-//! windows; Chrome then ends as after any quit, writing out the profile first. An engine whose own quit lets go
-//! (`Chromium/engine/openarc/engine_main.mm`, `embed_main.cc`) is gone by then, and nothing answers.
+//! windows; Chrome then ends as after any quit, writing out the profile first. Windows and Linux only: the macOS
+//! framework's quit lets go itself (`Chromium/engine/openarc/engine_main.mm`). An engine built with `embed_main.cc`'s
+//! own release is gone by then, and nothing answers; this goes once the Windows and Linux engines are rebuilt with it.
+
+// macOS compiles it only for its tests.
+#![cfg_attr(target_os = "macos", allow(dead_code))]
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
