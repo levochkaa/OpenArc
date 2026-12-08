@@ -306,6 +306,8 @@ struct BrowserCommandBarAnswer: Equatable {
     private let aiSearchEnabledProvider: () -> Bool
     private let recentPagesProvider: (Int) -> [BrowserCommandSuggestion]
     private let aiSearchProviderProvider: () -> BrowserAISearchProvider
+    /// Whether the Ask row goes to the app's own chat, which the person signed in to.
+    private let askChatProvider: () -> Bool
     private let siteSearchesProvider: () -> [BrowserSiteSearch]
     private let siteRecentPagesProvider: (BrowserSiteSearch, Int) -> [BrowserCommandSuggestion]
     private let instantAnswerProvider: BrowserInstantAnswerProviding?
@@ -370,6 +372,7 @@ struct BrowserCommandBarAnswer: Equatable {
         remoteSuggestionsEnabledProvider: @escaping () -> Bool = { true },
         aiSearchProviderProvider: @escaping () -> BrowserAISearchProvider = { .chatGPT },
         aiSearchEnabledProvider: @escaping () -> Bool = { true },
+        askChatProvider: @escaping () -> Bool = { false },
         recentPagesProvider: @escaping (Int) -> [BrowserCommandSuggestion] = { _ in [] },
         siteSearchesProvider: @escaping () -> [BrowserSiteSearch] = { [] },
         siteRecentPagesProvider: @escaping (BrowserSiteSearch, Int) -> [BrowserCommandSuggestion] = { _, _ in [] },
@@ -389,6 +392,7 @@ struct BrowserCommandBarAnswer: Equatable {
         self.remoteSuggestionsEnabledProvider = remoteSuggestionsEnabledProvider
         self.aiSearchProviderProvider = aiSearchProviderProvider
         self.aiSearchEnabledProvider = aiSearchEnabledProvider
+        self.askChatProvider = askChatProvider
         self.siteRecentPagesProvider = siteRecentPagesProvider
         self.recentPagesProvider = recentPagesProvider
         self.siteSearchesProvider = siteSearchesProvider
@@ -795,7 +799,7 @@ struct BrowserCommandBarAnswer: Equatable {
             return []
         }
         let primary = primarySuggestion(for: query)
-        let aiSearch = aiSearchEnabledProvider() ? aiSearchSuggestion(for: query) : nil
+        let aiSearch = aiSearchEnabledProvider() || askChatProvider() ? aiSearchSuggestion(for: query) : nil
         let remote = remoteSuggestions.compactMap { remoteSuggestion -> BrowserCommandSuggestion? in
             let trimmedSuggestion = remoteSuggestion.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmedSuggestion.isEmpty, let resolvedSuggestion = navigationResolver.resolve(trimmedSuggestion)
@@ -872,6 +876,14 @@ struct BrowserCommandBarAnswer: Equatable {
     }
 
     func aiSearchSuggestion(for query: String) -> BrowserCommandSuggestion {
+        if askChatProvider() {
+            return BrowserCommandSuggestion(
+                kind: .aiSearch,
+                displayText: BrowserStrings.commandBarAskChat,
+                detailText: query,
+                resolvedURLString: BrowserChatURL.askURLString(prompt: query),
+            )
+        }
         let provider = aiSearchProviderProvider()
         var suggestion = BrowserCommandSuggestion(
             kind: .aiSearch,

@@ -9,7 +9,7 @@ enum BrowserFaviconFallbackStyle: Equatable {
     // MARK: Internal
 
     static func style(forPageURLString pageURLString: String?) -> Self {
-        if BrowserNoteURL.isNoteURLString(pageURLString) {
+        if BrowserNoteURL.isNoteURLString(pageURLString) || BrowserChatURL.chatID(fromURLString: pageURLString) != nil {
             return .chromiumWebUI
         }
         guard
@@ -27,6 +27,9 @@ enum BrowserFaviconFallbackStyle: Equatable {
     static func webUISymbol(forPageURLString pageURLString: String?) -> String? {
         if BrowserNoteURL.isNoteURLString(pageURLString) {
             return BrowserNoteURL.symbolName
+        }
+        if BrowserChatURL.chatID(fromURLString: pageURLString) != nil {
+            return BrowserChatURL.symbolName
         }
         guard let pageURLString, let host = BrowserInternalURLNormalizer.host(for: pageURLString) else { return nil }
         return switch host {

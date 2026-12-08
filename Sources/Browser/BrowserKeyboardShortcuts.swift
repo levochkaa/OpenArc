@@ -215,6 +215,12 @@ enum BrowserCommands {
         shortcut: BrowserKeyboardShortcut("n", modifiers: [.control, .shift]),
     )
 
+    static let newChat = BrowserCommandDescriptor(
+        menuTitle: BrowserStrings.menuNewChat,
+        helpTitle: BrowserStrings.menuNewChat,
+        shortcut: BrowserKeyboardShortcut("a", modifiers: [.control, .shift]),
+    )
+
     static let newNoteInSplitView = BrowserCommandDescriptor(
         menuTitle: BrowserStrings.menuNewNoteInSplitView,
         helpTitle: BrowserStrings.menuNewNoteInSplitView,
@@ -902,6 +908,7 @@ enum BrowserLayoutIndependentShortcutCommand: Equatable {
     case newNoteInSplitView
     case exportNotes
     case importNotes
+    case newChat
     case editSpaceTheme
     case togglePictureInPicture
     case muteAllTabs

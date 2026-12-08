@@ -1,0 +1,484 @@
+// BrowserChatTests.swift
+
+import AppKit
+import CryptoKit
+import Foundation
+import Testing
+
+// MARK: - BrowserChatGPTAuthorizationTests
+
+struct BrowserChatGPTAuthorizationTests {
+    private static func tokenResponse(
+        scope: String = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct",
+        claims: [String: Any] = ["email": "ada@example.com"],
+    ) throws -> Data {
+        let payload = try JSONSerialization.data(withJSONObject: claims)
+            .base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        return try JSONSerialization.data(withJSONObject: [
+            "access_token": "access-1",
+            "refresh_token": "refresh-1",
+            "expires_in": 3600,
+            "scope": scope,
+            "id_token": "header.\(payload).signature",
+        ])
+    }
+
+    @Test func theRequestAsksForADirectTokenForThisInstallation() throws {
+        let device = try #require(UUID(uuidString: "0B6F4C1E-7A2D-4B7A-9F00-6C1D2E3F4A5B"))
+        let request = BrowserChatGPTAuthorization.request(deviceID: device)
+        let components = try #require(URLComponents(url: request.url, resolvingAgainstBaseURL: false))
+        let query = Dictionary(uniqueKeysWithValues: (components.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+        #expect(components.host == "auth.openai.com")
+        #expect(components.path == "/api/accounts/authorize")
+        #expect(query["client_id"] == "dynamic_agent_client")
+        #expect(query["agent_name_hint"] == "OpenArc")
+        #expect(query["ext_agent_host_id"] == "urn:uuid:0b6f4c1e-7a2d-4b7a-9f00-6c1d2e3f4a5b")
+        #expect(query["redirect_uri"] == "http://127.0.0.1:1455/auth/callback")
+        #expect(query["resource"] == "https://api.openai.com/v1")
+        #expect(query["scope"]?.split(separator: " ").contains("chatgpt.tokens.use.direct") == true)
+        #expect(query["state"] == request.state)
+        #expect(query["code_challenge_method"] == "S256")
+        let digest = Data(SHA256.hash(data: Data(request.verifier.utf8)))
+            .base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        #expect(query["code_challenge"] == digest)
+        #expect(BrowserChatGPTAuthorization.request(deviceID: device).state != request.state, "Every sign-in is new")
+    }
+
+    @Test func theCallbackNamesTheCodeAndTheIssuedClient() throws {
+        let url = try #require(URL(string: "http://127.0.0.1:1455/auth/callback?code=abc&state=s1&client_id=app_9"))
+        #expect(try BrowserChatGPTAuthorization.callback(from: url, state: "s1") == .init(
+            code: "abc",
+            clientID: "app_9",
+        ))
+        #expect(throws: BrowserChatGPTAuthorization.Failure.self) {
+            try BrowserChatGPTAuthorization.callback(from: url, state: "other")
+        }
+        let noClient = try #require(URL(string: "http://127.0.0.1:1455/auth/callback?code=abc&state=s1"))
+        #expect(throws: BrowserChatGPTAuthorization.Failure.self) {
+            try BrowserChatGPTAuthorization.callback(from: noClient, state: "s1")
+        }
+        let denied = try #require(URL(string: "http://127.0.0.1:1455/auth/callback?error=access_denied&state=s1"))
+        #expect(throws: BrowserChatGPTAuthorization.Failure.denied("access_denied")) {
+            try BrowserChatGPTAuthorization.callback(from: denied, state: "s1")
+        }
+    }
+
+    @Test func theCodeIsTradedWithTheVerifierForTheAPI() {
+        let body = BrowserChatGPTAuthorization.tokenRequestBody(
+            callback: .init(code: "c+d", clientID: "app_9"),
+            verifier: "v_1",
+        )
+        #expect(String(decoding: body, as: UTF8.self) == "grant_type=authorization_code&client_id=app_9&code=c%2Bd"
+            + "&code_verifier=v_1&redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fauth%2Fcallback"
+            + "&resource=https%3A%2F%2Fapi.openai.com%2Fv1")
+    }
+
+    @Test func theTokensBecomeTheAgentsCredential() throws {
+        let now = Date(timeIntervalSince1970: 1000)
+        let credential = try BrowserChatGPTAuthorization.credential(
+            fromTokenResponse: Self.tokenResponse(),
+            clientID: "app_9",
+            now: now,
+        )
+        #expect(credential.type == "oauth")
+        #expect(credential.access == "access-1")
+        #expect(credential.refresh == "refresh-1")
+        #expect(credential.clientId == "app_9")
+        #expect(credential.expires == (1000 + 3600 - 180) * 1000, "Renewed three minutes early")
+        #expect(try BrowserChatGPTAuthorization.email(fromTokenResponse: Self.tokenResponse()) == "ada@example.com")
+        #expect(throws: BrowserChatGPTAuthorization.Failure.self) {
+            try BrowserChatGPTAuthorization.credential(
+                fromTokenResponse: Self.tokenResponse(scope: "openid profile"),
+                clientID: "app_9",
+            )
+        }
+    }
+}
+
+// MARK: - BrowserChatAgentFilesTests
+
+struct BrowserChatAgentFilesTests {
+    private static func files() -> BrowserChatAgentFiles {
+        BrowserChatAgentFiles(root: FileManager.default
+            .temporaryDirectory
+            .appendingPathComponent("BrowserChatAgentFilesTests-\(UUID().uuidString)", isDirectory: true))
+    }
+
+    @Test func theDeviceIDIsMadeOnceAndSharedWithTheAgent() throws {
+        let files = Self.files()
+        defer { try? FileManager.default.removeItem(at: files.root) }
+        let id = try files.deviceID()
+        #expect(try files.deviceID() == id)
+        let settings = try JSONSerialization.jsonObject(with: Data(contentsOf: files.settingsFile)) as? [String: Any]
+        #expect(settings?["deviceId"] as? String == id.uuidString.lowercased())
+    }
+
+    @Test func signingInKeepsTheAgentsOtherCredentialsAndSigningOutRemovesOnlyChatGPT() throws {
+        let files = Self.files()
+        defer { try? FileManager.default.removeItem(at: files.root) }
+        files.makeDirectories()
+        try Data(#"{"openrouter": {"type": "api_key", "key": "k"}}"#.utf8).write(to: files.authFile)
+        #expect(!files.isSignedIn)
+        let credential = BrowserChatGPTCredential(
+            access: "a",
+            refresh: "r",
+            expires: 1,
+            clientId: "app_9",
+            scopes: ["chatgpt.tokens.use.direct"],
+        )
+        try files.save(credential, account: .init(email: "ada@example.com"))
+        #expect(files.isSignedIn)
+        #expect(files.account?.email == "ada@example.com")
+        let auth = try JSONSerialization.jsonObject(with: Data(contentsOf: files.authFile)) as? [String: Any]
+        #expect((auth?["openai"] as? [String: Any])?["clientId"] as? String == "app_9")
+        #expect(auth?["openrouter"] != nil)
+        let permissions = try FileManager.default.attributesOfItem(atPath: files.authFile.path)[.posixPermissions]
+        #expect(permissions as? Int == 0o600)
+        #expect(!FileManager.default.fileExists(atPath: files.authFile.path + ".lock"), "The lock is let go")
+
+        try files.signOut()
+        #expect(!files.isSignedIn)
+        #expect(files.account == nil)
+        let after = try JSONSerialization.jsonObject(with: Data(contentsOf: files.authFile)) as? [String: Any]
+        #expect(after?["openrouter"] != nil)
+    }
+}
+
+// MARK: - BrowserChatTranscriptTests
+
+struct BrowserChatTranscriptTests {
+    @Test func recordsAreSplitAtLineFeedsOnly() {
+        var buffer = Data("{\"a\":\"x\u{2028}y\"}\r\n{\"b\":1}\n{\"c\"".utf8)
+        let records = BrowserChatAgentProcess.records(in: &buffer).map { String(decoding: $0, as: UTF8.self) }
+        #expect(records == ["{\"a\":\"x\u{2028}y\"}", "{\"b\":1}"])
+        #expect(String(decoding: buffer, as: UTF8.self) == "{\"c\"", "A partial record waits for its end")
+    }
+
+    @Test func aStoredConversationShowsItsMessagesAndTools() {
+        let transcript = BrowserChatTranscript(messages: [
+            ["role": "user", "content": "Find the train"],
+            ["role": "assistant", "content": [
+                ["type": "text", "text": "Looking."],
+                [
+                    "type": "toolCall",
+                    "id": "c1",
+                    "name": "mcp__openarc__browser_open",
+                    "arguments": ["url": "https://www.sbb.ch/en"],
+                ],
+            ], "stopReason": "toolUse"],
+            [
+                "role": "toolResult",
+                "toolCallId": "c1",
+                "toolName": "mcp__openarc__browser_open",
+                "content": [["type": "text", "text": "opened tab 4"]],
+                "isError": false,
+            ],
+            ["role": "assistant", "content": [["type": "text", "text": "The 9:02 to Bern."]], "stopReason": "stop"],
+        ])
+        #expect(transcript.items.count == 4)
+        guard case .user(_, "Find the train") = transcript.items[0],
+              case .assistant(_, "Looking.", _) = transcript.items[1],
+              case .tool(let tool) = transcript.items[2],
+              case .assistant(_, "The 9:02 to Bern.", _) = transcript.items[3]
+        else {
+            Issue.record("Unexpected items: \(transcript.items)")
+            return
+        }
+        #expect(tool.title == "\(BrowserStrings.chatToolOpen) sbb.ch/en")
+        #expect(tool.state == .done)
+        #expect(tool.output == "opened tab 4")
+    }
+
+    @Test func eventsStreamTheAnswerAndItsSteps() {
+        var transcript = BrowserChatTranscript()
+        transcript.apply(["type": "agent_start"])
+        #expect(transcript.isRunning)
+        transcript.apply(["type": "message_start", "message": ["role": "user", "content": "Hi"]])
+        transcript.apply(["type": "message_start", "message": ["role": "assistant", "content": []]])
+        transcript.apply(["type": "message_update", "assistantMessageEvent": ["type": "text_delta", "delta": "Hel"]])
+        transcript.apply(["type": "message_update", "assistantMessageEvent": ["type": "text_delta", "delta": "lo"]])
+        guard case .assistant(_, "Hello", _) = transcript.items.last else {
+            Issue.record("No streamed text: \(transcript.items)")
+            return
+        }
+        transcript.apply(["type": "message_end", "message": [
+            "role": "assistant",
+            "content": [["type": "text", "text": "Hello!"], ["type": "toolCall", "id": "c2", "name": "bash"]],
+            "stopReason": "toolUse",
+        ]])
+        transcript.apply([
+            "type": "tool_execution_start",
+            "toolCallId": "c2",
+            "toolName": "bash",
+            "args": ["command": "ls ~/Downloads"],
+        ])
+        transcript.apply([
+            "type": "extension_ui_request",
+            "id": "q1",
+            "method": "select",
+            "title": "Run a command on this Mac?\nls ~/Downloads",
+            "options": ["Allow", "Don't Allow"],
+        ])
+        let question = transcript.openQuestion
+        #expect(question?.title == "Run a command on this Mac?")
+        #expect(question?.detail == "ls ~/Downloads")
+        transcript.answer(questionID: "q1", with: "Allow")
+        #expect(transcript.openQuestion == nil)
+        transcript.apply([
+            "type": "tool_execution_end",
+            "toolCallId": "c2",
+            "toolName": "bash",
+            "result": ["content": [["type": "text", "text": "a.pdf"]]],
+            "isError": false,
+        ])
+        transcript.apply(["type": "agent_settled", "aborted": false])
+        #expect(!transcript.isRunning)
+        let kinds = transcript.items.map { item -> String in
+            switch item {
+            case .user: "user"
+            case .assistant(_, let text, _): "assistant:\(text)"
+            case .tool(let tool): "tool:\(tool.state)"
+            case .question(let question): "question:\(question.answer ?? "-")"
+            case .notice: "notice"
+            }
+        }
+        #expect(kinds == ["user", "assistant:Hello!", "tool:done", "question:Allow"])
+    }
+
+    @Test func aFailedAnswerAndAnUnansweredQuestionShowAsSuch() {
+        var transcript = BrowserChatTranscript()
+        transcript.apply(["type": "agent_start"])
+        transcript.apply(["type": "extension_ui_request", "id": "q1", "method": "confirm", "title": "Delete?"])
+        #expect(transcript.openQuestion?.options == [BrowserStrings.chatAllow, BrowserStrings.chatDeny])
+        transcript.apply(["type": "message_start", "message": ["role": "assistant", "content": []]])
+        transcript.apply(["type": "message_end", "message": [
+            "role": "assistant",
+            "content": [],
+            "stopReason": "error",
+            "errorMessage": "429 usage limit reached",
+        ]])
+        transcript.apply(["type": "agent_settled", "aborted": false])
+        #expect(transcript.openQuestion == nil, "The agent stopped waiting")
+        #expect(transcript.items.contains { item in
+            if case .notice(_, "429 usage limit reached", true) = item {
+                true
+            } else {
+                false
+            }
+        })
+    }
+}
+
+// MARK: - BrowserChatURLTests
+
+struct BrowserChatURLTests {
+    @Test func chatAddressesAndAskRows() {
+        let id = "0b6f4c1e-7a2d-4b7a-9f00-6c1d2e3f4a5b"
+        #expect(BrowserChatURL.urlString(forChatID: id) == "openarc://chat/\(id)")
+        #expect(BrowserChatURL.chatID(fromURLString: "openarc://chat/\(id)") == id)
+        #expect(BrowserChatURL.chatID(fromURLString: "openarc://notes/\(id)") == nil)
+        let ask = BrowserChatURL.askURLString(prompt: "weather in Bern & tomorrow?")
+        #expect(BrowserChatURL.chatID(fromURLString: ask) == nil)
+        #expect(BrowserChatURL.askPrompt(fromURLString: ask) == "weather in Bern & tomorrow?")
+        #expect(BrowserChatURL.askPrompt(fromURLString: "openarc://chat/\(id)") == nil)
+        #expect(BrowserChatURL.askPrompt(fromURLString: "https://chat/?ask=x") == nil)
+    }
+
+    @Test func aChatIsNamedByItsFirstLine() {
+        #expect(BrowserChatStore.title(from: "  Book a table\nfor two") == "Book a table")
+        #expect(BrowserChatStore.title(from: "") == BrowserStrings.chatUntitled)
+        let long = String(repeating: "word ", count: 20)
+        let title = BrowserChatStore.title(from: long)
+        #expect(title.hasSuffix("…"))
+        #expect(title.count <= 61)
+    }
+}
+
+// MARK: - BrowserChatSessionTests
+
+/// A chat against a stand-in for the agent that speaks its protocol.
+@MainActor struct BrowserChatSessionTests {
+    private static let fakeAgent = #"""
+    import json, sys
+    def out(record):
+        sys.stdout.write(json.dumps(record) + "\n")
+        sys.stdout.flush()
+    for line in sys.stdin:
+        command = json.loads(line)
+        kind, rid = command.get("type"), command.get("id")
+        def reply(data=None):
+            out({"id": rid, "type": "response", "command": kind, "success": True, "data": data or {}})
+        if kind == "get_messages":
+            reply({"messages": [{"role": "user", "content": "Earlier"}]})
+        elif kind == "get_state":
+            reply({"model": {"provider": "openai", "id": "gpt-test", "name": "GPT Test"}})
+        elif kind == "get_available_models":
+            reply({"models": [{"provider": "openai", "id": "gpt-test", "name": "GPT Test"}]})
+        elif kind == "prompt":
+            reply({"disposition": "started"})
+            out({"type": "agent_start"})
+            out({"type": "message_start", "message": {"role": "user", "content": command["message"]}})
+            out({"type": "tool_execution_start", "toolCallId": "c1", "toolName": "bash", "args": {"command": "date"}})
+            out({"type": "extension_ui_request", "id": "q1", "method": "select",
+                 "title": "Run a command on this Mac?\ndate", "options": ["Allow", "Don't Allow"]})
+        elif kind == "extension_ui_response":
+            allowed = command.get("value") == "Allow"
+            out({"type": "tool_execution_end", "toolCallId": "c1", "toolName": "bash", "isError": not allowed,
+                 "result": {"content": [{"type": "text", "text": "Tue" if allowed else "blocked"}]}})
+            out({"type": "message_start", "message": {"role": "assistant", "content": []}})
+            out({"type": "message_update", "assistantMessageEvent": {"type": "text_delta", "delta": "It is Tuesday."}})
+            out({"type": "message_end", "message": {"role": "assistant", "stopReason": "stop",
+                 "content": [{"type": "text", "text": "It is Tuesday."}]}})
+            out({"type": "agent_settled", "aborted": False})
+        elif kind is not None:
+            reply()
+    """#
+
+    private static func wait<T>(_ value: () -> T?) async throws -> T {
+        for _ in 0..<200 {
+            if let value = value() { return value }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        throw CancellationError()
+    }
+
+    @Test func aMessageRunsToTheAnswerThroughTheAgentsQuestion() async throws {
+        let folder = FileManager.default
+            .temporaryDirectory
+            .appendingPathComponent("BrowserChatSessionTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let script = folder.appendingPathComponent("agent.py")
+        try Data(Self.fakeAgent.utf8).write(to: script)
+        let session = BrowserChatSession(id: "c") {
+            .init(
+                executable: URL(fileURLWithPath: "/usr/bin/python3"),
+                arguments: ["-I", "-u", script.path],
+                environment: ["PATH": "/usr/bin:/bin"],
+                directory: folder,
+            )
+        }
+        var firstMessage: String?
+        session.onFirstMessage = { firstMessage = $0 }
+
+        await session.start()
+        #expect(session.state == .ready)
+        #expect(session.model == BrowserChatModelChoice(provider: "openai", id: "gpt-test", name: "GPT Test"))
+        #expect(session.models.count == 1)
+        #expect(session.transcript.items.count == 1, "The stored conversation shows")
+
+        await session.send("What day is it?")
+        #expect(firstMessage == nil, "A chat with stored messages already has its name")
+        let question = try await Self.wait { session.transcript.openQuestion }
+        #expect(question.detail == "date")
+        session.answer(question, with: "Allow")
+        _ = try await Self.wait { session.transcript.isRunning ? nil : true }
+        guard case .assistant(_, "It is Tuesday.", _) = session.transcript.items.last else {
+            Issue.record("No answer: \(session.transcript.items)")
+            return
+        }
+        session.shutDown()
+    }
+}
+
+// MARK: - BrowserChatModelTests
+
+@MainActor struct BrowserChatModelTests {
+    @Test func newChatOpensATabAtTheTopOfTodayNamedNewChat() throws {
+        let driver = FakeBrowserTabDriver()
+        let defaults = try #require(UserDefaults(suiteName: BrowserTestDefaults.suiteName("BrowserChatModelTests")))
+        let model = BrowserChromeModel(
+            tabDriver: driver,
+            sessionSnapshotStore: InMemorySessionSnapshotStore(loadedSnapshot: BrowserTabSessionSnapshot(
+                tabs: [.init(urlString: "https://example.com")],
+            )),
+            sessionPreferencesStore: InMemorySessionPreferencesStore(storedSelectedTabIndex: 0),
+            commandBarSuggestionProvider: FakeSuggestionProvider(),
+            userPreferencesStore: BrowserUserPreferencesStore(userDefaults: defaults),
+            shortcutStore: BrowserShortcutStore(userDefaults: defaults),
+            extensionManager: FakeBrowserExtensionManager(),
+            windowTitleHandler: { _ in },
+            allTabsClosedHandler: {},
+        )
+        let root = FileManager.default
+            .temporaryDirectory
+            .appendingPathComponent("BrowserChatModelTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        model.handleContextReady()
+        driver.flushPendingCreateEvents()
+        #expect(!model.isCommandBarActionAvailable(.newChat), "No chats without the app's store")
+        model.chatStore = BrowserChatStore(files: BrowserChatAgentFiles(root: root))
+        #expect(model.isCommandBarActionAvailable(.newChat))
+        #expect(!model.canAskChat, "The Ask row stays with the assistant's site until the person signs in")
+
+        #expect(model.createChat())
+        driver.flushPendingCreateEvents()
+        let chatID = try #require(model.selectedChatID)
+        let tab = try #require(model.tabs.first { $0.id == model.selectedTabID })
+        #expect(tab.urlString == "openarc://chat/\(chatID)")
+        #expect(driver.createdTabRequests.last?.urlString == tab.urlString, "The engine loads the address as is")
+        #expect(tab.displayTitle == BrowserStrings.menuNewChat)
+        #expect(model.tabs.filter { $0.placement == .temporary }.first?.id == tab.id)
+        #expect(model.isEmptyChat(urlString: tab.urlString), "Nobody wrote in it")
+        driver.onTabUpdated?(tab.id, tab.urlString, tab.urlString, nil)
+        #expect(model.tabs.first { $0.id == tab.id }?.displayTitle == BrowserStrings.menuNewChat)
+    }
+}
+
+// MARK: - BrowserChatViewTests
+
+@MainActor struct BrowserChatViewTests {
+    /// A page left the window's undo manager with a group open; typing in the field coalesced into it and threw.
+    @Test func typingWhileTheWindowHoldsAnOpenUndoGroup() throws {
+        let root = FileManager.default
+            .temporaryDirectory
+            .appendingPathComponent("BrowserChatViewTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = BrowserChatAgentFiles(root: root)
+        try files.save(
+            BrowserChatGPTCredential(access: "a", refresh: "r", expires: 1, clientId: "c", scopes: []),
+            account: .init(email: nil),
+        )
+        let store = BrowserChatStore(files: files)
+        let view = BrowserChatView(chatID: "probe", store: store)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 700),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false,
+        )
+        window.contentView = view
+        view.frame = try #require(window.contentView?.bounds)
+        view.layoutSubtreeIfNeeded()
+        #expect(view.focus())
+        let windowUndo = try #require(window.undoManager)
+        windowUndo.groupsByEvent = false
+        windowUndo.beginUndoGrouping()
+        defer { windowUndo.endUndoGrouping() }
+        for character in "Open example.com" {
+            let event = try #require(NSEvent.keyEvent(
+                with: .keyDown,
+                location: .zero,
+                modifierFlags: [],
+                timestamp: 0,
+                windowNumber: window.windowNumber,
+                context: nil,
+                characters: String(character),
+                charactersIgnoringModifiers: String(character),
+                isARepeat: false,
+                keyCode: 0,
+            ))
+            window.sendEvent(event)
+        }
+        view.layoutSubtreeIfNeeded()
+        let field = try #require(window.firstResponder as? NSTextView)
+        #expect(field.string == "Open example.com")
+        #expect(field.undoManager !== windowUndo, "The field keeps its own history")
+    }
+}

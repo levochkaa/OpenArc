@@ -26632,6 +26632,7 @@ public enum CoreInternalPageKind: Equatable, Hashable {
     
     case easel
     case note
+    case chat
     case credits
     /**
      * OpenArc keeps saved sign-ins in Settings; the page links there.
@@ -26671,15 +26672,17 @@ public struct FfiConverterTypeCoreInternalPageKind: FfiConverterRustBuffer {
         
         case 2: return .note
         
-        case 3: return .credits
+        case 3: return .chat
         
-        case 4: return .passwords
+        case 4: return .credits
         
-        case 5: return .unavailable
+        case 5: return .passwords
         
-        case 6: return .unavailableOnLadybird
+        case 6: return .unavailable
         
-        case 7: return .notFound
+        case 7: return .unavailableOnLadybird
+        
+        case 8: return .notFound
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -26697,24 +26700,28 @@ public struct FfiConverterTypeCoreInternalPageKind: FfiConverterRustBuffer {
             writeInt(&buf, Int32(2))
         
         
-        case .credits:
+        case .chat:
             writeInt(&buf, Int32(3))
         
         
-        case .passwords:
+        case .credits:
             writeInt(&buf, Int32(4))
         
         
-        case .unavailable:
+        case .passwords:
             writeInt(&buf, Int32(5))
         
         
-        case .unavailableOnLadybird:
+        case .unavailable:
             writeInt(&buf, Int32(6))
         
         
-        case .notFound:
+        case .unavailableOnLadybird:
             writeInt(&buf, Int32(7))
+        
+        
+        case .notFound:
+            writeInt(&buf, Int32(8))
         
         }
     }
@@ -39229,6 +39236,22 @@ public func coreBoostsPutting(boosts: [CoreBoost], boost: CoreBoost, host: Strin
     )
 })
 }
+public func coreChatId(url: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_chat_id(
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+public func coreChatUrlString(chatId: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_chat_url_string(
+        FfiConverterString.lower(chatId),uniffiCallStatus
+    )
+})
+}
 /**
  * Reads a theme file. Only a file that isn't a JSON object fails; anything else wrong is skipped and listed in
  * `problems`.
@@ -43571,8 +43594,8 @@ public func coreInstantLinksResultsScript(engine: CoreSearchEngine) -> String  {
 }
 /**
  * The page a Chromium tab shows at an `openarc://` host the app serves itself, given lowercased: the empty page
- * under an Easel or a note; any other host is not found. Strings only, for the C ABI the CEF scheme handler calls
- * on Chromium's IO thread.
+ * under an Easel, a note or a chat; any other host is not found. Strings only, for the C ABI the CEF scheme handler
+ * calls on Chromium's IO thread.
  */
 public func coreAppSchemePageHtml(host: String) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
@@ -43678,7 +43701,7 @@ public func coreChromeEngineDisplayUrl(url: String) -> String  {
 /**
  * The address a Chrome engine page loads for `url`. On Chrome's engine, `openarc://` addresses of
  * Chromium's pages load Chromium's own page; openarc://credits is the engine's chrome://credits. The engine
- * serves OpenArc's other addresses (Easels, notes) itself.
+ * serves OpenArc's other addresses (Easels, notes, chats) itself.
  */
 public func coreChromeEngineLoadUrl(url: String) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
@@ -44185,6 +44208,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_boosts_putting() != 30194) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_chat_id() != 15067) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_chat_url_string() != 6690) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_chrome_theme_parse() != 20392) {
@@ -45414,7 +45443,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_instant_links_results_script() != 19338) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_app_scheme_page_html() != 20414) {
+    if (uniffi_openarc_core_checksum_func_core_app_scheme_page_html() != 47902) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_app_scheme_page_status() != 62984) {
@@ -45441,7 +45470,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_chrome_engine_display_url() != 25204) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_chrome_engine_load_url() != 19482) {
+    if (uniffi_openarc_core_checksum_func_core_chrome_engine_load_url() != 14881) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_chromium_internal_url() != 61385) {

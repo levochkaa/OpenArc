@@ -54,6 +54,8 @@ final class BrowserContentNSView: NSView {
     private(set) var easelViews = [String: BrowserEaselView]()
     /// A note's editor over each note tab on screen, by tab ID.
     private(set) var notePages = [String: BrowserNoteEditorView]()
+    /// A chat over each chat tab on screen, by tab ID.
+    private(set) var chatPages = [String: BrowserChatView]()
     let movedPage = BrowserMovedPageView()
     /// The area with no tab, in place of the usual page color.
     var emptyPageColor: NSColor? {
@@ -62,6 +64,8 @@ final class BrowserContentNSView: NSView {
 
     /// The tab whose note took the keyboard last, so selecting it again focuses it once.
     private var focusedNoteTabID: String?
+    /// The same for chats.
+    private var focusedChatTabID: String?
 
     // MARK: Private
 
@@ -212,6 +216,9 @@ final class BrowserContentNSView: NSView {
         for (id, page) in notePages {
             page.frame = pageFrame(forTabID: id)
         }
+        for (id, page) in chatPages {
+            page.frame = pageFrame(forTabID: id)
+        }
         if let request = permissionPrompt.request, !permissionPrompt.isHidden {
             // Over the top of the asking page, or of its pane in a split.
             let page = pageFrame(forTabID: request.tabID)
@@ -245,13 +252,15 @@ final class BrowserContentNSView: NSView {
                 self?.refreshCrashPages()
                 self?.refreshEasels()
                 self?.refreshNotePages()
+                self?.refreshChatPages()
             }
         refreshPermissionPrompt()
         refreshCrashPages()
         refreshEasels()
         refreshNotePages()
+        refreshChatPages()
         model.drawNativePage = { [weak self] tabID, pixelWidth in
-            guard let self, let view = easelViews[tabID] as NSView? ?? notePages[tabID],
+            guard let self, let view = easelViews[tabID] as NSView? ?? notePages[tabID] ?? chatPages[tabID],
                   !view.isHidden else { return nil }
             return BrowserImageThumbnailer.viewSnapshot(of: view, maximumPixelWidth: pixelWidth)
         }
@@ -260,6 +269,12 @@ final class BrowserContentNSView: NSView {
                 return false
             }
             return page.focus(title: title)
+        }
+        model.onFocusChat = { [weak self] chatID in
+            guard let page = self?.chatPages.values.first(where: { $0.chatID == chatID && !$0.isHidden }) else {
+                return false
+            }
+            return page.focus()
         }
         model.onBeginAreaCapture = { [weak self, weak model] in
             guard let self, let model else { return false }
@@ -444,6 +459,7 @@ final class BrowserContentNSView: NSView {
         refreshCrashPages()
         refreshEasels()
         refreshNotePages()
+        refreshChatPages()
         needsLayout = true
     }
 
@@ -543,6 +559,55 @@ final class BrowserContentNSView: NSView {
             }
         } else if selected == nil {
             focusedNoteTabID = nil
+        }
+        needsLayout = true
+    }
+
+    /// A chat over each chat tab on screen; a newly shown chat takes the keyboard.
+    func refreshChatPages() {
+        guard let model = captureModel else { return }
+        let visible = model.selectedTabID.map { model.splitPaneTabIDs(forTabID: $0) } ?? []
+        var wanted = [String: String]()
+        if !viewport.isHidden, let store = model.chatStore {
+            for id in visible {
+                if let chatID = model.chatID(forTabID: id) {
+                    wanted[id] = chatID
+                }
+            }
+            for (id, chatID) in wanted where chatPages[id] == nil {
+                let page = BrowserChatView(chatID: chatID, store: store)
+                page.onOpenLink = { [weak model] url in model?.openURLInNewTab(url, atTop: true) }
+                page.frame = pageFrame(forTabID: id)
+                addSubview(page, positioned: .below, relativeTo: permissionPrompt)
+                chatPages[id] = page
+            }
+        }
+        for (id, page) in chatPages where wanted[id] != page.chatID {
+            page.removeFromSuperview()
+            chatPages.removeValue(forKey: id)
+        }
+        for page in chatPages.values {
+            page.layer?.cornerRadius = chatPages.count > 1
+                ? BrowserChromeLayout.leadingContentCornerRadius
+                : noteClipping.radius
+            page.layer?.maskedCorners = chatPages.count > 1
+                ? [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+                : noteClipping.corners
+        }
+        let selected = model.selectedTabID.flatMap { chatPages[$0] != nil ? $0 : nil }
+        if let selected, selected != focusedChatTabID {
+            focusedChatTabID = selected
+            // The engine gives its new page the keyboard a moment later; take it back.
+            for delay in [0.0, 0.35, 0.8] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    guard let page = self?.chatPages[selected], page.window?.isKeyWindow == true,
+                          self?.captureModel?.selectedTabID == selected
+                    else { return }
+                    page.focusIfOutside()
+                }
+            }
+        } else if selected == nil {
+            focusedChatTabID = nil
         }
         needsLayout = true
     }

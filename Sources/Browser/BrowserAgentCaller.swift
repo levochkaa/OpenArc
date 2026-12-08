@@ -15,6 +15,11 @@ struct BrowserAgentCaller: Equatable {
     /// The first program in the chain that is not `openarc` or a shell, for a caller with neither.
     var program: String?
 
+    /// The app's own chat, driving the browser for the person who wrote to it.
+    static var chat: BrowserAgentCaller {
+        BrowserAgentCaller(agent: BrowserStrings.chatCallerName, appPath: Bundle.main.bundlePath)
+    }
+
     /// What an approval is remembered by: the agent and its app's bundle id, else its program.
     var key: String {
         let place = appPath.flatMap { Bundle(path: $0)?.bundleIdentifier } ?? appPath ?? program ?? "?"

@@ -552,6 +552,14 @@ enum BrowserWindowMode: Equatable {
     var notesCancellables = Set<AnyCancellable>()
     /// Set by the content view: puts the keyboard in a note's editor, its title when true.
     var onFocusNote: ((String, Bool) -> Bool)?
+    /// The app's chats, shared by every window; nil where chats aren't offered. See `BrowserChromeModel+Chat`.
+    var chatStore: BrowserChatStore? {
+        didSet { observeChats() }
+    }
+
+    var chatCancellables = Set<AnyCancellable>()
+    /// Set by the content view: puts the keyboard in a chat's message field.
+    var onFocusChat: ((String) -> Bool)?
     /// A picture of the view the window shows for a tab without a web page, such as an
     /// Easel's canvas or a note's editor, at most this many pixels wide; nil for a web page.
     var drawNativePage: ((String, CGFloat) -> NSImage?)?
@@ -3614,7 +3622,7 @@ enum BrowserWindowMode: Equatable {
     }
 
     func focusSelectedPage() {
-        if focusSelectedNote() {
+        if focusSelectedNote() || focusSelectedChat() {
             return
         }
         tabDriver.focusActivePage()
@@ -4866,6 +4874,8 @@ enum BrowserWindowMode: Equatable {
             canExportNotes
         case .importNotes:
             supportsNotes
+        case .newChat:
+            supportsChats
         case .editSpaceTheme:
             supportsSpaces
         case .togglePictureInPicture:
@@ -5503,6 +5513,9 @@ enum BrowserWindowMode: Equatable {
             aiSearchEnabledProvider: { [weak self] in
                 self?.userPreferencesStore.showsAISearchSuggestion ?? false
             },
+            askChatProvider: { [weak self] in
+                !forLittleWindow && self?.canAskChat == true
+            },
             recentPagesProvider: { [weak self] maximumCount in
                 forLittleWindow
                     ? self?.recentLittleWindowPages(maximumCount: maximumCount) ?? []
@@ -5860,9 +5873,10 @@ enum BrowserWindowMode: Equatable {
         let closingTab = tabs[closingIndex]
         tabsLeavingSidebar.remove(id)
         let undoSnapshot = tabUndoSnapshot(forClosingTabAt: closingIndex)
-        // An empty note leaves nothing to restore, so it skips the Archive.
+        // An empty note or chat leaves nothing to restore, so it skips the Archive.
         let precloseSnapshot: BrowserTabSessionSnapshot? = createsArchive && canBrowseArchive && closingTab
             .placement == .temporary && !isEmptyNote(urlString: closingTab.urlString)
+            && !isEmptyChat(urlString: closingTab.urlString)
             ? (isApplyingRemoteSync ? snapshotPreservingPendingRemoteCreations() : currentSessionSnapshot())
             : nil
         let archivedTab = precloseSnapshot?.tabs.first { $0.id == closingTab.syncID }
@@ -6741,6 +6755,15 @@ enum BrowserWindowMode: Equatable {
         {
             return
         }
+        if let prompt = BrowserChatURL.askPrompt(fromURLString: resolvedURLString) {
+            createChat(inSplitView: takePendingSplitAnchor() != nil, prompt: prompt)
+            return
+        }
+        if pendingSplitAnchorTabID == nil, let chatID = BrowserChatURL.chatID(fromURLString: resolvedURLString),
+           selectTab(showingChatID: chatID)
+        {
+            return
+        }
         let pending = takePendingSplitAnchor()
         createTab(withURLString: resolvedURLString, placesAtTop: pending == nil)
         if let pending, let tabID = selectedTabID, tabID != pending.anchorID {
@@ -7033,9 +7056,10 @@ enum BrowserWindowMode: Equatable {
     /// Tabs in every Space, those in the current one first, typos allowed.
     private func openTabSuggestions(for query: String, maximumCount: Int) -> [BrowserCommandSuggestion] {
         let activeIDs = Set(activeSpaceTabs.map(\.id))
-        // Notes come as notes, matched by their text too.
+        // Notes and chats come as themselves, matched by their text too.
         let candidates = tabs.filter {
             $0.id != selectedTabID && !$0.urlString.isEmpty && !BrowserNoteURL.isNoteURLString($0.urlString)
+                && BrowserChatURL.chatID(fromURLString: $0.urlString) == nil
         }
         .sorted { activeIDs.contains($0.id) && !activeIDs.contains($1.id) }
         let index = BrowserSearchIndex(documents: candidates.map {
@@ -8283,8 +8307,9 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
         var didChangePersistentURL = false
         var didChangeTitle = false
 
-        // A note's tab takes the note's title, not the empty page's.
-        let title = noteTitle(forURLString: urlString ?? tabs[index].urlString) ?? title
+        // A note's or a chat's tab takes its title, not the empty page's.
+        let title = noteTitle(forURLString: urlString ?? tabs[index].urlString)
+            ?? chatTitle(forURLString: urlString ?? tabs[index].urlString) ?? title
         if let title, tabs[index].title != title {
             tabs[index].title = title
             didChangeTitle = true
@@ -8318,7 +8343,8 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
 
         // The engine's history file lags; this session's pages stay searchable.
         if windowMode != .incognito, didChangeTitle || didChangePersistentURL,
-           !BrowserNoteURL.isNoteURLString(tabs[index].urlString)
+           !BrowserNoteURL.isNoteURLString(tabs[index].urlString),
+           BrowserChatURL.chatID(fromURLString: tabs[index].urlString) == nil
         {
             historyStore.noteVisit(title: tabs[index].displayTitle, urlString: tabs[index].urlString)
         }
@@ -9176,6 +9202,8 @@ extension BrowserCommandID {
             ["export notes", "notes export", "save notes", "markdown"]
         case .importNotes:
             ["import notes", "notes import", "markdown"]
+        case .newChat:
+            ["chat", "new chat", "ask", "assistant", "agent", "chatgpt", "ai"]
         case .editSpaceTheme:
             ["theme", "edit theme", "color"]
         case .togglePictureInPicture:
@@ -9409,6 +9437,8 @@ extension BrowserCommandID {
             "scribble.variable"
         case .newNote:
             BrowserNoteURL.symbolName
+        case .newChat:
+            BrowserChatURL.symbolName
         case .newNoteInSplitView:
             "rectangle.split.2x1"
         case .exportNotes:

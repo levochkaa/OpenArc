@@ -381,6 +381,13 @@ final class BrowserNativeSidebarFooterNSView: NSView, NSPopoverDelegate, Browser
                 isEnabled: model.isCommandBarActionAvailable(.newNote),
                 identifier: "browser.sidebar.create-menu.note",
             ) { [weak state] in _ = state?.model.createNote() },
+            .action(
+                symbol: BrowserChatURL.symbolName,
+                title: BrowserStrings.menuNewChat,
+                shortcut: keys(.newChat),
+                isEnabled: model.isCommandBarActionAvailable(.newChat),
+                identifier: "browser.sidebar.create-menu.chat",
+            ) { [weak state] in _ = state?.model.createChat() },
             .separator,
             .action(
                 symbol: "rectangle.split.2x1",

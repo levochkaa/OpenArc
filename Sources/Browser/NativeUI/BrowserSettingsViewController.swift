@@ -103,6 +103,7 @@ struct BrowserSettingsIcon {
         "ladybird-engine": .init("ladybug.fill", .systemRed),
         "share-theme-with-websites": .init("paintpalette.fill", .systemPurple),
         "agent-access": .init("terminal.fill", .systemGray),
+        "chat-account": .init("bubble.left.and.text.bubble.right.fill", .systemTeal),
         "agent-auto-approve": .init("checkmark.shield.fill", .systemGray),
         // Accounts
         "account.sync": .init("arrow.triangle.2.circlepath", .systemBlue),
@@ -470,6 +471,9 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
     private let siteSearchesBody = NSStackView()
     private let sitePermissionsBody = NSStackView()
     private let agentApprovalsBody = BrowserNativeControls.stack([])
+    /// The chat's ChatGPT account and what it costs.
+    private let chatAccountBody = BrowserNativeControls.stack([])
+    private var shownChatAccount: BrowserChatStore.Account?
     private var shownAgentApprovals: [BrowserAgentApproval]?
     private var shownSitePermissions = [BrowserSitePermissionDecision]()
     private let allowedSitesBody = NSStackView()
@@ -567,6 +571,11 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         }
         if let shareStore = model.shareStore {
             observe(shareStore.objectWillChange) { [weak self] in self?.refreshSharedLinks() }
+        }
+        if let chatStore = model.chatStore {
+            observe(chatStore.objectWillChange) { [weak self] in
+                DispatchQueue.main.async { self?.refreshChatAccount() }
+            }
         }
     }
 
@@ -690,6 +699,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         updateBindings.forEach { $0() }
         refreshSitePermissions()
         refreshAgentApprovals()
+        refreshChatAccount()
         refreshAllowedSites()
         for (profile, button) in profileDeleteButtons {
             let isClosed = canDeleteProfile(profile)
@@ -1026,6 +1036,39 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             [BrowserNativeControls.padded(detail, vertical: 8)]
                 + (rows.isEmpty ? [BrowserNativeControls.padded(empty, vertical: 8)] : rows),
             in: agentApprovalsBody,
+        )
+    }
+
+    /// The chat's account: who is signed in to ChatGPT, with Sign Out, or Sign in with ChatGPT.
+    private func refreshChatAccount() {
+        guard pane == .advanced, let chatStore = model.chatStore else { return }
+        let account = chatStore.account
+        guard account != shownChatAccount else { return }
+        shownChatAccount = account
+        let title: String
+        let control: NSView
+        switch account {
+        case let .signedIn(email):
+            title = email.map(BrowserStrings.settingsChatSignedIn) ?? BrowserStrings.settingsChatSignedIn("ChatGPT")
+            let showFiles = BrowserActionButton(BrowserStrings.settingsChatShowFiles) {
+                chatStore.files.makeDirectories()
+                NSWorkspace.shared.activateFileViewerSelecting([chatStore.files.workDirectory])
+            }
+            let signOut = BrowserActionButton(BrowserStrings.settingsChatSignOut) { chatStore.signOut() }
+            signOut.setAccessibilityIdentifier("browser.settings.chat.sign-out")
+            control = BrowserNativeControls.stack([showFiles, signOut], orientation: .horizontal, spacing: 8)
+        case .signingIn:
+            title = BrowserStrings.chatSigningIn
+            control = BrowserActionButton(BrowserStrings.chatSignInCancel) { chatStore.cancelSignIn() }
+        case .signedOut:
+            title = BrowserStrings.settingsChatSignedOut
+            let signIn = BrowserActionButton(BrowserStrings.chatSignInButton) { chatStore.signIn() }
+            signIn.setAccessibilityIdentifier("browser.settings.chat.sign-in")
+            control = signIn
+        }
+        replaceRows(
+            [row(title, detail: BrowserStrings.settingsChatDetail, icon: "chat-account", control: control)],
+            in: chatAccountBody,
         )
     }
 
@@ -1930,6 +1973,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                     set: { preferences.sharesThemeWithWebsites = $0 },
                 ),
             ]),
+            section(BrowserStrings.settingsChatSection, rows: [chatAccountBody]),
             section(BrowserStrings.settingsAgentsSection, rows: [
                 toggle(
                     "agent-access",

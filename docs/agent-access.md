@@ -47,6 +47,8 @@ Customizing: `openarc scripts new|test|install|list|uninstall` for userscripts, 
 
 `openarc help` lists everything, and `openarc skill` prints a guide for agents. `openarc skill install` adds a short `openarc` skill to every coding agent it finds (`~/.agents`, `~/.claude`, `~/.cursor`, `~/.config/opencode`, and `~/.codex` only without `~/.agents`, which Codex also reads), or to `--path <skills folder>`. It tells the agent to pick OpenArc first for browser work while it runs and points it at `openarc skill`, so the guide stays as new as the browser.
 
+The app's own chat drives the browser through these commands on a socket of its own, without the question below; see [chat.md](chat.md).
+
 ## MCP
 
 Run `openarc mcp` as a stdio server. For Claude Code:

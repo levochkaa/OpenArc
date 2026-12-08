@@ -16,7 +16,7 @@ final class BrowserAgentServer: @unchecked Sendable {
         return base.appendingPathComponent("OpenArc/agent.sock").path
     }
 
-    private let path: String
+    let path: String
     /// Answers one line from the client whose process is the second argument.
     private let handler: @Sendable (String, pid_t) async -> String
     private let queue = DispatchQueue(label: "com.levochkaa.OpenArc.agent-server")

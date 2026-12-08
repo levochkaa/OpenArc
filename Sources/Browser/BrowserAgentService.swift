@@ -108,6 +108,12 @@ struct BrowserAgentError: Error {
         return await Self.$caller.withValue(caller) { await respond(toLine: line) }
     }
 
+    /// Answers one line from the app's own chat, which the person started: nothing to ask, and its pill names the
+    /// chat.
+    func respondAsChat(toLine line: String) async -> String {
+        await Self.$caller.withValue(.chat) { await respond(toLine: line) }
+    }
+
     /// Answers one line of the socket protocol.
     func respond(toLine line: String) async -> String {
         guard let data = line.data(using: .utf8),

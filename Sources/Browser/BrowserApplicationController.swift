@@ -40,6 +40,14 @@ NSMenuDelegate, NSUserInterfaceValidations {
     /// The mobile tabs of the default profile's account, for History › From iPhone.
     private(set) var mobileTabsFeed: BrowserMobileTabsFeed?
 
+    /// The app's chats and its ChatGPT sign-in, shared by every window (docs/chat.md).
+    lazy var chatStore: BrowserChatStore = {
+        let store = BrowserChatStore()
+        store.startAgentSocket = { [weak self] in self?.startChatAgentSocket() }
+        store.openPage = { [weak self] url in self?.openChatSignInPage(url) }
+        return store
+    }()
+
     private var aboutWindow: NSWindow?
     private lazy var extensionsMenuDelegate = BrowserOnOpenMenuDelegate { [weak self] in
         self?.updateExtensionsMenu($0)
@@ -99,6 +107,9 @@ NSMenuDelegate, NSUserInterfaceValidations {
     private let webAppConfiguration: BrowserWebAppConfiguration?
 
     private var agentServer: BrowserAgentServer?
+    /// The socket the app's own chats drive the browser through; it serves whether or not other agents may.
+    private var chatAgentServer: BrowserAgentServer?
+
     private var onboardingController: BrowserOnboardingWindowController?
     private var agentAccessObservation: AnyCancellable?
     private var agentStopObserver: NSObjectProtocol?
@@ -111,6 +122,30 @@ NSMenuDelegate, NSUserInterfaceValidations {
 
     private var smallWindowExtensionPresenters = [ObjectIdentifier: BrowserNativeExtensionPopoverPresenter]()
     private var downloadHistories = [String: BrowserDownloadHistory]()
+
+    /// One service for every socket, so each window's agent tabs come from one list of sessions.
+    private lazy var agentService: BrowserAgentService = {
+        let service = BrowserAgentService(
+            models: { [weak self] in
+                guard let self else { return [] }
+                let sessions = profileWindowSessions
+                let key = sessions.first { $0.window === lastKeyProfileWindow }
+                return ([key].compactMap(\.self) + sessions.filter { $0 !== key }).map(\.chromeModel)
+            },
+            approveSignIn: { username, host in
+                NSApp.activate(ignoringOtherApps: true)
+                let alert = NSAlert()
+                alert.messageText = BrowserStrings.agentSignInPrompt(username: username, host: host)
+                alert.informativeText = BrowserStrings.agentSignInDetail
+                alert.addButton(withTitle: BrowserStrings.agentSignInAllow)
+                alert.addButton(withTitle: BrowserStrings.agentSignInDeny)
+                return alert.runModal() == .alertFirstButtonReturn
+            },
+        )
+        let gate = agentGate
+        service.admit = { caller, pid in await gate.admits(caller, pid: pid) }
+        return service
+    }()
 
     /// Browser windows in front-to-back order.
     var appleScriptWindows: [BrowserScriptWindow] {
@@ -561,6 +596,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
 
     public func handleApplicationWillTerminate() {
         agentServer?.stop()
+        chatAgentServer?.stop()
         recordAdditionalWindows()
         batterySaverController?.stop()
         for chromeModel in allChromeModels {
@@ -789,6 +825,10 @@ NSMenuDelegate, NSUserInterfaceValidations {
 
     public func createNoteInSplitView(_: Any?) {
         activeChromeModel?.createNote(inSplitView: true)
+    }
+
+    public func createChat(_: Any?) {
+        activeChromeModel?.createChat()
     }
 
     public func exportNotes(_: Any?) {
@@ -1322,6 +1362,8 @@ NSMenuDelegate, NSUserInterfaceValidations {
             return activeChromeModel?.canCreateNote ?? false
         case #selector(createNoteInSplitView(_:)):
             return activeChromeModel.map { $0.canCreateNote && $0.canAddSplitView } ?? false
+        case #selector(createChat(_:)):
+            return activeChromeModel.map { $0.supportsChats && $0.canCreateTab } ?? false
         case #selector(exportNotes(_:)):
             return activeChromeModel?.canExportNotes ?? false
         case #selector(importNotes(_:)):
@@ -1759,25 +1801,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         agentServer?.stop()
         agentServer = nil
         guard enabled else { return }
-        let service = BrowserAgentService(
-            models: { [weak self] in
-                guard let self else { return [] }
-                let sessions = profileWindowSessions
-                let key = sessions.first { $0.window === lastKeyProfileWindow }
-                return ([key].compactMap(\.self) + sessions.filter { $0 !== key }).map(\.chromeModel)
-            },
-            approveSignIn: { username, host in
-                NSApp.activate(ignoringOtherApps: true)
-                let alert = NSAlert()
-                alert.messageText = BrowserStrings.agentSignInPrompt(username: username, host: host)
-                alert.informativeText = BrowserStrings.agentSignInDetail
-                alert.addButton(withTitle: BrowserStrings.agentSignInAllow)
-                alert.addButton(withTitle: BrowserStrings.agentSignInDeny)
-                return alert.runModal() == .alertFirstButtonReturn
-            },
-        )
-        let gate = agentGate
-        service.admit = { caller, pid in await gate.admits(caller, pid: pid) }
+        let service = agentService
         let socketArgument = ProcessInfo.processInfo.arguments.first { $0.hasPrefix("--agent-socket=") }
         let path = socketArgument.map { String($0.dropFirst("--agent-socket=".count)) } ?? BrowserAgentServer
             .defaultSocketPath
@@ -1790,6 +1814,40 @@ NSMenuDelegate, NSUserInterfaceValidations {
             // shell's `openarc` with the browser on the default socket.
             if socketArgument == nil {
                 installAgentCommandLineTool()
+            }
+        }
+    }
+
+    /// Starts the chats' socket, once, and answers its path.
+    private func startChatAgentSocket() -> String? {
+        if let chatAgentServer {
+            return chatAgentServer.path
+        }
+        let service = agentService
+        let server = BrowserAgentServer(path: chatStore.files.socketPath) { line, _ in
+            await service.respondAsChat(toLine: line)
+        }
+        guard server.start() else { return nil }
+        chatAgentServer = server
+        return server.path
+    }
+
+    /// The sign-in page opens in a tab at the top of the front window.
+    /// Once the person is back, the tab closes and the chat they started from shows again.
+    private func openChatSignInPage(_ url: URL) -> (() -> Void)? {
+        guard let model = lastKeyProfileWindow.flatMap({ window in
+            profileWindowSessions.first { $0.window === window }?.chromeModel
+        }) ?? profileWindowSessions.first?.chromeModel else { return nil }
+        let previous = model.selectedTabID
+        model.openURLInNewTab(url, atTop: true)
+        let signInTab = model.selectedTabID
+        return { [weak model] in
+            guard let model else { return }
+            if let signInTab, signInTab != previous, model.tabs.contains(where: { $0.id == signInTab }) {
+                model.closeTab(id: signInTab, forceClose: true, registersUndo: false)
+            }
+            if let previous, model.tabs.contains(where: { $0.id == previous }) {
+                model.selectTab(id: previous)
             }
         }
     }
@@ -2095,6 +2153,10 @@ NSMenuDelegate, NSUserInterfaceValidations {
         fileMenu.addItem(makeMenuItem(
             descriptor: shortcutStore.descriptor(for: .exportNotes),
             action: #selector(exportNotes(_:)),
+        ))
+        fileMenu.addItem(makeMenuItem(
+            descriptor: shortcutStore.descriptor(for: .newChat),
+            action: #selector(createChat(_:)),
         ))
         fileMenu.addItem(.separator())
         // Command-W archives the tab, so the window closes with Shift-Command-W.
@@ -3572,6 +3634,8 @@ NSMenuDelegate, NSUserInterfaceValidations {
             return activeChromeModel?.createNote() ?? false
         case .newNoteInSplitView:
             return activeChromeModel?.createNote(inSplitView: true) ?? false
+        case .newChat:
+            return activeChromeModel?.createChat() ?? false
         case .exportNotes:
             return presentNotesExport()
         case .importNotes:
@@ -4538,6 +4602,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         // One notes store per profile, shared by its windows and kept in its session database.
         chromeModel.notesStore = source?.chromeModel.notesStore
             ?? BrowserNotesStore(persistence: sqliteSessionStore)
+        chromeModel.chatStore = chatStore
         chromeModel.passwordStore = BrowserKeychainPasswordStore(profileID: profile.id)
         chromeModel.addressStore = BrowserKeychainAddressStore(profileID: profile.id)
         chromeModel.cardStore = BrowserKeychainCardStore(profileID: profile.id)

@@ -4,8 +4,8 @@
 //! supplies the localized text.
 
 use super::internal_urls::{
-    BOOKMARKS_HOST, CANONICAL_SCHEME, CREDITS_HOST, EASEL_HOST, EXTENSIONS_HOST, NOTES_HOST, PASSWORD_MANAGER_HOST,
-    SETTINGS_HOST,
+    BOOKMARKS_HOST, CANONICAL_SCHEME, CHAT_HOST, CREDITS_HOST, EASEL_HOST, EXTENSIONS_HOST, NOTES_HOST,
+    PASSWORD_MANAGER_HOST, SETTINGS_HOST,
 };
 use crate::import::foundation::lowercased;
 
@@ -24,6 +24,7 @@ pub enum CoreInternalPageEngine {
 pub enum CoreInternalPageKind {
     Easel,
     Note,
+    Chat,
     Credits,
     /// OpenArc keeps saved sign-ins in Settings; the page links there.
     Passwords,
@@ -47,6 +48,7 @@ pub fn internal_page(url_string: String, engine: CoreInternalPageEngine) -> Core
         }
         EASEL_HOST => CoreInternalPageKind::Easel,
         NOTES_HOST => CoreInternalPageKind::Note,
+        CHAT_HOST => CoreInternalPageKind::Chat,
         CREDITS_HOST if path.is_empty() || path == "/" => CoreInternalPageKind::Credits,
         PASSWORD_MANAGER_HOST => CoreInternalPageKind::Passwords,
         BOOKMARKS_HOST | EXTENSIONS_HOST | HISTORY_HOST | SETTINGS_HOST => CoreInternalPageKind::Unavailable,
@@ -76,7 +78,9 @@ pub fn internal_page_html(page: CoreInternalPageKind) -> Option<String> {
             CoreInternalPageKind::Easel => {
                 r#"<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>Easel</title>"#
             }
-            CoreInternalPageKind::Note => r#"<!doctype html><meta name="color-scheme" content="light dark">"#,
+            CoreInternalPageKind::Note | CoreInternalPageKind::Chat => {
+                r#"<!doctype html><meta name="color-scheme" content="light dark">"#
+            }
             CoreInternalPageKind::NotFound => "<!doctype html><title>Not Found</title><h1>Not Found</h1>",
             _ => return None,
         }
@@ -85,8 +89,8 @@ pub fn internal_page_html(page: CoreInternalPageKind) -> Option<String> {
 }
 
 /// The page a Chromium tab shows at an `openarc://` host the app serves itself, given lowercased: the empty page
-/// under an Easel or a note; any other host is not found. Strings only, for the C ABI the CEF scheme handler calls
-/// on Chromium's IO thread.
+/// under an Easel, a note or a chat; any other host is not found. Strings only, for the C ABI the CEF scheme handler
+/// calls on Chromium's IO thread.
 #[uniffi::export(name = "core_app_scheme_page_html")]
 pub fn app_scheme_page_html(host: String) -> String {
     internal_page_html(app_scheme_page(&host)).unwrap_or_default()
@@ -102,6 +106,7 @@ fn app_scheme_page(host: &str) -> CoreInternalPageKind {
     match host {
         EASEL_HOST => CoreInternalPageKind::Easel,
         NOTES_HOST => CoreInternalPageKind::Note,
+        CHAT_HOST => CoreInternalPageKind::Chat,
         _ => CoreInternalPageKind::NotFound,
     }
 }
@@ -157,6 +162,7 @@ mod tests {
             match page {
                 CoreInternalPageKind::Easel => "easel".into(),
                 CoreInternalPageKind::Note => "note".into(),
+                CoreInternalPageKind::Chat => "chat".into(),
                 CoreInternalPageKind::Credits => "credits".into(),
                 CoreInternalPageKind::NotFound => "notfound".into(),
                 CoreInternalPageKind::Passwords => message_page_html(
@@ -205,6 +211,7 @@ mod tests {
         for (host, html, status) in [
             ("easel", easel, 200),
             ("notes", note, 200),
+            ("chat", note, 200),
             ("", not_found, 404),
             ("Easel", not_found, 404),
             ("share", not_found, 404),

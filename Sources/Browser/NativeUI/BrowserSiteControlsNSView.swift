@@ -274,8 +274,9 @@ final class BrowserSiteControlsNSView: NSView {
         let tab = model.showsMovedPage ? nil : model.currentTab
         let display: String =
             if let tab,
-            BrowserEaselURL.isEasel(tab.urlString) || BrowserNoteURL.noteID(fromURLString: tab.urlString) != nil {
-                // An Easel or a note is named by its title, not by its address's id.
+            BrowserEaselURL.isEasel(tab.urlString) || BrowserNoteURL.noteID(fromURLString: tab.urlString) != nil
+            || BrowserChatURL.chatID(fromURLString: tab.urlString) != nil {
+                // An Easel, a note or a chat is named by its title, not by its address's id.
                 tab.displayTitle
             } else if let tab {
                 mode == .toolbar && preferences.siteToolbarShowsFullURL

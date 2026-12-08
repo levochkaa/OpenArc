@@ -1,0 +1,207 @@
+// BrowserStrings+Chat.swift
+
+import Foundation
+
+// MARK: - BrowserStrings + Chat
+
+extension BrowserStrings {
+    static let menuNewChat = NSLocalizedString(
+        "browser.menu.new_chat",
+        comment: "Menu and command that opens a new chat with the browser's assistant.",
+    )
+    static let commandBarAskChat = NSLocalizedString(
+        "browser.command_bar.ask_chat",
+        comment: "Command bar row that starts a chat with the typed text.",
+    )
+    static let chatCallerName = NSLocalizedString(
+        "browser.chat.caller",
+        comment: "Name of the app's own assistant in the pill shown while it uses the browser.",
+    )
+    static let chatUntitled = NSLocalizedString(
+        "browser.chat.untitled",
+        comment: "Title of a chat before its first message.",
+    )
+    static let chatEmpty = NSLocalizedString(
+        "browser.chat.empty",
+        comment: "Shown in an empty chat above the message field.",
+    )
+    static let chatPlaceholder = NSLocalizedString(
+        "browser.chat.placeholder",
+        comment: "Placeholder of a chat's message field.",
+    )
+    static let chatStarting = NSLocalizedString(
+        "browser.chat.starting",
+        comment: "Placeholder of a chat's message field while its assistant starts.",
+    )
+    static let chatSend = NSLocalizedString(
+        "browser.chat.send",
+        comment: "Button that sends a chat message.",
+    )
+    static let chatStop = NSLocalizedString(
+        "browser.chat.stop",
+        comment: "Button that stops the assistant's answer.",
+    )
+    static let chatStopped = NSLocalizedString(
+        "browser.chat.stopped",
+        comment: "Shown in a chat where the person stopped the answer.",
+    )
+    static let chatThinking = NSLocalizedString(
+        "browser.chat.thinking",
+        comment: "Shown while the assistant thinks before answering.",
+    )
+    static let chatAllow = NSLocalizedString(
+        "browser.chat.allow",
+        comment: "Button that lets the assistant do what it asked.",
+    )
+    static let chatDeny = NSLocalizedString(
+        "browser.chat.deny",
+        comment: "Button that refuses what the assistant asked to do.",
+    )
+    static let chatQuestionExpired = NSLocalizedString(
+        "browser.chat.question_expired",
+        comment: "Shown on a question the assistant stopped waiting for.",
+    )
+    static let chatAgentStopped = NSLocalizedString(
+        "browser.chat.agent_stopped",
+        comment: "Shown when the chat's assistant process ended.",
+    )
+    static let chatAgentFailed = NSLocalizedString(
+        "browser.chat.agent_failed",
+        comment: "Shown when the model returned an error without a message.",
+    )
+    static let chatAgentMissing = NSLocalizedString(
+        "browser.chat.agent_missing",
+        comment: "Shown when the app bundle lacks the chat's agent.",
+    )
+    static let chatSignInNeeded = NSLocalizedString(
+        "browser.chat.sign_in_needed",
+        comment: "Shown when a chat starts without a ChatGPT sign-in.",
+    )
+    static let chatSignInTitle = NSLocalizedString(
+        "browser.chat.sign_in_title",
+        comment: "Title of a chat before the person signs in.",
+    )
+    static let chatSignInMessage = NSLocalizedString(
+        "browser.chat.sign_in_message",
+        comment: "Explains the chat before the person signs in.",
+    )
+    static let chatSignInButton = NSLocalizedString(
+        "browser.chat.sign_in_button",
+        comment: "Button that starts Sign in with ChatGPT.",
+    )
+    static let chatSignInCancel = NSLocalizedString(
+        "browser.chat.sign_in_cancel",
+        comment: "Button that cancels a ChatGPT sign-in in progress.",
+    )
+    static let chatSigningIn = NSLocalizedString(
+        "browser.chat.signing_in",
+        comment: "Shown while the ChatGPT sign-in page is open.",
+    )
+    static let chatSignInPortInUse = NSLocalizedString(
+        "browser.chat.sign_in_port_in_use",
+        comment: "Shown when the sign-in's local port is taken.",
+    )
+    static let chatSignInCallbackPage = NSLocalizedString(
+        "browser.chat.sign_in_callback_page",
+        comment: "Page shown in the tab after Sign in with ChatGPT succeeds.",
+    )
+    static let chatToolOpen = NSLocalizedString(
+        "browser.chat.tool.open",
+        comment: "Assistant step: opened a page. A page address may follow.",
+    )
+    static let chatToolRead = NSLocalizedString(
+        "browser.chat.tool.read",
+        comment: "Assistant step: read a page. A page address may follow.",
+    )
+    static let chatToolReadPage = NSLocalizedString(
+        "browser.chat.tool.read_page",
+        comment: "Assistant step: read the page it has open.",
+    )
+    static let chatToolScript = NSLocalizedString(
+        "browser.chat.tool.script",
+        comment: "Assistant step: ran a script on a page.",
+    )
+    static let chatToolReadFile = NSLocalizedString(
+        "browser.chat.tool.read_file",
+        comment: "Assistant step: read a file. A path may follow.",
+    )
+    static let chatToolSnapshot = NSLocalizedString(
+        "browser.chat.tool.snapshot",
+        comment: "Assistant step: listed what a page offers.",
+    )
+    static let chatToolScreenshot = NSLocalizedString(
+        "browser.chat.tool.screenshot",
+        comment: "Assistant step: took a screenshot.",
+    )
+    static let chatToolClick = NSLocalizedString(
+        "browser.chat.tool.click",
+        comment: "Assistant step: clicked. The target may follow.",
+    )
+    static let chatToolType = NSLocalizedString(
+        "browser.chat.tool.type",
+        comment: "Assistant step: typed. The text may follow.",
+    )
+    static let chatToolPress = NSLocalizedString(
+        "browser.chat.tool.press",
+        comment: "Assistant step: pressed keys. The keys may follow.",
+    )
+    static let chatToolHistory = NSLocalizedString(
+        "browser.chat.tool.history",
+        comment: "Assistant step: searched the browsing history.",
+    )
+    static let chatToolNotes = NSLocalizedString(
+        "browser.chat.tool.notes",
+        comment: "Assistant step: read the person's notes.",
+    )
+    static let chatToolTabs = NSLocalizedString(
+        "browser.chat.tool.tabs",
+        comment: "Assistant step: listed the open tabs.",
+    )
+    static let chatToolCommand = NSLocalizedString(
+        "browser.chat.tool.command",
+        comment: "Assistant step: ran a command. The command follows.",
+    )
+    static let chatToolWrite = NSLocalizedString(
+        "browser.chat.tool.write",
+        comment: "Assistant step: wrote a file. The path follows.",
+    )
+    static let settingsChatSection = NSLocalizedString(
+        "browser.settings.chat.section",
+        comment: "Settings section for the chat with the browser's assistant.",
+    )
+    static let settingsChatSignedOut = NSLocalizedString(
+        "browser.settings.chat.signed_out",
+        comment: "Settings: the chat has no ChatGPT sign-in.",
+    )
+    static let settingsChatDetail = NSLocalizedString(
+        "browser.settings.chat.detail",
+        comment: "Settings: how the chat is paid for.",
+    )
+    static let settingsChatSignOut = NSLocalizedString(
+        "browser.settings.chat.sign_out",
+        comment: "Settings: button that removes the ChatGPT sign-in.",
+    )
+    static let settingsChatShowFiles = NSLocalizedString(
+        "browser.settings.chat.show_files",
+        comment: "Settings: button that shows the chat's files folder in Finder.",
+    )
+    static func chatSignInDenied(_ reason: String) -> String {
+        String(
+            format: NSLocalizedString(
+                "browser.chat.sign_in_denied",
+                comment: "Shown when the person or OpenAI declined the sign-in. The reason follows.",
+            ),
+            reason,
+        )
+    }
+
+    static func settingsChatSignedIn(_ email: String) -> String {
+        String(
+            format: NSLocalizedString(
+                "browser.settings.chat.signed_in",
+                comment: "Settings: the ChatGPT account the chat uses.",
+            ),
+            email,
+        )
+    }
+}

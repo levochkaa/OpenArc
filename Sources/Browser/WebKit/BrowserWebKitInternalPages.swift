@@ -96,7 +96,7 @@ import WebKit
             ))
         case .notFound:
             return notFound
-        case .easel, .note:
+        case .easel, .note, .chat:
             return coreInternalPageHtml(page: page).map(html) ?? notFound
         }
     }

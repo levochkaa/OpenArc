@@ -1,0 +1,177 @@
+// BrowserChatSession.swift
+
+import Combine
+import Foundation
+
+// MARK: - BrowserChatModelChoice
+
+/// A model the chat can answer with, as the agent lists it.
+struct BrowserChatModelChoice: Equatable, Hashable {
+    let provider: String
+    let id: String
+    let name: String
+
+    init(provider: String, id: String, name: String) {
+        self.provider = provider
+        self.id = id
+        self.name = name
+    }
+
+    init?(_ object: [String: Any]?) {
+        guard let object, let provider = object["provider"] as? String, let id = object["id"] as? String,
+              id != "unknown"
+        else { return nil }
+        self.init(provider: provider, id: id, name: object["name"] as? String ?? id)
+    }
+}
+
+// MARK: - BrowserChatSession
+
+/// One chat: its agent process, started when the chat is first shown or written to, and what it shows.
+@MainActor final class BrowserChatSession: ObservableObject {
+    // MARK: Internal
+
+    enum State: Equatable {
+        case idle
+        case starting
+        case ready
+        case failed(String)
+    }
+
+    let id: String
+    @Published private(set) var transcript = BrowserChatTranscript()
+    @Published private(set) var state = State.idle
+    @Published private(set) var model: BrowserChatModelChoice?
+    @Published private(set) var models = [BrowserChatModelChoice]()
+
+    /// The first message, which names the chat in the sidebar.
+    var onFirstMessage: ((String) -> Void)?
+    /// Anything changed that the chat's list keeps: its last activity.
+    var onActivity: (() -> Void)?
+
+    // MARK: Private
+
+    private let launch: () throws -> BrowserChatAgentProcess.Launch
+    private var process: BrowserChatAgentProcess?
+
+    init(id: String, launch: @escaping () throws -> BrowserChatAgentProcess.Launch) {
+        self.id = id
+        self.launch = launch
+    }
+
+    /// Starts the agent and shows the conversation it stored. Does nothing while it runs.
+    func start() async {
+        guard process == nil else { return }
+        state = .starting
+        do {
+            let process = try BrowserChatAgentProcess(launch: launch())
+            process.onEvent = { [weak self] event in self?.receive(event) }
+            process.onExit = { [weak self] errors in self?.processEnded(errors: errors) }
+            try process.start()
+            self.process = process
+            let messages = try await process.send(["type": "get_messages"])["messages"] as? [[String: Any]] ?? []
+            transcript = BrowserChatTranscript(messages: messages)
+            let state = try await process.send(["type": "get_state"])
+            model = BrowserChatModelChoice(state["model"] as? [String: Any])
+            models = try await (process.send(["type": "get_available_models"])["models"] as? [[String: Any]] ?? [])
+                .compactMap { BrowserChatModelChoice($0) }
+            self.state = .ready
+        } catch {
+            process?.stop()
+            process = nil
+            state = .failed(error.localizedDescription)
+        }
+    }
+
+    /// Sends the person's message. While the agent works, it goes in after the current step.
+    func send(_ text: String, images: [Data] = []) async {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty || !images.isEmpty else { return }
+        if process == nil {
+            await start()
+        }
+        guard let process, state == .ready else { return }
+        let isFirst = !transcript.items.contains {
+            if case .user = $0 {
+                true
+            } else {
+                false
+            }
+        }
+        var command: [String: Any] = ["type": "prompt", "message": text]
+        if !images.isEmpty {
+            command["images"] = images
+                .map { ["type": "image", "data": $0.base64EncodedString(), "mimeType": "image/png"] }
+        }
+        if transcript.isRunning {
+            command["streamingBehavior"] = "steer"
+        }
+        do {
+            try await process.send(command)
+            if isFirst {
+                onFirstMessage?(text)
+                _ = try? await process.send(["type": "set_session_name", "name": BrowserChatStore.title(from: text)])
+            }
+            onActivity?()
+        } catch {
+            transcript.appendNotice(error.localizedDescription, isError: true)
+        }
+    }
+
+    /// Stops the answer in progress.
+    func stop() {
+        guard let process, transcript.isRunning else { return }
+        if let question = transcript.openQuestion {
+            answer(question, with: BrowserStrings.chatDeny)
+        }
+        Task { _ = try? await process.send(["type": "abort"]) }
+    }
+
+    func answer(_ question: BrowserChatTranscript.Question, with option: String) {
+        guard question.answer == nil else { return }
+        transcript.answer(questionID: question.id, with: option)
+        var response: [String: Any] = ["type": "extension_ui_response", "id": question.id]
+        if question.options == [BrowserStrings.chatAllow, BrowserStrings.chatDeny] {
+            response["confirmed"] = option == BrowserStrings.chatAllow
+        } else {
+            response["value"] = option
+        }
+        process?.post(response)
+    }
+
+    func select(_ choice: BrowserChatModelChoice) {
+        guard let process, choice != model else { return }
+        let previous = model
+        model = choice
+        Task {
+            do {
+                try await process.send(["type": "set_model", "provider": choice.provider, "modelId": choice.id])
+            } catch {
+                model = previous
+                transcript.appendNotice(error.localizedDescription, isError: true)
+            }
+        }
+    }
+
+    /// Ends the agent, as when the chat is deleted or the person signs out.
+    func shutDown() {
+        process?.stop()
+        process = nil
+        state = .idle
+    }
+
+    private func receive(_ event: [String: Any]) {
+        transcript.apply(event)
+        if event["type"] as? String == "agent_settled" {
+            onActivity?()
+        }
+    }
+
+    private func processEnded(errors: String) {
+        guard process != nil else { return }
+        process = nil
+        let line = errors.split(separator: "\n").last { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        state = .failed(line.map(String.init) ?? BrowserStrings.chatAgentStopped)
+        transcript.appendNotice(BrowserStrings.chatAgentStopped, isError: true)
+    }
+}
