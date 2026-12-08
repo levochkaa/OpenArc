@@ -2641,6 +2641,20 @@ SIDE_PANEL_STEPS: list[dict] = [
 ]
 SCENARIO.extend(SIDE_PANEL_STEPS)
 
+# The chat panel (docs/chat.md): View ▸ Show Chat (⌘B) slides it in on the window's edge across from the sidebar, the
+# page narrowing at once, and again slides it out; File ▸ New Chat (⌘⇧O) shows it with a new chat. The GPUI copy, whose
+# menus a background window leaves off, takes the actions through the control file. Each copy keeps its own chats
+# (`Chat-<suffix>`); the agent folder is shared, so both ask for the same step first (install or sign in).
+CHAT_STEPS: list[dict] = [
+    {"name": "chat-show", "keys": ["cmd", "b"], "gpui_control": "action openarc::ToggleChat", "record": 0.6},
+    {"name": "chat-panel", "settle": 1.5},
+    {"name": "chat-hide", "keys": ["cmd", "b"], "gpui_control": "action openarc::ToggleChat", "record": 0.6},
+    {"name": "chat-hidden", "settle": 1.0},
+    {"name": "chat-new", "keys": ["cmd", "shift", "o"], "gpui_control": "action openarc::NewChat", "settle": 1.5},
+    {"name": "chat-new-hidden", "keys": ["cmd", "b"], "gpui_control": "action openarc::ToggleChat", "settle": 1.0},
+]
+SCENARIO.extend(CHAT_STEPS)
+
 # A sidebar tab carried out of its window with the real pointer: into the window behind, which shows it, and past
 # every window, which opens a Blank Window with it there.
 TAB_MOVE_STEPS: list[dict] = [
