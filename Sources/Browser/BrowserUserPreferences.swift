@@ -687,6 +687,7 @@ enum BrowserCommandID: String, CaseIterable, Codable, Identifiable {
     case exportNotes
     case importNotes
     case newChat
+    case toggleChat
     case editSpaceTheme
     case togglePictureInPicture
     case muteAllTabs
@@ -845,6 +846,8 @@ enum BrowserCommandID: String, CaseIterable, Codable, Identifiable {
             BrowserCommands.newNoteInSplitView
         case .newChat:
             BrowserCommands.newChat
+        case .toggleChat:
+            BrowserCommands.toggleChat
         case .exportNotes:
             BrowserCommands.exportNotes
         case .importNotes:
@@ -1085,6 +1088,8 @@ enum BrowserCommandID: String, CaseIterable, Codable, Identifiable {
             .newNoteInSplitView
         case .newChat:
             .newChat
+        case .toggleChat:
+            .toggleChat
         case .exportNotes:
             .exportNotes
         case .importNotes:

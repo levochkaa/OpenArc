@@ -16,20 +16,11 @@ struct BrowserChatSummary: Codable, Equatable, Identifiable {
 
 // MARK: - BrowserChatURL
 
-/// A chat opens in a tab at `openarc://chat/<id>`; the sidebar, folders, pinning and Split View treat it as any
-/// other tab.
+/// The command bar's Ask row hands its text to the chat panel through an address it resolves to; the address is
+/// never loaded.
 enum BrowserChatURL {
     static let symbolName = "bubble.left.and.text.bubble.right"
 
-    static func urlString(forChatID chatID: String) -> String {
-        coreChatUrlString(chatId: chatID)
-    }
-
-    static func chatID(fromURLString urlString: String?) -> String? {
-        urlString.flatMap { coreChatId(url: $0) }
-    }
-
-    /// The command bar's Ask row: a new chat that starts with the typed text.
     static func askURLString(prompt: String) -> String {
         var components = URLComponents()
         components.scheme = "openarc"
@@ -41,7 +32,7 @@ enum BrowserChatURL {
 
     static func askPrompt(fromURLString urlString: String) -> String? {
         guard let components = URLComponents(string: urlString), components.scheme == "openarc",
-              components.host == "chat", chatID(fromURLString: urlString) == nil
+              components.host == "chat", components.path == "/" || components.path.isEmpty
         else { return nil }
         return components.queryItems?.first { $0.name == "ask" }?.value
     }
@@ -75,6 +66,8 @@ enum BrowserChatURL {
     }
 
     let files: BrowserChatAgentFiles
+    /// The agent, which the person installs on request; the app does not carry it.
+    let installer: BrowserChatAgentInstaller
     @Published private(set) var chats = [BrowserChatSummary]()
     @Published private(set) var account = Account.signedOut
     /// Why the last sign-in failed, until the next one starts.
@@ -101,8 +94,13 @@ enum BrowserChatURL {
         }
     }
 
-    init(files: BrowserChatAgentFiles = .current, bundle: Bundle = .main) {
+    init(
+        files: BrowserChatAgentFiles = .current,
+        installer: BrowserChatAgentInstaller = BrowserChatAgentInstaller(),
+        bundle: Bundle = .main,
+    ) {
         self.files = files
+        self.installer = installer
         self.bundle = bundle
         if let data = try? Data(contentsOf: files.indexFile),
            let chats = try? JSONDecoder().decode([BrowserChatSummary].self, from: data)
@@ -203,6 +201,13 @@ enum BrowserChatURL {
         callbackServer?.stop()
     }
 
+    /// Ends every chat's agent, as before its program is removed.
+    func shutDownAgents() {
+        for session in sessions.values {
+            session.shutDown()
+        }
+    }
+
     func signOut() {
         for session in sessions.values {
             session.shutDown()
@@ -281,10 +286,13 @@ enum BrowserChatURL {
     /// How a chat's agent starts: pi from the app's bundle, in the chat's folder, with a clean environment that
     /// names the browser's socket and this chat, and none of the app's own.
     private func launch(chatID: String) throws -> BrowserChatAgentProcess.Launch {
-        guard let resources = bundle.resourceURL else { throw LaunchFailure.agentMissing }
-        let agent = resources.appendingPathComponent("ChatAgent", isDirectory: true)
-        let executable = agent.appendingPathComponent("pi")
-        guard FileManager.default.isExecutableFile(atPath: executable.path) else { throw LaunchFailure.agentMissing }
+        guard let resources = bundle.resourceURL,
+              let extensionFile = bundle.url(forResource: "openarc-chat", withExtension: "ts")
+        else { throw LaunchFailure.agentMissing }
+        let executable = installer.executable
+        guard installer.isInstalled, FileManager.default.isExecutableFile(atPath: executable.path) else {
+            throw LaunchFailure.agentMissing
+        }
         guard files.isSignedIn else { throw LaunchFailure.signedOut }
         files.makeDirectories()
         let socket = startAgentSocket?() ?? ""
@@ -303,7 +311,7 @@ enum BrowserChatURL {
             "--session-id", chatID,
             "--system-prompt", systemPrompt.path,
             "--no-extensions", "--extension", "builtin:mcp",
-            "--extension", agent.appendingPathComponent("extensions/openarc-chat.ts").path,
+            "--extension", extensionFile.path,
             "--no-skills", "--no-prompt-templates", "--no-themes", "--no-context-files",
         ]
         if FileManager.default.fileExists(atPath: guide.path) {

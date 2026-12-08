@@ -66,7 +66,6 @@ enum BrowserInternalURLNormalizer {
     static let easelHost = "easel"
     /// Notes open at openarc://notes/<id>; the window draws the note over an empty page.
     static let notesHost = "notes"
-    static let chatHost = "chat"
 
     static func canonicalURLString(for rawURLString: String) -> String? {
         coreCanonicalInternalUrl(url: rawURLString)

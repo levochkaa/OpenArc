@@ -5,6 +5,106 @@ import Foundation
 // MARK: - BrowserStrings + Chat
 
 extension BrowserStrings {
+    static let chatToolHere = NSLocalizedString(
+        "browser.chat.tool.here",
+        comment: "Assistant step: took the page the person has open.",
+    )
+    static let chatInstallTitle = NSLocalizedString(
+        "browser.chat.install_title",
+        comment: "Title of the chat before its assistant is installed.",
+    )
+    static let chatInstallMessage = NSLocalizedString(
+        "browser.chat.install_message",
+        comment: "Explains the chat before its assistant is installed.",
+    )
+    static let chatInstallInstalling = NSLocalizedString(
+        "browser.chat.install_installing",
+        comment: "Shown while the downloaded assistant is unpacked.",
+    )
+    static let chatInstallChecksum = NSLocalizedString(
+        "browser.chat.install_checksum",
+        comment: "Shown when the assistant's download fails its checksum.",
+    )
+    static let chatInstallUnpackFailed = NSLocalizedString(
+        "browser.chat.install_unpack_failed",
+        comment: "Shown when the assistant's archive is broken.",
+    )
+    static let settingsChatAgentNotInstalled = NSLocalizedString(
+        "browser.settings.chat.agent_not_installed",
+        comment: "Settings: the chat's assistant is not on this Mac.",
+    )
+    static let settingsChatAgentDetail = NSLocalizedString(
+        "browser.settings.chat.agent_detail",
+        comment: "Settings: what the chat's assistant is.",
+    )
+    static let settingsChatAgentRemove = NSLocalizedString(
+        "browser.settings.chat.agent_remove",
+        comment: "Settings: button that deletes the chat's assistant from this Mac.",
+    )
+    static func chatInstallButton(_ size: String) -> String {
+        String(
+            format: NSLocalizedString(
+                "browser.chat.install_button",
+                comment: "Button that downloads the chat's assistant; the download size follows.",
+            ),
+            size,
+        )
+    }
+
+    static func chatInstallDownloading(_ percent: Int) -> String {
+        String(
+            format: NSLocalizedString(
+                "browser.chat.install_downloading",
+                comment: "Progress of the assistant's download.",
+            ),
+            percent,
+        )
+    }
+
+    static func chatInstallDownloadFailed(_ status: Int) -> String {
+        String(
+            format: NSLocalizedString(
+                "browser.chat.install_download_failed",
+                comment: "Shown when the assistant's download fails; the HTTP status follows.",
+            ),
+            status,
+        )
+    }
+
+    static func settingsChatAgentInstalled(_ version: String) -> String {
+        String(
+            format: NSLocalizedString(
+                "browser.settings.chat.agent_installed",
+                comment: "Settings: the chat's assistant and its version.",
+            ),
+            version,
+        )
+    }
+
+    static let menuToggleChat = NSLocalizedString(
+        "browser.menu.show_chat",
+        comment: "Menu and command that shows the window's chat panel.",
+    )
+    static let menuHideChat = NSLocalizedString(
+        "browser.menu.hide_chat",
+        comment: "Menu item that hides the window's chat panel.",
+    )
+    static let chatHistory = NSLocalizedString(
+        "browser.chat.history",
+        comment: "Button in the chat panel that lists earlier chats.",
+    )
+    static let chatHistoryEmpty = NSLocalizedString(
+        "browser.chat.history_empty",
+        comment: "Shown in the chat panel's list before any chat.",
+    )
+    static let chatDelete = NSLocalizedString(
+        "browser.chat.delete",
+        comment: "Removes the shown chat and its conversation.",
+    )
+    static let chatClosePanel = NSLocalizedString(
+        "browser.chat.close_panel",
+        comment: "Button that hides the chat panel.",
+    )
     static let menuNewChat = NSLocalizedString(
         "browser.menu.new_chat",
         comment: "Menu and command that opens a new chat with the browser's assistant.",

@@ -104,6 +104,7 @@ struct BrowserSettingsIcon {
         "share-theme-with-websites": .init("paintpalette.fill", .systemPurple),
         "agent-access": .init("terminal.fill", .systemGray),
         "chat-account": .init("bubble.left.and.text.bubble.right.fill", .systemTeal),
+        "chat-agent": .init("shippingbox.fill", .systemTeal),
         "agent-auto-approve": .init("checkmark.shield.fill", .systemGray),
         // Accounts
         "account.sync": .init("arrow.triangle.2.circlepath", .systemBlue),
@@ -473,7 +474,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
     private let agentApprovalsBody = BrowserNativeControls.stack([])
     /// The chat's ChatGPT account and what it costs.
     private let chatAccountBody = BrowserNativeControls.stack([])
-    private var shownChatAccount: BrowserChatStore.Account?
+    private var shownChatAccount: (BrowserChatStore.Account, BrowserChatAgentInstaller.State)?
     private var shownAgentApprovals: [BrowserAgentApproval]?
     private var shownSitePermissions = [BrowserSitePermissionDecision]()
     private let allowedSitesBody = NSStackView()
@@ -573,8 +574,10 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             observe(shareStore.objectWillChange) { [weak self] in self?.refreshSharedLinks() }
         }
         if let chatStore = model.chatStore {
-            observe(chatStore.objectWillChange) { [weak self] in
-                DispatchQueue.main.async { self?.refreshChatAccount() }
+            for publisher in [chatStore.objectWillChange, chatStore.installer.objectWillChange] {
+                observe(publisher) { [weak self] in
+                    DispatchQueue.main.async { self?.refreshChatAccount() }
+                }
             }
         }
     }
@@ -1043,12 +1046,13 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
     private func refreshChatAccount() {
         guard pane == .advanced, let chatStore = model.chatStore else { return }
         let account = chatStore.account
-        guard account != shownChatAccount else { return }
-        shownChatAccount = account
+        let installer = chatStore.installer
+        if let shown = shownChatAccount, shown.0 == account, shown.1 == installer.state { return }
+        shownChatAccount = (account, installer.state)
         let title: String
         let control: NSView
         switch account {
-        case let .signedIn(email):
+        case .signedIn(let email):
             title = email.map(BrowserStrings.settingsChatSignedIn) ?? BrowserStrings.settingsChatSignedIn("ChatGPT")
             let showFiles = BrowserActionButton(BrowserStrings.settingsChatShowFiles) {
                 chatStore.files.makeDirectories()
@@ -1066,8 +1070,42 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             signIn.setAccessibilityIdentifier("browser.settings.chat.sign-in")
             control = signIn
         }
+        let agentTitle: String
+        let agentControl: NSView
+        switch installer.state {
+        case .installed:
+            agentTitle = BrowserStrings.settingsChatAgentInstalled(installer.release.version)
+            agentControl = BrowserActionButton(BrowserStrings.settingsChatAgentRemove) {
+                chatStore.shutDownAgents()
+                installer.remove()
+            }
+        case .downloading(let fraction):
+            agentTitle = BrowserStrings.chatInstallDownloading(Int((fraction * 100).rounded()))
+            agentControl = BrowserActionButton(BrowserStrings.chatSignInCancel) { installer.cancel() }
+        case .installing:
+            agentTitle = BrowserStrings.chatInstallInstalling
+            agentControl = NSView()
+        case .failed, .notInstalled:
+            if case .failed(let reason) = installer.state {
+                agentTitle = reason
+            } else {
+                agentTitle = BrowserStrings.settingsChatAgentNotInstalled
+            }
+            let size = ByteCountFormatter.string(fromByteCount: installer.release.size, countStyle: .file)
+            let install = BrowserActionButton(BrowserStrings.chatInstallButton(size)) { installer.install() }
+            install.setAccessibilityIdentifier("browser.settings.chat.install")
+            agentControl = install
+        }
         replaceRows(
-            [row(title, detail: BrowserStrings.settingsChatDetail, icon: "chat-account", control: control)],
+            [
+                row(
+                    agentTitle,
+                    detail: BrowserStrings.settingsChatAgentDetail,
+                    icon: "chat-agent",
+                    control: agentControl,
+                ),
+                row(title, detail: BrowserStrings.settingsChatDetail, icon: "chat-account", control: control),
+            ],
             in: chatAccountBody,
         )
     }

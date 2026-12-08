@@ -3007,8 +3007,7 @@ bool URLHasSchemeAndInternalHost(const CefString &url,
   std::string host = LowercaseASCII(URLPartToString(parts.host));
   if (host.empty() || host == shared::kOpenArcCreditsHost ||
       host == shared::kOpenArcEaselHost ||
-      host == shared::kOpenArcNotesHost ||
-      host == shared::kOpenArcChatHost) {
+      host == shared::kOpenArcNotesHost) {
     return false;
   }
 

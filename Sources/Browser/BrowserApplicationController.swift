@@ -828,7 +828,11 @@ NSMenuDelegate, NSUserInterfaceValidations {
     }
 
     public func createChat(_: Any?) {
-        activeChromeModel?.createChat()
+        activeChromeModel?.showChatPanel(startingNewChatWith: nil)
+    }
+
+    public func toggleChat(_: Any?) {
+        activeChromeModel?.toggleChatPanel()
     }
 
     public func exportNotes(_: Any?) {
@@ -1363,7 +1367,14 @@ NSMenuDelegate, NSUserInterfaceValidations {
         case #selector(createNoteInSplitView(_:)):
             return activeChromeModel.map { $0.canCreateNote && $0.canAddSplitView } ?? false
         case #selector(createChat(_:)):
-            return activeChromeModel.map { $0.supportsChats && $0.canCreateTab } ?? false
+            return activeChromeModel?.supportsChats ?? false
+        case #selector(toggleChat(_:)):
+            if let menuItem = item as? NSMenuItem {
+                menuItem.title = activeChromeModel?.isChatPanelPresented == true
+                    ? BrowserStrings.menuHideChat
+                    : BrowserStrings.menuToggleChat
+            }
+            return activeChromeModel?.supportsChats ?? false
         case #selector(exportNotes(_:)):
             return activeChromeModel?.canExportNotes ?? false
         case #selector(importNotes(_:)):
@@ -2359,6 +2370,10 @@ NSMenuDelegate, NSUserInterfaceValidations {
         viewMenu.addItem(makeMenuItem(
             descriptor: shortcutStore.descriptor(for: .toggleSidebarPosition),
             action: #selector(toggleSidebarPosition(_:)),
+        ))
+        viewMenu.addItem(makeMenuItem(
+            descriptor: shortcutStore.descriptor(for: .toggleChat),
+            action: #selector(toggleChat(_:)),
         ))
         viewMenu.addItem(makeMenuItem(
             descriptor: shortcutStore.descriptor(for: .toggleSiteToolbar),
@@ -3635,7 +3650,9 @@ NSMenuDelegate, NSUserInterfaceValidations {
         case .newNoteInSplitView:
             return activeChromeModel?.createNote(inSplitView: true) ?? false
         case .newChat:
-            return activeChromeModel?.createChat() ?? false
+            return activeChromeModel?.showChatPanel(startingNewChatWith: nil) ?? false
+        case .toggleChat:
+            return activeChromeModel?.toggleChatPanel() ?? false
         case .exportNotes:
             return presentNotesExport()
         case .importNotes:

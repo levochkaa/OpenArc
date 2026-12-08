@@ -1,109 +1,83 @@
 // BrowserChromeModel+Chat.swift
 
 import AppKit
-import Combine
 import Foundation
 
 // MARK: - BrowserChromeModel + Chat
 
-/// Chats open in tabs at `openarc://chat/<id>`; the window's content view draws the conversation over the tab's
-/// empty page. The chats belong to the app, so every profile's windows show the same ones.
+/// The window's chat panel sits on the side across from the sidebar and stays whichever tab is shown, so the
+/// assistant can work in the pages while the person watches. The chats belong to the app: every window lists the same
+/// ones, and each shows one of them.
 extension BrowserChromeModel {
     // MARK: Internal
 
-    /// Incognito and web-app windows have no chats.
+    /// Incognito and web-app windows have no chat.
     var supportsChats: Bool {
         chatStore != nil && !isIncognito && !isWebApp
     }
 
-    /// The command bar's Ask row goes to a chat once the person signed in to it.
+    /// The command bar's Ask row goes to the chat once the person signed in to it.
     var canAskChat: Bool {
-        supportsChats && chatStore?.isSignedIn == true && canCreateTab
+        supportsChats && chatStore?.isSignedIn == true
     }
 
-    var selectedChatID: String? {
-        chatID(forTabID: selectedTabID)
+    /// The panel's chat's title: its first message, or "New Chat" before one.
+    var chatPanelTitle: String {
+        chatPanelChatID.flatMap { chatStore?.chat(id: $0)?.title } ?? BrowserStrings.menuNewChat
     }
 
-    func chatID(forTabID tabID: String?) -> String? {
-        guard let tabID, let tab = tabs.first(where: { $0.id == tabID }) else { return nil }
-        return BrowserChatURL.chatID(fromURLString: tab.urlString)
-    }
-
-    /// The title a tab showing a chat takes: its first message, or "New Chat" before one.
-    func chatTitle(forURLString urlString: String?) -> String? {
-        BrowserChatURL.chatID(fromURLString: urlString).map { chatID in
-            chatStore?.chat(id: chatID)?.title ?? BrowserStrings.menuNewChat
+    /// Shows the panel or hides it. Shown again, it has the chat it had.
+    @discardableResult func toggleChatPanel() -> Bool {
+        guard supportsChats else { return false }
+        if isChatPanelPresented {
+            isChatPanelPresented = false
+            focusSelectedPage()
+            return true
         }
+        return showChatPanel(newChat: false)
     }
 
-    /// A chat nobody wrote in, which closes without a trace.
-    func isEmptyChat(urlString: String) -> Bool {
-        guard let chatID = BrowserChatURL.chatID(fromURLString: urlString) else { return false }
-        return chatStore?.chat(id: chatID) == nil
+    /// New Chat and the command bar's Ask row: the panel with a new chat, which starts with `prompt` when given.
+    @discardableResult func showChatPanel(startingNewChatWith prompt: String?) -> Bool {
+        showChatPanel(newChat: true, prompt: prompt)
     }
 
-    /// New Chat: an empty chat in a new tab at the top of Today, or beside the page on screen in a Split View.
-    /// With `prompt`, the chat starts with it.
-    @discardableResult func createChat(inSplitView: Bool = false, prompt: String? = nil) -> Bool {
-        guard supportsChats, canCreateTab, let chatStore else { return false }
-        let id = chatStore.create()
-        guard showChat(id: id, inSplitView: inSplitView) else { return false }
-        if let prompt, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+    /// Shows the panel and gives its message field the keyboard. A new chat replaces the panel's chat unless nobody
+    /// wrote in that one yet.
+    @discardableResult func showChatPanel(newChat: Bool, prompt: String? = nil) -> Bool {
+        guard supportsChats, let chatStore else { return false }
+        let isUnwritten = chatPanelChatID.map { chatStore.chat(id: $0) == nil } ?? false
+        if chatPanelChatID == nil || newChat && !isUnwritten {
+            chatPanelChatID = chatStore.create()
+        }
+        isChatPanelPresented = true
+        if let prompt, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let id = chatPanelChatID {
             let session = chatStore.session(id: id)
             Task { await session.send(prompt) }
         }
+        DispatchQueue.main.async { [weak self] in _ = self?.onFocusChatPanel?() }
         return true
     }
 
-    /// Selects this window's tab showing the chat, if there is one.
-    @discardableResult func selectTab(showingChatID chatID: String) -> Bool {
-        let showing = tabs.filter { BrowserChatURL.chatID(fromURLString: $0.urlString) == chatID }
-        guard let tab = showing.first(where: { $0.spaceID == selectedSpaceID }) ?? showing.first else { return false }
-        selectTab(id: tab.id)
-        return true
+    /// Shows an earlier chat in the panel.
+    func showChatInPanel(id: String) {
+        guard supportsChats else { return }
+        chatPanelChatID = id
+        isChatPanelPresented = true
     }
 
-    /// Deletes a chat and its conversation; every tab showing it closes.
+    /// Deletes a chat and its conversation; a panel showing it moves to a new chat.
     func deleteChat(id: String) {
-        for tab in tabs where BrowserChatURL.chatID(fromURLString: tab.urlString) == id {
-            closeTab(id: tab.id, forceClose: true, registersUndo: false)
-        }
         chatStore?.delete(id: id)
-    }
-
-    /// Puts the keyboard in the selected tab's chat. False when it shows no chat.
-    @discardableResult func focusSelectedChat() -> Bool {
-        guard let chatID = selectedChatID else { return false }
-        return onFocusChat?(chatID) ?? false
-    }
-
-    /// Follows the chats' titles into the tabs that show them.
-    func observeChats() {
-        chatCancellables.removeAll()
-        chatStore?.$chats
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.refreshChatTabTitles() }
-            .store(in: &chatCancellables)
-    }
-
-    // MARK: Private
-
-    private func showChat(id: String, inSplitView: Bool) -> Bool {
-        guard let url = URL(string: BrowserChatURL.urlString(forChatID: id)) else { return false }
-        if inSplitView, canAddSplitView, openURLInSplitView(url) {
-            refreshChatTabTitles()
-            return true
+        if chatPanelChatID == id {
+            chatPanelChatID = chatStore?.create()
         }
-        openURLInNewTab(url, atTop: true)
-        refreshChatTabTitles()
-        return true
     }
 
-    private func refreshChatTabTitles() {
-        for tab in tabs {
-            guard let title = chatTitle(forURLString: tab.urlString), tab.title != title else { continue }
-            applyNoteTitle(title, toTabID: tab.id)
+    func setChatPanelWidth(_ width: CGFloat) {
+        let clamped = min(max(width, Self.minChatPanelWidth), Self.maxChatPanelWidth)
+        if chatPanelWidth != clamped {
+            chatPanelWidth = clamped
         }
     }
 }

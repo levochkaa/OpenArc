@@ -16,10 +16,8 @@ pub const CREDITS_HOST: &str = "credits";
 pub const EASEL_HOST: &str = "easel";
 /// Notes open at openarc://notes/<id>; the window draws the note over an empty page.
 pub const NOTES_HOST: &str = "notes";
-/// Chats open at openarc://chat/<id>; the window draws the conversation over an empty page.
-pub const CHAT_HOST: &str = "chat";
 /// Hosts the app serves itself rather than Chromium's internal pages.
-const APP_SERVED_HOSTS: &[&str] = &[CREDITS_HOST, EASEL_HOST, NOTES_HOST, CHAT_HOST];
+const APP_SERVED_HOSTS: &[&str] = &[CREDITS_HOST, EASEL_HOST, NOTES_HOST];
 
 const CREDITS_URL: &str = "openarc://credits/";
 const CHROMIUM_CREDITS_URL: &str = "chrome://credits/";
@@ -124,7 +122,7 @@ fn host_with_scheme(url: &str, scheme: &str) -> Option<String> {
 
 /// The address a Chrome engine page loads for `url`. On Chrome's engine, `openarc://` addresses of
 /// Chromium's pages load Chromium's own page; openarc://credits is the engine's chrome://credits. The engine
-/// serves OpenArc's other addresses (Easels, notes, chats) itself.
+/// serves OpenArc's other addresses (Easels, notes) itself.
 #[uniffi::export(name = "core_chrome_engine_load_url")]
 pub fn chrome_engine_load_url(url: String) -> String {
     if host_with_scheme(&url, CANONICAL_SCHEME).as_deref() == Some(CREDITS_HOST) {

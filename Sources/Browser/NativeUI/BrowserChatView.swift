@@ -52,9 +52,9 @@ final class BrowserChatView: NSView {
         setAccessibilityIdentifier("browser.chat")
         buildViews()
         self.accountCancellable = store.$account
-            .combineLatest(store.$signInError)
+            .combineLatest(store.$signInError, store.installer.$state)
             .receive(on: RunLoop.main)
-            .sink { [weak self] _, _ in self?.refreshAccount() }
+            .sink { [weak self] _, _, _ in self?.refreshAccount() }
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -63,7 +63,7 @@ final class BrowserChatView: NSView {
         super.layout()
         background.frame = bounds
         signInPanel.frame = bounds
-        let column = min(max(bounds.width - 48, 0), Self.columnWidth)
+        let column = min(max(bounds.width - 32, 0), Self.columnWidth)
         let x = (bounds.width - column) / 2
         let composerHeight = composer.height(forWidth: column)
         composer.frame = NSRect(x: x, y: bounds.height - composerHeight - 18, width: column, height: composerHeight)
@@ -81,7 +81,7 @@ final class BrowserChatView: NSView {
 
     /// Puts the keyboard in the message field.
     @discardableResult func focus() -> Bool {
-        guard let window, store?.isSignedIn == true else { return false }
+        guard let window, store?.isSignedIn == true, store?.installer.isInstalled == true else { return false }
         return window.makeFirstResponder(composer.textView)
     }
 
@@ -111,14 +111,20 @@ final class BrowserChatView: NSView {
         addSubview(composer)
         signInPanel.onSignIn = { [weak self] in self?.store?.signIn() }
         signInPanel.onCancel = { [weak self] in self?.store?.cancelSignIn() }
+        signInPanel.onInstall = { [weak self] in self?.store?.installer.install() }
+        signInPanel.onCancelInstall = { [weak self] in self?.store?.installer.cancel() }
         addSubview(signInPanel)
     }
 
     private func refreshAccount() {
         guard let store else { return }
-        let signedIn = store.isSignedIn
+        let signedIn = store.isSignedIn && store.installer.isInstalled
         signInPanel.isHidden = signedIn
-        signInPanel.update(signingIn: store.account == .signingIn, error: store.signInError)
+        signInPanel.update(
+            install: store.installer.state,
+            signingIn: store.account == .signingIn,
+            error: store.signInError,
+        )
         for view in [scrollView, composer, emptyLabel] as [NSView] {
             view.isHidden = !signedIn
         }
@@ -644,6 +650,8 @@ final class BrowserChatSignInPanel: NSView {
 
     var onSignIn: () -> Void = {}
     var onCancel: () -> Void = {}
+    var onInstall: () -> Void = {}
+    var onCancelInstall: () -> Void = {}
 
     // MARK: Private
 
@@ -667,12 +675,17 @@ final class BrowserChatSignInPanel: NSView {
         color: BrowserChromeColors.secondaryText,
         wraps: true,
     )
+    /// The panel's first step installs the agent, the second signs in.
+    private var installs = false
+
     private lazy var signInButton = BrowserActionButton(BrowserStrings.chatSignInButton) { [weak self] in
-        self?.onSignIn()
+        guard let self else { return }
+        installs ? onInstall() : onSignIn()
     }
 
     private lazy var cancelButton = BrowserActionButton(BrowserStrings.chatSignInCancel) { [weak self] in
-        self?.onCancel()
+        guard let self else { return }
+        installs ? onCancelInstall() : onCancel()
     }
 
     override init(frame frameRect: NSRect) {
@@ -731,7 +744,43 @@ final class BrowserChatSignInPanel: NSView {
         status.frame = NSRect(x: x, y: y, width: width, height: statusHeight)
     }
 
-    func update(signingIn: Bool, error: String?) {
+    /// Before the agent is installed, offers to install it; then Sign in with ChatGPT.
+    func update(install: BrowserChatAgentInstaller.State, signingIn: Bool, error: String?) {
+        installs = install != .installed
+        guard !installs else {
+            title.stringValue = BrowserStrings.chatInstallTitle
+            message.stringValue = BrowserStrings.chatInstallMessage
+            signInButton.title = BrowserStrings.chatInstallButton(
+                ByteCountFormatter.string(fromByteCount: BrowserChatAgentRelease.current.size, countStyle: .file),
+            )
+            signInButton.setAccessibilityIdentifier("browser.chat.install")
+            let busy: Bool
+            switch install {
+            case .downloading(let fraction):
+                busy = true
+                status.stringValue = BrowserStrings.chatInstallDownloading(Int((fraction * 100).rounded()))
+                status.textColor = BrowserChromeColors.secondaryText
+            case .installing:
+                busy = true
+                status.stringValue = BrowserStrings.chatInstallInstalling
+                status.textColor = BrowserChromeColors.secondaryText
+            case .failed(let reason):
+                busy = false
+                status.stringValue = reason
+                status.textColor = .systemRed
+            default:
+                busy = false
+                status.stringValue = ""
+            }
+            signInButton.isEnabled = !busy
+            cancelButton.isHidden = !busy
+            needsLayout = true
+            return
+        }
+        title.stringValue = BrowserStrings.chatSignInTitle
+        message.stringValue = BrowserStrings.chatSignInMessage
+        signInButton.title = BrowserStrings.chatSignInButton
+        signInButton.setAccessibilityIdentifier("browser.chat.sign-in")
         signInButton.isEnabled = !signingIn
         cancelButton.isHidden = !signingIn
         if signingIn {
@@ -742,5 +791,141 @@ final class BrowserChatSignInPanel: NSView {
             status.textColor = .systemRed
         }
         needsLayout = true
+    }
+}
+
+// MARK: - BrowserChatPanelView
+
+/// The window's chat panel: the chat's title with the earlier chats, New Chat and Close above the conversation.
+final class BrowserChatPanelView: NSView {
+    // MARK: Internal
+
+    override var isFlipped: Bool { true }
+
+    var onNewChat: () -> Void = {}
+    var onClose: () -> Void = {}
+    var onSelectChat: (String) -> Void = { _ in }
+    var onDeleteChat: (String) -> Void = { _ in }
+    var onOpenLink: (URL) -> Void = { _ in }
+
+    private(set) var chatView: BrowserChatView?
+
+    // MARK: Private
+
+    private weak var store: BrowserChatStore?
+    private var titleCancellable: AnyCancellable?
+    private let background = BrowserNativeSurface()
+    private let title = NSTextField(labelWithString: "")
+    private lazy var historyButton = BrowserNativeChromeButton(
+        symbol: "clock.arrow.circlepath",
+        title: BrowserStrings.chatHistory,
+    ) { [weak self] in self?.showHistory() }
+
+    private lazy var newButton = BrowserNativeChromeButton(
+        symbol: "square.and.pencil",
+        title: BrowserStrings.menuNewChat,
+    ) { [weak self] in self?.onNewChat() }
+
+    private lazy var closeButton = BrowserNativeChromeButton(
+        symbol: "xmark",
+        title: BrowserStrings.chatClosePanel,
+    ) { [weak self] in self?.onClose() }
+
+    init(store: BrowserChatStore) {
+        self.store = store
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerCurve = .continuous
+        layer?.cornerRadius = BrowserChromeLayout.leadingContentCornerRadius
+        layer?.masksToBounds = true
+        background.fillColor = BrowserChromeColors.contentBackground
+        addSubview(background)
+        title.font = .systemFont(ofSize: 12.5, weight: .semibold)
+        title.textColor = BrowserChromeColors.primaryText
+        title.lineBreakMode = .byTruncatingTail
+        addSubview(title)
+        for button in [historyButton, newButton, closeButton] {
+            addSubview(button)
+        }
+        historyButton.setAccessibilityIdentifier("browser.chat-panel.history")
+        newButton.setAccessibilityIdentifier("browser.chat-panel.new")
+        closeButton.setAccessibilityIdentifier("browser.chat-panel.close")
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel(BrowserStrings.chatCallerName)
+        setAccessibilityIdentifier("browser.chat-panel")
+        // The title follows the chat's first message.
+        self.titleCancellable = store.$chats
+            .receive(on: RunLoop.main)
+            .sink { [weak self] chats in
+                guard let self, let id = chatView?.chatID else { return }
+                title.stringValue = chats.first { $0.id == id }?.title ?? BrowserStrings.menuNewChat
+            }
+    }
+
+    @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layout() {
+        super.layout()
+        background.frame = bounds
+        let height = BrowserChromeLayout.extensionSidePanelHeaderHeight
+        let size = BrowserChromeLayout.extensionSidePanelCloseButtonSize
+        let inset = BrowserChromeLayout.extensionSidePanelHeaderHorizontalPadding
+        let y = (height - size) / 2
+        closeButton.frame = NSRect(x: bounds.width - inset - size, y: y, width: size, height: size)
+        newButton.frame = closeButton.frame.offsetBy(dx: -(size + 4), dy: 0)
+        historyButton.frame = newButton.frame.offsetBy(dx: -(size + 4), dy: 0)
+        title.frame = NSRect(
+            x: inset + 4,
+            y: (height - 16) / 2,
+            width: max(historyButton.frame.minX - inset - 12, 0),
+            height: 16,
+        )
+        chatView?.frame = NSRect(x: 0, y: height, width: bounds.width, height: max(bounds.height - height, 0))
+    }
+
+    /// Shows `chatID`'s conversation under `title`; the view is kept while the chat stays the same.
+    func show(chatID: String, title: String) {
+        self.title.stringValue = title
+        guard chatView?.chatID != chatID, let store else { return }
+        chatView?.removeFromSuperview()
+        let view = BrowserChatView(chatID: chatID, store: store)
+        view.onOpenLink = { [weak self] url in self?.onOpenLink(url) }
+        addSubview(view)
+        chatView = view
+        needsLayout = true
+    }
+
+    @discardableResult func focus() -> Bool {
+        chatView?.focus() ?? false
+    }
+
+    /// The earlier chats, newest first, and Delete Chat for the one shown.
+    private func showHistory() {
+        guard let store else { return }
+        let menu = NSMenu()
+        let chats = store.chats.sorted { $0.updatedAt > $1.updatedAt }.prefix(30)
+        for chat in chats {
+            let item = BrowserNativeMenuItem(chat.title) { [weak self] in self?.onSelectChat(chat.id) }
+            item.state = chat.id == chatView?.chatID ? .on : .off
+            menu.addItem(item)
+        }
+        if chats.isEmpty {
+            let empty = NSMenuItem(title: BrowserStrings.chatHistoryEmpty, action: nil, keyEquivalent: "")
+            empty.isEnabled = false
+            menu.addItem(empty)
+        }
+        if let current = chatView?.chatID, store.chat(id: current) != nil {
+            menu.addItem(.separator())
+            menu
+                .addItem(BrowserNativeMenuItem(BrowserStrings.chatDelete) { [weak self] in
+                    self?.onDeleteChat(current)
+                })
+        }
+        menu.popUp(
+            positioning: nil,
+            at: NSPoint(x: historyButton.frame.minX, y: historyButton.frame.maxY + 4),
+            in: self,
+        )
     }
 }

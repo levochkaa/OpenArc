@@ -387,7 +387,7 @@ final class BrowserNativeSidebarFooterNSView: NSView, NSPopoverDelegate, Browser
                 shortcut: keys(.newChat),
                 isEnabled: model.isCommandBarActionAvailable(.newChat),
                 identifier: "browser.sidebar.create-menu.chat",
-            ) { [weak state] in _ = state?.model.createChat() },
+            ) { [weak state] in _ = state?.model.showChatPanel(startingNewChatWith: nil) },
             .separator,
             .action(
                 symbol: "rectangle.split.2x1",

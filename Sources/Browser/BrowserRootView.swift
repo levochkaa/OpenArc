@@ -10,7 +10,7 @@ final class BrowserRootView: NSView {
     /// What `refresh()` compares to choose how the next layout moves.
     private enum LayoutFlag: CaseIterable {
         case pageFullscreen, sidebarVisible, hoverSidebar, bookmarksBar, siteToolbar, developerToolbar
-        case extensionPanel, sidebarOnRight
+        case extensionPanel, sidebarOnRight, chatPanel
     }
 
     private static let captureHintSeenKey = "browser.capture.hintSeen"
@@ -73,6 +73,10 @@ final class BrowserRootView: NSView {
     private var boostEditor: BrowserBoostEditorPanelController?
     private let extensionResize = BrowserNativeResizeHandle()
     private var extensionPanel: BrowserExtensionSidePanelNSView?
+    /// The chat panel, on the window edge across from the sidebar; see `BrowserChromeModel+Chat`.
+    private var chatPanel: BrowserChatPanelView?
+    private let chatResize = BrowserNativeResizeHandle()
+    private let chatVisibility = BrowserNativeVisibilityAnimation()
     private let toolbarVisibility = BrowserNativeVisibilityAnimation()
     private let bookmarksVisibility = BrowserNativeVisibilityAnimation()
     private let extensionVisibility = BrowserNativeVisibilityAnimation()
@@ -131,6 +135,7 @@ final class BrowserRootView: NSView {
             extensionSidePanelWidth: isExtensionSidePanelPresented ? model.extensionSidePanelWidth : nil,
             sidebarPosition: preferences.sidebarPosition,
             developerToolbarHeight: showsDeveloperToolbar ? BrowserDeveloperToolbarView.height : 0,
+            chatPanelWidth: isChatPanelPresented ? model.chatPanelWidth : nil,
         )
     }
 
@@ -160,6 +165,10 @@ final class BrowserRootView: NSView {
     private var showsDeveloperToolbar: Bool { model.isContextReady && model.isDeveloperModeOn && !isPageFullscreen }
     private var isExtensionSidePanelPresented: Bool {
         model.extensionSidePanel != nil && model.extensionSidePanelHostView != nil && !isPageFullscreen
+    }
+
+    private var isChatPanelPresented: Bool {
+        model.isChatPanelPresented && model.supportsChats && !isPageFullscreen
     }
 
     private var chromeBackgroundMode: BrowserChromeBackgroundMode {
@@ -251,6 +260,7 @@ final class BrowserRootView: NSView {
             library,
             sidebar,
             extensionResize,
+            chatResize,
             revealEdge,
             find,
             pageLoadingIndicator,
@@ -434,6 +444,11 @@ final class BrowserRootView: NSView {
         extensionResize.defaultWidth = BrowserChromeModel.defaultExtensionSidePanelWidth
         extensionResize.direction = -1
         extensionResize.setAccessibilityIdentifier("browser.extensions.resize")
+        chatResize.getWidth = { [weak model] in model?.chatPanelWidth ?? BrowserChromeModel.defaultChatPanelWidth }
+        chatResize.setWidth = { [weak model] in model?.setChatPanelWidth($0) }
+        chatResize.defaultWidth = BrowserChromeModel.defaultChatPanelWidth
+        chatResize.setAccessibilityIdentifier("browser.chat-panel.resize")
+        model.onFocusChatPanel = { [weak self] in self?.chatPanel?.focus() ?? false }
         coalescedRefresh.observe([
             model.objectWillChange.eraseToAnyPublisher(),
             preferences.objectWillChange.eraseToAnyPublisher(),
@@ -566,7 +581,11 @@ final class BrowserRootView: NSView {
                     : geometry.bookmarksFrame.offsetBy(dx: 0, dy: -geometry.bookmarksFrame.height),
             ),
             (extensionResize, geometry.extensionResizeFrame),
+            (chatResize, geometry.chatResizeFrame),
         ]
+        if let chatPanel {
+            targets.append((chatPanel, isChatPanelPresented ? geometry.chatFrame : geometry.hiddenChatFrame))
+        }
         if let extensionPanel {
             let frame = isExtensionSidePanelPresented
                 ? geometry.extensionFrame
@@ -1124,6 +1143,7 @@ final class BrowserRootView: NSView {
         state[.developerToolbar] = showsDeveloperToolbar
         state[.extensionPanel] = isExtensionSidePanelPresented
         state[.sidebarOnRight] = preferences.sidebarPosition == .right
+        state[.chatPanel] = isChatPanelPresented
         if let previousLayoutState, previousLayoutState != state {
             animateNextLayout = true
             let changed = Set(LayoutFlag.allCases.filter { previousLayoutState[$0] != state[$0] })
@@ -1244,6 +1264,7 @@ final class BrowserRootView: NSView {
         } else if let extensionPanel {
             extensionVisibility.setVisible(false, view: extensionPanel, curve: .sidebar)
         }
+        refreshChatPanel()
         extensionResize.isHidden = !isExtensionSidePanelPresented
         extensionResize.hapticsEnabled = preferences.hapticFeedbackEnabled
         revealEdge.isHidden = isSidebarPresented
@@ -1262,6 +1283,35 @@ final class BrowserRootView: NSView {
         needsLayout = true
     }
 
+    /// Shows the chat panel the model asks for, sliding in from its edge the first time.
+    private func refreshChatPanel() {
+        chatResize.isHidden = !isChatPanelPresented
+        chatResize.hapticsEnabled = preferences.hapticFeedbackEnabled
+        // The panel grows toward the page.
+        chatResize.direction = preferences.sidebarPosition == .left ? -1 : 1
+        guard isChatPanelPresented, let store = model.chatStore, let chatID = model.chatPanelChatID else {
+            if let chatPanel {
+                chatVisibility.setVisible(false, view: chatPanel, curve: .sidebar)
+            }
+            return
+        }
+        let panel = chatPanel ?? {
+            let panel = BrowserChatPanelView(store: store)
+            panel.onClose = { [weak model] in model?.toggleChatPanel() }
+            panel.onNewChat = { [weak model] in model?.showChatPanel(startingNewChatWith: nil) }
+            panel.onSelectChat = { [weak model] id in model?.showChatInPanel(id: id) }
+            panel.onDeleteChat = { [weak model] id in model?.deleteChat(id: id) }
+            panel.onOpenLink = { [weak model] url in model?.openURLInNewTab(url, atTop: true) }
+            addSubview(panel, positioned: .above, relativeTo: sidebar)
+            panel.frame = windowGeometry.hiddenChatFrame
+            chatVisibility.setVisible(false, view: panel, curve: .sidebar)
+            chatPanel = panel
+            return panel
+        }()
+        chatVisibility.setVisible(true, view: panel, curve: .sidebar)
+        panel.show(chatID: chatID, title: model.chatPanelTitle)
+    }
+
     private func finishPresentationAnimation() {
         let wasAnimating = isAnimatingFrames
         isAnimatingFrames = false
@@ -1269,6 +1319,10 @@ final class BrowserRootView: NSView {
         if !isExtensionSidePanelPresented {
             extensionPanel?.removeFromSuperview()
             extensionPanel = nil
+        }
+        if !isChatPanelPresented {
+            chatPanel?.removeFromSuperview()
+            chatPanel = nil
         }
         if !isSidebarPresented {
             isSidebarHoverOverlayChromeVisible = false

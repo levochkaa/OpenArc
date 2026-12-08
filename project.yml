@@ -243,6 +243,10 @@ targets:
     sources:
       - path: Sources/Browser
       - path: Sources/Shared
+      # The chat's agent loads it; the agent itself is installed on request (docs/chat.md).
+      - path: Support/ChatAgent/extensions/openarc-chat.ts
+        group: Sources/Browser/Resources
+        buildPhase: resources
       # Reader on the Mac reads articles with the same Readability as on iPhone.
       - path: Sources/BrowseriOS/Resources/Reader/Readability.js
         group: Sources/Browser/Resources
@@ -328,14 +332,6 @@ targets:
         script: |
           "$SRCROOT/script/rust_core.sh" plugin-host \
             "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/bin/openarc-plugin-host" \
-            "${EXPANDED_CODE_SIGN_IDENTITY:--}"
-      - name: Stage Chat Agent
-        shell: /bin/bash
-        basedOnDependencyAnalysis: false
-        # pi, the agent each chat runs on the person's ChatGPT plan (docs/chat.md).
-        script: |
-          "$SRCROOT/script/chat_agent.sh" stage \
-            "$TARGET_BUILD_DIR/$FULL_PRODUCT_NAME" \
             "${EXPANDED_CODE_SIGN_IDENTITY:--}"
       - name: Stage Sparkle Framework
         shell: /bin/bash

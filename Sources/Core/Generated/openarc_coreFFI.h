@@ -2174,16 +2174,6 @@ RustBuffer uniffi_openarc_core_fn_func_core_boost_zap_scripts(RustCallStatus *_N
 RustBuffer uniffi_openarc_core_fn_func_core_boosts_putting(RustBuffer boosts, RustBuffer boost, RustBuffer host, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_CHAT_ID
-#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_CHAT_ID
-RustBuffer uniffi_openarc_core_fn_func_core_chat_id(RustBuffer url, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_CHAT_URL_STRING
-#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_CHAT_URL_STRING
-RustBuffer uniffi_openarc_core_fn_func_core_chat_url_string(RustBuffer chat_id, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_CHROME_THEME_PARSE
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_CHROME_THEME_PARSE
 RustBuffer uniffi_openarc_core_fn_func_core_chrome_theme_parse(RustBuffer name, RustBuffer json, RustCallStatus *_Nonnull out_status
@@ -5143,18 +5133,6 @@ uint16_t uniffi_openarc_core_checksum_func_core_boost_zap_scripts(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOSTS_PUTTING
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOSTS_PUTTING
 uint16_t uniffi_openarc_core_checksum_func_core_boosts_putting(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_CHAT_ID
-#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_CHAT_ID
-uint16_t uniffi_openarc_core_checksum_func_core_chat_id(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_CHAT_URL_STRING
-#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_CHAT_URL_STRING
-uint16_t uniffi_openarc_core_checksum_func_core_chat_url_string(void
     
 );
 #endif

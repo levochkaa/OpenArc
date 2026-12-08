@@ -17,6 +17,8 @@ struct BrowserWindowChromeLayout {
     let extensionSidePanelWidth: CGFloat?
     var sidebarPosition = BrowserSidebarPosition.left
     var developerToolbarHeight: CGFloat = 0
+    /// The chat panel's width while it shows, on the window edge across from the sidebar.
+    var chatPanelWidth: CGFloat?
 
     var edgeInset: CGFloat { isFullscreen ? 0 : BrowserChromeLayout.browserContentEdgeInset }
 
@@ -25,7 +27,14 @@ struct BrowserWindowChromeLayout {
     var trailingInset: CGFloat { isSidebarVisible && sidebarPosition == .right ? 0 : edgeInset }
     var leadingReservedWidth: CGFloat { sidebarPosition == .left ? sidebarReservedWidth : 0 }
     var trailingReservedWidth: CGFloat { sidebarPosition == .right ? sidebarReservedWidth : 0 }
-    var contentMinX: CGFloat { leadingReservedWidth + leadingInset }
+    var chatReservedWidth: CGFloat {
+        chatPanelWidth.map { $0 + BrowserChromeLayout.sidebarOuterPadding } ?? 0
+    }
+
+    var contentMinX: CGFloat {
+        leadingReservedWidth + leadingInset + (sidebarPosition == .right ? chatReservedWidth : 0)
+    }
+
     var chromeTopInset: CGFloat {
         if showsSiteToolbar || showsBookmarksBar {
             max(edgeInset, BrowserChromeLayout.sidebarOuterPadding)
@@ -58,7 +67,11 @@ struct BrowserWindowChromeLayout {
         extensionSidePanelWidth.map { $0 + BrowserChromeLayout.sidebarOuterPadding } ?? 0
     }
 
-    var barWidth: CGFloat { max(windowSize.width - contentMinX - trailingInset - trailingReservedWidth, 0) }
+    var barWidth: CGFloat {
+        let chat = sidebarPosition == .left ? chatReservedWidth : 0
+        return max(windowSize.width - contentMinX - trailingInset - trailingReservedWidth - chat, 0)
+    }
+
     var contentFrame: CGRect {
         CGRect(
             x: contentMinX,
@@ -108,8 +121,9 @@ struct BrowserWindowChromeLayout {
 
     var extensionFrame: CGRect {
         let width = extensionSidePanelWidth ?? 0
+        let chat = sidebarPosition == .left ? chatReservedWidth : 0
         return CGRect(
-            x: max(windowSize.width - trailingReservedWidth - trailingInset - width, 0),
+            x: max(windowSize.width - trailingReservedWidth - trailingInset - chat - width, 0),
             y: contentMinY,
             width: width,
             height: contentFrame.height,
@@ -123,6 +137,28 @@ struct BrowserWindowChromeLayout {
             width: BrowserChromeLayout.sidebarResizeHitWidth,
             height: contentFrame.height,
         )
+    }
+
+    /// The chat panel, the window's full height on the edge across from the sidebar.
+    var chatFrame: CGRect {
+        let width = chatPanelWidth ?? 0
+        let x = sidebarPosition == .left ? windowSize.width - trailingInset - width : leadingInset
+        return CGRect(x: x, y: edgeInset, width: width, height: max(windowSize.height - edgeInset * 2, 0))
+    }
+
+    /// Where the chat panel waits off the window while it is hidden, so it slides in from its edge.
+    var hiddenChatFrame: CGRect {
+        let frame = chatFrame
+        let x = sidebarPosition == .left ? windowSize.width : -frame.width
+        return CGRect(x: x, y: frame.minY, width: frame.width, height: frame.height)
+    }
+
+    /// The handle on the chat panel's inner edge, toward the page.
+    var chatResizeFrame: CGRect {
+        let frame = chatFrame
+        let hit = BrowserChromeLayout.sidebarResizeHitWidth
+        let x = sidebarPosition == .left ? frame.minX - hit : frame.maxX
+        return CGRect(x: x, y: frame.minY, width: hit, height: frame.height)
     }
 
     /// A full screen page fills the screen; a full screen window does only without its

@@ -218,6 +218,12 @@ enum BrowserCommands {
     static let newChat = BrowserCommandDescriptor(
         menuTitle: BrowserStrings.menuNewChat,
         helpTitle: BrowserStrings.menuNewChat,
+        shortcut: .unassigned,
+    )
+
+    static let toggleChat = BrowserCommandDescriptor(
+        menuTitle: BrowserStrings.menuToggleChat,
+        helpTitle: BrowserStrings.menuToggleChat,
         shortcut: BrowserKeyboardShortcut("a", modifiers: [.control, .shift]),
     )
 
@@ -909,6 +915,7 @@ enum BrowserLayoutIndependentShortcutCommand: Equatable {
     case exportNotes
     case importNotes
     case newChat
+    case toggleChat
     case editSpaceTheme
     case togglePictureInPicture
     case muteAllTabs

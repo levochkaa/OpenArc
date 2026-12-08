@@ -121,6 +121,7 @@ struct BrowserChatTranscript: Equatable {
         case "history": return BrowserStrings.chatToolHistory
         case "note", "notes": return BrowserStrings.chatToolNotes
         case "tabs": return BrowserStrings.chatToolTabs
+        case "here": return BrowserStrings.chatToolHere
         case "bash": return joined(BrowserStrings.chatToolCommand, argument(["command"]))
         case "edit", "write": return joined(BrowserStrings.chatToolWrite, argument(["path"]))
         default:

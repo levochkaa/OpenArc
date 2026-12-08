@@ -1578,12 +1578,31 @@
 "browser.boost_example.show_headings" = "Label each heading with its level";
 
 /* Chat */
+"browser.chat.tool.here" = "Looked at your tab";
+"browser.chat.install_title" = "Chat with your browser";
+"browser.chat.install_message" = "The assistant reads pages, works in your tabs with your sign-ins, and asks before it runs commands or changes files. It is pi, an open-source agent OpenArc downloads once and keeps outside the app.";
+"browser.chat.install_installing" = "Installing…";
+"browser.chat.install_checksum" = "The download does not match the expected release. Try again later.";
+"browser.chat.install_unpack_failed" = "The download could not be unpacked.";
+"browser.settings.chat.agent_not_installed" = "Assistant not installed";
+"browser.settings.chat.agent_detail" = "pi, an open-source agent, downloaded on request and kept outside the app.";
+"browser.settings.chat.agent_remove" = "Remove";
+"browser.chat.install_button" = "Install Assistant (%@)";
+"browser.chat.install_downloading" = "Downloading… %d%%";
+"browser.chat.install_download_failed" = "The download failed (%d).";
+"browser.settings.chat.agent_installed" = "Assistant installed (pi %@)";
+"browser.menu.show_chat" = "Show Chat";
+"browser.menu.hide_chat" = "Hide Chat";
+"browser.chat.history" = "Chats";
+"browser.chat.history_empty" = "No chats yet";
+"browser.chat.delete" = "Delete Chat";
+"browser.chat.close_panel" = "Hide Chat";
 "browser.menu.new_chat" = "New Chat";
 "browser.command_bar.ask_chat" = "Ask in Chat";
 "browser.chat.caller" = "Chat";
 "browser.chat.untitled" = "New Chat";
 "browser.chat.empty" = "What can I do for you?";
-"browser.chat.placeholder" = "Ask anything, or tell it what to do in your browser";
+"browser.chat.placeholder" = "Ask, or tell it what to do";
 "browser.chat.starting" = "Starting…";
 "browser.chat.send" = "Send";
 "browser.chat.stop" = "Stop";
@@ -1594,7 +1613,7 @@
 "browser.chat.question_expired" = "No answer";
 "browser.chat.agent_stopped" = "The assistant stopped. Send a message to start it again.";
 "browser.chat.agent_failed" = "The answer failed.";
-"browser.chat.agent_missing" = "This copy of OpenArc has no chat assistant.";
+"browser.chat.agent_missing" = "Install the assistant to chat.";
 "browser.chat.sign_in_needed" = "Sign in with ChatGPT to chat.";
 "browser.chat.sign_in_title" = "Chat with your browser";
 "browser.chat.sign_in_message" = "The assistant reads pages, works in your tabs with your sign-ins, and asks before it runs commands or changes files. It uses your own ChatGPT plan and its limits.";

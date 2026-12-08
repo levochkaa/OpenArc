@@ -278,15 +278,10 @@ struct BrowserChatTranscriptTests {
 // MARK: - BrowserChatURLTests
 
 struct BrowserChatURLTests {
-    @Test func chatAddressesAndAskRows() {
-        let id = "0b6f4c1e-7a2d-4b7a-9f00-6c1d2e3f4a5b"
-        #expect(BrowserChatURL.urlString(forChatID: id) == "openarc://chat/\(id)")
-        #expect(BrowserChatURL.chatID(fromURLString: "openarc://chat/\(id)") == id)
-        #expect(BrowserChatURL.chatID(fromURLString: "openarc://notes/\(id)") == nil)
+    @Test func theAskRowsAddressCarriesItsText() {
         let ask = BrowserChatURL.askURLString(prompt: "weather in Bern & tomorrow?")
-        #expect(BrowserChatURL.chatID(fromURLString: ask) == nil)
         #expect(BrowserChatURL.askPrompt(fromURLString: ask) == "weather in Bern & tomorrow?")
-        #expect(BrowserChatURL.askPrompt(fromURLString: "openarc://chat/\(id)") == nil)
+        #expect(BrowserChatURL.askPrompt(fromURLString: "openarc://notes/abc?ask=x") == nil)
         #expect(BrowserChatURL.askPrompt(fromURLString: "https://chat/?ask=x") == nil)
     }
 
@@ -390,7 +385,7 @@ struct BrowserChatURLTests {
 // MARK: - BrowserChatModelTests
 
 @MainActor struct BrowserChatModelTests {
-    @Test func newChatOpensATabAtTheTopOfTodayNamedNewChat() throws {
+    @Test func theChatPanelShowsBesideWhicheverTabIsOpen() throws {
         let driver = FakeBrowserTabDriver()
         let defaults = try #require(UserDefaults(suiteName: BrowserTestDefaults.suiteName("BrowserChatModelTests")))
         let model = BrowserChromeModel(
@@ -413,21 +408,27 @@ struct BrowserChatURLTests {
         model.handleContextReady()
         driver.flushPendingCreateEvents()
         #expect(!model.isCommandBarActionAvailable(.newChat), "No chats without the app's store")
-        model.chatStore = BrowserChatStore(files: BrowserChatAgentFiles(root: root))
+        model.chatStore = BrowserChatStore(
+            files: BrowserChatAgentFiles(root: root),
+            installer: BrowserChatAgentInstaller(root: root.appendingPathComponent("Agent")),
+        )
         #expect(model.isCommandBarActionAvailable(.newChat))
         #expect(!model.canAskChat, "The Ask row stays with the assistant's site until the person signs in")
 
-        #expect(model.createChat())
-        driver.flushPendingCreateEvents()
-        let chatID = try #require(model.selectedChatID)
-        let tab = try #require(model.tabs.first { $0.id == model.selectedTabID })
-        #expect(tab.urlString == "openarc://chat/\(chatID)")
-        #expect(driver.createdTabRequests.last?.urlString == tab.urlString, "The engine loads the address as is")
-        #expect(tab.displayTitle == BrowserStrings.menuNewChat)
-        #expect(model.tabs.filter { $0.placement == .temporary }.first?.id == tab.id)
-        #expect(model.isEmptyChat(urlString: tab.urlString), "Nobody wrote in it")
-        driver.onTabUpdated?(tab.id, tab.urlString, tab.urlString, nil)
-        #expect(model.tabs.first { $0.id == tab.id }?.displayTitle == BrowserStrings.menuNewChat)
+        let tabCount = model.tabs.count
+        #expect(model.toggleChatPanel())
+        #expect(model.isChatPanelPresented)
+        let first = try #require(model.chatPanelChatID)
+        #expect(model.tabs.count == tabCount, "The chat opens beside the page, not in a tab")
+        #expect(model.chatPanelTitle == BrowserStrings.menuNewChat)
+        #expect(model.showChatPanel(startingNewChatWith: nil))
+        #expect(model.chatPanelChatID == first, "A chat nobody wrote in is reused")
+        #expect(model.toggleChatPanel())
+        #expect(!model.isChatPanelPresented)
+        #expect(model.toggleChatPanel())
+        #expect(model.chatPanelChatID == first, "Shown again, the panel has its chat")
+        model.setChatPanelWidth(10000)
+        #expect(model.chatPanelWidth == BrowserChromeModel.maxChatPanelWidth)
     }
 }
 
@@ -445,7 +446,18 @@ struct BrowserChatURLTests {
             BrowserChatGPTCredential(access: "a", refresh: "r", expires: 1, clientId: "c", scopes: []),
             account: .init(email: nil),
         )
-        let store = BrowserChatStore(files: files)
+        // An installed agent, as the field shows only then.
+        let program = root.appendingPathComponent("Agent/pi-\(BrowserChatAgentRelease.current.version)/pi/pi")
+        try FileManager.default.createDirectory(
+            at: program.deletingLastPathComponent(),
+            withIntermediateDirectories: true,
+        )
+        try Data("#!/bin/sh\n".utf8).write(to: program)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+        let store = BrowserChatStore(
+            files: files,
+            installer: BrowserChatAgentInstaller(root: root.appendingPathComponent("Agent")),
+        )
         let view = BrowserChatView(chatID: "probe", store: store)
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 700),
@@ -480,5 +492,120 @@ struct BrowserChatURLTests {
         let field = try #require(window.firstResponder as? NSTextView)
         #expect(field.string == "Open example.com")
         #expect(field.undoManager !== windowUndo, "The field keeps its own history")
+    }
+}
+
+// MARK: - BrowserChatPanelGeometryTests
+
+struct BrowserChatPanelGeometryTests {
+    private static func layout(_ position: BrowserSidebarPosition, chat: CGFloat?) -> BrowserWindowChromeLayout {
+        BrowserWindowChromeLayout(
+            windowSize: CGSize(width: 1200, height: 800),
+            sidebarWidth: 240,
+            isSidebarVisible: true,
+            isHoverSidebarPresented: false,
+            isOverlayChromeVisible: false,
+            isFullscreen: false,
+            showsSiteToolbar: false,
+            showsBookmarksBar: false,
+            extensionSidePanelWidth: nil,
+            sidebarPosition: position,
+            chatPanelWidth: chat,
+        )
+    }
+
+    @Test func theChatSitsAcrossFromTheSidebar() {
+        let inset = BrowserChromeLayout.browserContentEdgeInset
+        let gap = BrowserChromeLayout.sidebarOuterPadding
+        let left = Self.layout(.left, chat: 400)
+        #expect(left.chatFrame == CGRect(x: 1200 - inset - 400, y: inset, width: 400, height: 800 - inset * 2))
+        #expect(left.contentFrame.maxX == left.chatFrame.minX - gap)
+        #expect(left.contentFrame.minX == Self.layout(.left, chat: nil).contentFrame.minX)
+        #expect(left.chatResizeFrame.maxX == left.chatFrame.minX, "The handle is on the page's side")
+        #expect(left.hiddenChatFrame.minX == 1200)
+
+        let right = Self.layout(.right, chat: 400)
+        #expect(right.chatFrame.minX == inset)
+        #expect(right.contentFrame.minX == inset + 400 + gap)
+        #expect(right.contentFrame.maxX == Self.layout(.right, chat: nil).contentFrame.maxX)
+        #expect(right.chatResizeFrame.minX == right.chatFrame.maxX)
+        #expect(right.hiddenChatFrame.maxX == 0)
+        #expect(right.contentFrame.width == left.contentFrame.width)
+    }
+}
+
+// MARK: - BrowserChatAgentInstallerTests
+
+@MainActor struct BrowserChatAgentInstallerTests {
+    /// A release archive laid out as pi's: `pi/pi` and a file beside it.
+    private static func archive(in folder: URL) throws -> URL {
+        let source = folder.appendingPathComponent("source/pi", isDirectory: true)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        let program = source.appendingPathComponent("pi")
+        try Data("#!/bin/sh\necho 1.8.0\n".utf8).write(to: program)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+        try Data("{}".utf8).write(to: source.appendingPathComponent("package.json"))
+        let archive = folder.appendingPathComponent("pi.tar.gz")
+        let tar = Process()
+        tar.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
+        tar.arguments = ["-czf", archive.path, "-C", folder.appendingPathComponent("source").path, "pi"]
+        try tar.run()
+        tar.waitUntilExit()
+        return archive
+    }
+
+    private static func waitUntilSettled(_ installer: BrowserChatAgentInstaller) async throws {
+        for _ in 0..<200 {
+            switch installer.state {
+            case .failed, .installed, .notInstalled: return
+            default: try await Task.sleep(for: .milliseconds(25))
+            }
+        }
+    }
+
+    @Test func installsAMatchingDownloadAndRemovesIt() async throws {
+        let folder = FileManager.default
+            .temporaryDirectory
+            .appendingPathComponent("BrowserChatAgentInstallerTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let archive = try Self.archive(in: folder)
+        let release = try BrowserChatAgentRelease(
+            version: "9.9.9",
+            url: archive,
+            sha256: BrowserChatAgentInstaller.sha256(of: archive),
+            size: 100,
+        )
+        let root = folder.appendingPathComponent("Agent", isDirectory: true)
+        let installer = BrowserChatAgentInstaller(root: root, release: release)
+        #expect(installer.state == .notInstalled)
+        installer.install()
+        try await Self.waitUntilSettled(installer)
+        #expect(installer.state == .installed)
+        #expect(FileManager.default.isExecutableFile(atPath: installer.executable.path))
+        #expect(installer.executable.path.hasSuffix("Agent/pi-9.9.9/pi/pi"))
+        #expect(BrowserChatAgentInstaller(root: root, release: release).isInstalled, "A new launch finds it")
+        installer.remove()
+        #expect(!FileManager.default.fileExists(atPath: root.path))
+        #expect(installer.state == .notInstalled)
+    }
+
+    @Test func aDownloadThatDoesNotMatchIsRefused() async throws {
+        let folder = FileManager.default
+            .temporaryDirectory
+            .appendingPathComponent("BrowserChatAgentInstallerTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let release = try BrowserChatAgentRelease(
+            version: "9.9.9",
+            url: Self.archive(in: folder),
+            sha256: String(repeating: "0", count: 64),
+            size: 100,
+        )
+        let installer = BrowserChatAgentInstaller(root: folder.appendingPathComponent("Agent"), release: release)
+        installer.install()
+        try await Self.waitUntilSettled(installer)
+        #expect(installer.state == .failed(BrowserStrings.chatInstallChecksum))
+        #expect(!FileManager.default.fileExists(atPath: installer.executable.path))
     }
 }

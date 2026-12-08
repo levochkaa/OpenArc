@@ -179,13 +179,6 @@ if [[ -d "$cef" ]]; then
 fi
 sign "$app/Contents/Resources/OpenArc Web App Launcher"
 sign "$app/Contents/Resources/bin/openarc"
-# The chat's agent: its native addons, then the Bun program, which compiles JavaScript at run time.
-if [[ -d "$app/Contents/Resources/ChatAgent" ]]; then
-  while IFS= read -r -d '' addon; do
-    sign "$addon"
-  done < <(find "$app/Contents/Resources/ChatAgent/native" -name '*.node' -print0)
-  sign --entitlements "$ROOT_DIR/Support/OpenArcChatAgent.entitlements" "$app/Contents/Resources/ChatAgent/pi"
-fi
 if [[ -e "$app/Contents/Resources/bin/openarc-plugin-host" ]]; then
   sign "$app/Contents/Resources/bin/openarc-plugin-host"
 fi
