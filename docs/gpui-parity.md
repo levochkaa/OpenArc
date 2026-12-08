@@ -596,7 +596,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   on, which turned light and dark again with the appearance. The card shows the popover's own material behind it: on the Mac the popover's
   window holds the glass `NSPopover` draws on macOS 26 (an `NSGlassEffectView` of the popover's variant, shaped to
   the card and its arrow, `oa_native_popover_material`; the popover material in a mask of that outline before macOS
-  26), so it blurs what lies behind as AppKit's does; Windows and Linux keep the solid fill. `site-controls`,
+  26), so it blurs what lies behind as AppKit's does; Windows and Linux keep the solid fill. The popover's window
+  gives the window server that outline as its corner mask (`_cornerMask`, as `_NSPopoverWindow`'s frame does), so
+  the shadow and the light rim of a key popover follow the card and its arrow; without it a popover that took the
+  keys showed a thin outline along the window's rectangle, outside the card's corners. Checked: the window answers
+  the outline (236 × 338, as AppKit's answers its own); the key look itself needs the app in front, unchecked. `site-controls`,
   `-reader-open`, `-dark-open`, `-lit` (the panel, Reader and Dark Mode lit) 5.4–5.6 % (6.6–6.8 % with the solid
   fill), nearly all of it glyph edges of the panel's dense text and its symbols at 1x; `site-controls-reader` and `-dark` 0.15 %. Curves
   (`site-controls-open-motion`, `-close-motion`): open starts with AppKit's frame and peaks within about 10 ms of

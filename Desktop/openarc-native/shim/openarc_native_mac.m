@@ -1006,6 +1006,71 @@ static CGPathRef OpenArcPopoverPath(NSRect bounds, CGFloat tip, CGFloat arrow) {
   return path;
 }
 
+/// `path` filled in black on clear, `size` points at the screen's scale, drawn now: an image drawn on demand would
+/// draw a path its caller has released by then.
+static NSImage* OpenArcPathImage(CGPathRef path, NSSize size, CGFloat scale) {
+  const size_t width = (size_t)ceil(size.width * scale), height = (size_t)ceil(size.height * scale);
+  if (!width || !height) {
+    return nil;
+  }
+  CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+  CGContextRef context =
+      CGBitmapContextCreate(NULL, width, height, 8, 0, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+  CGColorSpaceRelease(space);
+  if (!context) {
+    return nil;
+  }
+  CGContextScaleCTM(context, scale, scale);
+  CGContextAddPath(context, path);
+  CGContextSetRGBFillColor(context, 0, 0, 0, 1);
+  CGContextFillPath(context);
+  CGImageRef image = CGBitmapContextCreateImage(context);
+  CGContextRelease(context);
+  NSImage* result = image ? [[NSImage alloc] initWithCGImage:image size:size] : nil;
+  CGImageRelease(image);
+  return result;
+}
+
+static const void* OpenArcCornerMaskKey = &OpenArcCornerMaskKey;
+
+/// A popover window's `_cornerMask`: the outline of its card it was given, else what its class draws.
+static id OpenArcPopoverWindowCornerMask(id self, SEL _cmd) {
+  id mask = objc_getAssociatedObject(self, OpenArcCornerMaskKey);
+  if (mask) {
+    return mask;
+  }
+  // The class this was added to: the topmost one answering with it; then the one its superclass has.
+  Class owner = object_getClass(self);
+  while (class_getSuperclass(owner) &&
+         class_getMethodImplementation(class_getSuperclass(owner), _cmd) == (IMP)OpenArcPopoverWindowCornerMask) {
+    owner = class_getSuperclass(owner);
+  }
+  Class superclass = class_getSuperclass(owner);
+  IMP inherited = superclass ? class_getMethodImplementation(superclass, _cmd) : NULL;
+  return inherited ? ((id (*)(id, SEL))inherited)(self, _cmd) : nil;
+}
+
+/// Gives a popover's window the outline of its card as its corner mask, as `_NSPopoverWindow`'s frame does: the
+/// window server shapes the window's shadow and the light rim it draws around a key window by it. Without one the rim
+/// of a key popover runs along the window's rectangle, outside the card's corners and over its arrow. The window's
+/// class answers `_cornerMask` from then on; a window of it without a mask keeps the one it had.
+static void OpenArcSetPopoverCornerMask(NSWindow* window, NSImage* mask) {
+  SEL selector = NSSelectorFromString(@"_cornerMask");
+  Method inherited = class_getInstanceMethod(object_getClass(window), selector);
+  if (!inherited) {
+    return;
+  }
+  if (method_getImplementation(inherited) != (IMP)OpenArcPopoverWindowCornerMask) {
+    class_addMethod(object_getClass(window), selector, (IMP)OpenArcPopoverWindowCornerMask,
+                    method_getTypeEncoding(inherited));
+  }
+  objc_setAssociatedObject(window, OpenArcCornerMaskKey, mask, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  SEL changed = NSSelectorFromString(@"_cornerMaskChanged");
+  if ([window respondsToSelector:changed]) {
+    ((void (*)(id, SEL))objc_msgSend)(window, changed);
+  }
+}
+
 /// Behind a popover's card: the material `NSPopover` shows, in the card's outline with its arrow. On macOS 26 that is
 /// the glass `NSPopover` draws (an `NSGlassEffectView` of its variant, in the popover's outline); before, the
 /// popover material in a mask of the outline.
@@ -1051,21 +1116,17 @@ static CGPathRef OpenArcPopoverPath(NSRect bounds, CGFloat tip, CGFloat arrow) {
     return;
   }
   CGPathRef path = OpenArcPopoverPath(bounds, self.tip, self.arrow);
+  const CGFloat scale = self.window.backingScaleFactor ?: 2;
+  NSImage* shape = OpenArcPathImage(path, bounds.size, scale);
   if ([self.material isKindOfClass:NSVisualEffectView.class]) {
-    ((NSVisualEffectView*)self.material).maskImage =
-        [NSImage imageWithSize:bounds.size
-                       flipped:NO
-                drawingHandler:^BOOL(NSRect rect) {
-                  CGContextRef context = NSGraphicsContext.currentContext.CGContext;
-                  CGContextAddPath(context, path);
-                  CGContextSetFillColorWithColor(context, NSColor.blackColor.CGColor);
-                  CGContextFillPath(context);
-                  return YES;
-                }];
+    ((NSVisualEffectView*)self.material).maskImage = shape;
   } else {
     ((void (*)(id, SEL, CGPathRef))objc_msgSend)(self.material, NSSelectorFromString(@"_setPath:"), path);
   }
   CGPathRelease(path);
+  if (self.window && shape && NSEqualSizes(bounds.size, self.window.frame.size)) {
+    OpenArcSetPopoverCornerMask(self.window, shape);
+  }
   [self.window invalidateShadow];
 }
 
