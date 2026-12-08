@@ -200,7 +200,7 @@ case "key", "post", "type":
     // `post` sends the keys to the process even where a menu item has them, as a view that takes them first does.
     let combos = arguments[1] != "type"
         ? Array(arguments[3...])
-        : arguments[3].map { $0 == "\n" ? "return" : $0 == " " ? "space" : String($0) }
+        : arguments[3].map { $0 == "\n" ? "return" : $0 == "\t" ? "tab" : $0 == " " ? "space" : String($0) }
     if arguments[1] == "key", combos.count == 1, let item = menuItem(for: combos[0], in: app) {
         print(String(format: "%.2f", milliseconds()))
         exit(AXUIElementPerformAction(item, kAXPressAction as CFString) == .success ? 0 : 1)

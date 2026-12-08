@@ -609,6 +609,19 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
         # slow.html answers after 4 s, for a page that keeps loading.
         if self.path.startswith("/slow.html"):
             time.sleep(4)
+        # auth.html asks for HTTP Basic sign-in (parity / secret), as a router's or a staging site's page does.
+        if self.path.startswith("/auth.html"):
+            signed_in = self.headers.get("Authorization") == "Basic cGFyaXR5OnNlY3JldA=="
+            body = (b"<!doctype html><title>Signed In</title><body style='background:#e8f0e8'>Signed in</body>"
+                    if signed_in else b"<!doctype html><title>Sign In Needed</title><body>Sign in needed</body>")
+            self.send_response(200 if signed_in else 401)
+            if not signed_in:
+                self.send_header("WWW-Authenticate", 'Basic realm="Parity"')
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         super().do_GET()
 
 
@@ -1790,6 +1803,13 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
         note_own_input()
         time.sleep(0.3)
         move_pointer(window_x + wx + 900, window_y + wy)
+    if step.get("kill_renderers"):
+        # Every page renderer of the copy ends, as a renderer that crashes does (extensions' keep running).
+        listing = run(["/bin/ps", "-A", "-o", "pid=,ppid=,command="], check=False).stdout
+        for line in listing.splitlines():
+            pid, ppid, command = line.split(None, 2)
+            if int(ppid) == copy.pid and "--type=renderer" in command and "--extension-process" not in command:
+                os.kill(int(pid), signal.SIGKILL)
     if "alert_text" in step:
         # An alert's text field, then its OK: background key events never reach a modal alert's field.
         filled = wait_until(lambda: run([str(BIN / "ax"), "fillfield", str(copy.pid), step["alert_text"]],
@@ -2521,6 +2541,24 @@ LONE_INCOGNITO_STEPS: list[dict] = [
      "settle": 2.5},
 ]
 SCENARIO.extend(LONE_INCOGNITO_STEPS)
+
+# Over the page, what the engine leaves to the interface: a page whose renderer ends (killed, as a crash ends it)
+# shows the crash page ("Tab crashed. Maybe reload the page?" and the error code) until Reload loads it again; a page
+# that asks for HTTP sign-in shows the engine's sign-in prompt over it, which the right name and password pass. Back
+# leaves each page.
+OVER_PAGE_STEPS: list[dict] = [
+    {"name": "sad-tab-open", "keys": ["cmd", "l"], "settle": 0.5},
+    {"name": "sad-tab-page", "type": "openarc-parity.localhost:47731/violet.html\n", "settle": 2.0},
+    {"name": "sad-tab", "kill_renderers": True, "settle": 2.5},
+    {"name": "sad-tab-reloaded", "keys": ["cmd", "r"], "settle": 2.5},
+    {"name": "sad-tab-back", "keys": ["cmd", "["], "settle": 1.5},
+    {"name": "http-sign-in-open", "keys": ["cmd", "l"], "settle": 0.5},
+    {"name": "http-sign-in", "type": "openarc-parity.localhost:47731/auth.html\n", "settle": 2.5,
+     "composite": "both"},
+    {"name": "http-sign-in-filled", "type": "parity\tsecret\n", "settle": 2.5, "composite": "both"},
+    {"name": "http-sign-in-back", "keys": ["cmd", "["], "settle": 1.5},
+]
+SCENARIO.extend(OVER_PAGE_STEPS)
 
 # A sidebar tab carried out of its window with the real pointer: into the window behind, which shows it, and past
 # every window, which opens a Blank Window with it there.
@@ -4187,9 +4225,10 @@ def capture_step_window(step: dict, copy: Copy, path: Path) -> Path:
     """The copy's window, or with `composite` the GPUI copy's window with its other windows over it, as the screen
     shows them: the shell's overlays over a page are windows of their own, where AppKit's are views in the window.
     `composite: "appkit"` does it for the AppKit copy instead, whose panels over the page are child windows where the
-    shell draws them in its window (the toolbar's palette, the bookmarks bar's folders)."""
+    shell draws them in its window (the toolbar's palette, the bookmarks bar's folders); `composite: "both"` for both,
+    as for the engine's own dialogs over a page."""
     wanted = step.get("composite")
-    if not wanted or copy.gpui != (wanted != "appkit"):
+    if not wanted or (wanted != "both" and copy.gpui != (wanted != "appkit")):
         return copy.capture(path)
     copy.capture(path)
     found = cua("list_windows", {"pid": copy.pid}).get("windows", [])
