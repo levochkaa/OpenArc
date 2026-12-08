@@ -4,6 +4,8 @@
 pub mod agent;
 pub mod bookmarks;
 pub mod commands;
+#[cfg(target_os = "macos")]
+pub mod devtools;
 pub mod intelligence;
 pub mod page_tools;
 #[cfg(target_os = "macos")]

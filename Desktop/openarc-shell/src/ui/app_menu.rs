@@ -379,7 +379,13 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                         commands::ToggleDeveloperMode,
                     )
                     .disabled(extra.developer_mode.is_none()),
-                ]),
+                ]
+                .into_iter()
+                // Only while the tools open in a window of their own: the way back to docking them, whose edge menu
+                // is gone then.
+                .chain(extra.devtools_undocked.then(|| {
+                    MenuItem::action("Dock Developer Tools to Right", commands::DockDeveloperToolsAgain)
+                }))),
             ),
             MenuItem::action("Open Extensions", super::window::OpenExtensions),
             MenuItem::separator(),

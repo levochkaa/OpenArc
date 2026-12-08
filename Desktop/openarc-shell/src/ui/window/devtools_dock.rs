@@ -1,0 +1,238 @@
+//! Developer Tools docked beside the page, as the AppKit interface docks them on the Mac (`BrowserTabController`'s
+//! "Docked Developer Tools", `BrowserDevToolsDockSide`): the window the engine opens the tools in after a request
+//! becomes a borderless child of the browser window, at the right, bottom or left of the page (Settings' key
+//! `browser.devtools.dockSide`), 32.35 % of the page's frame and at least 240 pt, the page shrinking beside it. Its
+//! handle drags the share, a double click gives the first one back, its menu docks the tools to another side or
+//! undocks them into a window of their own; View ▸ Developer ▸ Dock Developer Tools to Right docks them again. The
+//! tools close with their tab, and hide while another tab shows or a Split View does.
+
+use std::{cell::Cell, collections::HashMap};
+
+use gpui::{Bounds, Context, Pixels, Task, Window, point, px, size};
+
+use super::BrowserWindow;
+use crate::session::TabId;
+
+const SIDE_KEY: &str = "browser.devtools.dockSide";
+const DEFAULT_FRACTION: f64 = 0.3235;
+const MINIMUM: f64 = 240.;
+
+thread_local! {
+    /// The tools' share of the page's frame, for every window, as `gDockedDevToolsFraction`.
+    static FRACTION: Cell<f64> = const { Cell::new(DEFAULT_FRACTION) };
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DockSide {
+    Right,
+    Bottom,
+    Left,
+    /// A window of their own, as the engine opens them.
+    Window,
+}
+
+/// The side the tools dock to, read each time, so a change shows at once.
+pub(crate) fn dock_side() -> DockSide {
+    match crate::ui::settings::prefs::defaults_double(SIDE_KEY, 0.) as i32 {
+        1 => DockSide::Bottom,
+        2 => DockSide::Left,
+        3 => DockSide::Window,
+        _ => DockSide::Right,
+    }
+}
+
+fn set_dock_side(side: i32, cx: &mut gpui::App) {
+    crate::ui::settings::prefs::set_defaults_double(SIDE_KEY, f64::from(side));
+    crate::ui::window::windows::redraw_all(cx);
+    crate::ui::app_menu::refresh(cx);
+}
+
+/// The tools' width (or height, at the bottom) in a frame `extent` long.
+fn tools_extent(extent: f64) -> f64 {
+    let minimum = MINIMUM.min((extent / 2.).floor());
+    (extent * FRACTION.with(Cell::get)).round().max(minimum).min(extent - minimum)
+}
+
+/// The tools' frame and the page's in `pane`, for `side`.
+fn split(pane: Bounds<Pixels>, side: DockSide) -> (Bounds<Pixels>, Bounds<Pixels>) {
+    let (x, y) = (f64::from(f32::from(pane.origin.x)), f64::from(f32::from(pane.origin.y)));
+    let (width, height) = (f64::from(f32::from(pane.size.width)), f64::from(f32::from(pane.size.height)));
+    let rect = |x: f64, y: f64, w: f64, h: f64| {
+        Bounds::new(point(px(x as f32), px(y as f32)), size(px(w.max(0.) as f32), px(h.max(0.) as f32)))
+    };
+    match side {
+        DockSide::Bottom => {
+            let tools = tools_extent(height);
+            (rect(x, y + height - tools, width, tools), rect(x, y, width, height - tools))
+        }
+        DockSide::Left => {
+            let tools = tools_extent(width);
+            (rect(x, y, tools, height), rect(x + tools, y, width - tools, height))
+        }
+        _ => {
+            let tools = tools_extent(width);
+            (rect(x + width - tools, y, tools, height), rect(x, y, width - tools, height))
+        }
+    }
+}
+
+enum Message {
+    Found(TabId, Option<usize>),
+    Event(TabId, openarc_native::devtools::Event),
+}
+
+#[derive(Default)]
+pub(super) struct DockedDevTools {
+    /// Each tab's docked tools window.
+    tools: HashMap<TabId, usize>,
+    /// The tab waiting for its tools window.
+    pending: Option<TabId>,
+    /// The page's frame in the window the last time the tools were laid out, which a drag of the handle measures
+    /// against.
+    pane: Option<Bounds<Pixels>>,
+    messages: Option<async_channel::Sender<Message>>,
+    _listen: Option<Task<()>>,
+}
+
+impl BrowserWindow {
+    fn devtools_messages(&mut self, cx: &mut Context<Self>) -> async_channel::Sender<Message> {
+        if let Some(sender) = &self.docked_devtools.messages {
+            return sender.clone();
+        }
+        let (sender, receiver) = async_channel::unbounded::<Message>();
+        self.docked_devtools._listen = Some(cx.spawn(async move |this, cx| {
+            while let Ok(message) = receiver.recv().await {
+                if this.update(cx, |this, cx| this.devtools_message(message, cx)).is_err() {
+                    break;
+                }
+            }
+        }));
+        self.docked_devtools.messages = Some(sender.clone());
+        sender
+    }
+
+    /// After a request for the shown tab's tools: the window the engine opens is docked beside its page, unless the
+    /// tools open in a window of their own or are docked already.
+    pub(super) fn expect_devtools(&mut self, cx: &mut Context<Self>) {
+        let Some(tab) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };
+        if dock_side() == DockSide::Window || self.docked_devtools.tools.contains_key(&tab) {
+            return;
+        }
+        self.docked_devtools.pending = Some(tab.clone());
+        let messages = self.devtools_messages(cx);
+        openarc_native::devtools::expect(move |window| {
+            messages.try_send(Message::Found(tab, window)).ok();
+        });
+    }
+
+    fn devtools_message(&mut self, message: Message, cx: &mut Context<Self>) {
+        use openarc_native::devtools::Event;
+        match message {
+            Message::Found(tab, window) => {
+                if self.docked_devtools.pending.as_ref() != Some(&tab) {
+                    return;
+                }
+                self.docked_devtools.pending = None;
+                let Some(window) = window else { return };
+                if !self.pages.contains_key(&tab) {
+                    return;
+                }
+                let messages = self.devtools_messages(cx);
+                let key = tab.clone();
+                // SAFETY: the window the engine just opened, on the main thread.
+                unsafe {
+                    openarc_native::devtools::dock(window, move |event| {
+                        messages.try_send(Message::Event(key.clone(), event)).ok();
+                    })
+                };
+                self.docked_devtools.tools.insert(tab, window);
+            }
+            Message::Event(tab, Event::Closed) => {
+                self.docked_devtools.tools.remove(&tab);
+            }
+            Message::Event(_, Event::Dragged(x, y)) => {
+                let Some(pane) = self.docked_devtools.pane else { return };
+                let (left, top) = (f64::from(f32::from(pane.origin.x)), f64::from(f32::from(pane.origin.y)));
+                let (width, height) = (f64::from(f32::from(pane.size.width)), f64::from(f32::from(pane.size.height)));
+                let fraction = match dock_side() {
+                    DockSide::Bottom if height > 0. => (top + height - y) / height,
+                    DockSide::Left if width > 0. => (x - left) / width,
+                    DockSide::Right if width > 0. => (left + width - x) / width,
+                    _ => return,
+                };
+                FRACTION.with(|share| share.set(fraction.clamp(0., 1.)));
+                crate::ui::window::windows::redraw_all(cx);
+            }
+            Message::Event(_, Event::Reset) => {
+                FRACTION.with(|share| share.set(DEFAULT_FRACTION));
+                crate::ui::window::windows::redraw_all(cx);
+            }
+            Message::Event(_, Event::Side(side)) => set_dock_side(side, cx),
+        }
+        cx.notify();
+    }
+
+    /// The page's frame beside the shown tab's docked tools, in its frame `width` by `height`.
+    pub(super) fn page_beside_devtools(&self, width: Pixels, height: Pixels) -> Option<Bounds<Pixels>> {
+        let tab = self.session.shown_tab()?;
+        let side = dock_side();
+        (side != DockSide::Window && self.docked_devtools.tools.contains_key(tab.id()))
+            .then(|| split(Bounds::new(point(px(0.), px(0.)), size(width, height)), side).1)
+    }
+
+    /// Lays the shown tab's docked tools beside its page, whose frame is `pane` in the window (none in a Split View),
+    /// rounding the corners they share with it, and puts the others away; tools of a window of their own are
+    /// undocked.
+    pub(super) fn place_devtools(&mut self, pane: Option<Bounds<Pixels>>, rounded: bool, window: &mut Window) {
+        if self.docked_devtools.tools.is_empty() {
+            return;
+        }
+        let side = dock_side();
+        if side == DockSide::Window {
+            for (_, tools) in self.docked_devtools.tools.drain() {
+                // SAFETY: a docked window that has not closed, on the main thread.
+                unsafe { openarc_native::devtools::undock(tools) };
+            }
+            return;
+        }
+        self.docked_devtools.pane = pane;
+        let shown = self.session.shown_tab().map(|tab| tab.id().to_owned());
+        let view = crate::platform::native_view(window);
+        for (tab, tools) in &self.docked_devtools.tools {
+            match (pane, view) {
+                (Some(pane), Some(view)) if Some(tab) == shown.as_ref() => {
+                    let frame = split(pane, side).0;
+                    let (code, corners) = match side {
+                        DockSide::Bottom => (1, 4 | 8),
+                        DockSide::Left => (2, 1 | 4),
+                        _ => (0, 2 | 8),
+                    };
+                    let value = |pixels: Pixels| f64::from(f32::from(pixels));
+                    // SAFETY: a docked window that has not closed and the browser window's view, on the main thread.
+                    unsafe {
+                        openarc_native::devtools::place(
+                            *tools,
+                            view,
+                            (
+                                value(frame.origin.x),
+                                value(frame.origin.y),
+                                value(frame.size.width),
+                                value(frame.size.height),
+                            ),
+                            code,
+                            f64::from(f32::from(crate::ui::theme::CONTENT_RADIUS)),
+                            if rounded { corners } else { 0 },
+                        )
+                    };
+                }
+                // SAFETY: a docked window that has not closed, on the main thread.
+                _ => unsafe { openarc_native::devtools::hide(*tools) },
+            }
+        }
+    }
+}
+
+/// View ▸ Developer ▸ Dock Developer Tools to Right, offered while the tools open in a window of their own.
+pub(crate) fn dock_again(cx: &mut gpui::App) {
+    set_dock_side(0, cx);
+}

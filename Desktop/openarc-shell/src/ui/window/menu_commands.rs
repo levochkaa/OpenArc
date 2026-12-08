@@ -42,6 +42,7 @@ actions!(
         InspectElements,
         ShowJavaScriptConsole,
         ShowNetworkInspector,
+        DockDeveloperToolsAgain,
         ToggleJavaScriptFromAppleEvents,
         ToggleDeveloperMode,
         TogglePinTab,
@@ -118,10 +119,16 @@ pub struct MenuExtras {
     pub extensions: Vec<(String, String)>,
     /// Max's Tidy Tabs can sort the shown Space's Today tabs.
     pub can_tidy_tabs: bool,
+    /// Developer Tools open in a window of their own: Dock Developer Tools to Right shows.
+    pub devtools_undocked: bool,
 }
 
 /// The app's own commands, which work without a window.
 pub fn install(cx: &mut App) {
+    cx.on_action(|_: &DockDeveloperToolsAgain, cx| {
+        super::devtools_dock::dock_again(cx);
+        crate::ui::app_menu::refresh(cx);
+    });
     cx.on_action(|_: &SetAsDefaultBrowser, cx| {
         if !openarc_native::settings::is_default_browser() {
             openarc_native::settings::set_default_browser();
@@ -208,6 +215,8 @@ impl BrowserWindow {
                     Some(crate::session::ARCHIVE_TAB | crate::session::CLEAR | crate::session::PEEK_CLOSE)
                 ),
             has_tab: shown.is_some(),
+            devtools_undocked: cfg!(target_os = "macos")
+                && super::devtools_dock::dock_side() == super::devtools_dock::DockSide::Window,
             web_page,
             can_step_find: self.find_bar.as_ref().is_some_and(|(bar, ..)| bar.read(cx).has_matches()),
             can_picture_in_picture: shown
@@ -538,9 +547,14 @@ impl BrowserWindow {
         self.open_in_new_tab(&format!("view-source:{url}"), window, cx);
     }
 
-    fn show_devtools(&mut self, panel: Option<&str>) {
+    fn show_devtools(&mut self, panel: Option<&str>, cx: &mut Context<Self>) {
         if let Some(page) = self.shown_page_id() {
             self.engine.show_devtools(page, panel);
+            // On the Mac the window the tools open in docks beside the page.
+            #[cfg(target_os = "macos")]
+            self.expect_devtools(cx);
+            #[cfg(not(target_os = "macos"))]
+            let _ = cx;
         }
     }
 
@@ -670,10 +684,10 @@ impl BrowserWindow {
             .on_action(cx.listener(Self::toggle_picture_in_picture))
             .on_action(cx.listener(Self::cast_page))
             .on_action(cx.listener(Self::view_source))
-            .on_action(cx.listener(|this, _: &ShowDeveloperTools, _, _| this.show_devtools(None)))
-            .on_action(cx.listener(|this, _: &InspectElements, _, _| this.show_devtools(Some("inspect"))))
-            .on_action(cx.listener(|this, _: &ShowJavaScriptConsole, _, _| this.show_devtools(Some("console"))))
-            .on_action(cx.listener(|this, _: &ShowNetworkInspector, _, _| this.show_devtools(Some("network"))))
+            .on_action(cx.listener(|this, _: &ShowDeveloperTools, _, cx| this.show_devtools(None, cx)))
+            .on_action(cx.listener(|this, _: &InspectElements, _, cx| this.show_devtools(Some("inspect"), cx)))
+            .on_action(cx.listener(|this, _: &ShowJavaScriptConsole, _, cx| this.show_devtools(Some("console"), cx)))
+            .on_action(cx.listener(|this, _: &ShowNetworkInspector, _, cx| this.show_devtools(Some("network"), cx)))
             .on_action(cx.listener(Self::toggle_developer_mode))
             .on_action(cx.listener(Self::toggle_pin_tab))
             .on_action(cx.listener(Self::reset_space_tabs_from_menu))

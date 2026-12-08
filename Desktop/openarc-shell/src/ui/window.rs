@@ -279,6 +279,8 @@ mod bookmarks_bar;
 use boosts::BoostsHost as _;
 mod control;
 mod create;
+#[cfg(target_os = "macos")]
+mod devtools_dock;
 mod easels;
 pub(crate) mod extensions;
 mod favorites_drag;
@@ -418,6 +420,9 @@ pub struct BrowserWindow {
     crashes: sad_tab::Crashes,
     /// The update toast over the dock (`window/update_toast.rs`).
     update_toast: update_toast::UpdateToastState,
+    /// Developer Tools docked beside their page (`window/devtools_dock.rs`).
+    #[cfg(target_os = "macos")]
+    docked_devtools: devtools_dock::DockedDevTools,
     /// What the tabs play, and the mini players above the dock (`window/mini_player.rs`).
     tab_media: crate::media::TabMedia,
     mini_players: mini_player::MiniPlayers,
@@ -678,6 +683,8 @@ impl BrowserWindow {
             muted: Default::default(),
             crashes: Default::default(),
             update_toast: Default::default(),
+            #[cfg(target_os = "macos")]
+            docked_devtools: Default::default(),
             tab_media: Default::default(),
             mini_players: Default::default(),
             sidebar_visible: true,
@@ -1393,6 +1400,17 @@ impl BrowserWindow {
             .map(|live| live.surface.focus_handle(cx))
             .unwrap_or_else(|| self.focus_handle.clone());
         window.focus(&focus, cx);
+    }
+
+    /// The page's frame beside the shown tab's docked Developer Tools, in its frame `width` by `height` (macOS).
+    fn devtools_page(&self, width: Pixels, height: Pixels) -> Option<gpui::Bounds<Pixels>> {
+        #[cfg(target_os = "macos")]
+        return self.page_beside_devtools(width, height);
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (width, height);
+            None
+        }
     }
 
     fn shown_page(&self) -> Option<PageId> {
@@ -3045,8 +3063,21 @@ impl BrowserWindow {
                                     .child(div().absolute().left(-shift).top(px(0.)).w(width).h(height).child(page))
                                     .when(!fills, |clip| clip.child(rounded_corners(corners))),
                             ),
-                            None => frame
-                                .child(div().absolute().top(px(0.)).bottom(px(0.)).left(-shift).w(width).child(page)),
+                            None => match self.devtools_page(width, height) {
+                                // Beside docked Developer Tools the page takes the rest of its frame.
+                                Some(beside) => frame.child(
+                                    div()
+                                        .absolute()
+                                        .top(beside.origin.y)
+                                        .left(beside.origin.x - shift)
+                                        .w(beside.size.width)
+                                        .h(beside.size.height)
+                                        .child(page),
+                                ),
+                                None => frame.child(
+                                    div().absolute().top(px(0.)).bottom(px(0.)).left(-shift).w(width).child(page),
+                                ),
+                            },
                         })
                         // Stepped back, the page dims over its frame's background and keeps its rounded corners.
                         .children(behind.map(|(inset, scale, opacity)| {
@@ -3694,6 +3725,9 @@ impl Render for BrowserWindow {
                             point(content_left, self.page_top()),
                             gpui::size(content_width, px(split::PANE_BAR)),
                         )));
+                        // Docked Developer Tools stay hidden in a Split View.
+                        #[cfg(target_os = "macos")]
+                        self.place_devtools(None, false, window);
                         let split = self.render_split(&group, &theme, content_left, content_width, height, window, cx);
                         // A held divider follows the pointer anywhere in the window.
                         let browser = cx.entity().downgrade();
@@ -3744,6 +3778,15 @@ impl Render for BrowserWindow {
                             gpui::size(content_width, height),
                         ));
                         let window_height = window.viewport_size().height;
+                        #[cfg(target_os = "macos")]
+                        self.place_devtools(
+                            Some(gpui::Bounds::new(
+                                point(content_left, self.page_top()),
+                                gpui::size(content_width, window_height - self.page_top() - self.content_edge()),
+                            )),
+                            !self.windows.fills_screen,
+                            window,
+                        );
                         self.render_content(
                             &theme,
                             corners,
