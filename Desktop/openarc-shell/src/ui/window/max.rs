@@ -159,9 +159,7 @@ pub(crate) fn install(cx: &mut App) {
                 for handle in super::windows::browser_windows(cx) {
                     handle
                         .update(cx, |view, window, cx| {
-                            let mine = crate::platform::native_view(window)
-                                // SAFETY: the view belongs to this live window, on the main thread.
-                                .is_some_and(|view| unsafe { openarc_native::window_number(view) } == number);
+                            let mine = window_number(window) == Some(number);
                             view.max_input(event, mine, window, cx);
                         })
                         .ok();
@@ -1048,10 +1046,7 @@ impl BrowserWindow {
         overlays.extend(self.render_rename_card(content_left, content_width, window, cx));
         overlays.extend(self.render_preview_card(content_left, content_width, window, cx));
         overlays.extend(self.render_ask(content_left, content_width, &theme, window, cx));
-        let number = crate::platform::native_view(window)
-            // SAFETY: the view belongs to this live window, on the main thread.
-            .map(|view| unsafe { openarc_native::window_number(view) });
-        if let Some(number) = number {
+        if let Some(number) = window_number(window) {
             let shows = self.max.preview.is_some();
             PREVIEW_WINDOWS.with(|windows| {
                 let mut windows = windows.borrow_mut();
@@ -1589,6 +1584,19 @@ fn html_title(html: &str) -> Option<String> {
         .replace("&mdash;", "—");
     let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
     (!title.is_empty()).then_some(title)
+}
+
+/// The window's number among the app's windows (macOS), as the event monitor names it.
+fn window_number(window: &Window) -> Option<i64> {
+    #[cfg(target_os = "macos")]
+    return crate::platform::native_view(window)
+        // SAFETY: the view belongs to this live window, on the main thread.
+        .map(|view| unsafe { openarc_native::window_number(view) });
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = window;
+        None
+    }
 }
 
 fn file_name(path: &str) -> String {
