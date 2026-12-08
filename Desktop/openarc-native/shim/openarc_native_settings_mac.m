@@ -170,9 +170,15 @@ char* oa_settings_choose_directory(const char* start, const char* prompt) {
 }
 
 /// A file the person picks in an open panel, of these extensions (comma-separated), or NULL when they cancel.
-char* oa_settings_choose_file(const char* extensions) {
+char* oa_settings_choose_file(const char* extensions, const char* title, const char* prompt) {
   @autoreleasepool {
     NSOpenPanel* panel = NSOpenPanel.openPanel;
+    if (title) {
+      panel.title = OpenArcString(title);
+    }
+    if (prompt) {
+      panel.prompt = OpenArcString(prompt);
+    }
     panel.canChooseFiles = YES;
     panel.canChooseDirectories = NO;
     panel.allowsMultipleSelection = NO;

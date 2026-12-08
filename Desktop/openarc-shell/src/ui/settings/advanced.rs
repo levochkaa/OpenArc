@@ -4,8 +4,8 @@
 use std::path::PathBuf;
 
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
-    Window, div, px,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
+    Styled, Window, div, px,
 };
 use openarc_core::import::{CoreImportEngine, CoreImportLocations, CoreImportSource};
 
@@ -471,8 +471,6 @@ fn site_permissions(colors: &Colors) -> Vec<AnyElement> {
     rows
 }
 
-/// Where other browsers keep their data on this machine; `OPENARC_IMPORT_HOME` points a test copy at a home of
-/// fixtures instead, as `BrowserImportLocations.current` takes it.
 /// Settings › Advanced › Chat (macOS), as the Mac app's: the agent, installed on request, and the ChatGPT sign-in,
 /// worded and run by the Mac app's chats (`openarc_native::chat`); Show Chat Button; and what transcribes dictation.
 #[cfg(target_os = "macos")]
@@ -596,6 +594,8 @@ fn chat_label(id: &str, title: &str, detail: Option<&str>, colors: &Colors) -> g
         .child(controls::title_detail(t(title), detail.map(t), colors))
 }
 
+/// Where other browsers keep their data on this machine; `OPENARC_IMPORT_HOME` points a test copy at a home of
+/// fixtures instead, as `BrowserImportLocations.current` takes it.
 pub(crate) fn import_locations() -> CoreImportLocations {
     let home = std::env::var("OPENARC_IMPORT_HOME")
         .ok()
@@ -632,7 +632,7 @@ fn import_rows(view: &mut SettingsWindow, colors: &Colors) -> Vec<AnyElement> {
         t("browser.settings.import"),
         true,
         colors,
-        |_, _| super::import::import_bookmarks_html(),
+        super::import::import_bookmarks_html,
     );
     rows.push(controls::row(label, button).into_any_element());
     rows

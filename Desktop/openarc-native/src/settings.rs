@@ -28,7 +28,11 @@ mod ffi {
         pub fn oa_settings_is_default_browser() -> bool;
         pub fn oa_settings_set_default_browser();
         pub fn oa_settings_choose_directory(start: *const c_char, prompt: *const c_char) -> *mut c_char;
-        pub fn oa_settings_choose_file(extensions: *const c_char) -> *mut c_char;
+        pub fn oa_settings_choose_file(
+            extensions: *const c_char,
+            title: *const c_char,
+            prompt: *const c_char,
+        ) -> *mut c_char;
         pub fn oa_settings_reveal(path: *const c_char);
         pub fn oa_settings_alert(title: *const c_char, message: *const c_char, buttons: *const c_char) -> i32;
         pub fn oa_settings_observe(changed: extern "C" fn());
@@ -278,14 +282,17 @@ pub fn choose_directory(start: &str, prompt: Option<&str>) -> Option<String> {
     }
 }
 
-/// A file of one of these extensions the person picks; `None` when they cancel. Runs its own event loop.
-pub fn choose_file(extensions: &[&str]) -> Option<String> {
+/// A file of one of these extensions the person picks in a panel with this title and default button; `None` when
+/// they cancel. Runs its own event loop.
+pub fn choose_file(extensions: &[&str], title: &str, prompt: &str) -> Option<String> {
     #[cfg(target_os = "macos")]
-    // SAFETY: a valid C string; the answer is ours to free.
-    return take_string(unsafe { ffi::oa_settings_choose_file(c(&extensions.join(",")).as_ptr()) });
+    // SAFETY: valid C strings; the answer is ours to free.
+    return take_string(unsafe {
+        ffi::oa_settings_choose_file(c(&extensions.join(",")).as_ptr(), c(title).as_ptr(), c(prompt).as_ptr())
+    });
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = extensions;
+        let _ = (extensions, title, prompt);
         None
     }
 }

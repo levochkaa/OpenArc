@@ -29,9 +29,14 @@ pub fn start(source: Option<CoreImportSource>, cx: &mut App) {
 }
 
 /// Settings' Bookmarks File (HTML): a Netscape bookmarks export from any browser, into a folder of its own in the
-/// window profile's bookmarks (`BrowserChromiumBookmarks.importBookmarksHTML`), and how many came, in an alert.
-pub fn import_bookmarks_html() {
-    let Some(path) = openarc_native::settings::choose_file(&["html", "htm"]) else { return };
+/// window profile's bookmarks (`BrowserChromiumBookmarks.importBookmarksHTML`), and how many came, in a sheet over
+/// Settings as `bookmarksHTMLImportRow` shows it.
+pub fn import_bookmarks_html(window: &mut gpui::Window, cx: &mut App) {
+    let title = t("browser.settings.import_bookmarks_html");
+    let Some(path) = openarc_native::settings::choose_file(&["html", "htm"], &title, &t("browser.settings.import"))
+    else {
+        return;
+    };
     let items = std::fs::read(&path)
         .map(|data| openarc_core::import::netscape::bookmark_items(&data, &t("browser.bookmarks.untitled_folder")))
         .unwrap_or_default();
@@ -48,7 +53,12 @@ pub fn import_bookmarks_html() {
         1 => t("browser.settings.import_bookmarks_html_one"),
         count => tf("browser.settings.import_bookmarks_html_result", &[&count.to_string()]),
     };
-    openarc_native::settings::alert(&t("browser.settings.import_bookmarks_html"), &message, &["OK"]);
+    // NSAlert's own button when none is added.
+    let answer = window.prompt(gpui::PromptLevel::Info, &title, Some(&message), &[gpui::PromptButton::ok("OK")], cx);
+    cx.spawn(async move |_| {
+        let _ = answer.await;
+    })
+    .detach();
 }
 
 /// What the person chose: a browser, the profiles left ticked, and the items to bring.

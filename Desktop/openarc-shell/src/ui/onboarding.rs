@@ -834,7 +834,10 @@ impl Onboarding {
             .id(SharedString::from(format!("browser.onboarding.browser.{}", found.source.id())))
             .role(Role::RadioButton)
             .accessibility_id(SharedString::from(format!("browser.onboarding.browser.{}", found.source.id())))
-            .aria_label(SharedString::from(found.source.browser_name().to_owned()))
+            // Its name and when it was used, as `BrowserOnboardingBrowserTile` reads.
+            .aria_label(SharedString::from(
+                std::iter::once(found.source.browser_name()).chain(detail.as_deref()).collect::<Vec<_>>().join(", "),
+            ))
             .aria_toggled(if selected { gpui::Toggled::True } else { gpui::Toggled::False })
             .flex_none()
             .w(px(132.))
