@@ -704,8 +704,18 @@ final class BrowserChatComposer: BrowserNativeSurface, NSTextViewDelegate {
     /// While dictating, only the bar and Send take clicks; the field and its buttons are out of sight.
     override func hitTest(_ point: NSPoint) -> NSView? {
         let view = super.hitTest(point)
-        guard isDictating, let view else { return view }
+        guard isDictating else {
+            // The placeholder lies over the empty field: a click on it goes to the field.
+            return view === placeholder ? textView : view
+        }
+        guard let view else { return nil }
         return view.isDescendant(of: dictationBar) || view.isDescendant(of: sendButton) ? view : nil
+    }
+
+    /// A click in the field's margins puts the keyboard in it too.
+    override func mouseDown(with event: NSEvent) {
+        guard !isDictating else { return super.mouseDown(with: event) }
+        window?.makeFirstResponder(textView)
     }
 
     override func viewDidHide() {
