@@ -1098,7 +1098,7 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
 
     fn reactivate_browser_window(&mut self, cx: &mut Context<Self>) {
         if let Some(parent) = self.area_capture().parent {
-            parent.update(cx, |_, window, _| window.activate_window()).ok();
+            super::activate_after_update(parent, cx);
         }
     }
 

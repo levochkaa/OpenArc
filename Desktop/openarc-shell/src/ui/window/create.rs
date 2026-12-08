@@ -366,7 +366,7 @@ impl BrowserWindow {
         let Some(handle) = self.create_menu.take() else { return };
         self.create_glyph.set(0., Curve::CLOSE_GLYPH);
         if let Some(browser) = self.window_handle {
-            browser.update(cx, |_, window, _| window.activate_window()).ok();
+            super::activate_after_update(browser, cx);
         }
         cx.spawn(async move |_, cx| {
             cx.background_executor().timer(std::time::Duration::from_millis(70)).await;

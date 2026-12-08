@@ -904,7 +904,7 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
     /// The popover goes; its window takes the keys back first, as the other popovers do.
     fn close_site_panel(&mut self, cx: &mut Context<Self>) {
         let Some(open) = self.site_controls_state().open.take() else { return };
-        open.parent.update(cx, |_, window, _| window.activate_window()).ok();
+        crate::ui::window::activate_after_update(open.parent, cx);
         // It shrinks toward its arrow and fades as a popover closes, and goes once it has.
         // The popover's window may be the one handling the key that closes it: it goes on the next turn.
         let handle = open.handle;

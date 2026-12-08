@@ -406,7 +406,7 @@ pub(crate) trait BoostsHost: Sized + 'static {
             handle.update(cx, |_, popup, _| popup.remove_window()).ok();
         }
         if let Some(browser) = self.boosts_state().parent {
-            browser.update(cx, |_, window, _| window.activate_window()).ok();
+            super::activate_after_update(browser, cx);
         }
         let handle = editor.handle;
         cx.spawn(async move |_, cx| {

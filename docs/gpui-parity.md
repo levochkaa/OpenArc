@@ -577,7 +577,14 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   camera and microphone answers, the Chrome engine's content settings through the page's
   `contentSettingForURLString:kind:`, Developer Mode), kept where the Mac app keeps them; the connection chip with
   the certificate sheet; and "…" (Clear Cache, Clear Cookies of the site's address, Developer Mode, Manage Boosts,
-  New Boost, New Boost from Description, Show Video Viewer, Manage, Add Extension, All Site Settings). The rules
+  New Boost, New Boost from Description, Show Video Viewer, Manage, Add Extension, All Site Settings). The address
+  row's actions stay shown while it is open, which may have the keys after a click in it (AppKit's
+  `extensionPopovers.isPresented`), and every way it closes gives the browser window the keys back once the update
+  that closes it has ended: from inside the window's own update (its "…" menu, a setting's menu, its button) the
+  window could not be reached and kept no key window, so the actions stayed hidden until a click. Checked with the
+  copy's `makeKeyAndOrderFront:` watched in lldb: none for the browser window on close before, one after; the hover
+  itself needs the app in front, unchecked live here. The other popovers that give the keys back as they close (the
+  theme editor, the icon picker, the + menu, the Boost editor, the area capture) do it the same way. The rules
   are the core's `site_controls`. On the Mac it grows from its arrow on a spring as it fades in and shrinks back as
   it goes, leaves the keys with the browser window, and goes on a click elsewhere, Escape or the app going to the
   background. Page tools (`ui/window/page_tools.rs`) evaluate the Mac app's `OpenArcPageTools.js` with

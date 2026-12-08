@@ -3160,7 +3160,7 @@ impl BrowserWindow {
         let Some((handle, _)) = self.theme_editor.take() else { return };
         self.schedule_save(cx);
         if let Some(browser) = self.window_handle {
-            browser.update(cx, |_, window, _| window.activate_window()).ok();
+            super::activate_after_update(browser, cx);
         }
         cx.spawn(async move |_, cx| {
             cx.background_executor().timer(std::time::Duration::from_millis(100)).await;
@@ -3175,7 +3175,7 @@ impl BrowserWindow {
             // walking the key window's responders for the Touch Bar until its display cycle ends, and a key window
             // closed under it throws.
             if let Some(browser) = self.window_handle {
-                browser.update(cx, |_, window, _| window.activate_window()).ok();
+                super::activate_after_update(browser, cx);
             }
             cx.spawn(async move |_, cx| {
                 cx.background_executor().timer(std::time::Duration::from_millis(100)).await;

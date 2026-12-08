@@ -3725,6 +3725,15 @@ impl Render for BrowserWindow {
 
 /// Covers the corners of the page area with the window's background, so the page, which the platform
 /// composites as a plain rectangle, shows with rounded corners. GPUI paints it after the page, over it.
+/// Gives a window the keys back once the update that runs now has ended. A window cannot be reached through its handle
+/// while it is being updated, so an activation asked for from inside its own update (a click, a menu's answer) would
+/// be lost, and the window would stay without the keys once the popover that had them goes.
+pub(crate) fn activate_after_update(window: gpui::AnyWindowHandle, cx: &mut App) {
+    cx.defer(move |cx| {
+        window.update(cx, |_, window, _| window.activate_window()).ok();
+    });
+}
+
 pub(crate) fn rounded_corners(backgrounds: [gpui::Rgba; 4]) -> impl IntoElement {
     gpui::canvas(
         |_, _, _| {},

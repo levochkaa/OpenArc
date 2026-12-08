@@ -227,7 +227,10 @@ impl BrowserWindow {
         // A tab whose page another window took shows the search prompt, as one without a tab does.
         let shown = self.session.shown_tab().filter(|_| !self.shows_moved_page());
         let has_page = shown.is_some();
-        let shows_actions = self.sidebar_hovered && window.is_window_active() && has_page;
+        // They stay while the site control center shows, which may have the keys (AppKit's `extensionPopovers
+        // .isPresented`).
+        let shows_actions =
+            ((self.sidebar_hovered && window.is_window_active()) || self.site_controls.is_open()) && has_page;
         self.address_actions.set(if shows_actions { 1. } else { 0. }, Curve::APPEARANCE);
         let actions_opacity = self.address_actions.value();
         if self.address_actions.is_running() {
