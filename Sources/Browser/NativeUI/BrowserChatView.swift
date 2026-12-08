@@ -623,8 +623,8 @@ final class BrowserChatComposer: BrowserNativeSurface, NSTextViewDelegate {
         sendButton.frame = NSRect(x: bounds.width - 38, y: bounds.height - 36, width: 28, height: 28)
         micButton.frame = sendButton.frame.offsetBy(dx: -30, dy: 0)
         // Model, effort and Fast in a row, each as wide as its title; the model's name gives way first.
-        var x: CGFloat = 8
-        let y = bounds.height - 34
+        var x: CGFloat = 6
+        let y = sendButton.frame.minY
         let limit = micButton.frame.minX - 4
         for button in [modelButton, effortButton, fastButton] where !button.isHidden {
             let fitting = button.fittingWidth
@@ -635,7 +635,7 @@ final class BrowserChatComposer: BrowserNativeSurface, NSTextViewDelegate {
                     40,
                 ))
                 : fitting
-            button.frame = NSRect(x: x, y: y, width: width, height: 24)
+            button.frame = NSRect(x: x, y: y, width: width, height: sendButton.frame.height)
             x += width
         }
     }
@@ -1066,37 +1066,181 @@ final class BrowserChatLevelsView: NSView {
     }
 }
 
+// MARK: - BrowserChatBarButton
+
+/// A button in the row under the message field, as tall as Send: an optional leading symbol, its title and an
+/// optional trailing symbol, centered, with the chrome's hover and press fill behind them.
+class BrowserChatBarButton: NSView {
+    // MARK: Private
+
+    private static let padding: CGFloat = 8
+    private static let spacing: CGFloat = 4
+
+    // MARK: Internal
+
+    override var isFlipped: Bool { true }
+
+    var tint = BrowserChromeColors.secondaryText {
+        didSet {
+            label.textColor = tint
+            leading.contentTintColor = tint
+            trailing.contentTintColor = tint
+        }
+    }
+
+    private let label = BrowserNativeControls.label("", size: 12, weight: .medium)
+    private let leading = NSImageView()
+    private let trailing = NSImageView()
+    private var tracking: NSTrackingArea?
+    private var isHovered = false { didSet { if isHovered != oldValue { needsDisplay = true } } }
+    private var isPressed = false { didSet { if isPressed != oldValue { needsDisplay = true } } }
+
+    var title: String {
+        get { label.stringValue }
+        set {
+            label.stringValue = newValue
+            setAccessibilityLabel(newValue)
+            needsLayout = true
+        }
+    }
+
+    /// The width its content takes with the padding around it.
+    var fittingWidth: CGFloat {
+        ceil(contentWidth + Self.padding * 2)
+    }
+
+    /// The title's width as drawn, with the 2 pt a label keeps on each side.
+    private var textWidth: CGFloat {
+        let font = label.font ?? .systemFont(ofSize: 12, weight: .medium)
+        return ceil((label.stringValue as NSString).size(withAttributes: [.font: font]).width) + 4
+    }
+
+    private var contentWidth: CGFloat {
+        let images = [leading.image, trailing.image].compactMap(\.self)
+        return textWidth + images.reduce(0) { $0 + ceil($1.size.width) }
+            + CGFloat(images.count) * Self.spacing
+    }
+
+    init(leadingImage: NSImage? = nil, trailingImage: NSImage? = nil) {
+        super.init(frame: .zero)
+        label.lineBreakMode = .byTruncatingTail
+        label.setAccessibilityElement(false)
+        leading.image = leadingImage
+        trailing.image = trailingImage
+        for view in [leading, label, trailing] {
+            view.setAccessibilityElement(false)
+            addSubview(view)
+        }
+        // Observers do not run in the type's own initializer.
+        label.textColor = tint
+        leading.contentTintColor = tint
+        trailing.contentTintColor = tint
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+    }
+
+    @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layout() {
+        super.layout()
+        // Everything centered on the row; the title gives way when the button is narrower than its content.
+        let available = max(bounds.width - Self.padding * 2, 0)
+        var x = Self.padding + max((available - contentWidth) / 2, 0)
+        if let image = leading.image {
+            leading.frame = NSRect(
+                x: x,
+                y: (bounds.height - image.size.height) / 2,
+                width: image.size.width,
+                height: image.size.height,
+            )
+            x = leading.frame.maxX + Self.spacing
+        }
+        let trailingWidth = trailing.image.map { $0.size.width + Self.spacing } ?? 0
+        let labelHeight = ceil(label.intrinsicContentSize.height)
+        label.frame = NSRect(
+            x: x,
+            y: (bounds.height - labelHeight) / 2,
+            width: max(min(textWidth, bounds.width - Self.padding - trailingWidth - x), 0),
+            height: labelHeight,
+        )
+        if let image = trailing.image {
+            trailing.frame = NSRect(
+                x: label.frame.maxX + Self.spacing,
+                y: (bounds.height - image.size.height) / 2 + 0.5,
+                width: image.size.width,
+                height: image.size.height,
+            )
+        }
+    }
+
+    override func draw(_: NSRect) {
+        guard isHovered || isPressed else { return }
+        (isPressed ? BrowserChromeColors.sidebarChromePressed : BrowserChromeColors.sidebarChromeHover).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 7, yRadius: 7).fill()
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking {
+            removeTrackingArea(tracking)
+        }
+        let area = NSTrackingArea(
+            rect: .zero,
+            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+        )
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    override func mouseEntered(with _: NSEvent) {
+        isHovered = true
+    }
+
+    override func mouseExited(with _: NSEvent) {
+        isHovered = false
+    }
+
+    override func mouseDown(with _: NSEvent) {
+        isPressed = true
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        isPressed = false
+        if bounds.contains(convert(event.locationInWindow, from: nil)) {
+            activate()
+        }
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        activate()
+        return true
+    }
+
+    /// What a click does.
+    func activate() {}
+
+    func setLeadingImage(_ image: NSImage?) {
+        leading.image = image
+        needsLayout = true
+    }
+}
+
 // MARK: - BrowserChatMenuButton
 
-/// A small borderless button under the message field: its title and a chevron, as wide as they are, showing a menu
-/// on click. The pressed and hovered states draw the chrome's button fill.
-final class BrowserChatMenuButton: NSButton {
+/// A button under the message field with its title and a chevron, showing a menu on click.
+final class BrowserChatMenuButton: BrowserChatBarButton {
     // MARK: Internal
 
     /// The menu's items, made when it opens so they show the current choice.
     var menuItems: () -> [NSMenuItem] = { [] }
 
     init() {
-        super.init(frame: .zero)
-        bezelStyle = .accessoryBarAction
-        showsBorderOnlyWhileMouseInside = true
-        controlSize = .small
-        font = .systemFont(ofSize: 12, weight: .medium)
-        contentTintColor = BrowserChromeColors.secondaryText
-        image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 8, weight: .semibold))
-        imagePosition = .imageTrailing
-        imageHugsTitle = true
-        lineBreakMode = .byTruncatingTail
-        target = self
-        action = #selector(showMenu)
+        super.init(trailingImage: NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 8, weight: .semibold)))
     }
 
-    @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    // MARK: Private
-
-    @objc private func showMenu() {
+    override func activate() {
         let menu = NSMenu()
         for item in menuItems() {
             menu.addItem(item)
@@ -1107,8 +1251,8 @@ final class BrowserChatMenuButton: NSButton {
 
 // MARK: - BrowserChatToggleButton
 
-/// A small on/off button under the message field, with its symbol filled and tinted while on.
-final class BrowserChatToggleButton: NSButton {
+/// An on/off button under the message field, with its symbol filled and tinted while on.
+final class BrowserChatToggleButton: BrowserChatBarButton {
     // MARK: Internal
 
     var isOn = false {
@@ -1125,30 +1269,20 @@ final class BrowserChatToggleButton: NSButton {
         self.symbol = symbol
         self.onSymbol = onSymbol
         self.onToggle = action
-        super.init(frame: .zero)
-        bezelStyle = .accessoryBarAction
-        showsBorderOnlyWhileMouseInside = true
-        controlSize = .small
-        font = .systemFont(ofSize: 12, weight: .medium)
+        super.init()
         self.title = title
-        imagePosition = .imageLeading
-        imageHugsTitle = true
-        target = self
-        self.action = #selector(toggle)
         refresh()
     }
 
-    @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    private func refresh() {
-        image = NSImage(systemSymbolName: isOn ? onSymbol : symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 11, weight: .medium))
-        contentTintColor = isOn ? .controlAccentColor : BrowserChromeColors.secondaryText
-        setAccessibilityValue(isOn ? "1" : "0")
+    override func activate() {
+        onToggle()
     }
 
-    @objc private func toggle() {
-        onToggle()
+    private func refresh() {
+        setLeadingImage(NSImage(systemSymbolName: isOn ? onSymbol : symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 11, weight: .medium)))
+        tint = isOn ? .controlAccentColor : BrowserChromeColors.secondaryText
+        setAccessibilityValue(isOn ? "1" : "0")
     }
 }
 
@@ -1606,13 +1740,4 @@ final class BrowserChatModelsViewController: NSViewController {
 /// Lays out its rows from the top.
 private final class BrowserChatFlippedView: NSView {
     override var isFlipped: Bool { true }
-}
-
-// MARK: - NSButton + fittingWidth
-
-private extension NSButton {
-    /// The width its title and symbol take; the bezel's own padding leaves room for the hover fill.
-    var fittingWidth: CGFloat {
-        ceil(intrinsicContentSize.width)
-    }
 }
