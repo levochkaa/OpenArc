@@ -304,6 +304,7 @@ struct BrowserChatURLTests {
     def out(record):
         sys.stdout.write(json.dumps(record) + "\n")
         sys.stdout.flush()
+    level = "medium"
     for line in sys.stdin:
         command = json.loads(line)
         kind, rid = command.get("type"), command.get("id")
@@ -312,7 +313,12 @@ struct BrowserChatURLTests {
         if kind == "get_messages":
             reply({"messages": [{"role": "user", "content": "Earlier"}]})
         elif kind == "get_state":
-            reply({"model": {"provider": "openai", "id": "gpt-test", "name": "GPT Test"}})
+            reply({"model": {"provider": "openai", "id": "gpt-test", "name": "GPT Test"}, "thinkingLevel": level})
+        elif kind == "get_available_thinking_levels":
+            reply({"levels": ["off", "low", "medium", "high"]})
+        elif kind == "set_thinking_level":
+            level = command["level"]
+            reply()
         elif kind == "get_available_models":
             reply({"models": [{"provider": "openai", "id": "gpt-test", "name": "GPT Test"}]})
         elif kind == "prompt":
@@ -378,6 +384,13 @@ struct BrowserChatURLTests {
             Issue.record("No answer: \(session.transcript.items)")
             return
         }
+        #expect(session.thinkingLevel == "medium")
+        #expect(session.thinkingLevels == ["off", "low", "medium", "high"])
+        session.select(thinkingLevel: "high")
+        #expect(session.thinkingLevel == "high")
+        // The agent took it: a new state reads it back.
+        session.select(BrowserChatModelChoice(provider: "openai", id: "gpt-other", name: "Other"))
+        _ = try await Self.wait { session.model?.id == "gpt-test" && session.thinkingLevel == "high" ? true : nil }
         session.shutDown()
     }
 }
@@ -607,5 +620,31 @@ struct BrowserChatPanelGeometryTests {
         try await Self.waitUntilSettled(installer)
         #expect(installer.state == .failed(BrowserStrings.chatInstallChecksum))
         #expect(!FileManager.default.fileExists(atPath: installer.executable.path))
+    }
+}
+
+// MARK: - BrowserChatFastModeTests
+
+@MainActor struct BrowserChatFastModeTests {
+    @Test func fastIsOneSwitchKeptWhereTheAgentReadsIt() {
+        let root = FileManager.default
+            .temporaryDirectory
+            .appendingPathComponent("BrowserChatFastModeTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = BrowserChatAgentFiles(root: root)
+        let store = BrowserChatStore(
+            files: files,
+            installer: BrowserChatAgentInstaller(root: root.appendingPathComponent("Pi")),
+        )
+        #expect(!store.isFastMode)
+        store.isFastMode = true
+        #expect(FileManager.default.fileExists(atPath: files.fastModeFile.path))
+        #expect(
+            BrowserChatStore(files: files, installer: store.installer).isFastMode,
+            "It stays on for the next launch",
+        )
+        store.isFastMode = false
+        #expect(!FileManager.default.fileExists(atPath: files.fastModeFile.path))
+        #expect(BrowserChatComposer.effortTitle("xhigh") == BrowserStrings.chatEffortExtraHigh)
     }
 }

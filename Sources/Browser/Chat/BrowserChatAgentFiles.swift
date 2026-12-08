@@ -66,6 +66,11 @@ struct BrowserChatAgentFiles {
         agentDirectory.appendingPathComponent("settings.json")
     }
 
+    /// Present while Fast is on.
+    var fastModeFile: URL {
+        agentDirectory.appendingPathComponent("openarc-fast")
+    }
+
     var accountFile: URL {
         root.appendingPathComponent("account.json")
     }

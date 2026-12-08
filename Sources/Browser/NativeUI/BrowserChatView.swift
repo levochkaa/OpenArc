@@ -107,6 +107,11 @@ final class BrowserChatView: NSView {
         composer.onSend = { [weak self] text in self?.send(text) }
         composer.onStop = { [weak self] in self?.session?.stop() }
         composer.onSelectModel = { [weak self] choice in self?.session?.select(choice) }
+        composer.onSelectThinkingLevel = { [weak self] level in self?.session?.select(thinkingLevel: level) }
+        composer.onToggleFast = { [weak self] in
+            guard let store = self?.store else { return }
+            store.isFastMode.toggle()
+        }
         composer.onHeightChange = { [weak self] in self?.needsLayout = true }
         addSubview(composer)
         signInPanel.onSignIn = { [weak self] in self?.store?.signIn() }
@@ -147,9 +152,17 @@ final class BrowserChatView: NSView {
             .store(in: &sessionCancellables)
         session.$state
             .combineLatest(session.$model, session.$models)
+            .combineLatest(session.$thinkingLevel, session.$thinkingLevels, store.$isFastMode)
             .receive(on: RunLoop.main)
-            .sink { [weak self] state, model, models in
-                self?.composer.update(state: state, model: model, models: models)
+            .sink { [weak self] first, level, levels, isFast in
+                self?.composer.update(
+                    state: first.0,
+                    model: first.1,
+                    models: first.2,
+                    thinkingLevel: level,
+                    thinkingLevels: levels,
+                    isFast: isFast,
+                )
             }
             .store(in: &sessionCancellables)
         Task { await session.start() }
@@ -476,6 +489,8 @@ final class BrowserChatComposer: BrowserNativeSurface, NSTextViewDelegate {
     var onSend: (String) -> Void = { _ in }
     var onStop: () -> Void = {}
     var onSelectModel: (BrowserChatModelChoice) -> Void = { _ in }
+    var onSelectThinkingLevel: (String) -> Void = { _ in }
+    var onToggleFast: () -> Void = {}
     var onHeightChange: () -> Void = {}
 
     var isRunning = false {
@@ -491,9 +506,15 @@ final class BrowserChatComposer: BrowserNativeSurface, NSTextViewDelegate {
     // MARK: Private
 
     private let placeholder = BrowserNativeControls.label(BrowserStrings.chatPlaceholder, size: 15)
-    private let modelButton = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let modelButton = BrowserChatMenuButton()
+    private let effortButton = BrowserChatMenuButton()
+    private lazy var fastButton = BrowserChatToggleButton(
+        symbol: "bolt",
+        onSymbol: "bolt.fill",
+        title: BrowserStrings.chatFast,
+    ) { [weak self] in self?.onToggleFast() }
+
     private let undo = UndoManager()
-    private var models = [BrowserChatModelChoice]()
     private var lastHeight: CGFloat = 0
     private lazy var sendButton = BrowserNativeChromeButton(
         symbol: "arrow.up.circle.fill",
@@ -525,15 +546,13 @@ final class BrowserChatComposer: BrowserNativeSurface, NSTextViewDelegate {
         addSubview(textView)
         placeholder.textColor = BrowserChromeColors.secondaryText
         addSubview(placeholder)
-        modelButton.bezelStyle = .inline
-        modelButton.isBordered = false
-        modelButton.controlSize = .small
-        modelButton.font = .systemFont(ofSize: 12)
-        modelButton.target = self
-        modelButton.action = #selector(modelChanged)
         modelButton.setAccessibilityIdentifier("browser.chat.model")
-        addSubview(modelButton)
-        addSubview(sendButton)
+        effortButton.setAccessibilityIdentifier("browser.chat.effort")
+        fastButton.setAccessibilityIdentifier("browser.chat.fast")
+        fastButton.toolTip = BrowserStrings.chatFastHelp
+        for view in [modelButton, effortButton, fastButton, sendButton] as [NSView] {
+            addSubview(view)
+        }
         sendButton.setAccessibilityIdentifier("browser.chat.send")
     }
 
@@ -545,38 +564,78 @@ final class BrowserChatComposer: BrowserNativeSurface, NSTextViewDelegate {
         textView.frame = NSRect(x: 16, y: 12, width: bounds.width - 32, height: height)
         placeholder.frame = NSRect(x: 16, y: 12, width: bounds.width - 32, height: 20)
         placeholder.isHidden = !textView.string.isEmpty
-        modelButton.sizeToFit()
-        modelButton.frame = NSRect(
-            x: 10,
-            y: bounds.height - 32,
-            width: min(modelButton.frame.width, bounds.width / 2),
-            height: 24,
-        )
         sendButton.frame = NSRect(x: bounds.width - 38, y: bounds.height - 36, width: 28, height: 28)
+        // Model, effort and Fast in a row, each as wide as its title; the model's name gives way first.
+        var x: CGFloat = 8
+        let y = bounds.height - 34
+        let limit = sendButton.frame.minX - 4
+        for button in [modelButton, effortButton, fastButton] where !button.isHidden {
+            let fitting = button.fittingWidth
+            let width = button === modelButton
+                ? min(fitting, max(
+                    limit - x - (effortButton.isHidden ? 0 : effortButton.fittingWidth)
+                        - (fastButton.isHidden ? 0 : fastButton.fittingWidth),
+                    40,
+                ))
+                : fitting
+            button.frame = NSRect(x: x, y: y, width: width, height: 24)
+            x += width
+        }
+    }
+
+    static func effortTitle(_ level: String) -> String {
+        switch level {
+        case "off": BrowserStrings.chatEffortOff
+        case "minimal": BrowserStrings.chatEffortMinimal
+        case "low": BrowserStrings.chatEffortLow
+        case "medium": BrowserStrings.chatEffortMedium
+        case "high": BrowserStrings.chatEffortHigh
+        case "xhigh": BrowserStrings.chatEffortExtraHigh
+        case "max": BrowserStrings.chatEffortMax
+        default: level.capitalized
+        }
     }
 
     func height(forWidth width: CGFloat) -> CGFloat {
-        textHeight(forWidth: width - 32) + 24 + 28
+        textHeight(forWidth: width - 32) + 24 + 30
     }
 
-    func update(state: BrowserChatSession.State, model: BrowserChatModelChoice?, models: [BrowserChatModelChoice]) {
-        self.models = models
-        modelButton.removeAllItems()
-        for choice in models {
-            modelButton.addItem(withTitle: choice.name)
-        }
-        if let model, let index = models.firstIndex(of: model) {
-            modelButton.selectItem(at: index)
-        }
+    func update(
+        state: BrowserChatSession.State,
+        model: BrowserChatModelChoice?,
+        models: [BrowserChatModelChoice],
+        thinkingLevel: String?,
+        thinkingLevels: [String],
+        isFast: Bool,
+    ) {
+        modelButton.title = model?.name ?? ""
         modelButton.isHidden = models.isEmpty
+        modelButton.menuItems = { [weak self] in
+            models.map { choice in
+                let item = BrowserNativeMenuItem(choice.name) { self?.onSelectModel(choice) }
+                item.state = choice == model ? .on : .off
+                return item
+            }
+        }
+        // A model that does not reason has only "off".
+        let levels = thinkingLevels.filter { $0 != "off" }.isEmpty ? [] : thinkingLevels
+        effortButton.isHidden = levels.isEmpty
+        effortButton.title = thinkingLevel.map(Self.effortTitle) ?? ""
+        effortButton.menuItems = { [weak self] in
+            [NSMenuItem.sectionHeader(title: BrowserStrings.chatEffort)] + levels.map { level in
+                let item = BrowserNativeMenuItem(Self.effortTitle(level)) { self?.onSelectThinkingLevel(level) }
+                item.state = level == thinkingLevel ? .on : .off
+                return item
+            }
+        }
+        // Fast is the OpenAI priority tier, which the plan's own models take.
+        fastButton.isHidden = model?.provider != BrowserChatAgentFiles.openAIProvider
+        fastButton.isOn = isFast
         placeholder.stringValue =
             switch state {
-            case .failed(let message):
-                message
-            case .starting:
-                BrowserStrings.chatStarting
-            default:
-                BrowserStrings.chatPlaceholder
+            case .failed(let message): message
+            case .starting: BrowserStrings.chatStarting
+            default: BrowserStrings.chatPlaceholder
             }
         needsLayout = true
     }
@@ -623,11 +682,91 @@ final class BrowserChatComposer: BrowserNativeSurface, NSTextViewDelegate {
         textDidChange(Notification(name: NSText.didChangeNotification))
         onSend(text)
     }
+}
 
-    @objc private func modelChanged() {
-        let index = modelButton.indexOfSelectedItem
-        guard models.indices.contains(index) else { return }
-        onSelectModel(models[index])
+// MARK: - BrowserChatMenuButton
+
+/// A small borderless button under the message field: its title and a chevron, as wide as they are, showing a menu
+/// on click. The pressed and hovered states draw the chrome's button fill.
+final class BrowserChatMenuButton: NSButton {
+    // MARK: Internal
+
+    /// The menu's items, made when it opens so they show the current choice.
+    var menuItems: () -> [NSMenuItem] = { [] }
+
+    init() {
+        super.init(frame: .zero)
+        bezelStyle = .accessoryBarAction
+        showsBorderOnlyWhileMouseInside = true
+        controlSize = .small
+        font = .systemFont(ofSize: 12, weight: .medium)
+        contentTintColor = BrowserChromeColors.secondaryText
+        image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 8, weight: .semibold))
+        imagePosition = .imageTrailing
+        imageHugsTitle = true
+        lineBreakMode = .byTruncatingTail
+        target = self
+        action = #selector(showMenu)
+    }
+
+    @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    // MARK: Private
+
+    @objc private func showMenu() {
+        let menu = NSMenu()
+        for item in menuItems() {
+            menu.addItem(item)
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.height + 4), in: self)
+    }
+}
+
+// MARK: - BrowserChatToggleButton
+
+/// A small on/off button under the message field, with its symbol filled and tinted while on.
+final class BrowserChatToggleButton: NSButton {
+    // MARK: Internal
+
+    var isOn = false {
+        didSet { if isOn != oldValue { refresh() } }
+    }
+
+    // MARK: Private
+
+    private let symbol: String
+    private let onSymbol: String
+    private let onToggle: () -> Void
+
+    init(symbol: String, onSymbol: String, title: String, action: @escaping () -> Void) {
+        self.symbol = symbol
+        self.onSymbol = onSymbol
+        self.onToggle = action
+        super.init(frame: .zero)
+        bezelStyle = .accessoryBarAction
+        showsBorderOnlyWhileMouseInside = true
+        controlSize = .small
+        font = .systemFont(ofSize: 12, weight: .medium)
+        self.title = title
+        imagePosition = .imageLeading
+        imageHugsTitle = true
+        target = self
+        self.action = #selector(toggle)
+        refresh()
+    }
+
+    @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    private func refresh() {
+        image = NSImage(systemSymbolName: isOn ? onSymbol : symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 11, weight: .medium))
+        contentTintColor = isOn ? .controlAccentColor : BrowserChromeColors.secondaryText
+        setAccessibilityValue(isOn ? "1" : "0")
+    }
+
+    @objc private func toggle() {
+        onToggle()
     }
 }
 
@@ -927,5 +1066,14 @@ final class BrowserChatPanelView: NSView {
             at: NSPoint(x: historyButton.frame.minX, y: historyButton.frame.maxY + 4),
             in: self,
         )
+    }
+}
+
+// MARK: - NSButton + fittingWidth
+
+private extension NSButton {
+    /// The width its title and symbol take; the bezel's own padding leaves room for the hover fill.
+    var fittingWidth: CGFloat {
+        ceil(intrinsicContentSize.width)
     }
 }

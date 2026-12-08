@@ -1578,6 +1578,16 @@
 "browser.boost_example.show_headings" = "Label each heading with its level";
 
 /* Chat */
+"browser.chat.fast" = "Fast";
+"browser.chat.fast_help" = "Fast: answers sooner and uses more of your ChatGPT plan's limits";
+"browser.chat.effort" = "Reasoning";
+"browser.chat.effort.off" = "No Reasoning";
+"browser.chat.effort.minimal" = "Minimal";
+"browser.chat.effort.low" = "Low";
+"browser.chat.effort.medium" = "Medium";
+"browser.chat.effort.high" = "High";
+"browser.chat.effort.xhigh" = "Extra High";
+"browser.chat.effort.max" = "Max";
 "browser.chat.tool.here" = "Looked at your tab";
 "browser.chat.install_title" = "Chat with your browser";
 "browser.chat.install_message" = "The assistant reads pages, works in your tabs with your sign-ins, and asks before it runs commands or changes files. It is pi, an open-source agent OpenArc downloads once and keeps outside the app.";

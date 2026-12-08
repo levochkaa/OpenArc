@@ -5,6 +5,46 @@ import Foundation
 // MARK: - BrowserStrings + Chat
 
 extension BrowserStrings {
+    static let chatFast = NSLocalizedString(
+        "browser.chat.fast",
+        comment: "Toggle under the chat's message field: the model's faster tier.",
+    )
+    static let chatFastHelp = NSLocalizedString(
+        "browser.chat.fast_help",
+        comment: "Tooltip of the chat's Fast toggle.",
+    )
+    static let chatEffort = NSLocalizedString(
+        "browser.chat.effort",
+        comment: "Heading of the menu that sets how hard the model thinks.",
+    )
+    static let chatEffortOff = NSLocalizedString(
+        "browser.chat.effort.off",
+        comment: "Reasoning level: none.",
+    )
+    static let chatEffortMinimal = NSLocalizedString(
+        "browser.chat.effort.minimal",
+        comment: "Reasoning level.",
+    )
+    static let chatEffortLow = NSLocalizedString(
+        "browser.chat.effort.low",
+        comment: "Reasoning level.",
+    )
+    static let chatEffortMedium = NSLocalizedString(
+        "browser.chat.effort.medium",
+        comment: "Reasoning level.",
+    )
+    static let chatEffortHigh = NSLocalizedString(
+        "browser.chat.effort.high",
+        comment: "Reasoning level.",
+    )
+    static let chatEffortExtraHigh = NSLocalizedString(
+        "browser.chat.effort.xhigh",
+        comment: "Reasoning level.",
+    )
+    static let chatEffortMax = NSLocalizedString(
+        "browser.chat.effort.max",
+        comment: "Reasoning level: the most.",
+    )
     static let chatToolHere = NSLocalizedString(
         "browser.chat.tool.here",
         comment: "Assistant step: took the page the person has open.",

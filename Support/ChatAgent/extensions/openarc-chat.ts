@@ -6,7 +6,9 @@
 //   OPENARC_AGENT_SOCKET      the chat's own socket into the browser
 //   OPENARC_SESSION           the chat, so the browser keeps its tabs apart from other agents'
 //   OPENARC_CHAT_READ_ROOTS   folders read without asking, separated by ":"
+//   OPENARC_CHAT_FAST_FILE    present while the person has Fast on: requests to OpenAI ask for the priority tier
 
+import { existsSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
@@ -58,6 +60,16 @@ export default function (pi: ExtensionAPI) {
 			timeout: 120,
 		});
 	}
+
+	// Fast is read before every request, so the switch applies to the next one.
+	const fastFile = process.env.OPENARC_CHAT_FAST_FILE;
+	pi.on("before_provider_request", (event) => {
+		const payload = event.payload as Record<string, unknown> | undefined;
+		if (!fastFile || !payload || typeof payload !== "object" || typeof payload.model !== "string") return;
+		// Only OpenAI's Responses API has service tiers; its requests carry `input`.
+		if (!("input" in payload) || !existsSync(fastFile)) return;
+		return { ...payload, service_tier: "priority" };
+	});
 
 	const roots = readRoots();
 	// Kinds of call the person allowed for the rest of this chat.

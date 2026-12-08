@@ -43,6 +43,10 @@ struct BrowserChatModelChoice: Equatable, Hashable {
     @Published private(set) var state = State.idle
     @Published private(set) var model: BrowserChatModelChoice?
     @Published private(set) var models = [BrowserChatModelChoice]()
+    /// How hard the model reasons: "off", "low", "medium"…, as the agent names it.
+    @Published private(set) var thinkingLevel: String?
+    /// The levels the model offers; only "off" for one that does not reason.
+    @Published private(set) var thinkingLevels = [String]()
 
     /// The first message, which names the chat in the sidebar.
     var onFirstMessage: ((String) -> Void)?
@@ -71,11 +75,10 @@ struct BrowserChatModelChoice: Equatable, Hashable {
             self.process = process
             let messages = try await process.send(["type": "get_messages"])["messages"] as? [[String: Any]] ?? []
             transcript = BrowserChatTranscript(messages: messages)
-            let state = try await process.send(["type": "get_state"])
-            model = BrowserChatModelChoice(state["model"] as? [String: Any])
             models = try await (process.send(["type": "get_available_models"])["models"] as? [[String: Any]] ?? [])
                 .compactMap { BrowserChatModelChoice($0) }
-            self.state = .ready
+            try await refreshModelState()
+            state = .ready
         } catch {
             process?.stop()
             process = nil
@@ -146,8 +149,24 @@ struct BrowserChatModelChoice: Equatable, Hashable {
         Task {
             do {
                 try await process.send(["type": "set_model", "provider": choice.provider, "modelId": choice.id])
+                try await refreshModelState()
             } catch {
                 model = previous
+                transcript.appendNotice(error.localizedDescription, isError: true)
+            }
+        }
+    }
+
+    /// Sets how hard the model reasons; the agent keeps it for the next chats too.
+    func select(thinkingLevel level: String) {
+        guard let process, level != thinkingLevel else { return }
+        let previous = thinkingLevel
+        thinkingLevel = level
+        Task {
+            do {
+                try await process.send(["type": "set_thinking_level", "level": level])
+            } catch {
+                thinkingLevel = previous
                 transcript.appendNotice(error.localizedDescription, isError: true)
             }
         }
@@ -160,7 +179,19 @@ struct BrowserChatModelChoice: Equatable, Hashable {
         state = .idle
     }
 
+    /// The model in use, its reasoning level and the levels it offers.
+    private func refreshModelState() async throws {
+        guard let process else { return }
+        let state = try await process.send(["type": "get_state"])
+        model = BrowserChatModelChoice(state["model"] as? [String: Any])
+        thinkingLevel = state["thinkingLevel"] as? String
+        thinkingLevels = try await process.send(["type": "get_available_thinking_levels"])["levels"] as? [String] ?? []
+    }
+
     private func receive(_ event: [String: Any]) {
+        if event["type"] as? String == "thinking_level_changed", let level = event["level"] as? String {
+            thinkingLevel = level
+        }
         transcript.apply(event)
         if event["type"] as? String == "agent_settled" {
             onActivity?()

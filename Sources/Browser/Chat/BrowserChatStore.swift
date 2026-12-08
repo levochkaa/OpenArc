@@ -79,6 +79,20 @@ enum BrowserChatURL {
     /// is back from it.
     var openPage: ((URL) -> (() -> Void)?)?
 
+    /// Fast: the model's priority tier, which answers sooner and draws more of the plan. One switch for every chat,
+    /// kept as a file the agent's extension reads before each request, so it applies at once.
+    @Published var isFastMode = false {
+        didSet {
+            guard isFastMode != oldValue else { return }
+            files.makeDirectories()
+            if isFastMode {
+                FileManager.default.createFile(atPath: files.fastModeFile.path, contents: Data())
+            } else {
+                try? FileManager.default.removeItem(at: files.fastModeFile)
+            }
+        }
+    }
+
     // MARK: Private
 
     private let bundle: Bundle
@@ -107,6 +121,7 @@ enum BrowserChatURL {
         {
             self.chats = chats
         }
+        self.isFastMode = FileManager.default.fileExists(atPath: files.fastModeFile.path)
         refreshAccount()
     }
 
@@ -220,6 +235,11 @@ enum BrowserChatURL {
     func refreshAccount() {
         guard account != .signingIn else { return }
         account = files.isSignedIn ? .signedIn(email: files.account?.email) : .signedOut
+        // Another copy of the app may have switched Fast.
+        let fast = FileManager.default.fileExists(atPath: files.fastModeFile.path)
+        if isFastMode != fast {
+            isFastMode = fast
+        }
     }
 
     private func performSignIn() async throws {
@@ -334,6 +354,7 @@ enum BrowserChatURL {
             "OPENARC_CHAT_TOOL": tool,
             "OPENARC_AGENT_SOCKET": socket,
             "OPENARC_SESSION": "chat-\(chatID)",
+            "OPENARC_CHAT_FAST_FILE": files.fastModeFile.path,
             "OPENARC_CHAT_READ_ROOTS": [files.workDirectory.path, files.skillsDirectory.path]
                 .joined(separator: ":"),
         ]
