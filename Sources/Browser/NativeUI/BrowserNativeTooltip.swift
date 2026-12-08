@@ -145,12 +145,15 @@ final class BrowserNativeTooltipContent: BrowserNativeSurface {
             x += metrics.keyWidths[index] + BrowserChromeLayout.tooltipKeySpacing
         }
         switch placement {
-        case .belowLeading: cornerRadius = BrowserChromeLayout.tooltipCornerRadius
+        case .belowLeading,
+             .belowTrailing: cornerRadius = BrowserChromeLayout.tooltipCornerRadius
             roundsTopLeadingCorner = false
             topLeadingCornerRadius = BrowserChromeLayout.tooltipTopLeadingCornerRadius
+            mirrorsTopCorner = placement == .belowTrailing
         case .aboveCapsule,
              .trailingCapsule: cornerRadius = bounds.height / 2
             roundsTopLeadingCorner = true
+            mirrorsTopCorner = false
         }
     }
 
@@ -158,7 +161,7 @@ final class BrowserNativeTooltipContent: BrowserNativeSurface {
     func bubblePath(in rect: CGRect) -> CGPath {
         let path = CGMutablePath()
         let radius = min(BrowserChromeLayout.tooltipCornerRadius, rect.height / 2)
-        let leading = placement == .belowLeading
+        let leading = placement == .belowLeading || placement == .belowTrailing
             ? min(BrowserChromeLayout.tooltipTopLeadingCornerRadius, radius)
             : radius
         path.move(to: CGPoint(x: rect.minX, y: rect.minY + leading))
@@ -175,7 +178,9 @@ final class BrowserNativeTooltipContent: BrowserNativeSurface {
             path.addArc(tangent1End: corner, tangent2End: next, radius: radius)
         }
         path.closeSubpath()
-        return path
+        guard placement == .belowTrailing else { return path }
+        var mirror = CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: rect.minX + rect.maxX, ty: 0)
+        return path.copy(using: &mirror) ?? path
     }
 
     func measuredSize(maximumWidth: CGFloat) -> NSSize {
@@ -498,13 +503,31 @@ private final class BrowserNativeTooltipPanelView: NSView {
                 1,
             ),
         ))
+        let sourceFrame = CGRect(
+            x: source.minX - screenFrame.minX,
+            y: screenFrame.maxY - source.maxY,
+            width: source.width,
+            height: source.height,
+        )
+        // Near the screen's trailing edge the bubble hangs the other way, its corner still at the source.
+        let placement = BrowserTooltipPlacementResolver.resolvedPlacement(
+            descriptor.placement,
+            sourceFrame: sourceFrame,
+            tooltipSize: size,
+            containerSize: screenFrame.size,
+            anchorXFraction: descriptor.anchorXFraction,
+            viewportPadding: BrowserChromeLayout.tooltipViewportPadding,
+        )
+        if placement != descriptor.placement {
+            content.configure(
+                title: descriptor.title,
+                caption: descriptor.caption,
+                shortcut: descriptor.shortcut,
+                placement: placement,
+            )
+        }
         let origin = BrowserTooltipPlacementResolver.topLeft(
-            sourceFrame: CGRect(
-                x: source.minX - screenFrame.minX,
-                y: screenFrame.maxY - source.maxY,
-                width: source.width,
-                height: source.height,
-            ),
+            sourceFrame: sourceFrame,
             tooltipSize: size,
             containerSize: screenFrame.size,
             placement: descriptor.placement,

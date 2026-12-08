@@ -34,6 +34,9 @@ class BrowserNativeSurface: NSView {
         didSet { if topLeadingCornerRadius != oldValue { needsDisplay = true } }
     }
 
+    /// Draws that corner at the top trailing edge instead.
+    var mirrorsTopCorner = false { didSet { if mirrorsTopCorner != oldValue { needsDisplay = true } } }
+
     var strokeWidth: CGFloat = 1 { didSet { if strokeWidth != oldValue { needsDisplay = true } } }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -76,6 +79,9 @@ class BrowserNativeSurface: NSView {
                 radius: radius,
             )
             path.close()
+            if mirrorsTopCorner {
+                path.transform(using: AffineTransform(m11: -1, m12: 0, m21: 0, m22: 1, tX: bounds.width, tY: 0))
+            }
         }
         fillColor.setFill()
         path.fill()

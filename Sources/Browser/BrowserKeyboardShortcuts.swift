@@ -215,16 +215,18 @@ enum BrowserCommands {
         shortcut: BrowserKeyboardShortcut("n", modifiers: [.control, .shift]),
     )
 
+    /// New Chat is Command-Shift-O, as chat apps have it.
     static let newChat = BrowserCommandDescriptor(
         menuTitle: BrowserStrings.menuNewChat,
         helpTitle: BrowserStrings.menuNewChat,
-        shortcut: .unassigned,
+        shortcut: BrowserKeyboardShortcut("o", modifiers: [.command, .shift]),
     )
 
+    /// Show/Hide Chat is Command-B.
     static let toggleChat = BrowserCommandDescriptor(
         menuTitle: BrowserStrings.menuToggleChat,
         helpTitle: BrowserStrings.menuToggleChat,
-        shortcut: BrowserKeyboardShortcut("a", modifiers: [.control, .shift]),
+        shortcut: BrowserKeyboardShortcut("b"),
     )
 
     static let newNoteInSplitView = BrowserCommandDescriptor(

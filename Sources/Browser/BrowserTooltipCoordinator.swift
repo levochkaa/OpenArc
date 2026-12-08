@@ -7,6 +7,9 @@ import Foundation
 
 enum BrowserTooltipPlacement {
     case belowLeading
+    /// What `belowLeading` turns into where it would pass the trailing edge: the bubble hangs to the leading side,
+    /// its sharp corner top trailing, at the mirrored anchor.
+    case belowTrailing
     case aboveCapsule
     /// A capsule beside the source's trailing edge, centered on it, for buttons with
     /// something above them that the tooltip must not cover.
@@ -33,7 +36,14 @@ enum BrowserTooltipPlacementResolver {
         let proposedTopLeft = proposedTopLeft(
             sourceFrame: sourceFrame,
             tooltipSize: tooltipSize,
-            placement: placement,
+            placement: resolvedPlacement(
+                placement,
+                sourceFrame: sourceFrame,
+                tooltipSize: tooltipSize,
+                containerSize: containerSize,
+                anchorXFraction: anchorXFraction,
+                viewportPadding: viewportPadding,
+            ),
             verticalGap: verticalGap,
             anchorXFraction: anchorXFraction,
             anchorYFraction: anchorYFraction,
@@ -53,6 +63,24 @@ enum BrowserTooltipPlacementResolver {
         )
     }
 
+    /// `belowLeading` flips to `belowTrailing` when the bubble would pass the container's trailing edge, so its
+    /// sharp corner still points at the source instead of the bubble sliding away from it.
+    static func resolvedPlacement(
+        _ placement: BrowserTooltipPlacement,
+        sourceFrame: CGRect,
+        tooltipSize: CGSize,
+        containerSize: CGSize,
+        anchorXFraction: CGFloat = 0.75,
+        viewportPadding: CGFloat = defaultViewportPadding,
+    ) -> BrowserTooltipPlacement {
+        guard placement == .belowLeading else { return placement }
+        let trailing = sourceFrame.minX + sourceFrame.width * anchorXFraction + tooltipSize.width
+        let flippedLeading = sourceFrame.minX + sourceFrame.width * (1 - anchorXFraction) - tooltipSize.width
+        return trailing > containerSize.width - viewportPadding && flippedLeading >= viewportPadding
+            ? .belowTrailing
+            : .belowLeading
+    }
+
     // MARK: Private
 
     private static func proposedTopLeft(
@@ -67,6 +95,11 @@ enum BrowserTooltipPlacementResolver {
         case .belowLeading:
             CGPoint(
                 x: sourceFrame.minX + sourceFrame.width * anchorXFraction,
+                y: sourceFrame.minY + sourceFrame.height * anchorYFraction,
+            )
+        case .belowTrailing:
+            CGPoint(
+                x: sourceFrame.minX + sourceFrame.width * (1 - anchorXFraction) - tooltipSize.width,
                 y: sourceFrame.minY + sourceFrame.height * anchorYFraction,
             )
         case .aboveCapsule:

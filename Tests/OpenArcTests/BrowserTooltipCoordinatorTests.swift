@@ -3,17 +3,35 @@
 import Foundation
 import Testing
 
-@Test func tooltipPlacementClampsBelowLeadingTooltipInsideTrailingEdge() {
+@Test func tooltipPlacementFlipsBelowLeadingTooltipAtTheTrailingEdge() {
+    let source = CGRect(x: 280, y: 40, width: 40, height: 24)
+    let size = CGSize(width: 140, height: 40)
+    let container = CGSize(width: 320, height: 200)
     let topLeft = BrowserTooltipPlacementResolver.topLeft(
-        sourceFrame: CGRect(x: 280, y: 40, width: 40, height: 24),
-        tooltipSize: CGSize(width: 140, height: 40),
-        containerSize: CGSize(width: 320, height: 200),
+        sourceFrame: source,
+        tooltipSize: size,
+        containerSize: container,
         placement: .belowLeading,
         viewportPadding: 8,
     )
 
-    #expect(topLeft.x == 172)
+    // Its top trailing corner sits at the mirrored anchor, a quarter into the source.
+    #expect(topLeft.x == 150)
     #expect(topLeft.y == 58)
+    #expect(BrowserTooltipPlacementResolver.resolvedPlacement(
+        .belowLeading,
+        sourceFrame: source,
+        tooltipSize: size,
+        containerSize: container,
+        viewportPadding: 8,
+    ) == .belowTrailing)
+    #expect(BrowserTooltipPlacementResolver.resolvedPlacement(
+        .belowLeading,
+        sourceFrame: CGRect(x: 40, y: 40, width: 40, height: 24),
+        tooltipSize: size,
+        containerSize: container,
+        viewportPadding: 8,
+    ) == .belowLeading)
 }
 
 @Test func tooltipPlacementClampsBelowLeadingTooltipInsideLeadingEdge() {

@@ -1309,6 +1309,10 @@ final class BrowserRootView: NSView {
             return panel
         }()
         chatVisibility.setVisible(true, view: panel, curve: .sidebar)
+        panel.setShortcuts(
+            newChat: model.shortcutStore.shortcut(for: .newChat),
+            hide: model.shortcutStore.shortcut(for: .toggleChat),
+        )
         panel.show(chatID: chatID, title: model.chatPanelTitle)
     }
 

@@ -1455,6 +1455,12 @@ final class BrowserChatPanelView: NSView {
         chatView?.focus() ?? false
     }
 
+    /// The keys New Chat and Hide Chat answer to, for their tooltips.
+    func setShortcuts(newChat: BrowserKeyboardShortcut?, hide: BrowserKeyboardShortcut?) {
+        newButton.tooltipShortcut = newChat
+        closeButton.tooltipShortcut = hide
+    }
+
     /// Every model the plan offers, each with whether the model menu lists it.
     private func showModels() {
         guard let store else { return }

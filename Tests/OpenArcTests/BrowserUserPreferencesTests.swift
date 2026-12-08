@@ -164,12 +164,13 @@ import Testing
     defer { userDefaults.removePersistentDomain(forName: suiteName) }
 
     let store = BrowserShortcutStore(userDefaults: userDefaults)
-    #expect(store.setShortcut(BrowserKeyboardShortcut("b"), for: .newTab))
+    // ⌘K is free; ⌘B shows the chat.
+    #expect(store.setShortcut(BrowserKeyboardShortcut("k"), for: .newTab))
 
     let command = BrowserKeyboardShortcutBridge.commandForLayoutIndependentDispatch(
-        keyCode: 11,
+        keyCode: 40,
         modifierFlags: [.command],
-        charactersIgnoringModifiers: "и",
+        charactersIgnoringModifiers: "л",
         shortcutResolver: store,
     )
 
