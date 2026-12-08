@@ -426,7 +426,7 @@ impl BrowserWindow {
             .aria_label("Site Control Center")
             .on_click(cx.listener(|this, _, window, cx| {
                 cx.stop_propagation();
-                this.open_extensions(&super::site_controls::OpenExtensions, window, cx);
+                this.toggle_site_controls(window, cx);
             }));
         div()
             .id("browser.sidebar.url")

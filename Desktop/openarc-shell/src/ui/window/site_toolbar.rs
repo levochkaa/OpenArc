@@ -592,7 +592,7 @@ impl BrowserWindow {
             "forward" => self.go_forward(&GoForward, window, cx),
             "reload" => self.reload(&Reload, window, cx),
             "copyLink" => self.copy_shown_link(cx),
-            "siteControls" => self.open_extensions(&super::site_controls::OpenExtensions, window, cx),
+            "siteControls" => self.toggle_site_controls(window, cx),
             "splitView" => {
                 // Outside a split it asks for the page to add; in one it shows the split's menu under the button.
                 if self.shown_split().is_none() {

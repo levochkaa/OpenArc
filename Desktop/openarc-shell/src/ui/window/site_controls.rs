@@ -766,6 +766,9 @@ struct OpenPanel {
 #[derive(Default)]
 pub(crate) struct SiteControlsState {
     open: Option<OpenPanel>,
+    /// When a click outside last dismissed it: a click on its own button goes there first, on the press, and must
+    /// not open it again on the release.
+    dismissed_outside: Option<std::time::Instant>,
 }
 
 impl SiteControlsState {
@@ -777,7 +780,18 @@ impl SiteControlsState {
     pub(crate) fn origin(&self) -> gpui::Point<Pixels> {
         self.open.as_ref().map_or(point(px(0.), px(0.)), |open| open.origin)
     }
+
+    /// Whether the click now ending is the one that dismissed it from outside, as a transient popover's button closes
+    /// it rather than showing it again. Asking clears it.
+    pub(crate) fn take_dismissed_by_click(&mut self) -> bool {
+        self.dismissed_outside
+            .take()
+            .is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(DISMISS_CLICK_MS))
+    }
 }
+
+/// How long after a dismissing press its release still counts as the same click.
+const DISMISS_CLICK_MS: u64 = 600;
 
 /// A window the control center shows over: the browser window from its site button, an installed site's window from
 /// its Extensions button, as the Mac app's `BrowserNativeExtensionPopoverPresenter` serves both.
@@ -836,7 +850,14 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
             crate::platform::dismiss_on_outside_click(popup, move || {
                 async_cx
                     .spawn(async move |cx| {
-                        dismissed.update(cx, |this, cx| this.close_site_panel(cx)).ok();
+                        dismissed
+                            .update(cx, |this, cx| {
+                                if this.site_controls_state().is_open() {
+                                    this.site_controls_state().dismissed_outside = Some(std::time::Instant::now());
+                                }
+                                this.close_site_panel(cx);
+                            })
+                            .ok();
                     })
                     .detach();
             });
@@ -1177,7 +1198,7 @@ fn permission_decisions() -> Vec<openarc_core::site_permissions::CoreSitePermiss
 impl BrowserWindow {
     /// View ▸ Open Extensions (⌘E) and the site button: opens the site control center.
     pub(super) fn open_extensions(&mut self, _: &OpenExtensions, window: &mut Window, cx: &mut Context<Self>) {
-        // Shown again from its button or the menu, as a transient popover closes on the click and opens anew.
+        // Shown again from the menu, as a transient popover closes on the click and opens anew.
         self.close_site_controls(cx);
         if self.session.shown_tab().is_none() {
             return;
@@ -1185,6 +1206,16 @@ impl BrowserWindow {
         self.refresh_extensions(cx);
         self.window_handle = Some(window.window_handle());
         self.open_site_panel(window, cx);
+    }
+
+    /// The site button: the control center opens under it, or goes when it shows, also when the button's press
+    /// already dismissed it as a click outside, as a transient popover's button does.
+    pub(super) fn toggle_site_controls(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.site_controls.take_dismissed_by_click() || self.site_controls.is_open() {
+            self.close_site_controls(cx);
+            return;
+        }
+        self.open_extensions(&OpenExtensions, window, cx);
     }
 
     /// The popover goes; the browser window takes the keys back first, as the other popovers do.
@@ -1477,5 +1508,25 @@ impl SiteControlsHost for BrowserWindow {
         self.session.open_tab(url);
         self.show_current_tab(window, cx);
         self.schedule_save(cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SiteControlsState;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn the_button_press_that_dismissed_it_counts_once() {
+        let mut state = SiteControlsState { dismissed_outside: Some(Instant::now()), ..SiteControlsState::default() };
+        assert!(state.take_dismissed_by_click());
+        assert!(!state.take_dismissed_by_click());
+    }
+
+    #[test]
+    fn an_old_dismissal_lets_the_button_open_it() {
+        let earlier = Instant::now().checked_sub(Duration::from_secs(2));
+        let mut state = SiteControlsState { dismissed_outside: earlier, ..SiteControlsState::default() };
+        assert!(!state.take_dismissed_by_click());
     }
 }

@@ -59,7 +59,7 @@ impl WebAppSiteControls {
 impl WebApp {
     /// The Extensions button: the control center opens under it, or goes when it shows.
     pub(super) fn toggle_site_controls(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.site_controls.state.is_open() {
+        if self.site_controls.state.take_dismissed_by_click() || self.site_controls.state.is_open() {
             self.close_site_panel(cx);
             return;
         }
