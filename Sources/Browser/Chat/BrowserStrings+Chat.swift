@@ -227,6 +227,18 @@ extension BrowserStrings {
         "browser.settings.chat.button_detail",
         comment: "Under the Chat button switch in Settings.",
     )
+    static let chatHTMLOpenInTab = NSLocalizedString(
+        "browser.chat.html_open_in_tab",
+        comment: "Button over a page the assistant showed in the chat: opens it in a tab.",
+    )
+    static let chatHTMLSave = NSLocalizedString(
+        "browser.chat.html_save",
+        comment: "Button over a page the assistant showed in the chat: saves it as an HTML file.",
+    )
+    static let chatHTMLUntitled = NSLocalizedString(
+        "browser.chat.html_untitled",
+        comment: "Title over a page the assistant showed in the chat without a title of its own.",
+    )
     static let chatModels = NSLocalizedString(
         "browser.chat.models",
         comment: "Button in the chat panel that chooses which models the model menu lists.",

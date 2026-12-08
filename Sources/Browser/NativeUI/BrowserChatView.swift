@@ -106,6 +106,8 @@ final class BrowserChatView: NSView {
         scrollView.documentView = transcriptView
         transcriptView.onOpenLink = { [weak self] url in self?.onOpenLink(url) }
         transcriptView.onAnswer = { [weak self] question, option in self?.session?.answer(question, with: option) }
+        transcriptView.onOpenHTML = { [weak self] html, title in self?.openInTab(html: html, title: title) }
+        transcriptView.onRowHeightChange = { [weak self] in self?.rowHeightChanged() }
         addSubview(scrollView)
         emptyLabel.alignment = .center
         addSubview(emptyLabel)
@@ -188,6 +190,25 @@ final class BrowserChatView: NSView {
         }
     }
 
+    /// A page grew as it loaded: the conversation stays at its end if it was there.
+    private func rowHeightChanged() {
+        let wasAtBottom = isScrolledToBottom
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        if wasAtBottom {
+            scrollToBottom()
+        }
+    }
+
+    /// A page the assistant showed, as a file in the chat's folder, in a tab: there it has the whole browser.
+    private func openInTab(html: String, title: String) {
+        guard let files = store?.files else { return }
+        files.makeDirectories()
+        let url = files.workDirectory.appendingPathComponent(BrowserChatHTMLDocument.fileName(title: title))
+        guard (try? Data(html.utf8).write(to: url, options: .atomic)) != nil else { return }
+        onOpenLink(url)
+    }
+
     private func scrollToBottom() {
         let y = max(transcriptView.frame.height - scrollView.contentView.bounds.height, 0)
         scrollView.contentView.scroll(to: NSPoint(x: 0, y: y))
@@ -211,6 +232,9 @@ final class BrowserChatTranscriptView: NSView {
 
     var onOpenLink: (URL) -> Void = { _ in }
     var onAnswer: (BrowserChatTranscript.Question, String) -> Void = { _, _ in }
+    var onOpenHTML: (String, String) -> Void = { _, _ in }
+    /// A row's height changed by itself, as a page does once it loads.
+    var onRowHeightChange: () -> Void = {}
 
     var items = [BrowserChatTranscript.Item]() {
         didSet { refreshRows() }
@@ -247,6 +271,8 @@ final class BrowserChatTranscriptView: NSView {
                 let row = BrowserChatRowView(item: item)
                 row.onOpenLink = { [weak self] url in self?.onOpenLink(url) }
                 row.onAnswer = { [weak self] question, option in self?.onAnswer(question, option) }
+                row.onOpenHTML = { [weak self] html, title in self?.onOpenHTML(html, title) }
+                row.onHeightChange = { [weak self] in self?.onRowHeightChange() }
                 addSubview(row)
                 next.append(row)
             }
@@ -269,10 +295,15 @@ final class BrowserChatRowView: NSView {
 
     var onOpenLink: (URL) -> Void = { _ in }
     var onAnswer: (BrowserChatTranscript.Question, String) -> Void = { _, _ in }
+    var onOpenHTML: (String, String) -> Void = { _, _ in }
+    var onHeightChange: () -> Void = {}
 
     var item: BrowserChatTranscript.Item {
         didSet { refresh() }
     }
+
+    /// The page `show_html` showed, in place of the tool's row.
+    private var htmlView: BrowserChatHTMLView?
 
     // MARK: Private
 
@@ -284,9 +315,14 @@ final class BrowserChatRowView: NSView {
 
     var spacingAfter: CGFloat {
         switch item {
-        case .tool: 4
+        case .tool: html == nil ? 4 : 16
         default: 16
         }
+    }
+
+    private var html: (document: String, title: String)? {
+        guard case .tool(let tool) = item, let document = tool.html, tool.state != .failed else { return nil }
+        return (document, tool.htmlTitle)
     }
 
     init(item: BrowserChatTranscript.Item) {
@@ -315,6 +351,10 @@ final class BrowserChatRowView: NSView {
 
     override func layout() {
         super.layout()
+        if let htmlView, html != nil {
+            htmlView.frame = bounds
+            return
+        }
         let width = bounds.width
         let textWidth = textFrameWidth(forWidth: width)
         let textHeight = measuredHeight(width: textWidth)
@@ -345,6 +385,9 @@ final class BrowserChatRowView: NSView {
     }
 
     func height(forWidth width: CGFloat) -> CGFloat {
+        if let htmlView, html != nil {
+            return htmlView.height
+        }
         let textWidth = textFrameWidth(forWidth: width)
         let textHeight = measuredHeight(width: textWidth)
         switch item {
@@ -387,6 +430,24 @@ final class BrowserChatRowView: NSView {
         icon.isHidden = true
         buttons.isHidden = true
         text.toolTip = nil
+        text.isHidden = false
+        htmlView?.isHidden = true
+        if let html {
+            text.isHidden = true
+            let view = htmlView ?? {
+                let view = BrowserChatHTMLView()
+                view.onOpenLink = { [weak self] url in self?.onOpenLink(url) }
+                view.onOpenInTab = { [weak self] document, title in self?.onOpenHTML(document, title) }
+                view.onHeightChange = { [weak self] in self?.onHeightChange() }
+                addSubview(view)
+                htmlView = view
+                return view
+            }()
+            view.isHidden = false
+            view.show(html: html.document, title: html.title)
+            needsLayout = true
+            return
+        }
         switch item {
         case .user(_, let message):
             bubble.isHidden = false

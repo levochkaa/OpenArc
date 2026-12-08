@@ -1606,6 +1606,9 @@
 "browser.chat.history" = "Chats";
 "browser.chat.history_empty" = "No chats yet";
 "browser.chat.models" = "Models";
+"browser.chat.html_open_in_tab" = "Open in Tab";
+"browser.chat.html_save" = "Save…";
+"browser.chat.html_untitled" = "Preview";
 "browser.chat.dictate" = "Dictate";
 "browser.chat.dictation_cancel" = "Cancel Dictation";
 "browser.chat.dictation_done" = "Done";

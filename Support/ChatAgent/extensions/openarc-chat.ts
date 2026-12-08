@@ -11,6 +11,7 @@
 import { existsSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
 
 const ALLOW = "Allow";
 const ALLOW_IN_CHAT = "Allow in This Chat";
@@ -69,6 +70,34 @@ export default function (pi: ExtensionAPI) {
 		// Only OpenAI's Responses API has service tiers; its requests carry `input`.
 		if (!("input" in payload) || !existsSync(fastFile)) return;
 		return { ...payload, service_tier: "priority" };
+	});
+
+	// The chat shows the call's HTML inline, in an isolated web view (docs/chat.md); the tool only answers the model.
+	pi.registerTool({
+		name: "show_html",
+		label: "Show",
+		description:
+			"Show the person something visual right in the chat: a chart, a table, a diagram, a small interactive " +
+			"page. Pass one complete HTML document. It renders inline, as wide as the chat, as tall as its content.",
+		promptSnippet: "show_html: show a chart, table, diagram or small app inline in the chat",
+		promptGuidelines: [
+			"Use show_html when a chart, a table, a diagram or a small interactive page explains better than text; " +
+				"say in words what it shows too.",
+			"HTML for show_html has no network, except scripts, styles and fonts from cdn.jsdelivr.net, unpkg.com, " +
+				"cdnjs.cloudflare.com and Google Fonts, and images over https. It cannot fetch data: put the data in it.",
+			"HTML for show_html should fit any width from 300 px, keep a transparent background, and use colors " +
+				"that read in light and dark (prefers-color-scheme).",
+		],
+		parameters: Type.Object({
+			title: Type.Optional(Type.String({ description: "A short title over it" })),
+			html: Type.String({ description: "A complete HTML document" }),
+		}),
+		async execute(_toolCallId, params) {
+			return {
+				content: [{ type: "text", text: "Shown to the person in the chat." }],
+				details: { title: params.title ?? "" },
+			};
+		},
 	});
 
 	const roots = readRoots();

@@ -834,3 +834,65 @@ struct BrowserDictationTests {
         #expect(toggles == 1)
     }
 }
+
+// MARK: - BrowserChatHTMLTests
+
+struct BrowserChatHTMLTests {
+    @Test func showHTMLCallsCarryTheirPageLiveAndStored() {
+        var live = BrowserChatTranscript()
+        live.apply([
+            "type": "tool_execution_start",
+            "toolCallId": "h1",
+            "toolName": "show_html",
+            "args": ["title": "Fruit", "html": "<p>5</p>"],
+        ])
+        guard case .tool(let tool) = live.items.first else {
+            Issue.record("No row: \(live.items)")
+            return
+        }
+        #expect(tool.html == "<p>5</p>")
+        #expect(tool.htmlTitle == "Fruit")
+
+        let stored = BrowserChatTranscript(messages: [
+            ["role": "assistant", "content": [
+                ["type": "toolCall", "id": "h2", "name": "show_html", "arguments": ["html": "<svg/>"]],
+            ]],
+            ["role": "toolResult", "toolCallId": "h2", "content": [["type": "text", "text": "Shown"]]],
+        ])
+        guard case .tool(let storedTool) = stored.items.first else {
+            Issue.record("No stored row: \(stored.items)")
+            return
+        }
+        #expect(storedTool.html == "<svg/>")
+        #expect(storedTool.state == .done)
+
+        var other = BrowserChatTranscript()
+        other.apply(["type": "tool_execution_start", "toolCallId": "b", "toolName": "bash", "args": ["command": "ls"]])
+        guard case .tool(let bash) = other.items.first else { return }
+        #expect(bash.html == nil, "Other tools show as rows")
+    }
+
+    @Test func thePageGetsThePolicyBeforeAnythingOfItsOwn() throws {
+        let policy = BrowserChatHTMLDocument.contentSecurityPolicy
+        #expect(policy.contains("default-src 'none'"))
+        #expect(policy.contains("connect-src 'none'"))
+        #expect(policy.contains("https://cdn.jsdelivr.net"))
+
+        let whole = BrowserChatHTMLDocument
+            .prepared("<!doctype html><html lang=en><HEAD><script>x()</script></head></html>")
+        let meta = whole.range(of: "Content-Security-Policy")
+        let script = whole.range(of: "<script>")
+        #expect(try meta != nil && script != nil && #require(meta?.lowerBound) < #require(script?.lowerBound))
+        #expect(whole.hasPrefix("<!doctype html>"), "The doctype stays first")
+
+        let noHead = BrowserChatHTMLDocument.prepared("<html><body>Hi</body></html>")
+        #expect(noHead.contains("<html><head><meta charset"))
+
+        let fragment = BrowserChatHTMLDocument.prepared("<svg></svg>")
+        #expect(fragment.hasPrefix("<!doctype html><html><head>"))
+        #expect(fragment.hasSuffix("<body><svg></svg></body></html>"))
+
+        #expect(BrowserChatHTMLDocument.fileName(title: "Fruit / counts?") == "Fruit  counts.html")
+        #expect(BrowserChatHTMLDocument.fileName(title: "") == "Chat.html")
+    }
+}

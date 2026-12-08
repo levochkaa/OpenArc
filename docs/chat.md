@@ -10,6 +10,12 @@ Before the first chat the panel asks the person to install the assistant (below)
 
 Each step shows as a row ("Opened sbb.ch", "Looked at your tab"), its result in the row's tooltip. Before a command, a file change, or a file read outside the chat's folders, the chat shows a card with Allow, Allow in This Chat and Don't Allow; the assistant waits for the answer.
 
+## Pages in the chat
+
+`show_html`, a tool `openarc-chat.ts` registers, shows a chart, a table, a diagram or a small interactive page in the conversation itself: the model passes one HTML document (and a title), and the call's row becomes a card (`BrowserChatHTMLView`) with the page as tall as its content (up to 1600 pt; a script reports the height) and Open in Tab and Save over it. The system prompt and the tool's guidelines tell the model when to use it and what the page may do. The card renders the call's arguments, live (`tool_execution_start`) and in a stored chat, so a reopened chat shows its pages again.
+
+The page runs in its own `WKWebView` with a non-persistent data store: no cookies, storage or tabs of the browser's. `BrowserChatHTMLDocument.prepared` puts a content security policy first in its head: no network (`connect-src 'none'`), scripts, styles and fonts only from cdn.jsdelivr.net, unpkg.com, cdnjs.cloudflare.com and Google Fonts, images over https and inline. Links it follows and windows it opens go to a browser tab. Its scroll wheel scrolls the conversation. Open in Tab writes the page to the chat's `Files` folder and opens it there, with the whole browser.
+
 ## Dictation
 
 The microphone button under the message field, or `⌘⇧D` while the field has the keyboard, starts dictation (`BrowserChatTextView.handleDictationShortcut`: the app's key monitor asks it first, so `⌘⇧D` shows the toolbar everywhere else, on any keyboard layout). The field gives way to a bar: Cancel (or Escape), a red dot, the time, the voice's levels and Done (or `⌘⇧D` again), which puts the text in the field at the cursor; Send (or Return) puts it in and sends it at once. Errors stay in the bar until Cancel.

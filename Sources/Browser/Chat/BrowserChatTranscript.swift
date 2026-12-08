@@ -23,6 +23,9 @@ struct BrowserChatTranscript: Equatable {
         var state: ToolState
         /// The tool's text result, for the row's disclosure.
         var output: String
+        /// What `show_html` shows inline: its document and title.
+        var html: String?
+        var htmlTitle = ""
     }
 
     struct Question: Equatable {
@@ -50,6 +53,9 @@ struct BrowserChatTranscript: Equatable {
             }
         }
     }
+
+    /// The agent's tool that shows HTML in the chat (`openarc-chat.ts`).
+    static let showHTMLTool = "show_html"
 
     private(set) var items = [Item]()
     /// The agent is answering: from its start until it settles.
@@ -98,6 +104,20 @@ struct BrowserChatTranscript: Equatable {
                 items[index] = .tool(tool)
             }
         }
+    }
+
+    /// A tool row, with the HTML `show_html` was called with.
+    static func tool(id: String, name: String, arguments: [String: Any]) -> Tool {
+        let isHTML = name == showHTMLTool
+        return Tool(
+            id: id,
+            name: name,
+            title: title(toolName: name, arguments: arguments),
+            state: .running,
+            output: "",
+            html: isHTML ? arguments["html"] as? String ?? "" : nil,
+            htmlTitle: isHTML ? arguments["title"] as? String ?? "" : "",
+        )
     }
 
     /// "Open", "Read the page": a tool call in the person's terms.
@@ -198,13 +218,7 @@ struct BrowserChatTranscript: Equatable {
             let name = event["toolName"] as? String ?? ""
             let arguments = event["args"] as? [String: Any] ?? [:]
             if !items.contains(where: { $0.id == "tool-\(id)" }) {
-                append(.tool(Tool(
-                    id: id,
-                    name: name,
-                    title: Self.title(toolName: name, arguments: arguments),
-                    state: .running,
-                    output: "",
-                )))
+                append(.tool(Self.tool(id: id, name: name, arguments: arguments)))
             }
         case "tool_execution_end":
             finishTool(
@@ -262,13 +276,10 @@ struct BrowserChatTranscript: Equatable {
         // Live, a tool's row comes from its execution events; stored, from the call.
         if !streaming {
             for block in blocks where block["type"] as? String == "toolCall" {
-                let name = block["name"] as? String ?? ""
-                added.append(.tool(Tool(
+                added.append(.tool(Self.tool(
                     id: block["id"] as? String ?? nextID(),
-                    name: name,
-                    title: Self.title(toolName: name, arguments: block["arguments"] as? [String: Any] ?? [:]),
-                    state: .running,
-                    output: "",
+                    name: block["name"] as? String ?? "",
+                    arguments: block["arguments"] as? [String: Any] ?? [:],
                 )))
             }
         }
