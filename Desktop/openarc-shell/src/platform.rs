@@ -475,6 +475,13 @@ pub fn perform_close(window: &mut Window, cx: &mut App) {
 /// shows over a page goes into a window of its own ([`own_popup`]).
 pub const PAGES_COVER_THE_WINDOW: bool = !cfg!(target_os = "macos");
 
+/// The corner of a card that fills a window of its own ([`own_popup`]): Windows rounds such a window itself (DWM, 8
+/// points), so the card stays square there and its fill reaches the system's corners; a rounder card left the
+/// window's own background showing past its corners.
+pub fn popup_card_corner(radius: gpui::Pixels) -> gpui::Pixels {
+    if cfg!(target_os = "windows") { gpui::px(0.) } else { radius }
+}
+
 /// The platform's handle of a GPUI window: its HWND on Windows, its X11 window id on Linux, null on macOS.
 pub fn native_window(window: &Window) -> *mut c_void {
     #[cfg(target_os = "linux")]

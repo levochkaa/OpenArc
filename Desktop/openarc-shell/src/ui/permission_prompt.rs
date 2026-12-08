@@ -170,7 +170,7 @@ impl Render for PermissionPrompt {
             .relative()
             .w(WIDTH)
             .h(self.height())
-            .rounded(px(CORNER))
+            .rounded(crate::platform::popup_card_corner(px(CORNER)))
             .bg(theme.find_bar_fill)
             .shadow(vec![gpui::BoxShadow {
                 color: gpui::hsla(0., 0., 0., 0.25),

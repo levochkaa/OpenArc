@@ -268,7 +268,7 @@ impl Render for DownloadsTray {
             .relative()
             .w(WIDTH)
             .h(self.height())
-            .rounded(px(12.))
+            .rounded(crate::platform::popup_card_corner(px(12.)))
             .bg(theme.find_bar_fill)
             .shadow(vec![gpui::BoxShadow {
                 color: gpui::hsla(0., 0., 0., 0.25),
