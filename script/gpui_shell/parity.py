@@ -1756,6 +1756,11 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
             return answer
     elif "keys" in step:
         moment = copy.keys(step["keys"], post=step.get("post", False))
+    if "menubar_item" in step and not (copy.gpui and step.get("gpui_control")):
+        # An app menu item pressed over accessibility, in the background.
+        if run([str(BIN / "ax"), "menubarpress", str(copy.pid), step["menubar_item"]], check=False).returncode:
+            return f"no menu item {step['menubar_item']!r}"
+        note_own_input()
     if step.get("activate"):
         time.sleep(0.3)
         run(["/usr/bin/swift", "-e", "import AppKit; NSRunningApplication.runningApplications(withBundleIdentifier: "
@@ -2623,7 +2628,9 @@ SIDE_PANEL_EXTENSION = "gkpffalogfklkkcclmgigohilpahcaec"
 SIDE_PANEL_STEPS: list[dict] = [
     {"name": "side-panel-ready", "relaunch_defaults": {"browser.extensions.pinnedExtensionIDs": [SIDE_PANEL_EXTENSION]},
      "relaunch_args": [f"--load-extension={HERE / 'side-panel-extension'}"], "settle": 3.5},
-    {"name": "side-panel-open", "press": f"browser.extensions.pinned.{SIDE_PANEL_EXTENSION}", "record": 0.8},
+    # Its toolbar action from Extensions ▸ its item: the pinned buttons show only under the pointer.
+    {"name": "side-panel-open", "menubar_item": "Extensions > Parity Side Panel",
+     "gpui_control": f"open-extension {SIDE_PANEL_EXTENSION}", "record": 0.8},
     {"name": "side-panel", "settle": 1.5},
     {"name": "side-panel-close", "press": "browser.extension-panel.close", "record": 0.8},
     {"name": "side-panel-closed", "settle": 1.5},

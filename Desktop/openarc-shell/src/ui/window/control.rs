@@ -209,6 +209,11 @@ impl BrowserWindow {
                 self.schedule_save(cx);
                 "ok".to_owned()
             }
+            // An extension's toolbar action, as Extensions ▸ its item runs it.
+            "open-extension" => {
+                self.open_extension(argument, window, cx);
+                "ok".to_owned()
+            }
             "action" => match cx.build_action(argument, None) {
                 Ok(action) => {
                     window.dispatch_action(action, cx);
