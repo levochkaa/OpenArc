@@ -9,7 +9,8 @@ folder and sign-ins (`--runtime-suffix`), which it takes out of the credential s
   script/gpui_shell/windows_check.py STEP...    run those steps only, in the scenario's order
 
 Needs `script/gpui_shell.sh windows-build` with the Chrome engine laid out, and `parity.py prepare` for the fixture.
-The pages are served from the Linux build host (`wsl`), which shares the laptop's loopback (mirrored networking).
+The pages are served from the Linux build host (`wsl`), which shares the laptop's loopback (mirrored networking),
+on the port the fixture's tabs name, as linux_check.py serves them: the two checks run one at a time.
 """
 
 from __future__ import annotations
@@ -28,7 +29,8 @@ MOUNT = "/mnt/c/Users/lev/OpenArcGPUI"
 DATA = "check-data"
 DOWNLOADS = "check-downloads"
 CONTROL = "check-control.txt"
-PORT = 47732
+# The fixture's tabs name this port, which linux_check.py's server uses too: run one check at a time.
+PORT = 47731
 SUFFIX = "parity-check"
 # Windows' virtual keys.
 KEYS = {"Return": "13", "Escape": "27", "Tab": "9"}
@@ -126,6 +128,9 @@ class Windows(Driver):
     def click_page(self, fx: float, fy: float) -> None:
         width, height = self.window()
         windows("click", str(int(width * fx)), str(int(height * fy)))
+
+    def click_point(self, x: float, y: float, scale: float) -> None:
+        windows("click", str(round(x * scale)), str(round(y * scale)))
 
     def type_text(self, text: str) -> None:
         windows("text", text)

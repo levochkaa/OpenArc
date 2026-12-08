@@ -106,13 +106,20 @@ class Linux(Driver):
         subprocess.run(["scp", "-q", f"{HOST}:/tmp/linux-{name}.png", str(self.report / f"{name}.png")], check=False)
 
     def window(self) -> tuple[int, int, int, int]:
-        """The shell's window: left, top, width, height on the screen."""
-        geometry = x("w=$(xdotool search --name '' 2>/dev/null | while read w; do "
-                     "[ \"$(xwininfo -id $w 2>/dev/null | awk '/Width:/{print $2}')\" = 1280 ] && echo $w && break; "
-                     "done); xdotool getwindowgeometry --shell $w")
-        values = dict(line.split("=", 1) for line in geometry.split() if "=" in line)
-        return (int(values.get("X", 162)), int(values.get("Y", 90)), int(values.get("WIDTH", 1280)),
-                int(values.get("HEIGHT", 820)))
+        """The shell's window: left, top, width, height on the screen. It is the largest shown window short of the
+        whole screen (pop-ups are smaller)."""
+        listing = x("for w in $(xdotool search --onlyvisible --name '' 2>/dev/null); do "
+                    "xdotool getwindowgeometry --shell $w | tr '\\n' ' '; echo; done")
+        best = None
+        for line in listing.splitlines():
+            values = dict(part.split("=", 1) for part in line.split() if "=" in part)
+            try:
+                left, top, width, height = (int(values[key]) for key in ("X", "Y", "WIDTH", "HEIGHT"))
+            except (KeyError, ValueError):
+                continue
+            if width < 1600 and (best is None or width * height > best[2] * best[3]):
+                best = (left, top, width, height)
+        return best or (162, 90, 1280, 820)
 
     def take_keyboard(self) -> None:
         left, top, _, _ = self.window()
@@ -122,6 +129,13 @@ class Linux(Driver):
     def click_page(self, fx: float, fy: float) -> None:
         left, top, width, height = self.window()
         x(f"xdotool mousemove {left + int(width * fx)} {top + int(height * fy)} click 1")
+
+    def click_point(self, x: float, y: float, scale: float) -> None:
+        left, top, _, _ = self.window()
+        self.x_click(left + round(x * scale), top + round(y * scale))
+
+    def x_click(self, x_position: int, y_position: int) -> None:
+        x(f"xdotool mousemove {x_position} {y_position} click 1")
 
     def type_text(self, text: str) -> None:
         x(f"xdotool type --delay 30 {shlex.quote(text)}")

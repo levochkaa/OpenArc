@@ -12,14 +12,15 @@ input,button{font:inherit;padding:8px 10px}</style>
 </form>
 </body>
 <script>
-// A click outside the fields signs in with the fixture's account, as typing it and pressing Sign in would; once a
-// kept sign-in is filled, the title says whose.
+// A click outside the fields signs in with the fixture's account (or the one ?user= names), as typing it and
+// pressing Sign in would; once a kept sign-in is filled, the title says whose.
 const username = document.getElementById("username");
 const password = document.getElementById("password");
+const account = new URLSearchParams(location.search).get("user") || "parity-user";
 document.addEventListener("click", (event) => {
   if (event.target.closest("form")) return;
-  username.value = "parity-user";
-  password.value = "parity-secret-1";
+  username.value = account;
+  password.value = `${account}-secret`;
   document.getElementById("login").requestSubmit();
 });
 setInterval(() => {

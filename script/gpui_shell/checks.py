@@ -24,6 +24,8 @@ PAGES = HERE / "parity" / "pages"
 EXTENSION = HERE.parent / "cef_smoke_test" / "fixtures" / "extension"
 EXTENSION_NAME = "OpenArc Smoke Test"
 USERNAME = "parity-user"
+# A second sign-in for the same site.
+OTHER_USERNAME = "parity-other"
 
 
 class Driver:
@@ -63,6 +65,10 @@ class Driver:
 
     def click_page(self, x: float, y: float) -> None:
         """A click at that fraction of the window, over the page."""
+        raise NotImplementedError
+
+    def click_point(self, x: float, y: float, scale: float) -> None:
+        """A click at a point of the window (its points from the top left; `scale` pixels a point)."""
         raise NotImplementedError
 
     def hidden_browser(self) -> list[str]:
@@ -214,18 +220,31 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
                 return []
         return [f"the extensions are {listed!r}"]
 
-    def open_popup():
+    def button_id() -> str:
+        return f"browser.extensions.pinned.{extension.get('id')}"
+
+    def pin():
+        # Pin, as the extension's menu does, then the toolbar over the page, whose buttons always show.
         if "id" in extension:
-            extension["popup"] = driver.command(f"open-extension {extension['id']}")
-            extension["action"] = driver.command(f"extension-action {extension['id']}", timeout=15)
+            driver.command(f"pin-extension {extension['id']}")
+            driver.command("action openarc::ToggleSiteToolbar")
+
+    def pinned(state: dict) -> list[str]:
+        if "id" not in extension:
+            return ["no extension to pin"]
+        answer = driver.command(f"anchor {button_id()}")
+        return [] if not answer.startswith("error") else [f"no toolbar button: {answer}"]
+
+    def press_button():
+        # A real click on the button, through the system.
+        answer = driver.command(f"anchor {button_id()}")
+        if not answer.startswith("error"):
+            x, y, width, height, scale = (float(value) for value in answer.split())
+            driver.click_point(x + width / 2, y + height / 2, scale)
 
     def popup_ran(state: dict) -> list[str]:
-        if "id" not in extension:
-            return ["no extension to run"]
-        problems = [] if extension.get("popup") == "ok" else [f"open-extension answered {extension.get('popup')!r}"]
-        # The popup saw this page as the active tab, and told the page through the service worker.
-        problems += expect(state, shown=lambda title: "popup self" in (title or ""))
-        return problems
+        # The popup shows, saw this page as the active tab, and told the page through the service worker.
+        return expect(state, extension_popup=True, shown=lambda title: "popup self" in (title or ""))
 
     def both(*titles_wanted: str):
         def check(state: dict) -> list[str]:
@@ -254,7 +273,11 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         ("extension-listed", lambda: None, extension_listed),
         ("extension-content", open_location(f"{local}/engine-extension.html"),
          dict(shown=lambda title: (title or "").startswith("Extension tabs") and " self" in title)),
-        ("extension-popup", open_popup, popup_ran),
+        ("extension-pinned", pin, pinned),
+        ("extension-button", press_button, popup_ran),
+        # A click elsewhere in the window closes the popup, as it closes a popover.
+        ("extension-popup-closed", driver.take_keyboard, dict(extension_popup=False)),
+        ("toolbar-hidden", lambda: driver.command("action openarc::ToggleSiteToolbar"), dict(extension_popup=False)),
         ("find-page", open_location(f"{site}/article.html"), dict(shown=lambda title: (title or "").startswith("A Long"))),
         ("find-matches", find("posuere"), dict(find_bar=True, find_matches=lambda count: (count or 0) >= 2)),
         ("find-matches-closed", lambda: driver.key("Escape"), dict(find_bar=False)),
@@ -276,6 +299,15 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         ("password-fill-asked", open_location(f"{site}/engine-login.html"),
          dict(password=lambda text: (text or "").startswith("fill ") and USERNAME in text)),
         ("password-filled", lambda: driver.command("password fill"), dict(shown=f"Sign in filled {USERNAME}")),
+        # A second sign-in for the site is kept beside the first; both are offered, and the one chosen fills.
+        ("password-other-page", open_location(f"{site}/engine-login.html?user={OTHER_USERNAME}"), dict(shown="Sign in")),
+        ("password-other-save-asked", lambda: driver.click_page(0.35, 0.2),
+         dict(shown="Signed in", password=lambda text: (text or "").startswith("save ") and OTHER_USERNAME in text)),
+        ("password-other-saved", lambda: driver.command("password save"), credential_kept),
+        ("password-both-offered", open_location(f"{site}/engine-login.html"),
+         dict(password=lambda text: (text or "").startswith("fill ") and USERNAME in text and OTHER_USERNAME in text)),
+        ("password-other-filled", lambda: driver.command("password fill 1"),
+         dict(shown=f"Sign in filled {OTHER_USERNAME}")),
         ("download", open_location(f"{site}/download-document.html"), download_done),
         ("sandbox", lambda: None, lambda state: driver.sandbox()),
     ]

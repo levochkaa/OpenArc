@@ -5,6 +5,10 @@
 #                                                          start the shell in the desktop session, with
 #                                                          OPENARC_DATA_DIR and OPENARC_SHELL_CONTROL when set
 #   powershell -File windows_check.ps1 shot <png>          capture the shell's window (PrintWindow)
+#   powershell -File windows_check.ps1 screen-shot <png>   capture it as the screen shows it, DWM's composition and
+#                                                          all: raised over other windows for a moment without
+#                                                          taking the focus, then put back; only while the user has
+#                                                          been away for two minutes
 #   powershell -File windows_check.ps1 click <x> <y>       left click at window pixels
 #   powershell -File windows_check.ps1 text <text>         type text into the focused element (WM_CHAR)
 #   powershell -File windows_check.ps1 key <vk> [ctrl]     press a virtual key, with Ctrl when asked
@@ -189,6 +193,30 @@ public static class ShellWindow {
     }
   }
 
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+  [StructLayout(LayoutKind.Sequential)] struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
+  [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
+
+  public static string ScreenCapture(IntPtr hwnd, string path) {
+    var input = new LASTINPUTINFO(); input.cbSize = 8; GetLastInputInfo(ref input);
+    uint idle = ((uint)Environment.TickCount - input.dwTime) / 1000;
+    if (idle < 120) return "the user is at the computer (" + idle + " s since input); not raising the window";
+    const uint keep = 0x0001 | 0x0002 | 0x0010;  // SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
+    // Topmost takes the shell's owned pop-ups along; neither change activates anything.
+    SetWindowPos(hwnd, (IntPtr)(-1), 0, 0, 0, 0, keep);
+    System.Threading.Thread.Sleep(500);
+    RECT r; GetWindowRect(hwnd, out r);
+    using (var bitmap = new Bitmap(r.Right - r.Left, r.Bottom - r.Top)) {
+      using (var g = Graphics.FromImage(bitmap)) {
+        g.CopyFromScreen(r.Left, r.Top, 0, 0, bitmap.Size);
+      }
+      SetWindowPos(hwnd, (IntPtr)(-2), 0, 0, 0, 0, keep);
+      SetWindowPos(hwnd, (IntPtr)1, 0, 0, 0, 0, keep);  // back under the user's windows
+      bitmap.Save(path, ImageFormat.Png);
+    }
+    return "saved " + path;
+  }
+
   public static void Close(IntPtr hwnd) {
     PostMessage(hwnd, 0x0010, IntPtr.Zero, IntPtr.Zero);  // WM_CLOSE
   }
@@ -270,7 +298,7 @@ function Invoke-InDesktopSession {
   if (Test-Path $result) { Get-Content $result }
 }
 
-if ($Action -in @("shot", "windows", "click", "text", "key", "close", "wheel", "all-windows", "forget-credentials") -and
+if ($Action -in @("shot", "windows", "click", "text", "key", "close", "wheel", "all-windows", "forget-credentials", "screen-shot") -and
     (Get-Process -Id $PID).SessionId -eq 0) {
   Invoke-InDesktopSession
   exit
@@ -308,6 +336,7 @@ switch ($Action) {
     "started"
   }
   "shot" { [ShellWindow]::Capture((Shell-Window), $A1); "saved $A1" }
+  "screen-shot" { [ShellWindow]::ScreenCapture((Shell-Window), $A1) }
   "windows" { [ShellWindow]::List((Shell-Window)) }
   "click" { [ShellWindow]::Click((Shell-Window), [int]$A1, [int]$A2); "clicked" }
   "text" { [ShellWindow]::Text((Shell-Window), $A1); "typed" }
