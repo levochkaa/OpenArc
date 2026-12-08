@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Child</title>
+<style>html,body{margin:0;height:100%;background:#eef8ea;color:#243;font:600 24px system-ui,sans-serif}
+body{display:flex;align-items:center;justify-content:center}</style>
+<body>Opened by a page.</body>
+<script>
+if (window.opener) {
+  window.opener.postMessage("child here", "*");
+  document.title = "Child with opener";
+} else {
+  document.title = "Child without opener";
+}
+</script>

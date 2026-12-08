@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Sign in</title>
+<style>html,body{margin:0;height:100%;background:#f2f2f7;color:#222;font:500 20px system-ui,sans-serif}
+body{display:flex;align-items:center;justify-content:center}form{display:grid;gap:12px;width:320px}
+input,button{font:inherit;padding:8px 10px}</style>
+<body>
+<form id="login" action="engine-signed-in.html" method="get" autocomplete="on">
+  <input id="username" name="username" autocomplete="username" placeholder="Username">
+  <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Password">
+  <button id="submit" type="submit">Sign in</button>
+</form>
+</body>
+<script>
+// A click outside the fields signs in with the fixture's account, as typing it and pressing Sign in would; once a
+// kept sign-in is filled, the title says whose.
+const username = document.getElementById("username");
+const password = document.getElementById("password");
+document.addEventListener("click", (event) => {
+  if (event.target.closest("form")) return;
+  username.value = "parity-user";
+  password.value = "parity-secret-1";
+  document.getElementById("login").requestSubmit();
+});
+setInterval(() => {
+  if (username.value && password.value) document.title = `Sign in filled ${username.value}`;
+}, 300);
+</script>

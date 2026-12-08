@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Extension waiting</title>
+<style>html,body{margin:0;height:100%;background:#f4f4f4;color:#333;font:600 24px system-ui,sans-serif}
+body{display:flex;align-items:center;justify-content:center}</style>
+<body>The smoke test extension reports here.</body>
+<script>
+// The smoke test extension's content script puts what chrome.tabs sees (data-smoke-tabs) and what its popup last
+// saw (data-smoke-popup) on <html>; the title carries both, as the shell's sidebar shows titles.
+const root = document.documentElement;
+const read = (name) => { try { return JSON.parse(root.getAttribute(name)); } catch { return null; } };
+function show() {
+  const tabs = read("data-smoke-tabs");
+  const popup = read("data-smoke-popup");
+  let title = "Extension";
+  if (tabs) title += tabs.error ? " tabs error" : ` tabs ${tabs.count} ${tabs.urls.includes(location.href) ? "self" : "other"}`;
+  if (popup) title += popup.error ? " popup error" : ` popup ${popup.url === location.href ? "self" : "other"}`;
+  document.title = title;
+}
+new MutationObserver(show).observe(root, { attributes: true });
+setInterval(() => {
+  document.dispatchEvent(new Event("smoke-tabs-refresh"));
+  document.dispatchEvent(new Event("smoke-popup-refresh"));
+}, 1000);
+</script>

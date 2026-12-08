@@ -1,0 +1,318 @@
+"""The parity scenario on Windows and Linux (docs/gpui-parity.md): the GPUI shell on the Chrome engine, driven through
+its control file (`OPENARC_SHELL_CONTROL`, `ui/window/control.rs`) with keys, text and clicks from the system as a
+person's, each step checking what the window shows (the control file's `state`) and keeping a screenshot.
+`linux_check.py` and `windows_check.py` give the platform's side (a `Driver`); the steps are the same.
+
+The steps are the parity scenario's without the pointer's, then the Chrome engine's own: the pages sit in a hidden
+Chrome browser, an unpacked extension's content script and popup see them as tabs, find in page counts, a page a
+page opens keeps its opener, permission prompts answer the page, a sign-in is kept and filled, a download lands in
+the run's folder, and the renderers run sandboxed.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import time
+from pathlib import Path
+from typing import Callable
+
+HERE = Path(__file__).resolve().parent
+WORK = Path.home() / "Library" / "Caches" / "OpenArcParity"
+FIXTURE = WORK / "fixture" / "Session"
+PAGES = HERE / "parity" / "pages"
+EXTENSION = HERE.parent / "cef_smoke_test" / "fixtures" / "extension"
+EXTENSION_NAME = "OpenArc Smoke Test"
+USERNAME = "parity-user"
+
+
+class Driver:
+    """A platform's side: the control file, input, screenshots and what only the system can tell."""
+
+    name = ""
+    report: Path
+    # The fixture pages' site, and the same pages at 127.0.0.1, which the extension's content script matches.
+    site = ""
+    local_site = ""
+
+    def start(self) -> None:
+        raise NotImplementedError
+
+    def stop(self) -> None:
+        pass
+
+    def append_control(self, line: str) -> None:
+        raise NotImplementedError
+
+    def read_answers(self) -> str:
+        raise NotImplementedError
+
+    def shot(self, name: str) -> None:
+        raise NotImplementedError
+
+    def take_keyboard(self) -> None:
+        """A click on the sidebar's empty end takes the keyboard from the page, as a person's click does."""
+        raise NotImplementedError
+
+    def type_text(self, text: str) -> None:
+        raise NotImplementedError
+
+    def key(self, name: str) -> None:
+        """`ctrl+a`, `Return` or `Escape`."""
+        raise NotImplementedError
+
+    def click_page(self, x: float, y: float) -> None:
+        """A click at that fraction of the window, over the page."""
+        raise NotImplementedError
+
+    def hidden_browser(self) -> list[str]:
+        """Problems with the hidden browser: Chrome's window that holds the pages exists and never shows."""
+        raise NotImplementedError
+
+    def sandbox(self) -> list[str]:
+        """Problems with the renderers' sandbox."""
+        raise NotImplementedError
+
+    def downloaded(self, path: str) -> bool:
+        """Whether the file is on disk in the run's download folder."""
+        raise NotImplementedError
+
+    downloads_folder = ""
+
+    # The control file: one command a line, each answer numbered as its line.
+    sent = 0
+
+    def command(self, line: str, timeout: float = 10) -> str:
+        self.sent += 1
+        number = self.sent
+        self.append_control(line)
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            for answer in self.read_answers().splitlines():
+                head, _, rest = answer.partition(" ")
+                if head == str(number):
+                    return rest
+            time.sleep(0.2)
+        raise RuntimeError(f"no answer to {line}")
+
+    def state(self) -> dict:
+        try:
+            return json.loads(self.command("state", timeout=8))
+        except (RuntimeError, json.JSONDecodeError):
+            return {}
+
+    def log(self, message: str) -> None:
+        print(f"[{self.name}] {message}", flush=True)
+
+
+def wait(condition: Callable[[], bool], seconds: float) -> bool:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def expect(state: dict, **wanted) -> list[str]:
+    problems = []
+    for name, value in wanted.items():
+        have = state.get(name)
+        if callable(value):
+            if not value(have):
+                problems.append(f"{name} is {have!r}")
+        elif have != value:
+            problems.append(f"{name} is {have!r}, not {value!r}")
+    return problems
+
+
+def titles(state: dict) -> list[str]:
+    """Every tab title the window lists, and the shown one."""
+    rows = [state.get("shown") or ""] + list(state.get("favorites") or []) + list(state.get("tabs") or [])
+    return rows + [row for row in state.get("pinned") or [] if isinstance(row, str)]
+
+
+# A step: its name, what it does, and what the window then shows (a dict for `expect`, or a function of the state
+# that returns problems).
+Step = tuple[str, Callable[[], object], object]
+
+
+def scenario(driver: Driver) -> list[Step]:
+    press = lambda line: lambda: driver.command(line)  # noqa: E731
+
+    def open_location(address: str):
+        def run():
+            driver.take_keyboard()
+            driver.command("action openarc::OpenLocation")
+            time.sleep(1.0)
+            driver.key("ctrl+a")
+            driver.type_text(address)
+            driver.key("Return")
+        return run
+
+    def find(text: str):
+        def run():
+            driver.take_keyboard()
+            driver.command("action openarc::FindInPage")
+            time.sleep(1.0)
+            driver.type_text(text)
+        return run
+
+    def command_bar():
+        driver.take_keyboard()
+        driver.command("action openarc::NewTab")
+
+    site = driver.site
+    return [
+        ("window", lambda: None, dict(shown=lambda title: bool(title), sidebar=True)),
+        ("favorite-select", press("press-tab Red"), dict(shown="Red")),
+        ("select-pinned", press("press-tab Green"), dict(shown="Green")),
+        ("select-temporary", press("press-tab Orange"), dict(shown="Orange")),
+        ("rename-select", press("press-tab Violet"), dict(shown="Violet")),
+        ("command-bar", command_bar, dict(command_bar=True)),
+        ("command-bar-typed", lambda: driver.type_text("47731"), dict(command_bar=True)),
+        ("command-bar-closed", lambda: driver.key("Escape"), dict(command_bar=False)),
+        ("pinned-away", press("press-tab Blue"), dict(shown="Blue")),
+        ("pinned-away-loaded", open_location(f"{site}/violet.html"),
+         dict(url=lambda url: url.endswith("/violet.html"), command_bar=False)),
+        ("folder-collapse", press("press-folder Untitled"), dict(pinned=lambda rows: "Untitled (closed)" in rows)),
+        ("folder-expand", press("press-folder Untitled"), dict(pinned=lambda rows: "Untitled (open)" in rows)),
+        ("pinned-collapse", press("press-space-header"), dict(pinned_collapsed=True)),
+        ("pinned-expand", press("press-space-header"), dict(pinned_collapsed=False)),
+        ("select-article", press("press-tab A Long Article"), dict(shown=lambda title: title.startswith("A Long"))),
+        ("reload", press("action openarc::Reload"), dict(shown=lambda title: title.startswith("A Long"))),
+        ("slow-loading", open_location(f"{site}/slow.html"), dict(url=lambda url: url.endswith("/slow.html"))),
+        ("find-typed", find("lorem"), dict(find_bar=True)),
+        ("find-closed", lambda: driver.key("Escape"), dict(find_bar=False)),
+        ("sidebar-hide", press("action openarc::ToggleSidebar"), dict(sidebar=False)),
+        ("sidebar-show", press("action openarc::ToggleSidebar"), dict(sidebar=True)),
+        ("next-space", press("action openarc::NextSpace"), dict(space="Work", shown="Gray")),
+        ("previous-space", press("action openarc::PreviousSpace"), dict(space=lambda title: title != "Work")),
+        ("next-tab", press("action openarc::NextTab"), dict(shown=lambda title: bool(title))),
+        ("close-tab", press("action openarc::CloseTab"), dict(shown=lambda title: title is not None)),
+        ("audio-playing", open_location(f"{site}/audio.html"), dict(url=lambda url: url.endswith("/audio.html"))),
+        ("downloads", press("action openarc::ViewDownloads"), dict(downloads=lambda count: count is not None)),
+        # The Library takes the sidebar's place on its Downloads, then leaves and comes back on the section used last.
+        ("library-closed", press("action openarc::ViewLibrary"), dict(library=None)),
+        ("library-open", press("action openarc::ViewLibrary"), dict(library="Downloads")),
+        ("library-spaces", press("action openarc::ManageSpaces"), dict(library="Spaces")),
+        *engine_steps(driver, open_location, find),
+    ]
+
+
+def engine_steps(driver: Driver, open_location, find) -> list[Step]:
+    """The Chrome engine's own: what Chrome's tab helpers do for pages in its hidden browser."""
+    site, local = driver.site, driver.local_site
+    extension: dict[str, str] = {}
+
+    def extension_listed(state: dict) -> list[str]:
+        listed = driver.command("extensions")
+        for line in listed.splitlines():
+            identifier, _, rest = line.partition(" ")
+            if rest.startswith(EXTENSION_NAME):
+                extension["id"] = identifier
+                return []
+        return [f"the extensions are {listed!r}"]
+
+    def open_popup():
+        if "id" in extension:
+            extension["popup"] = driver.command(f"open-extension {extension['id']}")
+            extension["action"] = driver.command(f"extension-action {extension['id']}", timeout=15)
+
+    def popup_ran(state: dict) -> list[str]:
+        if "id" not in extension:
+            return ["no extension to run"]
+        problems = [] if extension.get("popup") == "ok" else [f"open-extension answered {extension.get('popup')!r}"]
+        # The popup saw this page as the active tab, and told the page through the service worker.
+        problems += expect(state, shown=lambda title: "popup self" in (title or ""))
+        return problems
+
+    def both(*titles_wanted: str):
+        def check(state: dict) -> list[str]:
+            have = titles(state)
+            return [f"no tab {title!r} among {have!r}" for title in titles_wanted if title not in have]
+        return check
+
+    def credential_kept(state: dict) -> list[str]:
+        return expect(state, password=None)
+
+    def download_done(state: dict) -> list[str]:
+        items = [item for item in state.get("download_items") or [] if item.startswith("paper.pdf ")]
+        if not items:
+            return [f"no paper.pdf among {state.get('download_items')!r}"]
+        name, status, path = items[-1].split(" ", 2)
+        problems = [] if status == "Complete" else [f"paper.pdf is {status}"]
+        if not path.startswith(driver.downloads_folder):
+            problems.append(f"paper.pdf went to {path}, not {driver.downloads_folder}")
+        elif not driver.downloaded(path):
+            problems.append(f"{path} is not on disk")
+        return problems
+
+    return [
+        ("library-left", lambda: driver.command("action openarc::ViewLibrary"), dict(library=None, sidebar=True)),
+        ("hidden-browser", lambda: None, lambda state: driver.hidden_browser()),
+        ("extension-listed", lambda: None, extension_listed),
+        ("extension-content", open_location(f"{local}/engine-extension.html"),
+         dict(shown=lambda title: (title or "").startswith("Extension tabs") and " self" in title)),
+        ("extension-popup", open_popup, popup_ran),
+        ("find-page", open_location(f"{site}/article.html"), dict(shown=lambda title: (title or "").startswith("A Long"))),
+        ("find-matches", find("posuere"), dict(find_bar=True, find_matches=lambda count: (count or 0) >= 2)),
+        ("find-matches-closed", lambda: driver.key("Escape"), dict(find_bar=False)),
+        ("opener-page", open_location(f"{site}/engine-opener.html"), dict(shown="Opener")),
+        ("opener-child", lambda: driver.click_page(0.6, 0.5), both("Child with opener", "Opener answered")),
+        ("permission-page", open_location(f"{site}/engine-permission.html"), dict(shown="Permissions")),
+        ("permission-asked", lambda: driver.click_page(0.6, 0.5),
+         dict(permission=lambda text: "windowManagement" in (text or ""))),
+        ("permission-allowed", lambda: driver.command("permission allow"),
+         dict(permission=None, shown="Window management granted")),
+        ("permission-asked-again", lambda: driver.click_page(0.6, 0.5),
+         dict(permission=lambda text: "notifications" in (text or ""))),
+        ("permission-blocked", lambda: driver.command("permission block"),
+         dict(permission=None, shown="Notifications denied")),
+        ("password-page", open_location(f"{site}/engine-login.html"), dict(shown="Sign in")),
+        ("password-save-asked", lambda: driver.click_page(0.35, 0.2),
+         dict(shown="Signed in", password=lambda text: (text or "").startswith("save ") and USERNAME in text)),
+        ("password-saved", lambda: driver.command("password save"), credential_kept),
+        ("password-fill-asked", open_location(f"{site}/engine-login.html"),
+         dict(password=lambda text: (text or "").startswith("fill ") and USERNAME in text)),
+        ("password-filled", lambda: driver.command("password fill"), dict(shown=f"Sign in filled {USERNAME}")),
+        ("download", open_location(f"{site}/download-document.html"), download_done),
+        ("sandbox", lambda: None, lambda state: driver.sandbox()),
+    ]
+
+
+def run(driver: Driver, names: set[str]) -> None:
+    driver.start()
+    results = []
+    try:
+        for name, action, wanted in scenario(driver):
+            if names and name not in names:
+                continue
+            before = driver.state()
+            try:
+                action()
+            except RuntimeError as error:
+                driver.log(f"{name}: {error}")
+            time.sleep(1.5)
+
+            def check() -> tuple[dict, list[str]]:
+                state = driver.state()
+                return state, (wanted(state) if callable(wanted) else expect(state, **wanted))
+
+            state, problems = check()
+            # A step whose state takes a moment (a page loading, a prompt coming up) gets a little longer.
+            for _ in range(3):
+                if not problems:
+                    break
+                time.sleep(2)
+                state, problems = check()
+            driver.shot(name)
+            results.append({"name": name, "ok": not problems, "problems": problems, "before": before, "state": state})
+            driver.log(f"{name:24} {'ok' if not problems else 'FAILED: ' + '; '.join(problems)}")
+    finally:
+        driver.stop()
+    driver.report.mkdir(parents=True, exist_ok=True)
+    (driver.report / "results.json").write_text(json.dumps(results, indent=1, ensure_ascii=False))
+    failed = [result["name"] for result in results if not result["ok"]]
+    driver.log(f"{len(results) - len(failed)} of {len(results)} steps passed; report {driver.report}")
+    sys.exit(1 if failed else 0)

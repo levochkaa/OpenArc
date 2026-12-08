@@ -1,13 +1,21 @@
 # Drives the GPUI shell on Windows for checks (docs/gpui-shell.md): starts it in the signed-in user's desktop
 # session from an SSH session, captures its window, and sends it clicks, keys and text without bringing it to the
 # front. Run over `ssh win`:
-#   powershell -File windows_check.ps1 start <exe> [arg]    start the shell in the desktop session
+#   powershell -File windows_check.ps1 start <exe> [arg:<arguments>]
+#                                                          start the shell in the desktop session, with
+#                                                          OPENARC_DATA_DIR and OPENARC_SHELL_CONTROL when set
 #   powershell -File windows_check.ps1 shot <png>          capture the shell's window (PrintWindow)
 #   powershell -File windows_check.ps1 click <x> <y>       left click at window pixels
 #   powershell -File windows_check.ps1 text <text>         type text into the focused element (WM_CHAR)
 #   powershell -File windows_check.ps1 key <vk> [ctrl]     press a virtual key, with Ctrl when asked
 #   powershell -File windows_check.ps1 wheel <x> <y> <n>   turn the wheel n notches at window pixels (negative: down)
 #   powershell -File windows_check.ps1 close               close the shell's window, as its close button does
+#   powershell -File windows_check.ps1 all-windows         every top-level window of the shell's processes, shown
+#                                                          or not: handle, visible, class, title
+#   powershell -File windows_check.ps1 processes           the shell's processes: id, name, command line
+#   powershell -File windows_check.ps1 forget-credentials <prefix>
+#                                                          takes the shell's sign-ins whose key starts with this
+#                                                          out of the credential store (a check's own)
 #   powershell -File windows_check.ps1 stop                end the shell
 param([string]$Action, [string]$A1, [string]$A2, [string]$A3)
 $ErrorActionPreference = "Stop"
@@ -184,6 +192,62 @@ public static class ShellWindow {
   public static void Close(IntPtr hwnd) {
     PostMessage(hwnd, 0x0010, IntPtr.Zero, IntPtr.Zero);  // WM_CLOSE
   }
+
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd, System.Text.StringBuilder text, int size);
+
+  [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+  static extern bool CredEnumerate(string filter, uint flags, out int count, out IntPtr credentials);
+  [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+  static extern bool CredDelete(string target, uint type, uint flags);
+  [DllImport("advapi32.dll")] static extern void CredFree(IntPtr buffer);
+
+  // Deletes the generic credentials whose target starts with this, as GPUI names a sign-in's ("zed:url=<key>").
+  public static string Forget(string prefix) {
+    int count; IntPtr list;
+    if (!CredEnumerate("zed:url=" + prefix + "*", 0, out count, out list)) return "none";
+    var forgotten = new System.Text.StringBuilder();
+    for (int i = 0; i < count; i++) {
+      IntPtr credential = Marshal.ReadIntPtr(list, i * IntPtr.Size);
+      // CREDENTIALW: Flags, Type, then TargetName.
+      uint type = (uint)Marshal.ReadInt32(credential, 4);
+      string target = Marshal.PtrToStringUni(Marshal.ReadIntPtr(credential, 8));
+      if (CredDelete(target, type, 0)) forgotten.AppendLine(target);
+    }
+    CredFree(list);
+    return forgotten.Length > 0 ? forgotten.ToString() : "none";
+  }
+
+  // The browser window: the largest shown top-level window of these processes that no other window owns (an
+  // extension's popup, for one, is a window of its own too).
+  public static IntPtr Browser(uint[] pids) {
+    IntPtr best = IntPtr.Zero; long area = 0;
+    EnumWindows((window, data) => {
+      uint owner; GetWindowThreadProcessId(window, out owner);
+      if (Array.IndexOf(pids, owner) >= 0 && IsWindowVisible(window) && GetWindow(window, 4) == IntPtr.Zero) {
+        var name = new System.Text.StringBuilder(128); GetClassName(window, name, 128);
+        RECT r; GetWindowRect(window, out r);
+        long size = (long)(r.Right - r.Left) * (r.Bottom - r.Top);
+        if (name.ToString() == "Zed::Window" && size > area) { area = size; best = window; }
+      }
+      return true;
+    }, IntPtr.Zero);
+    return best;
+  }
+
+  // Every top-level window of these processes, shown or not: handle, visible, class, title.
+  public static string All(uint[] pids) {
+    var lines = new System.Text.StringBuilder();
+    EnumWindows((window, data) => {
+      uint owner; GetWindowThreadProcessId(window, out owner);
+      if (Array.IndexOf(pids, owner) >= 0) {
+        var name = new System.Text.StringBuilder(128); GetClassName(window, name, 128);
+        var title = new System.Text.StringBuilder(256); GetWindowText(window, title, 256);
+        lines.AppendFormat("{0}\t{1}\t{2}\t{3}\n", window, IsWindowVisible(window) ? "visible" : "hidden", name, title);
+      }
+      return true;
+    }, IntPtr.Zero);
+    return lines.ToString();
+  }
 }
 "@
 
@@ -193,7 +257,8 @@ function Invoke-InDesktopSession {
   $result = Join-Path (Split-Path $PSCommandPath) "check-result.txt"
   Remove-Item $result -ErrorAction SilentlyContinue
   $arguments = (@($Action, $A1, $A2, $A3) | Where-Object { $_ } | ForEach-Object { '"' + $_ + '"' }) -join ' '
-  $command = 'cmd /c powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $PSCommandPath +
+  # A headless console host: no console window comes up on the user's desktop or takes its focus.
+  $command = 'conhost.exe --headless cmd /c powershell -NoProfile -ExecutionPolicy Bypass -File "' + $PSCommandPath +
     '" ' + $arguments + ' > "' + $result + '" 2>&1'
   schtasks.exe /Create /TN OpenArcGPUIShellCheckAction /TR $command /SC ONCE /ST 23:59 /IT /RL LIMITED /F /RU $env:USERNAME | Out-Null
   schtasks.exe /Run /TN OpenArcGPUIShellCheckAction | Out-Null
@@ -205,7 +270,8 @@ function Invoke-InDesktopSession {
   if (Test-Path $result) { Get-Content $result }
 }
 
-if ($Action -in @("shot", "windows", "click", "text", "key", "close", "wheel") -and (Get-Process -Id $PID).SessionId -eq 0) {
+if ($Action -in @("shot", "windows", "click", "text", "key", "close", "wheel", "all-windows", "forget-credentials") -and
+    (Get-Process -Id $PID).SessionId -eq 0) {
   Invoke-InDesktopSession
   exit
 }
@@ -214,10 +280,9 @@ if ($Action -in @("shot", "windows", "click", "text", "key", "close", "wheel") -
 [ShellWindow]::SetProcessDpiAwarenessContext([IntPtr](-4)) | Out-Null
 
 function Shell-Window {
-  $process = Shell-Processes |
-    Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
-  if (-not $process) { throw "the shell has no window" }
-  return $process.MainWindowHandle
+  $window = [ShellWindow]::Browser([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }))
+  if ($window -eq [IntPtr]::Zero) { throw "the shell has no window" }
+  return $window
 }
 
 switch ($Action) {
@@ -227,8 +292,17 @@ switch ($Action) {
     # One more argument may follow as arg:<argument>: PowerShell would take a bare --switch for a parameter.
     $extra = $A2 -replace '^arg:', ''
     $arguments = "--no-activate --openarc-shell-log=debug --openarc-shell-log-file=$log $extra"
-    # A task that runs only in the signed-in user's session shows its windows on that desktop.
-    $command = '"' + $A1 + '" ' + $arguments
+    # A task that runs only in the signed-in user's session shows its windows on that desktop. It starts the shell
+    # from a script beside it, which also hands it this session's OPENARC_DATA_DIR and OPENARC_SHELL_CONTROL.
+    $launcher = Join-Path (Split-Path $PSCommandPath) "check-launch.ps1"
+    $lines = @()
+    foreach ($name in @("OPENARC_DATA_DIR", "OPENARC_SHELL_CONTROL")) {
+      $value = [Environment]::GetEnvironmentVariable($name)
+      if ($value) { $lines += "`$env:$name = '$value'" }
+    }
+    $lines += "Start-Process -FilePath '$A1' -ArgumentList '$arguments'"
+    Set-Content -Path $launcher -Value $lines -Encoding UTF8
+    $command = 'conhost.exe --headless powershell -NoProfile -ExecutionPolicy Bypass -File "' + $launcher + '"'
     schtasks.exe /Create /TN OpenArcGPUIShellCheck /TR $command /SC ONCE /ST 23:59 /IT /RL LIMITED /F /RU $env:USERNAME | Out-Null
     schtasks.exe /Run /TN OpenArcGPUIShellCheck | Out-Null
     "started"
@@ -240,6 +314,13 @@ switch ($Action) {
   "key" { [ShellWindow]::Key((Shell-Window), [int]$A1, $A2 -eq "ctrl"); "pressed" }
   "wheel" { [ShellWindow]::Wheel((Shell-Window), [int]$A1, [int]$A2, [int]$A3); "scrolled" }
   "close" { [ShellWindow]::Close((Shell-Window)); "closing" }
+  "forget-credentials" { [ShellWindow]::Forget($A1) }
+  "all-windows" { [ShellWindow]::All([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id })) }
+  "processes" {
+    $ids = @(Shell-Processes | ForEach-Object { $_.Id })
+    Get-CimInstance Win32_Process | Where-Object { $ids -contains $_.ProcessId } |
+      ForEach-Object { "{0}`t{1}`t{2}" -f $_.ProcessId, $_.Name, $_.CommandLine }
+  }
   "stop" {
     Shell-Processes | Stop-Process -Force
     schtasks.exe /Delete /TN OpenArcGPUIShellCheck /F 2>$null | Out-Null

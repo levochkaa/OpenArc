@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Permissions</title>
+<style>html,body{margin:0;height:100%;background:#fff6e5;color:#432;font:600 24px system-ui,sans-serif}
+body{display:flex;align-items:center;justify-content:center}</style>
+<body>The first click asks to manage windows, the second to show notifications.</body>
+<script>
+// Each answer goes to the title as the site's permission then stands.
+let clicks = 0;
+const state = (name) => navigator.permissions.query({ name }).then((status) => status.state, () => "unknown");
+document.addEventListener("click", () => {
+  clicks += 1;
+  if (clicks === 1) {
+    document.title = "Window management asked";
+    window.getScreenDetails().then(
+      () => state("window-management").then((value) => (document.title = `Window management ${value}`)),
+      () => state("window-management").then((value) => (document.title = `Window management ${value}`)),
+    );
+  } else if (clicks === 2) {
+    document.title = "Notifications asked";
+    Notification.requestPermission().then((value) => (document.title = `Notifications ${value}`));
+  }
+});
+</script>

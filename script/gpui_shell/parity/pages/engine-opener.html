@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Opener</title>
+<style>html,body{margin:0;height:100%;background:#e8f0ff;color:#234;font:600 24px system-ui,sans-serif}
+body{display:flex;align-items:center;justify-content:center}</style>
+<body>A click opens a page that answers its opener.</body>
+<script>
+document.addEventListener("click", () => window.open("engine-opener-child.html"));
+window.addEventListener("message", (event) => {
+  if (event.data === "child here") document.title = "Opener answered";
+});
+</script>

@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""The parity scenario on Windows (checks.py, docs/gpui-parity.md): the GPUI shell on the Chrome engine on the
+Windows laptop, in the signed-in user's session, from parity.py's profile fixture and pages. Presses go through the
+shell's control file; clicks, keys and text are posted to the shell's windows by `windows_check.ps1`, which runs in
+that session, and screenshots are of the shell's own windows only. The run keeps to its own data folder, download
+folder and sign-ins (`--runtime-suffix`), which it takes out of the credential store at the end.
+
+  script/gpui_shell/windows_check.py            run every step; the report is ~/Library/Caches/OpenArcParity/windows
+  script/gpui_shell/windows_check.py STEP...    run those steps only, in the scenario's order
+
+Needs `script/gpui_shell.sh windows-build` with the Chrome engine laid out, and `parity.py prepare` for the fixture.
+The pages are served from the Linux build host (`wsl`), which shares the laptop's loopback (mirrored networking).
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+import time
+
+from checks import EXTENSION, FIXTURE, PAGES, WORK, Driver, run, wait
+
+WSL = "wsl"
+WIN = "win"
+FOLDER = r"C:\Users\lev\OpenArcGPUI"
+# The same folder from the Linux build host, which writes the run's files and the control file there.
+MOUNT = "/mnt/c/Users/lev/OpenArcGPUI"
+DATA = "check-data"
+DOWNLOADS = "check-downloads"
+CONTROL = "check-control.txt"
+PORT = 47732
+SUFFIX = "parity-check"
+# Windows' virtual keys.
+KEYS = {"Return": "13", "Escape": "27", "Tab": "9"}
+
+
+def ssh(host: str, command: str, check: bool = True, timeout: int = 120) -> str:
+    # Windows answers errors in its console code page.
+    result = subprocess.run(["ssh", host, command], capture_output=True, text=True, errors="replace", timeout=timeout)
+    if check and result.returncode != 0:
+        raise RuntimeError(f"{command[:120]}: {(result.stderr or result.stdout).strip()[:400]}")
+    return result.stdout
+
+
+def windows(action: str, *arguments: str, timeout: int = 60) -> str:
+    """A `windows_check.ps1` action on the laptop; each argument stays one, spaces and all."""
+    quoted = " ".join("'" + argument.replace("'", "''") + "'" for argument in arguments)
+    return ssh(WIN, f"$env:OPENARC_DATA_DIR = '{FOLDER}\\{DATA}'; "
+                    f"$env:OPENARC_SHELL_CONTROL = '{FOLDER}\\{CONTROL}'; "
+                    f"powershell -NoProfile -ExecutionPolicy Bypass -File {FOLDER}\\windows_check.ps1 {action} {quoted}",
+               check=False, timeout=timeout)
+
+
+class Windows(Driver):
+    name = "windows"
+    report = WORK / "windows"
+    site = f"openarc-parity.localhost:{PORT}"
+    local_site = f"127.0.0.1:{PORT}"
+    downloads_folder = f"{FOLDER}\\{DOWNLOADS}"
+
+    def start(self) -> None:
+        self.log("Starting the shell on the fixture …")
+        windows("stop")
+        self.forget_sign_ins()
+        ssh(WSL, f"rm -rf {MOUNT}/{DATA} {MOUNT}/{DOWNLOADS} {MOUNT}/check-extension; "
+                 f"mkdir -p {MOUNT}/{DATA}/Session {MOUNT}/{DOWNLOADS} {MOUNT}/check-extension "
+                 f"openarc-desktop/windows-pages; : > {MOUNT}/{CONTROL}; rm -f {MOUNT}/check-control.out")
+        subprocess.run(["rsync", "-rt", f"{FIXTURE}/", f"{WSL}:{MOUNT}/{DATA}/Session/"], check=True)
+        subprocess.run(["rsync", "-rt", f"{EXTENSION}/", f"{WSL}:{MOUNT}/check-extension/"], check=True)
+        subprocess.run(["rsync", "-a", "--delete", f"{PAGES}/", f"{WSL}:openarc-desktop/windows-pages/"], check=True)
+        downloads = self.downloads_folder.replace("\\", "\\\\")
+        ssh(WSL, f"printf 'browser.settings.downloadDirectoryPath\\ttext\\t%s\\n' '{downloads}' "
+                 f"> {MOUNT}/{DATA}/Preferences; "
+                 # A fresh page server each run on the shared loopback, answering before the shell asks it.
+                 f"pkill -f '^python3 -m http.server {PORT}'; (cd openarc-desktop/windows-pages && "
+                 f"setsid -f python3 -m http.server {PORT} --bind 127.0.0.1 >/dev/null 2>&1); "
+                 f"for i in $(seq 50); do timeout 2 curl -sf -o /dev/null http://127.0.0.1:{PORT}/blue.html && break; "
+                 f"sleep 0.2; done")
+        arguments = (f"arg:--openarc-engine=chrome --runtime-suffix={SUFFIX} "
+                     f"--load-extension={FOLDER}\\check-extension")
+        self.log(windows("start", f"{FOLDER}\\openarc.exe", arguments).strip())
+        if not wait(lambda: self.state().get("shown") is not None, 90):
+            raise RuntimeError("the shell did not answer its control file")
+        time.sleep(3)
+
+    def stop(self) -> None:
+        windows("close")
+        time.sleep(5)
+        windows("stop")
+        self.forget_sign_ins()
+        ssh(WSL, f"pkill -f '^python3 -m http.server {PORT}'", check=False)
+
+    def forget_sign_ins(self) -> None:
+        """The run's sign-ins leave the credential store, which only the desktop session can open."""
+        windows("forget-credentials", f"openarc-password.runtime-{SUFFIX}:")
+
+    def append_control(self, line: str) -> None:
+        ssh(WSL, f"printf '%s\\r\\n' '{line.replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}' "
+                 f">> {MOUNT}/{CONTROL}")
+
+    def read_answers(self) -> str:
+        return ssh(WSL, f"cat {MOUNT}/check-control.out 2>/dev/null", check=False)
+
+    def shot(self, name: str) -> None:
+        self.report.mkdir(parents=True, exist_ok=True)
+        windows("shot", f"{FOLDER}\\shot-{name}.png")
+        subprocess.run(["scp", "-q", f"{WIN}:C:/Users/lev/OpenArcGPUI/shot-{name}.png", str(self.report / f"{name}.png")],
+                       check=False)
+
+    def window(self) -> tuple[int, int]:
+        """The shell's window's size in device pixels."""
+        # The largest of the shell's windows is the browser window (an extension's popup is another).
+        sizes = []
+        for line in windows("windows").splitlines():
+            parts = line.split()
+            if len(parts) >= 5 and parts[1] == "Zed::Window" and "x" in parts[3] and parts[4] == "owner=0":
+                width, height = parts[3].split("x")
+                sizes.append((int(width) * int(height), int(width), int(height)))
+        return max(sizes)[1:] if sizes else (1920, 1230)
+
+    def take_keyboard(self) -> None:
+        width, height = self.window()
+        windows("click", str(int(width * 0.06)), str(int(height * 0.85)))
+        time.sleep(0.5)
+
+    def click_page(self, fx: float, fy: float) -> None:
+        width, height = self.window()
+        windows("click", str(int(width * fx)), str(int(height * fy)))
+
+    def type_text(self, text: str) -> None:
+        windows("text", text)
+
+    def key(self, name: str) -> None:
+        if name == "ctrl+a":
+            windows("key", "65", "ctrl")
+        else:
+            windows("key", KEYS[name])
+
+    def hidden_browser(self) -> list[str]:
+        listing = [line.split("\t") for line in windows("all-windows").splitlines() if "\t" in line]
+        problems = [f"a window of Chrome's shows: {row}" for row in listing
+                    if row[1] == "visible" and not row[2].startswith("Zed::") and row[2] != "PseudoConsoleWindow"]
+        # Chrome's browser window: a frame with the active tab's title, never shown.
+        if not any(row[1] == "hidden" and row[2] == "Chrome_WidgetWin_1" and len(row) > 3 and row[3] for row in listing):
+            problems.append(f"no hidden Chrome window among {listing!r}")
+        return problems
+
+    def sandbox(self) -> list[str]:
+        processes = [line.split("\t") for line in windows("processes").splitlines() if "\t" in line]
+        renderers = [row for row in processes if len(row) > 2 and "--type=renderer" in row[2]]
+        if not renderers:
+            return [f"no renderer among {[row[:2] for row in processes]!r}"]
+        return [f"renderer {row[0]} runs without the sandbox" for row in processes
+                if len(row) > 2 and "--no-sandbox" in row[2]]
+
+    def downloaded(self, path: str) -> bool:
+        local = MOUNT + path[len(FOLDER):].replace("\\", "/")
+        return ssh(WSL, f"test -s '{local}' && echo yes", check=False).strip() == "yes"
+
+
+if __name__ == "__main__":
+    run(Windows(), set(sys.argv[1:]))
