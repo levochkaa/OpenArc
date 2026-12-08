@@ -413,6 +413,9 @@ def signing_identity() -> str:
 
 # The cua-driver session's label: a new one each run, and again whenever cua-driver ended the last one.
 _CUA_SESSION = [0]
+# Sessions whose agent cursor is off: a pointer with the session's name, it floats over the screen and would show in
+# the captures taken from it.
+_CURSOR_OFF: set[str] = set()
 
 
 def cua(tool: str, arguments: dict) -> dict:
@@ -423,6 +426,10 @@ def cua(tool: str, arguments: dict) -> dict:
         if result.returncode == 0 or "session has ended" not in (result.stderr + result.stdout):
             break
         _CUA_SESSION[0] += 1
+    if result.returncode == 0 and payload["session"] not in _CURSOR_OFF:
+        _CURSOR_OFF.add(payload["session"])
+        run(["cua-driver", "call", "set_agent_cursor_enabled",
+             json.dumps({"session": payload["session"], "enabled": False})], check=False)
     text = result.stdout.strip()
     try:
         data = json.loads(text) if text else {}
@@ -1765,9 +1772,6 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
     pages = Pages()
     results = []
     global WINDOW_FRAME
-    # cua-driver's agent cursor, a pointer with the session's name, floats over the screen and would show in the
-    # captures taken from it: off for the run, as it was after.
-    cursor_was_on = agent_cursor(False)
     try:
         # The copies' windows on the run's own display, at the same place in it as on a screen of their own.
         DISPLAY[0] = RunDisplay()
@@ -1856,21 +1860,7 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
                 copy.stop()
             DISPLAY[0].close()
             DISPLAY[0] = None
-        if cursor_was_on:
-            agent_cursor(True)
     return results
-
-
-def agent_cursor(enabled: bool) -> bool:
-    """Turns cua-driver's agent cursor on or off; whether it was on."""
-    state = subprocess.run(["cua-driver", "call", "get_agent_cursor_state", "{}"], capture_output=True, text=True)
-    try:
-        was_on = bool(json.loads(state.stdout).get("enabled"))
-    except ValueError:
-        return False
-    subprocess.run(["cua-driver", "call", "set_agent_cursor_enabled", json.dumps({"enabled": enabled})],
-                   capture_output=True, text=True)
-    return was_on
 
 
 def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
