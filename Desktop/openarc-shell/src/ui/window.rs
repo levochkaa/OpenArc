@@ -1111,7 +1111,8 @@ impl BrowserWindow {
         cx.notify();
     }
 
-    /// A page sent a sign-in: unless the site's kept one is the same, the shell asks whether to keep it.
+    /// A page sent a sign-in: unless one of the site's kept ones is the same, the shell asks whether to keep it. A
+    /// sign-in for a username the site has none for yet is kept beside the others.
     fn password_submitted(
         &mut self,
         page: PageId,
@@ -1125,18 +1126,19 @@ impl BrowserWindow {
         if password.is_empty() || self.never_save_passwords.contains(&origin) {
             return;
         }
-        let key = password_prompt::credential_key(&origin);
-        let kept = cx.read_credentials(&key);
+        let kept = Self::kept_sign_ins(&origin, cx);
         cx.spawn_in(window, async move |this, cx| {
-            let kept = kept.await.unwrap_or_else(|error| {
-                log::warn!("cannot read the kept sign-in: {error:#}");
-                None
-            });
-            if kept.as_ref().is_some_and(|(user, secret)| *user == username && secret.as_slice() == password.as_bytes())
-            {
+            let kept = kept.await;
+            if kept.iter().any(|(user, secret)| *user == username && secret.as_slice() == password.as_bytes()) {
                 return;
             }
-            let update = kept.as_ref().is_some_and(|(user, _)| *user == username);
+            let update = kept.iter().any(|(user, _)| *user == username);
+            // The site's first sign-in, or the one it replaces, keeps the site's key; another goes beside it.
+            let key = if kept.first().is_none_or(|(user, _)| *user == username) {
+                password_prompt::credential_key(&origin)
+            } else {
+                password_prompt::account_key(&origin, &username)
+            };
             this.update_in(cx, |this, window, cx| {
                 let ask = password_prompt::PasswordAsk::Save {
                     host: password_prompt::host_of(&origin),
@@ -1149,6 +1151,9 @@ impl BrowserWindow {
                     ask,
                     move |this, choice, cx| match choice {
                         password_prompt::PasswordChoice::Save => {
+                            if key != password_prompt::credential_key(&origin) {
+                                password_prompt::add_further_account(&origin, &username);
+                            }
                             let write = cx.write_credentials(&key, &username, password.as_bytes());
                             cx.background_executor()
                                 .spawn(async move {
@@ -1172,7 +1177,28 @@ impl BrowserWindow {
         .detach();
     }
 
-    /// A page has a password form: the site's kept sign-in is offered to fill it.
+    /// The site's kept sign-ins, its first one first: username and password.
+    fn kept_sign_ins(origin: &str, cx: &mut Context<Self>) -> Task<Vec<(String, Vec<u8>)>> {
+        let mut reads = vec![cx.read_credentials(&password_prompt::credential_key(origin))];
+        reads.extend(
+            password_prompt::further_accounts(origin)
+                .iter()
+                .map(|username| cx.read_credentials(&password_prompt::account_key(origin, username))),
+        );
+        cx.background_executor().spawn(async move {
+            let mut kept = Vec::new();
+            for read in reads {
+                match read.await {
+                    Ok(Some(account)) => kept.push(account),
+                    Ok(None) => {}
+                    Err(error) => log::warn!("cannot read a kept sign-in: {error:#}"),
+                }
+            }
+            kept
+        })
+    }
+
+    /// A page has a password form: the site's kept sign-ins are offered to fill it, and the one chosen fills it.
     fn password_form_found(
         &mut self,
         page: PageId,
@@ -1182,21 +1208,26 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) {
         let Some(origin) = password_prompt::origin_of(&url) else { return };
-        let kept = cx.read_credentials(&password_prompt::credential_key(&origin));
+        let kept = Self::kept_sign_ins(&origin, cx);
         cx.spawn_in(window, async move |this, cx| {
-            let Some((username, secret)) = kept.await.ok().flatten() else { return };
-            let password = String::from_utf8_lossy(&secret).into_owned();
+            let kept = kept.await;
+            if kept.is_empty() {
+                return;
+            }
             this.update_in(cx, |this, window, cx| {
                 let ask = password_prompt::PasswordAsk::Fill {
                     host: password_prompt::host_of(&origin),
-                    accounts: vec![username.clone()],
+                    accounts: kept.iter().map(|(username, _)| username.clone()).collect(),
                 };
                 this.show_password_prompt(
                     page,
                     ask,
                     move |this, choice, _| {
-                        if choice == password_prompt::PasswordChoice::Fill(0) {
-                            this.engine.fill_password(page, &frame, &origin, &username, &password);
+                        if let password_prompt::PasswordChoice::Fill(index) = choice
+                            && let Some((username, secret)) = kept.get(index)
+                        {
+                            let password = String::from_utf8_lossy(secret);
+                            this.engine.fill_password(page, &frame, &origin, username, &password);
                         }
                     },
                     window,

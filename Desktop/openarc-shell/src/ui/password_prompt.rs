@@ -1,7 +1,8 @@
 //! Save a sign-in, or fill a kept one, as the AppKit interface's `BrowserPasswordPromptView` asks over the page's
 //! top trailing corner: "Save password for <site>?" with the username and Never, Not Now and Save; or "Sign in to
 //! <site>" with the kept accounts. The sign-ins live in the system's credential store (the Keychain, Windows'
-//! Credential Manager, the Secret Service), one per site.
+//! Credential Manager, the Secret Service): a site's first under its key, each further one under the key and its
+//! username, whose names the preferences list.
 
 use gpui::{Context, EventEmitter, FontWeight, Pixels, Role, SharedString, Window, div, prelude::*, px};
 
@@ -31,6 +32,29 @@ pub enum PasswordChoice {
 /// The credential store's key for a site's sign-in.
 pub fn credential_key(origin: &str) -> String {
     format!("{}{origin}", credential_prefix())
+}
+
+/// The key of a site's further sign-in, past the first.
+pub fn account_key(origin: &str, username: &str) -> String {
+    format!("{}#{username}", credential_key(origin))
+}
+
+fn accounts_preference(origin: &str) -> String {
+    format!("browser.passwords.furtherAccounts.{origin}")
+}
+
+/// The usernames of a site's further sign-ins, in the order they were kept.
+pub fn further_accounts(origin: &str) -> Vec<String> {
+    openarc_native::defaults_strings(&accounts_preference(origin))
+}
+
+/// Lists one more of a site's sign-ins by its username.
+pub fn add_further_account(origin: &str, username: &str) {
+    let mut accounts = further_accounts(origin);
+    if !accounts.iter().any(|account| account == username) {
+        accounts.push(username.to_owned());
+        openarc_native::set_defaults_strings(&accounts_preference(origin), &accounts);
+    }
 }
 
 /// What every sign-in's key starts with: a copy started with a runtime suffix keeps its own, so an automated check
