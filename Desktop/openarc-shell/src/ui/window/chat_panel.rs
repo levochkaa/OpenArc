@@ -1,9 +1,10 @@
 //! The window's chat panel (docs/chat.md), placed as the AppKit interface places it (`BrowserRootView
 //! .refreshChatPanel`, `BrowserWindowChromeLayout.chatFrame`): on the window's edge across from the sidebar, the
 //! window's height inside its edge insets, 400 pt wide (320–720 by its inner edge), the page and its bars narrowing
-//! beside it by its width and 8 pt at once. It slides in from that edge while fading in on the sidebar's curve
-//! (0.08 s) and leaves the same way. It stays whichever tab shows; incognito windows have none. The panel itself is
-//! the AppKit interface's `BrowserChatPanelView`, from the Mac app the shell runs in (`openarc_native::chat`).
+//! beside it by its width and 8 pt once it has slid in from that edge, fading in on the sidebar's curve (0.08 s); it
+//! leaves the same way, the page widening at once. It stays whichever tab shows; incognito windows have none. The
+//! panel itself is the AppKit interface's `BrowserChatPanelView`, from the Mac app the shell runs in
+//! (`openarc_native::chat`).
 
 use gpui::{AnyElement, Context, Focusable as _, NativeView, Pixels, Window, div, prelude::*, px};
 
@@ -60,9 +61,12 @@ impl BrowserWindow {
         self.chat_panel.shown
     }
 
-    /// The width the page's frame leaves for the panel: its width and gap from the moment it shows.
+    /// The width the page's frame leaves for the panel: its width and gap once it has slid in, as the AppKit page
+    /// keeps its size while the panel moves over it (recorded: the page narrows as the panel lands); none from the
+    /// moment it leaves.
     pub(super) fn chat_reserve(&self) -> Pixels {
-        if self.chat_panel.shown { px(self.chat_panel.width + GAP) } else { px(0.) }
+        let panel = &self.chat_panel;
+        if panel.shown && !panel.progress.is_running() { px(panel.width + GAP) } else { px(0.) }
     }
 
     /// The panel's view, made on first use, whose buttons come back to this window.
