@@ -2332,6 +2332,8 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         return windows_step(step, copies, out)
     if step.get("relaunch_frames"):
         return relaunch_frames_step(step, copies, out)
+    if "relaunch_defaults" in step:
+        relaunch_with_defaults(step, copies)
     if "web_app" in step:
         return web_app_step(step, copies, out)
     if step.get("account"):
@@ -2511,6 +2513,12 @@ LONE_INCOGNITO_STEPS: list[dict] = [
     # one, centered at 1360 x 860.
     {"name": "first-window-frame-restored", "relaunch_frames": True},
     {"name": "first-window-frame-centered", "relaunch_frames": True, "forget": True},
+    # Settings' blurred background, the Mac app's default: what lies behind the window shows through its blur where
+    # nothing covers it (the run's own display behind both), then the solid background again for the steps after.
+    {"name": "window-blurred", "relaunch_defaults": {"browser.settings.blurredChromeBackgroundEnabled": True},
+     "settle": 2.5},
+    {"name": "window-solid", "relaunch_defaults": {"browser.settings.blurredChromeBackgroundEnabled": False},
+     "settle": 2.5},
 ]
 SCENARIO.extend(LONE_INCOGNITO_STEPS)
 
@@ -2773,6 +2781,21 @@ def relaunch_frames_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> di
         copy.place()
         copy.elements("browser.sidebar.")
     return result
+
+
+def relaunch_with_defaults(step: dict, copies: tuple[Copy, Copy]) -> None:
+    """Both copies quit, take these settings (`-bool` values, as the run writes its own) and start again where the
+    run places them; the step then captures the window as any other. The AppKit interface reads its settings once."""
+    for copy in copies:
+        copy.stop()
+        for key, value in step["relaunch_defaults"].items():
+            run(["/usr/bin/defaults", "write", copy.bundle_id, key, "-bool", "YES" if value else "NO"])
+    for copy in copies:
+        copy.launch()
+        copy.find_window()
+    for copy in copies:
+        copy.place()
+        copy.elements("browser.sidebar.")
 
 
 # MARK: - Web-app windows
