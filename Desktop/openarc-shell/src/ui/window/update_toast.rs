@@ -180,8 +180,10 @@ impl BrowserWindow {
                     .border_1()
                     .border_color(gray(1., 0.2))
                     .flex()
-                    .items_center()
                     .justify_center()
+                    // The title's 16 pt frame 4 pt down, drawn a point higher as the toast's own; the padding
+                    // starts inside the 1 pt line.
+                    .pt(px(2.))
                     .child(controls::text(toast.action.clone(), 12., FontWeight::MEDIUM, gpui::white())),
             )
             .on_click(|_, _, _| openarc_native::updates::perform_toast_action());
@@ -204,7 +206,8 @@ impl BrowserWindow {
                 div()
                     .absolute()
                     .left(px(8.))
-                    .top(px(4.))
+                    // The label's 16 pt frame at 4 pt: AppKit draws its line a point above GPUI's.
+                    .top(px(3.))
                     .w(px(inner.max(0.)))
                     .h(px(16.))
                     .flex()
