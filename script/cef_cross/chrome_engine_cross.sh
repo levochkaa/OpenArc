@@ -35,7 +35,9 @@ ARTIFACTS="$ROOT/artifacts"
 TARGET="${CHROME_ENGINE_TARGET:-mac}"
 case "$TARGET" in
   mac) OUT="out/OpenArc_arm64" ;;
-  linux | win) OUT="out/OpenArc_x64" ;;
+  linux) OUT="out/OpenArc_x64" ;;
+  # Its own name, so the Windows engine can build in the Linux engine's checkout (target_os linux and win).
+  win) OUT="out/OpenArc_win_x64" ;;
   *) echo "error: CHROME_ENGINE_TARGET is mac, linux or win, not $TARGET" >&2; exit 1 ;;
 esac
 FRAMEWORK="OpenArc Framework.framework"
