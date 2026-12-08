@@ -119,6 +119,13 @@ struct OpenWindow(Option<WindowHandle<SettingsWindow>>);
 
 impl Global for OpenWindow {}
 
+/// Draws the open Settings window again, for what changed outside it (the chats' account and agent).
+pub fn redraw(cx: &mut App) {
+    if let Some(handle) = cx.try_global::<OpenWindow>().and_then(|open| open.0) {
+        handle.update(cx, |_, _, cx| cx.notify()).ok();
+    }
+}
+
 /// Binds ⌘, and the action that opens Settings.
 pub fn install(cx: &mut App) {
     cx.on_action(|_: &OpenSettings, cx| cx.defer(|cx| open(None, cx)));

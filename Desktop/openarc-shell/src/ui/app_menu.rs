@@ -85,6 +85,22 @@ pub struct MenuState {
 #[action(namespace = openarc, no_json)]
 pub struct OpenMobileTab(pub String);
 
+/// File ▸ New Chat (⌘⇧O) or View ▸ Show Chat (⌘B), as the Mac app has them; none elsewhere.
+fn chat_item(toggle: bool, extra: &super::window::menu_commands::MenuExtras) -> Option<MenuItem> {
+    #[cfg(target_os = "macos")]
+    return Some(if toggle {
+        MenuItem::action(if extra.chat_shown { "Hide Chat" } else { "Show Chat" }, super::chat::ToggleChat)
+            .disabled(!extra.supports_chats)
+    } else {
+        MenuItem::action("New Chat", super::chat::NewChat).disabled(!extra.supports_chats)
+    });
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (toggle, extra);
+        None
+    }
+}
+
 fn unavailable(title: &'static str) -> MenuItem {
     MenuItem::action(title, Unavailable(title)).disabled(true)
 }
@@ -165,6 +181,12 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         ]);
     }
     bindings.extend(super::text_services::key_bindings(primary));
+    // After Format's Bold, which a page or a text field takes first: ⌘B shows the chat, as in the Mac app.
+    #[cfg(target_os = "macos")]
+    bindings.extend([
+        KeyBinding::new(key(format!("{p}-b")), super::chat::ToggleChat, None),
+        KeyBinding::new(key(format!("{p}-shift-o")), super::chat::NewChat, None),
+    ]);
     bindings
 }
 
@@ -232,6 +254,10 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                 MenuItem::action("New Note in Split View", NewNoteInSplitView).disabled(!state.can_add_split),
                 MenuItem::action("Import Notes…", commands::ImportNotes).disabled(!extra.supports_notes),
                 MenuItem::action("Export Notes…", commands::ExportNotes).disabled(!extra.can_export_notes),
+            ]
+            .into_iter()
+            .chain(chat_item(false, extra))
+            .chain([
                 MenuItem::separator(),
                 MenuItem::action("Close Window", CloseWindow),
                 MenuItem::action("Close Tab", CloseTab),
@@ -245,8 +271,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                 MenuItem::action("Print", commands::PrintPage).disabled(!extra.has_tab),
                 MenuItem::separator(),
                 MenuItem::action("Add Bookmark", super::window::ToggleBookmark),
-            ]
-            .into_iter()
+            ])
             // Only for a website with a web app manifest, as AppKit hides it otherwise.
             .chain(state.can_install_site.then(|| {
                 MenuItem::action(super::settings::strings::t("browser.web_app.install_action"), InstallCurrentSiteAsApp)
@@ -295,6 +320,10 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                 if state.sidebar_on_right { "Move Sidebar to the Left" } else { "Move Sidebar to the Right" },
                 ToggleSidebarPosition,
             ),
+        ]
+        .into_iter()
+        .chain(chat_item(true, extra))
+        .chain([
             MenuItem::action(
                 if state.site_toolbar { "Hide Toolbar" } else { "Show Toolbar" },
                 super::window::ToggleSiteToolbar,
@@ -390,7 +419,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             MenuItem::action("Open Extensions", super::window::OpenExtensions),
             MenuItem::separator(),
             MenuItem::os_action("Enter Full Screen", EnterFullScreen, OsAction::ToggleFullScreen),
-        ]),
+        ])),
         Menu::new("Spaces").items(
             [
                 MenuItem::action("New Space…", NewSpace),

@@ -21,6 +21,7 @@ fn main() {
             .file("shim/openarc_native_intelligence_mac.m")
             .file("shim/openarc_native_updates_mac.m")
             .file("shim/openarc_native_devtools_mac.m")
+            .file("shim/openarc_native_chat_mac.m")
             .file("shim/openarc_native_max_mac.m")
             .flag("-fobjc-arc")
             .compile("openarc_native_shim");

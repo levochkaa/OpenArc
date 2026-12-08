@@ -1,0 +1,134 @@
+// Chat for the shell (docs/chat.md). The chats, their agent, its sign-in and the panel are the AppKit interface's,
+// in the Mac app the shell runs in: its `OpenArcChat` class (`Sources/Browser/GPUIShell/BrowserGPUIChat.swift`) keeps
+// one store for the app and makes a panel view for each window, which the shell places beside its page. Everything
+// here runs on the main thread.
+
+#import <AppKit/AppKit.h>
+
+#include <stdbool.h>
+#include <string.h>
+
+@protocol OpenArcChatBridge
++ (void)configureWithStartSocket:(NSString* _Nullable (^)(void))startSocket
+                        openPage:(void (^)(NSString*))openPage
+                         changed:(void (^)(void))changed;
++ (NSView*)makePanelWithEvent:(void (^)(NSString*, NSString*))event;
++ (void)showChat:(NSString*)chat inPanel:(NSView*)panel;
++ (BOOL)focusPanel:(NSView*)panel;
++ (NSString*)newChat;
++ (BOOL)isWritten:(NSString*)chat;
++ (void)sendPrompt:(NSString*)prompt toChat:(NSString*)chat;
++ (void)deleteChat:(NSString*)chat;
++ (BOOL)isSignedIn;
++ (NSArray<NSString*>*)accountRow;
++ (NSArray<NSString*>*)agentRow;
++ (NSString*)agentDetail;
++ (NSString*)accountDetail;
+@end
+
+static Class<OpenArcChatBridge> OpenArcChatClass(void) {
+  Class bridge = NSClassFromString(@"OpenArcChat");
+  return [bridge respondsToSelector:@selector(makePanelWithEvent:)] ? (Class<OpenArcChatBridge>)bridge : nil;
+}
+
+static NSString* OpenArcChatText(const char* text) {
+  return text ? [NSString stringWithUTF8String:text] : @"";
+}
+
+static char* OpenArcChatCopy(NSString* text) {
+  return strdup((text ?: @"").UTF8String);
+}
+
+typedef const char* (*OpenArcChatSocket)(void* context);
+typedef void (*OpenArcChatText1)(void* context, const char* text);
+typedef void (*OpenArcChatChanged)(void* context);
+typedef void (*OpenArcChatEvent)(void* context, const char* kind, const char* argument);
+
+/// Sets the shell's side up; false when the app has no chat (a shell outside the Mac app).
+bool oa_chat_configure(OpenArcChatSocket socket, OpenArcChatText1 open_page, OpenArcChatChanged changed,
+                       void* context) {
+  Class<OpenArcChatBridge> bridge = OpenArcChatClass();
+  if (!bridge) return false;
+  [bridge
+      configureWithStartSocket:^NSString* {
+        const char* path = socket(context);
+        return path ? [NSString stringWithUTF8String:path] : nil;
+      }
+      openPage:^(NSString* url) {
+        open_page(context, url.UTF8String);
+      }
+      changed:^{
+        changed(context);
+      }];
+  return true;
+}
+
+/// A new panel view, retained for the caller, who gives it back with oa_chat_release_panel; `event` hears of its
+/// buttons ("close", "new", "select" and "delete" with a chat, "link" with an address).
+void* oa_chat_make_panel(OpenArcChatEvent event, void* context) {
+  NSView* panel = [OpenArcChatClass() makePanelWithEvent:^(NSString* kind, NSString* argument) {
+    event(context, kind.UTF8String, argument.UTF8String);
+  }];
+  return panel ? (__bridge_retained void*)panel : NULL;
+}
+
+void oa_chat_release_panel(void* panel) {
+  if (panel) CFRelease(panel);
+}
+
+void oa_chat_show(void* panel, const char* chat) {
+  [OpenArcChatClass() showChat:OpenArcChatText(chat) inPanel:(__bridge NSView*)panel];
+}
+
+bool oa_chat_focus(void* panel) {
+  return [OpenArcChatClass() focusPanel:(__bridge NSView*)panel];
+}
+
+char* oa_chat_new_id(void) {
+  return OpenArcChatCopy([OpenArcChatClass() newChat]);
+}
+
+bool oa_chat_is_written(const char* chat) {
+  return [OpenArcChatClass() isWritten:OpenArcChatText(chat)];
+}
+
+void oa_chat_send(const char* prompt, const char* chat) {
+  [OpenArcChatClass() sendPrompt:OpenArcChatText(prompt) toChat:OpenArcChatText(chat)];
+}
+
+void oa_chat_delete(const char* chat) {
+  [OpenArcChatClass() deleteChat:OpenArcChatText(chat)];
+}
+
+bool oa_chat_signed_in(void) {
+  return [OpenArcChatClass() isSignedIn];
+}
+
+/// Settings' rows, one string a line: the account's (0) or the agent's (1), then their details (2, 3).
+char* oa_chat_settings_text(int which) {
+  Class<OpenArcChatBridge> bridge = OpenArcChatClass();
+  switch (which) {
+    case 0:
+      return OpenArcChatCopy([[bridge accountRow] componentsJoinedByString:@"\n"]);
+    case 1:
+      return OpenArcChatCopy([[bridge agentRow] componentsJoinedByString:@"\n"]);
+    case 2:
+      return OpenArcChatCopy([bridge accountDetail]);
+    default:
+      return OpenArcChatCopy([bridge agentDetail]);
+  }
+}
+
+/// One of Settings' buttons: "signIn", "cancelSignIn", "signOut", "showFiles", "installAgent", "cancelInstall",
+/// "removeAgent".
+void oa_chat_command(const char* name) {
+  Class bridge = NSClassFromString(@"OpenArcChat");
+  SEL selector = NSSelectorFromString(OpenArcChatText(name));
+  if ([bridge respondsToSelector:selector]) {
+    ((void (*)(id, SEL))[bridge methodForSelector:selector])(bridge, selector);
+  }
+}
+
+void oa_chat_free(char* text) {
+  free(text);
+}

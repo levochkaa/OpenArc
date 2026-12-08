@@ -278,6 +278,8 @@ pub(crate) mod boosts;
 mod bookmarks_bar;
 use boosts::BoostsHost as _;
 mod control;
+#[cfg(target_os = "macos")]
+mod chat_panel;
 mod create;
 #[cfg(target_os = "macos")]
 mod devtools_dock;
@@ -428,6 +430,9 @@ pub struct BrowserWindow {
     /// An extension's side panel beside the page (`window/side_panel.rs`).
     #[cfg(target_os = "macos")]
     side_panels: side_panel::SidePanels,
+    /// The chat panel on the edge across from the sidebar (`window/chat_panel.rs`).
+    #[cfg(target_os = "macos")]
+    chat_panel: chat_panel::ChatPanel,
     /// What the tabs play, and the mini players above the dock (`window/mini_player.rs`).
     tab_media: crate::media::TabMedia,
     mini_players: mini_player::MiniPlayers,
@@ -692,6 +697,8 @@ impl BrowserWindow {
             docked_devtools: Default::default(),
             #[cfg(target_os = "macos")]
             side_panels: Default::default(),
+            #[cfg(target_os = "macos")]
+            chat_panel: Default::default(),
             tab_media: Default::default(),
             mini_players: Default::default(),
             sidebar_visible: true,
@@ -3315,7 +3322,22 @@ impl BrowserWindow {
         let inset = theme::CONTENT_EDGE_INSET;
         let leading = if self.sidebar_visible { self.sidebar_width } else { inset };
         let width = window_width - leading - inset;
-        (self.from_sidebar_edge(leading, width, window_width), (width - self.trailing_panel_reserve()).max(px(0.)))
+        let left = self.from_sidebar_edge(leading, width, window_width);
+        let (left, _, width) = self.beside_chat(left, left, (width - self.trailing_panel_reserve()).max(px(0.)));
+        (left, width)
+    }
+
+    /// The page's frame narrowed for the chat panel (macOS): from its leading side with the sidebar on the right.
+    fn beside_chat(&self, left: Pixels, frame_left: Pixels, width: Pixels) -> (Pixels, Pixels, Pixels) {
+        #[cfg(target_os = "macos")]
+        let chat = self.chat_reserve();
+        #[cfg(not(target_os = "macos"))]
+        let chat = px(0.);
+        if crate::ui::settings::prefs::sidebar_on_right() {
+            (left + chat, frame_left + chat, (width - chat).max(px(0.)))
+        } else {
+            (left, frame_left, (width - chat).max(px(0.)))
+        }
     }
 
     /// What the side panels take of the page's frame at its trailing end (macOS).
@@ -3453,8 +3475,10 @@ impl Render for BrowserWindow {
         let content_width = window_width - page_frame_left - inset;
         let content_left = self.from_sidebar_edge(content_left, content_width, window_width);
         let page_frame_left = self.from_sidebar_edge(page_frame_left, content_width, window_width);
-        // An extension's side panel takes the frame's trailing end.
+        // An extension's side panel takes the frame's trailing end, and the chat panel the window's edge across from
+        // the sidebar.
         let content_width = (content_width - self.trailing_panel_reserve()).max(px(0.));
+        let (content_left, page_frame_left, content_width) = self.beside_chat(content_left, page_frame_left, content_width);
         let selected_theme = self.shown_space_theme();
         // The sidebar's text and fills follow the selected Space's theme.
         let sidebar_theme = selected_theme.as_ref().map_or(theme, space_theme::sidebar_theme);
@@ -3819,6 +3843,20 @@ impl Render for BrowserWindow {
                     }
                 },
             )
+            // The chat panel on the window's edge across from the sidebar.
+            .children({
+                #[cfg(target_os = "macos")]
+                let panel = self.render_chat_panel(
+                    window.viewport_size().width,
+                    window.viewport_size().height,
+                    self.content_edge(),
+                    window,
+                    cx,
+                );
+                #[cfg(not(target_os = "macos"))]
+                let panel: Option<AnyElement> = None;
+                panel
+            })
             // An extension's side panel beside the page's frame.
             .children({
                 #[cfg(target_os = "macos")]

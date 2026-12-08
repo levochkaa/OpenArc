@@ -76,6 +76,12 @@ pub fn install(cx: &mut App) {
     service::start(cx);
 }
 
+/// Opens the chats' browser socket at `path` (macOS), once, whatever the agent setting; false if it cannot.
+#[cfg(target_os = "macos")]
+pub(crate) fn start_chat_socket(path: &std::path::Path, cx: &mut App) -> bool {
+    service::start_chat_socket(path, cx)
+}
+
 /// Whether the person lets agents in: the setting, on by default where OpenArc linked the `openarc` tool before.
 pub(crate) fn access_enabled() -> bool {
     prefs::flag(key::AGENT_ACCESS, linked_agent_tool())

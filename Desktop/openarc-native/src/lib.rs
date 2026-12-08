@@ -3,6 +3,8 @@
 #[cfg(target_os = "macos")]
 pub mod agent;
 pub mod bookmarks;
+#[cfg(target_os = "macos")]
+pub mod chat;
 pub mod commands;
 #[cfg(target_os = "macos")]
 pub mod devtools;

@@ -5,6 +5,8 @@ pub mod about;
 pub mod app_menu;
 pub mod assets;
 pub mod boost_editor;
+#[cfg(target_os = "macos")]
+pub mod chat;
 pub mod chrome_button;
 pub mod code_editor;
 pub mod command_bar;
@@ -75,6 +77,9 @@ pub fn install(cx: &mut App) {
     easel_editor::load_fonts(cx);
     cx.on_action(|_: &small_window::NewSmallWindow, cx| cx.defer(small_window::launch));
     settings::install(cx);
+    // The chats, their agent and its sign-in: the Mac app's, which every window's panel shows.
+    #[cfg(target_os = "macos")]
+    chat::available(cx);
     about::install(cx);
     onboarding::install(cx);
     window::menu_commands::install(cx);

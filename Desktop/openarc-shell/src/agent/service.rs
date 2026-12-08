@@ -63,6 +63,8 @@ const NUMBERING_NODE: i64 = -1;
 #[derive(Default)]
 pub(super) struct Service {
     server: Option<Server>,
+    /// The chats' own socket (docs/chat.md), open from the first chat whether or not agent access is on.
+    chat_server: Option<Server>,
     /// When and why the socket last failed to open: another app may hold its path, so it is tried again only now
     /// and then, and said once.
     refused: Option<(Instant, server::Refusal)>,
@@ -335,6 +337,39 @@ async fn admit(caller: &Caller, pid: i32, cx: &AsyncApp) -> bool {
         }
     };
     receiver.recv().await.unwrap_or(false)
+}
+
+/// Opens the chats' socket at `path` once, and answers it; its requests need no consent and the pill names "Chat",
+/// as `BrowserAgentService.respondAsChat` answers the AppKit interface's chats.
+pub(super) fn start_chat_socket(path: &std::path::Path, cx: &mut App) -> bool {
+    let Some(agents) = super::agents_mut(cx) else { return false };
+    if agents.service.chat_server.is_some() {
+        return true;
+    }
+    let (sender, requests) = async_channel::unbounded::<Incoming>();
+    let Ok(server) = Server::start(path, sender) else { return false };
+    agents.service.chat_server = Some(server);
+    cx.spawn(async move |cx| {
+        while let Ok(incoming) = requests.recv().await {
+            let cx2 = cx.clone();
+            cx.spawn(async move |_| serve_chat(incoming, cx2).await).detach();
+        }
+    })
+    .detach();
+    true
+}
+
+async fn serve_chat(incoming: Incoming, cx: AsyncApp) {
+    let response = match sessions::parse_request(&incoming.line) {
+        Err(error) => sessions::encode_response(None, Err(error)),
+        Ok(request) => {
+            let caller =
+                Caller { agent: None, app_path: None, key: "chat".to_owned(), title: t("browser.chat.caller") };
+            let answer = handle(&cx, request.method, request.params, Some(caller)).await;
+            sessions::encode_response(request.id.as_ref(), answer)
+        }
+    };
+    incoming.reply.send(response).ok();
 }
 
 async fn serve(incoming: Incoming, cx: AsyncApp) {
