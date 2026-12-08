@@ -295,6 +295,17 @@ impl PeekPanel {
                     self.page = None;
                 }
             }
+            // A crashed page would leave an empty card: it closes, as the Mac app's does
+            // (`BrowserPeekChromePageDelegate`), without a picture of the page to shrink.
+            PageEvent::RenderProcessGone { page, .. } if self.owns_page(page) && !self.closing => {
+                self.closing = true;
+                cx.emit(PeekEvent::Closing);
+                if crate::ui::motion::reduce_motion() {
+                    self.finish(cx);
+                } else {
+                    self.start_closing(cx);
+                }
+            }
             PageEvent::FindResult { page, matches, active, .. } => {
                 if self.owns_page(page)
                     && let Some((bar, _)) = &self.find_bar

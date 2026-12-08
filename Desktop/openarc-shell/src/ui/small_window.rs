@@ -438,6 +438,11 @@ impl SmallWindow {
                     self.page = None;
                 }
             }
+            // A crashed page would leave an empty window: it closes, as the Mac app's small window does.
+            PageEvent::RenderProcessGone { page, .. } if self.owns_page(page) => {
+                self.close(window, cx);
+                return;
+            }
             PageEvent::FindResult { page, matches, active, .. } => {
                 if self.owns_page(page)
                     && let Some((bar, _)) = &self.find_bar
@@ -760,8 +765,7 @@ impl SmallWindow {
         )
     }
 
-    /// Closes the window and its page, as a web sign-in's window once the sign-in came back.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    /// Closes the window and its page, as a web sign-in's window once the sign-in came back, or once its page crashed.
     pub(crate) fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_page(cx);
         window.remove_window();
