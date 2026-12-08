@@ -445,6 +445,15 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
     private var rowDividers = [ObjectIdentifier: BrowserSettingsRowDividers]()
     private var profileDeleteButtons = [(BrowserProfile, BrowserActionButton)]()
     private let passwordsBody = NSStackView()
+    private let passwordStoreForProfile: (BrowserProfile.ID) -> BrowserPasswordStoring?
+    private let authenticate: @MainActor (String) async -> Bool
+    /// The profile whose sign-ins the Passwords tab lists; the window's own at first.
+    private var passwordsProfileID: BrowserProfile.ID
+    private var passwordProfiles = [BrowserProfile]()
+    private let passwordsProfilePicker = BrowserActionPopUpButton(titles: [])
+    private var passwordsProfileCard: NSView?
+    /// Touch ID or the Mac's password, asked once while the Passwords tab stays on screen.
+    private var passwordUnlock: Task<Bool, Never>?
     private let addressesBody = NSStackView()
     private let cardsBody = NSStackView()
     private let shortcutsBody = NSStackView()
@@ -484,6 +493,11 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         accessibilityDescription: pane.title,
     ) ?? NSImage() }
 
+    /// The listed profile's store: the window's own model keeps the current one's.
+    private var passwordStore: BrowserPasswordStoring? {
+        passwordsProfileID == currentProfileID ? model.passwordStore : passwordStoreForProfile(passwordsProfileID)
+    }
+
     init(
         model: BrowserChromeModel,
         profileStore: BrowserProfileStore,
@@ -491,6 +505,10 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         accountStore: BrowserAccountStore?,
         pane: BrowserSettingsPane,
         canDeleteProfile: @escaping (BrowserProfile) -> Bool = { _ in true },
+        passwordStoreForProfile: @escaping (BrowserProfile.ID) -> BrowserPasswordStoring? = {
+            BrowserKeychainPasswordStore(profileID: $0)
+        },
+        authenticate: @escaping @MainActor (String) async -> Bool = BrowserCardAuthentication.ask,
         openProfile: @escaping (BrowserProfile) -> Void,
         openURL: @escaping (URL) -> Void,
     ) {
@@ -502,6 +520,9 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         self.accountStore = accountStore
         self.pane = pane
         self.canDeleteProfile = canDeleteProfile
+        self.passwordStoreForProfile = passwordStoreForProfile
+        self.authenticate = authenticate
+        self.passwordsProfileID = currentProfileID
         self.openProfile = openProfile
         self.openURL = openURL
         super.init(nibName: nil, bundle: nil)
@@ -534,7 +555,10 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         observe(preferences.objectWillChange) { [weak self] in self?.syncControls() }
         observe(model.objectWillChange) { [weak self] in self?.syncControls() }
         observe(shortcutStore.objectWillChange) { [weak self] in self?.refreshShortcuts() }
-        observe(profileStore.objectWillChange) { [weak self] in self?.refreshProfiles() }
+        observe(profileStore.objectWillChange) { [weak self] in
+            self?.refreshProfiles()
+            self?.refreshPasswordProfiles()
+        }
         if let accountStore {
             observe(accountStore.objectWillChange) { [weak self] in
                 self?.refreshAccounts()
@@ -563,6 +587,12 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             Task { await shareStore.refresh() }
         }
         syncControls()
+    }
+
+    override func viewDidDisappear() {
+        super.viewDidDisappear()
+        // Leaving the tab or closing Settings locks the passwords again.
+        passwordUnlock = nil
     }
 
     /// What deletion removes and what stays, with Cancel as the default.
@@ -1529,19 +1559,60 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         refreshProfiles()
     }
 
-    /// The window's profile keeps its own sign-ins; the intro names it.
+    /// Each profile keeps its own sign-ins; the picker, shown with more than one profile, switches between them.
     private func configurePasswords() {
-        let profileName = profileStore.profile(withID: currentProfileID)?.displayName
-            ?? BrowserProfile.defaultProfile.displayName
+        passwordsProfilePicker.setAccessibilityIdentifier("browser.settings.passwords.profile")
+        passwordsProfilePicker.setAccessibilityLabel(BrowserStrings.settingsPasswordsProfile)
+        passwordsProfilePicker.onChange = { [weak self] index in
+            guard let self, passwordProfiles.indices.contains(index) else { return }
+            passwordsProfileID = passwordProfiles[index].id
+            refreshPasswords()
+        }
+        let profileBody = NSStackView()
+        let profileCard = card(profileBody)
+        replaceRows(
+            [row(BrowserStrings.settingsPasswordsProfile, control: passwordsProfilePicker)],
+            in: profileBody,
+        )
+        passwordsProfileCard = profileCard
         scrollView.setViews([
+            profileCard,
             BrowserNativeControls.label(
-                BrowserStrings.settingsPasswordsIntro(profileName),
+                BrowserStrings.settingsPasswordsIntro,
                 color: .secondaryLabelColor,
                 wraps: true,
             ),
             card(passwordsBody),
         ])
+        refreshPasswordProfiles()
         refreshPasswords()
+    }
+
+    private func refreshPasswordProfiles() {
+        guard pane == .passwords else { return }
+        passwordProfiles = profileStore.profiles
+        if !passwordProfiles.contains(where: { $0.id == passwordsProfileID }) {
+            passwordsProfileID = currentProfileID
+            refreshPasswords()
+        }
+        passwordsProfilePicker.removeAllItems()
+        passwordsProfilePicker.addItems(withTitles: passwordProfiles.map(\.displayName))
+        passwordsProfilePicker.selectItem(at: passwordProfiles.firstIndex { $0.id == passwordsProfileID } ?? -1)
+        passwordsProfileCard?.isHidden = passwordProfiles.count < 2
+    }
+
+    /// Asks once while the tab is on screen; a refusal or a failed attempt is not remembered.
+    private func unlockPasswords(reason: String) async -> Bool {
+        if let passwordUnlock, await passwordUnlock.value {
+            return true
+        }
+        let unlock = Task { [authenticate] in await authenticate(reason) }
+        passwordUnlock = unlock
+        let unlocked = await unlock.value
+        if !unlocked, passwordUnlock == unlock {
+            passwordUnlock = nil
+        }
+        return unlocked
     }
 
     private func refreshCards() {
@@ -1595,7 +1666,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
     }
 
     private func refreshPasswords() {
-        let store = model.passwordStore
+        let store = passwordStore
         let logins = store?.allLogins() ?? []
         guard !logins.isEmpty else {
             replaceRows(
@@ -1630,10 +1701,8 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             spacing: 10,
         )
         label.alignment = .centerY
-        let copy = BrowserActionButton("") {
-            guard let password = store?.password(for: login) else { return }
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(password, forType: .string)
+        let copy = BrowserActionButton("") { [weak self] in
+            self?.copyPassword(login, store: store)
         }
         copy.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: BrowserStrings.passwordCopy)
         copy.imagePosition = .imageOnly
@@ -1647,15 +1716,27 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         return row(label: label, control: controls)
     }
 
-    /// Asks for Touch ID or the Mac's password, then opens the sign-in in a sheet to change or delete it.
-    private func editPassword(_ login: BrowserSavedLogin) {
-        guard let store = model.passwordStore else { return }
+    private func copyPassword(_ login: BrowserSavedLogin, store: BrowserPasswordStoring?) {
+        guard let store else { return }
         Task { @MainActor [weak self] in
-            let reason = String(format: BrowserStrings.passwordEditReason, login.host)
-            guard await BrowserCardAuthentication.ask(reason: reason),
+            guard let self,
+                  await unlockPasswords(reason: String(format: BrowserStrings.passwordCopyReason, login.host)),
                   let password = store.password(for: login)
             else { return }
-            self?.presentPasswordEditor(login, password: password, store: store)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(password, forType: .string)
+        }
+    }
+
+    /// Asks for Touch ID or the Mac's password, then opens the sign-in in a sheet to change or delete it.
+    private func editPassword(_ login: BrowserSavedLogin) {
+        guard let store = passwordStore else { return }
+        Task { @MainActor [weak self] in
+            guard let self,
+                  await unlockPasswords(reason: String(format: BrowserStrings.passwordEditReason, login.host)),
+                  let password = store.password(for: login)
+            else { return }
+            presentPasswordEditor(login, password: password, store: store)
         }
     }
 

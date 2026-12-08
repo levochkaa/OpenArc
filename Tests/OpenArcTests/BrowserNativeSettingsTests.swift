@@ -199,6 +199,87 @@ import Testing
         #expect(try #require(edges.max()) - #require(edges.min()) < 0.5)
     }
 
+    @Test func passwordsAskForTouchIDOnceWhileTheTabStaysOpen() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanup() }
+        let store = SettingsPasswordStore()
+        _ = store.save("secret", for: BrowserSavedLogin(origin: "https://example.com", username: "lev"))
+        fixture.model.passwordStore = store
+        var answers = [false, true]
+        var asked = 0
+        let controller = BrowserSettingsViewController(
+            model: fixture.model,
+            profileStore: fixture.profiles,
+            currentProfileID: BrowserProfile.defaultProfile.id,
+            accountStore: nil,
+            pane: .passwords,
+            authenticate: { _ in
+                asked += 1
+                return answers.isEmpty ? true : answers.removeFirst()
+            },
+            openProfile: { _ in },
+            openURL: { _ in },
+        )
+        let edit = try #require(descendants(controller.view)
+            .first { ($0 as? BrowserActionButton)?.title == BrowserStrings.passwordEdit } as? BrowserActionButton)
+
+        edit.performClick(nil)
+        try await waitUntil { asked == 1 }
+        edit.performClick(nil)
+        try await waitUntil { asked == 2 }
+        edit.performClick(nil)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(asked == 2, "A refusal is asked again; a success is kept")
+
+        controller.viewDidDisappear()
+        edit.performClick(nil)
+        try await waitUntil { asked == 3 }
+    }
+
+    @Test func passwordsTabSwitchesBetweenProfiles() throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanup() }
+        let other = fixture.profiles.createProfile()
+        let own = SettingsPasswordStore()
+        _ = own.save("secret", for: BrowserSavedLogin(origin: "https://own.example", username: "lev"))
+        let others = SettingsPasswordStore()
+        _ = others.save("secret", for: BrowserSavedLogin(origin: "https://other.example", username: "lev"))
+        fixture.model.passwordStore = own
+        let controller = BrowserSettingsViewController(
+            model: fixture.model,
+            profileStore: fixture.profiles,
+            currentProfileID: BrowserProfile.defaultProfile.id,
+            accountStore: nil,
+            pane: .passwords,
+            passwordStoreForProfile: { $0 == other.id ? others : nil },
+            openProfile: { _ in },
+            openURL: { _ in },
+        )
+        func shows(_ host: String) -> Bool {
+            descendants(controller.view).contains { ($0 as? NSTextField)?.stringValue == host }
+        }
+        let picker = try #require(find(
+            "browser.settings.passwords.profile",
+            in: controller.view,
+        ) as? BrowserActionPopUpButton)
+        #expect(!picker.isHiddenOrHasHiddenAncestor)
+        #expect(picker.titleOfSelectedItem == BrowserProfile.defaultProfile.displayName)
+        #expect(shows("own.example"))
+
+        picker.selectItem(withTitle: other.displayName)
+        _ = picker.sendAction(picker.action, to: picker.target)
+        #expect(shows("other.example"))
+        #expect(!shows("own.example"))
+    }
+
+    @Test func passwordsTabHidesTheProfilePickerWithOneProfile() throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanup() }
+        let controller = fixture.controller(.passwords)
+        let picker = try #require(find("browser.settings.passwords.profile", in: controller.view))
+        #expect(picker.isHiddenOrHasHiddenAncestor)
+    }
+
     @Test func everyPaneLaysOutNativeContentWithinTheViewport() throws {
         let fixture = try Fixture()
         defer { fixture.cleanup() }

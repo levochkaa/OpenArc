@@ -630,7 +630,8 @@
 "browser.settings.profiles.rename_prompt.confirm" = "Rename";
 "browser.settings.profiles.directory" = "Chromium directory: %@";
 "browser.settings.passwords" = "Passwords";
-"browser.settings.passwords.intro" = "Sign-ins saved in the “%@” profile. Editing one asks for Touch ID or your Mac’s password.";
+"browser.settings.passwords.intro" = "Copying or editing a password asks for Touch ID or your Mac’s password once, until you leave this tab.";
+"browser.settings.passwords.profile" = "Profile";
 "browser.settings.search" = "Search";
 "browser.settings.search_engine" = "Search Engine";
 "browser.settings.search_engine.google" = "Google";
@@ -1000,6 +1001,7 @@
 "browser.password.copy" = "Copy Password";
 "browser.password.edit" = "Edit";
 "browser.password.edit_title" = "Edit Password for %@";
+"browser.password.copy_reason" = "copy the password for %@";
 "browser.password.edit_reason" = "show the password for %@";
 "browser.password.username" = "Username";
 "browser.password.password" = "Password";

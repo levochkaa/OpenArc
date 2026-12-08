@@ -2512,6 +2512,10 @@ enum BrowserStrings {
         "browser.password.edit_title",
         comment: "Settings: title of the sheet that edits a saved password. %@ is the site.",
     )
+    static let passwordCopyReason = NSLocalizedString(
+        "browser.password.copy_reason",
+        comment: "Touch ID prompt before copying a saved password. %@ is the site.",
+    )
     static let passwordEditReason = NSLocalizedString(
         "browser.password.edit_reason",
         comment: "Touch ID prompt before showing a saved password to edit. %@ is the site.",
@@ -3992,6 +3996,16 @@ enum BrowserStrings {
         comment: "Title for the passwords settings tab.",
     )
 
+    static let settingsPasswordsIntro = NSLocalizedString(
+        "browser.settings.passwords.intro",
+        comment: "Intro above the saved passwords list in Settings.",
+    )
+
+    static let settingsPasswordsProfile = NSLocalizedString(
+        "browser.settings.passwords.profile",
+        comment: "Label of the picker that chooses whose saved passwords the Passwords tab lists.",
+    )
+
     static let settingsNotifications = NSLocalizedString(
         "browser.settings.profiles.notifications",
         comment: "Notifications settings link title.",
@@ -5022,16 +5036,6 @@ enum BrowserStrings {
                 comment: "Command bar suggestion title for opening the query in the selected AI provider.",
             ),
             providerName,
-        )
-    }
-
-    static func settingsPasswordsIntro(_ profileName: String) -> String {
-        String(
-            format: NSLocalizedString(
-                "browser.settings.passwords.intro",
-                comment: "Intro above the saved passwords list in Settings. The argument is the profile's name.",
-            ),
-            profileName,
         )
     }
 
