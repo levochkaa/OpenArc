@@ -230,7 +230,15 @@ pub(crate) fn open_first(
 /// The profile's first window on `session`: where the profile's first window was left (the frame the Mac app keeps
 /// under its autosave name), else at 1360 x 860 centered on the primary display (the run's own in a check), as
 /// `NSWindow.center` places a window made at the screen's origin. It keeps its frame from then on.
-fn open_profile_first(session: Session, cx: &mut App) -> anyhow::Result<WindowHandle<BrowserWindow>> {
+fn open_profile_first(mut session: Session, cx: &mut App) -> anyhow::Result<WindowHandle<BrowserWindow>> {
+    // It opens on the Space it was left on.
+    use crate::ui::settings::prefs;
+    if prefs::defaults_has(prefs::key::SELECTED_SPACE_INDEX) {
+        let index = prefs::defaults_double(prefs::key::SELECTED_SPACE_INDEX, 0.);
+        if index >= 0. {
+            session.restore_selected_space(index as usize);
+        }
+    }
     let (display, bounds) = match screen_frames::saved_first_frame(DEFAULT_PROFILE_ID, cx) {
         Some((display, bounds)) => (Some(display), bounds),
         None => {

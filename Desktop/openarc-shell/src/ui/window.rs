@@ -798,6 +798,11 @@ impl BrowserWindow {
                 Err(error) => log::error!("saving the session failed: {error:#}"),
             }
             storage.save_today_groups(self.session.today_groups());
+            // The Space it shows, apart from the session, as the Mac app keeps it.
+            crate::ui::settings::prefs::set_defaults_double(
+                crate::ui::settings::prefs::key::SELECTED_SPACE_INDEX,
+                self.session.selected_space_index() as f64,
+            );
         }
     }
 

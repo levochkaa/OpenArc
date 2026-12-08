@@ -556,6 +556,20 @@ impl Session {
         self.spaces.iter().find(|space| space.id == self.selected_space).unwrap_or(&self.spaces[0])
     }
 
+    /// The Space the window was left on, by its place among the Spaces, as the Mac app keeps it apart from the
+    /// session (`browser.session.selectedSpaceIndex`): shown at launch instead of the first, its tab counting as the
+    /// one selected then. A place past the last Space changes nothing.
+    pub fn restore_selected_space(&mut self, index: usize) {
+        let Some(id) = self.spaces.get(index).map(|space| space.id.clone()) else { return };
+        self.selected_space = id;
+        self.selection_history = self.shown.get(&self.selected_space).cloned().into_iter().collect();
+    }
+
+    /// The selected Space's place among the Spaces.
+    pub fn selected_space_index(&self) -> usize {
+        self.spaces.iter().position(|space| space.id == self.selected_space).unwrap_or(0)
+    }
+
     pub fn select_space(&mut self, id: &str) {
         if self.spaces.iter().any(|space| space.id == id) && self.selected_space != id {
             self.selected_space = id.to_owned();

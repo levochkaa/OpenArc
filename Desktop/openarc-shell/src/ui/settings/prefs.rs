@@ -89,6 +89,8 @@ pub mod key {
     pub const HAPTIC_FEEDBACK: &str = "browser.settings.hapticFeedbackEnabled";
     pub const CONFIRMS_PROFILE_MOVES: &str = "browser.settings.confirmsProfileMoves";
     pub const RESTORE_WINDOWS: &str = "browser.settings.restoreWindowsOnLaunch";
+    /// The first window's Space, by its place, as `BrowserSessionPreferencesStore` keeps it.
+    pub const SELECTED_SPACE_INDEX: &str = "browser.session.selectedSpaceIndex";
     pub const PICTURE_IN_PICTURE: &str = "browser.settings.pictureInPictureEnabled";
     pub const WINDOW_DRAGGING_FROM_PAGE_TOP: &str = "browser.settings.windowDraggingFromPageTopEnabled";
     pub const BOOKMARKS_BAR: &str = "browser.settings.bookmarksBarVisible";
