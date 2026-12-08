@@ -466,4 +466,33 @@ struct BrowserMaxTextTests {
         #expect(model.items[0].fullPath == old.path)
         #expect(!model.moveFile(id: "missing", from: old, to: renamed))
     }
+
+    @Test func theRenameCardsButtonsAnswerAnAccessibilityPress() throws {
+        let card = BrowserDownloadRenameCard(frame: NSRect(
+            x: 0,
+            y: 0,
+            width: 212,
+            height: BrowserDownloadRenameCard.height,
+        ))
+        var actions = [String]()
+        card.onUndo = { actions.append("undo") }
+        card.onClose = { actions.append("close") }
+        let folder = URL(fileURLWithPath: "/tmp")
+        card.show(BrowserDownloadRename(
+            id: "d1",
+            oldName: "scan_0003.pdf",
+            newName: "Quarterly Report.pdf",
+            oldURL: folder.appendingPathComponent("scan_0003.pdf"),
+            newURL: folder.appendingPathComponent("Quarterly Report.pdf"),
+        ))
+        card.layoutSubtreeIfNeeded()
+        // VoiceOver reaches the buttons through the card's accessibility children, not its subviews.
+        let buttons = (card.accessibilityChildren() ?? []).compactMap { $0 as? NSView }
+        let undo = try #require(buttons.first { $0.accessibilityIdentifier() == "browser.max.download-rename.undo" })
+        let close = try #require(buttons.first { $0.accessibilityIdentifier() == "browser.max.download-rename.close" })
+        #expect(undo.accessibilityRole() == .button)
+        #expect(undo.accessibilityPerformPress())
+        #expect(close.accessibilityPerformPress())
+        #expect(actions == ["undo", "close"])
+    }
 }
