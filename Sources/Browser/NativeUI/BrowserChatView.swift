@@ -1067,7 +1067,7 @@ final class BrowserChatPanelView: NSView {
             return
         }
         modelsPopover.contentViewController = BrowserChatModelsViewController(
-            models: chatView?.availableModels ?? [],
+            models: BrowserChatModelList.sorted(chatView?.availableModels ?? []),
             store: store,
         )
         modelsPopover.show(relativeTo: modelsButton.bounds, of: modelsButton, preferredEdge: .maxY)

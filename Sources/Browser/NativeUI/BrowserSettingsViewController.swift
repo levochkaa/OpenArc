@@ -105,6 +105,7 @@ struct BrowserSettingsIcon {
         "agent-access": .init("terminal.fill", .systemGray),
         "chat-account": .init("bubble.left.and.text.bubble.right.fill", .systemTeal),
         "chat-agent": .init("shippingbox.fill", .systemTeal),
+        "chat-button": .init("bubble.left.fill", .systemTeal),
         "agent-auto-approve": .init("checkmark.shield.fill", .systemGray),
         // Accounts
         "account.sync": .init("arrow.triangle.2.circlepath", .systemBlue),
@@ -2011,7 +2012,16 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                     set: { preferences.sharesThemeWithWebsites = $0 },
                 ),
             ]),
-            section(BrowserStrings.settingsChatSection, rows: [chatAccountBody]),
+            section(BrowserStrings.settingsChatSection, rows: [
+                chatAccountBody,
+                toggle(
+                    "chat-button",
+                    BrowserStrings.settingsChatButton,
+                    detail: BrowserStrings.settingsChatButtonDetail,
+                    get: { preferences.chatButtonShown },
+                    set: { preferences.chatButtonShown = $0 },
+                ),
+            ]),
             section(BrowserStrings.settingsAgentsSection, rows: [
                 toggle(
                     "agent-access",

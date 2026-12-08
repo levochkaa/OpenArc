@@ -40,15 +40,49 @@ enum BrowserChatModelList {
             .map { "\(BrowserChatAgentFiles.openAIProvider)/\($0)" },
     )
 
-    /// The models the menu lists, in the agent's order. The model in use stays listed, and a plan that offers none
-    /// of the shown ones lists all of its own.
+    /// The models the menu lists, newest first. The model in use stays listed, and a plan that offers none of the
+    /// shown ones lists all of its own.
     static func menu(
         models: [BrowserChatModelChoice],
         shown: Set<String>,
         current: BrowserChatModelChoice?,
     ) -> [BrowserChatModelChoice] {
         let listed = models.filter { shown.contains($0.key) || $0 == current }
-        return listed.contains(where: { $0 != current }) ? listed : models
+        return sorted(listed.contains(where: { $0 != current }) ? listed : models)
+    }
+
+    /// Newest first: Chat Latest, then by the version in the model's ID (GPT-6.2 before GPT-6.1 before GPT-5), the
+    /// o-series between GPT-4.1 and GPT-5, and models without a version last. One version's models go by name.
+    static func sorted(_ models: [BrowserChatModelChoice]) -> [BrowserChatModelChoice] {
+        models.enumerated()
+            .sorted { first, second in
+                let a = rank(first.element)
+                let b = rank(second.element)
+                if a != b {
+                    return a > b
+                }
+                let byName = first.element.name.localizedStandardCompare(second.element.name)
+                return byName == .orderedSame ? first.offset < second.offset : byName == .orderedAscending
+            }
+            .map(\.element)
+    }
+
+    /// How new a model is, from its ID: higher is newer, and an ID without a version ranks below every version.
+    private static func rank(_ model: BrowserChatModelChoice) -> Double {
+        let id = model.id.lowercased()
+        if id == "chat-latest" {
+            return .greatestFiniteMagnitude
+        }
+        if let match = id.firstMatch(of: /^gpt-(\d+)(?:\.(\d+))?/) {
+            let major = Double(match.1) ?? 0
+            let minor = match.2.flatMap { Double($0) } ?? 0
+            return major + minor / 100
+        }
+        // o1, o3, o4-mini came after GPT-4.1 and before GPT-5.
+        if let match = id.firstMatch(of: /^o(\d+)/) {
+            return 4.5 + (Double(match.1) ?? 0) / 100
+        }
+        return -1
     }
 }
 

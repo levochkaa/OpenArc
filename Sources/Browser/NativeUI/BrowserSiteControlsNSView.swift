@@ -28,6 +28,8 @@ final class BrowserSiteControlsNSView: NSView {
     let copyButton: BrowserNativeChromeButton
     let splitButton: BrowserNativeChromeButton
     let siteButton: BrowserNativeChromeButton
+    /// Shows or hides the window's chat, after the site controls, when Settings › Advanced › Chat turns it on.
+    let chatButton: BrowserNativeChromeButton
     var onURLFrameChange: (CGRect?) -> Void = { _ in }
 
     var isSidebarResizing = false {
@@ -84,6 +86,7 @@ final class BrowserSiteControlsNSView: NSView {
     private let copyVisibility = BrowserNativeVisibilityAnimation()
     private let siteVisibility = BrowserNativeVisibilityAnimation()
     private let splitVisibility = BrowserNativeVisibilityAnimation()
+    private let chatVisibility = BrowserNativeVisibilityAnimation()
     private let actionAnimation = BrowserNativeAnimation()
     private var actionWidthTarget: CGFloat?
     private var didCopy = false
@@ -103,8 +106,13 @@ final class BrowserSiteControlsNSView: NSView {
             .currentTab != nil
     }
 
+    /// The Chat button, for a window that has chats and a person who turned it on.
+    private var showsChatButton: Bool {
+        model.userPreferencesStore.chatButtonShown && model.supportsChats
+    }
+
     private var sidebarActionWidth: CGFloat {
-        let count = CGFloat(extraCount + 2)
+        let count = CGFloat(extraCount + 2 + (showsChatButton ? 1 : 0))
         return count * BrowserChromeLayout.sidebarCurrentURLButtonSize + (count - 1) * BrowserChromeLayout
             .sidebarCurrentURLButtonSpacing
             + BrowserChromeLayout.sidebarCurrentURLButtonTrailingPadding
@@ -136,10 +144,19 @@ final class BrowserSiteControlsNSView: NSView {
             pressEffect: .compress,
             action: {},
         )
+        self.chatButton = BrowserNativeChromeButton(
+            symbol: BrowserChatURL.symbolName,
+            title: BrowserStrings.menuToggleChat,
+            style: mode == .sidebar ? .currentURL : .chrome,
+            pressEffect: .compress,
+            action: {},
+        )
         self.extensionPopovers = BrowserNativeExtensionPopoverPresenter(model: model)
         super.init(frame: .zero)
         splitButton.menuProvider = { [weak self] in self?.splitMenu() }
-        for view in [urlButton, backButton, forwardButton, reloadButton, copyButton, splitButton, siteButton] {
+        for view in [
+            urlButton, backButton, forwardButton, reloadButton, copyButton, splitButton, siteButton, chatButton,
+        ] {
             addSubview(view)
         }
         urlButton.isToolbar = mode == .toolbar
@@ -152,6 +169,8 @@ final class BrowserSiteControlsNSView: NSView {
         copyButton.setAccessibilityIdentifier("browser.site.copy-url")
         siteButton.setAccessibilityIdentifier("browser.site.controls")
         splitButton.setAccessibilityIdentifier("browser.site.split-view")
+        chatButton.setAccessibilityIdentifier("browser.site.chat")
+        chatButton.onAction = { [weak model] in model?.toggleChatPanel() }
         backButton.setAccessibilityIdentifier("browser.site.back")
         forwardButton.setAccessibilityIdentifier("browser.site.forward")
         reloadButton.setAccessibilityIdentifier("browser.site.reload")
@@ -243,12 +262,16 @@ final class BrowserSiteControlsNSView: NSView {
             urlButton.frame = bounds
             let size = BrowserChromeLayout.sidebarCurrentURLButtonSize
             let spacing = BrowserChromeLayout.sidebarCurrentURLButtonSpacing
-            siteButton.frame = NSRect(
+            chatButton.frame = NSRect(
                 x: bounds.width - BrowserChromeLayout.sidebarCurrentURLButtonTrailingPadding - size,
                 y: (bounds.height - size) / 2,
                 width: size,
                 height: size,
             )
+            siteButton.frame = showsChatButton
+                ? chatButton.frame.offsetBy(dx: -(size + spacing), dy: 0)
+                : chatButton
+                    .frame
             copyButton.frame = siteButton.frame.offsetBy(dx: -(size + spacing), dy: 0)
             for (index, browserExtension) in pinned.enumerated() {
                 extensionButtons[browserExtension.id]?.frame = copyButton.frame.offsetBy(
@@ -311,6 +334,12 @@ final class BrowserSiteControlsNSView: NSView {
         reloadButton.isEnabled = model.canStopLoading || model.canReload
         copyButton.configureSymbol(didCopy ? "checkmark" : "link", title: BrowserStrings.tabCopyURLAction)
         copyButton.tooltipShortcut = model.shortcutStore.shortcut(for: .copyLink)
+        chatButton.configureSymbol(
+            BrowserChatURL.symbolName,
+            title: model.isChatPanelPresented ? BrowserStrings.menuHideChat : BrowserStrings.menuToggleChat,
+        )
+        chatButton.isSelected = model.isChatPanelPresented
+        chatButton.tooltipShortcut = model.shortcutStore.shortcut(for: .toggleChat)
         let inSplit = model.selectedSplitGroup != nil
         splitButton.isSelected = inSplit
         splitButton.tooltipShortcut = inSplit ? nil : model.shortcutStore.shortcut(for: .addSplitView)
@@ -600,8 +629,11 @@ final class BrowserSiteControlsNSView: NSView {
             default: total + size
             }
         }
+        // The Chat button stays at the far end, past every item, and is not one of them.
+        let chatWidth = showsChatButton && !customizing ? size + spacing : 0
+        let length = bounds.width - chatWidth
         let gaps = spacing * CGFloat(max(items.count - 1, 0))
-        let free = max(bounds.width - padding * 2 - fixedWidth - gaps, 0)
+        let free = max(length - padding * 2 - fixedWidth - gaps, 0)
         // The address stops at its maximum only if a flexible space takes the rest.
         let addressWidth = hasFlexible ? min(free, BrowserChromeLayout.siteToolbarURLButtonMaximumWidth) : free
         let widths: [CGFloat?] = items.map { item in
@@ -616,10 +648,11 @@ final class BrowserSiteControlsNSView: NSView {
             for: widths,
             spacing: spacing,
             padding: padding,
-            length: bounds.width,
+            length: length,
             flexibleMinimum: customizing ? 28 : 0,
         )
         let y = (bounds.height - size) / 2
+        chatButton.frame = NSRect(x: bounds.width - padding - size, y: y, width: size, height: size)
         for (item, span) in zip(items, spans) {
             let frame = NSRect(x: span.start, y: y, width: span.width, height: size)
             view(for: item)?.frame = frame
@@ -765,6 +798,12 @@ final class BrowserSiteControlsNSView: NSView {
         siteVisibility.setVisible(sidebar ? show : items.contains(.siteControls), view: siteButton, curve: .appearance)
         // The sidebar's address row has no Split View button; the toolbar does.
         splitVisibility.setVisible(!sidebar && items.contains(.splitView), view: splitButton, curve: .appearance)
+        chatVisibility.setVisible(
+            showsChatButton && (sidebar ? show : !model.isCustomizingToolbar),
+            view: chatButton,
+            curve: .appearance,
+        )
+        chatButton.isEnabled = !isSidebarResizing
         copyButton.isEnabled = model.currentTab != nil && !isSidebarResizing
         siteButton.isEnabled = model.currentTab != nil && !isSidebarResizing
         splitButton.isEnabled = (model.selectedSplitGroup != nil || model.canAddSplitView) && !isSidebarResizing
@@ -785,8 +824,9 @@ final class BrowserSiteControlsNSView: NSView {
         var actionHovered = false
         if let window, show {
             let point = convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)
-            actionHovered = ([copyButton, splitButton, siteButton] as [NSView] + Array(extensionButtons.values)
-                + Array(pluginButtons.values) as [NSView])
+            actionHovered =
+                ([copyButton, splitButton, siteButton, chatButton] as [NSView] + Array(extensionButtons.values)
+                    + Array(pluginButtons.values) as [NSView])
                 .contains { $0.frame.contains(point) }
         }
         urlButton.permitsTooltip = !actionHovered && !isSidebarResizing && !urlButton.isSearchPresented

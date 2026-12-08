@@ -172,6 +172,7 @@ final class BrowserUserPreferencesStore: ObservableObject {
         static let agentAutoApprove = "browser.settings.agentAutoApprove"
         static let onboardingCompleted = "browser.settings.onboardingCompleted"
         static let siteToolbarShowsFullURL = "browser.settings.siteToolbarShowsFullURL"
+        static let chatButtonShown = "browser.settings.chatButtonShown"
         static let blurredChromeBackgroundEnabled = "browser.settings.blurredChromeBackgroundEnabled"
         static let batterySaverEnabled = "browser.settings.batterySaverEnabled"
         static let pinnedExtensionIDs = "browser.extensions.pinnedExtensionIDs"
@@ -316,6 +317,12 @@ final class BrowserUserPreferencesStore: ObservableObject {
 
     @Published var siteToolbarShowsFullURL: Bool {
         didSet { userDefaults.set(siteToolbarShowsFullURL, forKey: Key.siteToolbarShowsFullURL) }
+    }
+
+    /// A Chat button after the site controls, in the toolbar or the sidebar's address row. Off by default: the File
+    /// and View menus always have Chat.
+    @Published var chatButtonShown: Bool {
+        didSet { userDefaults.set(chatButtonShown, forKey: Key.chatButtonShown) }
     }
 
     /// Offers an Ask row in the command bar for `aiSearchProvider` (Settings › Max).
@@ -577,6 +584,7 @@ final class BrowserUserPreferencesStore: ObservableObject {
             key: Key.siteToolbarShowsFullURL,
             defaultValue: false,
         )
+        self.chatButtonShown = Self.loadBool(userDefaults, key: Key.chatButtonShown, defaultValue: false)
         self.blurredChromeBackgroundEnabled = Self.loadBool(
             userDefaults,
             key: Key.blurredChromeBackgroundEnabled,

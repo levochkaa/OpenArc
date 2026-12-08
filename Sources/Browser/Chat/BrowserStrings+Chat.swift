@@ -133,6 +133,14 @@ extension BrowserStrings {
         "browser.chat.history",
         comment: "Button in the chat panel that lists earlier chats.",
     )
+    static let settingsChatButton = NSLocalizedString(
+        "browser.settings.chat.button",
+        comment: "Settings switch that shows a Chat button next to the site controls.",
+    )
+    static let settingsChatButtonDetail = NSLocalizedString(
+        "browser.settings.chat.button_detail",
+        comment: "Under the Chat button switch in Settings.",
+    )
     static let chatModels = NSLocalizedString(
         "browser.chat.models",
         comment: "Button in the chat panel that chooses which models the model menu lists.",

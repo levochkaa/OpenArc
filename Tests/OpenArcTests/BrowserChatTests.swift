@@ -692,19 +692,33 @@ struct BrowserChatPanelGeometryTests {
             shown: BrowserChatModelList.defaultShown,
             current: Self.model("gpt-6.2-sol"),
         )
-        #expect(listed.map(\.id) == ["chat-latest", "gpt-6.1-terra", "gpt-6.2-astra", "gpt-6.2-sol"])
+        #expect(listed.map(\.id) == ["chat-latest", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra"])
         let withOld = BrowserChatModelList.menu(
             models: models,
             shown: BrowserChatModelList.defaultShown,
             current: Self.model("o3"),
         )
-        #expect(withOld.map(\.id) == ["chat-latest", "gpt-6.1-terra", "gpt-6.2-astra", "gpt-6.2-sol", "o3"])
+        #expect(withOld.map(\.id) == ["chat-latest", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "o3"])
         let otherPlan = [Self.model("a", provider: "other"), Self.model("b", provider: "other")]
         #expect(
             BrowserChatModelList.menu(models: otherPlan, shown: BrowserChatModelList.defaultShown, current: nil)
                 == otherPlan,
             "A plan without the default models lists all of its own",
         )
+    }
+
+    @Test func newerModelsComeFirst() {
+        let names = [
+            ("chat-latest", "Chat Latest"), ("gpt-4.1", "GPT-4.1"), ("gpt-4o", "GPT-4o"), ("gpt-5", "GPT-5"),
+            ("gpt-5.4-mini", "GPT-5.4 mini"), ("gpt-5.4", "GPT-5.4"), ("gpt-6-sol", "GPT-6 Sol"),
+            ("gpt-6.1-terra", "GPT-6.1 Terra"), ("gpt-6.2-astra", "GPT-6.2 Astra"), ("gpt-6.2-sol", "GPT-6.2 Sol"),
+            ("gpt-daybreak-blue-latest", "Daybreak Blue"), ("o3", "o3"), ("o3-pro", "o3-pro"),
+        ]
+        let models = names.map { BrowserChatModelChoice(provider: "openai", id: $0.0, name: $0.1) }
+        #expect(BrowserChatModelList.sorted(models.shuffled()).map(\.name) == [
+            "Chat Latest", "GPT-6.2 Astra", "GPT-6.2 Sol", "GPT-6.1 Terra", "GPT-6 Sol", "GPT-5.4", "GPT-5.4 mini",
+            "GPT-5", "o3", "o3-pro", "GPT-4.1", "GPT-4o", "Daybreak Blue",
+        ])
     }
 
     @Test func shownModelsAreKeptForTheNextLaunch() {
