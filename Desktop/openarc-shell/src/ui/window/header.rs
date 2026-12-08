@@ -242,7 +242,16 @@ impl BrowserWindow {
         // the plugins that are on.
         let pinned = self.pinned_extensions.clone();
         let plugin_buttons = crate::plugins::toolbar_buttons(cx);
-        let actions_width = action_size * (2 + pinned.len() + plugin_buttons.len()) as f32 + px(5.);
+        // The Chat button after the site controls, for a window with chats and a person who turned it on
+        // (`BrowserSiteControlsNSView.showsChatButton`).
+        #[cfg(target_os = "macos")]
+        let shows_chat = crate::ui::settings::prefs::flag("browser.settings.chatButtonShown", false)
+            && !self.windows.incognito
+            && crate::ui::chat::is_available(cx);
+        #[cfg(not(target_os = "macos"))]
+        let shows_chat = false;
+        let chat_slot = if shows_chat { 1 } else { 0 };
+        let actions_width = action_size * (2 + chat_slot + pinned.len() + plugin_buttons.len()) as f32 + px(5.);
         let masked = if shows_actions || actions_opacity > 0. { actions_width } else { px(3.) };
         // An Easel or a note is named by its title, not by its address's id.
         let url = shown
@@ -331,13 +340,21 @@ impl BrowserWindow {
             self.button_tooltip("browser.site.copy-url", TooltipContent::new("Copy Link").keys(&["⇧", "⌘", "C"]), cx);
         let site_tip = self.button_tooltip("browser.site.controls", TooltipContent::new("Site Control Center"), cx);
         let copy_symbol = if self.link_copied.is_some() { "checkmark" } else { "link" };
-        let copy = action("browser.site.copy-url", copy_symbol, px(5.) + action_size, self, window, cx, copy_tip)
-            .aria_label("Copy Link")
-            .on_click(cx.listener(|this, _, _, cx| {
-                cx.stop_propagation();
-                // The link turns into a check, held 1.2 s, then back.
-                this.copy_shown_link(cx);
-            }));
+        let copy = action(
+            "browser.site.copy-url",
+            copy_symbol,
+            px(5.) + action_size * (1 + chat_slot) as f32,
+            self,
+            window,
+            cx,
+            copy_tip,
+        )
+        .aria_label("Copy Link")
+        .on_click(cx.listener(|this, _, _, cx| {
+            cx.stop_propagation();
+            // The link turns into a check, held 1.2 s, then back.
+            this.copy_shown_link(cx);
+        }));
         let count = pinned.len() + plugin_buttons.len();
         let plugin_count = plugin_buttons.len();
         let plugin_buttons: Vec<gpui::AnyElement> = plugin_buttons
@@ -362,7 +379,7 @@ impl BrowserWindow {
                 .accessibility_id(id)
                 .aria_label(button.title.clone())
                 .absolute()
-                .right(px(5.) + action_size * (1 + plugin_count - index) as f32)
+                .right(px(5.) + action_size * (1 + chat_slot + plugin_count - index) as f32)
                 .top((theme::ROW_HEIGHT - action_size) / 2.)
                 .opacity(actions_opacity)
                 .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -398,7 +415,7 @@ impl BrowserWindow {
                     .accessibility_id(id.clone())
                     .aria_label(extension.name.clone())
                     .absolute()
-                    .right(px(5.) + action_size * (1 + count - index) as f32)
+                    .right(px(5.) + action_size * (1 + chat_slot + count - index) as f32)
                     .top((theme::ROW_HEIGHT - action_size) / 2.)
                     .size(action_size)
                     .rounded(px(9.))
@@ -425,12 +442,37 @@ impl BrowserWindow {
                     .into_any_element()
             })
             .collect();
-        let site = action("browser.site.controls", "drawn.site-controls", px(5.), self, window, cx, site_tip)
-            .aria_label("Site Control Center")
-            .on_click(cx.listener(|this, _, window, cx| {
-                cx.stop_propagation();
-                this.toggle_site_controls(window, cx);
-            }));
+        let chat = if shows_chat {
+            let chat_tip =
+                self.button_tooltip("browser.site.chat", TooltipContent::new("Show Chat").keys(&["⌘", "B"]), cx);
+            Some(
+                action("browser.site.chat", "text.bubble", px(5.), self, window, cx, chat_tip)
+                    .aria_label("Show Chat")
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        cx.stop_propagation();
+                        #[cfg(target_os = "macos")]
+                        this.toggle_chat(window, cx);
+                        #[cfg(not(target_os = "macos"))]
+                        let _ = (this, window);
+                    })),
+            )
+        } else {
+            None
+        };
+        let site = action(
+            "browser.site.controls",
+            "drawn.site-controls",
+            px(5.) + action_size * chat_slot as f32,
+            self,
+            window,
+            cx,
+            site_tip,
+        )
+        .aria_label("Site Control Center")
+        .on_click(cx.listener(|this, _, window, cx| {
+            cx.stop_propagation();
+            this.toggle_site_controls(window, cx);
+        }));
         div()
             .id("browser.sidebar.url")
             .role(Role::Button)
@@ -488,7 +530,7 @@ impl BrowserWindow {
                 }))
             })
             .when(has_page && (shows_actions || actions_opacity > 0.), |row| {
-                row.children(extension_buttons).children(plugin_buttons).child(copy).child(site)
+                row.children(extension_buttons).children(plugin_buttons).child(copy).child(site).children(chat)
             })
             .into_any_element()
     }
