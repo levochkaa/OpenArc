@@ -2290,9 +2290,11 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         landing_dir = out / "frames" / f"{name}-release"
         shutil.rmtree(landing_dir, ignore_errors=True)
         for copy in copies:
-            run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
-                 f"{copy.pid})?.activate(options: [])"], check=False)
-            time.sleep(0.8)
+            # Active, and its window the topmost at the press: a press on an inactive AppKit window only brings it
+            # forward (no first mouse), so the card stayed put while GPUI's, which takes the first mouse, moved.
+            if not front_at(copy, start):
+                result[f"{copy.kind}_problem"] = f"not in front at {start}"
+            time.sleep(0.3)
             # `alt`: Option held through the drag, as a copying drag holds it.
             flags = ".maskAlternate" if step.get("alt") else "[]"
             prelude = ("import CoreGraphics; import Foundation\n"
@@ -2842,6 +2844,24 @@ def drop_covered(copy: Copy, point: tuple) -> bool:
         return False
     top = run([str(BIN / "ax"), "topat", str(copy.pid), str(point[0]), str(point[1])], check=False).stdout.strip()
     return top.isdigit() and int(top) != copy.pid
+
+
+def front_at(copy: Copy, point: tuple, timeout: float = 4.0) -> bool:
+    """Brings the copy to the front until it is the active app and its window is the topmost at the point (screen
+    points), activating and raising it again while either lags; False when it never got there."""
+    deadline = time.monotonic() + timeout
+    while True:
+        run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
+             f"{copy.pid})?.activate(options: [])"], check=False)
+        run([str(BIN / "ax"), "raiseall", str(copy.pid)], check=False)
+        time.sleep(0.5)
+        top = run([str(BIN / "ax"), "topat", str(copy.pid), str(point[0]), str(point[1])],
+                  check=False).stdout.strip()
+        if frontmost_pid() == copy.pid and top == str(copy.pid):
+            return True
+        if time.monotonic() > deadline:
+            log(f"The {copy.kind} copy is not in front at {point}: front {frontmost_pid()}, topmost {top or '?'}")
+            return False
 
 
 def drag_pointer(copy: Copy, start: tuple, end: tuple) -> None:
