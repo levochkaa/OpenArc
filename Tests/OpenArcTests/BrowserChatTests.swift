@@ -148,6 +148,26 @@ struct BrowserChatAgentFilesTests {
         let after = try JSONSerialization.jsonObject(with: Data(contentsOf: files.authFile)) as? [String: Any]
         #expect(after?["openrouter"] != nil)
     }
+
+    @Test func aNewAgentStartsOnTheDefaultModelAndKeepsAChosenOne() throws {
+        let files = Self.files()
+        defer { try? FileManager.default.removeItem(at: files.root) }
+        let id = try files.deviceID()
+        try files.writeDefaultModel()
+        var settings = try JSONSerialization.jsonObject(with: Data(contentsOf: files.settingsFile)) as? [String: Any]
+        #expect(settings?["defaultProvider"] as? String == "openai")
+        #expect(settings?["defaultModel"] as? String == "gpt-6.2-sol")
+        #expect(settings?["defaultThinkingLevel"] as? String == "medium")
+        #expect(settings?["deviceId"] as? String == id.uuidString.lowercased())
+
+        settings?["defaultModel"] = "gpt-6.2-astra"
+        settings?["defaultThinkingLevel"] = "high"
+        try JSONSerialization.data(withJSONObject: settings ?? [:]).write(to: files.settingsFile)
+        try files.writeDefaultModel()
+        settings = try JSONSerialization.jsonObject(with: Data(contentsOf: files.settingsFile)) as? [String: Any]
+        #expect(settings?["defaultModel"] as? String == "gpt-6.2-astra")
+        #expect(settings?["defaultThinkingLevel"] as? String == "high")
+    }
 }
 
 // MARK: - BrowserChatTranscriptTests
@@ -646,5 +666,59 @@ struct BrowserChatPanelGeometryTests {
         store.isFastMode = false
         #expect(!FileManager.default.fileExists(atPath: files.fastModeFile.path))
         #expect(BrowserChatComposer.effortTitle("xhigh") == BrowserStrings.chatEffortExtraHigh)
+    }
+}
+
+// MARK: - BrowserChatModelListTests
+
+@MainActor struct BrowserChatModelListTests {
+    private static func model(_ id: String, provider: String = "openai") -> BrowserChatModelChoice {
+        BrowserChatModelChoice(provider: provider, id: id, name: id)
+    }
+
+    @Test func theMenuListsTheDefaultFewAndTheModelInUse() {
+        let models = [
+            "gpt-4o",
+            "chat-latest",
+            "gpt-6.1-sol",
+            "gpt-6.1-terra",
+            "gpt-6.2-astra",
+            "gpt-6.2-astra-healthcare",
+            "gpt-6.2-sol",
+            "o3",
+        ].map { Self.model($0) }
+        let listed = BrowserChatModelList.menu(
+            models: models,
+            shown: BrowserChatModelList.defaultShown,
+            current: Self.model("gpt-6.2-sol"),
+        )
+        #expect(listed.map(\.id) == ["chat-latest", "gpt-6.1-terra", "gpt-6.2-astra", "gpt-6.2-sol"])
+        let withOld = BrowserChatModelList.menu(
+            models: models,
+            shown: BrowserChatModelList.defaultShown,
+            current: Self.model("o3"),
+        )
+        #expect(withOld.map(\.id) == ["chat-latest", "gpt-6.1-terra", "gpt-6.2-astra", "gpt-6.2-sol", "o3"])
+        let otherPlan = [Self.model("a", provider: "other"), Self.model("b", provider: "other")]
+        #expect(
+            BrowserChatModelList.menu(models: otherPlan, shown: BrowserChatModelList.defaultShown, current: nil)
+                == otherPlan,
+            "A plan without the default models lists all of its own",
+        )
+    }
+
+    @Test func shownModelsAreKeptForTheNextLaunch() {
+        let root = FileManager.default
+            .temporaryDirectory
+            .appendingPathComponent("BrowserChatModelListTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = BrowserChatAgentFiles(root: root)
+        let installer = BrowserChatAgentInstaller(root: root.appendingPathComponent("Pi"))
+        let store = BrowserChatStore(files: files, installer: installer)
+        #expect(store.shownModels == BrowserChatModelList.defaultShown)
+        store.shownModels.insert("openai/o3")
+        #expect(BrowserChatStore(files: files, installer: installer).shownModels.contains("openai/o3"))
+        store.shownModels = BrowserChatModelList.defaultShown
+        #expect(BrowserChatStore(files: files, installer: installer).shownModels == BrowserChatModelList.defaultShown)
     }
 }

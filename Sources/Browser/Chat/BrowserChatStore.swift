@@ -93,6 +93,19 @@ enum BrowserChatURL {
         }
     }
 
+    /// The models the model menu lists, by `BrowserChatModelChoice.key`; one list for every chat.
+    @Published var shownModels = BrowserChatModelList.defaultShown {
+        didSet {
+            guard shownModels != oldValue else { return }
+            files.makeDirectories()
+            let data = try? JSONSerialization.data(
+                withJSONObject: ["shown": shownModels.sorted()],
+                options: [.prettyPrinted, .sortedKeys],
+            )
+            try? data?.write(to: files.shownModelsFile, options: .atomic)
+        }
+    }
+
     // MARK: Private
 
     private let bundle: Bundle
@@ -122,6 +135,12 @@ enum BrowserChatURL {
             self.chats = chats
         }
         self.isFastMode = FileManager.default.fileExists(atPath: files.fastModeFile.path)
+        if let data = try? Data(contentsOf: files.shownModelsFile),
+           let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let shown = object["shown"] as? [String]
+        {
+            self.shownModels = Set(shown)
+        }
         refreshAccount()
     }
 
@@ -315,6 +334,7 @@ enum BrowserChatURL {
         }
         guard files.isSignedIn else { throw LaunchFailure.signedOut }
         files.makeDirectories()
+        try? files.writeDefaultModel()
         let socket = startAgentSocket?() ?? ""
         let tool = resources.appendingPathComponent("bin/openarc").path
         let systemPrompt = files.agentDirectory.appendingPathComponent("openarc-system.md")

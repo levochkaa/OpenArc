@@ -66,6 +66,9 @@ enum BrowserChromeLayout {
     static let extensionSidePanelHeaderHorizontalPadding: CGFloat = 10
     static let extensionSidePanelHeaderIconSize: CGFloat = 16
     static let extensionSidePanelCloseButtonSize: CGFloat = 24
+    /// The chat panel's header, with buttons the size of the sidebar's.
+    static let chatPanelHeaderHeight: CGFloat = 44
+    static let chatPanelHeaderHorizontalPadding: CGFloat = 6
     static let appTabGridSpacing: CGFloat = 8
     static let appTabIconSize: CGFloat = 18
     static let sidebarCloseButtonSize: CGFloat = 24

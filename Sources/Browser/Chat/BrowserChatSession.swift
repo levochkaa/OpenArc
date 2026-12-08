@@ -11,6 +11,11 @@ struct BrowserChatModelChoice: Equatable, Hashable {
     let id: String
     let name: String
 
+    /// The model's key in the list of shown models.
+    var key: String {
+        "\(provider)/\(id)"
+    }
+
     init(provider: String, id: String, name: String) {
         self.provider = provider
         self.id = id
@@ -22,6 +27,28 @@ struct BrowserChatModelChoice: Equatable, Hashable {
               id != "unknown"
         else { return nil }
         self.init(provider: provider, id: id, name: object["name"] as? String ?? id)
+    }
+}
+
+// MARK: - BrowserChatModelList
+
+/// Which models the model menu under the message field lists: a few current ones by default, the rest once the
+/// person shows them from the panel's Models button.
+enum BrowserChatModelList {
+    static let defaultShown: Set<String> = Set(
+        ["chat-latest", BrowserChatAgentFiles.defaultModelID, "gpt-6.2-astra", "gpt-6.1-terra"]
+            .map { "\(BrowserChatAgentFiles.openAIProvider)/\($0)" },
+    )
+
+    /// The models the menu lists, in the agent's order. The model in use stays listed, and a plan that offers none
+    /// of the shown ones lists all of its own.
+    static func menu(
+        models: [BrowserChatModelChoice],
+        shown: Set<String>,
+        current: BrowserChatModelChoice?,
+    ) -> [BrowserChatModelChoice] {
+        let listed = models.filter { shown.contains($0.key) || $0 == current }
+        return listed.contains(where: { $0 != current }) ? listed : models
     }
 }
 

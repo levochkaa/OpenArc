@@ -36,6 +36,11 @@ final class BrowserChatView: NSView {
         color: BrowserChromeColors.primaryText,
     )
 
+    /// Every model the chat's plan offers, once its agent started.
+    var availableModels: [BrowserChatModelChoice] {
+        session?.models ?? []
+    }
+
     private var isScrolledToBottom: Bool {
         let visible = scrollView.contentView.bounds
         return visible.maxY >= transcriptView.frame.height - 40
@@ -151,14 +156,14 @@ final class BrowserChatView: NSView {
             .sink { [weak self] transcript in self?.show(transcript) }
             .store(in: &sessionCancellables)
         session.$state
-            .combineLatest(session.$model, session.$models)
+            .combineLatest(session.$model, session.$models, store.$shownModels)
             .combineLatest(session.$thinkingLevel, session.$thinkingLevels, store.$isFastMode)
             .receive(on: RunLoop.main)
             .sink { [weak self] first, level, levels, isFast in
                 self?.composer.update(
                     state: first.0,
                     model: first.1,
-                    models: first.2,
+                    models: BrowserChatModelList.menu(models: first.2, shown: first.3, current: first.1),
                     thinkingLevel: level,
                     thinkingLevels: levels,
                     isFast: isFast,
@@ -935,7 +940,8 @@ final class BrowserChatSignInPanel: NSView {
 
 // MARK: - BrowserChatPanelView
 
-/// The window's chat panel: the chat's title with the earlier chats, New Chat and Close above the conversation.
+/// The window's chat panel: the chat's title with the earlier chats, the models, New Chat and Close above the
+/// conversation.
 final class BrowserChatPanelView: NSView {
     // MARK: Internal
 
@@ -955,19 +961,29 @@ final class BrowserChatPanelView: NSView {
     private var titleCancellable: AnyCancellable?
     private let background = BrowserNativeSurface()
     private let title = NSTextField(labelWithString: "")
+    private let modelsPopover = BrowserNativePopover()
     private lazy var historyButton = BrowserNativeChromeButton(
         symbol: "clock.arrow.circlepath",
         title: BrowserStrings.chatHistory,
+        style: .sidebarNavigation,
     ) { [weak self] in self?.showHistory() }
+
+    private lazy var modelsButton = BrowserNativeChromeButton(
+        symbol: "slider.horizontal.3",
+        title: BrowserStrings.chatModels,
+        style: .sidebarNavigation,
+    ) { [weak self] in self?.showModels() }
 
     private lazy var newButton = BrowserNativeChromeButton(
         symbol: "square.and.pencil",
         title: BrowserStrings.menuNewChat,
+        style: .sidebarNavigation,
     ) { [weak self] in self?.onNewChat() }
 
     private lazy var closeButton = BrowserNativeChromeButton(
         symbol: "xmark",
         title: BrowserStrings.chatClosePanel,
+        style: .sidebarNavigation,
     ) { [weak self] in self?.onClose() }
 
     init(store: BrowserChatStore) {
@@ -979,14 +995,16 @@ final class BrowserChatPanelView: NSView {
         layer?.masksToBounds = true
         background.fillColor = BrowserChromeColors.contentBackground
         addSubview(background)
-        title.font = .systemFont(ofSize: 12.5, weight: .semibold)
+        title.font = .systemFont(ofSize: 13, weight: .semibold)
         title.textColor = BrowserChromeColors.primaryText
         title.lineBreakMode = .byTruncatingTail
         addSubview(title)
-        for button in [historyButton, newButton, closeButton] {
+        for button in [historyButton, modelsButton, newButton, closeButton] {
             addSubview(button)
         }
         historyButton.setAccessibilityIdentifier("browser.chat-panel.history")
+        modelsButton.setAccessibilityIdentifier("browser.chat-panel.models")
+        modelsPopover.behavior = .transient
         newButton.setAccessibilityIdentifier("browser.chat-panel.new")
         closeButton.setAccessibilityIdentifier("browser.chat-panel.close")
         setAccessibilityElement(true)
@@ -1007,18 +1025,20 @@ final class BrowserChatPanelView: NSView {
     override func layout() {
         super.layout()
         background.frame = bounds
-        let height = BrowserChromeLayout.extensionSidePanelHeaderHeight
-        let size = BrowserChromeLayout.extensionSidePanelCloseButtonSize
-        let inset = BrowserChromeLayout.extensionSidePanelHeaderHorizontalPadding
+        let height = BrowserChromeLayout.chatPanelHeaderHeight
+        let size = BrowserChromeLayout.sidebarChromeButtonSize
+        let step = size + BrowserChromeLayout.sidebarChromeButtonSpacing
+        let inset = BrowserChromeLayout.chatPanelHeaderHorizontalPadding
         let y = (height - size) / 2
         closeButton.frame = NSRect(x: bounds.width - inset - size, y: y, width: size, height: size)
-        newButton.frame = closeButton.frame.offsetBy(dx: -(size + 4), dy: 0)
-        historyButton.frame = newButton.frame.offsetBy(dx: -(size + 4), dy: 0)
+        newButton.frame = closeButton.frame.offsetBy(dx: -step, dy: 0)
+        modelsButton.frame = newButton.frame.offsetBy(dx: -step, dy: 0)
+        historyButton.frame = modelsButton.frame.offsetBy(dx: -step, dy: 0)
         title.frame = NSRect(
-            x: inset + 4,
-            y: (height - 16) / 2,
+            x: inset + 6,
+            y: (height - 17) / 2,
             width: max(historyButton.frame.minX - inset - 12, 0),
-            height: 16,
+            height: 17,
         )
         chatView?.frame = NSRect(x: 0, y: height, width: bounds.width, height: max(bounds.height - height, 0))
     }
@@ -1037,6 +1057,20 @@ final class BrowserChatPanelView: NSView {
 
     @discardableResult func focus() -> Bool {
         chatView?.focus() ?? false
+    }
+
+    /// Every model the plan offers, each with whether the model menu lists it.
+    private func showModels() {
+        guard let store else { return }
+        if modelsPopover.isShown {
+            modelsPopover.performClose(nil)
+            return
+        }
+        modelsPopover.contentViewController = BrowserChatModelsViewController(
+            models: chatView?.availableModels ?? [],
+            store: store,
+        )
+        modelsPopover.show(relativeTo: modelsButton.bounds, of: modelsButton, preferredEdge: .maxY)
     }
 
     /// The earlier chats, newest first, and Delete Chat for the one shown.
@@ -1067,6 +1101,109 @@ final class BrowserChatPanelView: NSView {
             in: self,
         )
     }
+}
+
+// MARK: - BrowserChatModelsViewController
+
+/// The panel's Models list: a checkbox for each model the plan offers, ticked when the model menu lists it, and
+/// Reset for the default few.
+final class BrowserChatModelsViewController: NSViewController {
+    // MARK: Private
+
+    private let models: [BrowserChatModelChoice]
+    private weak var store: BrowserChatStore?
+    private var checkboxes = [NSButton]()
+
+    // MARK: Internal
+
+    init(models: [BrowserChatModelChoice], store: BrowserChatStore) {
+        self.models = models
+        self.store = store
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func loadView() {
+        let width: CGFloat = 260
+        let rowHeight: CGFloat = 22
+        let listHeight = min(CGFloat(max(models.count, 1)) * rowHeight + 8, 380)
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: width, height: listHeight + 76))
+        let heading = BrowserNativeControls.label(BrowserStrings.chatModelsTitle, size: 13, weight: .semibold)
+        heading.frame = NSRect(x: 14, y: view.frame.height - 30, width: width - 28, height: 17)
+        view.addSubview(heading)
+        let list = BrowserChatFlippedView(frame: NSRect(
+            x: 0,
+            y: 0,
+            width: width - 16,
+            height: CGFloat(models.count) * rowHeight + 8,
+        ))
+        for (index, model) in models.enumerated() {
+            let checkbox = NSButton(checkboxWithTitle: model.name, target: self, action: #selector(toggle(_:)))
+            checkbox.tag = index
+            checkbox.lineBreakMode = .byTruncatingTail
+            checkbox.frame = NSRect(
+                x: 14,
+                y: 4 + CGFloat(index) * rowHeight,
+                width: list.frame.width - 20,
+                height: rowHeight,
+            )
+            checkbox.setAccessibilityIdentifier("browser.chat-panel.models.\(model.id)")
+            list.addSubview(checkbox)
+            checkboxes.append(checkbox)
+        }
+        let scrollView = NSScrollView(frame: NSRect(x: 0, y: 44, width: width, height: listHeight))
+        scrollView.drawsBackground = false
+        scrollView.hasVerticalScroller = true
+        scrollView.autohidesScrollers = true
+        scrollView.documentView = list
+        view.addSubview(scrollView)
+        if models.isEmpty {
+            let empty = BrowserNativeControls.label(
+                BrowserStrings.chatModelsEmpty,
+                size: 12,
+                color: .secondaryLabelColor,
+                wraps: true,
+            )
+            empty.frame = NSRect(x: 14, y: 44, width: width - 28, height: listHeight)
+            view.addSubview(empty)
+        }
+        let reset = BrowserActionButton(BrowserStrings.chatModelsReset) { [weak self] in
+            self?.store?.shownModels = BrowserChatModelList.defaultShown
+            self?.refresh()
+        }
+        reset.controlSize = .small
+        reset.sizeToFit()
+        reset.frame.origin = NSPoint(x: width - 14 - reset.frame.width, y: 12)
+        reset.isEnabled = !models.isEmpty
+        view.addSubview(reset)
+        self.view = view
+        refresh()
+    }
+
+    private func refresh() {
+        let shown = store?.shownModels ?? []
+        for (checkbox, model) in zip(checkboxes, models) {
+            checkbox.state = shown.contains(model.key) ? .on : .off
+        }
+    }
+
+    @objc private func toggle(_ sender: NSButton) {
+        guard let store, models.indices.contains(sender.tag) else { return }
+        let key = models[sender.tag].key
+        if sender.state == .on {
+            store.shownModels.insert(key)
+        } else {
+            store.shownModels.remove(key)
+        }
+    }
+}
+
+// MARK: - BrowserChatFlippedView
+
+/// Lays out its rows from the top.
+private final class BrowserChatFlippedView: NSView {
+    override var isFlipped: Bool { true }
 }
 
 // MARK: - NSButton + fittingWidth

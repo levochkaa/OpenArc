@@ -133,6 +133,22 @@ extension BrowserStrings {
         "browser.chat.history",
         comment: "Button in the chat panel that lists earlier chats.",
     )
+    static let chatModels = NSLocalizedString(
+        "browser.chat.models",
+        comment: "Button in the chat panel that chooses which models the model menu lists.",
+    )
+    static let chatModelsTitle = NSLocalizedString(
+        "browser.chat.models_title",
+        comment: "Heading of the list that chooses which models the chat's model menu lists.",
+    )
+    static let chatModelsReset = NSLocalizedString(
+        "browser.chat.models_reset",
+        comment: "Button that lists only the default models in the chat's model menu again.",
+    )
+    static let chatModelsEmpty = NSLocalizedString(
+        "browser.chat.models_empty",
+        comment: "Shown in place of the model list before the chat's assistant has started.",
+    )
     static let chatHistoryEmpty = NSLocalizedString(
         "browser.chat.history_empty",
         comment: "Shown in the chat panel's list before any chat.",

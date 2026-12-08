@@ -1605,6 +1605,10 @@
 "browser.menu.hide_chat" = "Hide Chat";
 "browser.chat.history" = "Chats";
 "browser.chat.history_empty" = "No chats yet";
+"browser.chat.models" = "Models";
+"browser.chat.models_title" = "Models in the Menu";
+"browser.chat.models_reset" = "Reset";
+"browser.chat.models_empty" = "Models appear once the assistant starts.";
 "browser.chat.delete" = "Delete Chat";
 "browser.chat.close_panel" = "Hide Chat";
 "browser.menu.new_chat" = "New Chat";

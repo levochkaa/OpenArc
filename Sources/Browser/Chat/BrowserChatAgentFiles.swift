@@ -18,6 +18,9 @@ struct BrowserChatAgentFiles {
     }
 
     static let openAIProvider = "openai"
+    /// The model and reasoning level a new installation starts with; the agent keeps the person's own choice after.
+    static let defaultModelID = "gpt-6.2-sol"
+    static let defaultThinkingLevel = "medium"
 
     static var current: BrowserChatAgentFiles {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -71,6 +74,11 @@ struct BrowserChatAgentFiles {
         agentDirectory.appendingPathComponent("openarc-fast")
     }
 
+    /// The models the model menu lists, when the person changed them.
+    var shownModelsFile: URL {
+        root.appendingPathComponent("models.json")
+    }
+
     var accountFile: URL {
         root.appendingPathComponent("account.json")
     }
@@ -111,6 +119,17 @@ struct BrowserChatAgentFiles {
         settings["deviceId"] = id.uuidString.lowercased()
         try writeJSON(settings, to: settingsFile)
         return id
+    }
+
+    /// Gives the agent its starting model and reasoning level, unless it already keeps a model of its own.
+    func writeDefaultModel() throws {
+        makeDirectories()
+        var settings = readJSON(settingsFile)
+        guard settings["defaultModel"] == nil else { return }
+        settings["defaultProvider"] = Self.openAIProvider
+        settings["defaultModel"] = Self.defaultModelID
+        settings["defaultThinkingLevel"] = Self.defaultThinkingLevel
+        try writeJSON(settings, to: settingsFile)
     }
 
     /// Stores the sign-in where the agent reads it, keeping anything else the file holds.
