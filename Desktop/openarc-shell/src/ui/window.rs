@@ -1592,8 +1592,13 @@ impl BrowserWindow {
                 }
             }
             PageEvent::Focused(page) => {
+                let tab = tab_of(&page);
+                // A click in a tab's page closes an extension's popup, as a click anywhere else in the window does.
+                if tab.is_some() {
+                    self.close_extension_popup(cx);
+                }
                 // A click in a pane's page focuses that pane.
-                if let Some(tab) = tab_of(&page)
+                if let Some(tab) = tab
                     && self.session.shown_tab().is_some_and(|shown| shown.id() != tab)
                     && self.shown_split().is_some_and(|group| group.tab_ids.contains(&tab))
                 {
@@ -3584,7 +3589,11 @@ impl Render for BrowserWindow {
                 }
                 cx.notify();
             }))
-            .capture_any_mouse_down(|event, _, _| log::debug!("mouse down at {:?}", event.position))
+            .capture_any_mouse_down(cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
+                log::debug!("mouse down at {:?}", event.position);
+                // A click anywhere in the window closes an extension's popup, as a click outside a popover does.
+                this.close_extension_popup(cx);
+            }))
             .capture_any_mouse_up(|event, _, _| log::debug!("mouse up at {:?}", event.position))
             .capture_key_down(|event, _, _| log::debug!("key down {:?}", event.keystroke))
             .when(sidebar_shown && library_shown > 0., |root| {
