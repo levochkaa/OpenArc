@@ -239,15 +239,17 @@ pub fn text(value: impl Into<SharedString>, size: f32, weight: FontWeight, color
         .child(value.into())
 }
 
-/// The system font's line height at `size`, as an `NSTextField` label takes it.
+/// The system font's line height at `size`, as an `NSTextField` label takes it (its fitting height, the same at
+/// every weight).
 pub fn line_height(size: f32) -> f32 {
-    match size as u32 {
-        0..=10 => 13.,
-        11 => 14.,
-        12 => 15.,
-        13 => 16.,
-        14 => 17.,
-        _ => (size * 1.2).round(),
+    const MEASURED: [f32; 26] = [
+        11., 13., 14., 15., 16., 17., 19., 19., 20., 21., 23., 24., 25., 26., 27., 28., 29., 30., 32., 33., 34., 35., 37.,
+        38., 39., 40.,
+    ];
+    match size as usize {
+        0..=8 => 11.,
+        whole @ 9..=34 => MEASURED[whole - 9],
+        _ => (size * 1.17).ceil(),
     }
 }
 
