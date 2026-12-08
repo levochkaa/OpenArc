@@ -395,7 +395,13 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   window, open a window of the profile outside its Spaces with a session of its own that nothing saves, its tabs
   under This Window, its title Blank Window; before anything is typed its command bar offers the profile window's
   latest pages after its own. Steps `blank-window` 1.6 % at the same frames with two windows open (the command
-  bar's suggestions: the same pages, the profile's own recent order), `blank-window-page` 0.1 %, `blank-window-closed` 0.1 %.
+  bar's suggestions: the profile window's pages by when they were last used; AppKit lists Gray and Green where GPUI
+  lists Blue and Google), `blank-window-page` 0.1 %, `blank-window-closed` 0.1 % (2026-12-08). AppKit's Blank Window
+  had offered only the profile's history, never its windows' tabs (it joins no window group), and nothing once the
+  engine held its History file locked, as it does after its first write of a session, before the window's own
+  history index was read: after the copies were started again in the run, `blank-window` showed an empty bar
+  (4.2 %). It now reads the profile windows' tabs (`profileWindowModels`), and the core reads a copy of the locked
+  file until the index is built.
 - Small window (the standalone `BrowserPeekPanel`). GPUI (`ui/small_window.rs`): File ▸ New Small Window (⌥⌘N) first
   asks where to go in a command bar 490 pt wide, 20 pt from the visible area's top right corner, above every window
   (`BrowserLittleWindowLauncher`; Escape or a click elsewhere closes it), then opens the page in a small window in
