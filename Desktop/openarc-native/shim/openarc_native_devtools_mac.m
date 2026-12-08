@@ -49,9 +49,11 @@ static char OpenArcDevToolsObserversKey;
 - (void)mouseDragged:(NSEvent*)event {
   NSWindow* parent = self.window.parentWindow;
   if (!parent) return;
-  NSPoint point = [self.window convertPointToScreen:event.locationInWindow];
-  NSRect content = [parent contentRectForFrameRect:parent.frame];
-  self.event(self.context, OpenArcDevToolsDragged, point.x - NSMinX(content), NSMaxY(content) - point.y);
+  NSPoint screen = [self.window convertPointToScreen:event.locationInWindow];
+  NSView* content = parent.contentView;
+  NSPoint point = [content convertPoint:[parent convertPointFromScreen:screen] fromView:nil];
+  self.event(self.context, OpenArcDevToolsDragged, point.x,
+             content.isFlipped ? point.y : NSHeight(content.bounds) - point.y);
 }
 
 - (void)chooseSide:(NSMenuItem*)item {
@@ -170,8 +172,11 @@ void oa_devtools_place(void* tools, void* view, double x, double y, double width
   NSWindow* window = (__bridge NSWindow*)tools;
   NSWindow* parent = ((__bridge NSView*)view).window;
   if (!parent) return;
-  NSRect content = [parent contentRectForFrameRect:parent.frame];
-  NSRect frame = NSMakeRect(NSMinX(content) + x, NSMaxY(content) - y - height, width, height);
+  // From the top left of the window's content view, which covers the window under its transparent title bar.
+  NSView* content = parent.contentView;
+  NSRect inContent =
+      content.isFlipped ? NSMakeRect(x, y, width, height) : NSMakeRect(x, NSHeight(content.bounds) - y - height, width, height);
+  NSRect frame = [parent convertRectToScreen:[content convertRect:inContent toView:nil]];
   if (!NSEqualRects(window.frame, frame)) [window setFrame:frame display:YES];
   NSView* frameView = window.contentView.superview;
   OpenArcDevToolsHandle* handle = OpenArcDevToolsHandleOf(window);
