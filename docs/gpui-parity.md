@@ -1246,7 +1246,37 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   GPUI copy drawing its drag chip where the system's drag image is not captured; `page-aside-dropped` 0.6 %; pointer,
   with Option held, as a press without it shows the tab in both interfaces). A drag started with a modifier key held
   leaves the tab unselected, as AppKit's press does.
-- Developer Tools docked beside the page; extension side panel (0.08 s).
+- Developer Tools docked beside the page; extension side panel (0.08 s). GPUI, on the Mac:
+  - Docked Developer Tools (`window/devtools_dock.rs`, `openarc_native::devtools`,
+    `shim/openarc_native_devtools_mac.m`), as `BrowserTabController`'s: the windows are noted before the request,
+    and the engine's tools window that appears (the Chrome engine's titled views window, or CEF's) becomes a
+    borderless child of the browser window beside the page at the side `browser.devtools.dockSide` names (0 right,
+    1 bottom, 2 left), 32.35 % of the page's frame and at least 240 pt, the page's frame shrinking beside it and the
+    corners the tools share with it rounded. The tools keep the frame they were laid at when the engine sets the
+    bounds it saved after showing them (it did, leaving them 640 by 608). A 5 pt handle on their inner edge drags
+    the share for every window, a double click resets it, and its menu docks them to another side or undocks them
+    (3: an 800 by 600 window of their own over the browser window); View ▸ Developer ▸ Dock Developer Tools to Right
+    shows only then. They hide while another tab or a Split View shows and close with their tab; the item again
+    closes them. Steps (both copies started again with each side): `devtools-right` 0.2 %, `devtools-bottom`
+    0.2 %, `devtools-left` 0.3 %, `devtools-window` 0.1 %, each `-closed` 0.1–0.2 %, the tools' window frames the
+    same in both (337 by 800 at the right and left, 1042 by 259 at the bottom, 640 by 640 undocked);
+    `devtools-window-menus` 0.7 %: Dock Developer Tools to Right in both, only Enter Full Screen's shortcut reading
+    ⌃⌘F in AppKit and F in GPUI while the undocked tools are there (2026-12-08). Left: the tools stay hidden in a
+    Split View (AppKit lays them in the focused pane); a tab dropped on docked tools is not moved to their window;
+    other engines' tools (CEF, WebKit, Ladybird) are not docked yet, and Windows and Linux keep the engine's window.
+  - Extension side panel (`window/side_panel.rs`), as `BrowserExtensionSidePanelNSView`: an action that asks for
+    the panel (`chrome.sidePanel`, or one that ran by itself or failed with a `side_panel.default_path`) opens the
+    extension's page beside the page's frame, 360 pt wide, 8 pt past it and as tall, a 38 pt header with its icon,
+    its name (12.5 pt semibold) and a 24 pt close button, the page below with its bottom corners rounded. It slides
+    in from the window's edge while fading in, page and all, on the sidebar's curve (0.08 s), the page making room
+    at once; its close button takes it away in the next frame, as AppKit's goes; its page closing closes it.
+    Recorded side by side from Extensions ▸ the run's extension (`parity/side-panel-extension`, a fixed key, loaded
+    with `--load-extension` and pinned): `side-panel-open` 116.8 ms in AppKit and 116.4 ms in GPUI from the first
+    moving frame to the last, the curves on each other; `side-panel` 0.3 %, `side-panel-close` one frame in both,
+    `side-panel-closed` 0.3 % (2026-12-08). The panel takes the side area the Mac app's chat panel shares with it
+    (`BrowserWindowChromeLayout.extensionFrame`): the page's trailing reserve is the panel's, and the chat's goes on
+    beyond it at the window's edge. Left: the panel's resize handle (280–560 pt), and the panel on Windows and
+    Linux.
 
 ### Footer, Library and the rest
 
