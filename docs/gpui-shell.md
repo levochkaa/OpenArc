@@ -20,6 +20,11 @@ The goal is to match the AppKit interface on the Mac first, then on Windows and 
     interface uses (`Sources/Browser/ChromeEngine/BrowserChromeEngine.h`): made blank, then loaded, as the AppKit
     tabs do, so their address and title are reported; pages Chrome opens itself arrive with their contents
     (`PageEvent::Opened`) and get a tab.
+  - A quit the system asks for (the Dock's Quit, logout, an AppleScript `quit`) is the `quit` Apple event, which
+    AppKit turns into `-terminate:` on `NSApp`: Chrome's class then closed its windows but kept the process (and an
+    automated copy's DevTools server) running, and GPUI's class ended the process without closing CEF. The shell
+    takes that event itself (`openarc_native::on_quit_event`) and quits as ⌘Q does: the browser window in front asks
+    about open tabs when Settings say so, saves the session and asks the engine to quit.
 - **Windows:** CEF's message loop (`CefRunMessageLoop`) runs the thread; GPUI attaches to it with a
   `WH_GETMESSAGE` hook, so it sees each message first (its own key presses, input over pages) without anything
   from the host (`patches/0003-windows-attached-native-views.patch`). A page is a CEF child window inside a page

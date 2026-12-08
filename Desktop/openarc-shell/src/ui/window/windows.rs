@@ -1080,6 +1080,28 @@ fn quit(cx: &mut App) {
     }
 }
 
+/// A quit the system asks for (the Dock's Quit, logout, an AppleScript `quit`) goes the way ⌘Q does: the browser window
+/// in front quits as its Quit does, warning about open tabs and saving the session; without one, the app's front
+/// window takes the Quit action, and an app without windows quits at once.
+pub(crate) fn quit_on_request(cx: &mut App) {
+    let entries: Vec<WindowHandle<BrowserWindow>> = cx
+        .try_global::<Windows>()
+        .map(|windows| windows.entries.iter().map(|entry| entry.handle).collect())
+        .unwrap_or_default();
+    let stack = cx.window_stack().unwrap_or_else(|| cx.windows());
+    let front = stack
+        .iter()
+        .find_map(|window| entries.iter().find(|entry| entry.window_id() == window.window_id()).copied())
+        .or_else(|| entries.first().copied());
+    if let Some(handle) = front {
+        handle.update(cx, |view, window, cx| view.quit(&super::Quit, window, cx)).ok();
+    } else if let Some(window) = stack.first() {
+        window.update(cx, |_, window, cx| window.dispatch_action(Box::new(super::Quit), cx)).ok();
+    } else {
+        cx.quit();
+    }
+}
+
 fn record_additional(cx: &mut App) {
     let handles: Vec<WindowHandle<BrowserWindow>> = cx
         .try_global::<Windows>()

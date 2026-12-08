@@ -88,6 +88,10 @@ pub fn install(cx: &mut App) {
         cx.defer(move |cx| window::windows::open_url_as_tab(&url, cx));
     });
     cx.on_action(|_: &Quit, cx| cx.quit());
+    let app = cx.to_async();
+    openarc_native::on_quit_event(move || {
+        app.spawn(async move |cx| cx.update(window::windows::quit_on_request)).detach();
+    });
     cx.on_action(|_: &window::HideApp, cx| cx.hide());
     cx.on_action(|_: &window::HideOtherApps, cx| cx.hide_other_apps());
     cx.on_action(|_: &window::ShowAllApps, cx| cx.unhide_other_apps());

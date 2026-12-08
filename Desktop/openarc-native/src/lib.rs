@@ -126,6 +126,7 @@ mod ffi {
             chosen: *mut i32,
         ) -> *mut std::ffi::c_char;
         pub fn oa_native_guard_touch_bar_finder();
+        pub fn oa_native_on_quit_event(handle: extern "C" fn(*mut c_void), context: *mut c_void);
         pub fn oa_native_defaults_bool(key: *const std::ffi::c_char, fallback: bool) -> bool;
         pub fn oa_native_defaults_strings(key: *const std::ffi::c_char) -> *mut std::ffi::c_char;
         pub fn oa_native_thumbnail_png(path: *const std::ffi::c_char, max_pixels: i32, length: *mut usize) -> *mut u8;
@@ -1316,6 +1317,26 @@ pub fn guard_touch_bar_finder() {
     unsafe {
         ffi::oa_native_guard_touch_bar_finder()
     };
+}
+
+/// macOS: `quit` runs for the `quit` Apple event (the Dock's Quit, logout, an AppleScript `quit`) instead of
+/// AppKit's `-terminate:`, which would end the app without its own quit; a later call replaces it. Nothing elsewhere.
+pub fn on_quit_event(quit: impl Fn() + 'static) {
+    #[cfg(target_os = "macos")]
+    {
+        use std::ffi::c_void;
+
+        extern "C" fn handle(context: *mut c_void) {
+            // SAFETY: the box below, which lives for the rest of the process.
+            let quit = unsafe { &*(context as *const Box<dyn Fn()>) };
+            quit();
+        }
+        let quit: Box<Box<dyn Fn()>> = Box::new(Box::new(quit));
+        // SAFETY: the context stays valid for the process's life; the handler runs on the main thread.
+        unsafe { ffi::oa_native_on_quit_event(handle, Box::into_raw(quit) as *mut c_void) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = quit;
 }
 
 /// What a confirmation sheet asks.

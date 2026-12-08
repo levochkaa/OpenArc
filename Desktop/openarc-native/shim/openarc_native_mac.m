@@ -1655,6 +1655,36 @@ void oa_native_guard_touch_bar_finder(void) {
   });
 }
 
+/// Takes the `quit` Apple event (the Dock's Quit, logout, an AppleScript `quit`) from NSApplication's own handler,
+/// which calls `-terminate:` on NSApp: the Chrome engine's NSApp then closes Chrome's windows without the app's quit,
+/// and GPUI's ends the process at once. `handle` runs the app's own quit instead.
+@interface OpenArcQuitEventHandler : NSObject {
+ @public
+  void (*_handle)(void*);
+  void* _context;
+}
+@end
+
+@implementation OpenArcQuitEventHandler
+
+- (void)handleQuitEvent:(__unused NSAppleEventDescriptor*)event
+         withReplyEvent:(__unused NSAppleEventDescriptor*)reply {
+  _handle(_context);
+}
+
+@end
+
+void oa_native_on_quit_event(void (*handle)(void* context), void* context) {
+  static OpenArcQuitEventHandler* handler;
+  handler = [[OpenArcQuitEventHandler alloc] init];
+  handler->_handle = handle;
+  handler->_context = context;
+  [NSAppleEventManager.sharedAppleEventManager setEventHandler:handler
+                                                   andSelector:@selector(handleQuitEvent:withReplyEvent:)
+                                                 forEventClass:kCoreEventClass
+                                                    andEventID:kAEQuitApplication];
+}
+
 /// The system's share picker for `url` below the rect `x`, `y`, `width`, `height` of `view` (points from its top
 /// left), as a Share button shows it.
 void oa_native_share(void* view, double x, double y, double width, double height, const char* url) {
