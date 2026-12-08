@@ -10,7 +10,8 @@
 
 @protocol OpenArcChatBridge
 + (void)configureWithStartSocket:(NSString* _Nullable (^)(void))startSocket
-                        openPage:(void (^)(NSString*))openPage
+                        openPage:(uint64_t (^)(NSString*))openPage
+                       closePage:(void (^)(uint64_t))closePage
                          changed:(void (^)(void))changed;
 + (NSView*)makePanelWithEvent:(void (^)(NSString*, NSString*))event;
 + (void)showChat:(NSString*)chat inPanel:(NSView*)panel;
@@ -24,6 +25,9 @@
 + (NSArray<NSString*>*)agentRow;
 + (NSString*)agentDetail;
 + (NSString*)accountDetail;
++ (NSArray<NSString*>*)dictationLanguages;
++ (NSString*)dictationKey;
++ (void)setDictationKey:(NSString*)key;
 @end
 
 static Class<OpenArcChatBridge> OpenArcChatClass(void) {
@@ -40,13 +44,14 @@ static char* OpenArcChatCopy(NSString* text) {
 }
 
 typedef const char* (*OpenArcChatSocket)(void* context);
-typedef void (*OpenArcChatText1)(void* context, const char* text);
+typedef uint64_t (*OpenArcChatOpenPage)(void* context, const char* url);
+typedef void (*OpenArcChatClosePage)(void* context, uint64_t token);
 typedef void (*OpenArcChatChanged)(void* context);
 typedef void (*OpenArcChatEvent)(void* context, const char* kind, const char* argument);
 
 /// Sets the shell's side up; false when the app has no chat (a shell outside the Mac app).
-bool oa_chat_configure(OpenArcChatSocket socket, OpenArcChatText1 open_page, OpenArcChatChanged changed,
-                       void* context) {
+bool oa_chat_configure(OpenArcChatSocket socket, OpenArcChatOpenPage open_page, OpenArcChatClosePage close_page,
+                       OpenArcChatChanged changed, void* context) {
   Class<OpenArcChatBridge> bridge = OpenArcChatClass();
   if (!bridge) return false;
   [bridge
@@ -54,8 +59,11 @@ bool oa_chat_configure(OpenArcChatSocket socket, OpenArcChatText1 open_page, Ope
         const char* path = socket(context);
         return path ? [NSString stringWithUTF8String:path] : nil;
       }
-      openPage:^(NSString* url) {
-        open_page(context, url.UTF8String);
+      openPage:^uint64_t(NSString* url) {
+        return open_page(context, url.UTF8String);
+      }
+      closePage:^(uint64_t token) {
+        close_page(context, token);
       }
       changed:^{
         changed(context);
@@ -127,6 +135,19 @@ void oa_chat_command(const char* name) {
   if ([bridge respondsToSelector:selector]) {
     ((void (*)(id, SEL))[bridge methodForSelector:selector])(bridge, selector);
   }
+}
+
+/// Dictation Language's choices, identifier and title one after the other, one a line.
+char* oa_chat_dictation_languages(void) {
+  return OpenArcChatCopy([[OpenArcChatClass() dictationLanguages] componentsJoinedByString:@"\n"]);
+}
+
+char* oa_chat_dictation_key(void) {
+  return OpenArcChatCopy([OpenArcChatClass() dictationKey]);
+}
+
+void oa_chat_set_dictation_key(const char* key) {
+  [OpenArcChatClass() setDictationKey:OpenArcChatText(key)];
 }
 
 void oa_chat_free(char* text) {

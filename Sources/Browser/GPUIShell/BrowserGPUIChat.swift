@@ -15,7 +15,8 @@ import Foundation
 /// page. The shell serves the chat's browser socket and opens its pages.
 @MainActor @objc(OpenArcChat) final class BrowserGPUIChat: NSObject {
     private static var startSocket: (() -> String?)?
-    private static var openPage: ((String) -> Void)?
+    private static var openPage: ((String) -> UInt64)?
+    private static var closePage: ((UInt64) -> Void)?
     private static var changed: (() -> Void)?
     private static var observation: AnyCancellable?
     private static let preferences = BrowserUserPreferencesStore()
@@ -25,9 +26,10 @@ import Foundation
     private static let store: BrowserChatStore = {
         let store = BrowserChatStore()
         store.startAgentSocket = { startSocket?() }
+        // Once the person is back from the sign-in page, its tab closes and the tab shown before shows again.
         store.openPage = { url in
-            openPage?(url.absoluteString)
-            return nil
+            guard let token = openPage?(url.absoluteString) else { return nil }
+            return { closePage?(token) }
         }
         store.dictationConfiguration = {
             BrowserDictationConfiguration(
@@ -94,16 +96,43 @@ import Foundation
     @objc static var agentDetail: String { BrowserStrings.settingsChatAgentDetail }
     @objc static var accountDetail: String { BrowserStrings.settingsChatDetail }
 
+    /// Dictation Language's choices, as Settings lists them: Automatic, then the languages the person reads and the one
+    /// chosen before, each as its identifier and its title, one after the other.
+    @objc static var dictationLanguages: [String] {
+        var identifiers = [""]
+        for identifier in Locale.preferredLanguages + [preferences.dictationLanguage] where !identifier.isEmpty {
+            if !identifiers.contains(identifier) {
+                identifiers.append(identifier)
+            }
+        }
+        return identifiers.flatMap { identifier in
+            [
+                identifier,
+                identifier.isEmpty
+                    ? BrowserStrings.settingsDictationLanguageAutomatic
+                    : Locale.current.localizedString(forIdentifier: identifier)?.capitalized ?? identifier,
+            ]
+        }
+    }
+
+    /// The OpenAI key Whisper transcribes with, in the login keychain (this copy's own).
+    @objc static var dictationKey: String {
+        get { BrowserDictationKey.read() ?? "" }
+        set { BrowserDictationKey.write(newValue) }
+    }
+
     /// The shell's side: `startSocket` opens the chats' browser socket and answers its path, `openPage` opens the
-    /// sign-in page in a tab of the front window, and `changed` hears of the chats, the account and the agent's
-    /// installation changing.
-    @objc(configureWithStartSocket:openPage:changed:) static func configure(
+    /// sign-in page in a tab of the front window and answers a token `closePage` closes it by, and `changed` hears
+    /// of the chats, the account and the agent's installation changing.
+    @objc(configureWithStartSocket:openPage:closePage:changed:) static func configure(
         startSocket: @escaping () -> String?,
-        openPage: @escaping (String) -> Void,
+        openPage: @escaping (String) -> UInt64,
+        closePage: @escaping (UInt64) -> Void,
         changed: @escaping () -> Void,
     ) {
         self.startSocket = startSocket
         self.openPage = openPage
+        self.closePage = closePage
         self.changed = changed
         _ = store
     }

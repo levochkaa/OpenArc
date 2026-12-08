@@ -42,7 +42,12 @@ pub struct TextInput {
     /// Text too long for the field ends with an ellipsis while the field is not being edited, as AppKit's borderless
     /// fields truncate their tail.
     pub truncates: bool,
+    /// A secure field, as `NSSecureTextField`: each character shows as a bullet, and nothing copies out of it.
+    pub secure: bool,
 }
+
+/// The bullet a secure field shows for each character.
+const BULLET: char = '\u{2022}';
 
 impl EventEmitter<TextInputEvent> for TextInput {}
 
@@ -58,6 +63,7 @@ impl TextInput {
             last_layout: None,
             last_bounds: None,
             is_selecting: false,
+            secure: false,
             text_color: gpui::black(),
             placeholder_color: gpui::hsla(0., 0., 0., 0.35),
             selection_color: gpui::hsla(0.6, 0.8, 0.6, 0.35),
@@ -207,14 +213,32 @@ impl TextInput {
         }
     }
 
+    /// The shown text's offset of the text's `offset`: a bullet's for each character before it in a secure field.
+    fn shown_offset(&self, offset: usize) -> usize {
+        if self.secure {
+            self.content[..offset.min(self.content.len())].chars().count() * BULLET.len_utf8()
+        } else {
+            offset
+        }
+    }
+
+    /// The text's offset of the shown text's `offset`.
+    fn content_offset(&self, offset: usize) -> usize {
+        if !self.secure {
+            return offset;
+        }
+        let characters = offset / BULLET.len_utf8();
+        self.content.char_indices().nth(characters).map_or(self.content.len(), |(index, _)| index)
+    }
+
     fn copy(&mut self, _: &Copy, _: &mut Window, cx: &mut Context<Self>) {
-        if !self.selected_range.is_empty() {
+        if !self.selected_range.is_empty() && !self.secure {
             cx.write_to_clipboard(ClipboardItem::new_string(self.content[self.selected_range.clone()].to_string()));
         }
     }
 
     fn cut(&mut self, _: &Cut, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.selected_range.is_empty() {
+        if !self.selected_range.is_empty() && !self.secure {
             cx.write_to_clipboard(ClipboardItem::new_string(self.content[self.selected_range.clone()].to_string()));
             self.replace_text_in_range(None, "", window, cx)
         }
@@ -244,7 +268,7 @@ impl TextInput {
         if position.y > bounds.bottom() {
             return self.content.len();
         }
-        line.closest_index_for_x(position.x - bounds.left())
+        self.content_offset(line.closest_index_for_x(position.x - bounds.left()))
     }
 
     fn select_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
@@ -490,9 +514,14 @@ impl Element for TextElement {
         cx: &mut App,
     ) -> Self::PrepaintState {
         let input = self.input.read(cx);
-        let content = input.content.clone();
-        let selected_range = input.selected_range.clone();
-        let cursor = input.cursor_offset();
+        let content: SharedString = if input.secure {
+            BULLET.to_string().repeat(input.content.chars().count()).into()
+        } else {
+            input.content.clone()
+        };
+        let selected_range =
+            input.shown_offset(input.selected_range.start)..input.shown_offset(input.selected_range.end);
+        let cursor = input.shown_offset(input.cursor_offset());
         let style = window.text_style();
         let content_empty = content.is_empty();
         let (display_text, text_color) = if content.is_empty() {
@@ -508,7 +537,7 @@ impl Element for TextElement {
             underline: None,
             strikethrough: None,
         };
-        let runs = if let Some(marked_range) = input.marked_range.as_ref() {
+        let runs = if let Some(marked_range) = input.marked_range.as_ref().filter(|_| !input.secure) {
             vec![
                 TextRun { len: marked_range.start, ..run.clone() },
                 TextRun {

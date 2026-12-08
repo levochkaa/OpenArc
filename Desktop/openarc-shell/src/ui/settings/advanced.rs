@@ -3,7 +3,10 @@
 
 use std::path::PathBuf;
 
-use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, Styled, Window, div, px};
+use gpui::{
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
+    Window, div, px,
+};
 use openarc_core::import::{CoreImportEngine, CoreImportLocations, CoreImportSource};
 
 use super::{SettingsWindow, controls, controls::Colors, prefs, prefs::key, refresh, t, tf, toggle};
@@ -74,7 +77,8 @@ pub(super) fn render(
         )
         .into_any_element(),
         #[cfg(target_os = "macos")]
-        controls::section(t("browser.settings.chat.section"), chat_rows(colors, window), colors).into_any_element(),
+        controls::section(t("browser.settings.chat.section"), chat_rows(view, colors, window, _cx), colors)
+            .into_any_element(),
         controls::section(t("browser.settings.agents_section"), agents, colors).into_any_element(),
         controls::section(
             t("browser.settings.protected_video.section"),
@@ -472,7 +476,12 @@ fn site_permissions(colors: &Colors) -> Vec<AnyElement> {
 /// Settings › Advanced › Chat (macOS), as the Mac app's: the agent, installed on request, and the ChatGPT sign-in,
 /// worded and run by the Mac app's chats (`openarc_native::chat`); Show Chat Button; and what transcribes dictation.
 #[cfg(target_os = "macos")]
-fn chat_rows(colors: &Colors, window: &Window) -> Vec<AnyElement> {
+fn chat_rows(
+    view: &mut SettingsWindow,
+    colors: &Colors,
+    window: &mut Window,
+    cx: &mut Context<SettingsWindow>,
+) -> Vec<AnyElement> {
     let mut rows: Vec<AnyElement> = openarc_native::chat::settings_rows()
         .into_iter()
         .zip(["chat-agent", "chat-account"])
@@ -513,7 +522,78 @@ fn chat_rows(colors: &Colors, window: &Window) -> Vec<AnyElement> {
         colors,
         window,
     ));
+    // Dictation Language: Automatic, then the languages the person reads, as macOS names them.
+    let languages = openarc_native::chat::dictation_languages();
+    let current = prefs::text("browser.settings.dictationLanguage").unwrap_or_default();
+    let selected = languages.iter().position(|(identifier, _)| *identifier == current).or(Some(0));
+    let identifiers: Vec<String> = languages.iter().map(|(identifier, _)| identifier.clone()).collect();
+    let picker = controls::popup(
+        "browser.settings.dictation-language",
+        t("browser.settings.chat.dictation_language"),
+        languages.into_iter().map(|(_, title)| title).collect(),
+        selected,
+        true,
+        colors,
+        window,
+        move |index, _, cx| {
+            if let Some(identifier) = identifiers.get(index) {
+                prefs::set_text("browser.settings.dictationLanguage", Some(identifier));
+                super::refresh(cx);
+            }
+        },
+    );
+    rows.push(
+        controls::row(
+            chat_label("dictation-language", "browser.settings.chat.dictation_language", None, colors),
+            controls::picker_column(picker),
+        )
+        .into_any_element(),
+    );
+    // The Whisper key, in a secure field kept in the keychain as it is typed.
+    let key = view.field(
+        "dictation-key",
+        &openarc_native::chat::dictation_key(),
+        "sk-…",
+        colors,
+        |text, _| openarc_native::chat::set_dictation_key(text),
+        cx,
+    );
+    key.update(cx, |field, cx| {
+        if !field.secure {
+            field.secure = true;
+            cx.notify();
+        }
+    });
+    rows.push(
+        controls::row(
+            chat_label(
+                "dictation-key",
+                "browser.settings.chat.dictation_key",
+                Some("browser.settings.chat.dictation_key_detail"),
+                colors,
+            ),
+            div()
+                .id("browser.settings.dictation-key")
+                .accessibility_id("browser.settings.dictation-key")
+                .w(px(controls::PICKER_WIDTH))
+                .child(super::links::field_box(key, Some(controls::PICKER_WIDTH), colors)),
+        )
+        .into_any_element(),
+    );
     rows
+}
+
+/// A chat row's label: its badge, its title and its detail.
+#[cfg(target_os = "macos")]
+fn chat_label(id: &str, title: &str, detail: Option<&str>, colors: &Colors) -> gpui::Div {
+    let (symbol, color) = controls::badge_of(id).unwrap_or(("mic.fill", controls::SystemColor::Teal));
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(10.))
+        .child(controls::badge(symbol, color, colors))
+        .child(controls::title_detail(t(title), detail.map(t), colors))
 }
 
 pub(crate) fn import_locations() -> CoreImportLocations {

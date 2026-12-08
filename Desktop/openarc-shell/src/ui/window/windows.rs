@@ -1015,6 +1015,44 @@ pub(crate) fn open_url_as_tab(url: &str, cx: &mut App) {
         .ok();
 }
 
+/// The chat's sign-in page: a tab of the front window, shown; answers the window, the tab shown before and the new
+/// one, which [`close_sign_in_tab`] takes away once the person is back (`openChatSignInPage`).
+pub(crate) fn open_sign_in_tab(
+    url: &str,
+    cx: &mut App,
+) -> Option<(WindowHandle<BrowserWindow>, Option<String>, String)> {
+    let front = front(cx)?;
+    front
+        .update(cx, |view, window, cx| {
+            let previous = view.session.shown_tab().map(|tab| tab.id().to_owned());
+            let opened = view.session.open_tab(url);
+            view.show_current_tab(window, cx);
+            view.schedule_save(cx);
+            cx.notify();
+            (front, previous, opened)
+        })
+        .ok()
+}
+
+/// Closes the sign-in tab, without an undo, and shows the tab shown before it again.
+pub(crate) fn close_sign_in_tab(
+    handle: WindowHandle<BrowserWindow>,
+    previous: Option<String>,
+    opened: String,
+    cx: &mut App,
+) {
+    handle
+        .update(cx, |view, window, cx| {
+            if previous.as_deref() != Some(opened.as_str()) && view.session.tab(&opened).is_some() {
+                view.close_tab_id(&opened, window, cx);
+            }
+            if let Some(previous) = previous.filter(|previous| view.session.tab(previous).is_some()) {
+                view.select_tab(&previous, window, cx);
+            }
+        })
+        .ok();
+}
+
 /// Opens `url` as a tab of the front window's Space `space`, which it shows, as the small window's Open in does.
 pub(crate) fn open_url_in_space(url: &str, space: &str, cx: &mut App) {
     let Some(front) = front(cx) else { return };

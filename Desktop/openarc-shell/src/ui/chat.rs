@@ -15,13 +15,15 @@ struct Chat {
 impl Global for Chat {}
 
 enum Message {
-    OpenPage(String),
+    OpenPage(u64, String),
+    ClosePage(u64),
     Changed,
 }
 
 struct Host {
     messages: async_channel::Sender<Message>,
     path: Option<String>,
+    next_page: std::cell::Cell<u64>,
 }
 
 impl openarc_native::chat::Host for Host {
@@ -29,8 +31,15 @@ impl openarc_native::chat::Host for Host {
         self.path.clone()
     }
 
-    fn open_page(&self, url: &str) {
-        self.messages.try_send(Message::OpenPage(url.to_owned())).ok();
+    fn open_page(&self, url: &str) -> u64 {
+        let token = self.next_page.get() + 1;
+        self.next_page.set(token);
+        self.messages.try_send(Message::OpenPage(token, url.to_owned())).ok();
+        token
+    }
+
+    fn close_page(&self, token: u64) {
+        self.messages.try_send(Message::ClosePage(token)).ok();
     }
 
     fn changed(&self) {
@@ -66,14 +75,27 @@ pub fn available(cx: &mut App) -> bool {
     let path = socket_path();
     let path = crate::agent::start_chat_socket(&path, cx).then(|| path.to_string_lossy().into_owned());
     let (sender, receiver) = async_channel::unbounded::<Message>();
-    let available = openarc_native::chat::configure(Host { messages: sender, path });
+    let available =
+        openarc_native::chat::configure(Host { messages: sender, path, next_page: std::cell::Cell::new(0) });
     cx.set_global(Chat { available });
     if available {
         cx.spawn(async move |cx| {
+            // The sign-in pages open, by token, with the window and the tab shown before each.
+            let mut pages = std::collections::HashMap::new();
             while let Ok(message) = receiver.recv().await {
                 cx.update(|cx| match message {
-                    // The sign-in page in a tab of the front window, shown at the top.
-                    Message::OpenPage(url) => crate::ui::window::windows::open_url_as_tab(&url, cx),
+                    // The sign-in page in a tab of the front window; once the person is back it closes and the tab
+                    // shown before shows again.
+                    Message::OpenPage(token, url) => {
+                        if let Some(opened) = crate::ui::window::windows::open_sign_in_tab(&url, cx) {
+                            pages.insert(token, opened);
+                        }
+                    }
+                    Message::ClosePage(token) => {
+                        if let Some((handle, previous, opened)) = pages.remove(&token) {
+                            crate::ui::window::windows::close_sign_in_tab(handle, previous, opened, cx);
+                        }
+                    }
                     Message::Changed => {
                         crate::ui::window::windows::redraw_all(cx);
                         crate::ui::settings::redraw(cx);

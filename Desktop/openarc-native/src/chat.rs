@@ -10,7 +10,8 @@ mod ffi {
     unsafe extern "C" {
         pub fn oa_chat_configure(
             socket: extern "C" fn(*mut c_void) -> *const c_char,
-            open_page: extern "C" fn(*mut c_void, *const c_char),
+            open_page: extern "C" fn(*mut c_void, *const c_char) -> u64,
+            close_page: extern "C" fn(*mut c_void, u64),
             changed: extern "C" fn(*mut c_void),
             context: *mut c_void,
         ) -> bool;
@@ -29,6 +30,9 @@ mod ffi {
         pub fn oa_chat_settings_text(which: i32) -> *mut c_char;
         pub fn oa_chat_command(name: *const c_char);
         pub fn oa_chat_free(text: *mut c_char);
+        pub fn oa_chat_dictation_languages() -> *mut c_char;
+        pub fn oa_chat_dictation_key() -> *mut c_char;
+        pub fn oa_chat_set_dictation_key(key: *const c_char);
     }
 }
 
@@ -59,8 +63,10 @@ fn text(pointer: *const c_char) -> String {
 pub trait Host {
     /// Opens the chats' browser socket and answers its path.
     fn start_socket(&self) -> Option<String>;
-    /// Opens the sign-in page in a tab of the front window.
-    fn open_page(&self, url: &str);
+    /// Opens the sign-in page in a tab of the front window; answers a token for [`Host::close_page`].
+    fn open_page(&self, url: &str) -> u64;
+    /// The person is back from the sign-in page: its tab closes.
+    fn close_page(&self, token: u64);
     /// The chats, the account or the agent's installation changed.
     fn changed(&self);
 }
@@ -78,10 +84,16 @@ extern "C" fn start_socket(context: *mut c_void) -> *const c_char {
     configured.path.as_ref().map_or(std::ptr::null(), |path| path.as_ptr())
 }
 
-extern "C" fn open_page(context: *mut c_void, url: *const c_char) {
+extern "C" fn open_page(context: *mut c_void, url: *const c_char) -> u64 {
     // SAFETY: as in `start_socket`.
     let configured = unsafe { &*(context as *const Configured) };
-    configured.host.open_page(&text(url));
+    configured.host.open_page(&text(url))
+}
+
+extern "C" fn close_page(context: *mut c_void, token: u64) {
+    // SAFETY: as in `start_socket`.
+    let configured = unsafe { &*(context as *const Configured) };
+    configured.host.close_page(token);
 }
 
 extern "C" fn changed(context: *mut c_void) {
@@ -94,7 +106,7 @@ extern "C" fn changed(context: *mut c_void) {
 pub fn configure(host: impl Host + 'static) -> bool {
     let context = Box::into_raw(Box::new(Configured { host: Box::new(host), path: None }));
     // SAFETY: the context lives for the process; the bridge calls back on the main thread.
-    unsafe { ffi::oa_chat_configure(start_socket, open_page, changed, context.cast()) }
+    unsafe { ffi::oa_chat_configure(start_socket, open_page, close_page, changed, context.cast()) }
 }
 
 /// What a panel's buttons ask for.
@@ -212,6 +224,26 @@ fn row(which: i32, detail: i32) -> SettingsRow {
 /// Settings › Advanced › Chat: the agent's row, then the account's.
 pub fn settings_rows() -> [SettingsRow; 2] {
     [row(1, 3), row(0, 2)]
+}
+
+/// Dictation Language's choices: each language's identifier (empty for Automatic) and title.
+pub fn dictation_languages() -> Vec<(String, String)> {
+    // SAFETY: on the main thread.
+    let lines = take(unsafe { ffi::oa_chat_dictation_languages() });
+    let parts: Vec<&str> = lines.split('\n').collect();
+    parts.chunks(2).filter(|pair| pair.len() == 2).map(|pair| (pair[0].to_owned(), pair[1].to_owned())).collect()
+}
+
+/// The Whisper key, from this copy's keychain item, or empty.
+pub fn dictation_key() -> String {
+    // SAFETY: on the main thread.
+    take(unsafe { ffi::oa_chat_dictation_key() })
+}
+
+/// Keeps the Whisper key, or removes it when empty.
+pub fn set_dictation_key(key: &str) {
+    // SAFETY: a C string for the call.
+    unsafe { ffi::oa_chat_set_dictation_key(c(key).as_ptr()) };
 }
 
 /// A Settings button's command ("signIn", "installAgent", …).
