@@ -47,6 +47,7 @@ mod ffi {
         pub fn oa_native_leave_writing_tools();
         pub fn oa_native_window_number(view: *mut c_void) -> std::ffi::c_long;
         pub fn oa_native_window_number_at(x: f64, y: f64) -> std::ffi::c_long;
+        pub fn oa_native_active_without_key_window() -> bool;
         pub fn oa_native_set_app_appearance(preference: *const std::ffi::c_char);
         pub fn oa_native_send_message(path: *const std::ffi::c_char);
         pub fn oa_native_open_in_preview(path: *const std::ffi::c_char);
@@ -341,6 +342,16 @@ pub fn place_writing_tools() {
 pub unsafe fn window_number(view: *mut std::ffi::c_void) -> i64 {
     // SAFETY: as the caller promises.
     i64::from(unsafe { ffi::oa_native_window_number(view) })
+}
+
+/// macOS: the app is in front with none of its windows taking the keys, as a closed window of its own can leave it
+/// when AppKit hands the keys to no other. Elsewhere false: the system gives them to the next window itself.
+pub fn active_without_key_window() -> bool {
+    #[cfg(target_os = "macos")]
+    // SAFETY: no arguments; main thread.
+    return unsafe { ffi::oa_native_active_without_key_window() };
+    #[cfg(not(target_os = "macos"))]
+    false
 }
 
 /// macOS: the number of the top window at a point in GPUI's coordinates, any app's; 0 where none is.

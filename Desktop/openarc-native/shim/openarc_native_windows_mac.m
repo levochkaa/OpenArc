@@ -33,6 +33,11 @@ void oa_native_order_windows_menu(void) {
   });
 }
 
+/// The app is active and none of its windows is key.
+bool oa_native_active_without_key_window(void) {
+  return NSApp.isActive && NSApp.keyWindow == nil;
+}
+
 /// The window number of the window holding `view`.
 long oa_native_window_number(void* view) {
   return ((__bridge NSView*)view).window.windowNumber;
