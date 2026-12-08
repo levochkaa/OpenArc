@@ -1629,6 +1629,41 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   `BrowserMaxFeaturePicture`'s code; light mode is unchecked against AppKit. A field's text too long for it ends with
   an ellipsis while it is not being edited, as AppKit's borderless fields do (no step scrolls to one yet). A switch
   answers a press from assistive technology even scrolled out of view.
+- Chat (docs/chat.md; `NativeUI/BrowserChatView.swift`, `Chat/*`, `BrowserRootView.refreshChatPanel`). GPUI, on
+  the Mac: the chats, their agent (installed on request), its ChatGPT sign-in, dictation, the model, reasoning and
+  Fast pickers, the inline pages and the panel's own view are the AppKit interface's, through a bridge in the app
+  the shell runs in (`BrowserGPUIChat.swift`, `OpenArcChat`, `openarc_native::chat`, `ui/chat.rs`): one
+  `BrowserChatStore` for the app and a `BrowserChatPanelView` for each window, hosted as a native view
+  (`window/chat_panel.rs`). The shell places it on the window's edge across from the sidebar, the window's height
+  inside its insets, 400 pt wide (320–720 by its inner edge, a double click resets), slides it in from that edge
+  fading in on the sidebar's curve (0.08 s), the page and its bars narrowing as it lands, and out again with the page
+  widening at once. View ▸ Show/Hide Chat (⌘B), File ▸ New Chat (⌘⇧O) and the panel's pencil (a new chat unless the
+  panel's has no message yet), the message field taking the keyboard; its links open as tabs. The chats' browser
+  socket is the shell's own agent service, answered as "Chat" without the consent question, whatever the agent
+  setting; the sign-in page opens in a tab. Settings ▸ Advanced ▸ Chat: the agent's row and the account's, worded and
+  run by the Mac app (Install with its size, Remove, Sign in with ChatGPT, Cancel, Show Files, Sign Out), Show Chat
+  Button and the dictation engine; the Chat button after the site controls in the sidebar's address row while it is
+  on. Steps (from the menu items: ⌘B is Format ▸ Bold's too in AppKit's menus): `chat-show` 0.2 % and its curve
+  63.6 ms in AppKit, 53.8 ms in GPUI from the first moving frame to the last; `chat-panel` 0.2 % (the same panel,
+  asking to sign in); `chat-hide` 0.1 % (32.5 ms and 16.3 ms; AppKit's last frames move more of the window);
+  `chat-hidden`, `chat-new`, `chat-new-hidden` 0.1 % (2026-12-08). `app-menus` lists Show Chat with ⌘B in GPUI, with
+  no shortcut in AppKit, whose Format ▸ Bold keeps the key's display. Left: the command bar's Ask in Chat row, New
+  Chat in the sidebar's + menu, the button's pressed look while the panel shows and its toolbar place, the dictation
+  language and Whisper key rows, closing the sign-in tab once the person is back, and Windows and Linux (no chat).
+- Settings ▸ Passwords (`configurePasswords`). GPUI (`settings/passwords.rs`): a tab of its own after Profiles, its
+  intro, a profile picker with more than one profile, the chosen profile's sign-ins (its own keychain service);
+  Copy asks for Touch ID or the Mac's password once (`BrowserGPUIAuthentication.swift`, `OpenArcAuthentication`,
+  the AppKit interface's own check), until the tab is left or Settings closes; a refusal is not remembered. Step
+  `settings-passwords` 0.8 % (2026-12-08). The run's AppKit copy no longer shows Advanced from its toolbar since the
+  tab came (`settings-advanced` compares GPUI's Advanced against AppKit's Accounts). Left: Edit and Delete, which
+  AppKit's rows do not have either, and the WebKit and Ladybird engines' passwords page.
+- Import Data (`BrowserBookmarkImportSource`, `BrowserBookmarksHTMLImportPanel`): Settings ▸ Advanced lists every
+  browser with a profile here, the core's list giving Zen, Orion, Opera GX and Yandex Browser, and Safari; each row
+  opens the import with that browser chosen (`onboarding::open_import_from`), and the separate sidebar import row is
+  gone, the import bringing Spaces itself; Bookmarks File (HTML) imports a bookmarks export from any browser into Imported
+  Bookmarks and says how many came. The welcome's import lists the same browsers and reads them through the core
+  (Zen's Spaces, pinned tabs, folders and themes through its sidebar import). Steps `onboarding-welcome` 1.1 %,
+  `onboarding-import` 2.1 % (2026-12-08).
 - About (`BrowserAboutView`): `ui/about.rs`, 440 × 420 pt under a transparent 32 pt title bar, a quarter of the free
   height down the screen as `NSWindow.center` places it, the engine's version from the framework's Info.plist, the
   credits' links opening in a tab. Step `about` 4.1 % (the copies' names differ: "OpenArc Parity AppKit", "… GPUI").
