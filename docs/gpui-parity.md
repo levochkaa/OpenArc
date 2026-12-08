@@ -1118,16 +1118,22 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
     pane shown beside it shows the crash page; the link, Reload or a new load bring it back, and the window keeps the keyboard
     while it shows (the dead page's view swallowed ⌘R and ⌘[). Steps: `sad-tab-page` then `sad-tab` (the copy's page
     renderers killed, `kill_renderers`), `sad-tab-reloaded` (⌘R), `sad-tab-back`: 0.2 %, 0.1 %, 0.1 % (2026-12-08).
-    CEF, WebKit, Ladybird and the Windows and Linux Chrome engine do not report it yet; a Peek card or small window
-    whose page crashes stays empty where the Mac app closes it.
+    A Peek card or small window whose page crashes closes, as the Mac app's (`BrowserPeekChromePageDelegate`), the
+    card without its page's picture: `crash-peek-gone` 0.2 %, `crash-small-window-gone` 0.3 %, then Reload
+    0.1 % (2026-12-08). CEF, WebKit, Ladybird and the Windows and Linux Chrome engine do not report it yet.
   - HTTP sign-in. Both interfaces show the Chrome engine's own prompt (Sign in, Username, Password, Cancel, Sign In)
     over the page. In the shell the engine's hidden window, which holds it, never followed the shell's window when
     the page had not gained focus there since launch, and the prompt stayed off screen; the shown page that starts
     loading with the keyboard now takes it again in the engine too (`PageSurface::refocus`, `set_focus`). Steps on
     `auth.html` (HTTP Basic, `parity` / `secret`): `http-sign-in` 0.2 %, `http-sign-in-filled` 1.1 % and
-    `http-sign-in-back` 0.7 % (2026-12-08). Left there: the shell's save-password prompt is drawn unlike
-    `BrowserPasswordPromptView` (a navy fill, an accent Save, its title cut short where AppKit's fits), and the row's
-    icon on the 401 page keeps the previous page's.
+    `http-sign-in-back` 0.7 % (2026-12-08). The save-password prompt then (`ui/password_prompt.rs`) is drawn as
+    `BrowserPasswordPromptView`: `BrowserNativeMaterialPanel`'s tint, 1 pt border and shadow, the system's push
+    buttons with none the default (24 pt bezels in 28 pt frames, their title's width and 32 pt), the labels' 2 pt
+    inset, and the site's host without its port, as `BrowserSavedLogin.host` (the port cut the title short). A page
+    that finished loading and named no icon, as the 401 page, shows none in its row rather than its site's recorded
+    one, the previous page's (`favicons::note_loaded`). Then `http-sign-in` 0.2 %, `http-sign-in-filled` 0.3 %,
+    `http-sign-in-back` 0.3 % (2026-12-08). The scenario has no other step with the prompt: Save would write the
+    AppKit copy's sign-in into the login keychain.
   - Update toast (`BrowserNativeUpdateToastView`, the sidebar footer). On the Mac the shell runs the AppKit
     interface's own `BrowserUpdateController` in the app it runs in (`BrowserGPUIUpdates.swift`, `OpenArcUpdates`,
     `openarc_native::updates`, `ui/updates.rs`): the same Sparkle feed, channel, edition and Wi-Fi policy. GPUI
