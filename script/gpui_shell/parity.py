@@ -2592,6 +2592,29 @@ CRASH_CLOSES_STEPS: list[dict] = [
 ]
 SCENARIO.extend(CRASH_CLOSES_STEPS)
 
+# View ▸ Developer ▸ Developer Tools on the Mac's Chrome engine: the engine's tools window docked beside the page as a
+# borderless child window, the page's frame shrinking (`browser.devtools.dockSide` 0 right, 1 bottom, 2 left), and
+# the item again closing them; with 3 the tools open in a window of their own and Developer gains Dock Developer Tools
+# to Right. Both copies start again with each side; the last step docks them to the right again.
+DEVTOOLS = {"menubar_press": "View > Developer > Developer Tools", "gpui_action": "openarc::ShowDeveloperTools",
+            "capture": "window", "composite": "both"}
+DEVTOOLS_STEPS: list[dict] = [
+    {"name": "devtools-right", **DEVTOOLS, "settle": 3.0},
+    {"name": "devtools-right-closed", **DEVTOOLS, "settle": 2.0},
+    {"name": "devtools-bottom-ready", "relaunch_defaults": {"browser.devtools.dockSide": 1}, "settle": 2.5},
+    {"name": "devtools-bottom", **DEVTOOLS, "settle": 3.0},
+    {"name": "devtools-bottom-closed", **DEVTOOLS, "settle": 2.0},
+    {"name": "devtools-left-ready", "relaunch_defaults": {"browser.devtools.dockSide": 2}, "settle": 2.5},
+    {"name": "devtools-left", **DEVTOOLS, "settle": 3.0},
+    {"name": "devtools-left-closed", **DEVTOOLS, "settle": 2.0},
+    {"name": "devtools-window-ready", "relaunch_defaults": {"browser.devtools.dockSide": 3}, "settle": 2.5},
+    {"name": "devtools-window-menus", "menubar": True},
+    {"name": "devtools-window", **DEVTOOLS, "settle": 3.0},
+    {"name": "devtools-window-closed", **DEVTOOLS, "settle": 2.0},
+    {"name": "devtools-docked-again", "relaunch_defaults": {"browser.devtools.dockSide": 0}, "settle": 2.5},
+]
+SCENARIO.extend(DEVTOOLS_STEPS)
+
 # A sidebar tab carried out of its window with the real pointer: into the window behind, which shows it, and past
 # every window, which opens a Blank Window with it there.
 TAB_MOVE_STEPS: list[dict] = [
@@ -2862,13 +2885,18 @@ def relaunch_frames_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> di
 
 
 def relaunch_with_defaults(step: dict, copies: tuple[Copy, Copy]) -> None:
-    """Both copies quit, take these settings (`-bool` values, as the run writes its own) and start again where the
-    run places them, with `relaunch_env` in their environment; the step then captures the window as any other. The
+    """Both copies quit, take these settings (`-bool`, `-int` or `-array` values, as the run writes its own) and start
+    again where the run places them, with `relaunch_env` in their environment; the step then captures the window as any other. The
     AppKit interface reads its settings once."""
     for copy in copies:
         copy.stop()
         for key, value in step["relaunch_defaults"].items():
-            run(["/usr/bin/defaults", "write", copy.bundle_id, key, "-bool", "YES" if value else "NO"])
+            if isinstance(value, bool):
+                run(["/usr/bin/defaults", "write", copy.bundle_id, key, "-bool", "YES" if value else "NO"])
+            elif isinstance(value, int):
+                run(["/usr/bin/defaults", "write", copy.bundle_id, key, "-int", str(value)])
+            else:
+                run(["/usr/bin/defaults", "write", copy.bundle_id, key, "-array", *value])
     for copy in copies:
         copy.launch(env=step.get("relaunch_env"))
         copy.find_window()
