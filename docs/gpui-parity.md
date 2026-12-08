@@ -1647,23 +1647,41 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   63.6 ms in AppKit, 53.8 ms in GPUI from the first moving frame to the last; `chat-panel` 0.2 % (the same panel,
   asking to sign in); `chat-hide` 0.1 % (32.5 ms and 16.3 ms; AppKit's last frames move more of the window);
   `chat-hidden`, `chat-new`, `chat-new-hidden` 0.1 % (2026-12-08). `app-menus` lists Show Chat with ⌘B in GPUI, with
-  no shortcut in AppKit, whose Format ▸ Bold keeps the key's display. Left: the command bar's Ask in Chat row, New
-  Chat in the sidebar's + menu, the button's pressed look while the panel shows and its toolbar place, the dictation
-  language and Whisper key rows, closing the sign-in tab once the person is back, and Windows and Linux (no chat).
+  no shortcut in AppKit, whose Format ▸ Bold keeps the key's display. The command bar offers Ask in Chat for a
+  question while chats can run (`Suggestion::Ask`, the panel opening on a new chat with the words sent); the
+  sidebar's + menu has New Chat after New Tab; the Chat button shows pressed (primary ink) while the panel shows, and
+  sits at the site toolbar's far end when that toolbar is on; Settings adds Dictation Language (Automatic, then the
+  person's languages as macOS names them) and the Whisper key in a secure field, kept in the copy's own keychain
+  service; the sign-in tab closes once the person is back, the tab before it selected again. Signed out, the page keeps the
+  keyboard, as the panel has no field to take it. Steps `chat-button`, `chat-button-pressed`, `chat-button-done`
+  0.2 %, `chat-show`, `chat-panel`, `chat-hide` 0.1 % (2026-12-09). Left: Windows and Linux (no chat); Ask in Chat sends only once the
+  agent is signed in, which the copies are not.
 - Settings ▸ Passwords (`configurePasswords`). GPUI (`settings/passwords.rs`): a tab of its own after Profiles, its
   intro, a profile picker with more than one profile, the chosen profile's sign-ins (its own keychain service);
   Copy asks for Touch ID or the Mac's password once (`BrowserGPUIAuthentication.swift`, `OpenArcAuthentication`,
   the AppKit interface's own check), until the tab is left or Settings closes; a refusal is not remembered. Step
-  `settings-passwords` 0.8 % (2026-12-08). The run's AppKit copy no longer shows Advanced from its toolbar since the
-  tab came (`settings-advanced` compares GPUI's Advanced against AppKit's Accounts). Left: Edit and Delete, which
-  AppKit's rows do not have either, and the WebKit and Ladybird engines' passwords page.
+  `settings-passwords` 0.8 % (2026-12-08). AppKit's Advanced pane read the dictation key from the person's own
+  keychain item, which hung parity copies on a keychain prompt; the item is now per runtime suffix
+  (`BrowserDictation.service`), and `settings-advanced` compares Advanced with Advanced again. Passwords on the
+  WebKit and Ladybird engines: AppKit shows a page linking to Settings ▸ Passwords there
+  (`openarc://password-manager/open-settings`); the GPUI shell runs on CEF or the Chrome engine only
+  (`BrowserGPUIShellMain`; `--openarc-engine=webkit` is an experiment serving no `openarc://` pages), where the
+  engine's own password manager answers as in AppKit, so there is nothing to match. Left: Edit and Delete, which
+  AppKit's rows do not have either.
 - Import Data (`BrowserBookmarkImportSource`, `BrowserBookmarksHTMLImportPanel`): Settings ▸ Advanced lists every
   browser with a profile here, the core's list giving Zen, Orion, Opera GX and Yandex Browser, and Safari; each row
   opens the import with that browser chosen (`onboarding::open_import_from`), and the separate sidebar import row is
   gone, the import bringing Spaces itself; Bookmarks File (HTML) imports a bookmarks export from any browser into Imported
-  Bookmarks and says how many came. The welcome's import lists the same browsers and reads them through the core
-  (Zen's Spaces, pinned tabs, folders and themes through its sidebar import). Steps `onboarding-welcome` 1.1 %,
-  `onboarding-import` 2.1 % (2026-12-08).
+  Bookmarks and says how many came, in a sheet over Settings, its open panel titled as AppKit's. The welcome's import
+  lists the same browsers and reads them through the core (Zen's Spaces, pinned tabs, folders and themes through its
+  sidebar import); a tile reads its name and when it was used. The fixture home (`other_browsers`) adds each newer
+  source's own layout: Opera GX's profile in its data folder, Yandex Browser's `Default`, a Zen profile with
+  `places.sqlite` and `zen-sessions.jsonlz4`, and Orion's `favourites.plist` and `history`. Steps
+  `onboarding-import` 2.0 % (all five tiles in the same order), `onboarding-import-opera-gx` 1.6 %, `-yandex` 1.6 %,
+  `-zen` 1.6 % (its Space with a pinned tab), `-orion` 1.4 %, each with the same result line in both (Yandex and
+  Orion bring one bookmark each, their other address already imported from Cra), `settings-advanced` 1.8 %
+  (2026-12-09). Left: Bookmarks File (HTML) has no step, its modal open panel asking for the person's attention
+  from a copy in the background.
 - About (`BrowserAboutView`): `ui/about.rs`, 440 × 420 pt under a transparent 32 pt title bar, a quarter of the free
   height down the screen as `NSWindow.center` places it, the engine's version from the framework's Info.plist, the
   credits' links opening in a tab. Step `about` 4.1 % (the copies' names differ: "OpenArc Parity AppKit", "… GPUI").
