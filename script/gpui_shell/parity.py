@@ -3866,7 +3866,7 @@ SCENARIO.extend(PLUGIN_STEPS)
 # a pane through its toolbar item and captures the window. They run last: the Settings window stays open, and other
 # steps count windows of its size as browser windows. Profiles reads the copy's own keychain items, kept apart from
 # the person's by the runtime suffix.
-SETTINGS_PANES = ["Accounts", "General", "Profiles", "Max", "Links", "Shortcuts", "Icon", "Advanced"]
+SETTINGS_PANES = ["Accounts", "General", "Profiles", "Passwords", "Max", "Links", "Shortcuts", "Icon", "Advanced"]
 SETTINGS_STEPS: list[dict] = [
     {"name": f"settings-{pane.lower()}", "settings": pane, "settle": 1.5} for pane in SETTINGS_PANES
 ]
