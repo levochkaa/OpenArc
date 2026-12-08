@@ -15,9 +15,11 @@ pub(super) const LANGUAGE_URL: &str = "openarc://settings/languages";
 pub(super) fn render(
     view: &mut SettingsWindow,
     colors: &Colors,
-    _window: &mut Window,
+    window: &mut Window,
     _cx: &mut Context<SettingsWindow>,
 ) -> Vec<AnyElement> {
+    #[cfg(not(target_os = "macos"))]
+    let _ = &window;
     let switch = |id: &str, title: &str, key: &'static str, default: bool| {
         toggle(id, title, None, key, default, colors, |_, _| {})
     };
@@ -71,6 +73,8 @@ pub(super) fn render(
             colors,
         )
         .into_any_element(),
+        #[cfg(target_os = "macos")]
+        controls::section(t("browser.settings.chat.section"), chat_rows(colors, window), colors).into_any_element(),
         controls::section(t("browser.settings.agents_section"), agents, colors).into_any_element(),
         controls::section(
             t("browser.settings.protected_video.section"),
@@ -465,6 +469,53 @@ fn site_permissions(colors: &Colors) -> Vec<AnyElement> {
 
 /// Where other browsers keep their data on this machine; `OPENARC_IMPORT_HOME` points a test copy at a home of
 /// fixtures instead, as `BrowserImportLocations.current` takes it.
+/// Settings › Advanced › Chat (macOS), as the Mac app's: the agent, installed on request, and the ChatGPT sign-in,
+/// worded and run by the Mac app's chats (`openarc_native::chat`); Show Chat Button; and what transcribes dictation.
+#[cfg(target_os = "macos")]
+fn chat_rows(colors: &Colors, window: &Window) -> Vec<AnyElement> {
+    let mut rows: Vec<AnyElement> = openarc_native::chat::settings_rows()
+        .into_iter()
+        .zip(["chat-agent", "chat-account"])
+        .map(|(row, icon)| {
+            let (symbol, color) = controls::badge_of(icon).unwrap_or(("bubble.left.fill", controls::SystemColor::Teal));
+            let label = div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(10.))
+                .child(controls::badge(symbol, color, colors))
+                .child(controls::title_detail(row.title, Some(row.detail), colors));
+            let buttons =
+                div().flex().flex_row().gap(px(8.)).children(row.buttons.into_iter().map(|(title, command)| {
+                    controls::button(format!("browser.settings.chat.{command}"), title, true, colors, move |_, _| {
+                        openarc_native::chat::command(&command)
+                    })
+                }));
+            controls::row(label, buttons).into_any_element()
+        })
+        .collect();
+    rows.push(toggle(
+        "chat-button",
+        "browser.settings.chat.button",
+        Some("browser.settings.chat.button_detail"),
+        "browser.settings.chatButtonShown",
+        false,
+        colors,
+        |_, cx| crate::ui::window::windows::redraw_all(cx),
+    ));
+    rows.push(super::string_picker(
+        "dictation-engine",
+        "browser.settings.chat.dictation_engine",
+        Some("browser.settings.chat.dictation_engine_detail"),
+        "browser.settings.dictationEngine",
+        &[("system", "browser.settings.chat.dictation_system"), ("openAI", "browser.settings.chat.dictation_whisper")],
+        "system",
+        colors,
+        window,
+    ));
+    rows
+}
+
 pub(crate) fn import_locations() -> CoreImportLocations {
     let home = std::env::var("OPENARC_IMPORT_HOME")
         .ok()

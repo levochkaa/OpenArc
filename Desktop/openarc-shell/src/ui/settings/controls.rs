@@ -156,6 +156,10 @@ pub fn badge_of(id: &str) -> Option<(&'static str, SystemColor)> {
     let id = if id.starts_with("plugin:") && id.matches(':').count() == 1 { "plugin" } else { id };
     Some(match id {
         "automatic-updates" => ("arrow.down.circle.fill", Gray),
+        "chat-account" => ("bubble.left.and.text.bubble.right.fill", Teal),
+        "chat-agent" => ("shippingbox.fill", Teal),
+        "chat-button" => ("bubble.left.fill", Teal),
+        "dictation-engine" => ("mic.fill", Teal),
         "update-channel" => ("shippingbox.fill", Gray),
         "update-edition" => ("square.stack.3d.up.fill", Gray),
         "appearance" => ("circle.lefthalf.filled", Indigo),
