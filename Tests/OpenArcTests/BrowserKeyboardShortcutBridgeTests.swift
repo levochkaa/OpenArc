@@ -240,10 +240,11 @@ import Testing
     let userDefaults = try #require(UserDefaults(suiteName: suiteName))
     defer { userDefaults.removePersistentDomain(forName: suiteName) }
     let store = BrowserShortcutStore(userDefaults: userDefaults)
-    #expect(store.conflictDescription(for: BrowserKeyboardShortcut("b"), excluding: .openHistory) == BrowserStrings
-        .menuBold)
-    #expect(!store.setShortcut(BrowserKeyboardShortcut("b"), for: .openHistory))
-    #expect(store.shortcut(for: .openHistory) != BrowserKeyboardShortcut("b"))
+    // Command-B shows the chat now; Command-I is Format > Font > Italic's only.
+    #expect(store.conflictDescription(for: BrowserKeyboardShortcut("i"), excluding: .openHistory) == BrowserStrings
+        .menuItalic)
+    #expect(!store.setShortcut(BrowserKeyboardShortcut("i"), for: .openHistory))
+    #expect(store.shortcut(for: .openHistory) != BrowserKeyboardShortcut("i"))
     #expect(
         store.conflictDescription(for: BrowserKeyboardShortcut("f", modifiers: [.command, .control]), excluding: nil)
             == BrowserStrings.menuEnterFullScreen,
