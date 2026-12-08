@@ -95,6 +95,7 @@ mod ffi {
         pub fn oa_native_place_window(view: *mut c_void, x: f64, y: f64, width: f64, height: f64);
         pub fn oa_native_attach_child_window(parent: *mut c_void, child: *mut c_void);
         pub fn oa_native_refocus_within(view: *mut c_void);
+        pub fn oa_native_set_view_alpha(view: *mut c_void, alpha: f64);
         pub fn oa_native_put_away_child_window(child: *mut c_void);
         pub fn oa_native_bring_back_child_window(parent: *mut c_void, child: *mut c_void);
         pub fn oa_native_name_prompt(
@@ -872,6 +873,17 @@ pub unsafe fn show_certificates(view: *mut std::ffi::c_void, chain: &[Vec<u8>]) 
 pub unsafe fn place_window(view: *mut std::ffi::c_void, x: f64, y: f64, width: f64, height: f64) {
     // SAFETY: the caller vouches for the view.
     unsafe { ffi::oa_native_place_window(view, x, y, width, height) }
+}
+
+/// macOS: the view's opacity, a page inside it included.
+///
+/// # Safety
+///
+/// A live NSView, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn set_view_alpha(view: *mut std::ffi::c_void, alpha: f64) {
+    // SAFETY: the caller vouches for the view.
+    unsafe { ffi::oa_native_set_view_alpha(view, alpha) }
 }
 
 /// macOS: the view inside `view` that has the keyboard takes it again, as if it had just come to it.

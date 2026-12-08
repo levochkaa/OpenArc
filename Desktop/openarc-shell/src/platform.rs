@@ -63,6 +63,17 @@ impl PageSurface {
     /// The surface leaves the screen; GPUI hides a native view it does not paint by itself.
     pub fn hide(&self) {}
 
+    /// The page's opacity (macOS), as a panel fading in or out takes it; elsewhere it stays opaque.
+    pub fn set_alpha(&self, alpha: f32) {
+        #[cfg(target_os = "macos")]
+        // SAFETY: the container's own view, alive with the surface, on the main thread.
+        unsafe {
+            openarc_native::set_view_alpha(self.parent(), f64::from(alpha))
+        };
+        #[cfg(not(target_os = "macos"))]
+        let _ = alpha;
+    }
+
     /// The page's view that has the keyboard takes it again (macOS): the Chrome engine's hidden window, whose
     /// tab-modal dialogs (the HTTP sign-in prompt) show over the page, follows the window of the page that last
     /// gained focus, which a page focused before its view was in this window never told it.
@@ -160,6 +171,9 @@ impl PageSurface {
 
     /// Only the Mac's Chrome engine needs it.
     pub fn refocus(&self) {}
+
+    /// The page stays opaque here.
+    pub fn set_alpha(&self, _alpha: f32) {}
 
     /// The page is about to close: the keyboard it holds goes to the window first.
     pub fn yield_focus(&self) {

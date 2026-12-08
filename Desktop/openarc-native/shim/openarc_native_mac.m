@@ -1289,6 +1289,12 @@ void oa_native_window_backdrop(void* view, bool blurred, bool dark) {
 /// Keeps the window holding `child` over the window holding `parent`, moving with it, as AppKit's child windows do:
 /// at the parent's level and just above it, as AppKit's popovers and menus are, so it is covered where the parent is
 /// (a pop-up window opens at the pop-up level, over every app, and on every desktop).
+// The view's opacity, its subviews' (a page's) included.
+void oa_native_set_view_alpha(void* view, double alpha) {
+  NSView* target = (__bridge NSView*)view;
+  if (target.alphaValue != alpha) target.alphaValue = alpha;
+}
+
 // The view inside `view` that has the keyboard takes it again: the window's first responder goes and comes back, so
 // what follows a view gaining focus runs once more (the Chrome engine's hidden window following this one).
 void oa_native_refocus_within(void* view) {

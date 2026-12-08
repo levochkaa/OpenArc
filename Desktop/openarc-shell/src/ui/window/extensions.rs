@@ -35,9 +35,18 @@ impl BrowserWindow {
         }
         let active = self.session.shown_tab().map(|tab| (tab.url().to_owned(), tab.display_title()));
         let browser = cx.entity().downgrade();
-        self.extension_popup = open_popup(self.engine.clone(), id, active, window, cx, move |cx| {
+        match open_popup(self.engine.clone(), id, active, window, cx, move |cx| {
             browser.update(cx, |browser, cx| browser.close_extension_popup(cx)).ok();
-        });
+        }) {
+            Ok(popup) => self.extension_popup = Some(popup),
+            // The side panel the action asked for; one that ran by itself or failed opens the extension's side
+            // panel too, if it has one (`BrowserChromeModel.openExtension`).
+            Err(ActionResult::SidePanel | ActionResult::Handled | ActionResult::Failed) => {
+                #[cfg(target_os = "macos")]
+                self.open_extension_side_panel(id, window, cx);
+            }
+            Err(ActionResult::Popup(_)) => {}
+        }
     }
 
     /// A pinned extension's menu, item for item as the Mac app's `BrowserNativeExtensionMenus.menu`.
@@ -99,7 +108,8 @@ pub(crate) fn installed(engine: &dyn crate::engine::PageEngine) -> Vec<extension
 }
 
 /// Runs the extension's action for the page in use (`active`: its address and title); a popup opens in its panel
-/// near `window`'s leading corner, and `dismiss` runs once the person clicks back in the app's other windows.
+/// near `window`'s leading corner, and `dismiss` runs once the person clicks back in the app's other windows. An
+/// action that opened no popup gives what it did instead.
 pub(crate) fn open_popup(
     engine: std::rc::Rc<dyn crate::engine::PageEngine>,
     id: &str,
@@ -107,11 +117,11 @@ pub(crate) fn open_popup(
     window: &Window,
     cx: &mut App,
     dismiss: impl Fn(&mut App) + 'static,
-) -> Option<gpui::AnyWindowHandle> {
-    let profile = crate::profiles::directory(crate::profiles::WINDOW_PROFILE)?;
-    let ActionResult::Popup(url) = extensions::action_result(engine.run_extension_action(&profile, id).as_deref())
-    else {
-        return None;
+) -> Result<gpui::AnyWindowHandle, ActionResult> {
+    let profile = crate::profiles::directory(crate::profiles::WINDOW_PROFILE).ok_or(ActionResult::Failed)?;
+    let url = match extensions::action_result(engine.run_extension_action(&profile, id).as_deref()) {
+        ActionResult::Popup(url) => url,
+        other => return Err(other),
     };
     let origin = window.bounds().origin + point(px(POPUP_OFFSET.0), px(POPUP_OFFSET.1));
     let options = WindowOptions {
@@ -132,10 +142,10 @@ pub(crate) fn open_popup(
         crate::platform::attach_child_window(parent, popup);
         cx.new(|cx| ExtensionPopup::new(engine, url, active, dismiss, popup, cx))
     }) {
-        Ok(handle) => Some(handle.into()),
+        Ok(handle) => Ok(handle.into()),
         Err(error) => {
             log::error!("no window for the extension's popup: {error:#}");
-            None
+            Err(ActionResult::Failed)
         }
     }
 }

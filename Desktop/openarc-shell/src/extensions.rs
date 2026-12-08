@@ -11,6 +11,8 @@ pub struct Extension {
     pub enabled: bool,
     /// Its toolbar icon.
     pub icon: Option<Arc<gpui::RenderImage>>,
+    /// Its side panel's page (`side_panel.default_path`), if it has one.
+    pub side_panel_url: Option<String>,
 }
 
 /// What an extension's toolbar action did.
@@ -42,6 +44,7 @@ pub fn parse(json: &str) -> Vec<Extension> {
                 name: text("name").unwrap_or_default().to_owned(),
                 enabled: item.get("isEnabled").and_then(serde_json::Value::as_bool).unwrap_or(true),
                 icon,
+                side_panel_url: text("sidePanelURLString").map(str::to_owned),
             })
         })
         .collect()

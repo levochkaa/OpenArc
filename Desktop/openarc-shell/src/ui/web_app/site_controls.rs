@@ -109,7 +109,8 @@ impl WebApp {
         let app = cx.entity().downgrade();
         self.site_controls.popup = popups::open_popup(self.engine.clone(), id, active, window, cx, move |cx| {
             app.update(cx, |app, cx| app.close_extension_popup(cx)).ok();
-        });
+        })
+        .ok();
     }
 
     fn show_extension_menu(&mut self, id: &str, position: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {

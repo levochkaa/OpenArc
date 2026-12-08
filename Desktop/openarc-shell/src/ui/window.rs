@@ -310,6 +310,8 @@ mod peek;
 mod sad_tab;
 mod screen_frames;
 mod share;
+#[cfg(target_os = "macos")]
+mod side_panel;
 mod sidebar;
 mod sidebar_drag;
 mod sidebar_drop;
@@ -423,6 +425,9 @@ pub struct BrowserWindow {
     /// Developer Tools docked beside their page (`window/devtools_dock.rs`).
     #[cfg(target_os = "macos")]
     docked_devtools: devtools_dock::DockedDevTools,
+    /// An extension's side panel beside the page (`window/side_panel.rs`).
+    #[cfg(target_os = "macos")]
+    side_panels: side_panel::SidePanels,
     /// What the tabs play, and the mini players above the dock (`window/mini_player.rs`).
     tab_media: crate::media::TabMedia,
     mini_players: mini_player::MiniPlayers,
@@ -685,6 +690,8 @@ impl BrowserWindow {
             update_toast: Default::default(),
             #[cfg(target_os = "macos")]
             docked_devtools: Default::default(),
+            #[cfg(target_os = "macos")]
+            side_panels: Default::default(),
             tab_media: Default::default(),
             mini_players: Default::default(),
             sidebar_visible: true,
@@ -1568,6 +1575,8 @@ impl BrowserWindow {
                 cx.notify();
             }
             PageEvent::Closed(page) => {
+                #[cfg(target_os = "macos")]
+                self.side_panel_page_closed(page);
                 if self.password_prompt.as_ref().is_some_and(|open| open.page == page) {
                     self.close_password_prompt(cx);
                 }
@@ -3306,7 +3315,15 @@ impl BrowserWindow {
         let inset = theme::CONTENT_EDGE_INSET;
         let leading = if self.sidebar_visible { self.sidebar_width } else { inset };
         let width = window_width - leading - inset;
-        (self.from_sidebar_edge(leading, width, window_width), width)
+        (self.from_sidebar_edge(leading, width, window_width), (width - self.trailing_panel_reserve()).max(px(0.)))
+    }
+
+    /// What the side panels take of the page's frame at its trailing end (macOS).
+    fn trailing_panel_reserve(&self) -> Pixels {
+        #[cfg(target_os = "macos")]
+        return self.side_panel_reserve();
+        #[cfg(not(target_os = "macos"))]
+        px(0.)
     }
 
     /// The command bar over the page, where the window draws it itself (macOS).
@@ -3436,6 +3453,8 @@ impl Render for BrowserWindow {
         let content_width = window_width - page_frame_left - inset;
         let content_left = self.from_sidebar_edge(content_left, content_width, window_width);
         let page_frame_left = self.from_sidebar_edge(page_frame_left, content_width, window_width);
+        // An extension's side panel takes the frame's trailing end.
+        let content_width = (content_width - self.trailing_panel_reserve()).max(px(0.));
         let selected_theme = self.shown_space_theme();
         // The sidebar's text and fills follow the selected Space's theme.
         let sidebar_theme = selected_theme.as_ref().map_or(theme, space_theme::sidebar_theme);
@@ -3800,6 +3819,23 @@ impl Render for BrowserWindow {
                     }
                 },
             )
+            // An extension's side panel beside the page's frame.
+            .children({
+                #[cfg(target_os = "macos")]
+                let panel = self.render_side_panel(
+                    content_left + content_width,
+                    self.page_top(),
+                    window.viewport_size().height - self.content_edge(),
+                    [corners[2], corners[2]],
+                    !self.windows.fills_screen,
+                    &theme,
+                    window,
+                    cx,
+                );
+                #[cfg(not(target_os = "macos"))]
+                let panel: Option<AnyElement> = None;
+                panel
+            })
             // The site toolbar and the bookmarks bar over the page, along its frame.
             .children(self.render_site_toolbar(content_left, content_width, &theme, window, cx))
             .children(self.render_bookmarks_bar(content_left, content_width, &theme, window, cx))
