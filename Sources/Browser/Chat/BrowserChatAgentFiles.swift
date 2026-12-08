@@ -132,6 +132,20 @@ struct BrowserChatAgentFiles {
         try writeJSON(settings, to: settingsFile)
     }
 
+    /// Makes the model and reasoning level the person picked last the ones the next chats start with.
+    func saveDefaults(model: BrowserChatModelChoice?, thinkingLevel: String?) throws {
+        makeDirectories()
+        var settings = readJSON(settingsFile)
+        if let model {
+            settings["defaultProvider"] = model.provider
+            settings["defaultModel"] = model.id
+        }
+        if let thinkingLevel {
+            settings["defaultThinkingLevel"] = thinkingLevel
+        }
+        try writeJSON(settings, to: settingsFile)
+    }
+
     /// Stores the sign-in where the agent reads it, keeping anything else the file holds.
     func save(_ credential: BrowserChatGPTCredential, account: Account) throws {
         makeDirectories()

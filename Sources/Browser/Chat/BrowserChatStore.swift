@@ -178,6 +178,10 @@ enum BrowserChatURL {
         }
         session.onFirstMessage = { [weak self] text in self?.record(chatID: id, title: Self.title(from: text)) }
         session.onActivity = { [weak self] in self?.touch(chatID: id) }
+        // The agent keeps a choice only for its own chat.
+        session.onChooseDefaults = { [weak self] model, level in
+            try? self?.files.saveDefaults(model: model, thinkingLevel: level)
+        }
         sessions[id] = session
         return session
     }

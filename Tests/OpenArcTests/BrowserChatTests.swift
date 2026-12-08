@@ -160,13 +160,16 @@ struct BrowserChatAgentFilesTests {
         #expect(settings?["defaultThinkingLevel"] as? String == "medium")
         #expect(settings?["deviceId"] as? String == id.uuidString.lowercased())
 
-        settings?["defaultModel"] = "gpt-6.2-astra"
-        settings?["defaultThinkingLevel"] = "high"
-        try JSONSerialization.data(withJSONObject: settings ?? [:]).write(to: files.settingsFile)
+        // The person's last choice is kept, and a new launch leaves it.
+        try files.saveDefaults(
+            model: BrowserChatModelChoice(provider: "openai", id: "gpt-6.2-astra", name: "GPT-6.2 Astra"),
+            thinkingLevel: "high",
+        )
         try files.writeDefaultModel()
         settings = try JSONSerialization.jsonObject(with: Data(contentsOf: files.settingsFile)) as? [String: Any]
         #expect(settings?["defaultModel"] as? String == "gpt-6.2-astra")
         #expect(settings?["defaultThinkingLevel"] as? String == "high")
+        #expect(settings?["deviceId"] as? String == id.uuidString.lowercased())
     }
 }
 
@@ -387,6 +390,8 @@ struct BrowserChatURLTests {
         }
         var firstMessage: String?
         session.onFirstMessage = { firstMessage = $0 }
+        var defaults = [String]()
+        session.onChooseDefaults = { model, level in defaults.append("\(model?.id ?? "-") \(level ?? "-")") }
 
         await session.start()
         #expect(session.state == .ready)
@@ -411,6 +416,9 @@ struct BrowserChatURLTests {
         // The agent took it: a new state reads it back.
         session.select(BrowserChatModelChoice(provider: "openai", id: "gpt-other", name: "Other"))
         _ = try await Self.wait { session.model?.id == "gpt-test" && session.thinkingLevel == "high" ? true : nil }
+        // Both choices become the next chats' defaults, as the agent reports them.
+        _ = try await Self.wait { defaults.count == 2 ? true : nil }
+        #expect(Set(defaults) == ["- high", "gpt-test high"])
         session.shutDown()
     }
 }

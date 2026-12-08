@@ -113,6 +113,8 @@ enum BrowserChatModelList {
     var onFirstMessage: ((String) -> Void)?
     /// Anything changed that the chat's list keeps: its last activity.
     var onActivity: (() -> Void)?
+    /// The person picked a model or a reasoning level: the next chats start with them.
+    var onChooseDefaults: ((BrowserChatModelChoice?, String?) -> Void)?
 
     // MARK: Private
 
@@ -211,6 +213,7 @@ enum BrowserChatModelList {
             do {
                 try await process.send(["type": "set_model", "provider": choice.provider, "modelId": choice.id])
                 try await refreshModelState()
+                onChooseDefaults?(model, thinkingLevel)
             } catch {
                 model = previous
                 transcript.appendNotice(error.localizedDescription, isError: true)
@@ -226,6 +229,8 @@ enum BrowserChatModelList {
         Task {
             do {
                 try await process.send(["type": "set_thinking_level", "level": level])
+                // Only the level: the model may already be another one on its way in.
+                onChooseDefaults?(nil, level)
             } catch {
                 thinkingLevel = previous
                 transcript.appendNotice(error.localizedDescription, isError: true)
