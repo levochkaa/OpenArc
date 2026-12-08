@@ -1176,6 +1176,12 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   0.4 %, `library-downloads` 0.4 %, `library-easels` 0.4 %, `library-spaces` 0.6 %, `library-closed` 0.2 %,
   `manage-spaces` 0.6 %, `archive-library` 0.6 %). AppKit's copy, recorded, shows Spaces at their full width at once
   rather than on its spring; the shell keeps the spring the timing table gives.
+  A sideways two-finger swipe over the open Library goes back to the sidebar, as AppKit's `libraryScrollObserver`:
+  the gesture's axis comes from its first moving point, so up and down still scroll the section's list; the Library
+  follows the fingers to the left at half their distance and closes when let go after a quick swipe (under 0.5 s)
+  or past half its width, else goes back; Spaces' cards keep a swipe while they can scroll its way. Checked with
+  phased gestures posted to the copy's window in the background (Archived Tabs: a slow short swipe goes back, a
+  quick one closes).
   A Today tab closed by hand goes to the profile's Archive in the same write as the session, as the Mac app archives
   it (a Space deleted takes its tabs without archiving); Archived Tabs lists them by day with a filter by Space, a
   click restoring the page as a new tab last in Today, shown, and the row's menu restores or deletes it; a row shows

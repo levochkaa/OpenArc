@@ -25,6 +25,11 @@ impl AxisLock {
         }
         self.sideways
     }
+
+    /// Leaves the rest of this gesture to the views under the pointer.
+    pub(super) fn yield_gesture(&mut self) {
+        self.sideways = Some(false);
+    }
 }
 
 /// How the elastic edge moves back, a critically damped spring this stiff (per second): quickly once the fingers let

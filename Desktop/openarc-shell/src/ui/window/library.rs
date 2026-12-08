@@ -141,6 +141,27 @@ impl LibrarySection {
     }
 }
 
+/// A two-finger swipe over the open Library back to the sidebar, which the Library follows (`libraryScrollObserver`).
+struct CloseSwipe {
+    /// The fingers' distance at half their speed, never to the right of where the swipe began.
+    translation: f32,
+    started: std::time::Instant,
+    /// The fingers lifted: the Library went on its way, and the rest of the gesture's fling is swallowed.
+    released: bool,
+    /// Ends the swipe as a release when no event came for a while (`scheduleScrollEndFallback`).
+    fallback: Option<gpui::Task<()>>,
+}
+
+/// Where the Library stands for a swipe this far back, 1 in place.
+fn close_swipe_progress(translation: f32) -> f32 {
+    1. - (-translation / WIDTH).clamp(0., 1.)
+}
+
+/// Whether a swipe let go this far back after this long closes the Library: a quick one does, a slow one past half.
+fn close_swipe_closes(translation: f32, elapsed: f32) -> bool {
+    translation < 0. && (elapsed < 0.5 || -translation >= WIDTH / 2.)
+}
+
 /// The Library's state in a window.
 pub struct LibraryState {
     /// The section shown, or `None` while closed; closed, it keeps the last one, which opens next.
@@ -168,6 +189,11 @@ pub struct LibraryState {
     thumbnails: super::media::Thumbnails,
     /// Media's pictures as last read off the main thread, for their query, while a read runs.
     media: super::media::MediaList,
+    /// Spaces' cards, scrolled sideways: a swipe that can still scroll them is theirs.
+    spaces_scroll: gpui::ScrollHandle,
+    /// A trackpad gesture's axis over the open Library, and the swipe back to the sidebar it began.
+    swipe_axis: super::scroll_gestures::AxisLock,
+    close_swipe: Option<CloseSwipe>,
     /// The section whose icon plays its motion, from the first frame that draws it (`None` until then), as a layer's
     /// animation starts when the change that adds it is drawn.
     icon_motion: Option<(LibrarySection, Option<std::time::Instant>)>,
@@ -191,6 +217,9 @@ impl Default for LibraryState {
             card_dragged: false,
             thumbnails: Default::default(),
             media: Default::default(),
+            spaces_scroll: gpui::ScrollHandle::new(),
+            swipe_axis: Default::default(),
+            close_swipe: None,
             icon_motion: None,
             file_icons: HashMap::new(),
         }
@@ -393,6 +422,111 @@ impl BrowserWindow {
         cx.notify();
     }
 
+    /// Takes a trackpad's sideways swipes over the open Library before its lists do: the Library follows one to the
+    /// left and closes when it is let go far or quickly enough, as AppKit's `libraryScrollObserver` does. Spaces'
+    /// cards keep a swipe while they can scroll its way. It lies under the Library's controls, so they keep the
+    /// pointer.
+    fn library_swipe_events(&self, cx: &mut Context<Self>) -> AnyElement {
+        let browser = cx.entity().downgrade();
+        gpui::canvas(
+            |bounds, window, _| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
+            move |_, hitbox, window, _| {
+                window.on_mouse_event(move |event: &gpui::ScrollEvent, phase, window, cx| {
+                    if phase != gpui::DispatchPhase::Capture || !hitbox.should_handle_scroll(window) {
+                        return;
+                    }
+                    let taken = browser.update(cx, |this, cx| this.library_swipe(event, cx)).unwrap_or(false);
+                    if taken {
+                        cx.stop_propagation();
+                    }
+                });
+            },
+        )
+        .absolute()
+        .inset_0()
+        .into_any_element()
+    }
+
+    /// A trackpad's scroll over the open Library: whether the swipe back to the sidebar takes it.
+    fn library_swipe(&mut self, event: &gpui::ScrollEvent, cx: &mut Context<Self>) -> bool {
+        let gpui::ScrollDelta::Pixels(delta) = event.delta else { return false };
+        let (dx, dy) = (f32::from(delta.x), f32::from(delta.y));
+        if event.touch_phase == gpui::TouchPhase::Started {
+            self.library.swipe_axis.sideways(event.touch_phase, dx, dy);
+            self.library.close_swipe = None;
+            return false;
+        }
+        if let Some(swipe) = &mut self.library.close_swipe {
+            if swipe.released {
+                return true;
+            }
+            if matches!(event.touch_phase, gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled) {
+                self.release_library_swipe(cx);
+                return true;
+            }
+            swipe.translation = (swipe.translation + dx * 0.5).min(0.);
+            let progress = close_swipe_progress(swipe.translation);
+            self.library.shown.jump(progress);
+            self.schedule_library_swipe_end(cx);
+            cx.notify();
+            return true;
+        }
+        if event.touch_phase != gpui::TouchPhase::Moved
+            || self.library.section.is_none()
+            || self.library.swipe_axis.sideways(event.touch_phase, dx, dy) != Some(true)
+        {
+            return false;
+        }
+        if self.library_spaces_can_scroll(dx) {
+            self.library.swipe_axis.yield_gesture();
+            return false;
+        }
+        let translation = (dx * 0.5).min(0.);
+        self.library.close_swipe =
+            Some(CloseSwipe { translation, started: std::time::Instant::now(), released: false, fallback: None });
+        self.library.shown.jump(close_swipe_progress(translation));
+        self.schedule_library_swipe_end(cx);
+        cx.notify();
+        true
+    }
+
+    /// Whether Spaces' cards can still scroll the way a sideways swipe with this delta goes (`canScrollSpaces`).
+    fn library_spaces_can_scroll(&self, dx: f32) -> bool {
+        if self.library.section != Some(LibrarySection::Spaces) {
+            return false;
+        }
+        let offset = f32::from(self.library.spaces_scroll.offset().x);
+        let max = f32::from(self.library.spaces_scroll.max_offset().x);
+        if dx < 0. { offset > -max + 0.5 } else { offset < -0.5 }
+    }
+
+    /// A swipe that stops sending events counts as let go (`scheduleScrollEndFallback`). A released swipe stays until
+    /// the next gesture begins, so its fling starts no other.
+    fn schedule_library_swipe_end(&mut self, cx: &mut Context<Self>) {
+        let Some(swipe) = &mut self.library.close_swipe else { return };
+        swipe.fallback = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(300)).await;
+            this.update(cx, |this, cx| {
+                if this.library.close_swipe.as_ref().is_some_and(|swipe| !swipe.released) {
+                    this.release_library_swipe(cx);
+                }
+            })
+            .ok();
+        }));
+    }
+
+    /// The fingers lifted: the Library closes after a quick swipe or one past half its width, else goes back.
+    fn release_library_swipe(&mut self, cx: &mut Context<Self>) {
+        let Some(swipe) = &mut self.library.close_swipe else { return };
+        swipe.released = true;
+        if close_swipe_closes(swipe.translation, swipe.started.elapsed().as_secs_f32()) {
+            self.close_library(cx);
+        } else {
+            self.library.shown.set(1., Curve::LIBRARY);
+            cx.notify();
+        }
+    }
+
     pub(super) fn close_library(&mut self, cx: &mut Context<Self>) {
         if self.library.section.take().is_some() {
             self.library.shown.set(0., Curve::LIBRARY);
@@ -566,6 +700,7 @@ impl BrowserWindow {
             .relative()
             .w(width)
             .h(height)
+            .child(self.library_swipe_events(cx))
             .child(
                 div()
                     .absolute()
@@ -1508,6 +1643,7 @@ impl BrowserWindow {
             .w((width - px(COLUMN_WIDTH)).max(px(0.)))
             .h(height)
             .overflow_x_scroll()
+            .track_scroll(&self.library.spaces_scroll)
             .flex()
             .flex_row();
         let selected = self.session.selected_space().id.clone();
@@ -2111,6 +2247,19 @@ fn render_empty_state(section: LibrarySection, width: f32, height: Pixels, theme
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_swipe_back_closes_the_library_when_quick_or_past_half() {
+        assert_eq!(close_swipe_progress(0.), 1.);
+        assert_eq!(close_swipe_progress(-WIDTH / 2.), 0.5);
+        assert_eq!(close_swipe_progress(-WIDTH * 2.), 0.);
+        // A quick swipe closes however short; a slow one only past half the Library's width.
+        assert!(close_swipe_closes(-20., 0.2));
+        assert!(!close_swipe_closes(-20., 0.8));
+        assert!(close_swipe_closes(-WIDTH / 2., 0.8));
+        // One that went back to where it began leaves the Library open.
+        assert!(!close_swipe_closes(0., 0.1));
+    }
 
     #[test]
     fn archived_addresses_drop_their_scheme_and_www() {
