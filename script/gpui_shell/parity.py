@@ -2343,6 +2343,8 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         return agent_step(step, copies, out)
     if "today_groups" in step:
         return today_groups_step(step, copies, out)
+    if "max" in step:
+        return max_step(step, copies, out)
     if "pip" in step:
         return pip_step(step, copies, out)
     if "peek" in step:
@@ -4209,6 +4211,122 @@ TODAY_HEADING_STEPS: list[dict] = [
     {"name": "today-headings", "today_groups": TODAY_HEADINGS, "settle": 1.0},
 ]
 SCENARIO.extend(TODAY_HEADING_STEPS)
+
+
+# MARK: - Max
+
+# Max's features on the model of this Mac, on the fixture's `max/` pages: `max-setup` starts both copies again from
+# the fixture with every feature on, behind a proxy that answers nothing, so Instant Links' searches load no search
+# engine and no page leaves the Mac (a 5-Second Preview fetches the fixture's own page). Each step then plays its
+# `max` actions in both copies, waits `settle` and compares the windows. The model words its answers afresh in each
+# copy, so headings, titles and summaries may differ while their places and looks match.
+MAX_FEATURES = ["tidyTabs", "instantLinks", "fiveSecondPreviews", "askOnPage", "tidyTabTitles", "tidyDownloads"]
+MAX_TOPICS = ["pasta", "sourdough", "ramen", "lisbon", "kyoto", "reykjavik"]
+MAX_STEPS: list[dict] = [
+    {"name": "max-setup", "max": [["setup"]], "settle": 1.0},
+    # Tidy Today Tabs with six topics in Today: the divider's line turns into the moving wave, Tidy shown beside it;
+    # then the tabs under the model's headings.
+    {"name": "max-tidy-wave", "max": [*[["open", f"max/{topic}.html"] for topic in MAX_TOPICS],
+                                      ["wait", 2], ["command", "tidyTodayTabs"]], "settle": 0.5, "still": False},
+    {"name": "max-tidy-done", "max": [["wait", 25]], "settle": 1.0},
+    # Tidy Tab Titles: Lisbon pinned gets a shorter title, and "Double-click to rename" under it for 3 s.
+    {"name": "max-pin-title", "max": [["select", "Three Days"], ["pin", "Three Days"], ["wait", 2.5]],
+     "settle": 0, "still": False},
+    {"name": "max-pin-title-done", "max": [["wait", 4]], "settle": 1.0},
+    # Ask on Page: a question in Find offers "Ask about this page" under it; Command-Return writes the answer.
+    {"name": "max-ask-row", "max": [["menukey", "cmd+f"], ["wait", 1], ["type", "how much is a tram ticket"]],
+     "settle": 1.5},
+    {"name": "max-ask-answer", "max": [["post", "cmd+return"], ["wait", 15]], "settle": 1.0},
+    {"name": "max-ask-closed", "max": [["post", "escape"]], "settle": 1.0},
+    # A 5-Second Preview: Shift held on a link, the card loading, then its summary; Escape closes it.
+    {"name": "max-preview-loading", "max": [["open", "max/links.html"], ["select", "Reading List"], ["wait", 1],
+                                            ["hover", "#lisbon"], ["wait", 0.8], ["flags", "shift"], ["wait", 1]],
+     "settle": 0, "still": False},
+    {"name": "max-preview", "max": [["wait", 10]], "settle": 0.5},
+    {"name": "max-preview-closed", "max": [["flags", ""], ["post", "escape"]], "settle": 1.0},
+    # Tidy Downloads: a finished download gets a clearer name, the card above the sidebar's footer; Undo puts the
+    # old name back.
+    {"name": "max-download", "max": [["open", "max/download.html"], ["wait", 4]], "settle": 0.5, "still": False},
+    {"name": "max-download-undo", "max": [["press", "browser.max.download-rename.undo"]], "settle": 1.0},
+    # Instant Links: Shift-Return on a search opens a blank tab at the top of Today at once, then each search the
+    # model plans in a tab of its own (here the proxy's error page).
+    {"name": "max-instant-blank", "max": [["menukey", "cmd+t"], ["wait", 1],
+                                          ["type", "best ramen recipes and kyoto travel tips"], ["wait", 1],
+                                          ["post", "shift+return"], ["wait", 0.6]], "settle": 0, "still": False},
+    {"name": "max-instant", "max": [["wait", 15]], "settle": 1.0},
+]
+SCENARIO.extend(MAX_STEPS)
+
+
+def max_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    """Plays a Max step's actions in each copy, then compares the windows."""
+    notes = {}
+    for copy in copies:
+        notes[copy.kind] = max_actions(step["max"], copy)
+    time.sleep(step.get("settle", 1.0))
+    if step.get("still", True):
+        settle_both(copies, out / f"{step['name']}.settle")
+    shots = {copy.kind: copy.capture(out / f"{step['name']}.{copy.kind}.png") for copy in copies}
+    result = {"name": step["name"], **compare(step["name"], shots["appkit"], shots["gpui"], out)}
+    if any(notes.values()):
+        result["notes"] = notes
+    return result
+
+
+def max_actions(actions: list, copy: Copy) -> str:
+    """One copy's part of a Max step; what it saw worth noting (the download folder after Undo)."""
+    noted = ""
+
+    def agent(*arguments: str) -> str:
+        process = agent_command(copy, "--json", *arguments)
+        output, _ = process.communicate(timeout=60)
+        return output
+
+    def tab_id(prefix: str) -> str | None:
+        listing = json.loads(agent("tabs") or "[]")
+        tabs = listing.get("tabs", listing) if isinstance(listing, dict) else listing
+        return next((tab["id"] for tab in tabs if (tab.get("title") or "").startswith(prefix)), None)
+
+    for verb, *arguments in actions:
+        argument = arguments[0] if arguments else ""
+        if verb == "setup":
+            copy.stop()
+            copy.restore_profile()
+            data = json.dumps({"enabledFeatures": MAX_FEATURES, "enablesFutureFeatures": False,
+                               "knownFeatures": MAX_FEATURES}).encode().hex()
+            run(["/usr/bin/defaults", "write", copy.bundle_id, "browser.settings.max", "-data", data])
+            copy.launch(extra=["--proxy-server=127.0.0.1:9", "--proxy-bypass-list=<-loopback>;127.0.0.1;*.localhost"])
+            copy.find_window()
+            wait_until(lambda: agent("status").strip().startswith("{"), 60, 0.5)
+            time.sleep(4)
+            copy.place()
+            copy.elements("browser.sidebar.")
+        elif verb == "open":
+            agent("open", Pages.url(argument))
+        elif verb == "command":
+            agent("command", argument)
+        elif verb in ("select", "pin"):
+            tab = tab_id(argument)
+            if tab:
+                agent(verb, tab)
+        elif verb == "hover":
+            agent("hover", argument)
+        elif verb == "menukey":
+            copy.keys(argument.split("+"))
+        elif verb == "post":
+            copy.keys(argument.split("+"), post=True)
+        elif verb == "type":
+            copy.type(argument)
+        elif verb == "flags":
+            run([str(BIN / "ax"), "flags", str(copy.pid), argument])
+            note_own_input()
+        elif verb == "press":
+            copy.press(argument)
+            time.sleep(0.5)
+            noted = ", ".join(sorted(path.name for path in copy.downloads().iterdir()))
+        elif verb == "wait":
+            time.sleep(float(argument))
+    return noted
 
 
 def today_groups_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
