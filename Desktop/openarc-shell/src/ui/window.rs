@@ -286,6 +286,7 @@ mod import;
 mod library;
 mod library_icon;
 mod library_tray;
+mod link_status;
 mod live;
 mod mail;
 mod max;
@@ -498,6 +499,8 @@ pub struct BrowserWindow {
     page_extras: page_extras::PageExtrasState,
     /// Max's Apple Intelligence features (`window/max.rs`).
     max: max::MaxState,
+    /// The address of the link under the pointer, at the page's bottom corner (`window/link_status.rs`).
+    link_status: link_status::LinkStatus,
     /// The site control center and the page tools its keys run.
     site_controls: site_controls::SiteControlsState,
     /// Capture in Portrait Mode's card (`window/portrait.rs`).
@@ -618,6 +621,7 @@ impl BrowserWindow {
             boosts_state: Default::default(),
             page_extras: Default::default(),
             max: Default::default(),
+            link_status: Default::default(),
             site_controls: Default::default(),
             portrait: None,
             web_app_install: Default::default(),
@@ -1554,7 +1558,10 @@ impl BrowserWindow {
                     self.focus_split_pane(&tab, window, cx);
                 }
             }
-            PageEvent::StatusChanged(page, url) => self.max_link_status(page, &url, cx),
+            PageEvent::StatusChanged(page, url) => {
+                self.link_status_changed(page, &url, cx);
+                self.max_link_status(page, &url, cx);
+            }
             PageEvent::AllClosed => {}
         }
         cx.notify();
@@ -3649,6 +3656,7 @@ impl Render for BrowserWindow {
                 let y = self.page_top() + find_bar::INSET;
                 deferred(anchored().position(point(x, y)).child(bar.clone())).with_priority(1)
             }))
+            .children(self.render_link_status(content_left, content_width, window))
             .children(self.render_max_overlays(content_left, content_width, window, cx))
             .children(command_bar)
             .children(tab_switcher)

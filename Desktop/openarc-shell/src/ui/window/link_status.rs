@@ -1,0 +1,161 @@
+//! The address of the link under the pointer, in a pill at the page's bottom leading corner, as the AppKit interface's
+//! `BrowserLinkStatusView` shows it. The pill waits 0.45 s before it fades in over 0.2 s, so moving the pointer across
+//! links shows nothing; once shown it follows from link to link at once, and it fades out over 0.1 s when the pointer
+//! leaves the links, keeping the address it showed.
+
+use std::time::Duration;
+
+use gpui::{AnyElement, Context, Pixels, SharedString, Task, Window, div, prelude::*, px};
+
+use super::BrowserWindow;
+use crate::{
+    engine::PageId,
+    ui::{
+        motion::{Animated, Curve},
+        theme,
+    },
+};
+
+const HEIGHT: f32 = 22.;
+/// From the page's bottom leading corner.
+const INSET: f32 = 6.;
+const FONT_SIZE: f32 = 11.;
+/// The label's frame inside the pill, and the label's own 2 pt inset around its text.
+const LABEL_INSET_X: f32 = 10.;
+const LABEL_INSET_Y: f32 = 3.;
+const TEXT_INSET: f32 = 2.;
+/// The pill's width past its text's: the label's frame inset and its own insets on both sides.
+const EXTRA_WIDTH: f32 = 24.;
+const SHOW_DELAY: Duration = Duration::from_millis(450);
+
+#[derive(Default)]
+pub(super) struct LinkStatus {
+    /// The address shown, kept while the pill fades out.
+    text: SharedString,
+    wanted: bool,
+    /// How opaque the pill is; `None` until it first shows, which it does at once.
+    opacity: Option<Animated>,
+    show: Option<Task<()>>,
+}
+
+/// The address as the pill shows it: no scheme, no `www.`, no trailing slash.
+pub(super) fn display_text(status: &str) -> String {
+    let mut text = status;
+    for scheme in ["https://", "http://"] {
+        if let Some(rest) = text.strip_prefix(scheme) {
+            text = rest;
+        }
+    }
+    let text = text.strip_prefix("www.").unwrap_or(text);
+    text.strip_suffix('/').unwrap_or(text).to_owned()
+}
+
+impl BrowserWindow {
+    /// The engine says which link the shown page has under the pointer: an address, or nothing.
+    pub(super) fn link_status_changed(&mut self, page: PageId, status: &str, cx: &mut Context<Self>) {
+        if self.shown_page != Some(page) {
+            return;
+        }
+        let state = &mut self.link_status;
+        if !status.is_empty() {
+            state.text = display_text(status).into();
+        }
+        let wanted = !status.is_empty();
+        if wanted == state.wanted {
+            return;
+        }
+        state.wanted = wanted;
+        state.show = None;
+        if wanted {
+            state.show = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(SHOW_DELAY).await;
+                this.update(cx, |this, cx| {
+                    let state = &mut this.link_status;
+                    state.show = None;
+                    match &mut state.opacity {
+                        Some(opacity) => opacity.set(1., Curve::LINK_STATUS),
+                        None => state.opacity = Some(Animated::new(1.)),
+                    }
+                    cx.notify();
+                })
+                .ok();
+            }));
+        } else if let Some(opacity) = &mut state.opacity {
+            opacity.set(0., Curve::HOVER);
+        }
+    }
+
+    /// The pill over the page area starting at `left`, `width` wide.
+    pub(super) fn render_link_status(&self, left: Pixels, width: Pixels, window: &mut Window) -> Option<AnyElement> {
+        let opacity = self.link_status.opacity.as_ref()?;
+        let value = opacity.value();
+        if opacity.is_running() {
+            window.request_animation_frame();
+        } else if value == 0. {
+            return None;
+        }
+        let text = self.link_status.text.clone();
+        let font = gpui::font(theme::ui_font_family());
+        let run = gpui::TextRun {
+            len: text.len(),
+            font: font.clone(),
+            color: gpui::white(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let text_width = f32::from(window.text_system().shape_line(text.clone(), px(FONT_SIZE), &[run], None).width);
+        // The label's width is its text's, rounded up; its 2 pt insets lie within the pill's 24 pt.
+        let label_width = text_width.ceil();
+        let pill_width = (label_width + EXTRA_WIDTH).min(f32::from(width * 0.6).max(1.));
+        let bottom = window.viewport_size().height - theme::CONTENT_EDGE_INSET;
+        let white = |alpha: f32| gpui::Rgba { r: 1., g: 1., b: 1., a: alpha };
+        Some(
+            div()
+                .absolute()
+                .left(left + px(INSET))
+                .top(bottom - px(HEIGHT + INSET))
+                .w(px(pill_width))
+                .h(px(HEIGHT))
+                .opacity(value)
+                // The fill lies inside the line's middle, as AppKit strokes the filled path.
+                .child(div().absolute().inset(px(0.5)).rounded(px(HEIGHT / 2. - 0.5)).bg(gpui::Rgba {
+                    r: 0.,
+                    g: 0.,
+                    b: 0.,
+                    a: 0.85,
+                }))
+                .child(div().absolute().inset_0().rounded(px(HEIGHT / 2.)).border_1().border_color(white(0.15)))
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(LABEL_INSET_X + TEXT_INSET))
+                        .right(px(LABEL_INSET_X + TEXT_INSET))
+                        .top(px(LABEL_INSET_Y))
+                        .h(px((FONT_SIZE * 1.193).ceil()))
+                        .font_family(theme::ui_font_family())
+                        .text_size(px(FONT_SIZE))
+                        .line_height(px((FONT_SIZE * 1.193).ceil()))
+                        .text_color(gpui::white())
+                        .whitespace_nowrap()
+                        .overflow_hidden()
+                        .text_ellipsis_middle()
+                        .child(text),
+                )
+                .into_any_element(),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::display_text;
+
+    #[test]
+    fn the_address_drops_its_scheme_www_and_trailing_slash() {
+        assert_eq!(display_text("https://www.example.com/"), "example.com");
+        assert_eq!(display_text("http://example.com/a/b?c=1"), "example.com/a/b?c=1");
+        assert_eq!(display_text("mailto:someone@example.com"), "mailto:someone@example.com");
+        assert_eq!(display_text("https://example.com/path/"), "example.com/path");
+    }
+}
