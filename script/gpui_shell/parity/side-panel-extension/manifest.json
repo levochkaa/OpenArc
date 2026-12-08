@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Parity Side Panel",
+  "version": "1.0",
+  "description": "Opens its side panel from its toolbar button, for the parity run.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0YP/8CIF+wtZVZFXg0mam7lZaXfw7S+yumwpmxgxWPx/F97lpmNToXw8Vdu13XP9A7vaseF7SYCeu1NV9ZlPEQcl9vMGs5MTQB+8GJ/NAOm96TbQ25Q5c1/DtGtsM6oTP9ivGuJh9uELgMubT/x4gkJkEJaWLIlsIEVMiePevE4ageIG0+pvlZRiGv2axq8A+uPP15+a0/mhtZClQWbBT73m7ukUNqJ4fLnD/sbrk1lCaCo66uZf3NafOvcmTJOJjyIF8lZTOICHgPf4gJmb8I3xKt70ifIVrmP2Qun8l/Bix+Kiw120RNF0rCigbxnnnZQbLR/U4aomwkj9SouCpwIDAQAB",
+  "permissions": [
+    "sidePanel"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Parity Side Panel"
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  }
+}

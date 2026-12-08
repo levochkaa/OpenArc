@@ -2615,6 +2615,22 @@ DEVTOOLS_STEPS: list[dict] = [
 ]
 SCENARIO.extend(DEVTOOLS_STEPS)
 
+# An extension's side panel (`chrome.sidePanel`): both copies start again with the run's extension
+# (`parity/side-panel-extension`, whose toolbar button opens its panel) pinned; its button slides the panel in from
+# the window's edge (0.08 s, the sidebar's curve), the page making room once it lands, and the panel's close button
+# slides it out. Both start again without the extension after.
+SIDE_PANEL_EXTENSION = "gkpffalogfklkkcclmgigohilpahcaec"
+SIDE_PANEL_STEPS: list[dict] = [
+    {"name": "side-panel-ready", "relaunch_defaults": {"browser.extensions.pinnedExtensionIDs": [SIDE_PANEL_EXTENSION]},
+     "relaunch_args": [f"--load-extension={HERE / 'side-panel-extension'}"], "settle": 3.5},
+    {"name": "side-panel-open", "press": f"browser.extensions.pinned.{SIDE_PANEL_EXTENSION}", "record": 0.8},
+    {"name": "side-panel", "settle": 1.5},
+    {"name": "side-panel-close", "press": "browser.extension-panel.close", "record": 0.8},
+    {"name": "side-panel-closed", "settle": 1.5},
+    {"name": "side-panel-done", "relaunch_defaults": {"browser.extensions.pinnedExtensionIDs": []}, "settle": 2.5},
+]
+SCENARIO.extend(SIDE_PANEL_STEPS)
+
 # A sidebar tab carried out of its window with the real pointer: into the window behind, which shows it, and past
 # every window, which opens a Blank Window with it there.
 TAB_MOVE_STEPS: list[dict] = [
@@ -2886,8 +2902,8 @@ def relaunch_frames_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> di
 
 def relaunch_with_defaults(step: dict, copies: tuple[Copy, Copy]) -> None:
     """Both copies quit, take these settings (`-bool`, `-int` or `-array` values, as the run writes its own) and start
-    again where the run places them, with `relaunch_env` in their environment; the step then captures the window as any other. The
-    AppKit interface reads its settings once."""
+    again where the run places them, with `relaunch_args` on their command line and `relaunch_env` in their
+    environment; the step then captures the window as any other. The AppKit interface reads its settings once."""
     for copy in copies:
         copy.stop()
         for key, value in step["relaunch_defaults"].items():
@@ -2898,7 +2914,7 @@ def relaunch_with_defaults(step: dict, copies: tuple[Copy, Copy]) -> None:
             else:
                 run(["/usr/bin/defaults", "write", copy.bundle_id, key, "-array", *value])
     for copy in copies:
-        copy.launch(env=step.get("relaunch_env"))
+        copy.launch(extra=step.get("relaunch_args"), env=step.get("relaunch_env"))
         copy.find_window()
     for copy in copies:
         copy.place()
