@@ -17,6 +17,8 @@ enum { OpenArcDevToolsClosed = 0, OpenArcDevToolsDragged = 1, OpenArcDevToolsRes
 
 static const CGFloat OpenArcDevToolsHandleWidth = 5;
 static char OpenArcDevToolsObserversKey;
+/// The frame the shell laid the tools at, which they keep: the engine sets its window's saved bounds after it shows.
+static char OpenArcDevToolsFrameKey;
 
 @interface OpenArcDevToolsHandle : NSView
 @property(nonatomic) OpenArcDevToolsEvent event;
@@ -161,7 +163,19 @@ void oa_devtools_dock(void* tools, OpenArcDevToolsEvent event, void* context) {
                       [weakWindow.parentWindow makeMainWindow];
                     });
                   }];
-  objc_setAssociatedObject(window, &OpenArcDevToolsObserversKey, @[ closed, main ], OBJC_ASSOCIATION_RETAIN);
+  void (^keep)(NSNotification*) = ^(NSNotification* note) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      NSWindow* tools = weakWindow;
+      NSValue* wanted = objc_getAssociatedObject(tools, &OpenArcDevToolsFrameKey);
+      if (tools.parentWindow && wanted && !NSEqualRects(tools.frame, wanted.rectValue)) {
+        [tools setFrame:wanted.rectValue display:YES];
+      }
+    });
+  };
+  id resized = [center addObserverForName:NSWindowDidResizeNotification object:window queue:nil usingBlock:keep];
+  id moved = [center addObserverForName:NSWindowDidMoveNotification object:window queue:nil usingBlock:keep];
+  objc_setAssociatedObject(window, &OpenArcDevToolsObserversKey, @[ closed, main, resized, moved ],
+                           OBJC_ASSOCIATION_RETAIN);
 }
 
 /// Lays the tools at `x`, `y`, `width`, `height` of the window holding `view` (points from its content's top left),
@@ -177,6 +191,7 @@ void oa_devtools_place(void* tools, void* view, double x, double y, double width
   NSRect inContent =
       content.isFlipped ? NSMakeRect(x, y, width, height) : NSMakeRect(x, NSHeight(content.bounds) - y - height, width, height);
   NSRect frame = [parent convertRectToScreen:[content convertRect:inContent toView:nil]];
+  objc_setAssociatedObject(window, &OpenArcDevToolsFrameKey, [NSValue valueWithRect:frame], OBJC_ASSOCIATION_RETAIN);
   if (!NSEqualRects(window.frame, frame)) [window setFrame:frame display:YES];
   NSView* frameView = window.contentView.superview;
   OpenArcDevToolsHandle* handle = OpenArcDevToolsHandleOf(window);
@@ -240,6 +255,7 @@ void oa_devtools_undock(void* tools) {
     [NSNotificationCenter.defaultCenter removeObserver:observer];
   }
   objc_setAssociatedObject(window, &OpenArcDevToolsObserversKey, nil, OBJC_ASSOCIATION_RETAIN);
+  objc_setAssociatedObject(window, &OpenArcDevToolsFrameKey, nil, OBJC_ASSOCIATION_RETAIN);
   NSWindow* parent = window.parentWindow;
   [parent removeChildWindow:window];
   [OpenArcDevToolsHandleOf(window) removeFromSuperview];
