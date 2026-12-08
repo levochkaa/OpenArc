@@ -1479,13 +1479,15 @@ impl BrowserWindow {
                     }
                     self.session.set_loading(&tab, loading, can_go_back, can_go_forward);
                     self.note_loading(&tab, loading, cx);
-                    // The shown page that starts loading with the keyboard takes it again, so the engine's dialogs for
-                    // it (the HTTP sign-in prompt) come over this window (`PageSurface::refocus`).
+                    // The shown page that starts loading with the keyboard takes it again, in the engine too, so the
+                    // engine's dialogs for it (the HTTP sign-in prompt) come over this window (`PageSurface::refocus`).
                     if loading
                         && self.shown_page == Some(page)
                         && let Some(live) = self.pages.get(&tab)
+                        && live.surface.focus_handle(cx).is_focused(window)
                     {
                         live.surface.refocus();
+                        self.engine.set_focus(page, true);
                     }
                     if !loading {
                         self.tab_page_loaded(&tab, window, cx);
