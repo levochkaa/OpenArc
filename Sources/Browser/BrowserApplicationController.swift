@@ -380,6 +380,8 @@ NSMenuDelegate, NSUserInterfaceValidations {
             createMainWindow()
         }
         app.finishLaunching()
+        // After finishLaunching, which installs AppKit's own handler.
+        installQuitEventHandler()
         updateController?.start()
         BrowserTelemetry.captureUsage(.appBecameActive)
         activateApplication()
@@ -1535,6 +1537,23 @@ NSMenuDelegate, NSUserInterfaceValidations {
     func searchSmallWindowAddress(_ sender: Any?) {
         guard let panel = (sender as? BrowserPeekPanel) ?? focusedSmallWindow else { return }
         _ = presentSmallWindowSearch(in: panel, initialQuery: panel.addressForEditing)
+    }
+
+    /// The `quit` Apple event (the Dock's Quit, logout, an AppleScript `quit`) quits as the Quit command does.
+    /// AppKit's own handler goes through `applicationShouldTerminate`, whose `.terminateCancel` (the app ends itself
+    /// once its pages have closed) answers the event as cancelled, and a cancelled quit stops a logout.
+    private func installQuitEventHandler() {
+        NSAppleEventManager.shared().setEventHandler(
+            self,
+            andSelector: #selector(handleQuitEvent(_:withReplyEvent:)),
+            forEventClass: AEEventClass(kCoreEventClass),
+            andEventID: AEEventID(kAEQuitApplication),
+        )
+    }
+
+    @objc private func handleQuitEvent(_: NSAppleEventDescriptor, withReplyEvent _: NSAppleEventDescriptor) {
+        boostSyncBridge?.flush()
+        requestApplicationTermination(nil)
     }
 
     private func saveForEndingSession() {
