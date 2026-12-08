@@ -97,6 +97,9 @@ def refuse_front(command: list[str]) -> None:
 def run(command: list[str], check: bool = True, timeout: float = 120, env: dict | None = None):
     refuse_front(command)
     result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, env=env)
+    # The run's own input, background steps' included, resets the Mac's idle time: it is not the person's.
+    if command and (command[0] in ("cua-driver", "/usr/bin/swift") or command[0].startswith(str(BIN))):
+        note_own_input()
     if check and result.returncode != 0:
         raise RuntimeError(f"{command[0]}: {(result.stderr or result.stdout).strip()[:500]}")
     return result
