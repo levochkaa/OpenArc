@@ -1792,18 +1792,23 @@ async fn reporting(
     };
     settle(cx, &target.tab.id, page, &start_url).await;
     show(cx);
-    // The person's own tab gets its dialogs back; an agent's tab keeps answering them.
+    // The person's own tab gets its dialogs back; an agent's tab keeps answering them. This is the last thing the
+    // action asks the page: a print() it held opens the print dialog now, and Chromium's print preview holds the
+    // page until it closes, so the controls are read before.
     let agent_tab = cx.update_global::<Agents, _>(|agents, _| agents.service.sessions.is_agent_tab(&target.tab.id));
-    let dialogs = run(cx, page, &report::dialog_take_script(dialog_key(), !agent_tab)).await.ok();
+    let take_dialogs = async || -> Option<String> {
+        match run(cx, page, &report::dialog_take_script(dialog_key(), !agent_tab)).await {
+            Ok(Value::Array(dialogs)) if !dialogs.is_empty() => {
+                Some(report::dialog_report(Value::from(dialogs).to_string()))
+            }
+            _ => None,
+        }
+    };
     if !reports {
+        take_dialogs().await;
         return Ok(result.into());
     }
     let mut report_lines = Vec::new();
-    if let Some(Value::Array(dialogs)) = &dialogs
-        && !dialogs.is_empty()
-    {
-        report_lines.push(report::dialog_report(Value::from(dialogs.clone()).to_string()));
-    }
     for opened in cx.update(|cx| all_tabs(cx)) {
         if !tabs_before.contains(&opened.tab.id) {
             report_lines.push(format!("opened tab {}: {}", opened.tab.id, opened.tab.url));
@@ -1826,6 +1831,9 @@ async fn reporting(
         }
     } else if let (Some(before), Some(after)) = (before, controls(cx, &current, page).await) {
         report_lines.push(report::changes(before, after, report::changes_budget()));
+    }
+    if let Some(dialogs) = take_dialogs().await {
+        report_lines.insert(0, dialogs);
     }
     result.insert("changes".into(), report_lines.join("\n").into());
     Ok(result.into())
