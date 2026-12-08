@@ -803,6 +803,14 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Space's page; a swipe back from there returns to the last Space (`swipe-new-space` 0.4 %, `swipe-new-space-back`
   0.1 %). GPUI does not tell a gesture's momentum from a wheel, so the pager takes only
   gestures that begin over it.
+- A Space's list of tabs scrolls up and down to its last row and no further, and rows that fit do not scroll at all;
+  past either end the rows follow the fingers held back by a rubber band and spring back once they let go, and a
+  fling that reaches an end runs past it and comes back (`window/scroll_gestures.rs`, `ElasticScroll`, under the
+  list, so the pager still takes sideways gestures). Measured against AppKit's list with the same phased gestures
+  at 120 fps: a 300 pt pull shows 26 pt past the edge in both, a 900 pt one 58 pt, back in about 0.25 s; a fling's
+  overshoot peaks at 34 pt in both and settles over 0.45 s, GPUI's peak about 0.1 s later. The layer that moves the
+  window from the list's empty places now spans the rows, at least the list's height; it followed the scroll offset
+  before, which let the list grow by a screen at every scroll.
 - Space header row and its menu (GPUI: the menu item for item, `space-menu`: Change Space Icon… with the picker, New
   Folder, Rename Space…, Edit Theme Color…, Export into Folder, Manage Spaces… (the Library on Spaces,
   `manage-spaces` 0.8 %), Reset all tabs in this Space (its pinned tabs back to their pages, the shown one loading

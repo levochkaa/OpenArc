@@ -323,6 +323,7 @@ mod plugins;
 mod split;
 mod portrait;
 pub use portrait::CaptureInPortraitMode;
+mod scroll_gestures;
 mod switcher;
 mod undo;
 mod window_drag;
@@ -536,6 +537,8 @@ pub struct BrowserWindow {
     row_places: HashMap<String, sidebar::RowPlace>,
     /// Each Space's list of rows, scrolled, and the tab Reveal Tab in Sidebar brings into view there next.
     sidebar_scroll: HashMap<String, gpui::ScrollHandle>,
+    /// Each Space's list's elastic edges.
+    sidebar_elastic: HashMap<String, scroll_gestures::ElasticScroll>,
     reveal_tab: Option<TabId>,
     /// Where the pointer took the sidebar's resize handle, and the width then.
     resize_grab: Option<(Pixels, Pixels)>,
@@ -716,6 +719,7 @@ impl BrowserWindow {
             renaming: None,
             row_places: HashMap::new(),
             sidebar_scroll: HashMap::new(),
+            sidebar_elastic: HashMap::new(),
             reveal_tab: None,
             row_curve: None,
             resize_grab: None,

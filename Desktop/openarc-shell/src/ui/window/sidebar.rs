@@ -13,6 +13,7 @@ use super::{
     BrowserWindow, DraggedTab, NewTab,
     favorites_drag::{self, COLUMNS, ROWS},
     folder_preview::PreviewSource,
+    scroll_gestures::rubber_band,
     sidebar_drop::{self, DropFeedback, DropProposal, DropRow},
     window_drag::{self, BarPress},
 };
@@ -1415,12 +1416,18 @@ impl BrowserWindow {
         let list_scroll = scroll.clone();
         let files_scroll = scroll.clone();
         let links_scroll = scroll.clone();
-        // The list's empty places move the window: a layer over what it shows, wherever it is scrolled.
-        let scrolled = scroll.offset();
+        // Past its top or bottom the list follows the fingers held back, and springs back (`scroll_gestures`).
+        let now = std::time::Instant::now();
+        let elastic = self.sidebar_elastic.entry(space.id.clone()).or_default();
+        let stretch = elastic.stretch(now);
+        if elastic.is_moving(now) {
+            window.request_animation_frame();
+        }
         let list = div()
             .id(SharedString::from(format!("sidebar-list-{}", space.id)))
-            .flex_1()
-            .min_h_0()
+            .relative()
+            .top(px(stretch))
+            .size_full()
             .overflow_y_scroll()
             .track_scroll(&scroll)
             .when(selected, |list| {
@@ -1492,22 +1499,84 @@ impl BrowserWindow {
                     this.drop_in_list(dragged, window, cx);
                 }))
             })
+            // The list's empty places move the window: a layer under its rows, over all of them and at least the
+            // list's height, so it never makes the rows taller than they are.
             .child(
                 div()
                     .absolute()
-                    .left(-scrolled.x)
-                    .top(-scrolled.y)
-                    .size_full()
+                    .left(px(0.))
+                    .top(px(0.))
+                    .w_full()
+                    .h(total)
+                    .min_h_full()
                     .child(window_drag::area(BarPress::Drag)),
             )
             .child(div().relative().w(width).h(total).children(drop_band).children(placed).children(drop_line))
             .children(self.render_landing(theme, window));
+        let list = div()
+            .flex_1()
+            .min_h_0()
+            .relative()
+            .overflow_hidden()
+            .child(self.sidebar_list_gestures(&space.id, &scroll, cx))
+            .child(list);
         // An incognito window shows no Space's title above its tabs.
         let title_row =
             (!self.is_spaceless()).then_some(title_row.children(header_landing.map(|to| {
                 gpui::canvas(move |bounds, _, _| to.set(Some(bounds)), |_, _, _, _| {}).absolute().inset_0()
             })));
         div().size_full().flex().flex_col().children(title_row).child(list).into_any_element()
+    }
+
+    /// Takes a trackpad's up and down scrolls over a Space's list before the list does, for its elastic edges; a
+    /// sideways gesture goes on to the Space pager. It lies under the list, so the rows keep the pointer.
+    fn sidebar_list_gestures(&self, space_id: &str, scroll: &gpui::ScrollHandle, cx: &mut Context<Self>) -> AnyElement {
+        let browser = cx.entity().downgrade();
+        let space_id = space_id.to_owned();
+        let scroll = scroll.clone();
+        gpui::canvas(
+            |bounds, window, _| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
+            move |_, hitbox, window, _| {
+                window.on_mouse_event(move |event: &gpui::ScrollEvent, phase, window, cx| {
+                    if phase != gpui::DispatchPhase::Capture || !hitbox.should_handle_scroll(window) {
+                        return;
+                    }
+                    let gpui::ScrollDelta::Pixels(delta) = event.delta else { return };
+                    let taken = browser
+                        .update(cx, |this, cx| {
+                            // The Library over the sidebar has its own lists and swipe.
+                            if this.library.section.is_some() {
+                                return false;
+                            }
+                            let elastic = this.sidebar_elastic.entry(space_id.clone()).or_default();
+                            let offset = scroll.offset();
+                            let now = std::time::Instant::now();
+                            let to = elastic.scroll(
+                                event.touch_phase,
+                                f32::from(delta.x),
+                                f32::from(delta.y),
+                                f32::from(offset.y),
+                                f32::from(scroll.max_offset().y),
+                                now,
+                            );
+                            if let Some(to) = to {
+                                scroll.set_offset(gpui::point(offset.x, px(to)));
+                            }
+                            if to.is_some() || elastic.is_moving(now) {
+                                cx.notify();
+                            }
+                            to.is_some()
+                        })
+                        .unwrap_or(false);
+                    if taken {
+                        cx.stop_propagation();
+                    }
+                });
+            },
+        )
+        .absolute()
+        .inset_0()
+        .into_any_element()
     }
 
     /// Whether the row with this id shows the pointer over it: only in the key window, as the AppKit rows track the
@@ -3843,14 +3912,6 @@ fn pager_translation(translation: f32, index: usize, count: usize, creating: boo
     } else {
         (constrained_translation(translation, index, count, page), None)
     }
-}
-
-/// How far a pull of `distance` past an end shows, held back toward `limit` (`rubberBandDistance`).
-fn rubber_band(distance: f32, limit: f32, stiffness: f32) -> f32 {
-    if distance <= 0. || limit <= 0. {
-        return 0.;
-    }
-    limit * (1. - 1. / (distance * stiffness / limit + 1.))
 }
 
 /// What Change Icon's picker picks for.
