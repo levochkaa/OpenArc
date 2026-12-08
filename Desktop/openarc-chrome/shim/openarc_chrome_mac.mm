@@ -126,7 +126,13 @@ static void* g_sign_in_callback_context;
 
 - (void)reportLoading:(id<BrowserPeerPage>)page {
   if (g_callbacks.loading_changed) {
-    g_callbacks.loading_changed(g_callbacks.context, self.pageID, page.isLoading, page.canGoBack, page.canGoForward);
+    // A page made blank and then loaded keeps the blank page as its first entry: Back from the first real page would
+    // show about:blank, so it counts as no page to go back to, as the Mac app's tabs count it (`PeerPageCanGoBack`).
+    NSArray<NSDictionary<NSString*, NSString*>*>* entries = page.canGoBack ? page.navigationEntries : nil;
+    const BOOL blankFirst = page.currentNavigationIndex == 1 && entries.count > 1 &&
+                            [entries.firstObject[@"url"] isEqualToString:@"about:blank"];
+    g_callbacks.loading_changed(g_callbacks.context, self.pageID, page.isLoading, page.canGoBack && !blankFirst,
+                                page.canGoForward);
   }
 }
 
