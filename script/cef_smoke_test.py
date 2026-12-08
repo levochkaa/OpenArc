@@ -1868,7 +1868,8 @@ class SmokeTest:
         for attempt in range(4):
             try:
                 if attempt < 3:
-                    self.cua.call("invoke_menu", {"pid": pid, "path": ["Edit", "Find", "Find…"]})
+                    self.cua.call("invoke_menu", {"pid": pid, "window_id": window_id,
+                                                  "path": ["Edit", "Find", "Find…"]})
                 else:
                     self.cua.call("hotkey", {"pid": pid, "window_id": window_id, "keys": ["cmd", "f"]})
             except RuntimeError as error:  # the menu has no window context yet
@@ -2377,7 +2378,10 @@ class SmokeTest:
         title = self.instance.eval("document.title", tab)
         before = set(self.copy_windows())
         extension_name = json.loads((FIXTURES / "extension" / "manifest.json").read_text())["name"]
-        result = self.cua.call("invoke_menu", {"pid": self.instance.pid, "path": ["Extensions", extension_name]})
+        # The menu of the browser window: the copy's other windows (the Chrome engine's hidden one rides along on
+        # top of it) are no menu context, and cua-driver refuses them.
+        result = self.cua.call("invoke_menu", {"pid": self.instance.pid, "window_id": window["window_id"],
+                                               "path": ["Extensions", extension_name]})
         popup = self.wait_new_window(before, 10)
         details = {"menu": result.get("summary"),
                    "method": f"Extensions > {extension_name} pressed through accessibility in the background "
