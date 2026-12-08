@@ -283,7 +283,14 @@ impl BrowserWindow {
             })
             .sum();
         let gaps = SPACING * items.len().saturating_sub(1) as f32;
-        let free = (f32::from(width) - PADDING * 2. - fixed - gaps).max(0.);
+        // The Chat button stays at the far end, past every item, and is not one of them.
+        #[cfg(target_os = "macos")]
+        let shows_chat = self.shows_chat_button(cx) && !customizing;
+        #[cfg(not(target_os = "macos"))]
+        let shows_chat = false;
+        let chat_width = if shows_chat { size + SPACING } else { 0. };
+        let length = f32::from(width) - chat_width;
+        let free = (length - PADDING * 2. - fixed - gaps).max(0.);
         let has_flexible = items.iter().any(|item| item == FLEXIBLE_SPACE);
         let address_width = if has_flexible { free.min(ADDRESS_MAXIMUM) } else { free };
         let widths = items
@@ -299,7 +306,7 @@ impl BrowserWindow {
             widths,
             SPACING as f64,
             PADDING as f64,
-            f32::from(width) as f64,
+            length as f64,
             if customizing { FLEXIBLE_MINIMUM as f64 } else { 0. },
         );
         self.bars.laid_out = items
@@ -371,6 +378,31 @@ impl BrowserWindow {
                     }
                 }
             }
+        }
+        if shows_chat {
+            let id = "browser.site.chat";
+            let tip = self.button_tooltip(id, TooltipContent::new("Show Chat").keys(&["⌘", "B"]), cx);
+            #[cfg(target_os = "macos")]
+            let style = self.chat_button_style(ButtonStyle::chrome(theme), theme);
+            #[cfg(not(target_os = "macos"))]
+            let style = ButtonStyle::chrome(theme);
+            children.push(
+                chrome_button_hovered(id, "text.bubble", style, PressEffect::Compress, true, theme, window, cx, tip)
+                    .child(tooltip::anchor(&self.tooltips.anchors, id.into()))
+                    .role(Role::Button)
+                    .accessibility_id(id)
+                    .aria_label("Show Chat")
+                    .absolute()
+                    .left(width - px(PADDING + size))
+                    .top(px(0.))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        #[cfg(target_os = "macos")]
+                        this.toggle_chat(window, cx);
+                        #[cfg(not(target_os = "macos"))]
+                        let _ = (this, window);
+                    }))
+                    .into_any_element(),
+            );
         }
         let overlay = customizing.then(|| self.render_toolbar_overlay(left, top, theme, cx));
         Some(

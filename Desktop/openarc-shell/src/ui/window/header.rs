@@ -245,9 +245,7 @@ impl BrowserWindow {
         // The Chat button after the site controls, for a window with chats and a person who turned it on
         // (`BrowserSiteControlsNSView.showsChatButton`).
         #[cfg(target_os = "macos")]
-        let shows_chat = crate::ui::settings::prefs::flag("browser.settings.chatButtonShown", false)
-            && !self.windows.incognito
-            && crate::ui::chat::is_available(cx);
+        let shows_chat = self.shows_chat_button(cx);
         #[cfg(not(target_os = "macos"))]
         let shows_chat = false;
         let chat_slot = if shows_chat { 1 } else { 0 };
@@ -443,18 +441,40 @@ impl BrowserWindow {
             })
             .collect();
         let chat = if shows_chat {
-            let chat_tip =
-                self.button_tooltip("browser.site.chat", TooltipContent::new("Show Chat").keys(&["⌘", "B"]), cx);
+            let id = "browser.site.chat";
+            let chat_tip = self.button_tooltip(id, TooltipContent::new("Show Chat").keys(&["⌘", "B"]), cx);
+            #[cfg(target_os = "macos")]
+            let style = self.chat_button_style(ButtonStyle::current_url(theme), theme);
+            #[cfg(not(target_os = "macos"))]
+            let style = ButtonStyle::current_url(theme);
             Some(
-                action("browser.site.chat", "text.bubble", px(5.), self, window, cx, chat_tip)
-                    .aria_label("Show Chat")
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        cx.stop_propagation();
-                        #[cfg(target_os = "macos")]
-                        this.toggle_chat(window, cx);
-                        #[cfg(not(target_os = "macos"))]
-                        let _ = (this, window);
-                    })),
+                chrome_button_hovered(
+                    id,
+                    "text.bubble",
+                    style,
+                    PressEffect::Compress,
+                    true,
+                    theme,
+                    window,
+                    cx,
+                    chat_tip,
+                )
+                .child(tooltip::anchor(&self.tooltips.anchors, id.into()))
+                .role(Role::Button)
+                .accessibility_id(id)
+                .aria_label("Show Chat")
+                .absolute()
+                .right(px(5.))
+                .top((theme::ROW_HEIGHT - action_size) / 2.)
+                .opacity(actions_opacity)
+                .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(cx.listener(|this, _, window, cx| {
+                    cx.stop_propagation();
+                    #[cfg(target_os = "macos")]
+                    this.toggle_chat(window, cx);
+                    #[cfg(not(target_os = "macos"))]
+                    let _ = (this, window);
+                })),
             )
         } else {
             None

@@ -61,6 +61,27 @@ impl BrowserWindow {
         self.chat_panel.shown
     }
 
+    /// The Chat button, for a window with chats and a person who turned it on (`showsChatButton`).
+    pub(super) fn shows_chat_button(&self, cx: &gpui::App) -> bool {
+        crate::ui::settings::prefs::flag("browser.settings.chatButtonShown", false)
+            && !self.windows.incognito
+            && crate::ui::chat::is_available(cx)
+    }
+
+    /// The Chat button's look: its foreground the primary text's while the panel shows, as a selected
+    /// `BrowserNativeChromeButton`.
+    pub(super) fn chat_button_style(
+        &self,
+        style: crate::ui::chrome_button::ButtonStyle,
+        theme: &crate::ui::theme::Theme,
+    ) -> crate::ui::chrome_button::ButtonStyle {
+        if self.chat_panel.shown {
+            crate::ui::chrome_button::ButtonStyle { foreground: theme.primary_text, ..style }
+        } else {
+            style
+        }
+    }
+
     /// The width the page's frame leaves for the panel: its width and gap once it has slid in, as the AppKit page
     /// keeps its size while the panel moves over it (recorded: the page narrows as the panel lands); none from the
     /// moment it leaves.
