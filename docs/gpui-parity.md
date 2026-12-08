@@ -136,11 +136,13 @@ The whole scenario runs after each change to shared code, so a fix in one place 
 
 ### Limits of the loop now
 
-- The whole-window difference is coarse: one moved row makes everything below it differ. Region masks per step
-  (sidebar, page, overlay) are next.
+- The whole-window difference is coarse: one moved row makes everything below it differ. A landing's curve is
+  measured on the sidebar alone (`motion_crop`), as a live page beside it moves on its own; region masks for the
+  pictures (sidebar, page, overlay) are next.
 - A background copy is occluded. Chromium shows a page that comes out of hiding 1 s late in an occluded window, in
   both copies. Steps that show a page wait for it; a frame-exact page timing needs a visible window.
-- Hover, press and drag need the `--pointer` tier, which has only the menu steps yet.
+- Hover, press and drag need the `--pointer` tier, which plays only with the front allowed while nobody uses the
+  Mac (below).
 - While nobody uses the Mac, the GPUI copy in the background shows a change 0.4–0.8 s late, where it shows it
   within a frame while someone works on the Mac; the AppKit copy shows it at once either way. The code from before
   the tab menu does the same, so it lies in how the idle system paces the background process (Chromium's message
@@ -152,161 +154,84 @@ The whole scenario runs after each change to shared code, so a fix in one place 
   engine, `parity.py`'s fixture and pages): presses through the shell's control file (`OPENARC_SHELL_CONTROL`,
   `ui/window/control.rs`, as no accessibility API reaches the shell from a script there), keys and text through
   the X server, and after each step a check of what the window shows plus a screenshot
-  (`~/Library/Caches/OpenArcParity/linux`). All 27 steps pass (2026-12-06): Favorites, pinned and temporary tabs,
+  (`~/Library/Caches/OpenArcParity/linux`). All 30 steps pass (2026-12-08): Favorites, pinned and temporary tabs,
   the command bar, a pinned tab away from its page, folders, the pinned section, reload, a slow load, find,
-  hiding and showing the sidebar, Spaces, Next Tab, closing a tab, a page with sound and the downloads.
+  hiding and showing the sidebar, Spaces, Next Tab, closing a tab, a page with sound, the downloads and the
+  Library.
 - Windows: the same scenario over UI Automation from `windows_check.ps1`, next to the Mac's AppKit captures as the
   reference; the control file works there too.
 
 ## Where it stands
 
-**The last full run (2026-12-07, Debug build, background only on the run's own display).** The default scenario,
-379 steps, played in groups of about 20 steps (each group from the fixture again, so a few steps that build on an
-earlier group's state were played again in one group: the web app, the welcome, the downloads' preview, Settings).
-286 steps ran; 93 need the front or the real pointer (the pointer tier, context menus, steps marked `activate`) and
-were skipped there, as `OPENARC_PARITY_ALLOW_FRONT` stayed off while the owner worked at the Mac; they and the
-fixture steps run by name played in the front runs below.
-Of the 275 steps with a picture, 205 differ by 1 % or less and 247 by 2 % or less (median 0.2 %): glyph edges of two
-text systems and, over a theme's gradient, the translucent fills (see below). Above 2 %:
+**The final run (2026-12-08, Debug build, `./build.sh build` and `parity.py prepare` fresh).** Every step of the
+scenario, 466: the default scenario in background mode on the run's own display, in 14 groups of at most 20 steps
+that run there (each group from the fixture again); every step that needs the front or the real pointer and the
+fixture groups run by name (Easel and note fixtures, bookmarks and toolbar, drag extras, picked tabs, shortcuts,
+userscript, interface theme, plugins) with `OPENARC_PARITY_ALLOW_FRONT=1 OPENARC_PARITY_FRONT_CURVES=1 --pointer`,
+in 24 groups of up to 20 steps with the steps each builds on, while nobody used the Mac. Steps whose group left them
+without the state they build on were played again in groups that give it (the downloads' preview after the
+downloads, the tab moves without the small window open, the drag extras without `page-aside`, the folder preview
+after the welcome's import, the Easel's zoom, `window-zoom-fill` alone, the steps after the sidebar's side, whose
+toggle in GPUI is not idempotent across a group's start). Per step the latest result counts; curves come from the
+front groups.
+
+All 466 steps ran. 45 compare no picture: the context menus and app menus item for item (all alike but `app-menus`,
+Enter Full Screen's key ⌃⌘F against fn-F, and `window-menu-order`, Pin Tab's title, which AppKit sets when it last
+checked the item) and the window moves and zooms (both windows on the same frame). Of the 421 pictures, 337 differ by
+1 % or less and 390 by 2 % or less (median 0.3 %): glyph edges of two text systems and, over a theme's gradient, the
+translucent fills (see below). Above 2 %:
 
 | Steps | Differs | Why |
 | --- | --- | --- |
-| `accounts-signed-in` | 13.6 % | Signed in in both now; Settings' window is shorter in GPUI and the delete line wraps a word later |
-| `notify-me`, `describe-boost` | 12 %, 5 % | Apple Intelligence: the shell has none, so its sheets say what happens without it (see Page tools) |
-| `webapp-extensions`, `site-controls*` | 2–13 % | The popover material over a page differs where the page behind it shows through: both show `NSPopover`'s glass behind the card at the same place; the glass bends the window's edge behind it differently. Not changed |
-| `settings-engine-relaunch`, `task-manager`, `about`, `settings-shortcuts`, `create-menu` | 3–12 % | Engine relaunch: AppKit lists no `browser.settings.chrome-engine` control; the Task Manager's rows and About's text set differently; the create menu's card capture takes in the window under its corners |
-| `onboarding-look`, `small-window-find-typed`, `webapp-extensions-selected` | 2.0–2.3 % | Glyph edges |
+| `peek-find-closed` | 79 % | Background only: the AppKit copy's Peek card is not its key window there (0.1 % on 2026-12-07, before the run began telling a copy it is not active after a click), so ⌘F and Escape go to its browser window, which closes the card; with the copies in front 0.6 % |
+| `webapp-extensions`, `-selected`, `site-controls`, `-lit`, `-dark-open`, `-reader-open` | 2.3–13 % | `NSPopover`'s glass behind the card at the same place in both; the glass bends the window's edge behind it differently |
+| `notify-me`, `describe-boost` | 12 %, 4.6 % | Apple Intelligence: the shell has none, so its sheets say what happens without it (see Page tools) |
+| `icon-picker` | 8.0 % | Taken from the screen with each copy in front: the same grid, field and categories over different backdrops in the glass |
+| `task-manager`, `create-menu`, `about`, `settings-shortcuts` | 3.2–6.4 % | The Task Manager's rows and About's text set differently; the create menu's card capture takes in the window under its corners; Shortcuts' rows glyph edges |
+| `tray-tooltip`, `library-tooltip`, `folder-preview` | 3.7–4.1 % | The screen around the window in a hover's capture, and the downloads' ages ("57 seconds ago" against "42") |
+| `share` | 4.0 % | GPUI's Share Folder ended on "Could not share: sign in again to manage shared links" where AppKit's copied the link (3.0 % with both sharing on 2026-12-07); not played again, as the step goes through the person's clipboard |
+| `plugin-toolbar`, `plugin-view`, `plugin-theme`, `toolbar-*`, `easel-fixture-*`, `onboarding-look`, `small-window-front-zoomed`, `small-window-find-typed` | 2.0–2.9 % | Glyph edges |
 
-**The front runs (2026-12-07, Debug, `OPENARC_PARITY_ALLOW_FRONT=1 --pointer`, the owner away).** The 93 steps the
-background run skipped and the 81 steps run by name (Easel and note fixtures, bookmarks and toolbar, drag extras,
-picked tabs, shortcuts, userscript, interface theme, plugins), in 21 groups of up to 23 steps with the steps each
-builds on, groups with fixed steps played again. Of the 93, 73 differ by 1 % or less and 80 by 2 % or less; of the 81,
-64 and 71. Then the steps above 2 % were fixed and played again (2026-12-08, groups of the affected steps): of the 93,
-now 78 and 85. Above 2 %:
+Curves, each copy in front in turn, from each one's own first moving frame (AppKit against GPUI); 22 steps record
+one (`peek-closed` has no card left to close in either): 15 within a frame (16.7 ms), 7 outside. Within: `sidebar-hide` 49 / 49 ms,
+`sidebar-show` 66 / 66 ms, `previous-space` 151 / 150 ms, `folder-expand` 166 / 153 ms, `pinned-collapse` 99 / 114 ms,
+`pinned-expand` 100 / 98 ms, `peek-open` 167 / 150 ms, `peek-tab-back` 17 / 0 ms, `address-slide-out` 153 / 149 ms,
+`drag-to-pinned` 116 / 119 ms and `drag-to-favorites` 116 / 120 ms (landings from the release), and in one frame in
+both `reload`, `slow-loading`, `peek-other-tab` and `favorites-first`. Outside a frame:
 
-| Steps | Differs | Why |
+| Step | AppKit / GPUI | Why |
 | --- | --- | --- |
-| `pip-faded` | 3.4 % | The video's position: AppKit's shows 0:01, GPUI's 0:25 after the steps before it (the same before the fixes below); the controls, keys and layout alike |
-| `icon-picker` | 7.9 % | With each copy in front in turn (both fields take the keyboard and show the focus ring) and taken from the screen, the glass over the window behind it: the same grid, field and categories; the glass shows different backdrops (25 % before; AppKit's category symbols sat 15 pt off their buttons and GPUI's field was another shape, both fixed below) |
-| `library-tooltip`, `tray-tooltip` | 4.3 %, 4.1 % | The Library button's tooltip shows in both now (fixed below); the rest is the screen around the window and the downloads' ages ("57 seconds ago" against "42") |
-| `plugin-view` | 2.8 % | Glyph edges; the titles start where AppKit's do now (7.5 % before, fixed below) |
-| `folder-preview`, `share`, `small-window-front-zoomed` | 2–4 % | The screen around the window in the hover's capture; the share sheet's text a pixel off; glyph edges |
-| `plugin-toolbar`, `plugin-theme`, `toolbar-*`, `easel-fixture-*` | 2–3 % | Glyph edges, as in the background |
+| `address-slide-in` | 151 / 170 ms | AppKit's slide holds still for two frames while the page changes on its main thread, the same curve after it |
+| `next-space` | 135 / 167 ms | AppKit's own spread from run to run is as wide (135–168 ms; 150 / 150 ms in the group before) |
+| `close-tab` | 1 frame / 19 ms | The next tab's page is a live site, which GPUI's window shows drawing again a frame or two after it appears |
+| `folder-collapse` | 167 / 203 ms | With the tab shown inside, the closed folder's icon carries its three dots: GPUI's icon is an image of 96 drawn steps whose last ones still move a dot by a pixel about 50 ms after AppKit's last visible change (165 / 184 ms without the dots) |
+| `landing-folder` | 167 / 118 ms | Both rows settle at the same frame from the release (356 / 327 ms); AppKit's folder row then keeps a hover fill until its landing ends (its row view apparently keeps the hover the carried tab's row had) |
+| `library-spaces` | one frame / 131 ms | GPUI widens Spaces on the spring where AppKit shows them at full width at once, as noted under Library |
+| `library-downloads` | 63 ms / one frame | AppKit's section icon moves for 49 ms; GPUI's shows at once |
 
-Fixed to 1 % or less: `tab-move-to-window` 0.2 % (its first window 0.8 %), `tab-move-window-closed` 0.8 %,
-`tab-move-out-closed` 0.1 % (80 % before); `recently-closed-menu` 0 % (33 %: the separator AppKit's menu does not
-draw is left out); `edit-pinned-url` and `-again` 0.1 % (4.4 %); `tray-remove` 0.5 % (3.2 %, its tray shown 0.7 %).
-Then (2026-12-08, groups of the affected steps): `pip-dragged` 0.7 % (97 %) and `pip-resized` 1.7 % (16 %), the other
-video window steps as before; `tray-remove` 0.5 % with its menu item for item (Messages, AirDrop, Open in Preview);
-`new-window` 1.0 % with the Favorites' icons in both.
+Linux: `script/gpui_shell/linux_check.py` passes all 30 of its steps (above).
 
-Steps that needed the steps before them (folder-preview after the welcome's import, the drag extras without
-`page-aside` before them, whose moved tab took the row `drag-margin-space` carries) were played in groups that have
-them. `window-move-*` and `window-zoom-*` land both windows on the same frame (`window-zoom-fill` too, played again
-on its own); context menus match item for item (`favorite-menu`, `tab-menu`, `pinned-tab-menu`, `folder-menu`,
-`space-menu`, `command-bar-search-menu`, `library-space-menu`, the Easel's eight); hovers and tooltips 0–1.8 %.
+**Fixed in the final round.** A tab let go on a closed folder: GPUI showed the hover of the row under the pointer
+right after the drop, and the folder preview it opens, which as a window of its own took the browser window's key
+status and hid Clear; AppKit's rows track nothing during and right after a dragging session, so GPUI keeps the hover
+a drag started with and shows none after the drop until the pointer moves (`landing-folder` 417 / 569 ms before, its
+end set by a live page beside the sidebar, which landings now leave out of their curve, `motion_crop`). GPUI's closed
+folder with the tab on screen under it lacked the three dots on its icon, and its icon did not open while a tab over
+the row would go in. GPUI's first window opened on the first Space at launch and when File ▸ New Window reopened it
+over a lone incognito window, where AppKit opens it on the Space it was left on (`browser.session.selectedSpaceIndex`;
+`lone-incognito-new-window` 99.8 % before, 0.1 %). `linux_check.py` and `gpui_shell.sh linux-run` started no X display
+once the build host had restarted: their check for a running Xvfb matched the remote shell running it.
 
-Menus compared item by item (no picture): `app-menus` differ only in Enter Full Screen's key (⌃⌘F against fn-F);
-`window-menu-order` matches but for Pin Tab's title, which AppKit sets when it last checked the item; `webapp-menus`
-match item for item and in order.
-
-Played again after the fixes below (groups of the affected steps, 2026-12-07): `boost-code` … `boost-two-closed`
-0.4–1.5 %, `pip-faded` 1.5 %, `accounts-signed-in` 13.6 % (above), `sync` 0.2 % right after it,
-`blank-window-closed` 0.1 %. Later the same day (groups of the affected steps): `library-download-preview` 0.0 %
-(48.9 % before), `webapp-menus` and `window-menu-order` as above, `incognito-closed` 0.1 %, `blank-window-closed`
-0.3 % with both copies' windows closed over accessibility and neither copy becoming active.
-
-Curves with both windows in front in turn (`OPENARC_PARITY_FRONT_CURVES`, 2026-12-07; each from its own first moving
-frame, AppKit against GPUI): `sidebar-hide` 52 / 48 ms and `sidebar-show` 67 / 67 ms (the sidebar's edge, now measured
-on a page of any color), `folder-expand` 166 / 169 ms and `folder-collapse` 166 / 185 ms (132 ms short before: GPUI's
-folder icon vanished for most of its swing, fixed below), `pinned-collapse` 102 / 117 ms and `pinned-expand` 100 / 116
-ms, `next-space` 135 / 118 ms and `previous-space` 154 / 134 ms, `close-tab` and `reload` within a frame, `peek-open`
-167 / 150 ms. Outside 16 ms, with the reason: the address row's slide (`address-slide-out` 151 / 117 ms, `-in` 165 / 132
-ms) holds still for two frames in AppKit while the page changes on its main thread and is the same curve after it;
-`library-spaces` widens on the spring in GPUI (133 ms) where AppKit shows Spaces at full width at once, as noted under
-Library; `library-downloads` is one frame in GPUI and 49 ms of the section icon in AppKit. Landings (`record_release`,
-from the release): the drop into the Favorites (`drag-to-favorites`, b20da356) ends 101 ms after it in AppKit and 116 ms
-in GPUI (99 / 135 ms in the background before); `drag-to-pinned` and `landing-folder` settle at 150 ms in both, GPUI's
-middle about 30 ms behind. Played again after the fixes below (2026-12-08): `folder-collapse` 149 / 165 ms and
-`folder-expand` 166 / 167 ms (GPUI's icon no longer holds a step at the end, though one middle frame can still come
-late); `next-space` 150 / 167 ms and `previous-space` 183 / 166 ms, AppKit's own spread from run to run (135–168 and
-154–183 ms) being as wide: GPUI's pages now wait 30 ms after the page shows, as AppKit's wait while its tab switch shows
-the page. The landings, played again after the fix below (2026-12-08): GPUI's rows now start making room in the same
-frame as AppKit's, on the drop's curve: `drag-to-pinned` 98 / 117 ms and `drag-to-favorites` 99 / 117 ms (102 / 134
-and 100 / 120 before), the last pixel of GPUI's rows a frame later; AppKit's own middle moves from run to run by about
-a frame. `landing-folder` 417 / 569 ms (to its last frame) is not the rows, which settle at 150 ms in AppKit: after the
-drop GPUI shows the hover of the folder row under the pointer and hides Clear once the pointer leaves, where AppKit's
-sidebar, its drag session just ended, tracks neither; the page behind settles later too. The empty Favorites' guide: `favorites-empty` 0.8 %, `favorites-guide` 0.5 % (held over the guide),
-`favorites-guide-dropped` 0.5 %; `favorites-first` records no motion in either.
-
-Fixed in the front runs: GPUI's folder icon blinked out for most of its swing (each step of the swing was an
-image loaded on a background task, now drawn on the spot); system symbols drawn with a one-color palette lost their
-cut-out parts (the icon picker's smiling face was a disk; now monochrome); a plugin list row squeezed its icon beside
-a long title and drew it in the label's color; a tab dropped on another window on a display other than the primary
-one missed that window, its point counted from the wrong corner, and opened a new one (a drop on a row's lower half
-now goes after the row, as in the list); and in AppKit, Change Icon… from a menu of a window in the background opened
-nothing (no key or main window). Then (2026-12-08): a tab carried onto another window where it already sat there
-changed nothing in AppKit, which showed it only after a move (it does now either way); the window a page leaves for
-another one showed nothing in GPUI where AppKit shows the page's faded picture, which brings it back on a click, and
-the search prompt in its address row; the downloads tray's rows, coming in under the resting pointer, took the
-Library button's tooltip from it, and the tray's menu left the button unhovered until the pointer moved; a plugin
-list row's symbol was 15 pt where an image view shows it at 13 pt; GPUI's icon picker field was another shape and
-AppKit's category symbols sat 15 pt off their buttons (a button made at no size grew its symbol's view past it);
-AppKit ran Edit Pinned URL…'s alert with its menus still drawn when pressed over accessibility; and a dragged tab's
-preview in GPUI lacked the selected row inside it. The run: popover menus play with each copy in front in turn and
-take the screen under the popover, menus leave out separators that draw nothing, the video window steps capture each
-copy right after its own action, and tray-remove takes GPUI's tooltip window in. Then: GPUI's rows moved on the
-list's curve after a drop and from the frame after it, where AppKit's move on the drop's (0.12 s, easing out) for
-0.3 s and show their first frame a frame along; GPUI's picture in picture controls came back after a drag once the
-pointer had left (GPUI works hover out again each frame from the last position inside, and the panel, key, heard
-moves outside it), and after a resize kept the old layout (GPUI dropped the resize notice while the window handled
-the press) and hid where AppKit's stay up (its tracking area, made again during the resize, does not see the pointer
-leave); the tray's menu lacked Messages and AirDrop and said Open where AppKit names the app that opens the file;
-and in AppKit a new window's Favorites showed the plain square, their pages unloaded there and the engine's records
-not yet written (the icon cache now keeps the icon each page showed in this run for unloaded tabs of that page).
-Still open from them: the landing's hover after a drop (`landing-folder`).
-
-Fixed on the way: the sidebar's hover during a drag; the empty Favorites' guide and first drop; the tab switcher's
-order (a Space's tab counts as picked when the Space is selected); site icons after the icon service failed; GPUI's
-popovers, panels, Settings and new windows opening on the main display instead of the browser window's; a pinned
-Easel's tab taken to a web page; and in AppKit, the keys going nowhere after the command bar closed. After this run:
-keys the Boost editor's windows do not take (⌘L) go on to the browser window, whose command bar then takes the
-keyboard (the address used to go into the CSS); a pop-up window that moves or grows is placed on its own display
-(GPUI counts a window's bounds from its display's corner, the shell placed it from the primary one's, so the Boost
-editor rose 157 pt as Advanced opened); picture in picture's keys work on an assistive press without the click that
-counted as the pointer moving (its controls faded in GPUI); the account pane loads its sign-in methods with an
-earlier message showing; a window behind the front one no longer sets the menus (Undo named its own step); an
-installed site's Undo, Redo and Paste and Match Style have their keys. The run: each copy's video window opens at its
-own place instead of moving there after it showed (the 385 pt were the run's own separation), the copies' own
-activation requests are dropped, Settings' panes and GPUI's close buttons are pressed over accessibility, and the
-accounts step leaves the profiles as the fixture had them. Then: Quick Look opens from the run loop instead of
-inside the shell's click, a main-queue block from which the panel's wait for its first preview could not take the
-preview, so it timed out and sized itself for the placeholder; an installed site's window stays out of the Window
-menu, with Enter Full Screen in Window after Fill and Center and Writing Tools where AppKit adds it; and in AppKit,
-the Chrome engine's hidden window, a transparent child of the browser window, left the accessibility tree, where
-VoiceOver listed it as a second window whose close button closed the engine's window and its pages. The run: AppKit's
-window closes go over accessibility too, by window number; the AppKit copy's activations on a window's close came
-from the click this fell back on, when the press found the engine's window or the window sharing the corner (a
-Blank Window opened in the background shares the second window's corner: both come from the first window). Still open: the popover glass, and
-the AppKit copy becoming active for a moment on a step's click (`new-window-tab`; undone at once, logged as
-`parity-background: activated`).
+Still open: the popover glass; the AppKit copy becoming active for a moment on a step's click (`new-window-tab`;
+undone at once, logged as `parity-background: activated`); in front groups, a tab carried to the window behind after
+the small window's front steps lands under the AppKit copy's window, which `ax raiseall` leaves over GPUI's first
+window there, so GPUI opens a Blank Window (`tab-move-to-window` 0.2 % without those steps before it).
 
 The pointer tier through per-process events: most of it cannot go that way. A background window gets no hover (AppKit
 tracks rows only in the key window); cua-driver refuses modified clicks in the background and cannot finish a macOS
 drag-and-drop session there, which the sidebar's drags are; a context menu takes the keyboard while it is open; window
 moves, swipes and pinches go through the window server. Only plain clicks go per process (cua-driver's background
 click, allowed on the run's display).
-
-The older table, from runs before the run's own display:
-
-| Step | Differs | Left |
-| --- | --- | --- |
-| Window at rest, rows selected | 0.2 % | Back stays dimmed after a restore, since the GPUI shell keeps no page history across launches |
-| ⌘T, typing, ⌘L | 0.8–1.4 % | The app's commands and internal pages among the typed suggestions (open tabs, notes, the phones' tabs, bookmarks, history, the typed text's page and the search engine's suggestions are there, ordered by `core_command_bar_assemble`) |
-| ⌘S hide and show | 0.1–0.3 % | Show matches AppKit's curve within a frame. Hide can stall about 50 ms in its middle while Chromium resizes the page on the main thread, which AppKit's render-server animation does not wait for |
-| Tab menu, Duplicate, rename in place | menus alike item for item (Open in Split View included); 0.3 % after | The AppKit icon picker opens only in the active app at the real pointer, so the check compares it by hand |
-| ⌥⌘→ ⌥⌘← (Space pager, theme) | 0.3–1.1 % | The address row's fade on a theme samples the gradient at one point |
-| ⌘W | 0.2 % | Matches, right after launch too: the tab shown at launch counts as selected, so closing the next one goes back to it |
 
 Done so far: the palette (generated from `BrowserChromeColors`), SF Symbols drawn by AppKit, the window controls, chrome
 buttons with their hover and press motion, the header, rows, divider, New Tab and footer dock, the page's insets and
@@ -826,8 +751,12 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   gone). A tab let go into a closed folder lands on the nearest folder row that shows, one in a closed pinned
   section on the Space's title, fading as AppKit's `restingFrame(for:)` lands it. A single dragged tab is shown from
   the drag's start, so a closed folder shows it under its row and it lands on that row in both (`landing-folder`
-  1.5 %, `-dropped` 1.0 %); the fade onto the folder's row is for picked tabs and copies, unchecked live. A landing
-  now outlives the drag it ends (the list's reset took it before it drew). Between windows see Several windows above.
+  0.5 %, `-dropped` 0.8 %); the fade onto the folder's row is for picked tabs and copies, unchecked live. A landing
+  now outlives the drag it ends (the list's reset took it before it drew). The folder's icon opens while a tab over
+  its row would go in and lies flat again on the drop; a closed folder with the tab on screen under it shows three
+  dots on its front (`showsOpenTabs`). As AppKit's rows track nothing during a dragging session, a drag keeps the
+  hover it started with (the carried row shows its close button) and after the drop no row shows the hover, nor opens
+  a folder preview, until the pointer moves. Between windows see Several windows above.
 
 ### Spaces
 
@@ -1328,7 +1257,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   control file's `easel-picture` shows it orange 5 s after. The Easel's menus have steps at places in the window
   (pointer, run only when named): the row's (`easel-row-menu`), Share's (`easel-share-menu`), the canvas's
   (`easel-canvas-menu`) and each kind of object's (`easel-text-menu`, `easel-heading-menu`, `easel-title-menu`,
-  `easel-link-menu`, `easel-card-menu`, `easel-live-menu`); not yet run, as they need the pointer. Not yet: web addresses dropped from other apps (GPUI's drops carry only files), and the color picker, text menu, menus, ⌘K's prompt, link fetching and drops checked
+  `easel-link-menu`, `easel-card-menu`, `easel-live-menu`), played with the front allowed: all eight match AppKit's item
+  for item. Not yet: web addresses dropped from other apps (GPUI's drops carry only files), and the color picker, text menu, menus, ⌘K's prompt, link fetching and drops checked
   against AppKit in the harness (they need the pointer or the network). A pinch magnifies a live page as AppKit
   magnifies its web view: laid out at 1×, its view scaled by its layer (`NativeView::set_scale`); the color picker
   and the text menu are laid out at 1× and grow with the zoom, as on AppKit's magnified canvas. The tools show the
@@ -1450,8 +1380,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   updates off in the AppKit interface it never checks, and Sparkle stays the Mac app's), protected video (the
   shell has no WebKit pages to move streaming sites to, and FairPlay in Chromium is the engine's), Max (every
   feature needs Apple Intelligence, which the shell does not call; the pane keeps the choices), the blurred background (the shell draws it solid), the split focus ring, Battery Saver, small-window and Peek
-  options besides the small window for links from other apps, sound effects besides the capture sound, window
-  dragging, the bookmarks bar and the toolbar, theme sharing,
+  options besides the small window for links from other apps, sound effects besides the capture sound, theme
+  sharing,
   new-document app. Left: web sign-in works on the Mac's Chrome engine only (see **Accounts** below); Export Data is
   unavailable (the recovery export is the AppKit session model's); a profile's Open is unavailable (profiles belong
   to Spaces in the shell); Update Now reloads the lists the AppKit interface downloaded instead of downloading;
@@ -1586,28 +1516,32 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 
 ## What GPUI gives and what it lacks
 
-- **Animation.** GPUI has `with_animation` (a duration and any easing function) and `request_animation_frame`.
-  Needed on top, as one shared module: cubic-bezier easing, the spring of `BrowserNativeAnimation` (response,
-  damping, initial velocity), and an animated value that retargets from where it is shown, as AppKit's owners do.
-  Layout geometry (rows moving, the sidebar sliding) must animate through those values: GPUI lays out every frame.
+- **Animation.** GPUI has `with_animation` and `request_animation_frame`; the shell adds `ui/motion.rs`: the
+  cubic-bezier curves and the spring of `BrowserNativeAnimation`, and `Animated` values that retarget from where
+  they show, as AppKit's owners do. Layout geometry (rows moving, the sidebar sliding) animates through them, since
+  GPUI lays out every frame.
 - **Main thread.** AppKit moves rows, the pager, the page and the sidebar on the render server
-  (`BrowserNativeFrameTransitions`), so a busy main thread does not stall them. GPUI draws on the main thread,
-  which on the Chrome engine is Chrome's UI thread: a long task there drops frames. Measure on the Release build;
-  if it shows, frames need to come from a display link that runs when the thread is free.
-- **Input latency.** The background copies showed GPUI reacting 100–300 ms after a key. To check on a front window
-  before it counts as a gap.
-- **Materials.** `WindowBackgroundAppearance::Blurred` exists; AppKit's sidebar material, vibrancy and Space tints
-  need GPUI's blur with OpenArc's colors on top, per system (Mica on Windows).
-- **Icons.** AppKit draws SF Symbols, which may ship on Apple systems only. The shell needs its own icon set drawn
-  to the same metrics.
+  (`BrowserNativeFrameTransitions`), so a busy main thread does not stall them. GPUI draws on the main thread, which
+  on the Chrome engine is Chrome's UI thread: a long task there drops frames (the sidebar's hide can stall about
+  50 ms while Chromium resizes the page). A page view moves through its layer (`NativeView::set_offset`) instead.
+- **Input latency.** In front, GPUI's curves start within a frame or two of AppKit's (**Where it stands**); the
+  0.4–0.8 s a background copy can take is the idle system's pacing of a background process (**Limits of the loop
+  now**).
+- **Materials.** The shell draws the chrome's background solid; the blurred background setting is kept, not acted
+  on. On the Mac, popovers show `NSPopover`'s material behind their card (`oa_native_popover_material`); Windows and
+  Linux keep solid fills.
+- **Icons.** On the Mac the chrome's symbols are SF Symbols drawn by AppKit at the size and weight the AppKit
+  interface asks for (`ui/symbols.rs`); elsewhere the shell's own icons (`Desktop/openarc-shell/assets/icons`) stand
+  in.
 - **Font weights.** font-kit maps Core Text's weights to CSS ones through a curve that puts the system font's
   Medium at 530, and CSS matching then took Regular (400) for Medium (500): every medium text in the shell drew
   regular, about 3 % narrower than AppKit's. GPUI patch 0013 takes a face within half a step of the weight asked
   for first; the command bar's field and rows now measure as AppKit's to a pixel.
 - **Text.** GPUI's text system with the system font (SF Pro on the Mac) matches metrics, not pixels; the parity
   check allows glyph-edge differences.
-- **Menus and pop-ups.** App menus exist; context menus, tooltips over pages and floating menus must be GPUI
-  pop-up windows on Windows and Linux, where a page is a child window that covers GPUI's drawing.
+- **Menus and pop-ups.** App menus are GPUI's; context menus are the system's on the Mac (`MenuAnchor`, an `NSMenu`)
+  and not shown yet on Windows and Linux. Anything over a page there (the command bar, find, prompts, tooltips) is a
+  pop-up window of its own, as a page is a child window that covers GPUI's drawing.
 - **Accessibility.** AccessKit with identifiers, roles and labels; the AppKit interface's identifiers are the
   contract.
 
@@ -1642,7 +1576,7 @@ Checked live on Linux (WSL, Xvfb, `script/gpui_shell.sh linux-run -- --openarc-e
   `openarc://extensions` (or `chrome://extensions`) shows Chromium's page listing it: the shell loads `openarc://`
   addresses of Chromium's pages as those pages and shows `chrome://` ones under `openarc://`, through the Rust
   core's `chrome_engine_load_url` and `chrome_engine_display_url`, as the AppKit tabs do. Their toolbar buttons are
-  not in the shell yet.
+  the Mac's code (`window/extensions.rs`), unchecked here (below).
 - **Passwords:** a sent sign-in comes to the shell's own prompt ("Save password for <site>?", Never, Not Now,
   Save; `password_prompt.rs`) and Chrome shows and keeps nothing. The shell keeps one sign-in per site in the
   system's credential store and offers it when a page shows a password form ("Sign in to <site>"), filling it in

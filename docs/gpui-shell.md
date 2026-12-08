@@ -85,6 +85,7 @@ The goal is to match the AppKit interface on the Mac first, then on Windows and 
 | `Sources/Browser/GPUIShell` | The Mac app's side: `main()` loads the library from `Contents/Frameworks` and hands it the process with the runtime paths (`BrowserRuntimeConfiguration`). |
 | `script/gpui_shell.sh` | Builds, stages, runs and tests the shell; `windows-build`, `windows-run`, `windows-shot`, `windows-stop` drive the Windows build, and `linux-build`, `linux-run`, `linux-shot`, `linux-stop` the Linux one. |
 | `script/gpui_shell/parity.py`, `script/gpui_shell/parity/` | The parity check: the AppKit and GPUI windows side by side, the same steps on both, pictures and frame-by-frame transitions ([gpui-parity.md](gpui-parity.md)). |
+| `script/gpui_shell/linux_check.py` | Plays the parity scenario's steps on the Linux build host (Xvfb, the Chrome engine) through the shell's control file, and checks and captures each. |
 | `script/gpui_shell/windows_check.ps1` | Runs on the Windows machine: starts the shell in the signed-in user's session, captures its windows (only its own) and sends it clicks and keys there, from an SSH session. |
 
 ## Building and checking on a Mac
@@ -245,11 +246,10 @@ slot.
 - Windows: the CEF sandbox, IME into pages, and the `RefCell already borrowed` errors logged while the
   pop-up closes (Windows sends activation messages during GPUI's update; nothing is lost but those events).
 - Linux: the CEF sandbox, native Wayland, IME into pages, and fonts beyond the first installed of a short list of desktop faces (`theme::choose_ui_font`).
-- On the Chrome engine: extensions' buttons, several
-  sign-ins per site in the password store, and the Windows engine rebuilt with the hidden `Browser`.
-- Site icons (rows show the site's first letter), the Space's colors, Favorites editing, folder editing,
-  Split View, downloads, extensions' buttons, permission prompts, find in page, context menus beyond the page's own,
-  settings, history and the rest of the AppKit interface.
+- On the Chrome engine: extensions' buttons checked live on Windows and Linux, several sign-ins per site in the
+  password store, and the Windows engine rebuilt with the hidden `Browser`.
+- What of the AppKit interface the shell still lacks or draws differently is listed feature by feature in
+  [gpui-parity.md](gpui-parity.md) (its inventory, and **Where it stands** for the measured differences).
 - Sync: the shell runs the core's sync service with the account ([gpui-parity.md](gpui-parity.md), **Sync**); on
   Windows and Linux the session goes to the system's credential store and the requests to WinHTTP and libcurl, built
   and unit-tested there but not yet signed in live. Web sign-in needs the Mac's Chrome engine.
