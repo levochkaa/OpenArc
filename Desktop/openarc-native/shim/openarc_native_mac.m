@@ -918,8 +918,84 @@ void oa_native_set_defaults_data(const char* key, const uint8_t* bytes, size_t l
   }
 }
 
+/// What `self` answers `_cmd` with above the classes it was given `ours` for: the class's own answer before that.
+static IMP OpenArcInheritedImplementation(id self, SEL _cmd, IMP ours) {
+  Class owner = object_getClass(self);
+  while (class_getSuperclass(owner) && class_getMethodImplementation(class_getSuperclass(owner), _cmd) == ours) {
+    owner = class_getSuperclass(owner);
+  }
+  Class superclass = class_getSuperclass(owner);
+  return superclass ? class_getMethodImplementation(superclass, _cmd) : NULL;
+}
+
+/// Makes the class of `window` answer `selector` with `implementation`, which falls back to what the class answered
+/// for a window it was not asked for; whether the class answers it at all.
+static BOOL OpenArcOverrideWindowMethod(NSWindow* window, SEL selector, IMP implementation) {
+  Method inherited = class_getInstanceMethod(object_getClass(window), selector);
+  if (!inherited) {
+    return NO;
+  }
+  if (method_getImplementation(inherited) != implementation) {
+    class_addMethod(object_getClass(window), selector, implementation, method_getTypeEncoding(inherited));
+  }
+  return YES;
+}
+
+static const void* OpenArcFollowsParentKey = &OpenArcFollowsParentKey;
+
+/// A popover window's `_hasActiveAppearance`: its parent's, as a popover's window shares its parent's first
+/// responder, so its glass looks active while the window it points from does, whether or not the popover itself has
+/// the keys.
+static BOOL OpenArcPopoverWindowHasActiveAppearance(NSWindow* self, SEL _cmd) {
+  IMP inherited = OpenArcInheritedImplementation(self, _cmd, (IMP)OpenArcPopoverWindowHasActiveAppearance);
+  BOOL own = inherited ? ((BOOL (*)(id, SEL))inherited)(self, _cmd) : NO;
+  NSWindow* parent = self.parentWindow;
+  if (!objc_getAssociatedObject(self, OpenArcFollowsParentKey) || !parent) {
+    return own;
+  }
+  return ((BOOL (*)(id, SEL))objc_msgSend)(parent, _cmd);
+}
+
+/// Has a popover's views take its active look again, as a key change of its own window has them do.
+static void OpenArcRefreshPopoverAppearance(NSWindow* popover) {
+  SEL changed = NSSelectorFromString(@"_windowChangedKeyState");
+  if ([popover.contentView respondsToSelector:changed]) {
+    ((void (*)(id, SEL))objc_msgSend)(popover.contentView, changed);
+  }
+}
+
+/// The popovers of a window that becomes or stops being key or main, or of every window as the app activates or
+/// deactivates, take their look from it again.
+static void OpenArcWatchPopoverParents(void) {
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    void (^refresh)(NSNotification*) = ^(NSNotification* notification) {
+      NSArray<NSWindow*>* parents =
+          [notification.object isKindOfClass:NSWindow.class] ? @[ notification.object ] : NSApp.windows;
+      for (NSWindow* parent in parents) {
+        for (NSWindow* child in parent.childWindows) {
+          if (objc_getAssociatedObject(child, OpenArcFollowsParentKey)) {
+            OpenArcRefreshPopoverAppearance(child);
+          }
+        }
+      }
+    };
+    NSNotificationCenter* center = NSNotificationCenter.defaultCenter;
+    for (NSNotificationName name in @[
+           NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification, NSWindowDidBecomeMainNotification,
+           NSWindowDidResignMainNotification, NSApplicationDidBecomeActiveNotification,
+           NSApplicationDidResignActiveNotification
+         ]) {
+      [center addObserverForName:name object:nil queue:nil usingBlock:refresh];
+    }
+  });
+}
+
 /// A popover's window: borderless, so the system draws no title bar edge or corner mask of its own over the card
-/// the shell draws, and with the system's shadow around the card's shape, as an `NSPopover`'s.
+/// the shell draws, and with the system's shadow around the card's shape, as an `NSPopover`'s. Its look follows the
+/// window it points from, once attached to it: active while that one is, as `NSPopover`'s window shares its
+/// parent's first responder (`_sharesParentFirstResponder`), here without sharing the keys, which a popover's own
+/// fields take.
 void oa_native_make_popover_window(void* view) {
   NSWindow* window = ((__bridge NSView*)view).window;
   window.styleMask = NSWindowStyleMaskBorderless | (window.styleMask & NSWindowStyleMaskNonactivatingPanel);
@@ -927,6 +1003,11 @@ void oa_native_make_popover_window(void* view) {
   window.backgroundColor = NSColor.clearColor;
   window.hasShadow = YES;
   [window invalidateShadow];
+  if (OpenArcOverrideWindowMethod(window, NSSelectorFromString(@"_hasActiveAppearance"),
+                                  (IMP)OpenArcPopoverWindowHasActiveAppearance)) {
+    objc_setAssociatedObject(window, OpenArcFollowsParentKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    OpenArcWatchPopoverParents();
+  }
 }
 
 /// A titled panel the shell opened (`WindowKind::Floating`) as a utility panel: the small title bar, the normal
@@ -1039,14 +1120,7 @@ static id OpenArcPopoverWindowCornerMask(id self, SEL _cmd) {
   if (mask) {
     return mask;
   }
-  // The class this was added to: the topmost one answering with it; then the one its superclass has.
-  Class owner = object_getClass(self);
-  while (class_getSuperclass(owner) &&
-         class_getMethodImplementation(class_getSuperclass(owner), _cmd) == (IMP)OpenArcPopoverWindowCornerMask) {
-    owner = class_getSuperclass(owner);
-  }
-  Class superclass = class_getSuperclass(owner);
-  IMP inherited = superclass ? class_getMethodImplementation(superclass, _cmd) : NULL;
+  IMP inherited = OpenArcInheritedImplementation(self, _cmd, (IMP)OpenArcPopoverWindowCornerMask);
   return inherited ? ((id (*)(id, SEL))inherited)(self, _cmd) : nil;
 }
 
@@ -1055,14 +1129,8 @@ static id OpenArcPopoverWindowCornerMask(id self, SEL _cmd) {
 /// of a key popover runs along the window's rectangle, outside the card's corners and over its arrow. The window's
 /// class answers `_cornerMask` from then on; a window of it without a mask keeps the one it had.
 static void OpenArcSetPopoverCornerMask(NSWindow* window, NSImage* mask) {
-  SEL selector = NSSelectorFromString(@"_cornerMask");
-  Method inherited = class_getInstanceMethod(object_getClass(window), selector);
-  if (!inherited) {
+  if (!OpenArcOverrideWindowMethod(window, NSSelectorFromString(@"_cornerMask"), (IMP)OpenArcPopoverWindowCornerMask)) {
     return;
-  }
-  if (method_getImplementation(inherited) != (IMP)OpenArcPopoverWindowCornerMask) {
-    class_addMethod(object_getClass(window), selector, (IMP)OpenArcPopoverWindowCornerMask,
-                    method_getTypeEncoding(inherited));
   }
   objc_setAssociatedObject(window, OpenArcCornerMaskKey, mask, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   SEL changed = NSSelectorFromString(@"_cornerMaskChanged");
@@ -1188,6 +1256,10 @@ void oa_native_attach_child_window(void* parent, void* child) {
   NSWindow* childWindow = ((__bridge NSView*)child).window;
   if (parentWindow && childWindow && childWindow.parentWindow != parentWindow) {
     [parentWindow addChildWindow:childWindow ordered:NSWindowAbove];
+    // A popover takes its look from the window it now points from.
+    if (objc_getAssociatedObject(childWindow, OpenArcFollowsParentKey)) {
+      OpenArcRefreshPopoverAppearance(childWindow);
+    }
   }
 }
 

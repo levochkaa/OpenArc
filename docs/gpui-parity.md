@@ -604,7 +604,14 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   gives the window server that outline as its corner mask (`_cornerMask`, as `_NSPopoverWindow`'s frame does), so
   the shadow and the light rim of a key popover follow the card and its arrow; without it a popover that took the
   keys showed a thin outline along the window's rectangle, outside the card's corners. Checked: the window answers
-  the outline (236 × 338, as AppKit's answers its own); the key look itself needs the app in front, unchecked. `site-controls`,
+  the outline (236 × 338, as AppKit's answers its own); the key look itself needs the app in front, unchecked.
+  The glass takes its active look from the window the popover points from, as `NSPopover`'s window shares its
+  parent's first responder (`_sharesParentFirstResponder`, which `_hasActiveAppearance` follows): the popover's
+  window answers its parent's `_hasActiveAppearance` and looks again when that window becomes or stops being key or
+  main, or the app activates; without that the glass showed its inactive look, lighter and more blurred, until a
+  click in the popover gave it the keys and the flatter active one. The keys stay the popover's own when it takes
+  them, for the fields of the others. Checked in a background copy: with the browser window made main in lldb the
+  popover, never key, turns to the active look on that notification alone. `site-controls`,
   `-reader-open`, `-dark-open`, `-lit` (the panel, Reader and Dark Mode lit) 5.4–5.6 % (6.6–6.8 % with the solid
   fill), nearly all of it glyph edges of the panel's dense text and its symbols at 1x; `site-controls-reader` and `-dark` 0.15 %. Curves
   (`site-controls-open-motion`, `-close-motion`): open starts with AppKit's frame and peaks within about 10 ms of
