@@ -634,23 +634,7 @@ static void MaxScene(NSString* feature, NSArray<NSString*>* strings, NSRect tile
   NSString* (^string)(NSUInteger) = ^NSString*(NSUInteger index) {
     return index < strings.count ? strings[index] : @"";
   };
-  if ([feature isEqual:@"autoTidyTabs"]) {
-    NSColor* ink = [NSColor colorWithSRGBRed:0.24 green:0.46 blue:0.36 alpha:1];
-    CGFloat y = NSMaxY(tile) - 12;
-    NSArray* groups = @[ @[ @34.0, @26.0 ], @[ @28.0 ] ];
-    for (NSArray* widths in groups) {
-      MaxSymbol(@"chevron.down", 7, NSFontWeightBold, ink, NSMakeRect(NSMinX(tile) + 6, y - 4, 8, 8));
-      [ink setFill];
-      MaxRounded(NSMakeRect(NSMinX(tile) + 16, y - 2, 30, 4), 2);
-      y -= 9;
-      for (NSNumber* width in widths) {
-        [[ink colorWithAlphaComponent:0.45] setFill];
-        MaxRounded(NSMakeRect(NSMinX(tile) + 16, y - 2, width.doubleValue, 4), 2);
-        y -= 7;
-      }
-      y -= 3;
-    }
-  } else if ([feature isEqual:@"tidyTabs"]) {
+  if ([feature isEqual:@"tidyTabs"]) {
     CGFloat midY = NSMidY(tile);
     NSBezierPath* wave = [NSBezierPath bezierPath];
     wave.lineWidth = 1.4;
@@ -784,7 +768,6 @@ uint8_t* oa_settings_max_picture_png(const char* feature, const char* strings, d
       NSColor* provider = [NSColor colorWithSRGBRed:red green:green blue:blue alpha:1];
       NSDictionary* tiles = @{
         @"tidyTabs" : [NSColor colorWithSRGBRed:0.85 green:0.82 blue:0.96 alpha:1],
-        @"autoTidyTabs" : [NSColor colorWithSRGBRed:0.78 green:0.9 blue:0.84 alpha:1],
         @"instantLinks" : [NSColor colorWithSRGBRed:0.93 green:0.95 blue:0.97 alpha:1],
         @"fiveSecondPreviews" : [NSColor colorWithSRGBRed:0.8 green:0.78 blue:0.96 alpha:1],
         @"askOnPage" : [NSColor colorWithSRGBRed:0.98 green:0.84 blue:0.62 alpha:1],

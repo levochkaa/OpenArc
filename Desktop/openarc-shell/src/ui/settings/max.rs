@@ -8,9 +8,8 @@ use openarc_core::preferences::CoreMaxSettings;
 use super::{SettingsWindow, controls, controls::Colors, prefs, prefs::key, refresh, t, tf};
 
 /// `BrowserMaxFeature`: stored name, title key and the symbol on its picture.
-const FEATURES: [(&str, &str, &str); 7] = [
+const FEATURES: [(&str, &str, &str); 6] = [
     ("tidyTabs", "browser.max.tidy_tabs", "wand.and.sparkles"),
-    ("autoTidyTabs", "browser.max.auto_tidy_tabs", "rectangle.3.group"),
     ("instantLinks", "browser.max.instant_links", "bolt.fill"),
     ("fiveSecondPreviews", "browser.max.previews", "text.bubble"),
     ("askOnPage", "browser.max.ask_on_page", "text.magnifyingglass"),
