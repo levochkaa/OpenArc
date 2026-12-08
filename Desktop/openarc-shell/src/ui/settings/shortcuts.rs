@@ -170,6 +170,9 @@ pub(super) fn render(
         |_, cx| refresh(cx),
         cx,
     );
+    // A search field's placeholder takes the secondary color, brighter than a text field's.
+    let secondary = colors.secondary;
+    search.update(cx, |field, _| field.placeholder_color = secondary.into());
     let query = search.read(cx).text().trim().to_lowercase();
     let overrides = overrides();
     let table = table(overrides.clone());
@@ -182,7 +185,8 @@ pub(super) fn render(
         .right_0()
         .top(px(-1.))
         .h(px(26.))
-        .px(px(8.))
+        .pl(px(5.5))
+        .pr(px(8.))
         .rounded_full()
         .bg(colors.search_fill)
         .border_1()
@@ -190,7 +194,7 @@ pub(super) fn render(
         .flex()
         .flex_row()
         .items_center()
-        .gap(px(4.))
+        .gap(px(2.5))
         .text_size(px(13.))
         .child(svg().path(magnifier.path).w(magnifier.size.width).h(magnifier.size.height).text_color(colors.secondary))
         .child(div().flex_1().child(search));
@@ -353,7 +357,10 @@ fn row(
         .flex_row()
         .items_center()
         .gap(px(12.))
-        .child(div().flex_1().min_w_0().truncate().text_size(px(13.)).text_color(colors.label).child(menu_title))
+        // The title is a label from the row's leading edge, which sets its text 2 pt in from either side.
+        .child(
+            div().flex_1().min_w_0().px(px(2.)).truncate().text_size(px(13.)).text_color(colors.label).child(menu_title),
+        )
         .child(value)
         .child(record)
         .child(reset)

@@ -124,10 +124,13 @@ impl Render for FloatingMenu {
                         .h(px(ROW))
                         .rounded(px(8.))
                         .when(enabled && self.hovered == Some(index), |row| row.bg(HIGHLIGHT))
+                        // AppKit draws the symbol and the title centered on the row's middle at its own sizes,
+                        // which leaves both half a point below where a centered box puts them.
                         .child(
                             div()
                                 .absolute()
                                 .left(px(0.))
+                                .top(px(0.5))
                                 .w(px(40.))
                                 .h(px(ROW))
                                 .flex()
@@ -145,6 +148,7 @@ impl Render for FloatingMenu {
                             div()
                                 .absolute()
                                 .left(px(40.))
+                                .top(px(0.5))
                                 .h(px(ROW))
                                 .flex()
                                 .items_center()
@@ -153,14 +157,17 @@ impl Render for FloatingMenu {
                                 .text_color(gpui::hsla(0., 0., 1., alpha))
                                 .child(*title),
                         )
+                        // Set flush right by the keys' own width, as AppKit draws them at the row's end less it: a
+                        // box holding them would end on a whole point short of it.
                         .children(keys.map(|keys| {
                             div()
                                 .absolute()
+                                .left(px(0.))
                                 .right(px(8.))
-                                .top(px(1.))
+                                .top(px(1.5))
                                 .h(px(ROW))
-                                .flex()
-                                .items_center()
+                                .line_height(px(ROW))
+                                .text_right()
                                 .text_size(px(13.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(gpui::hsla(0., 0., 1., 0.4 * alpha))
