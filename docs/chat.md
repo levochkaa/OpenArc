@@ -10,6 +10,17 @@ Before the first chat the panel asks the person to install the assistant (below)
 
 Each step shows as a row ("Opened sbb.ch", "Looked at your tab"), its result in the row's tooltip. Before a command, a file change, or a file read outside the chat's folders, the chat shows a card with Allow, Allow in This Chat and Don't Allow; the assistant waits for the answer.
 
+## Dictation
+
+The microphone button under the message field, or `⌘⇧D` while the field has the keyboard, starts dictation (`BrowserChatTextView.handleDictationShortcut`: the app's key monitor asks it first, so `⌘⇧D` shows the toolbar everywhere else, on any keyboard layout). The field gives way to a bar: Cancel (or Escape), a red dot, the time, the voice's levels and Done (or `⌘⇧D` again), which puts the text in the field at the cursor; Send (or Return) puts it in and sends it at once. Errors stay in the bar until Cancel.
+
+`BrowserDictationRecorder` records the microphone with `AVAudioEngine` into an AAC file in the temporary folder, asking for the microphone the first time; the file is deleted once transcribed or cancelled. Settings › Advanced › Chat picks what transcribes it (`BrowserDictationConfiguration`):
+
+- macOS (the default): `DictationTranscriber` with the `longDictation` preset in a `SpeechAnalyzer`, on the Mac. The first dictation in a language downloads its model (`AssetInventory`).
+- OpenAI Whisper: the file goes to `/v1/audio/transcriptions` with `whisper-1` and the person's API key, which Settings keeps in the login keychain (service `OpenArc Dictation`, account `openai`).
+
+Dictation Language is Automatic (the system's language for macOS; Whisper recognizes it itself) or one of the person's preferred languages.
+
 ## Sign in with ChatGPT
 
 `BrowserChatGPTAuthorization` and `BrowserChatGPTCallbackServer` (`Chat/BrowserChatGPTSignIn.swift`) implement OpenAI's sign-in for agents, the flow pi's `openai` provider uses:

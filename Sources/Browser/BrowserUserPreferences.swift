@@ -173,6 +173,8 @@ final class BrowserUserPreferencesStore: ObservableObject {
         static let onboardingCompleted = "browser.settings.onboardingCompleted"
         static let siteToolbarShowsFullURL = "browser.settings.siteToolbarShowsFullURL"
         static let chatButtonShown = "browser.settings.chatButtonShown"
+        static let dictationEngine = "browser.settings.dictationEngine"
+        static let dictationLanguage = "browser.settings.dictationLanguage"
         static let blurredChromeBackgroundEnabled = "browser.settings.blurredChromeBackgroundEnabled"
         static let batterySaverEnabled = "browser.settings.batterySaverEnabled"
         static let pinnedExtensionIDs = "browser.extensions.pinnedExtensionIDs"
@@ -323,6 +325,16 @@ final class BrowserUserPreferencesStore: ObservableObject {
     /// and View menus always have Chat.
     @Published var chatButtonShown: Bool {
         didSet { userDefaults.set(chatButtonShown, forKey: Key.chatButtonShown) }
+    }
+
+    /// What turns the chat's dictation into text; macOS unless the person picks Whisper.
+    @Published var dictationEngine: BrowserDictationEngine {
+        didSet { userDefaults.set(dictationEngine.rawValue, forKey: Key.dictationEngine) }
+    }
+
+    /// The language dictation listens for (`BrowserDictationConfiguration.language`).
+    @Published var dictationLanguage: String {
+        didSet { userDefaults.set(dictationLanguage, forKey: Key.dictationLanguage) }
     }
 
     /// Offers an Ask row in the command bar for `aiSearchProvider` (Settings › Max).
@@ -585,6 +597,9 @@ final class BrowserUserPreferencesStore: ObservableObject {
             defaultValue: false,
         )
         self.chatButtonShown = Self.loadBool(userDefaults, key: Key.chatButtonShown, defaultValue: false)
+        self.dictationEngine = userDefaults.string(forKey: Key.dictationEngine)
+            .flatMap(BrowserDictationEngine.init(rawValue:)) ?? .system
+        self.dictationLanguage = userDefaults.string(forKey: Key.dictationLanguage) ?? ""
         self.blurredChromeBackgroundEnabled = Self.loadBool(
             userDefaults,
             key: Key.blurredChromeBackgroundEnabled,

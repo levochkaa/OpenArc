@@ -736,3 +736,93 @@ struct BrowserChatPanelGeometryTests {
         #expect(BrowserChatStore(files: files, installer: installer).shownModels == BrowserChatModelList.defaultShown)
     }
 }
+
+// MARK: - BrowserDictationTests
+
+struct BrowserDictationTests {
+    @Test func whisperGetsTheRecordingTheModelAndTheLanguage() throws {
+        let transcriber = BrowserWhisperTranscriber(apiKey: "sk-test", language: "ru-US")
+        let request = transcriber.request(for: Data("AUDIO".utf8), fileName: "take.m4a")
+        #expect(request.url == BrowserWhisperTranscriber.endpoint)
+        #expect(request.httpMethod == "POST")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer sk-test")
+        let contentType = try #require(request.value(forHTTPHeaderField: "Content-Type"))
+        let boundary = try #require(contentType.components(separatedBy: "boundary=").last)
+        let body = try String(decoding: #require(request.httpBody), as: UTF8.self)
+        #expect(body.contains("name=\"model\"\r\n\r\nwhisper-1\r\n"))
+        #expect(body.contains("name=\"language\"\r\n\r\nru\r\n"))
+        #expect(body.contains("name=\"file\"; filename=\"take.m4a\""))
+        #expect(body.contains("\r\n\r\nAUDIO\r\n--\(boundary)--\r\n"))
+
+        let automatic = BrowserWhisperTranscriber(apiKey: "sk-test").request(for: Data(), fileName: "a.m4a")
+        let automaticBody = try String(decoding: #require(automatic.httpBody), as: UTF8.self)
+        #expect(!automaticBody.contains("name=\"language\""), "Whisper tells the language itself")
+    }
+
+    @Test func whisperAnswersAreReadOrExplained() throws {
+        #expect(try BrowserWhisperTranscriber.text(fromResponse: Data(#"{"text": " Привет. "}"#.utf8), status: 200)
+            == "Привет.")
+        #expect(throws: BrowserWhisperTranscriber.Failure.self) {
+            try BrowserWhisperTranscriber.text(
+                fromResponse: Data(#"{"error": {"message": "Incorrect API key"}}"#.utf8),
+                status: 401,
+            )
+        }
+        do {
+            _ = try BrowserWhisperTranscriber.text(
+                fromResponse: Data(#"{"error": {"message": "Incorrect API key"}}"#.utf8),
+                status: 401,
+            )
+        } catch BrowserWhisperTranscriber.Failure.service(let status, let message) {
+            #expect(status == 401)
+            #expect(message == "Incorrect API key")
+        }
+    }
+
+    @Test func theSettingsPickTheTranscriber() throws {
+        #expect(try BrowserDictationConfiguration().transcriber() is BrowserSystemDictationTranscriber)
+        #expect(throws: BrowserDictationConfiguration.Failure.self) {
+            try BrowserDictationConfiguration(engine: .openAI, openAIKey: nil).transcriber()
+        }
+        let whisper = try BrowserDictationConfiguration(engine: .openAI, language: "en-US", openAIKey: "sk-1")
+            .transcriber() as? BrowserWhisperTranscriber
+        #expect(whisper?.apiKey == "sk-1")
+        #expect(whisper?.language == "en-US")
+        #expect(BrowserSystemDictationTranscriber.join([" Hello,", "", "this is a test. "]) == "Hello, this is a test.")
+    }
+
+    @MainActor @Test func commandShiftDDictatesOnlyInTheMessageField() throws {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 300, height: 200),
+            styleMask: [],
+            backing: .buffered,
+            defer: false,
+        )
+        let field = BrowserChatTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 20))
+        var toggles = 0
+        field.onToggleDictation = { toggles += 1 }
+        window.contentView?.addSubview(field)
+        func event(_ characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags) throws -> NSEvent {
+            try #require(NSEvent.keyEvent(
+                with: .keyDown,
+                location: .zero,
+                modifierFlags: modifiers,
+                timestamp: 0,
+                windowNumber: window.windowNumber,
+                context: nil,
+                characters: characters,
+                charactersIgnoringModifiers: characters,
+                isARepeat: false,
+                keyCode: keyCode,
+            ))
+        }
+        #expect(window.makeFirstResponder(field))
+        // The D key on a Russian layout types "в"; dictation follows the key, not the letter.
+        #expect(try BrowserChatTextView.handleDictationShortcut(event("в", keyCode: 2, modifiers: [.command, .shift])))
+        #expect(try !BrowserChatTextView.handleDictationShortcut(event("d", keyCode: 2, modifiers: [.command])))
+        #expect(toggles == 1)
+        window.makeFirstResponder(nil)
+        #expect(try !BrowserChatTextView.handleDictationShortcut(event("d", keyCode: 2, modifiers: [.command, .shift])))
+        #expect(toggles == 1)
+    }
+}

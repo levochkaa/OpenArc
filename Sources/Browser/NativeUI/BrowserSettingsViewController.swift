@@ -106,6 +106,9 @@ struct BrowserSettingsIcon {
         "chat-account": .init("bubble.left.and.text.bubble.right.fill", .systemTeal),
         "chat-agent": .init("shippingbox.fill", .systemTeal),
         "chat-button": .init("bubble.left.fill", .systemTeal),
+        "dictation-engine": .init("mic.fill", .systemTeal),
+        "dictation-language": .init("globe", .systemTeal),
+        "dictation-key": .init("key.fill", .systemTeal),
         "agent-auto-approve": .init("checkmark.shield.fill", .systemGray),
         // Accounts
         "account.sync": .init("arrow.triangle.2.circlepath", .systemBlue),
@@ -669,6 +672,17 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             icon.draw(in: rect.insetBy(dx: -side * 0.1, dy: -side * 0.1))
             return true
         }
+    }
+
+    /// Automatic, then the languages the person reads, as macOS lists them, and the one chosen before.
+    private static func dictationLanguages(current: String) -> [String] {
+        var languages = [""]
+        for identifier in Locale.preferredLanguages + [current] where !identifier.isEmpty {
+            if !languages.contains(identifier) {
+                languages.append(identifier)
+            }
+        }
+        return languages
     }
 
     func controlTextDidChange(_ notification: Notification) {
@@ -2021,6 +2035,31 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                     get: { preferences.chatButtonShown },
                     set: { preferences.chatButtonShown = $0 },
                 ),
+                picker(
+                    "dictation-engine",
+                    BrowserStrings.settingsDictationEngine,
+                    detail: BrowserStrings.settingsDictationEngineDetail,
+                    options: BrowserDictationEngine.allCases,
+                    title: { $0 == .system
+                        ? BrowserStrings.settingsDictationSystem
+                        : BrowserStrings.settingsDictationWhisper
+                    },
+                    get: { preferences.dictationEngine },
+                    set: { preferences.dictationEngine = $0 },
+                ),
+                picker(
+                    "dictation-language",
+                    BrowserStrings.settingsDictationLanguage,
+                    options: Self.dictationLanguages(current: preferences.dictationLanguage),
+                    title: { identifier in
+                        identifier.isEmpty
+                            ? BrowserStrings.settingsDictationLanguageAutomatic
+                            : Locale.current.localizedString(forIdentifier: identifier)?.capitalized ?? identifier
+                    },
+                    get: { preferences.dictationLanguage },
+                    set: { preferences.dictationLanguage = $0 },
+                ),
+                dictationKeyRow(),
             ]),
             section(BrowserStrings.settingsAgentsSection, rows: [
                 toggle(
@@ -2997,6 +3036,27 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             rows.append(row(BrowserStrings.settingsPluginsEmpty, control: NSView()))
         }
         return rows
+    }
+
+    /// The OpenAI key for Whisper, in a secure field saved to the keychain as it is typed.
+    private func dictationKeyRow() -> NSView {
+        let field = NSSecureTextField()
+        field.stringValue = BrowserDictationKey.read() ?? ""
+        field.placeholderString = "sk-…"
+        field.setAccessibilityLabel(BrowserStrings.settingsDictationKey)
+        field.setAccessibilityIdentifier("browser.settings.dictation-key")
+        field.widthAnchor.constraint(equalToConstant: BrowserSettingsLayout.pickerWidth).isActive = true
+        let target = BrowserPluginSettingTarget { BrowserDictationKey.write($0) }
+        field.target = target
+        field.action = #selector(BrowserPluginSettingTarget.changed(_:))
+        field.delegate = target
+        objc_setAssociatedObject(field, &BrowserPluginSettingTarget.key, target, .OBJC_ASSOCIATION_RETAIN)
+        return row(
+            BrowserStrings.settingsDictationKey,
+            detail: BrowserStrings.settingsDictationKeyDetail,
+            icon: "dictation-key",
+            control: field,
+        )
     }
 
     private func row(label: NSView, control: NSView) -> NSView {

@@ -73,6 +73,8 @@ enum BrowserChatURL {
     /// Why the last sign-in failed, until the next one starts.
     @Published private(set) var signInError: String?
 
+    /// Dictation's settings, read when a recording ends; the app controller sets it from the preferences.
+    var dictationConfiguration: () -> BrowserDictationConfiguration = { BrowserDictationConfiguration() }
     /// Starts the browser's socket for chats and answers its path; the app controller sets it.
     var startAgentSocket: (() -> String?)?
     /// Opens the sign-in page in a tab of the front window, and answers how to close that tab once the person

@@ -118,6 +118,9 @@ final class BrowserChatView: NSView {
             store.isFastMode.toggle()
         }
         composer.onHeightChange = { [weak self] in self?.needsLayout = true }
+        composer.dictationConfiguration = { [weak self] in
+            self?.store?.dictationConfiguration() ?? BrowserDictationConfiguration()
+        }
         addSubview(composer)
         signInPanel.onSignIn = { [weak self] in self?.store?.signIn() }
         signInPanel.onCancel = { [weak self] in self?.store?.cancelSignIn() }
@@ -486,7 +489,8 @@ final class BrowserChatLinkDelegate: NSObject, NSTextViewDelegate {
 
 // MARK: - BrowserChatComposer
 
-/// The message field under the conversation, with the model it answers with and Send or Stop.
+/// The message field under the conversation, with the model it answers with, dictation, and Send or Stop. While
+/// the person dictates, a bar with Cancel, the time, the voice's levels and Done takes the field's place.
 final class BrowserChatComposer: BrowserNativeSurface, NSTextViewDelegate {
     // MARK: Internal
 
@@ -497,6 +501,8 @@ final class BrowserChatComposer: BrowserNativeSurface, NSTextViewDelegate {
     var onSelectThinkingLevel: (String) -> Void = { _ in }
     var onToggleFast: () -> Void = {}
     var onHeightChange: () -> Void = {}
+    /// Dictation's settings, read when a recording ends.
+    var dictationConfiguration: () -> BrowserDictationConfiguration = { BrowserDictationConfiguration() }
 
     var isRunning = false {
         didSet {
@@ -521,16 +527,43 @@ final class BrowserChatComposer: BrowserNativeSurface, NSTextViewDelegate {
 
     private let undo = UndoManager()
     private var lastHeight: CGFloat = 0
+    private let dictationBar = BrowserChatDictationBar()
+    private var dictation = BrowserChatDictationBar.Mode.idle {
+        didSet { refreshDictation(from: oldValue) }
+    }
+
+    private var recorder: BrowserDictationRecorder?
+    private var transcription: Task<Void, Never>?
+    private lazy var micButton = BrowserNativeChromeButton(
+        symbol: "mic",
+        title: BrowserStrings.chatDictate,
+    ) { [weak self] in self?.toggleDictation() }
+
     private lazy var sendButton = BrowserNativeChromeButton(
         symbol: "arrow.up.circle.fill",
         title: BrowserStrings.chatSend,
     ) { [weak self] in
         guard let self else { return }
+        switch dictation {
+        case .recording:
+            finishDictation(send: true)
+            return
+        case .transcribing:
+            return
+        case .failed:
+            dictation = .idle
+        case .idle:
+            break
+        }
         if isRunning, textView.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             onStop()
         } else {
             send()
         }
+    }
+
+    private var isDictating: Bool {
+        dictation != .idle
     }
 
     override init(frame frameRect: NSRect) {
@@ -555,10 +588,17 @@ final class BrowserChatComposer: BrowserNativeSurface, NSTextViewDelegate {
         effortButton.setAccessibilityIdentifier("browser.chat.effort")
         fastButton.setAccessibilityIdentifier("browser.chat.fast")
         fastButton.toolTip = BrowserStrings.chatFastHelp
-        for view in [modelButton, effortButton, fastButton, sendButton] as [NSView] {
+        for view in [modelButton, effortButton, fastButton, micButton, sendButton] as [NSView] {
             addSubview(view)
         }
         sendButton.setAccessibilityIdentifier("browser.chat.send")
+        micButton.setAccessibilityIdentifier("browser.chat.dictate")
+        micButton.tooltipShortcut = BrowserChatTextView.dictationShortcut
+        textView.onToggleDictation = { [weak self] in self?.toggleDictation() }
+        dictationBar.onCancel = { [weak self] in self?.cancelDictation() }
+        dictationBar.onDone = { [weak self] in self?.finishDictation(send: false) }
+        dictationBar.isHidden = true
+        addSubview(dictationBar)
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -568,12 +608,24 @@ final class BrowserChatComposer: BrowserNativeSurface, NSTextViewDelegate {
         let height = textHeight(forWidth: bounds.width - 32)
         textView.frame = NSRect(x: 16, y: 12, width: bounds.width - 32, height: height)
         placeholder.frame = NSRect(x: 16, y: 12, width: bounds.width - 32, height: 20)
-        placeholder.isHidden = !textView.string.isEmpty
+        placeholder.isHidden = !textView.string.isEmpty || isDictating
+        if isDictating {
+            // One row: the bar, then Send, which ends the dictation and sends it.
+            sendButton.frame = NSRect(x: bounds.width - 38, y: (bounds.height - 28) / 2, width: 28, height: 28)
+            dictationBar.frame = NSRect(
+                x: 8,
+                y: (bounds.height - 28) / 2,
+                width: sendButton.frame.minX - 12,
+                height: 28,
+            )
+            return
+        }
         sendButton.frame = NSRect(x: bounds.width - 38, y: bounds.height - 36, width: 28, height: 28)
+        micButton.frame = sendButton.frame.offsetBy(dx: -30, dy: 0)
         // Model, effort and Fast in a row, each as wide as its title; the model's name gives way first.
         var x: CGFloat = 8
         let y = bounds.height - 34
-        let limit = sendButton.frame.minX - 4
+        let limit = micButton.frame.minX - 4
         for button in [modelButton, effortButton, fastButton] where !button.isHidden {
             let fitting = button.fittingWidth
             let width = button === modelButton
@@ -585,6 +637,25 @@ final class BrowserChatComposer: BrowserNativeSurface, NSTextViewDelegate {
                 : fitting
             button.frame = NSRect(x: x, y: y, width: width, height: 24)
             x += width
+        }
+    }
+
+    /// While dictating, only the bar and Send take clicks; the field and its buttons are out of sight.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let view = super.hitTest(point)
+        guard isDictating, let view else { return view }
+        return view.isDescendant(of: dictationBar) || view.isDescendant(of: sendButton) ? view : nil
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        cancelDictation()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil {
+            cancelDictation()
         }
     }
 
@@ -602,7 +673,16 @@ final class BrowserChatComposer: BrowserNativeSurface, NSTextViewDelegate {
     }
 
     func height(forWidth width: CGFloat) -> CGFloat {
-        textHeight(forWidth: width - 32) + 24 + 30
+        isDictating ? 48 : textHeight(forWidth: width - 32) + 24 + 30
+    }
+
+    /// ⌘⇧D and the microphone button: start dictating, or end it and put its text in the field.
+    func toggleDictation() {
+        switch dictation {
+        case .failed, .idle: startDictation()
+        case .recording: finishDictation(send: false)
+        case .transcribing: break
+        }
     }
 
     func update(
@@ -646,6 +726,19 @@ final class BrowserChatComposer: BrowserNativeSurface, NSTextViewDelegate {
     }
 
     func textView(_: NSTextView, doCommandBy selector: Selector) -> Bool {
+        if isDictating {
+            // Escape cancels the dictation, Return ends it and sends; the hidden field takes no other keys.
+            if selector == #selector(NSResponder.cancelOperation(_:)) {
+                cancelDictation()
+            } else if selector == #selector(NSResponder.insertNewline(_:)) {
+                if case .recording = dictation {
+                    finishDictation(send: true)
+                } else if case .failed = dictation {
+                    dictation = .idle
+                }
+            }
+            return true
+        }
         // Return sends; Shift-Return and Option-Return start a new line.
         guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
         let flags = NSApp.currentEvent?.modifierFlags ?? []
@@ -655,6 +748,10 @@ final class BrowserChatComposer: BrowserNativeSurface, NSTextViewDelegate {
         }
         send()
         return true
+    }
+
+    func textView(_: NSTextView, shouldChangeTextIn _: NSRange, replacementString _: String?) -> Bool {
+        !isDictating
     }
 
     /// The field's own history: the window's undo manager also holds the page's, whose open groups make typing
@@ -686,6 +783,286 @@ final class BrowserChatComposer: BrowserNativeSurface, NSTextViewDelegate {
         textView.string = ""
         textDidChange(Notification(name: NSText.didChangeNotification))
         onSend(text)
+    }
+
+    private func startDictation() {
+        let recorder = BrowserDictationRecorder()
+        recorder.onLevel = { [weak self] level in self?.dictationBar.add(level: level) }
+        self.recorder = recorder
+        dictation = .recording(Date())
+        window?.makeFirstResponder(textView)
+        Task { [weak self] in
+            do {
+                try await recorder.start()
+                // Cancelled while the microphone was starting.
+                if self?.recorder !== recorder {
+                    recorder.cancel()
+                }
+            } catch {
+                guard let self, self.recorder === recorder else { return }
+                self.recorder = nil
+                dictation = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    /// Turns the recording into text and puts it in the field at the cursor, then sends the message when asked.
+    private func finishDictation(send sends: Bool) {
+        guard case .recording = dictation, let recorder else { return }
+        self.recorder = nil
+        guard let url = recorder.stop() else {
+            dictation = .idle
+            return
+        }
+        dictation = .transcribing
+        let configuration = dictationConfiguration()
+        transcription = Task { [weak self] in
+            defer { try? FileManager.default.removeItem(at: url) }
+            do {
+                let text = try await configuration.transcriber().transcribe(url)
+                guard let self, !Task.isCancelled else { return }
+                transcription = nil
+                guard !text.isEmpty else {
+                    dictation = .failed(BrowserStrings.chatDictationNothingHeard)
+                    return
+                }
+                dictation = .idle
+                insertDictation(text)
+                if sends {
+                    send()
+                }
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                transcription = nil
+                dictation = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    private func cancelDictation() {
+        recorder?.cancel()
+        recorder = nil
+        transcription?.cancel()
+        transcription = nil
+        if dictation != .idle {
+            dictation = .idle
+        }
+    }
+
+    /// At the cursor, a space apart from the text before it.
+    private func insertDictation(_ text: String) {
+        let range = textView.selectedRange()
+        let before = (textView.string as NSString).substring(to: min(
+            range.location,
+            (textView.string as NSString).length,
+        ))
+        let separator = before.isEmpty || before.last?.isWhitespace == true ? "" : " "
+        textView.insertText(separator + text, replacementRange: range)
+        window?.makeFirstResponder(textView)
+    }
+
+    private func refreshDictation(from old: BrowserChatDictationBar.Mode) {
+        dictationBar.show(dictation)
+        let dictating = isDictating
+        dictationBar.isHidden = !dictating
+        for view in [textView, placeholder, modelButton, effortButton, fastButton, micButton] as [NSView] {
+            view.alphaValue = dictating ? 0 : 1
+        }
+        sendButton.isEnabled = dictation != .transcribing
+        if (old != .idle) != dictating {
+            onHeightChange()
+        }
+        needsLayout = true
+    }
+}
+
+// MARK: - BrowserChatDictationBar
+
+/// The composer's row while the person dictates: Cancel, a red dot, the time, the voice's levels and Done; then
+/// "Transcribing…", or why dictation failed.
+final class BrowserChatDictationBar: NSView {
+    // MARK: Internal
+
+    enum Mode: Equatable {
+        case idle
+        case recording(Date)
+        case transcribing
+        case failed(String)
+    }
+
+    override var isFlipped: Bool { true }
+
+    var onCancel: () -> Void = {}
+    var onDone: () -> Void = {}
+
+    // MARK: Private
+
+    private lazy var cancelButton = BrowserNativeChromeButton(
+        symbol: "xmark",
+        title: BrowserStrings.chatDictationCancel,
+    ) { [weak self] in self?.onCancel() }
+
+    private lazy var doneButton = BrowserNativeChromeButton(
+        symbol: "checkmark.circle.fill",
+        title: BrowserStrings.chatDictationDone,
+    ) { [weak self] in self?.onDone() }
+
+    private let dot = BrowserNativeSurface()
+    private let time = BrowserNativeControls.label("0:00", size: 13, color: BrowserChromeColors.secondaryText)
+    private let levels = BrowserChatLevelsView()
+    private let message = BrowserNativeControls.label("", size: 13, color: BrowserChromeColors.secondaryText)
+    private let spinner = NSProgressIndicator()
+    private var mode = Mode.idle
+    private var timer: Timer?
+    private var recordingStart = Date()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        dot.fillColor = .systemRed
+        dot.cornerRadius = 4
+        time.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+        message.lineBreakMode = .byTruncatingTail
+        spinner.style = .spinning
+        spinner.controlSize = .small
+        spinner.isDisplayedWhenStopped = false
+        for view in [cancelButton, dot, time, levels, message, spinner, doneButton] as [NSView] {
+            addSubview(view)
+        }
+        cancelButton.setAccessibilityIdentifier("browser.chat.dictation.cancel")
+        doneButton.setAccessibilityIdentifier("browser.chat.dictation.done")
+        time.setAccessibilityIdentifier("browser.chat.dictation.time")
+        message.setAccessibilityIdentifier("browser.chat.dictation.message")
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel(BrowserStrings.chatDictate)
+        setAccessibilityIdentifier("browser.chat.dictation")
+    }
+
+    @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layout() {
+        super.layout()
+        let size: CGFloat = 28
+        cancelButton.frame = NSRect(x: 0, y: (bounds.height - size) / 2, width: size, height: size)
+        doneButton.frame = NSRect(x: bounds.width - size, y: (bounds.height - size) / 2, width: size, height: size)
+        dot.frame = NSRect(x: cancelButton.frame.maxX + 6, y: (bounds.height - 8) / 2, width: 8, height: 8)
+        time.sizeToFit()
+        time.frame = NSRect(
+            x: dot.frame.maxX + 8,
+            y: (bounds.height - time.frame.height) / 2,
+            width: max(time.frame.width, 34),
+            height: time.frame.height,
+        )
+        levels.frame = NSRect(
+            x: time.frame.maxX + 8,
+            y: 4,
+            width: max(doneButton.frame.minX - time.frame.maxX - 16, 0),
+            height: bounds.height - 8,
+        )
+        spinner.frame = NSRect(x: cancelButton.frame.maxX + 6, y: (bounds.height - 16) / 2, width: 16, height: 16)
+        let messageX = mode == .transcribing ? spinner.frame.maxX + 8 : cancelButton.frame.maxX + 6
+        message.frame = NSRect(
+            x: messageX,
+            y: (bounds.height - 17) / 2,
+            width: max(doneButton.frame.minX - messageX - 8, 0),
+            height: 17,
+        )
+    }
+
+    func show(_ mode: Mode) {
+        let wasRecording =
+            if case .recording = self.mode {
+                true
+            } else {
+                false
+            }
+        self.mode = mode
+        timer?.invalidate()
+        timer = nil
+        var recording = false
+        switch mode {
+        case .idle:
+            spinner.stopAnimation(nil)
+        case .recording(let start):
+            recording = true
+            if !wasRecording {
+                levels.reset()
+            }
+            spinner.stopAnimation(nil)
+            recordingStart = start
+            tick()
+            timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.tick() }
+            }
+        case .transcribing:
+            message.stringValue = BrowserStrings.chatDictationTranscribing
+            message.textColor = BrowserChromeColors.secondaryText
+            spinner.startAnimation(nil)
+        case .failed(let reason):
+            message.stringValue = reason
+            message.textColor = .systemRed
+            message.toolTip = reason
+            spinner.stopAnimation(nil)
+        }
+        for view in [dot, time, levels, doneButton] as [NSView] {
+            view.isHidden = !recording
+        }
+        message.isHidden = recording || mode == .idle
+        needsLayout = true
+    }
+
+    func add(level: Float) {
+        guard case .recording = mode else { return }
+        levels.add(level)
+    }
+
+    private func tick() {
+        let seconds = max(Int(Date().timeIntervalSince(recordingStart)), 0)
+        time.stringValue = String(format: "%d:%02d", seconds / 60, seconds % 60)
+        needsLayout = true
+    }
+}
+
+// MARK: - BrowserChatLevelsView
+
+/// The voice's loudness over the last seconds, newest on the right, as thin rounded bars.
+final class BrowserChatLevelsView: NSView {
+    // MARK: Private
+
+    private static let barWidth: CGFloat = 2
+    private static let gap: CGFloat = 2
+
+    // MARK: Internal
+
+    override var isFlipped: Bool { true }
+
+    private var values = [Float]()
+
+    override func draw(_: NSRect) {
+        let step = Self.barWidth + Self.gap
+        let count = Int(bounds.width / step)
+        let shown = values.suffix(count)
+        BrowserChromeColors.secondaryText.setFill()
+        var x = bounds.width - CGFloat(shown.count) * step
+        for value in shown {
+            let height = max(2, CGFloat(value) * bounds.height)
+            let rect = NSRect(x: x, y: (bounds.height - height) / 2, width: Self.barWidth, height: height)
+            NSBezierPath(roundedRect: rect, xRadius: 1, yRadius: 1).fill()
+            x += step
+        }
+    }
+
+    func add(_ value: Float) {
+        values.append(value)
+        if values.count > 400 {
+            values.removeFirst(values.count - 400)
+        }
+        needsDisplay = true
+    }
+
+    func reset() {
+        values.removeAll()
+        needsDisplay = true
     }
 }
 
@@ -779,8 +1156,27 @@ final class BrowserChatToggleButton: NSButton {
 
 /// The message field: plain text, pasted as plain text.
 final class BrowserChatTextView: NSTextView {
+    /// ⌘⇧D, which dictates while this field has the keyboard.
+    static let dictationShortcut = BrowserKeyboardShortcut("d", modifiers: [.command, .shift])
+
+    /// Starts or ends dictation.
+    var onToggleDictation: (() -> Void)?
+
     override func paste(_ sender: Any?) {
         pasteAsPlainText(sender)
+    }
+
+    /// ⌘⇧D on the D key of any layout, while a chat's message field has the keyboard: dictation takes it before
+    /// the menu's Show Toolbar does.
+    static func handleDictationShortcut(_ event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        // 2 is the D key's code, whatever the layout types there.
+        guard event.keyCode == 2, modifiers == [.command, .shift],
+              let field = (event.window ?? NSApp.keyWindow)?.firstResponder as? BrowserChatTextView,
+              let toggle = field.onToggleDictation
+        else { return false }
+        toggle()
+        return true
     }
 }
 

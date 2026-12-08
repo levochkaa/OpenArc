@@ -45,6 +45,13 @@ NSMenuDelegate, NSUserInterfaceValidations {
         let store = BrowserChatStore()
         store.startAgentSocket = { [weak self] in self?.startChatAgentSocket() }
         store.openPage = { [weak self] url in self?.openChatSignInPage(url) }
+        store.dictationConfiguration = { [weak self] in
+            BrowserDictationConfiguration(
+                engine: self?.userPreferencesStore.dictationEngine ?? .system,
+                language: self?.userPreferencesStore.dictationLanguage ?? "",
+                openAIKey: BrowserDictationKey.read(),
+            )
+        }
         return store
     }()
 
@@ -3437,6 +3444,10 @@ NSMenuDelegate, NSUserInterfaceValidations {
 
     private func handleLayoutIndependentKeyEvent(_ event: NSEvent) -> Bool {
         if BrowserShortcutCaptureNSView.handleRecordingEvent(event) {
+            return true
+        }
+        // ⌘⇧D dictates while the chat's message field has the keyboard, and shows the toolbar elsewhere.
+        if BrowserChatTextView.handleDictationShortcut(event) {
             return true
         }
         if let panel = NSApp.keyWindow as? BrowserPeekPanel, panel.handleShortcut(event) {

@@ -121,6 +121,92 @@ extension BrowserStrings {
         )
     }
 
+    static let chatDictate = NSLocalizedString(
+        "browser.chat.dictate",
+        comment: "Button under the chat's message field that starts dictation.",
+    )
+    static let chatDictationCancel = NSLocalizedString(
+        "browser.chat.dictation_cancel",
+        comment: "Button that throws away the dictation being recorded.",
+    )
+    static let chatDictationDone = NSLocalizedString(
+        "browser.chat.dictation_done",
+        comment: "Button that ends dictation and puts its text in the message field.",
+    )
+    static let chatDictationTranscribing = NSLocalizedString(
+        "browser.chat.dictation_transcribing",
+        comment: "Shown while a dictation turns into text.",
+    )
+    static let chatDictationMissingKey = NSLocalizedString(
+        "browser.chat.dictation_missing_key",
+        comment: "Dictation with Whisper has no OpenAI key.",
+    )
+    static let chatDictationMicrophoneDenied = NSLocalizedString(
+        "browser.chat.dictation_microphone_denied",
+        comment: "Dictation may not use the microphone.",
+    )
+    static let chatDictationNoInput = NSLocalizedString(
+        "browser.chat.dictation_no_input",
+        comment: "Dictation finds no microphone.",
+    )
+    static let chatDictationNothingHeard = NSLocalizedString(
+        "browser.chat.dictation_nothing_heard",
+        comment: "Dictation ended without any words.",
+    )
+    static func chatDictationUnsupportedLanguage(_ language: String) -> String {
+        String(
+            format: NSLocalizedString(
+                "browser.chat.dictation_unsupported_language",
+                comment: "macOS dictation does not know the language set for it; the argument is its name.",
+            ),
+            language,
+        )
+    }
+
+    static func chatDictationServiceFailed(_ status: Int, _ message: String) -> String {
+        String(
+            format: NSLocalizedString(
+                "browser.chat.dictation_service_failed",
+                comment: "OpenAI refused a transcription: its HTTP status and its message.",
+            ),
+            status,
+            message,
+        )
+    }
+
+    static let settingsDictationEngine = NSLocalizedString(
+        "browser.settings.chat.dictation_engine",
+        comment: "Settings picker: what turns the chat's dictation into text.",
+    )
+    static let settingsDictationEngineDetail = NSLocalizedString(
+        "browser.settings.chat.dictation_engine_detail",
+        comment: "Under the dictation picker in Settings.",
+    )
+    static let settingsDictationSystem = NSLocalizedString(
+        "browser.settings.chat.dictation_system",
+        comment: "Dictation choice: macOS's own, on the Mac.",
+    )
+    static let settingsDictationWhisper = NSLocalizedString(
+        "browser.settings.chat.dictation_whisper",
+        comment: "Dictation choice: OpenAI's Whisper with the person's API key.",
+    )
+    static let settingsDictationLanguage = NSLocalizedString(
+        "browser.settings.chat.dictation_language",
+        comment: "Settings picker: the language dictation listens for.",
+    )
+    static let settingsDictationLanguageAutomatic = NSLocalizedString(
+        "browser.settings.chat.dictation_language_automatic",
+        comment: "Dictation language choice: the system's for macOS, any for Whisper.",
+    )
+    static let settingsDictationKey = NSLocalizedString(
+        "browser.settings.chat.dictation_key",
+        comment: "Settings field for the OpenAI API key dictation uses.",
+    )
+    static let settingsDictationKeyDetail = NSLocalizedString(
+        "browser.settings.chat.dictation_key_detail",
+        comment: "Under the OpenAI key field in Settings.",
+    )
+
     static let menuToggleChat = NSLocalizedString(
         "browser.menu.show_chat",
         comment: "Menu and command that shows the window's chat panel.",
