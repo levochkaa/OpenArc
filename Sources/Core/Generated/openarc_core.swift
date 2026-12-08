@@ -25860,11 +25860,7 @@ public enum CoreImportEngine: Equatable, Hashable {
     case chromium
     case firefox
     case safari
-    /**
-     * A WebKit browser with its own sidebar files. Its cookies and keychain items belong to it and cannot be
-     * read, so only its files come across.
-     */
-    case webkitApp
+    case orion
 
 
 
@@ -25892,7 +25888,7 @@ public struct FfiConverterTypeCoreImportEngine: FfiConverterRustBuffer {
         
         case 3: return .safari
         
-        case 4: return .webkitApp
+        case 4: return .orion
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -25914,7 +25910,7 @@ public struct FfiConverterTypeCoreImportEngine: FfiConverterRustBuffer {
             writeInt(&buf, Int32(3))
         
         
-        case .webkitApp:
+        case .orion:
             writeInt(&buf, Int32(4))
         
         }
@@ -26054,7 +26050,9 @@ public enum CoreImportSource: Equatable, Hashable {
     case brave
     case edge
     case opera
+    case operaGx
     case vivaldi
+    case yandex
     case helium
     case comet
     case atlas
@@ -26069,9 +26067,7 @@ public enum CoreImportSource: Equatable, Hashable {
     case floorp
     case waterfox
     case safari
-    case yab
-    case vane
-    case search
+    case orion
 
 
 
@@ -26105,41 +26101,41 @@ public struct FfiConverterTypeCoreImportSource: FfiConverterRustBuffer {
         
         case 6: return .opera
         
-        case 7: return .vivaldi
+        case 7: return .operaGx
         
-        case 8: return .helium
+        case 8: return .vivaldi
         
-        case 9: return .comet
+        case 9: return .yandex
         
-        case 10: return .atlas
+        case 10: return .helium
         
-        case 11: return .ardia
+        case 11: return .comet
         
-        case 12: return .aside
+        case 12: return .atlas
         
-        case 13: return .cra
+        case 13: return .ardia
         
-        case 14: return .crest
+        case 14: return .aside
         
-        case 15: return .chromium
+        case 15: return .cra
         
-        case 16: return .firefox
+        case 16: return .crest
         
-        case 17: return .zen
+        case 17: return .chromium
         
-        case 18: return .librewolf
+        case 18: return .firefox
         
-        case 19: return .floorp
+        case 19: return .zen
         
-        case 20: return .waterfox
+        case 20: return .librewolf
         
-        case 21: return .safari
+        case 21: return .floorp
         
-        case 22: return .yab
+        case 22: return .waterfox
         
-        case 23: return .vane
+        case 23: return .safari
         
-        case 24: return .search
+        case 24: return .orion
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -26173,75 +26169,75 @@ public struct FfiConverterTypeCoreImportSource: FfiConverterRustBuffer {
             writeInt(&buf, Int32(6))
         
         
-        case .vivaldi:
+        case .operaGx:
             writeInt(&buf, Int32(7))
         
         
-        case .helium:
+        case .vivaldi:
             writeInt(&buf, Int32(8))
         
         
-        case .comet:
+        case .yandex:
             writeInt(&buf, Int32(9))
         
         
-        case .atlas:
+        case .helium:
             writeInt(&buf, Int32(10))
         
         
-        case .ardia:
+        case .comet:
             writeInt(&buf, Int32(11))
         
         
-        case .aside:
+        case .atlas:
             writeInt(&buf, Int32(12))
         
         
-        case .cra:
+        case .ardia:
             writeInt(&buf, Int32(13))
         
         
-        case .crest:
+        case .aside:
             writeInt(&buf, Int32(14))
         
         
-        case .chromium:
+        case .cra:
             writeInt(&buf, Int32(15))
         
         
-        case .firefox:
+        case .crest:
             writeInt(&buf, Int32(16))
         
         
-        case .zen:
+        case .chromium:
             writeInt(&buf, Int32(17))
         
         
-        case .librewolf:
+        case .firefox:
             writeInt(&buf, Int32(18))
         
         
-        case .floorp:
+        case .zen:
             writeInt(&buf, Int32(19))
         
         
-        case .waterfox:
+        case .librewolf:
             writeInt(&buf, Int32(20))
         
         
-        case .safari:
+        case .floorp:
             writeInt(&buf, Int32(21))
         
         
-        case .yab:
+        case .waterfox:
             writeInt(&buf, Int32(22))
         
         
-        case .vane:
+        case .safari:
             writeInt(&buf, Int32(23))
         
         
-        case .search:
+        case .orion:
             writeInt(&buf, Int32(24))
         
         }
@@ -40331,6 +40327,17 @@ public func coreImportFirefoxProfiles(root: String) -> [CoreImportProfile]  {
 })
 }
 /**
+ * Orion profiles in a data folder.
+ */
+public func coreImportOrionProfiles(root: String) -> [CoreImportProfile]  {
+    return try!  FfiConverterSequenceTypeCoreImportProfile.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_orion_profiles(
+        FfiConverterString.lower(root),uniffiCallStatus
+    )
+})
+}
+/**
  * Bookmarks of a profile; `None` when there are none to read. Safari's come from `core_import_safari_archive_bookmarks`.
  */
 public func coreImportProfileBookmarks(source: CoreImportSource, directory: String) -> [CoreBookmarkImportItem]?  {
@@ -40367,22 +40374,6 @@ public func coreImportProfileHistory(source: CoreImportSource, directory: String
         FfiConverterTypeCoreImportSource_lower(source),
         FfiConverterString.lower(directory),
         FfiConverterInt64.lower(limit),uniffiCallStatus
-    )
-})
-}
-public func coreImportSearchProfileNames(directory: String) -> [String: String]  {
-    return try!  FfiConverterDictionaryStringString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_import_search_profile_names(
-        FfiConverterString.lower(directory),uniffiCallStatus
-    )
-})
-}
-public func coreImportVaneProfileNames(directory: String) -> [String: String]  {
-    return try!  FfiConverterDictionaryStringString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_import_vane_profile_names(
-        FfiConverterString.lower(directory),uniffiCallStatus
     )
 })
 }
@@ -40525,12 +40516,12 @@ public func coreImportSidebar(source: CoreImportSource, locations: CoreImportLoc
     )
 })
 }
-public func coreImportWebKitAppSidebar(source: CoreImportSource, directory: String)throws  -> CoreImportedSidebar  {
+public func coreImportZenSession(data: Data, symbols: CoreImportSymbols)throws  -> CoreImportedSidebar  {
     return try  FfiConverterTypeCoreImportedSidebar_lift(try rustCallWithError(FfiConverterTypeCoreSidebarImportError_lift) {
         uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_import_web_kit_app_sidebar(
-        FfiConverterTypeCoreImportSource_lower(source),
-        FfiConverterString.lower(directory),uniffiCallStatus
+    uniffi_openarc_core_fn_func_core_import_zen_session(
+        FfiConverterData.lower(data),
+        FfiConverterTypeCoreImportSymbols_lower(symbols),uniffiCallStatus
     )
 })
 }
@@ -40653,27 +40644,10 @@ public func coreImportSourceSupportedItems(source: CoreImportSource) -> [CoreImp
     )
 })
 }
-public func coreImportSourceWebKitAppDirectory(source: CoreImportSource, locations: CoreImportLocations) -> String?  {
-    return try!  FfiConverterOptionString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_import_source_web_kit_app_directory(
-        FfiConverterTypeCoreImportSource_lower(source),
-        FfiConverterTypeCoreImportLocations_lower(locations),uniffiCallStatus
-    )
-})
-}
 public func coreImportSources() -> [CoreImportSource]  {
     return try!  FfiConverterSequenceTypeCoreImportSource.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_import_sources(uniffiCallStatus
-    )
-})
-}
-public func coreImportVaneContainer(locations: CoreImportLocations) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_import_vane_container(
-        FfiConverterTypeCoreImportLocations_lower(locations),uniffiCallStatus
     )
 })
 }
@@ -44522,6 +44496,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_import_firefox_profiles() != 56374) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_import_orion_profiles() != 29420) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_import_profile_bookmarks() != 30054) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -44529,12 +44506,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_import_profile_history() != 1477) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_openarc_core_checksum_func_core_import_search_profile_names() != 7524) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_openarc_core_checksum_func_core_import_vane_profile_names() != 3209) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_password_origin() != 53421) {
@@ -44585,7 +44556,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_import_sidebar() != 48822) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_import_web_kit_app_sidebar() != 49773) {
+    if (uniffi_openarc_core_checksum_func_core_import_zen_session() != 54773) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_import_chromium_profile_directories() != 55548) {
@@ -44630,13 +44601,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_import_source_supported_items() != 8674) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_import_source_web_kit_app_directory() != 25903) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_openarc_core_checksum_func_core_import_sources() != 7639) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_openarc_core_checksum_func_core_import_vane_container() != 9017) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_instant_answer_query() != 47456) {

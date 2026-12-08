@@ -9,9 +9,7 @@ enum BrowserImportEngine: String {
     case chromium
     case firefox
     case safari
-    /// A WebKit browser with its own sidebar files. Its cookies and keychain
-    /// items belong to it and cannot be read, so only its files come across.
-    case webkitApp
+    case orion
 }
 
 // MARK: - BrowserImportLocations
@@ -56,7 +54,9 @@ enum BrowserBookmarkImportSource: String, CaseIterable, Identifiable {
     case brave
     case edge
     case opera
+    case operaGX = "opera-gx"
     case vivaldi
+    case yandex
     case helium
     case comet
     case atlas
@@ -71,9 +71,7 @@ enum BrowserBookmarkImportSource: String, CaseIterable, Identifiable {
     case floorp
     case waterfox
     case safari
-    case yab
-    case vane
-    case search
+    case orion
 
     // MARK: Internal
 
@@ -129,15 +127,6 @@ enum BrowserBookmarkImportSource: String, CaseIterable, Identifiable {
         (try? fileManager.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
     }
 
-    // MARK: WebKit apps
-
-    /// Vane is sandboxed. Its container is only looked at from outside here:
-    /// reading inside another app's container can bring up a privacy prompt,
-    /// which only an import the person started may cause.
-    static func vaneContainer(in locations: BrowserImportLocations) -> URL {
-        URL(fileURLWithPath: coreImportVaneContainer(locations: locations.core), isDirectory: true)
-    }
-
     /// The browser's folder in Application Support; nil for Safari.
     func dataDirectory(in locations: BrowserImportLocations) -> URL? {
         coreImportSourceDataDirectory(source: core, locations: locations.core).map {
@@ -151,16 +140,6 @@ enum BrowserBookmarkImportSource: String, CaseIterable, Identifiable {
         fileManager _: FileManager = .default,
     ) -> [BrowserImportProfile] {
         coreImportProfiles(source: core, locations: locations.core).map(BrowserImportProfile.init)
-    }
-
-    /// The folder a WebKit app keeps its files in: Yab's earlier versions used `Fast`.
-    func webKitAppDirectory(
-        in locations: BrowserImportLocations = .current,
-        fileManager _: FileManager = .default,
-    ) -> URL? {
-        coreImportSourceWebKitAppDirectory(source: core, locations: locations.core).map {
-            URL(fileURLWithPath: $0, isDirectory: true)
-        }
     }
 
     // MARK: Chromium

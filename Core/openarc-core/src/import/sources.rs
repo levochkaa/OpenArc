@@ -17,7 +17,9 @@ impl CoreImportSource {
         Self::Brave,
         Self::Edge,
         Self::Opera,
+        Self::OperaGx,
         Self::Vivaldi,
+        Self::Yandex,
         Self::Helium,
         Self::Comet,
         Self::Atlas,
@@ -32,9 +34,7 @@ impl CoreImportSource {
         Self::Floorp,
         Self::Waterfox,
         Self::Safari,
-        Self::Yab,
-        Self::Vane,
-        Self::Search,
+        Self::Orion,
     ];
 
     /// The identifier the apps store and compare.
@@ -46,7 +46,9 @@ impl CoreImportSource {
             Self::Brave => "brave",
             Self::Edge => "edge",
             Self::Opera => "opera",
+            Self::OperaGx => "opera-gx",
             Self::Vivaldi => "vivaldi",
+            Self::Yandex => "yandex",
             Self::Helium => "helium",
             Self::Comet => "comet",
             Self::Atlas => "atlas",
@@ -61,9 +63,7 @@ impl CoreImportSource {
             Self::Floorp => "floorp",
             Self::Waterfox => "waterfox",
             Self::Safari => "safari",
-            Self::Yab => "yab",
-            Self::Vane => "vane",
-            Self::Search => "search",
+            Self::Orion => "orion",
         }
     }
 
@@ -76,7 +76,9 @@ impl CoreImportSource {
             Self::Brave => "Brave",
             Self::Edge => "Microsoft Edge",
             Self::Opera => "Opera",
+            Self::OperaGx => "Opera GX",
             Self::Vivaldi => "Vivaldi",
+            Self::Yandex => "Yandex Browser",
             Self::Helium => "Helium",
             Self::Comet => "Comet",
             Self::Atlas => "ChatGPT Atlas",
@@ -91,9 +93,7 @@ impl CoreImportSource {
             Self::Floorp => "Floorp",
             Self::Waterfox => "Waterfox",
             Self::Safari => "Safari",
-            Self::Yab => "Yab",
-            Self::Vane => "Vane",
-            Self::Search => "Search",
+            Self::Orion => "Orion",
         }
     }
 
@@ -113,10 +113,12 @@ impl CoreImportSource {
             | Self::Edge
             | Self::Helium
             | Self::Opera
-            | Self::Vivaldi => CoreImportEngine::Chromium,
+            | Self::OperaGx
+            | Self::Vivaldi
+            | Self::Yandex => CoreImportEngine::Chromium,
             Self::Firefox | Self::Floorp | Self::Librewolf | Self::Waterfox | Self::Zen => CoreImportEngine::Firefox,
             Self::Safari => CoreImportEngine::Safari,
-            Self::Search | Self::Vane | Self::Yab => CoreImportEngine::WebkitApp,
+            Self::Orion => CoreImportEngine::Orion,
         }
     }
 
@@ -129,7 +131,9 @@ impl CoreImportSource {
             Self::Brave => &["com.brave.Browser"],
             Self::Edge => &["com.microsoft.edgemac"],
             Self::Opera => &["com.operasoftware.Opera"],
+            Self::OperaGx => &["com.operasoftware.OperaGX"],
             Self::Vivaldi => &["com.vivaldi.Vivaldi"],
+            Self::Yandex => &["ru.yandex.desktop.yandex-browser"],
             Self::Helium => &["net.imput.helium"],
             Self::Comet => &["ai.perplexity.comet"],
             Self::Atlas => &["com.openai.atlas"],
@@ -144,9 +148,7 @@ impl CoreImportSource {
             Self::Floorp => &["one.ablaze.floorp"],
             Self::Waterfox => &["net.waterfox.waterfox", "org.waterfoxproject.waterfox"],
             Self::Safari => &["com.apple.Safari"],
-            Self::Yab => &["dev.serafim.fast"],
-            Self::Vane => &["io.github.notnaki.vane"],
-            Self::Search => &["com.officecommun.search"],
+            Self::Orion => &["com.kagi.kagimacOS", "com.kagi.kagimacOS.RC"],
         }
     }
 
@@ -158,8 +160,9 @@ impl CoreImportSource {
             Self::Chrome => "Chrome Safe Storage",
             Self::Brave => "Brave Safe Storage",
             Self::Edge => "Microsoft Edge Safe Storage",
-            Self::Opera => "Opera Safe Storage",
+            Self::Opera | Self::OperaGx => "Opera Safe Storage",
             Self::Vivaldi => "Vivaldi Safe Storage",
+            Self::Yandex => "Yandex Safe Storage",
             Self::Helium => "Helium Storage Key",
             Self::Comet => "Comet Safe Storage",
             Self::Ardia => "Ardia Safe Storage",
@@ -171,18 +174,16 @@ impl CoreImportSource {
             | Self::Firefox
             | Self::Floorp
             | Self::Librewolf
+            | Self::Orion
             | Self::Safari
-            | Self::Search
-            | Self::Vane
             | Self::Waterfox
-            | Self::Yab
             | Self::Zen => return None,
         })
     }
 
     /// Whether the browser keeps Spaces in files of its own that can be read.
     pub fn keeps_sidebar_files(self) -> bool {
-        matches!(self, Self::Arc | Self::Cra | Self::Crest | Self::Search | Self::Vane | Self::Yab)
+        matches!(self, Self::Arc | Self::Cra | Self::Crest | Self::Zen)
     }
 
     /// What can come across, in `CoreImportItem` order. Firefox seals passwords with NSS, which is not read
@@ -200,18 +201,18 @@ impl CoreImportSource {
                 }
                 items
             }
-            CoreImportEngine::Firefox => vec![Bookmarks, History, SignIns],
+            CoreImportEngine::Firefox => {
+                let mut items = vec![Bookmarks, History, SignIns];
+                if self.keeps_sidebar_files() {
+                    items.push(Spaces);
+                }
+                items
+            }
             CoreImportEngine::Safari => vec![Bookmarks, History, Passwords],
-            CoreImportEngine::WebkitApp => vec![Spaces, Bookmarks, History],
+            CoreImportEngine::Orion => vec![Bookmarks, History],
         };
         items.sort_by_key(|item| *item as u8);
         items
-    }
-
-    /// Vane is sandboxed. Its container is only looked at from outside here: reading inside another app's
-    /// container can bring up a privacy prompt, which only an import the person started may cause.
-    pub fn vane_container(locations: &CoreImportLocations) -> PathBuf {
-        Path::new(&locations.home).join("Library/Containers/io.github.notnaki.vane")
     }
 
     /// The browser's folder in Application Support; `None` for Safari.
@@ -223,7 +224,9 @@ impl CoreImportSource {
             Self::Brave => "BraveSoftware/Brave-Browser",
             Self::Edge => "Microsoft Edge",
             Self::Opera => "com.operasoftware.Opera",
+            Self::OperaGx => "com.operasoftware.OperaGX",
             Self::Vivaldi => "Vivaldi",
+            Self::Yandex => "Yandex/YandexBrowser",
             Self::Helium => "net.imput.helium",
             Self::Comet => "Comet",
             Self::Atlas => "com.openai.atlas/browser-data",
@@ -237,26 +240,10 @@ impl CoreImportSource {
             Self::Librewolf => "librewolf",
             Self::Floorp => "Floorp",
             Self::Waterfox => "Waterfox",
-            Self::Yab => "Yab",
-            Self::Search => "Search",
-            Self::Vane => {
-                return Some(Self::vane_container(locations).join("Data/Library/Application Support/Vane"));
-            }
+            Self::Orion => "Orion",
             Self::Safari => return None,
         };
         Some(Path::new(&locations.application_support).join(path))
-    }
-
-    /// The folder a WebKit app keeps its files in: Yab's earlier versions used `Fast`.
-    pub fn web_kit_app_directory(self, locations: &CoreImportLocations) -> Option<PathBuf> {
-        if self != Self::Yab {
-            return self.data_directory(locations);
-        }
-        let support = Path::new(&locations.application_support);
-        let current = support.join("Yab");
-        let earlier = support.join("Fast");
-        let spaces = |folder: &Path| f::exists(&folder.join("spaces.json"));
-        Some(if spaces(&current) || !spaces(&earlier) { current } else { earlier })
     }
 
     /// Folders holding `Local State`. Most browsers keep one at their data folder; Atlas keeps them up to two
@@ -320,31 +307,13 @@ impl CoreImportSource {
                 self.data_directory(locations).map(|root| super::firefox::profiles(&root)).unwrap_or_default()
             }
             CoreImportEngine::Safari => Vec::new(),
-            CoreImportEngine::WebkitApp => self.web_kit_app_profiles(locations),
+            CoreImportEngine::Orion => {
+                self.data_directory(locations).map(|root| super::orion::profiles(&root)).unwrap_or_default()
+            }
         };
         profiles
             .sort_by(|left, right| right.last_used.unwrap_or(f64::MIN).total_cmp(&left.last_used.unwrap_or(f64::MIN)));
         profiles
-    }
-
-    /// A WebKit app has one set of files, shown as one profile named for the app.
-    fn web_kit_app_profiles(self, locations: &CoreImportLocations) -> Vec<CoreImportProfile> {
-        let Some(directory) = self.web_kit_app_directory(locations) else { return Vec::new() };
-        let name = self.browser_name().to_owned();
-        let directory_text = directory.to_string_lossy().into_owned();
-        if self == Self::Vane {
-            if !f::exists(&Self::vane_container(locations)) {
-                return Vec::new();
-            }
-            return vec![CoreImportProfile { name, directory: directory_text, last_used: None }];
-        }
-        let files: Vec<String> =
-            f::names(&directory).unwrap_or_default().into_iter().filter(|name| name.ends_with(".json")).collect();
-        if files.is_empty() {
-            return Vec::new();
-        }
-        let last_used = files.iter().filter_map(|file| f::modification_date(&directory.join(file))).reduce(f64::max);
-        vec![CoreImportProfile { name, directory: directory_text, last_used }]
     }
 
     /// Names and activity times from `Local State`, the profile picker's own list.
@@ -461,16 +430,6 @@ pub fn import_source_keeps_sidebar_files(source: CoreImportSource) -> bool {
 #[uniffi::export(name = "core_import_source_data_directory")]
 pub fn import_source_data_directory(source: CoreImportSource, locations: CoreImportLocations) -> Option<String> {
     source.data_directory(&locations).map(|path| path.to_string_lossy().into_owned())
-}
-
-#[uniffi::export(name = "core_import_source_web_kit_app_directory")]
-pub fn import_source_web_kit_app_directory(source: CoreImportSource, locations: CoreImportLocations) -> Option<String> {
-    source.web_kit_app_directory(&locations).map(|path| path.to_string_lossy().into_owned())
-}
-
-#[uniffi::export(name = "core_import_vane_container")]
-pub fn import_vane_container(locations: CoreImportLocations) -> String {
-    CoreImportSource::vane_container(&locations).to_string_lossy().into_owned()
 }
 
 #[uniffi::export(name = "core_import_chromium_user_data_directories")]

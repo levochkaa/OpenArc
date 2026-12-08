@@ -128,6 +128,7 @@ protocol BrowserBookmarkStoring {
     func insertFolder(title: String, toFolderID: String?, atIndex index: Int?) -> String?
     func importBookmarks(from source: BrowserBookmarkImportSource) -> BrowserBookmarkImportResult
     func importSafariBookmarks(from sourceURL: URL) -> BrowserBookmarkImportResult
+    func importBookmarksHTML(from sourceURL: URL) -> Int
     /// Adds bookmarks another browser's reader already found, in a folder named for it.
     func importBookmarkItems(
         _ items: [BrowserBookmarkImportItem],
@@ -142,6 +143,10 @@ extension BrowserBookmarkStoring {
 
     func importSafariBookmarks(from _: URL) -> BrowserBookmarkImportResult {
         BrowserBookmarkImportResult(source: .safari, importedCount: 0, sourceWasAvailable: false)
+    }
+
+    func importBookmarksHTML(from _: URL) -> Int {
+        0
     }
 
     func importBookmarkItems(
@@ -360,6 +365,12 @@ struct BrowserEmptyBookmarkStore: BrowserBookmarkStoring {
         let result = store.importSafariBookmarks(from: sourceURL)
         reload()
         return result
+    }
+
+    @discardableResult func importBookmarksHTML(from sourceURL: URL) -> Int {
+        let count = store.importBookmarksHTML(from: sourceURL)
+        reload()
+        return count
     }
 
     @discardableResult func importBookmarkItems(

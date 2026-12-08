@@ -193,7 +193,7 @@ struct BrowserProfileImporter {
     func savedLogins(key: Data?) -> [(login: BrowserSavedLogin, password: String)] {
         switch source.engine {
         case .chromium: key.map(logins(key:)) ?? []
-        case .firefox, .webkitApp: []
+        case .firefox, .orion: []
         case .safari: archiveURL.map { BrowserSafariArchive(url: $0).logins() } ?? []
         }
     }

@@ -25,3 +25,12 @@ extension BrowserImportedSidebar {
         self = try Self.reading { try coreImportCrestCheckpoint(data: data) }
     }
 }
+
+// MARK: - BrowserImportedSidebar + Zen
+
+/// Zen keeps its Spaces, folders, pinned tabs and Essentials in `zen-sessions.jsonlz4`.
+extension BrowserImportedSidebar {
+    init(zenSession data: Data) throws {
+        self = try Self.reading { try coreImportZenSession(data: data, symbols: BrowserImportSymbols.shared) }
+    }
+}

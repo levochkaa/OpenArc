@@ -1634,9 +1634,34 @@ enum BrowserStrings {
 
     static let onboardingImport = NSLocalizedString("browser.onboarding.import", comment: "First-run welcome window.")
 
+    static let settingsImportSection = NSLocalizedString(
+        "browser.settings.import_section",
+        comment: "Settings: section heading for importing data from other browsers or files.",
+    )
+
     static let settingsImport = NSLocalizedString(
         "browser.settings.import",
-        comment: "Settings: the button at the end of a browser's row under Import Bookmarks.",
+        comment: "Settings: the button at the end of a browser's row under Import Data.",
+    )
+
+    static let settingsImportBookmarksHTML = NSLocalizedString(
+        "browser.settings.import_bookmarks_html",
+        comment: "Settings: row title for importing bookmarks from a standard HTML bookmarks file.",
+    )
+
+    static let settingsImportBookmarksHTMLDetail = NSLocalizedString(
+        "browser.settings.import_bookmarks_html_detail",
+        comment: "Settings: detail text explaining HTML bookmarks import.",
+    )
+
+    static let settingsImportBookmarksHTMLEmpty = NSLocalizedString(
+        "browser.settings.import_bookmarks_html_empty",
+        comment: "Settings: alert message when an imported HTML bookmarks file contains no bookmarks.",
+    )
+
+    static let bookmarksImportedHTMLFolder = NSLocalizedString(
+        "browser.bookmarks.imported_html_folder",
+        comment: "Folder title for bookmarks imported from an HTML file.",
     )
 
     static let onboardingContinue = NSLocalizedString(
@@ -1850,11 +1875,6 @@ enum BrowserStrings {
     static let menuViewSource = NSLocalizedString(
         "browser.menu.view_source",
         comment: "View menu and command title that opens the page's HTML source in a new tab.",
-    )
-
-    static let settingsImportArcSidebar = NSLocalizedString(
-        "browser.settings.import_arc_sidebar",
-        comment: "Settings import button that adds Arc's Spaces, pinned tabs, folders and Favorites.",
     )
 
     static let sidebarImportUnavailable = NSLocalizedString(
@@ -4735,6 +4755,22 @@ enum BrowserStrings {
                 comment: "Folder title for bookmarks imported from another browser. Value: the browser's name.",
             ),
             browser,
+        )
+    }
+
+    static func settingsImportBookmarksHTMLResult(_ count: Int) -> String {
+        if count == 1 {
+            return NSLocalizedString(
+                "browser.settings.import_bookmarks_html_one",
+                comment: "Settings: alert message when one bookmark was imported from an HTML file.",
+            )
+        }
+        return String(
+            format: NSLocalizedString(
+                "browser.settings.import_bookmarks_html_result",
+                comment: "Settings: alert message showing how many bookmarks were imported from an HTML file.",
+            ),
+            count,
         )
     }
 

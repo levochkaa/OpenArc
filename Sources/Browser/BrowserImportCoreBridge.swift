@@ -27,7 +27,7 @@ extension BrowserImportEngine {
             case .chromium: .chromium
             case .firefox: .firefox
             case .safari: .safari
-            case .webkitApp: .webkitApp
+            case .orion: .orion
             }
     }
 }

@@ -1704,12 +1704,26 @@ NSMenuDelegate, NSUserInterfaceValidations {
     }
 
     /// Import from Another Browser: the welcome's import step on its own.
-    private func showImportFromBrowser() {
-        showOnboarding(importOnly: true)
+    private func showImportFromBrowser(selecting source: BrowserBookmarkImportSource? = nil) {
+        if let controller = onboardingController, controller.isImportOnly {
+            if let source {
+                controller.select(source: source)
+            }
+            controller.show()
+            return
+        }
+        showOnboarding(importOnly: true, initialSource: source)
     }
 
-    private func showOnboarding(importOnly: Bool = false) {
-        let controller = BrowserOnboardingWindowController(preferences: userPreferencesStore, importOnly: importOnly)
+    private func showOnboarding(
+        importOnly: Bool = false,
+        initialSource: BrowserBookmarkImportSource? = nil,
+    ) {
+        let controller = BrowserOnboardingWindowController(
+            preferences: userPreferencesStore,
+            importOnly: importOnly,
+            initialSource: initialSource,
+        )
         controller.importItems = { [weak self] items, profiles in
             await self?.importTargetModel?.importProfiles(profiles, items: items) ?? ""
         }
@@ -3968,7 +3982,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
     /// What a page's context menu needs from the application.
     private func connectPageCommands(to model: BrowserChromeModel) {
         model.onSavePageRequest = { [weak self] in self?.saveCurrentPage(nil) }
-        model.onImportFromBrowser = { [weak self] in self?.showImportFromBrowser() }
+        model.onImportFromBrowser = { [weak self] source in self?.showImportFromBrowser(selecting: source) }
         model.onOpenLinkInIncognito = { [weak self] url in
             guard let self else { return }
             createIncognitoWindow(copyingFullscreenFrom: activeBrowserWindow, firstURL: url)

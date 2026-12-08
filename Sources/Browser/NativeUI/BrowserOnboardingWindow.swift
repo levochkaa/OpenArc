@@ -86,6 +86,9 @@ enum BrowserOnboardingImportItem: String, CaseIterable {
     /// Titles of each browser's Spaces by the profile folder they live in, read once.
     private var spaceTitlesBySource = [BrowserBookmarkImportSource: [String: [String]]]()
 
+    /// Whether this window shows only the import step (opened from the menu or Settings).
+    var isImportOnly: Bool { steps == [.importing] }
+
     // MARK: Private
 
     private var step: Step { steps[stepIndex] }
@@ -115,7 +118,11 @@ enum BrowserOnboardingImportItem: String, CaseIterable {
         return max(visible.height - chrome, Self.minimumContentHeight)
     }
 
-    init(preferences: BrowserUserPreferencesStore, importOnly: Bool = false) {
+    init(
+        preferences: BrowserUserPreferencesStore,
+        importOnly: Bool = false,
+        initialSource: BrowserBookmarkImportSource? = nil,
+    ) {
         self.preferences = preferences
         self.steps = importOnly ? [.importing] : Step.allCases
         self.window = NSWindow(
@@ -125,8 +132,10 @@ enum BrowserOnboardingImportItem: String, CaseIterable {
             defer: false,
         )
         super.init()
-        // The most recently used browser with something to read; Safari waits for its ZIP.
-        self.selectedProfile = profiles.first { $0.hasImportableData } ?? profiles.first
+        // Pre-select the requested browser, else the most recently used one with data; Safari waits for its ZIP.
+        self.selectedProfile = initialSource.flatMap { source in profiles.first { $0.source == source } }
+            ?? profiles.first { $0.hasImportableData }
+            ?? profiles.first
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.isMovableByWindowBackground = true
@@ -155,6 +164,14 @@ enum BrowserOnboardingImportItem: String, CaseIterable {
         render()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func select(source: BrowserBookmarkImportSource) {
+        guard !isImportRunning, let profile = profiles.first(where: { $0.source == source }) else { return }
+        selectedProfile = profile
+        importState = .choosing
+        skippedProfiles = []
+        render()
     }
 
     func windowWillClose(_: Notification) { onFinish() }

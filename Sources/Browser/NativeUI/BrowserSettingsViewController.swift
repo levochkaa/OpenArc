@@ -324,17 +324,17 @@ final class BrowserSettingsClickableRow: NSView {
     }
 }
 
-// MARK: - BrowserSafariBookmarkImportPanel
+// MARK: - BrowserBookmarksHTMLImportPanel
 
-@MainActor private enum BrowserSafariBookmarkImportPanel {
+@MainActor private enum BrowserBookmarksHTMLImportPanel {
     static func chooseSourceURL() -> URL? {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.html, .zip]
+        panel.allowedContentTypes = [.html]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
-        panel.prompt = BrowserStrings.bookmarksImport
-        panel.title = BrowserBookmarkImportSource.safari.title
+        panel.prompt = BrowserStrings.settingsImport
+        panel.title = BrowserStrings.settingsImportBookmarksHTML
         return panel.runModal() == .OK ? panel.url : nil
     }
 }
@@ -1984,8 +1984,8 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                 ),
             ]),
             section(
-                BrowserStrings.bookmarksImport,
-                rows: [arcSidebarImportRow()] + BrowserBookmarkImportSource.allCases
+                BrowserStrings.settingsImportSection,
+                rows: BrowserBookmarkImportSource.allCases
                     .filter { source in
                         source.importsFromExportArchive || !source.importProfiles().isEmpty
                     }
@@ -1995,15 +1995,9 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                             bundleIdentifiers: source.bundleIdentifiers,
                             id: "import-\(source.rawValue)",
                         ) { [weak self] in
-                            guard let self else { return }
-                            if source == .safari {
-                                guard let url = BrowserSafariBookmarkImportPanel.chooseSourceURL() else { return }
-                                _ = model.bookmarksModel.importSafariBookmarks(from: url)
-                            } else {
-                                _ = model.importBookmarks(from: source)
-                            }
+                            self?.model.onImportFromBrowser?(source)
                         }
-                    },
+                    } + [bookmarksHTMLImportRow()],
             ),
             section(BrowserStrings.settingsAdvancedTab, rows: [
                 link(BrowserStrings.settingsMoreSettings, url: BrowserSettingsRoute.rootURL),
@@ -2108,24 +2102,37 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         }
     }
 
-    /// Arc's sidebar import, reported in an alert because it adds Spaces.
-    private func arcSidebarImportRow() -> NSView {
-        let model = model
-        return importRow(
-            BrowserStrings.settingsImportArcSidebar,
-            bundleIdentifiers: BrowserBookmarkImportSource.arc.bundleIdentifiers,
-            id: "import-arc-sidebar",
-        ) { [weak self] in
-            let message = model.importSidebarFromDisk(of: .arc)
+    /// Standard HTML bookmarks file import, covering any browser not listed directly.
+    private func bookmarksHTMLImportRow() -> NSView {
+        let button = BrowserActionButton(BrowserStrings.settingsImport) { [weak self] in
+            guard let self, let url = BrowserBookmarksHTMLImportPanel.chooseSourceURL() else { return }
+            let count = model.bookmarksModel.importBookmarksHTML(from: url)
             let alert = NSAlert()
-            alert.messageText = BrowserStrings.settingsImportArcSidebar
-            alert.informativeText = message
-            if let window = self?.view.window {
+            alert.messageText = BrowserStrings.settingsImportBookmarksHTML
+            alert.informativeText = count > 0
+                ? BrowserStrings.settingsImportBookmarksHTMLResult(count)
+                : BrowserStrings.settingsImportBookmarksHTMLEmpty
+            if let window = view.window {
                 alert.beginSheetModal(for: window)
             } else {
                 alert.runModal()
             }
         }
+        button.setAccessibilityLabel("\(BrowserStrings.settingsImport) \(BrowserStrings.settingsImportBookmarksHTML)")
+        button.setAccessibilityIdentifier("browser.settings.import-bookmarks-html")
+        let icon = NSImageView(image: BrowserSettingsIcon("doc.text", .systemBlue).image)
+        icon.setContentHuggingPriority(.required, for: .horizontal)
+        icon.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let label = BrowserNativeControls.stack(
+            [icon, titleDetail(
+                BrowserStrings.settingsImportBookmarksHTML,
+                detail: BrowserStrings.settingsImportBookmarksHTMLDetail,
+            )],
+            orientation: .horizontal,
+            spacing: 10,
+        )
+        label.alignment = .centerY
+        return row(label: label, control: button)
     }
 
     /// A browser to import from: its app icon and name, and an Import button at the row's end.

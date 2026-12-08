@@ -195,6 +195,7 @@
 "browser.bookmarks.import" = "Import Bookmarks";
 "browser.bookmarks.import.from" = "Import from %@";
 "browser.bookmarks.imported_from" = "Imported from %@";
+"browser.bookmarks.imported_html_folder" = "Imported Bookmarks";
 "browser.bookmarks.untitled_folder" = "Untitled Folder";
 "browser.bookmarks.hide_bar_action" = "Hide Bookmarks Bar";
 "browser.downloads.title" = "Downloads";
@@ -363,8 +364,13 @@
 "browser.settings.site_search.import.nothing" = "No site searches were found.";
 "browser.settings.site_search.import.missing" = "This browser has no profile on this Mac.";
 "browser.settings.site_search.import.result" = "Imported %d site searches.";
-"browser.settings.import_arc_sidebar" = "Arc Spaces, Pinned Tabs and Favorites";
+"browser.settings.import_section" = "Import Data";
 "browser.settings.import" = "Import";
+"browser.settings.import_bookmarks_html" = "Bookmarks File (HTML)";
+"browser.settings.import_bookmarks_html_detail" = "Bookmarks exported as an HTML file from any browser.";
+"browser.settings.import_bookmarks_html_empty" = "No bookmarks were found in this file.";
+"browser.settings.import_bookmarks_html_one" = "Imported 1 bookmark.";
+"browser.settings.import_bookmarks_html_result" = "Imported %d bookmarks.";
 "browser.sidebar_import.missing" = "%@'s sidebar was not found on this Mac.";
 "browser.sidebar_import.unreadable" = "%@'s sidebar could not be read.";
 "browser.sidebar_import.nothing" = "%@'s sidebar has no Spaces or Favorites to import.";

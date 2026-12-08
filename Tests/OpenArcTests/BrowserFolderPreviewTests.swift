@@ -188,7 +188,7 @@ import Testing
     @Test func importPasswordsFromAFieldsMenuOpensTheImport() {
         let f = SidebarDragFixture(temporary: ["x"])
         var opened = 0
-        f.model.onImportFromBrowser = { opened += 1 }
+        f.model.onImportFromBrowser = { _ in opened += 1 }
         f.driver.onPageContextCommand?(.importPasswords, "")
         #expect(opened == 1)
     }

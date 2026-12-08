@@ -114,6 +114,17 @@ final class BrowserChromiumBookmarkStore: BrowserBookmarkStoring {
         importBookmarkItems(loadSafariExportImportItems(from: sourceURL), from: .safari)
     }
 
+    @discardableResult func importBookmarksHTML(from sourceURL: URL) -> Int {
+        let loaded = loadSafariExportImportItems(from: sourceURL)
+        guard loaded.sourceWasAvailable, !loaded.items.isEmpty else {
+            return 0
+        }
+        return Int(core.importItems(
+            items: loaded.items.map(Self.coreItem),
+            folderTitle: BrowserStrings.bookmarksImportedHTMLFolder,
+        ))
+    }
+
     @discardableResult func importBookmarkItems(
         _ items: [BrowserBookmarkImportItem],
         from source: BrowserBookmarkImportSource,
@@ -146,11 +157,12 @@ final class BrowserChromiumBookmarkStore: BrowserBookmarkStoring {
             return ImportItems(sourceWasAvailable: !lists.isEmpty, items: lists.flatMap(\.self))
         case .safari:
             return ImportItems(sourceWasAvailable: false, items: [])
-        case .webkitApp:
-            let items = source.webKitAppDirectory(fileManager: fileManager).flatMap {
-                BrowserWebKitAppImport.bookmarkItems(of: source, directory: $0)
+        case .orion:
+            let lists = source.importProfiles(fileManager: fileManager).compactMap { profile in
+                coreImportProfileBookmarks(source: .orion, directory: profile.directory.path)?
+                    .map(BrowserBookmarkImportItem.init)
             }
-            return ImportItems(sourceWasAvailable: items != nil, items: items ?? [])
+            return ImportItems(sourceWasAvailable: !lists.isEmpty, items: lists.flatMap(\.self))
         }
     }
 

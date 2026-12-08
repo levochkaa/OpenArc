@@ -19,7 +19,7 @@ import Testing
 @MainActor struct BrowserRealImportTests {
     // MARK: Private
 
-    private static let sources: [BrowserBookmarkImportSource] = [.cra, .crest, .yab, .vane, .search]
+    private static let sources: [BrowserBookmarkImportSource] = [.cra, .crest, .zen]
 
     private static func importer(
         _ source: BrowserBookmarkImportSource,
@@ -92,15 +92,10 @@ import Testing
             do {
                 sidebar = try BrowserImportedSidebar.load(source, locations: locations)
             } catch {
-                let directory = source.webKitAppDirectory(in: locations) ?? newest.directory
+                let directory = newest.directory
                 let listing = Result { try FileManager.default.contentsOfDirectory(atPath: directory.path) }
                 report.append("  sidebar: \(error); listing \(directory.path): \(listing)")
-                // macOS keeps Vane's container from the test runner; that is not the reader's fault.
-                let kept = (try? listing.get()) == nil
-                    && error as? BrowserImportedSidebar.ImportError == .unreadable
-                if !kept {
-                    Issue.record("\(source.browserName) sidebar: \(error)")
-                }
+                Issue.record("\(source.browserName) sidebar: \(error)")
                 continue
             }
             #expect(!sidebar.spaces.isEmpty, "\(source.browserName) has a Space")

@@ -483,6 +483,21 @@ import Testing
         #expect(Array(importMenu.itemTitles.dropFirst()) == installed)
     }
 
+    @Test func advancedImportRowsOpenUnifiedImporterWithoutDuplicateArcRow() throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanup() }
+        var requestedSource: BrowserBookmarkImportSource?
+        fixture.model.onImportFromBrowser = { requestedSource = $0 }
+
+        let controller = fixture.controller(.advanced)
+        #expect(find("browser.settings.import-arc-sidebar", in: controller.view) == nil)
+        #expect(find("browser.settings.import-bookmarks-html", in: controller.view) as? BrowserActionButton != nil)
+
+        let safari = try #require(find("browser.settings.import-safari", in: controller.view) as? BrowserActionButton)
+        safari.performClick(nil)
+        #expect(requestedSource == .safari)
+    }
+
     private func find(_ id: String, in view: NSView) -> NSView? {
         descendants(view).first { $0.accessibilityIdentifier() == id }
     }

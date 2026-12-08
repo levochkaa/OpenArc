@@ -366,10 +366,7 @@ pub fn load_with(
         CoreImportSource::Arc => super::arc::sidebar(&read(&support.join("Arc/StorableSidebar.json"))?, symbols),
         CoreImportSource::Cra => super::cra::cra_sidebar(&read(&support.join("Cra/sidebar.json"))?),
         CoreImportSource::Crest => super::cra::crest_session(&support.join("Crest/ControlPlane/session.sqlite")),
-        CoreImportSource::Search | CoreImportSource::Vane | CoreImportSource::Yab => {
-            let directory = source.web_kit_app_directory(locations).ok_or(CoreSidebarImportError::Missing)?;
-            super::webkit_apps::sidebar(source, &directory)
-        }
+        CoreImportSource::Zen => super::zen::sidebar(locations, symbols),
         _ => Err(CoreSidebarImportError::Missing),
     }
 }
@@ -409,9 +406,9 @@ pub fn import_crest_checkpoint(data: Bytes) -> SidebarResult {
     super::cra::crest_checkpoint(&data)
 }
 
-#[uniffi::export(name = "core_import_web_kit_app_sidebar")]
-pub fn import_web_kit_app_sidebar(source: CoreImportSource, directory: String) -> SidebarResult {
-    super::webkit_apps::sidebar(source, Path::new(&directory))
+#[uniffi::export(name = "core_import_zen_session")]
+pub fn import_zen_session(data: Bytes, symbols: Arc<dyn CoreImportSymbols>) -> SidebarResult {
+    super::zen::zen_session(&data, None, symbols.as_ref())
 }
 
 /// A theme from `#RRGGBB` colors, for shared Spaces.

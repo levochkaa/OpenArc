@@ -11,10 +11,11 @@ pub mod firefox;
 mod fixture_tests;
 pub mod foundation;
 pub mod netscape;
+pub mod orion;
 pub mod safari;
 pub mod sidebar;
 pub mod sources;
-pub mod webkit_apps;
+pub mod zen;
 
 use std::path::Path;
 
@@ -26,9 +27,7 @@ pub enum CoreImportEngine {
     Chromium,
     Firefox,
     Safari,
-    /// A WebKit browser with its own sidebar files. Its cookies and keychain items belong to it and cannot be
-    /// read, so only its files come across.
-    WebkitApp,
+    Orion,
 }
 
 /// A browser OpenArc can import from, in the order the import lists show them.
@@ -40,7 +39,9 @@ pub enum CoreImportSource {
     Brave,
     Edge,
     Opera,
+    OperaGx,
     Vivaldi,
+    Yandex,
     Helium,
     Comet,
     Atlas,
@@ -55,9 +56,7 @@ pub enum CoreImportSource {
     Floorp,
     Waterfox,
     Safari,
-    Yab,
-    Vane,
-    Search,
+    Orion,
 }
 
 /// What an import can bring over.
@@ -166,7 +165,7 @@ pub fn import_profile_bookmarks(source: CoreImportSource, directory: String) -> 
         }
         CoreImportEngine::Firefox => firefox::bookmark_items(directory),
         CoreImportEngine::Safari => None,
-        CoreImportEngine::WebkitApp => webkit_apps::bookmark_items(source, directory),
+        CoreImportEngine::Orion => orion::bookmark_items(directory),
     }
 }
 
@@ -184,7 +183,7 @@ pub fn import_profile_history(source: CoreImportSource, directory: String, limit
         CoreImportEngine::Chromium => chromium::history(directory, limit),
         CoreImportEngine::Firefox => firefox::history(directory, limit),
         CoreImportEngine::Safari => Vec::new(),
-        CoreImportEngine::WebkitApp => webkit_apps::history(source, directory, limit),
+        CoreImportEngine::Orion => orion::history(directory, limit),
     }
 }
 
@@ -219,7 +218,7 @@ pub fn import_profile_cookies(
     match source.engine() {
         CoreImportEngine::Chromium => key.map(|key| chromium::cookies(directory, &key, now)).unwrap_or_default(),
         CoreImportEngine::Firefox => firefox::cookies(directory, now),
-        CoreImportEngine::Safari | CoreImportEngine::WebkitApp => Vec::new(),
+        CoreImportEngine::Safari | CoreImportEngine::Orion => Vec::new(),
     }
 }
 
@@ -235,14 +234,10 @@ pub fn import_firefox_profiles(root: String) -> Vec<CoreImportProfile> {
     firefox::profiles(Path::new(&root))
 }
 
-#[uniffi::export(name = "core_import_search_profile_names")]
-pub fn import_search_profile_names(directory: String) -> std::collections::HashMap<String, String> {
-    webkit_apps::search_profile_names(Path::new(&directory))
-}
-
-#[uniffi::export(name = "core_import_vane_profile_names")]
-pub fn import_vane_profile_names(directory: String) -> std::collections::HashMap<String, String> {
-    webkit_apps::vane_profile_names(Path::new(&directory))
+/// Orion profiles in a data folder.
+#[uniffi::export(name = "core_import_orion_profiles")]
+pub fn import_orion_profiles(root: String) -> Vec<CoreImportProfile> {
+    orion::profiles(Path::new(&root))
 }
 
 #[cfg(test)]

@@ -80,7 +80,9 @@ private func makePlaces(at url: URL, _ fill: (Database) throws -> Void) throws {
         .brave: "BraveSoftware/Brave-Browser/Default",
         .edge: "Microsoft Edge/Default",
         .opera: "com.operasoftware.Opera",
+        .operaGX: "com.operasoftware.OperaGX",
         .vivaldi: "Vivaldi/Default",
+        .yandex: "Yandex/YandexBrowser/Default",
         .helium: "net.imput.helium/Default",
         .comet: "Comet/Default",
         .atlas: "com.openai.atlas/browser-data/host/Default",
@@ -169,7 +171,7 @@ private func makePlaces(at url: URL, _ fill: (Database) throws -> Void) throws {
     #expect(zen.profiles.map(\.name) == ["Default (release)"])
     #expect(zen.lastUsed == Date(timeIntervalSince1970: 9000))
     #expect(zen.applicationURL?.lastPathComponent == "Zen.app")
-    #expect(zen.supportedItems == [.bookmarks, .history, .signIns])
+    #expect(zen.supportedItems == [.spaces, .bookmarks, .history, .signIns])
     #expect(zen.hasImportableData)
     let chrome = detected[1]
     #expect(chrome.applicationURL == nil)
@@ -189,10 +191,11 @@ private func makePlaces(at url: URL, _ fill: (Database) throws -> Void) throws {
 
 @Test func browsersWithSidebarFilesOfferSpacesAndUnknownKeychainsOfferNoSecrets() {
     #expect(BrowserBookmarkImportSource.allCases.filter { $0.supportedImportItems.contains(.spaces) }
-        == [.arc, .cra, .crest, .yab, .vane, .search])
-    #expect(BrowserBookmarkImportSource.allCases.filter { $0.engine == .webkitApp }.allSatisfy {
-        $0.keychainService == nil && $0.supportedImportItems.isDisjoint(with: [.passwords, .signIns])
-    })
+        == [.arc, .cra, .crest, .zen])
+    #expect(BrowserBookmarkImportSource.orion.keychainService == nil)
+    #expect(BrowserBookmarkImportSource.orion.supportedImportItems == [.bookmarks, .history])
+    #expect(BrowserBookmarkImportSource.operaGX.keychainService == "Opera Safe Storage")
+    #expect(BrowserBookmarkImportSource.yandex.keychainService == "Yandex Safe Storage")
     #expect(!BrowserBookmarkImportSource.atlas.supportedImportItems.contains(.passwords))
     #expect(!BrowserBookmarkImportSource.atlas.supportedImportItems.contains(.signIns))
     #expect(BrowserBookmarkImportSource.helium.keychainService == "Helium Storage Key")
@@ -421,4 +424,81 @@ private func makeSafariArchive() throws -> URL {
     let folder = try #require(store.loadBookmarkBarItems().first)
     #expect(folder.title == BrowserBookmarkImportSource.zen.importedFolderTitle)
     #expect(folder.children.map(\.urlString) == ["https://example.com/"])
+}
+
+@Test func bookmarksImportedFromHTMLFileLandInImportedBookmarksFolder() throws {
+    let directory = try makeDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let htmlFile = directory.appendingPathComponent("bookmarks.html")
+    try Data("""
+    <!DOCTYPE NETSCAPE-Bookmark-file-1>
+    <HTML><BODY><DL><p>
+    <DT><H3>Dev</H3>
+    <DL><p>
+        <DT><A HREF="https://example.com/docs">Docs</A>
+    </DL><p>
+    </DL></BODY></HTML>
+    """.utf8).write(to: htmlFile)
+
+    let store = BrowserChromiumBookmarkStore(profileDirectoryCandidates: [directory])
+    let count = store.importBookmarksHTML(from: htmlFile)
+    #expect(count == 1)
+    let folder = try #require(store.loadBookmarkBarItems().first)
+    #expect(folder.title == BrowserStrings.bookmarksImportedHTMLFolder)
+    #expect(folder.children.first?.title == "Dev")
+    #expect(folder.children.first?.children.map(\.urlString) == ["https://example.com/docs"])
+}
+
+// MARK: - Orion
+
+@Test func orionProfilesBookmarksAndHistoryAreRead() throws {
+    let home = try FakeHome()
+    defer { home.cleanup() }
+    let orionRoot = home.locations.applicationSupport.appendingPathComponent("Orion", isDirectory: true)
+    let defaultsDir = orionRoot.appendingPathComponent("Defaults", isDirectory: true)
+    try FileManager.default.createDirectory(at: defaultsDir, withIntermediateDirectories: true)
+
+    let manifest: [String: Any] = [
+        "defaults": ["name": "Personal"],
+        "profiles": [],
+    ]
+    let manifestData = try PropertyListSerialization.data(fromPropertyList: manifest, format: .binary, options: 0)
+    try manifestData.write(to: orionRoot.appendingPathComponent("profiles"))
+
+    let favourites: [String: Any] = [
+        "f1": ["id": "f1", "parentId": "0", "type": "folder", "title": "Search", "index": 0],
+        "b1": [
+            "id": "b1",
+            "parentId": "f1",
+            "type": "bookmark",
+            "title": "Kagi",
+            "url": "https://kagi.com/",
+            "index": 0,
+        ],
+    ]
+    let favData = try PropertyListSerialization.data(fromPropertyList: favourites, format: .binary, options: 0)
+    try favData.write(to: defaultsDir.appendingPathComponent("favourites.plist"))
+
+    let queue = try DatabaseQueue(path: defaultsDir.appendingPathComponent("history").path)
+    try queue.write { db in
+        try db.execute(sql: """
+        CREATE TABLE history_items (ID INTEGER PRIMARY KEY, TITLE TEXT, URL TEXT, LAST_VISIT_TIME REAL, VISIT_COUNT INTEGER);
+        INSERT INTO history_items VALUES (1, 'Kagi', 'https://kagi.com/', 750000000.0, 4);
+        """)
+    }
+    try queue.close()
+
+    let profiles = BrowserBookmarkImportSource.orion.importProfiles(in: home.locations)
+    #expect(profiles.map(\.name) == ["Personal"])
+    let detected = try #require(BrowserProfileImporter.detected(locations: home.locations) { _ in nil }
+        .first { $0.source == .orion })
+    #expect(detected.supportedItems == [.bookmarks, .history])
+    #expect(detected.bookmarkItems() == [
+        BrowserBookmarkImportItem(title: "Search", urlString: nil, children: [
+            BrowserBookmarkImportItem(title: "Kagi", urlString: "https://kagi.com/", children: []),
+        ]),
+    ])
+    let history = detected.history()
+    #expect(history.map(\.urlString) == ["https://kagi.com/"])
+    #expect(history.first?.visitCount == 4)
 }

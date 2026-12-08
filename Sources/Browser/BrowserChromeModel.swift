@@ -486,8 +486,8 @@ enum BrowserWindowMode: Equatable {
     /// Opens a link in a new window of this profile, as a new tab there; false when
     /// there is no such window.
     var onOpenLinkInNewWindow: ((URL) -> Bool)?
-    /// Import Passwords from a text field's menu: the import of another browser's data.
-    var onImportFromBrowser: (() -> Void)?
+    /// Import from Another Browser: opens the importer, optionally pre-selected on a browser.
+    var onImportFromBrowser: ((BrowserBookmarkImportSource?) -> Void)?
     /// UI-only: Copy URL from the menu or its shortcut copied this address.
     var onCopiedCurrentURL: ((URL) -> Void)?
     /// An agent acts in one of this window's pages: the window shows who, with a way to stop it.
@@ -1745,7 +1745,7 @@ enum BrowserWindowMode: Equatable {
         case .viewSource:
             _ = viewSourceOfSelectedTab()
         case .importPasswords:
-            onImportFromBrowser?()
+            onImportFromBrowser?(nil)
         case .captureImage:
             if let png = Data(base64Encoded: argument) {
                 presentCapturedImage(png: png)
