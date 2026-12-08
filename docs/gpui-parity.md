@@ -226,7 +226,10 @@ header titles in the header's color with the dividers between them, its cells tr
 ends them and its text sits as its labels set it; the create menu's keys end at the row's end less their own width
 and its symbols and titles sit half a point lower; a shortcut's title keeps a label's 2 pt inset, and the shortcuts'
 search field its own placeholder color and insets; a label's height follows AppKit's at every size (15, 18, 23–26 pt
-were a point off). `settings-shortcuts` 1.7 %, `settings-max` 1.4 %, `onboarding-look` 2.2 %.
+were a point off). `settings-shortcuts` 1.7 %, `settings-max` 1.4 %, `onboarding-look` 2.2 %. The link status pill
+(`link-status`, `link-status-gone`, two steps more), a loaded page's icon (only the one it names, no longer its
+site's: the teal dot on the Max fixture's pages) and Back after Instant Links; the Max steps play in both copies at
+once, every one at 2.0 % or less (see Max).
 
 **Fixed in the final round.** A tab let go on a closed folder: GPUI showed the hover of the row under the pointer
 right after the drop, and the folder preview it opens, which as a window of its own took the browser window's key
@@ -949,14 +952,17 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   page" with ⌘↩ under the bar; ⌘↩, or Return without a match, reads the page's text and streams the answer into a
   card there. Instant Links: Shift-Return on a search opens a blank tab at the top of Today at once, each search the
   model plans in a tab below it, each going to its first results (the core's `instant_links` script), then side by
-  side or in a Today folder when asked. Steps (`max-*`, background, behind a proxy that answers nothing; the model
-  words each copy's answers afresh): `max-tidy-wave` 2.4 %, `max-tidy-done` 1.7 %, `max-pin-title` 1.0 %,
-  `max-pin-title-done` 0.9 %, `max-ask-row` 1.2 %, `max-ask-answer` 1.2 %, `max-ask-closed` 0.9 %,
-  `max-preview-loading` 3.1 %, `max-preview` 2.0 %, `max-preview-closed` 1.2 %, `max-download` 0.5 %,
-  `max-download-undo` 0.3 % (Undo pressed through accessibility takes the name back in GPUI only: the AppKit card's
-  buttons answer no press action), `max-instant-blank` 1.8 %, `max-instant` 1.4 %. Left: no beep when Tidy Tabs finds
-  nothing to group (the checks play no sound), a search loaded from the blank tab keeps it in Back, and the link
-  status pill.
+  side or in a Today folder when asked; Back stays off on a tab whose only earlier page is the blank one (the Chrome
+  shim's `reportLoading`, as the Mac app's `PeerPageCanGoBack`). Steps (`max-*`, background, behind a proxy that
+  answers nothing; the model words each copy's answers afresh, so Today's headings differ by copy; both copies play
+  each step at once, as one after the other the first one ran ahead: its Tidy Downloads card gone before the capture
+  and Undo, its preview loaded, its Tidy Tabs done, the agent's pill left in the second one only): `max-tidy-wave`
+  0.6 %, `max-tidy-done` 1.7 %, `max-pin-title` 0.9 %, `max-pin-title-done` 0.8 %, `max-ask-row` 1.1 %,
+  `max-ask-answer` 1.2 %, `max-ask-closed` 0.8 %, `max-preview-loading` 1.4 %, `max-preview` 1.6 %,
+  `max-preview-closed` 0.9 %, `max-download` 2.0 % (the AppKit copy also shows the engine's own download bubble, a
+  window of the engine over the address field: open), `max-download-undo` 0.8 % (Undo pressed through accessibility
+  takes the name back in both), `max-instant-blank` 1.4 %, `max-instant` 1.4 % (2026-12-08). Left: no beep when Tidy
+  Tabs finds nothing to group (the checks play no sound).
 - Handoff. GPUI: the window offers its shown web page as an `NSUserActivityTypeBrowsingWeb` activity, current while
   the window is key, and a page handed over from another device opens in a new tab (the app delegate, GPUI's or the
   Chrome engine's, learns `application:continueUserActivity:restorationHandler:`). Siri and Shortcuts
@@ -1028,10 +1034,19 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 ### Over the page
 
 - Find in page (`BrowserFindBarNSView`), the tab switcher (⌃Tab, `BrowserTabSwitcherNSView`), link status pill
-  (0.45 s delay, 0.2 s in), the page loading bar (pulse and highlight cycle, spring open, 0.33 s close), the mini
+  (`BrowserLinkStatusView`, 0.45 s delay, 0.2 s in), the page loading bar (pulse and highlight cycle, spring open, 0.33 s close), the mini
   player (0.2 s grow, 0.17 s shrink), Capture Area and the capture card, the update toast (spring 0.6 / 0.4, open
   0.33 / 0.7), the sad tab, JavaScript dialogs and HTTP sign-in, before-unload confirmation, site permission
   prompts (`BrowserSitePermissionPromptView`), password prompts, download rename.
+- Link status pill (`BrowserLinkStatusView`). GPUI (`window/link_status.rs`): the address the engine reports for the
+  link under the pointer in the shown page (`PageEvent::StatusChanged`), without its scheme, `www.` or trailing slash,
+  in 11 pt white on black at 85 % with a white 15 % line, 22 pt tall, 6 pt inside the page's bottom leading corner,
+  as wide as its text plus 24 pt and at most 60 % of the page, truncated in the middle. It shows 0.45 s after the
+  pointer reaches a link (the window's first at once, as AppKit's first visibility change does, then fading in over
+  0.2 s), follows from link to link at once and fades out over 0.1 s keeping its address. Steps `link-status` 1.0 %
+  and `link-status-gone` 0.9 % (with the Max steps: the agent's `hover`; the rest is Today's headings, worded per copy),
+  the pill's fill, line and text on the same pixels. GPUI draws it in the window, under a page that covers the window
+  (Linux, Windows) it does not show yet.
 - Capture… (`BrowserAreaCaptureOverlay`, `BrowserCaptureCardView`), from File ▸ Capture… (⇧⌘2) and the site control
   center's Capture. GPUI (`window/area_capture.rs`): a window of its own over the page (pages cover the browser
   window's drawing) shows the page's picture (the engine's `capturePreviewWithMaximumPixelWidth:`) in gray at three

@@ -4223,7 +4223,7 @@ SCENARIO.extend(TODAY_HEADING_STEPS)
 MAX_FEATURES = ["tidyTabs", "instantLinks", "fiveSecondPreviews", "askOnPage", "tidyTabTitles", "tidyDownloads"]
 MAX_TOPICS = ["pasta", "sourdough", "ramen", "lisbon", "kyoto", "reykjavik"]
 MAX_STEPS: list[dict] = [
-    {"name": "max-setup", "max": [["setup"]], "settle": 1.0},
+    {"name": "max-setup", "max": [["setup"]], "settle": 1.0, "together": False},
     # Tidy Today Tabs with six topics in Today: the divider's line turns into the moving wave, Tidy shown beside it;
     # then the tabs under the model's headings.
     {"name": "max-tidy-wave", "max": [*[["open", f"max/{topic}.html"] for topic in MAX_TOPICS],
@@ -4244,6 +4244,11 @@ MAX_STEPS: list[dict] = [
      "settle": 0, "still": False},
     {"name": "max-preview", "max": [["wait", 10]], "settle": 0.5},
     {"name": "max-preview-closed", "max": [["flags", ""], ["post", "escape"]], "settle": 1.0},
+    # The link status pill: the address of the link under the pointer at the page's bottom leading corner, 0.45 s
+    # after the pointer rests on it (no preview: no Shift, and the page is not a search's); it fades when the pointer
+    # leaves the links.
+    {"name": "link-status", "max": [["hover", "#kyoto"], ["wait", 1]], "settle": 0.5},
+    {"name": "link-status-gone", "max": [["hover", "h1"], ["wait", 0.6]], "settle": 0.5},
     # Tidy Downloads: a finished download gets a clearer name, the card above the sidebar's footer; Undo puts the
     # old name back.
     {"name": "max-download", "max": [["open", "max/download.html"], ["wait", 4]], "settle": 0.5, "still": False},
@@ -4259,10 +4264,22 @@ SCENARIO.extend(MAX_STEPS)
 
 
 def max_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
-    """Plays a Max step's actions in each copy, then compares the windows."""
+    """Plays a Max step's actions in both copies at once, then compares the windows. One copy after the other, the
+    first one's state ran ahead by the second one's waits: its Tidy Downloads card gone (8 s) before the capture and
+    Undo, its preview loaded and its Tidy Tabs done, the agent's pill left only in the second one."""
     notes = {}
-    for copy in copies:
-        notes[copy.kind] = max_actions(step["max"], copy)
+    if step.get("together", True):
+        def play_copy(copy: Copy) -> None:
+            notes[copy.kind] = max_actions(step["max"], copy)
+
+        threads = [threading.Thread(target=play_copy, args=(copy,)) for copy in copies]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+    else:
+        for copy in copies:
+            notes[copy.kind] = max_actions(step["max"], copy)
     time.sleep(step.get("settle", 1.0))
     if step.get("still", True):
         settle_both(copies, out / f"{step['name']}.settle")
