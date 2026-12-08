@@ -549,12 +549,13 @@ impl BrowserWindow {
 
     fn show_devtools(&mut self, panel: Option<&str>, cx: &mut Context<Self>) {
         if let Some(page) = self.shown_page_id() {
-            self.engine.show_devtools(page, panel);
-            // On the Mac the window the tools open in docks beside the page.
+            // On the Mac the window the tools open in docks beside the page: the windows are noted before the
+            // engine opens it, which it may do at once.
             #[cfg(target_os = "macos")]
             self.expect_devtools(cx);
             #[cfg(not(target_os = "macos"))]
             let _ = cx;
+            self.engine.show_devtools(page, panel);
         }
     }
 

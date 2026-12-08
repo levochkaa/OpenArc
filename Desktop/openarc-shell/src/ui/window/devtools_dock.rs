@@ -111,8 +111,8 @@ impl BrowserWindow {
         sender
     }
 
-    /// After a request for the shown tab's tools: the window the engine opens is docked beside its page, unless the
-    /// tools open in a window of their own or are docked already.
+    /// Before a request for the shown tab's tools: the window the engine opens is docked beside its page, unless the
+    /// tools open in a window of their own or are docked already (the request closes them then).
     pub(super) fn expect_devtools(&mut self, cx: &mut Context<Self>) {
         let Some(tab) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };
         if dock_side() == DockSide::Window || self.docked_devtools.tools.contains_key(&tab) {
