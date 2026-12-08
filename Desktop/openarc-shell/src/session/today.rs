@@ -7,12 +7,15 @@ use openarc_core::{
     sidebar::{CoreSidebarContainer, CoreSidebarSection},
     sync::model::CoreTabPlacement,
     today_groups::{
-        CoreTodayGroup, CoreTodayGroupEdit, CoreTodaySpace, CoreTodayTab, folder_created, groups_pruned,
-        tab_moved_to_folder, tab_removed_from_group,
+        CoreTidyGroup, CoreTodayGroup, CoreTodayGroupEdit, CoreTodaySpace, CoreTodayTab, folder_created, groups_pruned,
+        groups_regrouped, groups_tidied, tab_moved_to_folder, tab_removed_from_group,
     },
 };
 
 use super::{DEFAULT_FOLDER_TITLE, Session, TabId, new_id};
+
+/// Tidy Tabs' Undo name (`BrowserStrings.maxTidyTabs`).
+pub const TIDY_TABS: &str = "browser.max.tidy_tabs";
 
 /// A Today folder's row id in the sidebar, apart from a pinned folder's.
 pub const TODAY_FOLDER_PREFIX: &str = "today:";
@@ -172,6 +175,55 @@ impl Session {
         self.apply_today_edit(tab_id, edit)
     }
 
+    /// A Space's Today tabs Tidy Tabs sorts: those in no folder, in sidebar order, as the Mac app leaves the
+    /// person's own folders alone.
+    pub fn tidy_candidates(&self, space_id: &str) -> Vec<TabId> {
+        self.rows(space_id)
+            .temporary
+            .into_iter()
+            .filter(|id| self.today_group_of(id).is_none_or(|group| group.is_folder != Some(true)))
+            .collect()
+    }
+
+    /// Tidy Tabs: the Space's Today tabs under the headings proposed, each a title and its tabs, after the tabs in
+    /// none, as one Undo step (`applyTodayGroups`). The Space's earlier headings go; folders stay. False when a
+    /// proposal names no tab of the Space.
+    pub fn apply_tidy_groups(&mut self, space_id: &str, proposals: Vec<(String, Vec<TabId>)>) -> bool {
+        let ids = proposals.iter().map(|_| new_id()).collect();
+        let proposals = proposals.into_iter().map(|(title, tab_ids)| CoreTidyGroup { title, tab_ids }).collect();
+        let Some(edit) = groups_tidied(self.today_tabs(space_id), space_id.to_owned(), proposals, ids) else {
+            return false;
+        };
+        if edit.groups.is_empty() {
+            return false;
+        }
+        self.recording(TIDY_TABS, |session| session.reorder_today(space_id, &edit.order));
+        self.today_groups = groups_regrouped(self.today_groups.clone(), space_id.to_owned(), edit.groups);
+        self.today_seen = self.today_spaces();
+        true
+    }
+
+    /// Puts a Today tab right below another of its Space's, as Instant Links places each tab it opens.
+    pub fn place_today_tab_after(&mut self, tab_id: &str, previous: &str) -> bool {
+        let Some(space) = self.tab(previous).map(|tab| tab.space_id().to_owned()) else { return false };
+        let mut order: Vec<TabId> = self.rows(&space).temporary.into_iter().filter(|id| id != tab_id).collect();
+        let Some(at) = order.iter().position(|id| id == previous) else { return false };
+        if self.tab(tab_id).is_none_or(|tab| tab.space_id() != space) {
+            return false;
+        }
+        order.insert(at + 1, tab_id.to_owned());
+        self.reorder_today(&space, &order);
+        self.today_seen = self.today_spaces();
+        true
+    }
+
+    /// A Today folder of these tabs, named `title`, as Instant Links makes one for what it opened. Returns its row id.
+    pub fn create_named_today_folder(&mut self, tab_ids: &[TabId], title: &str) -> Option<String> {
+        let id = self.create_today_folder(tab_ids)?;
+        self.rename_today_group(&id, title);
+        Some(id)
+    }
+
     /// Remove from Folder or Group: the tab goes right below its group.
     pub fn remove_tab_from_today_group(&mut self, tab_id: &str) -> bool {
         let Some(edit) = tab_removed_from_group(self.today_groups.clone(), self.all_today_tabs(), tab_id.to_owned())
@@ -301,6 +353,22 @@ mod tests {
         assert!(session.today_group_of(&today[0]).is_none());
         assert!(session.remove_tab_from_today_group(&today[2]));
         assert!(session.today_folders("work").is_empty());
+    }
+
+    #[test]
+    fn tidy_tabs_puts_the_proposed_groups_under_headings_after_the_rest() {
+        let (mut session, today) = three_today_tabs();
+        let proposals = vec![("Reading".to_owned(), vec![today[0].clone(), today[2].clone()])];
+        assert!(session.apply_tidy_groups("work", proposals));
+        let rows = session.rows("work").temporary;
+        assert_eq!(rows.len(), today.len());
+        assert_eq!(&rows[rows.len() - 2..], &[today[0].clone(), today[2].clone()]);
+        let heading = session.today_group_of(&today[0]).expect("grouped");
+        assert_eq!(heading.title, "Reading");
+        assert_eq!(heading.is_folder, None);
+        assert_eq!(session.tidy_candidates("work").len(), today.len());
+        // A proposal naming no tab of the Space changes nothing.
+        assert!(!session.apply_tidy_groups("work", vec![("None".to_owned(), vec!["missing".to_owned()])]));
     }
 
     #[test]
