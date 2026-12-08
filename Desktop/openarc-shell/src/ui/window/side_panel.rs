@@ -3,8 +3,8 @@
 //! as tall as it; a 38 pt header with the extension's icon (16 pt, 10 pt in), its name in 12.5 pt semibold and a close
 //! button (24 pt, 10 pt in), and the panel's page below, its bottom corners rounded with the page's. It opens when
 //! the extension's toolbar action asks for it, or when an action with a panel ran by itself; it slides in from the
-//! window's edge while fading in on the sidebar's curve (0.08 s), the page making room at once, and leaves the same
-//! way with the page widening at once. Its page closing (`window.close()`) closes it.
+//! window's edge while fading in on the sidebar's curve (0.08 s), the page making room at once; its close button
+//! takes it away in the next frame, the page widening with it. Its page closing (`window.close()`) closes it.
 //!
 //! The panel takes the side area the Mac app's chat panel shares: the page's trailing reserve here is the panel's,
 //! and a chat panel takes its own beyond it on the window's edge (`BrowserWindowChromeLayout.extensionFrame`).
@@ -101,13 +101,13 @@ impl BrowserWindow {
         cx.notify();
     }
 
-    /// The panel's close button: it slides out and its page closes once it has gone.
+    /// The panel's close button: the panel and its page go in the next frame, the page taking its room back, as the
+    /// AppKit panel does (recorded: gone from one frame to the next).
     pub(super) fn close_extension_side_panel(&mut self, cx: &mut Context<Self>) {
         if self.side_panels.extension.is_none() || !self.side_panels.open {
             return;
         }
-        self.side_panels.open = false;
-        self.side_panels.shown.set(0., Curve::SIDEBAR);
+        self.close_side_panel_page();
         cx.notify();
     }
 
@@ -149,10 +149,6 @@ impl BrowserWindow {
         }
         if self.side_panels.shown.is_running() {
             window.request_animation_frame();
-        } else if !self.side_panels.open {
-            // Gone: its page closes with it.
-            self.close_side_panel_page();
-            return None;
         }
         let progress = self.side_panels.shown.value();
         let panel = self.side_panels.extension.as_ref()?;
