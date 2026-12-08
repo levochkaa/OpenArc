@@ -420,6 +420,8 @@ pub struct BrowserWindow {
     sidebar_visible: bool,
     /// 0 with the sidebar beside the page, 1 with it gone; moves between them.
     sidebar_hidden: Animated,
+    /// The window's background as last set: blurred (Settings' blurred background) and dark, or solid.
+    background_mode: Option<(bool, bool)>,
     /// The floating sidebar being pinned: where it floated from the sidebar's edge as it began, while it moves into
     /// its place with the floating sidebar's corners and background, and its border fading (1 to 0).
     sidebar_pin: Option<(Pixels, Animated)>,
@@ -672,6 +674,7 @@ impl BrowserWindow {
             mini_players: Default::default(),
             sidebar_visible: true,
             sidebar_hidden: Animated::new(0.),
+            background_mode: None,
             sidebar_pin: None,
             hover_sidebar: Animated::new(0.),
             hover_sidebar_task: None,
@@ -3470,6 +3473,14 @@ impl Render for BrowserWindow {
         .then(|| gpui::Bounds::new(page_frame.origin, gpui::size(content_width, px(window_drag::PAGE_TOP_STRIP))));
         window_drag::set_page_top(window, page_top_strip);
         sidebar_drag::forget_sidebar_bounds(window);
+        // Settings' blurred background, on by default as in the Mac app: what lies behind the window shows blurred
+        // under the theme, as `BrowserChromeBackgroundNSView` draws it; an incognito window keeps its slate.
+        let blurred = !self.windows.incognito
+            && crate::ui::settings::prefs::flag(crate::ui::settings::prefs::key::BLURRED_BACKGROUND, true);
+        if self.background_mode != Some((blurred, theme.dark)) {
+            self.background_mode = Some((blurred, theme.dark));
+            crate::platform::set_window_blur(window, blurred, theme.dark);
+        }
         div()
             .id("browser-window")
             // The tab switcher's Escape works while it is open.
@@ -3478,7 +3489,7 @@ impl Render for BrowserWindow {
             .size_full()
             .relative()
             .overflow_hidden()
-            .bg(theme.solid_background)
+            .when(!blurred, |root| root.bg(theme.solid_background))
             .child(background)
             // The window's margins around the page move it, and a double click there zooms it.
             .when(!window.is_fullscreen(), |root| {

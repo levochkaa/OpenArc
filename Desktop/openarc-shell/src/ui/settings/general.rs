@@ -114,7 +114,8 @@ pub(super) fn render(
             key::BLURRED_BACKGROUND,
             true,
             colors,
-            |_, _| {},
+            // The browser windows blur what lies behind them, or take their solid color, at once.
+            |_, cx| crate::ui::window::windows::redraw_all(cx),
         ),
         toggle(
             "split-focus-ring",

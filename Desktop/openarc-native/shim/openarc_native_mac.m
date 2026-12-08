@@ -1250,6 +1250,21 @@ void oa_native_place_window(void* view, double x, double y, double width, double
   });
 }
 
+/// The material of the blur GPUI puts behind the window holding `view` (its `Blurred` background), as the AppKit
+/// interface's `BrowserChromeBackgroundNSView` chooses it in its blurred mode: the HUD window's in the dark, the
+/// sidebar's in the light, blending what lies behind the window.
+void oa_native_window_blur_material(void* view, bool dark) {
+  NSView* content = ((__bridge NSView*)view).window.contentView;
+  for (NSView* subview in content.subviews) {
+    if ([subview isKindOfClass:NSVisualEffectView.class]) {
+      NSVisualEffectView* effect = (NSVisualEffectView*)subview;
+      effect.material = dark ? NSVisualEffectMaterialHUDWindow : NSVisualEffectMaterialSidebar;
+      effect.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+      effect.state = NSVisualEffectStateActive;
+    }
+  }
+}
+
 /// Keeps the window holding `child` over the window holding `parent`, moving with it, as AppKit's child windows do:
 /// at the parent's level and just above it, as AppKit's popovers and menus are, so it is covered where the parent is
 /// (a pop-up window opens at the pop-up level, over every app, and on every desktop).

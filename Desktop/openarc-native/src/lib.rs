@@ -169,6 +169,7 @@ mod ffi {
         );
         pub fn oa_native_popover_appear(view: *mut c_void, x: f64, y: f64);
         pub fn oa_native_menu_appear(view: *mut c_void, x: f64, y: f64);
+        pub fn oa_native_window_blur_material(view: *mut c_void, dark: bool);
         pub fn oa_native_menu_disappear(view: *mut c_void, x: f64, y: f64);
         pub fn oa_native_dismiss_on_outside_click(
             view: *mut c_void,
@@ -765,6 +766,18 @@ pub unsafe fn share(view: *mut std::ffi::c_void, bounds: (f64, f64, f64, f64), u
 pub unsafe fn popover_appear(view: *mut std::ffi::c_void, x: f64, y: f64) {
     // SAFETY: the caller vouches for the view.
     unsafe { ffi::oa_native_popover_appear(view, x, y) }
+}
+
+/// macOS: gives the blur GPUI puts behind the window holding `view` (its `Blurred` background) the material the
+/// AppKit interface's window background takes: the HUD window's in the dark, the sidebar's in the light.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn window_blur_material(view: *mut std::ffi::c_void, dark: bool) {
+    // SAFETY: the caller vouches for the view.
+    unsafe { ffi::oa_native_window_blur_material(view, dark) }
 }
 
 /// macOS: shows a floating menu's window as `BrowserFloatingMenu` opens: it fades in over 0.05 s while what it draws
