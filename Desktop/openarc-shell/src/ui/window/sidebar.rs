@@ -3000,7 +3000,10 @@ impl BrowserWindow {
         };
         let browser = cx.entity().downgrade();
         let tab = tab_id.to_owned();
+        // Over its window, at its level: covered where the window is, as AppKit's are.
+        let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
         let opened = cx.open_window(options, move |popup, cx| {
+            crate::platform::attach_child_window(parent, popup);
             // NSPopover's dark material behind the picker, in its outline with the arrow at the pointer.
             crate::platform::make_popover_window(popup);
             crate::platform::popover_material(popup, Some(f32::from(SIZE) / 2.), f32::from(ARROW), Some(true));
@@ -3102,7 +3105,10 @@ impl BrowserWindow {
         };
         let browser = cx.entity().downgrade();
         let space = space_id.to_owned();
+        // Over its window, at its level: covered where the window is, as AppKit's are.
+        let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
         let opened = cx.open_window(options, move |popup, cx| {
+            crate::platform::attach_child_window(parent, popup);
             crate::platform::make_popover_window(popup);
             // NSPopover's dark material behind the editor's card, its anchor hidden as AppKit's popover hides it.
             crate::platform::popover_material(popup, None, 0., Some(true));

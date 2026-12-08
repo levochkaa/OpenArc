@@ -315,7 +315,10 @@ impl BrowserWindow {
             ..gpui::WindowOptions::default()
         };
         let browser = cx.entity().downgrade();
+        // Over its window, at its level: covered where the window is, as AppKit's are.
+        let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
         let opened = cx.open_window(options, move |popup, cx| {
+            crate::platform::attach_child_window(parent, popup);
             crate::platform::make_popover_window(popup);
             // It rises a little from its tail while fading in, as AppKit's floating menu does.
             crate::platform::menu_appear(popup, floating_menu::scale_anchor(size));

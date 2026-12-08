@@ -1250,11 +1250,22 @@ void oa_native_place_window(void* view, double x, double y, double width, double
   });
 }
 
-/// Keeps the window holding `child` over the window holding `parent`, moving with it, as AppKit's child windows do.
+/// Keeps the window holding `child` over the window holding `parent`, moving with it, as AppKit's child windows do:
+/// at the parent's level and just above it, as AppKit's popovers and menus are, so it is covered where the parent is
+/// (a pop-up window opens at the pop-up level, over every app, and on every desktop).
 void oa_native_attach_child_window(void* parent, void* child) {
   NSWindow* parentWindow = ((__bridge NSView*)parent).window;
   NSWindow* childWindow = ((__bridge NSView*)child).window;
-  if (parentWindow && childWindow && childWindow.parentWindow != parentWindow) {
+  if (!parentWindow || !childWindow) {
+    return;
+  }
+  childWindow.level = parentWindow.level;
+  childWindow.collectionBehavior &= ~NSWindowCollectionBehaviorCanJoinAllSpaces;
+  if (childWindow.isVisible) {
+    [childWindow orderWindow:NSWindowAbove relativeTo:parentWindow.windowNumber];
+  }
+  if (childWindow.parentWindow != parentWindow) {
+    [childWindow.parentWindow removeChildWindow:childWindow];
     [parentWindow addChildWindow:childWindow ordered:NSWindowAbove];
     // A popover takes its look from the window it now points from.
     if (objc_getAssociatedObject(childWindow, OpenArcFollowsParentKey)) {

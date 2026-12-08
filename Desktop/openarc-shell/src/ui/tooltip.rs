@@ -261,8 +261,11 @@ fn show<V: HasTooltips>(
         window_background: WindowBackgroundAppearance::Transparent,
         ..WindowOptions::default()
     };
+    // Over its window, at its level: covered where the window is.
+    let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
     let opened = cx.open_window(options, move |popup, cx| {
         crate::platform::ignore_mouse(popup);
+        crate::platform::attach_child_window(parent, popup);
         cx.new(|_| TooltipView { content, theme, bubble, opacity: Animated::new(1.) })
     });
     if let Ok(handle) = opened {

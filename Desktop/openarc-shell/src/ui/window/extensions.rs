@@ -126,7 +126,10 @@ pub(crate) fn open_popup(
         is_minimizable: false,
         ..WindowOptions::default()
     };
+    // Over its window, at its level: covered where the window is.
+    let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
     match cx.open_window(options, move |popup, cx| {
+        crate::platform::attach_child_window(parent, popup);
         cx.new(|cx| ExtensionPopup::new(engine, url, active, dismiss, popup, cx))
     }) {
         Ok(handle) => Some(handle.into()),
