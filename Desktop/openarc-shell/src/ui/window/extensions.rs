@@ -30,6 +30,9 @@ impl BrowserWindow {
     /// A pinned extension's button: its action runs; a popup opens in its panel.
     pub(super) fn open_extension(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.close_extension_popup(cx);
+        // The engine's list as it is now, as the Mac app reads it when its Extensions menu opens: one just loaded
+        // has no row yet.
+        self.refresh_extensions(cx);
         if !self.extensions.iter().any(|extension| extension.id == id && extension.enabled) {
             return;
         }
