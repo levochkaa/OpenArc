@@ -448,7 +448,7 @@ uint8_t* oa_native_request_detailed(const char* method, const char* url, const c
     *status = (int32_t)reply.statusCode;
     *final_url = strdup(reply.URL.absoluteString.UTF8String ?: "");
     NSMutableArray<NSString*>* lines = [NSMutableArray array];
-    [reply.allHeaderFields enumerateKeysAndObjectsUsingBlock:^(id name, id value, BOOL* stop) {
+    [reply.allHeaderFields enumerateKeysAndObjectsUsingBlock:^(id name, id value, BOOL* __unused stop) {
       [lines addObject:[NSString stringWithFormat:@"%@: %@", [[name description] lowercaseString], value]];
     }];
     *response_headers = strdup([lines componentsJoinedByString:@"\n"].UTF8String ?: "");

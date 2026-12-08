@@ -150,7 +150,7 @@ void oa_devtools_dock(void* tools, OpenArcDevToolsEvent event, void* context) {
   id closed = [center addObserverForName:NSWindowWillCloseNotification
                       object:window
                        queue:nil
-                  usingBlock:^(NSNotification* note) {
+                  usingBlock:^(NSNotification* __unused note) {
                     event(context, OpenArcDevToolsClosed, 0, 0);
                   }];
   // The browser window stays main while the tools have the keyboard, so it still looks active, as one window would.
@@ -158,12 +158,12 @@ void oa_devtools_dock(void* tools, OpenArcDevToolsEvent event, void* context) {
   id main = [center addObserverForName:NSWindowDidBecomeMainNotification
                       object:window
                        queue:nil
-                  usingBlock:^(NSNotification* note) {
+                  usingBlock:^(NSNotification* __unused note) {
                     dispatch_async(dispatch_get_main_queue(), ^{
                       [weakWindow.parentWindow makeMainWindow];
                     });
                   }];
-  void (^keep)(NSNotification*) = ^(NSNotification* note) {
+  void (^keep)(NSNotification*) = ^(NSNotification* __unused note) {
     dispatch_async(dispatch_get_main_queue(), ^{
       NSWindow* tools = weakWindow;
       NSValue* wanted = objc_getAssociatedObject(tools, &OpenArcDevToolsFrameKey);
