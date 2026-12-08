@@ -76,7 +76,7 @@ pub fn open_at_launch(is_new: bool, cx: &mut App) {
         return;
     }
     if is_new || forced {
-        open(false, cx);
+        open(false, None, cx);
     } else {
         prefs::set_flag(prefs::key::ONBOARDING_COMPLETED, true);
     }
@@ -88,17 +88,30 @@ pub fn install(cx: &mut App) {
 
 /// Help ▸ Welcome to OpenArc…: the welcome from its first step.
 pub fn open_welcome(cx: &mut App) {
-    open(false, cx);
+    open(false, None, cx);
 }
 
 /// OpenArc ▸ Import from Another Browser…: the welcome's import step on its own.
 pub fn open_import(cx: &mut App) {
-    open(true, cx);
+    open_import_from(None, cx);
 }
 
-fn open(import_only: bool, cx: &mut App) {
+/// The import alone, the browser named chosen when it has data here (Settings' import rows), as the Mac app's
+/// `BrowserOnboardingWindow(importOnly:initialSource:)`.
+pub fn open_import_from(source: Option<CoreImportSource>, cx: &mut App) {
+    open(true, source, cx);
+}
+
+fn open(import_only: bool, source: Option<CoreImportSource>, cx: &mut App) {
     if let Some(handle) = cx.try_global::<OpenWindow>().and_then(|open| open.0)
-        && handle.update(cx, |_, window, _| window.activate_window()).is_ok()
+        && handle
+            .update(cx, |onboarding, window, cx| {
+                if let Some(source) = source {
+                    onboarding.select_source(source, cx);
+                }
+                window.activate_window();
+            })
+            .is_ok()
     {
         return;
     }
@@ -135,7 +148,7 @@ fn open(import_only: bool, cx: &mut App) {
             prefs::set_flag(prefs::key::ONBOARDING_COMPLETED, true);
             true
         });
-        cx.new(|cx| Onboarding::new(import_only, profiles, window, cx))
+        cx.new(|cx| Onboarding::new(import_only, source, profiles, window, cx))
     }) {
         Ok(handle) => {
             cx.set_global(OpenWindow(Some(handle)));
@@ -189,11 +202,18 @@ struct Onboarding {
 }
 
 impl Onboarding {
-    fn new(import_only: bool, profiles: Vec<CoreDetectedImport>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        // The most recently used browser with something to read; Safari waits for its export.
-        let selected = profiles
-            .iter()
-            .position(|found| found.source.engine() != CoreImportEngine::Safari)
+    fn new(
+        import_only: bool,
+        source: Option<CoreImportSource>,
+        profiles: Vec<CoreDetectedImport>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        // The browser asked for, else the most recently used one with something to read; Safari waits for its
+        // export.
+        let selected = source
+            .and_then(|source| profiles.iter().position(|found| found.source == source))
+            .or_else(|| profiles.iter().position(|found| found.source.engine() != CoreImportEngine::Safari))
             .or(if profiles.is_empty() { None } else { Some(0) });
         Self {
             steps: if import_only {
@@ -861,6 +881,18 @@ impl Onboarding {
                 }
             }))
             .into_any_element()
+    }
+
+    /// Chooses the browser Settings named, unless an import runs (`BrowserOnboardingWindow.select(source:)`).
+    fn select_source(&mut self, source: CoreImportSource, cx: &mut Context<Self>) {
+        if matches!(self.import, ImportState::Running) {
+            return;
+        }
+        if let Some(index) = self.profiles.iter().position(|found| found.source == source) {
+            self.selected = Some(index);
+            self.import = ImportState::Choosing;
+            cx.notify();
+        }
     }
 
     /// Imports what the person ticked from the chosen browser (`ui::settings::import::run`), showing the progress

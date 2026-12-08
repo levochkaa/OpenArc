@@ -131,7 +131,7 @@ pub(super) fn render(
             colors,
         )
         .into_any_element(),
-        controls::section(t("browser.bookmarks.import"), import_rows(view, colors), colors).into_any_element(),
+        controls::section(t("browser.settings.import_section"), import_rows(view, colors), colors).into_any_element(),
         controls::section(
             t("browser.settings.advanced"),
             vec![
@@ -474,23 +474,36 @@ pub(crate) fn import_locations() -> CoreImportLocations {
     CoreImportLocations { application_support: format!("{home}/Library/Application Support"), home }
 }
 
-/// The browsers to import bookmarks from: the import of a sidebar's Spaces first, then every browser with a
-/// profile here, and Safari, which imports an exported archive.
+/// Import Data: every browser with a profile here, and Safari, which imports an exported archive, each opening the
+/// import on that browser; then a bookmarks file from any browser.
 fn import_rows(view: &mut SettingsWindow, colors: &Colors) -> Vec<AnyElement> {
     let locations = import_locations();
-    let mut rows = vec![import_row(
-        view,
-        &t("browser.settings.import_arc_sidebar"),
-        CoreImportSource::Arc,
-        "import-arc-sidebar",
-        colors,
-    )];
+    let mut rows = Vec::new();
     for source in CoreImportSource::ALL {
         if source.engine() != CoreImportEngine::Safari && source.import_profiles(&locations).is_empty() {
             continue;
         }
         rows.push(import_row(view, source.browser_name(), source, &format!("import-{}", source.id()), colors));
     }
+    let label = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(10.))
+        .child(controls::badge("doc.text", controls::SystemColor::Blue, colors))
+        .child(controls::title_detail(
+            t("browser.settings.import_bookmarks_html"),
+            Some(t("browser.settings.import_bookmarks_html_detail")),
+            colors,
+        ));
+    let button = controls::button(
+        "browser.settings.import-bookmarks-html",
+        t("browser.settings.import"),
+        true,
+        colors,
+        |_, _| super::import::import_bookmarks_html(),
+    );
+    rows.push(controls::row(label, button).into_any_element());
     rows
 }
 

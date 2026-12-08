@@ -25,8 +25,30 @@ const HISTORY_LIMIT: i64 = 50_000;
 
 /// Opens the import, the browser picked when it was named.
 pub fn start(source: Option<CoreImportSource>, cx: &mut App) {
-    let _ = source;
-    cx.defer(crate::ui::onboarding::open_import);
+    cx.defer(move |cx| crate::ui::onboarding::open_import_from(source, cx));
+}
+
+/// Settings' Bookmarks File (HTML): a Netscape bookmarks export from any browser, into a folder of its own in the
+/// window profile's bookmarks (`BrowserChromiumBookmarks.importBookmarksHTML`), and how many came, in an alert.
+pub fn import_bookmarks_html() {
+    let Some(path) = openarc_native::settings::choose_file(&["html", "htm"]) else { return };
+    let items = std::fs::read(&path)
+        .map(|data| openarc_core::import::netscape::bookmark_items(&data, &t("browser.bookmarks.untitled_folder")))
+        .unwrap_or_default();
+    let count = if items.is_empty() {
+        0
+    } else {
+        crate::profiles::directory(crate::profiles::WINDOW_PROFILE).map_or(0, |directory| {
+            CoreBookmarkStore::new(vec![directory], t("browser.bookmarks.untitled_folder"))
+                .import_items(items, t("browser.bookmarks.imported_html_folder"))
+        })
+    };
+    let message = match count {
+        0 => t("browser.settings.import_bookmarks_html_empty"),
+        1 => t("browser.settings.import_bookmarks_html_one"),
+        count => tf("browser.settings.import_bookmarks_html_result", &[&count.to_string()]),
+    };
+    openarc_native::settings::alert(&t("browser.settings.import_bookmarks_html"), &message, &["OK"]);
 }
 
 /// What the person chose: a browser, the profiles left ticked, and the items to bring.
