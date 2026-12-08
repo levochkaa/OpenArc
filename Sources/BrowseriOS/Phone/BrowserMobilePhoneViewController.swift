@@ -790,7 +790,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             // A page still loading under its picture reports WebKit's empty
             // background, black in dark mode; the picture is what shows.
             dark = pictureDark
-        } else if let color = state?.themeColor ?? state?.backgroundColor {
+        } else if let color = state?.statusColor {
             statusBand.backgroundColor = color
             dark = BrowserMobileBackdrop.luminance(of: color).map(BrowserMobileBackdrop.isDark) ?? false
         } else {
@@ -886,7 +886,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             )
         }
         let state = workspace.selectedTab?.state
-        if state?.themeColor == nil, state?.backgroundColor == nil { updateStatusBand() }
+        if state?.statusColor == nil { updateStatusBand() }
     }
 
     private func updateTabStack() {
@@ -3845,7 +3845,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         let bounds = view.bounds
         let state = workspace.tabs.first { $0.id == tabID }?.state
         let cover = UIView(frame: bounds)
-        cover.backgroundColor = state?.themeColor ?? state?.backgroundColor
+        cover.backgroundColor = state?.statusColor
             ?? (isPictureTopDark(tabID) == true ? .black : .white)
         let picture = UIImageView(image: image)
         picture.contentMode = .scaleToFill

@@ -182,4 +182,93 @@
     textNodes = [];
     originals = [];
   };
+
+  // MARK: Top color
+
+  // The status bar above the page takes the color of a header the page
+  // pins to its top edge, which may differ from its theme-color.
+
+  let probe = null;
+
+  /// [r, g, b] of an opaque CSS color, or null.
+  function opaqueRGB(value) {
+    if (!value || value === "transparent") return null;
+    const match = value.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/);
+    if (match) {
+      let alpha = match[4] === undefined ? 1 : parseFloat(match[4]);
+      if (match[4] && match[4].endsWith("%")) alpha /= 100;
+      return alpha >= 0.99 ? [+match[1], +match[2], +match[3]].map(Math.round) : null;
+    }
+    // color(), oklch() and the like: let a canvas turn them into sRGB.
+    try {
+      probe = probe || document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+      probe.clearRect(0, 0, 1, 1);
+      probe.fillStyle = value;
+      probe.fillRect(0, 0, 1, 1);
+      const data = probe.getImageData(0, 0, 1, 1).data;
+      return data[3] >= 252 ? [data[0], data[1], data[2]] : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function isPinned(element) {
+    for (let node = element; node && node !== document.body && node !== document.documentElement;
+      node = node.parentElement) {
+      const position = getComputedStyle(node).position;
+      if (position === "fixed" || position === "sticky") return node.getBoundingClientRect().top <= 1;
+    }
+    return false;
+  }
+
+  /// The color right under the status bar when the first opaque layer
+  /// across the page's top edge belongs to a fixed or sticky element.
+  function topColor() {
+    const width = window.innerWidth;
+    if (!width || !document.elementsFromPoint) return null;
+    for (const element of document.elementsFromPoint(width / 2, 1)) {
+      if (element === document.body || element === document.documentElement) return null;
+      const color = opaqueRGB(getComputedStyle(element).backgroundColor);
+      if (!color) continue;
+      const rect = element.getBoundingClientRect();
+      // A logo or button covers only part of the edge.
+      if (rect.left > width * 0.05 || rect.right < width * 0.95) continue;
+      return isPinned(element) ? color : null;
+    }
+    return null;
+  }
+
+  let lastTop;
+  let frame = 0;
+  let settle = 0;
+
+  function sendTopColor() {
+    frame = 0;
+    const color = topColor();
+    const key = color ? color.join(",") : "";
+    if (key === lastTop) return;
+    lastTop = key;
+    post({ topColor: color });
+  }
+
+  /// Once per frame, and again once a scroll or a header's animation settles.
+  function scheduleTopColor() {
+    if (!frame) frame = requestAnimationFrame(sendTopColor);
+    clearTimeout(settle);
+    settle = setTimeout(sendTopColor, 250);
+  }
+
+  window.addEventListener("scroll", scheduleTopColor, { passive: true });
+  window.addEventListener("resize", scheduleTopColor);
+  window.addEventListener("load", scheduleTopColor);
+  document.addEventListener("transitionend", scheduleTopColor, true);
+  document.addEventListener("animationend", scheduleTopColor, true);
+  // A page restored from the back-forward cache starts over in the app.
+  window.addEventListener("pageshow", () => {
+    lastTop = undefined;
+    scheduleTopColor();
+  });
+  scheduleTopColor();
+  // Stylesheets and scripts that arrive after the document can still pin a header.
+  setTimeout(scheduleTopColor, 1000);
 })();

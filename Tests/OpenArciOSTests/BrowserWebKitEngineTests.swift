@@ -1,5 +1,6 @@
 // BrowserWebKitEngineTests.swift
 
+import BrowserMobileTestHost
 import Foundation
 import Network
 import Testing
@@ -316,6 +317,39 @@ import WebKit
         #expect(!restored.contains("View Normal Page"))
     }
 
+    @Test func statusColorTakesAPinnedHeaderOverThemeColor() async throws {
+        let fixture = try LocalBrowserHTTPFixture()
+        try await fixture.start()
+        defer { fixture.stop() }
+        let engine = BrowserWebKitEngine(dataStore: .nonPersistent())
+        defer { engine.shutdown() }
+        let window = try UIWindow(windowScene: #require(BrowserMobileTestScene.windowScene))
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 800)
+        engine.hostView.frame = window.bounds
+        window.addSubview(engine.hostView)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let recorder = MobileWebKitRecorder(engine: engine)
+        try engine.createTab(id: "one", url: fixture.url(path: "pinned"))
+        engine.selectTab(id: "one")
+        #expect(await eventually {
+            recorder.finished("one", title: "Pinned") && recorder.states["one"]?.topColor != nil
+                && recorder.states["one"]?.themeColor != nil
+        })
+        let pinned = try #require(recorder.states["one"])
+        #expect(pinned.themeColor.map(rgb) == [64, 64, 64])
+        #expect(pinned.statusColor.map(rgb) == [0, 0, 0], "The black header, not the gray theme-color")
+
+        try engine.navigate(id: "one", url: fixture.url(path: "unpinned"))
+        #expect(await eventually {
+            recorder.finished("one", title: "Unpinned") && recorder.states["one"]?.themeColor != nil
+        })
+        try? await Task.sleep(for: .milliseconds(400))
+        let unpinned = try #require(recorder.states["one"])
+        #expect(unpinned.topColor == nil, "A header that scrolls away is not pinned")
+        #expect(unpinned.statusColor.map(rgb) == [64, 64, 64])
+    }
+
     @Test func restoringManyTabsCreatesOnlySelectedWebView() throws {
         let engine = BrowserWebKitEngine(dataStore: .nonPersistent())
         defer { engine.shutdown() }
@@ -581,6 +615,25 @@ import WebKit
     await (try? webView.evaluateJavaScript("document.body.innerText") as? String) ?? ""
 }
 
+@MainActor private func rgb(_ color: UIColor) -> [Int] {
+    var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+    color.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+    return [red, green, blue].map { Int(($0 * 255).rounded()) }
+}
+
+/// A black header over a white page whose theme-color is gray; `position`
+/// pins it to the top edge or lets it scroll.
+private func headerPageHTML(title: String, position: String) -> String {
+    """
+    <html><head><title>\(title)</title><meta name="viewport" content="width=device-width">
+    <meta name="theme-color" content="#404040"><style>
+    body { margin: 55px 0 0; background: #fff; }
+    header { position: \(position); top: 0; left: 0; right: 0; height: 55px; background: #000; }
+    header a { display: inline-block; margin: 10px; padding: 8px; background: #c33; color: #fff; }
+    </style></head><body><header><a href="/first">Logo</a></header><p>Page</p></body></html>
+    """
+}
+
 /// An article long enough to read in Reader Mode, with code and an untranslatable name.
 private let mobileArticleHTML = """
 <html lang="de"><head><title>Linden</title><meta name="viewport" content="width=device-width"></head>
@@ -639,7 +692,11 @@ private let mobileArticleHTML = """
                     let title = request.hasPrefix("GET /second ") ? "Second" : "First"
                     let body = request.hasPrefix("GET /article ")
                         ? mobileArticleHTML
-                        : "<html><head><title>\(title)</title></head><body>\(title)<a id='next' href='/second'>Next</a></body></html>"
+                        : request.hasPrefix("GET /pinned ")
+                            ? headerPageHTML(title: "Pinned", position: "fixed")
+                            : request.hasPrefix("GET /unpinned ")
+                                ? headerPageHTML(title: "Unpinned", position: "absolute")
+                                : "<html><head><title>\(title)</title></head><body>\(title)<a id='next' href='/second'>Next</a></body></html>"
                     let response = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
                     connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in
                         connection.cancel()

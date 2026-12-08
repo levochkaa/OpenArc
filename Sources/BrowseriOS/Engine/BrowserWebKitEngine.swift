@@ -331,6 +331,14 @@ import WebKit
         }
     }
 
+    private static func color(rgb value: Any?) -> UIColor? {
+        guard let parts = value as? [NSNumber], parts.count == 3 else { return nil }
+        return UIColor(
+            red: CGFloat(parts[0].doubleValue) / 255, green: CGFloat(parts[1].doubleValue) / 255,
+            blue: CGFloat(parts[2].doubleValue) / 255, alpha: 1,
+        )
+    }
+
     func setDownloads(_ downloads: BrowserMobileDownloads?) {
         self.downloads = isShutDown ? nil : downloads
     }
@@ -834,9 +842,16 @@ import WebKit
 
     fileprivate func receivePageToolsMessage(_ message: WKScriptMessage) {
         guard let webView = message.webView, let record = record(for: webView),
-              let body = message.body as? [String: Any], body["reader"] as? Bool == false else { return }
-        record.state.isReading = false
-        record.state.isTranslated = false
+              let body = message.body as? [String: Any] else { return }
+        if body["reader"] as? Bool == false {
+            record.state.isReading = false
+            record.state.isTranslated = false
+        }
+        if body.keys.contains("topColor") {
+            // Only the page now shown reports; an earlier document's color went with its commit.
+            guard message.frameInfo.isMainFrame, record.allowsPageMetadata else { return }
+            record.state.topColor = Self.color(rgb: body["topColor"])
+        }
         emit(record)
     }
 
@@ -1497,7 +1512,9 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
         }
         record.hasAppliedTextZoom = false
         applyTextZoom(record)
-        // A new document starts as itself: no reader, no translation.
+        // A new document starts as itself: no reader, no translation, no
+        // header pinned until its script finds one.
+        record.state.topColor = nil
         record.state.canRead = false
         record.state.isReading = false
         record.state.isTranslated = false

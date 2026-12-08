@@ -18,12 +18,18 @@ struct BrowserMobilePageState: Equatable {
     /// The page's own background color, which decides whether the bar
     /// around it is light or dark.
     var backgroundColor: UIColor?
+    /// The background of a header the page pins to its top edge, a fixed
+    /// or sticky element, while it is there.
+    var topColor: UIColor?
     /// The loaded page reads like an article, so Reader Mode can show it.
     var canRead = false
     /// Reader Mode shows the page's article in place of the page.
     var isReading = false
     /// The page's text shows translated.
     var isTranslated = false
+
+    /// The color of the status bar above the page.
+    var statusColor: UIColor? { topColor ?? themeColor ?? backgroundColor }
 }
 
 // MARK: - BrowserMobilePageText
