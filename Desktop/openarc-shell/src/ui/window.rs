@@ -134,6 +134,8 @@ const SIDEBAR_SHOW_DELAY: std::time::Duration = std::time::Duration::from_millis
 const HOVER_SIDEBAR_DELAY: std::time::Duration = std::time::Duration::from_millis(70);
 /// The floating sidebar's gap to the window's edges.
 const HOVER_SIDEBAR_INSET: Pixels = px(5.);
+/// How long a pinned floating sidebar's border takes to fade.
+const SIDEBAR_PIN_BORDER_FADE: f64 = 0.16;
 /// How far past the floating sidebar the pointer may stray before it goes.
 const HOVER_SIDEBAR_SAFE_ZONE: Pixels = px(16.);
 
@@ -418,6 +420,9 @@ pub struct BrowserWindow {
     sidebar_visible: bool,
     /// 0 with the sidebar beside the page, 1 with it gone; moves between them.
     sidebar_hidden: Animated,
+    /// The floating sidebar being pinned: where it floated from the sidebar's edge as it began, while it moves into
+    /// its place with the floating sidebar's corners and background, and its border fading (1 to 0).
+    sidebar_pin: Option<(Pixels, Animated)>,
     /// The hidden sidebar floating out over the page while the pointer is at the window's leading edge, as AppKit's
     /// hover sidebar: 0 away, 1 out.
     hover_sidebar: Animated,
@@ -667,6 +672,7 @@ impl BrowserWindow {
             mini_players: Default::default(),
             sidebar_visible: true,
             sidebar_hidden: Animated::new(0.),
+            sidebar_pin: None,
             hover_sidebar: Animated::new(0.),
             hover_sidebar_task: None,
             menu_state: None,
@@ -2060,8 +2066,19 @@ impl BrowserWindow {
         self.sidebar_visible = !self.sidebar_visible;
         // The floating sidebar gives way to the pinned one.
         self.hover_sidebar_task = None;
+        let floating = self.hover_sidebar.value();
         self.hover_sidebar.jump(0.);
-        if self.sidebar_visible {
+        self.sidebar_pin = None;
+        if self.sidebar_visible && floating > 0. {
+            // Pinned while it floats out over the page, it moves from there into its place at once, keeping the
+            // floating look on the way while its border fades (AppKit's `isSidebarOverlayPinning`), and the page
+            // makes room beside it.
+            let from = -self.sidebar_width + (HOVER_SIDEBAR_INSET + self.sidebar_width) * floating;
+            let mut border = Animated::new(1.);
+            border.set(0., Curve::EaseOut(SIDEBAR_PIN_BORDER_FADE));
+            self.sidebar_pin = Some((from, border));
+            self.sidebar_hidden.set(0., Curve::SIDEBAR);
+        } else if self.sidebar_visible {
             // The pinned sidebar starts sliding in a moment after it is asked to show.
             self.sidebar_hidden.set_after(0., Curve::SIDEBAR, SIDEBAR_SHOW_DELAY);
         } else {
@@ -3278,10 +3295,19 @@ impl Render for BrowserWindow {
         if library_moving || self.library.spaces.is_running() {
             window.request_animation_frame();
         }
-        let sidebar_shown = hidden < 1. && library_shown < 1.;
+        // A floating sidebar being pinned shows from its first frame, where it floated.
+        if self.sidebar_pin.as_ref().is_some_and(|(_, border)| !moving && hidden == 0. && !border.is_running()) {
+            self.sidebar_pin = None;
+        }
+        let pin = self.sidebar_pin.as_ref().map(|(from, border)| (*from, border.value(), border.is_running()));
+        if pin.is_some_and(|(_, _, running)| running) {
+            window.request_animation_frame();
+        }
+        let sidebar_shown = (hidden < 1. || pin.is_some()) && library_shown < 1.;
         let window_width = window.viewport_size().width;
         // Laid out from the sidebar's edge: a sidebar on the right mirrors every place across the window.
-        let sidebar_left = self.from_sidebar_edge(-self.sidebar_width * hidden, self.sidebar_width, window_width);
+        let from = pin.map_or(-self.sidebar_width, |(from, _, _)| from);
+        let sidebar_left = self.from_sidebar_edge(from * hidden, self.sidebar_width, window_width);
         // In full screen with the sidebar away the page fills the screen, without the window's insets and corners.
         self.windows.fills_screen = window.is_fullscreen() && !self.sidebar_visible && library_shown == 0.;
         let inset = self.content_edge();
@@ -3326,7 +3352,37 @@ impl Render for BrowserWindow {
                 None => theme.solid_background,
             })
         };
-        let sidebar = if sidebar_shown { Some(self.render_sidebar(&sidebar_theme, window, cx)) } else { None };
+        let mut sidebar = if sidebar_shown { Some(self.render_sidebar(&sidebar_theme, window, cx)) } else { None };
+        // A floating sidebar being pinned moves into place over the page, as it floated, with the floating look:
+        // its inset, corners, the Space's theme behind it and its fading border.
+        let pinned = match (pin, sidebar_shown && library_shown == 0.) {
+            (Some((_, border, _)), true) => {
+                let background = self.render_theme_background(&theme, window);
+                sidebar.take().map(|sidebar| {
+                    div()
+                        .absolute()
+                        .top(HOVER_SIDEBAR_INSET * hidden)
+                        .bottom(HOVER_SIDEBAR_INSET * hidden)
+                        .left(sidebar_left)
+                        .w(self.sidebar_width)
+                        .rounded(px(12.))
+                        .overflow_hidden()
+                        .bg(theme.solid_background)
+                        .child(background)
+                        .child(div().absolute().inset_0().child(sidebar))
+                        .child(
+                            div()
+                                .absolute()
+                                .inset_0()
+                                .rounded(px(12.))
+                                .border_1()
+                                .border_color(theme.sidebar_overlay_border)
+                                .opacity(border),
+                        )
+                })
+            }
+            _ => None,
+        };
         let hover_sidebar = (!self.sidebar_visible && hidden == 1. && library_shown == 0.)
             .then(|| self.render_hover_sidebar(&theme, &sidebar_theme, window, cx));
         let mut sidebar = sidebar;
@@ -3520,16 +3576,15 @@ impl Render for BrowserWindow {
                 } else {
                     sidebar_left + self.sidebar_width - theme::SIDEBAR_OUTER_PADDING
                 };
-                root.child(div().absolute().top(px(0.)).bottom(px(0.)).left(sidebar_left).child(sidebar)).child(
-                    self.render_sidebar_edge(
-                        edge_left,
-                        theme::SIDEBAR_OUTER_PADDING,
-                        theme::SIDEBAR_OUTER_PADDING / 2.,
-                        px(0.),
-                        &theme,
-                        cx,
-                    ),
-                )
+                let placed = div().absolute().top(px(0.)).bottom(px(0.)).left(sidebar_left).child(sidebar);
+                root.child(placed).child(self.render_sidebar_edge(
+                    edge_left,
+                    theme::SIDEBAR_OUTER_PADDING,
+                    theme::SIDEBAR_OUTER_PADDING / 2.,
+                    px(0.),
+                    &theme,
+                    cx,
+                ))
             })
             // An expanded pane shows as a page alone, without its bar.
             .child(
@@ -3623,6 +3678,7 @@ impl Render for BrowserWindow {
             .children(self.hover_rest_watch(cx))
             .children(library_panel)
             .children(hover_sidebar)
+            .children(pinned)
             .children(indicator)
             .children(self.permission_prompt.as_ref().filter(|open| open.popup.is_none()).map(|open| {
                 // Over the top of the asking page, 12 pt in, as AppKit's prompt sits.

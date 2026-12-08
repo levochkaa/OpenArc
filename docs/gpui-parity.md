@@ -334,7 +334,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   pointer dismissal; sidebar on the right (View → Move Sidebar). GPUI: with the sidebar hidden, the pointer resting
   on the window's leading 10 pt brings it out over the page after 0.07 s on that spring, 5 pt from the window's edges
   with 12 pt corners and AppKit's border, and it goes once the pointer is 16 pt past it (`hover-sidebar`, 0.3 %, a
-  pointer step at a place in the window, as the edge has no accessibility element). ⌘S with it out pins it. Its
+  pointer step at a place in the window, as the edge has no accessibility element). ⌘S with it out pins it: it moves
+  from where it floats into its place on the sidebar's curve (0.08 s), over the page, keeping its corners and the
+  Space's theme behind it while its border fades (0.16 s), and the page makes room beside it (AppKit's
+  `isSidebarOverlayPinning`); it vanished and slid in from the window's edge before. Recorded at 120 fps against
+  AppKit from Reveal Tab in Sidebar then ⌘S: both keep the sidebar in sight and settle the same way. Its
   resize handle reaches 16 pt past its edge into that zone, the line on the inner strip, and resizes it where it
   floats from where it was taken (dragged narrow it stops at the default width instead of hiding, as AppKit's only
   hides a docked sidebar): `hover-sidebar-resize` 0.2 % (pointer: rested on the edge, then taken 8 pt past the
