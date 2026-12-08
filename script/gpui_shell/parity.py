@@ -2560,6 +2560,18 @@ OVER_PAGE_STEPS: list[dict] = [
 ]
 SCENARIO.extend(OVER_PAGE_STEPS)
 
+# The update toast over the dock, as the Mac app's updater shows it once an update is downloaded, or once one failed
+# to install (`OPENARC_PARITY_UPDATE_TOAST`, which only a parity copy reads): the pill above the dock, the list ending
+# above it. Both copies start again without it after.
+UPDATE_STEPS: list[dict] = [
+    {"name": "update-toast", "relaunch_defaults": {}, "relaunch_env": {"OPENARC_PARITY_UPDATE_TOAST": "ready"},
+     "settle": 2.5},
+    {"name": "update-toast-failed", "relaunch_defaults": {}, "relaunch_env": {"OPENARC_PARITY_UPDATE_TOAST": "failed"},
+     "settle": 2.5},
+    {"name": "update-toast-gone", "relaunch_defaults": {}, "settle": 2.5},
+]
+SCENARIO.extend(UPDATE_STEPS)
+
 # A sidebar tab carried out of its window with the real pointer: into the window behind, which shows it, and past
 # every window, which opens a Blank Window with it there.
 TAB_MOVE_STEPS: list[dict] = [
@@ -2823,13 +2835,14 @@ def relaunch_frames_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> di
 
 def relaunch_with_defaults(step: dict, copies: tuple[Copy, Copy]) -> None:
     """Both copies quit, take these settings (`-bool` values, as the run writes its own) and start again where the
-    run places them; the step then captures the window as any other. The AppKit interface reads its settings once."""
+    run places them, with `relaunch_env` in their environment; the step then captures the window as any other. The
+    AppKit interface reads its settings once."""
     for copy in copies:
         copy.stop()
         for key, value in step["relaunch_defaults"].items():
             run(["/usr/bin/defaults", "write", copy.bundle_id, key, "-bool", "YES" if value else "NO"])
     for copy in copies:
-        copy.launch()
+        copy.launch(env=step.get("relaunch_env"))
         copy.find_window()
     for copy in copies:
         copy.place()
