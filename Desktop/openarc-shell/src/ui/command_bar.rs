@@ -95,6 +95,8 @@ pub enum Suggestion {
     /// A command on a tile with its symbol: a plugin's (`crate::plugins`), its title and the plugin's after a dash,
     /// or the app's own (an empty `plugin`, its ID as `command`) with its shortcut on a badge at the row's end.
     Command { plugin: String, command: String, title: String, detail: String, symbol: String, shortcut: Option<String> },
+    /// Ask in Chat: a new chat that starts with the typed text, once the person signed in to the chat (macOS).
+    Ask { prompt: String },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -349,7 +351,9 @@ impl CommandBar {
             Suggestion::SwitchToTab { url, .. } | Suggestion::Open { url, search: false, .. } => {
                 favicons::shown_icon(url)
             }
-            Suggestion::Open { .. } | Suggestion::Note { .. } | Suggestion::Command { .. } => None,
+            Suggestion::Open { .. } | Suggestion::Note { .. } | Suggestion::Command { .. } | Suggestion::Ask { .. } => {
+                None
+            }
         };
         let tiled = matches!(suggestion, Suggestion::Command { .. });
         // An app command's shortcut on a badge at the row's end: 11 pt semibold, 7 pt inside a 22 pt pill.
@@ -376,6 +380,8 @@ impl CommandBar {
                 detail.as_ref().map(|detail| format!("— {detail}")).unwrap_or_default(),
                 false,
             ),
+            // AppKit's AI search row: "Ask in Chat — typed text" under sparkles.
+            Suggestion::Ask { prompt } => ("sparkles", "Ask in Chat".to_owned(), format!("— {prompt}"), false),
             // An open tab shows only its title, with Switch to Tab.
             Suggestion::SwitchToTab { title, .. } => ("globe", title.clone(), String::new(), true),
             // "Title — detail", the detail after a dash.
@@ -393,6 +399,7 @@ impl CommandBar {
             Suggestion::Open { detail, .. } | Suggestion::Note { detail, .. } => detail.clone(),
             Suggestion::Command { detail, .. } => Some(detail.clone()).filter(|detail| !detail.is_empty()),
             Suggestion::SwitchToTab { .. } => None,
+            Suggestion::Ask { prompt } => Some(prompt.clone()),
         };
         div()
             .id(("suggestion", index))
@@ -740,6 +747,7 @@ impl Render for CommandBar {
             _ if self.query(cx).is_empty() => "magnifyingglass",
             Some(Suggestion::Open { search: true, .. }) | None => "magnifyingglass",
             Some(Suggestion::Note { .. }) => "note.text",
+            Some(Suggestion::Ask { .. }) => "sparkles",
             Some(Suggestion::Command { symbol, .. }) => symbol.as_str(),
             Some(_) => "globe",
         };

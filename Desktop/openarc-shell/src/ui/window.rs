@@ -1427,6 +1427,18 @@ impl BrowserWindow {
         }
     }
 
+    /// The command bar's Ask row, Ask in Chat, once the person signed in to the chat in a window with chats (macOS),
+    /// as the Mac app's `aiSearchSuggestion` gives it whether or not Settings › Max shows the Ask AI row.
+    fn asks_chat(&self, query: &str) -> bool {
+        #[cfg(target_os = "macos")]
+        return !query.trim().is_empty() && !self.windows.incognito && openarc_native::chat::signed_in();
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = query;
+            false
+        }
+    }
+
     fn shown_page(&self) -> Option<PageId> {
         self.session.shown_tab().and_then(|tab| self.pages.get(tab.id())).map(|live| live.page)
     }
@@ -2708,7 +2720,15 @@ impl BrowserWindow {
             completion_removed: false,
             local: local.clone(),
             primary: primary.clone(),
-            ai_search: None,
+            ai_search: self.asks_chat(query).then(|| CoreCommandSuggestion {
+                kind: CoreCommandSuggestionKind::AiSearch,
+                display_text: "Ask in Chat".to_owned(),
+                resolved_url: "openarc://chat/".to_owned(),
+                command_id: None,
+                tab_ids: Vec::new(),
+                is_action: false,
+                completion_text: None,
+            }),
             remote: remote.clone(),
         });
         rows.into_iter()
@@ -2717,7 +2737,9 @@ impl BrowserWindow {
                     CoreCommandSuggestionSource::Local { index } => local.get(index as usize)?,
                     CoreCommandSuggestionSource::Primary => primary.as_ref()?,
                     CoreCommandSuggestionSource::Remote { index } => remote.get(index as usize)?,
-                    CoreCommandSuggestionSource::AiSearch => return None,
+                    CoreCommandSuggestionSource::AiSearch => {
+                        return Some(Suggestion::Ask { prompt: query.to_owned() });
+                    }
                 };
                 Some(match chosen.kind {
                     CoreCommandSuggestionKind::Note => {
@@ -2865,6 +2887,13 @@ impl BrowserWindow {
             Suggestion::Note { note, .. } => {
                 self.pending_split_anchor = None;
                 self.open_note(&note, window, cx);
+            }
+            Suggestion::Ask { prompt } => {
+                self.pending_split_anchor = None;
+                #[cfg(target_os = "macos")]
+                self.show_chat(true, Some(&prompt), window, cx);
+                #[cfg(not(target_os = "macos"))]
+                let _ = prompt;
             }
             Suggestion::Command { plugin, command, .. } if plugin.is_empty() => {
                 // The app's own command, as its menu item does it, once the bar is gone.

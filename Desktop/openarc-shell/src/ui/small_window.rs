@@ -174,7 +174,7 @@ pub fn launch(cx: &mut App) {
                 CommandBarEvent::Confirmed(suggestion) | CommandBarEvent::ConfirmedWithInstantLinks(suggestion) => {
                     let url = match suggestion {
                         Suggestion::Open { url, .. } | Suggestion::SwitchToTab { url, .. } => Some(url.clone()),
-                        Suggestion::Note { .. } => None,
+                        Suggestion::Note { .. } | Suggestion::Ask { .. } => None,
                         Suggestion::Command { plugin, command, .. } => {
                             crate::plugins::run_from_window(plugin, command, None, cx);
                             None

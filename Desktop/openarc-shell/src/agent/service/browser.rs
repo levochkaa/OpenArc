@@ -83,6 +83,9 @@ pub(super) fn command_bar(cx: &gpui::AsyncApp, params: &Params) -> Answer {
                 Suggestion::Command { plugin, command, title, .. } => {
                     ("command", title, format!("openarc-plugin://{plugin}/{command}"))
                 }
+                Suggestion::Ask { prompt } => {
+                    ("aiSearch", "Ask in Chat".to_owned(), format!("openarc://chat/?ask={prompt}"))
+                }
             })
             .collect();
         Ok(json!({

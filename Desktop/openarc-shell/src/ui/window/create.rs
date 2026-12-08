@@ -242,7 +242,7 @@ impl BrowserWindow {
             .session
             .shown_tab()
             .is_some_and(|tab| self.session.split_panes(tab.id()).len() < openarc_core::split_view::MAXIMUM_PANES);
-        let items = vec![
+        let mut items = vec![
             FloatingMenuItem::Action {
                 symbol: "rectangle.stack.badge.plus",
                 title: "New Space",
@@ -294,6 +294,20 @@ impl BrowserWindow {
                 id: "browser.sidebar.create-menu.tab",
             },
         ];
+        // New Chat after New Note, on the Mac, where the window has the chat.
+        #[cfg(target_os = "macos")]
+        if let Some(separator) = items.iter().position(|item| matches!(item, FloatingMenuItem::Separator)) {
+            items.insert(
+                separator,
+                FloatingMenuItem::Action {
+                    symbol: "bubble.left.and.text.bubble.right",
+                    title: "New Chat",
+                    keys: Some("⇧⌘O"),
+                    enabled: self.supports_chats(cx),
+                    id: "browser.sidebar.create-menu.chat",
+                },
+            );
+        }
         let size = floating_menu::size(&items);
         // The tail points at the button's center and the body stays in the window.
         let origin = window.bounds().origin;
@@ -403,6 +417,8 @@ impl BrowserWindow {
             "browser.sidebar.create-menu.note" => self.new_note(&super::NewNote, window, cx),
             "browser.sidebar.create-menu.easel" => self.new_easel(&super::NewEasel, window, cx),
             "browser.sidebar.create-menu.boost" => self.edit_current_site_boost(&super::EditBoost, window, cx),
+            #[cfg(target_os = "macos")]
+            "browser.sidebar.create-menu.chat" => self.show_chat(true, None, window, cx),
             _ => {}
         }
     }
