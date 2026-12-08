@@ -1490,6 +1490,9 @@ impl BrowserWindow {
                         self.engine.set_focus(page, true);
                     }
                     if !loading {
+                        if let Some(url) = self.session.tab(&tab).map(|tab| tab.url().to_owned()) {
+                            favicons::note_loaded(&url);
+                        }
                         self.tab_page_loaded(&tab, window, cx);
                     }
                 }

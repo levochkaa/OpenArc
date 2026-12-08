@@ -143,11 +143,19 @@ thread_local! {
     /// while it loads or when it fails, as a loaded tab in the Mac app shows its `faviconURLString` alone. The site's
     /// recorded icon and the icon service stand in only for pages that named none, such as unloaded tabs.
     static NAMED: RefCell<std::collections::HashSet<String>> = RefCell::default();
+    /// Pages that finished loading in this run: one that named no icon shows none, as a loaded tab whose page reported
+    /// no icon (a page answering 401) has no `faviconURLString` in the Mac app, rather than its site's recorded one.
+    static LOADED: RefCell<std::collections::HashSet<String>> = RefCell::default();
 }
 
 /// Notes that the page at `page_url` named its icon's address (`PageEvent::FaviconChanged`).
 pub fn note_named(page_url: &str) {
     NAMED.with(|named| named.borrow_mut().insert(page_url.to_owned()));
+}
+
+/// Notes that the page at `page_url` finished loading in a tab.
+pub fn note_loaded(page_url: &str) {
+    LOADED.with(|loaded| loaded.borrow_mut().insert(page_url.to_owned()));
 }
 
 /// Asks the icon service for the icons of web pages the profile has no record of, from here on, and draws the
@@ -187,6 +195,9 @@ pub fn shown_icon(page_url: &str) -> Option<Arc<RenderImage>> {
         || NAMED.with(|named| named.borrow().contains(page_url))
     {
         return icon(page_url);
+    }
+    if LOADED.with(|loaded| loaded.borrow().contains(page_url)) {
+        return None;
     }
     if let Some(image) = icon(page_url).or_else(|| page_or_site_icon(page_url)) {
         return Some(image);
