@@ -96,7 +96,6 @@ import Sparkle
             updaterDelegate: self,
             userDriverDelegate: nil,
         )
-        showParityToast()
     }
 
     deinit {
@@ -123,6 +122,8 @@ import Sparkle
         } catch {
             NSLog("OpenArc updates disabled: \(error.localizedDescription)")
         }
+        // After the feed's first observation, which clears the toast.
+        showParityToast()
     }
 
     func checkForUpdates(_ sender: Any?) {
