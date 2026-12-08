@@ -1181,7 +1181,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   a row, each picture made small with ImageIO (`thumbnail_png`, as `BrowserImageThumbnailer`) and fitted in a
   white frame; a click opens it, its menu shows it in Finder (`library-media` 0.3 %: the scenario hides
   Documents, Desktop and screenshots, whose reading would stop a copy on a permission prompt, and puts two
-  pictures in the run's downloads). Easels shows a card per Easel, the latest changed first: a framed panel with the
+  pictures in the run's downloads). The folders are read off the main thread, one read at a time, the pictures read
+  last showing until it ends, and again each time Media opens: macOS holds a read of Documents, Desktop or Downloads
+  while it asks the person for access, and the window keeps drawing meanwhile. So are the downloads tray's files,
+  Max's renames of downloads, and a download row's thumbnail, which no longer checks the file on the main thread. Easels shows a card per Easel, the latest changed first: a framed panel with the
   pink Easel mark over its bold name (three lines at most); a click opens it, its menu has Open and Delete Easel…
   (`easel-library` 0.4 %; the fixture's run starts with none, so `library-easels` shows the empty state). Boosts and
   Boosts lists each Boost, several of one site on rows of their own (`boost-library` 0.6 %, `boost-two-library` 0.6 %,

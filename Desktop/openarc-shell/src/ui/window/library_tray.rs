@@ -8,6 +8,7 @@
 
 use std::{
     path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
     time::{Duration, SystemTime},
 };
 
@@ -273,9 +274,27 @@ impl BrowserWindow {
 
     fn set_library_tray_shown(&mut self, shown: bool, cx: &mut Context<Self>) {
         self.library_tray.pending = None;
-        if shown {
-            self.reload_tray_files();
+        if !shown {
+            self.present_library_tray(false, cx);
+            return;
         }
+        // The folder's newest files come first, read off the main thread; the tray shows once they are in. A pointer
+        // that leaves before then drops the wait with `pending`.
+        let read = self.read_tray_files(cx);
+        self.library_tray.pending = Some(cx.spawn(async move |this, cx| {
+            let files = read.await;
+            this.update(cx, |this, cx| {
+                this.library_tray.pending = None;
+                if let Some(files) = files {
+                    this.library_tray.files = files;
+                }
+                this.present_library_tray(true, cx);
+            })
+            .ok();
+        }));
+    }
+
+    fn present_library_tray(&mut self, shown: bool, cx: &mut Context<Self>) {
         let entries = if shown { self.tray_entries() } else { Vec::new() };
         let tray = &mut self.library_tray;
         if entries.is_empty() {
@@ -324,17 +343,47 @@ impl BrowserWindow {
         cx.notify();
     }
 
-    fn reload_tray_files(&mut self) {
+    /// The download folder's newest files, read on a background thread: macOS holds a read of Downloads while it
+    /// asks the person for access to it, and the window keeps drawing meanwhile. One read runs at a time for the
+    /// app; `None` when one already runs, and the files read last stay.
+    fn read_tray_files(&self, cx: &Context<Self>) -> gpui::Task<Option<Vec<TrayEntry>>> {
+        static READING: AtomicBool = AtomicBool::new(false);
+        /// Lets the next read start once this one ends or is dropped before it began.
+        struct Reading;
+        impl Drop for Reading {
+            fn drop(&mut self) {
+                READING.store(false, Ordering::Release);
+            }
+        }
+        if READING.swap(true, Ordering::AcqRel) {
+            return gpui::Task::ready(None);
+        }
+        let reading = Reading;
         let hidden = openarc_native::defaults_strings(HIDDEN_KEY);
-        self.library_tray.files = recent_entries(&download_folder(), &hidden, MAXIMUM_ENTRIES);
+        cx.background_executor().spawn(async move {
+            let _reading = reading;
+            Some(recent_entries(&download_folder(), &hidden, MAXIMUM_ENTRIES))
+        })
     }
 
     /// Remove from List: the file leaves the tray and stays in its folder; an older file takes its place.
     fn remove_from_tray(&mut self, path: &Path, cx: &mut Context<Self>) {
         let hidden = hiding(openarc_native::defaults_strings(HIDDEN_KEY), &path.to_string_lossy());
         openarc_native::set_defaults_strings(HIDDEN_KEY, &hidden);
-        self.reload_tray_files();
+        let removed = path.to_owned();
+        self.library_tray.files.retain(|entry| entry.path != removed);
         cx.notify();
+        let read = self.read_tray_files(cx);
+        cx.spawn(async move |this, cx| {
+            if let Some(files) = read.await {
+                this.update(cx, |this, cx| {
+                    this.library_tray.files = files;
+                    cx.notify();
+                })
+                .ok();
+            }
+        })
+        .detach();
     }
 
     /// The tray's files in a preview over the window, `path` shown first; its arrows go through the others in the

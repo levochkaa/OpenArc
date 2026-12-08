@@ -112,9 +112,78 @@ pub fn thumbnail(path: &Path) -> Option<Arc<RenderImage>> {
 /// The thumbnails made so far, `None` for a file that would not read.
 pub type Thumbnails = HashMap<PathBuf, Option<Arc<RenderImage>>>;
 
+/// Media's pictures as read last, and the read that runs. The folders are read off the main thread, one read at a
+/// time: macOS holds a read of Documents, Desktop or Downloads while it asks the person for access to them.
+#[derive(Default)]
+pub struct MediaList {
+    /// The query the pictures were read for, with them, and whether a later `forget` asks for them again.
+    read: Option<(String, Vec<PathBuf>)>,
+    stale: bool,
+    /// Bumped by `forget`, so a read that began before it leaves the pictures stale.
+    generation: u64,
+    /// The generation of the read that runs.
+    reading: Option<u64>,
+}
+
+impl MediaList {
+    /// The read to run in the background for `query`: `None` while the pictures shown are this query's, or while a
+    /// read runs (the next one starts when it ends).
+    pub fn read(&mut self, query: &str) -> Option<impl Future<Output = (String, Vec<PathBuf>)> + Send + 'static> {
+        let current = !self.stale && self.read.as_ref().is_some_and(|(read, _)| read == query);
+        if current || self.reading.is_some() {
+            return None;
+        }
+        self.reading = Some(self.generation);
+        let (query, folders) = (query.to_owned(), folders());
+        Some(async move {
+            let found = files(&folders, &query);
+            (query, found)
+        })
+    }
+
+    /// A read ended with these pictures.
+    pub fn finish(&mut self, query: String, found: Vec<PathBuf>) {
+        let generation = self.reading.take();
+        self.stale = generation != Some(self.generation);
+        self.read = Some((query, found));
+    }
+
+    /// The pictures read last, kept until a read brings new ones.
+    pub fn files(&self) -> Vec<PathBuf> {
+        self.read.as_ref().map(|(_, found)| found.clone()).unwrap_or_default()
+    }
+
+    /// The folders may have changed: the next look reads them again.
+    pub fn forget(&mut self) {
+        self.stale = true;
+        self.generation += 1;
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::files;
+    use super::{MediaList, files};
+
+    #[test]
+    fn media_reads_once_at_a_time_and_again_when_forgotten() {
+        let mut list = MediaList::default();
+        assert!(list.read("").is_some());
+        // One read at a time, whatever the query.
+        assert!(list.read("").is_none());
+        assert!(list.read("cat").is_none());
+        list.finish(String::new(), vec!["a.png".into()]);
+        assert_eq!(list.files(), [std::path::PathBuf::from("a.png")]);
+        assert!(list.read("").is_none());
+        // Another query reads again, the pictures read last showing meanwhile.
+        assert!(list.read("cat").is_some());
+        assert_eq!(list.files(), [std::path::PathBuf::from("a.png")]);
+        // A forget while a read runs leaves its pictures stale: the next look reads again.
+        list.forget();
+        list.finish("cat".into(), Vec::new());
+        assert!(list.read("cat").is_some());
+        list.finish("cat".into(), Vec::new());
+        assert!(list.read("cat").is_none());
+    }
 
     #[test]
     fn media_lists_pictures_newest_first_and_by_name() {

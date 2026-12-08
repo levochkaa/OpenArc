@@ -166,6 +166,8 @@ pub struct LibraryState {
     card_dragged: bool,
     /// Media's pictures as made small for their tiles.
     thumbnails: super::media::Thumbnails,
+    /// Media's pictures as last read off the main thread, for their query, while a read runs.
+    media: super::media::MediaList,
     /// The section whose icon plays its motion, from the first frame that draws it (`None` until then), as a layer's
     /// animation starts when the change that adds it is drawn.
     icon_motion: Option<(LibrarySection, Option<std::time::Instant>)>,
@@ -188,6 +190,7 @@ impl Default for LibraryState {
             card_drag: None,
             card_dragged: false,
             thumbnails: Default::default(),
+            media: Default::default(),
             icon_motion: None,
             file_icons: HashMap::new(),
         }
@@ -378,6 +381,10 @@ impl BrowserWindow {
         if section != self.library.last && !crate::ui::motion::reduce_motion() {
             self.library.icon_motion = Some((section, None));
         }
+        // Opened again, Media reads its folders again for pictures saved since.
+        if self.library.section != Some(section) {
+            self.library.media.forget();
+        }
         self.library.section = Some(section);
         self.library.last = section;
         self.library.shown.set(1., Curve::LIBRARY);
@@ -491,7 +498,21 @@ impl BrowserWindow {
             }
         }
         if section == LibrarySection::Media {
-            let found = super::media::files(&super::media::folders(), &query);
+            // The folders are read off the main thread: macOS holds a read of Documents, Desktop or Downloads while
+            // it asks the person for access to them. The pictures read last show until the read ends.
+            if let Some(read) = self.library.media.read(&query) {
+                let task = cx.background_executor().spawn(read);
+                cx.spawn(async move |this, cx| {
+                    let (query, found) = task.await;
+                    this.update(cx, |this, cx| {
+                        this.library.media.finish(query, found);
+                        cx.notify();
+                    })
+                    .ok();
+                })
+                .detach();
+            }
+            let found = self.library.media.files();
             rows.extend(found.chunks(2).map(|pair| Row::Pictures(pair.to_vec())));
         }
         if section == LibrarySection::Easels {
@@ -1058,10 +1079,10 @@ impl BrowserWindow {
             .then(|| (download.received_bytes as f32 / download.total_bytes as f32).clamp(0., 1.));
         let path = download.path.clone();
         let complete = download.state == DownloadState::Complete && !path.is_empty();
-        // A finished download shows the file itself: the picture, or its QuickLook thumbnail.
-        let thumbnail = (complete && std::path::Path::new(&path).exists())
-            .then(|| self.download_thumbnail(std::path::Path::new(&path), 24., window, cx))
-            .flatten();
+        // A finished download shows the file itself: the picture, or its QuickLook thumbnail, made off the main
+        // thread; a file gone from the folder makes none and keeps the icon.
+        let thumbnail =
+            complete.then(|| self.download_thumbnail(std::path::Path::new(&path), 24., window, cx)).flatten();
         let icon = thumbnail.unwrap_or_else(|| self.file_icon(&download.file_name, window, theme));
         let hover_id = id.clone();
         let row_width = width - 17.;

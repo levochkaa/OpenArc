@@ -192,6 +192,13 @@ fn reads_as_question(query: &str) -> bool {
     trimmed.split_whitespace().count() >= 3 || (trimmed.ends_with('?') && trimmed.chars().count() > 3)
 }
 
+/// Gives the file at `old_path` the name `new_name` in its folder, numbered when the name is taken; where it went.
+fn rename_on_disk(old_path: &str, new_name: &str) -> Option<String> {
+    let old = std::path::Path::new(old_path);
+    let new = available_path(&old.parent()?.join(new_name));
+    (new != old && std::fs::rename(old, &new).is_ok()).then(|| new.to_string_lossy().into_owned())
+}
+
 /// The name, or the name with " (1)", " (2)"… when a file already has it.
 fn available_path(path: &std::path::Path) -> std::path::PathBuf {
     if !path.exists() {
@@ -491,7 +498,13 @@ impl BrowserWindow {
             let answer = intelligence::tidy_download_name(&name, &url, page_title.as_deref()).await;
             match answer {
                 Ok(Some(new_name)) => {
-                    this.update(cx, |this, cx| this.rename_download(id, &path, &new_name, cx)).ok();
+                    // On disk off the main thread: macOS may hold the download folder while it asks for access.
+                    let old_path = path.clone();
+                    let renamed =
+                        cx.background_executor().spawn(async move { rename_on_disk(&old_path, &new_name) }).await;
+                    if let Some(new_path) = renamed {
+                        this.update(cx, |this, cx| this.download_renamed(id, &path, &new_path, cx)).ok();
+                    }
                 }
                 Ok(None) => {}
                 Err(error) => log::info!("Tidy Downloads: no name for a download: {error:?}"),
@@ -500,14 +513,8 @@ impl BrowserWindow {
         task.detach();
     }
 
-    fn rename_download(&mut self, id: u32, old_path: &str, new_name: &str, cx: &mut Context<Self>) {
-        let old = std::path::Path::new(old_path);
-        let Some(folder) = old.parent() else { return };
-        let new = available_path(&folder.join(new_name));
-        if new == old || std::fs::rename(old, &new).is_err() {
-            return;
-        }
-        let new_path = new.to_string_lossy().into_owned();
+    fn download_renamed(&mut self, id: u32, old_path: &str, new_path: &str, cx: &mut Context<Self>) {
+        let new_path = new_path.to_owned();
         self.set_download_path(id, old_path, &new_path, cx);
         self.max.download_rename = Some(DownloadRename {
             id,
@@ -539,13 +546,20 @@ impl BrowserWindow {
         let Some(rename) = self.max.download_rename.take() else { return };
         self.max.rename_dismiss = None;
         self.hide_rename_card(cx);
-        if std::path::Path::new(&rename.old_path).exists()
-            || std::fs::rename(&rename.new_path, &rename.old_path).is_err()
-        {
-            return;
-        }
-        self.set_download_path(rename.id, &rename.new_path, &rename.old_path, cx);
-        self.max.moved_downloads.remove(&rename.id);
+        let (old_path, new_path) = (rename.old_path.clone(), rename.new_path.clone());
+        let moved = cx.background_executor().spawn(async move {
+            !std::path::Path::new(&old_path).exists() && std::fs::rename(&new_path, &old_path).is_ok()
+        });
+        cx.spawn(async move |this, cx| {
+            if moved.await {
+                this.update(cx, |this, cx| {
+                    this.set_download_path(rename.id, &rename.new_path, &rename.old_path, cx);
+                    this.max.moved_downloads.remove(&rename.id);
+                })
+                .ok();
+            }
+        })
+        .detach();
     }
 
     fn dismiss_download_rename(&mut self, cx: &mut Context<Self>) {
