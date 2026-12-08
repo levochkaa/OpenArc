@@ -626,16 +626,36 @@ fn signed_in_rows(colors: &Colors, cx: &mut Context<SettingsWindow>) -> Vec<AnyE
     rows
 }
 
+/// The line under Sync Sidebar (`syncRow`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum SyncStatus {
+    Paused,
+    LastSynced(std::time::SystemTime),
+    Syncing,
+}
+
+/// Paused while the switch is off; on, when a step last reached the server, else Syncing…. A step the server refuses
+/// (401, a session whose account it no longer has) only goes to the log (`ui::sync`), as the Mac app's
+/// `BrowserSyncService` reports it only: the switch stays on and the line at Syncing…, and sharing then says to sign
+/// in again.
+fn sync_status(on: bool, last_sync: Option<std::time::SystemTime>) -> SyncStatus {
+    match (on, last_sync) {
+        (false, _) => SyncStatus::Paused,
+        (true, Some(date)) => SyncStatus::LastSynced(date),
+        (true, None) => SyncStatus::Syncing,
+    }
+}
+
 /// Sync Sidebar: the switch pauses and resumes the profile's sync, and the line under it says when it last reached
 /// the server.
 fn sync_row(on: bool, colors: &Colors, cx: &App) -> AnyElement {
-    let status = match (on, crate::ui::sync::last_sync(cx)) {
-        (false, _) => t("browser.sync.account.paused"),
-        (true, Some(date)) => {
+    let status = match sync_status(on, crate::ui::sync::last_sync(cx)) {
+        SyncStatus::Paused => t("browser.sync.account.paused"),
+        SyncStatus::LastSynced(date) => {
             let seconds = date.duration_since(std::time::UNIX_EPOCH).map_or(0., |since| since.as_secs_f64());
             tf("browser.sync.account.last_synced", &[&openarc_native::settings::date_time_text(seconds)])
         }
-        (true, None) => t("browser.sync.account.syncing"),
+        SyncStatus::Syncing => t("browser.sync.account.syncing"),
     };
     let dot_color = if on { controls::SystemColor::Green.rgba(colors.dark) } else { colors.tertiary };
     let detail = div()
@@ -1101,4 +1121,20 @@ fn sign_in_rows(
             .into_any_element(),
     );
     rows
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, SystemTime};
+
+    use super::*;
+
+    #[test]
+    fn the_sync_line_reads_as_the_mac_apps_and_a_refused_step_leaves_it_syncing() {
+        let date = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        assert_eq!(sync_status(false, Some(date)), SyncStatus::Paused);
+        assert_eq!(sync_status(true, Some(date)), SyncStatus::LastSynced(date));
+        // Signed in with a session the server answers 401: no step succeeds, and the switch stays on.
+        assert_eq!(sync_status(true, None), SyncStatus::Syncing);
+    }
 }
