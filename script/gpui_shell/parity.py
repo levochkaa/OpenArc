@@ -210,7 +210,8 @@ class Copy:
         media_pictures(self.downloads())
 
     def restore_profile(self) -> None:
-        for name in (f"CEF-{self.suffix}", f"Session-{self.suffix}"):
+        # The account session (`account_folder`) goes with the profile: the copy starts signed out.
+        for name in (f"CEF-{self.suffix}", f"Session-{self.suffix}", f"Account-{self.suffix}"):
             shutil.rmtree(SUPPORT / name, ignore_errors=True)
         if (FIXTURE / "Session").exists():
             shutil.copytree(FIXTURE / "Session", SUPPORT / f"Session-{self.suffix}")
@@ -236,6 +237,8 @@ class Copy:
         # LaunchServices with -g keeps the copy in the background; started from a shell it would come to the front.
         # Another browser's data comes from the run's fixture home (`import_home`), never the person's browsers.
         environment = ["--env", f"OPENARC_IMPORT_HOME={IMPORT_HOME}"]
+        # The account session in a file of the run's (`BrowserAuthSessionStore`), never the person's keychain.
+        environment += ["--env", f"OPENARC_PARITY_ACCOUNT_DIR={self.account_folder()}"]
         # Its windows come on screen on the run's own display, never first on the person's (`BrowserMain.mm`).
         if DISPLAY[0] is not None:
             environment += ["--env", f"OPENARC_PARITY_DISPLAY={DISPLAY[0].display_id}"]
@@ -265,6 +268,10 @@ class Copy:
         if not self.pid:
             raise RuntimeError(f"the {self.kind} copy did not start; see {log_path}")
         return self.pid
+
+    def account_folder(self) -> Path:
+        """Where the copy keeps its account session (`OPENARC_PARITY_ACCOUNT_DIR`)."""
+        return SUPPORT / f"Account-{self.launched_suffix}"
 
     def pasteboard(self) -> str:
         """The pasteboard the copy copies to and pastes from in place of the person's clipboard (`BrowserMain.mm`)."""
@@ -4290,6 +4297,41 @@ def agent_command(copy: Copy, *arguments: str) -> subprocess.Popen:
                             text=True)
 
 
+def sign_out(copy: Copy) -> bool:
+    """Signs the copy out from Settings ▸ Accounts, shown, by its Sign Out button; true once the sign-in field shows.
+    The session lives in the copy's keychain item, which the profile restore leaves alone: a step that stopped before
+    signing out leaves the next account step signed in to an account the new server's empty database lacks, whose
+    shares then fail as signed out."""
+    if copy.elements("browser.settings.account.sign-out"):
+        copy.press("browser.settings.account.sign-out")
+    return bool(wait_until(lambda: not copy.elements("browser.settings.account.sign-out"), 8, 0.5))
+
+
+def signed_out_first(copies: tuple[Copy, Copy], result: dict, restart, out: Path, name: str) -> None:
+    """Each copy starts the step's sign-in signed out. A session a stopped step left behind is signed out, and the
+    copy starts again from the fixture by `restart`: showing Accounts with that session bound the profile to its
+    account, which the new server's account would be refused as another's. Accounts shows again after."""
+    restarted = []
+    for copy in copies:
+        if not copy.elements("browser.settings.account.sign-out"):
+            continue
+        if not sign_out(copy):
+            result[f"{copy.kind}_problem"] = "still signed in from an earlier step"
+            continue
+        log(f"The {copy.kind} copy was still signed in from an earlier step: signed out, from the fixture again")
+        # What Accounts says after, an error of the keychain's included.
+        window = settings_window(copy)
+        if window:
+            capture_settings(copy, window, out / f"{name}-signed-out.{copy.kind}.png")
+        copy.stop()
+        copy.restore_profile()
+        restart(copy)
+        restarted.append(copy)
+    if restarted:
+        opened = settings_step({"name": f"{name}-open", "settings": "Accounts", "settle": 2.0}, copies, out)
+        result.update({key: value for key, value in opened.items() if key.endswith("_problem")})
+
+
 def account_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
@@ -4302,6 +4344,12 @@ def account_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         settings = {"name": f"{name}-open", "settings": "Accounts", "settle": 2.0}
         opened = settings_step(settings, copies, out)
         result.update({key: value for key, value in opened.items() if key.endswith("_problem")})
+
+        def restart(copy: Copy) -> None:
+            copy.launch(env={"OPENARC_SYNC_BASE_URL": AccountServer.url()})
+            copy.window = wait_until(copy.find_window, 30, 0.5)
+
+        signed_out_first(copies, result, restart, out, name)
 
         def press(copy: Copy, identifier: str) -> None:
             if not wait_until(lambda: copy.press(identifier), 8, 0.5):
@@ -4328,8 +4376,8 @@ def account_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             result["differs"] = 1.0
         # The session leaves the copies' keychain items again.
         for copy in copies:
-            copy.press("browser.settings.account.sign-out")
-        time.sleep(1.0)
+            if not sign_out(copy):
+                result[f"{copy.kind}_problem"] = "did not sign out"
     finally:
         server.close()
         # The profiles stay linked to this server's account after signing out: the next steps (`sync` signs in to
@@ -4377,6 +4425,7 @@ def sync_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             start(copy)
         opened = settings_step({"name": f"{name}-open", "settings": "Accounts", "settle": 2.0}, copies, out)
         result.update({key: value for key, value in opened.items() if key.endswith("_problem")})
+        signed_out_first(copies, result, start, out, name)
         # One copy at a time, each with the code mailed to it.
         for copy in copies:
             mailed = len(server.codes())
@@ -4424,8 +4473,8 @@ def sync_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         # Both sign out, and the next steps start from the fixture again.
         settings_step({"name": f"{name}-close", "settings": "Accounts", "settle": 1.5}, copies, out)
         for copy in copies:
-            copy.press("browser.settings.account.sign-out")
-        time.sleep(1.0)
+            if not sign_out(copy):
+                result[f"{copy.kind}_problem"] = "did not sign out"
     finally:
         server.close()
         for copy in copies:
@@ -4506,6 +4555,7 @@ def share_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             start(copy)
         opened = settings_step({"name": f"{name}-open", "settings": "Accounts", "settle": 2.0}, copies, out)
         result.update({key: value for key, value in opened.items() if key.endswith("_problem")})
+        signed_out_first(copies, result, start, out, name)
         for copy in copies:
             mailed = len(server.codes())
             act({"focus": "browser.settings.account.email", "type": SYNC_EMAIL}, copy)
@@ -4573,8 +4623,8 @@ def share_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         result.update(compare(name, shots["appkit"], shots["gpui"], out))
         settings_step({"name": f"{name}-close", "settings": "Accounts", "settle": 1.5}, copies, out)
         for copy in copies:
-            copy.press("browser.settings.account.sign-out")
-        time.sleep(1.0)
+            if not sign_out(copy):
+                result[f"{copy.kind}_problem"] = "did not sign out"
     finally:
         server.close()
         for copy in copies:

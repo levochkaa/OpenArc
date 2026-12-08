@@ -196,7 +196,7 @@ translucent fills (see below). Above 2 %:
 | `icon-picker` | 8.0 % | Taken from the screen with each copy in front: the same grid, field and categories over different backdrops in the glass |
 | `task-manager`, `create-menu`, `about`, `settings-shortcuts` | 3.2–6.4 % | The Task Manager's rows and About's text set differently; the create menu's card capture takes in the window under its corners; Shortcuts' rows glyph edges |
 | `tray-tooltip`, `library-tooltip`, `folder-preview` | 3.7–4.1 % | The screen around the window in a hover's capture, and the downloads' ages ("57 seconds ago" against "42") |
-| `share` | 4.0 % | GPUI's Share Folder ended on "Could not share: sign in again to manage shared links" where AppKit's copied the link (3.0 % with both sharing on 2026-12-07); not played again, as the step goes through the person's clipboard |
+| `share` | 3.1 % | Played again on 2026-12-08 with the copies off the person's clipboard: both share and add the folder; the window with it at the top of the Space differs by glyph edges and the alerts by their default button (see Sharing). Before, the GPUI copy started signed in with a session an earlier step left in its keychain item, which its fresh server's account lacked, so its shares failed as signed out (4.0 %) |
 | `plugin-toolbar`, `plugin-view`, `plugin-theme`, `toolbar-*`, `easel-fixture-*`, `onboarding-look`, `small-window-front-zoomed`, `small-window-find-typed` | 2.0–2.9 % | Glyph edges |
 
 Curves, each copy in front in turn, from each one's own first moving frame (AppKit against GPUI); 22 steps record
@@ -832,14 +832,20 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   shell through the Chrome engine's hand-over (the core keeps it from becoming `chrome://share`, in both interfaces)
   and asks to add the Space (after the others, then shown; one already here says so) or the folder (at the top of
   the shown Space). Accounts lists the links with kind, tabs and date, Copy Link and Stop Sharing. Step `share`
-  (pointer: both copies on one throwaway account of `parity/sync_server.sh`, sync paused): the questions and alerts
-  match word for word (`share-space-confirm` 11 %, `share-space-copied` 6.4 %, `share-folder-copied` 7.6 %,
-  `share-add` 7.4 %: AppKit's flow makes the window key before its sheet, so its default button shows blue where
-  the background GPUI copy's stays gray; `share-folder-confirm` also crops the GPUI sheet short), Accounts' links
-  6.5 % (the GPUI copy, reading the list after both shared, also lists the AppKit copy's folder), the window with
-  the added folder at the top of the Space 3.2 %. A tab opened at the link (by a page's link, the agent or the command
-  bar) shows about:blank once the engine hands the link over, as AppKit's (unit test; the live `share` step stopped
-  this round at its first sheet's capture). Left: Windows and Linux hand no link over yet (their engine has no hand-over hook), and their
+  (pointer: both copies on one throwaway account of `parity/sync_server.sh`, sync paused; each copy's link read from
+  its own pasteboard, each adding the folder from its own link): the questions and alerts match word for word
+  (`share-space-confirm` 0.04 %, `share-space-copied` 6.4 %, `share-folder-copied` 7.6 %, `share-add` 7.4 %:
+  AppKit's flow makes the window key before its sheet, so its default button shows blue where the background GPUI
+  copy's stays gray; `share-folder-confirm` 49 % crops the GPUI sheet short), Accounts' links 6.3 % (the GPUI copy,
+  reading the list after both shared, also lists the AppKit copy's folder), the window with the added folder at the
+  top of the Space 3.1 % (2026-12-08). The copies keep their account session in a file of the run's
+  (`OPENARC_PARITY_ACCOUNT_DIR`, `~/Library/Application Support/OpenArc/Account-<suffix>`, cleared with the profile),
+  never in the person's keychain: an item an older build of a copy made could not be deleted by the next one, which
+  then signed in again at launch. The account steps also sign out a session still shown when they open Accounts and
+  start that copy from the fixture again. A session the server refuses (401) only goes to the log in both
+  interfaces: the switch stays on at "Syncing…" and sharing says to sign in again (`sync_status` test). A tab opened
+  at the link (by a page's link, the agent or the command bar) shows about:blank once the engine hands the link over,
+  as AppKit's (unit test). Left: Windows and Linux hand no link over yet (their engine has no hand-over hook), and their
   alerts are GPUI's own.
 
 ### Command bar
