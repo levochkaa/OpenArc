@@ -1679,14 +1679,20 @@ Both platforms play the same scenario: `script/gpui_shell/checks.py`, the parity
 pointer's and then the engine's own, through `linux_check.py` and `windows_check.py`. The engine's steps:
 `hidden-browser` (Chrome's browser window exists and never shows), `extension-listed`, `extension-content` (the
 smoke test extension's content script runs, and `chrome.tabs` lists the page among the browser's tabs),
-`extension-popup` (its action opens the popup, which sees the page as the active tab), `find-matches` (Chrome's
+`extension-pinned` and `extension-button` (pinned, as its menu's Pin does, the toolbar over the page shown, then a
+real click on its toolbar button, through the system, opens the popup, which sees the page as the active tab),
+`extension-popup-closed` (a click elsewhere in the window closes it, as on the Mac, whose popup panel closes on any
+click in the app outside it and stays when the app goes to the background), `find-matches` (Chrome's
 `FindTabHelper` counts the matches), `opener-child` (a page opened by `window.open` posts to its opener),
 `permission-asked`, `-allowed`, `-asked-again`, `-blocked` (the shell's prompt; Allow and Block reach the page),
 `password-save-asked`, `-saved`, `-fill-asked`, `-filled` (a sent sign-in is offered to keep, kept in the run's own
-credential store, then offered and filled on the form), `download` (into the run's folder from Settings) and
+credential store, then offered and filled on the form), `password-other-…` and `password-both-offered` (a second
+sign-in for the site is kept beside the first, both are offered, and the one chosen fills; a site's first sign-in
+keeps its key, each further one is kept under the key and its username, which the preferences list),
+`download` (into the run's folder from Settings) and
 `sandbox` (the renderers run sandboxed).
 
-Checked live on Windows 11 (the laptop, `script/gpui_shell/windows_check.py`, 2026-12-08): 52 of 52 steps, the
+Checked live on Windows 11 (the laptop, `script/gpui_shell/windows_check.py`, 2026-12-08): 60 of 60 steps, the
 engine rebuilt from this branch in the Linux engine's checkout ([gpui-shell.md](gpui-shell.md)). The run keeps to
 its own data folder, download folder and sign-ins (`--runtime-suffix`), which it takes out of Windows' Credential
 Manager at the end, and leaves no process. What it found and fixed: the embedding layer had no extension calls (the
@@ -1728,14 +1734,15 @@ Checked live on Linux (WSL, Xvfb, `script/gpui_shell.sh linux-run -- --openarc-e
   sign-in, and the site's form later offers it and fills it. GPUI patch 0012 names each keyring item by its address
   instead of Zed's "zed-github-account".
 
-Checked live on Linux the same day with the rebuilt engine (`script/gpui_shell/linux_check.py`, WSL, Xvfb): 52
-of 52 steps, sign-ins kept in a Secret Service of the run's own (oo7-daemon on a private session bus, its login
+Checked live on Linux the same day with the rebuilt engine (`script/gpui_shell/linux_check.py`, WSL, Xvfb): 60
+of 60 steps, sign-ins kept in a Secret Service of the run's own (oo7-daemon on a private session bus, its login
 keyring unlocked with the run's password), renderers under seccomp-bpf without `--no-sandbox`.
 
-Left: a press on a pinned extension's toolbar button itself (the checks run the action through the control file,
-the same code the button calls), several sign-ins per site in the password store, and on Windows an extension's
-popup that stays open while the shell's window is in the background (it closes when the window is activated,
-which a background check never does).
+The shell's pop-up cards on Windows (permission and password prompts, the downloads tray) are square, and Windows
+rounds their windows (DWM, 8 points), as it rounds the command bar's: a 12-point card left the window's own light
+background showing in each corner. `windows_check.ps1 shot` captures with `PrintWindow`, which draws DWM's frame
+around a pop-up black and its corners square; `screen-shot` captures what the screen shows (the window raised for
+a moment without the focus, only while the user is away), with the system's corners and shadow.
 
 Also seen on Linux under Xvfb: Mesa's device-select Vulkan layer waits forever on WSLg's Wayland socket while GPUI
 picks its GPU (`linux-run` sets `NODEVICE_SELECT=1`); without a compositor, tooltips and rounded pop-ups show black

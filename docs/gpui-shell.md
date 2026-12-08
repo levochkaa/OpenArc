@@ -93,7 +93,7 @@ The goal is to match the AppKit interface on the Mac first, then on Windows and 
 | `script/gpui_shell/checks.py` | The scenario both of the next two play: the parity scenario's steps without the pointer's, then the Chrome engine's own (hidden browser, extension content script and popup, find, `window.opener`, permission prompts, a kept and filled sign-in, a download into the run's folder, the renderers' sandbox), each checked through the shell's control file and captured. |
 | `script/gpui_shell/linux_check.py` | `checks.py` on the Linux build host (Xvfb, the Chrome engine): keys, text and clicks through the X server, sign-ins in a Secret Service of the run's own (oo7-daemon on a private session bus). |
 | `script/gpui_shell/windows_check.py` | `checks.py` on the Windows laptop, through `windows_check.ps1`, with pages served from the Linux build host over the shared loopback. |
-| `script/gpui_shell/windows_check.ps1` | Runs on the Windows machine: starts the shell in the signed-in user's session, captures its windows (only its own), sends it clicks and keys there, lists its windows and processes, and takes a check's sign-ins out of the credential store, from an SSH session. |
+| `script/gpui_shell/windows_check.ps1` | Runs on the Windows machine: starts the shell in the signed-in user's session, captures its windows (only its own), sends it clicks and keys there, lists its windows and processes, takes a check's sign-ins out of the credential store, and captures a window as PrintWindow draws it (`shot`) or as the screen shows it (`screen-shot`), from an SSH session. |
 
 ## Building and checking on a Mac
 
@@ -134,7 +134,7 @@ script/gpui_shell.sh windows-shot /tmp/shot.png
 script/gpui_shell.sh windows-close      # as the window's close button; windows-stop ends the process
 ```
 
-`script/gpui_shell/windows_check.py` plays the scenario of `checks.py` there (52 steps, the parity scenario's and the
+`script/gpui_shell/windows_check.py` plays the scenario of `checks.py` there (60 steps, the parity scenario's and the
 Chrome engine's; [gpui-parity.md](gpui-parity.md)), from `parity.py prepare`'s fixture, with the pages served from
 the Linux build host over the shared loopback (`networkingMode=mirrored`), its own data and download folders under
 `C:\Users\lev\OpenArcGPUI` and its own sign-ins (`--runtime-suffix=parity-check`, taken out of the credential
@@ -269,8 +269,6 @@ slot.
 - Windows: the CEF sandbox, IME into pages, and the `RefCell already borrowed` errors logged while the
   pop-up closes (Windows sends activation messages during GPUI's update; nothing is lost but those events).
 - Linux: the CEF sandbox, native Wayland, IME into pages, and fonts beyond the first installed of a short list of desktop faces (`theme::choose_ui_font`).
-- On the Chrome engine: a press on an extension's toolbar button itself on Windows and Linux (the checks run the
-  action as the button does), and several sign-ins per site in the password store.
 - What of the AppKit interface the shell still lacks or draws differently is listed feature by feature in
   [gpui-parity.md](gpui-parity.md) (its inventory, and **Where it stands** for the measured differences).
 - Sync: the shell runs the core's sync service with the account ([gpui-parity.md](gpui-parity.md), **Sync**); on
