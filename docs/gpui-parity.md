@@ -306,7 +306,13 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 ### Window
 
 - Window background material and Space color tint (`BrowserChromeBackgroundNSView`, `BrowserSpaceColor`), the
-  0.19 s theme cross-fade between Spaces (spec).
+  0.19 s theme cross-fade between Spaces (spec). GPUI: the Space's theme as the core draws it (`space_theme::gradient`
+  and its texture tiles, `render_theme_background`) behind the sidebar and the page, and on a Space change the new
+  theme fading in over the old one on that curve, 0.02 s after the pages start to slide (`theme_fade`,
+  `Curve::SPACE_THEME`, `fade_theme_from`): `window` 0.1 %, `next-space` and `previous-space` 0.1 %, `theme-editor`
+  0.4 %, `theme-swatch` 0.3 % (2026-12-08). Left: the blurred background, Settings' blurred chrome background
+  (`browser.settings.blurredChromeBackgroundEnabled`): the shell lists the switch but always draws the solid
+  background; the run turns it off in both copies.
 - The page's rounded frame and shadow, `BrowserPageBackdrop`; the inactive window's look. GPUI: the window
   is a titled one with a transparent title bar, whose own view drew a 1 px light top edge and a shade under it; it
   is hidden now (`openarc-native`'s `hide_window_buttons`), so the window shows as the borderless AppKit one does
@@ -329,7 +335,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   edges (the scaled image carries a copied border past them), and the page's corners take the theme's color there
   instead of black (`window`, `next-space`, `previous-space` 0.1 %).
 - Traffic lights placed in the sidebar header (`BrowserWindowControlsView`); with the sidebar hidden, the controls
-  and the page's top drag area (`BrowserPageTopWindowDrag`).
+  and the page's top drag area (`BrowserPageTopWindowDrag`). GPUI: the window's own close, minimize and full screen
+  discs in the sidebar's header (`ui/window_controls.rs`, placed by `window/header.rs`; the system's buttons hidden).
+  With the sidebar hidden they show only in the floating sidebar, as AppKit's show only where its sidebar is, and the
+  page's top 36 pt move the window (`window_drag::set_page_top`, the row above; pointer step `window-move-page-top`):
+  `sidebar-hide` 0.0 %, `sidebar-show` 0.1 % (2026-12-08).
 - Pinned sidebar show and hide, 0.08 s (spec); the hover sidebar (reveal delay 0.07 s, spring 0.17 s / 0.8) with
   pointer dismissal; sidebar on the right (View → Move Sidebar). GPUI: with the sidebar hidden, the pointer resting
   on the window's leading 10 pt brings it out over the page after 0.07 s on that spring, 5 pt from the window's edges
@@ -910,7 +920,13 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 ### Command bar
 
 - Centered placement and size from `BrowserCommandBarLayout`, page dimming, the panel material and shadow; shown
-  and hidden at once (as AppKit).
+  and hidden at once (as AppKit). GPUI (`ui/command_bar.rs`): 763 pt wide at most, centered over the window, or over
+  the empty pane Add Split View fills (`command_bar_frame`); its top centered for a full list, 92 pt from the window's
+  top and bottom at least (`top_inset`); the panel's opaque tint with its border drawn over it, and AppKit's shadow
+  (38 % black, 40 pt, 18 pt down); shown and hidden at once. AppKit's panel puts a HUD material under the same
+  opaque tint, which hides it, and dims no page, so neither does the shell: `command-bar` 0.9 %, `command-bar-typed`
+  0.8 %, `command-bar-pages` 1.0 %, `command-bar-next-group` 1.0 %, `command-bar-previous-group` 1.2 %,
+  `command-bar-commands` 0.9 % (2026-12-08).
 - Suggestions with nothing typed (open tabs, Switch to Tab with the arrow button), history, bookmarks, commands,
   site search (`browser.command.site-search`), answers (`BrowserCommandBarAnswerView`), compact current-page mode
   for ⌘L, selection scroll (0.05 s), icons per row. GPUI: typed text lists its own page or search, open tabs (a tab
@@ -1076,7 +1092,19 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   (`BrowserLinkStatusView`, 0.45 s delay, 0.2 s in), the page loading bar (pulse and highlight cycle, spring open, 0.33 s close), the mini
   player (0.2 s grow, 0.17 s shrink), Capture Area and the capture card, the update toast (spring 0.6 / 0.4, open
   0.33 / 0.7), the sad tab, JavaScript dialogs and HTTP sign-in, before-unload confirmation, site permission
-  prompts (`BrowserSitePermissionPromptView`), password prompts, download rename.
+  prompts (`BrowserSitePermissionPromptView`), password prompts, download rename. GPUI, by piece: the link status
+  pill, Capture Area and the capture card, and the tab switcher have rows below (`link-status` 0.1 %,
+  `capture-area` 0.5 %, `tab-switcher` 0.4 %); the mini players are under **Footer, Library and the rest**
+  (`mini-player` 0.2 %), the download rename is Max's Tidy Downloads card (`window/max.rs`, under **Max**). Without
+  a row of their own: find in page (`ui/find_bar.rs`, a bar over the page's top trailing corner; `find-open`,
+  `find-typed`, `find-next`, `find-closed` 0.1–0.2 %) and the page loading bar (`ui/loading_indicator.rs`: it
+  breathes, opens into a track with a passing highlight, closes at the end; `slow-loading` 0.1 %, frame for frame
+  with `slow.html`), all 2026-12-08. Site permission and password prompts are the shell's own on Windows and Linux
+  (`ui/permission_prompt.rs`, `ui/password_prompt.rs`, under **Chrome engine on Windows and Linux**); on the Mac
+  the engine reports neither to the shell and Chrome anchors its own bubbles to its hidden window over OpenArc's
+  ([chrome-engine.md](chrome-engine.md)), as it does its JavaScript dialogs and the before-unload confirmation.
+  Missing in GPUI: the update toast (the shell has no updater; Sparkle stays the Mac app's); and the sad tab and
+  HTTP sign-in have no view of the shell's, with what the engine shows for them unchecked.
 - Link status pill (`BrowserLinkStatusView`). GPUI (`window/link_status.rs`): the address the engine reports for the
   link under the pointer in the shown page (`PageEvent::StatusChanged`), without its scheme, `www.` or trailing slash,
   in 11 pt white on black at 85 % with a white 15 % line, 22 pt tall, 6 pt inside the page's bottom leading corner,
@@ -1124,7 +1152,18 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   control file there, as a background window's GPUI view never sees Control-Tab, which the system keeps for its key
   view loop). Left: on Windows and Linux the pages cover the panel, and a page with the keyboard keeps Control-Tab and the release of
   Control from the shell.
-- Floating menus (0.1 s in, 0.07 s out, scale 0.95 around the tail; `BrowserFloatingMenu`).
+- Floating menus (0.1 s in, 0.07 s out, scale 0.95 around the tail; `BrowserFloatingMenu`). GPUI
+  (`ui/floating_menu.rs`, the + over the dock): on the Mac its window grows from 0.95 around the tail (30 pt in from
+  its trailing edge, at its bottom) over 0.1 s while it fades in over 0.05 s, and shrinks back while fading out over
+  0.07 s, on the menu's ease (0.215, 0.61, 0.355, 1), at once with Reduce Motion (`openarc-native`'s
+  `menu_appear`, `menu_disappear`); a choice, its button again, a click elsewhere or Escape close it so. Recorded at
+  120 fps on the run's display: `create-menu-open-motion` 67 / 67 ms and `create-menu-close-motion` 50 / 50 ms from
+  the first moving frame to the last, the curves on each other; `create-menu` 4.6 % at rest (2026-12-08). It faded
+  in over 0.05 s without the scale and went at once before. Elsewhere it fades in over 0.05 s and goes without
+  motion. Left: its window, as the shell's other pop-up windows (popovers, tooltips, prompts), takes GPUI's pop-up
+  level (`NSPopUpWindowLevel`, 101), above every app's windows, where AppKit's menu takes its own window's level: one
+  opened while its window is covered shows over the other apps. AppKit's menu showed over them too, opened by a
+  background copy started without `--parity-background` whose window others covered (2026-12-08).
 - Split View: panes, divider, pane bars (`BrowserSplitDividerView`, `BrowserSplitPaneBarsView`). GPUI: groups by
   the core's `split_view` rules (`session/split.rs`), kept in the session as the Mac app keeps them; Open in Split
   View puts the tab after the shown one's last pane and shows it, Add Split View asks the command bar for the page;
