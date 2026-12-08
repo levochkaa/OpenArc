@@ -305,6 +305,7 @@ pub use page_extras::{
 pub(crate) mod page_tools;
 use page_tools::PageToolsHost as _;
 mod peek;
+mod sad_tab;
 mod screen_frames;
 mod share;
 mod sidebar;
@@ -412,6 +413,8 @@ pub struct BrowserWindow {
     /// Tabs whose page makes sound now, and tabs silenced.
     audible: std::collections::HashSet<TabId>,
     muted: std::collections::HashSet<TabId>,
+    /// Tabs whose renderer went away (`window/sad_tab.rs`).
+    crashes: sad_tab::Crashes,
     /// What the tabs play, and the mini players above the dock (`window/mini_player.rs`).
     tab_media: crate::media::TabMedia,
     mini_players: mini_player::MiniPlayers,
@@ -670,6 +673,7 @@ impl BrowserWindow {
             row_captions: HashMap::new(),
             audible: Default::default(),
             muted: Default::default(),
+            crashes: Default::default(),
             tab_media: Default::default(),
             mini_players: Default::default(),
             sidebar_visible: true,
@@ -924,6 +928,7 @@ impl BrowserWindow {
         if self.password_prompt.as_ref().is_some_and(|open| Some(open.page) != self.shown_page) {
             self.close_password_prompt(cx);
         }
+        self.reveal_crashed_tabs(cx);
         cx.notify();
     }
 
@@ -1459,6 +1464,10 @@ impl BrowserWindow {
             }
             PageEvent::LoadingChanged { page, loading, can_go_back, can_go_forward } => {
                 if let Some(tab) = tab_of(&page) {
+                    // A crashed page that loads again is back.
+                    if loading {
+                        self.crashes.forget(&tab);
+                    }
                     self.session.set_loading(&tab, loading, can_go_back, can_go_forward);
                     self.note_loading(&tab, loading, cx);
                     if !loading {
@@ -1529,6 +1538,7 @@ impl BrowserWindow {
                 if let Some(tab) = self.tabs_by_page.remove(&page) {
                     self.pages.remove(&tab);
                     self.tab_media.forget(&tab);
+                    self.crashes.forget(&tab);
                 }
             }
             PageEvent::Created(page) => {
@@ -1612,6 +1622,7 @@ impl BrowserWindow {
                 self.link_status_changed(page, &url, cx);
                 self.max_link_status(page, &url, cx);
             }
+            PageEvent::RenderProcessGone { page, status } => self.page_gone(page, status, cx),
             PageEvent::AllClosed => {}
         }
         cx.notify();
@@ -2935,18 +2946,22 @@ impl BrowserWindow {
         let behind = self.peek_page_behind(width, height);
         // A page not split moves aside for a tab held over it, clipped as it goes.
         let aside = self.page_aside.clip(width, height);
-        let page = self.session.shown_tab().and_then(|tab| self.pages.get(tab.id())).map(|live| {
+        // A page whose renderer went away shows the crash page in its place; GPUI hides the view it does not paint.
+        let crashed = self.session.shown_tab().and_then(|tab| self.sad_tab_element(tab.id(), theme, cx));
+        let live = self.session.shown_tab().filter(|_| crashed.is_none()).and_then(|tab| self.pages.get(tab.id()));
+        let page = live.map(|live| {
             let (inset, scale) = behind.map_or((point(px(0.), px(0.)), 1.), |(inset, scale, _)| (inset, scale));
             live.surface.set_scale(scale, cx);
             live.surface.set_offset(point(shift, px(0.)) + inset, cx);
             live.surface.element()
         });
         let note = match &page {
-            None => self
-                .session
-                .shown_tab()
-                .map(|tab| tab.id().to_owned())
-                .and_then(|tab| self.note_element(&tab, gpui::size(width, height), cx)),
+            None => crashed.or_else(|| {
+                self.session
+                    .shown_tab()
+                    .map(|tab| tab.id().to_owned())
+                    .and_then(|tab| self.note_element(&tab, gpui::size(width, height), cx))
+            }),
             Some(_) => None,
         };
         // An Easel's canvas fills it too, cut to its corners as a page is.

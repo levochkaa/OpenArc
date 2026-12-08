@@ -45,6 +45,8 @@ typedef struct oa_chrome_callbacks {
                            bool main_frame, void (*add)(void* list, const char* script), void* list);
   /// The link under the pointer, empty when it leaves one.
   void (*status_changed)(void* context, oa_page_id page, const char* url);
+  /// The page's renderer crashed or was killed; `status` is Chromium's termination status.
+  void (*render_process_gone)(void* context, oa_page_id page, int status);
 } oa_chrome_callbacks;
 
 static oa_chrome_callbacks g_callbacks;
@@ -264,6 +266,9 @@ static void AddDocumentScript(void* list, const char* script) {
 }
 
 - (void)chromePage:(id)page renderProcessTerminatedWithErrorCode:(NSInteger)errorCode {
+  if (g_callbacks.render_process_gone) {
+    g_callbacks.render_process_gone(g_callbacks.context, self.pageID, (int)errorCode);
+  }
 }
 
 - (BOOL)chromePage:(id)page handleKeyEvent:(NSEvent*)event unhandled:(BOOL)unhandled {

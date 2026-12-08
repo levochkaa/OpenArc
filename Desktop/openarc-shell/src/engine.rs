@@ -104,6 +104,12 @@ pub enum PageEvent {
     AllClosed,
     /// A key kept with [`PageEngine::reserve_key`] was pressed in this page, which never saw it.
     ReservedKey(PageId, u32),
+    /// The page's renderer crashed or was killed; `status` is Chromium's termination status, shown as the crash
+    /// page's error code. Only the Mac's Chrome engine tells.
+    RenderProcessGone {
+        page: PageId,
+        status: i32,
+    },
 }
 
 /// A media control the mini player sends a page, as its Media Session takes them.
@@ -511,6 +517,7 @@ impl ChromeEngine {
                 PageEvent::MediaChanged { page, audible, playing, paused, video, title }
             }
             Chrome::StatusChanged(page, url) => PageEvent::StatusChanged(page, url),
+            Chrome::RenderProcessGone { page, status } => PageEvent::RenderProcessGone { page, status },
             Chrome::PictureInPictureChanged { page, active } => PageEvent::PictureInPictureChanged { page, active },
             Chrome::CaptureChanged { page, video, audio } => PageEvent::CaptureChanged { page, video, audio },
             Chrome::FindResult { page, matches, active, final_update } => {
@@ -742,6 +749,7 @@ impl EmbeddedChromeEngine {
                 PageEvent::MediaChanged { page, audible, playing, paused, video, title }
             }
             Chrome::StatusChanged(page, url) => PageEvent::StatusChanged(page, url),
+            Chrome::RenderProcessGone { page, status } => PageEvent::RenderProcessGone { page, status },
             Chrome::PictureInPictureChanged { page, active } => PageEvent::PictureInPictureChanged { page, active },
             Chrome::CaptureChanged { page, video, audio } => PageEvent::CaptureChanged { page, video, audio },
             Chrome::FindResult { page, matches, active, final_update } => {

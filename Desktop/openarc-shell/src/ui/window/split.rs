@@ -586,10 +586,13 @@ impl BrowserWindow {
             div().id("browser.split").absolute().left(left).w(width).top(self.page_top()).h(height);
         for (index, (tab_id, frame)) in group.tab_ids.iter().zip(&frames).enumerate() {
             let is_focused = focused.as_deref() == Some(tab_id.as_str());
-            let page = self.pages.get(tab_id).map(|live| {
+            // A pane whose renderer went away shows the crash page under its bar.
+            let crashed = self.sad_tab_element(tab_id, theme, cx);
+            let page = self.pages.get(tab_id).filter(|_| crashed.is_none()).map(|live| {
                 live.surface.set_offset(point(px(0.), px(0.)), cx);
                 live.surface.element()
             });
+            let page = page.or(crashed);
             // A note's pane shows its editor under the pane's bar.
             let page = page.or_else(|| {
                 let size = gpui::size(px(frame.size.width), px((frame.size.height - PANE_BAR).max(0.)));

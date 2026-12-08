@@ -93,6 +93,11 @@ pub enum PageEvent {
     },
     /// The link under the pointer, empty once it leaves one (macOS).
     StatusChanged(PageId, String),
+    /// The page's renderer crashed or was killed; `status` is Chromium's termination status (macOS).
+    RenderProcessGone {
+        page: PageId,
+        status: i32,
+    },
     /// A video of the page went into Picture in Picture or came out (macOS).
     PictureInPictureChanged {
         page: PageId,

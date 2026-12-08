@@ -1,0 +1,162 @@
+//! The crash page, as the AppKit interface's `BrowserSadTabView` shows it over a tab whose renderer crashed or was
+//! killed: a triangle, "Tab crashed. Maybe reload the page?" with "reload" as a link, and Chromium's termination
+//! status below as the error code. As in Chrome, a tab whose renderer went away while it was not on screen loads
+//! again when it is shown, and a split pane beside it shows the crash page instead (`BrowserChromeModel+CrashedTabs`).
+
+use std::collections::{HashMap, HashSet};
+
+use gpui::{
+    AnyElement, Context, HighlightStyle, InteractiveText, SharedString, StyledText, UnderlineStyle, div, prelude::*,
+    px, svg,
+};
+
+use super::BrowserWindow;
+use crate::{
+    engine::{PageCommand, PageId},
+    ui::{
+        symbols::{Weight, symbol},
+        theme::Theme,
+    },
+};
+
+const MESSAGE: &str = "Tab crashed. Maybe reload the page?";
+const LINK: &str = "reload";
+/// The message's widest, inside 24 pt on each side.
+const MAX_WIDTH: f32 = 360.;
+
+#[derive(Default)]
+pub(super) struct Crashes {
+    /// Tabs on screen whose renderer went away, with Chromium's termination status (0 for one revealed later).
+    codes: HashMap<String, i32>,
+    /// Tabs whose renderer went away while they were not on screen.
+    reload_when_shown: HashSet<String>,
+}
+
+impl Crashes {
+    /// A tab that loads again, or closed, has no crash page.
+    pub(super) fn forget(&mut self, tab: &str) {
+        self.codes.remove(tab);
+        self.reload_when_shown.remove(tab);
+    }
+
+    pub(super) fn code(&self, tab: &str) -> Option<i32> {
+        self.codes.get(tab).copied()
+    }
+}
+
+/// The link's color, as the system draws links.
+fn link_color(dark: bool) -> gpui::Hsla {
+    if dark { gpui::rgb(0x419cff).into() } else { gpui::rgb(0x0068da).into() }
+}
+
+impl BrowserWindow {
+    /// The selected tab and the panes shown beside it.
+    fn visible_tabs(&self) -> Vec<String> {
+        self.session.shown_tab().map(|tab| self.session.shown_split_panes(tab.id())).unwrap_or_default()
+    }
+
+    /// The engine says a page's renderer went away.
+    pub(super) fn page_gone(&mut self, page: PageId, status: i32, cx: &mut Context<Self>) {
+        let Some(tab) = self.tabs_by_page.get(&page).cloned() else { return };
+        if self.visible_tabs().contains(&tab) {
+            self.crashes.codes.insert(tab, status);
+        } else {
+            self.crashes.reload_when_shown.insert(tab);
+        }
+        cx.notify();
+    }
+
+    /// A tab that crashed out of sight loads again as it is selected; a pane shown beside it shows the crash page.
+    pub(super) fn reveal_crashed_tabs(&mut self, cx: &mut Context<Self>) {
+        if self.crashes.reload_when_shown.is_empty() {
+            return;
+        }
+        let selected = self.session.shown_tab().map(|tab| tab.id().to_owned());
+        for tab in self.visible_tabs() {
+            if !self.crashes.reload_when_shown.remove(&tab) {
+                continue;
+            }
+            if Some(&tab) == selected.as_ref() {
+                if let Some(live) = self.pages.get(&tab) {
+                    self.engine.command(live.page, PageCommand::Reload);
+                }
+            } else {
+                self.crashes.codes.insert(tab, 0);
+            }
+        }
+        cx.notify();
+    }
+
+    /// The crash page's reload: the tab takes the focus and loads again.
+    fn reload_crashed_tab(&mut self, tab: &str, window: &mut gpui::Window, cx: &mut Context<Self>) {
+        if self.crashes.codes.remove(tab).is_none() {
+            return;
+        }
+        if self.session.shown_tab().is_none_or(|shown| shown.id() != tab) {
+            self.select_tab(tab, window, cx);
+        }
+        if let Some(live) = self.pages.get(tab) {
+            self.engine.command(live.page, PageCommand::Reload);
+        }
+        cx.notify();
+    }
+
+    /// The crash page in place of `tab`'s page, if its renderer went away.
+    pub(super) fn sad_tab_element(&self, tab: &str, theme: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let code = self.crashes.code(tab)?;
+        let icon = symbol("exclamationmark.triangle", 28., Weight::Regular);
+        let start = MESSAGE.find(LINK).unwrap_or_default();
+        let color = link_color(theme.dark);
+        let text = StyledText::new(MESSAGE).with_highlights([(
+            start..start + LINK.len(),
+            HighlightStyle {
+                color: Some(color),
+                underline: Some(UnderlineStyle { thickness: px(1.), color: Some(color), wavy: false }),
+                ..HighlightStyle::default()
+            },
+        )]);
+        let this = cx.entity().downgrade();
+        let reload_tab = tab.to_owned();
+        let message = InteractiveText::new(SharedString::from(format!("browser.sad-tab.message.{tab}")), text)
+            .on_click(vec![start..start + LINK.len()], move |_, window, cx| {
+                this.update(cx, |this, cx| this.reload_crashed_tab(&reload_tab, window, cx)).ok();
+            });
+        Some(
+            div()
+                .id(SharedString::from(format!("browser.sad-tab.{tab}")))
+                .accessibility_id("browser.sad-tab")
+                .size_full()
+                .bg(theme.content_background)
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .px(px(24.))
+                .child(div().size(px(32.)).flex().items_center().justify_center().child(
+                    svg().path(icon.path).w(icon.size.width).h(icon.size.height).text_color(theme.secondary_text),
+                ))
+                .child(
+                    div()
+                        .mt(px(12.))
+                        .w_full()
+                        .max_w(px(MAX_WIDTH))
+                        .text_size(px(13.))
+                        .line_height(px(16.))
+                        .text_center()
+                        .text_color(theme.primary_text)
+                        .child(message),
+                )
+                .when(code != 0, |page| {
+                    page.child(
+                        div()
+                            .mt(px(6.))
+                            .h(px(16.))
+                            .text_size(px(11.))
+                            .text_color(theme.secondary_text)
+                            .child(format!("Error code: {code}")),
+                    )
+                })
+                .into_any_element(),
+        )
+    }
+}

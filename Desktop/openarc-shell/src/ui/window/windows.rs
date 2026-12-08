@@ -609,7 +609,8 @@ fn event_page(event: &PageEvent) -> Option<PageId> {
         | PageEvent::PermissionRequested { page, .. }
         | PageEvent::PermissionWithdrawn { page, .. }
         | PageEvent::PasswordSubmitted { page, .. }
-        | PageEvent::PasswordFormFound { page, .. } => Some(*page),
+        | PageEvent::PasswordFormFound { page, .. }
+        | PageEvent::RenderProcessGone { page, .. } => Some(*page),
         PageEvent::OpenRequested { opener, .. } | PageEvent::Opened { opener, .. } => Some(*opener),
         _ => None,
     }
