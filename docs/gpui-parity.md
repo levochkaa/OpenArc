@@ -410,12 +410,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   find bar opens, finds and goes; the background AppKit copy's panel takes none of these keys, so its side shows the
   page unchanged. `small-window-front-zoomed`, `-front-find`, `-front-reset` (pointer, each copy brought to the
   front): GPUI's page zooms with the note and opens the find bar, while the AppKit copy's panel still took neither
-  (activation brings its browser window forward), so the comparison is against `BrowserPeekPanel`'s code. Left: there
-  GPUI's page also shows Chrome's own zoom bubble. The key does not reach the page besides the shell's action (one
-  step: the bubble and the note both read 110 %); the bubble is the engine's answer to the shell's `setZoomLevel` on
-  the small window's page, which the browser windows' pages do not show (both copies' browser windows in front, ⌘=:
-  the note alone). Keeping it away takes the engine (its zoom controller's bubble), not rebuilt here. The background
-  `-zoomed` steps reach neither copy. A
+  (activation brings its browser window forward), so the comparison is against `BrowserPeekPanel`'s code. Chrome's
+  own zoom bubble, which came up over GPUI's page as the engine's answer to the shell's `setZoomLevel`, no longer
+  shows: the engine keeps it from OpenArc's pages (`zoom-bubble.patch`, [chrome-engine.md](chrome-engine.md));
+  `small-window-front-zoomed` 0.6 %, GPUI's note alone at 110 % (2026-12-08). The background `-zoomed` steps reach
+  neither copy. A
   small window not in front for the time set in Settings ▸ Links (12 hours unless changed, never with Never) closes,
   looked for every minute as the Mac app's `sweepSmallWindows` does (unit test of the rule). Left: the launcher's own
   curve and look, unchecked (the step captures the small window); links from other apps, which go through link
@@ -445,9 +444,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   where AppKit's shows). With the copy in front the keys zoom GPUI's card too: the card, a GPUI panel, became main
   once key, and GPUI counted only plain windows as the active one, so the menus validated against no window and
   View ▸ Zoom In stayed off (`patches/0020-macos-active-panel.patch`). `peek-front-zoomed` and `peek-card-zoomed`
-  (pointer: a click into the card's page, then ⌘=) now read 110 % and 125 % in both cards; GPUI's card also shows
-  Chrome's own zoom bubble, as the small window's page does (see Small window above), which takes the engine
-  (1.9 % for the bubble). `peek-zoomed` in the background still reaches only AppKit's card: a background GPUI app
+  (pointer: a click into the card's page, then ⌘=) now read 110 % and 125 % in both cards, with the note alone:
+  the rebuilt engine shows no zoom bubble of Chrome's in GPUI's card (`peek-front-zoomed` 0.5 %, `peek-card-zoomed`
+  0.7 %, 2026-12-08). `peek-zoomed` in the background still reaches only AppKit's card: a background GPUI app
   has no active window. Open In's menu is unchecked live. Undo, or Restore Last Closed Tab, opens a closed card again on the
   page it showed ("Undo Close Peek", checked in GPUI). Left: links from pinned tabs to other sites (link rules).
 - Incognito windows. GPUI: File ▸ New Incognito Window (⇧⌘N) opens a window of its own session beside the front
@@ -480,9 +479,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   (`applicationShouldTerminateAfterLastWindowClosed`, GPUI's last window): on the Chrome engine the engine's hidden
   host window stays on screen, so AppKit's rule never fired; both now quit explicitly when the window closes. A
   copy started with `--remote-debugging-port` (every copy of this check and of the smoke test) outlived its quit:
-  Chrome without a start-up window keeps running for its DevTools client until `Browser.close`. Both interfaces now
-  send it at quit (docs/chrome-engine.md); a browser copy's ⌘Q and a web app's ⌘Q or closed window end every process
-  within a second, and a cookie set a second before quitting is there after the relaunch (`webapp-closed`: both
+  Chrome without a start-up window keeps running for its DevTools client until `Browser.close`. The engine's quit now
+  lets go of that hold itself (docs/chrome-engine.md), so neither interface sends `Browser.close` on the Mac any more:
+  a browser copy's Quit ends every process within a second (2026-12-08, rebuilt engine: AppKit 0.3 s, GPUI 0.6 s
+  after Quit in the warning), and a web app's ⌘Q or closed window too, and a cookie set a second before quitting is there after the relaunch (`webapp-closed`: both
   apps gone at once). A close click asked AppKit to close the window from inside an update of the app, where GPUI
   can't reach the app for the window's close handler and closes the window without it: the app quit only once its
   last window had gone, so with the Boost editor open it stayed, its windows hidden (browser windows lost their
@@ -961,11 +961,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   and Undo, its preview loaded, its Tidy Tabs done, the agent's pill left in the second one only): `max-tidy-wave`
   0.6 %, `max-tidy-done` 1.7 %, `max-pin-title` 0.9 %, `max-pin-title-done` 0.8 %, `max-ask-row` 1.1 %,
   `max-ask-answer` 1.2 %, `max-ask-closed` 0.8 %, `max-preview-loading` 1.4 %, `max-preview` 1.6 %,
-  `max-preview-closed` 0.9 %, `max-download` 2.0 % (the AppKit copy also shows the engine's own download bubble, a
-  window of the engine over the address field: the engine's hidden window rides along over the AppKit window and
-  the bubble hangs from its toolbar, while the shell's hidden window stays off screen with its bubble;
-  `download-bubble.patch` turns Chrome's download UI off and waits for the next engine build, see
-  [chrome-engine.md](chrome-engine.md)), `max-download-undo` 0.8 % (Undo pressed through accessibility
+  `max-preview-closed` 0.9 %, `max-download` 0.1 % (the AppKit copy showed the engine's own download bubble over
+  the address field, hanging from the toolbar of the engine's hidden window; the rebuilt engine shows none,
+  `download-bubble.patch`, see [chrome-engine.md](chrome-engine.md); 2026-12-08), `max-download-undo` 0.8 % (Undo pressed through accessibility
   takes the name back in both), `max-instant-blank` 1.4 %, `max-instant` 1.4 % (2026-12-08). Left: no beep when Tidy
   Tabs finds nothing to group (the checks play no sound).
 - Handoff. GPUI: the window offers its shown web page as an `NSUserActivityTypeBrowsingWeb` activity, current while
