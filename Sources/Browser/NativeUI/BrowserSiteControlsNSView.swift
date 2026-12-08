@@ -11,6 +11,9 @@ final class BrowserSiteControlsNSView: NSView {
 
     enum Mode { case sidebar, toolbar }
 
+    /// One bubble, as wide as the site controls' glyph: the chat's two-bubble symbol is wider and crowds it.
+    private static let chatSymbol = "text.bubble"
+
     override var isFlipped: Bool { true }
     override var isHidden: Bool {
         didSet {
@@ -145,7 +148,7 @@ final class BrowserSiteControlsNSView: NSView {
             action: {},
         )
         self.chatButton = BrowserNativeChromeButton(
-            symbol: BrowserChatURL.symbolName,
+            symbol: Self.chatSymbol,
             title: BrowserStrings.menuToggleChat,
             style: mode == .sidebar ? .currentURL : .chrome,
             pressEffect: .compress,
@@ -335,7 +338,7 @@ final class BrowserSiteControlsNSView: NSView {
         copyButton.configureSymbol(didCopy ? "checkmark" : "link", title: BrowserStrings.tabCopyURLAction)
         copyButton.tooltipShortcut = model.shortcutStore.shortcut(for: .copyLink)
         chatButton.configureSymbol(
-            BrowserChatURL.symbolName,
+            Self.chatSymbol,
             title: model.isChatPanelPresented ? BrowserStrings.menuHideChat : BrowserStrings.menuToggleChat,
         )
         chatButton.isSelected = model.isChatPanelPresented
