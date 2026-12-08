@@ -2802,6 +2802,8 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             row.addSubview(child)
             child.translatesAutoresizingMaskIntoConstraints = false
         }
+        // The label takes the spare width, so a stack of buttons stays at the trailing edge.
+        (control as? NSStackView)?.setHuggingPriority(.defaultHigh, for: .horizontal)
         NSLayoutConstraint.activate([
             label.leadingAnchor.constraint(equalTo: row.leadingAnchor),
             label.trailingAnchor.constraint(equalTo: control.leadingAnchor, constant: -16),
