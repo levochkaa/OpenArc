@@ -356,6 +356,8 @@ typedef void (*OpenArcWatchDone)(void* context, int choice, const char* conditio
 @property(nonatomic) int frequencyIndex;
 @property(nonatomic) int minute;
 @property(nonatomic) BOOL existing;
+/// Apple Intelligence judges each change; without it the sheet says that any change is told.
+@property(nonatomic) BOOL intelligence;
 @property(nonatomic) OpenArcWatchDone done;
 @property(nonatomic) void* context;
 @property(nonatomic) NSTextField* conditionField;
@@ -410,10 +412,12 @@ typedef void (*OpenArcWatchDone)(void* context, int choice, const char* conditio
   self.timeRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
   self.timeRow.spacing = 8;
   self.schedule = OpenArcLabel(@"", 11, NSFontWeightRegular, NSColor.secondaryLabelColor, NO);
-  // The shell has no Apple Intelligence: any change of the page's text is told.
-  NSTextField* note =
-      OpenArcLabel(@"Without Apple Intelligence, OpenArc lets you know whenever the page's text changes.", 11,
-                   NSFontWeightRegular, NSColor.secondaryLabelColor, YES);
+  NSMutableArray<NSView*>* notes = [NSMutableArray array];
+  if (!self.intelligence) {
+    [notes addObject:OpenArcLabel(@"Without Apple Intelligence, OpenArc lets you know whenever the page's text "
+                                  @"changes.",
+                                  11, NSFontWeightRegular, NSColor.secondaryLabelColor, YES)];
+  }
 
   __weak OpenArcPageWatchSheet* weakSelf = self;
   OpenArcSheetButton* cancel = [OpenArcSheetButton buttonWithTitle:@"Cancel"
@@ -436,16 +440,18 @@ typedef void (*OpenArcWatchDone)(void* context, int choice, const char* conditio
   }
   NSStackView* buttonRow = OpenArcStack(buttons, NSUserInterfaceLayoutOrientationHorizontal, 8);
 
-  NSStackView* stack = OpenArcStack(@[
-    bell, heading, intro, question, self.conditionField, frequencyRow, self.timeRow, self.schedule, note, buttonRow
-  ],
-                                    NSUserInterfaceLayoutOrientationVertical, 10);
+  NSMutableArray<NSView*>* views =
+      [@[ bell, heading, intro, question, self.conditionField, frequencyRow, self.timeRow, self.schedule ] mutableCopy];
+  [views addObjectsFromArray:notes];
+  [views addObject:buttonRow];
+  NSStackView* stack = OpenArcStack(views, NSUserInterfaceLayoutOrientationVertical, 10);
   [stack setCustomSpacing:4 afterView:heading];
   [stack setCustomSpacing:16 afterView:intro];
   [stack setCustomSpacing:6 afterView:question];
   [stack setCustomSpacing:16 afterView:self.schedule];
   stack.edgeInsets = NSEdgeInsetsMake(22, 22, 18, 22);
-  for (NSView* view in @[ intro, self.conditionField, frequencyRow, self.timeRow, self.schedule, buttonRow, note ]) {
+  for (NSView* view in [@[ intro, self.conditionField, frequencyRow, self.timeRow, self.schedule, buttonRow ]
+           arrayByAddingObjectsFromArray:notes]) {
     view.translatesAutoresizingMaskIntoConstraints = NO;
     [view.widthAnchor constraintEqualToAnchor:stack.widthAnchor constant:-44].active = YES;
   }
@@ -510,12 +516,13 @@ typedef void (*OpenArcWatchDone)(void* context, int choice, const char* conditio
 /// the frequency's index and the daily minute, or 2 for Stop Notifying; once, unless the window already shows a
 /// sheet, when it gets nothing.
 void oa_page_tools_watch_sheet(void* view, const char* condition, int frequency, int minute, bool existing,
-                               OpenArcWatchDone done, void* context) {
+                               bool intelligence, OpenArcWatchDone done, void* context) {
   OpenArcPageWatchSheet* controller = [[OpenArcPageWatchSheet alloc] initWithNibName:nil bundle:nil];
   controller.condition = [NSString stringWithUTF8String:condition];
   controller.frequencyIndex = frequency;
   controller.minute = minute;
   controller.existing = existing;
+  controller.intelligence = intelligence;
   controller.done = done;
   controller.context = context;
   NSWindow* parent = ((__bridge NSView*)view).window;
@@ -612,12 +619,21 @@ void oa_page_tools_watch_sheet(void* view, const char* condition, int frequency,
 
 @end
 
+typedef void (*OpenArcBoostCreate)(void* context, const char* request, void* sheet);
+typedef void (*OpenArcBoostRelease)(void* context);
+
 /// New Boost from Description's sheet (`BrowserBoostDescriptionSheet`): kinds of Boosts to start from, then examples
-/// and a field for the request. Writing the Boost needs Apple Intelligence, which the shell cannot reach: the sheet
-/// says so and Create stays unavailable, as the Mac app shows it without Apple Intelligence.
+/// and a field for the request. Create hands the request to the shell, which has Apple Intelligence write the Boost
+/// while the sheet shows it working; without Apple Intelligence the sheet says why and Create stays unavailable.
 @interface OpenArcBoostDescriptionSheet : NSViewController
 @property(nonatomic) NSString* host;
+/// Why Apple Intelligence cannot write the Boost, or nil when it can.
 @property(nonatomic) NSString* unavailable;
+@property(nonatomic) OpenArcBoostCreate create;
+@property(nonatomic) OpenArcBoostRelease releaseContext;
+@property(nonatomic) void* context;
+@property(nonatomic) BOOL working;
+@property(nonatomic) BOOL closed;
 @property(nonatomic) NSStackView* stack;
 @property(nonatomic) NSTextField* field;
 @property(nonatomic) NSTextField* status;
@@ -711,8 +727,11 @@ static NSArray<NSArray*>* OpenArcBoostIdeas(void) {
   }
   [views addObjectsFromArray:@[ self.field, self.status, [self buttonsWithBack:NO] ]];
   [self fill:views];
-  self.status.stringValue = self.unavailable;
-  self.status.hidden = NO;
+  self.status.hidden = YES;
+  if (self.unavailable) {
+    self.status.stringValue = self.unavailable;
+    self.status.hidden = NO;
+  }
 }
 
 - (void)showIdea:(NSArray*)idea {
@@ -737,14 +756,15 @@ static NSArray<NSArray*>* OpenArcBoostIdeas(void) {
   __weak OpenArcBoostDescriptionSheet* weakSelf = self;
   OpenArcSheetButton* cancel = [OpenArcSheetButton buttonWithTitle:@"Cancel"
                                                             action:^{
-                                                              OpenArcEndSheet(weakSelf);
+                                                              [weakSelf close];
                                                             }];
   cancel.keyEquivalent = @"\e";
   OpenArcSheetButton* create = [OpenArcSheetButton buttonWithTitle:@"Create"
                                                             action:^{
+                                                              [weakSelf createBoost];
                                                             }];
   create.keyEquivalent = @"\r";
-  create.enabled = NO;
+  create.enabled = self.unavailable == nil;
   NSMutableArray<NSView*>* views = [@[ self.spinner, [[NSView alloc] init], cancel, create ] mutableCopy];
   if (back) {
     [views insertObject:[OpenArcSheetButton buttonWithTitle:@"Back"
@@ -757,15 +777,74 @@ static NSArray<NSArray*>* OpenArcBoostIdeas(void) {
   return OpenArcStack(views, NSUserInterfaceLayoutOrientationHorizontal, 8);
 }
 
+- (void)createBoost {
+  NSString* request =
+      [self.field.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+  if (!request.length || self.working || self.unavailable) {
+    [self.view.window makeFirstResponder:self.field];
+    return;
+  }
+  self.working = YES;
+  self.spinner.hidden = NO;
+  [self.spinner startAnimation:nil];
+  self.status.stringValue = @"Writing the Boost…";
+  self.status.hidden = NO;
+  self.create(self.context, request.UTF8String, (__bridge_retained void*)self);
+}
+
+/// The shell's answer to Create: nil closes the sheet, anything else shows why there is no Boost.
+- (void)finishWithError:(NSString*)error {
+  self.working = NO;
+  [self.spinner stopAnimation:nil];
+  self.spinner.hidden = YES;
+  if (error) {
+    self.status.stringValue = error;
+    self.status.hidden = NO;
+  } else {
+    [self close];
+  }
+}
+
+- (void)close {
+  if (self.closed) {
+    return;
+  }
+  self.closed = YES;
+  OpenArcEndSheet(self);
+  self.releaseContext(self.context);
+}
+
 @end
 
-/// Shows New Boost from Description's sheet for `host` over the window holding `view`, saying why it cannot write
-/// one.
-void oa_page_tools_boost_description_sheet(void* view, const char* host, const char* unavailable) {
+/// Shows New Boost from Description's sheet for `host` over the window holding `view`; `unavailable` (NULL when
+/// Apple Intelligence can write the Boost) says why it cannot. Create calls `create` with the request and the sheet,
+/// which `oa_page_tools_boost_description_finish` answers once; `context` goes back through `release` once, when the
+/// sheet closes or does not open.
+void oa_page_tools_boost_description_sheet(void* view, const char* host, const char* unavailable,
+                                           OpenArcBoostCreate create, OpenArcBoostRelease release, void* context) {
   OpenArcBoostDescriptionSheet* controller = [[OpenArcBoostDescriptionSheet alloc] initWithNibName:nil bundle:nil];
   controller.host = [NSString stringWithUTF8String:host];
-  controller.unavailable = [NSString stringWithUTF8String:unavailable];
+  controller.unavailable = unavailable ? [NSString stringWithUTF8String:unavailable] : nil;
+  controller.create = create;
+  controller.releaseContext = release;
+  controller.context = context;
+  NSWindow* parent = ((__bridge NSView*)view).window;
+  if (!parent || parent.attachedSheet) {
+    release(context);
+    return;
+  }
   OpenArcBeginSheet(view, controller, @"Describe a Boost");
+}
+
+/// Answers a Create of the sheet: `error` NULL closes it, or says why there is no Boost. True when the sheet was
+/// still open, so the Boost is wanted.
+bool oa_page_tools_boost_description_finish(void* sheet, const char* error) {
+  OpenArcBoostDescriptionSheet* controller = (__bridge_transfer OpenArcBoostDescriptionSheet*)sheet;
+  if (controller.closed) {
+    return false;
+  }
+  [controller finishWithError:error ? [NSString stringWithUTF8String:error] : nil];
+  return true;
 }
 
 // MARK: - Dragging the page's link

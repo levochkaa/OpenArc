@@ -247,7 +247,7 @@ impl WebApp {
                     Choice::NewBoost => this.new_current_site_boost(window, cx),
                     Choice::DescribeBoost => {
                         if let Some(host) = this.current_boost_host() {
-                            crate::ui::window::page_extras::show_boost_description_sheet(&host, window);
+                            crate::ui::window::page_extras::show_boost_description_sheet(&host, window, cx);
                         }
                     }
                     Choice::DeveloperMode | Choice::None => {}

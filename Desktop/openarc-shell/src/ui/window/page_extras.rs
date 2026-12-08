@@ -30,9 +30,6 @@ const NEW_TAB_HOLD: Duration = Duration::from_millis(500);
 const ANSWER_DEBOUNCE: Duration = Duration::from_millis(250);
 /// How often due watches are looked for.
 const WATCH_INTERVAL: Duration = Duration::from_secs(300);
-/// What New Boost from Description says where the Mac app writes the Boost with Apple Intelligence.
-const DESCRIBE_UNAVAILABLE: &str =
-    "Boosts from a description use Apple Intelligence, which this window can't reach yet.";
 
 #[derive(Default)]
 pub(super) struct PageExtrasState {
@@ -325,9 +322,9 @@ impl BrowserWindow {
         cfg!(target_os = "macos") && self.current_boost_host().is_some()
     }
 
-    fn describe_boost(&mut self, _: &DescribeBoost, window: &mut Window, _: &mut Context<Self>) {
+    fn describe_boost(&mut self, _: &DescribeBoost, window: &mut Window, cx: &mut Context<Self>) {
         let Some(host) = self.current_boost_host().filter(|_| self.can_describe_boost()) else { return };
-        show_boost_description_sheet(&host, window);
+        show_boost_description_sheet(&host, window, cx);
     }
 
     // MARK: Handoff
@@ -548,6 +545,7 @@ pub(crate) fn show_watch_sheet<T: 'static>(url: String, title: String, window: &
                 frequency,
                 (minute % (24 * 60)) as i32,
                 existing.is_some(),
+                crate::intelligence::is_available(),
                 move |answer| {
                     use openarc_native::page_tools::WatchSheetAnswer;
                     match answer {
@@ -595,15 +593,70 @@ pub(crate) fn show_watch_sheet<T: 'static>(url: String, title: String, window: &
     }
 }
 
-/// New Boost from Description's sheet over `window` for the site `host`.
-pub(crate) fn show_boost_description_sheet(host: &str, window: &Window) {
+/// New Boost from Description's sheet over `window` for the site `host`: Create has Apple Intelligence write the
+/// Boost from the request and the shown page's outline while the sheet shows it working, then the Boost goes into
+/// the page's Boost and its editor opens (`BrowserBoostDescriptionSheet`). Without Apple Intelligence the sheet says
+/// why and Create stays unavailable.
+pub(crate) fn show_boost_description_sheet<T: super::boosts::BoostsHost>(
+    host: &str,
+    window: &mut Window,
+    cx: &mut Context<T>,
+) {
     #[cfg(target_os = "macos")]
     if let Some(view) = crate::platform::native_view(window) {
+        use crate::intelligence;
+        let unavailable = (!intelligence::is_available()).then(|| {
+            intelligence::unavailable_message()
+                .unwrap_or_else(|| crate::ui::settings::strings::t("browser.max.unavailable.not_eligible"))
+        });
+        let entity = cx.entity().downgrade();
+        let async_cx = window.to_async(cx);
+        let site = host.to_owned();
+        let create = move |request: String, sheet: openarc_native::page_tools::BoostSheetRequest| {
+            let (entity, site) = (entity.clone(), site.clone());
+            async_cx
+                .spawn(async move |cx| {
+                    // The page's outline names what is there, as the Mac app reads it.
+                    let (sender, receiver) = async_channel::bounded(1);
+                    let asked = entity.update(cx, |this, _| {
+                        let shown = this.boost_shown();
+                        let script = intelligence::boost_outline_script();
+                        match (shown, script) {
+                            (Some((_, page, _)), Some(script)) => {
+                                this.boosts_engine().evaluate(
+                                    page,
+                                    &script,
+                                    Box::new(move |answer| {
+                                        let _ = sender.try_send(answer);
+                                    }),
+                                );
+                                true
+                            }
+                            _ => false,
+                        }
+                    });
+                    let outline = if asked.unwrap_or(false) { receiver.recv().await.ok().flatten() } else { None };
+                    match intelligence::write_boost(&request, &site, outline).await {
+                        Ok(written) => {
+                            if sheet.finish(None) {
+                                cx.update(|window, cx| {
+                                    entity.update(cx, |this, cx| this.add_written_boost(&written, window, cx)).ok();
+                                })
+                                .ok();
+                            }
+                        }
+                        Err(error) => {
+                            sheet.finish(Some(&error.unwrap_or_else(intelligence::failure_message)));
+                        }
+                    }
+                })
+                .detach();
+        };
         // SAFETY: the window's own view, on the main thread.
-        unsafe { openarc_native::page_tools::boost_description_sheet(view, host, DESCRIBE_UNAVAILABLE) };
+        unsafe { openarc_native::page_tools::boost_description_sheet(view, host, unavailable.as_deref(), create) };
     }
     #[cfg(not(target_os = "macos"))]
-    let _ = (host, window, DESCRIBE_UNAVAILABLE);
+    let _ = (host, window, cx);
 }
 
 /// A new watch's id, as a UUID.

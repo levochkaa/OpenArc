@@ -1,8 +1,8 @@
 //! Max: the Apple Intelligence features, one switch each, with Turn On All, future features and the command bar's
-//! Ask row (`BrowserMaxSettingsViewController`). The shell runs none of the features yet; the switches keep the
-//! choice both interfaces read.
+//! Ask row (`BrowserMaxSettingsViewController`); while Apple Intelligence cannot run them a note says why, with a way
+//! to turn it on. The switches keep the choice both interfaces read.
 
-use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, Rgba, Styled, Window, div, px};
+use gpui::{AnyElement, Context, FontWeight, Rgba, Window, div, prelude::*, px, svg};
 use openarc_core::preferences::CoreMaxSettings;
 
 use super::{SettingsWindow, controls, controls::Colors, prefs, prefs::key, refresh, t, tf};
@@ -149,6 +149,10 @@ pub(super) fn render(
             .py(px(2.))
             .child(controls::text(t("browser.max.intro"), 13., FontWeight::NORMAL, colors.label))
             .into_any_element(),
+    ]
+    .into_iter()
+    .chain(availability_note(colors))
+    .chain([
         controls::card(
             vec![
                 row(enable_label, turn_on_all, 28.).into_any_element(),
@@ -183,7 +187,63 @@ pub(super) fn render(
             colors,
         )
         .into_any_element(),
-    ]
+    ])
+    .collect()
+}
+
+/// What Settings says where there is no Apple Intelligence at all (Windows, Linux).
+const UNSUPPORTED: &str = "Max needs Apple Intelligence, which this computer doesn't have.";
+
+/// Shown while Apple Intelligence cannot run the features (`availabilityNote`): a warning, why, and Open System
+/// Settings while it is only turned off.
+fn availability_note(colors: &Colors) -> Option<AnyElement> {
+    use crate::intelligence::{self, Availability};
+    let availability = intelligence::availability();
+    let message = match availability {
+        Availability::Available => return None,
+        Availability::Unsupported => UNSUPPORTED.to_owned(),
+        _ => intelligence::unavailable_message().unwrap_or_else(|| t("browser.max.unavailable.not_eligible")),
+    };
+    // `NSColor.systemOrange`.
+    let orange = if colors.dark {
+        Rgba { r: 1., g: 159. / 255., b: 10. / 255., a: 1. }
+    } else {
+        Rgba { r: 1., g: 149. / 255., b: 0., a: 1. }
+    };
+    let glyph = crate::ui::symbols::symbol("exclamationmark.triangle.fill", 13., crate::ui::symbols::Weight::Regular);
+    let mut row = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(10.))
+        .child(svg().flex_none().path(glyph.path).w(glyph.size.width).h(glyph.size.height).text_color(orange))
+        .child(div().flex_1().min_w_0().child(controls::text(message, 12., FontWeight::NORMAL, colors.secondary)));
+    if availability == Availability::NotEnabled {
+        row = row.child(
+            controls::button(
+                "browser.settings.max.open-system-settings",
+                t("browser.max.open_system_settings"),
+                true,
+                colors,
+                |_, _| openarc_native::intelligence::open_settings(),
+            )
+            .flex_none(),
+        );
+    }
+    Some(
+        div()
+            .id("browser.settings.max.availability")
+            .accessibility_id("browser.settings.max.availability")
+            .w_full()
+            .rounded(px(controls::CARD_RADIUS))
+            .bg(colors.card_fill)
+            .border_1()
+            .border_color(Rgba { a: 0.5, ..orange })
+            .px(px(14.))
+            .py(px(10.))
+            .child(row)
+            .into_any_element(),
+    )
 }
 
 /// A switch's height, which its row keeps 6 pt above and below at least.

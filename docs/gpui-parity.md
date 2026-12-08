@@ -578,8 +578,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   `-reader-open`, `-dark-open`, `-lit` (the panel, Reader and Dark Mode lit) 5.4–5.6 % (6.6–6.8 % with the solid
   fill), nearly all of it glyph edges of the panel's dense text and its symbols at 1x; `site-controls-reader` and `-dark` 0.15 %. Curves
   (`site-controls-open-motion`, `-close-motion`): open starts with AppKit's frame and peaks within about 10 ms of
-  it, settling some 60 ms sooner; close spans 92 ms in both. Left: Summarize needs Apple Intelligence, which the shell can't reach, so Reader's summary says so (Notify Me and New
-  Boost from Description open their sheets from `ui/window/page_extras.rs`); on Windows and Linux the panel shows without the Chrome engine's site
+  it, settling some 60 ms sooner; close spans 92 ms in both. Summarize streams Apple Intelligence's summary into
+  Reader's head, or into a card over a page without an article, with the Mac app's prompt (**Apple Intelligence**
+  below; Notify Me and New Boost from Description open their sheets from `ui/window/page_extras.rs`). Left: on
+  Windows and Linux the panel shows without the Chrome engine's site
   settings, DevTools or the native popover motion. AppKit's own popover fix from the comparison: its connection
   chip cut the last letter of "Not Secure", and a popover shown again while it was still closing came back
   without its place in the accessibility tree (`BrowserNativePopover` now waits for the close to end).
@@ -908,10 +910,16 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   (`window/page_note.rs`): `highlight` 0.7 %, `highlight-nothing` 0.5 %, `back-to-search-none` 0.5 %, `hide-items`
   0.5 %, `hide-items-done` 0.2 %. The way back to a results page is checked by unit tests only, as the fixture
   pages have no search engine to come from.
-- Apple Intelligence is out of the shell's reach. Notify Me tells any change of the page's text and its sheet says
-  so, as the Mac app does on a Mac without it; New Boost from Description shows its kinds and examples with Create
-  unavailable and says why. On a Mac with Apple Intelligence the AppKit sheets lack that note and offer Create, so
-  `notify-me` and `describe-boost` differ there by those lines.
+- **Apple Intelligence.** FoundationModels is Swift only and the shell builds without Swift (on the Linux build
+  host too), so the Mac app it runs in answers: `BrowserGPUIIntelligence.swift` (`OpenArcIntelligence` to
+  Objective-C) runs the AppKit interface's own prompts and checks on the on-device model, and the shell's macOS
+  layer finds it by name (`openarc_native::intelligence`, `crate::intelligence`). Requests and answers are JSON;
+  summaries and answers stream. Notify Me asks the model whether a change of the page is the one waited for
+  (`BrowserPageWatchChecker.verdict`) and tells any change without it; its sheet says so only then. New Boost from
+  Description offers Create while the model is there: the request and the page's outline (the Mac app's script) go
+  to `BrowserBoostWriter`, the sheet shows it working, and the Boost goes into the page's Boost with its editor open
+  (`ai-boost-create`, a grayscale Boost written in both, 0.2 %). `notify-me` and `describe-boost` 0.0 %. Windows and
+  Linux have no such model: there each feature says so.
 - Handoff. GPUI: the window offers its shown web page as an `NSUserActivityTypeBrowsingWeb` activity, current while
   the window is key, and a page handed over from another device opens in a new tab (the app delegate, GPUI's or the
   Chrome engine's, learns `application:continueUserActivity:restorationHandler:`). Siri and Shortcuts
@@ -1398,8 +1406,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 
   Kept but not acted on by the shell yet: updates and the edition (the shell has no updater: as with automatic
   updates off in the AppKit interface it never checks, and Sparkle stays the Mac app's), protected video (the
-  shell has no WebKit pages to move streaming sites to, and FairPlay in Chromium is the engine's), Max (every
-  feature needs Apple Intelligence, which the shell does not call; the pane keeps the choices), the blurred background (the shell draws it solid), the split focus ring, Battery Saver, small-window and Peek
+  shell has no WebKit pages to move streaming sites to, and FairPlay in Chromium is the engine's), Max (the
+  features need Apple Intelligence, which the shell reaches on the Mac, but their places in the window are not
+  there yet; the pane keeps the choices and says when Apple Intelligence is unavailable), the blurred background (the shell draws it solid), the split focus ring, Battery Saver, small-window and Peek
   options besides the small window for links from other apps, sound effects besides the capture sound, theme
   sharing,
   new-document app. Left: web sign-in works on the Mac's Chrome engine only (see **Accounts** below); Export Data is

@@ -175,6 +175,34 @@ pub(crate) trait BoostsHost: Sized + 'static {
         self.open_boost_editor(BoostTarget::new(&host), window, cx);
     }
 
+    /// New Boost from Description wrote a Boost: its code goes into the shown page's Boost under its name, which the
+    /// Boost takes when it has none, the Boost turns on (new JavaScript reloads the site's pages, as any edit of it
+    /// does) and its editor opens (`BrowserChromeModel.writeBoost`). Only the Mac has the model.
+    #[cfg(target_os = "macos")]
+    fn add_written_boost(
+        &mut self,
+        written: &crate::intelligence::WrittenBoost,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(target) = self.current_site_boost_target() else { return };
+        self.update_boost(&target, cx, |boost| {
+            if !written.css.is_empty() {
+                let gap = if boost.css.is_empty() { "" } else { "\n\n" };
+                boost.css += &format!("{gap}/* {} */\n{}", written.name, written.css);
+            }
+            if !written.java_script.is_empty() {
+                let gap = if boost.java_script.is_empty() { "" } else { "\n\n" };
+                boost.java_script += &format!("{gap}// {}\n{}", written.name, written.java_script);
+            }
+            if boost.title.is_none() && !written.name.is_empty() {
+                boost.title = Some(written.name.clone());
+            }
+            boost.is_enabled = true;
+        });
+        self.open_boost_editor(target, window, cx);
+    }
+
     /// Rename asks for the name; a blank one goes back to the default name.
     fn rename_boost(&mut self, target: &BoostTarget, window: &mut Window, cx: &mut Context<Self>) {
         let target = target.clone();

@@ -24,6 +24,7 @@ mod ffi {
             frequency: i32,
             minute: i32,
             existing: bool,
+            intelligence: bool,
             done: extern "C" fn(*mut c_void, i32, *const c_char, i32, i32),
             context: *mut c_void,
         );
@@ -31,7 +32,11 @@ mod ffi {
             view: *mut c_void,
             host: *const c_char,
             unavailable: *const c_char,
+            create: extern "C" fn(*mut c_void, *const c_char, *mut c_void),
+            release: extern "C" fn(*mut c_void),
+            context: *mut c_void,
         );
+        pub fn oa_page_tools_boost_description_finish(sheet: *mut c_void, error: *const c_char) -> bool;
         pub fn oa_page_tools_watch_capture_drag(
             view: *mut c_void,
             callback: extern "C" fn(*mut c_void, i32, f64, f64) -> bool,
@@ -257,7 +262,8 @@ pub enum WatchSheetAnswer {
 }
 
 /// macOS: Notify Me's sheet over the window holding `view`, filled with a watch's `condition`, `frequency` and
-/// `minute`; `existing` adds Stop Notifying. `done` gets the answer, or nothing when the window shows another sheet.
+/// `minute`; `existing` adds Stop Notifying, and without `intelligence` it says that any change is told. `done` gets
+/// the answer, or nothing when the window shows another sheet.
 ///
 /// # Safety
 ///
@@ -269,6 +275,7 @@ pub unsafe fn watch_sheet(
     frequency: usize,
     minute: i32,
     existing: bool,
+    intelligence: bool,
     done: impl FnOnce(WatchSheetAnswer) + 'static,
 ) {
     use std::ffi::{CStr, c_char, c_void};
@@ -295,23 +302,80 @@ pub unsafe fn watch_sheet(
             frequency as i32,
             minute,
             existing,
+            intelligence,
             finish,
             Box::into_raw(done).cast(),
         )
     }
 }
 
-/// macOS: New Boost from Description's sheet for `host` over the window holding `view`, saying with `unavailable`
-/// why it cannot write the Boost.
+/// A Create of New Boost from Description's sheet, which the sheet waits on.
+#[cfg(target_os = "macos")]
+pub struct BoostSheetRequest(*mut std::ffi::c_void);
+
+#[cfg(target_os = "macos")]
+impl BoostSheetRequest {
+    /// Answers it on the main thread: `None` closes the sheet, an error shows there. False when the person closed the
+    /// sheet meanwhile, so the Boost is no longer wanted.
+    pub fn finish(self, error: Option<&str>) -> bool {
+        let error = error.map(c_string);
+        let sheet = self.0;
+        std::mem::forget(self);
+        // SAFETY: the sheet the shim handed over with the request, given back once.
+        unsafe { ffi::oa_page_tools_boost_description_finish(sheet, error.as_ref().map_or(std::ptr::null(), |e| e.as_ptr())) }
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl Drop for BoostSheetRequest {
+    fn drop(&mut self) {
+        // SAFETY: as in `finish`; a request dropped unanswered leaves the sheet as the person left it.
+        unsafe { ffi::oa_page_tools_boost_description_finish(self.0, c"".as_ptr()) };
+    }
+}
+
+/// macOS: New Boost from Description's sheet for `host` over the window holding `view`. `unavailable` says why
+/// Apple Intelligence cannot write the Boost, which leaves Create off; otherwise Create hands `create` the request,
+/// and the sheet shows it working until the request is answered.
 ///
 /// # Safety
 ///
 /// `view` must be a live NSView in a window, on the main thread.
 #[cfg(target_os = "macos")]
-pub unsafe fn boost_description_sheet(view: *mut std::ffi::c_void, host: &str, unavailable: &str) {
-    let (host, unavailable) = (c_string(host), c_string(unavailable));
-    // SAFETY: the caller vouches for `view`; the strings live through the call, which copies them.
-    unsafe { ffi::oa_page_tools_boost_description_sheet(view, host.as_ptr(), unavailable.as_ptr()) }
+pub unsafe fn boost_description_sheet(
+    view: *mut std::ffi::c_void,
+    host: &str,
+    unavailable: Option<&str>,
+    create: impl FnMut(String, BoostSheetRequest) + 'static,
+) {
+    use std::ffi::{CStr, c_char, c_void};
+    type Create = Box<dyn FnMut(String, BoostSheetRequest)>;
+    extern "C" fn created(context: *mut c_void, request: *const c_char, sheet: *mut c_void) {
+        // SAFETY: the box `boost_description_sheet` leaked, alive until `release`.
+        let create = unsafe { &mut *context.cast::<Create>() };
+        // SAFETY: the shim passes a NUL-terminated string that lives through the call.
+        let request = unsafe { CStr::from_ptr(request) }.to_string_lossy().into_owned();
+        create(request, BoostSheetRequest(sheet));
+    }
+    extern "C" fn release(context: *mut c_void) {
+        // SAFETY: the box `boost_description_sheet` leaked, handed back once.
+        drop(unsafe { Box::from_raw(context.cast::<Create>()) });
+    }
+    let host = c_string(host);
+    let unavailable = unavailable.map(c_string);
+    let create: Box<Create> = Box::new(Box::new(create));
+    // SAFETY: the caller vouches for `view`; the strings live through the call, which copies them; the box comes
+    // back once through `release`.
+    unsafe {
+        ffi::oa_page_tools_boost_description_sheet(
+            view,
+            host.as_ptr(),
+            unavailable.as_ref().map_or(std::ptr::null(), |text| text.as_ptr()),
+            created,
+            release,
+            Box::into_raw(create).cast(),
+        )
+    }
 }
 
 /// A step of a Shift-Command drag over the window's page, at a point in the window from its top left.

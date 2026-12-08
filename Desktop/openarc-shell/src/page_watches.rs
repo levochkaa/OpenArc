@@ -1,9 +1,9 @@
 //! Notify Me (`BrowserPageWatches.swift` in the Mac app): pages checked now and then, and what the person waits for
 //! on each, kept where the Mac app keeps them (`browser.pageWatches` in the app's defaults, as its encoder writes
 //! them), so both interfaces share the watches. The window checks the due ones while it runs: it fetches the page
-//! without cookies, keeps its readable text (the core's), and tells the person when the text changed. Deciding
-//! whether the change is the one waited for needs Apple Intelligence, which the shell cannot reach, so any change
-//! is told, as the Mac app does without it.
+//! without cookies, keeps its readable text (the core's), and when the text changed asks Apple Intelligence whether
+//! what the person waits for happened (`intelligence::page_watch_verdict`, the Mac app's own prompt); without it any
+//! change is told, as the Mac app does.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -15,7 +15,7 @@ const REFERENCE_DATE: f64 = 978_307_200.;
 /// A Safari user agent, as the Mac app's checker sends.
 const USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) \
                           Version/26.0 Safari/605.1.15";
-/// What a notification says when the page's text changed.
+/// What a notification says when the page's text changed and no model judges the change.
 pub const CHANGED: &str = "The page changed since OpenArc last checked it.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -195,7 +195,7 @@ pub fn due() -> Vec<PageWatch> {
 }
 
 /// Fetches the page and keeps its readable text. It blocks: run it off the main thread. What to tell the person,
-/// when the text changed since the last check; the first check only keeps the text.
+/// when the text changed since the last check in the way they wait for; the first check only keeps the text.
 pub fn check(watch: &PageWatch) -> Option<String> {
     let body = openarc_native::fetch_page(&watch.url, USER_AGENT, "text/html,*/*", "", 4_000_000);
     let mut updated = load().into_iter().find(|known| known.id == watch.id).unwrap_or_else(|| watch.clone());
@@ -207,12 +207,13 @@ pub fn check(watch: &PageWatch) -> Option<String> {
     let html = String::from_utf8_lossy(&body).into_owned();
     let text = openarc_core::max_text::trimmed(openarc_core::max_text::readable_text(html), 6000);
     let previous = updated.last_text.replace(text.clone());
-    let changed = previous.is_some_and(|previous| previous != text);
-    if changed {
-        updated.last_notified = Some(now());
-    }
-    save(updated);
-    changed.then(|| CHANGED.to_owned())
+    save(updated.clone());
+    let previous = previous.filter(|previous| *previous != text)?;
+    let message = crate::intelligence::page_watch_verdict(&watch.condition, &previous, &text)?;
+    let mut notified = load().into_iter().find(|known| known.id == watch.id).unwrap_or(updated);
+    notified.last_notified = Some(now());
+    save(notified);
+    Some(message)
 }
 
 #[cfg(test)]

@@ -2,8 +2,10 @@
 //! Summarize, the video viewer and Dark Mode for This Site. The page side is the Mac app's own
 //! `OpenArcPageTools.js` with Readability, evaluated before each call as the Mac app does; the window asks the page
 //! what its buttons did while Reader or the video viewer shows. Adaptive Dark Mode and a site's exception are kept
-//! where the Mac app keeps them, and the core decides them (`site_controls`). Summaries need Apple Intelligence,
-//! which the shell can't reach: Reader keeps its Summarize button, and Summarize says so in the summary's place.
+//! where the Mac app keeps them, and the core decides them (`site_controls`). Summaries stream from Apple
+//! Intelligence (`crate::intelligence`) with the Mac app's prompt: the article in Reader with its summary on top, or a
+//! card over a page without an article; without Apple Intelligence Reader offers no Summarize, and Summarize says why
+//! in the summary's place.
 
 use std::{collections::HashSet, rc::Rc, time::Duration};
 
@@ -36,21 +38,42 @@ pub(super) fn page_highlights(url: &str) -> Vec<String> {
 }
 /// How often the shown page is asked what Reader's or the video viewer's buttons did.
 const POLL_INTERVAL: Duration = Duration::from_millis(400);
-/// What the summary says where Apple Intelligence would write it.
-const SUMMARY_UNAVAILABLE: &str = "Summaries use Apple Intelligence, which this window can't reach yet.";
+/// What the summary says where there is no Apple Intelligence at all (Windows, Linux).
+const SUMMARY_UNAVAILABLE: &str = "Summaries use Apple Intelligence, which this computer doesn't have.";
 
-/// Which of the window's pages show Reader, the video viewer or dark mode, by what tells the window's pages apart.
+/// Which of the window's pages show Reader, the video viewer or dark mode, by what tells the window's pages apart,
+/// and the summary being written, with the page it is for.
 pub(crate) struct PageToolsState<K = TabId> {
     reader: HashSet<K>,
     video: HashSet<K>,
     dark: HashSet<K>,
     polling: bool,
+    summary: Option<(K, crate::intelligence::Stream)>,
 }
 
 impl<K> Default for PageToolsState<K> {
     fn default() -> Self {
-        Self { reader: HashSet::new(), video: HashSet::new(), dark: HashSet::new(), polling: false }
+        Self { reader: HashSet::new(), video: HashSet::new(), dark: HashSet::new(), polling: false, summary: None }
     }
+}
+
+/// Why Apple Intelligence cannot summarize now, or `None` while it can.
+fn summary_unavailable() -> Option<String> {
+    use crate::intelligence;
+    match intelligence::availability() {
+        intelligence::Availability::Available => None,
+        intelligence::Availability::Unsupported => Some(SUMMARY_UNAVAILABLE.to_owned()),
+        _ => Some(intelligence::unavailable_message().unwrap_or_else(intelligence::failure_message)),
+    }
+}
+
+/// Shows `update` (`BrowserPageSummaryUpdate`) in the page's summary.
+fn push_summary(engine: &dyn PageEngine, page: PageId, text: &str, finished: bool, error: Option<&str>) {
+    let mut update = serde_json::json!({ "text": text, "finished": finished });
+    if let Some(error) = error {
+        update["error"] = error.into();
+    }
+    engine.evaluate(page, &call(&format!("window.__openArcMacTools.setSummary({update})"), false), Box::new(|_| {}));
 }
 
 /// The tools' script, then `expression`, whose value the page answers with.
@@ -181,6 +204,9 @@ pub(crate) trait PageToolsHost: Sized + 'static {
     fn toggle_reader_tool(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((key, page)) = self.shown_web_page() else { return };
         if self.page_tools().reader.remove(&key) {
+            if self.page_tools_ref().summary.as_ref().is_some_and(|(summarized, _)| *summarized == key) {
+                self.page_tools().summary = None;
+            }
             self.tools_engine().evaluate(
                 page,
                 &call("window.__openArcMacTools.closeReader()", false),
@@ -192,11 +218,11 @@ pub(crate) trait PageToolsHost: Sized + 'static {
         }
     }
 
-    /// Summarize Page: Reader with the summary on top, which says that Apple Intelligence is out of reach.
+    /// Summarize Page: the article in Reader with its summary on top, or a card over a page that has no article.
     fn summarize_page_tool(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((key, page)) = self.shown_web_page() else { return };
         if self.page_tools().reader.contains(&key) {
-            self.push_summary_unavailable(page);
+            self.start_summary(key, page, window, cx);
         } else {
             self.open_reader(key, page, true, window, cx);
         }
@@ -211,15 +237,21 @@ pub(crate) trait PageToolsHost: Sized + 'static {
         cx: &mut Context<Self>,
     ) {
         let dark = Theme::for_window(window).dark;
-        let script = call(&format!("window.__openArcMacTools.openReader({})", reader_options(true, dark)), true);
+        let can_summarize = summary_unavailable().is_none();
+        let script =
+            call(&format!("window.__openArcMacTools.openReader({})", reader_options(can_summarize, dark)), true);
         let done = answer_to(window, cx, move |this: &mut Self, answer, window, cx| {
             if answer.as_deref() != Some("opened") {
-                log::info!("Reader is not available for this page");
+                if summarize {
+                    this.show_summary_card(key, page, window, cx);
+                } else {
+                    log::info!("Reader is not available for this page");
+                }
                 return;
             }
-            this.page_tools().reader.insert(key);
+            this.page_tools().reader.insert(key.clone());
             if summarize {
-                this.push_summary_unavailable(page);
+                this.start_summary(key, page, window, cx);
             }
             this.schedule_page_tools_poll(window, cx);
             cx.notify();
@@ -227,13 +259,51 @@ pub(crate) trait PageToolsHost: Sized + 'static {
         self.tools_engine().evaluate(page, &script, done);
     }
 
-    fn push_summary_unavailable(&self, page: PageId) {
-        let update = serde_json::json!({ "text": "", "finished": true, "error": SUMMARY_UNAVAILABLE });
-        self.tools_engine().evaluate(
-            page,
-            &call(&format!("window.__openArcMacTools.setSummary({update})"), false),
-            Box::new(|_| {}),
-        );
+    /// The summary in a card over a page that has no article.
+    fn show_summary_card(&mut self, key: Self::Key, page: PageId, window: &mut Window, cx: &mut Context<Self>) {
+        let dark = Theme::for_window(window).dark;
+        let script = call(&format!("window.__openArcMacTools.showSummaryCard({})", reader_options(true, dark)), false);
+        let done = answer_to(window, cx, move |this: &mut Self, answer, window, cx| {
+            if answer.as_deref() == Some("shown") {
+                this.start_summary(key, page, window, cx);
+            }
+        });
+        self.tools_engine().evaluate(page, &script, done);
+    }
+
+    /// Reads the article, or the page's text, and streams Apple Intelligence's summary of it into the page.
+    fn start_summary(&mut self, key: Self::Key, page: PageId, window: &mut Window, cx: &mut Context<Self>) {
+        self.page_tools().summary = None;
+        let engine = self.tools_engine();
+        if let Some(unavailable) = summary_unavailable() {
+            push_summary(engine.as_ref(), page, "", true, Some(&unavailable));
+            return;
+        }
+        push_summary(engine.as_ref(), page, "", false, None);
+        let done = answer_to(window, cx, move |this: &mut Self, answer, _, _| {
+            let article = answer.and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
+            let field = |name: &str| {
+                article.as_ref().and_then(|article| article.get(name)).and_then(|value| value.as_str()).map(str::to_owned)
+            };
+            let (title, text) = (field("title"), field("text").unwrap_or_default());
+            let engine = this.tools_engine();
+            let shown = engine.clone();
+            let mut written = String::new();
+            let stream = crate::intelligence::stream_summary(title.as_deref(), &text, move |event| match event {
+                crate::intelligence::StreamEvent::Partial(text) => {
+                    push_summary(shown.as_ref(), page, &text, false, None);
+                    written = text;
+                }
+                crate::intelligence::StreamEvent::Finished(error) => {
+                    push_summary(shown.as_ref(), page, &written, true, error.as_deref());
+                }
+            });
+            match stream {
+                Some(stream) => this.page_tools().summary = Some((key, stream)),
+                None => push_summary(engine.as_ref(), page, "", true, Some(SUMMARY_UNAVAILABLE)),
+            }
+        });
+        self.tools_engine().evaluate(page, &call("window.__openArcMacTools.readerText()", true), done);
     }
 
     /// Show Video Viewer: the page's main video alone over the page; Escape puts it back.
@@ -383,7 +453,7 @@ pub(crate) trait PageToolsHost: Sized + 'static {
         };
         let done = answer_to(window, cx, move |this: &mut Self, answer, window, cx| {
             if let Some(poll) = answer.and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok()) {
-                this.handle_page_tools_poll(&poll, &key, page, cx);
+                this.handle_page_tools_poll(&poll, &key, page, window, cx);
             }
             this.schedule_page_tools_poll(window, cx);
         });
@@ -395,6 +465,7 @@ pub(crate) trait PageToolsHost: Sized + 'static {
         poll: &serde_json::Value,
         key: &Self::Key,
         page: PageId,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if let Some(settings) = poll.get("settings").filter(|settings| settings.is_object()) {
@@ -407,13 +478,16 @@ pub(crate) trait PageToolsHost: Sized + 'static {
         }
         let flag = |name: &str| poll.get(name).and_then(|value| value.as_bool()).unwrap_or(false);
         if !flag("reader") && self.page_tools().reader.remove(key) {
+            if self.page_tools_ref().summary.as_ref().is_some_and(|(summarized, _)| summarized == key) {
+                self.page_tools().summary = None;
+            }
             cx.notify();
         }
         if !flag("video") && self.page_tools().video.remove(key) {
             cx.notify();
         }
         if flag("summaryRequested") {
-            self.push_summary_unavailable(page);
+            self.start_summary(key.clone(), page, window, cx);
         }
     }
 }
