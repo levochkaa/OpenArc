@@ -27,8 +27,11 @@
 //!   easel-picture <path>       writes the shown Easel's picture to a PNG at the path, as Save as Image… does
 //!   window-picture <path>      writes the window's last frame, rendered again off screen, to a PNG at the path
 //!   permission allow|block     answers the shown page's permission prompt, as its buttons do
-//!   password save|not-now|never|fill
-//!                              answers the password prompt, as its buttons do (fill: its first sign-in)
+//!   password save|not-now|never|fill [n]
+//!                              answers the password prompt, as its buttons do (fill: its first sign-in, or the nth)
+//!   pin-extension <id>         Pin on the extension's menu
+//!   anchor <id>                where an element with a tooltip is: `x y width height scale`, in the window's
+//!                              points from its top left, and its pixels per point
 
 use super::boosts::BoostsHost as _;
 use std::{fmt::Write as _, path::PathBuf, time::Duration};
@@ -150,12 +153,32 @@ impl BrowserWindow {
                     "not-now" => PasswordChoice::NotNow,
                     "never" => PasswordChoice::Never,
                     "fill" => PasswordChoice::Fill(0),
+                    fill if fill.starts_with("fill ") => match fill["fill ".len()..].trim().parse() {
+                        Ok(index) => PasswordChoice::Fill(index),
+                        Err(_) => return format!("error: no sign-in {fill}"),
+                    },
                     _ => return format!("error: save, not-now, never or fill, not {argument}"),
                 };
                 let Some(open) = &self.password_prompt else { return "error: no password prompt".to_owned() };
                 open.view.clone().update(cx, |_, cx| cx.emit(choice));
                 "ok".to_owned()
             }
+            "pin-extension" => {
+                crate::extensions::set_pinned(argument, true);
+                self.refresh_extensions(cx);
+                "ok".to_owned()
+            }
+            "anchor" => match self.tooltips.anchors.borrow().get(argument) {
+                Some(bounds) => format!(
+                    "{} {} {} {} {}",
+                    f32::from(bounds.origin.x),
+                    f32::from(bounds.origin.y),
+                    f32::from(bounds.size.width),
+                    f32::from(bounds.size.height),
+                    window.scale_factor()
+                ),
+                None => format!("error: no {argument}"),
+            },
             "github-live-folder" => {
                 let space = self.session.selected_space().id.clone();
                 self.create_github_live_folder(&space, window, cx);
@@ -285,7 +308,7 @@ impl BrowserWindow {
             .map(|download| text(&format!("{} {:?} {}", download.file_name, download.state, download.path)))
             .collect();
         let extras = format!(
-            ",\"permission\":{},\"password\":{},\"find_matches\":{},\"download_items\":[{}]",
+            ",\"permission\":{},\"password\":{},\"find_matches\":{},\"download_items\":[{}],\"extension_popup\":{}",
             optional(self.permission_prompt.as_ref().map(|open| open.view.read(cx).describe())),
             optional(self.password_prompt.as_ref().map(|open| open.view.read(cx).describe())),
             self.find_bar
@@ -293,6 +316,7 @@ impl BrowserWindow {
                 .and_then(|(bar, ..)| bar.read(cx).match_count())
                 .map_or("null".to_owned(), |count| count.to_string()),
             downloads.join(","),
+            self.extension_popup.is_some(),
         );
         format!(
             "{{\"space\":{},\"shown\":{},\"url\":{},\"sidebar\":{},\"pinned_collapsed\":{},\"command_bar\":{},\"find_bar\":{},\"favorites\":{},\"pinned\":[{}],\"tabs\":{},\"downloads\":{},\"theme\":{},\"library\":{}{extras}}}",
