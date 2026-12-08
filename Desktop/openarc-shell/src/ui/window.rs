@@ -1503,6 +1503,7 @@ impl BrowserWindow {
                 // serves restored pages.
                 if let Some(url) = tab_of(&page).and_then(|tab| self.session.tab(&tab)).map(|tab| tab.url().to_owned())
                 {
+                    favicons::note_named(&url);
                     let executor = cx.background_executor().clone();
                     cx.spawn(async move |this, cx| {
                         if let Some(data) = favicons::fetch(icon_url, executor).await
