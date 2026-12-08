@@ -2642,16 +2642,20 @@ SIDE_PANEL_STEPS: list[dict] = [
 SCENARIO.extend(SIDE_PANEL_STEPS)
 
 # The chat panel (docs/chat.md): View ▸ Show Chat (⌘B) slides it in on the window's edge across from the sidebar, the
-# page narrowing at once, and again slides it out; File ▸ New Chat (⌘⇧O) shows it with a new chat. The GPUI copy, whose
+# page narrowing at once, and Hide Chat slides it out; File ▸ New Chat (⌘⇧O) shows it with a new chat. The GPUI copy, whose
 # menus a background window leaves off, takes the actions through the control file. Each copy keeps its own chats
 # (`Chat-<suffix>`); the agent folder is shared, so both ask for the same step first (install or sign in).
 CHAT_STEPS: list[dict] = [
-    {"name": "chat-show", "keys": ["cmd", "b"], "gpui_control": "action openarc::ToggleChat", "record": 0.6},
+    # The menu items, as ⌘B is Format ▸ Bold's too in AppKit's menus, which a key over accessibility finds first.
+    {"name": "chat-show", "menubar_item": "View > Show Chat", "gpui_control": "action openarc::ToggleChat",
+     "record": 0.6},
     {"name": "chat-panel", "settle": 1.5},
-    {"name": "chat-hide", "keys": ["cmd", "b"], "gpui_control": "action openarc::ToggleChat", "record": 0.6},
+    {"name": "chat-hide", "menubar_item": "View > Hide Chat", "gpui_control": "action openarc::ToggleChat",
+     "record": 0.6},
     {"name": "chat-hidden", "settle": 1.0},
-    {"name": "chat-new", "keys": ["cmd", "shift", "o"], "gpui_control": "action openarc::NewChat", "settle": 1.5},
-    {"name": "chat-new-hidden", "keys": ["cmd", "b"], "gpui_control": "action openarc::ToggleChat", "settle": 1.0},
+    {"name": "chat-new", "menubar_item": "File > New Chat", "gpui_control": "action openarc::NewChat", "settle": 1.5},
+    {"name": "chat-new-hidden", "menubar_item": "View > Hide Chat", "gpui_control": "action openarc::ToggleChat",
+     "settle": 1.0},
 ]
 SCENARIO.extend(CHAT_STEPS)
 
