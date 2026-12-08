@@ -2513,6 +2513,18 @@ mod tests {
     }
 
     #[test]
+    fn the_window_opens_on_the_space_it_was_left_on() {
+        let mut session = sample();
+        assert_eq!(session.selected_space_index(), 0);
+        session.restore_selected_space(1);
+        assert_eq!((session.selected_space().id.as_str(), session.selected_space_index()), ("home", 1));
+        assert_eq!(session.shown_tab().map(|tab| tab.id().to_owned()).as_deref(), Some("d"));
+        // A place past the last Space leaves the one shown.
+        session.restore_selected_space(5);
+        assert_eq!(session.selected_space().id, "home");
+    }
+
+    #[test]
     fn deleting_a_space_shows_the_next_and_new_folders_go_last() {
         let mut session = sample();
         let folder = session.create_empty_folder("work");
