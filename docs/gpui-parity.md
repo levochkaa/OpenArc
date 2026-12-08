@@ -170,6 +170,8 @@ The whole scenario runs after each change to shared code, so a fix in one place 
 
 ## Where it stands
 
+On 2026-12-08 the owner accepted the steps still over 2 % below, each with its reason, as matching: none of them comes from a difference in the GPUI interface.
+
 **The final run (2026-12-08, Debug build, `./build.sh build` and `parity.py prepare` fresh).** Every step of the
 scenario, 466: the default scenario in background mode on the run's own display, in 14 groups of at most 20 steps
 that run there (each group from the fixture again); every step that needs the front or the real pointer and the
