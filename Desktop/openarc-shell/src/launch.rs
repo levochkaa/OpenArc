@@ -287,8 +287,14 @@ fn run_on_chrome(options: LaunchOptions, executable: &str, arguments: &[String])
         .arg(format!("--user-data-dir={}", data.join("Chrome").display()))
         .args(["--no-startup-window", "--no-first-run", "--no-default-browser-check"])
         .args(arguments)
-        // The shell's own switches (logging, --no-activate) reach it through Chrome's command line.
-        .args(options.args.iter().skip(1).filter(|arg| arg.starts_with("--openarc-shell-") || *arg == "--no-activate"));
+        // The shell's own switches (logging, --no-activate, a copy's --runtime-suffix, which keeps its sign-ins
+        // apart) reach it through Chrome's command line, and so do unpacked extensions to load.
+        .args(options.args.iter().skip(1).filter(|arg| {
+            arg.starts_with("--openarc-shell-")
+                || *arg == "--no-activate"
+                || arg.starts_with("--runtime-suffix=")
+                || arg.starts_with("--load-extension=")
+        }));
     log::info!("handing the process to Chrome: {command:?}");
     #[cfg(unix)]
     {
