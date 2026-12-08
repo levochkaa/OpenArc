@@ -185,16 +185,15 @@ front groups.
 All 466 steps ran. 45 compare no picture: the context menus and app menus item for item (all alike but `app-menus`,
 Enter Full Screen's key ⌃⌘F against fn-F, and `window-menu-order`, Pin Tab's title, which AppKit sets when it last
 checked the item) and the window moves and zooms (both windows on the same frame). Of the 421 pictures, 337 differ by
-1 % or less and 390 by 2 % or less (median 0.3 %): glyph edges of two text systems and, over a theme's gradient, the
+1 % or less and 390 by 2 % or less (393 with the fixes after it, below; 28 above) (median 0.3 %): glyph edges of two text systems and, over a theme's gradient, the
 translucent fills (see below). Above 2 %:
 
 | Steps | Differs | Why |
 | --- | --- | --- |
 | `peek-find-closed` | 79 % | Background only: the AppKit copy's Peek card is not its key window there (0.1 % on 2026-12-07, before the run began telling a copy it is not active after a click), so ⌘F and Escape go to its browser window, which closes the card; with the copies in front 0.6 % |
 | `webapp-extensions`, `-selected`, `site-controls`, `-lit`, `-dark-open`, `-reader-open` | 2.3–13 % | `NSPopover`'s glass behind the card at the same place in both; the glass bends the window's edge behind it differently |
-| `notify-me`, `describe-boost` | 12 %, 4.6 % | Apple Intelligence: the shell has none, so its sheets say what happens without it (see Page tools) |
 | `icon-picker` | 8.0 % | Taken from the screen with each copy in front: the same grid, field and categories over different backdrops in the glass |
-| `task-manager`, `create-menu`, `about`, `settings-shortcuts` | 3.2–6.4 % | The Task Manager's rows and About's text set differently; the create menu's card capture takes in the window under its corners; Shortcuts' rows glyph edges |
+| `task-manager`, `create-menu`, `about` | 3.5 %, 4.6 %, 2.4 % | Played again later on 2026-12-08: the Task Manager's rows are each copy's own processes, in their own order and sizes (header, columns and row text now on AppKit's pixels); the create menu's card capture takes in the window under its corners (2.7 points of it, the rest glyph edges); About's name line is each copy's own name. Before: 6.4 %, 5.7 %, 4.7 %, with Shortcuts (3.2 %, now 1.7 %): see **Fixed after the final run** |
 | `tray-tooltip`, `library-tooltip`, `folder-preview` | 3.7–4.1 % | The screen around the window in a hover's capture, and the downloads' ages ("57 seconds ago" against "42") |
 | `share` | 3.1 % | Played again on 2026-12-08 with the copies off the person's clipboard: both share and add the folder; the window with it at the top of the Space differs by glyph edges and the alerts by their default button (see Sharing). Before, the GPUI copy started signed in with a session an earlier step left in its keychain item, which its fresh server's account lacked, so its shares failed as signed out (4.0 %) |
 | `plugin-toolbar`, `plugin-view`, `plugin-theme`, `toolbar-*`, `easel-fixture-*`, `onboarding-look`, `small-window-front-zoomed`, `small-window-find-typed` | 2.0–2.9 % | Glyph edges |
@@ -208,15 +207,26 @@ both `reload`, `slow-loading`, `peek-other-tab` and `favorites-first`. Outside a
 
 | Step | AppKit / GPUI | Why |
 | --- | --- | --- |
-| `address-slide-in` | 151 / 170 ms | AppKit's slide holds still for two frames while the page changes on its main thread, the same curve after it |
-| `next-space` | 135 / 167 ms | AppKit's own spread from run to run is as wide (135–168 ms; 150 / 150 ms in the group before) |
+| `address-slide-in` | 151 / 170 ms (100 / 134 ms played again) | AppKit's slide holds still for two frames while the page changes on its main thread, the same curve after it |
+| `next-space` | 135 / 167 ms | AppKit's own spread from run to run is as wide (135–168 ms; 150 / 150 ms in the group before; 135 / 150 ms played again later on 2026-12-08) |
 | `close-tab` | 1 frame / 19 ms | The next tab's page is a live site, which GPUI's window shows drawing again a frame or two after it appears |
 | `folder-collapse` | 167 / 203 ms | With the tab shown inside, the closed folder's icon carries its three dots: GPUI's icon is an image of 96 drawn steps whose last ones still move a dot by a pixel about 50 ms after AppKit's last visible change (165 / 184 ms without the dots) |
 | `landing-folder` | 167 / 118 ms | Both rows settle at the same frame from the release (356 / 327 ms); AppKit's folder row then keeps a hover fill until its landing ends (its row view apparently keeps the hover the carried tab's row had) |
-| `library-spaces` | one frame / 131 ms | GPUI widens Spaces on the spring where AppKit shows them at full width at once, as noted under Library |
-| `library-downloads` | 63 ms / one frame | AppKit's section icon moves for 49 ms; GPUI's shows at once |
+| `library-spaces` | one frame / 131 ms | Played again: AppKit 350 ms (104–454 ms), GPUI 166 ms. Both widen on the 0.2 s spring their layout asks for; AppKit's page takes its final size when its spring settles, and in the final run its copy showed the width at once. Not GPUI's |
+| `library-downloads` | 63 ms / one frame | Frame to frame both icons move for about 300 ms (AppKit 76–378 ms, GPUI 84–404 ms after the press); the curve's threshold sees only AppKit's first 49 ms. GPUI's motion now starts with the first frame that draws it, as a layer's animation does |
 
 Linux: `script/gpui_shell/linux_check.py` passes all 30 of its steps (above).
+
+**Fixed after the final run (2026-12-08).** Apple Intelligence reaches the shell on the Mac (**Apple Intelligence**
+under Page tools): `notify-me` and `describe-boost` 0.0 % (12 %, 4.6 % before), and a Boost written from a
+description in both copies 0.2 %. Text set differently: About, the Task Manager and the welcome opened at a
+fractional origin, which put their content half a point off; About's title bar takes the title bar's color and its
+credits start where AppKit's paragraph puts them; the Task Manager's table takes AppKit's background, 11 pt regular
+header titles in the header's color with the dividers between them, its cells truncate where the table's spacing
+ends them and its text sits as its labels set it; the create menu's keys end at the row's end less their own width
+and its symbols and titles sit half a point lower; a shortcut's title keeps a label's 2 pt inset, and the shortcuts'
+search field its own placeholder color and insets; a label's height follows AppKit's at every size (15, 18, 23–26 pt
+were a point off). `settings-shortcuts` 1.7 %, `settings-max` 1.4 %, `onboarding-look` 2.2 %.
 
 **Fixed in the final round.** A tab let go on a closed folder: GPUI showed the hover of the row under the pointer
 right after the drop, and the folder preview it opens, which as a window of its own took the browser window's key
