@@ -2572,6 +2572,23 @@ UPDATE_STEPS: list[dict] = [
 ]
 SCENARIO.extend(UPDATE_STEPS)
 
+# A small window and a Peek card whose page's renderer ends (killed, as a crash ends it) close, as the Mac app closes
+# them rather than leave them empty; the window's own page behind shows the crash page, which Reload takes back.
+CRASH_CLOSES_STEPS: list[dict] = [
+    {"name": "crash-small-window", "windows": "small", "url": "openarc-parity.localhost:47731/green.html",
+     "settle": 2.5},
+    {"name": "crash-small-window-gone", "windows": "kill", "settle": 2.5},
+    {"name": "crash-small-window-reloaded", "keys": ["cmd", "r"], "settle": 2.5},
+    {"name": "crash-peek-page-open", "keys": ["cmd", "l"], "settle": 0.5},
+    {"name": "crash-peek-page", "type": "openarc-parity.localhost:47731/peek.html\n", "settle": 2.0},
+    {"name": "crash-peek-open", "peek": "shift_click", "page": "peek.html", "at": [400, 300], "record": 1.0,
+     "settle": 1.5},
+    {"name": "crash-peek-gone", "kill_renderers": True, "settle": 2.5, "composite": "both"},
+    {"name": "crash-peek-reloaded", "keys": ["cmd", "r"], "settle": 2.5},
+    {"name": "crash-peek-back", "keys": ["cmd", "["], "settle": 1.5},
+]
+SCENARIO.extend(CRASH_CLOSES_STEPS)
+
 # A sidebar tab carried out of its window with the real pointer: into the window behind, which shows it, and past
 # every window, which opens a Blank Window with it there.
 TAB_MOVE_STEPS: list[dict] = [
@@ -2762,6 +2779,14 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                 after = page_origin(copy, step["origin"])
                 result[f"{copy.kind}_reloaded"] = after != origin
             wait_until(lambda: len(browser_windows(copy)) != len(windows), 3, 0.3)
+        elif step["windows"] == "kill":
+            # The copy's page renderers end, as a crash ends them: a small window over its page closes.
+            act({"kill_renderers": True}, copy)
+            if not wait_until(lambda: len(browser_windows(copy)) < len(windows), 5, 0.3):
+                result[f"{copy.kind}_problem"] = "the window stays"
+            left = browser_windows(copy)
+            if left and copy.window not in [w["window_id"] for w in left]:
+                copy.window = left[0]["window_id"]
         elif step["windows"] == "close" and newest and len(windows) > 1:
             # The close button pressed over accessibility: a click there from cua-driver made the copy active for
             # a moment. `oldest` closes the oldest window instead of the newest.
