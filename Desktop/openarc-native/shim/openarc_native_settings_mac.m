@@ -324,6 +324,24 @@ bool oa_settings_keychain_set(const char* service, const char* account, const ch
 }
 
 /// Puts text on the general pasteboard.
+@protocol OpenArcAuthenticationBridge
++ (void)askWithReason:(NSString*)reason completion:(void (^)(BOOL))completion;
+@end
+
+/// Touch ID or the Mac's password, through the Mac app the shell runs in (`OpenArcAuthentication`); `done` gets
+/// whether the person proved it is them, false where nothing can ask.
+void oa_settings_authenticate(const char* reason, void (*done)(void* context, bool ok), void* context) {
+  Class bridge = NSClassFromString(@"OpenArcAuthentication");
+  if (![bridge respondsToSelector:@selector(askWithReason:completion:)]) {
+    done(context, false);
+    return;
+  }
+  [(Class<OpenArcAuthenticationBridge>)bridge askWithReason:[NSString stringWithUTF8String:reason ?: ""]
+                                                 completion:^(BOOL ok) {
+                                                   done(context, ok);
+                                                 }];
+}
+
 void oa_settings_copy_text(const char* text) {
   @autoreleasepool {
     [NSPasteboard.generalPasteboard clearContents];

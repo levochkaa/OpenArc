@@ -75,7 +75,6 @@ pub(super) fn render(
         .into_any_element(),
         controls::section(t("browser.settings.downloads"), vec![download_location_row(colors)], colors)
             .into_any_element(),
-        controls::section(t("browser.settings.profiles.passwords"), password_rows(colors), colors).into_any_element(),
         controls::section(t("browser.settings.addresses"), address_rows(colors), colors).into_any_element(),
         controls::section(t("browser.settings.cards"), card_rows(colors), colors).into_any_element(),
         controls::section(
@@ -675,55 +674,8 @@ pub(super) fn keychain_service(kind: &str) -> String {
     }
 }
 
-/// The saved sign-ins, by origin and username, read without their passwords.
-fn logins() -> Vec<(String, String)> {
-    let mut logins: Vec<(String, String)> = openarc_native::settings::keychain_accounts(&keychain_service("passwords"))
-        .into_iter()
-        .filter_map(|account| {
-            let (origin, username) = account.split_once('\n')?;
-            Some((origin.to_owned(), username.to_owned()))
-        })
-        .collect();
-    logins.sort_by(|left, right| (host(&left.0), &left.1).cmp(&(host(&right.0), &right.1)));
-    logins
-}
-
-fn host(origin: &str) -> String {
-    origin.split_once("://").map_or(origin, |(_, rest)| rest).split(['/', ':']).next().unwrap_or(origin).to_owned()
-}
-
 fn empty_note(key: &str, colors: &Colors) -> AnyElement {
     controls::text(t(key), 13., FontWeight::NORMAL, colors.secondary).into_any_element()
-}
-
-fn password_rows(colors: &Colors) -> Vec<AnyElement> {
-    let logins = logins();
-    if logins.is_empty() {
-        return vec![empty_note("browser.password.none_saved", colors)];
-    }
-    let copy = symbols::symbol("doc.on.doc", 12., Weight::Regular);
-    logins
-        .into_iter()
-        .map(|(origin, username)| {
-            let account = format!("{origin}\n{username}");
-            let label = controls::title_detail(host(&origin), (!username.is_empty()).then(|| username.clone()), colors);
-            let copy_button = controls::button("browser.settings.password.copy", "", true, colors, move |_, _| {
-                if let Some(password) =
-                    openarc_native::settings::keychain_data(&keychain_service("passwords"), &account)
-                {
-                    openarc_native::settings::copy_text(&String::from_utf8_lossy(&password));
-                }
-            })
-            .child(svg().path(copy.path.clone()).w(copy.size.width).h(copy.size.height).text_color(colors.label));
-            controls::keyed(
-                SharedString::from(format!("login-{origin}-{username}")),
-                controls::row(
-                    div().flex().flex_row().items_center().gap(px(10.)).child(div().size(px(20.))).child(label),
-                    copy_button,
-                ),
-            )
-        })
-        .collect()
 }
 
 /// A profile's addresses or cards: one keychain item of JSON, `[{"fields": {...}}]`.

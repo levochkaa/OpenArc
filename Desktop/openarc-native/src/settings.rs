@@ -43,6 +43,11 @@ mod ffi {
             bytes: *const u8,
             length: usize,
         ) -> bool;
+        pub fn oa_settings_authenticate(
+            reason: *const std::ffi::c_char,
+            done: extern "C" fn(*mut std::ffi::c_void, bool),
+            context: *mut std::ffi::c_void,
+        );
         pub fn oa_settings_copy_text(text: *const c_char);
         pub fn oa_settings_light_window(view: *mut std::ffi::c_void);
         pub fn oa_settings_max_picture_png(
@@ -395,6 +400,29 @@ pub fn set_keychain_data(service: &str, account: &str, label: &str, data: Option
     {
         let _ = (service, account, label, data);
         false
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn authenticated(context: *mut std::ffi::c_void, ok: bool) {
+    // SAFETY: the box `authenticate` leaked, given back once.
+    let done = unsafe { Box::from_raw(context as *mut Box<dyn FnOnce(bool)>) };
+    done(ok);
+}
+
+/// Touch ID or the Mac's password (macOS, through the Mac app); `done` gets whether the person proved it is them,
+/// on the main thread. Nowhere else can ask: `done` gets false.
+pub fn authenticate(reason: &str, done: impl FnOnce(bool) + 'static) {
+    #[cfg(target_os = "macos")]
+    {
+        let context = Box::into_raw(Box::new(Box::new(done) as Box<dyn FnOnce(bool)>));
+        // SAFETY: a valid C string; the context comes back once through `authenticated`.
+        unsafe { ffi::oa_settings_authenticate(c(reason).as_ptr(), authenticated, context.cast()) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = reason;
+        done(false);
     }
 }
 

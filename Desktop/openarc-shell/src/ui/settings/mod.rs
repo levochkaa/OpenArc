@@ -15,6 +15,7 @@ mod icon;
 pub mod import;
 pub(crate) mod links;
 mod max;
+mod passwords;
 pub use max::feature_enabled as max_feature_enabled;
 pub mod prefs;
 mod profiles;
@@ -49,6 +50,7 @@ pub enum Pane {
     Accounts,
     General,
     Profiles,
+    Passwords,
     Max,
     Links,
     Shortcuts,
@@ -57,10 +59,11 @@ pub enum Pane {
 }
 
 impl Pane {
-    pub const ALL: [Pane; 8] = [
+    pub const ALL: [Pane; 9] = [
         Pane::Accounts,
         Pane::General,
         Pane::Profiles,
+        Pane::Passwords,
         Pane::Max,
         Pane::Links,
         Pane::Shortcuts,
@@ -78,6 +81,7 @@ impl Pane {
             Pane::Accounts => "accounts",
             Pane::General => "general",
             Pane::Profiles => "profiles",
+            Pane::Passwords => "passwords",
             Pane::Max => "max",
             Pane::Links => "links",
             Pane::Shortcuts => "shortcuts",
@@ -91,6 +95,7 @@ impl Pane {
             Pane::Accounts => "browser.settings.accounts",
             Pane::General => "browser.settings.general",
             Pane::Profiles => "browser.settings.profiles",
+            Pane::Passwords => "browser.settings.passwords",
             Pane::Max => "browser.max.title",
             Pane::Links => "browser.settings.links_tab",
             Pane::Shortcuts => "browser.settings.shortcuts",
@@ -104,6 +109,7 @@ impl Pane {
             Pane::Accounts => "person.crop.circle",
             Pane::General => "gearshape",
             Pane::Profiles => "person.2",
+            Pane::Passwords => "key",
             Pane::Max => "sparkles",
             Pane::Links => "link",
             Pane::Shortcuts => "keyboard",
@@ -225,6 +231,10 @@ pub struct SettingsWindow {
     pub(crate) recording: Option<String>,
     pub(crate) shortcut_message: Option<String>,
     pub(crate) profile_message: Option<String>,
+    /// The profile whose sign-ins Passwords lists, by folder; the window's at first.
+    passwords_profile: Option<String>,
+    /// Touch ID or the Mac's password was given in this visit to Passwords.
+    passwords_unlocked: bool,
     /// Takes the keys while a shortcut is being recorded.
     recording_focus: Option<FocusHandle>,
     _subscriptions: Vec<Subscription>,
@@ -249,6 +259,8 @@ impl SettingsWindow {
             recording: None,
             shortcut_message: None,
             profile_message: None,
+            passwords_profile: None,
+            passwords_unlocked: false,
             recording_focus: None,
             _subscriptions: subscriptions,
         }
@@ -260,6 +272,8 @@ impl SettingsWindow {
         }
         self.pane = pane;
         self.recording = None;
+        // Leaving the tab locks the passwords again.
+        self.passwords_unlocked = false;
         window.set_window_title(&pane.title());
         cx.notify();
     }
@@ -394,6 +408,7 @@ impl Render for SettingsWindow {
             Pane::Accounts => accounts::render(self, &colors, window, cx),
             Pane::General => general::render(self, &colors, window, cx),
             Pane::Profiles => profiles::render(self, &colors, window, cx),
+            Pane::Passwords => passwords::render(self, &colors, window, cx),
             Pane::Max => max::render(self, &colors, window, cx),
             Pane::Links => links::render(self, &colors, window, cx),
             Pane::Shortcuts => shortcuts::render(self, &colors, window, cx),
