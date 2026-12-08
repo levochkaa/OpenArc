@@ -172,16 +172,17 @@ impl BrowserWindow {
         if let Some(hosted) = &self.chat_panel.hosted {
             window.focus(&hosted.view.focus_handle(cx), cx);
         }
-        let browser = cx.entity().downgrade();
-        window.on_next_frame(move |_, cx| {
-            browser
-                .update(cx, |this, _| {
-                    if let Some(hosted) = &this.chat_panel.hosted {
-                        hosted.panel.focus();
-                    }
-                })
-                .ok();
-        });
+        // The panel's view hands the keyboard to its first control as it takes it; the message field takes it after.
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(50)).await;
+            this.update(cx, |this, _| {
+                if let Some(hosted) = &this.chat_panel.hosted {
+                    hosted.panel.focus();
+                }
+            })
+            .ok();
+        })
+        .detach();
         cx.notify();
     }
 
