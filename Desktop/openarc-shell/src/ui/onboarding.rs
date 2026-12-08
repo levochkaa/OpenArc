@@ -110,10 +110,10 @@ fn open(import_only: bool, cx: &mut App) {
     let profiles = detected();
     let height = Onboarding::height_for(if import_only { Step::Import } else { Step::Welcome }, &profiles, None);
     let window_size = size(px(WIDTH), px(height));
-    // `NSWindow.center`: centered across, a quarter of the free height above it.
+    // `NSWindow.center`: centered across, a quarter of the free height above it, on whole points.
     let origin = point(
-        visible.origin.x + (visible.size.width - window_size.width) / 2.,
-        visible.origin.y + (visible.size.height - window_size.height) / 4.,
+        (visible.origin.x + (visible.size.width - window_size.width) / 2.).floor(),
+        (visible.origin.y + (visible.size.height - window_size.height) / 4.).floor(),
     );
     let options = WindowOptions {
         display_id: display.map(|display| display.id()),

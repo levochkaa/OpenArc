@@ -49,9 +49,10 @@ fn open(cx: &mut App) {
         .unwrap_or_else(|| Bounds::new(point(px(0.), px(0.)), size(px(1440.), px(900.))));
     // A window with a title bar takes its content's size.
     let window_size = size(px(WIDTH), px(HEIGHT));
+    // On whole points, as `NSWindow.center` places it.
     let origin = point(
-        visible.origin.x + (visible.size.width - window_size.width) / 2.,
-        visible.origin.y + (visible.size.height - window_size.height - px(TITLE_BAR)) / 4.,
+        (visible.origin.x + (visible.size.width - window_size.width) / 2.).floor(),
+        (visible.origin.y + (visible.size.height - window_size.height - px(TITLE_BAR)) / 4.).floor(),
     );
     let title = t("browser.menu.task_manager").replace("Open ", "");
     let options = WindowOptions {
@@ -175,20 +176,29 @@ fn memory(bytes: u64) -> String {
 impl Render for TaskManager {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = Colors::new(window);
-        let (stripe, selection, selection_text) = if colors.dark {
-            (Rgba { r: 1., g: 1., b: 1., a: 0.04 }, Rgba { r: 1., g: 1., b: 1., a: 0.1 }, colors.label)
+        // The table's colors as it draws them in this window: its background (the window's, under a title bar that
+        // is not transparent), the alternate rows, the header's title color, its line and the dividers between its
+        // titles.
+        let white = |alpha: f32| Rgba { r: 1., g: 1., b: 1., a: alpha };
+        let black = |alpha: f32| Rgba { r: 0., g: 0., b: 0., a: alpha };
+        let background = colors.toolbar;
+        let (stripe, selection, header_text, header_line, divider) = if colors.dark {
+            (Rgba { r: 38. / 255., g: 38. / 255., b: 38. / 255., a: 1. }, white(0.1), white(1.), white(0.21), white(0.158))
         } else {
-            (Rgba { r: 0., g: 0., b: 0., a: 0.03 }, Rgba { r: 0., g: 0., b: 0., a: 0.08 }, colors.label)
+            (black(0.03), black(0.08), black(0.85), black(0.1), black(0.1))
         };
+        let selection_text = colors.label;
         let selection = if colors.active { Rgba::from(theme::accent_color()) } else { selection };
         let selection_text = if colors.active { Rgba { r: 1., g: 1., b: 1., a: 1. } } else { selection_text };
         let cell = |text: String, column: usize, color: Rgba, weight: FontWeight, size: f32| {
             let width = COLUMNS.get(column).copied();
+            // A cell keeps half the table's 17 pt between columns on its trailing side; the last column runs on to
+            // the window's edge.
             div()
                 .when_some(width, |cell, width| cell.w(px(width)).flex_none())
                 .when(width.is_none(), |cell| cell.flex_1())
                 .pl(px(if column == 0 { 18. } else { 11. }))
-                .pr(px(4.))
+                .pr(px(if width.is_some() { 8.5 } else { 4. }))
                 .text_size(px(size))
                 .line_height(px(16.))
                 .font_weight(weight)
@@ -202,19 +212,28 @@ impl Render for TaskManager {
             t("browser.task_manager.cpu"),
             t("browser.task_manager.process_id"),
         ];
+        // The header's titles in the system's 11 pt, a 16 pt divider before each but the first.
         let header = div()
             .h(px(HEADER_HEIGHT))
             .flex()
             .flex_row()
             .items_center()
             .border_b_1()
-            .border_color(colors.separator)
-            .children(
-                titles
-                    .into_iter()
-                    .enumerate()
-                    .map(|(index, title)| cell(title, index, colors.label, FontWeight::SEMIBOLD, 11.)),
-            );
+            .border_color(header_line)
+            .children(titles.into_iter().enumerate().map(|(index, title)| {
+                // The header sets its titles half a point lower than the middle.
+                cell(title, index, header_text, FontWeight::NORMAL, 11.).pt(px(1.)).relative().when(index > 0, |cell| {
+                    cell.child(
+                        div()
+                            .absolute()
+                            .left(px(0.))
+                            .top(px(6.))
+                            .w(px(1.))
+                            .h(px(16.))
+                            .bg(divider),
+                    )
+                })
+            }));
         let rows = self.rows.iter().enumerate().map(|(index, row)| {
             let selected = self.selected == Some(row.pid);
             let text = if selected { selection_text } else { colors.label };
@@ -228,10 +247,11 @@ impl Render for TaskManager {
                 .items_center()
                 .when(index % 2 == 1 && !selected, |row| row.bg(stripe))
                 .when(selected, |row| row.bg(selection))
-                .child(cell(row.title.clone(), 0, text, FontWeight::NORMAL, 13.))
-                .child(cell(memory(row.memory_bytes), 1, text, FontWeight::NORMAL, 13.))
-                .child(cell(format!("{:.1}", row.cpu_percent), 2, text, FontWeight::NORMAL, 13.))
-                .child(cell(row.pid.to_string(), 3, text, FontWeight::NORMAL, 13.))
+                // A row's labels set their text a point lower than the middle.
+                .child(cell(row.title.clone(), 0, text, FontWeight::NORMAL, 13.).pt(px(2.)))
+                .child(cell(memory(row.memory_bytes), 1, text, FontWeight::NORMAL, 13.).pt(px(2.)))
+                .child(cell(format!("{:.1}", row.cpu_percent), 2, text, FontWeight::NORMAL, 13.).pt(px(2.)))
+                .child(cell(row.pid.to_string(), 3, text, FontWeight::NORMAL, 13.).pt(px(2.)))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.selected = Some(pid);
                     cx.notify();
@@ -253,7 +273,7 @@ impl Render for TaskManager {
         div()
             .id("browser.task-manager")
             .size_full()
-            .bg(colors.window)
+            .bg(background)
             .font_family(theme::ui_font_family())
             .flex()
             .flex_col()
@@ -263,7 +283,7 @@ impl Render for TaskManager {
                     .role(Role::Table)
                     .flex_1()
                     .overflow_y_scroll()
-                    .bg(colors.window)
+                    .bg(background)
                     .child(header)
                     .children(rows),
             )
