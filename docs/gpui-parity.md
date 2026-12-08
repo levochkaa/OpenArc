@@ -26,7 +26,7 @@ script/gpui_shell/parity.py stop
   (`OpenArcParityAppKit.app`, `parity-appkit`; `OpenArcParityGPUI.app`, `parity-gpui`, with the shell's library
   inside). Both run the Chrome engine and start in the background with `--no-activate` through LaunchServices,
   as the smoke test's copy does ([cef-smoke-test.md](cef-smoke-test.md)), with the solid chrome background: the blurred
-  one shows whatever lies behind the window. Lev's OpenArc is never touched.
+  one shows whatever lies behind the window (`window-blurred` starts both again with it on). Lev's OpenArc is never touched.
 - **One profile fixture.** `prepare` writes it with the AppKit copy's agent interface (`openarc open`, `pin`,
   `space new`): two Spaces, two pinned and four temporary tabs on local pages
   (`script/gpui_shell/parity/pages`, served on `openarc-parity.localhost:47731`: `localhost` and `127.0.0.1` would put them in Developer Mode).. Each `run` copies the fixture's session into
@@ -310,9 +310,16 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   and its texture tiles, `render_theme_background`) behind the sidebar and the page, and on a Space change the new
   theme fading in over the old one on that curve, 0.02 s after the pages start to slide (`theme_fade`,
   `Curve::SPACE_THEME`, `fade_theme_from`): `window` 0.1 %, `next-space` and `previous-space` 0.1 %, `theme-editor`
-  0.4 %, `theme-swatch` 0.3 % (2026-12-08). Left: the blurred background, Settings' blurred chrome background
-  (`browser.settings.blurredChromeBackgroundEnabled`): the shell lists the switch but always draws the solid
-  background; the run turns it off in both copies.
+  0.4 %, `theme-swatch` 0.3 % (2026-12-08). Settings' blurred chrome background
+  (`browser.settings.blurredChromeBackgroundEnabled`, on by default; off in an incognito window): on the Mac the
+  window turns transparent over a material view of its own behind GPUI's (`platform::set_window_blur`,
+  `oa_native_window_backdrop`), the HUD window's material in the dark and the sidebar's in the light, behind the
+  window and active, as `BrowserChromeBackgroundNSView` takes them; the switch applies at once. GPUI's own blurred
+  background takes the material's tint and extra saturation away and showed lighter (`window-blurred` 20.2 %).
+  Windows and Linux keep the solid background. The run starts both copies again with it on, then off
+  (`relaunch_defaults`): `window-blurred` 0.1 %, `window-solid` 0.1 % (2026-12-08). The other steps run with it off.
+  Left: the fades and corners drawn in the window's solid color, and the floating sidebar's fill, stay solid over
+  the blur.
 - The page's rounded frame and shadow, `BrowserPageBackdrop`; the inactive window's look. GPUI: the window
   is a titled one with a transparent title bar, whose own view drew a 1 px light top edge and a shade under it; it
   is hidden now (`openarc-native`'s `hide_window_buttons`), so the window shows as the borderless AppKit one does
@@ -1099,12 +1106,40 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   a row of their own: find in page (`ui/find_bar.rs`, a bar over the page's top trailing corner; `find-open`,
   `find-typed`, `find-next`, `find-closed` 0.1–0.2 %) and the page loading bar (`ui/loading_indicator.rs`: it
   breathes, opens into a track with a passing highlight, closes at the end; `slow-loading` 0.1 %, frame for frame
-  with `slow.html`), all 2026-12-08. Site permission and password prompts are the shell's own on Windows and Linux
-  (`ui/permission_prompt.rs`, `ui/password_prompt.rs`, under **Chrome engine on Windows and Linux**); on the Mac
-  the engine reports neither to the shell and Chrome anchors its own bubbles to its hidden window over OpenArc's
-  ([chrome-engine.md](chrome-engine.md)), as it does its JavaScript dialogs and the before-unload confirmation.
-  Missing in GPUI: the update toast (the shell has no updater; Sparkle stays the Mac app's); and the sad tab and
-  HTTP sign-in have no view of the shell's, with what the engine shows for them unchecked.
+  with `slow.html`), all 2026-12-08. Site permission and password prompts are the shell's own
+  (`ui/permission_prompt.rs`, `ui/password_prompt.rs`, under **Chrome engine on Windows and Linux**), on the Mac
+  too; Chrome anchors its own dialogs (JavaScript dialogs, the before-unload confirmation, the HTTP sign-in prompt)
+  to its hidden window over OpenArc's ([chrome-engine.md](chrome-engine.md)) in both interfaces.
+  - Sad tab (`BrowserSadTabView`, `BrowserChromeModel+CrashedTabs`). The Mac's Chrome engine reports a renderer
+    that crashed or was killed (`PageEvent::RenderProcessGone`, from `chromePage:renderProcessTerminatedWithErrorCode:`,
+    which the shell's layer dropped: the page stayed empty). GPUI (`window/sad_tab.rs`): the crash page in place of
+    the page or its split pane, a 28 pt triangle, "Tab crashed. Maybe reload the page?" with "reload" as a link, and
+    "Error code: N" (Chromium's termination status); a tab that crashed out of sight loads again when selected, and a
+    pane shown beside it shows the crash page; the link, Reload or a new load bring it back, and the window keeps the keyboard
+    while it shows (the dead page's view swallowed ⌘R and ⌘[). Steps: `sad-tab-page` then `sad-tab` (the copy's page
+    renderers killed, `kill_renderers`), `sad-tab-reloaded` (⌘R), `sad-tab-back`: 0.2 %, 0.1 %, 0.1 % (2026-12-08).
+    CEF, WebKit, Ladybird and the Windows and Linux Chrome engine do not report it yet; a Peek card or small window
+    whose page crashes stays empty where the Mac app closes it.
+  - HTTP sign-in. Both interfaces show the Chrome engine's own prompt (Sign in, Username, Password, Cancel, Sign In)
+    over the page. In the shell the engine's hidden window, which holds it, never followed the shell's window when
+    the page had not gained focus there since launch, and the prompt stayed off screen; the shown page that starts
+    loading with the keyboard now takes it again in the engine too (`PageSurface::refocus`, `set_focus`). Steps on
+    `auth.html` (HTTP Basic, `parity` / `secret`): `http-sign-in` 0.2 %, `http-sign-in-filled` 1.1 % and
+    `http-sign-in-back` 0.7 % (2026-12-08). Left there: the shell's save-password prompt is drawn unlike
+    `BrowserPasswordPromptView` (a navy fill, an accent Save, its title cut short where AppKit's fits), and the row's
+    icon on the 401 page keeps the previous page's.
+  - Update toast (`BrowserNativeUpdateToastView`, the sidebar footer). On the Mac the shell runs the AppKit
+    interface's own `BrowserUpdateController` in the app it runs in (`BrowserGPUIUpdates.swift`, `OpenArcUpdates`,
+    `openarc_native::updates`, `ui/updates.rs`): the same Sparkle feed, channel, edition and Wi-Fi policy. GPUI
+    (`window/update_toast.rs`): the 24 pt pill over the dock 7.5 pt above it, the list making room at once, rising
+    32 pt on its spring (0.6 / 0.4) with the fade; 0.3 s under the pointer, while the window is active, it opens
+    into the 88.5 pt card (spring 0.33 / 0.7, closing 0.21 / 0.9) with Automatic Updates and the gradient button
+    (restart into the update, or open its download); it fades over 0.1 s when it goes. A parity copy shows it
+    without an update (`OPENARC_PARITY_UPDATE_TOAST`, read only beside `--parity-background`): `update-toast`
+    0.3 %, `update-toast-failed` 0.3 %, `update-toast-gone` 0.1 % (2026-12-08). Not checked live: the open card
+    (AppKit opens it only in the active app, which a run leaves to the person), the rise frame for frame, and a
+    real update's restart (Sparkle relaunches the bundle without `--openarc-ui=gpui`). Windows and Linux have no
+    updater.
 - Link status pill (`BrowserLinkStatusView`). GPUI (`window/link_status.rs`): the address the engine reports for the
   link under the pointer in the shown page (`PageEvent::StatusChanged`), without its scheme, `www.` or trailing slash,
   in 11 pt white on black at 85 % with a white 15 % line, 22 pt tall, 6 pt inside the page's bottom leading corner,
@@ -1160,10 +1195,14 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   120 fps on the run's display: `create-menu-open-motion` 67 / 67 ms and `create-menu-close-motion` 50 / 50 ms from
   the first moving frame to the last, the curves on each other; `create-menu` 4.6 % at rest (2026-12-08). It faded
   in over 0.05 s without the scale and went at once before. Elsewhere it fades in over 0.05 s and goes without
-  motion. Left: its window, as the shell's other pop-up windows (popovers, tooltips, prompts), takes GPUI's pop-up
-  level (`NSPopUpWindowLevel`, 101), above every app's windows, where AppKit's menu takes its own window's level: one
-  opened while its window is covered shows over the other apps. AppKit's menu showed over them too, opened by a
-  background copy started without `--parity-background` whose window others covered (2026-12-08).
+  motion. Its window, as every pop-up window of the shell over a browser window (the create menu, popovers, the
+  icon picker and theme editor, the folder preview, tooltips, the Boost editor, site controls, Peek, Capture Area,
+  plugin views, an extension's popup), is a child window at its parent's level, just above it
+  (`oa_native_attach_child_window`), as AppKit's: a covered window's pop-up stays covered, where GPUI's pop-up level
+  (`NSPopUpWindowLevel`, 101) put it over every app. Checked in the run's window list (`kCGWindowLayer` and order,
+  2026-12-08): the create menu, theme editor, Boost editor and site controls at layer 0 directly above their window
+  in both copies. The small window's bar and the video window stay floating, as AppKit's. AppKit's menu showed over
+  other apps only from a background copy started without `--parity-background` whose window others covered.
 - Split View: panes, divider, pane bars (`BrowserSplitDividerView`, `BrowserSplitPaneBarsView`). GPUI: groups by
   the core's `split_view` rules (`session/split.rs`), kept in the session as the Mac app keeps them; Open in Split
   View puts the tab after the shown one's last pane and shows it, Add Split View asks the command bar for the page;
@@ -1541,9 +1580,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
     off until restoring from the archive syncs), the archive list does not refresh on a pull. On Windows and Linux the session goes to the system's credential store through GPUI
     (`openarc-account://<bundle id>.sync/auth-session`), built there but not signed in live yet.
 
-  Kept but not acted on by the shell yet: updates and the edition (the shell has no updater: as with automatic
-  updates off in the AppKit interface it never checks, and Sparkle stays the Mac app's), protected video (the
-  shell has no WebKit pages to move streaming sites to, and FairPlay in Chromium is the engine's), the blurred background (the shell draws it solid), the split focus ring, Battery Saver, small-window and Peek
+  Automatic updates reach the Mac app's updater at once (`ui/updates.rs`); the update channel and edition are read
+  by it at launch only (its preferences store does not see the shell's writes). Kept but not acted on by the shell
+  yet: updates on Windows and Linux (no updater there), protected video (the
+  shell has no WebKit pages to move streaming sites to, and FairPlay in Chromium is the engine's), the split focus ring, Battery Saver, small-window and Peek
   options besides the small window for links from other apps, sound effects besides the capture sound, theme
   sharing,
   new-document app. Left: web sign-in works on the Mac's Chrome engine only (see **Accounts** below); Export Data is
@@ -1649,8 +1689,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   (patch 0020). The shortcut overrides reach every one of these commands. Writing Tools, which AppKit adds to the
   Edit menu by itself, moves right after Find each time the menus are set or AppKit adds it again
   (`openarc_native::place_writing_tools`), with no separator left doubled, so both Edit menus list the same items in
-  the same order (`app-menus` 0.0 %). Left unavailable: Check for Updates… (the shell has no updater; Sparkle is the
-  Mac app's), Record Trace… (the CEF trace recorder; the Chrome engine's contract has
+  the same order (`app-menus` 0.0 %). Check for Updates… is Sparkle's, through the Mac app the shell runs in
+  (`ui/updates.rs`), and unavailable elsewhere. Left unavailable: Record Trace… (the CEF trace recorder; the Chrome
+  engine's contract has
   no trace), Find and Replace (unavailable in the Mac app's browser windows too), and Open Page in WebKit, Add
   Add-on to WebKit Pages and its submenu (the shell has no WebKit pages beside its engine's). A copy in the
   background shows its items unavailable in GPUI, as GPUI enables an item only for its active window, so the
@@ -1691,8 +1732,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 - **Input latency.** In front, GPUI's curves start within a frame or two of AppKit's (**Where it stands**); the
   0.4–0.8 s a background copy can take is the idle system's pacing of a background process (**Limits of the loop
   now**).
-- **Materials.** The shell draws the chrome's background solid; the blurred background setting is kept, not acted
-  on. On the Mac, popovers show `NSPopover`'s material behind their card (`oa_native_popover_material`); Windows and
+- **Materials.** On the Mac the window blurs what lies behind it with the AppKit interface's material and tint
+  while the blurred background setting is on (**Window**); Windows and Linux draw it solid. On the Mac, popovers show `NSPopover`'s material behind their card (`oa_native_popover_material`); Windows and
   Linux keep solid fills.
 - **Icons.** On the Mac the chrome's symbols are SF Symbols drawn by AppKit at the size and weight the AppKit
   interface asks for (`ui/symbols.rs`); elsewhere the shell's own icons (`Desktop/openarc-shell/assets/icons`) stand
