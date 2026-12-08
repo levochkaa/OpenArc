@@ -503,7 +503,28 @@ impl Session {
             undo: Default::default(),
         };
         session.restore_shown_tabs();
+        session.restore_pinned_unloaded();
         session
+    }
+
+    /// Pinned tabs come back without their pages, as the Mac app restores them (`restoreSessionIfAvailable`): only
+    /// the tab shown and Split View panes have one, and the rest load when first shown. Closing the shown tab skips
+    /// them, as it skips any pinned row without a page.
+    fn restore_pinned_unloaded(&mut self) {
+        let panes: std::collections::HashSet<&str> = self
+            .split_groups
+            .iter()
+            .flatten()
+            .flat_map(|group| group.tab_ids.iter().map(String::as_str))
+            .collect();
+        let shown = self.shown.get(&self.selected_space).cloned();
+        let unloaded: Vec<TabId> = self
+            .tabs
+            .iter()
+            .filter(|tab| tab.is_pinned() && !panes.contains(tab.id()) && shown.as_deref() != Some(tab.id()))
+            .map(|tab| tab.id().to_owned())
+            .collect();
+        self.unloaded.extend(unloaded);
     }
 
     /// Each Space shows the tab its saved row index names, as the Mac app records it.
@@ -563,6 +584,9 @@ impl Session {
         let Some(id) = self.spaces.get(index).map(|space| space.id.clone()) else { return };
         self.selected_space = id;
         self.selection_history = self.shown.get(&self.selected_space).cloned().into_iter().collect();
+        if let Some(shown) = self.selection_history.first() {
+            self.unloaded.remove(shown);
+        }
     }
 
     /// The selected Space's place among the Spaces.
@@ -592,6 +616,8 @@ impl Session {
     /// records it when it selects a Space's tab.
     fn note_space_tab_selected(&mut self) {
         if let Some(shown) = self.shown.get(&self.selected_space).cloned() {
+            // Shown, it loads its page.
+            self.unloaded.remove(&shown);
             self.selection_history.retain(|tab| *tab != shown);
             self.selection_history.push(shown);
         }
@@ -775,12 +801,14 @@ impl Session {
             return false;
         };
         let closing = split_tab(tab);
+        // Pinned rows without a page are passed over, as the Mac app passes its closed pinned tabs.
+        let excluded = std::iter::once(id.to_owned()).chain(self.unloaded.iter().cloned()).collect();
         let next = self.tab_list().tab_after_closing(
             self.split_groups.clone().unwrap_or_default(),
             self.selection_history.clone(),
             Some(closing),
             Some(self.selected_space.clone()),
-            vec![id.to_owned()],
+            excluded,
         );
         // A pinned tab or a Favorite stays, back on its pinned page, as AppKit's `closePinnedTabProcessOrReset` and
         // `closeAppTabProcess` leave it; any other tab goes.
@@ -2388,6 +2416,45 @@ mod tests {
         session.select_tab("c");
         assert!(session.close_tab("c"));
         assert_eq!(session.shown_tab().map(Tab::id), Some("b"));
+    }
+
+    #[test]
+    fn closing_a_pinned_tab_at_launch_passes_over_pinned_rows_without_a_page() {
+        // Blue and Green pinned, Green shown at launch (row 1): Blue came back without its page, so the row after
+        // Green among those with one is Orange, not Google.
+        let mut session = Session::new(Some(CoreSessionSnapshot {
+            spaces: Some(vec![space("s", Some(1))]),
+            pinned_tab_folders: Some(Vec::new()),
+            tabs: vec![
+                tab("blue", "s", CoreTabPlacement::SpacePinned, "https://blue.example/"),
+                tab("green", "s", CoreTabPlacement::SpacePinned, "https://green.example/"),
+                tab("google", "s", CoreTabPlacement::Temporary, "https://google.example/"),
+                tab("orange", "s", CoreTabPlacement::Temporary, "https://orange.example/"),
+            ],
+            split_groups: None,
+        }));
+        assert_eq!(session.shown_tab().map(Tab::id), Some("green"));
+        assert!(session.close_tab("green"));
+        assert_eq!(session.shown_tab().map(Tab::id), Some("orange"));
+    }
+
+    #[test]
+    fn closing_a_pinned_tab_after_showing_the_others_takes_the_next_row() {
+        let mut session = Session::new(Some(CoreSessionSnapshot {
+            spaces: Some(vec![space("s", Some(1))]),
+            pinned_tab_folders: Some(Vec::new()),
+            tabs: vec![
+                tab("blue", "s", CoreTabPlacement::SpacePinned, "https://blue.example/"),
+                tab("green", "s", CoreTabPlacement::SpacePinned, "https://green.example/"),
+                tab("google", "s", CoreTabPlacement::Temporary, "https://google.example/"),
+            ],
+            split_groups: None,
+        }));
+        session.select_tab("blue");
+        session.select_tab("green");
+        session.selection_history.clear();
+        assert!(session.close_tab("green"));
+        assert_eq!(session.shown_tab().map(Tab::id), Some("google"));
     }
 
     #[test]
