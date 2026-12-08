@@ -1242,6 +1242,9 @@ SCENARIO: list[dict] = [
     {"name": "today-folder-named", "type": "Errands\n", "settle": 1.0, "pointer": True},
     # The + over the dock: its floating menu, a panel that draws its own shadow.
     {"name": "create-menu", "press": "browser.sidebar.create-space", "popup": True, "popup_inset": 0, "settle": 0.8},
+    # Its motion from its button, which opens it and closes it again: it scales around its tail while it fades.
+    {"name": "create-menu-open-motion", "record_popup": 0.6, "press": "browser.sidebar.create-space"},
+    {"name": "create-menu-close-motion", "record_popup": 0.6, "press": "browser.sidebar.create-space"},
     # Spaces ▸ New Space…: the page after the last Space; a name; Create Space.
     {"name": "new-space", "menubar_press": "Spaces > New Space…", "gpui_action": "openarc::NewSpace",
      "capture": "window", "settle": 1.2},
@@ -2438,6 +2441,9 @@ def record_popup_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         sent[copy.kind] = time.clock_gettime_ns(time.CLOCK_UPTIME_RAW) / 1e6
         if "keys" in step:
             sent[copy.kind] = copy.keys(step["keys"])
+        elif "press" in step:
+            if not copy.press(step["press"]):
+                result[f"{copy.kind}_problem"] = f"no control {step['press']}"
         elif copy.gpui and "gpui_action" in step:
             answer = copy.control(f"action {step['gpui_action']}")
             if answer != "ok":
