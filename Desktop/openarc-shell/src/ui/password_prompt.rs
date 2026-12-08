@@ -12,7 +12,11 @@ pub const WIDTH: Pixels = px(320.);
 /// From the page's top trailing corner.
 pub const INSET: Pixels = px(12.);
 const PADDING: f32 = 14.;
+/// A button's frame; its rounded bezel, as `NSButton`'s regular push button draws it, is 24 pt tall inside.
 const BUTTON_HEIGHT: f32 = 28.;
+const BEZEL_HEIGHT: f32 = 24.;
+/// The bezel's width past its title's: the push button's own insets and the 8 pt the AppKit prompt adds.
+const BUTTON_EXTRA_WIDTH: f32 = 32.;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum PasswordAsk {
@@ -76,9 +80,17 @@ pub fn origin_of(url: &str) -> Option<String> {
         .then(|| format!("{}://{}", scheme.to_ascii_lowercase(), authority.to_ascii_lowercase()))
 }
 
-/// The site as the prompt names it.
+/// The site as the prompt names it: its host, without the port, as `BrowserSavedLogin.host` reads it.
 pub fn host_of(origin: &str) -> String {
-    origin.split_once("://").map_or(origin, |(_, host)| host).to_owned()
+    let authority = origin.split_once("://").map_or(origin, |(_, host)| host);
+    match authority.strip_prefix('[') {
+        Some(bracketed) => bracketed.split(']').next().unwrap_or(bracketed),
+        None => authority
+            .rsplit_once(':')
+            .filter(|(_, port)| port.chars().all(|c| c.is_ascii_digit()))
+            .map_or(authority, |(host, _)| host),
+    }
+    .to_owned()
 }
 
 pub struct PasswordPrompt {
@@ -112,79 +124,75 @@ impl PasswordPrompt {
 impl Render for PasswordPrompt {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
-        let button =
-            |id: SharedString, label: SharedString, primary: bool, choice: PasswordChoice, cx: &mut Context<Self>| {
-                div()
-                    .id(id.clone())
-                    .role(Role::Button)
-                    .accessibility_id(id)
-                    .aria_label(label.clone())
-                    .h(px(BUTTON_HEIGHT))
-                    .px(px(10.))
-                    .rounded(px(7.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_size(px(13.))
-                    .map(|button| {
-                        if primary {
-                            button.bg(theme::accent_color()).text_color(gpui::white())
-                        } else {
-                            button
-                                .bg(theme.button_background)
-                                .hover(|style| style.bg(theme.button_hover_background))
-                                .text_color(theme.primary_text)
-                        }
-                    })
-                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(choice)))
-                    .child(label)
-            };
+        // `BrowserActionButton`: the system's push button, none of them the default, in the prompt's appearance.
+        let (bezel, pressed, ink) = if theme.dark {
+            (gpui::hsla(0., 0., 1., 0.078), gpui::hsla(0., 0., 1., 0.16), gpui::hsla(0., 0., 1., 0.85))
+        } else {
+            (gpui::hsla(0., 0., 1., 1.), gpui::hsla(0., 0., 0.92, 1.), gpui::hsla(0., 0., 0., 0.85))
+        };
+        let button = |id: SharedString, label: SharedString, choice: PasswordChoice, cx: &mut Context<Self>| {
+            div()
+                .id(id.clone())
+                .role(Role::Button)
+                .accessibility_id(id)
+                .aria_label(label.clone())
+                .h(px(BUTTON_HEIGHT))
+                .flex()
+                .flex_col()
+                .justify_center()
+                .child(
+                    div()
+                        .id("bezel")
+                        .h(px(BEZEL_HEIGHT))
+                        .px(px(BUTTON_EXTRA_WIDTH / 2.))
+                        .rounded(px(6.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_size(px(13.))
+                        .line_height(px(16.))
+                        .bg(bezel)
+                        .when(!theme.dark, |bezel| bezel.border_1().border_color(gpui::hsla(0., 0., 0., 0.12)))
+                        .text_color(ink)
+                        .active(|style| style.bg(pressed))
+                        .whitespace_nowrap()
+                        .child(label),
+                )
+                .on_click(cx.listener(move |_, _, _, cx| cx.emit(choice)))
+        };
         let (title, detail, buttons) = match &self.ask {
             PasswordAsk::Save { host, username, update } => {
                 let title =
                     if *update { format!("Update password for {host}?") } else { format!("Save password for {host}?") };
                 let detail = if username.is_empty() { "No username".to_owned() } else { username.clone() };
                 let row = div()
-                    .mt(px(9.))
+                    .mt(px(12.))
                     .flex()
                     .justify_end()
                     .gap(px(6.))
-                    .child(button("browser.password.never".into(), "Never".into(), false, PasswordChoice::Never, cx))
-                    .child(button(
-                        "browser.password.not-now".into(),
-                        "Not Now".into(),
-                        false,
-                        PasswordChoice::NotNow,
-                        cx,
-                    ))
+                    .child(button("browser.password.never".into(), "Never".into(), PasswordChoice::Never, cx))
+                    .child(button("browser.password.not-now".into(), "Not Now".into(), PasswordChoice::NotNow, cx))
                     .child(button(
                         "browser.password.save".into(),
                         if *update { "Update" } else { "Save" }.into(),
-                        true,
                         PasswordChoice::Save,
                         cx,
                     ));
                 (title, detail, row)
             }
             PasswordAsk::Fill { host, accounts } => {
-                let mut list = div().mt(px(7.)).flex().flex_col().gap(px(4.));
+                let mut list = div().mt(px(10.)).flex().flex_col().gap(px(4.));
                 for (index, account) in accounts.iter().take(3).enumerate() {
                     let label = if account.is_empty() { "No username".to_owned() } else { account.clone() };
                     list = list.child(button(
                         format!("browser.password.fill.{index}").into(),
                         label.into(),
-                        false,
                         PasswordChoice::Fill(index),
                         cx,
                     ));
                 }
-                list = list.child(button(
-                    "browser.password.not-now".into(),
-                    "Not Now".into(),
-                    false,
-                    PasswordChoice::NotNow,
-                    cx,
-                ));
+                list =
+                    list.child(button("browser.password.not-now".into(), "Not Now".into(), PasswordChoice::NotNow, cx));
                 (format!("Sign in to {host}"), "Choose a saved account to fill".to_owned(), list)
             }
         };
@@ -197,21 +205,28 @@ impl Render for PasswordPrompt {
             .w(WIDTH)
             .h(self.height())
             .rounded(crate::platform::popup_card_corner(px(12.)))
-            .bg(theme.find_bar_fill)
+            // `BrowserNativeMaterialPanel`, as the command bar's: its tint, a 1 pt border over it, and 38 % black in a
+            // Gaussian of 40 pt, offset 18 pt, which a layer of an unflipped view takes upward.
+            .bg(theme.command_bar_panel_tint)
+            .border_1()
+            .border_color(theme.command_bar_panel_border)
             .shadow(vec![gpui::BoxShadow {
-                color: gpui::hsla(0., 0., 0., 0.25),
-                offset: gpui::point(px(0.), px(3.)),
-                blur_radius: px(8.),
+                color: gpui::hsla(0., 0., 0., 0.38),
+                offset: gpui::point(px(0.), px(-18.)),
+                blur_radius: px(40.),
                 spread_radius: px(0.),
                 inset: false,
             }])
             .font_family(theme::ui_font_family())
-            .px(px(PADDING))
-            .pt(px(12.))
+            // The labels' frames 14 pt in and 12 pt down; AppKit's labels draw their text 2 pt inside those, and
+            // their lines 3 pt above GPUI's. The border takes its point of the inset.
+            .px(px(PADDING - 1.))
+            .pt(px(8.))
             .flex()
             .flex_col()
             .child(
                 div()
+                    .px(px(2.))
                     .h(px(17.))
                     .text_size(px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
@@ -221,6 +236,7 @@ impl Render for PasswordPrompt {
             )
             .child(
                 div()
+                    .px(px(2.))
                     .mt(px(2.))
                     .h(px(16.))
                     .text_size(px(12.))
@@ -249,5 +265,7 @@ mod tests {
         assert_eq!(origin_of("about:blank"), None);
         assert_eq!(credential_key("https://example.com"), "openarc-password:https://example.com");
         assert_eq!(host_of("https://example.com"), "example.com");
+        assert_eq!(host_of("http://openarc-parity.localhost:47731"), "openarc-parity.localhost");
+        assert_eq!(host_of("http://[::1]:8080"), "::1");
     }
 }
