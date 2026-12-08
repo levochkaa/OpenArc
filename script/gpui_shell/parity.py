@@ -766,8 +766,9 @@ def other_browsers(support: Path) -> None:
     """The newer sources' own layouts, each a little older than Cra's, so the welcome lists them after it in this
     order: Opera GX (a Chromium profile in its data folder itself), Yandex (a Chromium `Default`), Zen (a Firefox
     profile with its Spaces in `zen-sessions.jsonlz4`) and Orion (`favourites.plist` and a `history` database). Each
-    brings a bookmark, a folder with one, and two pages of history; and a bookmarks file any browser exports
-    (`bookmarks.html`) waits beside them for Settings' Bookmarks File (HTML)."""
+    brings a bookmark, a folder with one, and two pages of history. Settings' Bookmarks File (HTML) has no step: it
+    asks for the file in a modal open panel, which a copy in the background shows only by asking for the person's
+    attention."""
 
     def chromium(profile: Path, pages: tuple[str, ...], age: float) -> None:
         profile.mkdir(parents=True, exist_ok=True)
@@ -876,13 +877,6 @@ def other_browsers(support: Path) -> None:
             db.execute("INSERT INTO history_items VALUES (?, ?, ?, ?, 2)",
                        (index, page.split(".")[0].capitalize(), Pages.url(page), seconds - index))
     older(support / "Orion", 4 * hour)
-
-    links = "".join(f'<DT><A HREF="{Pages.url(page)}">{page.split(".")[0].capitalize()}</A>\n'
-                    for page in ("blue.html", "violet.html"))
-    (support.parent.parent / "bookmarks.html").write_text(
-        "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n"
-        "<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n<DL><p>\n" + links
-        + '<DT><H3>Saved</H3>\n<DL><p>\n<DT><A HREF="' + Pages.url("orange.html") + '">Orange</A>\n</DL><p>\n</DL><p>\n')
 
 
 def add_favorites(database: Path) -> None:
@@ -4012,11 +4006,6 @@ SCENARIO.extend(SETTINGS_STEPS)
 # turning it off asks to relaunch, as CEF loads only at launch; Later keeps the engine running.
 SCENARIO.append({"name": "settings-engine-relaunch", "settings": "Advanced", "settings_press":
                  "browser.settings.chrome-engine", "presses": 2, "answer": "Later", "settle": 1.0})
-# Bookmarks File (HTML): the fixture home's export (`other_browsers`) picked in the open panel, and the sheet saying how
-# many bookmarks came.
-SCENARIO.append({"name": "settings-import-html", "settings": "Advanced", "settings_press":
-                 "browser.settings.import-bookmarks-html", "choose_file": str(IMPORT_HOME / "bookmarks.html"),
-                 "answer": "OK", "settle": 1.0})
 # About OpenArc: a window of its own, centered on the screen. The copies' names differ ("OpenArc Parity AppKit",
 # "… GPUI"), which the name line shows.
 SCENARIO.append({"name": "about", "about": True, "settle": 1.5})
@@ -4250,24 +4239,6 @@ def settings_sheet_step(step: dict, copies: tuple[Copy, Copy], out: Path, result
         if not copy.press(step["settings_press"]):
             result[f"{copy.kind}_problem"] = f"no control {step['settings_press']}"
             continue
-        if "choose_file" in step:
-            # The open panel it shows: "/" opens its Go to Folder field, the path and Return pick the file, and
-            # Return again presses the panel's default button.
-            def panel() -> dict | None:
-                found = cua("list_windows", {"pid": copy.pid}).get("windows", [])
-                return next((w for w in found if w["window_id"] not in known and w.get("is_on_screen")), None)
-            shown = wait_until(panel, 5, 0.3)
-            if shown is None:
-                result[f"{copy.kind}_problem"] = "no open panel"
-                continue
-            time.sleep(1.0)
-            run([str(BIN / "ax"), "post", str(copy.pid), "/"], check=False)
-            time.sleep(1.0)
-            run([str(BIN / "ax"), "type", str(copy.pid), step["choose_file"].lstrip("/") + "\n"], check=False)
-            time.sleep(1.5)
-            run([str(BIN / "ax"), "post", str(copy.pid), "return"], check=False)
-            note_own_input()
-            known.add(shown["window_id"])
 
         def sheet() -> dict | None:
             found = cua("list_windows", {"pid": copy.pid}).get("windows", [])
