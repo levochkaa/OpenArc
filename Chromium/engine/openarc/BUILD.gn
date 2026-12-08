@@ -2,45 +2,49 @@
 # framework by Chromium/engine/patches/engine-hooks.patch; on Windows and Linux, the embedding layer the GPUI shell
 # drives (openarc_embed.h) is linked into chrome.dll and the chrome executable by patches/embed-hooks.patch.
 
-source_set("embed") {
-  sources = [
-    "embed_main.cc",
-    "embed_main.h",
-    "embed_page.cc",
-    "embed_page.h",
-    "openarc_embed.h",
-    "tab_pages.cc",
-    "tab_pages.h",
-  ]
-  deps = [
-    "//base",
-    "//chrome/browser",
-    "//chrome/browser/devtools",
-    "//chrome/browser/profiles:profile",
-    "//chrome/browser/ui/browser_window",
-    "//chrome/browser/ui/browser_window:create_browser_window",
-    "//chrome/browser/ui/tabs:tab_strip",
-    "//chrome/browser/ui/tabs:utils",
-    "//components/find_in_page",
-    "//chrome/common",
-    "//components/download/public/common:public",
-    "//components/input",
-    "//components/password_manager/content/browser",
-    "//components/permissions",
-    "//components/tabs:public",
-    "//components/keep_alive_registry",
-    "//content/public/browser",
-    "//content/public/common",
-    "//third_party/blink/public/common",
-    "//ui/aura",
-    "//ui/base",
-    "//ui/gfx",
-    "//ui/views",
-    "//ui/views/controls/webview",
-    "//url",
-  ]
-  if (is_linux) {
-    deps += [ "//ui/gfx/x" ]
+# Windows and Linux only: its deps (//ui/aura among them) assert their platform, so on macOS the target is not
+# declared at all.
+if (is_win || is_linux) {
+  source_set("embed") {
+    sources = [
+      "embed_main.cc",
+      "embed_main.h",
+      "embed_page.cc",
+      "embed_page.h",
+      "openarc_embed.h",
+      "tab_pages.cc",
+      "tab_pages.h",
+    ]
+    deps = [
+      "//base",
+      "//chrome/browser",
+      "//chrome/browser/devtools",
+      "//chrome/browser/profiles:profile",
+      "//chrome/browser/ui/browser_window",
+      "//chrome/browser/ui/browser_window:create_browser_window",
+      "//chrome/browser/ui/tabs:tab_strip",
+      "//chrome/browser/ui/tabs:utils",
+      "//components/find_in_page",
+      "//chrome/common",
+      "//components/download/public/common:public",
+      "//components/input",
+      "//components/password_manager/content/browser",
+      "//components/permissions",
+      "//components/tabs:public",
+      "//components/keep_alive_registry",
+      "//content/public/browser",
+      "//content/public/common",
+      "//third_party/blink/public/common",
+      "//ui/aura",
+      "//ui/base",
+      "//ui/gfx",
+      "//ui/views",
+      "//ui/views/controls/webview",
+      "//url",
+    ]
+    if (is_linux) {
+      deps += [ "//ui/gfx/x" ]
+    }
   }
 }
 
