@@ -1,0 +1,23 @@
+// pasteboard.swift
+
+// The parity check's pasteboard helper (docs/gpui-parity.md). A copy started with `--parity-background` writes and
+// reads a private named pasteboard instead of the person's clipboard (`BrowserMain.mm`); the run reads that one, and
+// only ever counts the person's.
+//
+//   pasteboard count        the general pasteboard's change count; its contents are never read or written
+//   pasteboard read NAME    the text on the pasteboard NAME, or nothing
+//   pasteboard clear NAME   empties the pasteboard NAME
+import AppKit
+
+let arguments = CommandLine.arguments
+guard arguments.count >= 2 else { exit(2) }
+switch arguments[1] {
+case "count":
+    print(NSPasteboard.general.changeCount)
+case "read" where arguments.count >= 3 && arguments[2] != NSPasteboard.Name.general.rawValue:
+    print(NSPasteboard(name: NSPasteboard.Name(arguments[2])).string(forType: .string) ?? "", terminator: "")
+case "clear" where arguments.count >= 3 && arguments[2] != NSPasteboard.Name.general.rawValue:
+    NSPasteboard(name: NSPasteboard.Name(arguments[2])).clearContents()
+default:
+    exit(2)
+}

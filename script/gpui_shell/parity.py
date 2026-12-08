@@ -123,6 +123,8 @@ class Copy:
         self.bundle_id = f"com.levochkaa.OpenArc.parity-{kind}"
         self.name = "OpenArc Parity GPUI" if self.gpui else "OpenArc Parity AppKit"
         self.suffix = f"parity-{kind}"
+        # The runtime suffix the copy last started with, which names its pasteboard.
+        self.launched_suffix = self.suffix
         self.pid: int | None = None
         self.window: int | None = None
 
@@ -219,7 +221,8 @@ class Copy:
     def launch(self, suffix: str | None = None, extra: list[str] | None = None, env: dict | None = None) -> int:
         # The audio steps' page plays without a click first.
         # `--parity-background`: the copy never activates itself and its panels never take the person's typing.
-        arguments = [f"--runtime-suffix={suffix or self.suffix}", "--no-activate", "--parity-background",
+        self.launched_suffix = suffix or self.suffix
+        arguments = [f"--runtime-suffix={self.launched_suffix}", "--no-activate", "--parity-background",
                      "--use-mock-keychain",
                      f"--openarc-engine={ENGINE}", "--autoplay-policy=no-user-gesture-required",
                      # Page input with modifier keys, in the background (`parity/cdp.mjs`).
@@ -262,6 +265,13 @@ class Copy:
         if not self.pid:
             raise RuntimeError(f"the {self.kind} copy did not start; see {log_path}")
         return self.pid
+
+    def pasteboard(self) -> str:
+        """The pasteboard the copy copies to and pastes from in place of the person's clipboard (`BrowserMain.mm`)."""
+        return f"com.levochkaa.OpenArc.parity.{self.launched_suffix}"
+
+    def pasteboard_text(self) -> str:
+        return run([str(BIN / "pasteboard"), "read", self.pasteboard()], check=False).stdout
 
     def agent_socket(self) -> str:
         """The copy's agent socket, short enough for a Unix socket's address."""
@@ -602,7 +612,7 @@ def build_tools() -> None:
     BIN.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, DEVELOPER_DIR=os.environ.get(
         "DEVELOPER_DIR", "/Applications/Xcode-27.2.0.app/Contents/Developer"))
-    for tool in ("ax", "frames"):
+    for tool in ("ax", "frames", "pasteboard"):
         source = HERE / f"{tool}.swift"
         binary = BIN / tool
         if not binary.exists() or binary.stat().st_mtime < source.stat().st_mtime:
@@ -1451,6 +1461,13 @@ def note_own_input() -> None:
     _OWN_INPUT[0] = time.monotonic()
 
 
+def clipboard_count() -> int | None:
+    """The person's clipboard's change count, which a copy's copy would move. Its contents are never read: the copies
+    copy to pasteboards of their own (`Copy.pasteboard`)."""
+    output = run([str(BIN / "pasteboard"), "count"], check=False).stdout.strip()
+    return int(output) if output.isdigit() else None
+
+
 def someone_uses_the_mac() -> bool:
     """Input came after the run's own last input."""
     return input_idle() + 2 < time.monotonic() - _OWN_INPUT[0]
@@ -1612,6 +1629,8 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
         log(f"Display {DISPLAY[0].frame}")
         # The person's app in front, which gets the front back when a copy takes it.
         person_front = frontmost_pid()
+        # The person's clipboard's change count, checked after each step: the copies never touch the clipboard.
+        clipboard = clipboard_count()
         for copy in copies:
             copy.launch()
             copy.find_window()
@@ -1664,6 +1683,23 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
             seen = DISPLAY[0].take_events() + background_notes()
             if seen:
                 results[-1]["screen_problem"] = "; ".join(seen)[:500]
+            # A copy that changed the person's clipboard copied past its own pasteboard: the step fails and, unless
+            # someone used the Mac meanwhile (whose copy it may have been), the run stops before another step does it.
+            counted = clipboard_count()
+            if clipboard is not None and counted is not None and counted != clipboard:
+                person = someone_uses_the_mac()
+                results[-1]["clipboard_problem"] = (
+                    f"the person's clipboard changed ({clipboard} -> {counted})"
+                    + ("; someone used the Mac, it may be theirs" if person else "; a copy wrote to it"))
+                log(f"!!! Step {step['name']} changed the person's clipboard ({clipboard} -> {counted})"
+                    + ("; someone used the Mac" if person else ": the run stops"))
+                if not person:
+                    results[-1]["differs"] = 1.0
+                    results += [{"name": rest["name"], "skipped": "a copy changed the person's clipboard: the run "
+                                 "stopped"} for rest in steps[index + 1:]]
+                    (out / "results.json").write_text(json.dumps(results, indent=1))
+                    break
+            clipboard = counted if counted is not None else clipboard
             # What has run so far, for a run that stops early.
             (out / "results.json").write_text(json.dumps(results, indent=1))
     finally:
@@ -3660,7 +3696,7 @@ SCENARIO.append({"name": "sync", "sync": True, "settle": 2.0})
 # each shares the first Space (`share-space-confirm`, `share-space-copied`), puts Blue into a folder of its own and
 # shares that (`share-folder-confirm`, `share-folder-copied`) from the row menus, Accounts lists both links
 # (`share-links`), and each adds the folder back from its `openarc://share/<id>` link (`share-add`, then the window
-# with it, `share`). The person's clipboard, which the copied links go to, comes back after.
+# with it, `share`). The copied links go to each copy's own pasteboard, never the person's clipboard.
 SCENARIO.append({"name": "share", "share": True, "settle": 1.5, "pointer": True})
 # Resting on the imported closed folder lists its tabs beside the sidebar after 0.5 s, the search field taking the keys.
 SCENARIO.append({"name": "folder-preview", "hover": "browser.sidebar.folder.", "label": "Papers", "wait": 1.2,
@@ -4408,7 +4444,6 @@ def share_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
     server = SyncServer()
-    clipboard = run(["/usr/bin/pbpaste"], check=False).stdout
 
     def start(copy: Copy) -> None:
         copy.stop()
@@ -4464,7 +4499,8 @@ def share_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             return items if isinstance(items, str) else None
         return open_it
 
-    links: list[str] = []
+    # Each copy's links, read from its own pasteboard (`Copy.pasteboard`), never the person's clipboard.
+    links: dict[str, list[str]] = {copy.kind: [] for copy in copies}
     try:
         for copy in copies:
             start(copy)
@@ -4496,27 +4532,38 @@ def share_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         time.sleep(1.0)
         for kind, prefix, item, label in (("space", "browser.sidebar.space-header.", "Share Space…", ""),
                                           ("folder", "browser.sidebar.folder.", "Share Folder…", "")):
+            for copy in copies:
+                run([str(BIN / "pasteboard"), "clear", copy.pasteboard()], check=False)
             sheets(f"{kind}-confirm", from_menu(prefix, item, label), "Share and Copy Link")
-            copied = run(["/usr/bin/pbpaste"], check=False).stdout.strip()
-            if copied:
-                links.append(copied)
+            for copy in copies:
+                copied = (wait_until(lambda: copy.pasteboard_text().strip(), 5, 0.3) or "")
+                if copied:
+                    links[copy.kind].append(copied)
             sheets(f"{kind}-copied", None, "Done")
         result["links"] = links
         result["share-links"] = settings_step({"name": f"{name}-links", "settings": "Accounts", "settle": 2.0},
                                               copies, out)
-        share_id = links[-1].rstrip("/").rsplit("/", 1)[-1] if links else ""
+
+        def share_id(copy: Copy) -> str:
+            """The id of the folder link the copy copied; the other copy's when it copied none."""
+            own = links[copy.kind]
+            other = next((links[kind] for kind in links if kind != copy.kind and links[kind]), [])
+            found = own or other
+            if not own and found:
+                result[f"{copy.kind}_problem"] = "copied no link; adds the other copy's"
+            return found[-1].rstrip("/").rsplit("/", 1)[-1] if found else ""
 
         def from_link(copy: Copy) -> str | None:
             # The page's navigation stops where the app takes the link, so the command may wait on it: the sheet is
             # what counts.
-            command = agent_command(copy, "open", f"openarc://share/{share_id}")
+            command = agent_command(copy, "open", f"openarc://share/{share_id(copy)}")
             try:
                 command.communicate(timeout=10)
             except subprocess.TimeoutExpired:
                 command.kill()
             return None
 
-        if share_id:
+        if any(links.values()):
             sheets("add", from_link, "Add Folder")
         time.sleep(step.get("settle", 1.5))
         for copy in copies:
@@ -4530,7 +4577,6 @@ def share_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         time.sleep(1.0)
     finally:
         server.close()
-        subprocess.run(["/usr/bin/pbcopy"], input=clipboard, text=True, check=False)
         for copy in copies:
             copy.stop()
             copy.restore_profile()

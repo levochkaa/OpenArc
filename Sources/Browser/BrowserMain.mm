@@ -42,26 +42,54 @@
 }
 @end
 
-/// `--parity-background`, only beside `--runtime-suffix=…`: a copy the parity run drives behind the person's apps
-/// (docs/gpui-parity.md) never brings itself forward, and none of its panels takes the keyboard from the app in front.
+/// A parity copy's clipboard: what the process copies or pastes (AppKit, the GPUI shell and the engine, which all ask
+/// `NSPasteboard` for the general pasteboard by `generalPasteboard` or `pasteboardWithName:`) goes to the pasteboard
+/// `com.levochkaa.OpenArc.parity.<suffix>`, its find text to the same name with `.find`; the person's clipboard and
+/// find text stay as they were. The run reads the copy's pasteboard by that name (`parity/pasteboard.swift`).
+static void BrowserUseParityPasteboards(NSString* suffix) {
+  NSString* general_name = [@"com.levochkaa.OpenArc.parity." stringByAppendingString:suffix];
+  NSString* find_name = [general_name stringByAppendingString:@".find"];
+  Method named = class_getClassMethod(NSPasteboard.class, @selector(pasteboardWithName:));
+  auto named_original = reinterpret_cast<NSPasteboard* (*)(id, SEL, NSPasteboardName)>(method_getImplementation(named));
+  method_setImplementation(named, imp_implementationWithBlock(^NSPasteboard*(id pasteboard_class, NSPasteboardName name) {
+                             if ([name isEqualToString:NSPasteboardNameGeneral]) {
+                               name = general_name;
+                             } else if ([name isEqualToString:NSPasteboardNameFind]) {
+                               name = find_name;
+                             }
+                             return named_original(pasteboard_class, @selector(pasteboardWithName:), name);
+                           }));
+  Method general = class_getClassMethod(NSPasteboard.class, @selector(generalPasteboard));
+  method_setImplementation(general, imp_implementationWithBlock(^NSPasteboard*(id pasteboard_class) {
+                             return named_original(pasteboard_class, @selector(pasteboardWithName:), general_name);
+                           }));
+}
+
+/// `--parity-background`, only beside `--runtime-suffix=…` or `--web-app-bundle=…`: a copy the parity run drives behind
+/// the person's apps (docs/gpui-parity.md) never brings itself forward, never touches the person's clipboard (it has a
+/// pasteboard of its own, `BrowserUseParityPasteboards`), and none of its panels takes the keyboard from the app in
+/// front.
 /// AppKit, the Settings package and the GPUI shell activate the app in places of their own, and a non-activating
 /// panel made key takes the person's typing without the app being active; so, for the whole process, activating it
 /// does nothing and panels are made as ordinary ones, key only inside the copy, where the run's keys go; they stay
 /// shown, as the copy is never the active app.
 static void BrowserApplyParityBackground(int argc, char* argv[]) {
   BOOL background = NO;
-  BOOL isolated = NO;
+  NSString* runtime_suffix = nil;
+  NSString* web_app_bundle = nil;
   for (int index = 1; index < argc; index++) {
     if (strcmp(argv[index], "--parity-background") == 0) {
       background = YES;
-    } else if ((strncmp(argv[index], "--runtime-suffix=", 17) == 0 && argv[index][17] != '\0') ||
-               (strncmp(argv[index], "--web-app-bundle=", 17) == 0 && argv[index][17] != '\0')) {
-      isolated = YES;
+    } else if (strncmp(argv[index], "--runtime-suffix=", 17) == 0 && argv[index][17] != '\0') {
+      runtime_suffix = @(argv[index] + 17);
+    } else if (strncmp(argv[index], "--web-app-bundle=", 17) == 0 && argv[index][17] != '\0') {
+      web_app_bundle = @(argv[index] + 17);
     }
   }
-  if (!background || !isolated) {
+  if (!background || (!runtime_suffix && !web_app_bundle)) {
     return;
   }
+  BrowserUseParityPasteboards(runtime_suffix ?: web_app_bundle.lastPathComponent.stringByDeletingPathExtension);
   // `OPENARC_PARITY_ALLOW_FRONT=1`: the run's steps that need the front (the real pointer, context menus) bring the
   // copy forward, so it activates and its panels take the keyboard as in a person's use; its windows still come on
   // screen on the run's own display only.

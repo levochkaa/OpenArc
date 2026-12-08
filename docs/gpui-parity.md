@@ -103,7 +103,14 @@ app is active, so the person's typing cannot land in one) and stay shown althoug
 `NSScreen.mainScreen` is the copy's window's screen, and a window is made on the run's display, or moved there before
 it shows or when an interface moves it off. A click from cua-driver activates a copy for AppKit only (the system keeps
 the person's app in front): once that activation is through, the copy is told it is not active, or AppKit would go on
-making its next window key as a window closes. Each step also reports what the copies' `--parity-background` stopped
+making its next window key as a window closes. The copies never touch the person's clipboard: the process asks
+`NSPasteboard` for the general pasteboard (`generalPasteboard`, as AppKit and the GPUI shell's clipboard do, or
+`pasteboardWithName:` with the general name, as the engine's clipboard does) and gets a pasteboard of its own,
+`com.levochkaa.OpenArc.parity.<suffix>` (the runtime suffix, else the web app bundle's name), the find text one with
+`.find` after it. The run reads and clears that one (`parity/pasteboard.swift`, `Copy.pasteboard`) and only counts the
+person's: after each step it compares the general pasteboard's change count with the one before; a step that moved
+it fails with `clipboard_problem`, and unless someone used the Mac meanwhile (whose copy it may have been) the run
+stops there. Each step also reports what the copies' `--parity-background` stopped
 (`parity-background:` lines in their logs). Steps that opened Settings, About or the Task Manager run again, and
 cua-driver's background click is allowed there; window close buttons (`browser.window.control.0`, of the window by its
 number, as two windows can share a corner) and Settings' panes are pressed over accessibility (`ax closewindow`,
