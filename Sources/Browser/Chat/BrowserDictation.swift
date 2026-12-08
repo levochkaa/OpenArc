@@ -49,9 +49,12 @@ struct BrowserDictationConfiguration: Equatable {
 /// keychain; on an iPhone or iPad it goes to iCloud Keychain, which brings it
 /// to the person's other iPhones and iPads.
 enum BrowserDictationKey {
-    static let service = "OpenArc Dictation"
     static let account = "openai"
     static let didChangeNotification = Notification.Name("BrowserDictationKey.didChange")
+
+    /// A copy started with a runtime suffix keeps its own, so an automated check never reads the person's key, which
+    /// would ask for the login keychain's password on the person's screen.
+    static var service: String { BrowserRuntimeIdentity.keychainService("OpenArc Dictation") }
 
     private static var baseQuery: [String: Any] {
         var query: [String: Any] = [
