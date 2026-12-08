@@ -575,6 +575,33 @@ pub fn popover_disappear(window: &Window, tip: gpui::Point<gpui::Pixels>, durati
     let _ = (window, tip, duration);
 }
 
+/// macOS: opens a floating menu's window with `BrowserFloatingMenu`'s motion around its `tail` (points from the
+/// window's top left). Elsewhere the menu fades itself in.
+pub fn menu_appear(window: &Window, tail: gpui::Point<gpui::Pixels>) {
+    #[cfg(target_os = "macos")]
+    if let Some(view) = ns_view(window) {
+        // SAFETY: the window's own view, on the main thread.
+        unsafe { openarc_native::menu_appear(view, f32::from(tail.x) as f64, f32::from(tail.y) as f64) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (window, tail);
+}
+
+/// macOS: closes a floating menu's window with `BrowserFloatingMenu`'s motion around its `tail`, over
+/// [`MENU_CLOSE_DURATION`]; the caller removes the window after. Elsewhere nothing moves.
+pub fn menu_disappear(window: &Window, tail: gpui::Point<gpui::Pixels>) {
+    #[cfg(target_os = "macos")]
+    if let Some(view) = ns_view(window) {
+        // SAFETY: the window's own view, on the main thread.
+        unsafe { openarc_native::menu_disappear(view, f32::from(tail.x) as f64, f32::from(tail.y) as f64) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (window, tail);
+}
+
+/// How long a floating menu takes to close (`BrowserFloatingMenu`'s 0.07 s).
+pub const MENU_CLOSE_DURATION: std::time::Duration = std::time::Duration::from_millis(70);
+
 /// macOS: runs `dismiss` once on what closes a transient popover: a click in another of the app's windows, Escape, or
 /// the app going to the background. Elsewhere the caller watches its window's activation instead.
 pub fn dismiss_on_outside_click(window: &Window, dismiss: impl FnOnce() + 'static) {

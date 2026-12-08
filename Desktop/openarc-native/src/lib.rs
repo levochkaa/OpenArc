@@ -168,6 +168,8 @@ mod ffi {
             url: *const std::ffi::c_char,
         );
         pub fn oa_native_popover_appear(view: *mut c_void, x: f64, y: f64);
+        pub fn oa_native_menu_appear(view: *mut c_void, x: f64, y: f64);
+        pub fn oa_native_menu_disappear(view: *mut c_void, x: f64, y: f64);
         pub fn oa_native_dismiss_on_outside_click(
             view: *mut c_void,
             dismiss: extern "C" fn(*mut c_void),
@@ -763,6 +765,31 @@ pub unsafe fn share(view: *mut std::ffi::c_void, bounds: (f64, f64, f64, f64), u
 pub unsafe fn popover_appear(view: *mut std::ffi::c_void, x: f64, y: f64) {
     // SAFETY: the caller vouches for the view.
     unsafe { ffi::oa_native_popover_appear(view, x, y) }
+}
+
+/// macOS: shows a floating menu's window as `BrowserFloatingMenu` opens: it fades in over 0.05 s while what it draws
+/// grows from 0.95 around its tail at `x`, `y` (points from the window's top left) over 0.1 s; at once with Reduce
+/// Motion.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn menu_appear(view: *mut std::ffi::c_void, x: f64, y: f64) {
+    // SAFETY: the caller vouches for the view.
+    unsafe { ffi::oa_native_menu_appear(view, x, y) }
+}
+
+/// macOS: takes a floating menu's window away as `BrowserFloatingMenu` closes: it shrinks to 0.95 around its tail
+/// and fades over 0.07 s; the window stays until the caller removes it.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn menu_disappear(view: *mut std::ffi::c_void, x: f64, y: f64) {
+    // SAFETY: the caller vouches for the view.
+    unsafe { ffi::oa_native_menu_disappear(view, x, y) }
 }
 
 /// macOS: runs `dismiss` once on what closes a transient popover: a click in another of the app's windows, Escape

@@ -1920,6 +1920,50 @@ void oa_native_popover_appear(void* view, double x, double y) {
   }];
 }
 
+/// A floating menu's window opening or closing as `BrowserFloatingMenu` animates one: what it draws scales between
+/// 0.95 and 1 around its tail at `x`, `y` (points from the window's top left) over 0.1 s opening and 0.07 s closing,
+/// and the window fades in over 0.05 s or out over 0.07 s, on the menu's ease; with Reduce Motion it shows or goes at
+/// once. A closing window stays until the caller removes it.
+static void OpenArcMenuMotion(void* view, double x, double y, BOOL opening) {
+  NSWindow* window = ((__bridge NSView*)view).window;
+  if (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) {
+    window.alphaValue = opening ? 1 : 0;
+    return;
+  }
+  NSView* content = window.contentView;
+  content.wantsLayer = YES;
+  CAMediaTimingFunction* ease = [CAMediaTimingFunction functionWithControlPoints:0.215:0.61:0.355:1];
+  const CFTimeInterval duration = opening ? 0.1 : 0.07;
+  CALayer* layer = content.layer;
+  if (layer) {
+    CATransform3D small = OpenArcScaleAbout(layer, OpenArcContentPoint(content, x, y), 0.95);
+    CABasicAnimation* scale = [CABasicAnimation animationWithKeyPath:@"transform"];
+    scale.fromValue = [NSValue valueWithCATransform3D:opening ? small : CATransform3DIdentity];
+    scale.toValue = [NSValue valueWithCATransform3D:opening ? CATransform3DIdentity : small];
+    scale.duration = duration;
+    scale.timingFunction = ease;
+    scale.fillMode = kCAFillModeForwards;
+    scale.removedOnCompletion = opening;
+    [layer addAnimation:scale forKey:@"openarc.menu"];
+  }
+  if (opening) {
+    window.alphaValue = 0;
+  }
+  [NSAnimationContext runAnimationGroup:^(NSAnimationContext* context) {
+    context.duration = opening ? 0.05 : duration;
+    context.timingFunction = ease;
+    window.animator.alphaValue = opening ? 1 : 0;
+  }];
+}
+
+void oa_native_menu_appear(void* view, double x, double y) {
+  OpenArcMenuMotion(view, x, y, YES);
+}
+
+void oa_native_menu_disappear(void* view, double x, double y) {
+  OpenArcMenuMotion(view, x, y, NO);
+}
+
 /// Takes a popover's window away as a popover closes: it shrinks toward the arrow's tip and fades, over `duration`
 /// seconds; the caller removes the window after.
 void oa_native_popover_disappear(void* view, double x, double y, double duration) {

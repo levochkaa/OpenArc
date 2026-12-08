@@ -231,12 +231,9 @@ fn hero() -> Option<Arc<RenderImage>> {
 impl BrowserWindow {
     /// The + over the dock: its menu, or closed when it shows.
     pub(super) fn toggle_create_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.create_menu.take().is_some_and(|handle| {
-            handle.update(cx, |_, popup, _| popup.remove_window()).ok();
-            true
-        }) {
-            self.create_glyph.set(0., Curve::CLOSE_GLYPH);
-            cx.notify();
+        // Shown, it closes as a choice closes it, shrinking and fading.
+        if self.create_menu.is_some() {
+            self.close_create_menu(cx);
             return;
         }
         let Some(button) = self.tooltips.anchors.borrow().get("browser.sidebar.create-space").copied() else { return };
@@ -320,6 +317,8 @@ impl BrowserWindow {
         let browser = cx.entity().downgrade();
         let opened = cx.open_window(options, move |popup, cx| {
             crate::platform::make_popover_window(popup);
+            // It rises a little from its tail while fading in, as AppKit's floating menu does.
+            crate::platform::menu_appear(popup, floating_menu::scale_anchor(size));
             let menu = cx.new(|cx| FloatingMenu::new(items, tail, cx));
             popup.focus(&menu.focus_handle(cx), cx);
             let for_events = browser.clone();
@@ -368,8 +367,15 @@ impl BrowserWindow {
         if let Some(browser) = self.window_handle {
             super::activate_after_update(browser, cx);
         }
+        // It shrinks a little toward its tail while fading out, then goes.
         cx.spawn(async move |_, cx| {
-            cx.background_executor().timer(std::time::Duration::from_millis(70)).await;
+            handle
+                .update(cx, |_, popup, _| {
+                    crate::platform::menu_disappear(popup, floating_menu::scale_anchor(popup.bounds().size))
+                })
+                .ok();
+            let gone = crate::platform::MENU_CLOSE_DURATION + std::time::Duration::from_millis(20);
+            cx.background_executor().timer(gone).await;
             handle.update(cx, |_, popup, _| popup.remove_window()).ok();
         })
         .detach();

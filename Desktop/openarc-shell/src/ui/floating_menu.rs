@@ -1,6 +1,8 @@
 //! The dark menu with large rows that rises from a chrome button, as the AppKit interface's `BrowserFloatingMenu`:
 //! 210 pt wide on a black body with 12 pt corners and a tail on the button, rows of an icon, a title and the
-//! shortcut's keys. It fades in over 0.05 s and closes on a choice, a click elsewhere or Escape.
+//! shortcut's keys. It closes on a choice, a click elsewhere or Escape. On the Mac its window rises from 0.95 around
+//! its tail over 0.1 s while fading in over 0.05 s, and shrinks back while fading out over 0.07 s
+//! (`platform::menu_appear`, `menu_disappear`); elsewhere it fades in over 0.05 s and goes at once.
 
 use gpui::{
     BoxShadow, Context, EventEmitter, FocusHandle, Focusable, FontWeight, KeyBinding, Pixels, Role, SharedString,
@@ -64,6 +66,12 @@ pub fn size(items: &[FloatingMenuItem]) -> gpui::Size<Pixels> {
     gpui::size(px(WIDTH + MARGIN * 2.), px(PADDING + rows + PADDING + MARGIN * 2. + TAIL))
 }
 
+/// The point the menu scales around as it opens and closes, from its window's top left: 30 pt in from its trailing
+/// edge, at its bottom, where its tail is (`BrowserFloatingMenu`'s anchor point).
+pub fn scale_anchor(size: gpui::Size<Pixels>) -> gpui::Point<Pixels> {
+    gpui::point(size.width - px(30.), size.height)
+}
+
 fn row_height(item: &FloatingMenuItem) -> f32 {
     match item {
         FloatingMenuItem::Separator => SEPARATOR,
@@ -73,7 +81,8 @@ fn row_height(item: &FloatingMenuItem) -> f32 {
 
 impl FloatingMenu {
     pub fn new(items: Vec<FloatingMenuItem>, tail_x: f32, cx: &mut Context<Self>) -> Self {
-        let mut shown = Animated::new(0.);
+        // On the Mac the window itself fades and scales (`platform::menu_appear`).
+        let mut shown = Animated::new(if cfg!(target_os = "macos") { 1. } else { 0. });
         shown.set(1., Curve::Bezier { duration: 0.05, x1: 0.215, y1: 0.61, x2: 0.355, y2: 1. });
         Self { items, tail_x, hovered: None, shown, focus: cx.focus_handle() }
     }
