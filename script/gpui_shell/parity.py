@@ -759,6 +759,130 @@ def import_home() -> None:
         db.execute("CREATE TABLE keywords (id INTEGER PRIMARY KEY, short_name TEXT, keyword TEXT, url TEXT)")
         db.execute("INSERT INTO keywords (short_name, keyword, url) VALUES ('Parity pages', 'pp', ?)",
                    (Pages.url("article.html") + "?q={searchTerms}",))
+    other_browsers(IMPORT_HOME / "Library" / "Application Support")
+
+
+def other_browsers(support: Path) -> None:
+    """The newer sources' own layouts, each a little older than Cra's, so the welcome lists them after it in this
+    order: Opera GX (a Chromium profile in its data folder itself), Yandex (a Chromium `Default`), Zen (a Firefox
+    profile with its Spaces in `zen-sessions.jsonlz4`) and Orion (`favourites.plist` and a `history` database). Each
+    brings a bookmark, a folder with one, and two pages of history; and a bookmarks file any browser exports
+    (`bookmarks.html`) waits beside them for Settings' Bookmarks File (HTML)."""
+
+    def chromium(profile: Path, pages: tuple[str, ...], age: float) -> None:
+        profile.mkdir(parents=True, exist_ok=True)
+        (profile / "Preferences").write_text("{}")
+        bar = [{"type": "url", "name": pages[0].split(".")[0].capitalize(), "url": Pages.url(pages[0])},
+               {"type": "folder", "name": "Saved", "children": [
+                   {"type": "url", "name": pages[1].split(".")[0].capitalize(), "url": Pages.url(pages[1])}]}]
+        roots = {"bookmark_bar": {"type": "folder", "name": "Bookmarks Bar", "children": bar},
+                 "other": {"type": "folder", "name": "Other Bookmarks", "children": []}}
+        (profile / "Bookmarks").write_text(json.dumps({"roots": roots, "version": 1}))
+        visit = int((time.time() - age + 11_644_473_600) * 1_000_000)
+        with sqlite3.connect(profile / "History") as db:
+            db.execute("CREATE TABLE urls (id INTEGER PRIMARY KEY, url TEXT, title TEXT, visit_count INTEGER, "
+                       "typed_count INTEGER, last_visit_time INTEGER, hidden INTEGER)")
+            for index, page in enumerate(pages):
+                db.execute("INSERT INTO urls (url, title, visit_count, typed_count, last_visit_time, hidden) "
+                           "VALUES (?, ?, 2, 0, ?, 0)", (Pages.url(page), page.split(".")[0].capitalize(),
+                                                         visit - index))
+
+    def older(folder: Path, age: float) -> None:
+        stamp = time.time() - age
+        for file in folder.rglob("*"):
+            if file.is_file():
+                os.utime(file, (stamp, stamp))
+
+    hour = 3600.0
+    opera = support / "com.operasoftware.OperaGX"
+    chromium(opera, ("blue.html", "orange.html"), 1 * hour)
+    older(opera, 1 * hour)
+
+    yandex = support / "Yandex" / "YandexBrowser"
+    chromium(yandex / "Default", ("violet.html", "green.html"), 2 * hour)
+    (yandex / "Local State").write_text(json.dumps(
+        {"profile": {"info_cache": {"Default": {"name": "Person 1", "active_time": time.time() - 2 * hour}}}}))
+    older(yandex, 2 * hour)
+
+    zen = support / "zen"
+    profile = zen / "Profiles" / "abcd1234.Default (release)"
+    profile.mkdir(parents=True)
+    (zen / "profiles.ini").write_text("[Profile0]\nName=Default (release)\nIsRelative=1\n"
+                                      "Path=Profiles/abcd1234.Default (release)\nDefault=1\n")
+    microseconds = int((time.time() - 3 * hour) * 1_000_000)
+    with sqlite3.connect(profile / "places.sqlite") as db:
+        db.executescript(
+            "CREATE TABLE moz_places (id INTEGER PRIMARY KEY, url TEXT, title TEXT, visit_count INTEGER, "
+            "hidden INTEGER DEFAULT 0, last_visit_date INTEGER);"
+            "CREATE TABLE moz_historyvisits (id INTEGER PRIMARY KEY, place_id INTEGER, visit_type INTEGER);"
+            "CREATE TABLE moz_bookmarks (id INTEGER PRIMARY KEY, type INTEGER, fk INTEGER, parent INTEGER, "
+            "position INTEGER, title TEXT, guid TEXT);")
+        for place, page in enumerate(("teal.html", "red.html"), start=1):
+            db.execute("INSERT INTO moz_places VALUES (?, ?, ?, 2, 0, ?)",
+                       (place, Pages.url(page), page.split(".")[0].capitalize(), microseconds - place))
+            db.execute("INSERT INTO moz_historyvisits (place_id, visit_type) VALUES (?, 1)", (place,))
+        db.executemany("INSERT INTO moz_bookmarks VALUES (?, ?, ?, ?, ?, ?, ?)", [
+            (1, 2, None, 0, 0, "", "root________"),
+            (2, 2, None, 1, 0, "toolbar", "toolbar_____"),
+            (3, 1, 1, 2, 0, "Teal", "zenbookmark1"),
+            (4, 2, None, 2, 1, "Saved", "zenfolder001"),
+            (5, 1, 2, 4, 0, "Red", "zenbookmark2"),
+        ])
+    # One Space with a pinned page and an Essential, as Zen keeps them: mozlz4, here one literal LZ4 block.
+    session = json.dumps({
+        "spaces": [{"uuid": "{zen-space}", "name": "Zen Reading", "icon": "\U0001F4D6"}],
+        "folders": [],
+        "tabs": [
+            {"pinned": True, "zenEssential": True, "zenWorkspace": "{zen-space}",
+             "entries": [{"url": Pages.url("teal.html"), "title": "Teal"}], "index": 1},
+            {"pinned": True, "zenEssential": False, "zenWorkspace": "{zen-space}",
+             "entries": [{"url": Pages.url("red.html"), "title": "Red"}], "index": 1},
+        ],
+    }).encode()
+    block = bytearray(b"mozLz40\0" + len(session).to_bytes(4, "little"))
+    if len(session) < 15:
+        block.append(len(session) << 4)
+    else:
+        block.append(0xF0)
+        rest = len(session) - 15
+        while rest >= 255:
+            block.append(255)
+            rest -= 255
+        block.append(rest)
+    block += session
+    (profile / "zen-sessions.jsonlz4").write_bytes(bytes(block))
+    older(zen, 3 * hour)
+
+    orion = support / "Orion" / "Defaults"
+    orion.mkdir(parents=True)
+
+    def favourite(identifier: str, parent: str, kind: str, title: str, index: int, page: str | None = None) -> dict:
+        entry = {"id": identifier, "parentId": parent, "type": kind, "title": title, "index": index}
+        if page:
+            entry["url"] = Pages.url(page)
+        return entry
+
+    with open(orion / "favourites.plist", "wb") as file:
+        plistlib.dump({
+            "b1": favourite("b1", "0", "bookmark", "Gray", 0, "gray.html"),
+            "f1": favourite("f1", "0", "folder", "Saved", 1),
+            "b2": favourite("b2", "f1", "bookmark", "Peek", 0, "peek.html"),
+        }, file, fmt=plistlib.FMT_BINARY)
+    seconds = time.time() - 4 * hour - 978_307_200
+    with sqlite3.connect(orion / "history") as db:
+        db.execute("CREATE TABLE history_items (ID INTEGER PRIMARY KEY, TITLE TEXT, URL TEXT, LAST_VISIT_TIME ANY, "
+                   "VISIT_COUNT INTEGER)")
+        for index, page in enumerate(("gray.html", "peek.html"), start=1):
+            db.execute("INSERT INTO history_items VALUES (?, ?, ?, ?, 2)",
+                       (index, page.split(".")[0].capitalize(), Pages.url(page), seconds - index))
+    older(support / "Orion", 4 * hour)
+
+    links = "".join(f'<DT><A HREF="{Pages.url(page)}">{page.split(".")[0].capitalize()}</A>\n'
+                    for page in ("blue.html", "violet.html"))
+    (support.parent.parent / "bookmarks.html").write_text(
+        "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n"
+        "<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n<DL><p>\n" + links
+        + '<DT><H3>Saved</H3>\n<DL><p>\n<DT><A HREF="' + Pages.url("orange.html") + '">Orange</A>\n</DL><p>\n</DL><p>\n')
 
 
 def add_favorites(database: Path) -> None:
@@ -2659,6 +2783,19 @@ CHAT_STEPS: list[dict] = [
 ]
 SCENARIO.extend(CHAT_STEPS)
 
+# The Chat button (Settings › Advanced › Chat › Show Chat Button) with the site toolbar on: at the toolbar's far end,
+# past every item, then pressed (its symbol in the primary text's color) while the panel shows. Both copies start
+# again with the setting and the toolbar, and again without them after.
+CHAT_BUTTON_STEPS: list[dict] = [
+    {"name": "chat-button", "relaunch_defaults": {"browser.settings.chatButtonShown": True,
+                                                  "browser.settings.siteURLToolbarEnabled": True}, "settle": 2.5},
+    {"name": "chat-button-pressed", "menubar_item": "View > Show Chat", "gpui_control": "action openarc::ToggleChat",
+     "settle": 1.5},
+    {"name": "chat-button-done", "relaunch_defaults": {"browser.settings.chatButtonShown": False,
+                                                       "browser.settings.siteURLToolbarEnabled": False}, "settle": 2.5},
+]
+SCENARIO.extend(CHAT_BUTTON_STEPS)
+
 # A sidebar tab carried out of its window with the real pointer: into the window behind, which shows it, and past
 # every window, which opens a Blank Window with it there.
 TAB_MOVE_STEPS: list[dict] = [
@@ -3875,6 +4012,11 @@ SCENARIO.extend(SETTINGS_STEPS)
 # turning it off asks to relaunch, as CEF loads only at launch; Later keeps the engine running.
 SCENARIO.append({"name": "settings-engine-relaunch", "settings": "Advanced", "settings_press":
                  "browser.settings.chrome-engine", "presses": 2, "answer": "Later", "settle": 1.0})
+# Bookmarks File (HTML): the fixture home's export (`other_browsers`) picked in the open panel, and the sheet saying how
+# many bookmarks came.
+SCENARIO.append({"name": "settings-import-html", "settings": "Advanced", "settings_press":
+                 "browser.settings.import-bookmarks-html", "choose_file": str(IMPORT_HOME / "bookmarks.html"),
+                 "answer": "OK", "settle": 1.0})
 # About OpenArc: a window of its own, centered on the screen. The copies' names differ ("OpenArc Parity AppKit",
 # "… GPUI"), which the name line shows.
 SCENARIO.append({"name": "about", "about": True, "settle": 1.5})
@@ -3892,6 +4034,13 @@ ONBOARDING_STEPS: list[dict] = [
 # keychain stays out of it. Its result line shows on the step, and its Spaces in the sidebar after the welcome.
 ONBOARDING_STEPS.insert(2, {"name": "onboarding-import-run", "onboarding": "import-run", "settle": 4.0,
                             "untick": ["passwords", "signIns"], "press_label": "Import from Cra"})
+# Then each newer source of the fixture home (`other_browsers`), picked by its tile and imported with what it offers
+# (the unticked items stay so): its result line, and Zen's Space after the welcome.
+ONBOARDING_STEPS[3:3] = [
+    {"name": f"onboarding-import-{source}", "onboarding": "import-run", "settle": 4.0, "pick": name,
+     "press_label": f"Import from {name}"}
+    for source, name in (("opera-gx", "Opera GX"), ("yandex", "Yandex Browser"), ("zen", "Zen"), ("orion", "Orion"))
+]
 SCENARIO.extend(ONBOARDING_STEPS)
 SCENARIO.append({"name": "import-sidebar", "agent": "run", "args": ["space", "select", "Reading"], "settle": 2.0,
                  "press_first": "browser.onboarding.button"})
@@ -3978,6 +4127,12 @@ def onboarding_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             copy.stop()
             copy.launch(extra=["--show-onboarding"])
         elif step["onboarding"] == "import-run":
+            if "pick" in step and not wait_until(
+                    lambda: run([str(BIN / "ax"), "pressradio", str(copy.pid), step["pick"]],
+                                check=False).returncode == 0, 6, 0.5):
+                result[f"{copy.kind}_problem"] = f"no {step['pick']} tile"
+            note_own_input()
+            time.sleep(0.5)
             for item in step.get("untick", []):
                 copy.press(f"browser.onboarding.item.{item}")
             pressed = wait_until(lambda: run([str(BIN / "ax"), "presslabel", str(copy.pid), step["press_label"]],
@@ -4095,6 +4250,24 @@ def settings_sheet_step(step: dict, copies: tuple[Copy, Copy], out: Path, result
         if not copy.press(step["settings_press"]):
             result[f"{copy.kind}_problem"] = f"no control {step['settings_press']}"
             continue
+        if "choose_file" in step:
+            # The open panel it shows: "/" opens its Go to Folder field, the path and Return pick the file, and
+            # Return again presses the panel's default button.
+            def panel() -> dict | None:
+                found = cua("list_windows", {"pid": copy.pid}).get("windows", [])
+                return next((w for w in found if w["window_id"] not in known and w.get("is_on_screen")), None)
+            shown = wait_until(panel, 5, 0.3)
+            if shown is None:
+                result[f"{copy.kind}_problem"] = "no open panel"
+                continue
+            time.sleep(1.0)
+            run([str(BIN / "ax"), "post", str(copy.pid), "/"], check=False)
+            time.sleep(1.0)
+            run([str(BIN / "ax"), "type", str(copy.pid), step["choose_file"].lstrip("/") + "\n"], check=False)
+            time.sleep(1.5)
+            run([str(BIN / "ax"), "post", str(copy.pid), "return"], check=False)
+            note_own_input()
+            known.add(shown["window_id"])
 
         def sheet() -> dict | None:
             found = cua("list_windows", {"pid": copy.pid}).get("windows", [])

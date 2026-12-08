@@ -531,6 +531,29 @@ case "presslabel":
         exit(1)
     }
     exit(AXUIElementPerformAction(labelled, kAXPressAction as CFString) == .success ? 0 : 1)
+case "pressradio":
+    // Presses the first radio button whose label is this or starts with it and a comma: the welcome's browser
+    // tiles, read as their name and when they were used.
+    guard arguments.count > 3 else { exit(2) }
+    var radio: AXUIElement?
+    for window in windows where radio == nil {
+        _ = walk(window) { element in
+            let role = attribute(element, kAXRoleAttribute) as? String ?? ""
+            let labels = [kAXTitleAttribute, kAXDescriptionAttribute].compactMap { attribute(element, $0) as? String }
+            if role == "AXRadioButton",
+               labels.contains(where: { $0 == arguments[3] || $0.hasPrefix(arguments[3] + ", ") })
+            {
+                radio = element
+                return false
+            }
+            return true
+        }
+    }
+    guard let radio else {
+        FileHandle.standardError.write("no radio button \(arguments[3])\n".data(using: .utf8)!)
+        exit(1)
+    }
+    exit(AXUIElementPerformAction(radio, kAXPressAction as CFString) == .success ? 0 : 1)
 case "closewindow", "presstoolbar":
     // `closewindow PID X Y [WINDOW]`: the close button of the window whose top left is at X, Y (points from the
     // primary screen's top left). `presstoolbar PID X Y TITLE`: that window's toolbar button titled TITLE. Both press
