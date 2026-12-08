@@ -331,7 +331,23 @@ impl CoreHistoryStore {
             Ok(documents) => self.with_icons(
                 documents.iter().filter(|document| !document.url_string.is_empty()).map(suggestion).collect(),
             ),
-            Err(_) => self.indexed_pages(|document| !document.url_string.starts_with("chrome-extension://"), maximum),
+            // The engine holds the file locked once it has written to it this session: the index, or while that
+            // is still being read (a window that just opened, as a Blank Window's bar asks at once), a copy of the
+            // file read now, as the index reads it.
+            Err(_) if self.lock().index.is_some() => {
+                self.indexed_pages(|document| !document.url_string.starts_with("chrome-extension://"), maximum)
+            }
+            Err(_) => {
+                let documents = load_documents_from_copy(&history).unwrap_or_default();
+                self.with_icons(
+                    documents
+                        .iter()
+                        .filter(|document| !document.url_string.starts_with("chrome-extension://"))
+                        .take(maximum)
+                        .map(suggestion)
+                        .collect(),
+                )
+            }
         }
     }
 
@@ -727,5 +743,39 @@ impl CoreHistoryStore {
             .into_iter()
             .filter_map(|url| state.icons.get(&url).cloned().flatten().map(|icon| (url, Bytes(icon))))
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recent_pages_read_a_copy_while_the_engine_holds_the_file_and_no_index_is_built() {
+        let directory = std::env::temp_dir().join(format!("openarc-locked-history-{}", std::process::id()));
+        fs::create_dir_all(&directory).unwrap();
+        let history = directory.join("History");
+        // The engine's hold: exclusive locking, kept after its first write.
+        let engine = Connection::open(&history).unwrap();
+        engine
+            .execute_batch(
+                "PRAGMA locking_mode = EXCLUSIVE;
+                CREATE TABLE urls (id INTEGER PRIMARY KEY, url TEXT, title TEXT, visit_count INTEGER,
+                    typed_count INTEGER, last_visit_time INTEGER, hidden INTEGER DEFAULT 0);
+                INSERT INTO urls (url, title, visit_count, typed_count, last_visit_time)
+                    VALUES ('https://example.com/older', 'Older', 1, 0, 13300000000000000),
+                           ('https://example.com/newer', 'Newer', 1, 0, 13300000000000001);",
+            )
+            .unwrap();
+        assert!(
+            open_for_reading(&history)
+                .and_then(|reader| reader.query_row("SELECT 1 FROM urls", [], |_| Ok(())))
+                .is_err()
+        );
+        let store = CoreHistoryStore::new(vec![directory.to_string_lossy().into_owned()]);
+        let titles: Vec<String> = store.recent_suggestions(5).into_iter().map(|page| page.title).collect();
+        assert_eq!(titles, ["Newer", "Older"]);
+        drop(engine);
+        let _ = fs::remove_dir_all(&directory);
     }
 }

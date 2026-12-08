@@ -5176,6 +5176,11 @@ NSMenuDelegate, NSUserInterfaceValidations {
         chromeModel.additionalTabURLStrings = additionalURLs.map(\.absoluteString)
         chromeModel.initialTabPages = pages
         if blank, let sourceProfile {
+            // Its command bar offers the profile windows' tabs, which it reads without joining them.
+            let profileID = sourceProfile.id
+            chromeModel.profileWindowModels = { [weak self] in
+                self?.profileWindowSessions.filter { $0.profile.id == profileID }.map(\.chromeModel) ?? []
+            }
             chromeModel.passwordStore = BrowserKeychainPasswordStore(profileID: sourceProfile.id)
             chromeModel.addressStore = BrowserKeychainAddressStore(profileID: sourceProfile.id)
             chromeModel.cardStore = BrowserKeychainCardStore(profileID: sourceProfile.id)

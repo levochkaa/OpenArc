@@ -654,6 +654,9 @@ enum BrowserWindowMode: Equatable {
 
     /// The profile's other windows, once it has more than one.
     var windowGroup: BrowserProfileWindowGroup?
+    /// A Blank Window's profile windows, whose tabs its command bar offers; it joins none of them, as its tabs are
+    /// its own.
+    var profileWindowModels: @MainActor () -> [BrowserChromeModel] = { [] }
     /// Opens beside another window of the profile: its tabs start without pages, and
     /// the first window keeps expiring them.
     var isAdditionalWindow = false
@@ -7011,9 +7014,9 @@ enum BrowserWindowMode: Equatable {
             .prefix(maximumCount)
             .map(commandBarSuggestion(forTab:))
         // A Blank Window also offers the profile's other windows' tabs, as pages to open here.
-        if windowMode == .blank, let group = windowGroup {
+        if windowMode == .blank {
             let ownURLs = Set(recentTabs.map(\.resolvedURLString))
-            let others = group.models
+            let others = (windowGroup?.models ?? profileWindowModels())
                 .filter { $0 !== self }
                 .flatMap(\.tabs)
                 .filter { !$0.urlString.isEmpty && $0.placement != .app && !ownURLs.contains($0.urlString) }

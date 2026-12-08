@@ -216,10 +216,10 @@ import Testing
             windowTitleHandler: { _ in },
             allTabsClosedHandler: {},
         )
-        let group = BrowserProfileWindowGroup()
-        group.add(first.model)
-        group.add(blank)
+        // As the app opens one: beside the profile's windows, without joining them, its tabs its own.
+        blank.profileWindowModels = { [first.model] }
         blank.handleContextReady()
+        #expect(blank.windowGroup == nil)
         let other = try #require(first.model.tabs.first { $0.id == first.id("x") })
 
         blank.commandBarModel.present()
