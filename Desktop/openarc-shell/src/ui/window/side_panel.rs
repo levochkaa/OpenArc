@@ -3,8 +3,8 @@
 //! as tall as it; a 38 pt header with the extension's icon (16 pt, 10 pt in), its name in 12.5 pt semibold and a close
 //! button (24 pt, 10 pt in), and the panel's page below, its bottom corners rounded with the page's. It opens when
 //! the extension's toolbar action asks for it, or when an action with a panel ran by itself; it slides in from the
-//! window's edge while fading in on the sidebar's curve (0.08 s), the page keeping its width until it lands, and
-//! leaves the same way with the page widening at once. Its page closing (`window.close()`) closes it.
+//! window's edge while fading in on the sidebar's curve (0.08 s), the page making room at once, and leaves the same
+//! way with the page widening at once. Its page closing (`window.close()`) closes it.
 //!
 //! The panel takes the side area the Mac app's chat panel shares: the page's trailing reserve here is the panel's,
 //! and a chat panel takes its own beyond it on the window's edge (`BrowserWindowChromeLayout.extensionFrame`).
@@ -52,11 +52,11 @@ pub(super) struct SidePanels {
 }
 
 impl BrowserWindow {
-    /// The width the page's frame leaves for the side panel: the panel and its gap once it has landed; none while it
-    /// slides in, as the AppKit page keeps the larger of its two sizes while the panel moves, or once it leaves.
+    /// The width the page's frame leaves for the side panel: the panel and its gap from the moment it opens, so it
+    /// slides in over the window's background, as the AppKit page makes room; none once it leaves.
     pub(super) fn side_panel_reserve(&self) -> Pixels {
         let panels = &self.side_panels;
-        if panels.extension.is_some() && panels.open && !panels.shown.is_running() { px(WIDTH + GAP) } else { px(0.) }
+        if panels.extension.is_some() && panels.open { px(WIDTH + GAP) } else { px(0.) }
     }
 
     /// Whether an extension's side panel shows or is coming in.
@@ -188,6 +188,7 @@ impl BrowserWindow {
             window,
             cx,
         )
+        .role(gpui::Role::Button)
         .accessibility_id("browser.extension-panel.close")
         .aria_label("Close Side Panel")
         .on_click(cx.listener(|this, _, _, cx| this.close_extension_side_panel(cx)));
