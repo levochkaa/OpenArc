@@ -75,7 +75,8 @@ class Shell:
             f"setsid -f python3 -m http.server {PORT} --bind 127.0.0.1 >/dev/null 2>&1); "
             f"for i in $(seq 50); do timeout 2 curl -sf -o /dev/null http://127.0.0.1:{PORT}/blue.html && break; "
             f"sleep 0.2; done; "
-            f"pgrep -f 'Xvfb {DISPLAY}' >/dev/null || (setsid -f Xvfb {DISPLAY} -screen 0 1600x1000x24 >/dev/null 2>&1; sleep 1); "
+            # Anchored, so pgrep does not find the shell running this command, whose line names Xvfb too.
+            f"pgrep -f '^Xvfb {DISPLAY}( |$)' >/dev/null || (setsid -f Xvfb {DISPLAY} -screen 0 1600x1000x24 >/dev/null 2>&1; sleep 1); "
             f"cd {REMOTE}/linux && env DISPLAY={DISPLAY} NODEVICE_SELECT=1 OPENARC_DATA_DIR={DATA} "
             f"OPENARC_SHELL_CONTROL={CONTROL} setsid -f ./openarc --no-activate --openarc-engine=chrome "
             f"--openarc-shell-log=debug --openarc-shell-log-file={REMOTE}/linux/parity-shell.log >/dev/null 2>&1")

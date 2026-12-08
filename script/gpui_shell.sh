@@ -382,7 +382,7 @@ linux_run() {
     [[ "$argument" == --wslg ]] || forwarded+=" $argument"
   done
   ssh "$DESKTOP_HOST" "pkill -x openarc || true
-    if [ '$display' != ':0' ] && ! pgrep -f 'Xvfb $display' >/dev/null; then
+    if [ '$display' != ':0' ] && ! pgrep -f '^Xvfb $display( |\$)' >/dev/null; then
       # WSL mounts /tmp/.X11-unix read-only; Xvfb still listens on the abstract socket.
       setsid -f Xvfb $display -screen 0 1600x1000x24 >/dev/null 2>&1
       sleep 1
