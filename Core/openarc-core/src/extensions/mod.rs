@@ -7,4 +7,5 @@ mod fixture_tests;
 pub mod manifest;
 pub mod package;
 pub mod store;
+pub mod webkit_pages;
 pub(crate) mod xml;
