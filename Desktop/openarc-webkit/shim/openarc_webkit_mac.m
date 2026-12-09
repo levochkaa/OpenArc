@@ -246,6 +246,12 @@ static WKWebViewConfiguration* NewConfiguration(WKWebsiteDataStore* store) {
     [configuration.preferences setValue:@YES forKey:@"developerExtrasEnabled"];
   } @catch (NSException* exception) {
   }
+  // WKWebView on the Mac turns Picture in Picture off unless asked (`_setAllowsPictureInPictureMediaPlayback:`, as
+  // the Mac app's `BrowserWebKitPage` sets it); without it no video supports the mode.
+  @try {
+    [configuration.preferences setValue:@YES forKey:@"allowsPictureInPictureMediaPlayback"];
+  } @catch (NSException* exception) {
+  }
   return configuration;
 }
 
