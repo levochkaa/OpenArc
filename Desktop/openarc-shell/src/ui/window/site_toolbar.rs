@@ -31,7 +31,7 @@ use crate::ui::{
 gpui::actions!(openarc, [ToggleSiteToolbar, CustomizeToolbar, ToggleBookmarksBar, ToggleBookmark]);
 
 /// Whether the toolbar shows, and the items it holds, as the Mac app stores them.
-pub(super) const TOOLBAR_KEY: &str = "browser.settings.siteURLToolbarEnabled";
+pub(crate) const TOOLBAR_KEY: &str = "browser.settings.siteURLToolbarEnabled";
 const CONFIGURATION_KEY: &str = "browser.settings.toolbarConfiguration";
 pub(super) const FLEXIBLE_SPACE: &str = "flexibleSpace";
 pub(super) const PINNED_EXTENSIONS: &str = "pinnedExtensions";
@@ -457,7 +457,7 @@ impl BrowserWindow {
             .top(px(0.))
             .w(width)
             .h(BAR_HEIGHT)
-            .rounded(theme::ROW_RADIUS)
+            .rounded(theme::row_radius())
             .bg(theme.current_url_row)
             .when(has_tab, |button| {
                 Self::page_link_drag(

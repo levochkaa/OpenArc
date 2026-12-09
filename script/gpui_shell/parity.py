@@ -4025,6 +4025,15 @@ INTERFACE_THEME = {
               "currentURLRow": "#E5E9F0", "sidebarDimText": "#5E81AC"},
 }
 SCENARIO.append({"name": "interface-theme", "settle": 1.0, "interface_theme": INTERFACE_THEME})
+# A theme's type, sizes and hidden parts (run only by name, alone: one theme per run): Avenir Next row titles at
+# 15 pt times 1.1, 30 pt rows 2 pt apart with 6 pt corners, a 260 pt sidebar, and no navigation buttons, Spaces or
+# Library buttons.
+INTERFACE_THEME_LAYOUT = {
+    "type": {"family": "Avenir Next", "scale": 1.1, "rowSize": 15},
+    "metrics": {"rowHeight": 30, "rowSpacing": 2, "rowRadius": 6, "sidebarWidth": 260},
+    "layout": {"hide": ["navigationButtons", "spaces", "library"]},
+}
+SCENARIO.append({"name": "interface-theme-layout", "settle": 1.0, "interface_theme": INTERFACE_THEME_LAYOUT})
 # The smoke test's plugin in both copies' config folders (run only when named): approved in the consent panel, then
 # its toast, its view's panel, its command bar rows, its toolbar button beside the address, its tab menu item and its
 # theme; turned off at the end, which takes all of it away.

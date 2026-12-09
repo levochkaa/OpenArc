@@ -44,7 +44,9 @@ struct Slot {
 }
 
 /// How far from a gap the pointer may be, past the rows, and still land in it: 0.62 of a row's height.
-const SNAP_DISTANCE: f32 = 36. * 0.62;
+fn snap_distance() -> f32 {
+    f32::from(crate::ui::theme::row_height()) * 0.62
+}
 /// The top edge of a folder's row that puts the tab before the folder rather than in it.
 const FOLDER_EDGE: f32 = 8.;
 
@@ -174,7 +176,7 @@ pub fn proposal(
         return None;
     }
     let candidates: Vec<&&Slot> = if direct.is_empty() {
-        slots.iter().filter(|slot| (y - slot.focus).abs() <= SNAP_DISTANCE).collect()
+        slots.iter().filter(|slot| (y - slot.focus).abs() <= snap_distance()).collect()
     } else {
         direct
     };

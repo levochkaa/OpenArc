@@ -127,7 +127,7 @@ struct RowLook {
     title_size: Pixels,
     semibold: bool,
     title_color: gpui::Rgba,
-    /// The title's start: `ROW_TITLE_X` plus the 2 pt a label draws its text inside its frame.
+    /// The title's start: `row_title_x` plus the 2 pt a label draws its text inside its frame.
     title_x: Pixels,
     icon: Option<AnyElement>,
     icon_size: gpui::Size<Pixels>,
@@ -149,9 +149,9 @@ struct RowLook {
 
 /// Lays out one row, scaled by `scale` about its middle as a press scales the AppKit row's layer.
 fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::Div> {
-    let height = theme::ROW_HEIGHT;
+    let height = theme::row_height();
     let scaled = |x: Pixels| width / 2. + (x - width / 2.) * scale;
-    let icon_x = look.indent + (theme::ROW_LEADING_COLUMN - look.icon_size.width) / 2.;
+    let icon_x = look.indent + (theme::row_leading_column() - look.icon_size.width) / 2.;
     let surface_left = scaled(look.fill_left.unwrap_or(look.indent));
     let caption_progress = look.caption.as_ref().map_or(0., |(_, progress)| *progress);
     let surface_right = width - scaled(width);
@@ -172,15 +172,15 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::D
                     .right(surface_right)
                     .top(surface_top)
                     .bottom(surface_top)
-                    .rounded(theme::ROW_RADIUS * scale)
+                    .rounded(theme::row_radius() * scale)
                     .bg(fill),
             )
         })
         .when_some(look.icon_fill, |row, (fill, reaches_title)| {
             // The icon's column, 36 pt; on the tab shown it reaches on under the title.
             // One shape: the second half of a column reaching on has square corners, as AppKit's path.
-            let column = theme::ROW_HEIGHT;
-            let radius = theme::ROW_RADIUS * scale;
+            let column = theme::row_height();
+            let radius = theme::row_radius() * scale;
             row.child(
                 div()
                     .absolute()
@@ -250,6 +250,7 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::D
                 .whitespace_nowrap()
                 .text_size(look.title_size * scale)
                 .line_height(px(17.) * scale)
+                .when_some(theme::row_font_family(), |title, family| title.font_family(family))
                 .when(look.semibold, |title| title.font_weight(gpui::FontWeight::SEMIBOLD))
                 .text_color(look.title_color)
                 .map(|title| match look.title_field {
@@ -266,10 +267,10 @@ fn ghost_row(ghost: &RowGhost, key: &str, width: Pixels, theme: &Theme) -> AnyEl
         RowLook {
             id: SharedString::from(format!("ghost/{key}")),
             title: ghost.title.clone(),
-            title_size: theme::ROW_FONT_SIZE,
+            title_size: theme::row_font_size(),
             semibold: false,
             title_color: theme.sidebar_row_text,
-            title_x: indent + theme::ROW_TITLE_X + px(2.),
+            title_x: indent + theme::row_title_x() + px(2.),
             icon: Some(match ghost.icon.as_deref() {
                 Some(name) => crate::ui::icon_picker::icon(
                     name,
@@ -419,7 +420,7 @@ impl BrowserWindow {
         let creating = self.space_draft.is_some();
         if self.pager_was_creating.is_some_and(|was| was != creating) {
             let hidden = theme::SIDEBAR_SECTION_SPACING
-                + theme::ROW_HEIGHT
+                + theme::row_height()
                 + self.favorites_height().map_or(px(0.), |height| theme::SIDEBAR_LIST_TOP_SPACING + height);
             self.pager_drop.jump(f32::from(if creating { hidden } else { -hidden }));
             self.pager_drop.set(0., Curve::ROW_LIST);
@@ -612,7 +613,7 @@ impl BrowserWindow {
                             .top(side * (1. - scale) / 2.)
                             .w(tile_width * scale)
                             .h(side * scale)
-                            .rounded(theme::ROW_RADIUS * scale)
+                            .rounded(theme::row_radius() * scale)
                             .bg(if hovered { theme.current_url_row_hover } else { theme.current_url_row })
                             .flex()
                             .items_center()
@@ -1099,11 +1100,12 @@ impl BrowserWindow {
             RowLook {
                 id: space_id.clone(),
                 title: space.title.clone().into(),
-                title_size: theme::SPACE_FONT_SIZE,
+                title_size: theme::space_font_size(),
                 semibold: true,
                 title_color: theme.sidebar_dim_text,
                 // A Space without its own icon shows only its name.
-                title_x: if space_icon.is_some() { theme::ROW_TITLE_X } else { theme::SIDEBAR_SPACE_TITLE_X } + px(2.),
+                title_x: if space_icon.is_some() { theme::row_title_x() } else { theme::SIDEBAR_SPACE_TITLE_X }
+                    + px(2.),
                 icon: space_icon.as_ref().map(|glyph| {
                     div()
                         .size_full()
@@ -1213,18 +1215,18 @@ impl BrowserWindow {
                     Some(members) if !placed_splits.insert(members.clone()) => continue,
                     Some(members) => (
                         format!("split:{}", members[0]),
-                        theme::ROW_HEIGHT,
+                        theme::row_height(),
                         self.render_split_row(&members, *depth, width, theme, window, cx),
                     ),
                     None => (
                         format!("tab:{id}"),
-                        theme::ROW_HEIGHT,
+                        theme::row_height(),
                         self.render_tab_row(id, *depth, width, theme, window, cx),
                     ),
                 },
                 SidebarRow::Folder { id, title, depth, expanded, shows_open_tabs } => (
                     format!("folder:{id}"),
-                    theme::ROW_HEIGHT,
+                    theme::row_height(),
                     self.render_folder_row(id, title, *depth, *expanded, *shows_open_tabs, width, theme, window, cx),
                 ),
             });
@@ -1237,7 +1239,7 @@ impl BrowserWindow {
         }
         entries.push((
             "new-tab".into(),
-            theme::ROW_HEIGHT,
+            theme::row_height(),
             self.render_new_tab_row(&space.id, width, theme, window, cx),
         ));
         // Today, with its groups' headings and folders (`session/today.rs`).
@@ -1247,18 +1249,18 @@ impl BrowserWindow {
                     Some(members) if !placed_splits.insert(members.clone()) => continue,
                     Some(members) => (
                         format!("split:{}", members[0]),
-                        theme::ROW_HEIGHT,
+                        theme::row_height(),
                         self.render_split_row(&members, indent, width, theme, window, cx),
                     ),
                     None => (
                         format!("tab:{id}"),
-                        theme::ROW_HEIGHT,
+                        theme::row_height(),
                         self.render_tab_row(&id, indent, width, theme, window, cx),
                     ),
                 },
                 TodayRow::Folder { id, title, expanded } => (
                     format!("folder:{id}"),
-                    theme::ROW_HEIGHT,
+                    theme::row_height(),
                     self.render_folder_row(&id, &title, 0, expanded, false, width, theme, window, cx),
                 ),
                 TodayRow::Heading { id, title, run } => (
@@ -1370,7 +1372,7 @@ impl BrowserWindow {
                     }))
                     .child(element),
             );
-            y += height + theme::SIDEBAR_LIST_SPACING;
+            y += height + theme::sidebar_list_spacing();
         }
         // A closed tab's row fades out where it was while the rows below close up (0.12 s), as AppKit's does.
         let prefix = format!("{}/", space.id);
@@ -1398,7 +1400,7 @@ impl BrowserWindow {
                     .left(px(0.))
                     .w(width)
                     .top(px(place.y.value()))
-                    .h(theme::ROW_HEIGHT)
+                    .h(theme::row_height())
                     .opacity(place.opacity.value())
                     .child(ghost_row(&ghost, key, width, theme)),
             );
@@ -1409,7 +1411,7 @@ impl BrowserWindow {
         if running {
             window.request_animation_frame();
         }
-        let total = y - theme::SIDEBAR_LIST_SPACING + theme::SIDEBAR_LIST_END_INSET;
+        let total = y - theme::sidebar_list_spacing() + theme::SIDEBAR_LIST_END_INSET;
         let scroll = self.sidebar_scroll.entry(space.id.clone()).or_default().clone();
         if let Some((top, height)) = reveal_at {
             // Scrolled the least that shows the whole row, as AppKit's `ensureDestinationVisible`, once the list has
@@ -1816,7 +1818,7 @@ impl BrowserWindow {
             .child(tooltip::anchor(&self.tooltips.anchors, close_tip_id.clone()))
             .absolute()
             .left(close_x)
-            .top((theme::ROW_HEIGHT - theme::CLOSE_BUTTON_SIZE) / 2.)
+            .top((theme::row_height() - theme::CLOSE_BUTTON_SIZE) / 2.)
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
@@ -1844,9 +1846,9 @@ impl BrowserWindow {
             );
         // Away from its pinned page, the title moves past the slash: 10 pt after the icon.
         let label_x = if away {
-            indent + (theme::ROW_LEADING_COLUMN + theme::FAVICON_SIZE) / 2. + px(10.)
+            indent + (theme::row_leading_column() + theme::FAVICON_SIZE) / 2. + px(10.)
         } else {
-            indent + theme::ROW_TITLE_X
+            indent + theme::row_title_x()
         };
         // A tab with sound shows a speaker between its icon and its title that mutes it; a muted one a crossed-out
         // one that plays it again.
@@ -1871,7 +1873,7 @@ impl BrowserWindow {
             .aria_label(if muted { "Unmute Tab" } else { "Mute Tab" })
             .absolute()
             .left(label_x - px(1.))
-            .top((theme::ROW_HEIGHT - MUTE_BUTTON_SIZE) / 2.)
+            .top((theme::row_height() - MUTE_BUTTON_SIZE) / 2.)
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
@@ -1897,7 +1899,7 @@ impl BrowserWindow {
             RowLook {
                 id: id.clone(),
                 title: title.clone(),
-                title_size: theme::ROW_FONT_SIZE,
+                title_size: theme::row_font_size(),
                 semibold: false,
                 title_color: theme.sidebar_row_text,
                 // Away from its pinned page, the title moves past the slash: 10 pt after the icon.
@@ -1929,7 +1931,7 @@ impl BrowserWindow {
                 title_field,
                 icon_fill: icon_hovered.then_some((theme.row_hover, selected)),
                 fill_left: (away && hovered && !selected && !picked && !icon_hovered)
-                    .then(|| indent + theme::ROW_HEIGHT - px(4.)),
+                    .then(|| indent + theme::row_height() - px(4.)),
                 // Command held over the icon: a press separates the page instead, as the caption says.
                 caption: (caption_progress > 0.).then(|| {
                     let separates = icon_hovered && window.modifiers().platform;
@@ -1976,8 +1978,8 @@ impl BrowserWindow {
                     .absolute()
                     .left(indent)
                     .top(px(0.))
-                    .w(theme::ROW_HEIGHT)
-                    .h(theme::ROW_HEIGHT)
+                    .w(theme::row_height())
+                    .h(theme::row_height())
                     .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                         if *hovered {
                             this.pinned_icon_hovered = Some(zone_tab.clone());
@@ -2176,10 +2178,10 @@ impl BrowserWindow {
             RowLook {
                 id: row_id.clone(),
                 title: title.to_owned().into(),
-                title_size: theme::ROW_FONT_SIZE,
+                title_size: theme::row_font_size(),
                 semibold: true,
                 title_color: theme.sidebar_row_text,
-                title_x: indent + theme::ROW_TITLE_X + px(2.),
+                title_x: indent + theme::row_title_x() + px(2.),
                 icon: Some({
                     let square = (21. - folder_icon::SIDE) / 2.;
                     let front_icon = own_icon.as_deref().filter(|_| !dots).map(|name| {
@@ -2313,10 +2315,10 @@ impl BrowserWindow {
             RowLook {
                 id: key.clone(),
                 title: "New Tab".into(),
-                title_size: theme::ROW_FONT_SIZE,
+                title_size: theme::row_font_size(),
                 semibold: false,
                 title_color: theme.sidebar_dim_text,
-                title_x: theme::ROW_TITLE_X + px(2.),
+                title_x: theme::row_title_x() + px(2.),
                 icon: Some(svg().path(glyph.path).size_full().text_color(theme.sidebar_dim_text).into_any_element()),
                 icon_size: glyph.size,
                 fill: if self.opens_new_tab() { Some(theme.row_selected) } else { hovered.then_some(theme.row_hover) },
@@ -2544,6 +2546,7 @@ impl BrowserWindow {
                 ),
             );
         }
+        let hides_library = theme::hides("library");
         // The update toast stands over the dock, the list making room for it.
         let list_width = self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2.;
         let toast = self.render_update_toast(list_width, theme, window, cx);
@@ -2556,9 +2559,10 @@ impl BrowserWindow {
                         .h(theme::SIDEBAR_CHROME_BUTTON_SIZE)
                         .flex()
                         .gap(theme::SIDEBAR_CHROME_BUTTON_SPACING)
-                        .child(library)
-                        .child(dock)
-                        .child(create),
+                        // An interface theme may hide the Library's buttons or the Spaces; their places stay.
+                        .child(div().flex_none().when(hides_library, |slot| slot.invisible()).child(library))
+                        .child(dock.when(theme::hides("spaces"), |dock| dock.invisible()))
+                        .child(div().flex_none().when(hides_library, |slot| slot.invisible()).child(create)),
                 ),
             )
             .into_any_element()
@@ -3683,7 +3687,7 @@ impl BrowserWindow {
     fn drop_proposal(&self, tab: &str, tabs: &[String], y: f32) -> Option<DropProposal> {
         let slots = sidebar_drop::slots(
             &self.drop_rows,
-            f32::from(theme::SIDEBAR_LIST_SPACING),
+            f32::from(theme::sidebar_list_spacing()),
             |container| self.session.sidebar_items(container.clone()),
             |folder| self.session.folder_and_descendants(folder),
         );
@@ -3912,8 +3916,8 @@ impl BrowserWindow {
             ))
             .relative()
             .w(width)
-            .h(theme::ROW_HEIGHT)
-            .rounded(theme::ROW_RADIUS)
+            .h(theme::row_height())
+            .rounded(theme::row_radius())
             .when(selected, |row| row.bg(theme.row_selected))
             .when(picked, |row| {
                 row.bg(gpui::Rgba {
@@ -3938,8 +3942,8 @@ impl BrowserWindow {
                 .child(
                     div()
                         .absolute()
-                        .left(indent + (theme::ROW_LEADING_COLUMN - glyph.size.width) / 2.)
-                        .top((theme::ROW_HEIGHT - glyph.size.height) / 2.)
+                        .left(indent + (theme::row_leading_column() - glyph.size.width) / 2.)
+                        .top((theme::row_height() - glyph.size.height) / 2.)
                         .child(
                             svg()
                                 .path(glyph.path)
@@ -3951,11 +3955,11 @@ impl BrowserWindow {
                 .child(
                     div()
                         .absolute()
-                        .left(indent + theme::ROW_TITLE_X + px(2.))
+                        .left(indent + theme::row_title_x() + px(2.))
                         .right(px(4.) + (chip_side + px(4.)) * count + px(2.))
-                        .top((theme::ROW_HEIGHT - px(17.)) / 2.)
+                        .top((theme::row_height() - px(17.)) / 2.)
                         .h(px(17.))
-                        .text_size(theme::ROW_FONT_SIZE)
+                        .text_size(theme::row_font_size())
                         .text_color(theme.primary_text)
                         .truncate()
                         .child(name.clone()),
@@ -3975,7 +3979,7 @@ impl BrowserWindow {
                     .aria_label(tab.display_title())
                     .absolute()
                     .left(x)
-                    .top((theme::ROW_HEIGHT - px(28.)) / 2.)
+                    .top((theme::row_height() - px(28.)) / 2.)
                     .w(chip_width)
                     .h(px(28.))
                     .rounded(px(8.))

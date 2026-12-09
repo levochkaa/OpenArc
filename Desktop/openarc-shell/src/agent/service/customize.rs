@@ -167,13 +167,14 @@ pub(super) fn themes(cx: &gpui::AsyncApp, method: &str, params: &Params) -> Answ
             }
         }
     });
-    // What the sidebar draws with now, so a check can see the theme took: the shell takes a theme's colors, and its
-    // sizes and parts stay its own.
+    // What the sidebar draws with now, so a check can see the theme took.
+    let mut hidden = crate::ui::interface_theme::current().map(|theme| theme.hidden_parts.clone()).unwrap_or_default();
+    hidden.sort();
     let applied = json!({
-        "rowHeight": points(crate::ui::theme::ROW_HEIGHT),
-        "rowRadius": points(crate::ui::theme::ROW_RADIUS),
-        "rowFontSize": points(crate::ui::theme::ROW_FONT_SIZE),
-        "hidden": Vec::<String>::new(),
+        "rowHeight": points(crate::ui::theme::row_height()),
+        "rowRadius": points(crate::ui::theme::row_radius()),
+        "rowFontSize": points(crate::ui::theme::row_font_size()),
+        "hidden": hidden,
     });
     Ok(json!({
         "folder": folder.to_string_lossy(),

@@ -64,9 +64,9 @@ pub(super) fn tab_preview(title: &SharedString, url: &str, width: Pixels, theme:
     let outline = theme.sidebar_drop_indicator;
     div()
         .relative()
-        .h(theme::ROW_HEIGHT)
+        .h(theme::row_height())
         .w(width)
-        .rounded(theme::ROW_RADIUS)
+        .rounded(theme::row_radius())
         .bg(gpui::Rgba { a: 0.7, ..theme.solid_background })
         .border_1()
         .border_color(gpui::Rgba { a: 0.28, ..outline })
@@ -78,27 +78,27 @@ pub(super) fn tab_preview(title: &SharedString, url: &str, width: Pixels, theme:
             inset: false,
         }])
         // The row inside it drawn selected, as AppKit's preview shows the tab's row.
-        .child(div().absolute().inset_0().rounded(theme::ROW_RADIUS).bg(theme.row_selected))
+        .child(div().absolute().inset_0().rounded(theme::row_radius()).bg(theme.row_selected))
         .child(
             div()
                 .absolute()
-                .left((theme::ROW_LEADING_COLUMN - theme::FAVICON_SIZE) / 2.)
-                .top((theme::ROW_HEIGHT - theme::FAVICON_SIZE) / 2.)
+                .left((theme::row_leading_column() - theme::FAVICON_SIZE) / 2.)
+                .top((theme::row_height() - theme::FAVICON_SIZE) / 2.)
                 .size(theme::FAVICON_SIZE)
                 .child(super::sidebar::page_icon(url, theme)),
         )
         .child(
             div()
                 .absolute()
-                .left(theme::ROW_TITLE_X + px(2.))
+                .left(theme::row_title_x() + px(2.))
                 .right(theme::ROW_PADDING)
                 .top(px(0.))
-                .h(theme::ROW_HEIGHT)
+                .h(theme::row_height())
                 .flex()
                 .items_center()
                 .overflow_hidden()
                 .whitespace_nowrap()
-                .text_size(theme::ROW_FONT_SIZE)
+                .text_size(theme::row_font_size())
                 .text_color(theme.sidebar_row_text)
                 .child(title.clone()),
         )
@@ -112,7 +112,7 @@ pub(super) fn tile_preview(url: &str, size: gpui::Size<Pixels>, theme: &Theme) -
         .relative()
         .w(size.width)
         .h(size.height)
-        .rounded(theme::ROW_RADIUS)
+        .rounded(theme::row_radius())
         .bg(gpui::Rgba { a: 0.7, ..theme.solid_background })
         .border_1()
         .border_color(gpui::Rgba { a: 0.28, ..outline })
@@ -127,7 +127,7 @@ pub(super) fn tile_preview(url: &str, size: gpui::Size<Pixels>, theme: &Theme) -
             div()
                 .absolute()
                 .inset_0()
-                .rounded(theme::ROW_RADIUS)
+                .rounded(theme::row_radius())
                 .bg(theme.current_url_row)
                 .flex()
                 .items_center()
@@ -576,7 +576,7 @@ impl BrowserWindow {
     pub(super) fn link_drop_proposal(&self, y: f32) -> Option<DropProposal> {
         let slots = sidebar_drop::slots(
             &self.drop_rows,
-            f32::from(theme::SIDEBAR_LIST_SPACING),
+            f32::from(theme::sidebar_list_spacing()),
             |container| self.session.sidebar_items(container.clone()),
             |folder| self.session.folder_and_descendants(folder),
         );
@@ -628,9 +628,9 @@ impl BrowserWindow {
                 .left(indent)
                 .top(px(0.))
                 .w(width - indent)
-                .h(theme::ROW_HEIGHT)
+                .h(theme::row_height())
                 .child(
-                    div().absolute().left(px(0.)).w(half).h_full().rounded(theme::ROW_RADIUS).bg(fill(split.leading)),
+                    div().absolute().left(px(0.)).w(half).h_full().rounded(theme::row_radius()).bg(fill(split.leading)),
                 )
                 .child(
                     div()
@@ -638,7 +638,7 @@ impl BrowserWindow {
                         .left(half + gap)
                         .w(half)
                         .h_full()
-                        .rounded(theme::ROW_RADIUS)
+                        .rounded(theme::row_radius())
                         .bg(fill(!split.leading)),
                 )
                 .into_any_element(),

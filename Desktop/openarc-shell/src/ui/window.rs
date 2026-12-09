@@ -340,6 +340,7 @@ mod sidebar_pick;
 pub(crate) mod site_controls;
 mod site_toolbar;
 pub use site_toolbar::{CustomizeToolbar, ToggleBookmark, ToggleBookmarksBar, ToggleSiteToolbar};
+pub(crate) use site_toolbar::TOOLBAR_KEY as SITE_TOOLBAR_KEY;
 mod toolbar_customize;
 
 pub use area_capture::CaptureArea;
@@ -643,6 +644,9 @@ pub struct BrowserWindow {
     resizing_sidebar: bool,
     /// The resize sits at the default width it snapped to.
     sidebar_snapped: bool,
+    /// The interface theme put in effect last that this window took its sidebar width from
+    /// (`interface_theme::generation`).
+    theme_generation: u64,
     /// The pointer has rested on the sidebar's edge for 0.5 s: its handle's line shows.
     sidebar_edge_highlighted: bool,
     sidebar_edge_task: Option<Task<()>>,
@@ -822,6 +826,11 @@ impl BrowserWindow {
             remote_task: None,
             resizing_sidebar: false,
             sidebar_snapped: false,
+            // A theme already in effect leaves the window's own width, as the Mac app's windows keep theirs.
+            theme_generation: {
+                crate::ui::interface_theme::current();
+                crate::ui::interface_theme::generation()
+            },
             sidebar_edge_highlighted: false,
             sidebar_edge_task: None,
             focus_handle: cx.focus_handle(),
@@ -3533,6 +3542,15 @@ impl Render for BrowserWindow {
             self.window_title = title;
         }
         self.update_handoff(window);
+        // A theme put in effect while the window is open sets its sidebar width, where it names one, as the Mac
+        // app's `onActivate` does.
+        let theme_generation = crate::ui::interface_theme::generation();
+        if self.theme_generation != theme_generation {
+            self.theme_generation = theme_generation;
+            if let Some(width) = crate::ui::interface_theme::current().and_then(|theme| theme.sidebar_width) {
+                self.sidebar_width = px(width as f32).clamp(theme::SIDEBAR_WIDTH, theme::SIDEBAR_MAX_WIDTH);
+            }
+        }
         // The front window's state sets the menus; a window behind it leaves them, Edit's undo names included.
         if self.is_front_window(cx) {
             let menus = self.menu_state(window, cx);

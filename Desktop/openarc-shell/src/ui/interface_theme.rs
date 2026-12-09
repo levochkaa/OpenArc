@@ -26,6 +26,22 @@ struct Cached {
 
 thread_local! {
     static CACHED: RefCell<Cached> = RefCell::new(Cached::default());
+    /// Counts the themes put in effect, so each window takes a new one's sidebar width once.
+    static GENERATION: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// How many times a theme was put in effect; a window that saw another count takes the theme's sidebar width.
+pub fn generation() -> u64 {
+    GENERATION.with(std::cell::Cell::get)
+}
+
+/// What a theme put in effect changes besides the look, as the Mac app's `onActivate`: where the address shows.
+/// The sidebar's width each window takes as it draws (`generation`).
+fn activate(theme: &CoreChromeTheme) {
+    if let Some(place) = &theme.address_field {
+        crate::ui::settings::prefs::set_flag(crate::ui::window::SITE_TOOLBAR_KEY, place == "toolbar");
+    }
+    GENERATION.with(|generation| generation.set(generation.get() + 1));
 }
 
 fn modified(path: &std::path::Path) -> Option<SystemTime> {
@@ -85,6 +101,7 @@ pub fn current() -> Option<Rc<CoreChromeTheme>> {
                     for problem in &theme.problems {
                         log::warn!("theme {name}: {problem}");
                     }
+                    activate(&theme);
                     Some(Rc::new(theme))
                 }
                 Err(error) => {

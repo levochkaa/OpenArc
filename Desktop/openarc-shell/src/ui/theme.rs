@@ -12,24 +12,80 @@ pub const SIDEBAR_COLLAPSE_DRAG_WIDTH: Pixels = px(82.);
 pub const SIDEBAR_SNAP_THRESHOLD: Pixels = px(14.);
 pub const SIDEBAR_OUTER_PADDING: Pixels = px(8.);
 pub const SIDEBAR_SECTION_SPACING: Pixels = px(10.);
-pub const SIDEBAR_LIST_SPACING: Pixels = px(5.);
 /// From the header to the Space title.
 pub const SIDEBAR_LIST_TOP_SPACING: Pixels = px(8.);
 /// From the Space title to the first row.
 pub const SIDEBAR_LIST_END_INSET: Pixels = px(5.);
 pub const SIDEBAR_SPACE_TITLE_X: Pixels = px(5.);
-pub const ROW_HEIGHT: Pixels = px(36.);
-pub const ROW_RADIUS: Pixels = px(12.);
 pub const ROW_PADDING: Pixels = px(10.);
 pub const ROW_TRAILING_PADDING: Pixels = px(8.);
 pub const ROW_CONTENT_SPACING: Pixels = px(8.);
-pub const ROW_FONT_SIZE: Pixels = px(14.);
-/// Icons center in this leading column and titles start after it.
-pub const ROW_LEADING_COLUMN: Pixels = px(36.);
-/// Where a row's title starts: labels draw their text 2 pt inside their frame.
-pub const ROW_TITLE_X: Pixels = px(34.);
-pub const SPACE_FONT_SIZE: Pixels = px(13.);
 pub const SPACE_SYMBOL_SIZE: f32 = 14.;
+
+/// A sidebar size the interface theme may set (`BrowserChromeLayout`'s themed sizes), or its default.
+fn themed(read: impl Fn(&openarc_core::chrome_theme::CoreChromeTheme) -> Option<f64>, default: f32) -> Pixels {
+    px(crate::ui::interface_theme::current().and_then(|theme| read(&theme)).map_or(default, |value| value as f32))
+}
+
+/// The interface theme's text scale, 1 without one.
+fn font_scale() -> f32 {
+    crate::ui::interface_theme::current().map_or(1., |theme| theme.font_scale as f32)
+}
+
+/// The gap between the sidebar's rows.
+pub fn sidebar_list_spacing() -> Pixels {
+    themed(|theme| theme.row_spacing, 5.)
+}
+
+pub fn row_height() -> Pixels {
+    themed(|theme| theme.row_height, 36.)
+}
+
+/// A sidebar row's corners, and the address row's.
+pub fn row_radius() -> Pixels {
+    themed(|theme| theme.row_radius, 12.)
+}
+
+/// A row title's size, times the theme's text scale.
+pub fn row_font_size() -> Pixels {
+    themed(|theme| theme.row_font_size, 14.) * font_scale()
+}
+
+/// Icons center in this leading column, as wide as a row is high, and titles start after it.
+pub fn row_leading_column() -> Pixels {
+    row_height()
+}
+
+/// Where a row's title starts: labels draw their text 2 pt inside their frame.
+pub fn row_title_x() -> Pixels {
+    row_leading_column() - px(2.)
+}
+
+pub fn space_font_size() -> Pixels {
+    px(13.) * font_scale()
+}
+
+thread_local! {
+    /// The font families the system has, which a theme's family must be one of.
+    static FONT_NAMES: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Notes the system's font families, for the interface theme's.
+pub fn remember_font_names(cx: &gpui::App) {
+    let names = cx.text_system().all_font_names();
+    FONT_NAMES.with(|known| *known.borrow_mut() = names);
+}
+
+/// The interface theme's family for row titles, where the system has it (`BrowserChromeTheme.font`).
+pub fn row_font_family() -> Option<gpui::SharedString> {
+    let family = crate::ui::interface_theme::current()?.font_family.clone()?;
+    FONT_NAMES.with(|known| known.borrow().contains(&family)).then(|| family.into())
+}
+
+/// Whether the interface theme hides a part of the chrome (`navigationButtons`, `profile`, `spaces`, `library`).
+pub fn hides(part: &str) -> bool {
+    crate::ui::interface_theme::current().is_some_and(|theme| theme.hidden_parts.iter().any(|hidden| hidden == part))
+}
 pub const FAVICON_SIZE: Pixels = px(16.);
 pub const FOLDER_INDENT: Pixels = px(16.);
 pub const ROW_PRESSED_SCALE: f32 = 0.985;

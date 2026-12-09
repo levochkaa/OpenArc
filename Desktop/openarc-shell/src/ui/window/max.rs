@@ -442,7 +442,7 @@ impl BrowserWindow {
             .absolute()
             .left(left - px(4.))
             .right(right - px(4.))
-            .top((theme::ROW_HEIGHT - px(17.)) / 2. - px(2.))
+            .top((theme::row_height() - px(17.)) / 2. - px(2.))
             .h(px(21.))
             .overflow_hidden()
             .child(

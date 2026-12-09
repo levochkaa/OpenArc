@@ -192,8 +192,9 @@ impl BrowserWindow {
                 )
             })
             .child(toggle)
-            // With the site toolbar the navigation buttons and the address row are the toolbar's.
-            .when(!toolbar, |row| row.child(back).child(forward).child(reload));
+            // With the site toolbar the navigation buttons and the address row are the toolbar's; an interface theme
+            // may hide the buttons.
+            .when(!toolbar && !theme::hides("navigationButtons"), |row| row.child(back).child(forward).child(reload));
 
         // Its empty places move the window, and a double click there zooms it, as AppKit's header does.
         div()
@@ -297,7 +298,7 @@ impl BrowserWindow {
             .accessibility_id(id)
             .absolute()
             .right(x)
-            .top((theme::ROW_HEIGHT - action_size) / 2.)
+            .top((theme::row_height() - action_size) / 2.)
             .opacity(actions_opacity)
             // Over the row: its press is the button's, not the row's.
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -346,7 +347,7 @@ impl BrowserWindow {
                 .aria_label(button.title.clone())
                 .absolute()
                 .right(px(5.) + action_size * (1 + chat_slot + plugin_count - index) as f32)
-                .top((theme::ROW_HEIGHT - action_size) / 2.)
+                .top((theme::row_height() - action_size) / 2.)
                 .opacity(actions_opacity)
                 .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(move |_, _, cx| {
@@ -382,7 +383,7 @@ impl BrowserWindow {
                     .aria_label(extension.name.clone())
                     .absolute()
                     .right(px(5.) + action_size * (1 + chat_slot + count - index) as f32)
-                    .top((theme::ROW_HEIGHT - action_size) / 2.)
+                    .top((theme::row_height() - action_size) / 2.)
                     .size(action_size)
                     .rounded(px(9.))
                     .flex()
@@ -433,7 +434,7 @@ impl BrowserWindow {
                 .aria_label("Show Chat")
                 .absolute()
                 .right(px(5.))
-                .top((theme::ROW_HEIGHT - action_size) / 2.)
+                .top((theme::row_height() - action_size) / 2.)
                 .opacity(actions_opacity)
                 .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(|this, _, window, cx| {
@@ -469,9 +470,9 @@ impl BrowserWindow {
             .group("address-row")
             .relative()
             .flex_none()
-            .h(theme::ROW_HEIGHT)
+            .h(theme::row_height())
             .w_full()
-            .rounded(theme::ROW_RADIUS)
+            .rounded(theme::row_radius())
             .overflow_hidden()
             .bg(theme.current_url_row)
             .hover(|style| style.bg(theme.current_url_row_hover))
@@ -484,7 +485,7 @@ impl BrowserWindow {
                         .absolute()
                         .left(px(18.) - magnifier.size.width / 2. + magnifier_offset)
                         .opacity(magnifier_opacity)
-                        .top((theme::ROW_HEIGHT - magnifier.size.height) / 2.)
+                        .top((theme::row_height() - magnifier.size.height) / 2.)
                         .w(magnifier.size.width)
                         .h(magnifier.size.height)
                         .text_color(theme.sidebar_dim_text),
@@ -500,7 +501,7 @@ impl BrowserWindow {
                     .absolute()
                     .left(leading + text_offset)
                     .right(px(0.))
-                    .top((theme::ROW_HEIGHT - px(17.)) / 2.)
+                    .top((theme::row_height() - px(17.)) / 2.)
                     .h(px(17.))
                     .overflow_hidden()
                     .whitespace_nowrap()
