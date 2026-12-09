@@ -180,9 +180,11 @@ window, the bars from `site-toolbar`, the drag extras from `window-zoom-header`,
 drags each from the fixture, `window-zoom-fill` alone, the video window from its page, the plugins through Settings,
 the welcome's import to the folder preview, and Max from its setup. Per step the latest result counts.
 
-50 steps compare no picture and match on their own terms (menus item for item, as on 2026-12-08: `app-menus`'s
-Enter Full Screen key and `window-menu-order`'s Pin Tab title; where windows land; switch states), but `sync` and
-`share`, which did not run: their sync server runs on the Linux build host, which was unreachable. Of the 490 pictures, 395 differ by 1 % or less and 465 by 2 % or less (median 0.3 %). Above 2 %:
+49 steps compare no picture and match on their own terms (menus item for item, as on 2026-12-08: `app-menus`'s
+Enter Full Screen key and `window-menu-order`'s Pin Tab title; where windows land; switch states), but `share`,
+which did not run: its sync server's build host was unreachable during the run, and when it was back the owner was at
+the Mac, which the front step `share` waits for. `sync` ran afterwards in the background with `accounts-signed-in`
+(0.1 %, the account 1.8 %). Of the 491 pictures, 395 differ by 1 % or less and 466 by 2 % or less (median 0.3 %). Above 2 %:
 
 | Steps | Differs | Why |
 | --- | --- | --- |
@@ -190,7 +192,7 @@ Enter Full Screen key and `window-menu-order`'s Pin Tab title; where windows lan
 | `icon-picker` | 15.5 % | Taken from the screen with each copy in front: the same grid, field and categories over different backdrops in the glass |
 | `task-manager`, `about`, `create-menu` | 2.8 %, 2.5 %, 2.1 % | The Task Manager's rows are each copy's own processes; About's name line is each copy's own name; the create menu's capture takes in the window under its corners |
 | `library-tooltip`, `tray-tooltip` | 4.9 %, 4.1 % | The screen around the window in a hover's capture, and the downloads' ages |
-| `folder-preview` | 3.3 % | The screen around it, the ages, and the rows' icons: AppKit shows the site's recorded icon for the imported pages never loaded, GPUI shows it for Blue only (see Still open) |
+| `folder-preview` | 3.3 % | The screen around it, the ages, and the rows' icons: AppKit shows the site's recorded icon for the imported pages never loaded, GPUI the plain square but for Blue (see Still open) |
 | `plugin-toolbar`, `plugin-view`, `plugin-theme`, `toolbar-*`, `easel-fixture-*`, `onboarding-look`, `small-window-find-typed`, `max-tidy-wave` | 2.0–3.1 % | Glyph edges |
 
 Curves, each copy in front in turn, from each one's own first moving frame (AppKit against GPUI); 31 steps record
@@ -253,9 +255,16 @@ once the build host had restarted: their check for a running Xvfb matched the re
 
 Still open: the popover glass; the AppKit copy becoming active for a moment on a step's click (`new-window-tab`;
 undone at once, logged as `parity-background: activated`); the folder preview's rows and the imported Space's
-unloaded tabs, where GPUI lays out every Space's rows at the import and asks for their site's icon before the engine
-has recorded it (Blue gets it on the retry, Orange and Long read not); `pick-archive` 1.5 %, where ⌘W archives the
-picked tabs in neither copy and GPUI drops the picks; `sync` and `share`, not played on 2026-12-09.
+unloaded tabs (`import-sidebar`'s Long read, the preview's Orange): AppKit shows their site's recorded icon, GPUI
+the plain square. Both profiles hold the site's icons (`icon_mapping` for red.html and teal.html), and both apps read
+them through the core's `CoreHistoryStore.page_icons`; three changes did not bring them (a miss read again with its
+rows drawn again, the icon one of the site's pages showed in this run standing in, and the rule that a page loaded
+without an icon shows none kept to the tab whose page loaded, as AppKit decides it per tab), so the miss lies before
+those, unfound on 2026-12-09. `pick-archive` 1.5 % in front groups: ⌘W is meant to archive the picked tabs
+(`BrowserChromeModel.archiveSelectedTab`, the core's `archive_tabs`, one Undo), and GPUI's `close_tab` does the same
+through the same core call; in front groups neither copy archived them (AppKit kept the pick, GPUI dropped it), in the
+background run both archived the shown tab; the pointer steps that pick could not be played again with the owner at
+the Mac. `share`, not played on 2026-12-09.
 
 Fixed since: in front groups, a tab carried to the window behind after the small window's front steps landed under
 the AppKit copy's window, as the first `ax raiseall` after GPUI's activation left GPUI's first window there, so GPUI
