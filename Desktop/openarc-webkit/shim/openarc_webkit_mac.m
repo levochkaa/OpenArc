@@ -192,6 +192,11 @@ static WKWebViewConfiguration* NewConfiguration(WKWebsiteDataStore* store) {
   configuration.preferences.fraudulentWebsiteWarningEnabled = YES;
   configuration.preferences.javaScriptCanOpenWindowsAutomatically = NO;
   configuration.defaultWebpagePreferences.preferredContentMode = WKContentModeDesktop;
+  // Web Inspector opens from the page (View ▸ Developer, the page menu's Inspect Element), as Chromium's tools do.
+  @try {
+    [configuration.preferences setValue:@YES forKey:@"developerExtrasEnabled"];
+  } @catch (NSException* exception) {
+  }
   return configuration;
 }
 
@@ -324,7 +329,8 @@ static NSString* PrintScript(void) {
 @property(nonatomic, strong) NSMutableSet<NSNumber*>* prompts;
 /// The scripts of the main frame's next document, and those of its frames, from the shell.
 @property(nonatomic, strong) NSMutableArray<WKUserScript*>* frameScripts;
-@property(nonatomic) BOOL autoDark;
+/// The `view-source:` address whose page this page shows now, loaded from the source the layer fetched.
+@property(nonatomic, copy) NSString* sourceAddress;
 @end
 
 static NSArray<NSString*>* ObservedKeys(void) {
@@ -566,6 +572,43 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
   [webView loadHTMLString:@"" baseURL:nil];
 }
 
+/// Fetches the source of the page `view-source:<address>` names and shows it as text at that address.
+- (void)showSourceOfURL:(NSURL*)url {
+  NSString* address = url.absoluteString;
+  NSURL* inner = [NSURL URLWithString:[address substringFromIndex:@"view-source:".length]];
+  NSString* innerScheme = inner.scheme.lowercaseString;
+  if (!inner || !([innerScheme isEqualToString:@"http"] || [innerScheme isEqualToString:@"https"])) {
+    return;
+  }
+  __weak OpenArcShellWebKitPage* weakSelf = self;
+  [[NSURLSession.sharedSession
+        dataTaskWithURL:inner
+      completionHandler:^(NSData* data, NSURLResponse* response, NSError* error) {
+        NSString* text = data ? ([[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding]
+                                     ?: [[NSString alloc] initWithData:data encoding:NSISOLatin1StringEncoding])
+                              : error.localizedDescription;
+        NSMutableString* escaped = [(text ?: @"") mutableCopy];
+        [escaped replaceOccurrencesOfString:@"&" withString:@"&amp;" options:0 range:NSMakeRange(0, escaped.length)];
+        [escaped replaceOccurrencesOfString:@"<" withString:@"&lt;" options:0 range:NSMakeRange(0, escaped.length)];
+        [escaped replaceOccurrencesOfString:@">" withString:@"&gt;" options:0 range:NSMakeRange(0, escaped.length)];
+        NSMutableString* title = [address mutableCopy];
+        [title replaceOccurrencesOfString:@"<" withString:@"&lt;" options:0 range:NSMakeRange(0, title.length)];
+        NSString* html = [NSString
+            stringWithFormat:@"<!doctype html><meta charset=\"utf-8\"><title>%@</title><meta name=\"color-scheme\" "
+                              "content=\"light dark\"><pre style=\"white-space: pre-wrap; word-break: break-all; "
+                              "font: 12px ui-monospace, monospace; margin: 8px\">%@</pre>",
+                             title, escaped];
+        dispatch_async(dispatch_get_main_queue(), ^{
+          OpenArcShellWebKitPage* page = weakSelf;
+          if (!page || page.closed) {
+            return;
+          }
+          page.sourceAddress = address;
+          [page.webView loadSimulatedRequest:[NSURLRequest requestWithURL:url] responseHTMLString:html];
+        });
+      }] resume];
+}
+
 - (void)reportFavicon {
   NSString* script = @"(() => { const link = [...document.querySelectorAll('link[rel~=\"icon\" i]')].pop();\n"
                      "return link ? link.href : new URL('/favicon.ico', location.href).href; })()";
@@ -632,9 +675,21 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
   }
   NSString* scheme = url.scheme.lowercaseString ?: @"";
   const BOOL mainFrame = action.targetFrame == nil || action.targetFrame.isMainFrame;
+  // View Source: WebKit has no source page of its own, so the layer shows the page's source text itself.
+  if ([scheme isEqualToString:@"view-source"]) {
+    if ([url.absoluteString isEqualToString:self.sourceAddress]) {
+      decisionHandler(WKNavigationActionPolicyAllow);
+      return;
+    }
+    decisionHandler(WKNavigationActionPolicyCancel);
+    if (mainFrame) {
+      [self showSourceOfURL:url];
+    }
+    return;
+  }
   if (![@[ @"http", @"https", @"about", @"blob", @"data", @"file", @"javascript" ] containsObject:scheme]) {
     // Another app's link, such as mailto: or an app's own scheme; OpenArc's own addresses stay in OpenArc.
-    if (![@[ @"openarc", @"chrome" ] containsObject:scheme] &&
+    if (![@[ @"openarc", @"chrome", @"view-source" ] containsObject:scheme] &&
         (action.navigationType == WKNavigationTypeLinkActivated || mainFrame)) {
       [NSWorkspace.sharedWorkspace openURL:url];
     }
@@ -1566,13 +1621,6 @@ bool oa_webkit_page_save(oa_page_id page, const char* path, int format) {
   return true;
 }
 
-/// Prefers the dark or light look for the page's `prefers-color-scheme`, or follows the app's for -1.
-void oa_webkit_page_set_appearance(oa_page_id page, int dark) {
-  WKWebView* webView = View(page);
-  webView.appearance = dark < 0 ? nil
-                                : [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
-}
-
 /// The page's back and forward history, oldest first, as `Page.getNavigationHistory` answers it.
 static NSDictionary* NavigationHistory(WKWebView* webView) {
   WKBackForwardList* list = webView.backForwardList;
@@ -1735,16 +1783,6 @@ void oa_webkit_page_devtools(oa_page_id page, const char* method_text, const cha
                   @"cssContentSize" : content
                 });
               }];
-  } else if ([method isEqualToString:@"Emulation.setEmulatedMedia"]) {
-    // The dark page tool: WebKit answers `prefers-color-scheme` from the view's look.
-    NSString* scheme = nil;
-    for (NSDictionary* feature in params[@"features"]) {
-      if ([feature[@"name"] isEqualToString:@"prefers-color-scheme"]) {
-        scheme = feature[@"value"];
-      }
-    }
-    oa_webkit_page_set_appearance(page, scheme.length == 0 ? -1 : [scheme isEqualToString:@"dark"]);
-    answer(@{});
   } else if ([method isEqualToString:@"Network.getCookies"]) {
     NSArray<NSString*>* urls = [params[@"urls"] isKindOfClass:NSArray.class] ? params[@"urls"] : nil;
     if (!urls.count && webView.URL) {
