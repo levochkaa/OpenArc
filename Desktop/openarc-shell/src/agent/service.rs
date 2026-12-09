@@ -226,6 +226,7 @@ fn install_command_line_tool() {
         return;
     }
     let _ = std::fs::create_dir_all(&directory);
+    #[cfg(unix)]
     let _ = std::os::unix::fs::symlink(&tool, &link);
 }
 

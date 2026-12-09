@@ -3478,6 +3478,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "openarc-agent-cli"
+version = "0.1.0"
+dependencies = [
+ "icu_normalizer",
+ "openarc-foundation-json",
+ "openarc-userscripts",
+ "serde_json",
+ "uniffi",
+]
+
+[[package]]
 name = "openarc-cef"
 version = "0.1.0"
 dependencies = [
@@ -3554,6 +3565,7 @@ dependencies = [
  "gpui_platform",
  "image",
  "log",
+ "openarc-agent-cli",
  "openarc-cef",
  "openarc-chrome",
  "openarc-core",
@@ -3563,6 +3575,7 @@ dependencies = [
  "raw-window-handle",
  "resvg",
  "serde_json",
+ "uds_windows",
  "unicode-segmentation",
 ]
 

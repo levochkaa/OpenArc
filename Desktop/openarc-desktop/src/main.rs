@@ -5,6 +5,10 @@ use openarc_shell::{CefSettings, EngineChoice, LaunchOptions, data_directory};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    // `openarc mcp`, `openarc tabs` and the rest of the command line agents run, as the Mac app's `openarc` tool.
+    if let Some(code) = openarc_shell::agent::client::run(&args[1.min(args.len())..]) {
+        std::process::exit(code);
+    }
     let executable = std::env::current_exe().ok();
     let data = data_directory();
     // `--openarc-engine=chrome` runs OpenArc's Chrome engine from `chrome-engine` beside this executable instead of

@@ -1,9 +1,10 @@
 //! Agents driving the shell: the `openarc` command line and its MCP server talk to the browser over a local socket,
 //! the same socket and protocol the AppKit interface serves (docs/agent-access.md). It is open while Settings ▸
 //! Advanced ▸ Let agents control OpenArc is on; the first time a program connects, the person is asked; while an
-//! agent acts in a page, its window shows who it is, with Stop. Only macOS serves it yet.
+//! agent acts in a page, its window shows who it is, with Stop. Only macOS serves it yet; Windows and Linux serve
+//! the chat's own socket (docs/chat.md), which asks nobody.
 
-// Only macOS serves agents yet; elsewhere what serves them is unused.
+// Only macOS serves agents yet; elsewhere what serves only them is unused.
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
 use std::{collections::HashMap, sync::Arc, time::Duration};
@@ -18,9 +19,8 @@ use crate::ui::{
     },
 };
 
-#[cfg(target_os = "macos")]
+pub mod client;
 mod server;
-#[cfg(target_os = "macos")]
 mod service;
 
 /// How long the pill stays after an agent's last action.
@@ -59,7 +59,6 @@ pub(crate) struct PresenceView {
 #[derive(Default)]
 pub(crate) struct Agents {
     presence: HashMap<EntityId, Presence>,
-    #[cfg(target_os = "macos")]
     service: service::Service,
 }
 
@@ -76,8 +75,7 @@ pub fn install(cx: &mut App) {
     service::start(cx);
 }
 
-/// Opens the chats' browser socket at `path` (macOS), once, whatever the agent setting; false if it cannot.
-#[cfg(target_os = "macos")]
+/// Opens the chats' browser socket at `path`, once, whatever the agent setting; false if it cannot.
 pub(crate) fn start_chat_socket(path: &std::path::Path, cx: &mut App) -> bool {
     service::start_chat_socket(path, cx)
 }

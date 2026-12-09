@@ -1,14 +1,14 @@
 //! The agent socket: one JSON request a line on a Unix socket only this user can open, as the AppKit interface's
 //! `BrowserAgentServer`. Each client has a thread that reads its lines and waits for the window's answers; nothing
-//! listens on the network.
+//! listens on the network. Windows has Unix sockets too (AF_UNIX, through `uds_windows`).
 
+#[cfg(unix)]
+use std::os::unix::{
+    fs::MetadataExt as _,
+    net::{UnixListener, UnixStream},
+};
 use std::{
     io::{BufRead as _, BufReader, ErrorKind, Write as _},
-    os::{
-        fd::AsRawFd as _,
-        unix::fs::MetadataExt as _,
-        unix::net::{UnixListener, UnixStream},
-    },
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
@@ -17,6 +17,25 @@ use std::{
     },
     time::Duration,
 };
+
+#[cfg(windows)]
+use uds_windows::{UnixListener, UnixStream};
+
+/// A connection's descriptor or socket, to tell it apart in the list of clients.
+fn handle_of(stream: &UnixStream) -> u64 {
+    #[cfg(unix)]
+    return std::os::fd::AsRawFd::as_raw_fd(stream) as u64;
+    #[cfg(windows)]
+    return std::os::windows::io::AsRawSocket::as_raw_socket(stream);
+}
+
+/// The socket file's inode, so stopping removes no other app's (Unix); Windows answers 0 for any.
+fn inode_of(path: &Path) -> Option<u64> {
+    #[cfg(unix)]
+    return std::fs::metadata(path).map(|metadata| metadata.ino()).ok();
+    #[cfg(windows)]
+    return std::fs::metadata(path).ok().map(|_| 0);
+}
 
 /// A line from a client, the process it came from and where its answer goes.
 pub(crate) struct Incoming {
@@ -52,12 +71,13 @@ impl Server {
             return Err(Refusal::Served);
         }
         let _ = std::fs::remove_file(path);
-        // Only this user may connect, from the moment the path exists.
+        // Only this user may connect, from the moment the path exists (Unix; on Windows the user's own temporary
+        // folder keeps it).
         let mask = openarc_native::agent::umask(0o177);
         let bound = UnixListener::bind(path);
         openarc_native::agent::umask(mask);
         let listener = bound.map_err(|error| Refusal::Failed(error.to_string()))?;
-        let inode = std::fs::metadata(path).map(|metadata| metadata.ino()).ok();
+        let inode = inode_of(path);
         listener.set_nonblocking(true).map_err(|error| Refusal::Failed(error.to_string()))?;
         let stopped = Arc::new(AtomicBool::new(false));
         let clients = Arc::new(Mutex::new(Vec::new()));
@@ -87,7 +107,7 @@ impl Server {
     /// Closes the socket and every client's connection.
     pub(crate) fn stop(&self) {
         self.stopped.store(true, Ordering::Relaxed);
-        if self.inode.is_some() && std::fs::metadata(&self.path).map(|metadata| metadata.ino()).ok() == self.inode {
+        if self.inode.is_some() && inode_of(&self.path) == self.inode {
             let _ = std::fs::remove_file(&self.path);
         }
         if let Ok(clients) = self.clients.lock() {
@@ -108,11 +128,17 @@ fn accept(stream: UnixStream, requests: &async_channel::Sender<Incoming>, client
     if stream.set_nonblocking(false).is_err() {
         return;
     }
-    openarc_native::agent::no_sigpipe(stream.as_raw_fd());
-    let peer = openarc_native::agent::peer_pid(stream.as_raw_fd());
+    #[cfg(unix)]
+    let peer = {
+        let descriptor = std::os::fd::AsRawFd::as_raw_fd(&stream);
+        openarc_native::agent::no_sigpipe(descriptor);
+        openarc_native::agent::peer_pid(descriptor)
+    };
+    #[cfg(windows)]
+    let peer = 0;
     let Ok(registered) = stream.try_clone() else { return };
     // The list's own copy, closed with the connection.
-    let key = registered.as_raw_fd();
+    let key = handle_of(&registered);
     if let Ok(mut list) = clients.lock() {
         list.push(registered);
     }
@@ -132,7 +158,7 @@ fn accept(stream: UnixStream, requests: &async_channel::Sender<Incoming>, client
             }
         }
         if let Ok(mut list) = clients.lock() {
-            list.retain(|client| client.as_raw_fd() != key);
+            list.retain(|client| handle_of(client) != key);
         }
     });
     if spawned.is_err() {
