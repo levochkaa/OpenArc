@@ -49,7 +49,8 @@ SUPPORT = Path.home() / "Library" / "Application Support" / "OpenArc"
 LIBRARY = "libopenarc_desktop.dylib"
 PORT = 47731
 HOST = "openarc-parity.localhost"
-ENGINE = "chrome"
+# The engine both copies run: the Chrome engine, or `OPENARC_PARITY_ENGINE` (cef, webkit, ladybird) for a run of its own.
+ENGINE = os.environ.get("OPENARC_PARITY_ENGINE", "chrome")
 SEED_SUFFIX = "parity-seed"
 SEED_SOCKET = "/tmp/oa-parity-seed.sock"
 WINDOW_FRAME = (80, 60, 1280, 820)
@@ -4845,6 +4846,15 @@ AGENT_BROWSER_STEPS: list[dict] = [
      "settle": 1.0},
 ]
 SCENARIO.extend(AGENT_BROWSER_STEPS)
+# In a Split View the focused pane's tools lie in its pane, under its bar (run by name after `agent-consent`, which the
+# scenario runs first).
+DEVTOOLS_SPLIT_STEPS: list[dict] = [
+    {"name": "devtools-split", "agent": "run", "args": ["split", "PAGE:blue.html"], "settle": 2.0},
+    {"name": "devtools-split-open", **DEVTOOLS, "settle": 3.0},
+    {"name": "devtools-split-closed", **DEVTOOLS, "settle": 2.0},
+    {"name": "devtools-split-separated", "agent": "run", "args": ["command", "separateSplitView"], "settle": 1.2},
+]
+SCENARIO.extend(DEVTOOLS_SPLIT_STEPS)
 # Edit ▸ Highlight Selection on the article (its first paragraph selected by the agent interface, after
 # `agent-consent`): the text marked, the note at the window's corner; Archive ▸ Back to Search Results on a tab whose
 # history has no results page says so in the same place. Run by name: each run adds to the article's note.

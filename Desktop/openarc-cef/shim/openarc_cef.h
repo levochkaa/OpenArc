@@ -127,6 +127,9 @@ void oa_cef_page_set_focus(oa_page_id page, bool focus);
 /// Windows and Linux: places the page's own window inside its parent, in device pixels.
 void oa_cef_page_set_bounds(oa_page_id page, int x, int y, int width, int height);
 void oa_cef_page_close(oa_page_id page);
+/// Developer Tools for the page in a window of their own: `panel` NULL toggles them, "console" or "network" opens
+/// them on that panel (closing them when they show it), "inspect" opens them with the element picker on.
+void oa_cef_page_show_devtools(oa_page_id page, const char* panel);
 /// Takes the page out of fullscreen when it is in.
 void oa_cef_page_exit_fullscreen(oa_page_id page);
 /// Keeps a key from every page: pressing `windows_key_code` (a Windows virtual-key code, as CEF reports

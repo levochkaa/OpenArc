@@ -1475,6 +1475,18 @@ impl BrowserWindow {
         window.focus(&focus, cx);
     }
 
+    /// A Split View pane's page frame beside its tab's docked Developer Tools, in its frame `width` by `height`
+    /// (macOS).
+    fn pane_devtools_page(&self, tab: &str, width: Pixels, height: Pixels) -> Option<gpui::Bounds<Pixels>> {
+        #[cfg(target_os = "macos")]
+        return self.pane_page_beside_devtools(tab, width, height);
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (tab, width, height);
+            None
+        }
+    }
+
     /// The page's frame beside the shown tab's docked Developer Tools, in its frame `width` by `height` (macOS).
     fn devtools_page(&self, width: Pixels, height: Pixels) -> Option<gpui::Bounds<Pixels>> {
         #[cfg(target_os = "macos")]
@@ -3931,9 +3943,6 @@ impl Render for BrowserWindow {
                             point(content_left, self.page_top()),
                             gpui::size(content_width, px(split::PANE_BAR)),
                         )));
-                        // Docked Developer Tools stay hidden in a Split View.
-                        #[cfg(target_os = "macos")]
-                        self.place_devtools(None, false, window);
                         let split = self.render_split(&group, &theme, content_left, content_width, height, window, cx);
                         // A held divider follows the pointer anywhere in the window.
                         let browser = cx.entity().downgrade();

@@ -728,6 +728,10 @@ impl PageEngine for CefEngine {
         openarc_cef::close(page);
     }
 
+    fn show_devtools(&self, page: PageId, panel: Option<&str>) {
+        openarc_cef::show_devtools(page, panel);
+    }
+
     fn exit_fullscreen(&self, page: PageId) {
         openarc_cef::exit_fullscreen(page);
     }

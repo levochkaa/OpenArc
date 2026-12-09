@@ -170,6 +170,7 @@ mod ffi {
         pub fn oa_cef_page_set_focus(page: PageId, focus: bool);
         pub fn oa_cef_page_set_bounds(page: PageId, x: c_int, y: c_int, width: c_int, height: c_int);
         pub fn oa_cef_page_close(page: PageId);
+        pub fn oa_cef_page_show_devtools(page: PageId, panel: *const c_char);
         pub fn oa_cef_page_exit_fullscreen(page: PageId);
         #[cfg(target_os = "macos")]
         pub fn oa_cef_mac_prepare_application() -> bool;
@@ -434,6 +435,14 @@ pub fn set_bounds(page: PageId, x: i32, y: i32, width: i32, height: i32) {
 pub fn close(page: PageId) {
     // SAFETY: an unknown page is ignored.
     unsafe { ffi::oa_cef_page_close(page) }
+}
+
+/// Developer Tools for the page in a window of their own: `None` toggles them, `console` or `network` opens them on
+/// that panel, `inspect` with the element picker on.
+pub fn show_devtools(page: PageId, panel: Option<&str>) {
+    let panel = panel.and_then(|panel| CString::new(panel).ok());
+    // SAFETY: an unknown page is ignored; the string outlives the call.
+    unsafe { ffi::oa_cef_page_show_devtools(page, panel.as_ref().map_or(std::ptr::null(), |panel| panel.as_ptr())) }
 }
 
 /// Takes the page out of fullscreen when it is in.

@@ -4,9 +4,10 @@
 //! `browser.devtools.dockSide`), 32.35 % of the page's frame and at least 240 pt, the page shrinking beside it. Its
 //! handle drags the share, a double click gives the first one back, its menu docks the tools to another side or
 //! undocks them into a window of their own; View ▸ Developer ▸ Dock Developer Tools to Right docks them again. The
-//! tools close with their tab, and hide while another tab shows or a Split View does. Tools the engine opens without
-//! a request (the Chrome engine's own page menu's Inspect, or tools that came after a request stopped waiting) dock
-//! beside the shown page whose address their window's title names.
+//! tools close with their tab and hide while it does not show; in a Split View each pane's tools lie in its pane,
+//! under its bar. Tools the engine opens without a request (the Chrome engine's own page menu's Inspect, or tools
+//! that came after a request stopped waiting) dock beside the page on screen whose address their window's title
+//! names.
 
 use std::{cell::Cell, collections::HashMap};
 
@@ -130,9 +131,9 @@ pub(super) struct DockedDevTools {
     tools: HashMap<TabId, usize>,
     /// The tab waiting for its tools window.
     pending: Option<TabId>,
-    /// The page's frame in the window the last time the tools were laid out, which a drag of the handle measures
-    /// against.
-    pane: Option<Bounds<Pixels>>,
+    /// Each shown tab's page frame in the window the last time the tools were laid out, which a drag of its tools'
+    /// handle measures against.
+    panes: HashMap<TabId, Bounds<Pixels>>,
     messages: Option<async_channel::Sender<Message>>,
     _listen: Option<Task<()>>,
 }
@@ -182,8 +183,8 @@ impl BrowserWindow {
             Message::Event(tab, Event::Closed) => {
                 self.docked_devtools.tools.remove(&tab);
             }
-            Message::Event(_, Event::Dragged(x, y)) => {
-                let Some(pane) = self.docked_devtools.pane else { return };
+            Message::Event(tab, Event::Dragged(x, y)) => {
+                let Some(pane) = self.docked_devtools.panes.get(&tab).copied() else { return };
                 let (left, top) = (f64::from(f32::from(pane.origin.x)), f64::from(f32::from(pane.origin.y)));
                 let (width, height) = (f64::from(f32::from(pane.size.width)), f64::from(f32::from(pane.size.height)));
                 let fraction = match dock_side() {
@@ -221,18 +222,22 @@ impl BrowserWindow {
         true
     }
 
-    /// Tools the engine opened without a request, titled `title`: docked beside this window's shown page when the
-    /// title names it, outside a Split View (which hides docked tools). True once they are docked in any window.
+    /// Tools the engine opened without a request, titled `title`: docked beside a page this window shows when the
+    /// title names it, a Split View's panes included. True once they are docked in any window.
     fn dock_unrequested_devtools(&mut self, tools: usize, title: &str, cx: &mut Context<Self>) -> bool {
         if self.docked_devtools.tools.values().any(|docked| *docked == tools) {
             return true;
         }
         // A request waiting for its tools takes them itself.
-        if self.docked_devtools.pending.is_some() || self.displayed_split().is_some() {
+        if self.docked_devtools.pending.is_some() {
             return false;
         }
+        let shown: Vec<TabId> = match self.displayed_split() {
+            Some(group) => group.tab_ids.clone(),
+            None => self.session.shown_tab().map(|tab| vec![tab.id().to_owned()]).unwrap_or_default(),
+        };
         let Some(tab) =
-            self.session.shown_tab().filter(|tab| title_inspects(title, tab.url())).map(|tab| tab.id().to_owned())
+            shown.into_iter().find(|id| self.session.tab(id).is_some_and(|tab| title_inspects(title, tab.url())))
         else {
             return false;
         };
@@ -243,17 +248,33 @@ impl BrowserWindow {
 
     /// The page's frame beside the shown tab's docked tools, in its frame `width` by `height`.
     pub(super) fn page_beside_devtools(&self, width: Pixels, height: Pixels) -> Option<Bounds<Pixels>> {
-        let tab = self.session.shown_tab()?;
+        self.pane_page_beside_devtools(self.session.shown_tab()?.id(), width, height)
+    }
+
+    /// The page's frame beside `tab`'s docked tools, in its frame `width` by `height`.
+    pub(super) fn pane_page_beside_devtools(&self, tab: &str, width: Pixels, height: Pixels) -> Option<Bounds<Pixels>> {
         let side = dock_side();
         // A page in fullscreen fills the window without its tools.
-        (side != DockSide::Window && !self.is_page_fullscreen() && self.docked_devtools.tools.contains_key(tab.id()))
+        (side != DockSide::Window && !self.is_page_fullscreen() && self.docked_devtools.tools.contains_key(tab))
             .then(|| split(Bounds::new(point(px(0.), px(0.)), size(width, height)), side).1)
     }
 
-    /// Lays the shown tab's docked tools beside its page, whose frame is `pane` in the window (none in a Split View),
+    /// Lays the shown tab's docked tools beside its page, whose frame is `pane` in the window (none in fullscreen),
     /// rounding the corners they share with it, and puts the others away; tools of a window of their own are
     /// undocked.
     pub(super) fn place_devtools(&mut self, pane: Option<Bounds<Pixels>>, rounded: bool, window: &mut Window) {
+        let panes = pane
+            .zip(self.session.shown_tab())
+            .map(|(pane, tab)| DevToolsPane { tab: tab.id().to_owned(), page: pane, ring: 0., split: false })
+            .into_iter()
+            .collect::<Vec<_>>();
+        self.place_pane_devtools(&panes, rounded, window);
+    }
+
+    /// Lays each pane's docked tools beside its page, and puts the others away; tools of a window of their own are
+    /// undocked. A Split View's tools round only the pane's bottom corners they share, and keep off the focused
+    /// pane's ring.
+    pub(super) fn place_pane_devtools(&mut self, panes: &[DevToolsPane], rounded: bool, window: &mut Window) {
         if self.docked_devtools.tools.is_empty() {
             return;
         }
@@ -265,17 +286,18 @@ impl BrowserWindow {
             }
             return;
         }
-        self.docked_devtools.pane = pane;
-        let shown = self.session.shown_tab().map(|tab| tab.id().to_owned());
+        self.docked_devtools.panes = panes.iter().map(|pane| (pane.tab.clone(), pane.page)).collect();
         let view = crate::platform::native_view(window);
         for (tab, tools) in &self.docked_devtools.tools {
-            match (pane, view) {
-                (Some(pane), Some(view)) if Some(tab) == shown.as_ref() => {
-                    let frame = split(pane, side).0;
-                    let (code, corners) = match side {
-                        DockSide::Bottom => (1, 4 | 8),
-                        DockSide::Left => (2, 1 | 4),
-                        _ => (0, 2 | 8),
+            match (panes.iter().find(|pane| pane.tab == *tab), view) {
+                (Some(pane), Some(view)) => {
+                    let frame = pane.inset_from_ring(split(pane.page, side).0, side);
+                    let (code, corners) = match (side, pane.split) {
+                        (DockSide::Bottom, _) => (1, 4 | 8),
+                        (DockSide::Left, false) => (2, 1 | 4),
+                        (DockSide::Left, true) => (2, 4),
+                        (_, false) => (0, 2 | 8),
+                        (_, true) => (0, 8),
                     };
                     let value = |pixels: Pixels| f64::from(f32::from(pixels));
                     // SAFETY: a docked window that has not closed and the browser window's view, on the main thread.
@@ -299,6 +321,36 @@ impl BrowserWindow {
                 _ => unsafe { openarc_native::devtools::hide(*tools) },
             }
         }
+    }
+}
+
+/// A page that may have docked tools: its tab, its frame in the window, and in a Split View the focus ring's width
+/// along the pane's edges.
+pub(super) struct DevToolsPane {
+    pub tab: TabId,
+    pub page: Bounds<Pixels>,
+    pub ring: f32,
+    pub split: bool,
+}
+
+impl DevToolsPane {
+    /// The tools' frame kept inside the ring on the pane's outer edges.
+    fn inset_from_ring(&self, frame: Bounds<Pixels>, side: DockSide) -> Bounds<Pixels> {
+        let ring = px(self.ring);
+        let (mut origin, mut extent) = (frame.origin, frame.size);
+        extent.height -= ring;
+        match side {
+            DockSide::Left => {
+                origin.x += ring;
+                extent.width -= ring;
+            }
+            DockSide::Bottom => {
+                origin.x += ring;
+                extent.width -= ring * 2.;
+            }
+            _ => extent.width -= ring,
+        }
+        Bounds::new(origin, size(extent.width.max(px(0.)), extent.height.max(px(0.))))
     }
 }
 

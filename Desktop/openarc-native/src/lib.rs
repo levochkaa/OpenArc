@@ -368,7 +368,8 @@ pub unsafe fn make_key_if_none(view: *mut std::ffi::c_void) -> bool {
     }
 }
 
-/// macOS: the number of the top window at a point in GPUI's coordinates, any app's; 0 where none is.
+/// macOS: the number of the top window at a point in GPUI's coordinates, any app's, a child window counting as its
+/// parent; 0 where none is.
 #[cfg(target_os = "macos")]
 pub fn window_number_at(x: f64, y: f64) -> i64 {
     // SAFETY: plain values; main thread.

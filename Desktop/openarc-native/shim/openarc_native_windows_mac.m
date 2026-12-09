@@ -53,9 +53,15 @@ long oa_native_window_number(void* view) {
   return ((__bridge NSView*)view).window.windowNumber;
 }
 
-/// The number of the top window at a point (GPUI's coordinates), any app's: 0 where none is.
+/// The number of the top window at a point (GPUI's coordinates), any app's: 0 where none is. A child window of this
+/// app's, such as docked Developer Tools or a Peek card, counts as the window it belongs to.
 long oa_native_window_number_at(double x, double y) {
   NSScreen* primary = NSScreen.screens.firstObject;
   const NSPoint point = NSMakePoint(x, primary ? NSMaxY(primary.frame) - y : y);
-  return [NSWindow windowNumberAtPoint:point belowWindowWithWindowNumber:0];
+  const NSInteger number = [NSWindow windowNumberAtPoint:point belowWindowWithWindowNumber:0];
+  NSWindow* window = [NSApp windowWithWindowNumber:number];
+  while (window.parentWindow != nil) {
+    window = window.parentWindow;
+  }
+  return window != nil ? window.windowNumber : number;
 }

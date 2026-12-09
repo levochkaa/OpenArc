@@ -354,6 +354,51 @@ CefRefPtr<CefApp> CreateBrowserProcessApp() {
 
 using namespace openarc_cef;
 
+namespace {
+
+/// Developer Tools in a window of their own, as the Mac app's CEF pages open them; the shell docks that window
+/// beside the page. Chrome-style pages (internal pages) keep none: theirs would open a Chrome window.
+void ShowDevTools(CefRefPtr<CefBrowser> browser) {
+  CefRefPtr<CefBrowserHost> host = browser ? browser->GetHost() : nullptr;
+  if (!host || host->GetRuntimeStyle() == CEF_RUNTIME_STYLE_CHROME || host->HasDevTools()) {
+    return;
+  }
+  CefWindowInfo window_info;
+  window_info.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
+  host->ShowDevTools(window_info, nullptr, CefBrowserSettings(), CefPoint());
+}
+
+/// Turns on the element picker the Elements panel's own button starts.
+void StartInspecting(CefRefPtr<CefBrowserHost> host) {
+  host->ExecuteDevToolsMethod(0, "DOM.enable", nullptr);
+  host->ExecuteDevToolsMethod(0, "Overlay.enable", nullptr);
+  CefRefPtr<CefDictionaryValue> content = CefDictionaryValue::Create();
+  content->SetInt("r", 111);
+  content->SetInt("g", 168);
+  content->SetInt("b", 220);
+  content->SetDouble("a", 0.66);
+  CefRefPtr<CefDictionaryValue> highlight = CefDictionaryValue::Create();
+  highlight->SetBool("showInfo", true);
+  highlight->SetDictionary("contentColor", content);
+  CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+  params->SetString("mode", "searchForNode");
+  params->SetDictionary("highlightConfig", highlight);
+  host->ExecuteDevToolsMethod(0, "Overlay.setInspectMode", params);
+}
+
+/// Opens the tools once the ones a panel switch closed have gone.
+class DevToolsTask : public CefTask {
+ public:
+  explicit DevToolsTask(CefRefPtr<CefBrowser> browser) : browser_(std::move(browser)) {}
+  void Execute() override { ShowDevTools(browser_); }
+
+ private:
+  CefRefPtr<CefBrowser> browser_;
+  IMPLEMENT_REFCOUNTING(DevToolsTask);
+};
+
+}  // namespace
+
 extern "C" {
 
 bool oa_cef_initialize(int argc,
@@ -518,6 +563,57 @@ void oa_cef_page_close(oa_page_id page) {
   if (CefRefPtr<PageClient> client = FindPage(page)) {
     client->Close();
   }
+}
+
+void oa_cef_page_show_devtools(oa_page_id page, const char* panel) {
+  CefRefPtr<CefBrowser> browser = BrowserForPage(page);
+  CefRefPtr<CefBrowserHost> host = browser ? browser->GetHost() : nullptr;
+  if (!host) {
+    return;
+  }
+  const std::string wanted = panel ? panel : "";
+  if (wanted.empty()) {
+    if (host->HasDevTools()) {
+      host->CloseDevTools();
+    } else {
+      ShowDevTools(browser);
+    }
+    return;
+  }
+  if (wanted == "inspect") {
+    ShowDevTools(browser);
+    StartInspecting(host);
+    return;
+  }
+  // The tools open on the panel saved in this preference, as a JSON string.
+  CefRefPtr<CefRequestContext> context = host->GetRequestContext();
+  const std::string saved_panel = "\"" + wanted + "\"";
+  CefRefPtr<CefDictionaryValue> preferences = CefDictionaryValue::Create();
+  if (context) {
+    CefRefPtr<CefValue> saved = context->GetPreference("devtools.preferences");
+    if (saved && saved->GetType() == VTYPE_DICTIONARY) {
+      preferences = saved->GetDictionary()->Copy(false);
+    }
+  }
+  // The command toggles its panel: open tools showing it close, tools on another panel open again on this one,
+  // since the panel can't be switched from here.
+  if (host->HasDevTools()) {
+    const std::string shown =
+        preferences->HasKey("panel-selected-tab") ? preferences->GetString("panel-selected-tab").ToString() : "";
+    host->CloseDevTools();
+    if (shown == saved_panel) {
+      return;
+    }
+  }
+  if (context) {
+    preferences->SetString("panel-selected-tab", saved_panel);
+    CefRefPtr<CefValue> value = CefValue::Create();
+    value->SetDictionary(preferences);
+    CefString error;
+    context->SetPreference("devtools.preferences", value, error);
+  }
+  // A closing tools window takes a moment; the new one waits for it.
+  CefPostDelayedTask(TID_UI, new DevToolsTask(browser), 300);
 }
 
 void oa_cef_page_exit_fullscreen(oa_page_id page) {

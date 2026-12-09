@@ -582,8 +582,27 @@ impl BrowserWindow {
         } else {
             self.session.shown_tab().map(|tab| tab.id().to_owned())
         };
-        let mut area =
-            div().id("browser.split").absolute().left(left).w(width).top(self.page_top()).h(height);
+        // Each pane's docked Developer Tools lie in its pane, under its bar, as the Mac app lays them.
+        #[cfg(target_os = "macos")]
+        {
+            let top = self.page_top();
+            let panes: Vec<super::devtools_dock::DevToolsPane> = group
+                .tab_ids
+                .iter()
+                .zip(&frames)
+                .map(|(tab, frame)| super::devtools_dock::DevToolsPane {
+                    tab: tab.clone(),
+                    page: gpui::Bounds::new(
+                        point(left + px(frame.origin.x), top + px(frame.origin.y + PANE_BAR)),
+                        gpui::size(px(frame.size.width), px((frame.size.height - PANE_BAR).max(0.))),
+                    ),
+                    ring: if focused.as_deref() == Some(tab.as_str()) && frames.len() > 1 { FOCUS_RING } else { 0. },
+                    split: true,
+                })
+                .collect();
+            self.place_pane_devtools(&panes, true, window);
+        }
+        let mut area = div().id("browser.split").absolute().left(left).w(width).top(self.page_top()).h(height);
         for (index, (tab_id, frame)) in group.tab_ids.iter().zip(&frames).enumerate() {
             let is_focused = focused.as_deref() == Some(tab_id.as_str());
             // A pane whose renderer went away shows the crash page under its bar.
@@ -648,12 +667,18 @@ impl BrowserWindow {
                     }])
                     .child(bar)
                     .children(page.map(|page| {
+                        let (page_width, page_height) =
+                            (px(frame.size.width), px((frame.size.height - PANE_BAR).max(0.)));
+                        // Beside the pane's docked Developer Tools the page takes the rest of the pane.
+                        let beside = self.pane_devtools_page(tab_id, page_width, page_height).unwrap_or_else(|| {
+                            gpui::Bounds::new(point(px(0.), px(0.)), gpui::size(page_width, page_height))
+                        });
                         div()
                             .absolute()
-                            .left(px(0.))
-                            .top(px(PANE_BAR))
-                            .w(px(frame.size.width))
-                            .h(px((frame.size.height - PANE_BAR).max(0.)))
+                            .left(beside.origin.x)
+                            .top(px(PANE_BAR) + beside.origin.y)
+                            .w(beside.size.width)
+                            .h(beside.size.height)
                             .child(page)
                     }))
                     // The focused pane's ring, over its page's edge; the empty pane has no grip.
