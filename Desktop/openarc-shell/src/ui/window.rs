@@ -597,9 +597,15 @@ pub struct BrowserWindow {
     /// Where the pointer was when a drag ended: the rows show no hover and open no preview until it moves from there,
     /// as AppKit's tracking areas stay still after a dragging session (`window/sidebar.rs`, `row_hovered`).
     hover_rest: Option<gpui::Point<Pixels>>,
-    /// Where the pointer was at its last move or scroll, and when: a row that comes under a resting pointer takes no
-    /// hover until it moves, as AppKit's tracking areas report only movement (`window/sidebar.rs`).
+    /// Where the pointer was at its last move, and when; and when the list last scrolled under it: a row that comes
+    /// under a resting pointer takes no hover until it moves, as AppKit's tracking areas report only movement, and
+    /// AppKit's rows follow a still pointer as the list scrolls (`window/sidebar.rs`).
     pointer_moved: Option<(gpui::Point<Pixels>, std::time::Instant)>,
+    /// Whether that move was movement over the rows: the first move event after the window's activation changed (a
+    /// sheet closed over it, the window came forward) only reports where the pointer is.
+    pointer_moving: bool,
+    pointer_after_activation: bool,
+    pointer_scrolled: Option<std::time::Instant>,
     /// A drag was under way at the last render.
     was_dragging: bool,
     /// The link preview a row's hover asked for while the hover rested, asked for again once the pointer moves.
@@ -756,6 +762,9 @@ impl BrowserWindow {
             hovered_row: None,
             hover_rest: None,
             pointer_moved: None,
+            pointer_moving: false,
+            pointer_after_activation: false,
+            pointer_scrolled: None,
             was_dragging: false,
             rested_preview: None,
             renaming: None,
@@ -800,6 +809,7 @@ impl BrowserWindow {
         }
         Self::start_page_extras(cx);
         this._activation = Some(cx.observe_window_activation(window, |this, window, cx| {
+            this.pointer_after_activation = true;
             this.session.set_viewing(window.is_window_active());
             this.schedule_save(cx);
             crate::ui::sync::activation_changed(cx);

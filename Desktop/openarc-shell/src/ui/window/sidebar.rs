@@ -1607,6 +1607,7 @@ impl BrowserWindow {
                     moved
                         .update(cx, |this, _| {
                             if this.pointer_moved.is_none_or(|(at, _)| at != event.position) {
+                                this.pointer_moving = !std::mem::take(&mut this.pointer_after_activation);
                                 this.pointer_moved = Some((event.position, std::time::Instant::now()));
                             }
                         })
@@ -1617,9 +1618,8 @@ impl BrowserWindow {
                     if phase != gpui::DispatchPhase::Capture {
                         return;
                     }
-                    scrolled
-                        .update(cx, |this, _| this.pointer_moved = Some((event.position, std::time::Instant::now())))
-                        .ok();
+                    let _ = event;
+                    scrolled.update(cx, |this, _| this.pointer_scrolled = Some(std::time::Instant::now())).ok();
                 });
             },
         )
@@ -1670,12 +1670,15 @@ impl BrowserWindow {
             return;
         }
         if hovered {
-            // A row that came in under a resting pointer (a folder added, a list that changed) takes the hover only
-            // once the pointer moves, as an AppKit row's tracking area reports only movement; until then the rows
-            // rest as after a drag, and its preview waits.
-            let moved_lately =
-                self.pointer_moved.is_some_and(|(_, at)| at.elapsed() < std::time::Duration::from_millis(250));
-            if !moved_lately && self.hover_rest.is_none() {
+            // A row that came in under a resting pointer (a folder added, a sheet closed over the list) takes the
+            // hover only once the pointer moves, as an AppKit row's tracking area reports only movement; until then
+            // the rows rest as after a drag, and its preview waits. A move hovers the row in the move's own dispatch;
+            // a row laid out under the pointer is hovered a frame later, unless the list just scrolled under it.
+            let by_move = self.pointer_moving
+                && self.pointer_moved.is_some_and(|(_, at)| at.elapsed() < std::time::Duration::from_millis(5));
+            let by_scroll =
+                self.pointer_scrolled.is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(250));
+            if !by_move && !by_scroll && self.hover_rest.is_none() {
                 self.hover_rest = self.pointer_moved.map(|(at, _)| at);
             }
             self.hovered_row = Some(id.to_owned());
