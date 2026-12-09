@@ -1,0 +1,370 @@
+//! WebKit (macOS): a WKWebView in each page's container, on GPUI's own loop, set up as the Mac app's
+//! `BrowserWebKitPage` sets up its own (`Desktop/openarc-webkit`). Find, zoom, scripts, pictures, downloads, the
+//! shell's permission prompts, private pages, Boosts, userscripts and the blocker's lists (as WebKit's content rules)
+//! all work as in the Mac app's WebKit tabs.
+
+use std::{cell::RefCell, collections::HashSet, ffi::c_void};
+
+use openarc_core::content_blocking::blocker::CoreFilterListKind;
+
+use super::{Download, DownloadState, MediaAction, PageCommand, PageEngine, PageEvent, PageId};
+
+thread_local! {
+    /// The layer's ids of private pages, which run no Boosts or userscripts, as the Mac app's private WebKit pages.
+    static PRIVATE_PAGES: RefCell<HashSet<PageId>> = RefCell::new(HashSet::new());
+    /// Whether the layer runs, so the blocker's settings reach it.
+    static STARTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Raised when the content rules the core writes change, so stored lists compile again.
+const RULES_VERSION: u32 = 1;
+
+pub struct WebKitEngine {
+    /// The bit WebKit's page ids carry in the shell (`switching::WEBKIT_PAGE_TAG` beside another engine, 0 when
+    /// WebKit is the launch engine).
+    tag: PageId,
+    /// The data folder of the window's own profile (Chromium's, `…/CEF-<suffix>`): WebKit keeps the store the Mac
+    /// app's WebKit pages of that profile keep.
+    default_profile: Option<String>,
+}
+
+impl WebKitEngine {
+    /// Starts the layer: its pages' events go to `events` with ids carrying `tag`.
+    pub fn start(tag: PageId, default_profile: Option<String>, events: async_channel::Sender<PageEvent>) -> Self {
+        openarc_webkit::set_events(move |event| {
+            for event in Self::events(event) {
+                events.try_send(event.map_pages(|page| page | tag)).ok();
+            }
+        });
+        use crate::ui::settings::strings::t;
+        openarc_webkit::set_dialog_strings(
+            &t("browser.webkit.dialog.ok"),
+            &t("browser.webkit.dialog.cancel"),
+            &t("browser.webkit.dialog.title"),
+        );
+        openarc_webkit::set_content_rule_lists(|_, url| {
+            crate::content_blocking::enabled_kinds_for(url).into_iter().map(|kind| kind.raw_value().to_owned()).collect()
+        });
+        STARTED.with(|started| started.set(true));
+        content_rules_changed();
+        Self { tag, default_profile }
+    }
+
+    /// The shell's events for one of the layer's.
+    pub fn events(event: openarc_webkit::PageEvent) -> Vec<PageEvent> {
+        use openarc_webkit::PageEvent as WebKit;
+        vec![match event {
+            WebKit::Created(page) => PageEvent::Created(page),
+            WebKit::AddressChanged(page, url) => PageEvent::AddressChanged(page, url),
+            WebKit::TitleChanged(page, title) => PageEvent::TitleChanged(page, title),
+            WebKit::FaviconChanged(page, url) => PageEvent::FaviconChanged(page, url),
+            WebKit::LoadingChanged { page, loading, can_go_back, can_go_forward } => {
+                PageEvent::LoadingChanged { page, loading, can_go_back, can_go_forward }
+            }
+            WebKit::OpenRequested { opener, url, foreground } => PageEvent::OpenRequested { opener, url, foreground },
+            WebKit::Opened { opener, page, url, foreground } => PageEvent::Opened { opener, page, url, foreground },
+            WebKit::Focused(page) => PageEvent::Focused(page),
+            // WebKit counts all matches at once.
+            WebKit::FindResult { page, matches, active } => {
+                PageEvent::FindResult { page, matches, active, final_update: true }
+            }
+            // The sidebar's sound mark and the mini player hear the same report, as from the Chrome layer.
+            WebKit::MediaChanged { page, audible, playing, paused, video, title } => {
+                return vec![
+                    PageEvent::AudibleChanged { page, audible },
+                    PageEvent::MediaChanged { page, audible, playing, paused, video, title },
+                ];
+            }
+            WebKit::PictureInPictureChanged { page, active } => PageEvent::PictureInPictureChanged { page, active },
+            WebKit::CaptureChanged { page, video, audio } => PageEvent::CaptureChanged { page, video, audio },
+            WebKit::StatusChanged(page, url) => PageEvent::StatusChanged(page, url),
+            WebKit::PermissionRequested { page, prompt, origin, kinds } => {
+                PageEvent::PermissionRequested { page, prompt, origin, kinds }
+            }
+            WebKit::PermissionWithdrawn { page, prompt } => PageEvent::PermissionWithdrawn { page, prompt },
+            WebKit::DownloadUpdated(download) => PageEvent::DownloadUpdated(Download {
+                page: download.page,
+                id: download.id,
+                file_name: download.file_name,
+                url: download.url,
+                path: download.path,
+                received_bytes: download.received_bytes,
+                total_bytes: download.total_bytes,
+                bytes_per_second: download.bytes_per_second,
+                state: match download.state {
+                    1 => DownloadState::Complete,
+                    2 => DownloadState::Canceled,
+                    3 => DownloadState::Interrupted,
+                    _ => DownloadState::InProgress,
+                },
+            }),
+            WebKit::Closed(page) => {
+                PRIVATE_PAGES.with(|pages| pages.borrow_mut().remove(&page));
+                PageEvent::Closed(page)
+            }
+        }]
+    }
+}
+
+/// The blocker's settings or lists changed: WebKit's pages take the lists the settings turn on from their next
+/// navigation, each compiled once into WebKit's store, away from the main thread.
+pub fn content_rules_changed() {
+    if !STARTED.with(std::cell::Cell::get) {
+        return;
+    }
+    for kind in crate::content_blocking::enabled_kinds() {
+        std::thread::Builder::new()
+            .name("webkit content rules".into())
+            .spawn(move || {
+                let Some(text) = crate::content_blocking::list_text(kind) else { return };
+                let name = kind.raw_value();
+                let identifier = format!("openarc-shell.{name}.{RULES_VERSION}.{:016x}", digest(&text));
+                openarc_webkit::run_on_main(move || {
+                    openarc_webkit::has_content_rules(&identifier.clone(), move |found| {
+                        if found {
+                            openarc_webkit::set_content_rules(name, &identifier, None);
+                            return;
+                        }
+                        compile(kind, text, identifier);
+                    });
+                });
+            })
+            .ok();
+    }
+}
+
+/// Writes the list's content rules away from the main thread, then hands them to WebKit to compile.
+fn compile(kind: CoreFilterListKind, text: String, identifier: String) {
+    std::thread::Builder::new()
+        .name("webkit content rules".into())
+        .spawn(move || {
+            let json = openarc_core::content_blocking::content_rules_json_for_text(text);
+            openarc_webkit::run_on_main(move || {
+                openarc_webkit::set_content_rules(kind.raw_value(), &identifier, Some(&json));
+            });
+        })
+        .ok();
+}
+
+/// FNV-1a: a list's digest, the same on every launch.
+fn digest(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3))
+}
+
+impl PageEngine for WebKitEngine {
+    fn name(&self) -> &'static str {
+        "webkit"
+    }
+
+    unsafe fn create_page(&self, parent: *mut c_void, size: (i32, i32), url: &str, hidden: bool) -> Option<PageId> {
+        // SAFETY: the caller vouches for `parent`.
+        unsafe { self.create_page_in_profile(parent, size, url, hidden, None) }
+    }
+
+    unsafe fn create_page_in_profile(
+        &self,
+        parent: *mut c_void,
+        _size: (i32, i32),
+        url: &str,
+        hidden: bool,
+        profile_path: Option<&str>,
+    ) -> Option<PageId> {
+        let profile = profile_path.or(self.default_profile.as_deref());
+        // SAFETY: the caller vouches for `parent`.
+        unsafe { openarc_webkit::create_page(parent, url, hidden, profile) }
+    }
+
+    unsafe fn create_private_page(&self, parent: *mut c_void, url: &str, hidden: bool) -> Option<PageId> {
+        // SAFETY: the caller vouches for `parent`.
+        let page = unsafe { openarc_webkit::create_ephemeral_page(parent, url, hidden) }?;
+        PRIVATE_PAGES.with(|pages| pages.borrow_mut().insert(page));
+        crate::userscripts::note_private_page(page | self.tag);
+        Some(page)
+    }
+
+    fn has_private_pages(&self) -> bool {
+        true
+    }
+
+    fn load(&self, page: PageId, url: &str) {
+        openarc_webkit::load(page, url);
+    }
+
+    fn command(&self, page: PageId, command: PageCommand) {
+        openarc_webkit::command(
+            page,
+            match command {
+                PageCommand::Back => 0,
+                PageCommand::Forward => 1,
+                PageCommand::Reload => 2,
+                PageCommand::Stop => 3,
+            },
+        );
+    }
+
+    fn set_hidden(&self, page: PageId, hidden: bool) {
+        openarc_webkit::set_hidden(page, hidden);
+    }
+
+    fn set_focus(&self, page: PageId, focus: bool) {
+        openarc_webkit::set_focus(page, focus);
+    }
+
+    fn set_bounds(&self, _page: PageId, _bounds: (i32, i32, i32, i32)) {}
+
+    fn close(&self, page: PageId) {
+        openarc_webkit::close(page);
+    }
+
+    unsafe fn attach_page(&self, page: PageId, parent: *mut c_void) -> bool {
+        // SAFETY: the caller vouches for `parent`.
+        unsafe { openarc_webkit::attach_page(page, parent) }
+    }
+
+    /// WebKit moves on from the selected match on its own, and ignores case as the find bar does.
+    fn find(&self, page: PageId, text: &str, forward: bool, _find_next: bool) {
+        openarc_webkit::find(page, text, forward);
+    }
+
+    fn stop_finding(&self, page: PageId) {
+        openarc_webkit::stop_finding(page);
+    }
+
+    /// A site's Boost and the userscripts, as each frame's document starts; private pages run neither, as the Mac
+    /// app's private WebKit pages. The blocker's hiding comes with its content rules.
+    fn set_document_scripts(&self, provider: Box<dyn Fn(&str) -> Vec<String>>) {
+        let tag = self.tag;
+        openarc_webkit::set_document_scripts(move |page, frame_url, _document_url, main_frame| {
+            if PRIVATE_PAGES.with(|pages| pages.borrow().contains(&page)) {
+                return Vec::new();
+            }
+            let mut scripts = provider(frame_url);
+            scripts.extend(crate::userscripts::page_scripts(page | tag, main_frame));
+            scripts
+        });
+    }
+
+    fn evaluate(&self, page: PageId, script: &str, done: Box<dyn FnOnce(Option<String>)>) {
+        openarc_webkit::evaluate(page, script, done);
+    }
+
+    fn renderer_process_id(&self, page: PageId) -> Option<u32> {
+        openarc_webkit::process_id(page)
+    }
+
+    fn capture_preview(&self, page: PageId, pixel_width: f64, done: Box<dyn FnOnce(Option<Vec<u8>>)>) {
+        openarc_webkit::capture_preview(page, pixel_width, done);
+    }
+
+    fn capture_region(&self, page: PageId, fraction: [f64; 4], done: Box<dyn FnOnce(Option<Vec<u8>>)>) {
+        openarc_webkit::capture_region(page, fraction, done);
+    }
+
+    fn set_muted(&self, page: PageId, muted: bool) {
+        openarc_webkit::set_muted(page, muted);
+    }
+
+    fn control_media(&self, page: PageId, action: MediaAction) {
+        openarc_webkit::control_media(page, action.name());
+    }
+
+    fn set_media_volume(&self, page: PageId, volume: f64) {
+        openarc_webkit::set_media_volume(page, volume);
+    }
+
+    fn set_picture_in_picture(&self, page: PageId, active: bool) {
+        openarc_webkit::set_picture_in_picture(page, active);
+    }
+
+    fn answer_permission(&self, prompt: u64, allowed: Option<bool>) {
+        openarc_webkit::answer_permission(prompt, allowed);
+    }
+
+    fn cancel_download(&self, id: u32) {
+        openarc_webkit::cancel_download(id);
+    }
+
+    fn devtools(&self, page: PageId, method: &str, params: &str, done: Box<dyn FnOnce(Option<String>)>) {
+        openarc_webkit::devtools(page, method, params, done);
+    }
+
+    fn reload_ignoring_cache(&self, page: PageId) {
+        openarc_webkit::command(page, 4);
+    }
+
+    /// Chromium's zoom level from WebKit's page zoom: 0 is 100 %, each step a factor of 1.2.
+    fn zoom_level(&self, page: PageId) -> f64 {
+        let zoom = openarc_webkit::zoom(page);
+        if zoom > 0. { zoom.ln() / 1.2_f64.ln() } else { 0. }
+    }
+
+    fn set_zoom_level(&self, page: PageId, level: f64) {
+        openarc_webkit::set_zoom(page, 1.2_f64.powf(level));
+    }
+
+    fn print(&self, page: PageId) {
+        openarc_webkit::print(page);
+    }
+
+    fn certificate_chain(&self, page: PageId) -> Vec<Vec<u8>> {
+        openarc_webkit::certificate_chain(page)
+    }
+
+    /// Web Inspector, WebKit's Developer Tools.
+    fn show_devtools(&self, page: PageId, panel: Option<&str>) {
+        openarc_webkit::show_devtools(page, panel);
+    }
+
+    fn send_action(&self, page: PageId, selector: &str) -> bool {
+        openarc_webkit::send_action(page, selector)
+    }
+
+    fn save_page(&self, page: PageId, path: &str, format: i32) -> bool {
+        openarc_webkit::save_page(page, path, format)
+    }
+
+    /// No engine loop to end: the app quits with GPUI.
+    fn quit(&self) {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn media_reports_reach_the_sound_mark_and_the_mini_player() {
+        let events = WebKitEngine::events(openarc_webkit::PageEvent::MediaChanged {
+            page: 3,
+            audible: true,
+            playing: true,
+            paused: false,
+            video: true,
+            title: "Song".into(),
+        });
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[0], PageEvent::AudibleChanged { page: 3, audible: true });
+    }
+
+    #[test]
+    fn downloads_keep_the_layers_state() {
+        let events = WebKitEngine::events(openarc_webkit::PageEvent::DownloadUpdated(openarc_webkit::Download {
+            page: 2,
+            id: openarc_webkit::DOWNLOAD_TAG | 1,
+            file_name: "a.zip".into(),
+            url: String::new(),
+            path: String::new(),
+            received_bytes: 5,
+            total_bytes: 5,
+            bytes_per_second: 0,
+            state: 1,
+        }));
+        let [PageEvent::DownloadUpdated(download)] = events.as_slice() else { panic!("{events:?}") };
+        assert_eq!(download.state, DownloadState::Complete);
+    }
+
+    #[test]
+    fn digests_stay_the_same() {
+        assert_eq!(digest(""), 0xcbf2_9ce4_8422_2325);
+        assert_ne!(digest("a"), digest("b"));
+    }
+}

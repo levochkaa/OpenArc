@@ -7,10 +7,14 @@ use std::ffi::c_void;
 #[cfg(target_os = "macos")]
 mod ladybird;
 pub mod switching;
+#[cfg(target_os = "macos")]
+pub mod webkit;
 
 #[cfg(target_os = "macos")]
 pub use ladybird::LadybirdEngine;
 pub use switching::{EngineKind, PageEngines, apply_preferred_engine, engines};
+#[cfg(target_os = "macos")]
+pub use webkit::WebKitEngine;
 
 pub type PageId = u64;
 
@@ -931,72 +935,6 @@ impl PageEngine for EmbeddedChromeEngine {
     fn quit(&self) {
         openarc_chrome::embed::quit();
     }
-}
-
-/// WebKit (macOS): a WKWebView in each page's container, on GPUI's own loop.
-#[cfg(target_os = "macos")]
-pub struct WebKitEngine;
-
-#[cfg(target_os = "macos")]
-impl WebKitEngine {
-    pub fn event(event: openarc_webkit::PageEvent) -> PageEvent {
-        use openarc_webkit::PageEvent as WebKit;
-        match event {
-            WebKit::Created(page) => PageEvent::Created(page),
-            WebKit::AddressChanged(page, url) => PageEvent::AddressChanged(page, url),
-            WebKit::TitleChanged(page, title) => PageEvent::TitleChanged(page, title),
-            WebKit::LoadingChanged { page, loading, can_go_back, can_go_forward } => {
-                PageEvent::LoadingChanged { page, loading, can_go_back, can_go_forward }
-            }
-            WebKit::OpenRequested { opener, url, foreground } => PageEvent::OpenRequested { opener, url, foreground },
-            WebKit::Closed(page) => PageEvent::Closed(page),
-        }
-    }
-}
-
-#[cfg(target_os = "macos")]
-impl PageEngine for WebKitEngine {
-    fn name(&self) -> &'static str {
-        "webkit"
-    }
-
-    unsafe fn create_page(&self, parent: *mut c_void, _size: (i32, i32), url: &str, hidden: bool) -> Option<PageId> {
-        // SAFETY: the caller vouches for `parent`.
-        unsafe { openarc_webkit::create_page(parent, url, hidden) }
-    }
-
-    fn load(&self, page: PageId, url: &str) {
-        openarc_webkit::load(page, url);
-    }
-
-    fn command(&self, page: PageId, command: PageCommand) {
-        openarc_webkit::command(
-            page,
-            match command {
-                PageCommand::Back => 0,
-                PageCommand::Forward => 1,
-                PageCommand::Reload => 2,
-                PageCommand::Stop => 3,
-            },
-        );
-    }
-
-    fn set_hidden(&self, page: PageId, hidden: bool) {
-        openarc_webkit::set_hidden(page, hidden);
-    }
-
-    fn set_focus(&self, page: PageId, focus: bool) {
-        openarc_webkit::set_focus(page, focus);
-    }
-
-    fn set_bounds(&self, _page: PageId, _bounds: (i32, i32, i32, i32)) {}
-
-    fn close(&self, page: PageId) {
-        openarc_webkit::close(page);
-    }
-
-    /// No engine loop to end: the app quits with GPUI.
-    fn quit(&self) {}
 }
 
 /// No engine: pages are never made. For checks of the window alone (`--openarc-shell-ui-only`).

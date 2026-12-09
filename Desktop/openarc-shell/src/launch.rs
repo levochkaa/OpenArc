@@ -419,14 +419,11 @@ fn run_on_webkit(options: LaunchOptions) -> i32 {
     log::info!("starting the GPUI shell on WebKit");
     let startup = Startup::new(&options);
     let (sender, receiver) = async_channel::unbounded();
-    let engine_sender = sender.clone();
-    openarc_webkit::set_events(move |event| {
-        sender.try_send(WebKitEngine::event(event)).ok();
-    });
     gpui_platform::application().with_assets(ui::assets::Assets).run(move |cx| {
         ui::install(cx);
+        let webkit = WebKitEngine::start(0, startup.engines.cache_root.clone(), sender.clone());
         // Ladybird starts beside WebKit on GPUI's loop when the settings pick it; Chromium needs a relaunch.
-        let engine = startup.engines(Rc::new(WebKitEngine), EngineKind::WebKit, engine_sender);
+        let engine = startup.engines(Rc::new(webkit), EngineKind::WebKit, sender);
         let session = Session::new(startup.snapshot);
         if let Err(error) = ui::open_window(session, startup.storage, engine, receiver, startup.activate, cx) {
             log::error!("cannot open a window: {error:#}");

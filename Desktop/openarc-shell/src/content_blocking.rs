@@ -34,6 +34,24 @@ pub fn reload_settings() {
     apply(stored_settings());
 }
 
+/// The lists the settings turn on.
+pub fn enabled_kinds() -> Vec<CoreFilterListKind> {
+    let settings = BLOCKER.settings();
+    CoreFilterListKind::ALL
+        .into_iter()
+        .filter(|kind| match kind {
+            CoreFilterListKind::Ads => settings.blocks_ads,
+            CoreFilterListKind::Trackers => settings.blocks_trackers,
+            CoreFilterListKind::CookieBanners => settings.blocks_cookie_banners,
+        })
+        .collect()
+}
+
+/// The lists that block on a page at `url`: those turned on, less those its site is allowed.
+pub fn enabled_kinds_for(url: &str) -> Vec<CoreFilterListKind> {
+    BLOCKER.settings().kinds_for(url)
+}
+
 fn apply(settings: CoreContentBlockingSettings) {
     let enabled: Vec<CoreFilterListKind> = CoreFilterListKind::ALL
         .into_iter()
@@ -44,6 +62,9 @@ fn apply(settings: CoreContentBlockingSettings) {
         })
         .collect();
     BLOCKER.update(settings);
+    // WebKit's pages block with the same lists, compiled as its content rules.
+    #[cfg(target_os = "macos")]
+    crate::engine::webkit::content_rules_changed();
     let mut loaded = LOADED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let new: HashSet<CoreFilterListKind> = enabled.into_iter().filter(|kind| !loaded.contains(kind)).collect();
     if new.is_empty() {
@@ -96,7 +117,7 @@ fn looks_like_filter_list(text: &str) -> bool {
 }
 
 /// The list text an engine starts from: the Mac app's last download, else the app's own copy.
-fn list_text(kind: CoreFilterListKind) -> Option<String> {
+pub fn list_text(kind: CoreFilterListKind) -> Option<String> {
     let (downloaded, bundled) = file_names(kind);
     let download = std::env::var_os("HOME")
         .map(|home| PathBuf::from(home).join("Library/Application Support/OpenArc/Filter Lists").join(downloaded));

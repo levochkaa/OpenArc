@@ -204,6 +204,8 @@ pub struct PageEngines {
     ladybird: RefCell<Option<Rc<dyn PageEngine>>>,
     active: Cell<EngineKind>,
     setup: EngineSetup,
+    /// What each frame's new document runs (a site's Boost), for every engine that runs such scripts.
+    document_scripts: RefCell<Option<Rc<dyn Fn(&str) -> Vec<String>>>>,
     /// Where every engine's events go: the windows' channel.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     events: async_channel::Sender<PageEvent>,
@@ -236,6 +238,7 @@ impl PageEngines {
             ladybird: RefCell::new(None),
             active: Cell::new(launch_kind),
             setup,
+            document_scripts: RefCell::new(None),
             events,
         });
         ENGINES.with(|slot| *slot.borrow_mut() = Some(engines.clone()));
@@ -321,12 +324,15 @@ impl PageEngines {
         #[cfg(target_os = "macos")]
         match kind {
             EngineKind::WebKit => {
-                let events = self.events.clone();
-                openarc_webkit::set_events(move |event| {
-                    let event = super::WebKitEngine::event(event).map_pages(|page| page | WEBKIT_PAGE_TAG);
-                    events.try_send(event).ok();
-                });
-                *self.webkit.borrow_mut() = Some(Rc::new(super::WebKitEngine));
+                let webkit: Rc<dyn PageEngine> = Rc::new(super::WebKitEngine::start(
+                    WEBKIT_PAGE_TAG,
+                    self.setup.cache_root.clone(),
+                    self.events.clone(),
+                ));
+                if let Some(provider) = self.document_scripts.borrow().clone() {
+                    webkit.set_document_scripts(Box::new(move |url| provider(url)));
+                }
+                *self.webkit.borrow_mut() = Some(webkit);
                 log::info!("WebKit runs beside {}", self.launch_kind.key());
                 return true;
             }
@@ -529,9 +535,18 @@ impl PageEngine for PageEngines {
         self.launch.run_extension_action(profile_path, extension_id)
     }
 
-    /// A site's Boost runs in the launch engine's pages; WebKit's and Ladybird's layers have no such hook.
+    /// A site's Boost runs in the launch engine's pages and in WebKit's, also once WebKit starts later.
     fn set_document_scripts(&self, provider: Box<dyn Fn(&str) -> Vec<String>>) {
-        self.launch.set_document_scripts(provider);
+        let provider: Rc<dyn Fn(&str) -> Vec<String>> = Rc::from(provider);
+        *self.document_scripts.borrow_mut() = Some(provider.clone());
+        #[cfg(target_os = "macos")]
+        if self.launch_kind != EngineKind::WebKit
+            && let Some(webkit) = self.webkit.borrow().clone()
+        {
+            let provider = provider.clone();
+            webkit.set_document_scripts(Box::new(move |url| provider(url)));
+        }
+        self.launch.set_document_scripts(Box::new(move |url| provider(url)));
     }
 
     fn evaluate(&self, page: PageId, script: &str, done: Box<dyn FnOnce(Option<String>)>) {
@@ -574,14 +589,28 @@ impl PageEngine for PageEngines {
         engine.set_picture_in_picture(page, active);
     }
 
-    /// Ladybird's prompts carry its pages' tag.
+    /// Ladybird's prompts carry its pages' tag, WebKit's its own.
     fn answer_permission(&self, prompt: u64, allowed: Option<bool>) {
+        #[cfg(target_os = "macos")]
+        if prompt & openarc_webkit::PROMPT_TAG != 0
+            && let Some(webkit) = self.engine(EngineKind::WebKit)
+        {
+            webkit.answer_permission(prompt, allowed);
+            return;
+        }
         let (engine, _) = self.route(prompt & LADYBIRD_PAGE_TAG);
         engine.answer_permission(prompt, allowed);
     }
 
-    /// Ladybird's downloads carry its tag; the rest are the launch engine's.
+    /// Ladybird's and WebKit's downloads carry their tags; the rest are the launch engine's.
     fn cancel_download(&self, id: u32) {
+        #[cfg(target_os = "macos")]
+        if id & openarc_webkit::DOWNLOAD_TAG != 0
+            && let Some(webkit) = self.engine(EngineKind::WebKit)
+        {
+            webkit.cancel_download(id);
+            return;
+        }
         #[cfg(target_os = "macos")]
         if id & openarc_chrome::LADYBIRD_DOWNLOAD_TAG != 0
             && let Some(ladybird) = self.engine(EngineKind::Ladybird)
