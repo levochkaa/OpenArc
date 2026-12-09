@@ -1247,6 +1247,14 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   2026-12-08): the create menu, theme editor, Boost editor and site controls at layer 0 directly above their window
   in both copies. The small window's bar and the video window stay floating, as AppKit's. AppKit's menu showed over
   other apps only from a background copy started without `--parity-background` whose window others covered.
+  GPUI makes a pop-up with `titlebar: None` a titled panel with a clear title bar, and in the active app that title
+  bar draws a light top edge: a hairline along the top of each clear pop-up window, 32 points above a tooltip's
+  bubble, so it ran across the page while a tooltip or the site control center (with its button's tooltip) showed,
+  and went with them. A capture of the browser window alone showed nothing: the line was the pop-up's. The shell hides
+  such a pop-up's title bar container, as it hides the browser window's (`OpenArcHidePopupTitlebar` in
+  `oa_native_ignore_mouse` and `oa_native_attach_child_window`). Found in a read-only recording of a front copy
+  (2026-12-09): the line sat exactly on the top edge of the tooltip window over the site controls button, the only
+  window that changed; background copies never draw it, as the title bar shows the edge only in the active app.
 - Split View: panes, divider, pane bars (`BrowserSplitDividerView`, `BrowserSplitPaneBarsView`). GPUI: groups by
   the core's `split_view` rules (`session/split.rs`), kept in the session as the Mac app keeps them; Open in Split
   View puts the tab after the shown one's last pane and shows it, Add Split View asks the command bar for the page;

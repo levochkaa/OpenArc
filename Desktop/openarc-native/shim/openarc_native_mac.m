@@ -218,6 +218,28 @@ void oa_native_free(void* bytes) {
   free(bytes);
 }
 
+/// Hides the title bar a titled window draws over its content: a light top edge and a shade under it, which the
+/// AppKit interface's borderless windows have neither of. The window keeps its title bar's dragging and resizing.
+static void OpenArcHideTitlebar(NSWindow* window) {
+  window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
+  // The title bar's container is a subview of the frame view, beside the content view; a window without a close
+  // button (a pop-up's) has no button to find it from.
+  for (NSView* view in window.contentView.superview.subviews) {
+    if ([NSStringFromClass(view.class) containsString:@"TitlebarContainer"]) {
+      view.hidden = YES;
+    }
+  }
+}
+
+/// A pop-up window GPUI made titled with a transparent title bar (`titlebar: None`) loses its title bar: in the
+/// active app its top edge showed as a hairline across whatever lay under the window's clear top, as a tooltip's
+/// window reaches 32 points above its bubble.
+static void OpenArcHidePopupTitlebar(NSWindow* window) {
+  if ((window.styleMask & NSWindowStyleMaskTitled) && window.titlebarAppearsTransparent) {
+    OpenArcHideTitlebar(window);
+  }
+}
+
 /// Hides the system's close, minimize and zoom buttons of the window that holds `view`: the shell draws its own in
 /// the sidebar, as the AppKit interface does.
 void oa_native_hide_window_buttons(void* view) {
@@ -225,13 +247,7 @@ void oa_native_hide_window_buttons(void* view) {
   for (NSNumber* type in @[ @(NSWindowCloseButton), @(NSWindowMiniaturizeButton), @(NSWindowZoomButton) ]) {
     [window standardWindowButton:(NSWindowButton)type.integerValue].hidden = YES;
   }
-  // The title bar's own view draws a light top edge and a shade under it over the window's content; the AppKit
-  // interface's borderless window has neither. The window keeps its title bar's dragging and resizing.
-  window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
-  NSView* titlebar = [window standardWindowButton:NSWindowCloseButton].superview.superview;
-  if ([NSStringFromClass(titlebar.class) containsString:@"Titlebar"]) {
-    titlebar.hidden = YES;
-  }
+  OpenArcHideTitlebar(window);
 }
 
 /// Leaves the window holding `view` out of the Window menu's list, as AppKit leaves an installed site's borderless
@@ -774,6 +790,7 @@ void oa_native_ignore_mouse(void* view) {
   host.window.ignoresMouseEvents = YES;
   // The panel draws its bubble's own shadows; the system's would outline the whole transparent window.
   host.window.hasShadow = NO;
+  OpenArcHidePopupTitlebar(host.window);
   [host.window orderFront:nil];
 }
 
@@ -1283,6 +1300,7 @@ void oa_native_attach_child_window(void* parent, void* child) {
   if (OpenArcDrawsCovered) {
     OpenArcKeepDrawingCovered(childWindow);
   }
+  OpenArcHidePopupTitlebar(childWindow);
   childWindow.level = parentWindow.level;
   childWindow.collectionBehavior &= ~NSWindowCollectionBehaviorCanJoinAllSpaces;
   if (childWindow.isVisible) {
