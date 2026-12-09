@@ -95,6 +95,7 @@ impl BrowserWindow {
             title,
             page_url: tab.url().to_owned(),
             subtitle: None,
+            live: true,
         };
         let preview = PREVIEWS.with(|previews| previews.borrow().get(tab_id).map(|(preview, _)| preview.clone()));
         match preview.unwrap_or(MailPreview::Loading) {

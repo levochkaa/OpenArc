@@ -227,6 +227,13 @@ pub fn start_service(cx: &mut gpui::App) {
 /// The icon a row shows for a page (`Tab.faviconURL`): the page's own, else its site's from the profile's records,
 /// else the icon service's for a web page, which arrives later.
 pub fn shown_icon(page_url: &str) -> Option<Arc<RenderImage>> {
+    tab_icon(page_url, true)
+}
+
+/// A tab's icon as `shown_icon` gives a page's, for a tab whose page is `live` or not: only a live one that loaded
+/// without naming an icon shows none, as the Mac app's tab of that page has no `faviconURLString`; another tab of the
+/// same address, not loaded, shows its site's recorded icon, as an unloaded tab does.
+pub fn tab_icon(page_url: &str, live: bool) -> Option<Arc<RenderImage>> {
     // The site's icon one of its pages showed in this run, which the engine records a little later: rows laid out
     // right after an import (every Space's, for assistive technology) ask before then, and the icon service has
     // none for a site it cannot reach, where the Mac app's rows, asking later, find the recorded one.
@@ -237,7 +244,7 @@ pub fn shown_icon(page_url: &str) -> Option<Arc<RenderImage>> {
     if SERVICE_FAILED.with(|failed| failed.borrow().contains(page_url)) {
         return icon(page_url).or_else(site_shown);
     }
-    if LOADED.with(|loaded| loaded.borrow().contains(page_url)) {
+    if live && LOADED.with(|loaded| loaded.borrow().contains(page_url)) {
         return None;
     }
     if let Some(image) = icon(page_url).or_else(|| page_or_site_icon(page_url)).or_else(site_shown) {
