@@ -1076,6 +1076,9 @@ def seed(appkit: Copy) -> None:
             run([str(BIN / "ax"), "menu", str(appkit.pid), "Tabs", "New Folder"], check=False)
             time.sleep(0.8)
             run([str(BIN / "ax"), "key", str(appkit.pid), "return"], check=False)
+            # The HID counts the posted key as the Mac's input: a run started soon after must not take it for the
+            # person's (`play`).
+            OWN_PREPARE_INPUT.write_text(str(time.time()))
             time.sleep(0.5)
         agent("space", "new", "Work", "--color", "#3b6fd8", "--icon", "star.fill")
         agent("space", "select", "Work")
@@ -1597,6 +1600,8 @@ SCENARIO: list[dict] = [
 POINTER_IDLE = 60
 # When the run itself last gave input, in time.monotonic(): the input it posts counts as the Mac's input too.
 _OWN_INPUT = [0.0]
+# When `prepare`'s seed copy last posted a key, in time.time().
+OWN_PREPARE_INPUT = WORK / "own-prepare-input"
 
 
 def input_idle() -> float:
@@ -1767,6 +1772,15 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
             add_bookmarks_fixture(SUPPORT / f"CEF-{copy.suffix}" / "Default")
     gpui.refresh_library()
     idle = input_idle()
+    try:
+        prepared_at = float(OWN_PREPARE_INPUT.read_text())
+    except (OSError, ValueError):
+        prepared_at = 0.0
+    if pointer and not mac_free and idle < POINTER_IDLE and abs(time.time() - prepared_at - idle) < 3:
+        # The last input was `prepare`'s own key: the Mac stays idle for the gate's minute before pointer steps.
+        log("The last input was prepare's own: waiting for the pointer gate's idle minute")
+        time.sleep(POINTER_IDLE - idle + 1)
+        idle = input_idle()
     idle_at_start = idle >= POINTER_IDLE
     _OWN_INPUT[0] = time.monotonic() - idle
     pages = Pages()
