@@ -830,7 +830,12 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                     detail: BrowserStrings.settingsThemeDetail,
                     options: [""] + BrowserChromeThemes.shared.available,
                     title: { $0.isEmpty ? BrowserStrings.settingsThemeDefault : $0 },
-                    get: { BrowserChromeThemes.shared.chosenName ?? "" },
+                    // A theme no longer listed (its plugin turned off) is not drawn: OpenArc's own look shows,
+                    // not the theme as the pane listed it when it was built.
+                    get: {
+                        let chosen = BrowserChromeThemes.shared.chosenName ?? ""
+                        return BrowserChromeThemes.shared.available.contains(chosen) ? chosen : ""
+                    },
                     set: { try? BrowserChromeThemes.shared.choose($0.isEmpty ? nil : $0) },
                 ),
                 picker(
