@@ -382,8 +382,11 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             )
             .disabled(!extra.can_picture_in_picture),
             MenuItem::action("Cast", commands::CastPage).disabled(!extra.has_tab),
-            // The shell has no WebKit pages beside its engine's.
-            unavailable("Open Page in WebKit"),
+            MenuItem::action(
+                if extra.page_engine_switch == Some(true) { "Open Page in Chromium" } else { "Open Page in WebKit" },
+                crate::ui::window::OpenPageInOtherEngine,
+            )
+            .disabled(extra.page_engine_switch.is_none()),
             unavailable("Add Add-on to WebKit Pages"),
             MenuItem::submenu(Menu::new("Add-ons in WebKit Pages").items([unavailable("No Add-ons")])),
             MenuItem::action(if state.site_has_boost { "Edit Boost" } else { "New Boost" }, EditBoost)

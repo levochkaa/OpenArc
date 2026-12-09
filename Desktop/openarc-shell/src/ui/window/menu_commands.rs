@@ -100,6 +100,9 @@ pub struct MenuExtras {
     pub can_step_find: bool,
     pub can_picture_in_picture: bool,
     pub in_picture_in_picture: bool,
+    /// View ▸ Open Page in WebKit (`Some(false)`) or in Chromium (`Some(true)`, a WebKit page), where the shown page
+    /// can move.
+    pub page_engine_switch: Option<bool>,
     /// Developer Mode for the shown site: on or off, or `None` where the site has none.
     pub developer_mode: Option<bool>,
     pub javascript_from_apple_events: bool,
@@ -236,6 +239,7 @@ impl BrowserWindow {
             can_picture_in_picture: shown
                 .is_some_and(|tab| self.tab_media.state(tab.id()).is_some_and(|state| state.video)),
             in_picture_in_picture: shown.is_some_and(|tab| self.tab_media.in_picture_in_picture(tab.id())),
+            page_engine_switch: self.page_engine_switch(),
             developer_mode: super::site_controls::developer_mode_on(&url),
             javascript_from_apple_events: openarc_native::defaults_bool(JAVASCRIPT_FROM_APPLE_EVENTS, false),
             appearance: openarc_native::defaults_string(None, APPEARANCE).unwrap_or_else(|| "system".to_owned()),
@@ -697,6 +701,7 @@ impl BrowserWindow {
             .on_action(cx.listener(|this, _: &ClearCookiesAndRefresh, _, _| this.clear_site_data(true)))
             .on_action(cx.listener(|this, _: &ClearCacheAndRefresh, _, _| this.clear_site_data(false)))
             .on_action(cx.listener(Self::toggle_picture_in_picture))
+            .on_action(cx.listener(Self::open_page_in_other_engine))
             .on_action(cx.listener(Self::cast_page))
             .on_action(cx.listener(Self::view_source))
             .on_action(cx.listener(|this, _: &ShowDeveloperTools, _, cx| this.show_devtools(None, cx)))

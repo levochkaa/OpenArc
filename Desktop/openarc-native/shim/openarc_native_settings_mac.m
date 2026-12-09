@@ -77,6 +77,43 @@ void oa_settings_set_string(const char* key, const char* value) {
   }
 }
 
+/// The dictionary of strings under `key` (`browser.settings.siteEngines`) as "key\tvalue" lines, strdup'd for the
+/// caller; NULL when the key holds none.
+char* oa_settings_string_map(const char* key) {
+  @autoreleasepool {
+    NSDictionary* map = [NSUserDefaults.standardUserDefaults dictionaryForKey:OpenArcString(key)];
+    if (!map) {
+      return NULL;
+    }
+    NSMutableString* lines = [NSMutableString string];
+    for (id name in map) {
+      id value = map[name];
+      if ([name isKindOfClass:NSString.class] && [value isKindOfClass:NSString.class]) {
+        [lines appendFormat:@"%@\t%@\n", name, value];
+      }
+    }
+    return strdup(lines.UTF8String);
+  }
+}
+
+/// Stores "key\tvalue" lines as a dictionary of strings under `key`; no lines remove the key.
+void oa_settings_set_string_map(const char* key, const char* lines) {
+  @autoreleasepool {
+    NSMutableDictionary* map = [NSMutableDictionary dictionary];
+    for (NSString* line in [OpenArcString(lines) componentsSeparatedByString:@"\n"]) {
+      NSRange tab = [line rangeOfString:@"\t"];
+      if (tab.location != NSNotFound) {
+        map[[line substringToIndex:tab.location]] = [line substringFromIndex:NSMaxRange(tab)];
+      }
+    }
+    if (map.count) {
+      [NSUserDefaults.standardUserDefaults setObject:map forKey:OpenArcString(key)];
+    } else {
+      [NSUserDefaults.standardUserDefaults removeObjectForKey:OpenArcString(key)];
+    }
+  }
+}
+
 /// A picture of the app's asset catalog (an app icon choice, a provider's logo), `points` a side: PNG bytes the caller
 /// frees with `oa_native_free`, or NULL when the app has no such picture.
 uint8_t* oa_settings_image_png(const char* name, double points, double scale, size_t* length) {

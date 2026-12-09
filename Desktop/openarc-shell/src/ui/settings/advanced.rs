@@ -89,7 +89,7 @@ pub(super) fn render(
                     key::MOVES_PROTECTED_VIDEO_TO_WEBKIT,
                     true,
                     colors,
-                    |_, _| {},
+                    |_, cx| crate::ui::window::reapply_site_engines(cx),
                 ),
                 toggle(
                     "fairplay-in-chromium",
@@ -98,7 +98,7 @@ pub(super) fn render(
                     key::PLAYS_PROTECTED_MEDIA_IN_CHROMIUM,
                     false,
                     colors,
-                    |_, _| {},
+                    |_, cx| crate::ui::window::reapply_site_engines(cx),
                 ),
                 controls::setting_row(
                     Some("site-engines-reset"),
@@ -112,6 +112,7 @@ pub(super) fn render(
                         |_, cx| {
                             openarc_native::settings::remove_default(key::SITE_ENGINES);
                             openarc_native::settings::remove_default(key::PROTECTED_VIDEO_SITES);
+                            crate::ui::window::reapply_site_engines(cx);
                             refresh(cx);
                         },
                     ),

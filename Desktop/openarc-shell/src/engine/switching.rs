@@ -206,6 +206,9 @@ pub struct PageEngines {
     setup: EngineSetup,
     /// What each frame's new document runs (a site's Boost), for every engine that runs such scripts.
     document_scripts: RefCell<Option<Rc<dyn Fn(&str) -> Vec<String>>>>,
+    /// Pages the app loaded an address into (typed, a bookmark, the agent), until their address changes: such a
+    /// navigation moves its tab to the engine its site opens on either way; one the page starts moves only to WebKit.
+    app_loads: RefCell<std::collections::HashSet<PageId>>,
     /// Where every engine's events go: the windows' channel.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     events: async_channel::Sender<PageEvent>,
@@ -239,6 +242,7 @@ impl PageEngines {
             active: Cell::new(launch_kind),
             setup,
             document_scripts: RefCell::new(None),
+            app_loads: RefCell::new(std::collections::HashSet::new()),
             events,
         });
         ENGINES.with(|slot| *slot.borrow_mut() = Some(engines.clone()));
@@ -288,6 +292,54 @@ impl PageEngines {
             return self.launch_kind;
         }
         active
+    }
+
+    /// The engine a tab's page at `url` opens on, in a private window or another: the engine pages open on, or WebKit
+    /// for a site the person's rules or the streaming settings send there (`site_engines`), as the Mac app's
+    /// `engineForURLString` picks it. While WebKit is the active engine every page is WebKit's.
+    pub fn kind_for_url(&self, url: &str, private: bool) -> EngineKind {
+        let active = self.kind_for_new_page(private);
+        if active == EngineKind::WebKit || !runs_live(self.launch_kind, EngineKind::WebKit, self.setup.available) {
+            return active;
+        }
+        if super::site_engines::opens_in_webkit(url) { EngineKind::WebKit } else { active }
+    }
+
+    /// A tab's page at `url` on the engine its site opens on ([`Self::kind_for_url`]), keeping no data in a private
+    /// window, else the data of the profile at `profile_path`.
+    ///
+    /// # Safety
+    ///
+    /// As [`PageEngine::create_page`].
+    pub unsafe fn create_tab_page(
+        &self,
+        parent: *mut c_void,
+        size: (i32, i32),
+        url: &str,
+        hidden: bool,
+        profile_path: Option<&str>,
+        private: bool,
+    ) -> Option<PageId> {
+        let kind = self.kind_for_url(url, private);
+        if !self.start(kind) {
+            return None;
+        }
+        let engine = self.engine(kind)?;
+        // SAFETY: the caller vouches for `parent`.
+        let page = unsafe {
+            if private {
+                engine.create_private_page(parent, url, hidden)
+            } else {
+                engine.create_page_in_profile(parent, size, url, hidden, profile_path)
+            }
+        }?;
+        Some(self.outer(kind, page))
+    }
+
+    /// Whether the app loaded the page's current navigation itself ([`PageEngine::load`]); asked once per change of
+    /// its address.
+    pub fn take_app_load(&self, page: PageId) -> bool {
+        self.app_loads.borrow_mut().remove(&page)
     }
 
     /// Makes `kind` the engine new pages open on, starting it first where it is not running. False when this process
@@ -476,6 +528,7 @@ impl PageEngine for PageEngines {
     }
 
     fn load(&self, page: PageId, url: &str) {
+        self.app_loads.borrow_mut().insert(page);
         let (engine, page) = self.route(page);
         engine.load(page, url);
     }
@@ -501,6 +554,7 @@ impl PageEngine for PageEngines {
     }
 
     fn close(&self, page: PageId) {
+        self.app_loads.borrow_mut().remove(&page);
         let (engine, page) = self.route(page);
         engine.close(page);
     }

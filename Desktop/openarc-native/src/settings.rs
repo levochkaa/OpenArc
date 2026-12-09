@@ -15,6 +15,8 @@ mod ffi {
         pub fn oa_settings_double(key: *const c_char, fallback: f64) -> f64;
         pub fn oa_settings_set_double(key: *const c_char, value: f64);
         pub fn oa_settings_set_string(key: *const c_char, value: *const c_char);
+        pub fn oa_settings_string_map(key: *const c_char) -> *mut c_char;
+        pub fn oa_settings_set_string_map(key: *const c_char, lines: *const c_char);
         pub fn oa_settings_image_png(name: *const c_char, points: f64, scale: f64, length: *mut usize) -> *mut u8;
         pub fn oa_settings_app_icon_png(
             bundle_identifiers: *const c_char,
@@ -175,6 +177,39 @@ pub fn set_defaults_string(key: &str, value: Option<&str>) {
     }
     #[cfg(not(target_os = "macos"))]
     file::set(key, value.map(|value| file::Value::Text(value.to_owned())));
+}
+
+/// macOS: the dictionary of strings the preferences hold under `key` (the Mac app's `browser.settings.siteEngines`),
+/// as pairs; empty elsewhere and for none.
+pub fn defaults_string_map(key: &str) -> Vec<(String, String)> {
+    #[cfg(target_os = "macos")]
+    {
+        // SAFETY: a valid C string; the answer is ours to free.
+        let lines = take_string(unsafe { ffi::oa_settings_string_map(c(key).as_ptr()) }).unwrap_or_default();
+        lines
+            .lines()
+            .filter_map(|line| line.split_once('\t'))
+            .map(|(name, value)| (name.to_owned(), value.to_owned()))
+            .collect()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = key;
+        Vec::new()
+    }
+}
+
+/// macOS: stores `pairs` as a dictionary of strings under `key`; none removes the key.
+pub fn set_defaults_string_map(key: &str, pairs: &[(String, String)]) {
+    #[cfg(target_os = "macos")]
+    {
+        let clean = |text: &str| text.replace(['\t', '\n'], " ");
+        let lines: String = pairs.iter().map(|(name, value)| format!("{}\t{}\n", clean(name), clean(value))).collect();
+        // SAFETY: valid C strings.
+        unsafe { ffi::oa_settings_set_string_map(c(key).as_ptr(), c(&lines).as_ptr()) }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (key, pairs);
 }
 
 /// Removes whatever the preferences hold under `key`, so its setting goes back to its default.
