@@ -192,7 +192,7 @@ the Mac, which the front step `share` waits for. `sync` ran afterwards in the ba
 | `icon-picker` | 15.5 % | Taken from the screen with each copy in front: the same grid, field and categories over different backdrops in the glass |
 | `task-manager`, `about`, `create-menu` | 2.8 %, 2.5 %, 2.1 % | The Task Manager's rows are each copy's own processes; About's name line is each copy's own name; the create menu's capture takes in the window under its corners |
 | `library-tooltip`, `tray-tooltip` | 4.9 %, 4.1 % | The screen around the window in a hover's capture, and the downloads' ages |
-| `folder-preview` | 3.3 % | The screen around it, the ages, and the rows' icons: AppKit shows the site's recorded icon for the imported pages never loaded, GPUI the plain square but for Blue (see Still open) |
+| `folder-preview` | 3.3 % | The screen around it and the ages. Its rows' icons differed too (fixed since, below; the step is a pointer step and waits for the Mac to be free) |
 | `plugin-toolbar`, `plugin-view`, `plugin-theme`, `toolbar-*`, `easel-fixture-*`, `onboarding-look`, `small-window-find-typed`, `max-tidy-wave` | 2.0–3.1 % | Glyph edges |
 
 Curves, each copy in front in turn, from each one's own first moving frame (AppKit against GPUI); 31 steps record
@@ -205,8 +205,8 @@ one: 21 within a frame (17 ms), 10 outside:
 | `close-tab`, `library-downloads` | 67 / 0, 51 / 0 ms | Played again on 2026-12-08 with the same reason: the next tab's live page draws again; the curve's threshold sees only AppKit's first frames |
 | `library-spaces` | 349 / 183 ms | As on 2026-12-08: both widen on the 0.2 s spring; AppKit's page takes its final size when its spring settles |
 | `landing-folder` | 149 / 116 ms | As on 2026-12-08: both rows settle at the same frame from the release; AppKit's folder row keeps a hover fill until its landing ends |
-| `site-controls-open-motion` | 333 / 233 ms | Not looked into in this round |
-| `chat-hide` | 49 / 18 ms | 33 / 33 ms in the run before it on the same build |
+| `site-controls-open-motion` | 333 / 233 ms | The card pops in at the same frames in both; AppKit's curve ends with a second change of the window behind it, 350–550 ms after the input, which only shows with the copy in front (in the background run of 2026-12-08: 133 / 217 ms, the other way round): the window's look as its popover takes the active look, not the popover's motion |
+| `chat-hide` | 49 / 18 ms | Frame by frame both move the window in two or three frames (AppKit 18, 10, 3 % of the window, GPUI 17, 12 %); over three runs AppKit took 33, 33 and 49 ms and GPUI 17, 33 and 18 ms, so the threshold's end falls a frame apart, as in the run before it on the same build (33 / 33 ms) |
 
 Linux: `script/gpui_shell/linux_check.py` passes all 30 of its steps (above).
 
@@ -222,7 +222,13 @@ after a small window over a crashed page closed reached no window (`crash-small-
 front panel in the line color, where AppKit draws it, instead of the symbol alone. A missed site icon is read again
 once the engine may have recorded it, and the rows drawn again then. In the AppKit interface (main has it too), the
 theme picker kept a plugin's theme after the plugin was turned off; it shows OpenArc's look, as the window does. The
-harness: a drag or window move presses once its copy is active and topmost at the press (a press on the inactive
+imported Space's unloaded tabs and the folder preview's rows (Long read, Orange) showed the plain square where AppKit
+shows their site's recorded icon: traced in a background copy, the core found the site's icon for them, but the same
+pages, loaded in the fixture's Space, had named the `favicon.ico` the engine proposes, which does not exist, and the
+shell kept "named an icon" and "loaded without one" per address, so every row of that address took the loaded tab's
+answer. Both now hold for the tab whose page loaded, as AppKit keeps `faviconURLString` per tab; `import-sidebar`
+shows Long read's site icon in both (which of the site's two icons each profile picks is the core's, the same query
+on each profile). The harness: a drag or window move presses once its copy is active and topmost at the press (a press on the inactive
 AppKit window only brought it forward: `library-card-drag` 33 %, `window-move-margin`); Settings and About are
 captured with both copies behind (`settings-engine-relaunch` 10.9 % to 0.1 %); a step judged by window frames,
 switch states or the video window reports whether they match; a Max step whose agent call gets no answer in 60 s goes
@@ -254,13 +260,7 @@ over a lone incognito window, where AppKit opens it on the Space it was left on 
 once the build host had restarted: their check for a running Xvfb matched the remote shell running it.
 
 Still open: the popover glass; the AppKit copy becoming active for a moment on a step's click (`new-window-tab`;
-undone at once, logged as `parity-background: activated`); the folder preview's rows and the imported Space's
-unloaded tabs (`import-sidebar`'s Long read, the preview's Orange): AppKit shows their site's recorded icon, GPUI
-the plain square. Both profiles hold the site's icons (`icon_mapping` for red.html and teal.html), and both apps read
-them through the core's `CoreHistoryStore.page_icons`; three changes did not bring them (a miss read again with its
-rows drawn again, the icon one of the site's pages showed in this run standing in, and the rule that a page loaded
-without an icon shows none kept to the tab whose page loaded, as AppKit decides it per tab), so the miss lies before
-those, unfound on 2026-12-09. `pick-archive` 1.5 % in front groups: ⌘W is meant to archive the picked tabs
+undone at once, logged as `parity-background: activated`); `pick-archive` 1.5 % in front groups: ⌘W is meant to archive the picked tabs
 (`BrowserChromeModel.archiveSelectedTab`, the core's `archive_tabs`, one Undo), and GPUI's `close_tab` does the same
 through the same core call; in front groups neither copy archived them (AppKit kept the pick, GPUI dropped it), in the
 background run both archived the shown tab; the pointer steps that pick could not be played again with the owner at
