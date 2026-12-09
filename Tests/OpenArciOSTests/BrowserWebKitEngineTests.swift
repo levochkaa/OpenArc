@@ -501,7 +501,7 @@ import WebKit
         #expect(unused.superview == nil, "A preview no tab took leaves the page")
     }
 
-    @Test func processTerminationAndLoadFailureExposeRetry() async throws {
+    @Test func processTerminationReloadsAsThePageShowsAndLoadFailureExposesRetry() async throws {
         let engine = BrowserWebKitEngine(dataStore: .nonPersistent())
         defer { engine.shutdown() }
         let recorder = MobileWebKitRecorder(engine: engine)
@@ -509,12 +509,36 @@ import WebKit
         let navigation = try #require(engine.loadHTMLString("<title>Recovered</title>", baseURL: nil, id: "tab"))
         let view = try #require(engine.webView(for: "tab"))
         #expect(await eventually { recorder.finished("tab", title: "Recovered") })
+
+        // Out of sight, the page keeps its title and waits to be shown.
         // Exercise the real delegate entry point without killing a system process.
+        engine.webViewWebContentProcessDidTerminate(view)
+        #expect(recorder.states["tab"]?.error == nil)
+        #expect(recorder.states["tab"]?.title == "Recovered")
+        #expect(recorder.states["tab"]?.isLoading == false)
+        engine.webView(view, didFinish: navigation)
+        #expect(recorder.states["tab"]?.isLoading == false, "The ended document's callbacks are stale")
+
+        let window = try UIWindow(windowScene: #require(BrowserMobileTestScene.windowScene))
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 800)
+        engine.hostView.frame = window.bounds
+        window.addSubview(engine.hostView)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        engine.selectTab(id: "tab")
+        #expect(recorder.states["tab"]?.isLoading == true, "Showing the page loads it again")
+        #expect(await eventually { recorder.finished("tab", title: "Recovered") })
+
+        // A page in sight loads again at once; failing again right away shows the error.
+        engine.terminationRetryInterval = .zero
+        engine.webViewWebContentProcessDidTerminate(view)
+        #expect(recorder.states["tab"]?.isLoading == true)
+        #expect(recorder.states["tab"]?.error == nil)
+        #expect(await eventually { recorder.finished("tab", title: "Recovered") })
+        engine.terminationRetryInterval = .seconds(60)
         engine.webViewWebContentProcessDidTerminate(view)
         #expect(recorder.states["tab"]?.error != nil)
         #expect(recorder.states["tab"]?.isLoading == false)
-        engine.webView(view, didFinish: navigation)
-        #expect(recorder.states["tab"]?.error != nil)
         engine.reload(id: "tab")
         #expect(await eventually { recorder.finished("tab", title: "Recovered") })
 

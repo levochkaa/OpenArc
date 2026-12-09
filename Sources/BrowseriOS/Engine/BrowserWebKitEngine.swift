@@ -125,6 +125,11 @@ import WebKit
         var hasStartedCurrentNavigation = false
         var hasCommittedDialogDocument = false
         var isReplacingDialogDocument = false
+        /// iOS ended the page's process while it was out of sight; it loads
+        /// again the next time it shows, keeping its title and picture meanwhile.
+        var needsReloadAfterTermination = false
+        /// When the page last reloaded by itself after its process ended.
+        var lastTerminationReload: ContinuousClock.Instant?
         // Keep the accepted document URL independently of WKWebView.url and
         // WKFrameInfo, which can already report a fragment target before policy.
         var dialogDocumentURL: URL?
@@ -161,6 +166,9 @@ import WebKit
     }()
 
     let hostView = UIView(frame: .zero)
+    /// A page in sight whose process ends again this soon after loading
+    /// again by itself shows the error instead of looping.
+    var terminationRetryInterval = Duration.seconds(15)
     var onPopupCreated: ((String, URL?) -> Void)?
 
     var onEvent: ((BrowserMobileEngineEvent) -> Void)? {
@@ -197,6 +205,7 @@ import WebKit
     private var isFinishingAuthentication = false
     private var downloads: BrowserMobileDownloads?
     private var obscuredInsets = UIEdgeInsets.zero
+    private var sceneActivationObservation: NSObjectProtocol?
     private let actionDownloads = NSMapTable<WKNavigationAction, DownloadHandoff>.weakToStrongObjects()
     private let responseDownloads = NSMapTable<WKNavigationResponse, DownloadHandoff>.weakToStrongObjects()
     private var contentRulesObservation: AnyCancellable?
@@ -234,6 +243,12 @@ import WebKit
             extensions.register(self)
             configureStoreButton()
             self.extensionsObservation = extensions.changes.sink { [weak self] in self?.updateStoreButton() }
+        }
+        // A page whose process ended in the background loads again as its window comes back.
+        self.sceneActivationObservation = NotificationCenter.default.addObserver(
+            forName: UIScene.didActivateNotification, object: nil, queue: .main,
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.reloadShownPageAfterTermination() }
         }
         // The blocker's lists for each tab's site; the next load picks them up.
         self.contentRulesObservation = BrowserWebKitContentRules.shared.changes.sink { [weak self] in
@@ -380,6 +395,7 @@ import WebKit
         }
         let startsInitialLoad = record?.webView == nil
         let next = record.map { ensureWebView($0) }
+        defer { reloadShownPageAfterTermination() }
         guard mountedWebView !== next else { return }
         mountedWebView?.removeFromSuperview()
         mountedWebView = next
@@ -489,6 +505,10 @@ import WebKit
             closeTab(id: id)
         }
         extensionsObservation = nil
+        if let sceneActivationObservation {
+            NotificationCenter.default.removeObserver(sceneActivationObservation)
+            self.sceneActivationObservation = nil
+        }
         if extensions != nil {
             extensions?.unregister(self)
             extensionWindow = nil
@@ -1114,6 +1134,7 @@ import WebKit
             dismissFindInPage()
         }
         record.generation += 1
+        record.needsReloadAfterTermination = false
         record.isRestoringDownloadedDocument = false
         cancelJavaScriptDialog(runtimeID: record.id)
         cancelHTTPAuthentication(runtimeID: record.id)
@@ -1550,10 +1571,50 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
         record.allowsPageMetadata = false
         record.hasStartedCurrentNavigation = false
         record.state.isLoading = false
-        record.state.error = NSLocalizedString(
-            "The page stopped responding. Tap Reload to try again.", comment: "WebKit process recovery.",
-        )
+        // iOS ends the processes of pages out of sight to free memory. Such a
+        // page keeps its title and loads again when it shows; one in sight
+        // loads again at once, unless it has just done so and failed again.
+        let now = ContinuousClock.now
+        let failedAgain = record.lastTerminationReload.map { $0.duration(to: now) < terminationRetryInterval } ?? false
+        if failedAgain, isShown(record) {
+            record.needsReloadAfterTermination = false
+            record.state.error = NSLocalizedString(
+                "The page stopped responding. Tap Reload to try again.", comment: "WebKit process recovery.",
+            )
+            emit(record)
+            return
+        }
+        record.needsReloadAfterTermination = true
         emit(record)
+        reloadShownPageAfterTermination()
+    }
+
+    /// Whether the page is the one on screen in a window the person is using.
+    private func isShown(_ record: Record) -> Bool {
+        guard !isShutDown, selectedRuntimeID == record.id, let webView = record.webView,
+              mountedWebView === webView, let window = webView.window
+        else { return false }
+        return !window.isHidden && window.windowScene?.activationState == .foregroundActive
+    }
+
+    /// Loads the page on screen again if its process ended while it was away.
+    private func reloadShownPageAfterTermination() {
+        guard let id = selectedRuntimeID, let record = records[id], record.needsReloadAfterTermination,
+              isShown(record), let webView = record.webView
+        else { return }
+        record.needsReloadAfterTermination = false
+        record.lastTerminationReload = .now
+        switch record.retryLoad {
+        case .html(let html, let baseURL):
+            loadHTMLString(html, baseURL: baseURL, id: id)
+        case .url(let url):
+            // Reloading keeps the page's place in its history.
+            if webView.url != nil {
+                begin(record, url: record.state.url ?? url) { webView.reload() }
+            } else {
+                navigate(record: record, url: record.state.url ?? url)
+            }
+        }
     }
 }
 
