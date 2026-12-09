@@ -336,6 +336,64 @@ impl PageEngines {
         Some(self.outer(kind, page))
     }
 
+    /// Carries the site's sign-in from a Chromium page to WebKit before its tab moves there, as the Mac app's
+    /// `switchTabWithID:toEngine:` does: the cookies of the addresses in `from`'s history go into the WebKit store
+    /// of the profile at `profile_path` (or of private pages), keeping those it has. `done` runs once they are in, or
+    /// at once where `from`'s engine can't give them (CEF's pages have no DevTools of the shell's).
+    pub fn copy_cookies_to_webkit(
+        &self,
+        from: PageId,
+        profile_path: Option<&str>,
+        private: bool,
+        done: Box<dyn FnOnce()>,
+    ) {
+        #[cfg(target_os = "macos")]
+        {
+            let (engine, page) = self.route(from);
+            let profile = profile_path.map(str::to_owned).or_else(|| self.setup.cache_root.clone());
+            let cookies_engine = engine.clone();
+            engine.devtools(
+                page,
+                "Page.getNavigationHistory",
+                "{}",
+                Box::new(move |history| {
+                    let urls: Vec<String> = history
+                        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+                        .and_then(|history| history.get("entries").and_then(|entries| entries.as_array()).cloned())
+                        .unwrap_or_default()
+                        .iter()
+                        .filter_map(|entry| entry.get("url").and_then(|url| url.as_str()).map(str::to_owned))
+                        .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
+                        .collect();
+                    let params = serde_json::json!({"urls": urls}).to_string();
+                    cookies_engine.devtools(
+                        page,
+                        "Network.getCookies",
+                        &params,
+                        Box::new(move |answer| {
+                            let cookies = answer
+                                .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+                                .and_then(|answer| answer.get("cookies").cloned())
+                                .filter(|cookies| cookies.as_array().is_some_and(|cookies| !cookies.is_empty()));
+                            match cookies {
+                                Some(cookies) => {
+                                    log::info!("carrying {} cookies to WebKit", cookies.as_array().map_or(0, Vec::len));
+                                    openarc_webkit::add_cookies(profile.as_deref(), private, &cookies.to_string(), done);
+                                }
+                                None => done(),
+                            }
+                        }),
+                    );
+                }),
+            );
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (from, profile_path, private);
+            done();
+        }
+    }
+
     /// Whether the app loaded the page's current navigation itself ([`PageEngine::load`]); asked once per change of
     /// its address.
     pub fn take_app_load(&self, page: PageId) -> bool {

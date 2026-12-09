@@ -132,6 +132,13 @@ unsafe extern "C" {
         context: *mut c_void,
     );
     fn oa_webkit_set_content_rules(name: *const c_char, identifier: *const c_char, json: *const c_char);
+    fn oa_webkit_store_add_cookies(
+        profile_key: *const c_char,
+        ephemeral: bool,
+        cookies_json: *const c_char,
+        done: extern "C" fn(*mut c_void),
+        context: *mut c_void,
+    );
     fn oa_webkit_run_on_main(function: extern "C" fn(*mut c_void), context: *mut c_void);
     fn oa_webkit_has_content_rules(
         identifier: *const c_char,
@@ -332,6 +339,21 @@ pub fn set_document_scripts(provider: impl Fn(PageId, &str, &str, bool) -> Vec<S
 /// navigates.
 pub fn set_content_rule_lists(provider: impl Fn(PageId, &str) -> Vec<String> + 'static) {
     RULE_LISTS.with(|slot| *slot.borrow_mut() = Some(Box::new(provider)));
+}
+
+/// Adds Chromium's cookies (`cookies_json`: DevTools' `Network.Cookie`s) to the WebKit store of the profile kept at
+/// `profile_key` (`None`: the app's default store), or to private pages' store, keeping the ones it has; `done` runs
+/// once they are in.
+pub fn add_cookies(profile_key: Option<&str>, ephemeral: bool, cookies_json: &str, done: impl FnOnce() + 'static) {
+    extern "C" fn finish(context: *mut c_void) {
+        // SAFETY: the box `add_cookies` leaked, handed back once.
+        let done = unsafe { Box::from_raw(context.cast::<Box<dyn FnOnce()>>()) };
+        done();
+    }
+    let (key, json) = (c_string(profile_key.unwrap_or_default()), c_string(cookies_json));
+    let done: Box<Box<dyn FnOnce()>> = Box::new(Box::new(done));
+    // SAFETY: the strings live through the call, which copies them; the box comes back once through `finish`.
+    unsafe { oa_webkit_store_add_cookies(key.as_ptr(), ephemeral, json.as_ptr(), finish, Box::into_raw(done).cast()) }
 }
 
 /// Runs `work` on the main thread's next turn, from any thread.

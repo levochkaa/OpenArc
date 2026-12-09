@@ -1665,6 +1665,84 @@ static BOOL CookieMatchesHost(NSHTTPCookie* cookie, NSString* host) {
   return [host isEqualToString:bare] || [host hasSuffix:[@"." stringByAppendingString:bare]];
 }
 
+/// Sets cookies given as DevTools' `Network.Cookie`s into `store`; with `keep`, those the store has (same name,
+/// domain and path) stay, as `BrowserEngineCookieTransfer.cookiesToAdd` keeps them. `done` runs on the main thread.
+static void SetCookies(WKHTTPCookieStore* store, NSArray* incoming, BOOL keep, void (^done)(void)) {
+  NSMutableArray<NSHTTPCookie*>* made = [NSMutableArray array];
+  for (NSDictionary* cookie in incoming) {
+    if (![cookie isKindOfClass:NSDictionary.class]) {
+      continue;
+    }
+    NSMutableDictionary* properties = [NSMutableDictionary dictionary];
+    properties[NSHTTPCookieName] = cookie[@"name"];
+    properties[NSHTTPCookieValue] = cookie[@"value"] ?: @"";
+    properties[NSHTTPCookieDomain] = cookie[@"domain"] ?: [NSURL URLWithString:cookie[@"url"] ?: @""].host;
+    properties[NSHTTPCookiePath] = cookie[@"path"] ?: @"/";
+    if ([cookie[@"secure"] boolValue]) {
+      properties[NSHTTPCookieSecure] = @"TRUE";
+    }
+    if ([cookie[@"httpOnly"] boolValue]) {
+      properties[@"HttpOnly"] = @"TRUE";
+    }
+    if ([cookie[@"expires"] doubleValue] > 0) {
+      properties[NSHTTPCookieExpires] = [NSDate dateWithTimeIntervalSince1970:[cookie[@"expires"] doubleValue]];
+    }
+    NSString* sameSite = cookie[@"sameSite"];
+    if ([sameSite isEqualToString:@"Strict"]) {
+      properties[NSHTTPCookieSameSitePolicy] = NSHTTPCookieSameSiteStrict;
+    } else if ([sameSite isEqualToString:@"Lax"]) {
+      properties[NSHTTPCookieSameSitePolicy] = NSHTTPCookieSameSiteLax;
+    }
+    NSHTTPCookie* one = properties[NSHTTPCookieName] && properties[NSHTTPCookieDomain]
+                            ? [NSHTTPCookie cookieWithProperties:properties]
+                            : nil;
+    if (one) {
+      [made addObject:one];
+    }
+  }
+  void (^add)(NSSet<NSString*>*) = ^(NSSet<NSString*>* present) {
+    dispatch_group_t group = dispatch_group_create();
+    for (NSHTTPCookie* cookie in made) {
+      if ([present containsObject:[NSString stringWithFormat:@"%@\t%@\t%@", cookie.name, cookie.domain, cookie.path]]) {
+        continue;
+      }
+      dispatch_group_enter(group);
+      [store setCookie:cookie
+          completionHandler:^{
+            dispatch_group_leave(group);
+          }];
+    }
+    dispatch_group_notify(group, dispatch_get_main_queue(), done);
+  };
+  if (!keep) {
+    add([NSSet set]);
+    return;
+  }
+  [store getAllCookies:^(NSArray<NSHTTPCookie*>* existing) {
+    NSMutableSet<NSString*>* present = [NSMutableSet set];
+    for (NSHTTPCookie* cookie in existing) {
+      [present addObject:[NSString stringWithFormat:@"%@\t%@\t%@", cookie.name, cookie.domain, cookie.path]];
+    }
+    add(present);
+  }];
+}
+
+/// Adds Chromium's cookies (DevTools' `Network.Cookie`s as JSON) to the WebKit store of the profile at `profile_key`,
+/// or to private pages' store, keeping the ones the store has, as the Mac app's tabs carry a site's sign-in to WebKit
+/// when they move there. `done` runs on the main thread once they are in.
+void oa_webkit_store_add_cookies(const char* profile_key, bool ephemeral, const char* cookies_json,
+                                 void (*done)(void* context), void* context) {
+  if (ephemeral && !g_ephemeral_store) {
+    g_ephemeral_store = [WKWebsiteDataStore nonPersistentDataStore];
+  }
+  WKWebsiteDataStore* store = ephemeral ? g_ephemeral_store : DataStore(String(profile_key));
+  NSData* data = [String(cookies_json) dataUsingEncoding:NSUTF8StringEncoding];
+  id cookies = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+  SetCookies(store.httpCookieStore, [cookies isKindOfClass:NSArray.class] ? cookies : @[], YES, ^{
+    done(context);
+  });
+}
+
 /// The DevTools protocol methods the shell and the agent CLI need from a WebKit page, answered as Chromium answers
 /// them; other methods answer NULL, as a page without DevTools does.
 void oa_webkit_page_devtools(oa_page_id page, const char* method_text, const char* params_text,
@@ -1802,41 +1880,7 @@ void oa_webkit_page_devtools(oa_page_id page, const char* method_text, const cha
       answer(@{@"cookies" : matching});
     }];
   } else if ([method isEqualToString:@"Network.setCookies"]) {
-    NSArray* incoming = [params[@"cookies"] isKindOfClass:NSArray.class] ? params[@"cookies"] : @[];
-    dispatch_group_t group = dispatch_group_create();
-    for (NSDictionary* cookie in incoming) {
-      NSMutableDictionary* properties = [NSMutableDictionary dictionary];
-      properties[NSHTTPCookieName] = cookie[@"name"];
-      properties[NSHTTPCookieValue] = cookie[@"value"] ?: @"";
-      properties[NSHTTPCookieDomain] = cookie[@"domain"] ?: [NSURL URLWithString:cookie[@"url"] ?: @""].host;
-      properties[NSHTTPCookiePath] = cookie[@"path"] ?: @"/";
-      if ([cookie[@"secure"] boolValue]) {
-        properties[NSHTTPCookieSecure] = @"TRUE";
-      }
-      if ([cookie[@"httpOnly"] boolValue]) {
-        properties[@"HttpOnly"] = @"TRUE";
-      }
-      if ([cookie[@"expires"] doubleValue] > 0) {
-        properties[NSHTTPCookieExpires] = [NSDate dateWithTimeIntervalSince1970:[cookie[@"expires"] doubleValue]];
-      }
-      NSString* sameSite = cookie[@"sameSite"];
-      if ([sameSite isEqualToString:@"Strict"]) {
-        properties[NSHTTPCookieSameSitePolicy] = NSHTTPCookieSameSiteStrict;
-      } else if ([sameSite isEqualToString:@"Lax"]) {
-        properties[NSHTTPCookieSameSitePolicy] = NSHTTPCookieSameSiteLax;
-      }
-      NSHTTPCookie* made = properties[NSHTTPCookieName] && properties[NSHTTPCookieDomain]
-                               ? [NSHTTPCookie cookieWithProperties:properties]
-                               : nil;
-      if (made) {
-        dispatch_group_enter(group);
-        [cookies setCookie:made
-            completionHandler:^{
-              dispatch_group_leave(group);
-            }];
-      }
-    }
-    dispatch_group_notify(group, dispatch_get_main_queue(), ^{
+    SetCookies(cookies, [params[@"cookies"] isKindOfClass:NSArray.class] ? params[@"cookies"] : @[], NO, ^{
       answer(@{});
     });
   } else if ([method isEqualToString:@"Network.deleteCookies"]) {

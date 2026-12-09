@@ -3,6 +3,8 @@
 //! as its `reapplyEnginePolicy` does. A navigation to a site of another engine takes its tab there, and View ▸ Open
 //! Page in WebKit (or in Chromium) keeps the other engine for the shown page's site.
 
+use std::time::Duration;
+
 use gpui::{App, Context, Window};
 use openarc_core::page_engine::CorePageEngine;
 
@@ -10,6 +12,14 @@ use super::BrowserWindow;
 use crate::engine::{EngineKind, PageId};
 
 gpui::actions!(openarc, [OpenPageInOtherEngine]);
+
+/// How long a tab moving to WebKit waits for its site's cookies, as the Mac app's tabs wait at most.
+const COOKIE_WAIT: Duration = Duration::from_secs(3);
+
+thread_local! {
+    /// Tabs waiting for their site's cookies before they move to WebKit.
+    static CARRYING: std::cell::RefCell<std::collections::HashSet<String>> = Default::default();
+}
 
 impl BrowserWindow {
     /// Each tab whose page another engine draws than the one its address opens on gets a page there at its address:
@@ -31,13 +41,75 @@ impl BrowserWindow {
             return;
         }
         log::info!("moving {} tabs to the engines their sites open on", moving.len());
-        for tab in &moving {
+        let (carrying, now): (Vec<String>, Vec<String>) =
+            moving.into_iter().partition(|tab| self.carries_cookies_to_webkit(tab));
+        for tab in &now {
             self.unload_page(tab);
         }
-        for tab in &moving {
+        for tab in &now {
             self.load_page(tab, true, window, cx);
         }
         self.show_current_tab(window, cx);
+        for tab in carrying {
+            self.move_tab_after_cookies(tab, window, cx);
+        }
+    }
+
+    /// Whether the tab's page moves from a Chromium engine to WebKit, which takes the site's cookies along first.
+    fn carries_cookies_to_webkit(&self, tab: &str) -> bool {
+        let (Some(engines), Some(live), Some(url)) =
+            (crate::engine::engines(), self.pages.get(tab), self.session.tab(tab).map(|tab| tab.url().to_owned()))
+        else {
+            return false;
+        };
+        engines.kind_of(live.page).is_chromium() && engines.kind_for_url(&url, self.windows.incognito) == EngineKind::WebKit
+    }
+
+    /// Moves the tab's page to WebKit once its site's cookies are in WebKit's store, or after [`COOKIE_WAIT`]; the old
+    /// page shows meanwhile. Nothing moves when the tab lost or changed its page by then.
+    fn move_tab_after_cookies(&mut self, tab: String, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(engines), Some(from)) = (crate::engine::engines(), self.pages.get(&tab).map(|live| live.page)) else {
+            return;
+        };
+        if !CARRYING.with(|carrying| carrying.borrow_mut().insert(tab.clone())) {
+            return;
+        }
+        let profile = self.session.tab(&tab).and_then(|found| {
+            if found.is_favorite() { None } else { self.session.space_profile(found.space_id()) }
+        });
+        let profile_path = crate::profiles::path(profile.as_deref());
+        let (sender, carried) = async_channel::bounded::<()>(2);
+        let timeout = sender.clone();
+        engines.copy_cookies_to_webkit(
+            from,
+            profile_path.as_deref(),
+            self.windows.incognito,
+            Box::new(move || {
+                sender.try_send(()).ok();
+            }),
+        );
+        let timer = cx.background_executor().timer(COOKIE_WAIT);
+        cx.background_executor()
+            .spawn(async move {
+                timer.await;
+                timeout.try_send(()).ok();
+            })
+            .detach();
+        cx.spawn_in(window, async move |this, cx| {
+            carried.recv().await.ok();
+            CARRYING.with(|carrying| carrying.borrow_mut().remove(&tab));
+            this.update_in(cx, |this, window, cx| {
+                if this.pages.get(&tab).is_none_or(|live| live.page != from) {
+                    return;
+                }
+                let shown = this.session.shown_tab().is_some_and(|shown| shown.id() == tab);
+                this.unload_page(&tab);
+                this.load_page(&tab, !shown, window, cx);
+                this.show_current_tab(window, cx);
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// The tab's page went to `url`, whose site opens on another engine: the page closes and the tab opens anew there,
@@ -61,6 +133,10 @@ impl BrowserWindow {
             return false;
         }
         log::info!("{url} opens on {}: the tab moves there", wanted.key());
+        if self.carries_cookies_to_webkit(tab) {
+            self.move_tab_after_cookies(tab.to_owned(), window, cx);
+            return true;
+        }
         let shown = self.session.shown_tab().is_some_and(|shown| shown.id() == tab);
         self.unload_page(tab);
         self.load_page(tab, !shown, window, cx);
