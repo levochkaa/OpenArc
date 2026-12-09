@@ -107,6 +107,14 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
   that hands keyboard focus to the page's own view when GPUI focuses the slot, for any engine. GPUI composites the
   view as a plain rectangle, so the window paints the page area's rounded corners over it. A click on the page focuses it; the
   window's shortcuts are reserved on the slot (`NativeView::reserve_action`), so a page cannot swallow ⌘T, ⌘L, ⌘W.
+- **Element fullscreen** (`ui/window/page_fullscreen.rs`): a page's Fullscreen API request on CEF, the Chrome engine
+  or Ladybird (`PageEvent::FullscreenChanged`) takes the window into full screen with the page alone in it, as the
+  Mac app's `followPageFullscreen` does: no sidebar, Library, bars, panels or docked tools, and no insets or corners.
+  Escape (the engines' layers take it before the page: CEF's `OnPreKeyEvent`, the Chrome engine's layer for Chrome's
+  and Ladybird's pages), the page's `exitFullscreen()`, leaving the window's full screen and another tab showing end
+  it (`PageEngine::exit_fullscreen`), and the window leaves full screen if the page took it there. WebKit shows its
+  own fullscreen window, as in the Mac app. The browser and site windows ask for full screen themselves
+  (`openarc_native::allow_full_screen`): with their zoom button hidden AppKit offers none.
 - **Logic stays in the Rust core.** The window's Spaces, folders and tabs are the profile's session read and
   written through `CoreSessionStore`; sidebar order and drops through `CoreSidebarTree` and
   `core_sidebar_move_plan`; the tab shown after a close through `CoreTabList`; typed text through
@@ -324,5 +332,5 @@ slot.
   [gpui-parity.md](gpui-parity.md) (its inventory, and **Where it stands** for the measured differences).
 - Sync: the shell runs the core's sync service with the account ([gpui-parity.md](gpui-parity.md), **Sync**); on
   Windows and Linux the session goes to the system's credential store and the requests to WinHTTP and libcurl, built
-  and unit-tested there but not yet signed in live. Web sign-in needs the Mac's Chrome engine.
+  and unit-tested there but not yet signed in live. Web sign-in needs the Mac's Chrome engine or Ladybird.
 - An update channel on Windows and Linux (`platform::Updater` has no implementation there).

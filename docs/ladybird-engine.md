@@ -45,8 +45,10 @@ carries no CEF either.
     hands Ladybird's application-defined events to its event queue and keeps Cocoa's own quit, so OpenArc's app
     delegate decides. The profile lives in `~/Library/Application Support/OpenArc/Ladybird` (`Ladybird-<suffix>` for
     an isolated runtime), apart from Chromium's and WebKit's. The process neither takes URLs from another Ladybird
-    process nor hands them over. Downloads go to the Downloads folder without a prompt and appear in OpenArc's
-    downloads list, where they can be cancelled.
+    process nor hands them over. Downloads go to the folder Settings ▸ Downloads chose (`setDownloadDirectory:`,
+    followed as it changes; the Downloads folder until it is set or while it is gone), a link's and a page's alike,
+    without a prompt, under a name no file there has yet, and appear in OpenArc's downloads list, where they can be
+    cancelled.
   - `appkit/`: the web view of Ladybird's former AppKit port, which Ladybird dropped for Qt; the layer carries it,
     ported to Ladybird's current API. `LadybirdWebView` takes input, IME, drag and drop, select menus, colour and
     file pickers and JavaScript dialogs, shows the frames the Compositor presents in IOSurfaces, and builds the
@@ -90,6 +92,18 @@ carries no CEF either.
     when a site has none. Passkeys offered beside a form field the user types in are not shown; the site's own
     passkey button asks instead. Security keys and phones are not offered: their prompts stay unset, so Ladybird
     neither looks for USB keys nor turns on Bluetooth.
+  - **Built-in blocker.** Ladybird blocks with its own content blocker (Brave's `adblock` engine in each WebContent
+    process), which no request filter of the app sees. The app hands it the text of each list turned on and the
+    sites where nothing blocks (`setContentBlockerLists:disabledSites:`; the core's `sites_without_blocking`), at
+    start and whenever the settings, a site's allowance in the site control center or a list's download change; the
+    layer writes the lists into Ladybird's own EasyList, EasyPrivacy and EasyList Cookie lists in its profile and
+    turns them on, so Ladybird's settings page shows them, and keeps Ladybird's own list updates off. A site where
+    the blocker stays out covers its subdomains. A site allowed only some lists still blocks with all of them, as
+    Ladybird keeps one set of lists for every page; the site control center's Ads and Trackers row allows every list.
+  - **Web sign-in.** Ladybird shows no small window, so a web sign-in opens the provider's page in a tab. The page's
+    end at `openarc-auth://callback?…` goes to the app before Ladybird would ask macOS for the scheme's app (which
+    could be another OpenArc), also when the provider sends the person straight back with no click in the page
+    (`on_hand_over_url`), and closes the tab; closing the tab ends the sign-in.
   - **Forms.** A form that fails validation shows its message in a popover below the invalid field.
   - **Scrollbars** follow macOS's "Show scroll bars" setting: classic scrollbars stay shown, overlay ones fade.
   - **Notifications.** Ladybird's notification manager decides what a site's `new Notification(…)` shows; the layer's
@@ -111,7 +125,11 @@ carries no CEF either.
   - `openarc-subdirectory.patch` builds the layer in place of Ladybird's Qt UI: no Qt, and no Ladybird tests, which
     run that UI;
   - `window-print.patch` lets `window.print()` reach the UI: Ladybird fires `beforeprint` and `afterprint` but
-    offers nothing to print in between.
+    offers nothing to print in between;
+  - `hand-over-url.patch` gives the view `on_hand_over_url`, which sees an address outside the web before Ladybird's
+    external URL policy, which drops one asked for without a recent click;
+  - `content-blocking-subdomains.patch` makes a site where the content blocker stays out cover its subdomains, as
+    OpenArc's allowed sites do.
 
   The layer's event loop keeps a notifier alive until its activation returns, as Ladybird's own loops do: a request
   or a helper that lets its notifier go from that activation crashed the process otherwise.
@@ -152,9 +170,10 @@ sessions. OpenArc's own data (Spaces, tabs, notes, Easels, boosts, bookmarks, sy
 ## Not on Ladybird
 
 - Many sites still break or look wrong: Ladybird is in alpha, and this is its release 2026.49.1.
-- Extensions, OpenArc's built-in blocker (Ladybird's requests do not go past it), Peek cards and small windows (they
-  open as tabs), web sign-in windows, translation, site settings, battery saver throttling and tracing.
-- Downloads go to the Downloads folder whatever folder Settings chose.
+- Extensions (Ladybird has no WebExtensions API), Peek cards and small windows (they open as tabs, a web sign-in's
+  too), translation, site settings, battery saver throttling and tracing.
+- The built-in blocker's allowances for single lists on a site: Ladybird blocks there with every list unless they
+  cover all the lists turned on.
 - Protected video (no EME/FairPlay) and picture in picture. Sites whose rule sends them to WebKit still open in
   WebKit tabs.
 - Passkeys on security keys and phones, and passkeys kept by iCloud Keychain or another browser: Ladybird uses only

@@ -1677,7 +1677,7 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   rules do move pages to WebKit, [engine-switching.md](engine-switching.md#the-gpui-shell)), the split focus ring, Battery Saver, small-window and Peek
   options besides the small window for links from other apps, sound effects besides the capture sound, theme
   sharing,
-  new-document app. Left: web sign-in works on the Mac's Chrome engine only (see **Accounts** below); Export Data is
+  new-document app. Left: web sign-in works on the Mac's Chrome engine and Ladybird only (see **Accounts** below); Export Data is
   unavailable (the recovery export is the AppKit session model's); a profile's Open is unavailable (profiles belong
   to Spaces in the shell); Update Now reloads the lists the AppKit interface downloaded instead of downloading;
   Max's banner and feature pictures are drawn by the shim from `BrowserMaxSettingsViewController`'s and

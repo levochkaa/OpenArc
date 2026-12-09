@@ -77,9 +77,12 @@ Ladybird beside it at launch or at the switch, so it can always go back to its C
   Mac leaves off; both interfaces turn it on, so View ▸ Open Picture in Picture and leaving a tab with a playing video
   float it.
 - Ladybird's pages lack what Ladybird
-  lacks in the Mac app too ([ladybird-engine.md](ladybird-engine.md#not-on-ladybird)): the built-in blocker, which only
-  Chromium's and WebKit's requests go past, and extensions. They run the site's Boost and the userscripts once loaded,
-  show the app's `openarc://` pages, and take Capture Full Page as the Mac app's Ladybird tabs do.
+  lacks in the Mac app too ([ladybird-engine.md](ladybird-engine.md#not-on-ladybird)), such as extensions. They run
+  the site's Boost and the userscripts once loaded, show the app's `openarc://` pages, and take Capture Full Page as
+  the Mac app's Ladybird tabs do. The built-in blocker blocks on them through Ladybird's own blocker, which gets the
+  lists turned on and the sites where nothing blocks at Ladybird's start and after each change
+  (`engine::ladybird::content_blocker_changed`); their downloads go to the download folder, and a web sign-in opens
+  in a tab whose page hands the callback over ([ladybird-engine.md](ladybird-engine.md)).
 - Site rules pick the engine per site as the Mac app's `engineForURLString` does, for every engine
   (`engine/site_engines.rs`, through the core's `CorePageEnginePolicy`): the person's rule in
   `browser.settings.siteEngines` ("webkit" or "chromium"), else WebKit for streaming sites and sites whose protected
