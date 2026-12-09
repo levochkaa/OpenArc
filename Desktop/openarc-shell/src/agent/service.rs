@@ -59,6 +59,12 @@ const MAXIMUM_FRAMES: usize = 20;
 const MAXIMUM_LABELS: usize = 300;
 /// The node of the placeholder ref that carries numbering over to a new document; no DOM node has it.
 const NUMBERING_NODE: i64 = -1;
+/// A node on an engine without DevTools' DOM (WebKit, Ladybird): the script expression that finds the element in the
+/// page, and what to say when it finds none.
+const SCRIPT_NODE: &str = "openArcScript";
+const SCRIPT_MISSING: &str = "openArcMissing";
+/// The most file bytes an upload hands a page without DevTools' DOM, as a script.
+const SCRIPT_UPLOAD_LIMIT: usize = 50 * 1024 * 1024;
 
 #[derive(Default)]
 pub(super) struct Service {
@@ -80,6 +86,9 @@ pub(super) struct Service {
     retired: HashMap<String, HashSet<String>>,
     /// Each tab's last outline per scope, on its address, for the next snapshot's diff.
     outlines: HashMap<String, (String, HashMap<String, String>)>,
+    /// Tabs whose refs the page keeps (`window[store_key()]`), on an engine without DevTools' accessibility tree,
+    /// with the document they belong to.
+    script_refs: HashMap<String, String>,
     focus_emulated: HashSet<String>,
     sealed: HashMap<String, String>,
     callers: HashMap<i32, Caller>,
@@ -757,6 +766,7 @@ fn close(cx: &AsyncApp, params: &Params) -> Answer {
         service.focus_emulated.remove(&id);
         service.sealed.remove(&id);
         service.outlines.remove(&id);
+        service.script_refs.remove(&id);
     });
     Ok(json!({"closed": id}))
 }
@@ -943,8 +953,30 @@ async fn run(cx: &AsyncApp, page: PageId, script: &str) -> Answer {
     Ok(result.get("result").and_then(|result| result.get("value")).cloned().unwrap_or(Value::Null))
 }
 
+/// The script expression of a node on an engine without DevTools' DOM, and what to say when it finds nothing.
+fn script_node(node: &Value) -> Option<(&str, &str)> {
+    let expression = node.get(SCRIPT_NODE)?.as_str()?;
+    Some((expression, node.get(SCRIPT_MISSING).and_then(Value::as_str).unwrap_or("That element is gone.")))
+}
+
 /// Runs `function` with the element as `this` and returns its value.
 async fn call(cx: &AsyncApp, page: PageId, function: &str, arguments: Vec<Value>, node: &Value) -> Answer {
+    if let Some((expression, missing)) = script_node(node) {
+        let answer = run(
+            cx,
+            page,
+            &format!(
+                "(() => {{ const e = {expression}; if (!e) return {{found: false}};\nreturn {{found: true, value: \
+                 ({function}).apply(e, {})}}; }})()",
+                Value::from(arguments)
+            ),
+        )
+        .await?;
+        if answer.get("found").and_then(Value::as_bool) != Some(true) {
+            return Err(missing.to_owned());
+        }
+        return Ok(answer.get("value").cloned().unwrap_or(Value::Null));
+    }
     let resolved = devtools(cx, page, "DOM.resolveNode", node.clone()).await?;
     let object = resolved
         .get("object")
@@ -1055,12 +1087,62 @@ async fn outline(
     let interactive = flag(params, "interactive");
     let tab = target.tab.id.clone();
     let document = document_id(cx, page, &target.tab.url).await;
-    devtools(cx, page, "Accessibility.enable", json!({})).await?;
+    let (outline, refs) = if devtools(cx, page, "Accessibility.enable", json!({})).await.is_ok() {
+        let found = accessibility_outline(cx, params, target, page, &document, interactive).await?;
+        (found.text, Some(found.refs))
+    } else {
+        (script_outline(cx, params, target, page, &document, interactive).await?, None)
+    };
+    let key = format!(
+        "{interactive} {} {}",
+        text(params, "ref").unwrap_or_default(),
+        text(params, "selector").unwrap_or_default()
+    );
+    let url = target.tab.url.clone();
+    let previous = cx.update_global::<Agents, _>(|agents, _| {
+        let service = &mut agents.service;
+        match refs {
+            Some(refs) => {
+                service.refs.insert(tab.clone(), (document, refs));
+                service.script_refs.remove(&tab);
+            }
+            None => {
+                service.refs.remove(&tab);
+                service.script_refs.insert(tab.clone(), document);
+            }
+        }
+        let labels = service.labels.entry(tab.clone()).or_default();
+        for label in report::ref_labels(outline.clone()) {
+            if let Some(number) = label.reference.get(1..).and_then(|digits| digits.parse::<i64>().ok()) {
+                let floor = service.floor.entry(tab.clone()).or_default();
+                *floor = (*floor).max(number);
+            }
+            labels.insert(label.reference.clone(), label);
+        }
+        let outlines = service.outlines.entry(tab.clone()).or_insert_with(|| (url.clone(), HashMap::new()));
+        if outlines.0 != url {
+            *outlines = (url.clone(), HashMap::new());
+        }
+        outlines.1.insert(key, outline.clone())
+    });
+    Ok((outline, previous))
+}
+
+/// The outline from DevTools' accessibility tree, as Chromium gives it.
+async fn accessibility_outline(
+    cx: &AsyncApp,
+    params: &Params,
+    target: &Target,
+    page: PageId,
+    document: &str,
+    interactive: bool,
+) -> Result<core::CoreAgentOutline, String> {
+    let tab = target.tab.id.clone();
     let tree = tree(cx, page, json!({})).await?;
     let known = cx.update_global::<Agents, _>(|agents, _| {
         let service = &mut agents.service;
         match service.refs.get(&tab) {
-            Some((known, refs)) if *known == document => refs.clone(),
+            Some((known, refs)) if known == document => refs.clone(),
             _ => {
                 retire(service, &tab);
                 // A placeholder ref on no node carries the numbering on from the tab's earlier documents.
@@ -1080,32 +1162,52 @@ async fn outline(
         None
     };
     let frames = frame_trees(cx, page, &tree).await;
-    let outline = core::outline(tree, frames, interactive, known, scope)
-        .ok_or("That element is not in the page's accessibility tree.")?;
-    let key = format!(
-        "{interactive} {} {}",
-        text(params, "ref").unwrap_or_default(),
-        text(params, "selector").unwrap_or_default()
-    );
-    let url = target.tab.url.clone();
-    let previous = cx.update_global::<Agents, _>(|agents, _| {
-        let service = &mut agents.service;
-        service.refs.insert(tab.clone(), (document, outline.refs));
-        let labels = service.labels.entry(tab.clone()).or_default();
-        for label in report::ref_labels(outline.text.clone()) {
-            if let Some(number) = label.reference.get(1..).and_then(|digits| digits.parse::<i64>().ok()) {
-                let floor = service.floor.entry(tab.clone()).or_default();
-                *floor = (*floor).max(number);
-            }
-            labels.insert(label.reference.clone(), label);
-        }
-        let outlines = service.outlines.entry(tab.clone()).or_insert_with(|| (url.clone(), HashMap::new()));
-        if outlines.0 != url {
-            *outlines = (url.clone(), HashMap::new());
-        }
-        outlines.1.insert(key, outline.text.clone())
+    core::outline(tree, frames, interactive, known, scope)
+        .ok_or_else(|| "That element is not in the page's accessibility tree.".into())
+}
+
+/// The outline from the page's own DOM, for an engine without DevTools' accessibility tree (WebKit, Ladybird), as
+/// the Mac app's agent takes it there: the page keeps the elements by ref in `window[store_key()]`, so refs last as
+/// long as its document.
+async fn script_outline(
+    cx: &AsyncApp,
+    params: &Params,
+    target: &Target,
+    page: PageId,
+    document: &str,
+    interactive: bool,
+) -> Result<String, String> {
+    let tab = target.tab.id.clone();
+    let root = if params.contains_key("ref") || params.contains_key("selector") {
+        let node = node(cx, params, target, page, true).await?;
+        script_node(&node).map(|(expression, _)| format!("(({expression}) ?? null)"))
+    } else {
+        None
+    };
+    let (known, floor) = cx.update_global::<Agents, _>(|agents, _| {
+        let service = &agents.service;
+        (service.script_refs.get(&tab).cloned(), service.floor.get(&tab).copied().unwrap_or(0))
     });
-    Ok((outline.text, previous))
+    if known.as_deref() != Some(document) {
+        cx.update_global::<Agents, _>(|agents, _| retire(&mut agents.service, &tab));
+        // The page's store numbers refs on from the tab's earlier documents.
+        let store = core::javascript_literal(store_key().to_owned());
+        run(
+            cx,
+            page,
+            &format!(
+                "window[{store}] ??= {{byRef: new Map(), refOf: new WeakMap(), next: {}}}; true",
+                floor + 1
+            ),
+        )
+        .await
+        .ok();
+    }
+    let script = core::page_outline_script(store_key().to_owned(), interactive, root);
+    match run(cx, page, &script).await? {
+        Value::String(text) => Ok(text),
+        _ => Err("That element is not on the page.".into()),
+    }
 }
 
 async fn snapshot(cx: &AsyncApp, params: &Params) -> Answer {
@@ -1183,7 +1285,13 @@ fn node<'a>(
             return ref_node(cx, reference, target, page, reading).await;
         }
         let selector = required(params, "selector")?;
-        devtools(cx, page, "DOM.enable", json!({})).await?;
+        if devtools(cx, page, "DOM.enable", json!({})).await.is_err() {
+            let literal = core::javascript_literal(selector.to_owned());
+            return Ok(json!({
+                SCRIPT_NODE: format!("document.querySelector({literal})"),
+                SCRIPT_MISSING: format!("Nothing matches {selector}."),
+            }));
+        }
         let document = devtools(cx, page, "DOM.getDocument", json!({})).await?;
         let root = document
             .get("root")
@@ -1223,12 +1331,24 @@ async fn ref_node(cx: &AsyncApp, reference: &str, target: &Target, page: PageId,
          (`snapshot -i`)."
     );
     let gone = format!("{reference} is gone from the page{seen}. Take a fresh snapshot (`snapshot -i`).");
+    let unknown = format!("No {reference} on this page. Take a snapshot first (`snapshot -i`).");
     let Some((document, refs)) = known else {
-        return Err(if earlier {
-            earlier_error
-        } else {
-            format!("No {reference} on this page. Take a snapshot first (`snapshot -i`).")
-        });
+        if earlier {
+            return Err(earlier_error);
+        }
+        // The page keeps the element itself, so it can't become another one; it can only leave the page.
+        let script_document = cx.update_global::<Agents, _>(|agents, _| agents.service.script_refs.get(&tab).cloned());
+        let Some(script_document) = script_document else { return Err(unknown) };
+        if document_id(cx, page, &target.tab.url).await != script_document {
+            return Err(earlier_error);
+        }
+        let store = core::javascript_literal(store_key().to_owned());
+        let literal = core::javascript_literal(name.clone());
+        return Ok(json!({
+            SCRIPT_NODE: format!("((e) => e && e.isConnected ? e : null)(window[{store}]?.byRef.get({literal}))"),
+            // A ref no snapshot showed is unknown rather than gone.
+            SCRIPT_MISSING: if label.is_none() { unknown } else { gone },
+        }));
     };
     let Some(backend) =
         refs.iter().find(|known| known.name == name && known.node != NUMBERING_NODE).map(|known| known.node)
@@ -1311,6 +1431,23 @@ async fn ref_node(cx: &AsyncApp, reference: &str, target: &Target, page: PageId,
 }
 
 async fn center(cx: &AsyncApp, page: PageId, node: &Value) -> Result<(f64, f64), String> {
+    if let Some((expression, missing)) = script_node(node) {
+        let value = run(
+            cx,
+            page,
+            &format!(
+                "(() => {{ const e = {expression}; if (!e) return null;\ntry {{ e.scrollIntoView({{block: 'center', \
+                 inline: 'center', behavior: 'instant'}}); }} catch (_) {{ e.scrollIntoView(); }}\nconst r = \
+                 e.getClientRects()[0]; return r ? [r.left + r.width / 2, r.top + r.height / 2] : []; }})()"
+            ),
+        )
+        .await?;
+        let Value::Array(point) = value else { return Err(missing.to_owned()) };
+        return match point.as_slice() {
+            [x, y] => Ok((x.as_f64().unwrap_or(0.), y.as_f64().unwrap_or(0.))),
+            _ => Err("That element has no place on screen.".into()),
+        };
+    }
     devtools(cx, page, "DOM.scrollIntoViewIfNeeded", node.clone()).await.ok();
     let quads = devtools(cx, page, "DOM.getContentQuads", node.clone()).await?;
     let quad: Vec<f64> = quads
@@ -1386,13 +1523,19 @@ async fn click(cx: &AsyncApp, params: &Params, count: i64) -> Answer {
         events.push(("mousePressed", 1, click));
         events.push(("mouseReleased", 0, click));
     }
-    for (kind, buttons, click_count) in events {
+    for (index, (kind, buttons, click_count)) in events.into_iter().enumerate() {
         let mut event = json!({"type": kind, "x": x, "y": y, "buttons": buttons});
         if kind != "mouseMoved" {
             event["button"] = "left".into();
             event["clickCount"] = click_count.into();
         }
-        devtools(cx, page, "Input.dispatchMouseEvent", event).await?;
+        let sent = devtools(cx, page, "Input.dispatchMouseEvent", event).await;
+        // An engine that takes no input of DevTools' gets the same events from a script.
+        if sent.is_err() && index == 0 {
+            call(cx, page, &core::click_script(), vec![count.into()], &node).await?;
+            break;
+        }
+        sent?;
     }
     Ok(summary(cx, &target.tab.id).into())
 }
@@ -1534,7 +1677,33 @@ async fn upload(cx: &AsyncApp, params: &Params) -> Answer {
                 .into());
         }
     }
-    devtools(cx, page, "DOM.enable", json!({})).await?;
+    if devtools(cx, page, "DOM.enable", json!({})).await.is_err() {
+        // Without DevTools' DOM the page gets the files' bytes.
+        let mut payload = Vec::new();
+        let mut total = 0;
+        for file in &files {
+            let data = std::fs::read(file).map_err(|error| format!("{file}: {error}"))?;
+            total += data.len();
+            if total > SCRIPT_UPLOAD_LIMIT {
+                return Err("This engine takes up to 50 MB of files at once.".into());
+            }
+            let path = std::path::Path::new(file);
+            let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+            let extension = path.extension().map(|extension| extension.to_string_lossy().to_lowercase());
+            payload.push(json!({
+                "name": name,
+                "type": media_type(extension.as_deref().unwrap_or_default()),
+                "data": openarc_core::base64::encode(&data),
+            }));
+        }
+        let script = report::file_fill_script(key.clone(), Value::from(payload).to_string());
+        if run(cx, page, &script).await?.as_bool() != Some(true) {
+            return Err("The file field is gone from the page.".into());
+        }
+        let mut result = summary(cx, &target.tab.id);
+        result.insert("files".into(), files.into());
+        return Ok(result.into());
+    }
     let field =
         devtools(cx, page, "Runtime.evaluate", json!({"expression": format!("window[{literal}].input")})).await?;
     let object = field
@@ -1552,6 +1721,29 @@ async fn upload(cx: &AsyncApp, params: &Params) -> Answer {
     let mut result = summary(cx, &target.tab.id);
     result.insert("files".into(), files.into());
     Ok(result.into())
+}
+
+/// A file's media type by its extension, for a page that takes the file's bytes from a script.
+fn media_type(extension: &str) -> &'static str {
+    match extension {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "heic" => "image/heic",
+        "svg" => "image/svg+xml",
+        "pdf" => "application/pdf",
+        "txt" | "md" => "text/plain",
+        "csv" => "text/csv",
+        "html" | "htm" => "text/html",
+        "json" => "application/json",
+        "zip" => "application/zip",
+        "mp4" => "video/mp4",
+        "mov" => "video/quicktime",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        _ => "application/octet-stream",
+    }
 }
 
 /// Clicks a check box, radio button or switch when it isn't already in the wanted state.
@@ -1642,6 +1834,24 @@ fn output_path(params: &Params, extension: &str) -> String {
 }
 
 async fn clip(cx: &AsyncApp, page: PageId, node: &Value) -> Answer {
+    if let Some((expression, missing)) = script_node(node) {
+        let value = run(
+            cx,
+            page,
+            &format!(
+                "(() => {{ const e = {expression}; if (!e) return null; e.scrollIntoView({{block: 'nearest'}});\nconst \
+                 r = e.getBoundingClientRect(); return [r.left + scrollX, r.top + scrollY, r.width, r.height]; }})()"
+            ),
+        )
+        .await?;
+        let Value::Array(rect) = value else { return Err(missing.to_owned()) };
+        let rect: Vec<f64> = rect.iter().filter_map(Value::as_f64).collect();
+        let [x, y, width, height] = rect.as_slice() else { return Err("That element has no place on screen.".into()) };
+        if *width < 1. || *height < 1. {
+            return Err("That element has no size.".into());
+        }
+        return Ok(json!({"x": x, "y": y, "width": width, "height": height, "scale": 1}));
+    }
     devtools(cx, page, "DOM.scrollIntoViewIfNeeded", node.clone()).await.ok();
     let quads = devtools(cx, page, "DOM.getContentQuads", node.clone()).await?;
     let quad: Vec<f64> = quads
@@ -1674,6 +1884,25 @@ async fn show_ref_labels(cx: &AsyncApp, target: &Target, page: PageId) -> Result
     params.insert("tab".into(), target.tab.id.clone().into());
     params.insert("interactive".into(), true.into());
     snapshot(cx, &params).await?;
+    let scripted = cx.update_global::<Agents, _>(|agents, _| agents.service.script_refs.contains_key(&target.tab.id));
+    if scripted {
+        // The page keeps its refs: it measures them itself.
+        let store = core::javascript_literal(store_key().to_owned());
+        let boxes = run(
+            cx,
+            page,
+            &format!(
+                "[...(window[{store}]?.byRef ?? new Map()).entries()].filter(([, e]) => e.isConnected)\n.map(([ref, e]) => \
+                 {{ const r = e.getBoundingClientRect(); return {{ref, x: r.left, y: r.top, width: r.width, height: \
+                 r.height}}; }})\n.filter((b) => b.width > 0 && b.height > 0 && b.y < innerHeight && b.y + b.height > \
+                 0).slice(0, {MAXIMUM_LABELS})"
+            ),
+        )
+        .await?;
+        let boxes = boxes.as_array().cloned().unwrap_or_default();
+        run(cx, page, &core::show_labels_script(Value::from(boxes.clone()).to_string())).await?;
+        return Ok(boxes.iter().filter_map(|item| item.get("ref").and_then(Value::as_str).map(str::to_owned)).collect());
+    }
     let mut refs = cx
         .update_global::<Agents, _>(|agents, _| agents.service.refs.get(&target.tab.id).map(|(_, refs)| refs.clone()))
         .unwrap_or_default();
