@@ -805,7 +805,7 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
     /// What the panel shows now.
     fn site_snapshot(&self, window: &Window) -> Snapshot;
     /// The card's top left in the window, and where its arrow's tip is from the card's leading edge.
-    fn site_controls_place(&self, height: f32, window: &Window) -> (gpui::Point<Pixels>, f32);
+    fn site_controls_place(&self, height: f32, window: &Window, cx: &gpui::App) -> (gpui::Point<Pixels>, f32);
     fn site_controls_event(&mut self, event: SiteControlsEvent, window: &mut Window, cx: &mut Context<Self>);
     /// An address the panel links to: a tab in the browser window, the browser from an installed site's window.
     fn open_site_link(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>);
@@ -815,7 +815,7 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
         let snapshot = self.site_snapshot(window);
         let height = snapshot.height();
         let dark = snapshot.dark;
-        let (origin, tip_x) = self.site_controls_place(height, window);
+        let (origin, tip_x) = self.site_controls_place(height, window, cx);
         let options = gpui::WindowOptions {
             // On the browser window's display: GPUI places a window on the main one otherwise.
             display_id: window.display(cx).map(|display| display.id()),
@@ -1337,7 +1337,7 @@ impl SiteControlsHost for BrowserWindow {
     }
 
     /// The popover's place: its card centered under the site button, the arrow's tip below it, kept in the window.
-    fn site_controls_place(&self, height: f32, window: &Window) -> (gpui::Point<Pixels>, f32) {
+    fn site_controls_place(&self, height: f32, window: &Window, cx: &gpui::App) -> (gpui::Point<Pixels>, f32) {
         let viewport = window.viewport_size();
         // In the site toolbar it hangs under the toolbar's button, its arrow's tip 2 pt below it as in the sidebar.
         if let Some(button) = self.toolbar_item_bounds("siteControls") {
@@ -1355,7 +1355,16 @@ impl SiteControlsHost for BrowserWindow {
         } else {
             theme::CONTENT_EDGE_INSET + px(64.)
         };
-        let button_center = row_right - px(5. + 14.);
+        // The site button stands one action (28 pt) before the row's end when the Chat button follows it
+        // (`header.rs`).
+        #[cfg(target_os = "macos")]
+        let chat_slot = if self.shows_chat_button(cx) { 28. } else { 0. };
+        #[cfg(not(target_os = "macos"))]
+        let chat_slot = {
+            let _ = cx;
+            0.
+        };
+        let button_center = row_right - px(5. + 14. + chat_slot);
         let row_top = theme::SIDEBAR_OUTER_PADDING + theme::CHROME_BUTTON_SIZE + theme::SIDEBAR_SECTION_SPACING;
         let left = (button_center - px(WIDTH / 2.)).max(px(5.)).min(viewport.width - px(WIDTH + 5.));
         let top = (row_top + px(TIP_BELOW_ROW)).min(viewport.height - px(height + ARROW + 5.)).max(px(0.));

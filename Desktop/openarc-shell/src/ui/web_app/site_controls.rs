@@ -425,7 +425,7 @@ impl SiteControlsHost for WebApp {
 
     /// The card centered under the Extensions button, its arrow's tip at the button's bottom edge. As a popover, it
     /// may reach past the window's edge.
-    fn site_controls_place(&self, height: f32, window: &Window) -> (Point<Pixels>, f32) {
+    fn site_controls_place(&self, height: f32, window: &Window, _cx: &gpui::App) -> (Point<Pixels>, f32) {
         let viewport = window.viewport_size();
         let edge = if window.is_fullscreen() { px(0.) } else { EDGE };
         let button = theme::CHROME_BUTTON_SIZE;
