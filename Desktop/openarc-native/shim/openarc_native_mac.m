@@ -235,7 +235,9 @@ static void OpenArcHideTitlebar(NSWindow* window) {
 /// active app its top edge showed as a hairline across whatever lay under the window's clear top, as a tooltip's
 /// window reaches 32 points above its bubble.
 static void OpenArcHidePopupTitlebar(NSWindow* window) {
-  if ((window.styleMask & NSWindowStyleMaskTitled) && window.titlebarAppearsTransparent) {
+  // A closable child window (Settings) keeps its title bar: its close, minimize and zoom buttons live in it.
+  if ((window.styleMask & NSWindowStyleMaskTitled) && !(window.styleMask & NSWindowStyleMaskClosable)
+      && window.titlebarAppearsTransparent) {
     OpenArcHideTitlebar(window);
   }
 }
