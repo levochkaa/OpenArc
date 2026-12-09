@@ -19,8 +19,6 @@ const PRIVACY_URL: &str = "openarc://settings/privacy";
 const NOTIFICATIONS_URL: &str = "openarc://settings/content/notifications";
 const SITE_SEARCH_NAME_WIDTH: f32 = 140.;
 const SITE_SEARCH_KEYWORD_WIDTH: f32 = 120.;
-const TEMPORARY_TAB_LIFETIME: &str = "browser.settings.temporaryTabLifetime";
-const LOCAL_ARCHIVAL_OFF: &str = "browser.settings.localAutomaticTabArchivalOff";
 
 pub(super) fn render(
     view: &mut SettingsWindow,
