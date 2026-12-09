@@ -949,61 +949,21 @@ static BOOL OpenArcOverrideWindowMethod(NSWindow* window, SEL selector, IMP impl
   return YES;
 }
 
-static const void* OpenArcFollowsParentKey = &OpenArcFollowsParentKey;
+static const void* OpenArcAlwaysActiveKey = &OpenArcAlwaysActiveKey;
 
-/// A popover window's `_hasActiveAppearance`: its parent's, as a popover's window shares its parent's first
-/// responder, so its glass looks active while the window it points from does, whether or not the popover itself has
-/// the keys.
+/// A popover window's `_hasActiveAppearance`: always active, so its glass keeps one look whether or not it, the window
+/// it points from or the app has the keys, as the shell's other materials keep `NSVisualEffectStateActive`.
 static BOOL OpenArcPopoverWindowHasActiveAppearance(NSWindow* self, SEL _cmd) {
+  if (objc_getAssociatedObject(self, OpenArcAlwaysActiveKey)) {
+    return YES;
+  }
   IMP inherited = OpenArcInheritedImplementation(self, _cmd, (IMP)OpenArcPopoverWindowHasActiveAppearance);
-  BOOL own = inherited ? ((BOOL (*)(id, SEL))inherited)(self, _cmd) : NO;
-  NSWindow* parent = self.parentWindow;
-  if (!objc_getAssociatedObject(self, OpenArcFollowsParentKey) || !parent) {
-    return own;
-  }
-  return ((BOOL (*)(id, SEL))objc_msgSend)(parent, _cmd);
-}
-
-/// Has a popover's views take its active look again, as a key change of its own window has them do.
-static void OpenArcRefreshPopoverAppearance(NSWindow* popover) {
-  SEL changed = NSSelectorFromString(@"_windowChangedKeyState");
-  if ([popover.contentView respondsToSelector:changed]) {
-    ((void (*)(id, SEL))objc_msgSend)(popover.contentView, changed);
-  }
-}
-
-/// The popovers of a window that becomes or stops being key or main, or of every window as the app activates or
-/// deactivates, take their look from it again.
-static void OpenArcWatchPopoverParents(void) {
-  static dispatch_once_t once;
-  dispatch_once(&once, ^{
-    void (^refresh)(NSNotification*) = ^(NSNotification* notification) {
-      NSArray<NSWindow*>* parents =
-          [notification.object isKindOfClass:NSWindow.class] ? @[ notification.object ] : NSApp.windows;
-      for (NSWindow* parent in parents) {
-        for (NSWindow* child in parent.childWindows) {
-          if (objc_getAssociatedObject(child, OpenArcFollowsParentKey)) {
-            OpenArcRefreshPopoverAppearance(child);
-          }
-        }
-      }
-    };
-    NSNotificationCenter* center = NSNotificationCenter.defaultCenter;
-    for (NSNotificationName name in @[
-           NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification, NSWindowDidBecomeMainNotification,
-           NSWindowDidResignMainNotification, NSApplicationDidBecomeActiveNotification,
-           NSApplicationDidResignActiveNotification
-         ]) {
-      [center addObserverForName:name object:nil queue:nil usingBlock:refresh];
-    }
-  });
+  return inherited ? ((BOOL (*)(id, SEL))inherited)(self, _cmd) : NO;
 }
 
 /// A popover's window: borderless, so the system draws no title bar edge or corner mask of its own over the card
-/// the shell draws, and with the system's shadow around the card's shape, as an `NSPopover`'s. Its look follows the
-/// window it points from, once attached to it: active while that one is, as `NSPopover`'s window shares its
-/// parent's first responder (`_sharesParentFirstResponder`), here without sharing the keys, which a popover's own
-/// fields take.
+/// the shell draws, and with the system's shadow around the card's shape, as an `NSPopover`'s. Its glass always
+/// shows its active look, while the keys stay with the window it points from unless a popover's field takes them.
 void oa_native_make_popover_window(void* view) {
   NSWindow* window = ((__bridge NSView*)view).window;
   window.styleMask = NSWindowStyleMaskBorderless | (window.styleMask & NSWindowStyleMaskNonactivatingPanel);
@@ -1013,8 +973,7 @@ void oa_native_make_popover_window(void* view) {
   [window invalidateShadow];
   if (OpenArcOverrideWindowMethod(window, NSSelectorFromString(@"_hasActiveAppearance"),
                                   (IMP)OpenArcPopoverWindowHasActiveAppearance)) {
-    objc_setAssociatedObject(window, OpenArcFollowsParentKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    OpenArcWatchPopoverParents();
+    objc_setAssociatedObject(window, OpenArcAlwaysActiveKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   }
 }
 
@@ -1332,10 +1291,6 @@ void oa_native_attach_child_window(void* parent, void* child) {
   if (childWindow.parentWindow != parentWindow) {
     [childWindow.parentWindow removeChildWindow:childWindow];
     [parentWindow addChildWindow:childWindow ordered:NSWindowAbove];
-    // A popover takes its look from the window it now points from.
-    if (objc_getAssociatedObject(childWindow, OpenArcFollowsParentKey)) {
-      OpenArcRefreshPopoverAppearance(childWindow);
-    }
   }
 }
 

@@ -658,17 +658,17 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   the shadow and the light rim of a key popover follow the card and its arrow; without it a popover that took the
   keys showed a thin outline along the window's rectangle, outside the card's corners. Checked: the window answers
   the outline (236 × 338, as AppKit's answers its own); the key look itself needs the app in front, unchecked.
-  The glass takes its active look from the window the popover points from, as `NSPopover`'s window shares its
-  parent's first responder (`_sharesParentFirstResponder`, which `_hasActiveAppearance` follows): the popover's
-  window answers its parent's `_hasActiveAppearance` and looks again when that window becomes or stops being key or
-  main, or the app activates; without that the glass showed its inactive look, lighter and more blurred, until a
-  click in the popover gave it the keys and the flatter active one. The keys stay the popover's own when it takes
-  them, for the fields of the others. Checked in a background copy: with the browser window made main in lldb the
-  popover, never key, turns to the active look on that notification alone. `site-controls`,
+  The glass always shows its active look, whether or not the popover, the window it points from or the app has the
+  keys, as the shell's other materials keep `NSVisualEffectStateActive`: the popover's window answers
+  `_hasActiveAppearance` with yes. Following the window it points from made the glass lighter and more blurred
+  whenever that window was not key. The keys stay the popover's own when it takes them, for the fields of the
+  others. Checked in a background copy, the browser window answering `_hasActiveAppearance` no and then yes in lldb:
+  the popover's glass was the same to the pixel, where it had followed before. `site-controls`,
   `-reader-open`, `-dark-open`, `-lit` (the panel, Reader and Dark Mode lit) 5.4–5.6 % (6.6–6.8 % with the solid
   fill), nearly all of it glyph edges of the panel's dense text and its symbols at 1x; `site-controls-reader` and `-dark` 0.15 %. Curves
-  (`site-controls-open-motion`, `-close-motion`): open starts with AppKit's frame and peaks within about 10 ms of
-  it, settling some 60 ms sooner; close spans 92 ms in both. Summarize streams Apple Intelligence's summary into
+  (`site-controls-open-motion`, `-close-motion`), measured with the earlier scaling of what the window draws: open
+  started with AppKit's frame and peaked within about 10 ms of it, settling some 60 ms sooner; close spanned 92 ms
+  in both. Not measured again since the window animation became the system popover's own. Summarize streams Apple Intelligence's summary into
   Reader's head, or into a card over a page without an article, with the Mac app's prompt (**Apple Intelligence**
   below; Notify Me and New Boost from Description open their sheets from `ui/window/page_extras.rs`). Left: on
   Windows and Linux the panel shows without the Chrome engine's site
