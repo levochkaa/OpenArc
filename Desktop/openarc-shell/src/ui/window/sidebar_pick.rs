@@ -122,7 +122,9 @@ impl BrowserWindow {
             self.close_tab_id(tab, window, cx);
         }
         self.session.end_undo_batch();
-        self.clear_pick();
+        // The pick keeps what is still listed, as AppKit's `sidebarMultiSelection` does: a pinned tab ⌘W only
+        // unloads stays picked.
+        self.keep_pick();
         cx.notify();
         true
     }
