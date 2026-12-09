@@ -341,6 +341,38 @@ pub(super) fn tab_page_icon(url: &str, tab: Option<&str>, theme: &Theme) -> AnyE
             )
             .into_any_element();
     }
+    // Chromium's own pages show their symbol in the internal pages' blue (a clock for History, a gear for Settings),
+    // or Chromium's page icon, by address on every engine, as the Mac app's `BrowserFaviconFallbackStyle`.
+    if let Some(host) = openarc_core::web::internal_urls::internal_url_host(url.to_owned()) {
+        let symbol = match host.as_str() {
+            "history" => Some("clock.arrow.circlepath"),
+            "settings" => Some("gearshape.fill"),
+            "downloads" => Some("arrow.down.to.line"),
+            "bookmarks" => Some("star.fill"),
+            _ => None,
+        };
+        if let Some(symbol) = symbol {
+            let glyph = crate::ui::symbols::symbol(symbol, 13., crate::ui::symbols::Weight::Semibold);
+            let side = f32::from(theme::FAVICON_SIZE);
+            let scale = (side / f32::from(glyph.size.width)).min(side / f32::from(glyph.size.height));
+            return div()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    gpui::svg()
+                        .path(glyph.path)
+                        .w(glyph.size.width * scale)
+                        .h(glyph.size.height * scale)
+                        .text_color(theme.internal_page_icon),
+                )
+                .into_any_element();
+        }
+        if let Some(image) = favicons::web_ui_icon() {
+            return gpui::img(image).size_full().into_any_element();
+        }
+    }
     match favicons::tab_icon(url, tab) {
         Some(image) => gpui::img(image).size_full().into_any_element(),
         None => fallback_icon(theme),

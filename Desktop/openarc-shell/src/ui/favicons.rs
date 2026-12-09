@@ -334,6 +334,14 @@ pub fn forget(page_url: &str) {
     ICONS.with(|icons| icons.borrow_mut().remove(page_url));
 }
 
+/// The icon Chromium's own pages show (`ChromiumWebUIFavicon` in the Mac app's assets).
+pub(crate) fn web_ui_icon() -> Option<Arc<RenderImage>> {
+    thread_local! {
+        static ICON: Option<Arc<RenderImage>> = decode(include_bytes!("../../assets/icons/webui-favicon.png"));
+    }
+    ICON.with(Clone::clone)
+}
+
 pub(crate) fn decode(data: &[u8]) -> Option<Arc<RenderImage>> {
     let mut image = match image::load_from_memory(data) {
         Ok(image) => image.into_rgba8(),
