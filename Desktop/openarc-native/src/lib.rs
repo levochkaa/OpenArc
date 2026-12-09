@@ -2,6 +2,9 @@
 
 #[cfg(target_os = "macos")]
 pub mod agent;
+#[cfg(not(target_os = "macos"))]
+#[path = "agent_other.rs"]
+pub mod agent;
 pub mod bookmarks;
 #[cfg(target_os = "macos")]
 pub mod chat;
@@ -28,8 +31,8 @@ pub use x11::PageHolder;
 mod windows;
 #[cfg(windows)]
 pub use windows::{PageContainer, order_window_back, place_owned_popup};
-#[cfg(any(target_os = "linux", windows))]
 mod http;
+pub use http::download;
 
 #[cfg(target_os = "macos")]
 mod ffi {

@@ -1,5 +1,9 @@
 //! HTTP requests on Windows (WinHTTP) and Linux (the system's libcurl, loaded when first needed): what the Mac's URL
-//! loading does for `request`. Both follow the system's TLS settings and decompress gzip answers.
+//! loading does for `request`. Both follow the system's TLS settings and decompress gzip answers. [`download`] saves a
+//! large file on every platform (libcurl on the Mac too).
+
+// The Mac sends its requests through its own URL loading; only `download` and what it needs serve it here.
+#![cfg_attr(target_os = "macos", allow(dead_code))]
 
 /// How long a request may take, as on the Mac.
 const CONNECT_TIMEOUT_SECONDS: i32 = 20;
@@ -193,7 +197,203 @@ pub fn request(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&
     }
 }
 
-#[cfg(target_os = "linux")]
+/// Downloads `url` into `destination`, following redirects, with no limit on the whole transfer but 60 s without a
+/// byte; `progress` hears the bytes written so far and stops the download by answering false. Answers the final
+/// status (a 2xx one with the file complete), or why no answer came. Call it off the main thread.
+pub fn download(
+    url: &str,
+    destination: &std::path::Path,
+    progress: &mut dyn FnMut(u64) -> bool,
+) -> Result<u16, String> {
+    let mut file = std::fs::File::create(destination).map_err(|error| error.to_string())?;
+    let status = transfer(url, &mut file, progress);
+    if !matches!(status, Ok(200..=299)) {
+        drop(file);
+        let _ = std::fs::remove_file(destination);
+    }
+    status
+}
+
+#[cfg(windows)]
+fn transfer(url: &str, file: &mut std::fs::File, progress: &mut dyn FnMut(u64) -> bool) -> Result<u16, String> {
+    use std::{ffi::c_void, io::Write as _};
+
+    use windows_sys::Win32::Networking::WinHttp::*;
+
+    fn wide(text: &str) -> Vec<u16> {
+        text.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+    struct Handle(*mut c_void);
+    impl Drop for Handle {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                // SAFETY: a handle WinHTTP returned, closed once.
+                unsafe { WinHttpCloseHandle(self.0) };
+            }
+        }
+    }
+    let failed = || format!("WinHTTP error {}", std::io::Error::last_os_error());
+    let address = wide(url);
+    let mut parts = URL_COMPONENTS {
+        dwStructSize: std::mem::size_of::<URL_COMPONENTS>() as u32,
+        dwHostNameLength: u32::MAX,
+        dwUrlPathLength: u32::MAX,
+        dwExtraInfoLength: u32::MAX,
+        dwSchemeLength: u32::MAX,
+        ..Default::default()
+    };
+    // SAFETY: a NUL-terminated wide string and a sized structure; the parts point into `address`.
+    if unsafe { WinHttpCrackUrl(address.as_ptr(), 0, 0, &mut parts) } == 0 {
+        return Err(failed());
+    }
+    let slice = |pointer: *mut u16, length: u32| -> Vec<u16> {
+        if pointer.is_null() {
+            return vec![0];
+        }
+        // SAFETY: WinHTTP's part of `address`, `length` characters long.
+        let mut part = unsafe { std::slice::from_raw_parts(pointer, length as usize) }.to_vec();
+        part.push(0);
+        part
+    };
+    let host = slice(parts.lpszHostName, parts.dwHostNameLength);
+    let mut path = slice(parts.lpszUrlPath, parts.dwUrlPathLength);
+    path.pop();
+    path.extend(slice(parts.lpszExtraInfo, parts.dwExtraInfoLength));
+    let secure = parts.nScheme == 2;
+    let agent = wide("OpenArc");
+    let verb = wide("GET");
+    // SAFETY: valid wide strings; every handle closes as it goes out of scope. WinHTTP follows redirects itself.
+    unsafe {
+        let session = Handle(WinHttpOpen(
+            agent.as_ptr(),
+            WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+            std::ptr::null(),
+            std::ptr::null(),
+            0,
+        ));
+        if session.0.is_null() {
+            return Err(failed());
+        }
+        let timeout = CONNECT_TIMEOUT_SECONDS * 1000;
+        WinHttpSetTimeouts(session.0, timeout, timeout, 60_000, 60_000);
+        let connection = Handle(WinHttpConnect(session.0, host.as_ptr(), parts.nPort, 0));
+        if connection.0.is_null() {
+            return Err(failed());
+        }
+        let request = Handle(WinHttpOpenRequest(
+            connection.0,
+            verb.as_ptr(),
+            path.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            std::ptr::null(),
+            if secure { WINHTTP_FLAG_SECURE } else { 0 },
+        ));
+        if request.0.is_null() {
+            return Err(failed());
+        }
+        if WinHttpSendRequest(request.0, std::ptr::null(), 0, std::ptr::null(), 0, 0, 0) == 0
+            || WinHttpReceiveResponse(request.0, std::ptr::null_mut()) == 0
+        {
+            return Err(failed());
+        }
+        let mut status = 0u32;
+        let mut size = std::mem::size_of::<u32>() as u32;
+        if WinHttpQueryHeaders(
+            request.0,
+            WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+            std::ptr::null(),
+            (&mut status as *mut u32).cast(),
+            &mut size,
+            std::ptr::null_mut(),
+        ) == 0
+        {
+            return Err(failed());
+        }
+        if !(200..300).contains(&status) {
+            return Ok(status as u16);
+        }
+        let mut written = 0u64;
+        let mut buffer = vec![0u8; 1 << 16];
+        loop {
+            let mut read = 0u32;
+            if WinHttpReadData(request.0, buffer.as_mut_ptr().cast(), buffer.len() as u32, &mut read) == 0 {
+                return Err(failed());
+            }
+            if read == 0 {
+                break;
+            }
+            file.write_all(&buffer[..read as usize]).map_err(|error| error.to_string())?;
+            written += u64::from(read);
+            if !progress(written) {
+                return Err("cancelled".into());
+            }
+        }
+        Ok(status as u16)
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn transfer(url: &str, file: &mut std::fs::File, progress: &mut dyn FnMut(u64) -> bool) -> Result<u16, String> {
+    use std::ffi::{CString, c_char, c_long, c_void};
+
+    struct Sink<'a> {
+        file: &'a mut std::fs::File,
+        progress: &'a mut dyn FnMut(u64) -> bool,
+        written: u64,
+        failed: bool,
+    }
+
+    extern "C" fn write(data: *const c_char, size: usize, count: usize, sink: *mut c_void) -> usize {
+        use std::io::Write as _;
+        let length = size * count;
+        // SAFETY: libcurl hands `length` readable bytes and the `Sink` given as its write data.
+        let sink = unsafe { &mut *sink.cast::<Sink>() };
+        let bytes = unsafe { std::slice::from_raw_parts(data.cast::<u8>(), length) };
+        if sink.file.write_all(bytes).is_err() {
+            sink.failed = true;
+            return 0;
+        }
+        sink.written += length as u64;
+        // Fewer bytes than handed ends the transfer.
+        if (sink.progress)(sink.written) { length } else { 0 }
+    }
+
+    let curl = curl::library().ok_or("no libcurl")?;
+    let url = CString::new(url).map_err(|error| error.to_string())?;
+    let mut sink = Sink { file, progress, written: 0, failed: false };
+    // SAFETY: the functions come from libcurl with their documented signatures; every option's value outlives
+    // `perform`, and the handle is freed after it.
+    unsafe {
+        let handle = (curl.easy_init)();
+        if handle.is_null() {
+            return Err("no curl handle".into());
+        }
+        let set = curl.easy_setopt;
+        set(handle, curl::OPT_URL, url.as_ptr());
+        set(handle, curl::OPT_FOLLOWLOCATION, 1 as c_long);
+        set(handle, curl::OPT_FAILONERROR, 0 as c_long);
+        set(handle, curl::OPT_NOSIGNAL, 1 as c_long);
+        set(handle, curl::OPT_CONNECTTIMEOUT, CONNECT_TIMEOUT_SECONDS as c_long);
+        set(handle, curl::OPT_LOW_SPEED_LIMIT, 1 as c_long);
+        set(handle, curl::OPT_LOW_SPEED_TIME, 60 as c_long);
+        set(handle, curl::OPT_USERAGENT, c"OpenArc".as_ptr());
+        set(handle, curl::OPT_WRITEFUNCTION, write as extern "C" fn(*const c_char, usize, usize, *mut c_void) -> usize);
+        set(handle, curl::OPT_WRITEDATA, (&mut sink as *mut Sink).cast::<c_void>());
+        let performed = (curl.easy_perform)(handle);
+        let mut status: c_long = 0;
+        (curl.easy_getinfo)(handle, curl::INFO_RESPONSE_CODE, &mut status as *mut c_long);
+        (curl.easy_cleanup)(handle);
+        match performed {
+            0 => Ok(status as u16),
+            // CURLE_WRITE_ERROR: the sink stopped it.
+            23 if !sink.failed => Err("cancelled".into()),
+            code => Err(format!("libcurl error {code}")),
+        }
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod curl {
     use std::ffi::{c_char, c_int, c_long, c_void};
     use std::sync::OnceLock;
@@ -209,6 +409,11 @@ mod curl {
     pub const OPT_ACCEPT_ENCODING: c_int = 10102;
     pub const OPT_WRITEFUNCTION: c_int = 20011;
     pub const OPT_POSTFIELDSIZE_LARGE: c_int = 30120;
+    pub const OPT_FOLLOWLOCATION: c_int = 52;
+    pub const OPT_FAILONERROR: c_int = 45;
+    pub const OPT_LOW_SPEED_LIMIT: c_int = 19;
+    pub const OPT_LOW_SPEED_TIME: c_int = 20;
+    pub const OPT_USERAGENT: c_int = 10018;
     pub const INFO_RESPONSE_CODE: c_int = 0x200002;
     const GLOBAL_DEFAULT: c_long = 3;
     const RTLD_NOW: c_int = 2;
@@ -234,7 +439,7 @@ mod curl {
         CURL.get_or_init(|| {
             // SAFETY: dlopen and dlsym with NUL-terminated names; each symbol is cast to its documented signature.
             unsafe {
-                let handle = [c"libcurl.so.4", c"libcurl-gnutls.so.4"]
+                let handle = [c"libcurl.so.4", c"libcurl-gnutls.so.4", c"/usr/lib/libcurl.4.dylib"]
                     .iter()
                     .map(|name| dlopen(name.as_ptr(), RTLD_NOW))
                     .find(|handle| !handle.is_null())?;
@@ -260,7 +465,7 @@ mod curl {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, any(target_os = "linux", windows)))]
 mod tests {
     use std::io::{Read, Write};
 
