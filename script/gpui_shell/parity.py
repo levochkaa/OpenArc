@@ -2809,6 +2809,13 @@ SIDE_PANEL_STEPS: list[dict] = [
     {"name": "side-panel-open", "menubar_item": "Extensions > Parity Side Panel",
      "gpui_control": f"open-extension {SIDE_PANEL_EXTENSION}", "record": 0.8},
     {"name": "side-panel", "settle": 1.5},
+    # The gap before the panel resizes it (pointer): held 100 pt toward the page, its line shows and the panel is
+    # 460 pt wide; let go, it stays so; carried 300 pt the other way it stops at 280 pt.
+    {"name": "side-panel-resize", "drag": "browser.extensions.resize", "by": [-100, 0], "hold": True, "settle": 0.8,
+     "pointer": True},
+    {"name": "side-panel-resized", "settle": 1.0},
+    {"name": "side-panel-resize-narrow", "drag": "browser.extensions.resize", "by": [300, 0], "settle": 1.0,
+     "pointer": True},
     {"name": "side-panel-close", "press": "browser.extension-panel.close", "record": 0.8},
     {"name": "side-panel-closed", "settle": 1.5},
     {"name": "side-panel-done", "relaunch_defaults": {"browser.extensions.pinnedExtensionIDs": []}, "settle": 2.5},
