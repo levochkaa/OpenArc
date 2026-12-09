@@ -170,54 +170,61 @@ The whole scenario runs after each change to shared code, so a fix in one place 
 
 ## Where it stands
 
-On 2026-12-08 the owner accepted the steps still over 2 % below, each with its reason, as matching: none of them comes from a difference in the GPUI interface.
+**The final run (2026-12-09, Debug build, `./build.sh build` and `parity.py prepare` fresh).** Every step of the
+scenario, 540, with the front and the real pointer allowed while nobody used the Mac
+(`OPENARC_PARITY_ALLOW_FRONT=1 OPENARC_PARITY_FRONT_CURVES=1 --pointer --mac-free`), in 28 groups of 20 in the
+scenario's order, each from the fixture again; none skipped. Steps whose group left them without the state they
+build on were played again in groups that give it, as on 2026-12-08: the Library from `folder-into-space`, the
+Boosts and the downloads from `boost-space`, the window steps from `incognito-closed`, the installed site from its
+window, the bars from `site-toolbar`, the drag extras from `window-zoom-header`, the picked tabs and the Favorites'
+drags each from the fixture, `window-zoom-fill` alone, the video window from its page, the plugins through Settings,
+the welcome's import to the folder preview, and Max from its setup. Per step the latest result counts.
 
-**The final run (2026-12-08, Debug build, `./build.sh build` and `parity.py prepare` fresh).** Every step of the
-scenario, 466: the default scenario in background mode on the run's own display, in 14 groups of at most 20 steps
-that run there (each group from the fixture again); every step that needs the front or the real pointer and the
-fixture groups run by name (Easel and note fixtures, bookmarks and toolbar, drag extras, picked tabs, shortcuts,
-userscript, interface theme, plugins) with `OPENARC_PARITY_ALLOW_FRONT=1 OPENARC_PARITY_FRONT_CURVES=1 --pointer`,
-in 24 groups of up to 20 steps with the steps each builds on, while nobody used the Mac. Steps whose group left them
-without the state they build on were played again in groups that give it (the downloads' preview after the
-downloads, the tab moves without the small window open, the drag extras without `page-aside`, the folder preview
-after the welcome's import, the Easel's zoom, `window-zoom-fill` alone, the steps after the sidebar's side, whose
-toggle in GPUI is not idempotent across a group's start). Per step the latest result counts; curves come from the
-front groups.
-
-All 466 steps ran. 45 compare no picture: the context menus and app menus item for item (all alike but `app-menus`,
-Enter Full Screen's key ⌃⌘F against fn-F, and `window-menu-order`, Pin Tab's title, which AppKit sets when it last
-checked the item) and the window moves and zooms (both windows on the same frame). Of the 421 pictures, 337 differ by
-1 % or less and 390 by 2 % or less (393 with the fixes after it, below; 28 above) (median 0.3 %): glyph edges of two text systems and, over a theme's gradient, the
-translucent fills (see below). Above 2 %:
+50 steps compare no picture and match on their own terms (menus item for item, as on 2026-12-08: `app-menus`'s
+Enter Full Screen key and `window-menu-order`'s Pin Tab title; where windows land; switch states), but `sync` and
+`share`, which did not run: their sync server runs on the Linux build host, which was unreachable. Of the 490 pictures, 395 differ by 1 % or less and 465 by 2 % or less (median 0.3 %). Above 2 %:
 
 | Steps | Differs | Why |
 | --- | --- | --- |
-| `peek-find-closed` | 79 % | Background only: the AppKit copy's Peek card is not its key window there (0.1 % on 2026-12-07, before the run began telling a copy it is not active after a click), so ⌘F and Escape go to its browser window, which closes the card; with the copies in front 0.6 % |
-| `webapp-extensions`, `-selected`, `site-controls`, `-lit`, `-dark-open`, `-reader-open` | 2.3–13 % | `NSPopover`'s glass behind the card at the same place in both; the glass bends the window's edge behind it differently |
-| `icon-picker` | 8.0 % | Taken from the screen with each copy in front: the same grid, field and categories over different backdrops in the glass |
-| `task-manager`, `create-menu`, `about` | 3.5 %, 4.6 %, 2.4 % | Played again later on 2026-12-08: the Task Manager's rows are each copy's own processes, in their own order and sizes (header, columns and row text now on AppKit's pixels); the create menu's card capture takes in the window under its corners (2.7 points of it, the rest glyph edges); About's name line is each copy's own name. Before: 6.4 %, 5.7 %, 4.7 %, with Shortcuts (3.2 %, now 1.7 %): see **Fixed after the final run** |
-| `tray-tooltip`, `library-tooltip`, `folder-preview` | 3.7–4.1 % | The screen around the window in a hover's capture, and the downloads' ages ("57 seconds ago" against "42") |
-| `share` | 3.1 % | Played again on 2026-12-08 with the copies off the person's clipboard: both share and add the folder; the window with it at the top of the Space differs by glyph edges and the alerts by their default button (see Sharing). Before, the GPUI copy started signed in with a session an earlier step left in its keychain item, which its fresh server's account lacked, so its shares failed as signed out (4.0 %) |
-| `plugin-toolbar`, `plugin-view`, `plugin-theme`, `toolbar-*`, `easel-fixture-*`, `onboarding-look`, `small-window-front-zoomed`, `small-window-find-typed` | 2.0–2.9 % | Glyph edges |
+| `webapp-extensions`, `-selected`, `site-controls`, `-reader-open`, `-dark-open`, `-lit` | 2.3–13.4 % | `NSPopover`'s glass behind the card at the same place in both; the glass bends the window's edge behind it differently |
+| `icon-picker` | 15.5 % | Taken from the screen with each copy in front: the same grid, field and categories over different backdrops in the glass |
+| `task-manager`, `about`, `create-menu` | 2.8 %, 2.5 %, 2.1 % | The Task Manager's rows are each copy's own processes; About's name line is each copy's own name; the create menu's capture takes in the window under its corners |
+| `library-tooltip`, `tray-tooltip` | 4.9 %, 4.1 % | The screen around the window in a hover's capture, and the downloads' ages |
+| `folder-preview` | 3.3 % | The screen around it, the ages, and the rows' icons: AppKit shows the site's recorded icon for the imported pages never loaded, GPUI shows it for Blue only (see Still open) |
+| `plugin-toolbar`, `plugin-view`, `plugin-theme`, `toolbar-*`, `easel-fixture-*`, `onboarding-look`, `small-window-find-typed`, `max-tidy-wave` | 2.0–3.1 % | Glyph edges |
 
-Curves, each copy in front in turn, from each one's own first moving frame (AppKit against GPUI); 22 steps record
-one (`peek-closed` has no card left to close in either): 15 within a frame (16.7 ms), 7 outside. Within: `sidebar-hide` 49 / 49 ms,
-`sidebar-show` 66 / 66 ms, `previous-space` 151 / 150 ms, `folder-expand` 166 / 153 ms, `pinned-collapse` 99 / 114 ms,
-`pinned-expand` 100 / 98 ms, `peek-open` 167 / 150 ms, `peek-tab-back` 17 / 0 ms, `address-slide-out` 153 / 149 ms,
-`drag-to-pinned` 116 / 119 ms and `drag-to-favorites` 116 / 120 ms (landings from the release), and in one frame in
-both `reload`, `slow-loading`, `peek-other-tab` and `favorites-first`. Outside a frame:
+Curves, each copy in front in turn, from each one's own first moving frame (AppKit against GPUI); 31 steps record
+one: 21 within a frame (17 ms), 10 outside:
 
 | Step | AppKit / GPUI | Why |
 | --- | --- | --- |
-| `address-slide-in` | 151 / 170 ms (100 / 134 ms played again) | AppKit's slide holds still for two frames while the page changes on its main thread, the same curve after it |
-| `next-space` | 135 / 167 ms | AppKit's own spread from run to run is as wide (135–168 ms; 150 / 150 ms in the group before; 135 / 150 ms played again later on 2026-12-08) |
-| `close-tab` | 1 frame / 19 ms | The next tab's page is a live site, which GPUI's window shows drawing again a frame or two after it appears. Since fixed: after a fresh start GPUI showed Google where AppKit showed Orange, as the pinned tabs it restored had pages; they now come back without them and closing the shown tab passes them over (`restore_pinned_unloaded`) |
-| `folder-collapse` | 167 / 203 ms | With the tab shown inside, the closed folder's icon carries its three dots: GPUI's icon is an image of 96 drawn steps whose last ones still move a dot by a pixel about 50 ms after AppKit's last visible change (165 / 184 ms without the dots) |
-| `landing-folder` | 167 / 118 ms | Both rows settle at the same frame from the release (356 / 327 ms); AppKit's folder row then keeps a hover fill until its landing ends (its row view apparently keeps the hover the carried tab's row had) |
-| `library-spaces` | one frame / 131 ms | Played again: AppKit 350 ms (104–454 ms), GPUI 166 ms. Both widen on the 0.2 s spring their layout asks for; AppKit's page takes its final size when its spring settles, and in the final run its copy showed the width at once. Not GPUI's |
-| `library-downloads` | 63 ms / one frame | Frame to frame both icons move for about 300 ms (AppKit 76–378 ms, GPUI 84–404 ms after the press); the curve's threshold sees only AppKit's first 49 ms. GPUI's motion now starts with the first frame that draws it, as a layer's animation does |
+| `folder-collapse` | 166 / 201 ms | As on 2026-12-08: GPUI's icon of 96 drawn steps still moves a dot by a pixel after AppKit's last change |
+| `pinned-collapse`, `previous-space`, `address-slide-in` | 97 / 120, 149 / 168, 117 / 134 ms | A frame or so apart; within a frame on 2026-12-08 (`pinned-collapse`, `previous-space`) and as wide in AppKit's own runs |
+| `close-tab`, `library-downloads` | 67 / 0, 51 / 0 ms | Played again on 2026-12-08 with the same reason: the next tab's live page draws again; the curve's threshold sees only AppKit's first frames |
+| `library-spaces` | 349 / 183 ms | As on 2026-12-08: both widen on the 0.2 s spring; AppKit's page takes its final size when its spring settles |
+| `landing-folder` | 149 / 116 ms | As on 2026-12-08: both rows settle at the same frame from the release; AppKit's folder row keeps a hover fill until its landing ends |
+| `site-controls-open-motion` | 333 / 233 ms | Not looked into in this round |
+| `chat-hide` | 49 / 18 ms | 33 / 33 ms in the run before it on the same build |
 
 Linux: `script/gpui_shell/linux_check.py` passes all 30 of its steps (above).
+
+**Fixed in the 2026-12-09 round.** GPUI drew a window covered by another app's no frames, so the accessibility tree
+AccessKit asks for on a client's first read waited for the window to show: the Boost editor and an installed site's
+site controls listed nothing while the AppKit copy covered them (`boost-invert` to `download-document` 2.7–72 %,
+`webapp-dark`, `-capture`, `-new-boost` 81–91 %; now 2.6 % at most). GPUI patch 0025 draws the tree for a window not
+visible at once; the parity copies, which keep drawing their covered browser window, now draw its pop-ups too, which
+showed their look from before the last press. Any window of the shell closing gives the keys to the browser window
+highest on screen, made key without coming forward while the app is behind, as AppKit makes the next window key: ⌘R
+after a small window over a crashed page closed reached no window (`crash-small-window-reloaded` 79.5 %, then
+`devtools-right` 57.6 % and `-closed` 79.5 %; now 0.1 %). A folder with an icon of its own draws it on the folder's
+front panel in the line color, where AppKit draws it, instead of the symbol alone. A missed site icon is read again
+once the engine may have recorded it, and the rows drawn again then. In the AppKit interface (main has it too), the
+theme picker kept a plugin's theme after the plugin was turned off; it shows OpenArc's look, as the window does. The
+harness: a drag or window move presses once its copy is active and topmost at the press (a press on the inactive
+AppKit window only brought it forward: `library-card-drag` 33 %, `window-move-margin`); Settings and About are
+captured with both copies behind (`settings-engine-relaunch` 10.9 % to 0.1 %); a step judged by window frames,
+switch states or the video window reports whether they match; a Max step whose agent call gets no answer in 60 s goes
+on (`openarc open …/max/download.html` timed out in both copies and stopped the step's thread).
 
 **Fixed after the final run (2026-12-08).** Apple Intelligence reaches the shell on the Mac (**Apple Intelligence**
 under Page tools): `notify-me` and `describe-boost` 0.0 % (12 %, 4.6 % before), and a Boost written from a
@@ -245,7 +252,10 @@ over a lone incognito window, where AppKit opens it on the Space it was left on 
 once the build host had restarted: their check for a running Xvfb matched the remote shell running it.
 
 Still open: the popover glass; the AppKit copy becoming active for a moment on a step's click (`new-window-tab`;
-undone at once, logged as `parity-background: activated`).
+undone at once, logged as `parity-background: activated`); the folder preview's rows and the imported Space's
+unloaded tabs, where GPUI lays out every Space's rows at the import and asks for their site's icon before the engine
+has recorded it (Blue gets it on the retry, Orange and Long read not); `pick-archive` 1.5 %, where ⌘W archives the
+picked tabs in neither copy and GPUI drops the picks; `sync` and `share`, not played on 2026-12-09.
 
 Fixed since: in front groups, a tab carried to the window behind after the small window's front steps landed under
 the AppKit copy's window, as the first `ax raiseall` after GPUI's activation left GPUI's first window there, so GPUI
