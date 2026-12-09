@@ -1386,7 +1386,7 @@ impl SiteControlsHost for BrowserWindow {
         }
         if tools
             && cfg!(target_os = "macos")
-            && self.shown_page().is_some_and(|page| self.engine.page_engine_name(page) == "chrome")
+            && self.shown_page().is_some_and(|page| matches!(self.engine.page_engine_name(page), "chrome" | "ladybird"))
         {
             enabled.push(Key::CaptureFullPage);
         }

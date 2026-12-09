@@ -74,6 +74,9 @@ actions!(
 #[action(namespace = openarc, no_json)]
 pub struct OpenExtensionFromMenu(pub String);
 
+/// What Capture Full Page asks a page that reports no layout for: its whole content, as its engine draws it.
+const FULL_PAGE_WITHOUT_LAYOUT: &str = r#"{"format":"png","fromSurface":true,"captureBeyondViewport":true}"#;
+
 const APPEARANCE: &str = "browser.settings.appearancePreference";
 const JAVASCRIPT_FROM_APPLE_EVENTS: &str = "browser.settings.allowsJavaScriptFromAppleEvents";
 const HISTORY_URL: &str = "openarc://history/";
@@ -318,7 +321,8 @@ impl BrowserWindow {
     #[cfg(not(target_os = "macos"))]
     fn share_tab(&mut self, _: &ShareTab, _: &mut Window, _: &mut Context<Self>) {}
 
-    /// File ▸ Capture Full Page: the whole page, as tall as its content, on the clipboard.
+    /// File ▸ Capture Full Page: the whole page, as tall as its content, on the clipboard. A page whose engine reports
+    /// no layout (Ladybird) is asked for its whole content as it draws it ([`FULL_PAGE_WITHOUT_LAYOUT`]).
     fn capture_full_page(&mut self, _: &CaptureFullPage, _: &mut Window, cx: &mut Context<Self>) {
         let Some(page) = self.shown_page_id() else { return };
         let capture = self.engine.clone();
@@ -328,9 +332,14 @@ impl BrowserWindow {
             "Page.getLayoutMetrics",
             "{}",
             Box::new(move |metrics| {
-                // The content at the page's zoom, as the Mac app's capture asks for it.
-                let Some(params) = metrics.and_then(openarc_core::captures::full_page_screenshot_params) else {
-                    return;
+                // The content at the page's zoom, as the Mac app's capture asks for it; a page that reports no layout
+                // (Ladybird's) draws its whole content itself.
+                let params = match metrics {
+                    Some(metrics) => match openarc_core::captures::full_page_screenshot_params(metrics) {
+                        Some(params) => params,
+                        None => return,
+                    },
+                    None => FULL_PAGE_WITHOUT_LAYOUT.to_owned(),
                 };
                 capture.devtools(
                     page,
