@@ -252,6 +252,15 @@ void oa_native_hide_window_buttons(void* view) {
   OpenArcHideTitlebar(window);
 }
 
+/// Lets the window holding `view` go into full screen. With its zoom button hidden AppKit no longer offers it by
+/// itself, so the window's own Full Screen button, the shortcut and a page's fullscreen did nothing; the AppKit
+/// interface's windows say so the same way.
+void oa_native_allow_full_screen(void* view) {
+  NSWindow* window = ((__bridge NSView*)view).window;
+  window.collectionBehavior = (window.collectionBehavior & ~NSWindowCollectionBehaviorFullScreenNone) |
+                              NSWindowCollectionBehaviorFullScreenPrimary;
+}
+
 /// Leaves the window holding `view` out of the Window menu's list, as AppKit leaves an installed site's borderless
 /// window out, with the separator AppKit put above the list when it listed the window.
 void oa_native_exclude_from_windows_menu(void* view) {

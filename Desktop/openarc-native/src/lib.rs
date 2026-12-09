@@ -63,6 +63,7 @@ mod ffi {
         ) -> *mut u8;
         pub fn oa_native_free(bytes: *mut c_void);
         pub fn oa_native_hide_window_buttons(view: *mut c_void);
+        pub fn oa_native_allow_full_screen(view: *mut c_void);
         pub fn oa_native_exclude_from_windows_menu(view: *mut c_void);
         pub fn oa_native_keep_full_screen_after_center();
         pub fn oa_native_fetch(url: *const std::ffi::c_char, length: *mut usize) -> *mut u8;
@@ -449,6 +450,18 @@ pub fn symbol_image(name: &str, point_size: f64, weight: f64, scale: f64) -> Opt
 pub unsafe fn hide_window_buttons(view: *mut std::ffi::c_void) {
     // SAFETY: the caller vouches for the view.
     unsafe { ffi::oa_native_hide_window_buttons(view) }
+}
+
+/// macOS: lets the window holding `view` go into full screen, which a window with its zoom button hidden no longer
+/// offers by itself.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn allow_full_screen(view: *mut std::ffi::c_void) {
+    // SAFETY: the caller vouches for the view.
+    unsafe { ffi::oa_native_allow_full_screen(view) }
 }
 
 /// macOS: leaves the window holding `view` out of the Window menu's list of windows.

@@ -151,6 +151,7 @@ pub fn open(configuration: WebAppConfiguration, engine: Rc<dyn PageEngine>, acti
                 true
             });
             crate::platform::hide_system_window_buttons(window);
+            crate::platform::allow_full_screen(window);
             crate::platform::exclude_from_windows_menu(window);
             if !activate {
                 crate::platform::send_to_back(window);

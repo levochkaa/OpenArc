@@ -411,8 +411,9 @@ fn open(
             view.update(cx, |view, cx| view.window_closing(cx));
             true
         });
-        // The window draws its own controls in the sidebar.
+        // The window draws its own controls in the sidebar, its Full Screen button too.
         crate::platform::hide_system_window_buttons(window);
+        crate::platform::allow_full_screen(window);
         if !activate {
             crate::platform::send_to_back(window);
         }
