@@ -743,7 +743,9 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
     decisionHandler(WKNavigationActionPolicyCancel);
     return;
   }
-  if (action.navigationType == WKNavigationTypeLinkActivated && mainFrame) {
+  // A Command- or middle click opens a tab; the first load of a window the page opened (a context menu's Open Link in
+  // New Window carries its click) stays in that window.
+  if (action.navigationType == WKNavigationTypeLinkActivated && mainFrame && webView.backForwardList.currentItem) {
     const NSEventModifierFlags flags = action.modifierFlags;
     if ((flags & NSEventModifierFlagCommand) || action.buttonNumber == 2) {
       if (g_callbacks.open_requested) {
