@@ -97,10 +97,18 @@ static NSWindowOcclusionState AlwaysVisibleOcclusionState(__unused id self, __un
 /// Puts the window of `view` behind every other window without activating the app (`--no-activate`). It stands
 /// for a window a person looks at, so GPUI and the engine keep drawing it while other apps' windows cover it, as
 /// the AppKit window does.
-void oa_native_order_window_back(void* view) {
-  NSWindow* window = ((__bridge NSView*)view).window;
+static BOOL OpenArcDrawsCovered = NO;
+
+/// Keeps GPUI drawing the window while other windows cover it, as AppKit draws a covered window's changes.
+static void OpenArcKeepDrawingCovered(NSWindow* window) {
   const char* types = [[NSString stringWithFormat:@"%s@:", @encode(NSWindowOcclusionState)] UTF8String];
   class_replaceMethod(object_getClass(window), @selector(occlusionState), (IMP)AlwaysVisibleOcclusionState, types);
+}
+
+void oa_native_order_window_back(void* view) {
+  NSWindow* window = ((__bridge NSView*)view).window;
+  OpenArcKeepDrawingCovered(window);
+  OpenArcDrawsCovered = YES;
   [window orderBack:nil];
 }
 
@@ -1311,6 +1319,10 @@ void oa_native_attach_child_window(void* parent, void* child) {
   NSWindow* childWindow = ((__bridge NSView*)child).window;
   if (!parentWindow || !childWindow) {
     return;
+  }
+  // A pop-up of a window that draws while covered draws so too (its own window class, a panel's).
+  if (OpenArcDrawsCovered) {
+    OpenArcKeepDrawingCovered(childWindow);
   }
   childWindow.level = parentWindow.level;
   childWindow.collectionBehavior &= ~NSWindowCollectionBehaviorCanJoinAllSpaces;
