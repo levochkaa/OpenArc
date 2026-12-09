@@ -24,6 +24,8 @@ thread_local! {
     static SITE_ICONS: RefCell<HashMap<String, Option<Arc<RenderImage>>>> = RefCell::default();
     /// By page address: when the profile last had no icon for it.
     static SITE_MISSES: RefCell<HashMap<String, std::time::Instant>> = RefCell::default();
+    /// By page address: how many times the profile had no icon for it.
+    static MISS_COUNTS: RefCell<HashMap<String, u32>> = RefCell::default();
 }
 
 /// Reads icons and the history from the engine's profile folder from here on.
@@ -117,13 +119,29 @@ pub fn page_or_site_icon(page_url: &str) -> Option<Arc<RenderImage>> {
         return None;
     }
     let image = STORE.get().and_then(|store| {
-        let icons = store.page_icons(vec![page_url.to_owned()]);
+        let pages = vec![page_url.to_owned()];
+        // The core keeps a miss; asked again after a while, it reads the database again, as the engine records a
+        // site's icon some seconds after its page showed it (a row of a Space laid out before then kept none).
+        store.forget_missing_icons(&pages);
+        let icons = store.page_icons(pages);
         decode(&icons.get(page_url)?.0)
     });
     match &image {
         Some(_) => SITE_ICONS.with(|icons| icons.borrow_mut().insert(page_url.to_owned(), image.clone())),
         None => {
             SITE_MISSES.with(|misses| misses.borrow_mut().insert(page_url.to_owned(), std::time::Instant::now()));
+            // The rows ask again once the retry is due, a few times: nothing else may draw them by then.
+            let asked = MISS_COUNTS.with(|counts| {
+                let mut counts = counts.borrow_mut();
+                let count = counts.entry(page_url.to_owned()).or_insert(0);
+                *count += 1;
+                *count
+            });
+            if asked <= MISS_REDRAWS
+                && let Some(retry) = RETRY.get()
+            {
+                retry.try_send(()).ok();
+            }
             None
         }
     };
@@ -132,6 +150,11 @@ pub fn page_or_site_icon(page_url: &str) -> Option<Arc<RenderImage>> {
 
 /// The pages whose icon the icon service is asked for, each once, and where the answers go.
 static SERVICE: OnceLock<async_channel::Sender<String>> = OnceLock::new();
+/// A missed site icon's retry coming due: the windows draw again then.
+static RETRY: OnceLock<async_channel::Sender<()>> = OnceLock::new();
+/// How many times a page's missing site icon brings a redraw: the engine commits a page's icon to the profile some
+/// seconds after showing it.
+const MISS_REDRAWS: u32 = 5;
 
 thread_local! {
     static REQUESTED: RefCell<std::collections::HashSet<String>> = RefCell::default();
@@ -165,6 +188,16 @@ pub fn start_service(cx: &mut gpui::App) {
     if SERVICE.set(sender).is_err() {
         return;
     }
+    let (retry, retries) = async_channel::unbounded::<()>();
+    RETRY.set(retry).ok();
+    cx.spawn(async move |cx| {
+        while retries.recv().await.is_ok() {
+            cx.background_executor().timer(MISS_RETRY + std::time::Duration::from_millis(100)).await;
+            while retries.try_recv().is_ok() {}
+            cx.update(crate::ui::window::windows::redraw_all);
+        }
+    })
+    .detach();
     cx.spawn(async move |cx| {
         while let Ok(page_url) = receiver.recv().await {
             let Some(service) = openarc_core::web::links::favicon_service_url(page_url.clone()) else { continue };

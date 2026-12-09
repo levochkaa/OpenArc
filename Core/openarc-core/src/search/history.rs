@@ -525,6 +525,17 @@ impl CoreHistoryStore {
         }
         own_icon(&open_for_reading(&path).ok()?, url).ok().flatten()
     }
+
+    /// Forgets that the profile had no icon for these pages, so the next `page_icons` reads the database again: the
+    /// engine records a site's icon some seconds after its page showed it.
+    pub fn forget_missing_icons(&self, url_strings: &[String]) {
+        let mut state = self.lock();
+        for url in url_strings {
+            if state.icons.get(url).is_some_and(Option::is_none) {
+                state.icons.remove(url);
+            }
+        }
+    }
 }
 
 #[uniffi::export]
