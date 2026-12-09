@@ -107,7 +107,20 @@ pub(crate) fn action(command: &str) -> Option<Box<dyn Action>> {
         "toggleBookmarksBar" => Box::new(ToggleBookmarksBar),
         "toggleSiteToolbar" => Box::new(ToggleSiteToolbar),
         "customizeToolbar" => Box::new(CustomizeToolbar),
-        _ => return None,
+        "zoomIn" => Box::new(super::zoom::ZoomIn),
+        "zoomOut" => Box::new(super::zoom::ZoomOut),
+        "resetZoom" => Box::new(super::zoom::ZoomToActualSize),
+        "goToLastSidebarItem" => Box::new(GoToSidebarItem(None)),
+        "archiveTab" => Box::new(CloseTab),
+        #[cfg(target_os = "macos")]
+        "newChat" => Box::new(super::chat::NewChat),
+        #[cfg(target_os = "macos")]
+        "toggleChat" => Box::new(super::chat::ToggleChat),
+        command => {
+            let index =
+                command.strip_prefix("goToSidebarItem")?.parse::<usize>().ok().filter(|n| (1..=8).contains(n))?;
+            Box::new(GoToSidebarItem(Some(index - 1)))
+        }
     })
 }
 

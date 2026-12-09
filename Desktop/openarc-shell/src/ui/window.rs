@@ -119,6 +119,12 @@ struct OpenPasswordPrompt {
 #[action(namespace = openarc, no_json)]
 pub struct SelectSpace(pub usize);
 
+/// Go to Sidebar Item: ⌘1 to ⌘8 show the tab at that place in the sidebar (`Some(0)` is the first), ⌘9 the last
+/// (`None`); the Mac app keeps them as hidden Tabs menu items.
+#[derive(Clone, Debug, PartialEq, gpui::Action)]
+#[action(namespace = openarc, no_json)]
+pub struct GoToSidebarItem(pub Option<usize>);
+
 /// Spaces ▸ Change Profile ▸ a profile, by its folder: the selected Space takes it.
 #[derive(Clone, Debug, PartialEq, gpui::Action)]
 #[action(namespace = openarc, no_json)]
@@ -158,10 +164,16 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         KeyBinding::new(crate::ui::keys(format!("{primary}-{alt}-right")), NextSpace, None),
         KeyBinding::new(crate::ui::keys(format!("{primary}-{alt}-left")), PreviousSpace, None),
         KeyBinding::new(crate::ui::keys(format!("{primary}-s")), ToggleSidebar, None),
+        KeyBinding::new(crate::ui::keys(format!("{primary}-9")), GoToSidebarItem(None), None),
         KeyBinding::new(crate::ui::keys(format!("{primary}-q")), Quit, None),
         KeyBinding::new(crate::ui::keys(format!("{primary}-f")), FindInPage, None),
         KeyBinding::new(crate::ui::keys(format!("{primary}-e")), OpenExtensions, None),
     ]);
+    bindings.extend(
+        (0..8).map(|index| {
+            KeyBinding::new(crate::ui::keys(format!("{primary}-{}", index + 1)), GoToSidebarItem(Some(index)), None)
+        }),
+    );
     bindings
 }
 
@@ -185,6 +197,7 @@ fn reserve_shortcuts(view: &NativeView) {
     view.reserve_action::<PreviousTab>();
     view.reserve_action::<ClearToday>();
     view.reserve_action::<SelectSpace>();
+    view.reserve_action::<GoToSidebarItem>();
     view.reserve_action::<crate::ui::tab_switcher::ShowNextTab>();
     view.reserve_action::<crate::ui::tab_switcher::ShowPreviousTab>();
     view.reserve_action::<crate::ui::tab_switcher::CancelTabSwitcher>();
@@ -2061,6 +2074,17 @@ impl BrowserWindow {
         }
     }
 
+    fn go_to_sidebar_item(&mut self, action: &GoToSidebarItem, window: &mut Window, cx: &mut Context<Self>) {
+        let items = self.session.sidebar_item_tabs();
+        let tab = match action.0 {
+            Some(index) => items.get(index),
+            None => items.last(),
+        };
+        if let Some(tab) = tab.cloned() {
+            self.select_tab(&tab, window, cx);
+        }
+    }
+
     fn previous_tab(&mut self, _: &PreviousTab, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(tab) = self.session.tab_at_offset(-1) {
             self.select_tab(&tab, window, cx);
@@ -3721,6 +3745,7 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(Self::copy_url_as_markdown))
             .on_action(cx.listener(Self::stop_loading))
             .on_action(cx.listener(Self::next_tab))
+            .on_action(cx.listener(Self::go_to_sidebar_item))
             .on_action(cx.listener(Self::previous_tab))
             .on_action(cx.listener(Self::show_next_tab_in_switcher))
             .on_action(cx.listener(Self::show_previous_tab_in_switcher))

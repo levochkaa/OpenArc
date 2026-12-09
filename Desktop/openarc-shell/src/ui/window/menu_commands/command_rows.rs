@@ -84,11 +84,17 @@ impl BrowserWindow {
     /// while the page loads, Go Back with a page behind).
     pub(crate) fn can_do_command(&self, id: &str, state: &MenuState) -> bool {
         let shown = self.session.shown_tab();
+        let zoom = self.shown_page().map(|page| crate::ui::zoom::percent(self.engine.zoom_level(page)));
+        let space = &self.session.selected_space().id;
         let facts = Facts {
             has_tab: shown.is_some(),
+            zoom,
+            sidebar_items: self.session.sidebar_item_tabs().len(),
+            away_from_pinned: shown.is_some_and(|tab| tab.is_away_from_pinned()),
+            folders_to_collapse: self.session.can_set_folders_expanded(space, false),
+            folders_to_expand: self.session.can_set_folders_expanded(space, true),
             loading: shown.is_some_and(|tab| tab.loading),
             can_go_forward: shown.is_some_and(|tab| tab.can_go_forward),
-            has_sidebar_tabs: self.session.tab_at_offset(0).is_some(),
             incognito: self.is_incognito(),
         };
         shortcut_overrides::action(id).is_some() && available(id, state, &facts)
@@ -99,10 +105,17 @@ impl BrowserWindow {
 #[derive(Clone, Copy)]
 struct Facts {
     has_tab: bool,
+    /// The shown page's zoom, in percent.
+    zoom: Option<i64>,
+    /// How many places Go to Sidebar Item, Next Tab and Previous Tab go through.
+    sidebar_items: usize,
+    /// The shown tab is pinned and shows another page than its pinned one.
+    away_from_pinned: bool,
+    /// The Space has expanded folders, or collapsed ones.
+    folders_to_collapse: bool,
+    folders_to_expand: bool,
     loading: bool,
     can_go_forward: bool,
-    /// The sidebar lists a tab, which Next Tab and Previous Tab go through.
-    has_sidebar_tabs: bool,
     incognito: bool,
 }
 
@@ -145,7 +158,17 @@ fn display_title(id: &str, state: &MenuState) -> Option<String> {
 /// Whether the window can do the command now (`isCommandBarActionAvailable`).
 fn available(id: &str, state: &MenuState, facts: &Facts) -> bool {
     let extra = &state.extra;
-    let Facts { has_tab, loading, can_go_forward, has_sidebar_tabs, incognito } = *facts;
+    let Facts {
+        has_tab,
+        zoom,
+        sidebar_items,
+        away_from_pinned,
+        folders_to_collapse,
+        folders_to_expand,
+        loading,
+        can_go_forward,
+        incognito,
+    } = *facts;
     match id {
         "restoreLastClosedTab" => extra.can_restore_closed,
         "stopLoading" => loading,
@@ -160,7 +183,7 @@ fn available(id: &str, state: &MenuState, facts: &Facts) -> bool {
         | "copyLink"
         | "copyLinkAsMarkdown"
         | "findInPage"
-        | "jumpToSelection"
+        | "archiveTab"
         | "duplicateTab"
         | "renameTab"
         | "revealCurrentTab"
@@ -169,7 +192,21 @@ fn available(id: &str, state: &MenuState, facts: &Facts) -> bool {
         | "forceReload"
         | "clearCacheAndRefresh"
         | "clearCookiesAndRefresh" => has_tab,
-        "resetTabToPinnedURL" => has_tab && state.shown_pinned,
+        "resetTabToPinnedURL" => away_from_pinned,
+        // The Mac app's command list keeps Jump to Selection off, as Find and Replace.
+        "jumpToSelection" => false,
+        "collapseAllFolders" => folders_to_collapse,
+        "expandAllFolders" => folders_to_expand,
+        "zoomIn" => {
+            zoom.is_some_and(|zoom| zoom < crate::ui::zoom::PERCENTAGES[crate::ui::zoom::PERCENTAGES.len() - 1])
+        }
+        "zoomOut" => zoom.is_some_and(|zoom| zoom > crate::ui::zoom::PERCENTAGES[0]),
+        "resetZoom" => zoom.is_some_and(|zoom| zoom != 100),
+        "newChat" | "toggleChat" => extra.supports_chats,
+        "goToLastSidebarItem" => sidebar_items > 0,
+        id if id.starts_with("goToSidebarItem") => {
+            id["goToSidebarItem".len()..].parse::<usize>().is_ok_and(|place| sidebar_items >= place)
+        }
         "toggleDeveloperMode" => extra.developer_mode.is_some(),
         "editBoost" | "hideDistractingItems" => state.can_edit_boost,
         "newNote" | "importNotes" => extra.supports_notes,
@@ -182,7 +219,7 @@ fn available(id: &str, state: &MenuState, facts: &Facts) -> bool {
         "watchPage" => state.can_watch_page && !incognito,
         "viewDownloads" => !incognito,
         "goForward" => can_go_forward,
-        "selectNextTab" | "selectPreviousTab" => has_sidebar_tabs,
+        "selectNextTab" | "selectPreviousTab" => sidebar_items > 0,
         // The command bar lists Next Tab and Previous Tab once.
         "selectNextTabAlternate" | "selectPreviousTabAlternate" => false,
         "toggleSiteDarkMode" | "toggleVideoViewer" | "summarizePage" | "toggleReader" => state.can_use_page_tools,

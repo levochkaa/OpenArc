@@ -1488,16 +1488,7 @@ impl Session {
     /// Next Tab and Previous Tab: the tab `offset` places from the one shown, in the sidebar's order (Favorites,
     /// then the selected Space's pinned rows as they show, then its other tabs), wrapping around.
     pub fn tab_at_offset(&self, offset: i64) -> Option<TabId> {
-        let rows = self.selected_rows();
-        let collapsed = self.selected_space().is_pinned_section_collapsed;
-        let mut order = self.favorites();
-        if !collapsed {
-            order.extend(rows.pinned.into_iter().filter_map(|row| match row {
-                SidebarRow::Tab { id, .. } => Some(id),
-                SidebarRow::Folder { .. } => None,
-            }));
-        }
-        order.extend(rows.temporary);
+        let order = self.sidebar_order();
         if order.is_empty() {
             return None;
         }
@@ -1508,6 +1499,47 @@ impl Session {
             None => 0,
         };
         Some(order[next].clone())
+    }
+
+    /// The sidebar's tabs in its order: Favorites, the selected Space's pinned rows as they show, then its other
+    /// tabs.
+    fn sidebar_order(&self) -> Vec<TabId> {
+        let rows = self.selected_rows();
+        let collapsed = self.selected_space().is_pinned_section_collapsed;
+        let mut order = self.favorites();
+        if !collapsed {
+            order.extend(rows.pinned.into_iter().filter_map(|row| match row {
+                SidebarRow::Tab { id, .. } => Some(id),
+                SidebarRow::Folder { .. } => None,
+            }));
+        }
+        order.extend(rows.temporary);
+        order
+    }
+
+    /// Go to Sidebar Item's places (`sidebarItemTabIDs`): the sidebar's tabs in its order, a Split View once, by its
+    /// first pane there.
+    pub fn sidebar_item_tabs(&self) -> Vec<TabId> {
+        let mut shown_splits = Vec::new();
+        self.sidebar_order()
+            .into_iter()
+            .filter(|id| {
+                let panes = self.split_panes(id);
+                if panes.len() < 2 {
+                    return true;
+                }
+                let first = !shown_splits.contains(&panes);
+                if first {
+                    shown_splits.push(panes);
+                }
+                first
+            })
+            .collect()
+    }
+
+    /// Whether any folder of the Space is not yet as Collapse All Folders or Expand All Folders would leave it.
+    pub fn can_set_folders_expanded(&self, space_id: &str, expanded: bool) -> bool {
+        self.folders.iter().any(|folder| folder.space_id == space_id && folder.is_expanded != expanded)
     }
 
     /// The Space at that place in the Spaces menu (⌃1 is the first).
