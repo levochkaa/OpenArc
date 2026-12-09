@@ -352,6 +352,8 @@ mod web_app_install;
 pub use web_app_install::InstallCurrentSiteAsApp;
 mod webkit_addons;
 pub use webkit_addons::{AddAddonToWebKitPages, RemoveWebKitAddon};
+#[cfg(target_os = "macos")]
+pub(crate) use webkit_addons::{check_addon_updates, start_addon_updates};
 mod plugins;
 mod split;
 mod portrait;

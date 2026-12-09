@@ -111,6 +111,8 @@ pub fn install(cx: &mut App) {
     // After the window the action came through is done with it.
     cx.on_action(|_: &window::windows::NewWindow, cx| cx.defer(window::windows::new_window));
     theme::remember_font_names(cx);
+    #[cfg(target_os = "macos")]
+    window::start_addon_updates(cx);
     app_menu::set(&app_menu::MenuState { sidebar_visible: true, ..Default::default() }, cx);
     #[cfg(target_os = "macos")]
     pip::start(cx);

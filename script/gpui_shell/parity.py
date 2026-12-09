@@ -4879,6 +4879,16 @@ DEVTOOLS_SPLIT_STEPS: list[dict] = [
     {"name": "devtools-split-separated", "agent": "run", "args": ["command", "separateSplitView"], "settle": 1.2},
 ]
 SCENARIO.extend(DEVTOOLS_SPLIT_STEPS)
+# View ▸ Add Add-on to WebKit Pages on an AMO add-on's page (run by name after `agent-consent`; it reads AMO): the
+# prompt with the add-on's icon, what it can do, Add and Cancel; Escape cancels it, installing nothing.
+WEBKIT_ADDON_STEPS: list[dict] = [
+    {"name": "webkit-addon-page", "agent": "run",
+     "args": ["navigate", "https://addons.mozilla.org/en-US/firefox/addon/darkreader/"], "settle": 4.0},
+    {"name": "webkit-addon-prompt", "menubar_press": "View > Add Add-on to WebKit Pages",
+     "gpui_action": "openarc::AddAddonToWebKitPages", "capture": "window", "settle": 8.0},
+    {"name": "webkit-addon-cancelled", "keys": ["escape"], "settle": 1.0},
+]
+SCENARIO.extend(WEBKIT_ADDON_STEPS)
 # Edit ▸ Highlight Selection on the article (its first paragraph selected by the agent interface, after
 # `agent-consent`): the text marked, the note at the window's corner; Archive ▸ Back to Search Results on a tab whose
 # history has no results page says so in the same place. Run by name: each run adds to the article's note.

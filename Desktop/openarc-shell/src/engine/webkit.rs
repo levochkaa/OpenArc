@@ -52,6 +52,11 @@ pub fn sync_extensions(profile: &str, force: bool) {
     let now = std::time::Instant::now();
     let due = EXTENSIONS_SYNCED.with(|synced| {
         let mut synced = synced.borrow_mut();
+        // The profile's add-ons are checked for updates once a launch, as its pages first run them.
+        #[cfg(target_os = "macos")]
+        if !synced.contains_key(profile) {
+            crate::ui::window::check_addon_updates(profile);
+        }
         let due = force || synced.get(profile).is_none_or(|last| now.duration_since(*last) >= EXTENSIONS_REREAD);
         if due {
             synced.insert(profile.to_owned(), now);
@@ -63,6 +68,16 @@ pub fn sync_extensions(profile: &str, force: bool) {
     }
     let extensions = openarc_core::extensions::webkit_pages::page_extensions(std::path::Path::new(profile));
     openarc_webkit::set_extensions(profile, &openarc_core::extensions::webkit_pages::page_extensions_json(&extensions));
+}
+
+/// Chromium's extensions changed (one installed, removed, or turned on or off): every profile whose pages run
+/// extensions takes the change at once, as the Mac app's hosts do on `browserChromiumExtensionsDidChange`.
+#[cfg(target_os = "macos")]
+pub fn chromium_extensions_changed() {
+    let profiles: Vec<String> = EXTENSIONS_SYNCED.with(|synced| synced.borrow().keys().cloned().collect());
+    for profile in profiles {
+        sync_extensions(&profile, true);
+    }
 }
 
 /// The engine's name as Settings and the log show it: WebKit on the Mac, the system's web view elsewhere.
