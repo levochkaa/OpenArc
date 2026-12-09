@@ -3377,7 +3377,10 @@ impl BrowserWindow {
                 .ceil()
                 + 4.;
         let tidy_width = 12. + 3. + tidy_text_width + padding * 2.;
-        let tidy_end = button_x + padding * (1. - progress);
+        if is_selected_space || tidying.is_some() {
+            self.max.tidy_place = tidy_place(self.max.tidy_place, tidy_target, tidy_progress, shows, progress);
+        }
+        let tidy_end = button_x + padding * (1. - self.max.tidy_place);
         let tidy_x = tidy_end - 1. - tidy_width;
         if tidy_target || tidy_progress > 0. {
             line_end = line_end.min(tidy_x + padding - 10.);
@@ -4654,6 +4657,43 @@ fn incognito_heading(title: &'static str, theme: &Theme) -> AnyElement {
         .text_color(theme.secondary_text)
         .child(title)
         .into_any_element()
+}
+
+/// How far Tidy stands aside for Clear, from 0 (in Clear's place) to 1 (left of it, past a bar): it fades in and out
+/// in place, beside a Clear that is there or coming, and only moves while it is shown and Clear comes or goes.
+fn tidy_place(previous: f32, tidy_target: bool, tidy_progress: f32, clear_target: bool, clear_progress: f32) -> f32 {
+    if !tidy_target {
+        previous
+    } else if tidy_progress < 1. {
+        if clear_target { 1. } else { 0. }
+    } else {
+        clear_progress
+    }
+}
+
+#[cfg(test)]
+mod tidy_place_tests {
+    use super::tidy_place;
+
+    #[test]
+    fn tidy_fades_in_and_out_where_it_stands_beside_clear() {
+        // The pointer comes: Tidy and Clear fade in together, Tidy already left of Clear.
+        assert_eq!(tidy_place(0., true, 0., true, 0.), 1.);
+        assert_eq!(tidy_place(1., true, 0.4, true, 0.4), 1.);
+        assert_eq!(tidy_place(1., true, 1., true, 1.), 1.);
+        // The pointer goes: both fade out, Tidy where it was.
+        assert_eq!(tidy_place(1., false, 0.6, false, 0.6), 1.);
+        assert_eq!(tidy_place(1., false, 0., false, 0.), 1.);
+        // Without Clear it fades in at Clear's place.
+        assert_eq!(tidy_place(1., true, 0.2, false, 0.), 0.);
+    }
+
+    #[test]
+    fn a_shown_tidy_moves_aside_as_clear_comes_and_back_as_it_goes() {
+        // Sorting with the pointer away, Clear comes and goes while Tidy stays.
+        assert_eq!(tidy_place(0., true, 1., true, 0.5), 0.5);
+        assert_eq!(tidy_place(1., true, 1., false, 0.25), 0.25);
+    }
 }
 
 #[cfg(test)]

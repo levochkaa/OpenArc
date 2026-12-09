@@ -1029,7 +1029,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 - **Max** (`BrowserMaxCoordinator`, docs/max.md). GPUI: `ui/window/max.rs`, each feature while its switch in
   Settings ▸ Max is on, the window is not incognito and the model answers (Windows and Linux: none, as Settings ▸
   Max says); the tasks are the Mac app's (`BrowserGPUIIntelligence.swift`). Tidy Tabs: Tidy (brush, "Tidy") before
-  Clear with a bar between them while the pointer is over the sidebar and Today has six tabs, and the divider's line
+  Clear with a bar between them while the pointer is over the sidebar and Today has six tabs, fading in and out where
+  it stands beside Clear (it moves aside only while shown, as Clear comes or goes; both interfaces), and the divider's line
   as a sine wave sliding a period every 0.45 s while the model sorts; the headings go under the tabs it leaves, in one
   Undo step, folders left alone (`apply_tidy_groups`, the core's `groups_tidied` and `groups_regrouped`); Tidy Today
   Tabs in the command bar and Settings ▸ Shortcuts. Grouping without a click is gone from both interfaces. Tidy Tab

@@ -97,6 +97,8 @@ pub(crate) struct MaxState {
     /// How far the divider's Tidy has faded in, and whether the pointer is on it.
     pub(super) tidy_visible: Animated,
     pub(super) tidy_hovered: bool,
+    /// How far Tidy stands aside for Clear (`tidy_place`).
+    pub(super) tidy_place: f32,
     /// Where each tab was at the last change the person made, to see a tab leave Today.
     placements: Option<HashMap<TabId, CoreTabPlacement>>,
     title_tasks: HashMap<TabId, Task<()>>,

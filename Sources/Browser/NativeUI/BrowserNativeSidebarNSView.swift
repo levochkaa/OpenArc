@@ -2893,6 +2893,8 @@ private final class BrowserNativeSidebarClearDivider: NSView {
     private let wave = CAShapeLayer()
     private var showsTidy = false
     private var isTidying = false
+    /// How far Tidy stands aside for Clear, from 0 (in Clear's place) to 1 (left of it, past the bar).
+    private var tidyPlace = 0.0
     private let button = BrowserNativePressableView()
     private let title = NSTextField(labelWithString: BrowserStrings.sidebarClearTemporaryTabs)
     private let indicator = NSImageView()
@@ -2982,7 +2984,13 @@ private final class BrowserNativeSidebarClearDivider: NSView {
             .size(withAttributes: [.font: tidyTitle.font ?? NSFont.systemFont(ofSize: 11)])
             .width) + 4
         let tidyWidth = 12 + 3 + tidyTextWidth + BrowserChromeLayout.sidebarClearButtonHorizontalPadding * 2
-        let tidyEnd = button.frame.minX + BrowserChromeLayout.sidebarClearButtonHorizontalPadding * (1 - clearProgress)
+        // Tidy fades in and out in place, beside a Clear that is there or coming, and only moves while it is shown
+        // and Clear comes or goes.
+        if showsTidy {
+            let fading = tidyButton.isHidden || tidyButton.alphaValue < 1
+            tidyPlace = fading ? (clearTarget ? 1 : 0) : clearProgress
+        }
+        let tidyEnd = button.frame.minX + BrowserChromeLayout.sidebarClearButtonHorizontalPadding * (1 - tidyPlace)
         tidySeparator.frame = NSRect(x: tidyEnd - 1, y: (bounds.height - 10) / 2, width: 1, height: 10)
         tidySeparator.isHidden = !showsTidy || clearProgress == 0
         tidyButton.frame = NSRect(x: tidyEnd - 1 - tidyWidth, y: 0, width: tidyWidth, height: bounds.height)
