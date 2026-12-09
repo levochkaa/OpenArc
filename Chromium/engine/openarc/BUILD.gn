@@ -2,11 +2,15 @@
 # framework by Chromium/engine/patches/engine-hooks.patch; on Windows and Linux, the embedding layer the GPUI shell
 # drives (openarc_embed.h) is linked into chrome.dll and the chrome executable by patches/embed-hooks.patch.
 
+import("//components/spellcheck/spellcheck_build_features.gni")
+
 # Windows and Linux only: its deps (//ui/aura among them) assert their platform, so on macOS the target is not
 # declared at all.
 if (is_win || is_linux) {
   source_set("embed") {
     sources = [
+      "embed_content_blocking.cc",
+      "embed_content_blocking.h",
       "embed_extensions.cc",
       "embed_extensions.h",
       "embed_main.cc",
@@ -28,6 +32,16 @@ if (is_win || is_linux) {
       "//chrome/browser/ui/tabs:utils",
       "//components/find_in_page",
       "//chrome/common",
+      "//components/content_settings/core/browser",
+      "//components/content_settings/core/common",
+      "//components/javascript_dialogs",
+      "//components/spellcheck:buildflags",
+      "//components/zoom",
+      "//mojo/public/cpp/bindings",
+      "//net",
+      "//services/media_session/public/cpp:base_cpp",
+      "//services/network/public/cpp",
+      "//services/network/public/mojom",
       "//components/download/public/common:public",
       "//components/input",
       "//components/password_manager/content/browser",
@@ -49,6 +63,9 @@ if (is_win || is_linux) {
     ]
     if (is_linux) {
       deps += [ "//ui/gfx/x" ]
+    }
+    if (enable_spellcheck) {
+      deps += [ "//chrome/browser/spellchecker" ]
     }
   }
 }

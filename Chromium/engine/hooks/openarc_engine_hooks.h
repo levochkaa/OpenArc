@@ -7,6 +7,9 @@
 #include <memory>
 #include <string>
 
+#include "base/functional/callback_forward.h"
+#include "base/memory/weak_ptr.h"
+#include "content/public/browser/javascript_dialog_manager.h"
 #include "content/public/browser/media_stream_request.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
 #include "services/network/public/mojom/url_loader_factory.mojom-forward.h"
@@ -18,7 +21,11 @@ class GURL;
 namespace blink {
 class AssociatedInterfaceRegistry;
 }
+namespace javascript_dialogs {
+class TabModalDialogView;
+}
 namespace content {
+struct ContextMenuParams;
 class NavigationThrottleRegistry;
 class RenderFrameHost;
 class WebContents;
@@ -131,6 +138,23 @@ inline URLLoaderFactoryHook g_url_loader_factory = nullptr;
 // (chrome/browser/chrome_content_browser_client_receiver_bindings.cc).
 using FrameInterfacesHook = void (*)(content::RenderFrameHost& frame, blink::AssociatedInterfaceRegistry& registry);
 inline FrameInterfacesHook g_frame_interfaces = nullptr;
+
+// A context menu asked for in one of OpenArc's pages: true when OpenArc shows it, and Chrome shows none
+// (chrome/browser/ui/browser_web_contents_delegate).
+using PageContextMenuHook = bool (*)(content::RenderFrameHost& frame, const content::ContextMenuParams& params);
+inline PageContextMenuHook g_page_context_menu = nullptr;
+
+// A JavaScript dialog (alert, confirm, prompt) of one of OpenArc's pages: OpenArc's view of it, which takes the
+// callbacks, or null for Chrome's own (chrome/browser/ui/views/javascript_tab_modal_dialog_view_views.cc).
+using PageDialogHook = base::WeakPtr<javascript_dialogs::TabModalDialogView> (*)(
+    content::WebContents* contents,
+    content::WebContents* alerting_contents,
+    content::JavaScriptDialogType type,
+    const std::u16string& message,
+    const std::u16string& default_prompt,
+    content::JavaScriptDialogManager::DialogClosedCallback& callback,
+    base::OnceClosure& closed_callback);
+inline PageDialogHook g_page_dialog = nullptr;
 
 }  // namespace openarc
 

@@ -19,6 +19,7 @@
 #include "base/functional/bind.h"
 #include "base/files/file_path.h"
 #include "base/json/json_writer.h"
+#include "base/process/kill.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
@@ -28,20 +29,32 @@
 #include "base/task/single_thread_task_runner.h"
 #include "base/values.h"
 #include "build/build_config.h"
+#include "chrome/browser/content_settings/host_content_settings_map_factory.h"
+#include "chrome/browser/devtools/devtools_toggle_action.h"
+#include "chrome/browser/devtools/devtools_window.h"
 #include "chrome/browser/download/download_prefs.h"
+#include "chrome/browser/media/webrtc/media_capture_devices_dispatcher.h"
+#include "chrome/browser/media/webrtc/media_stream_capture_indicator.h"
 #include "chrome/browser/lifetime/browser_shutdown.h"
 #include "chrome/browser/openarc_engine_hooks.h"
 #include "chrome/browser/openarc_permission_hooks.h"
 #include "chrome/common/chrome_isolated_world_ids.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
 #include "chrome/browser/ui/browser_window/public/create_browser_window.h"
 #include "chrome/browser/ui/tabs/tab_enums.h"
 #include "ui/base/base_window.h"
 #include "chrome/browser/ui/tabs/tab_muted_utils.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
+#include "components/content_settings/core/browser/host_content_settings_map.h"
+#include "components/content_settings/core/common/content_settings.h"
+#include "components/content_settings/core/common/content_settings_types.h"
 #include "components/download/public/common/download_item.h"
+#include "components/download/public/common/download_source.h"
+#include "components/download/public/common/download_url_parameters.h"
+#include "components/javascript_dialogs/tab_modal_dialog_view.h"
 #include "components/find_in_page/find_result_observer.h"
 #include "components/find_in_page/find_tab_helper.h"
 #include "components/find_in_page/find_types.h"
@@ -49,20 +62,39 @@
 #include "components/password_manager/content/browser/openarc_password_hooks.h"
 #include "components/permissions/permission_request.h"
 #include "components/permissions/request_type.h"
+#include "components/spellcheck/spellcheck_buildflags.h"
 #include "components/tabs/public/tab_interface.h"
+#include "components/zoom/zoom_controller.h"
+#include "content/public/browser/context_menu_params.h"
 #include "content/public/browser/download_item_utils.h"
 #include "content/public/browser/download_manager.h"
+#include "content/public/browser/media_player_id.h"
+#include "content/public/browser/media_session.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_handle.h"
+#include "content/public/browser/navigation_throttle.h"
+#include "content/public/browser/navigation_throttle_registry.h"
+#include "content/public/browser/render_process_host.h"
+#include "content/public/browser/render_widget_host.h"
+#include "content/public/browser/render_widget_host_view.h"
+#include "content/public/browser/save_page_type.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
+#include "content/public/common/isolated_world_ids.h"
+#include "net/traffic_annotation/network_traffic_annotation.h"
+#include "openarc/embed_content_blocking.h"
 #include "openarc/tab_pages.h"
+#include "services/media_session/public/cpp/media_metadata.h"
+#include "third_party/blink/public/common/context_menu_data/edit_flags.h"
+#include "third_party/blink/public/mojom/context_menu/context_menu.mojom.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
 #include "third_party/blink/public/mojom/favicon/favicon_url.mojom.h"
 #include "ui/aura/window.h"
 #include "ui/aura/window_tree_host.h"
 #include "ui/base/page_transition_types.h"
+#include "ui/base/window_open_disposition.h"
+#include "ui/events/keycodes/keyboard_codes.h"
 #include "ui/views/controls/webview/openarc_hosted_page.h"
 #include "ui/views/controls/webview/webview.h"
 #include "ui/views/view.h"
@@ -76,6 +108,11 @@
 #endif
 #if BUILDFLAG(IS_WIN)
 #include <windows.h>
+#endif
+#if BUILDFLAG(ENABLE_SPELLCHECK)
+#include "chrome/browser/spellchecker/spellcheck_custom_dictionary.h"
+#include "chrome/browser/spellchecker/spellcheck_factory.h"
+#include "chrome/browser/spellchecker/spellcheck_service.h"
 #endif
 
 namespace openarc::embed {
@@ -92,6 +129,12 @@ DISABLE_CFI_ICALL void Notify(Function function, Arguments... arguments) {
     function(g_events.context, arguments...);
   }
 }
+// Asks one of the shell's functions that answers (hands_over, opens_elsewhere); false without one.
+template <typename Function, typename... Arguments>
+DISABLE_CFI_ICALL bool Ask(Function function, Arguments... arguments) {
+  return function && function(g_events.context, arguments...);
+}
+
 // A global, not a member: raw_ptr would need an exit-time destructor.
 Profile* g_profile = nullptr;
 oa_chrome_page_id g_next_id = 1;
@@ -128,8 +171,38 @@ uint32_t KeyModifiers(int event_modifiers) {
   return modifiers;
 }
 
+// The modifier a key is, as OA_CHROME_KEY_ flags; 0 for any other key.
+uint32_t ModifierOfKey(int windows_key_code) {
+  switch (windows_key_code) {
+    case ui::VKEY_SHIFT:
+    case ui::VKEY_LSHIFT:
+    case ui::VKEY_RSHIFT:
+      return OA_CHROME_KEY_SHIFT;
+    case ui::VKEY_CONTROL:
+    case ui::VKEY_LCONTROL:
+    case ui::VKEY_RCONTROL:
+      return OA_CHROME_KEY_CONTROL;
+    case ui::VKEY_MENU:
+    case ui::VKEY_LMENU:
+    case ui::VKEY_RMENU:
+      return OA_CHROME_KEY_ALT;
+    case ui::VKEY_LWIN:
+    case ui::VKEY_RWIN:
+      return OA_CHROME_KEY_COMMAND;
+    default:
+      return 0;
+  }
+}
+
 void Later(base::OnceClosure task) {
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE, std::move(task));
+}
+
+// The shell's document_scripts hands each script here.
+void AddDocumentScript(void* list, const char* script) {
+  if (script && *script) {
+    static_cast<std::vector<std::string>*>(list)->push_back(script);
+  }
 }
 
 class Page;
@@ -370,6 +443,9 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
       case OA_CHROME_PAGE_STOP:
         contents_->Stop();
         break;
+      case OA_CHROME_PAGE_RELOAD_IGNORING_CACHE:
+        controller.Reload(content::ReloadType::BYPASSING_CACHE, true);
+        break;
     }
   }
 
@@ -456,6 +532,18 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
       return 0;
     }
     const uint32_t modifiers = KeyModifiers(event.GetModifiers());
+    // Escape takes the page out of fullscreen before the page sees it, as Chrome's own window does.
+    if (fullscreen_ && event.windows_key_code == ui::VKEY_ESCAPE && modifiers == 0) {
+      if (event.GetType() == blink::WebInputEvent::Type::kRawKeyDown) {
+        contents_->ExitFullscreen(/*will_cause_resize=*/true);
+      }
+      return 1;
+    }
+    if (event.GetType() == blink::WebInputEvent::Type::kKeyUp) {
+      if (const uint32_t released = ModifierOfKey(event.windows_key_code)) {
+        Notify(g_events.modifier_released, id_, modifiers & ~released);
+      }
+    }
     for (const ReservedKey& key : ReservedKeys()) {
       if (key.windows_key_code == event.windows_key_code && key.modifiers == modifiers) {
         if (event.GetType() == blink::WebInputEvent::Type::kRawKeyDown) {
@@ -467,10 +555,49 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
     return 0;
   }
 
+  // Element fullscreen (the Fullscreen API): the shell gives the page its whole window, and Chrome's own window,
+  // never shown, stays as it is.
+  bool fullscreen() const { return fullscreen_; }
+  void SetFullscreen(bool enter) {
+    if (fullscreen_ == enter) {
+      return;
+    }
+    fullscreen_ = enter;
+    Notify(g_events.fullscreen_changed, id_, enter);
+    // The page lays out at its new size once it knows its fullscreen state.
+    Later(base::BindOnce(
+        [](base::WeakPtr<content::WebContents> contents) {
+          if (contents) {
+            if (content::RenderWidgetHostView* view = contents->GetRenderWidgetHostView()) {
+              view->GetRenderWidgetHost()->SynchronizeVisualProperties();
+            }
+          }
+        },
+        contents_->GetWeakPtr()));
+  }
+  void ExitFullscreen() {
+    if (contents_ && fullscreen_) {
+      contents_->ExitFullscreen(/*will_cause_resize=*/true);
+    }
+  }
+
+  // The frame and point of the page's last context menu, which page_context_command acts on.
+  void SetContextMenuFrame(content::RenderFrameHost& frame) { menu_frame_ = frame.GetGlobalId(); }
+  content::RenderFrameHost* ContextMenuFrame() const {
+    content::RenderFrameHost* frame = content::RenderFrameHost::FromID(menu_frame_);
+    if (frame && content::WebContents::FromRenderFrameHost(frame) == contents_) {
+      return frame;
+    }
+    return contents_ ? contents_->GetPrimaryMainFrame() : nullptr;
+  }
+
   // content::WebContentsObserver
   void DidFinishNavigation(content::NavigationHandle* navigation) override {
     if (navigation->IsInPrimaryMainFrame() && navigation->HasCommitted()) {
       Notify(g_events.address_changed, id_, contents_->GetLastCommittedURL().spec().c_str());
+    }
+    if (navigation->HasCommitted() && !navigation->IsSameDocument() && !navigation->IsErrorPage()) {
+      RunDocumentScripts(navigation->GetRenderFrameHost());
     }
   }
   void TitleWasSet(content::NavigationEntry*) override {
@@ -488,7 +615,38 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
     BecomeActiveTab();
     Notify(g_events.page_focused, id_);
   }
-  void OnAudioStateChanged(bool audible) override { Notify(g_events.audible_changed, id_, audible); }
+  void OnAudioStateChanged(bool audible) override {
+    Notify(g_events.audible_changed, id_, audible);
+    audible_ = audible;
+    ReportMedia();
+  }
+  void MediaStartedPlaying(const MediaPlayerInfo& info, const content::MediaPlayerId& id) override {
+    playing_.insert(id);
+    stopped_.erase(id);
+    if (info.has_video) {
+      videos_.insert(id);
+    }
+    ReportMedia();
+  }
+  void MediaStoppedPlaying(const MediaPlayerInfo& info,
+                           const content::MediaPlayerId& id,
+                           WebContentsObserver::MediaStoppedReason reason) override {
+    playing_.erase(id);
+    stopped_.insert(id);
+    ReportMedia();
+  }
+  void MediaDestroyed(const content::MediaPlayerId& id) override {
+    playing_.erase(id);
+    stopped_.erase(id);
+    videos_.erase(id);
+    ReportMedia();
+  }
+  void MediaPictureInPictureChanged(bool active) override {
+    Notify(g_events.picture_in_picture_changed, id_, active);
+  }
+  void PrimaryMainFrameRenderProcessGone(base::TerminationStatus status) override {
+    Notify(g_events.render_process_gone, id_, static_cast<int>(status));
+  }
   void WebContentsDestroyed() override {
     // Chrome closed the page itself (window.close()): the shell's tab goes.
     PagesByContents().erase(contents_);
@@ -523,14 +681,74 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
   void ReportLoading(bool loading) {
     auto& controller = contents_->GetController();
     Notify(g_events.loading_changed, id_, loading, controller.CanGoBack(), controller.CanGoForward());
+    // A Media Session's title may come with the page's own changes.
+    if (!loading) {
+      ReportMedia();
+    }
   }
+
+  // What the page plays, as the macOS layer reports it: playing while a player plays, paused while one that stopped
+  // is still on the page, video when one has a picture, and the Media Session's title.
+  void ReportMedia() {
+    if (!contents_) {
+      return;
+    }
+    const bool playing = !playing_.empty();
+    const bool paused = playing_.empty() && !stopped_.empty();
+    const bool video = !videos_.empty();
+    std::string title;
+    if (content::MediaSession* session = content::MediaSession::GetIfExists(contents_)) {
+      title = base::UTF16ToUTF8(session->GetMediaSessionMetadata().title);
+    }
+    if (reported_media_ && audible_ == reported_audible_ && playing == reported_playing_ &&
+        paused == reported_paused_ && video == reported_video_ && title == reported_title_) {
+      return;
+    }
+    reported_media_ = true;
+    reported_audible_ = audible_;
+    reported_playing_ = playing;
+    reported_paused_ = paused;
+    reported_video_ = video;
+    reported_title_ = title;
+    Notify(g_events.media_changed, id_, audible_, playing, paused, video, title.c_str());
+  }
+
+  void RunDocumentScripts(content::RenderFrameHost* frame);
 
   const oa_chrome_page_id id_;
   raw_ptr<content::WebContents> contents_;
+  bool fullscreen_ = false;
+  content::GlobalRenderFrameHostId menu_frame_;
+  bool audible_ = false;
+  std::set<content::MediaPlayerId> playing_;
+  std::set<content::MediaPlayerId> stopped_;
+  std::set<content::MediaPlayerId> videos_;
+  bool reported_media_ = false;
+  bool reported_audible_ = false;
+  bool reported_playing_ = false;
+  bool reported_paused_ = false;
+  bool reported_video_ = false;
+  std::string reported_title_;
   std::unique_ptr<views::Widget> widget_;
   raw_ptr<views::WebView> web_view_ = nullptr;
   base::ScopedObservation<find_in_page::FindTabHelper, find_in_page::FindResultObserver> find_observation_{this};
 };
+
+// A frame's new document starts: the shell's scripts for it run in the page's own world, as the macOS layer runs
+// them.
+void Page::RunDocumentScripts(content::RenderFrameHost* frame) {
+  if (!frame || !g_events.document_scripts) {
+    return;
+  }
+  std::vector<std::string> scripts;
+  Notify(g_events.document_scripts, id_, frame->GetLastCommittedURL().spec().c_str(),
+         frame->GetOutermostMainFrame()->GetLastCommittedURL().spec().c_str(),
+         frame->GetParentOrOuterDocument() == nullptr, &AddDocumentScript, static_cast<void*>(&scripts));
+  for (const std::string& script : scripts) {
+    frame->ExecuteJavaScriptForTests(base::UTF8ToUTF16(script), base::NullCallback(),
+                                     content::ISOLATED_WORLD_ID_GLOBAL);
+  }
+}
 
 void PageHost::Adopt(base::WeakPtr<content::WebContents> page,
                      base::WeakPtr<content::WebContents> opener,
@@ -910,25 +1128,338 @@ int KeyEvent(content::WebContents* contents, const input::NativeWebKeyboardEvent
   return page ? page->HandleKey(event, unhandled) : -1;
 }
 
-// Element fullscreen stays in the page: Chrome's window, never shown, is not made fullscreen for it.
+// Element fullscreen: the shell gives the page its window (fullscreen_changed); Chrome's window, never shown, is not
+// made fullscreen for it.
 bool PageFullscreen(content::WebContents* contents, bool enter) {
-  return PageFor(contents) != nullptr;
+  Page* page = PageFor(contents);
+  if (!page) {
+    return false;
+  }
+  page->SetFullscreen(enter);
+  return true;
 }
 
 int PageIsFullscreen(const content::WebContents* contents) {
-  return PageFor(contents) ? 0 : -1;
+  Page* page = PageFor(contents);
+  return page ? (page->fullscreen() ? 1 : 0) : -1;
 }
 
-// The shell shows no link under the pointer yet; Chrome's window, never shown, has nowhere to show it.
+// The link under the pointer goes to the shell's status line; Chrome's window, never shown, has nowhere to show it.
 bool TargetURL(content::WebContents* contents, const GURL& url) {
+  Page* page = PageFor(contents);
+  if (!page) {
+    return false;
+  }
+  Notify(g_events.status_changed, page->id(), url.is_empty() ? "" : url.spec().c_str());
+  return true;
+}
+
+bool IsPage(const content::WebContents* contents) {
   return PageFor(contents) != nullptr;
 }
 
+// A link the page opens elsewhere than itself: the shell may open it (Peek for a Shift-click), and Chrome drops it.
+bool PageOpenURL(content::WebContents* source,
+                 const GURL& url,
+                 WindowOpenDisposition disposition,
+                 bool user_gesture) {
+  Page* page = PageFor(source);
+  return page && Ask(g_events.opens_elsewhere, page->id(), url.spec().c_str(), static_cast<int>(disposition),
+                     user_gesture);
+}
+
+// Addresses the shell takes from a page before Chrome loads them, in any frame, as the macOS layer hands them to
+// the app: a web sign-in's callback, a shared page's Add button, an app's link (which would otherwise reach
+// Chrome's external protocol dialog in the hidden window).
+class HandOverThrottle : public content::NavigationThrottle {
+ public:
+  using content::NavigationThrottle::NavigationThrottle;
+
+  ThrottleCheckResult WillStartRequest() override { return Check(); }
+  ThrottleCheckResult WillRedirectRequest() override { return Check(); }
+  const char* GetNameForLogging() override { return "OpenArcHandOverThrottle"; }
+
+ private:
+  ThrottleCheckResult Check() {
+    content::NavigationHandle* handle = navigation_handle();
+    Page* page = PageFor(handle->GetWebContents());
+    if (!page) {
+      return PROCEED;
+    }
+    return Ask(g_events.hands_over, page->id(), handle->GetURL().spec().c_str(), handle->IsInPrimaryMainFrame())
+               ? CANCEL
+               : PROCEED;
+  }
+};
+
 void NavigationThrottles(content::NavigationThrottleRegistry& registry) {
   content::NavigationHandle& handle = registry.GetNavigationHandle();
-  if (handle.IsInPrimaryMainFrame() && PageFor(handle.GetWebContents())) {
+  if (!PageFor(handle.GetWebContents())) {
+    return;
+  }
+  registry.AddThrottle(std::make_unique<HandOverThrottle>(registry));
+  if (handle.IsInPrimaryMainFrame()) {
     registry.AddThrottle(CreateTabPageThrottle(registry));
   }
+}
+
+std::string_view MediaTypeName(blink::mojom::ContextMenuDataMediaType type) {
+  using blink::mojom::ContextMenuDataMediaType;
+  switch (type) {
+    case ContextMenuDataMediaType::kImage:
+      return "image";
+    case ContextMenuDataMediaType::kVideo:
+      return "video";
+    case ContextMenuDataMediaType::kAudio:
+      return "audio";
+    case ContextMenuDataMediaType::kCanvas:
+      return "canvas";
+    case ContextMenuDataMediaType::kFile:
+      return "file";
+    case ContextMenuDataMediaType::kPlugin:
+      return "plugin";
+    default:
+      return "none";
+  }
+}
+
+// A context menu asked for in one of OpenArc's pages: the shell shows its own from what is under the pointer.
+bool PageContextMenu(content::RenderFrameHost& frame, const content::ContextMenuParams& params) {
+  content::WebContents* contents = content::WebContents::FromRenderFrameHost(&frame);
+  Page* page = contents ? PageFor(contents) : nullptr;
+  if (!page || !g_events.context_menu) {
+    return false;
+  }
+  page->SetContextMenuFrame(frame);
+  base::DictValue edit;
+  edit.Set("can_undo", (params.edit_flags & blink::ContextMenuDataEditFlags::kCanUndo) != 0);
+  edit.Set("can_redo", (params.edit_flags & blink::ContextMenuDataEditFlags::kCanRedo) != 0);
+  edit.Set("can_cut", (params.edit_flags & blink::ContextMenuDataEditFlags::kCanCut) != 0);
+  edit.Set("can_copy", (params.edit_flags & blink::ContextMenuDataEditFlags::kCanCopy) != 0);
+  edit.Set("can_paste", (params.edit_flags & blink::ContextMenuDataEditFlags::kCanPaste) != 0);
+  edit.Set("can_delete", (params.edit_flags & blink::ContextMenuDataEditFlags::kCanDelete) != 0);
+  edit.Set("can_select_all", (params.edit_flags & blink::ContextMenuDataEditFlags::kCanSelectAll) != 0);
+  edit.Set("can_edit_richly", (params.edit_flags & blink::ContextMenuDataEditFlags::kCanEditRichly) != 0);
+  base::ListValue suggestions;
+  for (const std::u16string& suggestion : params.dictionary_suggestions) {
+    suggestions.Append(suggestion);
+  }
+  base::DictValue menu;
+  menu.Set("x", params.x);
+  menu.Set("y", params.y);
+  menu.Set("link_url", params.link_url.is_valid() ? params.link_url.spec() : std::string());
+  menu.Set("link_text", params.link_text);
+  menu.Set("src_url", params.src_url.is_valid() ? params.src_url.spec() : std::string());
+  menu.Set("has_image_contents", params.has_image_contents);
+  menu.Set("media_type", MediaTypeName(params.media_type));
+  menu.Set("selection_text", params.selection_text);
+  menu.Set("is_editable", params.is_editable);
+  menu.Set("is_password_field",
+           params.form_control_type == blink::mojom::FormControlType::kInputPassword);
+  menu.Set("spellcheck_enabled", params.spellcheck_enabled);
+  menu.Set("edit_flags", std::move(edit));
+  menu.Set("misspelled_word", params.misspelled_word);
+  menu.Set("dictionary_suggestions", std::move(suggestions));
+  menu.Set("frame_url", params.frame_url.is_valid() ? params.frame_url.spec() : std::string());
+  menu.Set("page_url", params.page_url.is_valid() ? params.page_url.spec() : std::string());
+  std::optional<std::string> json = base::WriteJson(menu);
+  if (!json) {
+    return false;
+  }
+  Notify(g_events.context_menu, page->id(), json->c_str());
+  return true;
+}
+
+// A page's JavaScript dialog, shown by the shell (page_dialog) while Chrome's tab-modal dialog manager keeps its
+// order, its foremost rule and its callbacks.
+class ShellDialog;
+uint64_t g_next_dialog_id = 0;
+
+std::map<uint64_t, base::WeakPtr<ShellDialog>>& Dialogs() {
+  static base::NoDestructor<std::map<uint64_t, base::WeakPtr<ShellDialog>>> dialogs;
+  return *dialogs;
+}
+
+class ShellDialog : public javascript_dialogs::TabModalDialogView {
+ public:
+  ShellDialog(oa_chrome_page_id page,
+              content::JavaScriptDialogManager::DialogClosedCallback callback,
+              base::OnceClosure closed)
+      : page_(page), id_(++g_next_dialog_id), callback_(std::move(callback)), closed_(std::move(closed)) {
+    Dialogs()[id_] = weak_factory_.GetWeakPtr();
+  }
+  ShellDialog(const ShellDialog&) = delete;
+  ShellDialog& operator=(const ShellDialog&) = delete;
+  ~ShellDialog() override { Dialogs().erase(id_); }
+
+  uint64_t id() const { return id_; }
+  base::WeakPtr<ShellDialog> GetWeakPtr() { return weak_factory_.GetWeakPtr(); }
+
+  // The shell's answer: the page gets it and the dialog goes, as Chrome's own dialog's buttons answer.
+  void Answer(bool accept, const std::u16string& text) {
+    auto callback = std::move(callback_);
+    delete this;
+    if (callback) {
+      std::move(callback).Run(accept, accept ? text : std::u16string());
+    }
+  }
+
+  // javascript_dialogs::TabModalDialogView:
+  void CloseDialogWithoutCallback() override {
+    Notify(g_events.page_dialog_closed, page_, id_);
+    delete this;
+  }
+  std::u16string GetUserInput() override { return input_; }
+
+ private:
+  const oa_chrome_page_id page_;
+  const uint64_t id_;
+  content::JavaScriptDialogManager::DialogClosedCallback callback_;
+  // Chrome's own dialog runs it when its window closes unanswered, which the shell's never does.
+  base::OnceClosure closed_;
+  std::u16string input_;
+  base::WeakPtrFactory<ShellDialog> weak_factory_{this};
+};
+
+base::WeakPtr<javascript_dialogs::TabModalDialogView> PageDialog(
+    content::WebContents* contents,
+    content::WebContents* alerting_contents,
+    content::JavaScriptDialogType type,
+    const std::u16string& message,
+    const std::u16string& default_prompt,
+    content::JavaScriptDialogManager::DialogClosedCallback& callback,
+    base::OnceClosure& closed_callback) {
+  Page* page = PageFor(contents);
+  if (!page || !g_events.page_dialog) {
+    return nullptr;
+  }
+  const int kind = type == content::JAVASCRIPT_DIALOG_TYPE_CONFIRM  ? OA_CHROME_DIALOG_CONFIRM
+                   : type == content::JAVASCRIPT_DIALOG_TYPE_PROMPT ? OA_CHROME_DIALOG_PROMPT
+                                                                     : OA_CHROME_DIALOG_ALERT;
+  const content::WebContents* asking = alerting_contents ? alerting_contents : contents;
+  const std::string origin = asking->GetLastCommittedURL().DeprecatedGetOriginAsURL().spec();
+  auto* dialog = new ShellDialog(page->id(), std::move(callback), std::move(closed_callback));
+  Notify(g_events.page_dialog, page->id(), dialog->id(), kind, origin.c_str(), base::UTF16ToUTF8(message).c_str(),
+         base::UTF16ToUTF8(default_prompt).c_str());
+  return dialog->GetWeakPtr();
+}
+
+// Camera and microphone use of OpenArc's pages, for the tab's capture indicator, as the macOS layer reports it.
+class CaptureWatch : public MediaStreamCaptureIndicator::Observer {
+ public:
+  static void Start() {
+    static CaptureWatch* watch = nullptr;
+    if (watch) {
+      return;
+    }
+    watch = new CaptureWatch();
+    watch->indicator_ = MediaCaptureDevicesDispatcher::GetInstance()->GetMediaStreamCaptureIndicator();
+    watch->indicator_->AddObserver(watch);
+  }
+
+  void OnIsCapturingVideoChanged(content::WebContents* contents, bool capturing) override { Report(contents); }
+  void OnIsCapturingAudioChanged(content::WebContents* contents, bool capturing) override { Report(contents); }
+
+ private:
+  void Report(content::WebContents* contents) {
+    Page* page = PageFor(contents);
+    if (!page) {
+      return;
+    }
+    Notify(g_events.capture_changed, page->id(), indicator_->IsCapturingVideo(contents),
+           indicator_->IsCapturingAudio(contents));
+  }
+
+  scoped_refptr<MediaStreamCaptureIndicator> indicator_;
+};
+
+
+// What a script's value reads as for the shell: a string as it is, numbers and booleans written out.
+std::optional<std::string> TextOfValue(const base::Value& value) {
+  if (value.is_string()) {
+    return value.GetString();
+  }
+  if (value.is_bool()) {
+    return value.GetBool() ? "true" : "false";
+  }
+  if (value.is_int()) {
+    return base::NumberToString(value.GetInt());
+  }
+  if (value.is_double()) {
+    return base::NumberToString(value.GetDouble());
+  }
+  return std::nullopt;
+}
+
+DISABLE_CFI_ICALL void RunEvaluated(void (*done)(void*, const char*), void* context, const char* result) {
+  done(context, result);
+}
+
+// The site settings' names for Chrome's content settings, as the macOS layer names them.
+std::optional<ContentSettingsType> ContentSettingsTypeOfKind(std::string_view kind) {
+  static constexpr std::pair<std::string_view, ContentSettingsType> kKinds[] = {
+      {"location", ContentSettingsType::GEOLOCATION},
+      {"notifications", ContentSettingsType::NOTIFICATIONS},
+      {"clipboard", ContentSettingsType::CLIPBOARD_READ_WRITE},
+      {"popups", ContentSettingsType::POPUPS},
+      {"sound", ContentSettingsType::SOUND},
+      {"automaticDownloads", ContentSettingsType::AUTOMATIC_DOWNLOADS},
+      {"midi", ContentSettingsType::MIDI_SYSEX},
+      {"windowManagement", ContentSettingsType::WINDOW_MANAGEMENT},
+      {"localFonts", ContentSettingsType::LOCAL_FONTS},
+      {"idleDetection", ContentSettingsType::IDLE_DETECTION},
+      {"autoPictureInPicture", ContentSettingsType::AUTO_PICTURE_IN_PICTURE},
+  };
+  for (const auto& [name, type] : kKinds) {
+    if (name == kind) {
+      return type;
+    }
+  }
+  return std::nullopt;
+}
+
+// Downloads `url` as the page's frame would, with the page as referrer, into the download folder.
+void DownloadFromFrame(content::RenderFrameHost* frame, const GURL& url) {
+  if (!frame || !url.is_valid()) {
+    return;
+  }
+  net::NetworkTrafficAnnotationTag annotation = net::DefineNetworkTrafficAnnotation("openarc_context_menu_save", R"(
+      semantics {
+        sender: "OpenArc context menu"
+        description: "Saves a link or picture of the page to the download folder."
+        trigger: "The user chooses Save Link or Save Image in the page's context menu."
+        data: "None."
+        destination: WEBSITE
+      }
+      policy {
+        cookies_allowed: YES
+        cookies_store: "user"
+        setting: "This feature cannot be disabled by settings."
+        policy_exception_justification: "Not implemented."
+      })");
+  std::unique_ptr<download::DownloadUrlParameters> parameters =
+      frame->CreateDownloadUrlParameters(url, annotation);
+  parameters->set_referrer(frame->GetLastCommittedURL());
+  parameters->set_download_source(download::DownloadSource::CONTEXT_MENU);
+  frame->GetBrowserContext()->GetDownloadManager()->DownloadUrl(std::move(parameters));
+}
+
+// The page's Developer Tools open, or close when they are, in a window of their own (devtools-undocked.patch).
+void ToggleDevTools(content::WebContents* contents) {
+  DevToolsWindow* open = DevToolsWindow::GetInstanceForInspectedWebContents(contents);
+  if (!open) {
+    DevToolsWindow::OpenDevToolsWindow(contents, DevToolsToggleAction::Show(),
+                                       DevToolsOpenedByAction::kMainMenuOrMainShortcut);
+    return;
+  }
+  GlobalBrowserCollection::GetInstance()->ForEach([open](BrowserWindowInterface* browser) {
+    if (browser->GetType() != BrowserWindowInterface::Type::TYPE_DEVTOOLS ||
+        DevToolsWindow::AsDevToolsWindow(browser) != open) {
+      return true;
+    }
+    browser->GetWindow()->Close();
+    return false;
+  });
 }
 
 }  // namespace
@@ -939,7 +1470,13 @@ void SetProfile(Profile* profile) {
   g_page_fullscreen = &PageFullscreen;
   g_page_is_fullscreen = &PageIsFullscreen;
   g_target_url = &TargetURL;
+  g_is_page = &IsPage;
+  g_page_open_url = &PageOpenURL;
   g_navigation_throttles = &NavigationThrottles;
+  g_page_context_menu = &PageContextMenu;
+  g_page_dialog = &PageDialog;
+  g_url_loader_factory = &ProxyURLLoaderFactory;
+  CaptureWatch::Start();
   g_permission_prompt = &PagePermissionPrompt;
   g_password_submitted = &PasswordSubmitted;
   g_password_form_found = &PasswordFormFound;
@@ -1011,6 +1548,214 @@ void AnswerPermission(uint64_t prompt, int answer) {
   // mid-change.
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE, base::BindOnce(&ShellPermissionPrompt::Answer, it->second, answer));
+}
+
+int64_t RendererProcessID(oa_chrome_page_id page) {
+  Page* found = Find(page);
+  content::WebContents* contents = found ? found->contents() : nullptr;
+  if (!contents) {
+    return 0;
+  }
+  content::RenderProcessHost* process = contents->GetPrimaryMainFrame()->GetProcess();
+  return process && process->GetProcess().IsValid() ? static_cast<int64_t>(process->GetProcess().Pid()) : 0;
+}
+
+void ExitPageFullscreen(oa_chrome_page_id page) {
+  if (Page* found = Find(page)) {
+    found->ExitFullscreen();
+  }
+}
+
+void ControlMedia(oa_chrome_page_id page, const char* action) {
+  Page* found = Find(page);
+  content::MediaSession* session =
+      found && found->contents() ? content::MediaSession::Get(found->contents()) : nullptr;
+  if (!session || !action) {
+    return;
+  }
+  const std::string_view name = action;
+  if (name == "play") {
+    session->Resume(content::MediaSession::SuspendType::kUI);
+  } else if (name == "pause") {
+    session->Suspend(content::MediaSession::SuspendType::kUI);
+  } else if (name == "previoustrack") {
+    session->PreviousTrack();
+  } else if (name == "nexttrack") {
+    session->NextTrack();
+  }
+}
+
+void SetMediaVolume(oa_chrome_page_id page, double volume) {
+  Page* found = Find(page);
+  if (!found || !found->contents()) {
+    return;
+  }
+  const std::string script = "document.querySelectorAll('audio,video').forEach(function(m){m.volume=" +
+                             base::NumberToString(std::clamp(volume, 0.0, 1.0)) + ";})";
+  found->contents()->GetPrimaryMainFrame()->ExecuteJavaScriptForTests(
+      base::UTF8ToUTF16(script), base::NullCallback(), content::ISOLATED_WORLD_ID_GLOBAL);
+}
+
+void SetPictureInPicture(oa_chrome_page_id page, bool active) {
+  Page* found = Find(page);
+  if (!found || !found->contents()) {
+    return;
+  }
+  // The request needs a user gesture, which a tab switch is.
+  found->contents()->GetPrimaryMainFrame()->ExecuteJavaScriptWithUserGestureForTests(
+      active ? u"(function(){if(document.pictureInPictureElement)return;"
+               u"var v=Array.from(document.querySelectorAll('video')).find(function(e){"
+               u"return !e.paused&&!e.ended&&e.readyState>2&&!e.disablePictureInPicture;});"
+               u"if(v)v.requestPictureInPicture().catch(function(){});})()"
+             : u"(function(){if(document.pictureInPictureElement)"
+               u"document.exitPictureInPicture().catch(function(){});})()",
+      base::NullCallback(), content::ISOLATED_WORLD_ID_GLOBAL);
+}
+
+void EvaluateInPage(oa_chrome_page_id page,
+                    const char* script,
+                    void (*done)(void* context, const char* result),
+                    void* context) {
+  Page* found = Find(page);
+  if (!found || !found->contents() || !script) {
+    if (done) {
+      Later(base::BindOnce(&RunEvaluated, done, context, nullptr));
+    }
+    return;
+  }
+  found->contents()->GetPrimaryMainFrame()->ExecuteJavaScriptForTests(
+      base::UTF8ToUTF16(script),
+      base::BindOnce(
+          [](void (*done)(void*, const char*), void* context, base::Value value) {
+            if (!done) {
+              return;
+            }
+            std::optional<std::string> text = TextOfValue(value);
+            RunEvaluated(done, context, text ? text->c_str() : nullptr);
+          },
+          done, context),
+      content::ISOLATED_WORLD_ID_GLOBAL);
+}
+
+void ContextCommand(oa_chrome_page_id page, const char* command, const char* argument, int x, int y) {
+  Page* found = Find(page);
+  content::WebContents* contents = found ? found->contents() : nullptr;
+  if (!contents || !command) {
+    return;
+  }
+  const std::string_view name = command;
+  const std::string text = argument ? argument : "";
+  content::RenderFrameHost* frame = found->ContextMenuFrame();
+  if (name == "inspect") {
+    if (frame) {
+      DevToolsWindow::InspectElement(frame, x, y);
+    }
+  } else if (name == "copy_image") {
+    if (frame) {
+      frame->CopyImageAt(x, y);
+    }
+  } else if (name == "save_image" || name == "save_link") {
+    DownloadFromFrame(frame, GURL(text));
+  } else if (name == "undo") {
+    contents->Undo();
+  } else if (name == "redo") {
+    contents->Redo();
+  } else if (name == "cut") {
+    contents->Cut();
+  } else if (name == "copy") {
+    contents->Copy();
+  } else if (name == "paste") {
+    contents->Paste();
+  } else if (name == "paste_plain") {
+    contents->PasteAndMatchStyle();
+  } else if (name == "delete") {
+    contents->Delete();
+  } else if (name == "select_all") {
+    contents->SelectAll();
+  } else if (name == "replace_misspelling") {
+    contents->ReplaceMisspelling(base::UTF8ToUTF16(text));
+  } else if (name == "add_to_dictionary") {
+#if BUILDFLAG(ENABLE_SPELLCHECK)
+    if (SpellcheckService* spellcheck = SpellcheckServiceFactory::GetForContext(contents->GetBrowserContext())) {
+      spellcheck->GetCustomDictionary()->AddWord(text);
+    }
+#endif
+  } else if (name == "devtools") {
+    ToggleDevTools(contents);
+  }
+}
+
+bool SavePage(oa_chrome_page_id page, const char* path, int format) {
+  Page* found = Find(page);
+  if (!found || !found->contents() || !path || !*path) {
+    return false;
+  }
+  const base::FilePath file = base::FilePath::FromUTF8Unsafe(path);
+  const content::SavePageType type = format == 1   ? content::SAVE_PAGE_TYPE_AS_MHTML
+                                     : format == 2 ? content::SAVE_PAGE_TYPE_AS_ONLY_HTML
+                                                   : content::SAVE_PAGE_TYPE_AS_COMPLETE_HTML;
+  // A complete page keeps its files in "<name>_files" beside it, as Chrome names the folder.
+  const base::FilePath files =
+      file.DirName().Append(file.BaseName().RemoveExtension().value() + FILE_PATH_LITERAL("_files"));
+  return found->contents()->SavePage(file, files, type);
+}
+
+double ZoomLevel(oa_chrome_page_id page) {
+  Page* found = Find(page);
+  return found && found->contents() ? zoom::ZoomController::GetZoomLevelForWebContents(found->contents()) : 0;
+}
+
+void SetZoomLevel(oa_chrome_page_id page, double level) {
+  Page* found = Find(page);
+  if (auto* zoom = found && found->contents() ? zoom::ZoomController::FromWebContents(found->contents()) : nullptr) {
+    zoom->SetZoomLevel(level);
+  }
+}
+
+int PageContentSetting(oa_chrome_page_id page, const char* url, const char* kind) {
+  Page* found = Find(page);
+  std::optional<ContentSettingsType> type = kind ? ContentSettingsTypeOfKind(kind) : std::nullopt;
+  HostContentSettingsMap* map = found && found->contents() ? HostContentSettingsMapFactory::GetForProfile(
+                                                                 found->contents()->GetBrowserContext())
+                                                           : nullptr;
+  if (!type || !map) {
+    return -1;
+  }
+  if (!url || !*url) {
+    return map->GetDefaultContentSetting(*type);
+  }
+  const GURL address(url);
+  return address.is_valid() ? map->GetContentSetting(address, address, *type) : CONTENT_SETTING_DEFAULT;
+}
+
+void SetPageContentSetting(oa_chrome_page_id page, const char* url, const char* kind, int value) {
+  Page* found = Find(page);
+  std::optional<ContentSettingsType> type = kind ? ContentSettingsTypeOfKind(kind) : std::nullopt;
+  HostContentSettingsMap* map = found && found->contents() ? HostContentSettingsMapFactory::GetForProfile(
+                                                                 found->contents()->GetBrowserContext())
+                                                           : nullptr;
+  if (!type || !map || value < CONTENT_SETTING_DEFAULT || value >= CONTENT_SETTING_NUM_SETTINGS) {
+    return;
+  }
+  const auto setting = static_cast<ContentSetting>(value);
+  if (!url || !*url) {
+    map->SetDefaultContentSetting(*type, setting);
+    return;
+  }
+  const GURL address(url);
+  if (address.is_valid()) {
+    map->SetContentSettingDefaultScope(address, address, *type, setting);
+  }
+}
+
+void AnswerDialog(uint64_t dialog, bool accept, const char* text) {
+  auto it = Dialogs().find(dialog);
+  if (it == Dialogs().end() || !it->second) {
+    return;
+  }
+  // In a task of its own, never inside Chrome's call that showed it.
+  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, base::BindOnce(&ShellDialog::Answer, it->second, accept, base::UTF8ToUTF16(text ? text : "")));
 }
 
 void SetEvents(const oa_chrome_events* events) {

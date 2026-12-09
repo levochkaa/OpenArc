@@ -43,6 +43,23 @@ void FillPassword(oa_chrome_page_id page,
                   const char* username,
                   const char* password);
 void ClosePage(oa_chrome_page_id page);
+// Version 7 (openarc_embed.h).
+int64_t RendererProcessID(oa_chrome_page_id page);
+void ExitPageFullscreen(oa_chrome_page_id page);
+void ControlMedia(oa_chrome_page_id page, const char* action);
+void SetMediaVolume(oa_chrome_page_id page, double volume);
+void SetPictureInPicture(oa_chrome_page_id page, bool active);
+void EvaluateInPage(oa_chrome_page_id page,
+                    const char* script,
+                    void (*done)(void* context, const char* result),
+                    void* context);
+void ContextCommand(oa_chrome_page_id page, const char* command, const char* argument, int x, int y);
+bool SavePage(oa_chrome_page_id page, const char* path, int format);
+double ZoomLevel(oa_chrome_page_id page);
+void SetZoomLevel(oa_chrome_page_id page, double level);
+int PageContentSetting(oa_chrome_page_id page, const char* url, const char* kind);
+void SetPageContentSetting(oa_chrome_page_id page, const char* url, const char* kind, int value);
+void AnswerDialog(uint64_t dialog, bool accept, const char* text);
 // Closes every page and reports all_pages_closed; `done` runs after it.
 void CloseAllPages(void (*done)());
 

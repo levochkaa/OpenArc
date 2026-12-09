@@ -14,7 +14,7 @@
 extern "C" {
 #endif
 
-#define OA_CHROME_EMBED_VERSION 6u
+#define OA_CHROME_EMBED_VERSION 7u
 
 /// A page the engine made, numbered from 1. 0 is no page.
 typedef uint64_t oa_chrome_page_id;
@@ -24,6 +24,8 @@ enum {
   OA_CHROME_PAGE_FORWARD = 1,
   OA_CHROME_PAGE_RELOAD = 2,
   OA_CHROME_PAGE_STOP = 3,
+  /// Version 7. Reloads past the cache.
+  OA_CHROME_PAGE_RELOAD_IGNORING_CACHE = 4,
 };
 
 /// Modifiers of a reserved key.
@@ -40,6 +42,13 @@ enum {
   OA_CHROME_DOWNLOAD_COMPLETE = 1,
   OA_CHROME_DOWNLOAD_CANCELED = 2,
   OA_CHROME_DOWNLOAD_INTERRUPTED = 3,
+};
+
+/// A page's JavaScript dialog (page_dialog).
+enum {
+  OA_CHROME_DIALOG_ALERT = 0,
+  OA_CHROME_DIALOG_CONFIRM = 1,
+  OA_CHROME_DIALOG_PROMPT = 2,
 };
 
 /// What pages report. Strings are UTF-8 and live only for the call.
@@ -102,6 +111,64 @@ typedef struct oa_chrome_events {
                            int64_t total_bytes,
                            int64_t bytes_per_second,
                            int state);
+  /// Version 7. What the page plays: `playing` while one of its players plays, `paused` while one can resume,
+  /// `video` when one has a picture, `title` the Media Session's or empty.
+  void (*media_changed)(void* context,
+                        oa_chrome_page_id page,
+                        bool audible,
+                        bool playing,
+                        bool paused,
+                        bool video,
+                        const char* title);
+  /// A video of the page went into Picture in Picture or came out.
+  void (*picture_in_picture_changed)(void* context, oa_chrome_page_id page, bool active);
+  /// The page started or stopped recording the camera or the microphone.
+  void (*capture_changed)(void* context, oa_chrome_page_id page, bool video, bool audio);
+  /// The page's renderer crashed or was killed; `status` is Chromium's base::TerminationStatus.
+  void (*render_process_gone)(void* context, oa_chrome_page_id page, int status);
+  /// The page entered or left fullscreen through the Fullscreen API; the shell gives it the whole window and ends
+  /// it with page_exit_fullscreen. Escape in the page ends it before the page sees the key.
+  void (*fullscreen_changed)(void* context, oa_chrome_page_id page, bool fullscreen);
+  /// The link under the pointer, empty once it leaves one.
+  void (*status_changed)(void* context, oa_chrome_page_id page, const char* url);
+  /// Asked, while it waits, before a frame of the page loads `url` and at each redirect: true when the shell takes
+  /// the address (a web sign-in's callback, a shared page's Add button, an app's link), and Chrome cancels the
+  /// navigation, so it never reaches Chrome's external protocol dialog.
+  bool (*hands_over)(void* context, oa_chrome_page_id page, const char* url, bool main_frame);
+  /// Asked, while it waits, before a link the page opens elsewhere than itself (`disposition` is Chromium's
+  /// WindowOpenDisposition: 3 a foreground tab, 4 a background one, 6 a new window): true when the shell opened it
+  /// (Peek for a Shift-click) and Chrome drops it.
+  bool (*opens_elsewhere)(void* context, oa_chrome_page_id page, const char* url, int disposition, bool user_gesture);
+  /// Asked, while it waits, as a frame's new document commits: the scripts it runs at once in the page's own world
+  /// (the filter lists' hiding styles, the site's Boost, userscripts). The shell hands each to `add` with `list`,
+  /// in order, before it returns.
+  void (*document_scripts)(void* context,
+                           oa_chrome_page_id page,
+                           const char* frame_url,
+                           const char* document_url,
+                           bool main_frame,
+                           void (*add)(void* list, const char* script),
+                           void* list);
+  /// A context menu was asked for in the page; Chrome shows none. `json` holds what is under the pointer:
+  /// "x", "y" (DIPs from the page's top-left), "link_url", "link_text", "src_url", "has_image_contents",
+  /// "media_type" (none, image, video, audio, canvas, file, plugin), "selection_text", "is_editable",
+  /// "is_password_field", "spellcheck_enabled", "edit_flags" (can_undo, can_redo, can_cut, can_copy, can_paste,
+  /// can_delete, can_select_all, can_edit_richly), "misspelled_word", "dictionary_suggestions", "frame_url",
+  /// "page_url". page_context_command acts on it.
+  void (*context_menu)(void* context, oa_chrome_page_id page, const char* json);
+  /// Control, Shift, Alt or the Windows key went up in the page; `modifiers` (OA_CHROME_KEY_) are those still down.
+  void (*modifier_released)(void* context, oa_chrome_page_id page, uint32_t modifiers);
+  /// The page shows a JavaScript dialog (OA_CHROME_DIALOG_): the shell shows it and answers with page_dialog_answer.
+  /// `origin` is the asking frame's.
+  void (*page_dialog)(void* context,
+                      oa_chrome_page_id page,
+                      uint64_t dialog,
+                      int kind,
+                      const char* origin,
+                      const char* message,
+                      const char* default_prompt);
+  /// Chrome took the dialog away unanswered (the page navigated or closed).
+  void (*page_dialog_closed)(void* context, oa_chrome_page_id page, uint64_t dialog);
 } oa_chrome_events;
 
 typedef struct oa_chrome_api {
@@ -151,6 +218,50 @@ typedef struct oa_chrome_api {
   char* (*extension_run_action)(const char* profile_path, const char* extension_id);
   bool (*extension_remove)(const char* profile_path, const char* extension_id);
   void (*free_string)(char* value);
+  /// Version 7. The process that renders the page, 0 without one.
+  int64_t (*page_renderer_process_id)(oa_chrome_page_id page);
+  /// Takes the page out of fullscreen (fullscreen_changed follows).
+  void (*page_exit_fullscreen)(oa_chrome_page_id page);
+  /// A Media Session action: "play", "pause", "previoustrack" or "nexttrack".
+  void (*page_control_media)(oa_chrome_page_id page, const char* action);
+  /// The volume of the page's audio and video elements, from 0 to 1.
+  void (*page_set_media_volume)(oa_chrome_page_id page, double volume);
+  /// Puts the page's playing video into Picture in Picture, or takes it out.
+  void (*page_set_picture_in_picture)(oa_chrome_page_id page, bool active);
+  /// Runs `script` in the page's main frame and main world; `done` gets the value as text (a string as it is,
+  /// numbers and booleans written out), NULL for none, on the UI thread after the call returned.
+  void (*page_evaluate)(oa_chrome_page_id page,
+                        const char* script,
+                        void (*done)(void* context, const char* result),
+                        void* context);
+  /// Acts on the page's last context_menu: inspect, copy_image (at x, y), save_image and save_link (`argument` the
+  /// address; into the download folder, with the page as referrer), undo, redo, cut, copy, paste, paste_plain,
+  /// delete, select_all, replace_misspelling and add_to_dictionary (`argument` the word), devtools (opens or closes
+  /// the page's Developer Tools, in a window of their own).
+  void (*page_context_command)(oa_chrome_page_id page, const char* command, const char* argument, int x, int y);
+  /// Saves the page to `path`: `format` 0 the complete page with its files, 1 one MHTML file, 2 the HTML alone.
+  bool (*page_save)(oa_chrome_page_id page, const char* path, int format);
+  /// The page's zoom level: 0 is 100 %, each step of 1 a factor of 1.2.
+  double (*page_zoom_level)(oa_chrome_page_id page);
+  void (*page_set_zoom_level)(oa_chrome_page_id page, double level);
+  /// The page profile's content setting `kind` (location, notifications, clipboard, popups, sound,
+  /// automaticDownloads, midi, windowManagement, localFonts, idleDetection, autoPictureInPicture) for the site of
+  /// `url`, or the profile's default for an empty one, as Chromium's ContentSetting; -1 for an unknown kind.
+  int (*page_content_setting)(oa_chrome_page_id page, const char* url, const char* kind);
+  /// Sets it; 0 is the default.
+  void (*page_set_content_setting)(oa_chrome_page_id page, const char* url, const char* kind, int value);
+  /// Answers page_dialog: `accept` OK or Cancel, `text` a prompt's answer.
+  void (*page_dialog_answer)(uint64_t dialog, bool accept, const char* text);
+  /// The built-in blocker: `filter` decides for every request of a frame and every child frame's navigation
+  /// whether it fails with ERR_BLOCKED_BY_CLIENT. `source_url` is the requesting frame's address (NULL when not a
+  /// web page), `document_url` the page's, `type` the resource type as blink::mojom::ResourceType (and CEF) number
+  /// them. Called on the UI thread; NULL blocks nothing.
+  void (*set_request_filter)(bool (*filter)(void* context,
+                                            const char* url,
+                                            const char* source_url,
+                                            const char* document_url,
+                                            int64_t type),
+                             void* context);
 } oa_chrome_api;
 
 /// The shell library's entry: starts the shell on Chrome's UI thread and returns 0, or not 0 when it cannot run.

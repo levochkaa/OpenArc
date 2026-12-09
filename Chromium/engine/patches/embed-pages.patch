@@ -1,0 +1,57 @@
+diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+--- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
++++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+@@ -1222,6 +1222,14 @@
+   }
+ }
+ 
++// OpenArc shows its pages' context menus itself (Windows and Linux).
++bool BrowserWebContentsDelegate::HandleContextMenu(
++    content::RenderFrameHost& render_frame_host,
++    const content::ContextMenuParams& params) {
++  return openarc::g_page_context_menu &&
++         openarc::g_page_context_menu(render_frame_host, params);
++}
++
+ content::JavaScriptDialogManager*
+ BrowserWebContentsDelegate::GetJavaScriptDialogManager(
+     content::WebContents* source) {
+diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.h b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.h
+--- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.h
++++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.h
+@@ -192,6 +192,8 @@
+   void RendererResponsive(
+       content::WebContents* source,
+       content::RenderWidgetHost* render_widget_host) override;
++  bool HandleContextMenu(content::RenderFrameHost& render_frame_host,
++                         const content::ContextMenuParams& params) override;
+   content::JavaScriptDialogManager* GetJavaScriptDialogManager(
+       content::WebContents* source) override;
+   bool GuestSaveFrame(content::WebContents* guest_web_contents) override;
+diff --git a/chrome/browser/ui/views/javascript_tab_modal_dialog_view_views.cc b/chrome/browser/ui/views/javascript_tab_modal_dialog_view_views.cc
+--- a/chrome/browser/ui/views/javascript_tab_modal_dialog_view_views.cc
++++ b/chrome/browser/ui/views/javascript_tab_modal_dialog_view_views.cc
+@@ -5,6 +5,7 @@
+ #include "chrome/browser/ui/views/javascript_tab_modal_dialog_view_views.h"
+ 
+ #include "base/functional/callback.h"
++#include "chrome/browser/openarc_engine_hooks.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/javascript_dialogs/javascript_tab_modal_dialog_manager_delegate_desktop.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+@@ -175,6 +176,15 @@
+     const std::u16string& default_prompt_text,
+     content::JavaScriptDialogManager::DialogClosedCallback dialog_callback,
+     base::OnceClosure dialog_force_closed_callback) {
++  // OpenArc shows its pages' dialogs itself (Windows and Linux).
++  if (openarc::g_page_dialog) {
++    if (auto view = openarc::g_page_dialog(
++            web_contents_, alerting_web_contents, dialog_type, message_text,
++            default_prompt_text, dialog_callback,
++            dialog_force_closed_callback)) {
++      return view;
++    }
++  }
+   return (new JavaScriptTabModalDialogViewViews(
+               web_contents_, alerting_web_contents, title, dialog_type,
+               message_text, default_prompt_text, std::move(dialog_callback),
