@@ -1812,9 +1812,12 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
             if step.get("pointer") and not mac_free and (not idle_at_start or someone_uses_the_mac()):
                 results.append({"name": step["name"], "skipped": "someone is using the Mac"})
                 continue
-            # With the front allowed, a copy a step brought forward stays there; a step that needs no front is
-            # captured with both copies in the background again, as the background run captures them.
-            if FRONT_ALLOWED and not needs_front(step) and copy_in_front():
+            # With the front allowed, a copy a step brought forward stays there; Settings and About, whose windows
+            # show whether their app is active, are captured with both copies in the background again, as the
+            # background run captures them. Other steps keep the copy in front, whose keys (a page's sign-in
+            # prompt) reach only a copy in front once the front is allowed.
+            if FRONT_ALLOWED and not needs_front(step) and ("settings" in step or "about" in step) \
+                    and copy_in_front():
                 send_to_back()
             log(f"Step {step['name']}")
             pid, path = frontmost()
