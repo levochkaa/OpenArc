@@ -33,9 +33,19 @@ void oa_native_order_windows_menu(void) {
   });
 }
 
-/// The app is active and none of its windows is key.
-bool oa_native_active_without_key_window(void) {
-  return NSApp.isActive && NSApp.keyWindow == nil;
+/// Makes the window holding `view` key when none of the app's windows is, as AppKit makes the next window key when
+/// the key one closes: in front with it while the app is active, without ordering it while the app is behind.
+bool oa_native_make_key_if_none(void* view) {
+  NSWindow* window = ((__bridge NSView*)view).window;
+  if (NSApp.keyWindow != nil || !window.isVisible) {
+    return false;
+  }
+  if (NSApp.isActive) {
+    [window makeKeyAndOrderFront:nil];
+  } else {
+    [window makeKeyWindow];
+  }
+  return true;
 }
 
 /// The window number of the window holding `view`.

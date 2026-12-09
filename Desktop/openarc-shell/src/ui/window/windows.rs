@@ -294,7 +294,7 @@ fn start(
         }
         // A window of ours closing (a small window, Peek, a browser window) leaves the keys with the next browser
         // window in front, as AppKit makes the next window key: GPUI's windows can leave none key, and ⌘R and the
-        // like then reached no window. Once the native window is gone, and only while the app is in front.
+        // like then reached no window. Once the native window is gone.
         cx.spawn(async move |cx| {
             cx.background_executor().timer(std::time::Duration::from_millis(100)).await;
             cx.update(give_keys_to_front_browser_window);
@@ -309,11 +309,8 @@ fn start(
     .detach();
 }
 
-/// The browser window highest on screen takes the keys when the app is in front without a key window.
+/// The browser window highest on screen takes the keys when no window of the app has them.
 fn give_keys_to_front_browser_window(cx: &mut App) {
-    if !openarc_native::active_without_key_window() {
-        return;
-    }
     let Some(windows) = cx.try_global::<Windows>() else { return };
     let browsers: Vec<WindowHandle<BrowserWindow>> = windows.entries.iter().map(|entry| entry.handle).collect();
     let stacked = cx
@@ -322,7 +319,14 @@ fn give_keys_to_front_browser_window(cx: &mut App) {
         .into_iter()
         .find_map(|stacked| browsers.iter().find(|browser| browser.window_id() == stacked.window_id()).copied());
     if let Some(handle) = stacked.or_else(|| front(cx)) {
-        handle.update(cx, |_, window, _| window.activate_window()).ok();
+        handle
+            .update(cx, |_, window, _| {
+                if let Some(view) = crate::platform::native_view(window) {
+                    // SAFETY: the window's own view, on the main thread.
+                    unsafe { openarc_native::make_key_if_none(view) };
+                }
+            })
+            .ok();
     }
 }
 
