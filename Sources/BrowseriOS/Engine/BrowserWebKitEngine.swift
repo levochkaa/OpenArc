@@ -886,29 +886,27 @@ import WebKit
         emit(record)
     }
 
-    /// Fills the host with the page. A page leaving full screen comes back
-    /// without the constraints it had, at the size the host had when it
-    /// left, which folding an iPhone Duo meanwhile changes.
+    /// Fills the host with the page by its autoresizing mask, not by
+    /// constraints: full screen moves the page into its own window by frame
+    /// and mask, and a page held by Auto Layout there sizes to nothing, a
+    /// black screen. A page leaving full screen comes back at the size the
+    /// host had when it left, which folding an iPhone Duo or turning an iPad
+    /// meanwhile changes.
     private func mount(_ webView: WKWebView) {
         if webView.superview !== hostView {
             hostView.addSubview(webView)
         }
-        webView.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            webView.leadingAnchor.constraint(equalTo: hostView.leadingAnchor),
-            webView.trailingAnchor.constraint(equalTo: hostView.trailingAnchor),
-            webView.topAnchor.constraint(equalTo: hostView.topAnchor),
-            webView.bottomAnchor.constraint(equalTo: hostView.bottomAnchor),
-        ])
+        webView.translatesAutoresizingMaskIntoConstraints = true
+        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        webView.frame = hostView.bounds
         hostView.bringSubviewToFront(storeButton)
     }
 
     private func remountAfterFullscreen(_ webView: WKWebView) {
         guard webView.fullscreenState == .notInFullscreen, mountedWebView === webView,
-              webView.superview !== hostView || !hostView.constraints.contains(where: { $0.firstItem === webView })
+              webView.superview !== hostView || webView.frame != hostView.bounds
         else { return }
         mount(webView)
-        hostView.layoutIfNeeded()
     }
 
     /// What was looked for in a private tab is not kept.

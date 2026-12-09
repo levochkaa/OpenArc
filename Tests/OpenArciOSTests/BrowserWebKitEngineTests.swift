@@ -350,6 +350,28 @@ import WebKit
         #expect(unpinned.statusColor.map(rgb) == [64, 64, 64])
     }
 
+    /// Full screen moves the page into its own window by frame and
+    /// autoresizing mask; a page held by constraints sizes to nothing there.
+    @Test func theShownPageFillsItsHostByFrameSoFullScreenCanResizeIt() throws {
+        let engine = BrowserWebKitEngine(dataStore: .nonPersistent())
+        defer { engine.shutdown() }
+        engine.hostView.frame = CGRect(x: 0, y: 0, width: 400, height: 800)
+        try engine.createTab(id: "tab", url: #require(URL(string: "about:blank")))
+        engine.selectTab(id: "tab")
+        let view = try #require(engine.webView(for: "tab"))
+        #expect(view.superview === engine.hostView)
+        #expect(view.translatesAutoresizingMaskIntoConstraints)
+        #expect(view.frame == engine.hostView.bounds)
+        #expect(!engine.hostView.constraints.contains { $0.firstItem === view || $0.secondItem === view })
+
+        // What full screen does to the page's window, turned to landscape.
+        let fullScreenWindow = UIView(frame: CGRect(x: 0, y: 0, width: 1376, height: 1032))
+        fullScreenWindow.addSubview(view)
+        view.frame = fullScreenWindow.bounds
+        fullScreenWindow.layoutIfNeeded()
+        #expect(view.frame.size == CGSize(width: 1376, height: 1032))
+    }
+
     @Test func sitePlayersFillTheScreenOnlyInAWideWindowUnlessSettingsKeepTheSystemPlayer() async throws {
         let defaults = try #require(UserDefaults(suiteName: "BrowserMobileSystemPlayer.\(UUID().uuidString)"))
         #expect(BrowserMobileSystemPlayerSetting.allowsSitePlayer(horizontalSizeClass: .regular, defaults: defaults))
