@@ -64,6 +64,21 @@ type DownloadUpdated =
     extern "C" fn(*mut c_void, PageId, u32, *const c_char, *const c_char, *const c_char, i64, i64, i64, c_int);
 
 unsafe extern "C" {
+    fn oa_chrome_set_callbacks(callbacks: *const Callbacks);
+    fn oa_ladybird_start(
+        framework_binary: *const c_char,
+        data_path: *const c_char,
+        argc: c_int,
+        argv: *const *const c_char,
+    ) -> bool;
+    fn oa_ladybird_page_create(
+        parent: *mut c_void,
+        url: *const c_char,
+        hidden: bool,
+        profile_path: *const c_char,
+        ephemeral: bool,
+    ) -> PageId;
+    fn oa_ladybird_quit();
     fn oa_chrome_page_create_ephemeral(parent: *mut c_void, url: *const c_char, hidden: bool) -> PageId;
     fn oa_chrome_set_small_window_link(handler: extern "C" fn(*mut c_void, *const c_char), context: *mut c_void);
     fn oa_chrome_set_peek_link(handler: extern "C" fn(*mut c_void, PageId, *const c_char), context: *mut c_void);
@@ -312,11 +327,10 @@ extern "C" fn ready_trampoline(context: *mut c_void) {
     ready();
 }
 
-/// Runs the process on Chrome's framework, start to quit, and returns the exit code. `ready` runs on the
-/// main thread once Chrome's browser process is up; `sink` receives every page's events.
-pub fn run(args: &[String], sink: impl Fn(PageEvent) + 'static, ready: impl FnOnce() + 'static) -> i32 {
+/// The layer's callbacks into `sink`, which stays leaked for the rest of the process.
+fn callbacks(sink: impl Fn(PageEvent) + 'static) -> Callbacks {
     let sink: Box<Sink> = Box::new(Box::new(sink));
-    let callbacks = Callbacks {
+    Callbacks {
         context: Box::into_raw(sink) as *mut c_void,
         page_created,
         address_changed,
@@ -341,7 +355,13 @@ pub fn run(args: &[String], sink: impl Fn(PageEvent) + 'static, ready: impl FnOn
         document_scripts,
         status_changed,
         render_process_gone,
-    };
+    }
+}
+
+/// Runs the process on Chrome's framework, start to quit, and returns the exit code. `ready` runs on the
+/// main thread once Chrome's browser process is up; `sink` receives every page's events.
+pub fn run(args: &[String], sink: impl Fn(PageEvent) + 'static, ready: impl FnOnce() + 'static) -> i32 {
+    let callbacks = callbacks(sink);
     // Chromium keeps argv for the whole process.
     let strings: &'static [CString] =
         Box::leak(args.iter().map(|arg| CString::new(arg.as_str()).unwrap_or_default()).collect());
@@ -359,6 +379,68 @@ pub fn run(args: &[String], sink: impl Fn(PageEvent) + 'static, ready: impl FnOn
             Box::into_raw(ready) as *mut c_void,
         )
     }
+}
+
+/// Ladybird's pages (made with [`create_ladybird_page`], or opened by one) carry this bit in their ids and in their
+/// permission prompts' (`kLadybirdPageTag` in the layer); their downloads carry [`LADYBIRD_DOWNLOAD_TAG`].
+pub const LADYBIRD_PAGE_TAG: PageId = 2 << 40;
+pub const LADYBIRD_DOWNLOAD_TAG: u32 = 0x8000_0000;
+
+/// Where Chrome's framework does not run the process (CEF or WebKit does): `sink` receives the events of the pages
+/// this layer drives, Ladybird's. Call once; on Chrome's framework [`run`] set it already.
+pub fn set_events(sink: impl Fn(PageEvent) + 'static) {
+    let callbacks = callbacks(sink);
+    // SAFETY: the layer copies the table; the sink lives for the process.
+    unsafe { oa_chrome_set_callbacks(&callbacks) }
+}
+
+/// Starts Ladybird inside this process beside the engine that runs it, on its run loop (docs/engine-switching.md):
+/// `framework_binary` is `OpenArc Ladybird.framework`'s, `data_path` the folder of its profile, `args` its own
+/// switches after the program's name. True when it runs, already or now. Blocks while the framework loads.
+pub fn start_ladybird(framework_binary: &str, data_path: &str, args: &[String]) -> bool {
+    let framework = CString::new(framework_binary).unwrap_or_default();
+    let data = CString::new(data_path).unwrap_or_default();
+    // Ladybird keeps argv for the whole process.
+    let strings: &'static [CString] =
+        Box::leak(args.iter().map(|arg| CString::new(arg.as_str()).unwrap_or_default()).collect());
+    let mut pointers: Vec<*const c_char> = strings.iter().map(|arg| arg.as_ptr()).collect();
+    pointers.push(std::ptr::null());
+    let pointers: &'static [*const c_char] = Box::leak(pointers.into_boxed_slice());
+    // SAFETY: the strings live through the call, argv for the process; on the main thread.
+    unsafe { oa_ladybird_start(framework.as_ptr(), data.as_ptr(), (pointers.len() - 1) as c_int, pointers.as_ptr()) }
+}
+
+/// A Ladybird page inside `parent`, an NSView it fills, loading `url`; `None` while Ladybird does not run.
+///
+/// # Safety
+///
+/// `parent` must be a live NSView.
+pub unsafe fn create_ladybird_page(
+    parent: *mut c_void,
+    url: &str,
+    hidden: bool,
+    profile_path: Option<&str>,
+    ephemeral: bool,
+) -> Option<PageId> {
+    let url = CString::new(url).unwrap_or_default();
+    let profile = profile_path.map(|path| CString::new(path).unwrap_or_default());
+    // SAFETY: the caller vouches for `parent`; the strings live through the call.
+    let page = unsafe {
+        oa_ladybird_page_create(
+            parent,
+            url.as_ptr(),
+            hidden,
+            profile.as_ref().map_or(std::ptr::null(), |path| path.as_ptr()),
+            ephemeral,
+        )
+    };
+    (page != 0).then_some(page)
+}
+
+/// Closes Ladybird's pages and pauses its downloads at quit; the engine that runs the process ends its loop.
+pub fn quit_ladybird() {
+    // SAFETY: nothing while Ladybird does not run.
+    unsafe { oa_ladybird_quit() }
 }
 
 /// Takes the links an Option-Command-click opens, when the person set them to open in a small window: the page does

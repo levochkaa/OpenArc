@@ -96,6 +96,7 @@ REMOTE_LIBRARY_DIR="$DESKTOP_DIR/target/remote"
 
 # The checkout's files the shell's build reads, for the build hosts.
 SYNC_PATHS=(Desktop ThirdParty/gpui Core Sources/Shared Sources/Browser/ChromeEngine/BrowserChromeEngine.h
+  Sources/Browser/LadybirdEngine/BrowserLadybirdEngine.h
   Sources/Browser/Resources/OpenArcPageTools.js Sources/Browser/Resources/en.lproj/Localizable.strings
   Sources/BrowseriOS/Resources/Reader/Readability.js Sources/BrowseriOS/Resources/Reader/Readability-readerable.js)
 

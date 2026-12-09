@@ -1384,7 +1384,10 @@ impl SiteControlsHost for BrowserWindow {
         if self.can_capture_area() {
             enabled.push(Key::Capture);
         }
-        if tools && cfg!(target_os = "macos") && self.engine.name() == "chrome" {
+        if tools
+            && cfg!(target_os = "macos")
+            && self.shown_page().is_some_and(|page| self.engine.page_engine_name(page) == "chrome")
+        {
             enabled.push(Key::CaptureFullPage);
         }
         if tools {

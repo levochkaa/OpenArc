@@ -4,6 +4,7 @@
 fn main() {
     println!("cargo:rerun-if-changed=shim");
     println!("cargo:rerun-if-changed=../../Sources/Browser/ChromeEngine/BrowserChromeEngine.h");
+    println!("cargo:rerun-if-changed=../../Sources/Browser/LadybirdEngine/BrowserLadybirdEngine.h");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         cc::Build::new()
             .cpp(true)

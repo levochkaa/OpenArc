@@ -228,6 +228,10 @@ pub fn launch(cx: &mut App) {
 
 /// Opens a small window on `url`, or on an empty page with its address field taking the keyboard.
 pub fn open(url: Option<String>, cx: &mut App) -> Option<WindowHandle<SmallWindow>> {
+    if !crate::engine::switching::opens_small_windows() {
+        crate::ui::window::windows::open_url_as_tab(url.as_deref().unwrap_or("about:blank"), cx);
+        return None;
+    }
     let (engine, activate) = crate::ui::window::windows::engine(cx)?;
     let (visible, display_id) = visible_area(cx);
     let options = WindowOptions {

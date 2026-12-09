@@ -7,6 +7,7 @@
 #include <stdint.h>
 
 #import "Browser/ChromeEngine/BrowserChromeEngine.h"
+#import "Browser/LadybirdEngine/BrowserLadybirdEngine.h"
 
 typedef uint64_t oa_page_id;
 
@@ -57,6 +58,18 @@ static NSMutableDictionary<NSNumber*, id<BrowserChromePage>>* g_pages;
 static NSMutableDictionary<NSNumber*, id>* g_delegates;
 static oa_page_id g_next_page = 1;
 
+/// Ladybird's pages are BrowserChromePages too (BrowserLadybirdEngine.h), kept and driven here beside Chrome's. Their
+/// ids carry this bit (openarc_chrome::LADYBIRD_PAGE_TAG), and so do their permission prompts, so the shell tells them
+/// apart from Chrome's; their downloads carry kLadybirdDownloadTag.
+static const oa_page_id kLadybirdPageTag = 2ull << 40;
+static const uint32_t kLadybirdDownloadTag = 0x80000000u;
+/// Whether Ladybird runs in this process (oa_ladybird_start).
+static bool g_ladybird_running = false;
+
+static oa_page_id NextPageID(oa_page_id tag) {
+  return (g_next_page++) | tag;
+}
+
 static const char* Text(NSString* text) {
   return text.UTF8String ?: "";
 }
@@ -65,7 +78,11 @@ static Class<BrowserChromeEngine> Engine(void) {
   return (Class<BrowserChromeEngine>)NSClassFromString(@"OpenArcChromeEngine");
 }
 
-static oa_page_id Register(id<BrowserChromePage> page);
+static Class<BrowserLadybirdEngine> LadybirdEngine(void) {
+  return g_ladybird_running ? (Class<BrowserLadybirdEngine>)NSClassFromString(@"OpenArcLadybirdEngine") : nil;
+}
+
+static oa_page_id Register(id<BrowserChromePage> page, oa_page_id tag);
 
 /// Where an Option-Command-clicked link goes when the person set it to open in a small window.
 static void (*g_small_window_link)(void* context, const char* url);
@@ -223,7 +240,8 @@ static void* g_sign_in_callback_context;
   if (![opened conformsToProtocol:@protocol(BrowserChromePage)]) {
     return;
   }
-  const oa_page_id page_id = Register((id<BrowserChromePage>)opened);
+  // A page Ladybird opened is Ladybird's.
+  const oa_page_id page_id = Register((id<BrowserChromePage>)opened, self.pageID & kLadybirdPageTag);
   if (g_callbacks.page_opened) {
     g_callbacks.page_opened(g_callbacks.context, self.pageID, page_id, Text(opened.urlString), !inBackground);
   }
@@ -281,9 +299,15 @@ static void AddDocumentScript(void* list, const char* script) {
   if (!g_callbacks.download_updated) {
     return;
   }
-  // The layer names Chrome's downloads "chrome-<id>".
+  // The layers name Chrome's downloads "chrome-<id>" and Ladybird's "ladybird-<id>".
   NSString* identifier = [info[@"id"] description];
-  if (![identifier hasPrefix:@"chrome-"]) {
+  uint32_t download_id = 0;
+  if ([identifier hasPrefix:@"chrome-"]) {
+    download_id = (uint32_t)[identifier substringFromIndex:7].longLongValue & ~kLadybirdDownloadTag;
+  } else if ([identifier hasPrefix:@"ladybird-"]) {
+    download_id = ((uint32_t)[identifier substringFromIndex:9].longLongValue & ~kLadybirdDownloadTag) |
+                  kLadybirdDownloadTag;
+  } else {
     return;
   }
   NSString* state = info[@"state"];
@@ -291,8 +315,7 @@ static void AddDocumentScript(void* list, const char* script) {
             : [state isEqualToString:@"canceled"]    ? 2
             : [state isEqualToString:@"interrupted"] ? 3
                                                      : 0;
-  g_callbacks.download_updated(g_callbacks.context, self.pageID,
-                               (uint32_t)[identifier substringFromIndex:7].longLongValue, Text(info[@"fileName"]),
+  g_callbacks.download_updated(g_callbacks.context, self.pageID, download_id, Text(info[@"fileName"]),
                                Text(info[@"url"]), Text(info[@"fullPath"]), [info[@"receivedBytes"] longLongValue],
                                [info[@"totalBytes"] longLongValue], [info[@"currentSpeed"] longLongValue], raw);
 }
@@ -308,8 +331,9 @@ static void AddDocumentScript(void* list, const char* script) {
   if (!g_permission_decisions) {
     g_permission_decisions = [NSMutableDictionary dictionary];
   }
-  g_permission_decisions[@(promptID)] = [decision copy];
-  g_callbacks.permission_requested(g_callbacks.context, self.pageID, promptID, Text(origin),
+  const uint64_t prompt = promptID | (self.pageID & kLadybirdPageTag);
+  g_permission_decisions[@(prompt)] = [decision copy];
+  g_callbacks.permission_requested(g_callbacks.context, self.pageID, prompt, Text(origin),
                                    Text([kinds componentsJoinedByString:@","]));
   return YES;
 }
@@ -330,12 +354,13 @@ static void AddDocumentScript(void* list, const char* script) {
 }
 
 - (void)chromePage:(id)page didWithdrawSitePermissionPrompt:(uint64_t)promptID {
-  if (!g_permission_decisions[@(promptID)]) {
+  const uint64_t prompt = promptID | (self.pageID & kLadybirdPageTag);
+  if (!g_permission_decisions[@(prompt)]) {
     return;
   }
-  [g_permission_decisions removeObjectForKey:@(promptID)];
+  [g_permission_decisions removeObjectForKey:@(prompt)];
   if (g_callbacks.permission_withdrawn) {
-    g_callbacks.permission_withdrawn(g_callbacks.context, self.pageID, promptID);
+    g_callbacks.permission_withdrawn(g_callbacks.context, self.pageID, prompt);
   }
 }
 
@@ -349,8 +374,8 @@ static OpenArcShellChromePageDelegate* NewDelegate(oa_page_id page_id) {
   return delegate;
 }
 
-static oa_page_id Register(id<BrowserChromePage> page) {
-  const oa_page_id page_id = g_next_page++;
+static oa_page_id Register(id<BrowserChromePage> page, oa_page_id tag) {
+  const oa_page_id page_id = NextPageID(tag);
   page.delegate = NewDelegate(page_id);
   g_pages[@(page_id)] = page;
   return page_id;
@@ -468,6 +493,73 @@ static void InstallRequestFilter(void) {
   }];
 }
 
+/// Reports pages to the shell where Chrome's framework does not run the process (CEF or WebKit did), for Ladybird's
+/// pages, which this layer drives.
+void oa_chrome_set_callbacks(const oa_chrome_callbacks* callbacks) {
+  g_callbacks = *callbacks;
+  if (!g_pages) {
+    g_pages = [NSMutableDictionary dictionary];
+    g_delegates = [NSMutableDictionary dictionary];
+  }
+}
+
+/// Ladybird's `openarc://` pages: a shared page's Add to OpenArc link goes to the shell, as Chrome's pages hand it over;
+/// the shell draws its other pages itself, so another address shows a short page.
+static NSString* LadybirdSchemePage(NSString* urlString, NSInteger* statusCode) {
+  NSURLComponents* components = [NSURLComponents componentsWithString:urlString];
+  if ([components.host.lowercaseString isEqualToString:@"share"]) {
+    if (g_sign_in_callback) {
+      NSString* link = [urlString copy];
+      dispatch_async(dispatch_get_main_queue(), ^{
+        g_sign_in_callback(g_sign_in_callback_context, 0, Text(link));
+      });
+    }
+    return nil;
+  }
+  *statusCode = 404;
+  return @"<!doctype html><meta charset=utf-8><title>Not Available in Ladybird</title>"
+         @"<body style=\"font:15px -apple-system;margin:48px;color:#555\">This page is not available in Ladybird.";
+}
+
+/// Starts Ladybird inside this process, beside the engine that runs it, sharing its run loop, as the Mac app's
+/// BrowserLoadLadybirdEngine does: loads `framework_binary` (`OpenArc Ladybird.framework`'s) and calls its
+/// OpenArcLadybirdEngineStart with `argv` (Ladybird's own switches) and its profile folder `data_path`. True when Ladybird
+/// runs, already or now. Its libraries never unload.
+bool oa_ladybird_start(const char* framework_binary, const char* data_path, int argc, const char** argv) {
+  if (g_ladybird_running) {
+    return true;
+  }
+  void* handle = dlopen(framework_binary, RTLD_LAZY | RTLD_LOCAL | RTLD_FIRST);
+  if (!handle) {
+    NSLog(@"OpenArc: the Ladybird engine did not load: %s", dlerror());
+    return false;
+  }
+  using Start = int (*)(int, const char**, const char*);
+  auto start = reinterpret_cast<Start>(dlsym(handle, "OpenArcLadybirdEngineStart"));
+  if (!start) {
+    NSLog(@"OpenArc: this Ladybird engine starts only at launch");
+    return false;
+  }
+  [NSFileManager.defaultManager createDirectoryAtPath:@(data_path)
+                          withIntermediateDirectories:YES
+                                           attributes:nil
+                                                error:nil];
+  // The class methods answer before the application starts; the scheme pages must be there for the first page.
+  g_ladybird_running = true;
+  [LadybirdEngine() setSchemePageProvider:^NSString*(NSString* urlString, NSInteger* statusCode) {
+    return LadybirdSchemePage(urlString, statusCode);
+  }];
+  if (start(argc, argv, data_path) != 0) {
+    g_ladybird_running = false;
+    return false;
+  }
+  if (!g_pages) {
+    g_pages = [NSMutableDictionary dictionary];
+    g_delegates = [NSMutableDictionary dictionary];
+  }
+  return true;
+}
+
 int oa_chrome_main(int argc,
                    const char** argv,
                    const oa_chrome_callbacks* callbacks,
@@ -513,18 +605,30 @@ void oa_chrome_free_string(char* value) {
 }
 
 /// A page in `parent` loading `url`, with the data of the profile in `profile_path` (NULL: the window's own), or with
-/// none kept (`ephemeral`, an incognito window's).
-static oa_page_id CreatePage(void* parent, const char* url, bool hidden, const char* profile_path, bool ephemeral) {
+/// none kept (`ephemeral`, an incognito window's); Ladybird's with `ladybird`, else Chrome's.
+static oa_page_id CreatePage(void* parent,
+                             const char* url,
+                             bool hidden,
+                             const char* profile_path,
+                             bool ephemeral,
+                             bool ladybird = false) {
   NSString* address = [NSString stringWithUTF8String:url ?: ""];
   NSString* profile = profile_path ? [NSString stringWithUTF8String:profile_path] : nil;
-  const oa_page_id page_id = g_next_page++;
+  if (ladybird && !LadybirdEngine()) {
+    return 0;
+  }
+  const oa_page_id page_id = NextPageID(ladybird ? kLadybirdPageTag : 0);
   OpenArcShellChromePageDelegate* delegate = NewDelegate(page_id);
   // As the Mac app's tabs do: the page starts blank, and the address loads as the page's own, so its title and
   // address are reported (the layer takes the address it starts on for the blank page every page has first).
-  id<BrowserChromePage> page = [Engine() pageWithURLString:@""
-                                               profilePath:profile
-                                                 ephemeral:ephemeral
-                                                  delegate:delegate];
+  id<BrowserChromePage> page = ladybird ? [LadybirdEngine() pageWithURLString:@""
+                                                                 profilePath:profile
+                                                                   ephemeral:ephemeral
+                                                                    delegate:delegate]
+                                        : [Engine() pageWithURLString:@""
+                                                          profilePath:profile
+                                                            ephemeral:ephemeral
+                                                             delegate:delegate];
   if (!page) {
     [g_delegates removeObjectForKey:@(page_id)];
     return 0;
@@ -549,6 +653,11 @@ oa_page_id oa_chrome_page_create_in_profile(void* parent, const char* url, bool 
 /// A page that keeps no data, for an incognito window.
 oa_page_id oa_chrome_page_create_ephemeral(void* parent, const char* url, bool hidden) {
   return CreatePage(parent, url, hidden, nullptr, true);
+}
+
+/// A Ladybird page in `parent` loading `url`; its id carries kLadybirdPageTag. 0 while Ladybird does not run.
+oa_page_id oa_ladybird_page_create(void* parent, const char* url, bool hidden, const char* profile_path, bool ephemeral) {
+  return CreatePage(parent, url, hidden, profile_path, ephemeral, true);
 }
 
 bool oa_chrome_page_attach(oa_page_id page, void* parent) {
@@ -710,6 +819,20 @@ void oa_chrome_page_close(oa_page_id page) {
   }
 }
 
+/// Ladybird's pages close without telling the shell every page closed, and Ladybird pauses its downloads; the
+/// process's engine ends the loop.
+void oa_ladybird_quit(void) {
+  if (!g_ladybird_running) {
+    return;
+  }
+  for (NSNumber* page in g_pages.allKeys) {
+    if (page.unsignedLongLongValue & kLadybirdPageTag) {
+      oa_chrome_page_close(page.unsignedLongLongValue);
+    }
+  }
+  [LadybirdEngine() quit];
+}
+
 void oa_chrome_quit(void) {
   for (NSNumber* page in g_pages.allKeys) {
     oa_chrome_page_close(page.unsignedLongLongValue);
@@ -736,8 +859,12 @@ void oa_chrome_page_fill_password(oa_page_id page,
                           password:@(password ?: "")];
 }
 
-/// Cancels a download the layer reported.
+/// Cancels a download a layer reported.
 void oa_chrome_download_cancel(uint32_t download) {
+  if (download & kLadybirdDownloadTag) {
+    [LadybirdEngine() cancelDownloadWithID:[NSString stringWithFormat:@"ladybird-%u", download & ~kLadybirdDownloadTag]];
+    return;
+  }
   [Engine() cancelDownloadWithID:[NSString stringWithFormat:@"chrome-%u", download]];
 }
 

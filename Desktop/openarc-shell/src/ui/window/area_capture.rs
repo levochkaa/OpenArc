@@ -964,7 +964,11 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
 
     /// A page is shown and its engine pictures a part of it (the Chrome engine on the Mac).
     fn can_capture_area(&self) -> bool {
-        cfg!(target_os = "macos") && self.capture_engine().name() == "chrome" && self.capture_shown().is_some()
+        // Chrome's and Ladybird's pages picture a part of themselves.
+        cfg!(target_os = "macos")
+            && self
+                .capture_shown()
+                .is_some_and(|(_, page)| matches!(self.capture_engine().page_engine_name(page), "chrome" | "ladybird"))
     }
 
     /// Capture…: the person outlines part of the shown page, which opens in the capture card.

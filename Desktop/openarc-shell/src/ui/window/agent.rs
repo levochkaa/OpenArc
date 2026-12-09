@@ -268,7 +268,9 @@ impl BrowserWindow {
                     self.library.seen.get(&download.id).and_then(|seen| {
                         seen.duration_since(std::time::UNIX_EPOCH).ok().map(|since| since.as_secs_f64())
                     });
-                (download.clone(), started, self.engine.name())
+                let engine =
+                    if download.page == 0 { self.engine.name() } else { self.engine.page_engine_name(download.page) };
+                (download.clone(), started, engine)
             })
             .collect()
     }
@@ -276,7 +278,8 @@ impl BrowserWindow {
     /// Fills a kept sign-in into the page's main frame while its address is still on `origin`. False where the
     /// engine fills none.
     pub(crate) fn agent_fill_password(&self, page: PageId, origin: &str, username: &str, password: &str) -> bool {
-        if self.engine.name() != "chrome" {
+        // Chrome's and Ladybird's pages take kept sign-ins.
+        if !matches!(self.engine.page_engine_name(page), "chrome" | "ladybird") {
             return false;
         }
         // The main frame is the one without an id.

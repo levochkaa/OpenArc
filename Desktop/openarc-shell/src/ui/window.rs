@@ -284,6 +284,7 @@ mod create;
 #[cfg(target_os = "macos")]
 mod devtools_dock;
 mod easels;
+mod engine_switch;
 pub(crate) mod extensions;
 mod favorites_drag;
 mod folder_preview;

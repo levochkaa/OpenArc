@@ -6,7 +6,7 @@ use std::{path::PathBuf, rc::Rc};
 #[cfg(feature = "cef")]
 use crate::engine::CefEngine;
 use crate::{
-    engine::{PageEngine, PageEvent},
+    engine::{EngineKind, PageEngine, PageEngines, PageEvent, switching::EngineSetup},
     session::{ProfileStorage, Session, SessionStorage},
     ui,
 };
@@ -85,6 +85,8 @@ struct Startup {
     storage: Option<Rc<dyn SessionStorage>>,
     snapshot: Option<openarc_core::sync::model::CoreSessionSnapshot>,
     activate: bool,
+    /// The engines the bundle carries and where Ladybird keeps its profile.
+    engines: EngineSetup,
 }
 
 impl Startup {
@@ -125,18 +127,35 @@ impl Startup {
             // SAFETY: read only by GPUI on this thread when it opens a window; nothing else reads it.
             unsafe { std::env::set_var("GPUI_MACOS_DISPLAY_LINK", "cv") };
         }
-        Self { web_app, storage, snapshot, activate }
+        let engines =
+            EngineSetup::for_bundle(options.cef.main_bundle.as_deref(), &options.cef.root_cache, &options.args);
+        Self { web_app, storage, snapshot, activate, engines }
+    }
+
+    /// The process's engines: `launch`, of `kind`, whose events go to `sender`, as those of the engines that start
+    /// beside it will ([`PageEngines`]); new pages open on the engine the launch or the settings pick.
+    fn engines(
+        &self,
+        launch: Rc<dyn PageEngine>,
+        kind: EngineKind,
+        sender: async_channel::Sender<PageEvent>,
+    ) -> Rc<dyn PageEngine> {
+        let engines = PageEngines::install(launch, kind, self.engines.clone(), sender);
+        engines.activate_initial();
+        engines
     }
 
     /// Opens the window on `application`, which runs on the engine's loop from here on.
     fn open(
         self,
         application: gpui::Application,
-        engine: Rc<dyn PageEngine>,
+        launch: (Rc<dyn PageEngine>, EngineKind),
+        sender: async_channel::Sender<PageEvent>,
         events: async_channel::Receiver<PageEvent>,
     ) -> gpui::ApplicationHandle {
         application.with_assets(ui::assets::Assets).run_embedded(move |cx| {
             ui::install(cx);
+            let engine = self.engines(launch.0, launch.1, sender);
             if let Some(configuration) = self.web_app {
                 ui::open_web_app(configuration, engine, events, self.activate, cx);
                 return;
@@ -165,13 +184,18 @@ pub fn run(options: LaunchOptions) -> i32 {
     init_logging();
     if options.args.iter().any(|arg| arg == "--openarc-shell-ui-only") {
         // The window on GPUI's own loop, without an engine: a check of the interface alone.
-        let (_sender, receiver) = async_channel::unbounded();
+        let (sender, receiver) = async_channel::unbounded();
         let startup = Startup::new(&options);
         let application = gpui_platform::application().with_assets(ui::assets::Assets);
         application.run(move |cx| {
             ui::install(cx);
             let session = Session::new(startup.snapshot);
-            let engine: Rc<dyn PageEngine> = Rc::new(crate::engine::NoEngine);
+            let engine = PageEngines::install(
+                Rc::new(crate::engine::NoEngine),
+                EngineKind::None,
+                EngineSetup::default(),
+                sender,
+            );
             if let Err(error) = ui::open_window(session, None, engine, receiver, startup.activate, cx) {
                 log::error!("cannot open a window: {error:#}");
             }
@@ -202,7 +226,10 @@ fn run_on_cef(options: LaunchOptions) -> i32 {
         return 1;
     }
     #[cfg(target_os = "macos")]
-    let application = gpui_platform::attached_macos_application(openarc_cef::quit);
+    let application = gpui_platform::attached_macos_application(|| {
+        crate::engine::switching::quit_side_engines();
+        openarc_cef::quit();
+    });
     #[cfg(target_os = "windows")]
     let application = match gpui_platform::attached_windows_application(openarc_cef::quit) {
         Ok(application) => application,
@@ -223,6 +250,7 @@ fn run_on_cef(options: LaunchOptions) -> i32 {
     }
 
     let (sender, receiver) = async_channel::unbounded();
+    let engine_sender = sender.clone();
     let initialized = openarc_cef::initialize(&options.args, &(&options.cef).into(), move |event| {
         // The window reads the channel on the main thread, outside CEF's callback.
         sender.try_send(CefEngine::event(event)).ok();
@@ -231,7 +259,8 @@ fn run_on_cef(options: LaunchOptions) -> i32 {
         log::error!("CEF did not start");
         return 1;
     }
-    let handle = Startup::new(&options).open(application, Rc::new(CefEngine), receiver);
+    let handle =
+        Startup::new(&options).open(application, (Rc::new(CefEngine), EngineKind::Cef), engine_sender, receiver);
     // GPUI's event loop runs on CEF's: a task when its descriptor turns readable, and a short tick for work it
     // queued without one.
     #[cfg(target_os = "linux")]
@@ -258,6 +287,7 @@ fn run_on_chrome(options: LaunchOptions, framework_binary: &str, arguments: &[St
     }
     let startup = Startup::new(&options);
     let (sender, receiver) = async_channel::unbounded();
+    let engine_sender = sender.clone();
     // The built-in blocker, which the engine takes before it starts.
     crate::content_blocking::reload_settings();
     openarc_chrome::set_request_filter(crate::content_blocking::should_block);
@@ -268,8 +298,12 @@ fn run_on_chrome(options: LaunchOptions, framework_binary: &str, arguments: &[St
         },
         move || {
             // NSApp is Chrome's own application class, which its message pump needs; GPUI keeps to its delegate.
-            let application = gpui_platform::attached_macos_application(openarc_chrome::quit);
-            let handle = startup.open(application, Rc::new(ChromeEngine), receiver);
+            let application = gpui_platform::attached_macos_application(|| {
+                crate::engine::switching::quit_side_engines();
+                openarc_chrome::quit();
+            });
+            let handle =
+                startup.open(application, (Rc::new(ChromeEngine), EngineKind::Chrome), engine_sender, receiver);
             std::mem::forget(handle);
         },
     )
@@ -342,10 +376,16 @@ pub fn attach_to_chrome(args: Vec<String>) -> i32 {
     #[cfg(target_os = "linux")]
     let application = gpui_platform::attached_linux_application(quit);
     let (sender, receiver) = async_channel::unbounded();
+    let engine_sender = sender.clone();
     openarc_chrome::embed::set_events(move |event| {
         sender.try_send(EmbeddedChromeEngine::event(event)).ok();
     });
-    let handle = Startup::new(&options).open(application, Rc::new(EmbeddedChromeEngine), receiver);
+    let handle = Startup::new(&options).open(
+        application,
+        (Rc::new(EmbeddedChromeEngine), EngineKind::Chrome),
+        engine_sender,
+        receiver,
+    );
     follow_download_folder();
     #[cfg(target_os = "linux")]
     match gpui_platform::attached_event_loop_fd() {
@@ -379,13 +419,15 @@ fn run_on_webkit(options: LaunchOptions) -> i32 {
     log::info!("starting the GPUI shell on WebKit");
     let startup = Startup::new(&options);
     let (sender, receiver) = async_channel::unbounded();
+    let engine_sender = sender.clone();
     openarc_webkit::set_events(move |event| {
         sender.try_send(WebKitEngine::event(event)).ok();
     });
     gpui_platform::application().with_assets(ui::assets::Assets).run(move |cx| {
         ui::install(cx);
+        // Ladybird starts beside WebKit on GPUI's loop when the settings pick it; Chromium needs a relaunch.
+        let engine = startup.engines(Rc::new(WebKitEngine), EngineKind::WebKit, engine_sender);
         let session = Session::new(startup.snapshot);
-        let engine: Rc<dyn PageEngine> = Rc::new(WebKitEngine);
         if let Err(error) = ui::open_window(session, startup.storage, engine, receiver, startup.activate, cx) {
             log::error!("cannot open a window: {error:#}");
             cx.quit();

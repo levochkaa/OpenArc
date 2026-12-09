@@ -681,6 +681,17 @@ fn route(event: PageEvent, cx: &mut App) {
     }
 }
 
+/// After an engine switch: every browser window's tabs move to the engine pages open on now.
+pub(crate) fn move_pages_to_active_engine(cx: &mut App) {
+    let handles: Vec<WindowHandle<BrowserWindow>> = cx
+        .try_global::<Windows>()
+        .map(|windows| windows.entries.iter().map(|entry| entry.handle).collect())
+        .unwrap_or_default();
+    for handle in handles {
+        handle.update(cx, |view, window, cx| view.move_pages_to_active_engine(window, cx)).ok();
+    }
+}
+
 /// The engine pages are made with, and whether windows come to the front as they open.
 /// The profile's windows agents reach, the front one first; incognito and Blank Windows stay out of their reach.
 pub(crate) fn agent_windows(cx: &App) -> Vec<WindowHandle<BrowserWindow>> {

@@ -44,6 +44,10 @@ impl BrowserWindow {
     /// A Shift-clicked link of the window's page opens in Peek; another Shift-click replaces the card's page.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub(crate) fn open_peek(&mut self, url: String, window: &mut Window, cx: &mut Context<Self>) {
+        if !crate::engine::switching::opens_small_windows() {
+            self.open_in_new_tab(&url, window, cx);
+            return;
+        }
         if let Some(panel) = self.peek.panel {
             panel.update(cx, |panel, _, cx| panel.load(url, cx)).ok();
             return;

@@ -4,9 +4,13 @@
 
 use std::ffi::c_void;
 
-mod switching;
+#[cfg(target_os = "macos")]
+mod ladybird;
+pub mod switching;
 
-pub use switching::apply_preferred_engine;
+#[cfg(target_os = "macos")]
+pub use ladybird::LadybirdEngine;
+pub use switching::{EngineKind, PageEngines, apply_preferred_engine, engines};
 
 pub type PageId = u64;
 
@@ -116,6 +120,57 @@ pub enum PageEvent {
     },
 }
 
+impl PageEvent {
+    /// The event with each page it names passed through `map`: the ids an engine gave, as [`PageEngines`] tells
+    /// the engines' pages apart.
+    pub fn map_pages(self, map: impl Fn(PageId) -> PageId) -> Self {
+        match self {
+            Self::Created(page) => Self::Created(map(page)),
+            Self::AddressChanged(page, url) => Self::AddressChanged(map(page), url),
+            Self::TitleChanged(page, title) => Self::TitleChanged(map(page), title),
+            Self::FaviconChanged(page, url) => Self::FaviconChanged(map(page), url),
+            Self::LoadingChanged { page, loading, can_go_back, can_go_forward } => {
+                Self::LoadingChanged { page: map(page), loading, can_go_back, can_go_forward }
+            }
+            Self::OpenRequested { opener, url, foreground } => {
+                Self::OpenRequested { opener: map(opener), url, foreground }
+            }
+            Self::Opened { opener, page, url, foreground } => {
+                Self::Opened { opener: map(opener), page: map(page), url, foreground }
+            }
+            Self::Focused(page) => Self::Focused(map(page)),
+            Self::AudibleChanged { page, audible } => Self::AudibleChanged { page: map(page), audible },
+            Self::MediaChanged { page, audible, playing, paused, video, title } => {
+                Self::MediaChanged { page: map(page), audible, playing, paused, video, title }
+            }
+            Self::StatusChanged(page, url) => Self::StatusChanged(map(page), url),
+            Self::PictureInPictureChanged { page, active } => Self::PictureInPictureChanged { page: map(page), active },
+            Self::CaptureChanged { page, video, audio } => Self::CaptureChanged { page: map(page), video, audio },
+            Self::FindResult { page, matches, active, final_update } => {
+                Self::FindResult { page: map(page), matches, active, final_update }
+            }
+            Self::PermissionRequested { page, prompt, origin, kinds } => {
+                Self::PermissionRequested { page: map(page), prompt, origin, kinds }
+            }
+            Self::PermissionWithdrawn { page, prompt } => Self::PermissionWithdrawn { page: map(page), prompt },
+            Self::PasswordSubmitted { page, url, username, password } => {
+                Self::PasswordSubmitted { page: map(page), url, username, password }
+            }
+            Self::PasswordFormFound { page, frame, url } => Self::PasswordFormFound { page: map(page), frame, url },
+            Self::DownloadUpdated(mut download) => {
+                if download.page != 0 {
+                    download.page = map(download.page);
+                }
+                Self::DownloadUpdated(download)
+            }
+            Self::Closed(page) => Self::Closed(map(page)),
+            Self::AllClosed => Self::AllClosed,
+            Self::ReservedKey(page, id) => Self::ReservedKey(map(page), id),
+            Self::RenderProcessGone { page, status } => Self::RenderProcessGone { page: map(page), status },
+        }
+    }
+}
+
 /// A media control the mini player sends a page, as its Media Session takes them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MediaAction {
@@ -152,6 +207,13 @@ pub enum PageCommand {
 /// What the shell asks of an engine. Every call runs on the main thread.
 pub trait PageEngine {
     fn name(&self) -> &'static str;
+
+    /// The name of the engine that draws `page` ("cef", "chrome", "webkit", "ladybird"): [`PageEngines`] runs
+    /// several in one process.
+    fn page_engine_name(&self, page: PageId) -> &'static str {
+        let _ = page;
+        self.name()
+    }
 
     /// Creates a page filling `parent`, the platform's handle from
     /// [`crate::platform::PageSurface::parent`], and starts loading `url`.
