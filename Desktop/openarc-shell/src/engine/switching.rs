@@ -387,6 +387,28 @@ impl PageEngines {
     }
 }
 
+/// Writes `kind` as the engine setting, as `BrowserEngineChoice`'s setters do: Chrome or CEF for Chromium pages with
+/// both toggles off, or the WebKit or Ladybird toggle on and the other off, keeping the Chromium choice.
+pub fn set_preferred_engine(kind: EngineKind) {
+    use crate::ui::settings::prefs::{self, key};
+    match kind {
+        EngineKind::Cef | EngineKind::Chrome => {
+            prefs::set_text(key::CHROMIUM_ENGINE, (kind == EngineKind::Chrome).then_some("chrome"));
+            prefs::set_flag(key::WEBKIT_ENGINE, false);
+            prefs::set_flag(key::LADYBIRD_ENGINE, false);
+        }
+        EngineKind::WebKit => {
+            prefs::set_flag(key::WEBKIT_ENGINE, true);
+            prefs::set_flag(key::LADYBIRD_ENGINE, false);
+        }
+        EngineKind::Ladybird => {
+            prefs::set_flag(key::LADYBIRD_ENGINE, true);
+            prefs::set_flag(key::WEBKIT_ENGINE, false);
+        }
+        EngineKind::None => {}
+    }
+}
+
 /// Whether Peek cards and small windows open now: they need a Chromium engine as the active one, as the Mac app's need
 /// CEF; on WebKit and Ladybird their links open as tabs.
 pub fn opens_small_windows() -> bool {

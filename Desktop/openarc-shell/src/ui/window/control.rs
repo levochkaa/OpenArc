@@ -32,6 +32,10 @@
 //!   pin-extension <id>         Pin on the extension's menu
 //!   anchor <id>                where an element with a tooltip is: `x y width height scale`, in the window's
 //!                              points from its top left, and its pixels per point
+//!   engine <key>               the engine setting as Settings' picker writes it (cef, chrome, webkit, ladybird), then
+//!                              its switch: `live` when the tabs move to it, `relaunch` when only a relaunch can
+//!   engines                    the active engine, then each tab with a page and the engine drawing it
+//!                              (`active=webkit; Title=webkit; …`)
 
 use super::boosts::BoostsHost as _;
 use std::{fmt::Write as _, path::PathBuf, time::Duration};
@@ -267,6 +271,31 @@ impl BrowserWindow {
                     Some(Err(error)) => format!("error: {error}"),
                     None => "error: the Easel was not drawn".to_owned(),
                 }
+            }
+            "engine" => {
+                use crate::engine::switching::{self, EngineKind};
+                let Some(kind) = EngineKind::from_key(argument) else {
+                    return format!("error: cef, chrome, webkit or ladybird, not {argument}");
+                };
+                let Some(engines) = crate::engine::engines() else { return "error: no engines".to_owned() };
+                switching::set_preferred_engine(kind);
+                let target = switching::preferred_engine(&switching::EnginePrefs::read(), engines.available());
+                let live = switching::runs_live(engines.launch_kind(), target, engines.available());
+                // Every window moves its tabs, this one too: after this update.
+                cx.defer(|cx| {
+                    crate::engine::apply_preferred_engine(cx);
+                });
+                format!("{} {}", if live { "live" } else { "relaunch" }, target.key())
+            }
+            "engines" => {
+                let Some(engines) = crate::engine::engines() else { return "error: no engines".to_owned() };
+                let mut parts = vec![format!("active={}", engines.active().key())];
+                for tab in self.session.tabs() {
+                    if let Some(live) = self.pages.get(tab.id()) {
+                        parts.push(format!("{}={}", tab.display_title(), engines.kind_of(live.page).key()));
+                    }
+                }
+                parts.join("; ")
             }
             _ => format!("error: unknown command {command}"),
         }
