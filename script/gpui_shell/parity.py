@@ -31,6 +31,7 @@ import sys
 import threading
 import time
 import types
+import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
@@ -616,9 +617,10 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
         pass
 
     def do_GET(self) -> None:
-        # slow.html answers after 4 s, for a page that keeps loading.
+        # slow.html answers after 4 s, or `?s=` seconds, for a page that keeps loading.
         if self.path.startswith("/slow.html"):
-            time.sleep(4)
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            time.sleep(float(query.get("s", ["4"])[0]))
         # auth.html asks for HTTP Basic sign-in (parity / secret), as a router's or a staging site's page does.
         if self.path.startswith("/auth.html"):
             signed_in = self.headers.get("Authorization") == "Basic cGFyaXR5OnNlY3JldA=="
@@ -4813,7 +4815,11 @@ AGENT_BROWSER_STEPS: list[dict] = [
     {"name": "agent-commandbar", "agent": "answers", "args": ["commandbar", "gr", "--json"], "keep": ["results"],
      "capture": True, "settle": 1.5},
     {"name": "agent-commandbar-closed", "agent": "run", "args": ["commandbar", "--close"], "settle": 0.8},
-    {"name": "agent-commands", "agent": "commands"},
+    {"name": "agent-commands", "agent": "commands", "show": ["stopLoading", "goBack", "goForward", "reload"]},
+    # While a page loads (slow.html held for 20 s): Stop Loading available, Go Back with the page left behind.
+    {"name": "agent-commands-loading-start", "agent": "run",
+     "args": ["eval", "setTimeout(() => location.href = '/slow.html?s=20', 0); 1"], "settle": 0.5},
+    {"name": "agent-commands-loading", "agent": "commands", "show": ["stopLoading", "goBack", "goForward", "reload"]},
     {"name": "agent-command", "agent": "run", "args": ["command", "toggleSidebar"], "settle": 1.2},
     {"name": "agent-command-back", "agent": "run", "args": ["command", "toggleSidebar"], "settle": 1.2},
     {"name": "agent-split", "agent": "run", "args": ["split", "PAGE:blue.html"], "settle": 2.0},
@@ -5270,6 +5276,9 @@ def agent_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                                                and not gpui.get(id, {}).get("available")]
             result["available_only_gpui"] = [id for id in gpui if gpui[id]["available"]
                                              and not appkit.get(id, {}).get("available")]
+            # `show`: the availability of these commands in each copy, as the step's point.
+            result["shown"] = {id: [listed[kind].get(id, {}).get("available") for kind in ("appkit", "gpui")]
+                               for id in step.get("show", [])}
             result["differs"] = round(len(result["missing"]) / max(len(appkit), 1), 4)
             return result
         if step.get("keep"):
