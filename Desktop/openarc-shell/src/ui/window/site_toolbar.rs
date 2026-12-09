@@ -399,7 +399,7 @@ impl BrowserWindow {
                         #[cfg(target_os = "macos")]
                         this.toggle_chat(window, cx);
                         #[cfg(not(target_os = "macos"))]
-                        let _ = (this, window);
+                        let _ = (this, window, cx);
                     }))
                     .into_any_element(),
             );

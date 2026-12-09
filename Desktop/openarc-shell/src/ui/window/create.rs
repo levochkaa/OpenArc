@@ -242,6 +242,7 @@ impl BrowserWindow {
             .session
             .shown_tab()
             .is_some_and(|tab| self.session.split_panes(tab.id()).len() < openarc_core::split_view::MAXIMUM_PANES);
+        #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
         let mut items = vec![
             FloatingMenuItem::Action {
                 symbol: "rectangle.stack.badge.plus",

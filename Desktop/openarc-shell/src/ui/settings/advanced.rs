@@ -3,10 +3,9 @@
 
 use std::path::PathBuf;
 
-use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
-    Styled, Window, div, px,
-};
+use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, Styled, Window, div, px};
+#[cfg(target_os = "macos")]
+use gpui::{InteractiveElement, StatefulInteractiveElement};
 use openarc_core::import::{CoreImportEngine, CoreImportLocations, CoreImportSource};
 
 use super::{SettingsWindow, controls, controls::Colors, prefs, prefs::key, refresh, t, tf, toggle};
