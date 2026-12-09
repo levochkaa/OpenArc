@@ -264,6 +264,10 @@ impl PageEngine for LadybirdEngine {
         ChromeEngine.set_picture_in_picture(page, active);
     }
 
+    fn exit_fullscreen(&self, page: PageId) {
+        ChromeEngine.exit_fullscreen(page);
+    }
+
     fn answer_permission(&self, prompt: u64, allowed: Option<bool>) {
         ChromeEngine.answer_permission(prompt, allowed);
     }
