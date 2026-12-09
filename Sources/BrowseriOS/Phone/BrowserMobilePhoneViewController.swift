@@ -1616,10 +1616,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
             title: String(localized: "Share", table: "Mobile"), symbol: "square.and.arrow.up",
             identifier: "browser.share", isEnabled: isWebPage,
         ) { [weak self] in
-            // The share sheet takes a few frames to load, so it starts at
-            // once and rises while the menu is still closing.
-            self?.closePanel()
-            self?.sharePage()
+            // The sheet grows out of the tile over the menu, which closes
+            // with it once the sheet is done.
+            guard let self else { return }
+            sharePage(from: pagePanel.tile(identifier: "browser.share")) { [weak self] in self?.closePanel() }
         })
         let zoom = workspace.pageZoom
         let components = (tab?.urlString).flatMap { URLComponents(string: $0) }
@@ -2842,7 +2842,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         guard gesture.state == .began, mode == .browsing, presentedViewController == nil else { return }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         bar.moreButton.cancelTracking(with: nil)
-        sharePage()
+        sharePage(from: bar.moreButton)
     }
 
     @objc private func plusHeld(_ gesture: UILongPressGestureRecognizer) {
@@ -3234,11 +3234,21 @@ final class BrowserMobilePhoneViewController: UIViewController {
         present(navigation, animated: true)
     }
 
-    private func sharePage() {
-        guard let url = shareURL else { return }
+    /// The sheet grows out of `source`, the control that opened it: on an
+    /// iPhone the sheet morphs from it, on an iPad its popover points at it.
+    private func sharePage(from source: UIView?, completion: (() -> Void)? = nil) {
+        guard let url = shareURL, presentedViewController == nil else {
+            completion?()
+            return
+        }
         let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-        controller.popoverPresentationController?.sourceView = bar.moreButton
-        controller.popoverPresentationController?.sourceRect = bar.moreButton.bounds
+        let source = source ?? bar.moreButton
+        if traitCollection.horizontalSizeClass == .compact {
+            controller.preferredTransition = .zoom { _ in source }
+        } else {
+            controller.popoverPresentationController?.sourceItem = source
+        }
+        controller.completionWithItemsHandler = { _, _, _, _ in completion?() }
         present(controller, animated: true)
     }
 }

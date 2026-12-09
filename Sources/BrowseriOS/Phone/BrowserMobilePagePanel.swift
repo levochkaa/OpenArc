@@ -86,6 +86,7 @@ final class BrowserMobilePagePanel: UIView {
     private var copyButton = UIButton()
     private var reloadButton = UIButton()
     private var tiles = [UIButton]()
+
     private var tileLabels = [UILabel]()
     /// The light each tile takes on while pressed.
     private var tileHighlights = [UIView]()
@@ -241,6 +242,11 @@ final class BrowserMobilePagePanel: UIView {
         siteSettingsRow.frame = CGRect(x: 0, y: 0, width: width, height: Self.rowHeight)
         extensionsRow.frame = CGRect(x: 0, y: Self.rowHeight, width: width, height: Self.rowHeight)
         siteSeparator.frame = CGRect(x: 0, y: Self.rowHeight, width: width, height: hairline)
+    }
+
+    /// The tile a sheet it opens grows out of.
+    func tile(identifier: String) -> UIView? {
+        tiles.first { $0.accessibilityIdentifier == identifier }
     }
 
     func update(
