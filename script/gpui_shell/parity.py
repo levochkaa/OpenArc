@@ -2857,7 +2857,8 @@ def front_at(copy: Copy, point: tuple, timeout: float = 4.0) -> bool:
         time.sleep(0.5)
         top = run([str(BIN / "ax"), "topat", str(copy.pid), str(point[0]), str(point[1])],
                   check=False).stdout.strip()
-        if frontmost_pid() == copy.pid and top == str(copy.pid):
+        # A press off every window (a drag from a place out of sight) needs only the app in front.
+        if frontmost_pid() == copy.pid and top in (str(copy.pid), ""):
             return True
         if time.monotonic() > deadline:
             log(f"The {copy.kind} copy is not in front at {point}: front {frontmost_pid()}, topmost {top or '?'}")
