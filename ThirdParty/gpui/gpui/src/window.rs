@@ -2059,7 +2059,17 @@ impl Window {
                 .spawn(async move {
                     while activation_receiver.recv().await.is_ok() {
                         handle
-                            .update(&mut async_cx, |_, window, _| window.refresh())
+                            .update(&mut async_cx, |_, window, cx| {
+                                window.refresh();
+                                // A window behind another gets no frames (its display link stops), so its
+                                // tree would wait for it to show; AccessKit wants it by the next refresh.
+                                // The first draw takes the activation, the second sends the tree.
+                                if !window.is_visible() && !draw_in_progress() {
+                                    window.draw(cx).clear(cx);
+                                    window.refresh();
+                                    window.draw(cx).clear(cx);
+                                }
+                            })
                             .with_context(|| {
                                 format!(
                                     "handling accessibility activation for window {:?}",
