@@ -3778,6 +3778,9 @@ impl Render for BrowserWindow {
                 log::debug!("mouse down at {:?}", event.position);
                 // A click anywhere in the window closes an extension's popup, as a click outside a popover does.
                 this.close_extension_popup(cx);
+                // A press hides the tooltip and stops one about to show, as in AppKit: a button that opens a popover
+                // otherwise left its tooltip, still waiting on the hover, over the popover and after it.
+                crate::ui::tooltip::dismiss(this, cx);
             }))
             .capture_any_mouse_up(|event, _, _| log::debug!("mouse up at {:?}", event.position))
             .capture_key_down(|event, _, _| log::debug!("key down {:?}", event.keystroke))
