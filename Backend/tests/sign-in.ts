@@ -16,7 +16,9 @@ type Context = {
   pool: () => pg.Pool;
   startServer: (extra: NodeJS.ProcessEnv) => Promise<SyncServer>;
 };
-type Session = { accessToken: string; user: { id: string; email: string | null }; device: { id: string } };
+type Session = {
+  accessToken: string; refreshToken?: string; user: { id: string; email: string | null }; device: { id: string };
+};
 type GithubUser = { id: number; emails: { email: string; primary: boolean; verified: boolean }[] };
 
 const publicBaseURL = "https://api.openarc.test";
@@ -342,6 +344,74 @@ export function registerSignInTests(context: Context) {
       } finally {
         await restarted.stop();
       }
+    });
+
+    it("refreshes a session for as long as its device uses it, and starts devices signed in before", async () => {
+      const address = "refresh@example.test";
+      const signIn = async (extra: Record<string, unknown>) => {
+        await context.pool().query("DELETE FROM auth_email_codes WHERE email = $1", [address]);
+        assert.equal((await postJSON("/v1/auth/email/start", { email: address })).status, 202);
+        const response = await postJSON("/v1/auth/email/verify", {
+          email: address, code: await emailedCode(address), deviceName: "Mac", devicePlatform: "macOS", ...extra
+        });
+        assert.equal(response.status, 201, await response.clone().text());
+        return response.json() as Promise<Session>;
+      };
+      const refresh = async (body: Record<string, unknown>, expected = 201) => {
+        const response = await postJSON("/v1/auth/refresh", body);
+        assert.equal(response.status, expected, await response.clone().text());
+        return expected === 201 ? (response.json() as Promise<Session>) : undefined;
+      };
+      const pull = (session: Session) => call("/v1/sync/pull", {
+        method: "POST",
+        headers: { authorization: `Bearer ${session.accessToken}`, "content-type": "application/json" },
+        body: JSON.stringify({ deviceID: session.device.id, cursor: 0 })
+      });
+
+      // Clients from before refresh tokens get the answer they know.
+      const legacy = await signIn({});
+      assert.equal(legacy.refreshToken, undefined);
+      const current = await signIn({ issueRefreshToken: true });
+      assert.ok(current.refreshToken);
+
+      const first = (await refresh({ refreshToken: current.refreshToken }))!;
+      assert.equal(first.device.id, current.device.id);
+      assert.equal(first.user.id, current.user.id);
+      assert.notEqual(first.refreshToken, current.refreshToken);
+      assert.equal((await pull(first)).status, 201);
+      // The answer was lost: the token sent still works once more, until the new one is used.
+      const retried = (await refresh({ refreshToken: current.refreshToken }))!;
+      const second = (await refresh({ refreshToken: retried.refreshToken }))!;
+      await refresh({ refreshToken: current.refreshToken }, 401);
+      await refresh({ refreshToken: first.refreshToken }, 401);
+      await refresh({ refreshToken: "not a token" }, 401);
+      assert.equal(second.device.id, current.device.id);
+
+      // A device signed in before refresh tokens, its access token long expired.
+      const expired = await new SignJWT({})
+        .setProtectedHeader({ alg: "HS256" }).setSubject(legacy.user.id)
+        .setIssuer(integrationEnvironment.JWT_ISSUER).setAudience(integrationEnvironment.JWT_AUDIENCE)
+        .setIssuedAt(Math.floor(Date.now() / 1000) - 40 * 86_400).setExpirationTime(Math.floor(Date.now() / 1000) - 10 * 86_400)
+        .sign(new TextEncoder().encode(integrationEnvironment.JWT_SECRET));
+      assert.equal((await pull({ ...legacy, accessToken: expired })).status, 401);
+      await refresh({ accessToken: expired, deviceID: current.device.id }, 401);
+      await refresh({ accessToken: "forged", deviceID: legacy.device.id }, 401);
+      await refresh({ accessToken: expired }, 400);
+      const started = (await refresh({ accessToken: expired, deviceID: legacy.device.id }))!;
+      assert.equal(started.device.id, legacy.device.id);
+      assert.ok(started.refreshToken);
+      assert.equal((await pull(started)).status, 201);
+      // Only once: the device has a refresh token now.
+      await refresh({ accessToken: expired, deviceID: legacy.device.id }, 401);
+      await refresh({ accessToken: started.accessToken, deviceID: legacy.device.id }, 401);
+      await refresh({ refreshToken: started.refreshToken });
+
+      // A refresh token left unused for a year stops working.
+      const idle = (await refresh({ refreshToken: second.refreshToken }))!;
+      await context.pool().query(
+        "UPDATE devices SET refresh_token_used_at = now() - interval '366 days' WHERE id = $1", [current.device.id]
+      );
+      await refresh({ refreshToken: idle.refreshToken }, 401);
     });
 
     it("limits email codes: a resend wait, five tries and expiry", async () => {

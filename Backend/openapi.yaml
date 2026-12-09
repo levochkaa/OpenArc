@@ -150,6 +150,32 @@ paths:
                 $ref: "#/components/schemas/AuthSessionResponse"
         default:
           $ref: "#/components/responses/Error"
+  /v1/auth/refresh:
+    post:
+      operationId: refreshSession
+      description: >-
+        A new access token and refresh token for a signed-in device. The
+        refresh token sent stays valid until the new one is used, so a client
+        that lost the answer can send it again; a refresh token unused for a
+        year stops working, and deleting the account ends it. A device signed
+        in before refresh tokens sends its access token and device ID instead,
+        once, even after the access token expired (up to a year).
+      tags: [Authentication]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthRefreshRequest"
+      responses:
+        "201":
+          description: New access token, refresh token and the device.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSessionResponse"
+        default:
+          $ref: "#/components/responses/Error"
   /v1/account:
     delete:
       operationId: deleteAccount
@@ -633,6 +659,12 @@ components:
           type: string
           minLength: 1
           maxLength: 60
+        issueRefreshToken:
+          type: boolean
+          description: >-
+            Asks for a refresh token in the answer. Clients that keep one send
+            true; without it the answer has no refreshToken, as clients from
+            before refresh tokens expect.
     AuthProvidersResponse:
       type: object
       required: [providers]
@@ -666,6 +698,12 @@ components:
           type: string
           minLength: 1
           maxLength: 60
+        issueRefreshToken:
+          type: boolean
+          description: >-
+            Asks for a refresh token in the answer. Clients that keep one send
+            true; without it the answer has no refreshToken, as clients from
+            before refresh tokens expect.
     AuthEmailStartRequest:
       type: object
       required: [email]
@@ -706,6 +744,27 @@ components:
           type: string
           minLength: 1
           maxLength: 60
+        issueRefreshToken:
+          type: boolean
+          description: >-
+            Asks for a refresh token in the answer. Clients that keep one send
+            true; without it the answer has no refreshToken, as clients from
+            before refresh tokens expect.
+    AuthRefreshRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        refreshToken:
+          type: string
+          minLength: 1
+          maxLength: 200
+        accessToken:
+          type: string
+          minLength: 1
+          maxLength: 4096
+        deviceID:
+          type: string
+          format: uuid
     AuthSessionResponse:
       type: object
       required: [accessToken, tokenType, expiresIn, user, device]
@@ -713,6 +772,11 @@ components:
       properties:
         accessToken:
           type: string
+        refreshToken:
+          type: string
+          description: >-
+            Gets a new access token and refresh token from /v1/auth/refresh.
+            Present when the sign-in asked for it, and in every refresh answer.
         tokenType:
           type: string
           enum: [Bearer]

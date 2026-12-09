@@ -68,8 +68,7 @@ impl SyncService {
         let tx = client.transaction().await?;
         let user_id = resolve_user(&tx, &identity).await?;
         store_apple_grant(&tx, &identity.subject, grant.as_ref()).await?;
-        let session =
-            create_session(&tx, &self.auth, user_id, text(body, "deviceName"), text(body, "devicePlatform")).await?;
+        let session = create_session(&tx, &self.auth, user_id, body).await?;
         tx.commit().await?;
         Ok(session)
     }

@@ -7,8 +7,8 @@ use crate::body::JsonBody;
 use crate::config::Config;
 use crate::error::{ApiError, ApiResult, json_response};
 use crate::requests::{
-    AUTH_APPLE_REQUEST, AUTH_EMAIL_START_REQUEST, AUTH_EMAIL_VERIFY_REQUEST, AUTH_WEB_EXCHANGE_REQUEST,
-    REGISTER_DEVICE_REQUEST, SHARE_PUBLISH_REQUEST, SYNC_PULL_REQUEST, SYNC_PUSH_REQUEST,
+    AUTH_APPLE_REQUEST, AUTH_EMAIL_START_REQUEST, AUTH_EMAIL_VERIFY_REQUEST, AUTH_REFRESH_REQUEST,
+    AUTH_WEB_EXCHANGE_REQUEST, REGISTER_DEVICE_REQUEST, SHARE_PUBLISH_REQUEST, SYNC_PULL_REQUEST, SYNC_PUSH_REQUEST,
 };
 use crate::schema::{Schema, format_issues};
 use crate::shares::{Kind, ShareService, page};
@@ -65,6 +65,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/auth/web/exchange", post(exchange_web_sign_in))
         .route("/v1/auth/email/start", post(start_email_sign_in))
         .route("/v1/auth/email/verify", post(verify_email_sign_in))
+        .route("/v1/auth/refresh", post(refresh_session))
         .route("/v1/account", delete(delete_account))
         .route("/v1/devices", post(register_device))
         .route("/v1/sync/push", post(push))
@@ -170,6 +171,11 @@ async fn start_email_sign_in(State(state): State<AppState>, JsonBody(body): Json
 async fn verify_email_sign_in(State(state): State<AppState>, JsonBody(body): JsonBody) -> ApiResult<Response> {
     let request = parse(&AUTH_EMAIL_VERIFY_REQUEST, body)?;
     Ok(no_store(created(&state.sign_in.verify_email(&request).await?)))
+}
+
+async fn refresh_session(State(state): State<AppState>, JsonBody(body): JsonBody) -> ApiResult<Response> {
+    let request = parse(&AUTH_REFRESH_REQUEST, body)?;
+    Ok(no_store(created(&state.sign_in.refresh(&request).await?)))
 }
 
 /// The first value of each query parameter; providers send each once.
@@ -487,6 +493,7 @@ const STATIC_ROUTES: &[&str] = &[
     "/v1/auth/web/exchange",
     "/v1/auth/email/start",
     "/v1/auth/email/verify",
+    "/v1/auth/refresh",
     "/v1/account",
     "/v1/devices",
     "/v1/sync/push",

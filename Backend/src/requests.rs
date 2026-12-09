@@ -23,15 +23,29 @@ pub static AUTH_APPLE_REQUEST: LazyLock<Schema> = LazyLock::new(|| {
         ("authorizationCode", optional(string_between(Some(1), Some(1024)))),
         ("deviceName", with_default(string_between(Some(1), Some(120)), json!("Mac"))),
         ("devicePlatform", with_default(string_between(Some(1), Some(60)), json!("macOS"))),
+        ("issueRefreshToken", optional(Schema::Boolean)),
     ])
 });
 
+/// A sign-in's device, and whether the client keeps a refresh token: clients
+/// from before refresh tokens reject an answer with fields they do not know.
 fn device_fields() -> Vec<(&'static str, Schema)> {
     vec![
         ("deviceName", with_default(string_between(Some(1), Some(120)), json!("Mac"))),
         ("devicePlatform", with_default(string_between(Some(1), Some(60)), json!("macOS"))),
+        ("issueRefreshToken", optional(Schema::Boolean)),
     ]
 }
+
+/// A refresh token, or for a device signed in before refresh tokens, its
+/// access token (expired or not) and device.
+pub static AUTH_REFRESH_REQUEST: LazyLock<Schema> = LazyLock::new(|| {
+    object(vec![
+        ("refreshToken", optional(string_between(Some(1), Some(200)))),
+        ("accessToken", optional(string_between(Some(1), Some(4096)))),
+        ("deviceID", optional(uuid())),
+    ])
+});
 
 pub static AUTH_WEB_EXCHANGE_REQUEST: LazyLock<Schema> = LazyLock::new(|| {
     let mut fields =

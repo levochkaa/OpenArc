@@ -26,6 +26,7 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
+use tokio_postgres::Row;
 use uuid::Uuid;
 
 /// Where web sign-in returns to the app.
@@ -411,8 +412,7 @@ impl SignInService {
             return Err(ApiError::status(401, "The sign-in code is invalid or expired"));
         }
         let user_id: Uuid = row.get("user_id");
-        let session =
-            create_session(&tx, &self.auth, user_id, text(body, "deviceName"), text(body, "devicePlatform")).await?;
+        let session = create_session(&tx, &self.auth, user_id, body).await?;
         tx.commit().await?;
         Ok(session)
     }
@@ -498,8 +498,7 @@ impl SignInService {
         tx.execute("DELETE FROM auth_email_codes WHERE email = $1", &[&email]).await?;
         let identity = Identity { provider: "email", subject: email.clone(), email: Some(email), email_verified: true };
         let user_id = resolve_user(&tx, &identity).await?;
-        let session =
-            create_session(&tx, &self.auth, user_id, text(body, "deviceName"), text(body, "devicePlatform")).await?;
+        let session = create_session(&tx, &self.auth, user_id, body).await?;
         tx.commit().await?;
         Ok(session)
     }
@@ -641,31 +640,122 @@ pub async fn resolve_user(tx: &Transaction<'_>, identity: &Identity) -> ApiResul
     Ok(user_id)
 }
 
-/// A new device and access token, the response of every sign-in method.
-pub async fn create_session(
-    tx: &Transaction<'_>,
-    auth: &AuthService,
-    user_id: Uuid,
-    device_name: &str,
-    device_platform: &str,
-) -> ApiResult<Value> {
+/// A refresh token unused this long stops working; a device in use refreshes
+/// well before its access token expires.
+const REFRESH_TOKEN_IDLE: &str = "365 days";
+/// An access token from before refresh tokens gets its device's first one
+/// while it expired less than this long ago.
+const LEGACY_ACCESS_TOKEN_GRACE_SECONDS: u64 = 365 * 24 * 60 * 60;
+
+/// Whether a sign-in asked for a refresh token.
+pub fn wants_refresh_token(body: &Value) -> bool {
+    body.get("issueRefreshToken").and_then(Value::as_bool) == Some(true)
+}
+
+/// A new device and access token, the response of every sign-in method, with
+/// a refresh token when the client asked for one.
+pub async fn create_session(tx: &Transaction<'_>, auth: &AuthService, user_id: Uuid, body: &Value) -> ApiResult<Value> {
     let device = tx
         .query_one(
             "INSERT INTO devices (user_id, name, platform)
              VALUES ($1, $2, $3)
              RETURNING id, name, platform, public_key, last_seen_at",
-            &[&user_id, &device_name, &device_platform],
+            &[&user_id, &text(body, "deviceName"), &text(body, "devicePlatform")],
         )
         .await?;
+    let refresh_token =
+        if wants_refresh_token(body) { Some(issue_refresh_token(tx, device.get("id"), None).await?) } else { None };
+    session_response(tx, auth, user_id, &device, refresh_token).await
+}
+
+/// Stores a new refresh token for the device; `previous` is the hash of the one it replaces.
+async fn issue_refresh_token(tx: &Transaction<'_>, device_id: Uuid, previous: Option<&str>) -> ApiResult<String> {
+    let token = random_token()?;
+    tx.execute(
+        "UPDATE devices SET refresh_token_hash = $2, previous_refresh_token_hash = $3,
+                refresh_token_used_at = now(), last_seen_at = now()
+         WHERE id = $1",
+        &[&device_id, &digest(&token), &previous],
+    )
+    .await?;
+    Ok(token)
+}
+
+async fn session_response(
+    tx: &Transaction<'_>,
+    auth: &AuthService,
+    user_id: Uuid,
+    device: &Row,
+    refresh_token: Option<String>,
+) -> ApiResult<Value> {
     let email: Option<String> =
         tx.query_one("SELECT email FROM app_users WHERE id = $1", &[&user_id]).await?.get("email");
-    Ok(json!({
+    let mut session = json!({
         "accessToken": auth.issue_access_token(&user_id.to_string())?,
         "tokenType": "Bearer",
         "expiresIn": ACCESS_TOKEN_SECONDS,
         "user": {"id": user_id.to_string(), "email": email},
-        "device": serialize_device(&device),
-    }))
+        "device": serialize_device(device),
+    });
+    if let Some(refresh_token) = refresh_token {
+        session["refreshToken"] = json!(refresh_token);
+    }
+    Ok(session)
+}
+
+impl SignInService {
+    /// A new access token and refresh token for a device. The refresh token
+    /// sent becomes the device's previous one, which keeps working until the
+    /// new one is used, so a client that lost this answer can ask again. A
+    /// device signed in before refresh tokens sends its access token instead,
+    /// once: that gets its first refresh token, even when it expired.
+    pub async fn refresh(&self, body: &Value) -> ApiResult<Value> {
+        let mut client = self.pool.get().await?;
+        let tx = client.transaction().await?;
+        let (device, previous) = if let Some(token) = body.get("refreshToken").and_then(Value::as_str) {
+            let hash = digest(token);
+            let device = tx
+                .query_opt(
+                    "SELECT id, user_id, name, platform, public_key, last_seen_at FROM devices
+                     WHERE (refresh_token_hash = $1 OR previous_refresh_token_hash = $1)
+                       AND refresh_token_used_at > now() - $2::text::interval
+                     FOR UPDATE",
+                    &[&hash, &REFRESH_TOKEN_IDLE],
+                )
+                .await?
+                .ok_or(ApiError::Unauthorized)?;
+            (device, Some(hash))
+        } else {
+            let (Some(token), Some(device_id)) =
+                (body.get("accessToken").and_then(Value::as_str), body.get("deviceID").and_then(Value::as_str))
+            else {
+                return Err(ApiError::status(400, "Send refreshToken, or accessToken and deviceID"));
+            };
+            let (user_id, expires_at) =
+                self.auth.verify_access_token_signature(token).map_err(|_| ApiError::Unauthorized)?;
+            let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(anyhow::Error::from)?.as_secs();
+            if expires_at.saturating_add(LEGACY_ACCESS_TOKEN_GRACE_SECONDS) <= now {
+                return Err(ApiError::Unauthorized);
+            }
+            let user_id = Uuid::parse_str(&user_id).map_err(|_| ApiError::Unauthorized)?;
+            let device_id = Uuid::parse_str(device_id).map_err(|_| ApiError::Unauthorized)?;
+            let device = tx
+                .query_opt(
+                    "SELECT id, user_id, name, platform, public_key, last_seen_at FROM devices
+                     WHERE id = $1 AND user_id = $2 AND refresh_token_hash IS NULL
+                     FOR UPDATE",
+                    &[&device_id, &user_id],
+                )
+                .await?
+                .ok_or(ApiError::Unauthorized)?;
+            (device, None)
+        };
+        let user_id: Uuid = device.get("user_id");
+        let refresh_token = issue_refresh_token(&tx, device.get("id"), previous.as_deref()).await?;
+        let session = session_response(&tx, &self.auth, user_id, &device, Some(refresh_token)).await?;
+        tx.commit().await?;
+        Ok(session)
+    }
 }
 
 // MARK: Helpers

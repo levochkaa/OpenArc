@@ -120,6 +120,23 @@ impl AuthService {
         claims.sub.filter(|sub| !sub.is_empty()).ok_or_else(|| anyhow::anyhow!("Access token has no subject"))
     }
 
+    /// The user ID and expiry of an access token this server signed, whether
+    /// or not it expired.
+    pub fn verify_access_token_signature(&self, token: &str) -> anyhow::Result<(String, u64)> {
+        let mut validation = Validation::new(Algorithm::HS256);
+        validation.algorithms = vec![Algorithm::HS256, Algorithm::HS384, Algorithm::HS512];
+        validation.leeway = 0;
+        validation.validate_exp = false;
+        validation.validate_nbf = true;
+        validation.required_spec_claims = ["iss", "aud", "exp"].into_iter().map(str::to_string).collect();
+        validation.set_issuer(&[&self.inner.issuer]);
+        validation.set_audience(&[&self.inner.audience]);
+        let claims = decode::<SubjectClaims>(token, &DecodingKey::from_secret(&self.inner.secret), &validation)?.claims;
+        let subject =
+            claims.sub.filter(|sub| !sub.is_empty()).ok_or_else(|| anyhow::anyhow!("Access token has no subject"))?;
+        Ok((subject, claims.exp.unwrap_or_default()))
+    }
+
     pub fn user_id_from_authorization(&self, header: Option<&str>) -> ApiResult<String> {
         let token = header.and_then(|value| value.strip_prefix("Bearer ")).ok_or(ApiError::Unauthorized)?;
         self.verify_access_token(token).map_err(|_| ApiError::Unauthorized)
