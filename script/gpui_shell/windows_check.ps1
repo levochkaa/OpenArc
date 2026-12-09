@@ -334,7 +334,10 @@ switch ($Action) {
       $value = [Environment]::GetEnvironmentVariable($name)
       if ($value) { $lines += "`$env:$name = '$value'" }
     }
-    $lines += "Start-Process -FilePath '$A1' -ArgumentList '$arguments'"
+    # A panic's message goes to the standard error, which the log file never sees.
+    $lines += "`$env:RUST_BACKTRACE = '1'"
+    $errors = Join-Path (Split-Path $A1) "openarc-stderr.log"
+    $lines += "Start-Process -FilePath '$A1' -ArgumentList '$arguments' -RedirectStandardError '$errors'"
     Set-Content -Path $launcher -Value $lines -Encoding UTF8
     $command = 'conhost.exe --headless powershell -NoProfile -ExecutionPolicy Bypass -File "' + $launcher + '"'
     schtasks.exe /Create /TN OpenArcGPUIShellCheck /TR $command /SC ONCE /ST 23:59 /IT /RL LIMITED /F /RU $env:USERNAME | Out-Null

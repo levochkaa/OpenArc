@@ -63,6 +63,7 @@ class Windows(Driver):
     def start(self) -> None:
         self.log("Starting the shell on the fixture …")
         windows("stop")
+        self.keep_crashes()
         self.forget_sign_ins()
         ssh(WSL, f"rm -rf {MOUNT}/{DATA} {MOUNT}/{DOWNLOADS} {MOUNT}/check-extension; "
                  f"mkdir -p {MOUNT}/{DATA}/Session {MOUNT}/{DOWNLOADS} {MOUNT}/check-extension "
@@ -92,8 +93,23 @@ class Windows(Driver):
         windows("close")
         time.sleep(5)
         windows("stop")
+        self.keep_crashes()
         self.forget_sign_ins()
         ssh(WSL, f"pkill -f '^python3 -m http.server {PORT}'", check=False)
+
+    def keep_crashes(self) -> None:
+        """Chrome's crash reports and the shell's standard error (a panic's message) outlive the run's data, which
+        the next run clears: into the report's `crashes`."""
+        self.report.mkdir(parents=True, exist_ok=True)
+        crashes = self.report / "crashes"
+        found = ssh(WSL, f"ls {MOUNT}/{DATA}/Chrome/Crashpad/reports/*.dmp 2>/dev/null", check=False).split()
+        if found:
+            crashes.mkdir(parents=True, exist_ok=True)
+            for dump in found:
+                subprocess.run(["scp", "-q", f"{WSL}:{dump}", str(crashes)], check=False)
+            self.log(f"Chrome wrote {len(found)} crash report(s); kept in {crashes}")
+        subprocess.run(["scp", "-q", f"{WSL}:{MOUNT}/openarc-stderr.log", str(self.report / "openarc-stderr.log")],
+                       check=False, capture_output=True)
 
     def forget_sign_ins(self) -> None:
         """The run's sign-ins leave the credential store, which only the desktop session can open."""
