@@ -475,6 +475,7 @@ impl PageEngines {
                     ladybird.set_document_scripts(Box::new(move |url| provider(url)));
                 }
                 *self.ladybird.borrow_mut() = Some(ladybird);
+                super::ladybird::started();
                 log::info!("Ladybird runs beside {} ({:?} to start)", self.launch_kind.key(), started.elapsed());
                 return true;
             }

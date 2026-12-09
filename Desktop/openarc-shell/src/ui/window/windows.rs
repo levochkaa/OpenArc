@@ -1128,6 +1128,12 @@ pub(crate) fn open_sign_in_tab(
 }
 
 #[cfg(target_os = "macos")]
+/// Whether the window still has the tab, as a sign-in's tab until it closes.
+pub(crate) fn has_tab(handle: WindowHandle<BrowserWindow>, tab: &str, cx: &App) -> bool {
+    handle.read(cx).is_ok_and(|view| view.session.tab(tab).is_some())
+}
+
+#[cfg(target_os = "macos")]
 /// Closes the sign-in tab, without an undo, and shows the tab shown before it again.
 pub(crate) fn close_sign_in_tab(
     handle: WindowHandle<BrowserWindow>,

@@ -13,7 +13,8 @@ pub mod webkit;
 
 #[cfg(target_os = "macos")]
 pub use ladybird::{
-    LadybirdEngine, install_scheme_pages as install_ladybird_scheme_pages, note_address as ladybird_note_address,
+    LadybirdEngine, content_blocker_changed as ladybird_content_blocker_changed,
+    install_scheme_pages as install_ladybird_scheme_pages, note_address as ladybird_note_address,
     note_loading as ladybird_note_loading, scripts_after_load as ladybird_scripts_after_load,
 };
 pub use site_engines::set_rule as set_site_engine;

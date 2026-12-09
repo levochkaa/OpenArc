@@ -452,10 +452,10 @@ static NSString* DownloadDirectory(void) {
   return downloads.path ?: NSTemporaryDirectory();
 }
 
-/// Downloads go to the folder chosen in Settings, also after it changes, as the Mac app tells the engine.
-static void FollowDownloadDirectory(void) {
-  Class<BrowserChromeEngine> engine = Engine();
-  if (![(Class)engine respondsToSelector:@selector(setDownloadDirectory:)]) {
+/// Downloads go to the folder chosen in Settings, also after it changes, as the Mac app tells the engine: Chrome's, or
+/// Ladybird's (an engine built before takes the Downloads folder).
+static void FollowDownloadDirectory(Class engine) {
+  if (![engine respondsToSelector:@selector(setDownloadDirectory:)]) {
     return;
   }
   __block NSString* directory = DownloadDirectory();
@@ -606,7 +606,35 @@ bool oa_ladybird_start(const char* framework_binary, const char* data_path, int 
     g_pages = [NSMutableDictionary dictionary];
     g_delegates = [NSMutableDictionary dictionary];
   }
+  FollowDownloadDirectory(LadybirdEngine());
   return true;
+}
+
+/// The built-in blocker on Ladybird's pages: Ladybird's own blocker takes the text of each list turned on, under its
+/// kind ("ads", "trackers", "cookieBanners"), and the sites where nothing blocks. Nothing before Ladybird starts.
+void oa_ladybird_set_content_blocker(const char* const* kinds,
+                                     const char* const* texts,
+                                     size_t count,
+                                     const char* const* sites,
+                                     size_t site_count) {
+  Class<BrowserLadybirdEngine> engine = LadybirdEngine();
+  if (![(Class)engine respondsToSelector:@selector(setContentBlockerLists:disabledSites:)]) {
+    return;
+  }
+  NSMutableDictionary<NSString*, NSString*>* lists = [NSMutableDictionary dictionary];
+  for (size_t i = 0; i < count; ++i) {
+    NSString* text = texts[i] ? [NSString stringWithUTF8String:texts[i]] : nil;
+    if (kinds[i] && text) {
+      lists[@(kinds[i])] = text;
+    }
+  }
+  NSMutableArray<NSString*>* allowed = [NSMutableArray array];
+  for (size_t i = 0; i < site_count; ++i) {
+    if (sites[i]) {
+      [allowed addObject:@(sites[i])];
+    }
+  }
+  [engine setContentBlockerLists:lists disabledSites:allowed];
 }
 
 int oa_chrome_main(int argc,
@@ -617,7 +645,7 @@ int oa_chrome_main(int argc,
   g_callbacks = *callbacks;
   InstallRequestFilter();
   return g_main(argc, argv, ^{
-    FollowDownloadDirectory();
+    FollowDownloadDirectory(Engine());
     ready(ready_context);
   });
 }

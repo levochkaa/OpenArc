@@ -29,6 +29,10 @@ thread_local! {
     /// on each change of address or history.
     static LOADING: RefCell<HashSet<PageId>> = RefCell::new(HashSet::new());
     static FINISHED: RefCell<HashSet<PageId>> = RefCell::new(HashSet::new());
+    /// Ladybird runs in this process ([`started`]).
+    static RUNNING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// What Ladybird's blocker got last: the lists' kinds and the sites where nothing blocks.
+    static SENT: RefCell<Option<(Vec<String>, Vec<String>)>> = const { RefCell::new(None) };
 }
 
 /// Follows whether a Ladybird page loads: true when the page runs [`scripts_after_load`], once a load it started has
@@ -152,6 +156,35 @@ pub fn scheme_page(url: &str, resources: &Path) -> SchemePage {
             internal_page_html(page).map_or_else(not_found, |html| SchemePage::Html(200, html))
         }
     }
+}
+
+/// Hands the built-in blocker's lists turned on and the sites where nothing blocks to Ladybird's own blocker, which no
+/// request filter of the shell sees, as the Mac app's `BrowserLadybirdContentBlocking` does. Call it once Ladybird runs
+/// and after the blocker's settings change; nothing goes when nothing changed.
+pub fn content_blocker_changed() {
+    if !RUNNING.with(std::cell::Cell::get) {
+        return;
+    }
+    let settings = crate::content_blocking::stored_settings();
+    let kinds: Vec<_> = crate::content_blocking::enabled_kinds_of(&settings);
+    let sites = settings.sites_without_blocking();
+    let names: Vec<String> = kinds.iter().map(|kind| kind.raw_value().to_owned()).collect();
+    if SENT.with(|sent| sent.borrow().as_ref().is_some_and(|sent| sent.0 == names && sent.1 == sites)) {
+        return;
+    }
+    let texts: Vec<(&str, String)> = kinds
+        .iter()
+        .filter_map(|kind| crate::content_blocking::list_text(*kind).map(|text| (kind.raw_value(), text)))
+        .collect();
+    let lists: Vec<(&str, &str)> = texts.iter().map(|(kind, text)| (*kind, text.as_str())).collect();
+    openarc_chrome::set_ladybird_content_blocker(&lists, &sites);
+    SENT.with(|sent| *sent.borrow_mut() = Some((names, sites)));
+}
+
+/// Ladybird runs in this process now: its blocker gets the lists.
+pub fn started() {
+    RUNNING.with(|running| running.set(true));
+    content_blocker_changed();
 }
 
 pub struct LadybirdEngine;

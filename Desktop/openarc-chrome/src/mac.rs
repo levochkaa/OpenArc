@@ -80,6 +80,13 @@ unsafe extern "C" {
         ephemeral: bool,
     ) -> PageId;
     fn oa_ladybird_quit();
+    fn oa_ladybird_set_content_blocker(
+        kinds: *const *const c_char,
+        texts: *const *const c_char,
+        count: usize,
+        sites: *const *const c_char,
+        site_count: usize,
+    );
     fn oa_chrome_page_create_ephemeral(parent: *mut c_void, url: *const c_char, hidden: bool) -> PageId;
     fn oa_chrome_set_small_window_link(handler: extern "C" fn(*mut c_void, *const c_char), context: *mut c_void);
     fn oa_chrome_set_peek_link(handler: extern "C" fn(*mut c_void, PageId, *const c_char), context: *mut c_void);
@@ -418,6 +425,20 @@ pub fn start_ladybird(framework_binary: &str, data_path: &str, args: &[String]) 
     let pointers: &'static [*const c_char] = Box::leak(pointers.into_boxed_slice());
     // SAFETY: the strings live through the call, argv for the process; on the main thread.
     unsafe { oa_ladybird_start(framework.as_ptr(), data.as_ptr(), (pointers.len() - 1) as c_int, pointers.as_ptr()) }
+}
+
+/// The built-in blocker on Ladybird's pages: the text of each list turned on, under its kind ("ads", "trackers",
+/// "cookieBanners"), and the sites where nothing blocks, each covering its subdomains. Nothing while Ladybird does not
+/// run.
+pub fn set_ladybird_content_blocker(lists: &[(&str, &str)], sites: &[String]) {
+    let c = |text: &str| CString::new(text.replace('\0', "")).unwrap_or_default();
+    let kinds: Vec<CString> = lists.iter().map(|(kind, _)| c(kind)).collect();
+    let texts: Vec<CString> = lists.iter().map(|(_, text)| c(text)).collect();
+    let sites: Vec<CString> = sites.iter().map(|site| c(site)).collect();
+    let pointers = |strings: &[CString]| strings.iter().map(|string| string.as_ptr()).collect::<Vec<_>>();
+    let (kinds, texts, sites) = (pointers(&kinds), pointers(&texts), pointers(&sites));
+    // SAFETY: the strings live through the call; on the main thread.
+    unsafe { oa_ladybird_set_content_blocker(kinds.as_ptr(), texts.as_ptr(), kinds.len(), sites.as_ptr(), sites.len()) }
 }
 
 /// A Ladybird page inside `parent`, an NSView it fills, loading `url`; `None` while Ladybird does not run.

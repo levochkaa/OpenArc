@@ -59,13 +59,40 @@ struct AccountModel {
     web_sign_in: Option<WebSignIn>,
 }
 
-/// A sign-in on a provider's page: the verifier whose challenge started it, and the small window that shows it. Only
-/// the Mac's Chrome engine hands its end over.
+/// A sign-in on a provider's page: the verifier whose challenge started it, and where the page shows. Only the Mac's
+/// Chrome engine and Ladybird hand its end over.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 struct WebSignIn {
     generation: u64,
     verifier: String,
-    window: gpui::WindowHandle<crate::ui::small_window::SmallWindow>,
+    place: SignInPlace,
+}
+
+/// Where a provider's page shows: a small window, or on Ladybird, which shows none, a tab of the front window (with
+/// the window and the tab shown before it).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+enum SignInPlace {
+    Window(gpui::WindowHandle<crate::ui::small_window::SmallWindow>),
+    Tab(gpui::WindowHandle<crate::ui::window::BrowserWindow>, Option<String>, String),
+}
+
+impl SignInPlace {
+    fn is_window(&self, id: gpui::WindowId) -> bool {
+        matches!(self, Self::Window(window) if window.window_id() == id)
+    }
+
+    /// Closes the page's window or tab.
+    #[cfg(target_os = "macos")]
+    fn close(self, cx: &mut App) {
+        match self {
+            Self::Window(window) => {
+                window.update(cx, |view, window, cx| view.close(window, cx)).ok();
+            }
+            Self::Tab(handle, previous, opened) => {
+                crate::ui::window::windows::close_sign_in_tab(handle, previous, opened, cx)
+            }
+        }
+    }
 }
 
 impl Global for AccountModel {}
@@ -103,7 +130,7 @@ pub(crate) fn load_account(cx: &mut App) {
     // Closing the provider's window ends the sign-in, as the person's refusal there does.
     cx.on_window_closed(|cx, closed| {
         let Some(state) = cx.try_global::<AccountModel>() else { return };
-        if state.web_sign_in.as_ref().is_some_and(|pending| pending.window.window_id() == closed) {
+        if state.web_sign_in.as_ref().is_some_and(|pending| pending.place.is_window(closed)) {
             let state = model(cx);
             state.web_sign_in = None;
             state.signing_in = false;
@@ -113,10 +140,12 @@ pub(crate) fn load_account(cx: &mut App) {
     .detach();
 }
 
-/// Whether the provider's page can end a sign-in here: the Chrome engine on the Mac hands its callback over.
+/// Whether the provider's page can end a sign-in here: the Chrome engine and Ladybird on the Mac hand its callback
+/// over.
 fn web_sign_in_available(cx: &App) -> bool {
     cfg!(target_os = "macos")
-        && crate::ui::window::windows::engine(cx).is_some_and(|(engine, _)| engine.name() == "chrome")
+        && crate::ui::window::windows::engine(cx)
+            .is_some_and(|(engine, _)| matches!(engine.name(), "chrome" | "ladybird"))
 }
 
 /// Signs in on the provider's page in a small window, then exchanges the code it ends with for a session
@@ -125,11 +154,19 @@ fn sign_in_with_web(provider: String, cx: &mut App) {
     let Some(base_url) = account::base_url() else { return };
     let Some(generation) = begin_sign_in(cx) else { return };
     let verifier = openarc_core::account::random_verifier();
-    let window = openarc_core::account::web_sign_in_url(&base_url, &provider, &verifier)
-        .and_then(|url| crate::ui::small_window::open(Some(url), cx));
+    let place = openarc_core::account::web_sign_in_url(&base_url, &provider, &verifier).and_then(|url| {
+        // Ladybird shows no small window: the page opens in a tab, which closes once the person is back.
+        #[cfg(target_os = "macos")]
+        if !crate::engine::switching::opens_small_windows() {
+            let (handle, previous, opened) = crate::ui::window::windows::open_sign_in_tab(&url, cx)?;
+            watch_sign_in_tab(generation, handle, opened.clone(), cx);
+            return Some(SignInPlace::Tab(handle, previous, opened));
+        }
+        crate::ui::small_window::open(Some(url), cx).map(SignInPlace::Window)
+    });
     let state = model(cx);
-    match window {
-        Some(window) => state.web_sign_in = Some(WebSignIn { generation, verifier, window }),
+    match place {
+        Some(place) => state.web_sign_in = Some(WebSignIn { generation, verifier, place }),
         None => {
             state.signing_in = false;
             state.last_error = Some(t("browser.sync.account.provider_failed"));
@@ -138,12 +175,45 @@ fn sign_in_with_web(provider: String, cx: &mut App) {
     refresh(cx);
 }
 
+/// Closing the sign-in's tab ends the sign-in, as closing its small window does: checked each second while it runs.
+#[cfg(target_os = "macos")]
+fn watch_sign_in_tab(
+    generation: u64,
+    handle: gpui::WindowHandle<crate::ui::window::BrowserWindow>,
+    tab: String,
+    cx: &mut App,
+) {
+    cx.spawn(async move |cx| {
+        loop {
+            cx.background_executor().timer(Duration::from_secs(1)).await;
+            let ended = cx.update(|cx| {
+                let pending = cx.try_global::<AccountModel>().and_then(|state| state.web_sign_in.as_ref());
+                if !pending.is_some_and(|pending| pending.generation == generation) {
+                    return true;
+                }
+                if crate::ui::window::windows::has_tab(handle, &tab, cx) {
+                    return false;
+                }
+                let state = model(cx);
+                state.web_sign_in = None;
+                state.signing_in = false;
+                refresh(cx);
+                true
+            });
+            if ended {
+                break;
+            }
+        }
+    })
+    .detach();
+}
+
 /// The provider's page ended at `openarc-auth://callback?…`: its window closes, and the code goes to the server. A
 /// refusal on the page ends the sign-in like closing it.
 #[cfg(target_os = "macos")]
 fn web_sign_in_returned(url: String, cx: &mut App) {
     let Some(pending) = model(cx).web_sign_in.take() else { return };
-    pending.window.update(cx, |view, window, cx| view.close(window, cx)).ok();
+    pending.place.close(cx);
     if model(cx).generation != pending.generation {
         return;
     }

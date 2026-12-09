@@ -36,7 +36,11 @@ pub fn reload_settings() {
 
 /// The lists the settings turn on.
 pub fn enabled_kinds() -> Vec<CoreFilterListKind> {
-    let settings = BLOCKER.settings();
+    enabled_kinds_of(&BLOCKER.settings())
+}
+
+/// The lists `settings` turn on.
+pub fn enabled_kinds_of(settings: &CoreContentBlockingSettings) -> Vec<CoreFilterListKind> {
     CoreFilterListKind::ALL
         .into_iter()
         .filter(|kind| match kind {
@@ -53,18 +57,14 @@ pub fn enabled_kinds_for(url: &str) -> Vec<CoreFilterListKind> {
 }
 
 fn apply(settings: CoreContentBlockingSettings) {
-    let enabled: Vec<CoreFilterListKind> = CoreFilterListKind::ALL
-        .into_iter()
-        .filter(|kind| match kind {
-            CoreFilterListKind::Ads => settings.blocks_ads,
-            CoreFilterListKind::Trackers => settings.blocks_trackers,
-            CoreFilterListKind::CookieBanners => settings.blocks_cookie_banners,
-        })
-        .collect();
+    let enabled = enabled_kinds_of(&settings);
     BLOCKER.update(settings);
-    // WebKit's pages block with the same lists, compiled as its content rules.
+    // WebKit's pages block with the same lists, compiled as its content rules, and Ladybird's with its own blocker.
     #[cfg(target_os = "macos")]
-    crate::engine::webkit::content_rules_changed();
+    {
+        crate::engine::webkit::content_rules_changed();
+        crate::engine::ladybird_content_blocker_changed();
+    }
     let mut loaded = LOADED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let new: HashSet<CoreFilterListKind> = enabled.into_iter().filter(|kind| !loaded.contains(kind)).collect();
     if new.is_empty() {
