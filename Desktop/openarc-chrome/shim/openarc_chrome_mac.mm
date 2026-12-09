@@ -916,8 +916,231 @@ void oa_chrome_permission_answer(uint64_t prompt, int answer) {
   decision(answer < 0 ? nil : @(answer == 1));
 }
 
+// MARK: - Input for Ladybird's pages
+
+// DevTools' input methods for a Ladybird page, which answers only scripts and screenshots, as the Mac app's
+// BrowserPeerPageInput gives them: the agent CLI's clicks, keys and text arrive as AppKit events in the page's view, so
+// the page takes them as the person's own, user activation included. Points are CSS pixels of the viewport.
+
+typedef void (^PeerDevTools)(NSString* method, NSString* params, void (^done)(NSString* _Nullable));
+
+static bool PeerInputHandles(NSString* method) {
+  return [@[ @"Input.dispatchMouseEvent", @"Input.dispatchKeyEvent", @"Input.insertText", @"Page.reload" ]
+      containsObject:method];
+}
+
+/// The engine's own view, which takes text input.
+static NSView* PeerTextClient(NSView* view) {
+  if ([view conformsToProtocol:@protocol(NSTextInputClient)]) {
+    return view;
+  }
+  for (NSView* subview in view.subviews) {
+    if (NSView* found = PeerTextClient(subview)) {
+      return found;
+    }
+  }
+  return nil;
+}
+
+static NSView* PeerKeyTarget(NSView* view, NSWindow* window) {
+  NSResponder* responder = window.firstResponder;
+  if ([responder isKindOfClass:NSView.class] && [(NSView*)responder isDescendantOf:view]) {
+    return (NSView*)responder;
+  }
+  return PeerTextClient(view);
+}
+
+static void PeerFocus(NSView* target, NSView* view, NSWindow* window) {
+  NSResponder* responder = window.firstResponder;
+  if ([responder isKindOfClass:NSView.class] && [(NSView*)responder isDescendantOf:view]) {
+    return;
+  }
+  [window makeFirstResponder:target];
+}
+
+static NSEventModifierFlags PeerModifiers(NSDictionary* params) {
+  const long bits = [params[@"modifiers"] longValue];
+  NSEventModifierFlags flags = 0;
+  if (bits & 1) flags |= NSEventModifierFlagOption;
+  if (bits & 2) flags |= NSEventModifierFlagControl;
+  if (bits & 4) flags |= NSEventModifierFlagCommand;
+  if (bits & 8) flags |= NSEventModifierFlagShift;
+  return flags;
+}
+
+static void PeerInsertText(NSView* view, NSWindow* window, NSString* text) {
+  NSView* target = PeerKeyTarget(view, window);
+  if ([target conformsToProtocol:@protocol(NSTextInputClient)]) {
+    [(id<NSTextInputClient>)target insertText:text ?: @"" replacementRange:NSMakeRange(NSNotFound, 0)];
+  }
+}
+
+static void PeerDispatchKey(NSDictionary* params, NSView* view, NSView* target, NSWindow* window) {
+  static NSDictionary<NSString*, NSNumber*>* key_codes = @{
+    @"Enter" : @36, @"Tab" : @48, @"Escape" : @53, @"Backspace" : @51, @"Delete" : @117, @"Space" : @49,
+    @"ArrowUp" : @126, @"ArrowDown" : @125, @"ArrowLeft" : @123, @"ArrowRight" : @124, @"Home" : @115, @"End" : @119,
+    @"PageUp" : @116, @"PageDown" : @121, @"KeyA" : @0, @"KeyS" : @1, @"KeyD" : @2, @"KeyF" : @3, @"KeyH" : @4,
+    @"KeyG" : @5, @"KeyZ" : @6, @"KeyX" : @7, @"KeyC" : @8, @"KeyV" : @9, @"KeyB" : @11, @"KeyQ" : @12, @"KeyW" : @13,
+    @"KeyE" : @14, @"KeyR" : @15, @"KeyY" : @16, @"KeyT" : @17, @"Digit1" : @18, @"Digit2" : @19, @"Digit3" : @20,
+    @"Digit4" : @21, @"Digit6" : @22, @"Digit5" : @23, @"Digit9" : @25, @"Digit7" : @26, @"Digit8" : @28,
+    @"Digit0" : @29, @"KeyO" : @31, @"KeyU" : @32, @"KeyI" : @34, @"KeyP" : @35, @"KeyL" : @37, @"KeyJ" : @38,
+    @"KeyK" : @40, @"KeyN" : @45, @"KeyM" : @46,
+  };
+  // AppKit's characters for keys that type none.
+  static NSDictionary<NSString*, NSNumber*>* function_keys = @{
+    @"Tab" : @0x09, @"Escape" : @0x1B, @"Backspace" : @0x7F, @"Delete" : @(NSDeleteFunctionKey),
+    @"ArrowUp" : @(NSUpArrowFunctionKey), @"ArrowDown" : @(NSDownArrowFunctionKey),
+    @"ArrowLeft" : @(NSLeftArrowFunctionKey), @"ArrowRight" : @(NSRightArrowFunctionKey), @"Home" : @(NSHomeFunctionKey),
+    @"End" : @(NSEndFunctionKey), @"PageUp" : @(NSPageUpFunctionKey), @"PageDown" : @(NSPageDownFunctionKey),
+  };
+  NSString* type = params[@"type"] ?: @"";
+  NSString* code = params[@"code"] ?: @"";
+  if ([type isEqualToString:@"char"]) {
+    PeerInsertText(view, window, params[@"text"]);
+    return;
+  }
+  NSString* characters = [params[@"text"] length] > 0 ? params[@"text"] : nil;
+  if (!characters && function_keys[code]) {
+    const unichar character = (unichar)function_keys[code].unsignedShortValue;
+    characters = [NSString stringWithCharacters:&character length:1];
+  }
+  if (!characters && [params[@"key"] length] == 1) {
+    characters = params[@"key"];
+  }
+  NSEvent* event = [NSEvent keyEventWithType:[type isEqualToString:@"keyUp"] ? NSEventTypeKeyUp : NSEventTypeKeyDown
+                                    location:NSZeroPoint
+                               modifierFlags:PeerModifiers(params)
+                                   timestamp:NSProcessInfo.processInfo.systemUptime
+                                windowNumber:window.windowNumber
+                                     context:nil
+                                  characters:characters ?: @""
+                 charactersIgnoringModifiers:characters ?: @""
+                                   isARepeat:NO
+                                     keyCode:key_codes[code].unsignedShortValue];
+  if (!event) {
+    return;
+  }
+  PeerFocus(target, view, window);
+  NSView* responder = PeerKeyTarget(view, window) ?: target;
+  if ([type isEqualToString:@"keyUp"]) {
+    [responder keyUp:event];
+  } else {
+    [responder keyDown:event];
+  }
+}
+
+static void PeerDispatchMouse(NSDictionary* params, NSSize viewport, NSView* view, NSWindow* window,
+                              PeerDevTools devtools) {
+  const double x = [params[@"x"] doubleValue];
+  const double y = [params[@"y"] doubleValue];
+  NSString* type = params[@"type"] ?: @"";
+  if ([type isEqualToString:@"mouseWheel"]) {
+    // AppKit makes no wheel event for a window; the scroller under the point scrolls as a wheel would.
+    NSString* script = [NSString
+        stringWithFormat:@"(() => { let e = document.elementFromPoint(%g, %g);\n"
+                         @"while (e && !(e.scrollHeight > e.clientHeight && "
+                         @"/(auto|scroll)/.test(getComputedStyle(e).overflowY))) {\ne = e.parentElement; }\n"
+                         @"(e || document.scrollingElement || document.documentElement).scrollBy(%g, %g); })()",
+                         x, y, [params[@"deltaX"] doubleValue], [params[@"deltaY"] doubleValue]];
+    NSData* body = [NSJSONSerialization dataWithJSONObject:@{@"expression" : script} options:0 error:nil];
+    devtools(@"Runtime.evaluate", body ? [[NSString alloc] initWithData:body encoding:NSUTF8StringEncoding] : @"{}",
+             ^(NSString*) {
+             });
+    return;
+  }
+  const NSRect bounds = view.bounds;
+  const double local_y = y * bounds.size.height / viewport.height;
+  const NSPoint local = NSMakePoint(x * bounds.size.width / viewport.width,
+                                    view.isFlipped ? local_y : bounds.size.height - local_y);
+  const NSPoint location = [view convertPoint:local toView:nil];
+  NSString* button = params[@"button"] ?: @"left";
+  const bool pressed = [type isEqualToString:@"mousePressed"];
+  const bool released = [type isEqualToString:@"mouseReleased"];
+  NSEventType kind;
+  if ([type isEqualToString:@"mouseMoved"]) {
+    kind = NSEventTypeMouseMoved;
+  } else if (pressed || released) {
+    if ([button isEqualToString:@"right"]) {
+      kind = pressed ? NSEventTypeRightMouseDown : NSEventTypeRightMouseUp;
+    } else if ([button isEqualToString:@"middle"]) {
+      kind = pressed ? NSEventTypeOtherMouseDown : NSEventTypeOtherMouseUp;
+    } else {
+      kind = pressed ? NSEventTypeLeftMouseDown : NSEventTypeLeftMouseUp;
+    }
+  } else {
+    return;
+  }
+  NSNumber* clicks = params[@"clickCount"];
+  NSEvent* event = [NSEvent mouseEventWithType:kind
+                                      location:location
+                                 modifierFlags:PeerModifiers(params)
+                                     timestamp:NSProcessInfo.processInfo.systemUptime
+                                  windowNumber:window.windowNumber
+                                       context:nil
+                                   eventNumber:0
+                                    clickCount:clicks ? clicks.integerValue : (kind == NSEventTypeMouseMoved ? 0 : 1)
+                                      pressure:pressed ? 1 : 0];
+  if (!event) {
+    return;
+  }
+  switch (kind) {
+    case NSEventTypeMouseMoved: [view mouseMoved:event]; break;
+    case NSEventTypeLeftMouseDown: [view mouseDown:event]; break;
+    case NSEventTypeLeftMouseUp: [view mouseUp:event]; break;
+    case NSEventTypeRightMouseDown: [view rightMouseDown:event]; break;
+    case NSEventTypeRightMouseUp: [view rightMouseUp:event]; break;
+    case NSEventTypeOtherMouseDown: [view otherMouseDown:event]; break;
+    default: [view otherMouseUp:event]; break;
+  }
+}
+
+/// Answers an input method for `page`'s view: "{}", or nil when the page has no window to take events.
+static void PeerInput(id<BrowserChromePage> page, NSString* method, NSString* params_json, PeerDevTools devtools,
+                      void (^completion)(NSString* _Nullable)) {
+  NSDictionary* params = [NSJSONSerialization JSONObjectWithData:[params_json dataUsingEncoding:NSUTF8StringEncoding]
+                                                         options:0
+                                                           error:nil];
+  if (![params isKindOfClass:NSDictionary.class]) {
+    params = @{};
+  }
+  NSView* view = page.view;
+  NSWindow* window = view.window;
+  NSView* target = PeerTextClient(view);
+  if (!window || !target) {
+    completion(nil);
+    return;
+  }
+  if ([method isEqualToString:@"Page.reload"]) {
+    [page reloadWithIgnoringCache:[params[@"ignoreCache"] boolValue]];
+    completion(@"{}");
+  } else if ([method isEqualToString:@"Input.insertText"]) {
+    PeerFocus(target, view, window);
+    PeerInsertText(view, window, params[@"text"]);
+    completion(@"{}");
+  } else if ([method isEqualToString:@"Input.dispatchKeyEvent"]) {
+    PeerDispatchKey(params, view, target, window);
+    completion(@"{}");
+  } else {
+    NSString* size = @"{\"expression\":\"[innerWidth, innerHeight]\",\"returnByValue\":true}";
+    devtools(@"Runtime.evaluate", size, ^(NSString* answer) {
+      NSDictionary* object = answer ? [NSJSONSerialization JSONObjectWithData:[answer dataUsingEncoding:NSUTF8StringEncoding]
+                                                                       options:0
+                                                                         error:nil]
+                                    : nil;
+      NSArray* value = [object isKindOfClass:NSDictionary.class] ? object[@"result"][@"value"] : nil;
+      if (![value isKindOfClass:NSArray.class] || value.count != 2 || [value[0] doubleValue] <= 0 ||
+          [value[1] doubleValue] <= 0) {
+        completion(nil);
+        return;
+      }
+      PeerDispatchMouse(params, NSMakeSize([value[0] doubleValue], [value[1] doubleValue]), target, window, devtools);
+      completion(@"{}");
+    });
+  }
+}
+
 /// Runs a DevTools protocol method on the page (`params` JSON); `done` gets the result's JSON, NULL on failure, on the
-/// main thread, once.
+/// main thread, once. A Ladybird page answers scripts and screenshots; its input arrives as AppKit events instead.
 void oa_chrome_page_devtools(oa_page_id page,
                              const char* method,
                              const char* params,
@@ -928,11 +1151,21 @@ void oa_chrome_page_devtools(oa_page_id page,
     done(context, NULL);
     return;
   }
-  [target executeDevToolsMethod:@(method ?: "")
-                         params:@(params ?: "{}")
-                     completion:^(NSString* result) {
-                       done(context, result.UTF8String);
-                     }];
+  NSString* name = @(method ?: "");
+  NSString* params_json = @(params ?: "{}");
+  PeerDevTools devtools = ^(NSString* devtools_method, NSString* devtools_params, void (^answered)(NSString*)) {
+    [target executeDevToolsMethod:devtools_method params:devtools_params completion:answered];
+  };
+  const bool ladybird = page & kLadybirdPageTag;
+  devtools(name, params_json, ^(NSString* result) {
+    if (result != nil || !ladybird || !PeerInputHandles(name)) {
+      done(context, result.UTF8String);
+      return;
+    }
+    PeerInput(target, name, params_json, devtools, ^(NSString* answer) {
+      done(context, answer.UTF8String);
+    });
+  });
 }
 
 /// The page profile's content setting `kind` for a site (`url` empty: the profile's default), numbered as
