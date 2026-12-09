@@ -239,6 +239,9 @@ impl PageSurface {
     pub fn set_scale(&self, _scale: f32, _cx: &mut App) {}
 
     pub fn set_clips_where_shown(&self, _clips_where_shown: bool, _cx: &mut App) {}
+
+    /// The window paints the page's corners over its holder here.
+    pub fn set_corner_radii(&self, _radii: gpui::Corners<gpui::Pixels>, _cx: &mut App) {}
 }
 
 /// Moves a page holder by its X11 id.
