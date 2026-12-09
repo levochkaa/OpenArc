@@ -492,6 +492,10 @@ struct BrowserMobileTab: Identifiable, Equatable {
 
     func setObscuredInsets(_ insets: UIEdgeInsets) { engine.setObscuredInsets(insets) }
 
+    func setViewportInsets(minimum: UIEdgeInsets, maximum: UIEdgeInsets) {
+        engine.setViewportInsets(minimum: minimum, maximum: maximum)
+    }
+
     func setAllowsElementFullscreen(_ allows: Bool) { engine.setAllowsElementFullscreen(allows) }
 
     func scrollView(tabID: String) -> UIScrollView? {

@@ -180,6 +180,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private var statusColumnBottom: CGFloat?
     private var pageMenuReachesStatus = false
     private var appliedObscuredInsets: UIEdgeInsets?
+    private var appliedViewportInsets: (minimum: UIEdgeInsets, maximum: UIEdgeInsets)?
     private let emptyState = UIStackView()
     /// A launch shows the bar on a dark screen while the tabs come back, and
     /// says what it is doing only once that takes longer than a second.
@@ -647,13 +648,24 @@ final class BrowserMobilePhoneViewController: UIViewController {
         view.setNeedsLayout()
     }
 
-    /// The bar stays opaque; the page lays out above its full height even
-    /// while it is collapsed, so fixed footers never jump. Beside a status
-    /// corner block (iPhone Duo) the page keeps the system's side inset, which
-    /// WebKit fills with the page's background.
+    /// The page ends where the bar begins, following it as it slides down
+    /// into its strip and back up, so a site's fixed footer rides along with
+    /// it; the page's small and large viewport units are the expanded and the
+    /// collapsed bar. Beside a status corner block (iPhone Duo) the page keeps
+    /// the system's side inset, which WebKit fills with the page's background.
     private func updateObscuredInsets() {
         let safe = view.safeAreaInsets
-        let insets = UIEdgeInsets(top: 0, left: safe.left, bottom: expandedBarHeight, right: safe.right)
+        let collapsed = BrowserMobilePhoneBarView.height(safeBottom: safeBottom, collapsed: true)
+        let bottom = (expandedBarHeight - (expandedBarHeight - collapsed) * barHidden).rounded()
+        let insets = UIEdgeInsets(top: 0, left: safe.left, bottom: bottom, right: safe.right)
+        let viewport = (
+            minimum: UIEdgeInsets(top: 0, left: safe.left, bottom: collapsed, right: safe.right),
+            maximum: UIEdgeInsets(top: 0, left: safe.left, bottom: expandedBarHeight, right: safe.right),
+        )
+        if viewport.minimum != appliedViewportInsets?.minimum || viewport.maximum != appliedViewportInsets?.maximum {
+            appliedViewportInsets = viewport
+            workspace.setViewportInsets(minimum: viewport.minimum, maximum: viewport.maximum)
+        }
         guard insets != appliedObscuredInsets else { return }
         appliedObscuredInsets = insets
         workspace.setObscuredInsets(insets)
@@ -1110,6 +1122,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         barHidden = hidden
         bar.setCollapseProgress(hidden)
         layoutBar()
+        updateObscuredInsets()
     }
 
     /// A finger let go of a page held still still owes the bar its snap.
@@ -1142,6 +1155,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private func snapBarBack() {
         guard surface == nil else { return }
         barHidden = 0
+        updateObscuredInsets()
         UIView.animate(springDuration: 0.18, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
             .beginFromCurrentState, .allowUserInteraction,
         ]) {
@@ -1155,6 +1169,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         guard barHidden != target, surface == nil else { return }
         barSnap?.cancel()
         barHidden = target
+        updateObscuredInsets()
         guard animated, view.window != nil else {
             bar.setCollapseProgress(target)
             layoutBar()

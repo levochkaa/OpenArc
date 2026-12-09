@@ -205,6 +205,7 @@ import WebKit
     private var isFinishingAuthentication = false
     private var downloads: BrowserMobileDownloads?
     private var obscuredInsets = UIEdgeInsets.zero
+    private var viewportInsets = (minimum: UIEdgeInsets.zero, maximum: UIEdgeInsets.zero)
     private var allowsElementFullscreen = false
     private var sceneActivationObservation: NSObjectProtocol?
     private let actionDownloads = NSMapTable<WKNavigationAction, DownloadHandoff>.weakToStrongObjects()
@@ -531,6 +532,13 @@ import WebKit
         allowsElementFullscreen = allows
         for record in records.values {
             record.webView?.configuration.preferences.isElementFullscreenEnabled = allows
+        }
+    }
+
+    func setViewportInsets(minimum: UIEdgeInsets, maximum: UIEdgeInsets) {
+        viewportInsets = (minimum, maximum)
+        for record in records.values {
+            record.webView?.setMinimumViewportInset(minimum, maximumViewportInset: maximum)
         }
     }
 
@@ -1091,6 +1099,7 @@ import WebKit
         #endif
         webView.isFindInteractionEnabled = false
         webView.obscuredContentInsets = obscuredInsets
+        webView.setMinimumViewportInset(viewportInsets.minimum, maximumViewportInset: viewportInsets.maximum)
         webView.configuration.preferences.isElementFullscreenEnabled = allowsElementFullscreen
         record.webView = webView
         let id = record.id
