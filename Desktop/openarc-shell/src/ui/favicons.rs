@@ -26,6 +26,9 @@ thread_local! {
     static SITE_MISSES: RefCell<HashMap<String, std::time::Instant>> = RefCell::default();
     /// By page address: how many times the profile had no icon for it.
     static MISS_COUNTS: RefCell<HashMap<String, u32>> = RefCell::default();
+    /// By site (scheme and host): the first icon one of its pages showed in this run, standing in for the site's
+    /// recorded one until the engine has written it to the profile.
+    static SITE_SHOWN: RefCell<HashMap<String, Arc<RenderImage>>> = RefCell::default();
 }
 
 /// Reads icons and the history from the engine's profile folder from here on.
@@ -235,6 +238,13 @@ pub fn shown_icon(page_url: &str) -> Option<Arc<RenderImage>> {
     if let Some(image) = icon(page_url).or_else(|| page_or_site_icon(page_url)) {
         return Some(image);
     }
+    // The site's icon one of its pages showed in this run, which the engine records a little later: rows laid out
+    // right after an import (every Space's, for assistive technology) ask before then, where the Mac app's rows find
+    // the recorded one.
+    if let Some(image) = site_of(page_url).and_then(|site| SITE_SHOWN.with(|shown| shown.borrow().get(&site).cloned()))
+    {
+        return Some(image);
+    }
     if openarc_core::share::is_web_address(page_url)
         && let Some(service) = SERVICE.get()
         && REQUESTED.with(|requested| requested.borrow_mut().insert(page_url.to_owned()))
@@ -247,8 +257,20 @@ pub fn shown_icon(page_url: &str) -> Option<Arc<RenderImage>> {
 /// Takes the icon a page just showed, fetched from its address.
 pub fn store(page_url: &str, data: &[u8]) -> bool {
     let Some(image) = decode(data) else { return false };
+    if let Some(site) = site_of(page_url) {
+        SITE_SHOWN.with(|shown| {
+            shown.borrow_mut().entry(site).or_insert_with(|| image.clone());
+        });
+    }
     ICONS.with(|icons| icons.borrow_mut().insert(page_url.to_owned(), Some(image)));
     true
+}
+
+/// A web page's site, as its scheme and host: `https://example.com`.
+fn site_of(page_url: &str) -> Option<String> {
+    let (scheme, rest) = page_url.split_once("://")?;
+    let host = rest.split(['/', '?', '#']).next().filter(|host| !host.is_empty())?;
+    matches!(scheme, "http" | "https").then(|| format!("{scheme}://{}", host.to_ascii_lowercase()))
 }
 
 /// The page's recorded icon as the engine stored it, for a picture drawn outside GPUI.
