@@ -2386,6 +2386,20 @@ impl EaselView {
         any
     }
 
+    /// The web addresses of a drop, else the one its text is, each a link card, 20 points apart from `center` on.
+    fn insert_dropped_links(&mut self, links: &gpui::ExternalLinks, center: CoreEaselPoint, cx: &mut Context<Self>) {
+        let mut urls: Vec<String> = links.urls.iter().filter_map(|url| core::link_address(url.clone())).collect();
+        if urls.is_empty()
+            && let Some(url) = links.text.clone().and_then(core::link_address)
+        {
+            urls.push(url);
+        }
+        for (index, url) in urls.iter().enumerate() {
+            let offset = index as f64 * 20.;
+            self.insert_link(url, CoreEaselPoint { x: center.x + offset, y: center.y + offset }, cx);
+        }
+    }
+
     /// A card for a web address, filled in from its page: the picture across the top, then the site, the title and
     /// the summary (`og:` tags, read by the core). The page's answer joins the step that inserted the card.
     fn insert_link(&mut self, url: &str, center: CoreEaselPoint, cx: &mut Context<Self>) {
@@ -3616,6 +3630,12 @@ impl Render for EaselView {
                                     paths.paths().iter().filter_map(|path| std::fs::read(path).ok()).collect();
                                 let center = this.pointer.unwrap_or_else(|| this.visible_center());
                                 this.insert_pictures(pictures, center, cx);
+                            }))
+                            // Web addresses dragged in from another app, or a page's link, become link cards there,
+                            // 20 points apart, as AppKit's `insertLinks` makes them.
+                            .on_drop(cx.listener(|this, links: &gpui::ExternalLinks, _, cx| {
+                                let center = this.pointer.unwrap_or_else(|| this.visible_center());
+                                this.insert_dropped_links(links, center, cx);
                             }))
                             .child(
                                 canvas(
