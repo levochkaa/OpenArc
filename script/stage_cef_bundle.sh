@@ -31,6 +31,7 @@ CHROME_ENGINE_DEST="$APP_BUNDLE/$OPENARC_CHROME_ENGINE_PATH"
 LADYBIRD_ENGINE_NAME="$(basename "$OPENARC_LADYBIRD_ENGINE_PATH")"
 LADYBIRD_ENGINE_DEST="$APP_BUNDLE/$OPENARC_LADYBIRD_ENGINE_PATH"
 RESOURCE_HELPER_DEST="$APP_BUNDLE/$OPENARC_CEF_RESOURCE_HELPER_PATH"
+GPUI_SHELL_DEST="$APP_BUNDLE/$OPENARC_GPUI_SHELL_PATH"
 HELPER_VARIANTS=()
 for helper_variant in "${OPENARC_CEF_HELPER_VARIANT_PATHS[@]}"; do
   HELPER_VARIANTS+=("$APP_BUNDLE/$helper_variant")
@@ -197,6 +198,36 @@ stage_ladybird_engine() {
   cp -cR "$source" "$LADYBIRD_ENGINE_DEST" 2>/dev/null || ditto "$source" "$LADYBIRD_ENGINE_DEST"
 }
 
+# The GPUI shell's library (docs/gpui-shell.md), which ./build.sh build builds first with script/gpui_shell.sh: the
+# debug profile's for a Debug app, the release profile's, stripped, for a Release one. OPENARC_GPUI_SHELL_LIBRARY
+# names another; OPENARC_STAGE_GPUI_SHELL=0 leaves it out. A build without it draws with AppKit only, and Settings
+# shows the interface as missing.
+stage_gpui_shell() {
+  rm -f "$GPUI_SHELL_DEST"
+  if [[ "${OPENARC_STAGE_GPUI_SHELL:-1}" == "0" ]]; then
+    return
+  fi
+  local source="${OPENARC_GPUI_SHELL_LIBRARY:-}" profile=()
+  [[ "$APP_CONFIGURATION" != "Release" ]] || profile=(--release)
+  if [[ -z "$source" ]]; then
+    source="$("$ROOT_DIR/script/gpui_shell.sh" library ${profile[@]+"${profile[@]}"})"
+  fi
+  if [[ ! -f "$source" ]]; then
+    echo "note: no GPUI shell at $source; this build draws with AppKit only (script/gpui_shell.sh build" \
+      "${profile[*]:-} builds it)" | tr -s ' '
+    return
+  fi
+  mkdir -p "$APP_FRAMEWORKS_DIR"
+  cp "$source" "$GPUI_SHELL_DEST"
+  chmod 755 "$GPUI_SHELL_DEST"
+  # The build path the linker recorded is no use inside the app.
+  /usr/bin/install_name_tool -id "@rpath/$(basename "$GPUI_SHELL_DEST")" "$GPUI_SHELL_DEST"
+  if [[ "$APP_CONFIGURATION" == "Release" ]]; then
+    # Local symbols and debug information go: about a quarter of the library. Its entry point is global and stays.
+    /usr/bin/xcrun strip -x "$GPUI_SHELL_DEST"
+  fi
+}
+
 # Ladybird's helpers run as their own processes; each is signed before the framework that holds them.
 sign_ladybird_engine() {
   local identity="$1"
@@ -250,6 +281,9 @@ sign_app_bundle() {
     fi
   done
   sign_ladybird_engine "$identity"
+  if [[ -f "$GPUI_SHELL_DEST" ]]; then
+    /usr/bin/codesign --force --sign "$identity" --timestamp=none "$GPUI_SHELL_DEST"
+  fi
   if [[ -d "$SPARKLE_FRAMEWORK_DEST" ]]; then
     /usr/bin/codesign --force --deep --sign "$identity" --timestamp=none "$SPARKLE_FRAMEWORK_DEST"
   fi
@@ -292,6 +326,8 @@ fi
 # Mac App Store build must.
 if [[ "${OPENARC_STAGE_CEF:-1}" == "0" ]]; then
   openarc_remove_chromium "$APP_BUNDLE"
+  # Nor the GPUI shell: such a build is the Mac App Store's, with AppKit only.
+  rm -f "$GPUI_SHELL_DEST"
   echo "note: OPENARC_STAGE_CEF=0; this build carries no Chromium and runs on WebKit or Ladybird only"
   stage_ladybird_engine
   sign_app_bundle
@@ -337,4 +373,5 @@ create_helper_variant " (Renderer)" ".renderer"
 
 stage_chrome_engine
 stage_ladybird_engine
+stage_gpui_shell
 sign_app_bundle

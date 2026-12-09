@@ -22,6 +22,8 @@ Every stable and beta release publishes five app editions, each bundling a diffe
 
 In a zip, CEF with its helpers takes about 152 MB, the Chrome engine 163 MB, Ladybird 74 MB, and the rest of the app about 15 MB. The `chrome` row is summed from those parts.
 
+Every edition also carries the GPUI shell (`Contents/Frameworks/libopenarc_desktop.dylib`, [gpui-shell.md](gpui-shell.md)), which Settings ▸ General ▸ Interface switches to; it adds about 13 MB to each zip. The shell runs on CEF or the Chrome engine, and on WebKit in an edition without either.
+
 `cef` is the standard edition. The website download button uses its disk image, and both channels serve it to apps that do not specify an edition (including all pre-edition builds). Its appcast is the release's main `appcast.xml`. The other editions are published on the GitHub release page. Pre-edition releases published one full bundle as `OpenArc-<version>-<build>`; the release index (`/v1/releases`) derives each asset's `edition` from its name and labels those `full`.
 
 `full` is the default for local builds, Debug builds, and `./build.sh build`. A bundle without the `OpenArcEdition` Info.plist key is treated as `full`. Install the Full zip on a development Mac.
@@ -63,12 +65,12 @@ Promoting an already published pre-release to stable (`gh release edit TAG --pre
 
 The script:
 
-1. Builds Release, or takes `--app`. The bundle must carry every engine the chosen editions ship: without the Chrome engine (which the build leaves out when its Chromium is not CEF's) the script stops unless `OPENARC_RELEASE_WITHOUT_CHROME_ENGINE=1`, and without Ladybird unless `OPENARC_RELEASE_WITHOUT_LADYBIRD_ENGINE=1`.
+1. Builds Release, or takes `--app`. `./build.sh build --release` builds the GPUI shell's library with `script/gpui_shell.sh build --release` (on the Linux build host when it answers, `OPENARC_GPUI_BUILD_HOST=local` on the Mac) and stages it stripped. The bundle must carry every engine the chosen editions ship: without the Chrome engine (which the build leaves out when its Chromium is not CEF's) the script stops unless `OPENARC_RELEASE_WITHOUT_CHROME_ENGINE=1`, and without Ladybird unless `OPENARC_RELEASE_WITHOUT_LADYBIRD_ENGINE=1`. Without the GPUI shell it stops unless `OPENARC_RELEASE_WITHOUT_GPUI_SHELL=1`.
 
 Then, for each edition, in `.build/releases/work/<tag>/<edition>`:
 
 2. Copies the bundle and turns the copy into the edition with `script/release_edition.sh`.
-3. Signs the copy with `script/sign_release_app.sh`: Developer ID, the hardened runtime, secure timestamps, `Support/OpenArc-Distribution.entitlements` and the helper entitlements. Apple does not offer Sign in with Apple to Developer ID apps, so these builds leave it out. The script embeds a Developer ID provisioning profile for the app's bundle ID (`OPENARC_PROVISIONING_PROFILE`, or the first one found in `~/Library/MobileDevice/Provisioning Profiles` or Xcode's profiles) and adds the `<team>.<bundle ID>.webauthn` keychain group, which Touch ID passkeys need. Without a profile the group is left out, since macOS stops an app whose keychain group no profile allows, and passkeys fall back to a phone or a security key. Xcode makes the profile when it exports an archive with the `developer-id` method and automatic signing.
+3. Signs the copy with `script/sign_release_app.sh`: Developer ID, the hardened runtime, secure timestamps (the GPUI shell's library too), `Support/OpenArc-Distribution.entitlements` and the helper entitlements. Apple does not offer Sign in with Apple to Developer ID apps, so these builds leave it out. The script embeds a Developer ID provisioning profile for the app's bundle ID (`OPENARC_PROVISIONING_PROFILE`, or the first one found in `~/Library/MobileDevice/Provisioning Profiles` or Xcode's profiles) and adds the `<team>.<bundle ID>.webauthn` keychain group, which Touch ID passkeys need. Without a profile the group is left out, since macOS stops an app whose keychain group no profile allows, and passkeys fall back to a phone or a security key. Xcode makes the profile when it exports an archive with the `developer-id` method and automatic signing.
 4. Notarizes and staples that copy.
 5. Zips it and generates the appcast, with the notes embedded and download links through `https://api.openarc.su/downloads/`, and deltas from the earlier archives in the edition's Sparkle directory. Keep those directories between releases so later updates stay small.
 6. Packs the same app into a disk image with `script/make_dmg.sh`: the app next to an `Applications` link, signed with the Developer ID, notarized and stapled. It is written to `.build/releases/work/<tag>`, outside the Sparkle directory, so updates keep using the zip while the website offers the disk image.

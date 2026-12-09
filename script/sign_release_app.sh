@@ -140,6 +140,12 @@ if [[ -d "$ladybird" ]]; then
   sign "$ladybird"
 fi
 
+# The GPUI shell's library (script/stage_cef_bundle.sh), which the app loads into its own process when Settings pick
+# that interface: it runs under the app's entitlements and needs none of its own.
+if [[ -f "$frameworks/libopenarc_desktop.dylib" ]]; then
+  sign "$frameworks/libopenarc_desktop.dylib"
+fi
+
 # Sparkle's documented order; Downloader keeps its own entitlements.
 sparkle="$frameworks/Sparkle.framework"
 if [[ -d "$sparkle" ]]; then

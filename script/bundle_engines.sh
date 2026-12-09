@@ -17,6 +17,8 @@ OPENARC_CEF_RESOURCE_HELPER_PATH="Contents/Resources/OpenArc Helper.app"
 OPENARC_CEF_CREDITS_PATH="Contents/Resources/CEFCredits.html"
 OPENARC_CHROME_ENGINE_PATH="Contents/Frameworks/OpenArc Framework.framework"
 OPENARC_LADYBIRD_ENGINE_PATH="Contents/Frameworks/OpenArc Ladybird.framework"
+# The GPUI shell (docs/gpui-shell.md): every edition carries it, and Settings ▸ General ▸ Interface picks it.
+OPENARC_GPUI_SHELL_PATH="Contents/Frameworks/libopenarc_desktop.dylib"
 
 # Removes CEF and its helpers. The bundle then runs on the Chrome engine when it carries it, else on Ladybird or
 # WebKit (docs/webkit-engine.md). CEF's credits stay while the Chrome engine does: they are Chromium's.
@@ -108,6 +110,16 @@ openarc_check_edition_parts() {
     "${OPENARC_RELEASE_WITHOUT_LADYBIRD_ENGINE:-0}" != "1" ]]; then
     echo "error: $app has no Ladybird engine, which the $edition edition carries; run ./script/ladybird_engine.sh" \
       "pull and build again, or set OPENARC_RELEASE_WITHOUT_LADYBIRD_ENGINE=1 to release without it" >&2
+    return 1
+  fi
+}
+
+# Fails when APP lacks the GPUI shell, which every edition carries: a release without it would start AppKit for
+# everyone who picked GPUI. OPENARC_RELEASE_WITHOUT_GPUI_SHELL=1 releases without it.
+openarc_check_gpui_shell() {
+  if [[ ! -f "$1/$OPENARC_GPUI_SHELL_PATH" && "${OPENARC_RELEASE_WITHOUT_GPUI_SHELL:-0}" != "1" ]]; then
+    echo "error: $1 has no GPUI shell ($OPENARC_GPUI_SHELL_PATH); build it with script/gpui_shell.sh build" \
+      "--release and build again, or set OPENARC_RELEASE_WITHOUT_GPUI_SHELL=1 to release without it" >&2
     return 1
   fi
 }
