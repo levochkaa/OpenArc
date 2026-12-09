@@ -181,6 +181,28 @@ import QuartzCore
     }
 }
 
+// MARK: - BrowserDevToolsWindowTitle
+
+/// Which page a Developer Tools window inspects, read from its title, for tools the engine opens without a request
+/// of OpenArc's (the Chrome engine's own page menu's Inspect, or tools that came after a request stopped waiting).
+/// Once loaded, the tools title their window "DevTools - " and the page's address without `http://` or `https://`
+/// and without its fragment.
+@objc final class BrowserDevToolsWindowTitle: NSObject {
+    @objc(title:inspectsURLString:) static func title(_ title: String, inspects urlString: String) -> Bool {
+        var address = urlString
+        for scheme in ["https://", "http://"] where address.hasPrefix(scheme) {
+            address.removeFirst(scheme.count)
+        }
+        var addresses = [address]
+        if let fragment = address.firstIndex(of: "#") {
+            addresses.append(String(address[..<fragment]))
+        }
+        return addresses.contains { address in
+            !address.isEmpty && title.hasSuffix(" " + address)
+        }
+    }
+}
+
 // MARK: - BrowserDevToolsDockMenu
 
 /// The docked tools' edge menu: Dock to Right, Bottom or Left.

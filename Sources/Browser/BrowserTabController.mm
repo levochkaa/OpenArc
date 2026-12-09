@@ -2031,6 +2031,27 @@ CGFloat gDockedDevToolsFraction = kDockedDevToolsDefaultFraction;
 constexpr CGFloat kDockedDevToolsHandleWidth = 5;
 constexpr CGFloat kDockedDevToolsMinimumWidth = 240;
 
+// Every docked tools window, whichever browser window holds it.
+NSHashTable<NSWindow *> *DockedDevToolsWindows() {
+  static NSHashTable<NSWindow *> *windows = [NSHashTable weakObjectsHashTable];
+  return windows;
+}
+
+// Docked tools that closed, still on screen for a moment.
+NSHashTable<NSWindow *> *ClosedDevToolsWindows() {
+  static NSHashTable<NSWindow *> *windows = [NSHashTable weakObjectsHashTable];
+  return windows;
+}
+
+// A shown window the engine opened Developer Tools in, not docked: CEF's, or
+// the Chrome engine's views window of the tools, titled, unlike its bubbles.
+BOOL IsUndockedEngineToolsWindow(NSWindow *window) {
+  Class engineWindowClass = NSClassFromString(BrowserUsesCEF() ? @"CefNSWindow" : @"NativeWidgetMacNSWindow");
+  return window != nil && engineWindowClass != Nil && [window isKindOfClass:engineWindowClass] && window.isVisible &&
+         (BrowserUsesCEF() || (window.styleMask & NSWindowStyleMaskTitled)) &&
+         ![DockedDevToolsWindows() containsObject:window] && ![ClosedDevToolsWindows() containsObject:window];
+}
+
 CGFloat DockedDevToolsWidth(CGFloat paneWidth) {
   const CGFloat minimum = MIN(kDockedDevToolsMinimumWidth, floor(paneWidth / 2));
   const CGFloat width = round(paneWidth * gDockedDevToolsFraction);
@@ -5195,6 +5216,8 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
   NSString *_pendingDevToolsTabID;
   NSSet<NSWindow *> *_windowsBeforeDevTools;
   NSUInteger _devToolsRequest;
+  // Tools windows the engine opened without a request, waiting for the title that names their page.
+  NSHashTable<NSWindow *> *_unrequestedDevTools;
   NSArray<NSString *> *_visibleLayoutTabIDs;
   BOOL _visibleLayoutVertical;
   NSArray<NSNumber *> *_visibleLayoutFractions;
@@ -5289,6 +5312,7 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
                 [weakSelf syncBrowserFrames];
               }];
   CenterPageModalWindowsOver(hostView);
+  [self watchUnrequestedDevTools];
   if (!BrowserUsesCEF()) {
     // Chrome engine and WebKit pages take their profile from profileCachePath themselves.
   } else if (usesEphemeralRequestContext) {
@@ -6931,12 +6955,8 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   if (request != _devToolsRequest || _pendingDevToolsTabID == nil) {
     return;
   }
-  // CEF's tools window, or the Chrome engine's views window of the tools: titled, unlike its bubbles.
-  Class engineWindowClass = NSClassFromString(BrowserUsesCEF() ? @"CefNSWindow" : @"NativeWidgetMacNSWindow");
   for (NSWindow *window in NSApp.windows) {
-    if ([_windowsBeforeDevTools containsObject:window] || !window.isVisible ||
-        (engineWindowClass != Nil && ![window isKindOfClass:engineWindowClass]) ||
-        (!BrowserUsesCEF() && !(window.styleMask & NSWindowStyleMaskTitled))) {
+    if ([_windowsBeforeDevTools containsObject:window] || !IsUndockedEngineToolsWindow(window)) {
       continue;
     }
     NSString *tabID = _pendingDevToolsTabID;
@@ -6957,9 +6977,11 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 }
 
 - (void)dockDevToolsWindow:(NSWindow *)window forTabID:(NSString *)tabID {
-  if (_tabRecords.find(ToStdString(tabID)) == _tabRecords.end() || _hostView.window == nil) {
+  if (_tabRecords.find(ToStdString(tabID)) == _tabRecords.end() || _hostView.window == nil ||
+      [DockedDevToolsWindows() containsObject:window]) {
     return;
   }
+  [DockedDevToolsWindows() addObject:window];
   if (_dockedDevTools == nil) {
     _dockedDevTools = [NSMutableDictionary dictionary];
     _dockedDevToolsObservers = [NSMutableDictionary dictionary];
@@ -7014,6 +7036,79 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   }
 }
 
+// Tools the engine opens without a request dock as well: the Chrome engine's
+// own page menu opens them with its Inspect, and tools can come after a request
+// stopped waiting. They dock beside the page on screen in this window whose
+// address their title names, once their frontend has loaded and set it.
+- (void)watchUnrequestedDevTools {
+  _unrequestedDevTools = [NSHashTable weakObjectsHashTable];
+  __weak BrowserTabController *weakSelf = self;
+  void (^shown)(NSNotification *) = ^(NSNotification *notification) {
+    [weakSelf considerUnrequestedDevToolsWindow:notification.object attempt:0];
+  };
+  NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+  // The engine shows them as a key window, or behind (a copy started with --no-activate).
+  [center addObserverForName:NSWindowDidBecomeKeyNotification object:nil queue:nil usingBlock:shown];
+  [center addObserverForName:NSWindowDidChangeOcclusionStateNotification object:nil queue:nil usingBlock:shown];
+  // Tools that opened in a window of their own dock when a side is chosen again.
+  [center addObserverForName:@"BrowserDevToolsDockSideDidChange"
+                      object:nil
+                       queue:NSOperationQueue.mainQueue
+                  usingBlock:^(NSNotification *) {
+    for (NSWindow *window in NSApp.windows) {
+      [weakSelf considerUnrequestedDevToolsWindow:window attempt:0];
+    }
+  }];
+}
+
+- (void)considerUnrequestedDevToolsWindow:(NSWindow *)window attempt:(int)attempt {
+  if (![window isKindOfClass:NSWindow.class] || !IsUndockedEngineToolsWindow(window) || _hostView.window == nil ||
+      BrowserDevToolsDockMenu.currentSide == BrowserDevToolsDockSideWindow) {
+    [_unrequestedDevTools removeObject:window];
+    return;
+  }
+  if (attempt == 0) {
+    if ([_unrequestedDevTools containsObject:window]) {
+      return;
+    }
+    [_unrequestedDevTools addObject:window];
+  }
+  // A request waiting for its tools takes them itself.
+  NSString *tabID = _pendingDevToolsTabID == nil ? [self visibleTabIDInspectedByDevToolsTitled:window.title] : nil;
+  if (tabID != nil && _dockedDevTools[tabID] == nil) {
+    [_unrequestedDevTools removeObject:window];
+    [self dockDevToolsWindow:window forTabID:tabID];
+    return;
+  }
+  if (attempt >= 150) {
+    [_unrequestedDevTools removeObject:window];
+    return;
+  }
+  __weak BrowserTabController *weakSelf = self;
+  __weak NSWindow *weakWindow = window;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    NSWindow *tools = weakWindow;
+    if (tools != nil) {
+      [weakSelf considerUnrequestedDevToolsWindow:tools attempt:attempt + 1];
+    }
+  });
+}
+
+// The tab on screen in this window whose page a tools window's title names.
+- (NSString *)visibleTabIDInspectedByDevToolsTitled:(NSString *)title {
+  if (title.length == 0) {
+    return nil;
+  }
+  for (const auto &key : [self visiblePaneKeys]) {
+    auto it = _tabRecords.find(key);
+    if (it != _tabRecords.end() && it->second.closeRequestID.empty() &&
+        [BrowserDevToolsWindowTitle title:title inspectsURLString:ToNSString(it->second.latestURL)]) {
+      return ToNSString(key);
+    }
+  }
+  return nil;
+}
+
 // Docked tools become a window of their own again, beside the browser window.
 - (void)undockAllDevTools {
   for (NSString *tabID in _dockedDevTools.allKeys) {
@@ -7027,6 +7122,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     [_dockedDevToolsHandles removeObjectForKey:tabID];
     [_dockedDevToolsObservers removeObjectForKey:tabID];
     [_dockedDevTools removeObjectForKey:tabID];
+    [DockedDevToolsWindows() removeObject:window];
     window.styleMask = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable |
                        NSWindowStyleMaskResizable;
     for (NSView *view in window.contentView.superview.subviews) {
@@ -7068,6 +7164,8 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     });
   }
   [parent removeChildWindow:window];
+  [DockedDevToolsWindows() removeObject:window];
+  [ClosedDevToolsWindows() addObject:window];
   [_dockedDevTools removeObjectForKey:tabID];
   [_dockedDevToolsObservers removeObjectForKey:tabID];
   [_dockedDevToolsHandles[tabID] removeFromSuperview];

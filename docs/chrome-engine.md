@@ -151,7 +151,9 @@ setting on and dimmed ([releasing.md](releasing.md#editions)).
     records through Chrome's tracing controller (`beginTracingWithCategories:`);
   - Developer Tools open in a window of their own for OpenArc's pages (`patches/devtools-undocked.patch`; docked,
     they would sit in the hidden window), which the app docks beside the page as it docks CEF's, and the menu item
-    toggles them;
+    toggles them. The page menu's Inspect is Chrome's own and opens them without a request of the app's: the app
+    then docks the engine's tools window beside the page its title names (`DevTools - ` and the address), in both
+    interfaces;
   - Peek cards and small windows show a Chrome page in the card (`BrowserPeekChromePageDelegate` in
     `BrowserTabController.mm`), as CEF's `BrowserPeekClient` does: a shift-click opens Peek and an
     Option-Command-click a small window before Chrome turns the link into a tab (`chromePage:openURLString:…`,

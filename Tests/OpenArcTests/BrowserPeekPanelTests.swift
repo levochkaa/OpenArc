@@ -396,3 +396,21 @@ import Testing
         #expect(notified.value == 1)
     }
 }
+
+// MARK: - BrowserDevToolsWindowTitleTests
+
+struct BrowserDevToolsWindowTitleTests {
+    @Test func toolsTheEngineOpenedByThemselvesNameTheirPageInTheirTitle() {
+        #expect(BrowserDevToolsWindowTitle.title("DevTools - example.com/", inspects: "https://example.com/"))
+        #expect(BrowserDevToolsWindowTitle.title(
+            "DevTools - example.com/path?q=a%20b",
+            inspects: "https://example.com/path?q=a%20b#x",
+        ), "Without the fragment")
+        #expect(BrowserDevToolsWindowTitle.title("DevTools - localhost:8080/", inspects: "http://localhost:8080/"))
+        #expect(BrowserDevToolsWindowTitle.title("DevTools - file:///tmp/a.html", inspects: "file:///tmp/a.html"))
+        #expect(!BrowserDevToolsWindowTitle.title("DevTools", inspects: "https://example.com/"), "Not loaded yet")
+        #expect(!BrowserDevToolsWindowTitle.title("DevTools - example.com/", inspects: "https://www.example.com/"))
+        #expect(!BrowserDevToolsWindowTitle.title("DevTools - notexample.com/", inspects: "https://example.com/"))
+        #expect(!BrowserDevToolsWindowTitle.title("DevTools - ", inspects: ""))
+    }
+}
