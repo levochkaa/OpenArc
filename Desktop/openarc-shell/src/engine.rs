@@ -476,6 +476,30 @@ impl CefEngine {
     }
 }
 
+/// A CEF cookie as DevTools' `Network.Cookie`.
+#[cfg(feature = "cef")]
+fn cef_cookie_json(cookie: &openarc_cef::Cookie) -> serde_json::Value {
+    let mut json = serde_json::json!({
+        "name": cookie.name,
+        "value": cookie.value,
+        "domain": cookie.domain,
+        "path": cookie.path,
+        "expires": cookie.expires.unwrap_or(-1.0),
+        "httpOnly": cookie.http_only,
+        "secure": cookie.secure,
+        "session": cookie.expires.is_none(),
+    });
+    if let Some(same_site) = match cookie.same_site {
+        1 => Some("None"),
+        2 => Some("Lax"),
+        3 => Some("Strict"),
+        _ => None,
+    } {
+        json["sameSite"] = same_site.into();
+    }
+    json
+}
+
 /// The Windows virtual-key code and modifier flags (shift 1, control 2, alt 4, command 8, as CEF's and OpenArc's
 /// Chrome layer number them) engines report a GPUI keystroke with, on every platform.
 #[cfg_attr(not(any(feature = "cef", not(target_os = "macos"))), allow(dead_code))]
@@ -556,6 +580,27 @@ impl PageEngine for CefEngine {
 
     fn set_focus(&self, page: PageId, focus: bool) {
         openarc_cef::set_focus(page, focus);
+    }
+
+    /// The two DevTools methods a tab moving to WebKit asks for its site's cookies (`Page.getNavigationHistory`,
+    /// `Network.getAllCookies`), answered from CEF's history and cookie manager as Chromium answers them; others
+    /// answer `None`, as the shell's CEF pages have no DevTools session.
+    fn devtools(&self, page: PageId, method: &str, _params: &str, done: Box<dyn FnOnce(Option<String>)>) {
+        match method {
+            "Page.getNavigationHistory" => {
+                let urls = openarc_cef::navigation_urls(page);
+                let entries: Vec<_> = urls.iter().map(|url| serde_json::json!({ "url": url })).collect();
+                let current = urls.len().saturating_sub(1);
+                done(Some(serde_json::json!({ "currentIndex": current, "entries": entries }).to_string()));
+            }
+            "Network.getAllCookies" => openarc_cef::cookies(page, move |cookies| {
+                done(cookies.map(|cookies| {
+                    let cookies: Vec<_> = cookies.iter().map(cef_cookie_json).collect();
+                    serde_json::json!({ "cookies": cookies }).to_string()
+                }));
+            }),
+            _ => done(None),
+        }
     }
 
     fn set_bounds(&self, page: PageId, (x, y, width, height): (i32, i32, i32, i32)) {

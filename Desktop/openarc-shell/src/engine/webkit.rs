@@ -23,6 +23,12 @@ thread_local! {
     static STARTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// The window profile's data folder under Chromium's user data `cache_root`: `<cache_root>/Default`, the folder the
+/// Mac app's WebKit pages key the profile's WebKit store and extensions by (`BrowserRuntimeConfiguration.cachePath`).
+pub fn window_profile_folder(cache_root: &str) -> String {
+    std::path::Path::new(cache_root).join(crate::profiles::WINDOW_PROFILE).to_string_lossy().into_owned()
+}
+
 /// Raised when the content rules the core writes change, so stored lists compile again.
 const RULES_VERSION: u32 = 1;
 
@@ -30,14 +36,16 @@ pub struct WebKitEngine {
     /// The bit WebKit's page ids carry in the shell (`switching::WEBKIT_PAGE_TAG` beside another engine, 0 when
     /// WebKit is the launch engine).
     tag: PageId,
-    /// The data folder of the window's own profile (Chromium's, `…/CEF-<suffix>`): WebKit keeps the store the Mac
-    /// app's WebKit pages of that profile keep.
+    /// The data folder of the window's own profile (`…/CEF-<suffix>/Default`, [`window_profile_folder`]): WebKit
+    /// keeps the store the Mac app's WebKit pages of that profile keep.
     default_profile: Option<String>,
 }
 
 impl WebKitEngine {
-    /// Starts the layer: its pages' events go to `events` with ids carrying `tag`.
-    pub fn start(tag: PageId, default_profile: Option<String>, events: async_channel::Sender<PageEvent>) -> Self {
+    /// Starts the layer: its pages' events go to `events` with ids carrying `tag`; `cache_root` is Chromium's user
+    /// data folder.
+    pub fn start(tag: PageId, cache_root: Option<String>, events: async_channel::Sender<PageEvent>) -> Self {
+        let default_profile = cache_root.as_deref().map(window_profile_folder);
         openarc_webkit::set_events(move |event| {
             for event in Self::events(event) {
                 events.try_send(event.map_pages(|page| page | tag)).ok();

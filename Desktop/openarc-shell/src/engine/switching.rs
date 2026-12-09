@@ -337,9 +337,10 @@ impl PageEngines {
     }
 
     /// Carries the site's sign-in from a Chromium page to WebKit before its tab moves there, as the Mac app's
-    /// `switchTabWithID:toEngine:` does: the cookies of the addresses in `from`'s history go into the WebKit store
-    /// of the profile at `profile_path` (or of private pages), keeping those it has. `done` runs once they are in, or
-    /// at once where `from`'s engine can't give them (CEF's pages have no DevTools of the shell's).
+    /// `switchTabWithID:toEngine:` does: the profile's cookies on the page's registrable domain, the domains its site
+    /// signs in on and those of sign-in pages in `from`'s history (the core's `transfer_domains`) go into the WebKit
+    /// store of the profile at `profile_path` (or of private pages), keeping those it has. `done` runs once they are
+    /// in, or at once where `from`'s engine can't give them.
     pub fn copy_cookies_to_webkit(
         &self,
         from: PageId,
@@ -350,38 +351,47 @@ impl PageEngines {
         #[cfg(target_os = "macos")]
         {
             let (engine, page) = self.route(from);
-            let profile = profile_path.map(str::to_owned).or_else(|| self.setup.cache_root.clone());
+            let profile = self.webkit_profile(profile_path);
             let cookies_engine = engine.clone();
             engine.devtools(
                 page,
                 "Page.getNavigationHistory",
                 "{}",
                 Box::new(move |history| {
-                    let urls: Vec<String> = history
-                        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
-                        .and_then(|history| history.get("entries").and_then(|entries| entries.as_array()).cloned())
-                        .unwrap_or_default()
-                        .iter()
-                        .filter_map(|entry| entry.get("url").and_then(|url| url.as_str()).map(str::to_owned))
-                        .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
-                        .collect();
-                    let params = serde_json::json!({"urls": urls}).to_string();
+                    let (page_url, urls) = history_urls(history.as_deref());
+                    let domains = openarc_core::engine_cookies::transfer_domains(page_url, urls.clone());
+                    if domains.is_empty() {
+                        done();
+                        return;
+                    }
+                    let carry = move |answer: Option<String>, done: Box<dyn FnOnce()>| {
+                        let cookies = site_cookies(answer.as_deref(), &domains);
+                        if cookies.is_empty() {
+                            done();
+                            return;
+                        }
+                        log::info!("carrying {} cookies to WebKit", cookies.len());
+                        let json = serde_json::Value::Array(cookies).to_string();
+                        openarc_webkit::add_cookies(profile.as_deref(), private, &json, done);
+                    };
+                    let fallback_engine = cookies_engine.clone();
                     cookies_engine.devtools(
                         page,
-                        "Network.getCookies",
-                        &params,
+                        "Network.getAllCookies",
+                        "{}",
                         Box::new(move |answer| {
-                            let cookies = answer
-                                .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
-                                .and_then(|answer| answer.get("cookies").cloned())
-                                .filter(|cookies| cookies.as_array().is_some_and(|cookies| !cookies.is_empty()));
-                            match cookies {
-                                Some(cookies) => {
-                                    log::info!("carrying {} cookies to WebKit", cookies.as_array().map_or(0, Vec::len));
-                                    openarc_webkit::add_cookies(profile.as_deref(), private, &cookies.to_string(), done);
-                                }
-                                None => done(),
+                            if answer.is_some() {
+                                carry(answer, done);
+                                return;
                             }
+                            // An engine without the profile's whole jar gives those its history's addresses get.
+                            let params = serde_json::json!({ "urls": urls }).to_string();
+                            fallback_engine.devtools(
+                                page,
+                                "Network.getCookies",
+                                &params,
+                                Box::new(move |answer| carry(answer, done)),
+                            );
                         }),
                     );
                 }),
@@ -392,6 +402,16 @@ impl PageEngines {
             let _ = (from, profile_path, private);
             done();
         }
+    }
+
+    /// The data folder whose WebKit store and extensions the pages of the profile at `profile_path` use: that
+    /// folder, or the window profile's (`…/CEF-<suffix>/Default`, as the Mac app keys it) for `None`.
+    pub fn webkit_profile(&self, profile_path: Option<&str>) -> Option<String> {
+        #[cfg(target_os = "macos")]
+        let window = self.setup.cache_root.as_deref().map(super::webkit::window_profile_folder);
+        #[cfg(not(target_os = "macos"))]
+        let window = self.setup.cache_root.clone();
+        profile_path.map(str::to_owned).or(window)
     }
 
     /// Whether the app loaded the page's current navigation itself ([`PageEngine::load`]); asked once per change of
@@ -833,6 +853,39 @@ pub fn apply_preferred_engine(cx: &mut gpui::App) -> bool {
     true
 }
 
+/// The page's address and its web history's, from DevTools' `Page.getNavigationHistory` answer.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn history_urls(answer: Option<&str>) -> (String, Vec<String>) {
+    let history = answer.and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok()).unwrap_or_default();
+    let entries = history.get("entries").and_then(|entries| entries.as_array()).cloned().unwrap_or_default();
+    let url_of = |entry: &serde_json::Value| entry.get("url").and_then(|url| url.as_str()).map(str::to_owned);
+    let current = history.get("currentIndex").and_then(serde_json::Value::as_u64).map(|index| index as usize);
+    let page = current.and_then(|index| entries.get(index)).or(entries.last()).and_then(url_of).unwrap_or_default();
+    let urls = entries
+        .iter()
+        .filter_map(url_of)
+        .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
+        .collect();
+    (page, urls)
+}
+
+/// The cookies of a DevTools `cookies` answer on one of `domains` or their subdomains.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn site_cookies(answer: Option<&str>, domains: &[String]) -> Vec<serde_json::Value> {
+    let cookies = answer
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok())
+        .and_then(|answer| answer.get("cookies").and_then(|cookies| cookies.as_array()).cloned())
+        .unwrap_or_default();
+    let cookie_domains = cookies
+        .iter()
+        .map(|cookie| cookie.get("domain").and_then(|domain| domain.as_str()).unwrap_or_default().to_owned())
+        .collect();
+    openarc_core::engine_cookies::cookie_domains_matching(cookie_domains, domains.to_vec())
+        .into_iter()
+        .map(|index| cookies[index as usize].clone())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -841,6 +894,25 @@ mod tests {
 
     fn prefs(chromium: Option<&str>, webkit: bool, ladybird: bool) -> EnginePrefs {
         EnginePrefs { chromium: chromium.map(str::to_owned), webkit, ladybird }
+    }
+
+    #[test]
+    fn a_tab_carries_the_cookies_of_its_site_and_sign_in_pages() {
+        let history = r#"{"currentIndex":1,"entries":[{"url":"https://accounts.example.org/signin"},
+            {"url":"https://www.site.com/watch"},{"url":"about:blank"}]}"#;
+        let (page, urls) = history_urls(Some(history));
+        assert_eq!(page, "https://www.site.com/watch");
+        assert_eq!(urls.len(), 2);
+        let domains = openarc_core::engine_cookies::transfer_domains(page, urls);
+        assert_eq!(domains, ["site.com", "example.org"]);
+        let answer = r#"{"cookies":[{"name":"a","domain":".site.com"},{"name":"b","domain":"auth.site.com"},
+            {"name":"c","domain":"accounts.example.org"},{"name":"d","domain":"other.net"}]}"#;
+        let names: Vec<_> = site_cookies(Some(answer), &domains)
+            .iter()
+            .map(|cookie| cookie["name"].as_str().unwrap_or_default().to_owned())
+            .collect();
+        assert_eq!(names, ["a", "b", "c"]);
+        assert!(site_cookies(None, &domains).is_empty());
     }
 
     #[test]

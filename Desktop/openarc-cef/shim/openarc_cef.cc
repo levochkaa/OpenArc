@@ -5,12 +5,16 @@
 
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Shared/BrowserSchemes.h"
 #include "include/cef_app.h"
 #include "include/cef_browser.h"
 #include "include/cef_client.h"
+#include "include/cef_cookie.h"
+#include "include/cef_request_context.h"
+#include "include/cef_task.h"
 #include "include/wrapper/cef_helpers.h"
 #include "openarc_cef_platform.h"
 
@@ -264,6 +268,77 @@ CefRefPtr<PageClient> FindPage(oa_page_id page) {
   return it == Pages().end() ? nullptr : it->second;
 }
 
+/// The page's history addresses, oldest first.
+class NavigationURLs : public CefNavigationEntryVisitor {
+ public:
+  bool Visit(CefRefPtr<CefNavigationEntry> entry, bool current, int index, int total) override {
+    urls.push_back(entry->GetURL().ToString());
+    return true;
+  }
+
+  std::vector<std::string> urls;
+
+ private:
+  IMPLEMENT_REFCOUNTING(NavigationURLs);
+};
+
+/// A cookie as the layer hands it out, owning its strings.
+struct CookieCopy {
+  std::string name, value, domain, path;
+  bool secure, http_only, has_expires;
+  double expires;
+  int same_site;
+};
+
+/// Hands the collected cookies to the shell on the UI thread.
+class CookiesTask : public CefTask {
+ public:
+  CookiesTask(std::vector<CookieCopy> cookies, void (*done)(void*, const oa_cef_cookie*, size_t), void* context)
+      : cookies_(std::move(cookies)), done_(done), context_(context) {}
+
+  void Execute() override {
+    std::vector<oa_cef_cookie> out;
+    out.reserve(cookies_.size());
+    for (const CookieCopy& cookie : cookies_) {
+      out.push_back({cookie.name.c_str(), cookie.value.c_str(), cookie.domain.c_str(), cookie.path.c_str(),
+                     cookie.secure, cookie.http_only, cookie.has_expires, cookie.expires, cookie.same_site});
+    }
+    done_(context_, out.data(), out.size());
+  }
+
+ private:
+  std::vector<CookieCopy> cookies_;
+  void (*done_)(void*, const oa_cef_cookie*, size_t);
+  void* context_;
+  IMPLEMENT_REFCOUNTING(CookiesTask);
+};
+
+/// Reads every cookie of a profile; the visit ends when CEF lets the visitor go, with or without cookies.
+class CookieCollector : public CefCookieVisitor {
+ public:
+  CookieCollector(void (*done)(void*, const oa_cef_cookie*, size_t), void* context)
+      : done_(done), context_(context) {}
+
+  ~CookieCollector() override { CefPostTask(TID_UI, new CookiesTask(std::move(cookies_), done_, context_)); }
+
+  bool Visit(const CefCookie& cookie, int count, int total, bool& delete_cookie) override {
+    // Chromium's expiry counts microseconds from 1601; the shell's from 1970, in seconds.
+    constexpr double kWindowsEpochOffset = 11644473600.0;
+    cookies_.push_back({CefString(&cookie.name).ToString(), CefString(&cookie.value).ToString(),
+                        CefString(&cookie.domain).ToString(), CefString(&cookie.path).ToString(),
+                        cookie.secure != 0, cookie.httponly != 0, cookie.has_expires != 0,
+                        static_cast<double>(cookie.expires.val) / 1e6 - kWindowsEpochOffset,
+                        static_cast<int>(cookie.same_site)});
+    return true;
+  }
+
+ private:
+  std::vector<CookieCopy> cookies_;
+  void (*done_)(void*, const oa_cef_cookie*, size_t);
+  void* context_;
+  IMPLEMENT_REFCOUNTING(CookieCollector);
+};
+
 }  // namespace
 
 CefRefPtr<CefBrowser> BrowserForPage(oa_page_id page) {
@@ -389,6 +464,32 @@ void oa_cef_page_command(oa_page_id page, oa_page_command command) {
       browser->StopLoad();
       break;
   }
+}
+
+void oa_cef_page_navigation_urls(oa_page_id page, void (*add)(void* list, const char* url), void* list) {
+  CefRefPtr<CefBrowser> browser = BrowserForPage(page);
+  if (!browser) {
+    return;
+  }
+  CefRefPtr<NavigationURLs> visitor = new NavigationURLs();
+  browser->GetHost()->GetNavigationEntries(visitor, false);
+  for (const std::string& url : visitor->urls) {
+    add(list, url.c_str());
+  }
+}
+
+bool oa_cef_page_cookies(oa_page_id page,
+                         void (*done)(void* context, const oa_cef_cookie* cookies, size_t count),
+                         void* context) {
+  CefRefPtr<CefBrowser> browser = BrowserForPage(page);
+  CefRefPtr<CefRequestContext> request_context = browser ? browser->GetHost()->GetRequestContext() : nullptr;
+  CefRefPtr<CefCookieManager> manager = request_context ? request_context->GetCookieManager(nullptr) : nullptr;
+  if (!manager) {
+    return false;
+  }
+  // A visit CEF refuses lets the collector go at once, which still answers, with no cookies.
+  manager->VisitAllCookies(new CookieCollector(done, context));
+  return true;
 }
 
 void oa_cef_page_set_hidden(oa_page_id page, bool hidden) {

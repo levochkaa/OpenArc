@@ -74,10 +74,39 @@ pub struct Settings {
     pub locale: Option<String>,
 }
 
+/// A cookie of a page's profile ([`cookies`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cookie {
+    pub name: String,
+    pub value: String,
+    pub domain: String,
+    pub path: String,
+    pub secure: bool,
+    pub http_only: bool,
+    /// Seconds since 1970; `None` for a cookie that ends with the session.
+    pub expires: Option<f64>,
+    /// CEF's `cef_cookie_same_site_t`: 0 unspecified, 1 none, 2 lax, 3 strict.
+    pub same_site: i32,
+}
+
 type Sink = Box<dyn Fn(PageEvent)>;
 
 mod ffi {
     use super::*;
+
+    /// `oa_cef_cookie`.
+    #[repr(C)]
+    pub struct Cookie {
+        pub name: *const c_char,
+        pub value: *const c_char,
+        pub domain: *const c_char,
+        pub path: *const c_char,
+        pub secure: bool,
+        pub http_only: bool,
+        pub has_expires: bool,
+        pub expires: f64,
+        pub same_site: c_int,
+    }
 
     #[repr(C)]
     pub struct Callbacks {
@@ -127,6 +156,16 @@ mod ffi {
         ) -> PageId;
         pub fn oa_cef_page_load(page: PageId, url: *const c_char);
         pub fn oa_cef_page_command(page: PageId, command: c_int);
+        pub fn oa_cef_page_navigation_urls(
+            page: PageId,
+            add: extern "C" fn(*mut c_void, *const c_char),
+            list: *mut c_void,
+        );
+        pub fn oa_cef_page_cookies(
+            page: PageId,
+            done: extern "C" fn(*mut c_void, *const Cookie, usize),
+            context: *mut c_void,
+        ) -> bool;
         pub fn oa_cef_page_set_hidden(page: PageId, hidden: bool);
         pub fn oa_cef_page_set_focus(page: PageId, focus: bool);
         pub fn oa_cef_page_set_bounds(page: PageId, x: c_int, y: c_int, width: c_int, height: c_int);
@@ -324,6 +363,56 @@ pub fn command(page: PageId, command: PageCommand) {
     };
     // SAFETY: an unknown page is ignored.
     unsafe { ffi::oa_cef_page_command(page, command) }
+}
+
+/// The addresses in the page's history, oldest first; empty for an unknown page.
+pub fn navigation_urls(page: PageId) -> Vec<String> {
+    extern "C" fn add(list: *mut c_void, url: *const c_char) {
+        // SAFETY: `list` is the vector below, alive for the synchronous call.
+        unsafe { &mut *(list as *mut Vec<String>) }.push(text(url));
+    }
+    let mut urls = Vec::new();
+    // SAFETY: the layer calls `add` only during this call.
+    unsafe { ffi::oa_cef_page_navigation_urls(page, add, (&mut urls as *mut Vec<String>).cast()) }
+    urls
+}
+
+/// Reads every cookie of the profile the page uses; `done` gets them on the UI thread, or `None` at once for an
+/// unknown page.
+pub fn cookies(page: PageId, done: impl FnOnce(Option<Vec<Cookie>>) + 'static) {
+    type Done = Box<dyn FnOnce(Option<Vec<Cookie>>)>;
+    extern "C" fn finish(context: *mut c_void, cookies: *const ffi::Cookie, count: usize) {
+        // SAFETY: the box `cookies` leaked, handed back once.
+        let done = unsafe { Box::from_raw(context.cast::<Done>()) };
+        let cookies = if cookies.is_null() || count == 0 {
+            &[][..]
+        } else {
+            // SAFETY: the layer passes `count` cookies that live for the call.
+            unsafe { std::slice::from_raw_parts(cookies, count) }
+        };
+        done(Some(
+            cookies
+                .iter()
+                .map(|cookie| Cookie {
+                    name: text(cookie.name),
+                    value: text(cookie.value),
+                    domain: text(cookie.domain),
+                    path: text(cookie.path),
+                    secure: cookie.secure,
+                    http_only: cookie.http_only,
+                    expires: cookie.has_expires.then_some(cookie.expires),
+                    same_site: cookie.same_site,
+                })
+                .collect(),
+        ));
+    }
+    let context = Box::into_raw(Box::new(Box::new(done) as Done)).cast::<c_void>();
+    // SAFETY: on true the layer calls `finish` once with `context`; on false it never does, and the box is ours again.
+    if !unsafe { ffi::oa_cef_page_cookies(page, finish, context) } {
+        // SAFETY: the layer did not take the box.
+        let done = unsafe { Box::from_raw(context.cast::<Done>()) };
+        done(None);
+    }
 }
 
 pub fn set_hidden(page: PageId, hidden: bool) {

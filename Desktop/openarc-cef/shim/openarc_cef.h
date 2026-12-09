@@ -7,6 +7,7 @@
 #define OPENARC_DESKTOP_OPENARC_CEF_H_
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -97,6 +98,28 @@ void oa_cef_shutdown(void);
 oa_page_id oa_cef_page_create(void* parent, int width, int height, const char* url, bool hidden);
 void oa_cef_page_load(oa_page_id page, const char* url);
 void oa_cef_page_command(oa_page_id page, oa_page_command command);
+/// The addresses in the page's history, oldest first, each handed to `add` with `list`.
+void oa_cef_page_navigation_urls(oa_page_id page, void (*add)(void* list, const char* url), void* list);
+
+/// A cookie of a page's profile. `expires` counts seconds from 1970; `same_site` is CEF's
+/// cef_cookie_same_site_t (0 unspecified, 1 none, 2 lax, 3 strict).
+typedef struct oa_cef_cookie {
+  const char* name;
+  const char* value;
+  const char* domain;
+  const char* path;
+  bool secure;
+  bool http_only;
+  bool has_expires;
+  double expires;
+  int same_site;
+} oa_cef_cookie;
+
+/// Reads every cookie of the profile the page uses; `done` runs once on the UI thread with them, which live only
+/// for the call. False, and no call, when the page or its cookies are gone.
+bool oa_cef_page_cookies(oa_page_id page,
+                         void (*done)(void* context, const oa_cef_cookie* cookies, size_t count),
+                         void* context);
 /// Tells Chromium whether the page is on screen, so a hidden one stops drawing and throttles.
 void oa_cef_page_set_hidden(oa_page_id page, bool hidden);
 /// Gives the page keyboard focus, or takes it away.
