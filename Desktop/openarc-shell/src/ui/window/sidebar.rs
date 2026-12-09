@@ -2042,7 +2042,8 @@ impl BrowserWindow {
             )
             .into(),
         };
-        // A folder with an icon of its own shows it in place of the folder's.
+        // A folder with an icon of its own shows it on the folder's front panel, which it swings open with, in the
+        // folder's line color, and gives its place to the dots (`BrowserFolderIconView.setIcon`).
         let own_icon = self
             .session
             .folders
@@ -2075,15 +2076,41 @@ impl BrowserWindow {
                 semibold: true,
                 title_color: theme.sidebar_row_text,
                 title_x: indent + theme::ROW_TITLE_X + px(2.),
-                icon: Some(match own_icon.as_deref() {
-                    Some(name) => div()
-                        .size_full()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(crate::ui::icon_picker::icon(name, 15., Weight::Semibold, theme.primary_text))
-                        .into_any_element(),
-                    None => div()
+                icon: Some({
+                    let square = (21. - folder_icon::SIDE) / 2.;
+                    let front_icon = own_icon.as_deref().filter(|_| !dots).map(|name| {
+                        let (x, y, box_width, box_height) = folder_icon::own_icon_box(open);
+                        let placed = div()
+                            .absolute()
+                            .left(px(square + x))
+                            .top(px(square + y))
+                            .w(px(box_width))
+                            .h(px(box_height))
+                            .flex()
+                            .items_center()
+                            .justify_center();
+                        if openarc_core::icon_catalog::emoji_of(name.to_owned()).is_some() {
+                            placed.child(crate::ui::icon_picker::icon(
+                                name,
+                                box_height - 2.,
+                                Weight::Bold,
+                                theme.sidebar_folder_stroke,
+                            ))
+                        } else {
+                            // Drawn large and scaled into the panel, as AppKit draws it at 24 points.
+                            let drawn = symbol(name, 24., Weight::Bold);
+                            let scale = (box_width / f32::from(drawn.size.width))
+                                .min(box_height / f32::from(drawn.size.height));
+                            placed.child(
+                                gpui::svg()
+                                    .path(drawn.path)
+                                    .w(drawn.size.width * scale)
+                                    .h(drawn.size.height * scale)
+                                    .text_color(theme.sidebar_folder_stroke),
+                            )
+                        }
+                    });
+                    div()
                         .size_full()
                         .flex()
                         .items_center()
@@ -2093,11 +2120,12 @@ impl BrowserWindow {
                         .child(
                             gpui::img(folder_icon)
                                 .absolute()
-                                .left(px((21. - folder_icon::SIDE) / 2. - folder_icon::MARGIN))
-                                .top(px((21. - folder_icon::SIDE) / 2. - folder_icon::MARGIN))
+                                .left(px(square - folder_icon::MARGIN))
+                                .top(px(square - folder_icon::MARGIN))
                                 .size(px(folder_icon::SIDE + 2. * folder_icon::MARGIN)),
                         )
-                        .into_any_element(),
+                        .children(front_icon)
+                        .into_any_element()
                 }),
                 icon_size: gpui::size(px(21.), px(21.)),
                 // A tab dragged over it lights it as the row shown, as it would go in at its top.

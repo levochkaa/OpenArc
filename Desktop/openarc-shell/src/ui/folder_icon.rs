@@ -181,6 +181,19 @@ pub fn image(openness: f32, dots: bool, stroke: Rgba, back: Rgba, front: Rgba, c
     Some(image)
 }
 
+/// Where a folder's own icon sits on the front panel open by `openness`, as `BrowserFolderIconView.iconFrame` places it
+/// (11 × 8 points, 2.5 down the panel): its box in the icon's square, as x, y, width and height. The panel's
+/// projection moves its corners; the box holds them.
+pub fn own_icon_box(openness: f32) -> (f32, f32, f32, f32) {
+    let matrix = mix(&FLAT, &FRONT_TILTED, f64::from(openness.clamp(0., 1.)));
+    let (left, top) = ((SIDE as f64 - 11.) / 2., 6.5 - 4.);
+    let corners = [(left, top), (left + 11., top), (left, top + 8.), (left + 11., top + 8.)]
+        .map(|(x, y)| project(&matrix, 13., x, y));
+    let (min_x, max_x) = corners.iter().fold((f64::MAX, f64::MIN), |(a, b), (x, _)| (a.min(*x), b.max(*x)));
+    let (min_y, max_y) = corners.iter().fold((f64::MAX, f64::MIN), |(a, b), (_, y)| (a.min(*y), b.max(*y)));
+    (min_x as f32, min_y as f32, (max_x - min_x) as f32, (max_y - min_y) as f32)
+}
+
 /// The SVG of an icon `icon` made, for the asset source.
 pub fn load(path: &str) -> Option<Vec<u8>> {
     let cache = cache().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
