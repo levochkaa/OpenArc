@@ -230,15 +230,17 @@ pub fn shown_icon(page_url: &str) -> Option<Arc<RenderImage>> {
     tab_icon(page_url, true)
 }
 
-/// A tab's icon as `shown_icon` gives a page's, for a tab whose page is `live` or not: only a live one that loaded
-/// without naming an icon shows none, as the Mac app's tab of that page has no `faviconURLString`; another tab of the
-/// same address, not loaded, shows its site's recorded icon, as an unloaded tab does.
+/// A tab's icon as `shown_icon` gives a page's, for a tab whose page is `live` or not: only a live one shows just the
+/// icon its page named, or none for one that loaded naming none, as the Mac app's tab of that page has its own
+/// `faviconURLString`; another tab of the same address, not loaded, shows its site's recorded icon.
 pub fn tab_icon(page_url: &str, live: bool) -> Option<Arc<RenderImage>> {
     // The site's icon one of its pages showed in this run, which the engine records a little later: rows laid out
     // right after an import (every Space's, for assistive technology) ask before then, and the icon service has
     // none for a site it cannot reach, where the Mac app's rows, asking later, find the recorded one.
     let site_shown = || site_of(page_url).and_then(|site| SITE_SHOWN.with(|shown| shown.borrow().get(&site).cloned()));
-    if NAMED.with(|named| named.borrow().contains(page_url)) {
+    // What a page named or did when it loaded is its own tab's: another tab of the same address, not loaded, shows
+    // its site's recorded icon, as the Mac app's unloaded tab does (`faviconURLString` is per tab).
+    if live && NAMED.with(|named| named.borrow().contains(page_url)) {
         return icon(page_url);
     }
     if SERVICE_FAILED.with(|failed| failed.borrow().contains(page_url)) {
