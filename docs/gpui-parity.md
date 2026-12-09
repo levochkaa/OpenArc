@@ -184,17 +184,17 @@ the welcome's import to the folder preview, and Max from its setup. Per step the
 Enter Full Screen key and `window-menu-order`'s Pin Tab title; where windows land; switch states). The pointer steps
 the owner's return left out were played afterwards with the idle gate (the copies' input idle 150 s before each group,
 no `--mac-free`): the welcome's import to the folder preview, the Favorites' drags (all 1.7 % or less), `sync` with
-`accounts-signed-in` (0.2 %) and `share`; the picked tabs in the coordinator's idle run. Of the 492 pictures, 392
-differ by 1 % or less and 464 by 2 % or less (median 0.3 %). Above 2 %:
+`accounts-signed-in` (0.1 %), `share`, the picked tabs and the hover and tooltip groups. Of the 492 pictures, 393
+differ by 1 % or less and 466 by 2 % or less (median 0.3 %). Above 2 %:
 
 | Steps | Differs | Why |
 | --- | --- | --- |
 | `webapp-extensions`, `-selected`, `site-controls`, `-reader-open`, `-dark-open`, `-lit` | 2.3–13.4 % | `NSPopover`'s glass behind the card at the same place in both; the glass bends the window's edge behind it differently |
 | `icon-picker` | 15.5 % | Taken from the screen with each copy in front: the same grid, field and categories over different backdrops in the glass |
 | `task-manager`, `about`, `create-menu` | 2.8 %, 2.5 %, 2.1 % | The Task Manager's rows are each copy's own processes; About's name line is each copy's own name; the create menu's capture takes in the window under its corners |
-| `library-tooltip`, `tray-tooltip` | 4.9 %, 4.1 % | The screen around the window in a hover's capture, and the downloads' ages |
-| `share` | 5.0 % | As on 2026-12-08 (3.1 %): the GPUI copy, reading the list after both shared, also lists the AppKit copy's folder, and the tab the run opens at `openarc://share/<id>` through `openarc open` stays "share" in AppKit and turns blank in GPUI (`opened_page_address`, as a page's own link is handed over). Now also, in every run: the GPUI copy opens the added folder's preview, as the folder comes in under the resting pointer, where AppKit's rows wait for the pointer to move (see Still open) |
-| `folder-preview` | 3.4 % | The screen around it and the ages; its rows now show their site's icon in both (which of the site's two equal icons is each profile's own pick in the core's query), and AppKit's Papers row keeps its hover fill under the open preview where GPUI's drops it |
+| `library-tooltip`, `tray-tooltip` | 4.2 %, 4.1 % | The screen around the window in a hover's capture, and the downloads' ages |
+| `share` | 3.0 % | As on 2026-12-08 (3.1 %): the GPUI copy, reading the list after both shared, also lists the AppKit copy's folder, and the tab the run opens at `openarc://share/<id>` through `openarc open` stays "share" in AppKit and turns blank in GPUI (`opened_page_address`, as a page's own link is handed over) |
+| `folder-preview` | 2.9 % | The screen around it and the ages; its rows show their site's icon in both (which of the site's two equal icons is each profile's own pick in the core's query), and Papers keeps its hover under the open preview in both |
 | `plugin-toolbar`, `plugin-view`, `plugin-theme`, `toolbar-*`, `easel-fixture-*`, `onboarding-look`, `small-window-find-typed`, `max-tidy-wave` | 2.0–3.1 % | Glyph edges |
 
 Curves, each copy in front in turn, from each one's own first moving frame (AppKit against GPUI); 31 steps record
@@ -234,7 +234,15 @@ on each profile). The harness: a drag or window move presses once its copy is ac
 AppKit window only brought it forward: `library-card-drag` 33 %, `window-move-margin`); Settings and About are
 captured with both copies behind (`settings-engine-relaunch` 10.9 % to 0.1 %); a step judged by window frames,
 switch states or the video window reports whether they match; a Max step whose agent call gets no answer in 60 s goes
-on (`openarc open …/max/download.html` timed out in both copies and stopped the step's thread); `prepare`'s seed
+on (`openarc open …/max/download.html` timed out in both copies and stopped the step's thread). A row that comes
+in under a resting pointer (the folder Add to OpenArc puts at the top, a sheet closing over the list) took the hover
+on the next frame and opened its preview (`share` 5.0 %); a row now takes the hover only from a move in its own
+dispatch, not from the first move after the window's activation changed nor from a press, and rows rest until the
+pointer moves, as AppKit's tracking areas report only movement (a scroll under a still pointer still hovers, as
+`syncHoverWithPointer` does). A row whose preview is open keeps its hover while the preview has the keys, as
+AppKit's Papers does. ⌘W with picked tabs that `pick-drag` had pinned only unloads them in both (AppKit's
+`archiveTab` resets a pinned tab, as the shell's does); AppKit keeps the pick and GPUI dropped it, and now keeps
+what is still listed (`pick-archive` 1.5–2.0 % to 0.2 %). Also in the harness: `prepare`'s seed
 copy posts a Return, which the HID counts as input, so a run started within the gate's minute skipped every pointer
 step as if the owner were at the Mac: the run now knows that input as its own and waits the minute out.
 
@@ -264,13 +272,7 @@ over a lone incognito window, where AppKit opens it on the Space it was left on 
 once the build host had restarted: their check for a running Xvfb matched the remote shell running it.
 
 Still open: the popover glass; the AppKit copy becoming active for a moment on a step's click (`new-window-tab`;
-undone at once, logged as `parity-background: activated`); `pick-archive` 1.5 % in front groups: ⌘W is meant to archive the picked tabs
-(`BrowserChromeModel.archiveSelectedTab`, the core's `archive_tabs`, one Undo), and GPUI's `close_tab` does the same
-through the same core call; in front groups neither copy archived them (AppKit kept the pick, GPUI dropped it), in the
-background run both archived the shown tab; the pointer steps that pick could not be played again with the owner at
-the Mac; the coordinator's idle run played them on 2026-12-09 (`pick-archive` 2.0 %, the same state). A row that comes in
-under a resting pointer counts as hovered in GPUI (the folder added by `share` opens its preview), where AppKit's
-tracking areas wait for the pointer to move.
+undone at once, logged as `parity-background: activated`).
 
 Fixed since: in front groups, a tab carried to the window behind after the small window's front steps landed under
 the AppKit copy's window, as the first `ax raiseall` after GPUI's activation left GPUI's first window there, so GPUI
