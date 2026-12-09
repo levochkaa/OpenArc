@@ -33,7 +33,9 @@ The shell launches on CEF or the Chrome engine as Settings ▸ General ▸ Engin
 launches it on the CEF or Chrome choice underneath (else on what the bundle carries), and the shell starts that
 engine itself (`BrowserInterfaceChoice.gpuiShellEngine`). `--openarc-engine=webkit` launches it on WebKit alone, on
 GPUI's own loop. Its own Engine pop-up (`engines::engine_row`) writes the same keys as AppKit's, then
-`engine::apply_preferred_engine` moves the pages where the process can; otherwise it offers a relaunch.
+`engine::apply_preferred_engine` moves the pages where the process can; otherwise it offers a relaunch. WebKit and
+Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `engine/switching.rs`);
+[engine-switching.md](engine-switching.md) has what switches live and what each engine's pages lack in the shell.
 
 ## Shape
 
@@ -88,8 +90,11 @@ GPUI's own loop. Its own Engine pop-up (`engines::engine_row`) writes the same k
   from control-flow integrity's indirect-call check, which Linux's official build enables. The pages are tabs of a
   hidden Chrome `Browser` per profile, so Chrome's tab helpers attach; see the Chrome engine section of
   [gpui-parity.md](gpui-parity.md) for what is checked live.
-- **WebKit on macOS** (`--openarc-engine=webkit`, `Desktop/openarc-webkit`): a `WKWebView` in each page's container;
-  with no engine loop to attach to, GPUI runs its own, and no Chromium is loaded.
+- **WebKit on macOS** (`Desktop/openarc-webkit`): a `WKWebView` in each page's container, beside the Chromium
+  engine's pages once WebKit is chosen. With `--openarc-engine=webkit` it runs alone: with no engine loop to attach
+  to, GPUI runs its own, and no Chromium is loaded.
+- **Ladybird on macOS:** started inside the running process on its run loop (`oa_ladybird_start` in the Chrome
+  engine's layer, which makes and drives its pages as `BrowserChromePage`s), beside CEF, the Chrome engine or WebKit.
 - **A page is the engine's own view in a slot of GPUI's layout.** On macOS that is GPUI's `NativeView`: an `NSView`
   composited beneath GPUI's content, which GPUI cuts a hole in, so anything GPUI paints after the page (the command
   bar, popovers) shows above it. Each page sits in a container view (`OpenArcPageContainerView`, `openarc-native`)
@@ -104,7 +109,8 @@ GPUI's own loop. Its own Engine pop-up (`engines::engine_row`) writes the same k
   the clipboard, opening addresses and the credential store (Keychain, Credential Manager, Secret Service). The
   shell's own seams: `PageSurface` (where a page goes and the handle its engine embeds into) and `Updater`.
 - **Engines** implement `PageEngine` (`openarc-shell/src/engine.rs`) and report through `PageEvent`s on a channel,
-  so engine callbacks never run inside a GPUI update.
+  so engine callbacks never run inside a GPUI update. The windows hold `PageEngines`, which sends each call about a
+  page to the engine that made it and opens new pages on the active engine.
 
 ## Layout
 
@@ -277,6 +283,7 @@ message hook, since CEF's loop has no call for GPUI. Nothing of Helium's or unde
 | IME in GPUI fields | marked text checked (a dead key); a full composition needs the app active | — | done (XIM; ibus pinyin checked) |
 | Chrome engine (`ChromeMain`) under the shell | done | done (hidden browser; extensions, passwords, permissions, downloads, find, `window.opener`, sandbox checked) | done (the same, `linux_check.py`) |
 | WebKit (`--openarc-engine=webkit`, GPUI's own loop) | done (WKWebView) | — | — |
+| Engines switched while running (WebKit, Ladybird beside a Chromium engine) | done | — | — |
 | Quit: pages close, the engine's loop ends, no helper left | done (both engines) | done (closing the window) | done |
 
 Checked live on the Mac (cua-driver, isolated copy): the window opens with the saved session; ⌘T opens the command

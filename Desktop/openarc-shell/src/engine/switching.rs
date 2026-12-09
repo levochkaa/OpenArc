@@ -149,6 +149,7 @@ pub fn ladybird_data_path(cache_root: &Path) -> std::path::PathBuf {
 
 /// Ladybird's own switches from the launch's (`--ladybird-x` becomes `--x`), after the program's name, as
 /// `LadybirdArguments` hands them over.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn ladybird_arguments(args: &[String]) -> Vec<String> {
     let mut kept = vec![args.first().cloned().unwrap_or_else(|| "OpenArc".to_owned())];
     kept.extend(args.iter().skip(1).filter_map(|arg| arg.strip_prefix("--ladybird-")).map(|rest| format!("--{rest}")));
