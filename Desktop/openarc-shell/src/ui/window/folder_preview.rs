@@ -61,8 +61,6 @@ pub struct PreviewItem {
     pub title: String,
     pub page_url: String,
     pub subtitle: Option<String>,
-    /// Whether the tab's page is loaded, for its icon (`favicons::tab_icon`).
-    pub live: bool,
 }
 
 /// The window's preview: the one waiting to show, the one shown.
@@ -157,7 +155,6 @@ impl BrowserWindow {
                             subtitle: Some(crate::ui::settings::relative_time(
                                 tab.record.last_activity_timestamp.unwrap_or_default(),
                             )),
-                            live: self.pages.contains_key(&id),
                         })
                     })
                     .collect()
@@ -181,7 +178,6 @@ impl BrowserWindow {
                         title,
                         page_url: url,
                         subtitle: None,
-                        live: true,
                     })
                     .collect()
             }
@@ -472,7 +468,7 @@ impl PreviewList {
             .items_center()
             .child(div().absolute().left(px(8.)).size(px(16.)).child(super::sidebar::tab_page_icon(
                 &item.page_url,
-                item.live,
+                Some(&item.tab),
                 theme,
             )))
             .child(
@@ -613,7 +609,6 @@ mod tests {
             title: "T".to_owned(),
             page_url: "https://t.example/".to_owned(),
             subtitle: subtitle.map(str::to_owned),
-            live: false,
         }
     }
 

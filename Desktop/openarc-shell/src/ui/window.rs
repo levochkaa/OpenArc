@@ -1535,7 +1535,7 @@ impl BrowserWindow {
                     }
                     if !loading {
                         if let Some(url) = self.session.tab(&tab).map(|tab| tab.url().to_owned()) {
-                            favicons::note_loaded(&url);
+                            favicons::note_loaded(&tab, &url);
                         }
                         self.tab_page_loaded(&tab, window, cx);
                     }
@@ -1623,9 +1623,11 @@ impl BrowserWindow {
             PageEvent::FaviconChanged(page, icon_url) => {
                 // The page's icon from its address, as the AppKit interface loads it; the engine's own record of it
                 // serves restored pages.
-                if let Some(url) = tab_of(&page).and_then(|tab| self.session.tab(&tab)).map(|tab| tab.url().to_owned())
+                if let Some((tab, url)) = tab_of(&page)
+                    .and_then(|tab| self.session.tab(&tab))
+                    .map(|tab| (tab.id().to_owned(), tab.url().to_owned()))
                 {
-                    favicons::note_named(&url);
+                    favicons::note_named(&tab, &url);
                     let executor = cx.background_executor().clone();
                     cx.spawn(async move |this, cx| {
                         if let Some(data) = favicons::fetch(icon_url, executor).await

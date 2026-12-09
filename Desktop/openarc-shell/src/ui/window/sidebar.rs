@@ -297,11 +297,11 @@ fn ghost_row(ghost: &RowGhost, key: &str, width: Pixels, theme: &Theme) -> AnyEl
 
 /// A page's icon (its own, its site's, or the icon service's once it arrives), or the sidebar's plain rounded square.
 pub(super) fn page_icon(url: &str, theme: &Theme) -> AnyElement {
-    tab_page_icon(url, true, theme)
+    tab_page_icon(url, None, theme)
 }
 
-/// A tab's icon (`favicons::tab_icon`), for a tab whose page is `live` or not.
-pub(super) fn tab_page_icon(url: &str, live: bool, theme: &Theme) -> AnyElement {
+/// A tab's icon (`favicons::tab_icon`): by what the tab's own page did, or by address without one.
+pub(super) fn tab_page_icon(url: &str, tab: Option<&str>, theme: &Theme) -> AnyElement {
     // An Easel shows the Easel symbol as a tab's chosen icon shows: drawn at the icon's size, fitted to its square.
     if crate::easels::easel_id(url).is_some() {
         let side = f32::from(theme::FAVICON_SIZE);
@@ -340,7 +340,7 @@ pub(super) fn tab_page_icon(url: &str, live: bool, theme: &Theme) -> AnyElement 
             )
             .into_any_element();
     }
-    match favicons::tab_icon(url, live) {
+    match favicons::tab_icon(url, tab) {
         Some(image) => gpui::img(image).size_full().into_any_element(),
         None => fallback_icon(theme),
     }
@@ -545,7 +545,7 @@ impl BrowserWindow {
             let icon_size = px(18.);
             let icon = match tab.record.system_image_name.as_deref() {
                 Some(name) => crate::ui::icon_picker::icon(name, 18. * 0.8, Weight::Semibold, theme.primary_text),
-                None => tab_page_icon(tab.url(), self.pages.contains_key(tab.id()), theme),
+                None => tab_page_icon(tab.url(), Some(tab.id()), theme),
             };
             let (motion, scale) = row_press(&id, window, cx);
             let hover_id = id.clone();
@@ -1811,7 +1811,7 @@ impl BrowserWindow {
                         Weight::Semibold,
                         theme.primary_text,
                     ),
-                    None => tab_page_icon(tab.url(), self.pages.contains_key(tab.id()), theme),
+                    None => tab_page_icon(tab.url(), Some(tab.id()), theme),
                 }),
                 icon_size: gpui::size(theme::FAVICON_SIZE, theme::FAVICON_SIZE),
                 fill: if selected {

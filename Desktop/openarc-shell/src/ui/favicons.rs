@@ -172,16 +172,22 @@ thread_local! {
     /// Pages that finished loading in this run: one that named no icon shows none, as a loaded tab whose page reported
     /// no icon (a page answering 401) has no `faviconURLString` in the Mac app, rather than its site's recorded one.
     static LOADED: RefCell<std::collections::HashSet<String>> = RefCell::default();
+    /// The same two, by tab and address: what a tab's own page did, which the tab keeps after its page is gone, as
+    /// the Mac app's tab keeps its `faviconURLString`.
+    static NAMED_BY_TAB: RefCell<std::collections::HashSet<(String, String)>> = RefCell::default();
+    static LOADED_BY_TAB: RefCell<std::collections::HashSet<(String, String)>> = RefCell::default();
 }
 
 /// Notes that the page at `page_url` named its icon's address (`PageEvent::FaviconChanged`).
-pub fn note_named(page_url: &str) {
+pub fn note_named(tab: &str, page_url: &str) {
     NAMED.with(|named| named.borrow_mut().insert(page_url.to_owned()));
+    NAMED_BY_TAB.with(|named| named.borrow_mut().insert((tab.to_owned(), page_url.to_owned())));
 }
 
 /// Notes that the page at `page_url` finished loading in a tab.
-pub fn note_loaded(page_url: &str) {
+pub fn note_loaded(tab: &str, page_url: &str) {
     LOADED.with(|loaded| loaded.borrow_mut().insert(page_url.to_owned()));
+    LOADED_BY_TAB.with(|loaded| loaded.borrow_mut().insert((tab.to_owned(), page_url.to_owned())));
 }
 
 /// Asks the icon service for the icons of web pages the profile has no record of, from here on, and draws the
@@ -227,26 +233,35 @@ pub fn start_service(cx: &mut gpui::App) {
 /// The icon a row shows for a page (`Tab.faviconURL`): the page's own, else its site's from the profile's records,
 /// else the icon service's for a web page, which arrives later.
 pub fn shown_icon(page_url: &str) -> Option<Arc<RenderImage>> {
-    tab_icon(page_url, true)
+    tab_icon(page_url, None)
 }
 
-/// A tab's icon as `shown_icon` gives a page's, for a tab whose page is `live` or not: only a live one shows just the
-/// icon its page named, or none for one that loaded naming none, as the Mac app's tab of that page has its own
-/// `faviconURLString`; another tab of the same address, not loaded, shows its site's recorded icon.
-pub fn tab_icon(page_url: &str, live: bool) -> Option<Arc<RenderImage>> {
+/// A tab's icon as `shown_icon` gives a page's, for `tab`: only a tab whose own page named an icon shows just that
+/// one, or none for one that loaded naming none, as the Mac app's tab keeps its own `faviconURLString`; another tab
+/// of the same address that never loaded it shows its site's recorded icon. Without a tab, by address alone.
+pub fn tab_icon(page_url: &str, tab: Option<&str>) -> Option<Arc<RenderImage>> {
     // The site's icon one of its pages showed in this run, which the engine records a little later: rows laid out
     // right after an import (every Space's, for assistive technology) ask before then, and the icon service has
     // none for a site it cannot reach, where the Mac app's rows, asking later, find the recorded one.
     let site_shown = || site_of(page_url).and_then(|site| SITE_SHOWN.with(|shown| shown.borrow().get(&site).cloned()));
     // What a page named or did when it loaded is its own tab's: another tab of the same address, not loaded, shows
     // its site's recorded icon, as the Mac app's unloaded tab does (`faviconURLString` is per tab).
-    if live && NAMED.with(|named| named.borrow().contains(page_url)) {
+    let key = |tab: &str| (tab.to_owned(), page_url.to_owned());
+    let named = match tab {
+        Some(tab) => NAMED_BY_TAB.with(|named| named.borrow().contains(&key(tab))),
+        None => NAMED.with(|named| named.borrow().contains(page_url)),
+    };
+    let loaded = match tab {
+        Some(tab) => LOADED_BY_TAB.with(|loaded| loaded.borrow().contains(&key(tab))),
+        None => LOADED.with(|loaded| loaded.borrow().contains(page_url)),
+    };
+    if named {
         return icon(page_url);
     }
     if SERVICE_FAILED.with(|failed| failed.borrow().contains(page_url)) {
         return icon(page_url).or_else(site_shown);
     }
-    if live && LOADED.with(|loaded| loaded.borrow().contains(page_url)) {
+    if loaded {
         return None;
     }
     if let Some(image) = icon(page_url).or_else(|| page_or_site_icon(page_url)).or_else(site_shown) {
