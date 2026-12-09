@@ -44,7 +44,8 @@ Ladybird beside it at launch or at the switch, so it can always go back to its C
   browser window's tabs to it: each page on another engine closes and opens anew at the tab's address, shown or in the
   background as before (`BrowserWindow::move_pages_to_active_engine`). False means only a relaunch can, and nothing
   moved. At launch, `--openarc-engine=webkit|ladybird` or the setting picks the active engine before the first window.
-- WebKit starts by setting `openarc_webkit`'s event sink. Ladybird pages are `BrowserChromePage`s, so the Chrome
+- WebKit starts with `WebKitEngine::start` (`engine/webkit.rs`), which sets `openarc_webkit`'s event sink, the page
+  alerts' words and the blocker's content rules. Ladybird pages are `BrowserChromePage`s, so the Chrome
   engine's layer (`Desktop/openarc-chrome/shim`) makes and drives them as it drives Chrome's: `oa_ladybird_start` loads
   `OpenArc Ladybird.framework` and calls `OpenArcLadybirdEngineStart`, as `BrowserLoadLadybirdEngine` does, with its
   profile in `Ladybird-<suffix>` beside Chromium's data. Ladybird's permission prompts and downloads carry tags of
@@ -53,16 +54,41 @@ Ladybird beside it at launch or at the switch, so it can always go back to its C
   open as tabs, as the Mac app's do: a link sent to a small window (from another app, a link rule, a bookmark's menu,
   the small window launcher's address) becomes a shown tab at the end of the front window's list, and New Small Window
   still shows its launcher first. A Shift- or Option-Command-click on a Ladybird page is Ladybird's own new window,
-  which becomes a tab in both interfaces. Extensions and the built-in blocker stay the Chromium engine's, which keeps
-  running with no page on it. Developer Tools, find, zoom, downloads, sign-ins, page tools and the agent socket's page
-  commands go to the engine of the page they are about. A private window's pages open on the launch Chromium while WebKit is active (the shell's
-  WebKit pages keep no private data store).
-- What the shell's WebKit pages lack: find, zoom, scripts (page tools, the agent socket's `eval`, `snapshot` and
-  screenshots), Boosts' document scripts, downloads and permission prompts. Ladybird's pages lack what Ladybird
+  which becomes a tab in both interfaces. Extensions stay the Chromium engine's, which keeps running with no page on
+  it; the built-in blocker blocks on WebKit pages too, with the same lists compiled into WebKit content rules
+  (`openarc-shell.<list>.<version>.<digest>` in WebKit's store). Developer Tools, find, zoom, downloads, sign-ins,
+  page tools and the agent socket's page commands go to the engine of the page they are about. A private window's
+  WebKit pages share one store that keeps nothing while the app runs, as the Mac app's do.
+- The shell's WebKit pages (`Desktop/openarc-webkit`) are set up as the Mac app's `BrowserWebKitPage`: Safari's
+  user agent, each profile's own store (`WKWebsiteDataStore(forIdentifier:)`, the same identifier as the Mac app's for
+  the same data folder), find with match counts, page zoom, scripts and DevTools methods for the agent socket and page
+  tools (`Runtime.evaluate`, screenshots, history, cookies, input as AppKit events), downloads into the download
+  folder, the shell's permission prompt for the camera, the microphone and location (prompts carry bit 40, downloads
+  `0x4000_0000`), Boosts and userscripts as documents start, popups that keep `window.opener`, page alerts, file
+  pickers, media reports and controls, Picture in Picture, printing, View Source (the source text at the
+  `view-source:` address), Web Inspector docked in the page, and the app's `openarc://` pages (the core's internal
+  pages, as `BrowserWebKitInternalPages` serves them). Beyond the Mac app's WebKit tabs they report the link under the
+  pointer and ask the shell's prompt for the camera, the microphone and location (the Mac app's leave the camera and
+  the microphone to WebKit's own prompt and refuse location). They lack, as the Mac app's WebKit tabs do: site
+  notifications, saved sign-ins (fill and save), a sign-in sheet for HTTP authentication, and Chromium's history
+  database. Unlike the Mac app's, they run no WebKit extensions ([extensions-webkit.md](extensions-webkit.md)): the
+  shell's extension list, toolbar buttons and pop-ups are Chromium's, and WebKit's controller, add-on installs and
+  action pop-ups have no shell counterpart yet. A tab moving to WebKit from CEF takes no cookies along: the shell's CEF
+  pages answer no DevTools methods.
+- Ladybird's pages lack what Ladybird
   lacks in the Mac app too ([ladybird-engine.md](ladybird-engine.md#not-on-ladybird)): the built-in blocker, which only
   Chromium's and WebKit's requests go past, and extensions. They run the site's Boost and the userscripts once loaded,
   show the app's `openarc://` pages, and take Capture Full Page as the Mac app's Ladybird tabs do.
-- The shell has no site rules that pick an engine per site yet (`browser.settings.siteEngines`).
+- Site rules pick the engine per site as the Mac app's `engineForURLString` does, for every engine
+  (`engine/site_engines.rs`, through the core's `CorePageEnginePolicy`): the person's rule in
+  `browser.settings.siteEngines` ("webkit" or "chromium"), else WebKit for streaming sites and sites whose protected
+  video failed while `browser.settings.opensStreamingSitesInWebKit` is on; "chromium" is the engine pages open on
+  otherwise, Ladybird too while it is active, and while WebKit is active every page is WebKit's.
+  `PageEngines::create_tab_page` opens a tab's page on its site's engine. A page that goes to a WebKit site moves its
+  tab there; an address the app loads (`PageEngine::load`) moves it either way, a link the page follows only to
+  WebKit. A tab moving from a Chromium engine to WebKit takes its history's cookies along first, waiting 3 s at most,
+  as the Mac app's `switchTabWithID:toEngine:` does. View ▸ Open Page in WebKit (or in Chromium) keeps the other
+  engine for the shown site, and the streaming settings move open tabs when they change.
 - The control file's `engine <key>` writes the setting and switches, `engines` lists each tab's engine
   (`ui/window/control.rs`).
 

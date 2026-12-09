@@ -90,9 +90,12 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
   from control-flow integrity's indirect-call check, which Linux's official build enables. The pages are tabs of a
   hidden Chrome `Browser` per profile, so Chrome's tab helpers attach; see the Chrome engine section of
   [gpui-parity.md](gpui-parity.md) for what is checked live.
-- **WebKit on macOS** (`Desktop/openarc-webkit`): a `WKWebView` in each page's container, beside the Chromium
-  engine's pages once WebKit is chosen. With `--openarc-engine=webkit` it runs alone: with no engine loop to attach
-  to, GPUI runs its own, and no Chromium is loaded.
+- **WebKit on macOS** (`Desktop/openarc-webkit`, `engine/webkit.rs`): a `WKWebView` in each page's container, beside
+  the Chromium engine's pages once WebKit is chosen or a site's rule sends a page there, set up and driven as the Mac
+  app's `BrowserWebKitPage` (find, zoom, scripts, the agent socket, downloads, permission prompts, private pages,
+  Boosts, userscripts, the blocker's content rules, popups, Web Inspector; [engine-switching.md](engine-switching.md#the-gpui-shell)
+  lists what it does and lacks). With `--openarc-engine=webkit` it runs alone: with no engine loop to attach to, GPUI
+  runs its own, and no Chromium is loaded.
 - **Ladybird on macOS:** started inside the running process on its run loop (`oa_ladybird_start` in the Chrome
   engine's layer, which makes and drives its pages as `BrowserChromePage`s), beside CEF, the Chrome engine or WebKit.
   `engine/ladybird.rs` gives its tabs the app's `openarc://` pages and runs the site's Boost and the userscripts once
@@ -284,7 +287,8 @@ message hook, since CEF's loop has no call for GPUI. Nothing of Helium's or unde
 | CEF | OpenArc's own build | OpenArc's own build (cross-built on the Linux host) | OpenArc's own build |
 | IME in GPUI fields | marked text checked (a dead key); a full composition needs the app active | — | done (XIM; ibus pinyin checked) |
 | Chrome engine (`ChromeMain`) under the shell | done | done (hidden browser; extensions, passwords, permissions, downloads, find, `window.opener`, sandbox checked) | done (the same, `linux_check.py`) |
-| WebKit (`--openarc-engine=webkit`, GPUI's own loop) | done (WKWebView) | — | — |
+| WebKit (`--openarc-engine=webkit`, GPUI's own loop) | done (WKWebView, as the Mac app's WebKit tabs) | — | — |
+| Engine per site (`browser.settings.siteEngines`, streaming sites) | done | — | — |
 | Engines switched while running (WebKit, Ladybird beside a Chromium engine) | done | — | — |
 | Quit: pages close, the engine's loop ends, no helper left | done (both engines) | done (closing the window) | done |
 

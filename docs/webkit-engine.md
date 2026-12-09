@@ -35,6 +35,7 @@ present, then Ladybird if its framework is present, and otherwise WebKit. This i
 - **Downloads** go to the download folder and appear in the downloads list, where they can be cancelled
   (`BrowserWebKitDownloads`). This also holds for WebKit tabs in a CEF build.
 - **Cookie import** from other browsers writes into the profile's WebKit store.
+- **View Source** shows the page's source text at its `view-source:` address: WebKit has no source page of its own.
 - **`window.print()`** opens the same print panel as File › Print: WKWebView has no public delegate call for it, so a
   page script hands it to the app.
 - **Undo.** A WebKit page's text edits use their own undo manager. The window's manager holds tab actions and never

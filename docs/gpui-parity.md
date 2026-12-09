@@ -1314,7 +1314,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
     `devtools-window-menus` 0.7 %: Dock Developer Tools to Right in both, only Enter Full Screen's shortcut reading
     ⌃⌘F in AppKit and F in GPUI while the undocked tools are there (2026-12-08). Left: the tools stay hidden in a
     Split View (AppKit lays them in the focused pane); a tab dropped on docked tools is not moved to their window;
-    other engines' tools (CEF, WebKit, Ladybird) are not docked yet, and Windows and Linux keep the engine's window.
+    CEF's and Ladybird's tools are not docked yet (WebKit's Web Inspector docks inside its page, as WebKit attaches
+    it), and Windows and Linux keep the engine's window.
   - Extension side panel (`window/side_panel.rs`), as `BrowserExtensionSidePanelNSView`: an action that asks for
     the panel (`chrome.sidePanel`, or one that ran by itself or failed with a `side_panel.default_path`) opens the
     extension's page beside the page's frame, 360 pt wide, 8 pt past it and as tall, a 38 pt header with its icon,
@@ -1672,8 +1673,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 
   Automatic updates reach the Mac app's updater at once (`ui/updates.rs`); the update channel and edition are read
   by it at launch only (its preferences store does not see the shell's writes). Kept but not acted on by the shell
-  yet: updates on Windows and Linux (no updater there), protected video (the
-  shell has no WebKit pages to move streaming sites to, and FairPlay in Chromium is the engine's), the split focus ring, Battery Saver, small-window and Peek
+  yet: updates on Windows and Linux (no updater there), FairPlay in Chromium (the engine's; streaming sites and site
+  rules do move pages to WebKit, [engine-switching.md](engine-switching.md#the-gpui-shell)), the split focus ring, Battery Saver, small-window and Peek
   options besides the small window for links from other apps, sound effects besides the capture sound, theme
   sharing,
   new-document app. Left: web sign-in works on the Mac's Chrome engine only (see **Accounts** below); Export Data is
@@ -1719,8 +1720,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   (`BrowserDictation.service`), and `settings-advanced` compares Advanced with Advanced again. Passwords on the
   WebKit and Ladybird engines: AppKit shows a page linking to Settings ▸ Passwords there
   (`openarc://password-manager/open-settings`); the GPUI shell runs on CEF or the Chrome engine only
-  (`BrowserGPUIShellMain`; `--openarc-engine=webkit` is an experiment serving no `openarc://` pages), where the
-  engine's own password manager answers as in AppKit, so there is nothing to match. Left: Edit and Delete, which
+  (`BrowserGPUIShellMain`), where the
+  engine's own password manager answers as in AppKit; its WebKit pages show the same page linking to Settings ▸
+  Passwords. Left: Edit and Delete, which
   AppKit's rows do not have either.
 - Import Data (`BrowserBookmarkImportSource`, `BrowserBookmarksHTMLImportPanel`): Settings ▸ Advanced lists every
   browser with a profile here, the core's list giving Zen, Orion, Opera GX and Yandex Browser, and Safari; each row
@@ -1835,8 +1837,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   the same order (`app-menus` 0.0 %). Check for Updates… is Sparkle's, through the Mac app the shell runs in
   (`ui/updates.rs`), and unavailable elsewhere. Left unavailable: Record Trace… (the CEF trace recorder; the Chrome
   engine's contract has
-  no trace), Find and Replace (unavailable in the Mac app's browser windows too), and Open Page in WebKit, Add
-  Add-on to WebKit Pages and its submenu (the shell has no WebKit pages beside its engine's). A copy in the
+  no trace), Find and Replace (unavailable in the Mac app's browser windows too), and Add Add-on to WebKit Pages and
+  its submenu (the shell's WebKit pages run no WebKit extensions). Open Page in WebKit (or in Chromium) keeps the
+  other engine for the shown site and moves the tab. A copy in the
   background shows its items unavailable in GPUI, as GPUI enables an item only for its active window, so the
   harness compares titles, shortcuts and ticks.
 - Accessibility labels and roles for every control. The controls the scenario uses have AppKit's identifiers, and
