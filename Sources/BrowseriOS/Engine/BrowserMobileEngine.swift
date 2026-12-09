@@ -103,6 +103,10 @@ enum BrowserMobileEngineEvent {
     func iconURLs(id: String, completion: @escaping @MainActor ([URL]) -> Void)
     /// Room the browser's own bars cover at the page's edges.
     func setObscuredInsets(_ insets: UIEdgeInsets)
+    /// Whether a page may fill the screen with its own element, its video
+    /// player among them; otherwise its video plays full screen in the
+    /// system player.
+    func setAllowsElementFullscreen(_ allows: Bool)
     /// Text and layout scale of the tab's page; 1 is the site's own size.
     func pageZoom(id: String) -> CGFloat
     func setPageZoom(id: String, _ zoom: CGFloat)
@@ -138,6 +142,7 @@ extension BrowserMobileEngine {
     func scrollView(id _: String) -> UIScrollView? { nil }
     func iconURLs(id _: String, completion: @escaping @MainActor ([URL]) -> Void) { completion([]) }
     func setObscuredInsets(_: UIEdgeInsets) {}
+    func setAllowsElementFullscreen(_: Bool) {}
     func pageZoom(id _: String) -> CGFloat { 1 }
     func setPageZoom(id _: String, _: CGFloat) {}
     func prefersDesktopSite(id _: String) -> Bool { false }

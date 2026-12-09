@@ -236,6 +236,8 @@
 "Trackers allowed" = "Trackers allowed";
 "Block" = "Block";
 "Auto-Open Keyboard" = "Auto-Open Keyboard";
+"Always Use System Player" = "Always Use System Player";
+"Videos fill the screen in the iOS player, not the site's" = "Videos fill the screen in the iOS player, not the site's";
 "Default Browser" = "Default Browser";
 "Translate" = "Translate";
 "View Original Site" = "View Original Site";

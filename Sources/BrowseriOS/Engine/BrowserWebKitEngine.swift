@@ -205,6 +205,7 @@ import WebKit
     private var isFinishingAuthentication = false
     private var downloads: BrowserMobileDownloads?
     private var obscuredInsets = UIEdgeInsets.zero
+    private var allowsElementFullscreen = false
     private var sceneActivationObservation: NSObjectProtocol?
     private let actionDownloads = NSMapTable<WKNavigationAction, DownloadHandoff>.weakToStrongObjects()
     private let responseDownloads = NSMapTable<WKNavigationResponse, DownloadHandoff>.weakToStrongObjects()
@@ -400,15 +401,7 @@ import WebKit
         mountedWebView?.removeFromSuperview()
         mountedWebView = next
         guard let next else { return }
-        next.translatesAutoresizingMaskIntoConstraints = false
-        hostView.addSubview(next)
-        NSLayoutConstraint.activate([
-            next.leadingAnchor.constraint(equalTo: hostView.leadingAnchor),
-            next.trailingAnchor.constraint(equalTo: hostView.trailingAnchor),
-            next.topAnchor.constraint(equalTo: hostView.topAnchor),
-            next.bottomAnchor.constraint(equalTo: hostView.bottomAnchor),
-        ])
-        hostView.bringSubviewToFront(storeButton)
+        mount(next)
         if startsInitialLoad, let record, let url = record.state.url {
             navigate(record: record, url: url)
         }
@@ -528,6 +521,16 @@ import WebKit
         configuration.snapshotWidth = NSNumber(value: Double(min(width, rect?.width ?? webView.bounds.width)))
         webView.takeSnapshot(with: configuration) { image, _ in
             MainActor.assumeIsolated { completion(image) }
+        }
+    }
+
+    /// WebKit gives a document the fullscreen API as it creates it, so an
+    /// open page follows from its next load.
+    func setAllowsElementFullscreen(_ allows: Bool) {
+        guard allowsElementFullscreen != allows else { return }
+        allowsElementFullscreen = allows
+        for record in records.values {
+            record.webView?.configuration.preferences.isElementFullscreenEnabled = allows
         }
     }
 
@@ -875,6 +878,31 @@ import WebKit
         emit(record)
     }
 
+    /// Fills the host with the page. A page leaving full screen comes back
+    /// without the constraints it had, at the size the host had when it
+    /// left, which folding an iPhone Duo meanwhile changes.
+    private func mount(_ webView: WKWebView) {
+        if webView.superview !== hostView {
+            hostView.addSubview(webView)
+        }
+        webView.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            webView.leadingAnchor.constraint(equalTo: hostView.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: hostView.trailingAnchor),
+            webView.topAnchor.constraint(equalTo: hostView.topAnchor),
+            webView.bottomAnchor.constraint(equalTo: hostView.bottomAnchor),
+        ])
+        hostView.bringSubviewToFront(storeButton)
+    }
+
+    private func remountAfterFullscreen(_ webView: WKWebView) {
+        guard webView.fullscreenState == .notInFullscreen, mountedWebView === webView,
+              webView.superview !== hostView || !hostView.constraints.contains(where: { $0.firstItem === webView })
+        else { return }
+        mount(webView)
+        hostView.layoutIfNeeded()
+    }
+
     /// What was looked for in a private tab is not kept.
     private func rememberFindText(of webView: WKWebView?) {
         guard let webView, let text = webView.findInteraction?.searchText, !text.isEmpty,
@@ -1063,6 +1091,7 @@ import WebKit
         #endif
         webView.isFindInteractionEnabled = false
         webView.obscuredContentInsets = obscuredInsets
+        webView.configuration.preferences.isElementFullscreenEnabled = allowsElementFullscreen
         record.webView = webView
         let id = record.id
         idsByWebView[ObjectIdentifier(webView)] = id
@@ -1081,6 +1110,12 @@ import WebKit
             observe(\.canGoForward, webView: webView, id: id),
             observe(\.themeColor, webView: webView, id: id),
             observe(\.underPageBackgroundColor, webView: webView, id: id),
+            webView.observe(\.fullscreenState, options: [.new]) { [weak self] webView, _ in
+                Task { @MainActor [weak self, weak webView] in
+                    guard let self, let webView else { return }
+                    remountAfterFullscreen(webView)
+                }
+            },
         ]
         return webView
     }

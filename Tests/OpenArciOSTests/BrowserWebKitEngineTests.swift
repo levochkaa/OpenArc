@@ -350,6 +350,35 @@ import WebKit
         #expect(unpinned.statusColor.map(rgb) == [64, 64, 64])
     }
 
+    @Test func sitePlayersFillTheScreenOnlyInAWideWindowUnlessSettingsKeepTheSystemPlayer() async throws {
+        let defaults = try #require(UserDefaults(suiteName: "BrowserMobileSystemPlayer.\(UUID().uuidString)"))
+        #expect(BrowserMobileSystemPlayerSetting.allowsSitePlayer(horizontalSizeClass: .regular, defaults: defaults))
+        #expect(!BrowserMobileSystemPlayerSetting.allowsSitePlayer(horizontalSizeClass: .compact, defaults: defaults))
+        BrowserMobileSystemPlayerSetting.set(true, defaults: defaults)
+        #expect(!BrowserMobileSystemPlayerSetting.allowsSitePlayer(horizontalSizeClass: .regular, defaults: defaults))
+
+        let engine = BrowserWebKitEngine(dataStore: .nonPersistent())
+        defer { engine.shutdown() }
+        let recorder = MobileWebKitRecorder(engine: engine)
+        try engine.createTab(id: "tab", url: #require(URL(string: "about:blank")))
+        engine.loadHTMLString("<title>Player</title>", baseURL: nil, id: "tab")
+        let view = try #require(engine.webView(for: "tab"))
+        #expect(await eventually { recorder.finished("tab", title: "Player") })
+        #expect(try await view.evaluateJavaScript(fullscreenProbe) as? String == "false false")
+        // WebKit gives a document the fullscreen API as it creates it: the next page has it.
+        engine.setAllowsElementFullscreen(true)
+        engine.loadHTMLString("<title>Player 2</title>", baseURL: nil, id: "tab")
+        #expect(await eventually { recorder.finished("tab", title: "Player 2") })
+        #expect(try await view.evaluateJavaScript(fullscreenProbe) as? String == "true true")
+        try engine.createTab(id: "next", url: #require(URL(string: "about:blank")))
+        engine.loadHTMLString("<title>Next</title>", baseURL: nil, id: "next")
+        #expect(engine.webView(for: "next")?.configuration.preferences.isElementFullscreenEnabled == true)
+        engine.setAllowsElementFullscreen(false)
+        engine.loadHTMLString("<title>Player 3</title>", baseURL: nil, id: "tab")
+        #expect(await eventually { recorder.finished("tab", title: "Player 3") })
+        #expect(try await view.evaluateJavaScript(fullscreenProbe) as? String == "false false")
+    }
+
     @Test func restoringManyTabsCreatesOnlySelectedWebView() throws {
         let engine = BrowserWebKitEngine(dataStore: .nonPersistent())
         defer { engine.shutdown() }
@@ -638,6 +667,9 @@ import WebKit
 @MainActor private func bodyText(_ webView: WKWebView) async -> String {
     await (try? webView.evaluateJavaScript("document.body.innerText") as? String) ?? ""
 }
+
+/// What a page's player asks before it fills the screen with itself.
+private let fullscreenProbe = "String(!!document.fullscreenEnabled) + ' ' + String(!!document.webkitFullscreenEnabled)"
 
 @MainActor private func rgb(_ color: UIColor) -> [Int] {
     var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0

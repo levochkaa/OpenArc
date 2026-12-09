@@ -385,6 +385,14 @@ final class BrowserMobilePhoneViewController: UIViewController {
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
             if self.contentView.isHidden { self.setBackdropDark(self.traitCollection.userInterfaceStyle == .dark) }
         }
+        updateElementFullscreen()
+        registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (self: Self, _) in
+            self.updateElementFullscreen()
+        }
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(updateElementFullscreen),
+            name: BrowserMobileSystemPlayerSetting.didChangeNotification, object: nil,
+        )
         // Shows around the page while it is a card above the search panel.
         view.backgroundColor = UIColor(red: 22 / 255, green: 22 / 255, blue: 37 / 255, alpha: 1)
         pageContainer.backgroundColor = .systemBackground
@@ -621,6 +629,14 @@ final class BrowserMobilePhoneViewController: UIViewController {
         pendingAppLink = link
         didAutoOpenSearch = true
         performPendingAppLink()
+    }
+
+    /// A site's own player may fill the screen in a wide window, unless
+    /// Settings keeps videos in the system player.
+    @objc private func updateElementFullscreen() {
+        workspace.setAllowsElementFullscreen(BrowserMobileSystemPlayerSetting.allowsSitePlayer(
+            horizontalSizeClass: traitCollection.horizontalSizeClass,
+        ))
     }
 
     private func refreshStatusCorner() {

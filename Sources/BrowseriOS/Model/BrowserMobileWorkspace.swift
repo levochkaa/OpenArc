@@ -492,6 +492,8 @@ struct BrowserMobileTab: Identifiable, Equatable {
 
     func setObscuredInsets(_ insets: UIEdgeInsets) { engine.setObscuredInsets(insets) }
 
+    func setAllowsElementFullscreen(_ allows: Bool) { engine.setAllowsElementFullscreen(allows) }
+
     func scrollView(tabID: String) -> UIScrollView? {
         guard let tab = tabs.first(where: { $0.id == tabID }) else { return nil }
         return engine.scrollView(id: tab.runtimeID)

@@ -33,6 +33,33 @@ enum BrowserMobileAutoOpenKeyboardSetting {
     }
 }
 
+// MARK: - BrowserMobileSystemPlayerSetting
+
+/// Whether videos always go full screen in the system player. Otherwise a
+/// window as wide as an iPad's lets a site's own player fill the screen.
+enum BrowserMobileSystemPlayerSetting {
+    static let didChangeNotification = Notification.Name("BrowserMobileSystemPlayerSetting.didChange")
+
+    private static let key = "BrowserMobileSettings.alwaysSystemPlayer"
+
+    static func isOn(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: key)
+    }
+
+    static func set(_ on: Bool, defaults: UserDefaults = .standard) {
+        defaults.set(on, forKey: key)
+        NotificationCenter.default.post(name: didChangeNotification, object: nil)
+    }
+
+    /// Sites' players fill the screen only in a regular-width window: an
+    /// iPad, or an iPhone Duo open; a phone's narrow window keeps the system player.
+    static func allowsSitePlayer(horizontalSizeClass: UIUserInterfaceSizeClass, defaults: UserDefaults = .standard)
+        -> Bool
+    {
+        horizontalSizeClass == .regular && !isOn(defaults)
+    }
+}
+
 // MARK: - BrowserMobileAppLinksSetting
 
 /// Whether a tapped link to another site opens in the app that claims it
@@ -254,6 +281,19 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                     isEnabled: true,
                     opensPage: false,
                     toggle: autoOpenSwitch(),
+                ) {},
+                .init(
+                    title: String(localized: "Always Use System Player", table: "Mobile"),
+                    subtitle: String(
+                        localized: "Videos fill the screen in the iOS player, not the site's",
+                        table: "Mobile",
+                    ),
+                    symbol: "play.rectangle.fill",
+                    color: .systemIndigo,
+                    id: "browser.settings.systemPlayer",
+                    isEnabled: true,
+                    opensPage: false,
+                    toggle: systemPlayerSwitch(),
                 ) {},
             ] + archivalRows() + [
                 appLinksRow(),
@@ -654,6 +694,17 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
         toggle.addAction(UIAction { [weak self, weak toggle] _ in
             guard let self, let toggle else { return }
             BrowserMobileAutoOpenKeyboardSetting.set(toggle.isOn, defaults: defaults)
+        }, for: .valueChanged)
+        return toggle
+    }
+
+    private func systemPlayerSwitch() -> UISwitch {
+        let toggle = UISwitch()
+        toggle.isOn = BrowserMobileSystemPlayerSetting.isOn(defaults)
+        toggle.accessibilityIdentifier = "browser.settings.systemPlayer.switch"
+        toggle.addAction(UIAction { [weak self, weak toggle] _ in
+            guard let self, let toggle else { return }
+            BrowserMobileSystemPlayerSetting.set(toggle.isOn, defaults: defaults)
         }, for: .valueChanged)
         return toggle
     }
