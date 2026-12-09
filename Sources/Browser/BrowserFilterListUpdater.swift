@@ -60,17 +60,30 @@ struct BrowserFilterListMetadata: Codable, Equatable {
 
     /// The latest download of a list in use; nil while the app's own copies are in use.
     var lastDownloaded: Date? {
-        BrowserContentBlocker.shared.settings.enabledKinds.compactMap { metadata(for: $0).downloadedAt }.max()
+        BrowserContentBlocker.shared
+            .settings
+            .enabledKinds
+            .flatMap(\.sources)
+            .compactMap { metadata(for: $0).downloadedAt }
+            .max()
     }
 
-    /// The list text an engine starts from: the last download, else the app's copy.
+    /// The text an engine starts from: the setting's lists one after another.
     nonisolated static func listText(for kind: BrowserFilterListKind, directory: URL) -> String? {
-        if let text = try? String(contentsOf: cachedListURL(for: kind, directory: directory), encoding: .utf8),
+        let texts = kind.sources.compactMap { listText(for: $0, directory: directory) }
+        return texts.isEmpty ? nil : texts.joined(separator: "\n")
+    }
+
+    /// One list's text: the last download, else the app's copy.
+    nonisolated static func listText(for source: BrowserFilterListSource, directory: URL) -> String? {
+        if let text = try? String(contentsOf: cachedListURL(for: source, directory: directory), encoding: .utf8),
            looksLikeFilterList(text)
         {
             return text
         }
-        guard let url = Bundle.main.url(forResource: kind.bundledResourceName, withExtension: "txt") else { return nil }
+        guard let url = Bundle.main.url(forResource: source.bundledResourceName, withExtension: "txt") else {
+            return nil
+        }
         return try? String(contentsOf: url, encoding: .utf8)
     }
 
@@ -79,8 +92,8 @@ struct BrowserFilterListMetadata: Codable, Equatable {
         text.hasPrefix("[Adblock Plus") && text.utf8.count > 10000
     }
 
-    nonisolated static func cachedListURL(for kind: BrowserFilterListKind, directory: URL) -> URL {
-        directory.appendingPathComponent("\(kind.rawValue).txt", isDirectory: false)
+    nonisolated static func cachedListURL(for source: BrowserFilterListSource, directory: URL) -> URL {
+        directory.appendingPathComponent("\(source.fileName).txt", isDirectory: false)
     }
 
     /// Follows the settings: loads the lists they turn on and checks for updates now and then.
@@ -117,67 +130,80 @@ struct BrowserFilterListMetadata: Codable, Equatable {
         }
         let now = Date()
         for kind in BrowserContentBlocker.shared.settings.enabledKinds {
-            var metadata = metadata(for: kind)
-            guard force || metadata.isDue(now: now, interval: Self.updateInterval) else { continue }
-            let hasDownload = FileManager.default.fileExists(atPath: Self.cachedListURL(for: kind, directory: directory)
-                .path)
-            var request = URLRequest(
-                url: kind.downloadURL,
-                cachePolicy: .reloadIgnoringLocalCacheData,
-                timeoutInterval: 60,
-            )
-            if hasDownload {
-                request.setValue(metadata.entityTag, forHTTPHeaderField: "If-None-Match")
-                request.setValue(metadata.lastModified, forHTTPHeaderField: "If-Modified-Since")
+            var downloaded = false
+            for source in kind.sources {
+                let saved = await download(source, now: now, force: force)
+                downloaded = downloaded || saved
             }
-            guard let result = try? await session.data(for: request),
-                  let http = result.1 as? HTTPURLResponse
-            else {
-                Self.logger.error("filter list \(kind.rawValue, privacy: .public) download failed")
-                continue
-            }
-            metadata.checkedAt = now
-            if http.statusCode == 200 {
-                let data = result.0
-                let text = String(decoding: data, as: UTF8.self)
-                guard Self.looksLikeFilterList(text) else {
-                    Self.logger.error("filter list \(kind.rawValue, privacy: .public) download is not a list")
-                    continue
-                }
-                do {
-                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-                    try data.write(to: Self.cachedListURL(for: kind, directory: directory), options: .atomic)
-                } catch {
-                    Self.logger.error("filter list \(kind.rawValue, privacy: .public) not saved: \(error)")
-                    continue
-                }
-                metadata.entityTag = http.value(forHTTPHeaderField: "ETag")
-                metadata.lastModified = http.value(forHTTPHeaderField: "Last-Modified")
-                metadata.downloadedAt = now
-                save(metadata, for: kind)
+            if downloaded {
                 load(kind)
-            } else if http.statusCode == 304 {
-                save(metadata, for: kind)
-            } else {
-                Self.logger.error(
-                    "filter list \(kind.rawValue, privacy: .public) download answered \(http.statusCode)",
-                )
             }
         }
     }
 
-    private func metadataURL(for kind: BrowserFilterListKind) -> URL {
-        directory.appendingPathComponent("\(kind.rawValue).json", isDirectory: false)
+    /// Downloads a list whose period has passed, or any when forced; true when a new copy was saved.
+    private func download(_ source: BrowserFilterListSource, now: Date, force: Bool) async -> Bool {
+        let name = source.fileName
+        var metadata = metadata(for: source)
+        guard force || metadata.isDue(now: now, interval: Self.updateInterval) else { return false }
+        let listURL = Self.cachedListURL(for: source, directory: directory)
+        let hasDownload = FileManager.default.fileExists(atPath: listURL.path)
+        var request = URLRequest(
+            url: source.downloadURL,
+            cachePolicy: .reloadIgnoringLocalCacheData,
+            timeoutInterval: 60,
+        )
+        if hasDownload {
+            request.setValue(metadata.entityTag, forHTTPHeaderField: "If-None-Match")
+            request.setValue(metadata.lastModified, forHTTPHeaderField: "If-Modified-Since")
+        }
+        guard let result = try? await session.data(for: request),
+              let http = result.1 as? HTTPURLResponse
+        else {
+            Self.logger.error("filter list \(name, privacy: .public) download failed")
+            return false
+        }
+        metadata.checkedAt = now
+        if http.statusCode == 200 {
+            let data = result.0
+            let text = String(decoding: data, as: UTF8.self)
+            guard Self.looksLikeFilterList(text) else {
+                Self.logger.error("filter list \(name, privacy: .public) download is not a list")
+                return false
+            }
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try data.write(to: listURL, options: .atomic)
+            } catch {
+                Self.logger.error("filter list \(name, privacy: .public) not saved: \(error)")
+                return false
+            }
+            metadata.entityTag = http.value(forHTTPHeaderField: "ETag")
+            metadata.lastModified = http.value(forHTTPHeaderField: "Last-Modified")
+            metadata.downloadedAt = now
+            save(metadata, for: source)
+            return true
+        }
+        if http.statusCode == 304 {
+            save(metadata, for: source)
+        } else {
+            Self.logger.error("filter list \(name, privacy: .public) download answered \(http.statusCode)")
+        }
+        return false
     }
 
-    private func metadata(for kind: BrowserFilterListKind) -> BrowserFilterListMetadata {
-        guard let data = try? Data(contentsOf: metadataURL(for: kind)) else { return .init() }
+    private func metadataURL(for source: BrowserFilterListSource) -> URL {
+        directory.appendingPathComponent("\(source.fileName).json", isDirectory: false)
+    }
+
+    private func metadata(for source: BrowserFilterListSource) -> BrowserFilterListMetadata {
+        guard let data = try? Data(contentsOf: metadataURL(for: source)) else { return .init() }
         return (try? JSONDecoder().decode(BrowserFilterListMetadata.self, from: data)) ?? .init()
     }
 
-    private func save(_ metadata: BrowserFilterListMetadata, for kind: BrowserFilterListKind) {
+    private func save(_ metadata: BrowserFilterListMetadata, for source: BrowserFilterListSource) {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try? JSONEncoder().encode(metadata).write(to: metadataURL(for: kind), options: .atomic)
+        try? JSONEncoder().encode(metadata).write(to: metadataURL(for: source), options: .atomic)
     }
 
     /// Reads and indexes a list away from the main thread, then hands it to

@@ -13,31 +13,72 @@ enum BrowserFilterListKind: String, CaseIterable, Codable {
 
     // MARK: Internal
 
+    /// The lists behind the setting for the person's languages.
+    var sources: [BrowserFilterListSource] {
+        sources(forLanguages: Locale.preferredLanguages)
+    }
+
+    /// The lists behind the setting. EasyList leaves out the ad networks of
+    /// Russian-speaking countries, such as the ones video players there
+    /// rotate through, so ads add RU AdList for a person who reads one of
+    /// their languages.
+    func sources(forLanguages languages: [String]) -> [BrowserFilterListSource] {
+        switch self {
+        case .ads:
+            let readsRegional = languages.contains { identifier in
+                Locale.Language(identifier: identifier)
+                    .languageCode
+                    .map { BrowserFilterListSource.ruAdListLanguages.contains($0.identifier) } ?? false
+            }
+            return readsRegional ? [.easyList, .ruAdList] : [.easyList]
+        case .trackers:
+            return [.easyPrivacy]
+        case .cookieBanners:
+            return [.easyListCookie]
+        }
+    }
+}
+
+// MARK: - BrowserFilterListSource
+
+/// One filter list a setting blocks with: where it downloads from and the
+/// copy the app ships.
+struct BrowserFilterListSource: Hashable {
+    /// The languages of the countries RU AdList covers.
+    static let ruAdListLanguages: Set = ["ru", "uk", "be", "kk", "tt", "uz"]
+
+    static let easyList = BrowserFilterListSource(
+        fileName: "ads",
+        listName: "EasyList",
+        downloadURL: URL(string: "https://easylist.to/easylist/easylist.txt")!,
+        bundledResourceName: "filter-list-easylist",
+    )
+    static let ruAdList = BrowserFilterListSource(
+        fileName: "ads-ruadlist",
+        listName: "RU AdList",
+        downloadURL: URL(string: "https://easylist-downloads.adblockplus.org/advblock.txt")!,
+        bundledResourceName: "filter-list-ruadlist",
+    )
+    static let easyPrivacy = BrowserFilterListSource(
+        fileName: "trackers",
+        listName: "EasyPrivacy",
+        downloadURL: URL(string: "https://easylist.to/easylist/easyprivacy.txt")!,
+        bundledResourceName: "filter-list-easyprivacy",
+    )
+    static let easyListCookie = BrowserFilterListSource(
+        fileName: "cookieBanners",
+        listName: "EasyList Cookie List",
+        downloadURL: URL(string: "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt")!,
+        bundledResourceName: "filter-list-easylist-cookie",
+    )
+
+    /// The name its download and metadata are kept under.
+    let fileName: String
     /// The list's name, as its authors call it.
-    var listName: String {
-        switch self {
-        case .ads: "EasyList"
-        case .trackers: "EasyPrivacy"
-        case .cookieBanners: "EasyList Cookie List"
-        }
-    }
-
-    var downloadURL: URL {
-        switch self {
-        case .ads: URL(string: "https://easylist.to/easylist/easylist.txt")!
-        case .trackers: URL(string: "https://easylist.to/easylist/easyprivacy.txt")!
-        case .cookieBanners: URL(string: "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt")!
-        }
-    }
-
+    let listName: String
+    let downloadURL: URL
     /// The copy that ships in the app, used until the first download.
-    var bundledResourceName: String {
-        switch self {
-        case .ads: "filter-list-easylist"
-        case .trackers: "filter-list-easyprivacy"
-        case .cookieBanners: "filter-list-easylist-cookie"
-        }
-    }
+    let bundledResourceName: String
 }
 
 // MARK: - BrowserContentBlockingSettings

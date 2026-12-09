@@ -455,13 +455,75 @@ struct BrowserContentBlockingTests {
         #expect(row() == nil)
     }
 
-    @Test func shippedListsBlockWellKnownAdsAndTrackers() throws {
-        for kind in BrowserFilterListKind.allCases {
-            #expect(try BrowserFilterListUpdater.looksLikeFilterList(shippedList(kind)), "\(kind)")
+    @Test func adsAddRUAdListForItsLanguages() {
+        #expect(BrowserFilterListKind.ads.sources(forLanguages: ["en-US", "ru-US"]) == [.easyList, .ruAdList])
+        #expect(BrowserFilterListKind.ads.sources(forLanguages: ["uk-UA"]) == [.easyList, .ruAdList])
+        #expect(BrowserFilterListKind.ads.sources(forLanguages: ["kk"]) == [.easyList, .ruAdList])
+        #expect(BrowserFilterListKind.ads.sources(forLanguages: ["en-GB", "de-DE"]) == [.easyList])
+        #expect(BrowserFilterListKind.ads.sources(forLanguages: []) == [.easyList])
+        #expect(BrowserFilterListKind.trackers.sources(forLanguages: ["ru"]) == [.easyPrivacy])
+        #expect(BrowserFilterListKind.cookieBanners.sources(forLanguages: ["ru"]) == [.easyListCookie])
+        // The first list of each setting keeps the file the downloads were saved in before.
+        #expect(BrowserFilterListKind.allCases.map { $0.sources(forLanguages: [])[0].fileName }
+            == BrowserFilterListKind.allCases.map(\.rawValue))
+    }
+
+    @Test func listTextJoinsTheSettingsLists() throws {
+        let directory = FileManager.default
+            .temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let downloaded = "[Adblock Plus 2.0]\n||ads.example^\n" + String(repeating: "! padding\n", count: 2000)
+        try downloaded.write(
+            to: BrowserFilterListUpdater.cachedListURL(for: .easyList, directory: directory),
+            atomically: true,
+            encoding: .utf8,
+        )
+        #expect(BrowserFilterListUpdater.listText(for: .easyList, directory: directory) == downloaded)
+        // A download that is not a list leaves the app's copy in use.
+        try "<html>error</html>".write(
+            to: BrowserFilterListUpdater.cachedListURL(for: .easyPrivacy, directory: directory),
+            atomically: true,
+            encoding: .utf8,
+        )
+        #expect(BrowserFilterListUpdater.listText(for: .easyPrivacy, directory: directory) != "<html>error</html>")
+    }
+
+    /// A video player embedded on a Russian site rotates its prerolls through an
+    /// ad server that serves Yandex AdFox; EasyList misses that chain, RU AdList stops it.
+    @Test func ruAdListStopsTheAdsOfRussianVideoPlayers() throws {
+        let easyList = try shippedList(.easyList)
+        let ads = try BrowserFilterEngine(text: easyList + "\n" + shippedList(.ruAdList))
+        let page = "https://serials.example/episodes/7-8/"
+        let player = "https://player.example/?season=7&episode=8"
+        func request(_ url: String, _ type: BrowserFilterResourceTypes) throws -> BrowserFilterRequest {
+            try #require(BrowserFilterRequest(urlString: url, sourceURLString: player, type: type))
         }
-        let ads = try BrowserFilterEngine(text: shippedList(.ads))
-        let trackers = try BrowserFilterEngine(text: shippedList(.trackers))
-        let cookies = try BrowserFilterEngine(text: shippedList(.cookieBanners))
+        let chain = [
+            ("https://pc.alloviewroll.com/lists.php", BrowserFilterResourceTypes.xmlHTTPRequest),
+            ("https://yandex.ru/ads/adfox/264110/getCode?p1=cmltf&p2=fwxi", .xmlHTTPRequest),
+            ("https://yandex.ru/adfox/264110/event?adfox-version=1&efc=1", .xmlHTTPRequest),
+        ]
+        let easyListOnly = BrowserFilterEngine(text: easyList)
+        for (url, type) in chain {
+            #expect(try ads.blocks(request(url, type), documentURLString: page), "\(url)")
+            #expect(try !easyListOnly.blocks(request(url, type), documentURLString: page), "\(url)")
+        }
+        #expect(try !ads.blocks(request("https://player.example/build/app.js", .script), documentURLString: page))
+        #expect(try !ads.blocks(
+            request("https://yandex.ru/search/?text=house", .xmlHTTPRequest),
+            documentURLString: page,
+        ))
+    }
+
+    @Test func shippedListsBlockWellKnownAdsAndTrackers() throws {
+        for source in BrowserFilterListKind.allCases.flatMap({ $0.sources(forLanguages: ["ru"]) }) {
+            #expect(try BrowserFilterListUpdater.looksLikeFilterList(shippedList(source)), "\(source.listName)")
+        }
+        let ads = try BrowserFilterEngine(text: shippedList(.easyList))
+        let trackers = try BrowserFilterEngine(text: shippedList(.easyPrivacy))
+        let cookies = try BrowserFilterEngine(text: shippedList(.easyListCookie))
         #expect(ads.networkFilterCount > 10000)
         #expect(trackers.networkFilterCount > 10000)
 
@@ -486,9 +548,9 @@ struct BrowserContentBlockingTests {
 // MARK: - Shipped lists
 
 /// The lists the app ships, which the test bundle carries too.
-private func shippedList(_ kind: BrowserFilterListKind) throws -> String {
+private func shippedList(_ source: BrowserFilterListSource) throws -> String {
     let url = try #require(Bundle(for: ShippedListsBundleToken.self)
-        .url(forResource: kind.bundledResourceName, withExtension: "txt"))
+        .url(forResource: source.bundledResourceName, withExtension: "txt"))
     return try String(contentsOf: url, encoding: .utf8)
 }
 

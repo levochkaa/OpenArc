@@ -432,6 +432,7 @@ targets:
       - path: Sources/Browser/Resources/filter-list-easylist.txt
       - path: Sources/Browser/Resources/filter-list-easyprivacy.txt
       - path: Sources/Browser/Resources/filter-list-easylist-cookie.txt
+      - path: Sources/Browser/Resources/filter-list-ruadlist.txt
     dependencies:
       - target: OpenArcWidgets
         embed: true
