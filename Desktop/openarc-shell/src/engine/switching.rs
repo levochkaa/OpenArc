@@ -360,7 +360,11 @@ impl PageEngines {
                         events.try_send(super::ChromeEngine::event(event)).ok();
                     });
                 }
-                *self.ladybird.borrow_mut() = Some(Rc::new(super::LadybirdEngine));
+                let ladybird: Rc<dyn PageEngine> = Rc::new(super::LadybirdEngine);
+                if let Some(provider) = self.document_scripts.borrow().clone() {
+                    ladybird.set_document_scripts(Box::new(move |url| provider(url)));
+                }
+                *self.ladybird.borrow_mut() = Some(ladybird);
                 log::info!("Ladybird runs beside {} ({:?} to start)", self.launch_kind.key(), started.elapsed());
                 return true;
             }
@@ -535,16 +539,16 @@ impl PageEngine for PageEngines {
         self.launch.run_extension_action(profile_path, extension_id)
     }
 
-    /// A site's Boost runs in the launch engine's pages and in WebKit's, also once WebKit starts later.
+    /// A site's Boost runs in every engine's pages, also in WebKit's and Ladybird's once they start later.
     fn set_document_scripts(&self, provider: Box<dyn Fn(&str) -> Vec<String>>) {
         let provider: Rc<dyn Fn(&str) -> Vec<String>> = Rc::from(provider);
         *self.document_scripts.borrow_mut() = Some(provider.clone());
         #[cfg(target_os = "macos")]
-        if self.launch_kind != EngineKind::WebKit
-            && let Some(webkit) = self.webkit.borrow().clone()
-        {
-            let provider = provider.clone();
-            webkit.set_document_scripts(Box::new(move |url| provider(url)));
+        for side in [self.webkit.borrow().clone(), self.ladybird.borrow().clone()].into_iter().flatten() {
+            if !Rc::ptr_eq(&side, &self.launch) {
+                let provider = provider.clone();
+                side.set_document_scripts(Box::new(move |url| provider(url)));
+            }
         }
         self.launch.set_document_scripts(Box::new(move |url| provider(url)));
     }

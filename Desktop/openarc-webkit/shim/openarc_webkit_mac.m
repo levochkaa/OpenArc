@@ -861,13 +861,14 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
 
 #pragma mark Find
 
-/// `_WKFindDelegate`: the matches of `_findString:options:maxCount:`, with the selected one counted from 0.
+/// `_WKFindDelegate`: the matches of `_findString:options:maxCount:`. WebKit's index is the selected match's, counted
+/// from 0, less one (the first match reads as the last), whichever way the find went.
 - (void)_webView:(WKWebView*)webView
     didFindMatches:(NSUInteger)matches
          forString:(NSString*)string
     withMatchIndex:(NSInteger)matchIndex {
   const NSInteger count = (NSInteger)MIN(matches, kFindMaxCount);
-  const NSInteger ordinal = matchIndex >= 0 && matchIndex < count ? matchIndex + 1 : 0;
+  const NSInteger ordinal = matchIndex >= 0 && matchIndex < count ? (matchIndex + 1) % count + 1 : 0;
   if (g_callbacks.find_result) {
     g_callbacks.find_result(g_callbacks.context, self.pageID, count, ordinal);
   }
@@ -1666,9 +1667,33 @@ void oa_webkit_page_devtools(oa_page_id page, const char* method_text, const cha
                  answer(@{@"result" : @{@"type" : type, @"value" : json}});
                }];
   } else if ([method isEqualToString:@"Page.captureScreenshot"]) {
-    Snapshot(webView, nil, ^(NSData* png) {
-      answer(png ? @{@"data" : [png base64EncodedStringWithOptions:0]} : nil);
-    });
+    // The visible page; `clip` (CSS pixels of the document) narrows it to what of that rectangle shows.
+    NSDictionary* clip = [params[@"clip"] isKindOfClass:NSDictionary.class] ? params[@"clip"] : nil;
+    void (^capture)(WKSnapshotConfiguration*) = ^(WKSnapshotConfiguration* configuration) {
+      Snapshot(webView, configuration, ^(NSData* png) {
+        answer(png ? @{@"data" : [png base64EncodedStringWithOptions:0]} : nil);
+      });
+    };
+    if (!clip) {
+      capture(nil);
+      return;
+    }
+    [webView evaluateJavaScript:@"[scrollX, scrollY]"
+              completionHandler:^(id value, NSError* error) {
+                NSArray* scroll = [value isKindOfClass:NSArray.class] && [value count] == 2 ? value : @[ @0, @0 ];
+                const double zoom = webView.pageZoom * webView.magnification;
+                WKSnapshotConfiguration* configuration = [[WKSnapshotConfiguration alloc] init];
+                configuration.rect = NSIntersectionRect(
+                    NSMakeRect(([clip[@"x"] doubleValue] - [scroll[0] doubleValue]) * zoom,
+                               ([clip[@"y"] doubleValue] - [scroll[1] doubleValue]) * zoom,
+                               [clip[@"width"] doubleValue] * zoom, [clip[@"height"] doubleValue] * zoom),
+                    webView.bounds);
+                if (NSIsEmptyRect(configuration.rect)) {
+                  answer(nil);
+                  return;
+                }
+                capture(configuration);
+              }];
   } else if ([method isEqualToString:@"Page.printToPDF"]) {
     [webView createPDFWithConfiguration:nil
                       completionHandler:^(NSData* pdf, NSError* error) {
@@ -1719,10 +1744,6 @@ void oa_webkit_page_devtools(oa_page_id page, const char* method_text, const cha
       }
     }
     oa_webkit_page_set_appearance(page, scheme.length == 0 ? -1 : [scheme isEqualToString:@"dark"]);
-    answer(@{});
-  } else if ([method hasPrefix:@"Emulation."] || [method isEqualToString:@"DOM.enable"] ||
-             [method isEqualToString:@"Network.enable"]) {
-    // Settings WebKit keeps on its own: the call does nothing, as it changes nothing a person sees here.
     answer(@{});
   } else if ([method isEqualToString:@"Network.getCookies"]) {
     NSArray<NSString*>* urls = [params[@"urls"] isKindOfClass:NSArray.class] ? params[@"urls"] : nil;
