@@ -123,6 +123,10 @@ pub struct MenuExtras {
     pub library_open: bool,
     /// The window profile's extensions that are on, by ID and name.
     pub extensions: Vec<(String, String)>,
+    /// The shown page is an AMO add-on's, which View ▸ Add Add-on to WebKit Pages installs.
+    pub webkit_addon_page: bool,
+    /// The selected Space's profile's add-ons for WebKit pages, by ID and "name version".
+    pub webkit_addons: Vec<(String, String)>,
     /// Max's Tidy Tabs can sort the shown Space's Today tabs.
     pub can_tidy_tabs: bool,
     /// Developer Tools open in a window of their own: Dock Developer Tools to Right shows.
@@ -257,6 +261,8 @@ impl BrowserWindow {
             selected_space: self.session.spaces().iter().position(|candidate| candidate.id == space),
             library_open: self.library.section.is_some(),
             extensions,
+            webkit_addon_page: cfg!(target_os = "macos") && self.webkit_addon_slug().is_some(),
+            webkit_addons: if cfg!(target_os = "macos") { self.webkit_addon_items() } else { Vec::new() },
             can_tidy_tabs: self.can_tidy_tabs(&space),
         }
     }
@@ -711,6 +717,8 @@ impl BrowserWindow {
             .on_action(cx.listener(|this, _: &ClearCacheAndRefresh, _, _| this.clear_site_data(false)))
             .on_action(cx.listener(Self::toggle_picture_in_picture))
             .on_action(cx.listener(Self::open_page_in_other_engine))
+            .on_action(cx.listener(Self::add_addon_to_webkit_pages))
+            .on_action(cx.listener(Self::remove_webkit_addon))
             .on_action(cx.listener(Self::cast_page))
             .on_action(cx.listener(Self::view_source))
             .on_action(cx.listener(|this, _: &ShowDeveloperTools, _, cx| this.show_devtools(None, cx)))

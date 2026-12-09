@@ -91,7 +91,15 @@ unsafe extern "C" {
     fn oa_webkit_set_dialog_strings(ok: *const c_char, cancel: *const c_char, title: *const c_char);
     fn oa_webkit_page_create(parent: *mut c_void, url: *const c_char, hidden: bool, profile_key: *const c_char)
     -> PageId;
-    fn oa_webkit_page_create_ephemeral(parent: *mut c_void, url: *const c_char, hidden: bool) -> PageId;
+    fn oa_webkit_page_create_ephemeral(
+        parent: *mut c_void,
+        url: *const c_char,
+        hidden: bool,
+        extensions_key: *const c_char,
+    ) -> PageId;
+    fn oa_webkit_set_extensions(profile_key: *const c_char, json: *const c_char);
+    fn oa_webkit_remove_extension_data(profile_key: *const c_char, identifier: *const c_char);
+    fn oa_webkit_check_extension(directory: *const c_char, done: Done, context: *mut c_void);
     fn oa_webkit_page_attach(page: PageId, parent: *mut c_void) -> bool;
     fn oa_webkit_page_load(page: PageId, url: *const c_char);
     fn oa_webkit_page_command(page: PageId, command: c_int);
@@ -442,16 +450,53 @@ pub unsafe fn create_page(parent: *mut c_void, url: &str, hidden: bool, profile_
     (page != 0).then_some(page)
 }
 
-/// A page that keeps no website data, for a private window.
+/// A page that keeps no website data, for a private window; it runs those extensions of the profile kept at
+/// `extensions_key` allowed in private browsing.
 ///
 /// # Safety
 ///
 /// As for [`create_page`].
-pub unsafe fn create_ephemeral_page(parent: *mut c_void, url: &str, hidden: bool) -> Option<PageId> {
-    let url = c_string(url);
+pub unsafe fn create_ephemeral_page(
+    parent: *mut c_void,
+    url: &str,
+    hidden: bool,
+    extensions_key: Option<&str>,
+) -> Option<PageId> {
+    let (url, key) = (c_string(url), c_string(extensions_key.unwrap_or_default()));
     // SAFETY: the caller vouches for `parent`.
-    let page = unsafe { oa_webkit_page_create_ephemeral(parent, url.as_ptr(), hidden) };
+    let page = unsafe { oa_webkit_page_create_ephemeral(parent, url.as_ptr(), hidden, key.as_ptr()) };
     (page != 0).then_some(page)
+}
+
+/// The extensions the pages of the profile kept at `profile_key` run (`json`: the core's
+/// `webkit_pages::page_extensions_json`), as the Mac app's `BrowserWebKitExtensionHost` runs them: new ones load,
+/// gone or moved ones unload, the rest take their grants anew. Pages made later for the profile join its extension
+/// windows. Needs macOS 15.4; earlier systems run none.
+pub fn set_extensions(profile_key: &str, json: &str) {
+    let (key, json) = (c_string(profile_key), c_string(json));
+    // SAFETY: NUL-terminated strings that live for the call, which copies them.
+    unsafe { oa_webkit_set_extensions(key.as_ptr(), json.as_ptr()) }
+}
+
+/// Clears what extension `id` kept in the profile's WebKit storage, after it was removed.
+pub fn remove_extension_data(profile_key: &str, id: &str) {
+    let (key, id) = (c_string(profile_key), c_string(id));
+    // SAFETY: NUL-terminated strings that live for the call, which copies them.
+    unsafe { oa_webkit_remove_extension_data(key.as_ptr(), id.as_ptr()) }
+}
+
+/// Reads the unpacked extension in `directory` as WebKit does; `done` gets `None` when it can run, else why not, on
+/// the main thread.
+pub fn check_extension(directory: &str, done: impl FnOnce(Option<String>) + 'static) {
+    extern "C" fn finish(context: *mut c_void, error: *const c_char) {
+        // SAFETY: the box `check_extension` leaked, handed back once.
+        let done = unsafe { Box::from_raw(context.cast::<Box<dyn FnOnce(Option<String>)>>()) };
+        done((!error.is_null()).then(|| text(error)));
+    }
+    let directory = c_string(directory);
+    let done: Box<Box<dyn FnOnce(Option<String>)>> = Box::new(Box::new(done));
+    // SAFETY: the string lives through the call, which copies it; the box comes back once through `finish`.
+    unsafe { oa_webkit_check_extension(directory.as_ptr(), finish, Box::into_raw(done).cast()) }
 }
 
 /// Puts a page WebKit opened ([`PageEvent::Opened`]) into `parent`.

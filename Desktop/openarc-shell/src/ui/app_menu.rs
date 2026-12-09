@@ -387,8 +387,19 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                 crate::ui::window::OpenPageInOtherEngine,
             )
             .disabled(extra.page_engine_switch.is_none()),
-            unavailable("Add Add-on to WebKit Pages"),
-            MenuItem::submenu(Menu::new("Add-ons in WebKit Pages").items([unavailable("No Add-ons")])),
+            MenuItem::action("Add Add-on to WebKit Pages", crate::ui::window::AddAddonToWebKitPages)
+                .disabled(!extra.webkit_addon_page),
+            MenuItem::submenu(Menu::new("Add-ons in WebKit Pages").items(if extra.webkit_addons.is_empty() {
+                vec![unavailable("No Add-ons")]
+            } else {
+                extra
+                    .webkit_addons
+                    .iter()
+                    .map(|(id, title)| {
+                        MenuItem::action(title.clone(), crate::ui::window::RemoveWebKitAddon(id.clone()))
+                    })
+                    .collect()
+            })),
             MenuItem::action(if state.site_has_boost { "Edit Boost" } else { "New Boost" }, EditBoost)
                 .disabled(!state.can_edit_boost),
             MenuItem::action("View Boosts", ViewBoosts),

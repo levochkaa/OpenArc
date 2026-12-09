@@ -334,6 +334,8 @@ pub use page_tools::{SummarizePage, ToggleReader, ToggleSiteDarkMode, ToggleVide
 pub use site_controls::OpenExtensions;
 mod web_app_install;
 pub use web_app_install::InstallCurrentSiteAsApp;
+mod webkit_addons;
+pub use webkit_addons::{AddAddonToWebKitPages, RemoveWebKitAddon};
 mod plugins;
 mod split;
 mod portrait;

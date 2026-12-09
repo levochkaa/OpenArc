@@ -23,10 +23,42 @@ thread_local! {
     static STARTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// How often a new page reads the profile's extensions again at most, so one Chromium installed or switched since
+/// reaches WebKit's pages.
+const EXTENSIONS_REREAD: std::time::Duration = std::time::Duration::from_secs(5);
+
+thread_local! {
+    /// When each profile's extensions went to the layer last.
+    static EXTENSIONS_SYNCED: RefCell<std::collections::HashMap<String, std::time::Instant>> = RefCell::default();
+}
+
 /// The window profile's data folder under Chromium's user data `cache_root`: `<cache_root>/Default`, the folder the
 /// Mac app's WebKit pages key the profile's WebKit store and extensions by (`BrowserRuntimeConfiguration.cachePath`).
 pub fn window_profile_folder(cache_root: &str) -> String {
     std::path::Path::new(cache_root).join(crate::profiles::WINDOW_PROFILE).to_string_lossy().into_owned()
+}
+
+/// Hands the layer the extensions the profile at `profile` runs in WebKit pages (the core's
+/// `webkit_pages::page_extensions`: its Firefox add-ons and Chromium's enabled extensions), as the Mac app's
+/// `BrowserWebKitExtensionHost.syncChromiumExtensions` does; at most every [`EXTENSIONS_REREAD`] unless `force`.
+pub fn sync_extensions(profile: &str, force: bool) {
+    let now = std::time::Instant::now();
+    let due = EXTENSIONS_SYNCED.with(|synced| {
+        let mut synced = synced.borrow_mut();
+        let due = force || synced.get(profile).is_none_or(|last| now.duration_since(*last) >= EXTENSIONS_REREAD);
+        if due {
+            synced.insert(profile.to_owned(), now);
+        }
+        due
+    });
+    if !due {
+        return;
+    }
+    let extensions = openarc_core::extensions::webkit_pages::page_extensions(std::path::Path::new(profile));
+    openarc_webkit::set_extensions(
+        profile,
+        &openarc_core::extensions::webkit_pages::page_extensions_json(&extensions),
+    );
 }
 
 /// Raised when the content rules the core writes change, so stored lists compile again.
@@ -37,7 +69,7 @@ pub struct WebKitEngine {
     /// WebKit is the launch engine).
     tag: PageId,
     /// The data folder of the window's own profile (`…/CEF-<suffix>/Default`, [`window_profile_folder`]): WebKit
-    /// keeps the store the Mac app's WebKit pages of that profile keep.
+    /// keeps the store and runs the extensions the Mac app's WebKit pages of that profile keep and run.
     default_profile: Option<String>,
 }
 
@@ -240,13 +272,21 @@ impl PageEngine for WebKitEngine {
         profile_path: Option<&str>,
     ) -> Option<PageId> {
         let profile = profile_path.or(self.default_profile.as_deref());
+        if let Some(profile) = profile {
+            sync_extensions(profile, false);
+        }
         // SAFETY: the caller vouches for `parent`.
         unsafe { openarc_webkit::create_page(parent, url, hidden, profile) }
     }
 
     unsafe fn create_private_page(&self, parent: *mut c_void, url: &str, hidden: bool) -> Option<PageId> {
+        // A private window's pages run the window profile's extensions allowed in private browsing.
+        let profile = self.default_profile.as_deref();
+        if let Some(profile) = profile {
+            sync_extensions(profile, false);
+        }
         // SAFETY: the caller vouches for `parent`.
-        let page = unsafe { openarc_webkit::create_ephemeral_page(parent, url, hidden) }?;
+        let page = unsafe { openarc_webkit::create_ephemeral_page(parent, url, hidden, profile) }?;
         PRIVATE_PAGES.with(|pages| pages.borrow_mut().insert(page));
         crate::userscripts::note_private_page(page | self.tag);
         Some(page)

@@ -64,6 +64,8 @@ static NSString* const kPrintMessage = @"openArcPrint";
 
 void oa_webkit_page_print(oa_page_id page);
 void oa_webkit_page_close(oa_page_id page);
+void oa_webkit_page_load(oa_page_id page, const char* url);
+void oa_webkit_page_command(oa_page_id page, int command);
 static void AddText(void* list, const char* text);
 
 static oa_webkit_callbacks g_callbacks;
@@ -378,6 +380,20 @@ static NSString* PrintScript(void) {
 @property(nonatomic, strong) NSMutableArray<WKUserScript*>* frameScripts;
 /// The `view-source:` address whose page this page shows now, loaded from the source the layer fetched.
 @property(nonatomic, copy) NSString* sourceAddress;
+/// The extensions of its profile, when it runs any.
+@property(nonatomic, strong) id extensionHost;
+@end
+
+/// One profile's extensions for its WebKit pages, as the Mac app's `BrowserWebKitExtensionHost`
+/// (Sources/Browser/WebKit/BrowserWebKitExtensions.swift): the shell hands it the extensions to run
+/// (`oa_webkit_set_extensions`), and the profile's pages are the tabs of two extension windows, normal and private.
+API_AVAILABLE(macos(15.4))
+@interface OpenArcShellExtensionHost : NSObject <WKWebExtensionControllerDelegate>
+@property(nonatomic, readonly) WKWebExtensionController* controller;
+- (void)registerPage:(OpenArcShellWebKitPage*)page;
+- (void)unregisterPage:(OpenArcShellWebKitPage*)page;
+- (void)focusPage:(OpenArcShellWebKitPage*)page;
+- (void)page:(OpenArcShellWebKitPage*)page changed:(WKWebExtensionTabChangedProperties)properties;
 @end
 
 static NSArray<NSString*>* ObservedKeys(void) {
@@ -440,6 +456,11 @@ static NSMutableDictionary<NSNumber*, NSNumber*>* g_prompt_pages;
 - (BOOL)becomeFirstResponder {
   BOOL accepted = [super becomeFirstResponder];
   OpenArcShellWebKitPage* page = self.page;
+  if (@available(macOS 15.4, *)) {
+    if (accepted && page && !page.closed) {
+      [(OpenArcShellExtensionHost*)page.extensionHost focusPage:page];
+    }
+  }
   if (accepted && page && !page.closed && g_callbacks.page_focused) {
     g_callbacks.page_focused(g_callbacks.context, page.pageID);
   }
@@ -577,6 +598,16 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
   if (self.closed) {
     return;
   }
+  if (@available(macOS 15.4, *)) {
+    WKWebExtensionTabChangedProperties changed = [keyPath isEqualToString:@"title"] ? WKWebExtensionTabChangedPropertiesTitle
+                                                 : [keyPath isEqualToString:@"URL"] ? WKWebExtensionTabChangedPropertiesURL
+                                                 : [keyPath isEqualToString:@"loading"]
+                                                     ? WKWebExtensionTabChangedPropertiesLoading
+                                                     : WKWebExtensionTabChangedPropertiesNone;
+    if (changed != WKWebExtensionTabChangedPropertiesNone) {
+      [(OpenArcShellExtensionHost*)self.extensionHost page:self changed:changed];
+    }
+  }
   if ([keyPath isEqualToString:@"title"]) {
     if (g_callbacks.title_changed) {
       g_callbacks.title_changed(g_callbacks.context, self.pageID, Text(webView.title));
@@ -603,6 +634,9 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
   }
   self.closed = YES;
   WithdrawPrompts(self);
+  if (@available(macOS 15.4, *)) {
+    [(OpenArcShellExtensionHost*)self.extensionHost unregisterPage:self];
+  }
   WKWebView* webView = self.webView;
   for (NSString* key in ObservedKeys()) {
     [webView removeObserver:self forKeyPath:key];
@@ -812,6 +846,11 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
   OpenArcShellWebKitPage* page = [[OpenArcShellWebKitPage alloc] initWithConfiguration:configuration pageID:opened];
   g_pages[@(opened)] = page;
   page.webView.hidden = YES;
+  // WebKit's copy of the opener's configuration carries its extension controller: the new page is the host's tab too.
+  if (@available(macOS 15.4, *)) {
+    page.extensionHost = self.extensionHost;
+    [(OpenArcShellExtensionHost*)page.extensionHost registerPage:page];
+  }
   const NSEventModifierFlags flags = action.modifierFlags;
   const BOOL background = (flags & NSEventModifierFlagCommand) && !(flags & NSEventModifierFlagShift);
   if (g_callbacks.page_opened) {
@@ -1304,6 +1343,510 @@ static void DispatchMouse(WKWebView* view, NSDictionary* params, CGSize viewport
   }
 }
 
+#pragma mark - Extensions
+
+static NSMutableDictionary<NSString*, OpenArcShellExtensionHost*>* g_extension_hosts API_AVAILABLE(macos(15.4));
+
+static NSError* ExtensionUnsupported(void) {
+  return [NSError errorWithDomain:@"OpenArcExtensions"
+                             code:1
+                         userInfo:@{NSLocalizedDescriptionKey : @"WebKit pages do not support this yet."}];
+}
+
+API_AVAILABLE(macos(15.4))
+@interface OpenArcShellExtensionWindow : NSObject <WKWebExtensionWindow>
+@property(nonatomic, weak) OpenArcShellExtensionHost* host;
+@property(nonatomic) BOOL privateWindow;
+@end
+
+/// One WebKit page, as extensions see a tab.
+API_AVAILABLE(macos(15.4))
+@interface OpenArcShellExtensionTab : NSObject <WKWebExtensionTab>
+@property(nonatomic, weak) OpenArcShellExtensionHost* host;
+@property(nonatomic) oa_page_id pageID;
+@property(nonatomic) BOOL privatePage;
+@end
+
+API_AVAILABLE(macos(15.4))
+@interface OpenArcShellExtensionHost ()
+@property(nonatomic, strong) OpenArcShellExtensionWindow* normalWindow;
+@property(nonatomic, strong) OpenArcShellExtensionWindow* privateWindow;
+/// The profile's pages, in the order they opened.
+@property(nonatomic, strong) NSMutableArray<OpenArcShellExtensionTab*>* tabs;
+@property(nonatomic) oa_page_id focusedPage;
+/// Loaded contexts and the folders they came from, by ID.
+@property(nonatomic, strong) NSMutableDictionary<NSString*, WKWebExtensionContext*>* contexts;
+@property(nonatomic, strong) NSMutableDictionary<NSString*, NSString*>* loadedFolders;
+/// What the shell wants running, by ID.
+@property(nonatomic, strong) NSDictionary<NSString*, NSDictionary*>* wanted;
+@property(nonatomic, strong) NSMutableSet<NSString*>* loading;
+- (OpenArcShellExtensionTab*)tabForPageID:(oa_page_id)pageID;
+- (OpenArcShellExtensionTab*)activeTabPrivate:(BOOL)isPrivate;
+- (NSArray<OpenArcShellExtensionTab*>*)tabsPrivate:(BOOL)isPrivate;
+- (OpenArcShellExtensionWindow*)windowPrivate:(BOOL)isPrivate;
+@end
+
+@implementation OpenArcShellExtensionHost
+
+- (instancetype)initWithProfileKey:(NSString*)profileKey {
+  self = [super init];
+  if (!self) {
+    return nil;
+  }
+  // The Mac app's identifier for the profile's controller, so both interfaces keep one extension storage.
+  NSUUID* identifier = StoreIdentifier([@"extensions." stringByAppendingString:profileKey]);
+  _controller = [[WKWebExtensionController alloc]
+      initWithConfiguration:[WKWebExtensionControllerConfiguration configurationWithIdentifier:identifier]];
+  _controller.delegate = self;
+  _tabs = [NSMutableArray array];
+  _contexts = [NSMutableDictionary dictionary];
+  _loadedFolders = [NSMutableDictionary dictionary];
+  _loading = [NSMutableSet set];
+  _wanted = @{};
+  _normalWindow = [[OpenArcShellExtensionWindow alloc] init];
+  _normalWindow.host = self;
+  _privateWindow = [[OpenArcShellExtensionWindow alloc] init];
+  _privateWindow.host = self;
+  _privateWindow.privateWindow = YES;
+  [_controller didOpenWindow:_normalWindow];
+  [_controller didOpenWindow:_privateWindow];
+  return self;
+}
+
+#pragma mark Extensions
+
+/// Loads, unloads and updates the contexts to match `entries` (the shell's JSON: `id`, `name`, `directory`,
+/// `baseHost`, `allowsPrivate`, `grantedPermissions`, `sites`, `grantedMatchPatterns`).
+- (void)setEntries:(NSArray<NSDictionary*>*)entries {
+  NSMutableDictionary<NSString*, NSDictionary*>* wanted = [NSMutableDictionary dictionary];
+  for (NSDictionary* entry in entries) {
+    if ([entry isKindOfClass:NSDictionary.class] && [entry[@"id"] isKindOfClass:NSString.class] &&
+        [entry[@"directory"] isKindOfClass:NSString.class]) {
+      wanted[entry[@"id"]] = entry;
+    }
+  }
+  self.wanted = wanted;
+  for (NSString* identifier in self.contexts.allKeys) {
+    NSDictionary* entry = wanted[identifier];
+    if (!entry || ![entry[@"directory"] isEqualToString:self.loadedFolders[identifier]]) {
+      [self unload:identifier];
+    }
+  }
+  for (NSString* identifier in wanted) {
+    WKWebExtensionContext* context = self.contexts[identifier];
+    if (context) {
+      [self apply:wanted[identifier] to:context];
+    } else {
+      [self load:wanted[identifier]];
+    }
+  }
+}
+
+- (void)load:(NSDictionary*)entry {
+  NSString* identifier = entry[@"id"];
+  NSString* folder = entry[@"directory"];
+  NSString* loadingKey = [NSString stringWithFormat:@"%@\t%@", identifier, folder];
+  if ([self.loading containsObject:loadingKey]) {
+    return;
+  }
+  [self.loading addObject:loadingKey];
+  __weak OpenArcShellExtensionHost* weakSelf = self;
+  [WKWebExtension
+      extensionWithResourceBaseURL:[NSURL fileURLWithPath:folder isDirectory:YES]
+                 completionHandler:^(WKWebExtension* extension, NSError* error) {
+                   dispatch_async(dispatch_get_main_queue(), ^{
+                     OpenArcShellExtensionHost* host = weakSelf;
+                     [host.loading removeObject:loadingKey];
+                     [host finishLoading:identifier folder:folder extension:extension error:error];
+                   });
+                 }];
+}
+
+- (void)finishLoading:(NSString*)identifier
+               folder:(NSString*)folder
+            extension:(WKWebExtension*)extension
+                error:(NSError*)error {
+  // The shell may have changed its mind while WebKit read the files.
+  NSDictionary* entry = self.wanted[identifier];
+  if (!entry || ![entry[@"directory"] isEqualToString:folder] || self.contexts[identifier]) {
+    return;
+  }
+  if (!extension) {
+    NSLog(@"OpenArc: WebKit pages skip %@: %@", identifier, error.localizedDescription);
+    return;
+  }
+  WKWebExtensionContext* context = [WKWebExtensionContext contextForExtension:extension];
+  context.uniqueIdentifier = identifier;
+  NSURL* baseURL = [NSURL URLWithString:[NSString stringWithFormat:@"webkit-extension://%@/", entry[@"baseHost"]]];
+  if (baseURL) {
+    context.baseURL = baseURL;
+  }
+  context.inspectionName = [entry[@"name"] isKindOfClass:NSString.class] ? entry[@"name"] : identifier;
+  [self apply:entry to:context];
+  NSError* loadError = nil;
+  if (![self.controller loadExtensionContext:context error:&loadError]) {
+    NSLog(@"OpenArc: WebKit pages skip %@: %@", identifier, loadError.localizedDescription);
+    return;
+  }
+  self.contexts[identifier] = context;
+  self.loadedFolders[identifier] = folder;
+  for (NSError* problem in extension.errors) {
+    NSLog(@"OpenArc: %@: %@", context.inspectionName, problem.localizedDescription);
+  }
+}
+
+- (void)unload:(NSString*)identifier {
+  WKWebExtensionContext* context = self.contexts[identifier];
+  [self.contexts removeObjectForKey:identifier];
+  [self.loadedFolders removeObjectForKey:identifier];
+  if (context) {
+    [self.controller unloadExtensionContext:context error:nil];
+  }
+}
+
+/// Private access and the grants, as the Mac app's `applyPermissions` sets them.
+- (void)apply:(NSDictionary*)entry to:(WKWebExtensionContext*)context {
+  context.hasAccessToPrivateData = [entry[@"allowsPrivate"] boolValue];
+  NSDate* forever = NSDate.distantFuture;
+  NSMutableDictionary<WKWebExtensionPermission, NSDate*>* permissions = [NSMutableDictionary dictionary];
+  for (NSString* name in [entry[@"grantedPermissions"] isKindOfClass:NSArray.class] ? entry[@"grantedPermissions"] : @[]) {
+    if ([name isKindOfClass:NSString.class]) {
+      permissions[name] = forever;
+    }
+  }
+  context.grantedPermissions = permissions;
+  NSMutableDictionary<WKWebExtensionMatchPattern*, NSDate*>* patterns = [NSMutableDictionary dictionary];
+  void (^grant)(NSString*) = ^(NSString* string) {
+    WKWebExtensionMatchPattern* pattern = [string isKindOfClass:NSString.class]
+                                              ? [[WKWebExtensionMatchPattern alloc] initWithString:string error:nil]
+                                              : nil;
+    if (pattern) {
+      patterns[pattern] = forever;
+    }
+  };
+  if ([entry[@"sites"] isKindOfClass:NSArray.class]) {
+    for (NSString* host in entry[@"sites"]) {
+      if ([host isKindOfClass:NSString.class]) {
+        grant([NSString stringWithFormat:@"*://%@/*", host]);
+        grant([NSString stringWithFormat:@"*://*.%@/*", host]);
+      }
+    }
+  } else {
+    for (WKWebExtensionMatchPattern* pattern in context.webExtension.allRequestedMatchPatterns) {
+      patterns[pattern] = forever;
+    }
+  }
+  for (NSString* string in [entry[@"grantedMatchPatterns"] isKindOfClass:NSArray.class] ? entry[@"grantedMatchPatterns"]
+                                                                                       : @[]) {
+    grant(string);
+  }
+  context.grantedPermissionMatchPatterns = patterns;
+}
+
+/// Clears what an extension kept in WebKit's storage, once it is gone.
+- (void)removeDataOf:(NSString*)identifier {
+  WKWebExtensionController* controller = self.controller;
+  NSSet<WKWebExtensionDataType>* types = WKWebExtensionController.allExtensionDataTypes;
+  [controller fetchDataRecordsOfTypes:types
+                    completionHandler:^(NSArray<WKWebExtensionDataRecord*>* records) {
+                      NSPredicate* mine = [NSPredicate predicateWithBlock:^BOOL(WKWebExtensionDataRecord* record,
+                                                                                NSDictionary* bindings) {
+                        return [record.uniqueIdentifier isEqualToString:identifier];
+                      }];
+                      NSArray* matching = [records filteredArrayUsingPredicate:mine];
+                      if (matching.count > 0) {
+                        [controller removeDataOfTypes:types fromDataRecords:matching completionHandler:^{
+                        }];
+                      }
+                    }];
+}
+
+#pragma mark Pages
+
+- (void)registerPage:(OpenArcShellWebKitPage*)page {
+  if (!page || [self tabForPageID:page.pageID]) {
+    return;
+  }
+  OpenArcShellExtensionTab* tab = [[OpenArcShellExtensionTab alloc] init];
+  tab.host = self;
+  tab.pageID = page.pageID;
+  tab.privatePage = page.isEphemeral;
+  [self.tabs addObject:tab];
+  [self.controller didOpenTab:tab];
+}
+
+- (void)unregisterPage:(OpenArcShellWebKitPage*)page {
+  OpenArcShellExtensionTab* tab = [self tabForPageID:page.pageID];
+  if (!tab) {
+    return;
+  }
+  [self.tabs removeObject:tab];
+  if (self.focusedPage == page.pageID) {
+    self.focusedPage = 0;
+  }
+  [self.controller didCloseTab:tab windowIsClosing:NO];
+}
+
+- (void)focusPage:(OpenArcShellWebKitPage*)page {
+  OpenArcShellExtensionTab* tab = [self tabForPageID:page.pageID];
+  if (!tab || self.focusedPage == page.pageID) {
+    return;
+  }
+  OpenArcShellExtensionTab* previous = [self tabForPageID:self.focusedPage];
+  self.focusedPage = page.pageID;
+  [self.controller didActivateTab:tab previousActiveTab:previous];
+  [self.controller didFocusWindow:[self windowPrivate:tab.privatePage]];
+}
+
+- (void)page:(OpenArcShellWebKitPage*)page changed:(WKWebExtensionTabChangedProperties)properties {
+  OpenArcShellExtensionTab* tab = [self tabForPageID:page.pageID];
+  if (tab) {
+    [self.controller didChangeTabProperties:properties forTab:tab];
+  }
+}
+
+- (OpenArcShellExtensionTab*)tabForPageID:(oa_page_id)pageID {
+  for (OpenArcShellExtensionTab* tab in self.tabs) {
+    if (tab.pageID == pageID) {
+      return tab;
+    }
+  }
+  return nil;
+}
+
+- (NSArray<OpenArcShellExtensionTab*>*)tabsPrivate:(BOOL)isPrivate {
+  return [self.tabs filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(OpenArcShellExtensionTab* tab,
+                                                                                     NSDictionary* bindings) {
+                      return tab.privatePage == isPrivate;
+                    }]];
+}
+
+- (OpenArcShellExtensionTab*)activeTabPrivate:(BOOL)isPrivate {
+  OpenArcShellExtensionTab* focused = [self tabForPageID:self.focusedPage];
+  if (focused && focused.privatePage == isPrivate) {
+    return focused;
+  }
+  return [self tabsPrivate:isPrivate].lastObject;
+}
+
+- (OpenArcShellExtensionWindow*)windowPrivate:(BOOL)isPrivate {
+  return isPrivate ? self.privateWindow : self.normalWindow;
+}
+
+#pragma mark WKWebExtensionControllerDelegate
+
+- (NSArray<id<WKWebExtensionWindow>>*)webExtensionController:(WKWebExtensionController*)controller
+                              openWindowsForExtensionContext:(WKWebExtensionContext*)context {
+  return context.hasAccessToPrivateData ? @[ self.normalWindow, self.privateWindow ] : @[ self.normalWindow ];
+}
+
+- (id<WKWebExtensionWindow>)webExtensionController:(WKWebExtensionController*)controller
+                  focusedWindowForExtensionContext:(WKWebExtensionContext*)context {
+  const BOOL isPrivate = [self tabForPageID:self.focusedPage].privatePage;
+  return isPrivate && !context.hasAccessToPrivateData ? nil : [self windowPrivate:isPrivate];
+}
+
+// A new tab opens through the page that is showing; it stays a web page.
+- (void)webExtensionController:(WKWebExtensionController*)controller
+    openNewTabUsingConfiguration:(WKWebExtensionTabConfiguration*)configuration
+             forExtensionContext:(WKWebExtensionContext*)context
+               completionHandler:(void (^)(id<WKWebExtensionTab>, NSError*))completionHandler {
+  NSURL* url = configuration.url;
+  NSString* scheme = url.scheme.lowercaseString;
+  OpenArcShellExtensionTab* from = [self tabForPageID:self.focusedPage] ?: self.tabs.lastObject;
+  if (!url || !([scheme isEqualToString:@"http"] || [scheme isEqualToString:@"https"]) || !from ||
+      !g_callbacks.open_requested) {
+    completionHandler(nil, ExtensionUnsupported());
+    return;
+  }
+  g_callbacks.open_requested(g_callbacks.context, from.pageID, Text(url.absoluteString), configuration.shouldBeActive);
+  completionHandler(nil, nil);
+}
+
+// Chromium's prompt granted what the extension has; WebKit pages add nothing.
+- (void)webExtensionController:(WKWebExtensionController*)controller
+          promptForPermissions:(NSSet<WKWebExtensionPermission>*)permissions
+                         inTab:(id<WKWebExtensionTab>)tab
+           forExtensionContext:(WKWebExtensionContext*)context
+             completionHandler:(void (^)(NSSet<WKWebExtensionPermission>*, NSDate*))completionHandler {
+  completionHandler([NSSet set], nil);
+}
+
+- (void)webExtensionController:(WKWebExtensionController*)controller
+    promptForPermissionMatchPatterns:(NSSet<WKWebExtensionMatchPattern*>*)matchPatterns
+                               inTab:(id<WKWebExtensionTab>)tab
+                 forExtensionContext:(WKWebExtensionContext*)context
+                   completionHandler:(void (^)(NSSet<WKWebExtensionMatchPattern*>*, NSDate*))completionHandler {
+  completionHandler([NSSet set], nil);
+}
+
+@end
+
+@implementation OpenArcShellExtensionWindow
+
+- (NSArray<id<WKWebExtensionTab>>*)tabsForWebExtensionContext:(WKWebExtensionContext*)context {
+  return [self.host tabsPrivate:self.privateWindow] ?: @[];
+}
+
+- (id<WKWebExtensionTab>)activeTabForWebExtensionContext:(WKWebExtensionContext*)context {
+  return [self.host activeTabPrivate:self.privateWindow];
+}
+
+- (WKWebExtensionWindowType)windowTypeForWebExtensionContext:(WKWebExtensionContext*)context {
+  return WKWebExtensionWindowTypeNormal;
+}
+
+- (WKWebExtensionWindowState)windowStateForWebExtensionContext:(WKWebExtensionContext*)context {
+  return WKWebExtensionWindowStateNormal;
+}
+
+- (BOOL)isPrivateForWebExtensionContext:(WKWebExtensionContext*)context {
+  return self.privateWindow;
+}
+
+- (CGRect)frameForWebExtensionContext:(WKWebExtensionContext*)context {
+  return View([self.host activeTabPrivate:self.privateWindow].pageID).window.frame;
+}
+
+- (CGRect)screenFrameForWebExtensionContext:(WKWebExtensionContext*)context {
+  return View([self.host activeTabPrivate:self.privateWindow].pageID).window.screen.frame;
+}
+
+@end
+
+@implementation OpenArcShellExtensionTab
+
+- (id<WKWebExtensionWindow>)windowForWebExtensionContext:(WKWebExtensionContext*)context {
+  return View(self.pageID) ? [self.host windowPrivate:self.privatePage] : nil;
+}
+
+- (NSUInteger)indexInWindowForWebExtensionContext:(WKWebExtensionContext*)context {
+  const NSUInteger index = [[self.host tabsPrivate:self.privatePage] indexOfObject:self];
+  return index == NSNotFound ? 0 : index;
+}
+
+- (WKWebView*)webViewForWebExtensionContext:(WKWebExtensionContext*)context {
+  return View(self.pageID);
+}
+
+- (NSString*)titleForWebExtensionContext:(WKWebExtensionContext*)context {
+  return View(self.pageID).title;
+}
+
+- (NSURL*)urlForWebExtensionContext:(WKWebExtensionContext*)context {
+  return View(self.pageID).URL;
+}
+
+- (BOOL)isLoadingCompleteForWebExtensionContext:(WKWebExtensionContext*)context {
+  return !View(self.pageID).isLoading;
+}
+
+- (BOOL)isSelectedForWebExtensionContext:(WKWebExtensionContext*)context {
+  return [self.host activeTabPrivate:self.privatePage] == self;
+}
+
+- (void)loadURL:(NSURL*)url
+    forWebExtensionContext:(WKWebExtensionContext*)context
+         completionHandler:(void (^)(NSError*))completionHandler {
+  oa_webkit_page_load(self.pageID, Text(url.absoluteString));
+  completionHandler(nil);
+}
+
+- (void)reloadFromOrigin:(BOOL)fromOrigin
+    forWebExtensionContext:(WKWebExtensionContext*)context
+         completionHandler:(void (^)(NSError*))completionHandler {
+  oa_webkit_page_command(self.pageID, fromOrigin ? 4 : 2);
+  completionHandler(nil);
+}
+
+- (void)goBackForWebExtensionContext:(WKWebExtensionContext*)context
+                   completionHandler:(void (^)(NSError*))completionHandler {
+  oa_webkit_page_command(self.pageID, 0);
+  completionHandler(nil);
+}
+
+- (void)goForwardForWebExtensionContext:(WKWebExtensionContext*)context
+                      completionHandler:(void (^)(NSError*))completionHandler {
+  oa_webkit_page_command(self.pageID, 1);
+  completionHandler(nil);
+}
+
+// As a page closing itself: the shell closes its tab.
+- (void)closeForWebExtensionContext:(WKWebExtensionContext*)context
+                  completionHandler:(void (^)(NSError*))completionHandler {
+  oa_webkit_page_close(self.pageID);
+  completionHandler(nil);
+}
+
+- (void)takeSnapshotUsingConfiguration:(WKSnapshotConfiguration*)configuration
+                forWebExtensionContext:(WKWebExtensionContext*)context
+                     completionHandler:(void (^)(NSImage*, NSError*))completionHandler {
+  WKWebView* webView = View(self.pageID);
+  if (!webView) {
+    completionHandler(nil, nil);
+    return;
+  }
+  [webView takeSnapshotWithConfiguration:configuration completionHandler:completionHandler];
+}
+
+- (BOOL)shouldGrantPermissionsOnUserGestureForWebExtensionContext:(WKWebExtensionContext*)context {
+  return YES;
+}
+
+@end
+
+/// The profile's host, made on first use; nil for an empty key.
+static id ExtensionHost(NSString* profileKey) {
+  if (@available(macOS 15.4, *)) {
+    if (profileKey.length == 0) {
+      return nil;
+    }
+    if (!g_extension_hosts) {
+      g_extension_hosts = [NSMutableDictionary dictionary];
+    }
+    OpenArcShellExtensionHost* host = g_extension_hosts[profileKey];
+    if (!host) {
+      host = [[OpenArcShellExtensionHost alloc] initWithProfileKey:profileKey];
+      g_extension_hosts[profileKey] = host;
+    }
+    return host;
+  }
+  return nil;
+}
+
+/// The extensions the profile at `profile_key` runs in its pages, as JSON (the core's `page_extensions_json`):
+/// new ones load, gone or moved ones unload, and the rest take their grants and private access anew.
+void oa_webkit_set_extensions(const char* profile_key, const char* json) {
+  if (@available(macOS 15.4, *)) {
+    NSData* data = [String(json) dataUsingEncoding:NSUTF8StringEncoding];
+    id entries = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+    [(OpenArcShellExtensionHost*)ExtensionHost(String(profile_key))
+        setEntries:[entries isKindOfClass:NSArray.class] ? entries : @[]];
+  }
+}
+
+/// Clears the WebKit storage of an extension the profile at `profile_key` no longer has.
+void oa_webkit_remove_extension_data(const char* profile_key, const char* identifier) {
+  if (@available(macOS 15.4, *)) {
+    [(OpenArcShellExtensionHost*)ExtensionHost(String(profile_key)) removeDataOf:String(identifier)];
+  }
+}
+
+/// Reads an unpacked extension as WebKit does; `done` gets NULL when it can run, else why not, on the main thread.
+void oa_webkit_check_extension(const char* directory, void (*done)(void* context, const char* error), void* context) {
+  if (@available(macOS 15.4, *)) {
+    [WKWebExtension extensionWithResourceBaseURL:[NSURL fileURLWithPath:String(directory) isDirectory:YES]
+                               completionHandler:^(WKWebExtension* extension, NSError* error) {
+                                 dispatch_async(dispatch_get_main_queue(), ^{
+                                   done(context, extension ? NULL
+                                                           : Text(error.localizedDescription ?: @"unreadable"));
+                                 });
+                               }];
+    return;
+  }
+  done(context, "WebKit extensions need macOS 15.4");
+}
+
 #pragma mark - The shell's calls
 
 void oa_webkit_set_callbacks(const oa_webkit_callbacks* callbacks) {
@@ -1320,7 +1863,9 @@ void oa_webkit_set_dialog_strings(const char* ok, const char* cancel, const char
   g_dialog_title = String(title);
 }
 
-static OpenArcShellWebKitPage* MakePage(NSView* container, const char* url, bool hidden, WKWebsiteDataStore* store) {
+/// A page in `container`; `extensionsKey` names the profile whose extensions it runs (none when empty).
+static OpenArcShellWebKitPage* MakePage(NSView* container, const char* url, bool hidden, WKWebsiteDataStore* store,
+                                        NSString* extensionsKey) {
   if (!container) {
     return nil;
   }
@@ -1328,8 +1873,17 @@ static OpenArcShellWebKitPage* MakePage(NSView* container, const char* url, bool
     g_pages = [NSMutableDictionary dictionary];
   }
   const oa_page_id pageID = g_next_page++;
-  OpenArcShellWebKitPage* page = [[OpenArcShellWebKitPage alloc] initWithConfiguration:NewConfiguration(store)
-                                                                                pageID:pageID];
+  WKWebViewConfiguration* configuration = NewConfiguration(store);
+  id host = nil;
+  if (@available(macOS 15.4, *)) {
+    host = ExtensionHost(extensionsKey);
+    configuration.webExtensionController = [(OpenArcShellExtensionHost*)host controller];
+  }
+  OpenArcShellWebKitPage* page = [[OpenArcShellWebKitPage alloc] initWithConfiguration:configuration pageID:pageID];
+  if (@available(macOS 15.4, *)) {
+    page.extensionHost = host;
+    [(OpenArcShellExtensionHost*)host registerPage:page];
+  }
   WKWebView* webView = page.webView;
   webView.frame = container.bounds;
   webView.hidden = hidden;
@@ -1354,16 +1908,17 @@ static OpenArcShellWebKitPage* MakePage(NSView* container, const char* url, bool
 /// A page in the profile whose data folder is `profile_key` (the Mac app's store for it), or the app's default store
 /// for an empty key.
 oa_page_id oa_webkit_page_create(void* parent, const char* url, bool hidden, const char* profile_key) {
-  return MakePage((__bridge NSView*)parent, url, hidden, DataStore(String(profile_key))).pageID;
+  return MakePage((__bridge NSView*)parent, url, hidden, DataStore(String(profile_key)), String(profile_key)).pageID;
 }
 
 /// A page that keeps no website data, for a private window; every private page shares one store while the app runs,
-/// as the Mac app's do.
-oa_page_id oa_webkit_page_create_ephemeral(void* parent, const char* url, bool hidden) {
+/// as the Mac app's do. It runs the extensions of the profile at `extensions_key` that are allowed in private
+/// browsing.
+oa_page_id oa_webkit_page_create_ephemeral(void* parent, const char* url, bool hidden, const char* extensions_key) {
   if (!g_ephemeral_store) {
     g_ephemeral_store = [WKWebsiteDataStore nonPersistentDataStore];
   }
-  return MakePage((__bridge NSView*)parent, url, hidden, g_ephemeral_store).pageID;
+  return MakePage((__bridge NSView*)parent, url, hidden, g_ephemeral_store, String(extensions_key)).pageID;
 }
 
 /// Puts a page WebKit opened (`page_opened`) into the shell's container.
