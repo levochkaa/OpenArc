@@ -83,6 +83,10 @@ unsafe extern "C" {
     fn oa_chrome_set_small_window_link(handler: extern "C" fn(*mut c_void, *const c_char), context: *mut c_void);
     fn oa_chrome_set_peek_link(handler: extern "C" fn(*mut c_void, PageId, *const c_char), context: *mut c_void);
     fn oa_chrome_set_sign_in_callback(handler: extern "C" fn(*mut c_void, PageId, *const c_char), context: *mut c_void);
+    fn oa_chrome_set_ladybird_scheme_pages(
+        provider: extern "C" fn(*mut c_void, *const c_char, SchemePageAnswer, *mut c_void),
+        context: *mut c_void,
+    );
     fn oa_chrome_load(framework_binary: *const c_char) -> bool;
     fn oa_chrome_main(
         argc: c_int,
@@ -481,6 +485,33 @@ pub fn set_sign_in_callback(handler: impl Fn(PageId, &str) + 'static) {
     let handler: Box<Box<dyn Fn(PageId, &str)>> = Box::new(Box::new(handler));
     // SAFETY: the box lives for the process; the shim calls it on the main thread.
     unsafe { oa_chrome_set_sign_in_callback(trampoline, Box::into_raw(handler).cast()) }
+}
+
+type SchemePageAnswer = extern "C" fn(*mut c_void, c_int, *const c_char);
+
+/// What a Ladybird page shows at an `openarc://` address the shell serves.
+pub enum SchemePage {
+    /// The page's status and HTML.
+    Html(u16, String),
+    /// The shell took the address itself (the passwords page's Open Settings): the navigation stops.
+    Taken,
+}
+
+/// Sets the pages Ladybird's tabs show at `openarc://` addresses other than a shared page's (which goes to
+/// [`set_sign_in_callback`]) and those Ladybird keeps itself (its settings), as the Mac app's `ladybirdPageHTML`
+/// gives them. Called on the main thread as a page loads; set once, it lives for the process.
+pub fn set_ladybird_scheme_pages(provider: impl Fn(&str) -> SchemePage + 'static) {
+    extern "C" fn trampoline(context: *mut c_void, url: *const c_char, answer: SchemePageAnswer, slot: *mut c_void) {
+        // SAFETY: the box `set_ladybird_scheme_pages` leaked for the process.
+        let provider = unsafe { &*context.cast::<Box<dyn Fn(&str) -> SchemePage>>() };
+        if let SchemePage::Html(status, html) = provider(&text(url)) {
+            let html = CString::new(html.replace('\0', "")).unwrap_or_default();
+            answer(slot, c_int::from(status), html.as_ptr());
+        }
+    }
+    let provider: Box<Box<dyn Fn(&str) -> SchemePage>> = Box::new(Box::new(provider));
+    // SAFETY: the box lives for the process; the shim calls it on the main thread.
+    unsafe { oa_chrome_set_ladybird_scheme_pages(trampoline, Box::into_raw(provider).cast()) }
 }
 
 /// Makes a page for a tab inside `parent`, an NSView it fills.

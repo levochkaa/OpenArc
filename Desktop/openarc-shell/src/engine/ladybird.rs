@@ -2,9 +2,157 @@
 //! `BrowserChromePage`s, which the Chrome engine's layer (`openarc_chrome`) keeps and drives beside Chrome's: their ids
 //! carry [`openarc_chrome::LADYBIRD_PAGE_TAG`] and their events come through that layer's sink.
 
-use std::ffi::c_void;
+use std::{
+    cell::RefCell,
+    collections::{HashMap, HashSet},
+    ffi::c_void,
+    path::Path,
+};
+
+use openarc_chrome::SchemePage;
+use openarc_core::web::internal_pages::{
+    CoreInternalPageEngine, CoreInternalPageKind, internal_page, internal_page_html, is_password_settings_url,
+    message_page_html, password_settings_url,
+};
 
 use super::{ChromeEngine, MediaAction, PageCommand, PageEngine, PageId};
+use crate::ui::settings::strings::t;
+
+type ScriptProvider = Box<dyn Fn(&str) -> Vec<String>>;
+
+thread_local! {
+    /// The scripts a document of an address runs (a site's Boost), as the windows hand them to every engine.
+    static DOCUMENT_SCRIPTS: RefCell<Option<ScriptProvider>> = const { RefCell::new(None) };
+    /// Each Ladybird page's address, for the scripts it runs once loaded.
+    static ADDRESSES: RefCell<HashMap<PageId, String>> = RefCell::new(HashMap::new());
+    /// The Ladybird pages loading now, and those whose load just finished: the layer reports a page's state again
+    /// on each change of address or history.
+    static LOADING: RefCell<HashSet<PageId>> = RefCell::new(HashSet::new());
+    static FINISHED: RefCell<HashSet<PageId>> = RefCell::new(HashSet::new());
+}
+
+/// Follows whether a Ladybird page loads: true when the page runs [`scripts_after_load`], once a load it started has
+/// finished, as the Mac app's tab does (`webKitPageDidChangeLoading`). The layer reports the finished load before the
+/// address the page ended at, then the state again with it, so the scripts wait for that second report.
+pub fn note_loading(page: PageId, loading: bool) -> bool {
+    let started = LOADING.with(|pages| {
+        let mut pages = pages.borrow_mut();
+        if loading {
+            pages.insert(page);
+            false
+        } else {
+            pages.remove(&page)
+        }
+    });
+    FINISHED.with(|pages| {
+        let mut pages = pages.borrow_mut();
+        if loading {
+            pages.remove(&page);
+            false
+        } else if started {
+            pages.insert(page);
+            false
+        } else {
+            pages.remove(&page)
+        }
+    })
+}
+
+/// What a Ladybird page runs once its document has loaded, as it cannot run a script as the document starts: the
+/// site's Boost, then the userscripts' `loaded_source`, as the Mac app's Ladybird tabs run them
+/// (`runLoadedUserScriptsInPage`). Each runs at most once per document. A private page runs none.
+pub fn scripts_after_load(page: PageId) -> Vec<String> {
+    if crate::userscripts::is_private_page(page) {
+        return Vec::new();
+    }
+    let url = ADDRESSES.with(|addresses| addresses.borrow().get(&page).cloned()).unwrap_or_default();
+    if url.is_empty() || url == "about:blank" {
+        return Vec::new();
+    }
+    let mut scripts =
+        DOCUMENT_SCRIPTS.with(|provider| provider.borrow().as_ref().map(|provider| provider(&url))).unwrap_or_default();
+    scripts.extend(crate::userscripts::loaded_page_scripts(page));
+    // Each is a statement; as an expression it runs as soon as the console takes it, where the layer would first wait
+    // for a statement to fail as one.
+    scripts.into_iter().map(|script| format!("(() => {{\n{script}\n}})()")).collect()
+}
+
+/// Follows a Ladybird page's address, and forgets the page once it closed.
+pub fn note_address(page: PageId, url: Option<&str>) {
+    ADDRESSES.with(|addresses| match url {
+        Some(url) => addresses.borrow_mut().insert(page, url.to_owned()),
+        None => addresses.borrow_mut().remove(&page),
+    });
+    if url.is_none() {
+        LOADING.with(|pages| pages.borrow_mut().remove(&page));
+        FINISHED.with(|pages| pages.borrow_mut().remove(&page));
+    }
+}
+
+/// Gives Ladybird's tabs the app's `openarc://` pages, as the Mac app's `BrowserLadybirdEngineMain.mm` does; the
+/// passwords page's Open Settings link runs `open_passwords` instead (Settings ▸ Passwords). Set once.
+pub fn install_scheme_pages(open_passwords: impl Fn() + 'static) {
+    let resources = std::env::current_exe()
+        .ok()
+        .and_then(|program| {
+            program
+                .ancestors()
+                .find(|folder| folder.file_name().is_some_and(|name| name == "Contents"))
+                .map(|contents| contents.join("Resources"))
+        })
+        .unwrap_or_default();
+    openarc_chrome::set_ladybird_scheme_pages(move |url| {
+        if is_password_settings_url(url.to_owned()) {
+            open_passwords();
+            return SchemePage::Taken;
+        }
+        scheme_page(url, &resources)
+    });
+}
+
+/// The page for an internal address on Ladybird (`BrowserWebKitInternalPages.ladybirdPageHTML`): the Easel's and
+/// the note's empty pages, the credits from `resources`, the passwords page that points at Settings, and a short
+/// page for the pages Ladybird keeps no counterpart for. Ladybird shows its own settings before it asks.
+pub fn scheme_page(url: &str, resources: &Path) -> SchemePage {
+    let not_found = || SchemePage::Html(404, internal_page_html(CoreInternalPageKind::NotFound).unwrap_or_default());
+    match internal_page(url.to_owned(), CoreInternalPageEngine::Ladybird) {
+        CoreInternalPageKind::Credits => ["CEFCredits.html", "Credits.html"]
+            .iter()
+            .find_map(|name| std::fs::read_to_string(resources.join(name)).ok())
+            .map_or_else(not_found, |html| SchemePage::Html(200, html)),
+        CoreInternalPageKind::Passwords => SchemePage::Html(
+            200,
+            message_page_html(
+                t("browser.settings.passwords"),
+                t("browser.internal_page.passwords_in_settings"),
+                Some(t("browser.share.open_settings")),
+                Some(password_settings_url()),
+            ),
+        ),
+        CoreInternalPageKind::Unavailable => SchemePage::Html(
+            200,
+            message_page_html(
+                t("browser.webkit_engine.internal_page.title"),
+                t("browser.webkit_engine.internal_page"),
+                None,
+                None,
+            ),
+        ),
+        CoreInternalPageKind::UnavailableOnLadybird => SchemePage::Html(
+            200,
+            message_page_html(
+                t("browser.ladybird_engine.internal_page.title"),
+                t("browser.ladybird_engine.internal_page"),
+                None,
+                None,
+            ),
+        ),
+        CoreInternalPageKind::NotFound => not_found(),
+        page @ (CoreInternalPageKind::Easel | CoreInternalPageKind::Note) => {
+            internal_page_html(page).map_or_else(not_found, |html| SchemePage::Html(200, html))
+        }
+    }
+}
 
 pub struct LadybirdEngine;
 
@@ -32,11 +180,20 @@ impl PageEngine for LadybirdEngine {
 
     unsafe fn create_private_page(&self, parent: *mut c_void, url: &str, hidden: bool) -> Option<PageId> {
         // SAFETY: the caller vouches for `parent`.
-        unsafe { openarc_chrome::create_ladybird_page(parent, url, hidden, None, true) }
+        let page = unsafe { openarc_chrome::create_ladybird_page(parent, url, hidden, None, true) };
+        if let Some(page) = page {
+            crate::userscripts::note_private_page(page);
+        }
+        page
     }
 
     fn has_private_pages(&self) -> bool {
         true
+    }
+
+    /// Kept for [`scripts_after_load`]: Ladybird has no hook as a document starts.
+    fn set_document_scripts(&self, provider: Box<dyn Fn(&str) -> Vec<String>>) {
+        DOCUMENT_SCRIPTS.with(|slot| *slot.borrow_mut() = Some(provider));
     }
 
     /// Ladybird takes the address as it is: its layer answers `openarc://` itself.
@@ -159,5 +316,57 @@ impl PageEngine for LadybirdEngine {
 
     fn quit(&self) {
         openarc_chrome::quit_ladybird();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn html(page: SchemePage) -> (u16, String) {
+        match page {
+            SchemePage::Html(status, html) => (status, html),
+            SchemePage::Taken => panic!("taken"),
+        }
+    }
+
+    #[test]
+    fn runs_scripts_once_a_started_load_finishes() {
+        let page = openarc_chrome::LADYBIRD_PAGE_TAG | 7;
+        // A new page reports itself loaded at about:blank before it starts.
+        assert!(!note_loading(page, false));
+        assert!(!note_loading(page, true));
+        assert!(!note_loading(page, true));
+        // The finished load, then the state again with the address the page ended at.
+        assert!(!note_loading(page, false));
+        assert!(note_loading(page, false));
+        // Later reports of the loaded page run nothing more.
+        assert!(!note_loading(page, false));
+        DOCUMENT_SCRIPTS.with(|slot| *slot.borrow_mut() = Some(Box::new(|url: &str| vec![format!("boost({url:?});")])));
+        note_address(page, Some("about:blank"));
+        assert!(scripts_after_load(page).is_empty());
+        note_address(page, Some("https://example.com/"));
+        let scripts = scripts_after_load(page);
+        assert_eq!(scripts[0], "(() => {\nboost(\"https://example.com/\");\n})()");
+        crate::userscripts::note_private_page(page);
+        assert!(scripts_after_load(page).is_empty());
+        note_address(page, None);
+    }
+
+    #[test]
+    fn serves_the_mac_apps_pages() {
+        let resources = std::env::temp_dir().join(format!("openarc-ladybird-pages-{}", std::process::id()));
+        std::fs::create_dir_all(&resources).unwrap();
+        std::fs::write(resources.join("Credits.html"), "<h1>Credits</h1>").unwrap();
+        assert_eq!(html(scheme_page("openarc://credits/", &resources)), (200, "<h1>Credits</h1>".to_owned()));
+        let (status, easel) = html(scheme_page("openarc://easel/E1", &resources));
+        assert_eq!(status, 200);
+        assert!(easel.contains("<title>Easel</title>"));
+        let (_, extensions) = html(scheme_page("openarc://extensions/", &resources));
+        assert!(extensions.contains("Not Available in Ladybird"), "{extensions}");
+        let (_, passwords) = html(scheme_page("openarc://password-manager/", &resources));
+        assert!(passwords.contains(&password_settings_url()), "{passwords}");
+        assert_eq!(html(scheme_page("openarc://nothing/", &resources)).0, 404);
+        std::fs::remove_dir_all(&resources).ok();
     }
 }

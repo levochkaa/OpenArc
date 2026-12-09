@@ -12,7 +12,10 @@ pub mod switching;
 pub mod webkit;
 
 #[cfg(target_os = "macos")]
-pub use ladybird::LadybirdEngine;
+pub use ladybird::{
+    LadybirdEngine, install_scheme_pages as install_ladybird_scheme_pages, note_address as ladybird_note_address,
+    note_loading as ladybird_note_loading, scripts_after_load as ladybird_scripts_after_load,
+};
 pub use site_engines::set_rule as set_site_engine;
 pub use switching::{EngineKind, PageEngines, apply_preferred_engine, engines};
 #[cfg(target_os = "macos")]

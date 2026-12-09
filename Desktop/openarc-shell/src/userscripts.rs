@@ -2,7 +2,8 @@
 //! engine runs. The Chrome engine runs no extension of OpenArc's, so its pages take each script's
 //! `document_start_source` as each document starts, with the Boosts, as the Mac app's Chrome engine tabs ask
 //! `BrowserPageScripts.userScriptsProvider`: each script checks the address against its own rules and waits for its
-//! `@run-at`. Private pages run none. The folder is read again when a file in it changes. No GPUI here.
+//! `@run-at`. Ladybird's pages, which cannot run a script as a document starts, run each script's `loaded_source` once
+//! the page has loaded. Private pages run none. The folder is read again when a file in it changes. No GPUI here.
 
 use std::{cell::RefCell, collections::HashSet, path::PathBuf, time::SystemTime};
 
@@ -86,7 +87,17 @@ pub fn read_with_problems(folder: &std::path::Path, generation: u64) -> CoreUser
 /// The scripts a frame's new document runs as it starts: none in a private page, and those that leave frames alone
 /// only in the main frame.
 pub fn page_scripts(page: PageId, main_frame: bool) -> Vec<String> {
-    if PRIVATE_PAGES.with(|pages| pages.borrow().contains(&page)) {
+    current(page, |scripts| select(scripts, main_frame))
+}
+
+/// The scripts a page's main document runs once it has loaded, on an engine that cannot run them as it starts
+/// (Ladybird): each script's `loaded_source`, which runs at most once per document. None in a private page.
+pub fn loaded_page_scripts(page: PageId) -> Vec<String> {
+    current(page, |scripts| scripts.iter().map(|script| script.loaded_source.clone()).collect())
+}
+
+fn current(page: PageId, pick: impl FnOnce(&[CoreUserScript]) -> Vec<String>) -> Vec<String> {
+    if is_private_page(page) {
         return Vec::new();
     }
     let folder = folder();
@@ -98,7 +109,7 @@ pub fn page_scripts(page: PageId, main_frame: bool) -> Vec<String> {
             scripts.scripts = read(&folder, scripts.generation);
             scripts.signature = Some(current);
         }
-        select(&scripts.scripts, main_frame)
+        pick(&scripts.scripts)
     })
 }
 
@@ -113,6 +124,10 @@ fn select(scripts: &[CoreUserScript], main_frame: bool) -> Vec<String> {
 /// A page of a private window: its documents run no userscripts.
 pub fn note_private_page(page: PageId) {
     PRIVATE_PAGES.with(|pages| pages.borrow_mut().insert(page));
+}
+
+pub fn is_private_page(page: PageId) -> bool {
+    PRIVATE_PAGES.with(|pages| pages.borrow().contains(&page))
 }
 
 #[cfg(test)]

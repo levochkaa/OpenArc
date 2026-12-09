@@ -220,6 +220,17 @@ pub(crate) fn open_first(
             }
         })
         .detach();
+        // Ladybird's tabs show the app's openarc:// pages; the passwords page's link opens Settings ▸ Passwords.
+        let (opens, opened) = async_channel::unbounded::<()>();
+        crate::engine::install_ladybird_scheme_pages(move || {
+            opens.try_send(()).ok();
+        });
+        cx.spawn(async move |cx| {
+            while opened.recv().await.is_ok() {
+                cx.update(|cx| crate::ui::settings::open(Some(crate::ui::settings::Pane::Passwords), cx));
+            }
+        })
+        .detach();
     }
     if activate {
         cx.activate(true);
@@ -650,6 +661,7 @@ fn event_page(event: &PageEvent) -> Option<PageId> {
 /// panel, one closing as its window went) reports its coming and going to every window and the rest to the front
 /// one, as do downloads.
 fn route(event: PageEvent, cx: &mut App) {
+    run_loaded_userscripts(&event, cx);
     let Some(windows) = cx.try_global::<Windows>() else { return };
     let to_all = matches!(event, PageEvent::AllClosed | PageEvent::Created(_) | PageEvent::Closed(_));
     let page = event_page(&event);
@@ -679,6 +691,38 @@ fn route(event: PageEvent, cx: &mut App) {
     for target in targets {
         target.try_send(event.clone()).ok();
     }
+}
+
+/// Ladybird cannot run a script as a document starts, so its pages run the site's Boost and the userscripts once
+/// loaded, at most once per document (`engine::ladybird_scripts_after_load`). A page a private page opened is private
+/// too.
+fn run_loaded_userscripts(event: &PageEvent, cx: &App) {
+    if let PageEvent::Opened { opener, page, .. } = event
+        && crate::userscripts::is_private_page(*opener)
+    {
+        crate::userscripts::note_private_page(*page);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use crate::engine::{ladybird_note_address, ladybird_note_loading, ladybird_scripts_after_load};
+        let ladybird = |page: PageId| page & openarc_chrome::LADYBIRD_PAGE_TAG != 0;
+        match event {
+            PageEvent::AddressChanged(page, url) if ladybird(*page) => ladybird_note_address(*page, Some(url)),
+            PageEvent::Closed(page) if ladybird(*page) => ladybird_note_address(*page, None),
+            PageEvent::LoadingChanged { page, loading, .. } if ladybird(*page) => {
+                if !ladybird_note_loading(*page, *loading) {
+                    return;
+                }
+                let Some((engine, _)) = engine(cx) else { return };
+                for script in ladybird_scripts_after_load(*page) {
+                    engine.evaluate(*page, &script, Box::new(|_| {}));
+                }
+            }
+            _ => {}
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = cx;
 }
 
 /// After an engine switch: every browser window's tabs move to the engine pages open on now.

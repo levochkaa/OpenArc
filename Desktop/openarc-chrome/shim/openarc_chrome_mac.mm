@@ -503,8 +503,37 @@ void oa_chrome_set_callbacks(const oa_chrome_callbacks* callbacks) {
   }
 }
 
-/// Ladybird's `openarc://` pages: a shared page's Add to OpenArc link goes to the shell, as Chrome's pages hand it over;
-/// the shell draws its other pages itself, so another address shows a short page.
+/// The shell's pages for Ladybird's other `openarc://` addresses (oa_chrome_set_ladybird_scheme_pages): the provider
+/// calls `answer` with the page's status and HTML, or not at all when the shell took the address itself.
+typedef void (*oa_scheme_page_answer)(void* slot, int status, const char* html);
+static void (*g_scheme_pages)(void* context, const char* url, oa_scheme_page_answer answer, void* slot);
+static void* g_scheme_pages_context;
+
+void oa_chrome_set_ladybird_scheme_pages(void (*provider)(void* context,
+                                                          const char* url,
+                                                          oa_scheme_page_answer answer,
+                                                          void* slot),
+                                         void* context) {
+  g_scheme_pages = provider;
+  g_scheme_pages_context = context;
+}
+
+struct SchemePageSlot {
+  bool answered = false;
+  int status = 200;
+  NSString* html = nil;
+};
+
+static void AnswerSchemePage(void* slot, int status, const char* html) {
+  auto* page = static_cast<SchemePageSlot*>(slot);
+  page->answered = true;
+  page->status = status;
+  page->html = html ? [NSString stringWithUTF8String:html] : @"";
+}
+
+/// Ladybird's `openarc://` pages, as the Mac app's (`BrowserLadybirdEngineMain.mm`): a shared page's Add to OpenArc
+/// link goes to the shell, as Chrome's pages hand it over; the shell's provider gives the rest, the pages WebKit gets
+/// when the app runs on it alone, or takes the address (the passwords page's Open Settings) and the navigation stops.
 static NSString* LadybirdSchemePage(NSString* urlString, NSInteger* statusCode) {
   NSURLComponents* components = [NSURLComponents componentsWithString:urlString];
   if ([components.host.lowercaseString isEqualToString:@"share"]) {
@@ -515,6 +544,15 @@ static NSString* LadybirdSchemePage(NSString* urlString, NSInteger* statusCode) 
       });
     }
     return nil;
+  }
+  if (g_scheme_pages) {
+    SchemePageSlot slot;
+    g_scheme_pages(g_scheme_pages_context, Text(urlString), AnswerSchemePage, &slot);
+    if (!slot.answered) {
+      return nil;
+    }
+    *statusCode = slot.status;
+    return slot.html;
   }
   *statusCode = 404;
   return @"<!doctype html><meta charset=utf-8><title>Not Available in Ladybird</title>"
