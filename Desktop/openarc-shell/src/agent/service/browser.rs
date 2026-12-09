@@ -76,6 +76,7 @@ pub(super) fn command_bar(cx: &gpui::AsyncApp, params: &Params) -> Answer {
             .into_iter()
             .map(|suggestion| match suggestion {
                 Suggestion::Open { url, title, search: true, .. } => ("search", title, url),
+                Suggestion::Open { url, title, bookmark: true, .. } => ("bookmark", title, url),
                 Suggestion::Open { url, title, detail: Some(_), .. } => ("history", title, url),
                 Suggestion::Open { url, title, .. } => ("url", title, url),
                 Suggestion::SwitchToTab { url, title, .. } => ("openTab", title, url),
@@ -109,13 +110,9 @@ pub(super) fn commands(cx: &gpui::AsyncApp, params: &Params) -> Answer {
     cx.update(|cx| {
         let window = front(params, cx)?;
         let available = window
-            .update(cx, |_, window, cx| {
-                COMMANDS
-                    .iter()
-                    .map(|(id, ..)| {
-                        shortcut_overrides::action(id).is_some_and(|action| window.is_action_available(&*action, cx))
-                    })
-                    .collect::<Vec<_>>()
+            .update(cx, |view, window, cx| {
+                let state = view.menu_state(window, cx);
+                COMMANDS.iter().map(|(id, ..)| can_run(view, id, &state, window, cx)).collect::<Vec<_>>()
             })
             .map_err(|_| "OpenArc has no window open.".to_owned())?;
         Ok(COMMANDS
@@ -129,6 +126,19 @@ pub(super) fn commands(cx: &gpui::AsyncApp, params: &Params) -> Answer {
     })
 }
 
+/// Whether the window does the command now: the window's state allows it, as in the Mac app, and something in the
+/// window takes its action.
+fn can_run(
+    view: &crate::ui::window::BrowserWindow,
+    id: &str,
+    state: &crate::ui::app_menu::MenuState,
+    window: &gpui::Window,
+    cx: &gpui::App,
+) -> bool {
+    view.can_do_command(id, state)
+        && shortcut_overrides::action(id).is_some_and(|action| window.is_action_available(&*action, cx))
+}
+
 /// Runs a command, as its menu item does.
 pub(super) fn command(cx: &gpui::AsyncApp, params: &Params) -> Answer {
     let name = required(params, "id")?.to_owned();
@@ -138,9 +148,9 @@ pub(super) fn command(cx: &gpui::AsyncApp, params: &Params) -> Answer {
     cx.update(|cx| {
         let window = front(params, cx)?;
         let ran = window
-            .update(cx, |_, window, cx| {
-                let action =
-                    shortcut_overrides::action(&name).filter(|action| window.is_action_available(&**action, cx));
+            .update(cx, |view, window, cx| {
+                let state = view.menu_state(window, cx);
+                let action = shortcut_overrides::action(&name).filter(|_| can_run(view, &name, &state, window, cx));
                 action.map(|action| window.dispatch_action(action, cx)).is_some()
             })
             .unwrap_or(false);

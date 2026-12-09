@@ -1368,6 +1368,7 @@ impl BrowserWindow {
                 title: tab.display_title(),
                 search: false,
                 detail: openarc_core::search::text::address_text(tab.url()),
+                bookmark: false,
             });
         }
         suggestions

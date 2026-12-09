@@ -1973,7 +1973,7 @@ impl BrowserWindow {
     }
 
     /// What the app menus show for this window; they are set again when it changes.
-    fn menu_state(&self, window: &Window, cx: &Context<Self>) -> super::app_menu::MenuState {
+    pub(crate) fn menu_state(&self, window: &Window, cx: &Context<Self>) -> super::app_menu::MenuState {
         let space = self.session.selected_space();
         super::app_menu::MenuState {
             sidebar_visible: self.sidebar_visible,
@@ -2565,6 +2565,7 @@ impl BrowserWindow {
                 title: page.display_title(),
                 search: false,
                 detail: None,
+                bookmark: false,
             }];
             suggestions.extend(
                 self.session
@@ -2842,6 +2843,7 @@ impl BrowserWindow {
                         )
                         .then(|| details.get(&chosen.resolved_url).cloned())
                         .flatten(),
+                        bookmark: kind == CoreCommandSuggestionKind::Bookmark,
                     },
                 })
             })

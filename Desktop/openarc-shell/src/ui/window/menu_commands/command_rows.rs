@@ -33,15 +33,11 @@ impl BrowserWindow {
     /// The commands typed text finds, for the command bar.
     pub(in super::super) fn command_rows(&self, query: &str) -> Vec<CommandRow> {
         let state = self.menu_state.clone().unwrap_or_default();
-        let has_tab = self.session.shown_tab().is_some();
-        let loading = self.session.shown_tab().is_some_and(|tab| tab.loading);
         let overridden = settings::shortcuts::overridden();
         let candidates: Vec<(usize, String)> = COMMANDS
             .iter()
             .enumerate()
-            .filter(|(_, (id, ..))| {
-                shortcut_overrides::action(id).is_some() && available(id, &state, has_tab, loading, self.is_incognito())
-            })
+            .filter(|(_, (id, ..))| self.can_do_command(id, &state))
             .map(|(index, (id, ..))| (index, (*id).to_owned()))
             .collect();
         let shortcut = |index: usize| {
@@ -82,6 +78,34 @@ impl BrowserWindow {
     }
 }
 
+impl BrowserWindow {
+    /// Whether the window does the command now, as the Mac app's `isCommandBarActionAvailable` answers for the command
+    /// bar and the agents' `commands`: the shell has an action for it and the window's state allows it (Stop Loading
+    /// while the page loads, Go Back with a page behind).
+    pub(crate) fn can_do_command(&self, id: &str, state: &MenuState) -> bool {
+        let shown = self.session.shown_tab();
+        let facts = Facts {
+            has_tab: shown.is_some(),
+            loading: shown.is_some_and(|tab| tab.loading),
+            can_go_forward: shown.is_some_and(|tab| tab.can_go_forward),
+            has_sidebar_tabs: self.session.tab_at_offset(0).is_some(),
+            incognito: self.is_incognito(),
+        };
+        shortcut_overrides::action(id).is_some() && available(id, state, &facts)
+    }
+}
+
+/// The window's state beside the menus' that the commands depend on.
+#[derive(Clone, Copy)]
+struct Facts {
+    has_tab: bool,
+    loading: bool,
+    can_go_forward: bool,
+    /// The sidebar lists a tab, which Next Tab and Previous Tab go through.
+    has_sidebar_tabs: bool,
+    incognito: bool,
+}
+
 fn title(key: &str, argument: &str) -> String {
     if key.is_empty() {
         String::new()
@@ -119,8 +143,9 @@ fn display_title(id: &str, state: &MenuState) -> Option<String> {
 }
 
 /// Whether the window can do the command now (`isCommandBarActionAvailable`).
-fn available(id: &str, state: &MenuState, has_tab: bool, loading: bool, incognito: bool) -> bool {
+fn available(id: &str, state: &MenuState, facts: &Facts) -> bool {
     let extra = &state.extra;
+    let Facts { has_tab, loading, can_go_forward, has_sidebar_tabs, incognito } = *facts;
     match id {
         "restoreLastClosedTab" => extra.can_restore_closed,
         "stopLoading" => loading,
@@ -154,7 +179,12 @@ fn available(id: &str, state: &MenuState, has_tab: bool, loading: bool, incognit
         "viewSource" | "copyLinkAsQuote" => extra.web_page,
         "viewArchive" | "clearArchive" => extra.can_browse_archive,
         "describeBoost" => state.can_describe_boost,
-        "watchPage" => state.can_watch_page,
+        "watchPage" => state.can_watch_page && !incognito,
+        "viewDownloads" => !incognito,
+        "goForward" => can_go_forward,
+        "selectNextTab" | "selectPreviousTab" => has_sidebar_tabs,
+        // The command bar lists Next Tab and Previous Tab once.
+        "selectNextTabAlternate" | "selectPreviousTabAlternate" => false,
         "toggleSiteDarkMode" | "toggleVideoViewer" | "summarizePage" | "toggleReader" => state.can_use_page_tools,
         "highlightSelection" => state.can_highlight_selection,
         "backToSearchResults" | "goBack" => state.can_go_back,

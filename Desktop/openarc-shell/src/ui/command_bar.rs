@@ -82,6 +82,8 @@ pub enum Suggestion {
         search: bool,
         /// A bookmark's or a visited page's address, after its title.
         detail: Option<String>,
+        /// The row is a bookmark's, which agents hear as such (`bookmark` rather than `history`).
+        bookmark: bool,
     },
     SwitchToTab {
         tab: TabId,
@@ -334,6 +336,7 @@ impl CommandBar {
                             title: text.clone(),
                             search: true,
                             detail: None,
+                            bookmark: false,
                         }));
                     }
                 }

@@ -176,7 +176,7 @@ impl BrowserWindow {
         let Some(open) = &self.command_bar else { return };
         let query = open.bar.read(cx).query(cx);
         let suggestion = match url {
-            Some(url) => Suggestion::Open { title: url.clone(), url, search: false, detail: None },
+            Some(url) => Suggestion::Open { title: url.clone(), url, search: false, detail: None, bookmark: false },
             None => {
                 let Some(resolution) = self.session.resolve(&query) else { return };
                 Suggestion::Open {
@@ -184,6 +184,7 @@ impl BrowserWindow {
                     title: resolution.display_text,
                     search: true,
                     detail: None,
+                    bookmark: false,
                 }
             }
         };
