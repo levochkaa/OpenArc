@@ -100,6 +100,59 @@ Ladybird beside it at launch or at the switch, so it can always go back to its C
 - The control file's `engine <key>` writes the setting and switches, `engines` lists each tab's engine
   (`ui/window/control.rs`).
 
+### Windows and Linux: the system's web view
+
+On Windows and Linux the WebKit engine's place is the system's web view (`Desktop/openarc-webview`, which has the
+calls of `Desktop/openarc-webkit`, so `engine/webkit.rs` drives both): WebView2, Edge's runtime, on Windows, and
+WebKitGTK 4.1 on Linux. Settings ▸ General ▸ Engine shows it as Edge WebView2 or WebKitGTK where it is installed
+(`EngineSetup::beside_program`: CEF's library and the Chrome engine are files beside the program there); it keeps the
+`webkit` key in the settings, the site rules and the control file. It starts beside CEF or the Chrome engine at
+launch or at the switch, in the same process and on its UI thread, and switches live both ways: tabs move to it at
+their address, a tab moving from a Chromium engine carries its site's cookies, a private window's pages keep no data
+(WebView2's InPrivate profile, WebKitGTK's ephemeral context), and every other profile keeps a store of its own
+(WebView2 profiles in `<data>/WebView2`, WebKitGTK data in `<data>/WebKitGTK/Profiles`).
+
+- **Windows:** each page is a WebView2 controller in a host window of the layer's inside the shell's page holder, which
+  follows the holder's size. The loader is linked statically (`WebView2LoaderStatic.lib` from `webview2-com-sys`), so
+  the shell starts without the runtime. CEF's and Chrome's message loops run it. Find is WebView2's own
+  (`ICoreWebView2Find`, which counts matches and the selected one); DevTools methods go to the page as they are
+  (`CallDevToolsProtocolMethod`), which also gives the agent socket real input, screenshots and cookies; downloads
+  go to the folder Settings chose (`DownloadStarting`), with no bubble of WebView2's; permission prompts, dialogs and
+  the context menu are the shell's (`PermissionRequested`, `ScriptDialogOpening`, `ContextMenuRequested`, whose
+  request stays open so Copy Image, Save Image and Inspect run WebView2's own items); the blocker filters each request
+  (`WebResourceRequested`, the core's blocker by resource type) and hides with its script; `openarc://` is a custom
+  scheme the shell answers; element fullscreen takes the window as the Chromium engines' does; `window.print()` and
+  File › Print show WebView2's print preview.
+- **Linux:** each page is a `WebKitWebView` in a GTK 3 pop-up window reparented into the page holder (GTK 4 cannot
+  put a window into a foreign X11 window, and Chrome's process loads GTK 3). WebKitGTK is loaded with `dlopen`
+  (`shim/openarc_webview_gtk.c` resolves each call), so the shell starts without it; the build host needs
+  `libwebkit2gtk-4.1-dev` for its headers, and without them the shell builds without the engine. Chromium's UI loop
+  on Linux is GLib's (`MessagePumpGlib`), which runs WebKitGTK's sources; until it runs, and on a loop that is not
+  GLib's, a helper thread polls GLib's context and wakes the loop through an eventfd the launch engine's loop watches
+  (`engine::webkit::attach_loop`). A pump of the layer's beside a running `MessagePumpGlib` upset its iterations and
+  held pages' loads for a minute, so the layer stops once it sees the loop holding the context. The blocker's lists
+  are WebKit content rules, compiled into WebKitGTK's filter store as on the Mac; find is WebKit's find controller
+  (the layer counts the selected match, which WebKitGTK does not report); a page clicked takes the X input focus
+  itself, as no window manager focuses a window inside another app's; the window's shortcuts reach the shell before
+  the page (`reserve_key`). On an X server without DRI3 (Xvfb, a remote display) pages draw without WebKit's DMA-BUF
+  renderer, which would show them blank there.
+
+What the system's web view lacks or does otherwise there, and why:
+
+- Extensions: WebView2 runs only extensions added to its profile one by one and WebKitGTK none; the shell's
+  extension buttons and pages stay Chromium's.
+- Boosts and userscripts run in the main frame only, installed as each main-frame navigation starts: neither web
+  view asks per frame as WKWebView's navigation delegate does. On WebView2 a script is added asynchronously, so a
+  document that starts before WebView2 has it misses it.
+- The task manager cannot name a renderer (neither gives a page's renderer process), and WebView2 gives no
+  certificate chain.
+- Picture in Picture: WebKitGTK has none; WebView2's follows the page's own `requestPictureInPicture`.
+- Save Page As writes MHTML for the complete page (both web views' only whole-page form), HTML for the page alone.
+- Site notifications are refused, saved sign-ins are not filled or offered, and HTTP sign-in prompts are the web
+  view's own, as on the Mac's WebKit pages.
+- Developer Tools open in a window of their own (WebView2's DevTools, WebKit's Web Inspector), not docked.
+- Linux runs on X11 (XWayland under Wayland), as the rest of the shell.
+
 ## Limits
 
 - Each engine keeps its own cookies and storage (Chromium's profile, WebKit's data store, Ladybird's profile), so sites may ask to sign in again after a switch.

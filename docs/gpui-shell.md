@@ -97,6 +97,10 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
   add-ons, Picture in Picture; [engine-switching.md](engine-switching.md#the-gpui-shell)
   lists what it does and lacks). With `--openarc-engine=webkit` it runs alone: with no engine loop to attach to, GPUI
   runs its own, and no Chromium is loaded.
+- **The system's web view on Windows and Linux** (`Desktop/openarc-webview`, `engine/webkit.rs`): WebView2 on
+  Windows, WebKitGTK 4.1 on Linux, in the page holder as the Chromium engines' pages are, the WebKit engine's
+  counterpart beside CEF or the Chrome engine ([engine-switching.md](engine-switching.md#windows-and-linux-the-systems-web-view)
+  lists what it does and lacks).
 - **Ladybird on macOS:** started inside the running process on its run loop (`oa_ladybird_start` in the Chrome
   engine's layer, which makes and drives its pages as `BrowserChromePage`s), beside CEF, the Chrome engine or WebKit.
   `engine/ladybird.rs` gives its tabs the app's `openarc://` pages and runs the site's Boost and the userscripts once
@@ -131,6 +135,7 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
 | Path | What it is |
 | --- | --- |
 | `ThirdParty/gpui` | GPUI vendored from a pinned Zed commit, with OpenArc's patches (`script/gpui_vendor.sh`). |
+| `Desktop/openarc-webview` | The system's web view as a page engine on Windows (WebView2) and Linux (WebKitGTK, loaded with `dlopen`), with the calls of `openarc-webkit`. |
 | `Desktop/openarc-native` | The platform views pages sit in (macOS: the page container, background windows; Windows: the page holder and owned pop-ups; Linux: the X11 page holder), for every engine. |
 | `Desktop/openarc-chrome` | OpenArc's Chrome engine for the shell (macOS): loads `OpenArc Framework.framework`, runs `ChromeMain`, makes and drives pages through the contract. |
 | `Desktop/openarc-cef` | CEF for the shell: a small C++ layer (`shim/`) with a C interface, and its Rust side. The build script compiles CEF's `libcef_dll_wrapper` with CMake from the CEF export. |
