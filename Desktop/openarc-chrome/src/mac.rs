@@ -33,6 +33,7 @@ struct Callbacks {
     document_scripts: DocumentScripts,
     status_changed: extern "C" fn(*mut c_void, PageId, *const c_char),
     render_process_gone: extern "C" fn(*mut c_void, PageId, i32),
+    fullscreen_changed: extern "C" fn(*mut c_void, PageId, bool),
 }
 
 type DocumentScripts = extern "C" fn(
@@ -109,6 +110,7 @@ unsafe extern "C" {
     fn oa_chrome_page_control_media(page: PageId, action: *const c_char);
     fn oa_chrome_page_set_media_volume(page: PageId, volume: f64);
     fn oa_chrome_page_set_picture_in_picture(page: PageId, active: bool);
+    fn oa_chrome_page_exit_fullscreen(page: PageId);
     fn oa_chrome_installed_extensions(profile_path: *const c_char) -> *mut c_char;
     fn oa_chrome_run_extension_action(profile_path: *const c_char, extension_id: *const c_char) -> *mut c_char;
     fn oa_chrome_free_string(value: *mut c_char);
@@ -236,6 +238,9 @@ extern "C" fn status_changed(context: *mut c_void, page: PageId, url: *const c_c
 extern "C" fn render_process_gone(context: *mut c_void, page: PageId, status: i32) {
     sink(context)(PageEvent::RenderProcessGone { page, status });
 }
+extern "C" fn fullscreen_changed(context: *mut c_void, page: PageId, fullscreen: bool) {
+    sink(context)(PageEvent::FullscreenChanged { page, fullscreen });
+}
 extern "C" fn picture_in_picture_changed(context: *mut c_void, page: PageId, active: bool) {
     sink(context)(PageEvent::PictureInPictureChanged { page, active });
 }
@@ -359,6 +364,7 @@ fn callbacks(sink: impl Fn(PageEvent) + 'static) -> Callbacks {
         document_scripts,
         status_changed,
         render_process_gone,
+        fullscreen_changed,
     }
 }
 
@@ -721,6 +727,12 @@ pub fn set_media_volume(page: PageId, volume: f64) {
 pub fn set_picture_in_picture(page: PageId, active: bool) {
     // SAFETY: an id the layer made, or one it ignores.
     unsafe { oa_chrome_page_set_picture_in_picture(page, active) }
+}
+
+/// Takes the page out of fullscreen ([`PageEvent::FullscreenChanged`]) when it is in.
+pub fn exit_fullscreen(page: PageId) {
+    // SAFETY: an id the layer made, or one it ignores.
+    unsafe { oa_chrome_page_exit_fullscreen(page) }
 }
 
 /// Answers [`PageEvent::PermissionRequested`]: allow, block, or `None` to close the prompt unanswered.

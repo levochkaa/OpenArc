@@ -142,6 +142,11 @@ pub enum PageEvent {
     AllClosed,
     /// A key kept from pages (Windows and Linux, `embed::reserve_key`) was pressed in this page, which never saw it.
     ReservedKey(PageId, u32),
+    /// The page entered or left fullscreen through the Fullscreen API (macOS).
+    FullscreenChanged {
+        page: PageId,
+        fullscreen: bool,
+    },
 }
 
 // The macOS framework's quit lets go of a DevTools client's hold itself (`Chromium/engine/openarc/engine_main.mm`).

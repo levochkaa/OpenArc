@@ -127,6 +127,12 @@ pub enum PageEvent {
         page: PageId,
         status: i32,
     },
+    /// The page entered or left fullscreen through the Fullscreen API (`element.requestFullscreen()`, a player's
+    /// fullscreen button); while it is in, the window shows it alone. [`PageEngine::exit_fullscreen`] ends it.
+    FullscreenChanged {
+        page: PageId,
+        fullscreen: bool,
+    },
 }
 
 impl PageEvent {
@@ -176,6 +182,7 @@ impl PageEvent {
             Self::AllClosed => Self::AllClosed,
             Self::ReservedKey(page, id) => Self::ReservedKey(map(page), id),
             Self::RenderProcessGone { page, status } => Self::RenderProcessGone { page: map(page), status },
+            Self::FullscreenChanged { page, fullscreen } => Self::FullscreenChanged { page: map(page), fullscreen },
         }
     }
 }
@@ -352,6 +359,9 @@ pub trait PageEngine {
     fn set_picture_in_picture(&self, page: PageId, active: bool) {
         let _ = (page, active);
     }
+
+    /// Takes the page out of fullscreen ([`PageEvent::FullscreenChanged`]) when it is in.
+    fn exit_fullscreen(&self, _page: PageId) {}
     /// Answers [`PageEvent::PermissionRequested`]: allow, block, or `None` to close the prompt unanswered.
     fn answer_permission(&self, prompt: u64, allowed: Option<bool>) {
         let _ = (prompt, allowed);
@@ -460,6 +470,7 @@ impl CefEngine {
             Cef::Closed(page) => PageEvent::Closed(page),
             Cef::AllClosed => PageEvent::AllClosed,
             Cef::ReservedKey(page, id) => PageEvent::ReservedKey(page, id),
+            Cef::FullscreenChanged { page, fullscreen } => PageEvent::FullscreenChanged { page, fullscreen },
         }
     }
 }
@@ -554,6 +565,10 @@ impl PageEngine for CefEngine {
         openarc_cef::close(page);
     }
 
+    fn exit_fullscreen(&self, page: PageId) {
+        openarc_cef::exit_fullscreen(page);
+    }
+
     fn reserve_key(&self, keystroke: &gpui::Keystroke, id: u32) -> bool {
         let Some((code, flags)) = reserved_key(keystroke) else {
             return false;
@@ -610,6 +625,7 @@ impl ChromeEngine {
             Chrome::Closed(page) => PageEvent::Closed(page),
             Chrome::AllClosed => PageEvent::AllClosed,
             Chrome::ReservedKey(page, id) => PageEvent::ReservedKey(page, id),
+            Chrome::FullscreenChanged { page, fullscreen } => PageEvent::FullscreenChanged { page, fullscreen },
         }
     }
 }
@@ -724,6 +740,10 @@ impl PageEngine for ChromeEngine {
     }
     fn set_picture_in_picture(&self, page: PageId, active: bool) {
         openarc_chrome::set_picture_in_picture(page, active);
+    }
+
+    fn exit_fullscreen(&self, page: PageId) {
+        openarc_chrome::exit_fullscreen(page);
     }
 
     fn answer_permission(&self, prompt: u64, allowed: Option<bool>) {
@@ -842,6 +862,7 @@ impl EmbeddedChromeEngine {
             Chrome::Closed(page) => PageEvent::Closed(page),
             Chrome::AllClosed => PageEvent::AllClosed,
             Chrome::ReservedKey(page, id) => PageEvent::ReservedKey(page, id),
+            Chrome::FullscreenChanged { page, fullscreen } => PageEvent::FullscreenChanged { page, fullscreen },
         }
     }
 }

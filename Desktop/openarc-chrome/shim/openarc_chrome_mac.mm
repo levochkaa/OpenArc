@@ -48,6 +48,8 @@ typedef struct oa_chrome_callbacks {
   void (*status_changed)(void* context, oa_page_id page, const char* url);
   /// The page's renderer crashed or was killed; `status` is Chromium's termination status.
   void (*render_process_gone)(void* context, oa_page_id page, int status);
+  /// The page entered or left fullscreen through the Fullscreen API; the shell gives it the whole window.
+  void (*fullscreen_changed)(void* context, oa_page_id page, bool fullscreen);
 } oa_chrome_callbacks;
 
 static oa_chrome_callbacks g_callbacks;
@@ -219,6 +221,9 @@ static void* g_sign_in_callback_context;
 }
 
 - (void)webKitPage:(id)page didChangeFullscreen:(BOOL)fullscreen {
+  if (g_callbacks.fullscreen_changed) {
+    g_callbacks.fullscreen_changed(g_callbacks.context, self.pageID, fullscreen);
+  }
 }
 
 - (void)webKitPage:(id)page didChangeCaptureVideo:(BOOL)video audio:(BOOL)audio {
@@ -290,8 +295,14 @@ static void AddDocumentScript(void* list, const char* script) {
 }
 
 - (BOOL)chromePage:(id)page handleKeyEvent:(NSEvent*)event unhandled:(BOOL)unhandled {
-  // GPUI keeps the window's shortcuts from the page before it sees them; what the page leaves goes to the
-  // main menu, whose items are GPUI's.
+  // Escape takes a page out of fullscreen before the page sees it, as in the Mac app's tabs. GPUI keeps the window's
+  // shortcuts from the page before it sees them; what the page leaves goes to the main menu, whose items are GPUI's.
+  constexpr unsigned short kEscapeKeyCode = 53;
+  id<BrowserPeerPage> peer = page;
+  if (!unhandled && event.keyCode == kEscapeKeyCode && peer.isFullscreen) {
+    [peer exitFullscreen];
+    return YES;
+  }
   return NO;
 }
 
@@ -831,6 +842,13 @@ void oa_chrome_page_set_picture_in_picture(oa_page_id page, bool active) {
   id<BrowserChromePage> chrome_page = Page(page);
   if ([chrome_page respondsToSelector:@selector(setPictureInPicture:)]) {
     [chrome_page setPictureInPicture:active];
+  }
+}
+
+void oa_chrome_page_exit_fullscreen(oa_page_id page) {
+  id<BrowserChromePage> chrome_page = Page(page);
+  if (chrome_page.isFullscreen) {
+    [chrome_page exitFullscreen];
   }
 }
 

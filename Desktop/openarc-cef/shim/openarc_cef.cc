@@ -122,6 +122,12 @@ class PageClient : public CefClient,
     }
   }
 
+  void OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool fullscreen) override {
+    if (g_callbacks.fullscreen_changed) {
+      g_callbacks.fullscreen_changed(g_callbacks.context, id_, fullscreen);
+    }
+  }
+
   // CefFocusHandler
   void OnGotFocus(CefRefPtr<CefBrowser> browser) override {
     if (g_callbacks.page_focused) {
@@ -136,6 +142,14 @@ class PageClient : public CefClient,
                      bool* is_keyboard_shortcut) override {
     if (event.type != KEYEVENT_RAWKEYDOWN && event.type != KEYEVENT_KEYUP) {
       return false;
+    }
+    // Escape takes a page out of fullscreen before the page sees it, as in the Mac app.
+    constexpr int kEscapeKeyCode = 0x1B;
+    if (event.windows_key_code == kEscapeKeyCode && browser->GetHost()->IsFullscreen()) {
+      if (event.type == KEYEVENT_RAWKEYDOWN) {
+        browser->GetHost()->ExitFullscreen(true);
+      }
+      return true;
     }
     const uint32_t modifiers = KeyModifiers(event.modifiers);
     for (const ReservedKey& key : ReservedKeys()) {
@@ -402,6 +416,13 @@ void oa_cef_reserve_key(int windows_key_code, uint32_t modifiers, uint32_t id) {
 void oa_cef_page_close(oa_page_id page) {
   if (CefRefPtr<PageClient> client = FindPage(page)) {
     client->Close();
+  }
+}
+
+void oa_cef_page_exit_fullscreen(oa_page_id page) {
+  CefRefPtr<PageClient> client = FindPage(page);
+  if (client && client->browser() && client->browser()->GetHost()->IsFullscreen()) {
+    client->browser()->GetHost()->ExitFullscreen(true);
   }
 }
 

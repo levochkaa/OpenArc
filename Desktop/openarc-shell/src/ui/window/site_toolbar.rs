@@ -134,12 +134,12 @@ pub(super) fn command_action(id: &str) -> Option<Box<dyn gpui::Action>> {
 impl BrowserWindow {
     /// View ▸ Show Toolbar is on (`siteURLToolbarEnabled`).
     pub(super) fn shows_site_toolbar(&self) -> bool {
-        prefs::flag(TOOLBAR_KEY, false)
+        !self.is_page_fullscreen() && prefs::flag(TOOLBAR_KEY, false)
     }
 
     /// View ▸ Show Bookmarks Bar is on (`bookmarksBarVisible`).
     pub(super) fn shows_bookmarks_bar(&self) -> bool {
-        prefs::flag(prefs::key::BOOKMARKS_BAR, false)
+        !self.is_page_fullscreen() && prefs::flag(prefs::key::BOOKMARKS_BAR, false)
     }
 
     /// The top of the first bar: the window's inset, at least the sidebar's padding when a bar shows

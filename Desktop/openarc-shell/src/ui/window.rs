@@ -305,6 +305,7 @@ pub(crate) mod menu_commands;
 mod mini_player;
 mod notes;
 pub(crate) mod page_extras;
+mod page_fullscreen;
 mod page_note;
 pub use page_extras::{
     BackToSearchResults, DescribeBoost, HideDistractingItems, HighlightSelection, ReopenClosedTab, WatchPage,
@@ -554,6 +555,8 @@ pub struct BrowserWindow {
     theme_fade: Animated,
     /// The page has its width for the sidebar's motion before that motion starts.
     page_widened: bool,
+    /// A page in fullscreen through the Fullscreen API fills the window alone.
+    page_fullscreen: page_fullscreen::PageFullscreen,
     sidebar_width: Pixels,
     /// The sidebar stands at the window's right edge (Settings ▸ General ▸ Sidebar Position), as of the last render.
     sidebar_on_right: bool,
@@ -761,6 +764,7 @@ impl BrowserWindow {
             theme_from: None,
             theme_fade: Animated::new(1.),
             page_widened: false,
+            page_fullscreen: Default::default(),
             sidebar_width: theme::SIDEBAR_WIDTH,
             sidebar_on_right: crate::ui::settings::prefs::sidebar_on_right(),
             loading_since: HashMap::new(),
@@ -1722,6 +1726,9 @@ impl BrowserWindow {
                 self.max_link_status(page, &url, cx);
             }
             PageEvent::RenderProcessGone { page, status } => self.page_gone(page, status, window, cx),
+            PageEvent::FullscreenChanged { page, fullscreen } => {
+                self.page_fullscreen_changed(page, fullscreen, window, cx)
+            }
             PageEvent::AllClosed => {}
         }
         cx.notify();
@@ -3371,7 +3378,7 @@ impl BrowserWindow {
     /// The page's frame narrowed for the chat panel (macOS): from its leading side with the sidebar on the right.
     fn beside_chat(&self, left: Pixels, frame_left: Pixels, width: Pixels) -> (Pixels, Pixels, Pixels) {
         #[cfg(target_os = "macos")]
-        let chat = self.chat_reserve();
+        let chat = if self.is_page_fullscreen() { px(0.) } else { self.chat_reserve() };
         #[cfg(not(target_os = "macos"))]
         let chat = px(0.);
         if crate::ui::settings::prefs::sidebar_on_right() {
@@ -3384,7 +3391,7 @@ impl BrowserWindow {
     /// What the side panels take of the page's frame at its trailing end (macOS).
     fn trailing_panel_reserve(&self) -> Pixels {
         #[cfg(target_os = "macos")]
-        return self.side_panel_reserve();
+        return if self.is_page_fullscreen() { px(0.) } else { self.side_panel_reserve() };
         #[cfg(not(target_os = "macos"))]
         px(0.)
     }
@@ -3471,14 +3478,17 @@ impl Render for BrowserWindow {
         let tab_switcher = self.render_tab_switcher(&theme, window);
         // The sidebar and the page slide together. While they move the page keeps the larger of its two widths,
         // so no gap opens beside it, and takes its final width when they stop.
-        let hidden = self.sidebar_hidden.value();
-        let moving = self.sidebar_hidden.is_running();
+        // A page in fullscreen fills the window alone: no sidebar, Library, bars or panels around it.
+        self.follow_page_fullscreen(window);
+        let page_fullscreen = self.is_page_fullscreen();
+        let hidden = if page_fullscreen { 1. } else { self.sidebar_hidden.value() };
+        let moving = !page_fullscreen && self.sidebar_hidden.is_running();
         if moving {
             window.request_animation_frame();
         }
         // The Library slides in over the sidebar's place while the sidebar fades, and the page makes room for it.
-        let library_shown = self.library.shown.value();
-        let library_moving = self.library.shown.is_running();
+        let library_shown = if page_fullscreen { 0. } else { self.library.shown.value() };
+        let library_moving = !page_fullscreen && self.library.shown.is_running();
         if library_moving || self.library.spaces.is_running() {
             window.request_animation_frame();
         }
@@ -3486,7 +3496,11 @@ impl Render for BrowserWindow {
         if self.sidebar_pin.as_ref().is_some_and(|(_, border)| !moving && hidden == 0. && !border.is_running()) {
             self.sidebar_pin = None;
         }
-        let pin = self.sidebar_pin.as_ref().map(|(from, border)| (*from, border.value(), border.is_running()));
+        let pin = self
+            .sidebar_pin
+            .as_ref()
+            .filter(|_| !page_fullscreen)
+            .map(|(from, border)| (*from, border.value(), border.is_running()));
         if pin.is_some_and(|(_, _, running)| running) {
             window.request_animation_frame();
         }
@@ -3496,7 +3510,8 @@ impl Render for BrowserWindow {
         let from = pin.map_or(-self.sidebar_width, |(from, _, _)| from);
         let sidebar_left = self.from_sidebar_edge(from * hidden, self.sidebar_width, window_width);
         // In full screen with the sidebar away the page fills the screen, without the window's insets and corners.
-        self.windows.fills_screen = window.is_fullscreen() && !self.sidebar_visible && library_shown == 0.;
+        self.windows.fills_screen =
+            page_fullscreen || (window.is_fullscreen() && !self.sidebar_visible && library_shown == 0.);
         let inset = self.content_edge();
         let sidebar_content_left = self.sidebar_width + (inset - self.sidebar_width) * hidden;
         let library_reserved = self.library_reserved_width(window_width);
@@ -3574,7 +3589,7 @@ impl Render for BrowserWindow {
             }
             _ => None,
         };
-        let hover_sidebar = (!self.sidebar_visible && hidden == 1. && library_shown == 0.)
+        let hover_sidebar = (!self.sidebar_visible && !page_fullscreen && hidden == 1. && library_shown == 0.)
             .then(|| self.render_hover_sidebar(&theme, &sidebar_theme, window, cx));
         let mut sidebar = sidebar;
         let library_panel = (library_shown > 0.).then(|| {
@@ -3794,7 +3809,7 @@ impl Render for BrowserWindow {
             // An expanded pane shows as a page alone, without its bar.
             .child(
                 match self.displayed_split().filter(|_| {
-                    self.expanded_split_pane.is_none()
+                    !page_fullscreen && self.expanded_split_pane.is_none()
                         || self.expanded_split_pane != self.session.shown_tab().map(|tab| tab.id().to_owned())
                 }) {
                     Some(group) => {
@@ -3864,10 +3879,12 @@ impl Render for BrowserWindow {
                         let window_height = window.viewport_size().height;
                         #[cfg(target_os = "macos")]
                         self.place_devtools(
-                            Some(gpui::Bounds::new(
-                                point(content_left, self.page_top()),
-                                gpui::size(content_width, window_height - self.page_top() - self.content_edge()),
-                            )),
+                            (!page_fullscreen).then(|| {
+                                gpui::Bounds::new(
+                                    point(content_left, self.page_top()),
+                                    gpui::size(content_width, window_height - self.page_top() - self.content_edge()),
+                                )
+                            }),
                             !self.windows.fills_screen,
                             window,
                         );
@@ -3887,13 +3904,17 @@ impl Render for BrowserWindow {
             // The chat panel on the window's edge across from the sidebar.
             .children({
                 #[cfg(target_os = "macos")]
-                let panel = self.render_chat_panel(
-                    window.viewport_size().width,
-                    window.viewport_size().height,
-                    self.content_edge(),
-                    window,
-                    cx,
-                );
+                let panel = if page_fullscreen {
+                    None
+                } else {
+                    self.render_chat_panel(
+                        window.viewport_size().width,
+                        window.viewport_size().height,
+                        self.content_edge(),
+                        window,
+                        cx,
+                    )
+                };
                 #[cfg(not(target_os = "macos"))]
                 let panel: Option<AnyElement> = None;
                 panel
@@ -3901,16 +3922,20 @@ impl Render for BrowserWindow {
             // An extension's side panel beside the page's frame.
             .children({
                 #[cfg(target_os = "macos")]
-                let panel = self.render_side_panel(
-                    content_left + content_width,
-                    self.page_top(),
-                    window.viewport_size().height - self.content_edge(),
-                    [corners[2], corners[2]],
-                    !self.windows.fills_screen,
-                    &theme,
-                    window,
-                    cx,
-                );
+                let panel = if page_fullscreen {
+                    None
+                } else {
+                    self.render_side_panel(
+                        content_left + content_width,
+                        self.page_top(),
+                        window.viewport_size().height - self.content_edge(),
+                        [corners[2], corners[2]],
+                        !self.windows.fills_screen,
+                        &theme,
+                        window,
+                        cx,
+                    )
+                };
                 #[cfg(not(target_os = "macos"))]
                 let panel: Option<AnyElement> = None;
                 panel

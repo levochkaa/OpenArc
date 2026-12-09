@@ -705,6 +705,11 @@ impl PageEngine for PageEngines {
         engine.set_picture_in_picture(page, active);
     }
 
+    fn exit_fullscreen(&self, page: PageId) {
+        let (engine, page) = self.route(page);
+        engine.exit_fullscreen(page);
+    }
+
     /// Ladybird's prompts carry its pages' tag, WebKit's its own.
     fn answer_permission(&self, prompt: u64, allowed: Option<bool>) {
         #[cfg(target_os = "macos")]

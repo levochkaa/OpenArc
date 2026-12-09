@@ -37,6 +37,11 @@ pub enum PageEvent {
     AllClosed,
     /// A key kept with [`reserve_key`] was pressed in this page, which never saw it.
     ReservedKey(PageId, u32),
+    /// The page entered or left fullscreen through the Fullscreen API.
+    FullscreenChanged {
+        page: PageId,
+        fullscreen: bool,
+    },
 }
 
 /// Modifiers of a key kept from pages ([`reserve_key`]).
@@ -87,6 +92,7 @@ mod ffi {
         pub page_closed: extern "C" fn(*mut c_void, PageId),
         pub all_pages_closed: extern "C" fn(*mut c_void),
         pub reserved_key: extern "C" fn(*mut c_void, PageId, u32),
+        pub fullscreen_changed: extern "C" fn(*mut c_void, PageId, bool),
     }
 
     #[repr(C)]
@@ -125,6 +131,7 @@ mod ffi {
         pub fn oa_cef_page_set_focus(page: PageId, focus: bool);
         pub fn oa_cef_page_set_bounds(page: PageId, x: c_int, y: c_int, width: c_int, height: c_int);
         pub fn oa_cef_page_close(page: PageId);
+        pub fn oa_cef_page_exit_fullscreen(page: PageId);
         #[cfg(target_os = "macos")]
         pub fn oa_cef_mac_prepare_application() -> bool;
     }
@@ -178,6 +185,9 @@ extern "C" fn all_pages_closed(context: *mut c_void) {
 }
 extern "C" fn reserved_key(context: *mut c_void, page: PageId, id: u32) {
     sink(context)(PageEvent::ReservedKey(page, id));
+}
+extern "C" fn fullscreen_changed(context: *mut c_void, page: PageId, fullscreen: bool) {
+    sink(context)(PageEvent::FullscreenChanged { page, fullscreen });
 }
 
 /// Owns C copies of the process arguments for CEF, which keeps pointers to them.
@@ -246,6 +256,7 @@ pub fn initialize(args: &[String], settings: &Settings, sink: impl Fn(PageEvent)
         page_closed,
         all_pages_closed,
         reserved_key,
+        fullscreen_changed,
     };
     let optional = |value: &Option<String>| value.as_deref().map(c_string);
     let framework_dir = optional(&settings.framework_dir);
@@ -334,6 +345,12 @@ pub fn set_bounds(page: PageId, x: i32, y: i32, width: i32, height: i32) {
 pub fn close(page: PageId) {
     // SAFETY: an unknown page is ignored.
     unsafe { ffi::oa_cef_page_close(page) }
+}
+
+/// Takes the page out of fullscreen when it is in.
+pub fn exit_fullscreen(page: PageId) {
+    // SAFETY: an unknown page is ignored.
+    unsafe { ffi::oa_cef_page_exit_fullscreen(page) }
 }
 
 /// Keeps a key from every page: `windows_key_code` (a Windows virtual-key code, which CEF reports on every

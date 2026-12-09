@@ -245,7 +245,8 @@ impl BrowserWindow {
     pub(super) fn page_beside_devtools(&self, width: Pixels, height: Pixels) -> Option<Bounds<Pixels>> {
         let tab = self.session.shown_tab()?;
         let side = dock_side();
-        (side != DockSide::Window && self.docked_devtools.tools.contains_key(tab.id()))
+        // A page in fullscreen fills the window without its tools.
+        (side != DockSide::Window && !self.is_page_fullscreen() && self.docked_devtools.tools.contains_key(tab.id()))
             .then(|| split(Bounds::new(point(px(0.), px(0.)), size(width, height)), side).1)
     }
 
