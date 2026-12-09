@@ -2695,6 +2695,12 @@ LONE_INCOGNITO_STEPS: list[dict] = [
     # nothing covers it (the run's own display behind both), then the solid background again for the steps after.
     {"name": "window-blurred", "relaunch_defaults": {"browser.settings.blurredChromeBackgroundEnabled": True},
      "settle": 2.5},
+    # Over the blur the page's corners show the blurred background around them, and the hidden sidebar brought out
+    # over the page (Reveal Tab in Sidebar) takes the window's material under it, then is pinned again.
+    {"name": "window-blurred-hidden", "keys": ["cmd", "s"], "settle": 1.0},
+    {"name": "window-blurred-floating", "menubar_press": "Tabs > Reveal Tab in Sidebar",
+     "gpui_action": "openarc::RevealCurrentTab", "capture": "window", "settle": 1.0},
+    {"name": "window-blurred-pinned", "keys": ["cmd", "s"], "settle": 1.0},
     {"name": "window-solid", "relaunch_defaults": {"browser.settings.blurredChromeBackgroundEnabled": False},
      "settle": 2.5},
 ]

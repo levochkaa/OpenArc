@@ -1281,6 +1281,24 @@ void oa_native_window_backdrop(void* view, bool blurred, bool dark) {
   backdrop.material = dark ? NSVisualEffectMaterialHUDWindow : NSVisualEffectMaterialSidebar;
 }
 
+/// A view of the window's blurred background on its own, for a panel that floats over the page (the hidden sidebar
+/// brought out), as `BrowserChromeBackgroundNSView` puts the window's material under it: retained, for GPUI to hold
+/// as a native view.
+void* oa_native_material_view_create(void) {
+  OpenArcWindowBackdropView* view = [[OpenArcWindowBackdropView alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)];
+  view.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+  view.state = NSVisualEffectStateActive;
+  view.material = NSVisualEffectMaterialSidebar;
+  return (__bridge_retained void*)view;
+}
+
+/// The material the window's background takes in the dark or the light.
+void oa_native_material_view_set_dark(void* view, bool dark) {
+  NSVisualEffectView* effect = (__bridge NSVisualEffectView*)view;
+  NSVisualEffectMaterial material = dark ? NSVisualEffectMaterialHUDWindow : NSVisualEffectMaterialSidebar;
+  if (effect.material != material) effect.material = material;
+}
+
 /// Keeps the window holding `child` over the window holding `parent`, moving with it, as AppKit's child windows do:
 /// at the parent's level and just above it, as AppKit's popovers and menus are, so it is covered where the parent is
 /// (a pop-up window opens at the pop-up level, over every app, and on every desktop).

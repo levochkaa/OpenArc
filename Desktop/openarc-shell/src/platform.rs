@@ -115,6 +115,12 @@ impl PageSurface {
         self.view.set_scale(scale, cx);
     }
 
+    /// Rounds the page's own corners (macOS): the view is masked and GPUI's hole for it spares the corners, so
+    /// the window's background, blurred or a Space's theme, shows there as around the page's frame.
+    pub fn set_corner_radii(&self, radii: gpui::Corners<gpui::Pixels>, cx: &mut App) {
+        self.view.set_corner_radii(radii, cx);
+    }
+
     /// Cuts a scaled page to its element's clip where it shows, as a scroll view cuts a magnified page, instead of
     /// scaling the clip with it.
     pub fn set_clips_where_shown(&self, clips_where_shown: bool, cx: &mut App) {

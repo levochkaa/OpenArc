@@ -140,6 +140,8 @@ const SIDEBAR_SHOW_DELAY: std::time::Duration = std::time::Duration::from_millis
 const HOVER_SIDEBAR_DELAY: std::time::Duration = std::time::Duration::from_millis(70);
 /// The floating sidebar's gap to the window's edges.
 const HOVER_SIDEBAR_INSET: Pixels = px(5.);
+/// The floating sidebar's corners.
+const FLOATING_SIDEBAR_RADIUS: Pixels = px(12.);
 /// How long a pinned floating sidebar's border takes to fade.
 const SIDEBAR_PIN_BORDER_FADE: f64 = 0.16;
 /// How far past the floating sidebar the pointer may stray before it goes.
@@ -464,6 +466,9 @@ pub struct BrowserWindow {
     sidebar_hidden: Animated,
     /// The window's background as last set: blurred (Settings' blurred background) and dark, or solid.
     background_mode: Option<(bool, bool)>,
+    /// The window's blurred background under the floating sidebar (macOS): a material view over the page.
+    #[cfg(target_os = "macos")]
+    floating_material: Option<(openarc_native::MaterialView, NativeView)>,
     /// The floating sidebar being pinned: where it floated from the sidebar's edge as it began, while it moves into
     /// its place with the floating sidebar's corners and background, and its border fading (1 to 0).
     sidebar_pin: Option<(Pixels, Animated)>,
@@ -736,6 +741,8 @@ impl BrowserWindow {
             sidebar_visible: true,
             sidebar_hidden: Animated::new(0.),
             background_mode: None,
+            #[cfg(target_os = "macos")]
+            floating_material: None,
             sidebar_pin: None,
             hover_sidebar: Animated::new(0.),
             hover_sidebar_task: None,
@@ -3084,10 +3091,19 @@ impl BrowserWindow {
         // A page whose renderer went away shows the crash page in its place; GPUI hides the view it does not paint.
         let crashed = self.session.shown_tab().and_then(|tab| self.sad_tab_element(tab.id(), theme, cx));
         let live = self.session.shown_tab().filter(|_| crashed.is_none()).and_then(|tab| self.pages.get(tab.id()));
+        let fills = self.windows.fills_screen;
+        // On the Mac the page's view rounds its own corners where they are the frame's (not beside docked tools,
+        // nor moved aside into a clip of its own), so the window's background shows around them, blurred too.
+        let beside = self.devtools_page(width, height);
+        let native_corners = cfg!(target_os = "macos") && aside.is_none() && !fills;
         let page = live.map(|live| {
             let (inset, scale) = behind.map_or((point(px(0.), px(0.)), 1.), |(inset, scale, _)| (inset, scale));
             live.surface.set_scale(scale, cx);
             live.surface.set_offset(point(shift, px(0.)) + inset, cx);
+            live.surface.set_corner_radii(
+                if native_corners { frame_corners(beside, width, height) } else { gpui::Corners::default() },
+                cx,
+            );
             live.surface.element()
         });
         let note = match &page {
@@ -3108,7 +3124,6 @@ impl BrowserWindow {
                 .and_then(|tab| self.easel_element(&tab, gpui::size(width, height), cx)),
             _ => None,
         };
-        let fills = self.windows.fills_screen;
         // The page another window took: its picture, faded, a click bringing the page back.
         let moved = match (&page, &note, &easel) {
             (None, None, None) => self.moved_page_element(corners, cx),
@@ -3158,7 +3173,7 @@ impl BrowserWindow {
                                     .child(div().absolute().left(-shift).top(px(0.)).w(width).h(height).child(page))
                                     .when(!fills, |clip| clip.child(rounded_corners(corners))),
                             ),
-                            None => match self.devtools_page(width, height) {
+                            None => match beside {
                                 // Beside docked Developer Tools the page takes the rest of its frame.
                                 Some(beside) => frame.child(
                                     div()
@@ -3186,11 +3201,43 @@ impl BrowserWindow {
                                 .bg(dim)
                                 .when(!fills, |page| page.child(rounded_corners([theme.content_background; 4])))
                         }))
-                        .when(!fills, |frame| frame.child(rounded_corners(corners))),
+                        .when(!fills && !native_corners, |frame| frame.child(rounded_corners(corners))),
                     // No tab shown: the page's frame stays empty, as the AppKit window's does.
                     (None, None) => frame,
                 }),
         )
+    }
+
+    /// Whether the window shows Settings' blurred background (on by default as in the Mac app): an incognito window
+    /// keeps its slate, and Windows and Linux the solid background.
+    fn blurred_background(&self) -> bool {
+        cfg!(target_os = "macos")
+            && !self.windows.incognito
+            && crate::ui::settings::prefs::flag(crate::ui::settings::prefs::key::BLURRED_BACKGROUND, true)
+    }
+
+    /// What fills the sidebar floating over the page: the window's blurred background where the window has one, as
+    /// AppKit's floating sidebar takes the window's material (`BrowserChromeBackgroundNSView`), else its solid color.
+    /// The blur is a material view between the page and GPUI's drawing, its corners rounded as the sidebar's.
+    fn floating_fill(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
+        let fill = div().absolute().inset_0();
+        #[cfg(target_os = "macos")]
+        if self.blurred_background() {
+            if self.floating_material.is_none() {
+                let material = openarc_native::MaterialView::new();
+                // SAFETY: a new view in no hierarchy, which GPUI keeps while the handle lives.
+                if let Ok(view) = unsafe { NativeView::new(material.view(), window, cx) } {
+                    view.set_corner_radii(gpui::Corners::all(FLOATING_SIDEBAR_RADIUS), cx);
+                    self.floating_material = Some((material, view));
+                }
+            }
+            if let Some((material, view)) = &self.floating_material {
+                material.set_dark(theme.dark);
+                return fill.child(view.clone());
+            }
+        }
+        let _ = (window, cx);
+        fill.bg(theme.solid_background)
     }
 
     /// The hidden sidebar's leading edge, and the sidebar floating out over the page from it, as AppKit's hover
@@ -3243,6 +3290,7 @@ impl BrowserWindow {
         let left = self.from_sidebar_edge(-width + (HOVER_SIDEBAR_INSET + width) * progress, width, window_width);
         let height = window.viewport_size().height - HOVER_SIDEBAR_INSET * 2.;
         let background = self.render_theme_background(theme, window);
+        let fill = self.floating_fill(theme, window, cx);
         let sidebar = self.render_sidebar(sidebar_theme, window, cx);
         // The pointer going past the sidebar and the strip beyond it sends it away, as AppKit's
         // `pointerLeftHoverSidebar` decides: wherever it moves in the window, over the page too.
@@ -3297,11 +3345,12 @@ impl BrowserWindow {
                     .top(HOVER_SIDEBAR_INSET)
                     .w(width)
                     .h(height)
-                    .rounded(px(12.))
+                    .rounded(FLOATING_SIDEBAR_RADIUS)
                     .overflow_hidden()
-                    .bg(theme.solid_background)
+                    .child(fill)
                     .child(background)
-                    .child(div().absolute().inset_0().child(sidebar))
+                    // Over the material view the sidebar takes the pointer, which would otherwise go to the view.
+                    .child(div().absolute().inset_0().occlude().child(sidebar))
                     .child(
                         div()
                             .absolute()
@@ -3595,6 +3644,7 @@ impl Render for BrowserWindow {
         let pinned = match (pin, sidebar_shown && library_shown == 0.) {
             (Some((_, border, _)), true) => {
                 let background = self.render_theme_background(&theme, window);
+                let fill = self.floating_fill(&theme, window, cx);
                 sidebar.take().map(|sidebar| {
                     div()
                         .absolute()
@@ -3602,11 +3652,11 @@ impl Render for BrowserWindow {
                         .bottom(HOVER_SIDEBAR_INSET * hidden)
                         .left(sidebar_left)
                         .w(self.sidebar_width)
-                        .rounded(px(12.))
+                        .rounded(FLOATING_SIDEBAR_RADIUS)
                         .overflow_hidden()
-                        .bg(theme.solid_background)
+                        .child(fill)
                         .child(background)
-                        .child(div().absolute().inset_0().child(sidebar))
+                        .child(div().absolute().inset_0().occlude().child(sidebar))
                         .child(
                             div()
                                 .absolute()
@@ -3674,9 +3724,7 @@ impl Render for BrowserWindow {
         // Settings' blurred background, on by default as in the Mac app: what lies behind the window shows blurred
         // under the theme, as `BrowserChromeBackgroundNSView` draws it; an incognito window keeps its slate. Windows
         // and Linux keep the solid background.
-        let blurred = cfg!(target_os = "macos")
-            && !self.windows.incognito
-            && crate::ui::settings::prefs::flag(crate::ui::settings::prefs::key::BLURRED_BACKGROUND, true);
+        let blurred = self.blurred_background();
         if self.background_mode != Some((blurred, theme.dark)) {
             self.background_mode = Some((blurred, theme.dark));
             crate::platform::set_window_blur(window, blurred, theme.dark);
@@ -4097,6 +4145,23 @@ pub(crate) fn activate_after_update(window: gpui::AnyWindowHandle, cx: &mut App)
     cx.defer(move |cx| {
         window.update(cx, |_, window, _| window.activate_window()).ok();
     });
+}
+
+/// The page's corners rounded where they are its frame's, `width` by `height`: all four, or beside docked tools
+/// (`beside`, in the frame) the ones away from them.
+fn frame_corners(beside: Option<gpui::Bounds<Pixels>>, width: Pixels, height: Pixels) -> gpui::Corners<Pixels> {
+    let radius = theme::CONTENT_RADIUS;
+    let Some(page) = beside else { return gpui::Corners::all(radius) };
+    let near = |a: Pixels, b: Pixels| (a - b).abs() < px(0.5);
+    let corner = |x: Pixels, y: Pixels, frame_x: Pixels, frame_y: Pixels| {
+        if near(x, frame_x) && near(y, frame_y) { radius } else { px(0.) }
+    };
+    gpui::Corners {
+        top_left: corner(page.left(), page.top(), px(0.), px(0.)),
+        top_right: corner(page.right(), page.top(), width, px(0.)),
+        bottom_right: corner(page.right(), page.bottom(), width, height),
+        bottom_left: corner(page.left(), page.bottom(), px(0.), height),
+    }
 }
 
 pub(crate) fn rounded_corners(backgrounds: [gpui::Rgba; 4]) -> impl IntoElement {

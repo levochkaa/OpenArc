@@ -179,6 +179,8 @@ mod ffi {
         pub fn oa_native_popover_appear(view: *mut c_void, x: f64, y: f64);
         pub fn oa_native_menu_appear(view: *mut c_void, x: f64, y: f64);
         pub fn oa_native_window_backdrop(view: *mut c_void, blurred: bool, dark: bool);
+        pub fn oa_native_material_view_create() -> *mut c_void;
+        pub fn oa_native_material_view_set_dark(view: *mut c_void, dark: bool);
         pub fn oa_native_menu_disappear(view: *mut c_void, x: f64, y: f64);
         pub fn oa_native_dismiss_on_outside_click(
             view: *mut c_void,
@@ -816,6 +818,45 @@ pub unsafe fn popover_appear(view: *mut std::ffi::c_void, x: f64, y: f64) {
 pub unsafe fn window_backdrop(view: *mut std::ffi::c_void, blurred: bool, dark: bool) {
     // SAFETY: the caller vouches for the view.
     unsafe { ffi::oa_native_window_backdrop(view, blurred, dark) }
+}
+
+/// macOS: a view of the window's blurred background alone, the material `window_backdrop` puts behind the window, for
+/// a panel floating over the page; released with the handle.
+#[cfg(target_os = "macos")]
+pub struct MaterialView(std::ptr::NonNull<std::ffi::c_void>);
+
+#[cfg(target_os = "macos")]
+impl MaterialView {
+    pub fn new() -> Self {
+        // SAFETY: the shim returns a new retained view.
+        let view = unsafe { ffi::oa_native_material_view_create() };
+        Self(std::ptr::NonNull::new(view).expect("a material view"))
+    }
+
+    pub fn view(&self) -> std::ptr::NonNull<std::ffi::c_void> {
+        self.0
+    }
+
+    /// The window's material in the dark (the HUD window's) or the light (the sidebar's).
+    pub fn set_dark(&self, dark: bool) {
+        // SAFETY: the handle's own view, on the main thread.
+        unsafe { ffi::oa_native_material_view_set_dark(self.0.as_ptr(), dark) }
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl Default for MaterialView {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl Drop for MaterialView {
+    fn drop(&mut self) {
+        // SAFETY: the view was retained for this handle.
+        unsafe { ffi::oa_native_release_view(self.0.as_ptr()) }
+    }
 }
 
 /// macOS: shows a floating menu's window as `BrowserFloatingMenu` opens: it fades in over 0.05 s while what it draws
