@@ -180,11 +180,12 @@ window, the bars from `site-toolbar`, the drag extras from `window-zoom-header`,
 drags each from the fixture, `window-zoom-fill` alone, the video window from its page, the plugins through Settings,
 the welcome's import to the folder preview, and Max from its setup. Per step the latest result counts.
 
-49 steps compare no picture and match on their own terms (menus item for item, as on 2026-12-08: `app-menus`'s
-Enter Full Screen key and `window-menu-order`'s Pin Tab title; where windows land; switch states), but `share`,
-which did not run: its sync server's build host was unreachable during the run, and when it was back the owner was at
-the Mac, which the front step `share` waits for. `sync` ran afterwards in the background with `accounts-signed-in`
-(0.1 %, the account 1.8 %). Of the 491 pictures, 395 differ by 1 % or less and 466 by 2 % or less (median 0.3 %). Above 2 %:
+48 steps compare no picture and all match on their own terms (menus item for item, as on 2026-12-08: `app-menus`'s
+Enter Full Screen key and `window-menu-order`'s Pin Tab title; where windows land; switch states). The pointer steps
+the owner's return left out were played afterwards with the idle gate (the copies' input idle 150 s before each group,
+no `--mac-free`): the welcome's import to the folder preview, the Favorites' drags (all 1.7 % or less), `sync` with
+`accounts-signed-in` (0.2 %) and `share`; the picked tabs in the coordinator's idle run. Of the 492 pictures, 392
+differ by 1 % or less and 464 by 2 % or less (median 0.3 %). Above 2 %:
 
 | Steps | Differs | Why |
 | --- | --- | --- |
@@ -192,7 +193,8 @@ the Mac, which the front step `share` waits for. `sync` ran afterwards in the ba
 | `icon-picker` | 15.5 % | Taken from the screen with each copy in front: the same grid, field and categories over different backdrops in the glass |
 | `task-manager`, `about`, `create-menu` | 2.8 %, 2.5 %, 2.1 % | The Task Manager's rows are each copy's own processes; About's name line is each copy's own name; the create menu's capture takes in the window under its corners |
 | `library-tooltip`, `tray-tooltip` | 4.9 %, 4.1 % | The screen around the window in a hover's capture, and the downloads' ages |
-| `folder-preview` | 3.3 % | The screen around it and the ages. Its rows' icons differed too (fixed since, below; the step is a pointer step and waits for the Mac to be free) |
+| `share` | 5.0 % | As on 2026-12-08 (3.1 %): the GPUI copy, reading the list after both shared, also lists the AppKit copy's folder, and the tab the run opens at `openarc://share/<id>` through `openarc open` stays "share" in AppKit and turns blank in GPUI (`opened_page_address`, as a page's own link is handed over). Now also, in every run: the GPUI copy opens the added folder's preview, as the folder comes in under the resting pointer, where AppKit's rows wait for the pointer to move (see Still open) |
+| `folder-preview` | 3.4 % | The screen around it and the ages; its rows now show their site's icon in both (which of the site's two equal icons is each profile's own pick in the core's query), and AppKit's Papers row keeps its hover fill under the open preview where GPUI's drops it |
 | `plugin-toolbar`, `plugin-view`, `plugin-theme`, `toolbar-*`, `easel-fixture-*`, `onboarding-look`, `small-window-find-typed`, `max-tidy-wave` | 2.0–3.1 % | Glyph edges |
 
 Curves, each copy in front in turn, from each one's own first moving frame (AppKit against GPUI); 31 steps record
@@ -226,13 +228,15 @@ imported Space's unloaded tabs and the folder preview's rows (Long read, Orange)
 shows their site's recorded icon: traced in a background copy, the core found the site's icon for them, but the same
 pages, loaded in the fixture's Space, had named the `favicon.ico` the engine proposes, which does not exist, and the
 shell kept "named an icon" and "loaded without one" per address, so every row of that address took the loaded tab's
-answer. Both now hold for the tab whose page loaded, as AppKit keeps `faviconURLString` per tab; `import-sidebar`
+answer. Both now hold per tab and address, kept after the tab's page is gone, as AppKit keeps `faviconURLString` per tab; `import-sidebar`
 shows Long read's site icon in both (which of the site's two icons each profile picks is the core's, the same query
 on each profile). The harness: a drag or window move presses once its copy is active and topmost at the press (a press on the inactive
 AppKit window only brought it forward: `library-card-drag` 33 %, `window-move-margin`); Settings and About are
 captured with both copies behind (`settings-engine-relaunch` 10.9 % to 0.1 %); a step judged by window frames,
 switch states or the video window reports whether they match; a Max step whose agent call gets no answer in 60 s goes
-on (`openarc open …/max/download.html` timed out in both copies and stopped the step's thread).
+on (`openarc open …/max/download.html` timed out in both copies and stopped the step's thread); `prepare`'s seed
+copy posts a Return, which the HID counts as input, so a run started within the gate's minute skipped every pointer
+step as if the owner were at the Mac: the run now knows that input as its own and waits the minute out.
 
 **Fixed after the final run (2026-12-08).** Apple Intelligence reaches the shell on the Mac (**Apple Intelligence**
 under Page tools): `notify-me` and `describe-boost` 0.0 % (12 %, 4.6 % before), and a Boost written from a
@@ -264,7 +268,9 @@ undone at once, logged as `parity-background: activated`); `pick-archive` 1.5 % 
 (`BrowserChromeModel.archiveSelectedTab`, the core's `archive_tabs`, one Undo), and GPUI's `close_tab` does the same
 through the same core call; in front groups neither copy archived them (AppKit kept the pick, GPUI dropped it), in the
 background run both archived the shown tab; the pointer steps that pick could not be played again with the owner at
-the Mac. `share`, not played on 2026-12-09.
+the Mac; the coordinator's idle run played them on 2026-12-09 (`pick-archive` 2.0 %, the same state). A row that comes in
+under a resting pointer counts as hovered in GPUI (the folder added by `share` opens its preview), where AppKit's
+tracking areas wait for the pointer to move.
 
 Fixed since: in front groups, a tab carried to the window behind after the small window's front steps landed under
 the AppKit copy's window, as the first `ax raiseall` after GPUI's activation left GPUI's first window there, so GPUI
