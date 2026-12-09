@@ -125,6 +125,74 @@ void oa_devtools_expect(void (*found)(void* context, void* window), void* contex
   dispatch_async(dispatch_get_main_queue(), look);
 }
 
+/// Where tools the engine opened without a request go (`oa_devtools_watch`).
+static void (*OpenArcDevToolsSeen)(void* context, void* window, const char* title);
+static void* OpenArcDevToolsSeenContext;
+static NSHashTable<NSWindow*>* OpenArcDevToolsWatched;
+
+/// A shown tools window of the engine's that is not docked: CEF's, or the Chrome engine's titled views window. A
+/// docked one keeps its observers, after it closed too; undocking takes them.
+static BOOL OpenArcDevToolsUndocked(NSWindow* window) {
+  if (![window isKindOfClass:NSWindow.class] || !window.isVisible ||
+      objc_getAssociatedObject(window, &OpenArcDevToolsObserversKey) != nil) {
+    return NO;
+  }
+  Class cef = NSClassFromString(@"CefNSWindow");
+  Class chrome = NSClassFromString(@"NativeWidgetMacNSWindow");
+  return (cef && [window isKindOfClass:cef]) ||
+         (chrome && [window isKindOfClass:chrome] && (window.styleMask & NSWindowStyleMaskTitled));
+}
+
+/// Hands a tools window to the shell with its title, then again as the title changes, for up to 3 s: the frontend
+/// names the page in it once it has loaded.
+static void OpenArcDevToolsConsider(NSWindow* window, int attempt, NSString* told) {
+  if (!OpenArcDevToolsSeen || !OpenArcDevToolsUndocked(window)) {
+    [OpenArcDevToolsWatched removeObject:window];
+    return;
+  }
+  if (attempt == 0) {
+    if ([OpenArcDevToolsWatched containsObject:window]) return;
+    [OpenArcDevToolsWatched addObject:window];
+  }
+  NSString* title = window.title ?: @"";
+  if (![title isEqualToString:told]) {
+    OpenArcDevToolsSeen(OpenArcDevToolsSeenContext, (__bridge void*)window, title.UTF8String);
+  }
+  if (attempt >= 150) {
+    [OpenArcDevToolsWatched removeObject:window];
+    return;
+  }
+  __weak NSWindow* weakWindow = window;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    NSWindow* tools = weakWindow;
+    if (tools) OpenArcDevToolsConsider(tools, attempt + 1, title);
+  });
+}
+
+/// Tools the engine opens without a request of the shell's (the Chrome engine's own page menu's Inspect, or tools
+/// that came after `oa_devtools_expect` stopped waiting): `seen` gets each shown, undocked tools window with its
+/// title, on the main thread. Set once.
+void oa_devtools_watch(void (*seen)(void* context, void* window, const char* title), void* context) {
+  if (OpenArcDevToolsSeen) return;
+  OpenArcDevToolsSeen = seen;
+  OpenArcDevToolsSeenContext = context;
+  OpenArcDevToolsWatched = [NSHashTable weakObjectsHashTable];
+  void (^shown)(NSNotification*) = ^(NSNotification* note) {
+    OpenArcDevToolsConsider(note.object, 0, nil);
+  };
+  NSNotificationCenter* center = NSNotificationCenter.defaultCenter;
+  // The engine shows them as the key window, or behind others (a copy started with --no-activate).
+  [center addObserverForName:NSWindowDidBecomeKeyNotification object:nil queue:nil usingBlock:shown];
+  [center addObserverForName:NSWindowDidChangeOcclusionStateNotification object:nil queue:nil usingBlock:shown];
+}
+
+/// Hands every tools window of their own to the shell again, as a side is chosen for them.
+void oa_devtools_rescan(void) {
+  for (NSWindow* window in NSApp.windows) {
+    OpenArcDevToolsConsider(window, 0, nil);
+  }
+}
+
 /// Makes the tools window a borderless one with the handle on its edge; `event` hears of it from then on.
 void oa_devtools_dock(void* tools, OpenArcDevToolsEvent event, void* context) {
   NSWindow* window = (__bridge NSWindow*)tools;

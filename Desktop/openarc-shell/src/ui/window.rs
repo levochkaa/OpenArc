@@ -298,6 +298,8 @@ mod live;
 mod mail;
 mod max;
 pub(crate) use max::install as install_max;
+#[cfg(target_os = "macos")]
+pub(crate) use devtools_dock::watch_unrequested as watch_unrequested_devtools;
 pub(crate) mod media;
 pub(crate) mod menu_commands;
 mod mini_player;
@@ -325,6 +327,8 @@ pub use site_toolbar::{CustomizeToolbar, ToggleBookmark, ToggleBookmarksBar, Tog
 mod toolbar_customize;
 
 pub use area_capture::CaptureArea;
+pub use engine_switch::OpenPageInOtherEngine;
+pub(crate) use engine_switch::reapply_site_engines;
 pub use page_tools::{SummarizePage, ToggleReader, ToggleSiteDarkMode, ToggleVideoViewer};
 pub use site_controls::OpenExtensions;
 mod web_app_install;
@@ -1374,19 +1378,24 @@ impl BrowserWindow {
                 // window's, as the Mac app's `createEngineTab` opens them.
                 let profile = if tab.is_favorite() { None } else { self.session.space_profile(tab.space_id()) };
                 let profile_path = crate::profiles::path(profile.as_deref());
+                let size = (f32::from(size.width) as i32, f32::from(size.height) as i32);
                 // SAFETY: the surface's handle is live while the surface is.
                 let page = unsafe {
-                    if self.windows.incognito {
-                        // An incognito window's pages keep nothing.
-                        self.engine.create_private_page(surface.parent(), url, hidden)
-                    } else {
-                        self.engine.create_page_in_profile(
+                    // The engine the address's site opens on (`site_engines`).
+                    if let Some(engines) = crate::engine::engines() {
+                        engines.create_tab_page(
                             surface.parent(),
-                            (f32::from(size.width) as i32, f32::from(size.height) as i32),
+                            size,
                             url,
                             hidden,
                             profile_path.as_deref(),
+                            self.windows.incognito,
                         )
+                    } else if self.windows.incognito {
+                        // An incognito window's pages keep nothing.
+                        self.engine.create_private_page(surface.parent(), url, hidden)
+                    } else {
+                        self.engine.create_page_in_profile(surface.parent(), size, url, hidden, profile_path.as_deref())
                     }
                 };
                 if let Some(page) = page {
@@ -1514,6 +1523,11 @@ impl BrowserWindow {
                 if let Some(tab) = tab_of(&page) {
                     self.session.set_url(&tab, &url);
                     self.schedule_save(cx);
+                    // A site of another engine takes the tab there.
+                    if self.follow_site_engine(&tab, page, &url, window, cx) {
+                        cx.notify();
+                        return;
+                    }
                     // A page of another site closes the Boost editor.
                     if self.session.shown_tab().is_some_and(|shown| shown.id() == tab) {
                         self.sync_boost_editor(window, cx);

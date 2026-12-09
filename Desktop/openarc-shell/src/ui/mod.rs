@@ -113,6 +113,8 @@ pub fn install(cx: &mut App) {
     app_menu::set(&app_menu::MenuState { sidebar_visible: true, ..Default::default() }, cx);
     #[cfg(target_os = "macos")]
     pip::start(cx);
+    #[cfg(target_os = "macos")]
+    window::watch_unrequested_devtools(cx);
     crate::agent::install(cx);
 }
 

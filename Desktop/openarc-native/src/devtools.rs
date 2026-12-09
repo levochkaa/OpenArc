@@ -35,6 +35,11 @@ mod ffi {
             radius: f64,
             corners: i32,
         );
+        pub fn oa_devtools_watch(
+            seen: extern "C" fn(*mut c_void, *mut c_void, *const std::ffi::c_char),
+            context: *mut c_void,
+        );
+        pub fn oa_devtools_rescan();
         pub fn oa_devtools_hide(tools: *mut c_void);
         pub fn oa_devtools_undock(tools: *mut c_void);
     }
@@ -55,6 +60,29 @@ pub fn expect(then: impl FnOnce(Option<usize>) + 'static) {
     unsafe { ffi::oa_devtools_expect(found, context.cast()) };
 }
 
+type Seen = Box<dyn Fn(usize, String)>;
+
+extern "C" fn seen(context: *mut c_void, window: *mut c_void, title: *const std::ffi::c_char) {
+    // SAFETY: the handler `watch` leaked, alive for the process; the title a C string for the call.
+    let (handler, title) = unsafe { (&*(context as *const Seen), std::ffi::CStr::from_ptr(title)) };
+    handler(window as usize, title.to_string_lossy().into_owned());
+}
+
+/// Tools windows the engine opens without a request (its own page menu's Inspect, or tools that came after
+/// [`expect`] stopped waiting): `handler` gets each shown, undocked one with its title, again as the title changes,
+/// on the main thread. Set once, for the process.
+pub fn watch(handler: impl Fn(usize, String) + 'static) {
+    let context = Box::into_raw(Box::new(Box::new(handler) as Seen));
+    // SAFETY: the handler lives for the process; the shim calls it on the main thread.
+    unsafe { ffi::oa_devtools_watch(seen, context.cast()) };
+}
+
+/// Hands every tools window of their own to [`watch`]'s handler again.
+pub fn rescan() {
+    // SAFETY: walks the app's windows on the main thread.
+    unsafe { ffi::oa_devtools_rescan() };
+}
+
 /// The handlers of every docked tools window, alive for the process: a window may report after it closed.
 type Handler = Box<dyn Fn(Event)>;
 
@@ -69,11 +97,11 @@ extern "C" fn event(context: *mut c_void, kind: i32, x: f64, y: f64) {
     });
 }
 
-/// Docks the tools window `tools` (from [`expect`]); `handler` hears of it, on the main thread.
+/// Docks the tools window `tools` (from [`expect`] or [`watch`]); `handler` hears of it, on the main thread.
 ///
 /// # Safety
 ///
-/// `tools` must be a live window [`expect`] gave.
+/// `tools` must be a live window [`expect`] or [`watch`] gave.
 pub unsafe fn dock(tools: usize, handler: impl Fn(Event) + 'static) {
     let context = Box::into_raw(Box::new(Box::new(handler) as Handler));
     // SAFETY: the caller vouches for the window; the handler lives for the process.

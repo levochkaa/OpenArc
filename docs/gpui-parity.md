@@ -1303,7 +1303,12 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
     the share for every window, a double click resets it, and its menu docks them to another side or undocks them
     (3: an 800 by 600 window of their own over the browser window); View ▸ Developer ▸ Dock Developer Tools to Right
     shows only then. They hide while another tab or a Split View shows and close with their tab; the item again
-    closes them. Steps (both copies started again with each side): `devtools-right` 0.2 %, `devtools-bottom`
+    closes them. Tools the engine opens without a request (the Chrome engine's page menu's Inspect, or tools that
+    show after the request stopped waiting) dock too, in both interfaces: a tools window that is shown or becomes key
+    docks beside the shown page whose address its title names once loaded (`oa_devtools_watch`, `title_inspects`;
+    AppKit's `BrowserDevToolsWindowTitle`), and choosing a side again docks tools in a window of their own; checked
+    by skipping the request in each copy under lldb, the tools docking at 363 by 840 at the right (2026-12-09).
+    Steps (both copies started again with each side): `devtools-right` 0.2 %, `devtools-bottom`
     0.2 %, `devtools-left` 0.3 %, `devtools-window` 0.1 %, each `-closed` 0.1–0.2 %, the tools' window frames the
     same in both (337 by 800 at the right and left, 1042 by 259 at the bottom, 640 by 640 undocked);
     `devtools-window-menus` 0.7 %: Dock Developer Tools to Right in both, only Enter Full Screen's shortcut reading

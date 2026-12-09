@@ -4,7 +4,9 @@
 //! `browser.devtools.dockSide`), 32.35 % of the page's frame and at least 240 pt, the page shrinking beside it. Its
 //! handle drags the share, a double click gives the first one back, its menu docks the tools to another side or
 //! undocks them into a window of their own; View ▸ Developer ▸ Dock Developer Tools to Right docks them again. The
-//! tools close with their tab, and hide while another tab shows or a Split View does.
+//! tools close with their tab, and hide while another tab shows or a Split View does. Tools the engine opens without
+//! a request (the Chrome engine's own page menu's Inspect, or tools that came after a request stopped waiting) dock
+//! beside the shown page whose address their window's title names.
 
 use std::{cell::Cell, collections::HashMap};
 
@@ -45,6 +47,47 @@ fn set_dock_side(side: i32, cx: &mut gpui::App) {
     crate::ui::settings::prefs::set_defaults_double(SIDE_KEY, f64::from(side));
     crate::ui::window::windows::redraw_all(cx);
     crate::ui::app_menu::refresh(cx);
+    // Tools in a window of their own dock beside their page again.
+    if side != 3 {
+        openarc_native::devtools::rescan();
+    }
+}
+
+/// Whether a tools window's title names the page at `url`: once loaded, the tools title their window "DevTools - "
+/// and the page's address without `http://` or `https://` and without its fragment.
+fn title_inspects(title: &str, url: &str) -> bool {
+    let address = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")).unwrap_or(url);
+    let without_fragment = address.split_once('#').map_or(address, |(page, _)| page);
+    [address, without_fragment]
+        .iter()
+        .any(|address| !address.is_empty() && title.strip_suffix(address).is_some_and(|before| before.ends_with(' ')))
+}
+
+/// Watches for tools the engine opens without a request, for the process: each docks beside the shown page whose
+/// address its title names, in the first window showing it.
+pub(crate) fn watch_unrequested(cx: &mut gpui::App) {
+    let (sender, receiver) = async_channel::unbounded::<(usize, String)>();
+    openarc_native::devtools::watch(move |tools, title| {
+        sender.try_send((tools, title)).ok();
+    });
+    cx.spawn(async move |cx| {
+        while let Ok((tools, title)) = receiver.recv().await {
+            cx.update(|cx| {
+                if dock_side() == DockSide::Window {
+                    return;
+                }
+                for handle in crate::ui::window::windows::browser_windows(cx) {
+                    let docked = handle
+                        .update(cx, |this, _, cx| this.dock_unrequested_devtools(tools, &title, cx))
+                        .unwrap_or(false);
+                    if docked {
+                        break;
+                    }
+                }
+            });
+        }
+    })
+    .detach();
 }
 
 /// The tools' width (or height, at the bottom) in a frame `extent` long.
@@ -134,18 +177,7 @@ impl BrowserWindow {
                 }
                 self.docked_devtools.pending = None;
                 let Some(window) = window else { return };
-                if !self.pages.contains_key(&tab) {
-                    return;
-                }
-                let messages = self.devtools_messages(cx);
-                let key = tab.clone();
-                // SAFETY: the window the engine just opened, on the main thread.
-                unsafe {
-                    openarc_native::devtools::dock(window, move |event| {
-                        messages.try_send(Message::Event(key.clone(), event)).ok();
-                    })
-                };
-                self.docked_devtools.tools.insert(tab, window);
+                self.dock_devtools(tab, window, cx);
             }
             Message::Event(tab, Event::Closed) => {
                 self.docked_devtools.tools.remove(&tab);
@@ -170,6 +202,43 @@ impl BrowserWindow {
             Message::Event(_, Event::Side(side)) => set_dock_side(side, cx),
         }
         cx.notify();
+    }
+
+    /// Docks the engine's tools window `window` beside `tab`'s page; false when the tab has no page or tools already.
+    fn dock_devtools(&mut self, tab: TabId, window: usize, cx: &mut Context<Self>) -> bool {
+        if !self.pages.contains_key(&tab) || self.docked_devtools.tools.contains_key(&tab) {
+            return false;
+        }
+        let messages = self.devtools_messages(cx);
+        let key = tab.clone();
+        // SAFETY: a tools window the engine opened and has not closed, on the main thread.
+        unsafe {
+            openarc_native::devtools::dock(window, move |event| {
+                messages.try_send(Message::Event(key.clone(), event)).ok();
+            })
+        };
+        self.docked_devtools.tools.insert(tab, window);
+        true
+    }
+
+    /// Tools the engine opened without a request, titled `title`: docked beside this window's shown page when the
+    /// title names it, outside a Split View (which hides docked tools). True once they are docked in any window.
+    fn dock_unrequested_devtools(&mut self, tools: usize, title: &str, cx: &mut Context<Self>) -> bool {
+        if self.docked_devtools.tools.values().any(|docked| *docked == tools) {
+            return true;
+        }
+        // A request waiting for its tools takes them itself.
+        if self.docked_devtools.pending.is_some() || self.displayed_split().is_some() {
+            return false;
+        }
+        let Some(tab) =
+            self.session.shown_tab().filter(|tab| title_inspects(title, tab.url())).map(|tab| tab.id().to_owned())
+        else {
+            return false;
+        };
+        let docked = self.dock_devtools(tab, tools, cx);
+        cx.notify();
+        docked
     }
 
     /// The page's frame beside the shown tab's docked tools, in its frame `width` by `height`.
@@ -235,4 +304,21 @@ impl BrowserWindow {
 /// View ▸ Developer ▸ Dock Developer Tools to Right, offered while the tools open in a window of their own.
 pub(crate) fn dock_again(cx: &mut gpui::App) {
     set_dock_side(0, cx);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::title_inspects;
+
+    #[test]
+    fn tools_the_engine_opened_by_themselves_name_their_page_in_their_title() {
+        assert!(title_inspects("DevTools - example.com/", "https://example.com/"));
+        assert!(title_inspects("DevTools - example.com/path?q=a%20b", "https://example.com/path?q=a%20b#x"));
+        assert!(title_inspects("DevTools - localhost:8080/", "http://localhost:8080/"));
+        assert!(title_inspects("DevTools - file:///tmp/a.html", "file:///tmp/a.html"));
+        assert!(!title_inspects("DevTools", "https://example.com/"), "not loaded yet");
+        assert!(!title_inspects("DevTools - example.com/", "https://www.example.com/"));
+        assert!(!title_inspects("DevTools - notexample.com/", "https://example.com/"));
+        assert!(!title_inspects("DevTools - ", ""));
+    }
 }
