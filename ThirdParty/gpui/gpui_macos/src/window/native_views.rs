@@ -96,6 +96,47 @@ struct AttachedView {
     container: Retained<NSView>,
     /// Where the view was last placed, or `None` while it is hidden.
     placement: Option<Placement>,
+    /// The view's rounded corners as its layer last took them.
+    corners: Corners,
+}
+
+/// A view's rounded corners: the radius in points and the `CACornerMask` it applies to, none for a square view.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Corners {
+    radius: f64,
+    /// Top left, top right, bottom right and bottom left, as bits 1, 2, 4 and 8.
+    rounded: u8,
+}
+
+impl Corners {
+    fn new(radii: gpui::Corners<ScaledPixels>, scale_factor: f64) -> Self {
+        let radii = [
+            radii.top_left,
+            radii.top_right,
+            radii.bottom_right,
+            radii.bottom_left,
+        ]
+        .map(|radius| f64::from(radius) / scale_factor);
+        let rounded = radii
+            .iter()
+            .enumerate()
+            .filter(|(_, radius)| **radius > 0.)
+            .fold(0, |mask, (index, _)| mask | 1 << index);
+        let radius = radii.into_iter().fold(0., f64::max);
+        Self { radius, rounded }
+    }
+
+    /// The `CACornerMask` of a layer whose y grows downward when `flipped`.
+    fn layer_mask(self, flipped: bool) -> usize {
+        // kCALayerMinXMinYCorner, MaxXMinY, MinXMaxY, MaxXMaxY.
+        let (top_left, top_right, bottom_left, bottom_right) =
+            if flipped { (1, 2, 4, 8) } else { (4, 8, 1, 2) };
+        [top_left, top_right, bottom_right, bottom_left]
+            .into_iter()
+            .enumerate()
+            .filter(|(index, _)| self.rounded & 1 << index != 0)
+            .fold(0, |mask, (_, corner)| mask | corner)
+    }
 }
 
 /// Where a native view is shown, as `[x, y, width, height]` frames in points.
@@ -345,6 +386,7 @@ pub(super) unsafe fn attach(
         view,
         container,
         placement: None,
+        corners: Corners::default(),
     });
     Some(Box::new(Attachment {
         window_state: Rc::downgrade(window_state),
@@ -425,6 +467,8 @@ fn background_color(color: Option<Rgba>) -> Retained<NSColor> {
 pub(super) struct Layout {
     /// Views to place somewhere new, or to hide for `None`.
     placements: Vec<(NativeViewId, Option<Placement>)>,
+    /// Views whose rounded corners change.
+    corners: Vec<(NativeViewId, Corners)>,
     /// The views the scene shows, from back to front, if that order changed.
     stacking: Option<Vec<NativeViewId>>,
     /// A view moves through its offset, which the compositor shows with the next transaction: the scene is
@@ -448,22 +492,29 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
     ];
 
     let mut placements = Vec::new();
+    let mut corners = Vec::new();
     let mut moves_by_offset = false;
     for attached in &state.native_views.views {
-        let placement = scene
+        let painted = scene
             .native_views
             .iter()
-            .find(|native_view| native_view.id == attached.id)
-            .and_then(|native_view| {
-                Placement::new(
-                    native_view.bounds,
-                    native_view.content_mask.bounds,
-                    scale_factor,
-                    gpui_frame,
-                    native_view.offset,
-                    native_view.scale,
-                )
-            });
+            .find(|native_view| native_view.id == attached.id);
+        if let Some(painted) = painted {
+            let rounded = Corners::new(painted.corner_radii, scale_factor);
+            if rounded != attached.corners {
+                corners.push((attached.id, rounded));
+            }
+        }
+        let placement = painted.and_then(|native_view| {
+            Placement::new(
+                native_view.bounds,
+                native_view.content_mask.bounds,
+                scale_factor,
+                gpui_frame,
+                native_view.offset,
+                native_view.scale,
+            )
+        });
         if attached.placement != placement {
             if let (Some(before), Some(after)) = (attached.placement, placement)
                 && (before.offset != after.offset || before.scale != after.scale)
@@ -485,6 +536,7 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
     let stacking = (stacking != state.native_views.stacking).then_some(stacking);
     Layout {
         placements,
+        corners,
         stacking,
         moves_by_offset,
     }
@@ -493,11 +545,23 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
 /// Applies a planned layout. The window state must be unlocked, because AppKit
 /// calls back into it when a view's frame or first responder changes.
 pub(super) fn apply_layout(window_state: &Rc<Mutex<MacWindowState>>, layout: Layout) {
-    if layout.placements.is_empty() && layout.stacking.is_none() {
+    if layout.placements.is_empty() && layout.corners.is_empty() && layout.stacking.is_none() {
         return;
     }
-    let (native_window, gpui_view, placements, stacking) = {
+    let (native_window, gpui_view, placements, stacking, corners) = {
         let mut lock = window_state.lock();
+        let mut corners = Vec::new();
+        for (id, rounded) in layout.corners {
+            if let Some(attached) = lock
+                .native_views
+                .views
+                .iter_mut()
+                .find(|attached| attached.id == id)
+            {
+                attached.corners = rounded;
+                corners.push((attached.view.clone(), rounded));
+            }
+        }
         let mut placements = Vec::new();
         for (id, placement) in layout.placements {
             if let Some(attached) = lock
@@ -543,8 +607,32 @@ pub(super) fn apply_layout(window_state: &Rc<Mutex<MacWindowState>>, layout: Lay
             lock.native_view.as_ptr(),
             placements,
             stacking,
+            corners,
         )
     };
+    for (view, rounded) in corners {
+        // SAFETY: the view is live and attached, on the main thread; its layer is its own once it wants one.
+        unsafe {
+            view.setWantsLayer(true);
+            let layer: *mut AnyObject = msg_send![&*view, layer];
+            if !layer.is_null() {
+                // A layer's y grows downward on screen when an odd number of it and its superlayers flip it.
+                let mut flipped = false;
+                let mut ancestor = layer;
+                while !ancestor.is_null() {
+                    let flips: bool = msg_send![ancestor, isGeometryFlipped];
+                    flipped ^= flips;
+                    ancestor = msg_send![ancestor, superlayer];
+                }
+                let _: () = msg_send![class!(CATransaction), begin];
+                let _: () = msg_send![class!(CATransaction), setDisableActions: true];
+                let _: () = msg_send![layer, setCornerRadius: rounded.radius];
+                let _: () = msg_send![layer, setMaskedCorners: rounded.layer_mask(flipped)];
+                let _: () = msg_send![layer, setMasksToBounds: rounded.rounded != 0];
+                let _: () = msg_send![class!(CATransaction), commit];
+            }
+        }
+    }
     let to_rect = |[x, y, width, height]: [f64; 4]| {
         NSRect::new(NSPoint::new(x, y), NSSize::new(width, height))
     };

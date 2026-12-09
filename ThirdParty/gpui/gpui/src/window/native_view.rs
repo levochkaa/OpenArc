@@ -1,6 +1,6 @@
 use crate::{Action, KeyBinding, KeyDownEvent, PlatformInput};
 use crate::{
-    AnyWindowHandle, App, Bounds, Element, ElementId, FocusHandle, FocusId, Focusable,
+    AnyWindowHandle, App, Bounds, Corners, Element, ElementId, FocusHandle, FocusId, Focusable,
     GlobalElementId, Hitbox, HitboxBehavior, HitboxId, Hsla, InspectorElementId,
     InteractiveElement, IntoElement, LayoutId, PaintNativeView, ParentElement, Pixels, Point,
     Style, Styled, Window, div,
@@ -88,6 +88,8 @@ pub(crate) struct NativeViewState {
     /// Whether the element's clip applies to the view where it shows, scaled,
     /// rather than to its element before the scale.
     clips_where_shown: Cell<bool>,
+    /// The radii the view's corners are rounded with, on its own frame.
+    corner_radii: Cell<Corners<Pixels>>,
     /// The hitbox of the occurrence that shows the view, which is the one
     /// painted first in a frame that paints the view more than once.
     shown_hitbox: Cell<Option<HitboxId>>,
@@ -128,6 +130,7 @@ impl NativeView {
             offset: Cell::new(Point::default()),
             scale: Cell::new(1.),
             clips_where_shown: Cell::new(false),
+            corner_radii: Cell::new(Corners::default()),
             shown_hitbox: Cell::new(None),
             reserved_actions: RefCell::default(),
             _attachment: attachment,
@@ -197,6 +200,22 @@ impl NativeView {
     /// with it, as a card's clip grows with the card.
     pub fn set_clips_where_shown(&self, clips_where_shown: bool, cx: &mut App) {
         if self.0.clips_where_shown.replace(clips_where_shown) == clips_where_shown {
+            return;
+        }
+        let window = self.0.window;
+        cx.defer(move |cx| {
+            window.update(cx, |_, window, _| window.refresh()).ok();
+        });
+    }
+
+    /// Rounds the view's corners on its own frame, as a layer's corner radius
+    /// cuts it: the platform masks the view, and the hole GPUI leaves for it
+    /// spares the corners, so what is painted behind the view shows there, a
+    /// translucent window's background included. The offset and scale carry
+    /// the corners with the view; the element's clip still cuts it square.
+    /// macOS rounds the corners that have a radius with the largest one.
+    pub fn set_corner_radii(&self, corner_radii: Corners<Pixels>, cx: &mut App) {
+        if self.0.corner_radii.replace(corner_radii) == corner_radii {
             return;
         }
         let window = self.0.window;
@@ -339,6 +358,7 @@ impl Element for NativeViewElement {
             content_mask,
             offset,
             scale,
+            corner_radii: self.0.0.corner_radii.get().scale(window.scale_factor()),
             background: self.0.0.background.get(),
         });
     }

@@ -1,0 +1,450 @@
+Rounded native views: NativeView::set_corner_radii rounds a view on its own frame, as a layer's corner radius does.
+On macOS the view's layer takes the largest radius on the corners that have one (masking to its bounds), and the
+hole the renderer cuts for the view spares the rounded corners: the native view pass multiplies what was drawn
+beneath by one minus the view's coverage, so what GPUI painted behind the view, or a transparent window's
+background, shows around its corners, antialiased along their edge. The offset and scale carry the corners with
+the view.
+
+diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
+index f9d55f54..7bbe681c 100644
+--- a/gpui/src/scene.rs
++++ b/gpui/src/scene.rs
+@@ -1209,6 +1209,8 @@ pub struct PaintNativeView {
+     /// How large the view shows against its bounds, about their top left
+     /// corner before the offset, scaled by the compositor alone.
+     pub scale: f32,
++    /// The radii of the view's corners on its bounds, before the scale.
++    pub corner_radii: Corners<ScaledPixels>,
+     /// The color to show where the view has not caught up with these bounds,
+     /// or a transparent color for none.
+     pub background: Hsla,
+diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
+index 736def00..7839fe66 100644
+--- a/gpui/src/window/native_view.rs
++++ b/gpui/src/window/native_view.rs
+@@ -1,6 +1,6 @@
+ use crate::{Action, KeyBinding, KeyDownEvent, PlatformInput};
+ use crate::{
+-    AnyWindowHandle, App, Bounds, Element, ElementId, FocusHandle, FocusId, Focusable,
++    AnyWindowHandle, App, Bounds, Corners, Element, ElementId, FocusHandle, FocusId, Focusable,
+     GlobalElementId, Hitbox, HitboxBehavior, HitboxId, Hsla, InspectorElementId,
+     InteractiveElement, IntoElement, LayoutId, PaintNativeView, ParentElement, Pixels, Point,
+     Style, Styled, Window, div,
+@@ -88,6 +88,8 @@ pub(crate) struct NativeViewState {
+     /// Whether the element's clip applies to the view where it shows, scaled,
+     /// rather than to its element before the scale.
+     clips_where_shown: Cell<bool>,
++    /// The radii the view's corners are rounded with, on its own frame.
++    corner_radii: Cell<Corners<Pixels>>,
+     /// The hitbox of the occurrence that shows the view, which is the one
+     /// painted first in a frame that paints the view more than once.
+     shown_hitbox: Cell<Option<HitboxId>>,
+@@ -128,6 +130,7 @@ impl NativeView {
+             offset: Cell::new(Point::default()),
+             scale: Cell::new(1.),
+             clips_where_shown: Cell::new(false),
++            corner_radii: Cell::new(Corners::default()),
+             shown_hitbox: Cell::new(None),
+             reserved_actions: RefCell::default(),
+             _attachment: attachment,
+@@ -205,6 +208,22 @@ impl NativeView {
+         });
+     }
+ 
++    /// Rounds the view's corners on its own frame, as a layer's corner radius
++    /// cuts it: the platform masks the view, and the hole GPUI leaves for it
++    /// spares the corners, so what is painted behind the view shows there, a
++    /// translucent window's background included. The offset and scale carry
++    /// the corners with the view; the element's clip still cuts it square.
++    /// macOS rounds the corners that have a radius with the largest one.
++    pub fn set_corner_radii(&self, corner_radii: Corners<Pixels>, cx: &mut App) {
++        if self.0.corner_radii.replace(corner_radii) == corner_radii {
++            return;
++        }
++        let window = self.0.window;
++        cx.defer(move |cx| {
++            window.update(cx, |_, window, _| window.refresh()).ok();
++        });
++    }
++
+     /// Makes key bindings for `A` apply before the view sees the key.
+     ///
+     /// The view otherwise sees every key first and can keep any of them, so
+@@ -339,6 +358,7 @@ impl Element for NativeViewElement {
+             content_mask,
+             offset,
+             scale,
++            corner_radii: self.0.0.corner_radii.get().scale(window.scale_factor()),
+             background: self.0.0.background.get(),
+         });
+     }
+diff --git a/gpui_apple/build.rs b/gpui_apple/build.rs
+index f8c5a58b..f81e0cfb 100644
+--- a/gpui_apple/build.rs
++++ b/gpui_apple/build.rs
+@@ -70,6 +70,7 @@ mod apple_build {
+             "PolychromeSprite".into(),
+             "SurfaceInputIndex".into(),
+             "SurfaceBounds".into(),
++            "NativeViewBounds".into(),
+             "TransformationMatrix".into(),
+         ]);
+         config.no_includes = true;
+diff --git a/gpui_apple/src/metal_renderer.rs b/gpui_apple/src/metal_renderer.rs
+index 54038362..471397c6 100644
+--- a/gpui_apple/src/metal_renderer.rs
++++ b/gpui_apple/src/metal_renderer.rs
+@@ -2,8 +2,8 @@ use crate::metal_atlas::MetalAtlas;
+ use anyhow::{Context as _, Result};
+ use block2::RcBlock;
+ use gpui::{
+-    AtlasTextureId, Bounds, ContentMask, DevicePixels, PaintSurface, PaintedPath, PrimitiveBatch,
+-    ScaledPixels, Scene, Size, quad_depth, quad_depth_scale, size,
++    AtlasTextureId, Bounds, ContentMask, Corners, DevicePixels, PaintSurface, PaintedPath,
++    PrimitiveBatch, ScaledPixels, Scene, Size, quad_depth, quad_depth_scale, size,
+ };
+ use image::RgbaImage;
+ use objc2::{Message, rc::Retained, runtime::ProtocolObject};
+@@ -346,15 +346,15 @@ impl MetalRenderer {
+             MTLPixelFormat::BGRA8Unorm,
+             true,
+         )?;
+-        // Blending is off so that the transparent output replaces what was drawn beneath it.
+-        let native_views_pipeline_state = build_pipeline_state(
++        // What was drawn beneath the view is scaled by one minus the output's alpha: erased where the view
++        // covers it, kept outside its rounded corners.
++        let native_views_pipeline_state = build_erasing_pipeline_state(
+             &device,
+             &library,
+             "native_views",
+             "native_view_vertex",
+             "native_view_fragment",
+             MTLPixelFormat::BGRA8Unorm,
+-            false,
+         )?;
+ 
+         let depth_write_state = build_depth_stencil_state(&device, true)?;
+@@ -897,7 +897,7 @@ impl MetalRenderer {
+         }
+ 
+         command_encoder.setRenderPipelineState(&self.native_views_pipeline_state);
+-        // SAFETY: The SurfaceBounds instances match the shader layout and slot.
++        // SAFETY: The NativeViewBounds instances match the shader layout and slot.
+         // Metal retains the buffer, and writer.finish publishes its writes.
+         unsafe {
+             command_encoder.setVertexBuffer_offset_atIndex(
+@@ -905,6 +905,11 @@ impl MetalRenderer {
+                 instance_bindings.native_views.offset,
+                 SurfaceInputIndex::Surfaces as usize,
+             );
++            command_encoder.setFragmentBuffer_offset_atIndex(
++                Some(&instance_bindings.native_views.buffer),
++                instance_bindings.native_views.offset,
++                SurfaceInputIndex::Surfaces as usize,
++            );
+             command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
+                 MTLPrimitiveType::TriangleStrip,
+                 0,
+@@ -1380,6 +1385,43 @@ fn build_pipeline_state(
+         .with_context(|| format!("creating {label} render pipeline"))
+ }
+ 
++/// A pipeline whose output only takes away: what was drawn is multiplied by one minus the output's alpha.
++fn build_erasing_pipeline_state(
++    device: &ProtocolObject<dyn MTLDevice>,
++    library: &ProtocolObject<dyn MTLLibrary>,
++    label: &str,
++    vertex_fn_name: &str,
++    fragment_fn_name: &str,
++    pixel_format: MTLPixelFormat,
++) -> Result<Retained<ProtocolObject<dyn MTLRenderPipelineState>>> {
++    let vertex_fn = library
++        .newFunctionWithName(&NSString::from_str(vertex_fn_name))
++        .with_context(|| format!("locating vertex function {vertex_fn_name}"))?;
++    let fragment_fn = library
++        .newFunctionWithName(&NSString::from_str(fragment_fn_name))
++        .with_context(|| format!("locating fragment function {fragment_fn_name}"))?;
++
++    let descriptor = MTLRenderPipelineDescriptor::new();
++    descriptor.setLabel(Some(&NSString::from_str(label)));
++    descriptor.setVertexFunction(Some(vertex_fn.as_ref()));
++    descriptor.setFragmentFunction(Some(fragment_fn.as_ref()));
++    // SAFETY: Index zero is within the pipeline's color attachment array.
++    let color_attachment = unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) };
++    color_attachment.setPixelFormat(pixel_format);
++    color_attachment.setBlendingEnabled(true);
++    color_attachment.setRgbBlendOperation(MTLBlendOperation::Add);
++    color_attachment.setAlphaBlendOperation(MTLBlendOperation::Add);
++    color_attachment.setSourceRGBBlendFactor(MTLBlendFactor::Zero);
++    color_attachment.setSourceAlphaBlendFactor(MTLBlendFactor::Zero);
++    color_attachment.setDestinationRGBBlendFactor(MTLBlendFactor::OneMinusSourceAlpha);
++    color_attachment.setDestinationAlphaBlendFactor(MTLBlendFactor::OneMinusSourceAlpha);
++    descriptor.setDepthAttachmentPixelFormat(MTLPixelFormat::Depth32Float);
++
++    device
++        .newRenderPipelineStateWithDescriptor_error(&descriptor)
++        .with_context(|| format!("creating {label} render pipeline"))
++}
++
+ fn build_depth_stencil_state(
+     device: &ProtocolObject<dyn MTLDevice>,
+     write_depth: bool,
+@@ -1447,12 +1489,18 @@ fn write_instances(scene: &Scene, writer: &mut InstanceBufferWriter) -> Result<I
+                     },
+                 }
+             };
+-            SurfaceBounds {
++            NativeViewBounds {
+                 bounds: Bounds {
+                     origin: origin + native_view.offset,
+                     size: native_view.bounds.size.map(|length| length * scale),
+                 },
+                 content_mask,
++                corner_radii: Corners {
++                    top_left: native_view.corner_radii.top_left * scale,
++                    top_right: native_view.corner_radii.top_right * scale,
++                    bottom_right: native_view.corner_radii.bottom_right * scale,
++                    bottom_left: native_view.corner_radii.bottom_left * scale,
++                },
+             }
+         }))?,
+     })
+@@ -1648,6 +1696,15 @@ pub struct SurfaceBounds {
+     pub content_mask: ContentMask<ScaledPixels>,
+ }
+ 
++/// Where a native view's hole is cut: its shown bounds, their clip, and its rounded corners.
++#[derive(Clone, Debug)]
++#[repr(C)]
++pub struct NativeViewBounds {
++    pub bounds: Bounds<ScaledPixels>,
++    pub content_mask: ContentMask<ScaledPixels>,
++    pub corner_radii: Corners<ScaledPixels>,
++}
++
+ #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
+ pub struct MetalHeadlessRenderer {
+     renderer: MetalRenderer,
+diff --git a/gpui_apple/src/shaders.metal b/gpui_apple/src/shaders.metal
+index 93978a40..35c943cf 100644
+--- a/gpui_apple/src/shaders.metal
++++ b/gpui_apple/src/shaders.metal
+@@ -1004,24 +1004,34 @@ fragment float4 surface_fragment(SurfaceFragmentInput input [[stage_in]],
+ 
+ struct NativeViewVertexOutput {
+   float4 position [[position]];
++  uint native_view_id [[flat]];
+ };
+ 
+ vertex NativeViewVertexOutput native_view_vertex(
+     uint vertex_id [[vertex_id]], uint native_view_id [[instance_id]],
+-    constant SurfaceBounds *native_views [[buffer(SurfaceInputIndex_Surfaces)]],
++    constant NativeViewBounds *native_views [[buffer(SurfaceInputIndex_Surfaces)]],
+     constant Size_DevicePixels *viewport_size
+     [[buffer(GlobalInputIndex_ViewportSize)]]) {
+   float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
+-  SurfaceBounds native_view = native_views[native_view_id];
++  NativeViewBounds native_view = native_views[native_view_id];
+   ClippedVertex clipped = clip_to_mask(unit_vertex, native_view.bounds,
+                                        native_view.content_mask.bounds);
+   return NativeViewVertexOutput{
+-      to_device_position_impl(clipped.position, viewport_size)};
++      to_device_position_impl(clipped.position, viewport_size), native_view_id};
+ }
+ 
+-// The pipeline does not blend, so this erases what was drawn beneath the view.
+-fragment float4 native_view_fragment(NativeViewVertexOutput input [[stage_in]]) {
+-  return float4(0.);
++// The pipeline scales what was drawn beneath the view by one minus this alpha: erased inside the view, kept
++// outside its rounded corners, in between along their edge.
++fragment float4 native_view_fragment(
++    NativeViewVertexOutput input [[stage_in]],
++    constant NativeViewBounds *native_views [[buffer(SurfaceInputIndex_Surfaces)]]) {
++  NativeViewBounds native_view = native_views[input.native_view_id];
++  if (!has_rounded_corners(native_view.corner_radii)) {
++    return float4(0., 0., 0., 1.);
++  }
++  float distance = quad_sdf(input.position.xy, native_view.bounds,
++                            native_view.corner_radii);
++  return float4(0., 0., 0., saturate(0.5 - distance));
+ }
+ 
+ float4 hsla_to_rgba(Hsla hsla) {
+diff --git a/gpui_macos/src/window/native_views.rs b/gpui_macos/src/window/native_views.rs
+index 0034a6de..e7f8230a 100644
+--- a/gpui_macos/src/window/native_views.rs
++++ b/gpui_macos/src/window/native_views.rs
+@@ -96,6 +96,47 @@ struct AttachedView {
+     container: Retained<NSView>,
+     /// Where the view was last placed, or `None` while it is hidden.
+     placement: Option<Placement>,
++    /// The view's rounded corners as its layer last took them.
++    corners: Corners,
++}
++
++/// A view's rounded corners: the radius in points and the `CACornerMask` it applies to, none for a square view.
++#[derive(Clone, Copy, Debug, Default, PartialEq)]
++struct Corners {
++    radius: f64,
++    /// Top left, top right, bottom right and bottom left, as bits 1, 2, 4 and 8.
++    rounded: u8,
++}
++
++impl Corners {
++    fn new(radii: gpui::Corners<ScaledPixels>, scale_factor: f64) -> Self {
++        let radii = [
++            radii.top_left,
++            radii.top_right,
++            radii.bottom_right,
++            radii.bottom_left,
++        ]
++        .map(|radius| f64::from(radius) / scale_factor);
++        let rounded = radii
++            .iter()
++            .enumerate()
++            .filter(|(_, radius)| **radius > 0.)
++            .fold(0, |mask, (index, _)| mask | 1 << index);
++        let radius = radii.into_iter().fold(0., f64::max);
++        Self { radius, rounded }
++    }
++
++    /// The `CACornerMask` of a layer whose y grows downward when `flipped`.
++    fn layer_mask(self, flipped: bool) -> usize {
++        // kCALayerMinXMinYCorner, MaxXMinY, MinXMaxY, MaxXMaxY.
++        let (top_left, top_right, bottom_left, bottom_right) =
++            if flipped { (1, 2, 4, 8) } else { (4, 8, 1, 2) };
++        [top_left, top_right, bottom_right, bottom_left]
++            .into_iter()
++            .enumerate()
++            .filter(|(index, _)| self.rounded & 1 << index != 0)
++            .fold(0, |mask, (_, corner)| mask | corner)
++    }
+ }
+ 
+ /// Where a native view is shown, as `[x, y, width, height]` frames in points.
+@@ -345,6 +386,7 @@ pub(super) unsafe fn attach(
+         view,
+         container,
+         placement: None,
++        corners: Corners::default(),
+     });
+     Some(Box::new(Attachment {
+         window_state: Rc::downgrade(window_state),
+@@ -425,6 +467,8 @@ fn background_color(color: Option<Rgba>) -> Retained<NSColor> {
+ pub(super) struct Layout {
+     /// Views to place somewhere new, or to hide for `None`.
+     placements: Vec<(NativeViewId, Option<Placement>)>,
++    /// Views whose rounded corners change.
++    corners: Vec<(NativeViewId, Corners)>,
+     /// The views the scene shows, from back to front, if that order changed.
+     stacking: Option<Vec<NativeViewId>>,
+     /// A view moves through its offset, which the compositor shows with the next transaction: the scene is
+@@ -448,22 +492,29 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
+     ];
+ 
+     let mut placements = Vec::new();
++    let mut corners = Vec::new();
+     let mut moves_by_offset = false;
+     for attached in &state.native_views.views {
+-        let placement = scene
++        let painted = scene
+             .native_views
+             .iter()
+-            .find(|native_view| native_view.id == attached.id)
+-            .and_then(|native_view| {
+-                Placement::new(
+-                    native_view.bounds,
+-                    native_view.content_mask.bounds,
+-                    scale_factor,
+-                    gpui_frame,
+-                    native_view.offset,
+-                    native_view.scale,
+-                )
+-            });
++            .find(|native_view| native_view.id == attached.id);
++        if let Some(painted) = painted {
++            let rounded = Corners::new(painted.corner_radii, scale_factor);
++            if rounded != attached.corners {
++                corners.push((attached.id, rounded));
++            }
++        }
++        let placement = painted.and_then(|native_view| {
++            Placement::new(
++                native_view.bounds,
++                native_view.content_mask.bounds,
++                scale_factor,
++                gpui_frame,
++                native_view.offset,
++                native_view.scale,
++            )
++        });
+         if attached.placement != placement {
+             if let (Some(before), Some(after)) = (attached.placement, placement)
+                 && (before.offset != after.offset || before.scale != after.scale)
+@@ -485,6 +536,7 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
+     let stacking = (stacking != state.native_views.stacking).then_some(stacking);
+     Layout {
+         placements,
++        corners,
+         stacking,
+         moves_by_offset,
+     }
+@@ -493,11 +545,23 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
+ /// Applies a planned layout. The window state must be unlocked, because AppKit
+ /// calls back into it when a view's frame or first responder changes.
+ pub(super) fn apply_layout(window_state: &Rc<Mutex<MacWindowState>>, layout: Layout) {
+-    if layout.placements.is_empty() && layout.stacking.is_none() {
++    if layout.placements.is_empty() && layout.corners.is_empty() && layout.stacking.is_none() {
+         return;
+     }
+-    let (native_window, gpui_view, placements, stacking) = {
++    let (native_window, gpui_view, placements, stacking, corners) = {
+         let mut lock = window_state.lock();
++        let mut corners = Vec::new();
++        for (id, rounded) in layout.corners {
++            if let Some(attached) = lock
++                .native_views
++                .views
++                .iter_mut()
++                .find(|attached| attached.id == id)
++            {
++                attached.corners = rounded;
++                corners.push((attached.view.clone(), rounded));
++            }
++        }
+         let mut placements = Vec::new();
+         for (id, placement) in layout.placements {
+             if let Some(attached) = lock
+@@ -543,8 +607,32 @@ pub(super) fn apply_layout(window_state: &Rc<Mutex<MacWindowState>>, layout: Lay
+             lock.native_view.as_ptr(),
+             placements,
+             stacking,
++            corners,
+         )
+     };
++    for (view, rounded) in corners {
++        // SAFETY: the view is live and attached, on the main thread; its layer is its own once it wants one.
++        unsafe {
++            view.setWantsLayer(true);
++            let layer: *mut AnyObject = msg_send![&*view, layer];
++            if !layer.is_null() {
++                // A layer's y grows downward on screen when an odd number of it and its superlayers flip it.
++                let mut flipped = false;
++                let mut ancestor = layer;
++                while !ancestor.is_null() {
++                    let flips: bool = msg_send![ancestor, isGeometryFlipped];
++                    flipped ^= flips;
++                    ancestor = msg_send![ancestor, superlayer];
++                }
++                let _: () = msg_send![class!(CATransaction), begin];
++                let _: () = msg_send![class!(CATransaction), setDisableActions: true];
++                let _: () = msg_send![layer, setCornerRadius: rounded.radius];
++                let _: () = msg_send![layer, setMaskedCorners: rounded.layer_mask(flipped)];
++                let _: () = msg_send![layer, setMasksToBounds: rounded.rounded != 0];
++                let _: () = msg_send![class!(CATransaction), commit];
++            }
++        }
++    }
+     let to_rect = |[x, y, width, height]: [f64; 4]| {
+         NSRect::new(NSPoint::new(x, y), NSSize::new(width, height))
+     };

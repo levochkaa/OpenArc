@@ -1004,24 +1004,34 @@ fragment float4 surface_fragment(SurfaceFragmentInput input [[stage_in]],
 
 struct NativeViewVertexOutput {
   float4 position [[position]];
+  uint native_view_id [[flat]];
 };
 
 vertex NativeViewVertexOutput native_view_vertex(
     uint vertex_id [[vertex_id]], uint native_view_id [[instance_id]],
-    constant SurfaceBounds *native_views [[buffer(SurfaceInputIndex_Surfaces)]],
+    constant NativeViewBounds *native_views [[buffer(SurfaceInputIndex_Surfaces)]],
     constant Size_DevicePixels *viewport_size
     [[buffer(GlobalInputIndex_ViewportSize)]]) {
   float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
-  SurfaceBounds native_view = native_views[native_view_id];
+  NativeViewBounds native_view = native_views[native_view_id];
   ClippedVertex clipped = clip_to_mask(unit_vertex, native_view.bounds,
                                        native_view.content_mask.bounds);
   return NativeViewVertexOutput{
-      to_device_position_impl(clipped.position, viewport_size)};
+      to_device_position_impl(clipped.position, viewport_size), native_view_id};
 }
 
-// The pipeline does not blend, so this erases what was drawn beneath the view.
-fragment float4 native_view_fragment(NativeViewVertexOutput input [[stage_in]]) {
-  return float4(0.);
+// The pipeline scales what was drawn beneath the view by one minus this alpha: erased inside the view, kept
+// outside its rounded corners, in between along their edge.
+fragment float4 native_view_fragment(
+    NativeViewVertexOutput input [[stage_in]],
+    constant NativeViewBounds *native_views [[buffer(SurfaceInputIndex_Surfaces)]]) {
+  NativeViewBounds native_view = native_views[input.native_view_id];
+  if (!has_rounded_corners(native_view.corner_radii)) {
+    return float4(0., 0., 0., 1.);
+  }
+  float distance = quad_sdf(input.position.xy, native_view.bounds,
+                            native_view.corner_radii);
+  return float4(0., 0., 0., saturate(0.5 - distance));
 }
 
 float4 hsla_to_rgba(Hsla hsla) {

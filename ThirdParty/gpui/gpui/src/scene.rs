@@ -1209,6 +1209,8 @@ pub struct PaintNativeView {
     /// How large the view shows against its bounds, about their top left
     /// corner before the offset, scaled by the compositor alone.
     pub scale: f32,
+    /// The radii of the view's corners on its bounds, before the scale.
+    pub corner_radii: Corners<ScaledPixels>,
     /// The color to show where the view has not caught up with these bounds,
     /// or a transparent color for none.
     pub background: Hsla,
