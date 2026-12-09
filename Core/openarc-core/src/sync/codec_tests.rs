@@ -201,3 +201,44 @@ fn codecs_match_swift() {
     }
     assert!(failures.is_empty(), "{} of {} cases differ:\n{}", failures.len(), cases.len(), failures.join("\n"));
 }
+
+#[test]
+fn session_recovery_export_is_the_mac_apps_pretty_sorted_json() {
+    let snapshot = CoreSessionSnapshot {
+        spaces: Some(vec![CoreSpaceSnapshot {
+            id: "S".into(),
+            title: "Home".into(),
+            system_image_name: "star".into(),
+            is_pinned_section_collapsed: false,
+            selected_tab_index: Some(0),
+            color_name: None,
+            profile_directory: None,
+        }]),
+        pinned_tab_folders: Some(Vec::new()),
+        tabs: vec![CoreTabSnapshot {
+            id: Some("T".into()),
+            url_string: "https://example.com/a".into(),
+            pinned_url_string: None,
+            user_title_override: None,
+            placement: CoreTabPlacement::Temporary,
+            space_id: Some("S".into()),
+            pinned_folder_id: None,
+            pinned_sibling_rank: None,
+            last_activity_timestamp: Some(1.5),
+            page_title: None,
+            system_image_name: None,
+        }],
+        split_groups: None,
+    };
+    let written = codec::session_recovery_json(&snapshot).write_pretty(Format::SORTED).unwrap();
+    let expected = format!(
+        "{{\n  \"pinnedTabFolders\" : [\n\n  ],\n  \"spaces\" : [\n    {{\n      \"id\" : \"S\",\n      \
+         \"isPinnedSectionCollapsed\" : false,\n      \"selectedTabIndex\" : 0,\n      \"systemImageName\" : \
+         \"star\",\n      \"title\" : \"Home\"\n    }}\n  ],\n  \"tabs\" : [\n    {{\n      \"id\" : \"T\",\n      \
+         \"lastActivityTimestamp\" : 1.5,\n      \"placement\" : \"temporary\",\n      \"spaceID\" : \"S\",\n      \
+         \"urlString\" : \"https:\\/\\/example.com\\/a\"\n    }}\n  ],\n  \"tabURLStrings\" : [\n    \
+         \"https:\\/\\/example.com\\/a\"\n  ],\n  \"version\" : {}\n}}",
+        crate::profile_document::current_version()
+    );
+    assert_eq!(String::from_utf8(written).unwrap(), expected);
+}

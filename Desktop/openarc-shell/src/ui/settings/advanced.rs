@@ -162,9 +162,9 @@ pub(super) fn render(
                     controls::button(
                         "browser.settings.export-data",
                         t("browser.settings.export_data"),
-                        false,
+                        true,
                         colors,
-                        |_, _| {},
+                        export_data,
                     ),
                     colors,
                 )
@@ -174,6 +174,50 @@ pub(super) fn render(
         )
         .into_any_element(),
     ]
+}
+
+/// Export Data: the front window's session where the person chooses, as the Mac app's recovery export writes it
+/// (`BrowserSessionRecoveryExporter`): `OpenArc-session.json`, taken when the panel closes so changes made while it was
+/// open come along. A failure shows the error under the Mac app's title.
+fn export_data(window: &mut Window, cx: &mut gpui::App) {
+    let directory = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default().join("Documents");
+    let chosen = cx.prompt_for_new_path(&directory, Some("OpenArc-session.json"));
+    window
+        .spawn(cx, async move |cx| {
+            let Ok(Ok(Some(path))) = chosen.await else { return };
+            let snapshot = cx.update(|_, cx| crate::ui::window::windows::front_session_snapshot(cx)).ok().flatten();
+            let written = snapshot
+                .ok_or_else(|| "OpenArc has no window open.".to_owned())
+                .and_then(|snapshot| {
+                    openarc_core::sync::codec::session_recovery_json(&snapshot)
+                        .write_pretty(openarc_core::sync::json::Format::SORTED)
+                        .map_err(|_| "The session has a number JSON can't hold.".to_owned())
+                })
+                .and_then(|bytes| {
+                    // Atomically, as `Data.write(options: .atomic)`: a file beside it, then renamed over.
+                    let partial = path.with_extension("json.partial");
+                    std::fs::write(&partial, bytes)
+                        .and_then(|()| std::fs::rename(&partial, &path))
+                        .map_err(|error| error.to_string())
+                });
+            if let Err(error) = written {
+                cx.update(|window, cx| {
+                    let answer = window.prompt(
+                        gpui::PromptLevel::Critical,
+                        &t("browser.session.recovery.export_failed"),
+                        Some(&error),
+                        &[gpui::PromptButton::ok("OK")],
+                        cx,
+                    );
+                    cx.spawn(async move |_| {
+                        let _ = answer.await;
+                    })
+                    .detach();
+                })
+                .ok();
+            }
+        })
+        .detach();
 }
 
 /// Starts the app again once this process has quit, with the same arguments, and quits: `relaunchApplication`.

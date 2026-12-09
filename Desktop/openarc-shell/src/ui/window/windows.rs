@@ -1014,6 +1014,11 @@ pub(crate) fn front_spaces(cx: &App) -> (Vec<openarc_core::sync::model::CoreSpac
     (view.session.spaces().to_vec(), Some(view.session.selected_space().id.clone()))
 }
 
+/// The front window's session as the store keeps it, for Settings' Export Data.
+pub(crate) fn front_session_snapshot(cx: &App) -> Option<openarc_core::sync::model::CoreSessionSnapshot> {
+    front(cx).and_then(|front| front.read(cx).ok()).map(|view| view.session.snapshot())
+}
+
 /// The front window's session storage, for the settings kept with the session.
 pub(crate) fn front_storage(cx: &App) -> Option<Rc<dyn crate::session::SessionStorage>> {
     front(cx).and_then(|front| front.read(cx).ok()).and_then(|view| view.storage.clone())

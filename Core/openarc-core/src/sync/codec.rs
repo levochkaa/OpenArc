@@ -1208,6 +1208,49 @@ pub fn tab_snapshot_json(tab: &CoreTabSnapshot) -> Json {
         .build()
 }
 
+/// A whole session as the Mac app's Export Data writes it (`BrowserTabSessionSnapshot`): its version, Spaces,
+/// folders, tabs, their addresses again as `tabURLStrings`, and its Split Views. Write it with
+/// [`Json::write_pretty`] and [`json::Format::SORTED`].
+pub fn session_recovery_json(snapshot: &CoreSessionSnapshot) -> Json {
+    let space = |space: &CoreSpaceSnapshot| {
+        Object::new()
+            .put("id", Json::string(&space.id))
+            .put("title", Json::string(&space.title))
+            .put("systemImageName", Json::string(&space.system_image_name))
+            .put("isPinnedSectionCollapsed", Json::Bool(space.is_pinned_section_collapsed))
+            .put_some("selectedTabIndex", space.selected_tab_index.map(Json::Int))
+            .put_some("colorName", some_string(&space.color_name))
+            .put_some("profileDirectory", some_string(&space.profile_directory))
+            .build()
+    };
+    let folder = |folder: &CoreFolderSnapshot| {
+        Object::new()
+            .put("id", Json::string(&folder.id))
+            .put("spaceID", Json::string(&folder.space_id))
+            .put_some("parentFolderID", some_string(&folder.parent_folder_id))
+            .put("title", Json::string(&folder.title))
+            .put_some("systemImageName", some_string(&folder.system_image_name))
+            .put("isExpanded", Json::Bool(folder.is_expanded))
+            .put_some("pinnedSiblingRank", some_double(folder.pinned_sibling_rank))
+            .build()
+    };
+    let urls: Vec<String> = snapshot.tabs.iter().map(|tab| tab.url_string.clone()).collect();
+    Object::new()
+        .put("version", Json::Int(crate::profile_document::current_version()))
+        .put_some("spaces", snapshot.spaces.as_ref().map(|spaces| Json::Array(spaces.iter().map(space).collect())))
+        .put_some(
+            "pinnedTabFolders",
+            snapshot.pinned_tab_folders.as_ref().map(|folders| Json::Array(folders.iter().map(folder).collect())),
+        )
+        .put("tabs", Json::Array(snapshot.tabs.iter().map(tab_snapshot_json).collect()))
+        .put("tabURLStrings", Json::strings(&urls))
+        .put_some(
+            "splitGroups",
+            snapshot.split_groups.as_ref().map(|groups| Json::Array(groups.iter().map(split_group_json).collect())),
+        )
+        .build()
+}
+
 pub fn archive_entry_value(value: &Value) -> Decoded<CoreTabArchiveEntry> {
     let keys = Keyed::of(value)?;
     Ok(CoreTabArchiveEntry {

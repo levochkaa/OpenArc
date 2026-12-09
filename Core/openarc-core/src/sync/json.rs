@@ -65,6 +65,54 @@ impl Json {
         Ok(out)
     }
 
+    /// As `JSONEncoder` with `.prettyPrinted` writes it: two spaces a level, `" : "` after a key, an empty array or
+    /// object as `[\n\n]` or `{\n\n}`.
+    pub fn write_pretty(&self, format: Format) -> Result<Vec<u8>, NonFiniteNumber> {
+        let mut out = Vec::new();
+        self.write_pretty_into(&mut out, format, 0)?;
+        Ok(out)
+    }
+
+    fn write_pretty_into(&self, out: &mut Vec<u8>, format: Format, depth: usize) -> Result<(), NonFiniteNumber> {
+        let indent = |out: &mut Vec<u8>, depth: usize| out.extend(std::iter::repeat_n(b' ', depth * 2));
+        match self {
+            Self::Array(values) => {
+                out.extend_from_slice(b"[\n");
+                for (index, value) in values.iter().enumerate() {
+                    if index > 0 {
+                        out.extend_from_slice(b",\n");
+                    }
+                    indent(out, depth + 1);
+                    value.write_pretty_into(out, format, depth + 1)?;
+                }
+                out.push(b'\n');
+                indent(out, if values.is_empty() { 0 } else { depth });
+                out.push(b']');
+            }
+            Self::Object(members) => {
+                let mut ordered: Vec<&(String, Json)> = members.iter().collect();
+                if format.sorted_keys {
+                    ordered.sort_by(|left, right| left.0.as_bytes().cmp(right.0.as_bytes()));
+                }
+                out.extend_from_slice(b"{\n");
+                for (index, (key, value)) in ordered.iter().enumerate() {
+                    if index > 0 {
+                        out.extend_from_slice(b",\n");
+                    }
+                    indent(out, depth + 1);
+                    write_string(out, key, format);
+                    out.extend_from_slice(b" : ");
+                    value.write_pretty_into(out, format, depth + 1)?;
+                }
+                out.push(b'\n');
+                indent(out, if members.is_empty() { 0 } else { depth });
+                out.push(b'}');
+            }
+            value => value.write_into(out, format)?,
+        }
+        Ok(())
+    }
+
     fn write_into(&self, out: &mut Vec<u8>, format: Format) -> Result<(), NonFiniteNumber> {
         match self {
             Self::Null => out.extend_from_slice(b"null"),
