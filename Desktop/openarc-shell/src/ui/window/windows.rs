@@ -222,6 +222,11 @@ pub(crate) fn open_first(
         .detach();
         // Ladybird's tabs show the app's openarc:// pages; the passwords page's link opens Settings ▸ Passwords.
         let (opens, opened) = async_channel::unbounded::<()>();
+        // WebKit's tabs show them too, as the Mac app's do.
+        let webkit_opens = opens.clone();
+        crate::engine::webkit::install_internal_pages(move || {
+            webkit_opens.try_send(()).ok();
+        });
         crate::engine::install_ladybird_scheme_pages(move || {
             opens.try_send(()).ok();
         });

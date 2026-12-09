@@ -5,7 +5,14 @@
 
 use std::{cell::RefCell, collections::HashSet, ffi::c_void};
 
-use openarc_core::content_blocking::blocker::CoreFilterListKind;
+use openarc_core::{
+    content_blocking::blocker::CoreFilterListKind,
+    web::internal_pages::{
+        CoreInternalPageEngine, CoreInternalPageKind, internal_page, internal_page_html, is_password_settings_url,
+        message_page_html, password_settings_url,
+    },
+};
+use openarc_webkit::InternalPage;
 
 use super::{Download, DownloadState, MediaAction, PageCommand, PageEngine, PageEvent, PageId};
 
@@ -103,6 +110,61 @@ impl WebKitEngine {
                 PageEvent::Closed(page)
             }
         }]
+    }
+}
+
+/// WebKit's pages show the app's `openarc://` pages as the Mac app's WebKit tabs do (`BrowserWebKitInternalPages`):
+/// the Easel's and the note's empty pages, the credits, the passwords page that points at Settings, and a short page
+/// for Chromium's own pages, which WebKit has no counterpart for. The passwords page's link runs `open_passwords`.
+pub fn install_internal_pages(open_passwords: impl Fn() + 'static) {
+    let resources = std::env::current_exe()
+        .ok()
+        .and_then(|program| {
+            program
+                .ancestors()
+                .find(|folder| folder.file_name().is_some_and(|name| name == "Contents"))
+                .map(|contents| contents.join("Resources"))
+        })
+        .unwrap_or_default();
+    openarc_webkit::set_internal_pages(move |url| {
+        if is_password_settings_url(url.to_owned()) {
+            open_passwords();
+            return InternalPage::Taken;
+        }
+        internal_page_for(url, &resources)
+    });
+}
+
+fn internal_page_for(url: &str, resources: &std::path::Path) -> InternalPage {
+    use crate::ui::settings::strings::t;
+    let not_found = || InternalPage::Html(404, internal_page_html(CoreInternalPageKind::NotFound).unwrap_or_default());
+    match internal_page(url.to_owned(), CoreInternalPageEngine::WebKit) {
+        CoreInternalPageKind::Credits => ["CEFCredits.html", "Credits.html"]
+            .iter()
+            .find_map(|name| std::fs::read_to_string(resources.join(name)).ok())
+            .map_or_else(not_found, |html| InternalPage::Html(200, html)),
+        CoreInternalPageKind::Passwords => InternalPage::Html(
+            200,
+            message_page_html(
+                t("browser.settings.passwords"),
+                t("browser.internal_page.passwords_in_settings"),
+                Some(t("browser.share.open_settings")),
+                Some(password_settings_url()),
+            ),
+        ),
+        CoreInternalPageKind::Unavailable | CoreInternalPageKind::UnavailableOnLadybird => InternalPage::Html(
+            200,
+            message_page_html(
+                t("browser.webkit_engine.internal_page.title"),
+                t("browser.webkit_engine.internal_page"),
+                None,
+                None,
+            ),
+        ),
+        CoreInternalPageKind::NotFound => not_found(),
+        page @ (CoreInternalPageKind::Easel | CoreInternalPageKind::Note) => {
+            internal_page_html(page).map_or_else(not_found, |html| InternalPage::Html(200, html))
+        }
     }
 }
 
@@ -360,6 +422,16 @@ mod tests {
         }));
         let [PageEvent::DownloadUpdated(download)] = events.as_slice() else { panic!("{events:?}") };
         assert_eq!(download.state, DownloadState::Complete);
+    }
+
+    #[test]
+    fn chromiums_pages_say_webkit_has_none() {
+        let resources = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Sources/Browser/Resources");
+        let InternalPage::Html(200, history) = internal_page_for("openarc://history/", &resources) else {
+            panic!("no page for history")
+        };
+        assert!(history.contains(&crate::ui::settings::strings::t("browser.webkit_engine.internal_page.title")));
+        assert!(matches!(internal_page_for("openarc://credits/", &resources), InternalPage::Html(200, _)));
     }
 
     #[test]

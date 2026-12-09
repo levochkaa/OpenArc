@@ -80,6 +80,7 @@ struct Callbacks {
     download_updated: DownloadUpdated,
     document_scripts: extern "C" fn(*mut c_void, PageId, *const c_char, *const c_char, bool, AddText, *mut c_void),
     content_rule_lists: extern "C" fn(*mut c_void, PageId, *const c_char, AddText, *mut c_void),
+    internal_page: extern "C" fn(*mut c_void, *const c_char, AddText, *mut c_void) -> c_int,
 }
 
 type Done = extern "C" fn(*mut c_void, *const c_char);
@@ -153,9 +154,21 @@ type ScriptProvider = Box<dyn Fn(PageId, &str, &str, bool) -> Vec<String>>;
 /// The blocker's lists for a page at an address, by the names given to [`set_content_rules`].
 type RuleListProvider = Box<dyn Fn(PageId, &str) -> Vec<String>>;
 
+/// What an internal address (`openarc://`, `chrome://`) shows.
+#[derive(Clone, Debug, PartialEq)]
+pub enum InternalPage {
+    /// The page's status and HTML.
+    Html(u16, String),
+    /// The shell took the address itself (the passwords page's Open Settings): the page stays where it was.
+    Taken,
+}
+
+type InternalPageProvider = Box<dyn Fn(&str) -> InternalPage>;
+
 thread_local! {
     static DOCUMENT_SCRIPTS: RefCell<Option<ScriptProvider>> = const { RefCell::new(None) };
     static RULE_LISTS: RefCell<Option<RuleListProvider>> = const { RefCell::new(None) };
+    static INTERNAL_PAGES: RefCell<Option<InternalPageProvider>> = const { RefCell::new(None) };
 }
 
 fn sink(context: *mut c_void) -> &'static Sink {
@@ -292,6 +305,23 @@ extern "C" fn content_rule_lists(_context: *mut c_void, page: PageId, url: *cons
     }
 }
 
+extern "C" fn internal_page(_context: *mut c_void, url: *const c_char, add: AddText, list: *mut c_void) -> c_int {
+    let page = INTERNAL_PAGES.with(|slot| slot.borrow().as_ref().map(|provider| provider(&text(url))));
+    match page {
+        Some(InternalPage::Html(status, html)) => {
+            add(list, c_string(&html).as_ptr());
+            c_int::from(status)
+        }
+        Some(InternalPage::Taken) => 0,
+        None => 404,
+    }
+}
+
+/// Sets what WebKit's pages show at internal addresses (`openarc://`, `chrome://`).
+pub fn set_internal_pages(provider: impl Fn(&str) -> InternalPage + 'static) {
+    INTERNAL_PAGES.with(|slot| *slot.borrow_mut() = Some(Box::new(provider)));
+}
+
 /// `sink` receives every page's events for the rest of the process.
 pub fn set_events(sink: impl Fn(PageEvent) + 'static) {
     let sink: Box<Sink> = Box::new(Box::new(sink));
@@ -316,6 +346,7 @@ pub fn set_events(sink: impl Fn(PageEvent) + 'static) {
         download_updated,
         document_scripts,
         content_rule_lists,
+        internal_page,
     };
     // SAFETY: the layer copies the table; the sink stays leaked for the process.
     unsafe { oa_webkit_set_callbacks(&callbacks) }

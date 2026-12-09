@@ -41,6 +41,9 @@ typedef struct oa_webkit_callbacks {
   // The blocker's lists (names given to oa_webkit_set_content_rules) for a page at `url`, handed to `add`.
   void (*content_rule_lists)(void* context, oa_page_id page, const char* url, void (*add)(void* list, const char* name),
                              void* list);
+  // The page of an internal address (`openarc://`, `chrome://`): its HTML handed to `add`, and its status code; 0
+  // when the shell took the address itself (the passwords page's Open Settings).
+  int (*internal_page)(void* context, const char* url, void (*add)(void* list, const char* html), void* list);
 } oa_webkit_callbacks;
 
 /// The shell's prompts and downloads carry these bits, so it tells WebKit's apart from other engines'.
@@ -61,6 +64,7 @@ static NSString* const kPrintMessage = @"openArcPrint";
 
 void oa_webkit_page_print(oa_page_id page);
 void oa_webkit_page_close(oa_page_id page);
+static void AddText(void* list, const char* text);
 
 static oa_webkit_callbacks g_callbacks;
 static oa_page_id g_next_page = 1;
@@ -183,6 +187,41 @@ static NSString* DownloadDirectory(void) {
   return downloads.path ?: NSTemporaryDirectory();
 }
 
+/// Serves `openarc://` and `chrome://` addresses from the shell, as the Mac app's `BrowserWebKitInternalPages` does.
+@interface OpenArcShellWebKitInternalPages : NSObject <WKURLSchemeHandler>
+@end
+
+@implementation OpenArcShellWebKitInternalPages
+
+- (void)webView:(WKWebView*)webView startURLSchemeTask:(id<WKURLSchemeTask>)task {
+  NSURL* url = task.request.URL;
+  if (!url || !g_callbacks.internal_page) {
+    [task didFailWithError:[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorBadURL userInfo:nil]];
+    return;
+  }
+  NSMutableArray<NSString*>* parts = [NSMutableArray array];
+  const int status = g_callbacks.internal_page(g_callbacks.context, Text(url.absoluteString), AddText,
+                                               (__bridge void*)parts);
+  // A link the shell takes leaves the page where it was: no content.
+  NSData* body = status == 0 ? [NSData data] : [[parts componentsJoinedByString:@""] dataUsingEncoding:NSUTF8StringEncoding];
+  NSHTTPURLResponse* response = [[NSHTTPURLResponse alloc]
+       initWithURL:url
+        statusCode:status == 0 ? 204 : status
+       HTTPVersion:@"HTTP/1.1"
+      headerFields:@{
+        @"Content-Type" : @"text/html; charset=utf-8",
+        @"Content-Length" : [NSString stringWithFormat:@"%lu", (unsigned long)body.length]
+      }];
+  [task didReceiveResponse:response];
+  [task didReceiveData:body];
+  [task didFinish];
+}
+
+- (void)webView:(WKWebView*)webView stopURLSchemeTask:(id<WKURLSchemeTask>)task {
+}
+
+@end
+
 static WKWebViewConfiguration* NewConfiguration(WKWebsiteDataStore* store) {
   WKWebViewConfiguration* configuration = [[WKWebViewConfiguration alloc] init];
   configuration.websiteDataStore = store;
@@ -192,6 +231,14 @@ static WKWebViewConfiguration* NewConfiguration(WKWebsiteDataStore* store) {
   configuration.preferences.fraudulentWebsiteWarningEnabled = YES;
   configuration.preferences.javaScriptCanOpenWindowsAutomatically = NO;
   configuration.defaultWebpagePreferences.preferredContentMode = WKContentModeDesktop;
+  // The app's own addresses; a popup's configuration is a copy of its opener's, handlers included.
+  static OpenArcShellWebKitInternalPages* internalPages;
+  if (!internalPages) {
+    internalPages = [[OpenArcShellWebKitInternalPages alloc] init];
+  }
+  for (NSString* scheme in @[ @"openarc", @"chrome" ]) {
+    [configuration setURLSchemeHandler:internalPages forURLScheme:scheme];
+  }
   // Web Inspector opens from the page (View ▸ Developer, the page menu's Inspect Element), as Chromium's tools do.
   @try {
     [configuration.preferences setValue:@YES forKey:@"developerExtrasEnabled"];
@@ -687,10 +734,10 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
     }
     return;
   }
-  if (![@[ @"http", @"https", @"about", @"blob", @"data", @"file", @"javascript" ] containsObject:scheme]) {
-    // Another app's link, such as mailto: or an app's own scheme; OpenArc's own addresses stay in OpenArc.
-    if (![@[ @"openarc", @"chrome", @"view-source" ] containsObject:scheme] &&
-        (action.navigationType == WKNavigationTypeLinkActivated || mainFrame)) {
+  if (![@[ @"http", @"https", @"about", @"blob", @"data", @"file", @"javascript", @"openarc", @"chrome" ]
+          containsObject:scheme]) {
+    // Another app's link, such as mailto: or an app's own scheme.
+    if (action.navigationType == WKNavigationTypeLinkActivated || mainFrame) {
       [NSWorkspace.sharedWorkspace openURL:url];
     }
     decisionHandler(WKNavigationActionPolicyCancel);
