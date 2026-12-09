@@ -1593,6 +1593,16 @@ impl BrowserWindow {
             && self.hovered_row.as_deref() == Some(id)
     }
 
+    /// Takes the pointer's place without counting it as movement.
+    fn note_pointer_at(&mut self, position: gpui::Point<Pixels>) {
+        if let Some((at, when)) = &mut self.pointer_moved {
+            *at = position;
+            let _ = when;
+        } else {
+            self.pointer_moved = Some((position, std::time::Instant::now() - std::time::Duration::from_secs(1)));
+        }
+    }
+
     /// Notes where and when the pointer last moved or scrolled, for rows that come in under it.
     pub(super) fn pointer_watch(&self, cx: &mut Context<Self>) -> AnyElement {
         let this = cx.entity().downgrade();
@@ -1612,6 +1622,20 @@ impl BrowserWindow {
                             }
                         })
                         .ok();
+                });
+                // A press or release where the pointer already is (a click posted to the app, a menu's) moves
+                // nothing: the next move from there is the movement.
+                let pressed = this.clone();
+                window.on_mouse_event(move |event: &gpui::MouseDownEvent, phase, _, cx| {
+                    if phase == gpui::DispatchPhase::Capture {
+                        pressed.update(cx, |this, _| this.note_pointer_at(event.position)).ok();
+                    }
+                });
+                let released = this.clone();
+                window.on_mouse_event(move |event: &gpui::MouseUpEvent, phase, _, cx| {
+                    if phase == gpui::DispatchPhase::Capture {
+                        released.update(cx, |this, _| this.note_pointer_at(event.position)).ok();
+                    }
                 });
                 let scrolled = this.clone();
                 window.on_mouse_event(move |event: &gpui::ScrollEvent, phase, _, cx| {
