@@ -366,17 +366,24 @@ def cmd_ensure_group(args: argparse.Namespace) -> None:
 def cmd_add_build_to_group(args: argparse.Namespace) -> None:
     app = require_app(args.bundle_id)
     group = find_or_create_internal_group(app["id"], args.group)
-    try:
-        request(
-            "POST",
-            f"/v1/betaGroups/{group['id']}/relationships/builds",
-            body={"data": [{"type": "builds", "id": args.build_id}]},
-        )
-    except ApiError as error:
-        # Internal groups with access to all builds reject explicit assignment.
-        if error.status != 409 and error.status != 422:
-            raise
-        print(f"note: {error}", file=sys.stderr)
+    # A build that has just turned VALID can still be unknown to this endpoint
+    # for a minute or two, which answers 404 until it catches up.
+    for attempt in range(12):
+        try:
+            request(
+                "POST",
+                f"/v1/betaGroups/{group['id']}/relationships/builds",
+                body={"data": [{"type": "builds", "id": args.build_id}]},
+            )
+        except ApiError as error:
+            if error.status == 404 and attempt < 11:
+                time.sleep(15)
+                continue
+            # Internal groups with access to all builds reject explicit assignment.
+            if error.status != 409 and error.status != 422:
+                raise
+            print(f"note: {error}", file=sys.stderr)
+        break
     print(f"build is in TestFlight group {args.group}", file=sys.stderr)
 
 
