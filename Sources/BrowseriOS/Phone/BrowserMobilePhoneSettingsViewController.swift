@@ -165,6 +165,14 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
     private static let appLinksRowID = "browser.settings.appLinks"
     private static let menuButtonTag = 0x0A4C
 
+    private static let whisperRowID = "browser.settings.whisper"
+
+    private static var whisperValue: String {
+        BrowserDictationKey.read()?.isEmpty == false
+            ? String(localized: "On", table: "Mobile")
+            : String(localized: "Off", table: "Mobile")
+    }
+
     // MARK: Internal
 
     /// Pushes Downloads and Archive here unless the host shows them itself.
@@ -295,6 +303,7 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                     opensPage: false,
                     toggle: systemPlayerSwitch(),
                 ) {},
+                whisperRow(),
             ] + archivalRows() + [
                 appLinksRow(),
                 .init(
@@ -696,6 +705,22 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
             BrowserMobileAutoOpenKeyboardSetting.set(toggle.isOn, defaults: defaults)
         }, for: .valueChanged)
         return toggle
+    }
+
+    /// Dictation through OpenAI's Whisper, with the person's own key.
+    private func whisperRow() -> Row {
+        .init(
+            title: String(localized: "Whisper Dictation", table: "Mobile"),
+            symbol: "waveform",
+            color: .systemTeal,
+            id: Self.whisperRowID,
+            isEnabled: true,
+            value: Self.whisperValue,
+        ) { [weak self] in
+            let controller = BrowserMobileWhisperKeyViewController()
+            controller.didChange = { [weak self] in self?.updateValue(Self.whisperValue, ofRow: Self.whisperRowID) }
+            self?.navigationController?.pushViewController(controller, animated: true)
+        }
     }
 
     private func systemPlayerSwitch() -> UISwitch {

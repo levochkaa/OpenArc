@@ -424,6 +424,9 @@ targets:
     sources:
       - path: Sources/BrowseriOS
       - path: Sources/Browser/BrowserNavigationResolver.swift
+      # Whisper dictation and its key, shared with the Mac's chat.
+      - path: Sources/Browser/Chat/BrowserDictation.swift
+      - path: Sources/Browser/Chat/BrowserStrings+Chat.swift
       - path: Sources/Browser/BrowserSearchEngine.swift
       - path: Sources/Browser/BrowserStrings.swift
       - path: Sources/Browser/Resources/en.lproj/Localizable.strings
@@ -504,6 +507,8 @@ targets:
           - AppDelegate.swift
           - SceneDelegate.swift
       - path: Sources/Browser/BrowserNavigationResolver.swift
+      - path: Sources/Browser/Chat/BrowserDictation.swift
+      - path: Sources/Browser/Chat/BrowserStrings+Chat.swift
       - path: Sources/Browser/BrowserSearchEngine.swift
       - path: Sources/Browser/BrowserStrings.swift
       - path: Sources/Browser/Resources/en.lproj/Localizable.strings

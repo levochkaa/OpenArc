@@ -159,6 +159,8 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     var onRemove: ((BrowserMobileSearchSuggestions.Item) -> Void)?
     /// The eyes were tapped; the new value is already shown.
     var onIncognitoChange: ((Bool) -> Void)?
+    /// Dictation could not turn speech into words; the reason, short.
+    var onDictationError: ((String) -> Void)?
 
     /// Pages open in private tabs; the suggestions give way to a note.
     var isIncognito = false {
@@ -663,6 +665,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         clearButton.addAction(UIAction { [weak self] _ in self?.clearText() }, for: .touchUpInside)
         accessories.addSubview(clearButton)
         dictation.onListeningChange = { [weak self] _ in self?.updateAccessories(animated: false) }
+        dictation.onError = { [weak self] reason in self?.onDictationError?(reason) }
         dictation.onText = { [weak self] text in
             guard let self else { return }
             resetSlots()
@@ -885,7 +888,8 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     private func toggleDictation() {
         resetSlots()
         if dictation.isListening {
-            dictation.stop()
+            // Done speaking: Whisper hears the recording and fills the field.
+            dictation.finish()
             return
         }
         field.keepCompletion()

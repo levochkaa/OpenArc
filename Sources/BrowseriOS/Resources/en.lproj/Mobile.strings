@@ -236,6 +236,13 @@
 "Trackers allowed" = "Trackers allowed";
 "Block" = "Block";
 "Auto-Open Keyboard" = "Auto-Open Keyboard";
+"Whisper Dictation" = "Whisper Dictation";
+"OpenAI API Key" = "OpenAI API Key";
+"Remove Key" = "Remove Key";
+"On" = "On";
+"OpenAI didn't accept the key" = "OpenAI didn't accept the key";
+"Whisper couldn't hear that" = "Whisper couldn't hear that";
+"With a key, dictation records until you pause, then sends the recording to OpenAI's Whisper instead of the speech recognition on this device. The key stays in iCloud Keychain, which brings it to your other iPhones and iPads; on a Mac, enter it in OpenArc's settings." = "With a key, dictation records until you pause, then sends the recording to OpenAI's Whisper instead of the speech recognition on this device. The key stays in iCloud Keychain, which brings it to your other iPhones and iPads; on a Mac, enter it in OpenArc's settings.";
 "Always Use System Player" = "Always Use System Player";
 "Videos fill the screen in the iOS player, not the site's" = "Videos fill the screen in the iOS player, not the site's";
 "Default Browser" = "Default Browser";

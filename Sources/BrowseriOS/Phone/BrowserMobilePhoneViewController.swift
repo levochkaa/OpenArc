@@ -1817,6 +1817,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
         // Editing a private tab's address stays private.
         searchPanel.isIncognito = workspace.isIncognito || (replacesPage && workspace.selectedTab?.isPrivate == true)
         searchPanel.onIncognitoChange = { [weak self] isOn in self?.workspace.isIncognito = isOn }
+        searchPanel.onDictationError = { [weak self] reason in
+            guard let self else { return }
+            BrowserMobileToast.show(reason, in: view, barTop: searchPanel.convert(searchPanel.bounds, to: view).minY)
+        }
         searchPanel.prepare(text: text.isEmpty && !replacesPage ? leftSearchText ?? "" : text)
         let top = searchPanelTop(keyboardTop: searchKeyboardTop)
         guard let surface = makeSurface(

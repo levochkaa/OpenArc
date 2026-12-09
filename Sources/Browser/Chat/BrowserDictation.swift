@@ -45,18 +45,31 @@ struct BrowserDictationConfiguration: Equatable {
 
 // MARK: - BrowserDictationKey
 
-/// The person's OpenAI key for dictation, in the login keychain.
+/// The person's OpenAI key for dictation. On the Mac it stays in the login
+/// keychain; on an iPhone or iPad it goes to iCloud Keychain, which brings it
+/// to the person's other iPhones and iPads.
 enum BrowserDictationKey {
     static let service = "OpenArc Dictation"
     static let account = "openai"
+    static let didChangeNotification = Notification.Name("BrowserDictationKey.didChange")
 
-    static func read() -> String? {
-        let query: [String: Any] = [
+    private static var baseQuery: [String: Any] {
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
         ]
+        #if os(iOS)
+            // A key typed on this device or synced from another one.
+            query[kSecAttrSynchronizable as String] = kSecAttrSynchronizableAny
+        #endif
+        return query
+    }
+
+    static func read() -> String? {
+        var query = baseQuery
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data else {
             return nil
@@ -64,24 +77,24 @@ enum BrowserDictationKey {
         return String(data: data, encoding: .utf8)
     }
 
-    /// Stores the key, or removes it when empty.
-    static func write(_ value: String?) {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-        ]
+    /// Stores the key, or removes it when empty; the keychain's answer.
+    @discardableResult static func write(_ value: String?) -> OSStatus {
+        defer { NotificationCenter.default.post(name: didChangeNotification, object: nil) }
+        let query = baseQuery
         let value = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !value.isEmpty else {
-            SecItemDelete(query as CFDictionary)
-            return
+            return SecItemDelete(query as CFDictionary)
         }
         let data = Data(value.utf8)
-        if SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary) == errSecItemNotFound {
-            var add = query
-            add[kSecValueData as String] = data
-            SecItemAdd(add as CFDictionary, nil)
-        }
+        let updated = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        guard updated == errSecItemNotFound else { return updated }
+        var add = query
+        add[kSecValueData as String] = data
+        #if os(iOS)
+            add[kSecAttrSynchronizable as String] = kCFBooleanTrue
+            add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        #endif
+        return SecItemAdd(add as CFDictionary, nil)
     }
 }
 
