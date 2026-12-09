@@ -196,6 +196,26 @@ pub(crate) fn open_first(
     restore_additional(cx);
     crate::ui::sync::start(storage.as_ref(), cx);
     crate::ui::favicons::start_service(cx);
+    // A Shift-clicked link, which opens in Peek over its page's window unless Peek is off (the Chrome engine on
+    // Windows and Linux; the Mac's layer decides on its own below).
+    #[cfg(not(target_os = "macos"))]
+    {
+        let (links, clicked) = async_channel::unbounded::<(PageId, String)>();
+        openarc_chrome::embed::set_opens_elsewhere(move |page, url, disposition, user_gesture| {
+            // Chromium's WindowOpenDisposition 6 is a new window, as a Shift-click asks.
+            const NEW_WINDOW: i32 = 6;
+            disposition == NEW_WINDOW
+                && user_gesture
+                && crate::ui::settings::prefs::flag(crate::ui::settings::prefs::key::PEEK, true)
+                && links.try_send((page, url.to_owned())).is_ok()
+        });
+        cx.spawn(async move |cx| {
+            while let Ok((page, url)) = clicked.recv().await {
+                cx.update(|cx| open_peek(page, url, cx));
+            }
+        })
+        .detach();
+    }
     // An Option-Command-clicked link the person sends to a small window (macOS, the Chrome engine).
     #[cfg(target_os = "macos")]
     {
@@ -958,8 +978,7 @@ fn dropped_frame(point: gpui::Point<Pixels>, size: gpui::Size<Pixels>, visible: 
     Bounds::new(gpui::point(x, y), gpui::size(width, height))
 }
 
-/// A Shift-clicked link: Peek over the window whose page it is (macOS: the Chrome engine reports them).
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+/// A Shift-clicked link: Peek over the window whose page it is (the Chrome engine reports them).
 fn open_peek(page: PageId, url: String, cx: &mut App) {
     let Some(windows) = cx.try_global::<Windows>() else { return };
     let owner = windows
@@ -973,8 +992,7 @@ fn open_peek(page: PageId, url: String, cx: &mut App) {
 }
 
 /// A shared page's Add to OpenArc link: the front profile window asks to add its Space or folder (`openShareLink`).
-/// Only the Mac's Chrome engine hands the link over yet.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+/// The Chrome engine hands the link over.
 pub(crate) fn open_share_link(id: String, cx: &mut App) {
     let Some(windows) = cx.try_global::<Windows>() else { return };
     let front = windows.entries.iter().filter(|entry| !entry.incognito).max_by_key(|entry| entry.forward);
@@ -1171,8 +1189,8 @@ pub(crate) fn open_url_in_space(url: &str, space: &str, cx: &mut App) {
 
 /// A link the engine handed to the app instead of loading it (a shared Space's link, a web sign-in's callback): the
 /// tab whose page went there shows what its page still shows.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn link_handed_over(page: PageId, url: &str, cx: &mut App) {
+    crate::app_links::note_handed_over(url);
     let Some(windows) = cx.try_global::<Windows>() else { return };
     let owner = windows.entries.iter().find_map(|entry| {
         let view = entry.view.upgrade()?;

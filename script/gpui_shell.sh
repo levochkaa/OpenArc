@@ -99,7 +99,9 @@ REMOTE_LIBRARY_DIR="$DESKTOP_DIR/target/remote"
 SYNC_PATHS=(Desktop ThirdParty/gpui Core Sources/Shared Sources/Browser/ChromeEngine/BrowserChromeEngine.h
   Sources/Browser/LadybirdEngine/BrowserLadybirdEngine.h
   Sources/Browser/Resources/OpenArcPageTools.js Sources/Browser/Resources/en.lproj/Localizable.strings
-  Sources/BrowseriOS/Resources/Reader/Readability.js Sources/BrowseriOS/Resources/Reader/Readability-readerable.js)
+  Sources/BrowseriOS/Resources/Reader/Readability.js Sources/BrowseriOS/Resources/Reader/Readability-readerable.js
+  Sources/Browser/Resources/filter-list-easylist.txt Sources/Browser/Resources/filter-list-easyprivacy.txt
+  Sources/Browser/Resources/filter-list-easylist-cookie.txt)
 
 # Whether this Mac's builds go to the build host: it is set and answers.
 remote_mac_build() {
@@ -333,6 +335,8 @@ windows_build() {
       cp -ru \$engine/* '$WINDOWS_DIR/chrome-engine/'
       cp target/chrome-shell/x86_64-pc-windows-msvc/$profile/openarc_desktop.dll \
         '$WINDOWS_DIR/chrome-engine/openarc_chrome_shell.dll'
+      # The built-in blocker's lists, beside the program that loads the shell (content_blocking.rs).
+      cp -u ../Sources/Browser/Resources/filter-list-*.txt '$WINDOWS_DIR/chrome-engine/'
     fi"
   scp -q "$ROOT_DIR/script/gpui_shell/windows_check.ps1" "win:C:/Users/lev/OpenArcGPUI/windows_check.ps1"
 }
@@ -367,6 +371,8 @@ linux_build() {
       cp -ru \$engine/* $LINUX_DIR/chrome-engine/
       cp --remove-destination target/chrome-shell/$profile/libopenarc_desktop.so \
         $LINUX_DIR/chrome-engine/libopenarc_chrome_shell.so
+      # The built-in blocker's lists, beside the program that loads the shell (content_blocking.rs).
+      cp -u ../Sources/Browser/Resources/filter-list-*.txt $LINUX_DIR/chrome-engine/
       # Chrome's sandbox: its own user-namespace one where the kernel allows unprivileged user namespaces, else
       # the setuid helper, which only root can make so.
       helper=$LINUX_DIR/chrome-engine/chrome-sandbox

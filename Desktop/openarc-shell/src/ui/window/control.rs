@@ -233,6 +233,23 @@ impl BrowserWindow {
                 "ok".to_owned()
             }
             "state" => self.control_state(cx),
+            // The task manager's names of the renderers: each renderer's process and its tabs' titles.
+            "renderers" => {
+                let mut renderers: Vec<String> = super::windows::renderer_tabs(cx)
+                    .into_iter()
+                    .map(|(pid, titles)| format!("{pid} {}", titles.join(", ")))
+                    .collect();
+                renderers.sort();
+                renderers.join("\n")
+            }
+            // A mini player's play or pause button, on the newest player.
+            "mini-player-play-pause" => match self.mini_player_items().first().map(|item| item.tab_id.clone()) {
+                Some(tab) => {
+                    self.mini_player_action(&tab, super::mini_player::PlayerAction::PlayPause, window, cx);
+                    "ok".to_owned()
+                }
+                None => "error: no mini player".to_owned(),
+            },
             "windows" => self.describe_windows(window, cx),
             "boosts" => self.control_boosts(),
             "edit-boost" => {
@@ -345,7 +362,8 @@ impl BrowserWindow {
             .map(|download| text(&format!("{} {:?} {}", download.file_name, download.state, download.path)))
             .collect();
         let extras = format!(
-            ",\"permission\":{},\"password\":{},\"find_matches\":{},\"download_items\":[{}],\"extension_popup\":{}",
+            ",\"permission\":{},\"password\":{},\"find_matches\":{},\"download_items\":[{}],\"extension_popup\":{},\
+             \"mini_players\":[{}],\"page_fullscreen\":{},\"handed_over\":{}",
             optional(self.permission_prompt.as_ref().map(|open| open.view.read(cx).describe())),
             optional(self.password_prompt.as_ref().map(|open| open.view.read(cx).describe())),
             self.find_bar
@@ -354,6 +372,13 @@ impl BrowserWindow {
                 .map_or("null".to_owned(), |count| count.to_string()),
             downloads.join(","),
             self.extension_popup.is_some(),
+            self.mini_player_items()
+                .iter()
+                .map(|item| text(&format!("{} {}", item.title, if item.playing { "playing" } else { "paused" })))
+                .collect::<Vec<_>>()
+                .join(","),
+            self.is_page_fullscreen(),
+            optional(crate::app_links::last_handed_over()),
         );
         format!(
             "{{\"space\":{},\"shown\":{},\"url\":{},\"sidebar\":{},\"pinned_collapsed\":{},\"command_bar\":{},\"find_bar\":{},\"favorites\":{},\"pinned\":[{}],\"tabs\":{},\"downloads\":{},\"theme\":{},\"library\":{}{extras}}}",

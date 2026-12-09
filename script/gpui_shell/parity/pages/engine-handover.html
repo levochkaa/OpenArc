@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Hand over</title>
+<style>html,body{margin:0;height:100%;background:#6f4a2f;color:#fff;font:600 28px system-ui,sans-serif}
+a{position:fixed;left:0;right:0;height:50%;display:flex;align-items:center;justify-content:center;color:inherit}
+#auth{top:0}#app{bottom:0;background:#5a3a22}</style>
+<body>
+<!-- Addresses the app takes from a page: a web sign-in's callback (top half) and an app's link (bottom half). The page
+     stays; the window's control state names what was handed over last. -->
+<a id="auth" href="openarc-auth://callback?parity=1">Sign-in callback</a>
+<a id="app" href="openarc-parity-app:open">App link</a>
+</body>

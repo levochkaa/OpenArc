@@ -37,7 +37,6 @@ pub(crate) fn opened_page_address(url: &str) -> &str {
 impl BrowserWindow {
     /// The engine took `url` from `page` instead of loading it: a tab that was opened at it shows a blank page, as
     /// its page never left one, where the Mac app's tab follows the page.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub(crate) fn page_handed_over(&mut self, page: crate::engine::PageId, url: &str, cx: &mut Context<Self>) {
         let Some(tab) = self.tabs_by_page.get(&page).cloned() else { return };
         if self.session.tab(&tab).is_some_and(|known| known.url() == url) {

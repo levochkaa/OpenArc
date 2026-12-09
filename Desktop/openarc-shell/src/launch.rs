@@ -380,6 +380,10 @@ pub fn attach_to_chrome(args: Vec<String>) -> i32 {
     openarc_chrome::embed::set_events(move |event| {
         sender.try_send(EmbeddedChromeEngine::event(event)).ok();
     });
+    // The built-in blocker, as on the Mac, and an app's link, which opens its app instead of loading in the page.
+    crate::content_blocking::reload_settings();
+    openarc_chrome::embed::set_request_filter(crate::content_blocking::should_block);
+    openarc_chrome::embed::set_hands_over(|page, url, _main_frame| crate::app_links::hand_over(page, url));
     let handle = Startup::new(&options).open(
         application,
         (Rc::new(EmbeddedChromeEngine), EngineKind::Chrome),

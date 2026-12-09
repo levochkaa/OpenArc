@@ -3,6 +3,7 @@
 
 pub mod account;
 pub mod agent;
+pub mod app_links;
 pub mod bookmarks;
 pub mod boosts;
 pub mod content_blocking;

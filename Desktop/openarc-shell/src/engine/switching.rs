@@ -731,6 +731,16 @@ impl PageEngine for PageEngines {
         engine.exit_fullscreen(page);
     }
 
+    fn context_command(&self, page: PageId, command: &str, argument: &str, point: (i32, i32)) {
+        let (engine, page) = self.route(page);
+        engine.context_command(page, command, argument, point);
+    }
+
+    /// Only the launch engine's pages ask with dialogs of the engine's.
+    fn answer_dialog(&self, dialog: u64, accepted: bool, text: Option<String>) {
+        self.launch.answer_dialog(dialog, accepted, text);
+    }
+
     /// Ladybird's prompts carry its pages' tag, WebKit's its own.
     fn answer_permission(&self, prompt: u64, allowed: Option<bool>) {
         #[cfg(target_os = "macos")]

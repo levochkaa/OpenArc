@@ -134,6 +134,107 @@ pub enum PageEvent {
         page: PageId,
         fullscreen: bool,
     },
+    /// A context menu was asked for in the page, which shows none of its own: the shell shows its menu from what is
+    /// under the pointer, and acts with [`PageEngine::context_command`]. Only the Chrome engine on Windows and Linux.
+    ContextMenu(PageId, ContextMenuParams),
+    /// Control, Shift, Alt or the Windows key went up while the page had the keyboard (ends the tab switcher).
+    ModifierReleased(PageId),
+    /// The page shows a JavaScript dialog; the shell shows it and answers with [`PageEngine::answer_dialog`].
+    DialogRequested {
+        page: PageId,
+        dialog: u64,
+        kind: PageDialogKind,
+        message: String,
+        default_text: String,
+        origin: String,
+    },
+    /// The engine took the dialog away unanswered (the page navigated or closed).
+    DialogClosed {
+        page: PageId,
+        dialog: u64,
+    },
+}
+
+/// A page's JavaScript dialog.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PageDialogKind {
+    Alert,
+    Confirm,
+    Prompt,
+    BeforeUnload,
+}
+
+/// What a page's context menu was asked over, as the engine tells it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ContextMenuParams {
+    /// The point, in points from the page's top-left.
+    pub x: i32,
+    pub y: i32,
+    pub link_url: String,
+    pub link_text: String,
+    pub src_url: String,
+    /// Copy Image can copy the picture.
+    pub has_image_contents: bool,
+    /// none, image, video, audio, canvas, file or plugin.
+    pub media_type: String,
+    pub selection_text: String,
+    pub is_editable: bool,
+    pub is_password_field: bool,
+    pub spellcheck_enabled: bool,
+    pub can_undo: bool,
+    pub can_redo: bool,
+    pub can_cut: bool,
+    pub can_copy: bool,
+    pub can_paste: bool,
+    pub can_delete: bool,
+    pub can_select_all: bool,
+    pub can_edit_richly: bool,
+    pub misspelled_word: String,
+    pub dictionary_suggestions: Vec<String>,
+    pub frame_url: String,
+    pub page_url: String,
+}
+
+impl ContextMenuParams {
+    /// From the JSON the Chrome engine's table reports (`openarc_embed.h`, `context_menu`).
+    pub fn from_json(json: &str) -> Self {
+        let value: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
+        let text = |key: &str| value.get(key).and_then(|v| v.as_str()).unwrap_or_default().to_owned();
+        let flag = |key: &str| value.get(key).and_then(|v| v.as_bool()).unwrap_or_default();
+        let number = |key: &str| value.get(key).and_then(|v| v.as_i64()).unwrap_or_default() as i32;
+        let edit = |key: &str| {
+            value.get("edit_flags").and_then(|flags| flags.get(key)).and_then(|v| v.as_bool()).unwrap_or_default()
+        };
+        Self {
+            x: number("x"),
+            y: number("y"),
+            link_url: text("link_url"),
+            link_text: text("link_text"),
+            src_url: text("src_url"),
+            has_image_contents: flag("has_image_contents"),
+            media_type: text("media_type"),
+            selection_text: text("selection_text"),
+            is_editable: flag("is_editable"),
+            is_password_field: flag("is_password_field"),
+            spellcheck_enabled: flag("spellcheck_enabled"),
+            can_undo: edit("can_undo"),
+            can_redo: edit("can_redo"),
+            can_cut: edit("can_cut"),
+            can_copy: edit("can_copy"),
+            can_paste: edit("can_paste"),
+            can_delete: edit("can_delete"),
+            can_select_all: edit("can_select_all"),
+            can_edit_richly: edit("can_edit_richly"),
+            misspelled_word: text("misspelled_word"),
+            dictionary_suggestions: value
+                .get("dictionary_suggestions")
+                .and_then(|v| v.as_array())
+                .map(|list| list.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
+                .unwrap_or_default(),
+            frame_url: text("frame_url"),
+            page_url: text("page_url"),
+        }
+    }
 }
 
 impl PageEvent {
@@ -184,6 +285,12 @@ impl PageEvent {
             Self::ReservedKey(page, id) => Self::ReservedKey(map(page), id),
             Self::RenderProcessGone { page, status } => Self::RenderProcessGone { page: map(page), status },
             Self::FullscreenChanged { page, fullscreen } => Self::FullscreenChanged { page: map(page), fullscreen },
+            Self::ContextMenu(page, params) => Self::ContextMenu(map(page), params),
+            Self::ModifierReleased(page) => Self::ModifierReleased(map(page)),
+            Self::DialogRequested { page, dialog, kind, message, default_text, origin } => {
+                Self::DialogRequested { page: map(page), dialog, kind, message, default_text, origin }
+            }
+            Self::DialogClosed { page, dialog } => Self::DialogClosed { page: map(page), dialog },
         }
     }
 }
@@ -363,6 +470,16 @@ pub trait PageEngine {
 
     /// Takes the page out of fullscreen ([`PageEvent::FullscreenChanged`]) when it is in.
     fn exit_fullscreen(&self, _page: PageId) {}
+    /// Acts on the page's last [`PageEvent::ContextMenu`]: `command` is inspect, copy_image, save_image, save_link,
+    /// undo, redo, cut, copy, paste, paste_plain, delete, select_all, replace_misspelling, add_to_dictionary or
+    /// devtools; `argument` the address or word it takes; `point` the menu's point.
+    fn context_command(&self, page: PageId, command: &str, argument: &str, point: (i32, i32)) {
+        let _ = (page, command, argument, point);
+    }
+    /// Answers [`PageEvent::DialogRequested`]: OK (`accepted`) or Cancel, with a prompt's text.
+    fn answer_dialog(&self, dialog: u64, accepted: bool, text: Option<String>) {
+        let _ = (dialog, accepted, text);
+    }
     /// Answers [`PageEvent::PermissionRequested`]: allow, block, or `None` to close the prompt unanswered.
     fn answer_permission(&self, prompt: u64, allowed: Option<bool>) {
         let _ = (prompt, allowed);
@@ -672,7 +789,22 @@ impl ChromeEngine {
             Chrome::AllClosed => PageEvent::AllClosed,
             Chrome::ReservedKey(page, id) => PageEvent::ReservedKey(page, id),
             Chrome::FullscreenChanged { page, fullscreen } => PageEvent::FullscreenChanged { page, fullscreen },
+            Chrome::ContextMenu(page, json) => PageEvent::ContextMenu(page, ContextMenuParams::from_json(&json)),
+            Chrome::ModifierReleased { page, .. } => PageEvent::ModifierReleased(page),
+            Chrome::DialogRequested { page, dialog, kind, origin, message, default_text } => {
+                PageEvent::DialogRequested { page, dialog, kind: dialog_kind(kind), message, default_text, origin }
+            }
+            Chrome::DialogClosed { page, dialog } => PageEvent::DialogClosed { page, dialog },
         }
+    }
+}
+
+/// The shell's kind of a Chrome engine dialog.
+fn dialog_kind(kind: openarc_chrome::DialogKind) -> PageDialogKind {
+    match kind {
+        openarc_chrome::DialogKind::Alert => PageDialogKind::Alert,
+        openarc_chrome::DialogKind::Confirm => PageDialogKind::Confirm,
+        openarc_chrome::DialogKind::Prompt => PageDialogKind::Prompt,
     }
 }
 
@@ -909,6 +1041,12 @@ impl EmbeddedChromeEngine {
             Chrome::AllClosed => PageEvent::AllClosed,
             Chrome::ReservedKey(page, id) => PageEvent::ReservedKey(page, id),
             Chrome::FullscreenChanged { page, fullscreen } => PageEvent::FullscreenChanged { page, fullscreen },
+            Chrome::ContextMenu(page, json) => PageEvent::ContextMenu(page, ContextMenuParams::from_json(&json)),
+            Chrome::ModifierReleased { page, .. } => PageEvent::ModifierReleased(page),
+            Chrome::DialogRequested { page, dialog, kind, origin, message, default_text } => {
+                PageEvent::DialogRequested { page, dialog, kind: dialog_kind(kind), message, default_text, origin }
+            }
+            Chrome::DialogClosed { page, dialog } => PageEvent::DialogClosed { page, dialog },
         }
     }
 }
@@ -1002,6 +1140,79 @@ impl PageEngine for EmbeddedChromeEngine {
         };
         openarc_chrome::embed::reserve_key(code, flags, id);
         true
+    }
+
+    fn reload_ignoring_cache(&self, page: PageId) {
+        openarc_chrome::embed::command(page, 4);
+    }
+
+    fn set_document_scripts(&self, provider: Box<dyn Fn(&str) -> Vec<String>>) {
+        // As the Mac's engine gives them: the filter lists' hiding styles, the site's Boost, then the userscripts.
+        openarc_chrome::embed::set_document_scripts(move |page, frame_url, document_url, main_frame| {
+            let mut scripts: Vec<String> =
+                crate::content_blocking::hiding_script(frame_url, document_url, main_frame).into_iter().collect();
+            scripts.extend(provider(frame_url));
+            scripts.extend(crate::userscripts::page_scripts(page, main_frame));
+            scripts
+        });
+    }
+
+    fn evaluate(&self, page: PageId, script: &str, done: Box<dyn FnOnce(Option<String>)>) {
+        openarc_chrome::embed::evaluate(page, script, done);
+    }
+
+    fn renderer_process_id(&self, page: PageId) -> Option<u32> {
+        openarc_chrome::embed::renderer_process_id(page)
+    }
+
+    fn control_media(&self, page: PageId, action: MediaAction) {
+        openarc_chrome::embed::control_media(page, action.name());
+    }
+
+    fn set_media_volume(&self, page: PageId, volume: f64) {
+        openarc_chrome::embed::set_media_volume(page, volume);
+    }
+
+    fn set_picture_in_picture(&self, page: PageId, active: bool) {
+        openarc_chrome::embed::set_picture_in_picture(page, active);
+    }
+
+    fn exit_fullscreen(&self, page: PageId) {
+        openarc_chrome::embed::exit_fullscreen(page);
+    }
+
+    fn context_command(&self, page: PageId, command: &str, argument: &str, point: (i32, i32)) {
+        openarc_chrome::embed::context_command(page, command, argument, point);
+    }
+
+    fn answer_dialog(&self, dialog: u64, accepted: bool, text: Option<String>) {
+        openarc_chrome::embed::answer_dialog(dialog, accepted, text.as_deref().unwrap_or_default());
+    }
+
+    fn content_setting(&self, page: PageId, url: &str, kind: &str) -> Option<i32> {
+        openarc_chrome::embed::content_setting(page, url, kind)
+    }
+
+    fn set_content_setting(&self, page: PageId, url: &str, kind: &str, value: i32) {
+        openarc_chrome::embed::set_content_setting(page, url, kind, value);
+    }
+
+    fn zoom_level(&self, page: PageId) -> f64 {
+        openarc_chrome::embed::zoom_level(page)
+    }
+
+    fn set_zoom_level(&self, page: PageId, level: f64) {
+        openarc_chrome::embed::set_zoom_level(page, level);
+    }
+
+    fn show_devtools(&self, page: PageId, panel: Option<&str>) {
+        // Chrome's own Developer Tools, in a window of their own; their panel is the one last shown.
+        let _ = panel;
+        openarc_chrome::embed::context_command(page, "devtools", "", (0, 0));
+    }
+
+    fn save_page(&self, page: PageId, path: &str, format: i32) -> bool {
+        openarc_chrome::embed::save_page(page, path, format)
     }
 
     fn quit(&self) {

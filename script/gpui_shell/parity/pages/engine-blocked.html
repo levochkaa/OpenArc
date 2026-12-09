@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Blocker loading</title>
+<style>html,body{margin:0;height:100%;background:#2f6f5e;color:#fff;font:600 32px system-ui,sans-serif}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px}
+#ad-banner-atf{width:320px;height:80px;background:#d23c3c}</style>
+<body>
+<!-- blocked.html's ad picture (EasyList: /adbanners/*$image), ad slot (###ad-banner-atf) and tracker (EasyPrivacy:
+     /pixel.gif?), reported in the title: with the built-in blocker on, none of them shows or loads. -->
+<div id="ad-banner-atf"></div>
+<div id="report">loading</div>
+<script>
+const results = {};
+function report() {
+  if (!("ad" in results) || !("tracker" in results)) return;
+  const slot = getComputedStyle(document.getElementById("ad-banner-atf")).display === "none" ? "hidden" : "shown";
+  document.title = `Blocker ad ${results.ad} tracker ${results.tracker} slot ${slot}`;
+  document.getElementById("report").textContent = document.title;
+}
+function load(name, src) {
+  const image = new Image();
+  image.onload = () => { results[name] = "loaded"; report(); };
+  image.onerror = () => { results[name] = "blocked"; report(); };
+  image.src = src;
+}
+load("ad", "/adbanners/banner.svg?" + Date.now());
+load("tracker", "/pixel.gif?engine" + Date.now());
+</script>
+</body>

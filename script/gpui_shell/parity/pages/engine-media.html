@@ -1,0 +1,30 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Media</title>
+<style>html,body{margin:0;height:100%;background:#4a2f6f;color:#fff;font:600 32px system-ui,sans-serif}
+button{position:fixed;inset:0;width:100%;height:100%;border:0;background:transparent;color:inherit;font:inherit}</style>
+<body>
+<!-- A click plays an audio element: a tone of 0.0005 peak, just above the power Chrome counts as sound and far below
+     what a speaker plays audibly, so the tab gets a mini player once it is off screen. -->
+<button id="play">Click to play</button>
+<script>
+function toneURL() {
+  const rate = 8000, seconds = 2, samples = rate * seconds;
+  const buffer = new ArrayBuffer(44 + samples * 2);
+  const view = new DataView(buffer);
+  const text = (offset, value) => [...value].forEach((c, i) => view.setUint8(offset + i, c.charCodeAt(0)));
+  text(0, "RIFF"); view.setUint32(4, 36 + samples * 2, true); text(8, "WAVE"); text(12, "fmt ");
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true); text(36, "data"); view.setUint32(40, samples * 2, true);
+  for (let i = 0; i < samples; i++) {
+    view.setInt16(44 + i * 2, Math.round(Math.sin(2 * Math.PI * 440 * i / rate) * 0.0005 * 32767), true);
+  }
+  return URL.createObjectURL(new Blob([buffer], {type: "audio/wav"}));
+}
+const audio = new Audio(toneURL());
+audio.loop = true;
+audio.addEventListener("playing", () => { document.title = "Media playing"; });
+document.getElementById("play").addEventListener("click", () => audio.play());
+</script>
+</body>

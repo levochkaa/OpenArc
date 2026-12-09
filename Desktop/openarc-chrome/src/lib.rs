@@ -43,6 +43,25 @@ pub struct Download {
     pub state: DownloadState,
 }
 
+/// A page's JavaScript dialog.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DialogKind {
+    Alert,
+    Confirm,
+    Prompt,
+}
+
+impl DialogKind {
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    pub(crate) fn from_raw(kind: i32) -> Self {
+        match kind {
+            1 => Self::Confirm,
+            2 => Self::Prompt,
+            _ => Self::Alert,
+        }
+    }
+}
+
 /// What a page reports.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PageEvent {
@@ -81,7 +100,7 @@ pub enum PageEvent {
         page: PageId,
         audible: bool,
     },
-    /// What the page plays (macOS): `playing` while one of its players plays, `video` when one has a picture, `title`
+    /// What the page plays: `playing` while one of its players plays, `video` when one has a picture, `title`
     /// the Media Session's or empty.
     MediaChanged {
         page: PageId,
@@ -91,19 +110,19 @@ pub enum PageEvent {
         video: bool,
         title: String,
     },
-    /// The link under the pointer, empty once it leaves one (macOS).
+    /// The link under the pointer, empty once it leaves one.
     StatusChanged(PageId, String),
-    /// The page's renderer crashed or was killed; `status` is Chromium's termination status (macOS).
+    /// The page's renderer crashed or was killed; `status` is Chromium's termination status.
     RenderProcessGone {
         page: PageId,
         status: i32,
     },
-    /// A video of the page went into Picture in Picture or came out (macOS).
+    /// A video of the page went into Picture in Picture or came out.
     PictureInPictureChanged {
         page: PageId,
         active: bool,
     },
-    /// The page started or stopped recording the camera or the microphone (macOS).
+    /// The page started or stopped recording the camera or the microphone.
     CaptureChanged {
         page: PageId,
         video: bool,
@@ -142,10 +161,33 @@ pub enum PageEvent {
     AllClosed,
     /// A key kept from pages (Windows and Linux, `embed::reserve_key`) was pressed in this page, which never saw it.
     ReservedKey(PageId, u32),
-    /// The page entered or left fullscreen through the Fullscreen API (macOS).
+    /// The page entered or left fullscreen through the Fullscreen API.
     FullscreenChanged {
         page: PageId,
         fullscreen: bool,
+    },
+    /// A context menu was asked for in the page, which shows none: what is under the pointer, as the JSON
+    /// `openarc_embed.h` describes (Windows and Linux).
+    ContextMenu(PageId, String),
+    /// Control, Shift, Alt or the Windows key went up in the page; `modifiers` (`embed::key_modifiers`) are those
+    /// still down (Windows and Linux).
+    ModifierReleased {
+        page: PageId,
+        modifiers: u32,
+    },
+    /// The page shows a JavaScript dialog; the shell answers with `embed::answer_dialog` (Windows and Linux).
+    DialogRequested {
+        page: PageId,
+        dialog: u64,
+        kind: DialogKind,
+        origin: String,
+        message: String,
+        default_text: String,
+    },
+    /// The engine took the dialog away unanswered (the page navigated or closed).
+    DialogClosed {
+        page: PageId,
+        dialog: u64,
     },
 }
 
@@ -159,3 +201,5 @@ pub use mac::*;
 
 #[cfg(not(target_os = "macos"))]
 pub mod embed;
+#[cfg(not(target_os = "macos"))]
+pub use embed::set_sign_in_callback;

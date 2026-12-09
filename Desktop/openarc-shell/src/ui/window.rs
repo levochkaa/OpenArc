@@ -1763,6 +1763,12 @@ impl BrowserWindow {
             PageEvent::FullscreenChanged { page, fullscreen } => {
                 self.page_fullscreen_changed(page, fullscreen, window, cx)
             }
+            // The page's context menu, a modifier's release and JavaScript dialogs (the Chrome engine on Windows and
+            // Linux).
+            PageEvent::ContextMenu(..)
+            | PageEvent::ModifierReleased(_)
+            | PageEvent::DialogRequested { .. }
+            | PageEvent::DialogClosed { .. } => {}
             PageEvent::AllClosed => {}
         }
         cx.notify();

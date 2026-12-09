@@ -6,7 +6,9 @@ person's, each step checking what the window shows (the control file's `state`) 
 The steps are the parity scenario's without the pointer's, then the Chrome engine's own: the pages sit in a hidden
 Chrome browser, an unpacked extension's content script and popup see them as tabs, find in page counts, a page a
 page opens keeps its opener, permission prompts answer the page, a sign-in is kept and filled, a download lands in
-the run's folder, and the renderers run sandboxed.
+the run's folder, the built-in blocker stops an ad and a tracker, a sign-in's callback and an app's link go to the
+shell, the Fullscreen API takes the window, a tab playing off screen gets a mini player, each renderer is named by
+its tabs, and the renderers run sandboxed.
 """
 
 from __future__ import annotations
@@ -255,6 +257,12 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
     def credential_kept(state: dict) -> list[str]:
         return expect(state, password=None)
 
+    def renderer_named(state: dict) -> list[str]:
+        renderers = driver.command("renderers")
+        shown = state.get("shown") or ""
+        named = any(shown in line.partition(" ")[2].split(", ") for line in renderers.splitlines())
+        return [] if shown and named else [f"no renderer names {shown!r}: {renderers!r}"]
+
     def download_done(state: dict) -> list[str]:
         items = [item for item in state.get("download_items") or [] if item.startswith("paper.pdf ")]
         if not items:
@@ -309,6 +317,31 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         ("password-other-filled", lambda: driver.command("password fill 1"),
          dict(shown=f"Sign in filled {OTHER_USERNAME}")),
         ("download", open_location(f"{site}/download-document.html"), download_done),
+        # The built-in blocker: an ad picture and a tracker fail to load, and the lists' hiding style hides an ad slot.
+        ("blocker", open_location(f"{site}/engine-blocked.html"),
+         dict(shown="Blocker ad blocked tracker blocked slot hidden")),
+        # A web sign-in's callback and an app's link go to the shell; the page stays.
+        ("handover-page", open_location(f"{site}/engine-handover.html"), dict(shown="Hand over")),
+        ("handover-sign-in", lambda: driver.click_page(0.6, 0.25),
+         dict(shown="Hand over", handed_over=lambda url: (url or "").startswith("openarc-auth://callback"))),
+        ("handover-app-link", lambda: driver.click_page(0.6, 0.8),
+         dict(shown="Hand over", handed_over=lambda url: (url or "").startswith("openarc-parity-app:"))),
+        # The Fullscreen API: the page takes the window, and Escape in the page gives it back.
+        ("fullscreen-page", open_location(f"{site}/engine-fullscreen.html"),
+         dict(shown="Fullscreen out", page_fullscreen=False)),
+        ("fullscreen-in", lambda: driver.click_page(0.6, 0.5), dict(shown="Fullscreen in", page_fullscreen=True)),
+        ("fullscreen-escape", lambda: driver.key("Escape"), dict(shown="Fullscreen out", page_fullscreen=False)),
+        # What a page plays: off screen it gets a mini player, whose button pauses it through the Media Session.
+        ("media-page", open_location(f"{site}/engine-media.html"), dict(shown="Media")),
+        ("media-playing", lambda: driver.click_page(0.6, 0.5), dict(shown="Media playing")),
+        ("mini-player", lambda: driver.command("press-tab Red"),
+         dict(shown="Red", mini_players=lambda rows: "Media playing playing" in (rows or []))),
+        ("mini-player-paused", lambda: driver.command("mini-player-play-pause"),
+         dict(mini_players=lambda rows: "Media playing paused" in (rows or []))),
+        ("mini-player-back", lambda: driver.command("press-tab Media playing"),
+         dict(shown="Media playing", mini_players=[])),
+        # The task manager names each renderer by its tabs: the engine tells each page's renderer.
+        ("renderer-names", lambda: None, renderer_named),
         ("sandbox", lambda: None, lambda state: driver.sandbox()),
     ]
 

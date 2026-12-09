@@ -59,9 +59,8 @@ struct AccountModel {
     web_sign_in: Option<WebSignIn>,
 }
 
-/// A sign-in on a provider's page: the verifier whose challenge started it, and where the page shows. Only the Mac's
-/// Chrome engine and Ladybird hand its end over.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+/// A sign-in on a provider's page: the verifier whose challenge started it, and where the page shows. The Chrome
+/// engine and the Mac's Ladybird hand its end over.
 struct WebSignIn {
     generation: u64,
     verifier: String,
@@ -82,15 +81,18 @@ impl SignInPlace {
     }
 
     /// Closes the page's window or tab.
-    #[cfg(target_os = "macos")]
     fn close(self, cx: &mut App) {
         match self {
             Self::Window(window) => {
                 window.update(cx, |view, window, cx| view.close(window, cx)).ok();
             }
+            // Only Ladybird, on the Mac, shows the page in a tab.
+            #[cfg(target_os = "macos")]
             Self::Tab(handle, previous, opened) => {
                 crate::ui::window::windows::close_sign_in_tab(handle, previous, opened, cx)
             }
+            #[cfg(not(target_os = "macos"))]
+            Self::Tab(..) => {}
         }
     }
 }
@@ -108,7 +110,6 @@ fn message(error: &AccountError) -> String {
 /// takes the address a provider's page ends a web sign-in at, and a shared page's Add to OpenArc link.
 pub(crate) fn load_account(cx: &mut App) {
     model(cx);
-    #[cfg(target_os = "macos")]
     {
         let (sender, receiver) = async_channel::unbounded::<(openarc_chrome::PageId, String)>();
         openarc_chrome::set_sign_in_callback(move |page, url| {
@@ -140,12 +141,12 @@ pub(crate) fn load_account(cx: &mut App) {
     .detach();
 }
 
-/// Whether the provider's page can end a sign-in here: the Chrome engine and Ladybird on the Mac hand its callback
-/// over.
+/// Whether the provider's page can end a sign-in here: the Chrome engine (every platform) and Ladybird on the Mac
+/// hand its callback over.
 fn web_sign_in_available(cx: &App) -> bool {
-    cfg!(target_os = "macos")
-        && crate::ui::window::windows::engine(cx)
-            .is_some_and(|(engine, _)| matches!(engine.name(), "chrome" | "ladybird"))
+    crate::ui::window::windows::engine(cx).is_some_and(|(engine, _)| {
+        engine.name() == "chrome" || (cfg!(target_os = "macos") && engine.name() == "ladybird")
+    })
 }
 
 /// Signs in on the provider's page in a small window, then exchanges the code it ends with for a session
@@ -210,7 +211,6 @@ fn watch_sign_in_tab(
 
 /// The provider's page ended at `openarc-auth://callback?…`: its window closes, and the code goes to the server. A
 /// refusal on the page ends the sign-in like closing it.
-#[cfg(target_os = "macos")]
 fn web_sign_in_returned(url: String, cx: &mut App) {
     let Some(pending) = model(cx).web_sign_in.take() else { return };
     pending.place.close(cx);

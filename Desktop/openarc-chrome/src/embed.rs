@@ -3,14 +3,16 @@
 //! `Chromium/engine/openarc/openarc_embed.h`, mirrored here. Every function runs on Chrome's UI thread.
 
 use std::{
+    cell::RefCell,
     ffi::{CStr, CString, c_char, c_int, c_void},
+    rc::Rc,
     sync::OnceLock,
 };
 
 use crate::{Download, DownloadState, PageEvent, PageId};
 
 /// `OA_CHROME_EMBED_VERSION` this side speaks.
-pub const VERSION: u32 = 6;
+pub const VERSION: u32 = 7;
 
 pub mod key_modifiers {
     pub const SHIFT: u32 = 1 << 0;
@@ -40,7 +42,25 @@ struct Events {
     password_submitted: extern "C" fn(*mut c_void, PageId, *const c_char, *const c_char, *const c_char),
     password_form_found: extern "C" fn(*mut c_void, PageId, *const c_char, *const c_char),
     download_updated: DownloadUpdated,
+    media_changed: extern "C" fn(*mut c_void, PageId, bool, bool, bool, bool, *const c_char),
+    picture_in_picture_changed: extern "C" fn(*mut c_void, PageId, bool),
+    capture_changed: extern "C" fn(*mut c_void, PageId, bool, bool),
+    render_process_gone: extern "C" fn(*mut c_void, PageId, c_int),
+    fullscreen_changed: extern "C" fn(*mut c_void, PageId, bool),
+    status_changed: extern "C" fn(*mut c_void, PageId, *const c_char),
+    hands_over: extern "C" fn(*mut c_void, PageId, *const c_char, bool) -> bool,
+    opens_elsewhere: extern "C" fn(*mut c_void, PageId, *const c_char, c_int, bool) -> bool,
+    document_scripts: DocumentScripts,
+    context_menu: extern "C" fn(*mut c_void, PageId, *const c_char),
+    modifier_released: extern "C" fn(*mut c_void, PageId, u32),
+    page_dialog: extern "C" fn(*mut c_void, PageId, u64, c_int, *const c_char, *const c_char, *const c_char),
+    page_dialog_closed: extern "C" fn(*mut c_void, PageId, u64),
 }
+
+type AddScript = extern "C" fn(*mut c_void, *const c_char);
+type DocumentScripts = extern "C" fn(*mut c_void, PageId, *const c_char, *const c_char, bool, AddScript, *mut c_void);
+type Evaluated = extern "C" fn(*mut c_void, *const c_char);
+type RequestFilterFunction = extern "C" fn(*mut c_void, *const c_char, *const c_char, *const c_char, i64) -> bool;
 
 type DownloadUpdated =
     extern "C" fn(*mut c_void, PageId, u32, *const c_char, *const c_char, *const c_char, i64, i64, i64, c_int);
@@ -72,6 +92,20 @@ pub struct Api {
     extension_run_action: extern "C" fn(*const c_char, *const c_char) -> *mut c_char,
     extension_remove: extern "C" fn(*const c_char, *const c_char) -> bool,
     free_string: extern "C" fn(*mut c_char),
+    page_renderer_process_id: extern "C" fn(PageId) -> i64,
+    page_exit_fullscreen: extern "C" fn(PageId),
+    page_control_media: extern "C" fn(PageId, *const c_char),
+    page_set_media_volume: extern "C" fn(PageId, f64),
+    page_set_picture_in_picture: extern "C" fn(PageId, bool),
+    page_evaluate: extern "C" fn(PageId, *const c_char, Evaluated, *mut c_void),
+    page_context_command: extern "C" fn(PageId, *const c_char, *const c_char, c_int, c_int),
+    page_save: extern "C" fn(PageId, *const c_char, c_int) -> bool,
+    page_zoom_level: extern "C" fn(PageId) -> f64,
+    page_set_zoom_level: extern "C" fn(PageId, f64),
+    page_content_setting: extern "C" fn(PageId, *const c_char, *const c_char) -> c_int,
+    page_set_content_setting: extern "C" fn(PageId, *const c_char, *const c_char, c_int),
+    page_dialog_answer: extern "C" fn(u64, bool, *const c_char),
+    set_request_filter: extern "C" fn(Option<RequestFilterFunction>, *mut c_void),
 }
 
 // SAFETY: the engine's table is immutable and lives for the process; it is only called on the UI thread.
@@ -218,6 +252,142 @@ extern "C" fn download_updated(
     }));
 }
 
+extern "C" fn media_changed(
+    context: *mut c_void,
+    page: PageId,
+    audible: bool,
+    playing: bool,
+    paused: bool,
+    video: bool,
+    title: *const c_char,
+) {
+    sink(context)(PageEvent::MediaChanged { page, audible, playing, paused, video, title: text(title) });
+}
+extern "C" fn picture_in_picture_changed(context: *mut c_void, page: PageId, active: bool) {
+    sink(context)(PageEvent::PictureInPictureChanged { page, active });
+}
+extern "C" fn capture_changed(context: *mut c_void, page: PageId, video: bool, audio: bool) {
+    sink(context)(PageEvent::CaptureChanged { page, video, audio });
+}
+extern "C" fn render_process_gone(context: *mut c_void, page: PageId, status: c_int) {
+    sink(context)(PageEvent::RenderProcessGone { page, status });
+}
+extern "C" fn fullscreen_changed(context: *mut c_void, page: PageId, fullscreen: bool) {
+    sink(context)(PageEvent::FullscreenChanged { page, fullscreen });
+}
+extern "C" fn status_changed(context: *mut c_void, page: PageId, url: *const c_char) {
+    sink(context)(PageEvent::StatusChanged(page, text(url)));
+}
+extern "C" fn context_menu(context: *mut c_void, page: PageId, json: *const c_char) {
+    sink(context)(PageEvent::ContextMenu(page, text(json)));
+}
+extern "C" fn modifier_released(context: *mut c_void, page: PageId, modifiers: u32) {
+    sink(context)(PageEvent::ModifierReleased { page, modifiers });
+}
+extern "C" fn page_dialog(
+    context: *mut c_void,
+    page: PageId,
+    dialog: u64,
+    kind: c_int,
+    origin: *const c_char,
+    message: *const c_char,
+    default_prompt: *const c_char,
+) {
+    sink(context)(PageEvent::DialogRequested {
+        page,
+        dialog,
+        kind: crate::DialogKind::from_raw(kind),
+        origin: text(origin),
+        message: text(message),
+        default_text: text(default_prompt),
+    });
+}
+extern "C" fn page_dialog_closed(context: *mut c_void, page: PageId, dialog: u64) {
+    sink(context)(PageEvent::DialogClosed { page, dialog });
+}
+
+type HandsOver = Rc<dyn Fn(PageId, &str, bool) -> bool>;
+type SignInCallback = Rc<dyn Fn(PageId, &str)>;
+type OpensElsewhere = Rc<dyn Fn(PageId, &str, i32, bool) -> bool>;
+type ScriptsProvider = Rc<dyn Fn(PageId, &str, &str, bool) -> Vec<String>>;
+
+thread_local! {
+    // The shell's answers the engine asks for while it waits; every call comes on Chrome's UI thread.
+    static HANDS_OVER: RefCell<Option<HandsOver>> = const { RefCell::new(None) };
+    static SIGN_IN_CALLBACK: RefCell<Option<SignInCallback>> = const { RefCell::new(None) };
+    static OPENS_ELSEWHERE: RefCell<Option<OpensElsewhere>> = const { RefCell::new(None) };
+    static DOCUMENT_SCRIPTS: RefCell<Option<ScriptsProvider>> = const { RefCell::new(None) };
+}
+
+/// A web sign-in's callback (`openarc-auth:`, in any frame) or a shared page's Add to OpenArc link
+/// (`openarc://share/<id>`, in the main frame), which go to [`set_sign_in_callback`]'s handler.
+fn is_sign_in_or_share(url: &str, main_frame: bool) -> bool {
+    let lower = url.to_ascii_lowercase();
+    lower.starts_with("openarc-auth:") || (main_frame && lower.starts_with("openarc://share/"))
+}
+
+extern "C" fn hands_over(_context: *mut c_void, page: PageId, url: *const c_char, main_frame: bool) -> bool {
+    let url = text(url);
+    if is_sign_in_or_share(&url, main_frame)
+        && let Some(callback) = SIGN_IN_CALLBACK.with_borrow(Clone::clone)
+    {
+        callback(page, &url);
+        return true;
+    }
+    let decide = HANDS_OVER.with_borrow(Clone::clone);
+    decide.is_some_and(|decide| decide(page, &url, main_frame))
+}
+extern "C" fn opens_elsewhere(
+    _context: *mut c_void,
+    page: PageId,
+    url: *const c_char,
+    disposition: c_int,
+    user_gesture: bool,
+) -> bool {
+    let decide = OPENS_ELSEWHERE.with_borrow(Clone::clone);
+    decide.is_some_and(|decide| decide(page, &text(url), disposition, user_gesture))
+}
+extern "C" fn document_scripts(
+    _context: *mut c_void,
+    page: PageId,
+    frame_url: *const c_char,
+    document_url: *const c_char,
+    main_frame: bool,
+    add: AddScript,
+    list: *mut c_void,
+) {
+    let Some(provider) = DOCUMENT_SCRIPTS.with_borrow(Clone::clone) else { return };
+    for script in provider(page, &text(frame_url), &text(document_url), main_frame) {
+        if let Ok(script) = CString::new(script) {
+            add(list, script.as_ptr());
+        }
+    }
+}
+
+/// Where a web sign-in's callback (`openarc-auth:`) and a shared page's Add to OpenArc link go instead of the page,
+/// as on the Mac (`openarc_chrome::set_sign_in_callback`). Called while the engine waits: hand the address on.
+pub fn set_sign_in_callback(handler: impl Fn(PageId, &str) + 'static) {
+    SIGN_IN_CALLBACK.set(Some(Rc::new(handler)));
+}
+
+/// Asked before a frame of a page loads an address or follows a redirect: true when the shell takes it (a web
+/// sign-in's callback, a shared page's Add button, an app's link) and Chrome cancels the navigation.
+pub fn set_hands_over(decide: impl Fn(PageId, &str, bool) -> bool + 'static) {
+    HANDS_OVER.set(Some(Rc::new(decide)));
+}
+
+/// Asked before a link a page opens elsewhere than itself (`disposition`: Chromium's WindowOpenDisposition, 6 a new
+/// window as a Shift-click asks): true when the shell opened it and Chrome drops it.
+pub fn set_opens_elsewhere(decide: impl Fn(PageId, &str, i32, bool) -> bool + 'static) {
+    OPENS_ELSEWHERE.set(Some(Rc::new(decide)));
+}
+
+/// The scripts each frame's new document runs as it commits, in the page's own world: `provider` gets the page, the
+/// frame's and the page's addresses and whether it is the main frame.
+pub fn set_document_scripts(provider: impl Fn(PageId, &str, &str, bool) -> Vec<String> + 'static) {
+    DOCUMENT_SCRIPTS.set(Some(Rc::new(provider)));
+}
+
 /// `sink` receives every page's events for the rest of the process.
 pub fn set_events(sink: impl Fn(PageEvent) + 'static) {
     let sink: Box<Sink> = Box::new(Box::new(sink));
@@ -241,6 +411,19 @@ pub fn set_events(sink: impl Fn(PageEvent) + 'static) {
         password_submitted,
         password_form_found,
         download_updated,
+        media_changed,
+        picture_in_picture_changed,
+        capture_changed,
+        render_process_gone,
+        fullscreen_changed,
+        status_changed,
+        hands_over,
+        opens_elsewhere,
+        document_scripts,
+        context_menu,
+        modifier_released,
+        page_dialog,
+        page_dialog_closed,
     };
     // The engine copies the table; the sink stays leaked for the process.
     (api().set_events)(&events);
@@ -358,6 +541,105 @@ pub fn fill_password(page: PageId, frame: &str, url_prefix: &str, username: &str
     (api().page_fill_password)(page, frame.as_ptr(), url_prefix.as_ptr(), username.as_ptr(), password.as_ptr());
 }
 
+/// The process that renders the page; `None` without one.
+pub fn renderer_process_id(page: PageId) -> Option<u32> {
+    u32::try_from((api().page_renderer_process_id)(page)).ok().filter(|pid| *pid != 0)
+}
+
+/// Takes the page out of fullscreen ([`PageEvent::FullscreenChanged`] follows) when it is in.
+pub fn exit_fullscreen(page: PageId) {
+    (api().page_exit_fullscreen)(page);
+}
+
+/// A media control for the page's Media Session: "play", "pause", "previoustrack" or "nexttrack".
+pub fn control_media(page: PageId, action: &str) {
+    let action = CString::new(action).unwrap_or_default();
+    (api().page_control_media)(page, action.as_ptr());
+}
+
+/// The volume of the page's audio and video, from 0 to 1.
+pub fn set_media_volume(page: PageId, volume: f64) {
+    (api().page_set_media_volume)(page, volume);
+}
+
+/// Puts the page's playing video into Picture in Picture, or takes it out.
+pub fn set_picture_in_picture(page: PageId, active: bool) {
+    (api().page_set_picture_in_picture)(page, active);
+}
+
+/// Runs `script` in the page's main frame; `done` gets its value as text, `None` for none.
+pub fn evaluate(page: PageId, script: &str, done: Box<dyn FnOnce(Option<String>)>) {
+    extern "C" fn finished(context: *mut c_void, result: *const c_char) {
+        // SAFETY: the box `evaluate` leaked, handed back once.
+        let done = unsafe { Box::from_raw(context as *mut Box<dyn FnOnce(Option<String>)>) };
+        let result = (!result.is_null()).then(|| text(result));
+        done(result);
+    }
+    let script = CString::new(script).unwrap_or_default();
+    let done: Box<Box<dyn FnOnce(Option<String>)>> = Box::new(done);
+    (api().page_evaluate)(page, script.as_ptr(), finished, Box::into_raw(done) as *mut c_void);
+}
+
+/// Acts on the page's last [`PageEvent::ContextMenu`]: `command` as `openarc_embed.h` lists them, `argument` an
+/// address or a word, `point` the menu's point.
+pub fn context_command(page: PageId, command: &str, argument: &str, point: (i32, i32)) {
+    let [command, argument] = [command, argument].map(|value| CString::new(value).unwrap_or_default());
+    (api().page_context_command)(page, command.as_ptr(), argument.as_ptr(), point.0, point.1);
+}
+
+/// Saves the page to `path`: 0 the complete page with its files, 1 one MHTML file, 2 the HTML alone.
+pub fn save_page(page: PageId, path: &str, format: i32) -> bool {
+    let path = CString::new(path).unwrap_or_default();
+    (api().page_save)(page, path.as_ptr(), format)
+}
+
+pub fn zoom_level(page: PageId) -> f64 {
+    (api().page_zoom_level)(page)
+}
+
+pub fn set_zoom_level(page: PageId, level: f64) {
+    (api().page_set_zoom_level)(page, level);
+}
+
+/// The page profile's content setting `kind` for the site of `url` (the default for an empty one), as Chromium's
+/// `ContentSetting`; `None` for a kind the engine doesn't know.
+pub fn content_setting(page: PageId, url: &str, kind: &str) -> Option<i32> {
+    let [url, kind] = [url, kind].map(|value| CString::new(value).unwrap_or_default());
+    let value = (api().page_content_setting)(page, url.as_ptr(), kind.as_ptr());
+    (value >= 0).then_some(value)
+}
+
+pub fn set_content_setting(page: PageId, url: &str, kind: &str, value: i32) {
+    let [url, kind] = [url, kind].map(|value| CString::new(value).unwrap_or_default());
+    (api().page_set_content_setting)(page, url.as_ptr(), kind.as_ptr(), value);
+}
+
+/// Answers [`PageEvent::DialogRequested`]: OK or Cancel, with a prompt's text.
+pub fn answer_dialog(dialog: u64, accepted: bool, text: &str) {
+    let text = CString::new(text).unwrap_or_default();
+    (api().page_dialog_answer)(dialog, accepted, text.as_ptr());
+}
+
+/// The built-in blocker every page's requests go past: `filter(url, source_url, document_url, resource_type)`,
+/// true to block. Called on Chrome's UI thread.
+pub fn set_request_filter(filter: impl Fn(&str, Option<&str>, &str, i64) -> bool + Send + Sync + 'static) {
+    type Filter = dyn Fn(&str, Option<&str>, &str, i64) -> bool + Send + Sync;
+    extern "C" fn trampoline(
+        context: *mut c_void,
+        url: *const c_char,
+        source_url: *const c_char,
+        document_url: *const c_char,
+        resource_type: i64,
+    ) -> bool {
+        // SAFETY: the box `set_request_filter` leaked for the process.
+        let filter = unsafe { &*(context as *const Box<Filter>) };
+        let source = (!source_url.is_null()).then(|| text(source_url));
+        filter(&text(url), source.as_deref(), &text(document_url), resource_type)
+    }
+    let filter: Box<Box<Filter>> = Box::new(Box::new(filter));
+    (api().set_request_filter)(Some(trampoline), Box::into_raw(filter) as *mut c_void);
+}
+
 /// Closes every page ([`PageEvent::AllClosed`] follows) and ends the process.
 pub fn quit() {
     (api().quit)();
@@ -375,4 +657,20 @@ pub fn watch_fd(fd: i32, interval_ms: u32, ready: impl FnMut() + 'static) {
     }
     let ready: Box<Box<dyn FnMut()>> = Box::new(Box::new(ready));
     (api().watch_fd)(fd, interval_ms, trampoline, Box::into_raw(ready) as *mut c_void);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_sign_in_or_share;
+
+    #[test]
+    fn sign_in_callbacks_and_share_links_are_handed_over() {
+        assert!(is_sign_in_or_share("openarc-auth://callback?code=1", false));
+        assert!(is_sign_in_or_share("OpenArc-Auth:callback", true));
+        assert!(is_sign_in_or_share("openarc://share/abc", true));
+        // A frame's share link stays with the frame, as the Mac app decides.
+        assert!(!is_sign_in_or_share("openarc://share/abc", false));
+        assert!(!is_sign_in_or_share("openarc://settings", true));
+        assert!(!is_sign_in_or_share("https://openarc.su/share/abc", true));
+    }
 }
