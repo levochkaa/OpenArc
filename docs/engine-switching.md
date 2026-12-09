@@ -50,13 +50,18 @@ Ladybird beside it at launch or at the switch, so it can always go back to its C
   profile in `Ladybird-<suffix>` beside Chromium's data. Ladybird's permission prompts and downloads carry tags of
   their own there. On CEF or WebKit the layer gets its own event sink (`openarc_chrome::set_events`).
 - Peek cards and small windows open only while a Chromium engine is the active one; on WebKit and Ladybird their links
-  open as tabs. Extensions and the built-in blocker stay the Chromium engine's, which keeps running with no page on it.
-  Developer Tools, find, zoom, downloads, sign-ins, page tools and the agent socket's page commands go to the engine of
-  the page they are about. A private window's pages open on the launch Chromium while WebKit is active (the shell's
+  open as tabs, as the Mac app's do: a link sent to a small window (from another app, a link rule, a bookmark's menu,
+  the small window launcher's address) becomes a shown tab at the end of the front window's list, and New Small Window
+  still shows its launcher first. A Shift- or Option-Command-click on a Ladybird page is Ladybird's own new window,
+  which becomes a tab in both interfaces. Extensions and the built-in blocker stay the Chromium engine's, which keeps
+  running with no page on it. Developer Tools, find, zoom, downloads, sign-ins, page tools and the agent socket's page
+  commands go to the engine of the page they are about. A private window's pages open on the launch Chromium while WebKit is active (the shell's
   WebKit pages keep no private data store).
 - What the shell's WebKit pages lack: find, zoom, scripts (page tools, the agent socket's `eval`, `snapshot` and
-  screenshots), Boosts' document scripts, downloads and permission prompts. Ladybird's: Boosts' document scripts, the
-  built-in blocker, extensions, and `openarc://` pages beyond a shared Space's link, which show a short page instead.
+  screenshots), Boosts' document scripts, downloads and permission prompts. Ladybird's pages lack what Ladybird
+  lacks in the Mac app too ([ladybird-engine.md](ladybird-engine.md#not-on-ladybird)): the built-in blocker, which only
+  Chromium's and WebKit's requests go past, and extensions. They run the site's Boost and the userscripts once loaded,
+  show the app's `openarc://` pages, and take Capture Full Page as the Mac app's Ladybird tabs do.
 - The shell has no site rules that pick an engine per site yet (`browser.settings.siteEngines`).
 - The control file's `engine <key>` writes the setting and switches, `engines` lists each tab's engine
   (`ui/window/control.rs`).

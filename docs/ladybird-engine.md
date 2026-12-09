@@ -59,14 +59,23 @@ carries no CEF either.
     result, in the page as JSON, read back until it settles; statements do not parse there and run as they are, with
     the completion value the console reports. `Page.captureScreenshot` and the tab's picture copy the frame the view
     shows (`--full` asks WebContent for the whole page). The agent CLI's clicks, keys and text arrive as AppKit
-    events in `LadybirdWebView` (`BrowserPeerPageInput`), and its snapshots and selectors come from the page's DOM
+    events in `LadybirdWebView` (`BrowserPeerPageInput`; in the GPUI shell the Chrome engine's layer, `PeerInput` in
+    `openarc_chrome_mac.mm`), and its snapshots and selectors come from the page's DOM
     ([agent-access.md](agent-access.md)). A page in a covered window is hidden and hits nothing, so one that takes
     pointer input counts as shown for 5 seconds: only an agent clicks into a covered window.
+  - **Boosts and userscripts.** Ladybird has no way to run a script as a document starts, so once a page has loaded
+    the tab runs the site's Boost and the userscripts' `loaded_source` (`runLoadedUserScriptsInPage`; the GPUI shell's
+    `engine::ladybird_scripts_after_load`), each at most once per document and wrapped as an expression, which the
+    page takes at once. Private windows run neither. A Boost changed while its page is open restyles or reloads it,
+    as on the other engines.
+  - **Capture Full Page** asks the page for its whole content as Ladybird draws it (`captureBeyondViewport`): Ladybird
+    reports no layout metrics.
   - **`openarc://` addresses.** Settings opens Ladybird's own page (`about:settings`) and shows under `openarc://`.
     The Easel's and the note's empty pages, the credits and a short "Not Available in Ladybird" page for extensions,
     history and bookmarks (OpenArc keeps those itself; Ladybird's own pages for them belong to its Qt UI) come from
-    the app (`BrowserWebKitInternalPages.ladybirdPageHTML`). The passwords page opens Settings ▸ Passwords, where OpenArc
-    keeps saved sign-ins. A shared page's Add to OpenArc button goes to the app.
+    the app (`BrowserWebKitInternalPages.ladybirdPageHTML`; in the GPUI shell `engine::ladybird::scheme_page`, from the
+    core's `internal_page`). The passwords page opens Settings ▸ Passwords, where OpenArc keeps saved sign-ins. A
+    shared page's Add to OpenArc button goes to the app.
   - **Sign-ins.** The layer watches a page's password fields with a script of its own: the app learns a page has a
     sign-in form, offers to save what a sent form held (on submit, or when a page with typed fields navigates away), and
     fills a saved sign-in into the fields, as on the Chrome engine.
@@ -143,8 +152,9 @@ sessions. OpenArc's own data (Spaces, tabs, notes, Easels, boosts, bookmarks, sy
 ## Not on Ladybird
 
 - Many sites still break or look wrong: Ladybird is in alpha, and this is its release 2026.49.1.
-- Extensions, Peek cards and small windows (they open as tabs), web sign-in windows, translation, site settings,
-  battery saver throttling and tracing.
+- Extensions, OpenArc's built-in blocker (Ladybird's requests do not go past it), Peek cards and small windows (they
+  open as tabs), web sign-in windows, translation, site settings, battery saver throttling and tracing.
+- Downloads go to the Downloads folder whatever folder Settings chose.
 - Protected video (no EME/FairPlay) and picture in picture. Sites whose rule sends them to WebKit still open in
   WebKit tabs.
 - Passkeys on security keys and phones, and passkeys kept by iCloud Keychain or another browser: Ladybird uses only

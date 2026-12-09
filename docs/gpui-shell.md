@@ -95,6 +95,8 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
   to, GPUI runs its own, and no Chromium is loaded.
 - **Ladybird on macOS:** started inside the running process on its run loop (`oa_ladybird_start` in the Chrome
   engine's layer, which makes and drives its pages as `BrowserChromePage`s), beside CEF, the Chrome engine or WebKit.
+  `engine/ladybird.rs` gives its tabs the app's `openarc://` pages and runs the site's Boost and the userscripts once
+  a page has loaded, as the Mac app's Ladybird tabs do ([ladybird-engine.md](ladybird-engine.md)).
 - **A page is the engine's own view in a slot of GPUI's layout.** On macOS that is GPUI's `NativeView`: an `NSView`
   composited beneath GPUI's content, which GPUI cuts a hole in, so anything GPUI paints after the page (the command
   bar, popovers) shows above it. Each page sits in a container view (`OpenArcPageContainerView`, `openarc-native`)
