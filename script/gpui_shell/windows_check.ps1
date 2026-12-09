@@ -315,6 +315,12 @@ function Shell-Window {
 
 switch ($Action) {
   "start" {
+    # The task runs only in a signed-in desktop session; with nobody signed in (after a restart, at the sign-in
+    # screen) it never starts, and the shell would seem to exit at once.
+    if (-not (Get-Process explorer -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -ne 0 })) {
+      "error: nobody is signed in to the desktop; sign in on the machine first"
+      exit 1
+    }
     # Started in the background, logging beside the executable; one more argument may follow.
     $log = Join-Path (Split-Path $A1) "openarc-shell.log"
     # One more argument may follow as arg:<argument>: PowerShell would take a bare --switch for a parameter.

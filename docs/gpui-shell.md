@@ -142,7 +142,8 @@ store at the end); `linux_check.py` plays the same on Linux.
 
 Windows of the desktop session are out of reach from SSH (session 0), so `windows_check.ps1` runs itself as a
 scheduled task in the user's session (`schtasks /IT`), under a headless console host (`conhost --headless`), so no
-console window comes up on the user's desktop or takes its focus. Its input is posted to the shell's windows: clicks and text
+console window comes up on the user's desktop or takes its focus. Such a task runs only while someone is signed in
+to the desktop: after a restart, at the sign-in screen, `start` says so instead of starting the shell. Its input is posted to the shell's windows: clicks and text
 work, and a shortcut holds Ctrl down in the shell's thread's keyboard state while its keys are handled. The wheel
 (`wheel`) does not scroll a page there: Chromium sends a wheel message on to the window under its screen point,
 and the shell's window is behind the user's windows. The profile is

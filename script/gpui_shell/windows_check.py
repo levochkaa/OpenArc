@@ -80,7 +80,10 @@ class Windows(Driver):
                  f"sleep 0.2; done")
         arguments = (f"arg:--openarc-engine=chrome --runtime-suffix={SUFFIX} "
                      f"--load-extension={FOLDER}\\check-extension")
-        self.log(windows("start", f"{FOLDER}\\openarc.exe", arguments).strip())
+        started = windows("start", f"{FOLDER}\\openarc.exe", arguments).strip()
+        self.log(started)
+        if started.startswith("error"):
+            raise RuntimeError(started)
         if not wait(lambda: self.state().get("shown") is not None, 90):
             raise RuntimeError("the shell did not answer its control file")
         time.sleep(3)
