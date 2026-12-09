@@ -642,8 +642,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   copy's `makeKeyAndOrderFront:` watched in lldb: none for the browser window on close before, one after; the hover
   itself needs the app in front, unchecked live here. The other popovers that give the keys back as they close (the
   theme editor, the icon picker, the + menu, the Boost editor, the area capture) do it the same way. The rules
-  are the core's `site_controls`. On the Mac it grows from its arrow on a spring as it fades in and shrinks back as
-  it goes, leaves the keys with the browser window, and goes on a click elsewhere, Escape or the app going to the
+  are the core's `site_controls`. On the Mac the window server grows its whole window (glass, shadow and rim with
+  the card) from its arrow as it fades in and shrinks it back as it goes, with `_NSPopoverWindow`'s own window
+  animation (types 18 and 19, anchored at the tip, `oa_native_popover_appear`); scaling only what the window draws
+  left the shadow and rim in place while the card grew inside them, so the buttons seemed to fly in on their own. It
+  leaves the keys with the browser window, and goes on a click elsewhere, Escape or the app going to the
   background. Page tools (`ui/window/page_tools.rs`) evaluate the Mac app's `OpenArcPageTools.js` with
   Readability, poll Reader and the video viewer as the Mac app does, and apply Adaptive Dark Mode per site through
   DevTools (`Emulation.setEmulatedMedia`, `setAutoDarkModeOverride`) as each page loads, or the page script where

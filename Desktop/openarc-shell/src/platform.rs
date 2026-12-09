@@ -578,8 +578,9 @@ pub fn show_certificates(window: &Window, chain: &[Vec<u8>]) {
     let _ = (window, chain);
 }
 
-/// macOS: shows a popover's window as a popover appears, growing from its arrow's tip at `tip` (points from the
-/// window's top left) as it fades in. Elsewhere it shows at once.
+/// macOS: shows a popover's window as a popover appears, the whole window growing from its arrow's tip at `tip`
+/// (points from the window's top left) as it fades in, with the system popover's own window animation. Elsewhere it
+/// shows at once.
 pub fn popover_appear(window: &Window, tip: gpui::Point<gpui::Pixels>) {
     #[cfg(target_os = "macos")]
     if let Some(view) = ns_view(window) {
@@ -590,8 +591,9 @@ pub fn popover_appear(window: &Window, tip: gpui::Point<gpui::Pixels>) {
     let _ = (window, tip);
 }
 
-/// macOS: takes a popover's window away as a popover closes, toward its arrow's tip, over `duration`; the caller
-/// removes the window after. Elsewhere nothing moves.
+/// macOS: takes a popover's window away as a popover closes: one shown with [`popover_appear`] shrinks toward its
+/// arrow's tip with the system popover's window animation, over [`POPOVER_DISAPPEAR_DURATION`]; another fades over
+/// `duration`. The caller removes the window after. Elsewhere nothing moves.
 pub fn popover_disappear(window: &Window, tip: gpui::Point<gpui::Pixels>, duration: std::time::Duration) {
     #[cfg(target_os = "macos")]
     if let Some(view) = ns_view(window) {
@@ -602,6 +604,9 @@ pub fn popover_disappear(window: &Window, tip: gpui::Point<gpui::Pixels>, durati
     #[cfg(not(target_os = "macos"))]
     let _ = (window, tip, duration);
 }
+
+/// How long the system popover's window animation takes a popover away ([`popover_disappear`]).
+pub const POPOVER_DISAPPEAR_DURATION: std::time::Duration = std::time::Duration::from_millis(520);
 
 /// The window's background blurring what lies behind it, as the AppKit interface's `BrowserChromeBackgroundNSView`
 /// in its blurred mode (Settings' blurred background), or its solid color: a transparent window over AppKit's

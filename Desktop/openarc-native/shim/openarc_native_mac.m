@@ -1926,22 +1926,69 @@ static CGPoint OpenArcContentPoint(NSView* content, double x, double y) {
   return CGPointMake(x, content.isFlipped ? y : NSHeight(content.bounds) - y);
 }
 
-/// Shows a popover's window as a popover appears: it fades in while what it draws grows from the arrow's tip at `x`,
-/// `y` (points from the window's top left) on a spring that overshoots a little.
+static const void* OpenArcPopoverTipKey = &OpenArcPopoverTipKey;
+
+/// The window server's animation that orders a popover's window in or out, set up as `_NSPopoverWindow` sets up its
+/// own: on its curve and durations, growing from or shrinking toward the arrow's tip instead of the window's center.
+/// The whole window moves as one, its glass, shadow and rim with what it draws.
+static id OpenArcPopoverWindowTransformAnimation(NSWindow* self, SEL _cmd, NSInteger ordering, NSInteger type,
+                                                 id interrupting) {
+  IMP inherited = OpenArcInheritedImplementation(self, _cmd, (IMP)OpenArcPopoverWindowTransformAnimation);
+  id animation =
+      inherited ? ((id (*)(id, SEL, NSInteger, NSInteger, id))inherited)(self, _cmd, ordering, type, interrupting) : nil;
+  NSValue* tip = objc_getAssociatedObject(self, OpenArcPopoverTipKey);
+  if (!animation || !tip) {
+    return animation;
+  }
+  if (ordering >= NSWindowBelow && ordering <= NSWindowAbove) {
+    static const double durations[] = {0.4937, 0.51566, 0.4937};
+    const double duration =
+        NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion ? 0.25 : durations[ordering + 1];
+    if ([animation respondsToSelector:@selector(setDuration:)]) {
+      ((void (*)(id, SEL, double))objc_msgSend)(animation, @selector(setDuration:), duration);
+    }
+    if ([animation respondsToSelector:@selector(setAnimationCurve:)]) {
+      ((void (*)(id, SEL, NSInteger))objc_msgSend)(animation, @selector(setAnimationCurve:), 3);
+    }
+  }
+  SEL anchor = NSSelectorFromString(@"setAnchorPoint:");
+  if ([animation respondsToSelector:anchor]) {
+    // The tip is kept from the window's top left; the anchor counts from its bottom left.
+    const NSPoint point = tip.pointValue;
+    ((void (*)(id, SEL, NSPoint))objc_msgSend)(animation, anchor,
+                                               NSMakePoint(point.x, NSHeight(self.frame) - point.y));
+  }
+  return animation;
+}
+
+/// Shows a popover's window as a popover appears: the window server grows the whole window from the arrow's tip at
+/// `x`, `y` (points from the window's top left) as it fades in, with the system popover's own animation, so its
+/// glass, shadow and contents come as one. Without that animation it fades in.
 void oa_native_popover_appear(void* view, double x, double y) {
   NSWindow* window = ((__bridge NSView*)view).window;
-  NSView* content = window.contentView;
-  content.wantsLayer = YES;
-  CALayer* layer = content.layer;
-  if (layer) {
-    CASpringAnimation* grow = [CASpringAnimation animationWithKeyPath:@"transform"];
-    grow.fromValue = [NSValue valueWithCATransform3D:OpenArcScaleAbout(layer, OpenArcContentPoint(content, x, y), 0.12)];
-    grow.toValue = [NSValue valueWithCATransform3D:CATransform3DIdentity];
-    grow.mass = 1;
-    grow.stiffness = 740;
-    grow.damping = 40;
-    grow.duration = grow.settlingDuration;
-    [layer addAnimation:grow forKey:@"openarc.popover"];
+  SEL front = NSSelectorFromString(@"_setOrderFrontAnimationType:");
+  SEL out = NSSelectorFromString(@"_setOrderOutAnimationType:");
+  if ([window respondsToSelector:front] && [window respondsToSelector:out] &&
+      OpenArcOverrideWindowMethod(
+          window, NSSelectorFromString(@"_windowTransformAnimationForOrdering:animationType:interruptingAnimation:"),
+          (IMP)OpenArcPopoverWindowTransformAnimation)) {
+    objc_setAssociatedObject(window, OpenArcPopoverTipKey, [NSValue valueWithPoint:NSMakePoint(x, y)],
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    // `_NSPopoverWindow`'s animation types for ordering in and out.
+    ((void (*)(id, SEL, NSInteger))objc_msgSend)(window, front, 18);
+    // Ordered in again, the window takes that animation; a window not yet on screen takes it as it comes.
+    NSWindow* parent = window.parentWindow;
+    if (window.isVisible) {
+      [parent removeChildWindow:window];
+      [window orderOut:nil];
+      if (parent) {
+        [parent addChildWindow:window ordered:NSWindowAbove];
+      } else {
+        [window orderFront:nil];
+      }
+    }
+    ((void (*)(id, SEL, NSInteger))objc_msgSend)(window, out, 19);
+    return;
   }
   window.alphaValue = 0;
   [NSAnimationContext runAnimationGroup:^(NSAnimationContext* context) {
@@ -1995,21 +2042,23 @@ void oa_native_menu_disappear(void* view, double x, double y) {
   OpenArcMenuMotion(view, x, y, NO);
 }
 
-/// Takes a popover's window away as a popover closes: it shrinks toward the arrow's tip and fades, over `duration`
-/// seconds; the caller removes the window after.
+/// Takes a popover's window away as a popover closes: one that appeared with `oa_native_popover_appear`'s animation
+/// is ordered out with the system popover's, shrinking toward its arrow's tip as it fades, over about half a second;
+/// another fades over `duration` seconds. The caller removes the window after.
 void oa_native_popover_disappear(void* view, double x, double y, double duration) {
+  (void)x;
+  (void)y;
   NSWindow* window = ((__bridge NSView*)view).window;
-  NSView* content = window.contentView;
-  CALayer* layer = content.layer;
-  if (layer) {
-    CABasicAnimation* shrink = [CABasicAnimation animationWithKeyPath:@"transform"];
-    shrink.fromValue = [NSValue valueWithCATransform3D:CATransform3DIdentity];
-    shrink.toValue = [NSValue valueWithCATransform3D:OpenArcScaleAbout(layer, OpenArcContentPoint(content, x, y), 0.1)];
-    shrink.duration = duration;
-    shrink.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
-    shrink.fillMode = kCAFillModeForwards;
-    shrink.removedOnCompletion = NO;
-    [layer addAnimation:shrink forKey:@"openarc.popover"];
+  if (objc_getAssociatedObject(window, OpenArcPopoverTipKey)) {
+    NSWindow* parent = window.parentWindow;
+    [parent removeChildWindow:window];
+    // The window it pointed from takes the keys back and comes forward as it goes; it stays over that window while it
+    // shrinks away.
+    if (parent) {
+      window.level = parent.level + 1;
+    }
+    [window orderOut:nil];
+    return;
   }
   [NSAnimationContext runAnimationGroup:^(NSAnimationContext* context) {
     context.duration = duration;

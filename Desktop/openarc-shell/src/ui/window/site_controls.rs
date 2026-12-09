@@ -911,7 +911,9 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
         let tip = point(px(open.tip_x), px(0.));
         cx.spawn(async move |_, cx| {
             handle.update(cx, |_, popup, _| crate::platform::popover_disappear(popup, tip, CLOSE_DURATION)).ok();
-            cx.background_executor().timer(CLOSE_DURATION + std::time::Duration::from_millis(20)).await;
+            let gone =
+                if cfg!(target_os = "macos") { crate::platform::POPOVER_DISAPPEAR_DURATION } else { CLOSE_DURATION };
+            cx.background_executor().timer(gone + std::time::Duration::from_millis(20)).await;
             handle.update(cx, |_, popup, _| popup.remove_window()).ok();
         })
         .detach();
