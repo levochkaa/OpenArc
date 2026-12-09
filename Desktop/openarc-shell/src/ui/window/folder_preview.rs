@@ -70,9 +70,17 @@ pub struct LinkPreviews {
     show: Option<Task<()>>,
     hide: Option<Task<()>>,
     shown: Option<(PreviewSource, WindowHandle<PreviewList>)>,
+    /// The row the shown preview comes from, which keeps its hover while the preview has the keys, as AppKit's row
+    /// does under its open preview.
+    shown_anchor: Option<SharedString>,
 }
 
 impl BrowserWindow {
+    /// Whether the shown preview comes from the row `id`.
+    pub(super) fn previews_row(&self, id: &str) -> bool {
+        self.link_previews.shown_anchor.as_deref() == Some(id)
+    }
+
     /// The pointer came onto or left a folder row or a pinned tab's row; `anchor` names its bounds.
     pub(super) fn link_preview_hover(
         &mut self,
@@ -260,6 +268,7 @@ impl BrowserWindow {
         });
         if let Ok(handle) = opened {
             self.link_previews.shown = Some((source, handle));
+            self.link_previews.shown_anchor = Some(anchor.clone());
         }
     }
 
@@ -301,6 +310,7 @@ impl BrowserWindow {
     pub(super) fn dismiss_link_preview(&mut self, cx: &mut Context<Self>) {
         self.link_previews.show = None;
         self.link_previews.hide = None;
+        self.link_previews.shown_anchor = None;
         if let Some((_, handle)) = self.link_previews.shown.take() {
             handle.update(cx, |_, window, _| window.remove_window()).ok();
         }

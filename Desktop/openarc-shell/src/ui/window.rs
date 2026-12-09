@@ -597,6 +597,9 @@ pub struct BrowserWindow {
     /// Where the pointer was when a drag ended: the rows show no hover and open no preview until it moves from there,
     /// as AppKit's tracking areas stay still after a dragging session (`window/sidebar.rs`, `row_hovered`).
     hover_rest: Option<gpui::Point<Pixels>>,
+    /// Where the pointer was at its last move or scroll, and when: a row that comes under a resting pointer takes no
+    /// hover until it moves, as AppKit's tracking areas report only movement (`window/sidebar.rs`).
+    pointer_moved: Option<(gpui::Point<Pixels>, std::time::Instant)>,
     /// A drag was under way at the last render.
     was_dragging: bool,
     /// The link preview a row's hover asked for while the hover rested, asked for again once the pointer moves.
@@ -752,6 +755,7 @@ impl BrowserWindow {
             loading_since: HashMap::new(),
             hovered_row: None,
             hover_rest: None,
+            pointer_moved: None,
             was_dragging: false,
             rested_preview: None,
             renaming: None,
@@ -3914,6 +3918,7 @@ impl Render for BrowserWindow {
             .children(self.render_toolbar_page_drop(page_frame, cx))
             .child(self.render_tab_drag_watch(cx))
             .children(self.hover_rest_watch(cx))
+            .child(self.pointer_watch(cx))
             .children(library_panel)
             .children(hover_sidebar)
             .children(pinned)

@@ -1588,7 +1588,44 @@ impl BrowserWindow {
     /// pointer (`activeInKeyWindow`), and not after a drag until the pointer moves, as AppKit's tracking areas see
     /// nothing until then once its dragging session ends.
     fn row_hovered(&self, id: &str, window: &Window) -> bool {
-        window.is_window_active() && self.hover_rest.is_none() && self.hovered_row.as_deref() == Some(id)
+        (window.is_window_active() || self.previews_row(id))
+            && self.hover_rest.is_none()
+            && self.hovered_row.as_deref() == Some(id)
+    }
+
+    /// Notes where and when the pointer last moved or scrolled, for rows that come in under it.
+    pub(super) fn pointer_watch(&self, cx: &mut Context<Self>) -> AnyElement {
+        let this = cx.entity().downgrade();
+        gpui::canvas(
+            |_, _, _| {},
+            move |_, _, window, _| {
+                let moved = this.clone();
+                window.on_mouse_event(move |event: &gpui::MouseMoveEvent, phase, _, cx| {
+                    if phase != gpui::DispatchPhase::Capture {
+                        return;
+                    }
+                    moved
+                        .update(cx, |this, _| {
+                            if this.pointer_moved.is_none_or(|(at, _)| at != event.position) {
+                                this.pointer_moved = Some((event.position, std::time::Instant::now()));
+                            }
+                        })
+                        .ok();
+                });
+                let scrolled = this.clone();
+                window.on_mouse_event(move |event: &gpui::ScrollEvent, phase, _, cx| {
+                    if phase != gpui::DispatchPhase::Capture {
+                        return;
+                    }
+                    scrolled
+                        .update(cx, |this, _| this.pointer_moved = Some((event.position, std::time::Instant::now())))
+                        .ok();
+                });
+            },
+        )
+        .absolute()
+        .size_0()
+        .into_any_element()
     }
 
     /// While the hover rests after a drag, watches the pointer: the first move from where the drag ended gives the
@@ -1633,6 +1670,14 @@ impl BrowserWindow {
             return;
         }
         if hovered {
+            // A row that came in under a resting pointer (a folder added, a list that changed) takes the hover only
+            // once the pointer moves, as an AppKit row's tracking area reports only movement; until then the rows
+            // rest as after a drag, and its preview waits.
+            let moved_lately =
+                self.pointer_moved.is_some_and(|(_, at)| at.elapsed() < std::time::Duration::from_millis(250));
+            if !moved_lately && self.hover_rest.is_none() {
+                self.hover_rest = self.pointer_moved.map(|(at, _)| at);
+            }
             self.hovered_row = Some(id.to_owned());
         } else if self.hovered_row.as_deref() == Some(id) {
             self.hovered_row = None;
