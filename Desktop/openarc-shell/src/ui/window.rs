@@ -1580,7 +1580,10 @@ impl BrowserWindow {
                 if foreground {
                     self.session.open_tab(&url);
                 } else {
-                    self.session.open_background_tab(&url);
+                    // A link opened behind loads at once, hidden, as the Mac app's tab does: its title, icon and
+                    // sound are there before it shows.
+                    let tab = self.session.open_background_tab(&url);
+                    self.load_page(&tab, true, window, cx);
                 }
                 self.show_current_tab(window, cx);
                 self.schedule_save(cx);
