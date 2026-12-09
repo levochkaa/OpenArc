@@ -410,33 +410,15 @@ impl BrowserWindow {
         })
     }
 
-    /// The list's fade above the tray: the sidebar's background over the list from the tray's top down, fading in
-    /// over the band above it, as AppKit's mask over the list hides it.
-    pub(super) fn render_library_tray_fade(&self, background: gpui::Rgba, window: &mut Window) -> Option<AnyElement> {
+    /// The list's fade above the tray, as AppKit's mask over the list (`BrowserDownloadsTrayListFade`): how much of
+    /// the list stays from the tray's top down (1 less how far it has faded out), and the tray's height, while the
+    /// tray shows or goes. The list fades in over `FADE_BAND` points above the tray.
+    pub(super) fn library_tray_list_fade(&self, window: &mut Window) -> Option<(f32, Pixels, Pixels)> {
         let (strength, tray_height) = self.library_tray_fade()?;
         if self.library_tray.fade.is_running() {
             window.request_animation_frame();
         }
-        if strength <= 0. {
-            return None;
-        }
-        let covered = gpui::Rgba { a: background.a * strength, ..background };
-        let clear = gpui::Rgba { a: 0., ..background };
-        Some(
-            div()
-                .absolute()
-                .size_full()
-                .overflow_hidden()
-                .child(div().absolute().left(px(0.)).right(px(0.)).bottom(tray_height).h(px(FADE_BAND)).bg(
-                    gpui::linear_gradient(
-                        180.,
-                        gpui::linear_color_stop(clear, 0.),
-                        gpui::linear_color_stop(covered, 1.),
-                    ),
-                ))
-                .child(div().absolute().left(px(0.)).right(px(0.)).bottom(px(0.)).h(tray_height).bg(covered))
-                .into_any_element(),
-        )
+        (strength > 0.).then_some((1. - strength, tray_height, px(FADE_BAND)))
     }
 
     /// The tray's rows, their bottom at the bottom of the list above the footer, `width` wide.

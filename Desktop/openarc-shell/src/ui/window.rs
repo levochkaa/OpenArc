@@ -2955,25 +2955,6 @@ impl BrowserWindow {
         }
     }
 
-    /// The page at `left`, `width` wide, 10 pt from the window's top, bottom and trailing edges.
-    /// The window's background at a point: its solid color, under the selected Space's theme.
-    pub(super) fn background_at(&self, x: Pixels, y: Pixels, window: &Window) -> gpui::Rgba {
-        let window_theme = Theme::for_window(window);
-        let base = window_theme.solid_background;
-        let Some(theme) = self.shown_space_theme() else { return base };
-        let size = window.viewport_size();
-        let aspect = f32::from(size.width) / f32::from(size.height).max(1.);
-        let dark = space_theme::draws_dark(&theme, window_theme.dark);
-        space_theme::color_at(
-            &theme,
-            aspect,
-            dark,
-            f32::from(x) / f32::from(size.width).max(1.),
-            f32::from(y) / f32::from(size.height).max(1.),
-            base,
-        )
-    }
-
     /// The selected Space's theme behind the window, cross-fading from the Space selected before.
     fn render_theme_background(&self, theme: &Theme, window: &mut Window) -> AnyElement {
         let size = window.viewport_size();

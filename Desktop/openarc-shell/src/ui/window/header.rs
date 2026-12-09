@@ -4,10 +4,7 @@
 
 use std::time::{Duration, Instant};
 
-use gpui::{
-    AnyElement, Context, InteractiveElement as _, Rgba, Role, Window, WindowControlArea, div, linear_color_stop,
-    linear_gradient, prelude::*, px, svg,
-};
+use gpui::{AnyElement, Context, InteractiveElement as _, Role, Window, WindowControlArea, div, prelude::*, px, svg};
 
 use super::{
     BrowserWindow, GoBack, GoForward, OpenLocation, Reload, ToggleSidebar,
@@ -15,6 +12,7 @@ use super::{
 };
 use crate::ui::{
     chrome_button::{ButtonStyle, PressEffect, chrome_button_hovered},
+    fade::{FadeEdge, fade_toward},
     motion::Curve,
     symbols::{Weight, symbol},
     theme::{self, Theme},
@@ -24,13 +22,6 @@ use crate::ui::{
 
 /// Stop replaces Reload once a page has loaded this long.
 pub(super) const STOP_DELAY: Duration = Duration::from_millis(500);
-
-/// `top` over `bottom`, as the eye sees a translucent fill on the window.
-fn over(top: Rgba, bottom: Rgba) -> Rgba {
-    let alpha = top.a + bottom.a * (1. - top.a);
-    let mix = |t: f32, b: f32| (t * top.a + b * bottom.a * (1. - top.a)) / alpha.max(f32::EPSILON);
-    Rgba { r: mix(top.r, bottom.r), g: mix(top.g, bottom.g), b: mix(top.b, bottom.b), a: alpha }
-}
 
 impl BrowserWindow {
     pub(super) fn shows_stop(&self) -> bool {
@@ -280,32 +271,9 @@ impl BrowserWindow {
         } else {
             (shift * (1. - slide), -shift * slide, 1. - slide)
         };
-        // The fade at the row's end covers the address with what lies behind it: the row's fill over the window's
-        // background there.
-        let behind = self.background_at(
-            self.in_sidebar(
-                theme::SIDEBAR_OUTER_PADDING + self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 3.,
-                window,
-            ),
-            theme::SIDEBAR_OUTER_PADDING
-                + theme::CHROME_BUTTON_SIZE
-                + theme::SIDEBAR_SECTION_SPACING
-                + theme::ROW_HEIGHT / 2.,
-            window,
-        );
-        let background = over(theme.current_url_row, behind);
-        let hovered_background = over(theme.current_url_row_hover, behind);
         // A label draws its text 2 pt inside its frame.
         let leading = if placeholder { px(32.) } else { theme::CURRENT_URL_TEXT_LEADING } + px(2.);
         let magnifier = symbol("magnifyingglass", 12.5, Weight::Regular);
-        let fade = |color: Rgba| {
-            // The address fades out over 16 pt before the masked end of the row: 3 pt, or the actions' width.
-            let width = theme::CURRENT_URL_FADE_WIDTH + masked;
-            let start = f32::from(theme::CURRENT_URL_FADE_WIDTH) / f32::from(width);
-            div().absolute().top(px(0.)).bottom(px(0.)).right(px(0.)).w(width).rounded_r(theme::ROW_RADIUS).bg(
-                linear_gradient(90., linear_color_stop(Rgba { a: 0., ..color }, 0.), linear_color_stop(color, start)),
-            )
-        };
         let action = |id: &'static str,
                       symbol_name: &str,
                       x: gpui::Pixels,
@@ -522,7 +490,12 @@ impl BrowserWindow {
                         .text_color(theme.sidebar_dim_text),
                 )
             })
-            .child(
+            // The address fades out over 16 pt before the masked end of the row (3 pt, or the actions' width): the
+            // text itself turns transparent, as AppKit's gradient mask over it does, so the row shows through.
+            .child(fade_toward(
+                FadeEdge::Trailing,
+                masked,
+                theme::CURRENT_URL_FADE_WIDTH,
                 div()
                     .absolute()
                     .left(leading + text_offset)
@@ -535,20 +508,7 @@ impl BrowserWindow {
                     .line_height(px(17.))
                     .text_color(if placeholder { theme.command_bar_placeholder } else { theme.current_url_text })
                     .child(if placeholder { "Search or Enter URL...".to_owned() } else { url }),
-            )
-            .when(!placeholder, |row| {
-                row.child(fade(background).group_hover("address-row", move |style| {
-                    style.bg(linear_gradient(
-                        90.,
-                        linear_color_stop(Rgba { a: 0., ..hovered_background }, 0.),
-                        linear_color_stop(
-                            hovered_background,
-                            f32::from(theme::CURRENT_URL_FADE_WIDTH)
-                                / f32::from(theme::CURRENT_URL_FADE_WIDTH + masked),
-                        ),
-                    ))
-                }))
-            })
+            ))
             .when(has_page && (shows_actions || actions_opacity > 0.), |row| {
                 row.children(extension_buttons).children(plugin_buttons).child(copy).child(site).children(chat)
             })

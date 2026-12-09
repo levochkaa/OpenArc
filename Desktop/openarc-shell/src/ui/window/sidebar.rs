@@ -21,6 +21,7 @@ use crate::{
     session::{SidebarRow, TODAY_FOLDER_PREFIX, TodayRow},
     ui::{
         chrome_button::{ButtonStyle, PressEffect, chrome_button, chrome_button_hovered},
+        fade::{FadeEdge, fade_toward},
         favicons, folder_icon,
         motion::{self, Animated, Curve},
         symbols::{Weight, symbol},
@@ -397,23 +398,8 @@ impl BrowserWindow {
             window.request_animation_frame();
         }
         // The downloads tray over the list's bottom while the Library button is hovered, the list fading out above
-        // it into the sidebar's background.
-        let background = {
-            let size = window.viewport_size();
-            let (width, height) = (f32::from(size.width).max(1.), f32::from(size.height).max(1.));
-            match self.shown_space_theme() {
-                Some(space_theme) => crate::ui::space_theme::color_at(
-                    &space_theme,
-                    width / height,
-                    crate::ui::space_theme::draws_dark(&space_theme, theme.dark),
-                    f32::from(self.sidebar_width) / 2. / width,
-                    (height - 120.) / height,
-                    theme.solid_background,
-                ),
-                None => theme.solid_background,
-            }
-        };
-        let fade = self.render_library_tray_fade(background, window);
+        // it: the list itself turns transparent, as AppKit's mask over it does, so the sidebar shows through.
+        let list_fade = self.library_tray_list_fade(window);
         let list_width = self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2.;
         let tray = self.render_library_tray(list_width, theme, window, cx);
         // The mini players stand over the dock and the list ends above their collapsed rows; the tray covers them,
@@ -458,18 +444,27 @@ impl BrowserWindow {
                     .relative()
                     .flex()
                     .flex_col()
-                    .child(
-                        div()
+                    .child({
+                        let list = div()
                             .flex_1()
                             .min_h_0()
                             .relative()
                             .top(pager_drop)
                             .pt(theme::SIDEBAR_LIST_TOP_SPACING)
-                            .child(pager),
-                    )
+                            .child(pager);
+                        // Gone from the tray's top, which stands the tray's height above the bottom of the list's
+                        // column, below it the players' room.
+                        match list_fade {
+                            Some((remains, tray_height, band)) => {
+                                fade_toward(FadeEdge::Bottom, tray_height - reserved + pager_drop, band, list)
+                                    .remaining(remains)
+                                    .into_any_element()
+                            }
+                            None => list.into_any_element(),
+                        }
+                    })
                     .child(div().flex_none().h(reserved))
                     .children(players)
-                    .children(fade)
                     .children(tray),
             )
             .child(footer)

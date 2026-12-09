@@ -12,6 +12,7 @@ pub mod code_editor;
 pub mod command_bar;
 pub mod downloads;
 pub mod easel_editor;
+pub mod fade;
 pub mod favicons;
 pub mod find_bar;
 pub mod floating_menu;

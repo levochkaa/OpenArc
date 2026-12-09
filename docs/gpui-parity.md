@@ -619,7 +619,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   the panels and the palette show over the page on Windows and Linux only where the page leaves room.
 - Current-URL action visibility (0.15 s in, 0.12 s out), the trailing URL mask. GPUI: while the pointer is over the
   sidebar of the key window, Copy Link (⇧⌘C) and the site's controls (AppKit's drawn glyph) fade in at the address
-  row's end and the address fades out before them. Without a page the search prompt and its magnifier slide in
+  row's end and the address fades out before them. The address itself turns transparent over the 16 pt before them
+  (`ui/fade.rs` over GPUI's `ContentFade`, patch `0026-content-fade`, as AppKit's gradient mask), so the row and a
+  blurred window background show through; a color painted over the address showed as a dark band behind the actions
+  with the blurred background on. Without a page the search prompt and its magnifier slide in
   from where the address started, and the address slides back from where the prompt was, the magnifier leaving past
   the row's edge (0.2 s; `address-slide-out`, `address-slide-in` 0.1 %, both curves within a frame or two).
 - The site control center (`BrowserSiteControlCenterViewController`), from the site button and View ▸ Open
@@ -1321,8 +1324,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   downloads rise from the button over the list (0.19 s) while the list fades out (0.1 s), and sink back (0.12 s)
   before it returns (0.14 s); a row opens its file, its menu copies it, sends it with Messages or AirDrop (those that
   can take it, with the services' images), opens it in the app named after it ("Open in Preview"), shows or trashes
-  it, a running one shows its ring and Cancel. The list fades into a color sampled from the sidebar's background, as GPUI has no masks; a
-  row's date reads the file's creation time where AppKit reads when it was added to the folder (a minute apart in
+  it, a running one shows its ring and Cancel. The list above turns transparent from the tray's top and fades back
+  in over 155 pt, as AppKit's mask over it (`BrowserDownloadsTrayListFade`, GPUI's `ContentFade`), so it fades the
+  same over a blurred window background; a row's date reads the file's creation time where AppKit reads when it was added to the folder (a minute apart in
   the run). A click on a file previews it over the window with the tray's other files beside it (the QuickLook
   panel, `openarc_native::preview_files`, as `BrowserDownloadPreview`); its menu's Remove from List takes it out of
   the tray and leaves it in its folder, an older file taking its place (kept where the Mac app keeps it,
