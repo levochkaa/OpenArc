@@ -30,6 +30,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "include/base/cef_callback.h"
@@ -1748,6 +1749,114 @@ class DevToolsMethodObserver final : public CefDevToolsMessageObserver {
   int message_id_ = 0;
 
   IMPLEMENT_REFCOUNTING(DevToolsMethodObserver);
+};
+
+// Chromium keeps media emulation in each renderer, so a cross-site frame in a process of its own never sees what
+// the page's session set: Apple's sign-in frame stayed white on a page Adaptive Dark Mode had turned dark. This
+// observer attaches to each such frame as it starts and sets the page's media emulation there too. The tab record holds its registration, so the observer lives as long as the page.
+class FrameEmulationMirror final : public CefDevToolsMessageObserver {
+ public:
+  static bool Mirrors(const std::string &method) {
+    return method == "Emulation.setEmulatedMedia" || method == "Emulation.setAutoDarkModeOverride";
+  }
+
+  explicit FrameEmulationMirror(int browser_id) : browser_id_(browser_id) {}
+
+  int browser_id() const { return browser_id_; }
+
+  // Called with each mirrored method the page's session runs.
+  void Set(CefRefPtr<CefBrowserHost> host, const std::string &method, const std::string &params_json) {
+    if (!host) {
+      return;
+    }
+    CefRefPtr<CefValue> parsed = CefParseJSON(params_json, JSON_PARSER_RFC);
+    emulation_[method] = parsed && parsed->GetType() == VTYPE_DICTIONARY ? parsed->GetDictionary()->Copy(false)
+                                                                         : CefDictionaryValue::Create();
+    if (!auto_attaching_) {
+      auto_attaching_ = true;
+      AutoAttach(host, std::string());
+    }
+    for (const std::string &session : frame_sessions_) {
+      Send(host, method, emulation_[method], session);
+    }
+  }
+
+  bool OnDevToolsMessage(CefRefPtr<CefBrowser> browser, const void *message, size_t message_size) override {
+    const std::string_view text(static_cast<const char *>(message), message_size);
+    const bool attached = text.find("\"Target.attachedToTarget\"") != std::string_view::npos;
+    if (!attached && text.find("\"Target.detachedFromTarget\"") == std::string_view::npos) {
+      return false;
+    }
+    CefRefPtr<CefValue> parsed = CefParseJSON(message, message_size, JSON_PARSER_RFC);
+    CefRefPtr<CefDictionaryValue> event =
+        parsed && parsed->GetType() == VTYPE_DICTIONARY ? parsed->GetDictionary() : nullptr;
+    CefRefPtr<CefDictionaryValue> params = event ? event->GetDictionary("params") : nullptr;
+    if (!params) {
+      return false;
+    }
+    const std::string session = params->GetString("sessionId");
+    if (event->GetString("method") == "Target.detachedFromTarget") {
+      frame_sessions_.erase(session);
+      return false;
+    }
+    if (event->GetString("method") != "Target.attachedToTarget" || session.empty()) {
+      return false;
+    }
+    CefRefPtr<CefBrowserHost> host = browser ? browser->GetHost() : nullptr;
+    if (!host) {
+      return false;
+    }
+    CefRefPtr<CefDictionaryValue> target = params->GetDictionary("targetInfo");
+    if (target && target->GetString("type") == "iframe") {
+      frame_sessions_.insert(session);
+      for (const auto &[method, method_params] : emulation_) {
+        Send(host, method, method_params, session);
+      }
+      // A frame inside this one may run in a process of its own again.
+      AutoAttach(host, session);
+    }
+    return false;
+  }
+
+  void OnDevToolsAgentDetached(CefRefPtr<CefBrowser>) override {
+    auto_attaching_ = false;
+    frame_sessions_.clear();
+  }
+
+ private:
+  void AutoAttach(CefRefPtr<CefBrowserHost> host, const std::string &session) {
+    CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+    params->SetBool("autoAttach", true);
+    // Frames that wait for a debugger never finished loading Apple's sign-in under CEF, so they start at once:
+    // the emulation reaches the frame while it commits, before it draws.
+    params->SetBool("waitForDebuggerOnStart", false);
+    params->SetBool("flatten", true);
+    Send(host, "Target.setAutoAttach", params, session);
+  }
+
+  void Send(CefRefPtr<CefBrowserHost> host,
+            const std::string &method,
+            CefRefPtr<CefDictionaryValue> params,
+            const std::string &session) {
+    CefRefPtr<CefDictionaryValue> message = CefDictionaryValue::Create();
+    message->SetInt("id", NextDevToolsMessageID());
+    message->SetString("method", method);
+    message->SetDictionary("params", params->Copy(false));
+    if (!session.empty()) {
+      message->SetString("sessionId", session);
+    }
+    CefRefPtr<CefValue> value = CefValue::Create();
+    value->SetDictionary(message);
+    const std::string json = CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString();
+    host->SendDevToolsMessage(json.data(), json.size());
+  }
+
+  const int browser_id_;
+  bool auto_attaching_ = false;
+  std::map<std::string, CefRefPtr<CefDictionaryValue>> emulation_;
+  std::set<std::string> frame_sessions_;
+
+  IMPLEMENT_REFCOUNTING(FrameEmulationMirror);
 };
 
 class RuntimeEvaluateObserver final : public CefDevToolsMessageObserver {
@@ -4242,6 +4351,9 @@ struct TabRecord {
   __strong BrowserFairPlayAudioBridge *fairPlayBridge = nil;
   // Plays the Chromium page's protected video over it, once the page asks.
   __strong BrowserProtectedVideoBridge *protectedVideo = nil;
+  // Sets the page's media emulation, such as Adaptive Dark Mode, in its cross-site frames too.
+  CefRefPtr<FrameEmulationMirror> frameEmulation;
+  CefRefPtr<CefRegistration> frameEmulationRegistration;
 };
 
 NSView *PageViewForRecord(const TabRecord &record) {
@@ -7740,6 +7852,15 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   if (it == _tabRecords.end() || !it->second.browser) {
     completion(nil);
     return;
+  }
+  TabRecord &record = it->second;
+  if (FrameEmulationMirror::Mirrors(ToStdString(method))) {
+    const int browserID = record.browser->GetIdentifier();
+    if (!record.frameEmulation || record.frameEmulation->browser_id() != browserID) {
+      record.frameEmulation = new FrameEmulationMirror(browserID);
+      record.frameEmulationRegistration = record.browser->GetHost()->AddDevToolsMessageObserver(record.frameEmulation);
+    }
+    record.frameEmulation->Set(record.browser->GetHost(), ToStdString(method), ToStdString(paramsJSON));
   }
   CefRefPtr<DevToolsMethodObserver> observer =
       new DevToolsMethodObserver(method.UTF8String, paramsJSON.UTF8String, completion);

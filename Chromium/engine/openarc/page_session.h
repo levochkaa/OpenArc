@@ -6,10 +6,13 @@
 
 #import <Foundation/Foundation.h>
 
+#include <map>
+#include <set>
 #include <string>
 
 #include "base/memory/raw_ptr.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/values.h"
 #include "content/public/browser/devtools_agent_host_client.h"
 
 namespace content {
@@ -40,12 +43,21 @@ class PageSession : public content::DevToolsAgentHostClient {
 
  private:
   void Answer(int id, NSString* result);
+  // Sends a method whose answer nobody waits for, to the page or to one of its frames' sessions.
+  void Post(const std::string& method, const std::string& params_json, const std::string& session);
+  void TargetAttached(const base::DictValue& params);
 
   raw_ptr<content::WebContents> contents_;
   scoped_refptr<content::DevToolsAgentHost> host_;
   NSMutableDictionary<NSNumber*, ProtocolReply>* pending_;
   // Clear of the ids Chromium's own clients use.
   int next_id_ = 100000;
+  // Chromium keeps media emulation in each renderer, so a cross-site frame in a process of its own never sees
+  // what this session set: Apple's sign-in frame stayed white on a page Adaptive Dark Mode had turned dark. The
+  // session attaches to each such frame as it starts and sets the page's media emulation there too. Parameters by method, as the page last got them.
+  std::map<std::string, std::string> frame_emulation_;
+  std::set<std::string> frame_sessions_;
+  bool auto_attaching_ = false;
 };
 
 }  // namespace openarc
