@@ -11,6 +11,9 @@ use std::{
     rc::Rc,
 };
 
+#[cfg(not(target_os = "macos"))]
+use openarc_webview as openarc_webkit;
+
 use super::{MediaAction, PageCommand, PageEngine, PageEvent, PageId};
 
 /// The ids of WebKit's pages when WebKit is not the engine the process launched on: its layer numbers them from 1,
@@ -168,8 +171,42 @@ pub struct EngineSetup {
 }
 
 impl EngineSetup {
-    /// The engines `bundle` (the app, `…/OpenArc.app`) carries; WebKit is the system's.
+    /// The engines `bundle` (the app, `…/OpenArc.app`) carries; WebKit is the system's. On Windows and Linux the
+    /// engines are files beside the program ([`Self::beside_program`]).
     pub fn for_bundle(bundle: Option<&str>, cache_root: &str, args: &[String]) -> Self {
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = bundle;
+            Self::beside_program(cache_root, args)
+        }
+        #[cfg(target_os = "macos")]
+        Self::in_bundle(bundle, cache_root, args)
+    }
+
+    /// Windows and Linux: CEF's library beside the program, the Chrome engine in `chrome-engine` beside it (or the
+    /// program itself, when the shell runs in Chrome's process, with CEF's library a folder up), and the system's
+    /// web view where it is installed.
+    #[cfg(not(target_os = "macos"))]
+    fn beside_program(cache_root: &str, args: &[String]) -> Self {
+        let program = std::env::current_exe().unwrap_or_default();
+        // The program's folder, and the one above it for Chrome's process.
+        let folders: Vec<&Path> = program.ancestors().skip(1).take(2).collect();
+        let has = |relative: &str| folders.iter().any(|folder| folder.join(relative).exists());
+        let (cef, chrome) = if cfg!(windows) {
+            (has("libcef.dll"), has("chrome-engine/chrome.exe") || has("chrome.exe"))
+        } else {
+            (has("libcef.so"), has("chrome-engine/chrome") || has("chrome"))
+        };
+        Self {
+            available: Availability { cef, chrome, webkit: openarc_webkit::installed(), ladybird: false },
+            ladybird_framework: None,
+            cache_root: (!cache_root.is_empty()).then(|| cache_root.to_owned()),
+            args: args.to_vec(),
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn in_bundle(bundle: Option<&str>, cache_root: &str, args: &[String]) -> Self {
         let frameworks = bundle.map(|bundle| Path::new(bundle).join("Contents/Frameworks"));
         let binary = |framework: &str, name: &str| {
             frameworks.as_ref().map(|frameworks| frameworks.join(framework).join(name)).filter(|path| path.exists())
@@ -198,7 +235,6 @@ impl EngineSetup {
 pub struct PageEngines {
     launch: Rc<dyn PageEngine>,
     launch_kind: EngineKind,
-    #[cfg(target_os = "macos")]
     webkit: RefCell<Option<Rc<dyn PageEngine>>>,
     #[cfg(target_os = "macos")]
     ladybird: RefCell<Option<Rc<dyn PageEngine>>>,
@@ -210,7 +246,6 @@ pub struct PageEngines {
     /// navigation moves its tab to the engine its site opens on either way; one the page starts moves only to WebKit.
     app_loads: RefCell<std::collections::HashSet<PageId>>,
     /// Where every engine's events go: the windows' channel.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     events: async_channel::Sender<PageEvent>,
 }
 
@@ -235,7 +270,6 @@ impl PageEngines {
         let engines = Rc::new(Self {
             launch,
             launch_kind,
-            #[cfg(target_os = "macos")]
             webkit: RefCell::new(None),
             #[cfg(target_os = "macos")]
             ladybird: RefCell::new(None),
@@ -348,7 +382,6 @@ impl PageEngines {
         private: bool,
         done: Box<dyn FnOnce()>,
     ) {
-        #[cfg(target_os = "macos")]
         {
             let (engine, page) = self.route(from);
             let profile = self.webkit_profile(profile_path);
@@ -397,20 +430,12 @@ impl PageEngines {
                 }),
             );
         }
-        #[cfg(not(target_os = "macos"))]
-        {
-            let _ = (from, profile_path, private);
-            done();
-        }
     }
 
     /// The data folder whose WebKit store and extensions the pages of the profile at `profile_path` use: that
     /// folder, or the window profile's (`…/CEF-<suffix>/Default`, as the Mac app keys it) for `None`.
     pub fn webkit_profile(&self, profile_path: Option<&str>) -> Option<String> {
-        #[cfg(target_os = "macos")]
         let window = self.setup.cache_root.as_deref().map(super::webkit::window_profile_folder);
-        #[cfg(not(target_os = "macos"))]
-        let window = self.setup.cache_root.clone();
         profile_path.map(str::to_owned).or(window)
     }
 
@@ -438,7 +463,6 @@ impl PageEngines {
             return Some(self.launch.clone());
         }
         match kind {
-            #[cfg(target_os = "macos")]
             EngineKind::WebKit => self.webkit.borrow().clone(),
             #[cfg(target_os = "macos")]
             EngineKind::Ladybird => self.ladybird.borrow().clone(),
@@ -451,21 +475,25 @@ impl PageEngines {
         if self.engine(kind).is_some() {
             return true;
         }
+        // WebKit on the Mac; the system's web view on Windows and Linux (WebView2, WebKitGTK).
+        if kind == EngineKind::WebKit {
+            let Some(webkit) =
+                super::WebKitEngine::try_start(WEBKIT_PAGE_TAG, self.setup.cache_root.clone(), self.events.clone())
+            else {
+                return false;
+            };
+            #[cfg(target_os = "linux")]
+            super::webkit::attach_loop(self.launch_kind);
+            let webkit: Rc<dyn PageEngine> = Rc::new(webkit);
+            if let Some(provider) = self.document_scripts.borrow().clone() {
+                webkit.set_document_scripts(Box::new(move |url| provider(url)));
+            }
+            *self.webkit.borrow_mut() = Some(webkit);
+            log::info!("{} runs beside {}", super::webkit::display_name(), self.launch_kind.key());
+            return true;
+        }
         #[cfg(target_os = "macos")]
         match kind {
-            EngineKind::WebKit => {
-                let webkit: Rc<dyn PageEngine> = Rc::new(super::WebKitEngine::start(
-                    WEBKIT_PAGE_TAG,
-                    self.setup.cache_root.clone(),
-                    self.events.clone(),
-                ));
-                if let Some(provider) = self.document_scripts.borrow().clone() {
-                    webkit.set_document_scripts(Box::new(move |url| provider(url)));
-                }
-                *self.webkit.borrow_mut() = Some(webkit);
-                log::info!("WebKit runs beside {}", self.launch_kind.key());
-                return true;
-            }
             EngineKind::Ladybird => {
                 let (Some(framework), Some(cache_root)) = (&self.setup.ladybird_framework, &self.setup.cache_root)
                 else {
@@ -676,8 +704,11 @@ impl PageEngine for PageEngines {
     fn set_document_scripts(&self, provider: Box<dyn Fn(&str) -> Vec<String>>) {
         let provider: Rc<dyn Fn(&str) -> Vec<String>> = Rc::from(provider);
         *self.document_scripts.borrow_mut() = Some(provider.clone());
+        #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+        let mut sides = vec![self.webkit.borrow().clone()];
         #[cfg(target_os = "macos")]
-        for side in [self.webkit.borrow().clone(), self.ladybird.borrow().clone()].into_iter().flatten() {
+        sides.push(self.ladybird.borrow().clone());
+        for side in sides.into_iter().flatten() {
             if !Rc::ptr_eq(&side, &self.launch) {
                 let provider = provider.clone();
                 side.set_document_scripts(Box::new(move |url| provider(url)));
@@ -738,12 +769,18 @@ impl PageEngine for PageEngines {
 
     /// Only the launch engine's pages ask with dialogs of the engine's.
     fn answer_dialog(&self, dialog: u64, accepted: bool, text: Option<String>) {
+        #[cfg(not(target_os = "macos"))]
+        if dialog & openarc_webkit::PROMPT_TAG != 0
+            && let Some(webkit) = self.engine(EngineKind::WebKit)
+        {
+            webkit.answer_dialog(dialog, accepted, text);
+            return;
+        }
         self.launch.answer_dialog(dialog, accepted, text);
     }
 
     /// Ladybird's prompts carry its pages' tag, WebKit's its own.
     fn answer_permission(&self, prompt: u64, allowed: Option<bool>) {
-        #[cfg(target_os = "macos")]
         if prompt & openarc_webkit::PROMPT_TAG != 0
             && let Some(webkit) = self.engine(EngineKind::WebKit)
         {
@@ -756,7 +793,6 @@ impl PageEngine for PageEngines {
 
     /// Ladybird's and WebKit's downloads carry their tags; the rest are the launch engine's.
     fn cancel_download(&self, id: u32) {
-        #[cfg(target_os = "macos")]
         if id & openarc_webkit::DOWNLOAD_TAG != 0
             && let Some(webkit) = self.engine(EngineKind::WebKit)
         {
@@ -864,7 +900,6 @@ pub fn apply_preferred_engine(cx: &mut gpui::App) -> bool {
 }
 
 /// The page's address and its web history's, from DevTools' `Page.getNavigationHistory` answer.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn history_urls(answer: Option<&str>) -> (String, Vec<String>) {
     let history = answer.and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok()).unwrap_or_default();
     let entries = history.get("entries").and_then(|entries| entries.as_array()).cloned().unwrap_or_default();
@@ -880,7 +915,6 @@ fn history_urls(answer: Option<&str>) -> (String, Vec<String>) {
 }
 
 /// The cookies of a DevTools `cookies` answer on one of `domains` or their subdomains.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn site_cookies(answer: Option<&str>, domains: &[String]) -> Vec<serde_json::Value> {
     let cookies = answer
         .and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok())

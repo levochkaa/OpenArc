@@ -5,13 +5,23 @@ use gpui::{AnyElement, IntoElement, Window};
 
 use super::{advanced::relaunch_with, controls, controls::Colors, prefs, prefs::key, refresh, t};
 
-/// Which engines this bundle carries, by the frameworks it holds (`BrowserEngineChoice`). WebKit is the system's.
+/// Which engines this bundle carries, by the frameworks it holds (`BrowserEngineChoice`). WebKit is the system's: on
+/// Windows and Linux the system's web view (WebView2, WebKitGTK), where it is installed.
 struct Engines {
     chrome: bool,
     cef: bool,
     ladybird: bool,
+    webkit: bool,
 }
 
+/// Windows and Linux: the engines the launch found beside the program (`EngineSetup`).
+#[cfg(not(target_os = "macos"))]
+fn bundled_engines() -> Engines {
+    let available = crate::engine::engines().map(|engines| engines.available()).unwrap_or_default();
+    Engines { chrome: available.chrome, cef: available.cef, ladybird: available.ladybird, webkit: available.webkit }
+}
+
+#[cfg(target_os = "macos")]
 fn bundled_engines() -> Engines {
     let frameworks = std::env::current_exe()
         .ok()
@@ -27,6 +37,7 @@ fn bundled_engines() -> Engines {
         chrome: has("OpenArc Framework"),
         cef: has("Chromium Embedded Framework"),
         ladybird: has("OpenArc Ladybird"),
+        webkit: true,
     }
 }
 
@@ -41,6 +52,9 @@ fn preferred_engine(engines: &Engines) -> &'static str {
         chromium
     };
     if engine == "ladybird" && !engines.ladybird {
+        engine = chromium;
+    }
+    if engine == "webkit" && !engines.webkit {
         engine = chromium;
     }
     if engine == "chrome" && !engines.chrome {
@@ -87,7 +101,7 @@ pub(super) fn engine_row(colors: &Colors, window: &Window) -> AnyElement {
     let options: Vec<(&'static str, &'static str)> = [
         (engines.cef, "cef", "browser.settings.engine.cef"),
         (engines.chrome, "chrome", "browser.settings.engine.chrome_option"),
-        (true, "webkit", "browser.settings.engine.webkit_option"),
+        (engines.webkit, "webkit", "browser.settings.engine.webkit_option"),
         (engines.ladybird, "ladybird", "browser.settings.engine.ladybird_option"),
     ]
     .into_iter()
@@ -99,7 +113,7 @@ pub(super) fn engine_row(colors: &Colors, window: &Window) -> AnyElement {
     let popup = controls::popup(
         "browser.settings.engine",
         t("browser.settings.engine"),
-        options.iter().map(|(_, title)| t(title)).collect(),
+        options.iter().map(|(value, title)| engine_title(value, title)).collect(),
         options.iter().position(|(value, _)| *value == current),
         several,
         colors,
@@ -134,6 +148,14 @@ pub(super) fn engine_row(colors: &Colors, window: &Window) -> AnyElement {
     .into_any_element()
 }
 
+/// An engine's name in the pop-up: the system's web view by its own name on Windows and Linux.
+fn engine_title(value: &str, title: &str) -> String {
+    if value == "webkit" && !cfg!(target_os = "macos") {
+        return crate::engine::webkit::display_name().to_owned();
+    }
+    t(title)
+}
+
 /// Relaunch Now or Later, in a sheet over Settings, as AppKit's `offerRelaunchForEngineChange` does.
 fn offer_relaunch(title: &str, message: &str, taking_interface_setting: bool, window: &mut Window, cx: &mut gpui::App) {
     let answer = window.prompt(
@@ -156,7 +178,9 @@ fn offer_relaunch(title: &str, message: &str, taking_interface_setting: bool, wi
 }
 
 /// Interface: AppKit or this shell for the app's windows, read by the app's `main()` at launch. This process draws
-/// with GPUI, so choosing AppKit asks to relaunch. The library is in the bundle, since this shell runs from it.
+/// with GPUI, so choosing AppKit asks to relaunch. The library is in the bundle, since this shell runs from it. Only the
+/// Mac has the AppKit interface.
+#[cfg(target_os = "macos")]
 pub(super) fn interface_row(colors: &Colors, window: &Window) -> AnyElement {
     const OPTIONS: [(&str, &str); 2] =
         [("appkit", "browser.settings.interface.appkit"), ("gpui", "browser.settings.interface.gpui")];

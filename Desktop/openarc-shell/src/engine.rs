@@ -8,7 +8,6 @@ use std::ffi::c_void;
 mod ladybird;
 mod site_engines;
 pub mod switching;
-#[cfg(target_os = "macos")]
 pub mod webkit;
 
 #[cfg(target_os = "macos")]
@@ -19,7 +18,6 @@ pub use ladybird::{
 };
 pub use site_engines::set_rule as set_site_engine;
 pub use switching::{EngineKind, PageEngines, apply_preferred_engine, engines};
-#[cfg(target_os = "macos")]
 pub use webkit::WebKitEngine;
 
 pub type PageId = u64;

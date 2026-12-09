@@ -65,6 +65,9 @@ fn apply(settings: CoreContentBlockingSettings) {
         crate::engine::webkit::content_rules_changed();
         crate::engine::ladybird_content_blocker_changed();
     }
+    // The system's web view on Linux blocks with the same content rules (WebKitGTK).
+    #[cfg(not(target_os = "macos"))]
+    crate::engine::webkit::content_rules_changed();
     let mut loaded = LOADED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let new: HashSet<CoreFilterListKind> = enabled.into_iter().filter(|kind| !loaded.contains(kind)).collect();
     if new.is_empty() {

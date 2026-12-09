@@ -2,6 +2,10 @@
 //! `BrowserWebKitPage` sets up its own (`Desktop/openarc-webkit`). Find, zoom, scripts, pictures, downloads, the
 //! shell's permission prompts, private pages, Boosts, userscripts and the blocker's lists (as WebKit's content rules)
 //! all work as in the Mac app's WebKit tabs.
+//!
+//! On Windows and Linux the same engine is the system's web view (`Desktop/openarc-webview`, which has the same
+//! calls): WebView2 on Windows, WebKitGTK on Linux, in the page holder as the Chromium engines' pages are, on the
+//! launch engine's UI thread and loop. It keeps the WebKit engine's key (`webkit`) in the settings and site rules.
 
 use std::{cell::RefCell, collections::HashSet, ffi::c_void};
 
@@ -12,6 +16,9 @@ use openarc_core::{
         message_page_html, password_settings_url,
     },
 };
+#[cfg(not(target_os = "macos"))]
+use openarc_webview as openarc_webkit;
+
 use openarc_webkit::InternalPage;
 
 use super::{Download, DownloadState, MediaAction, PageCommand, PageEngine, PageEvent, PageId};
@@ -55,10 +62,28 @@ pub fn sync_extensions(profile: &str, force: bool) {
         return;
     }
     let extensions = openarc_core::extensions::webkit_pages::page_extensions(std::path::Path::new(profile));
-    openarc_webkit::set_extensions(
-        profile,
-        &openarc_core::extensions::webkit_pages::page_extensions_json(&extensions),
-    );
+    openarc_webkit::set_extensions(profile, &openarc_core::extensions::webkit_pages::page_extensions_json(&extensions));
+}
+
+/// The engine's name as Settings and the log show it: WebKit on the Mac, the system's web view elsewhere.
+pub fn display_name() -> &'static str {
+    #[cfg(target_os = "macos")]
+    return "WebKit";
+    #[cfg(not(target_os = "macos"))]
+    openarc_webkit::display_name()
+}
+
+/// Linux: WebKitGTK shares the launch engine's UI thread, and its GLib context runs when its descriptor turns
+/// readable, watched by the launch engine's loop as GPUI's is. (On Windows the thread's message loop runs WebView2.)
+#[cfg(target_os = "linux")]
+pub fn attach_loop(launch: super::EngineKind) {
+    let Some(descriptor) = openarc_webkit::loop_descriptor() else { return };
+    match launch {
+        #[cfg(feature = "cef")]
+        super::EngineKind::Cef => openarc_cef::watch_fd(descriptor, 16, openarc_webkit::pump),
+        super::EngineKind::Chrome => openarc_chrome::embed::watch_fd(descriptor, 16, openarc_webkit::pump),
+        _ => log::error!("no loop runs {}'s main context", display_name()),
+    }
 }
 
 /// Raised when the content rules the core writes change, so stored lists compile again.
@@ -74,6 +99,35 @@ pub struct WebKitEngine {
 }
 
 impl WebKitEngine {
+    /// Starts the layer where it runs: always on the Mac, where the system's web view is installed and starts on
+    /// Windows and Linux.
+    pub fn try_start(
+        tag: PageId,
+        cache_root: Option<String>,
+        events: async_channel::Sender<PageEvent>,
+    ) -> Option<Self> {
+        #[cfg(not(target_os = "macos"))]
+        {
+            if !openarc_webkit::available() {
+                log::error!("{} does not run here", display_name());
+                return None;
+            }
+            openarc_webkit::set_data_directory(&crate::launch::data_directory().to_string_lossy());
+            // Downloads go into the folder Settings chose, also after it changes.
+            let follow = || {
+                let (folder, _) = crate::ui::downloads::folder();
+                openarc_webkit::set_download_directory(&folder.to_string_lossy());
+            };
+            follow();
+            openarc_native::settings::observe_defaults(follow);
+            // WebView2 has no content rules: the built-in blocker filters its requests.
+            openarc_webkit::set_request_filter(|url, page_url, kind| {
+                crate::content_blocking::should_block(url, None, page_url, kind)
+            });
+        }
+        Some(Self::start(tag, cache_root, events))
+    }
+
     /// Starts the layer: its pages' events go to `events` with ids carrying `tag`; `cache_root` is Chromium's user
     /// data folder.
     pub fn start(tag: PageId, cache_root: Option<String>, events: async_channel::Sender<PageEvent>) -> Self {
@@ -90,7 +144,10 @@ impl WebKitEngine {
             &t("browser.webkit.dialog.title"),
         );
         openarc_webkit::set_content_rule_lists(|_, url| {
-            crate::content_blocking::enabled_kinds_for(url).into_iter().map(|kind| kind.raw_value().to_owned()).collect()
+            crate::content_blocking::enabled_kinds_for(url)
+                .into_iter()
+                .map(|kind| kind.raw_value().to_owned())
+                .collect()
         });
         STARTED.with(|started| started.set(true));
         content_rules_changed();
@@ -145,6 +202,31 @@ impl WebKitEngine {
                     _ => DownloadState::InProgress,
                 },
             }),
+            #[cfg(not(target_os = "macos"))]
+            WebKit::ReservedKey(page, id) => PageEvent::ReservedKey(page, id),
+            #[cfg(not(target_os = "macos"))]
+            WebKit::FullscreenChanged { page, fullscreen } => PageEvent::FullscreenChanged { page, fullscreen },
+            // Windows and Linux: the shell shows the page's dialogs and context menu itself.
+            #[cfg(not(target_os = "macos"))]
+            WebKit::DialogRequested { page, dialog, kind, message, default_text, origin } => {
+                PageEvent::DialogRequested {
+                    page,
+                    dialog,
+                    kind: match kind {
+                        1 => super::PageDialogKind::Confirm,
+                        2 => super::PageDialogKind::Prompt,
+                        3 => super::PageDialogKind::BeforeUnload,
+                        _ => super::PageDialogKind::Alert,
+                    },
+                    message,
+                    default_text,
+                    origin,
+                }
+            }
+            #[cfg(not(target_os = "macos"))]
+            WebKit::DialogClosed { page, dialog } => PageEvent::DialogClosed { page, dialog },
+            #[cfg(not(target_os = "macos"))]
+            WebKit::ContextMenu(page, json) => PageEvent::ContextMenu(page, super::ContextMenuParams::from_json(&json)),
             WebKit::Closed(page) => {
                 PRIVATE_PAGES.with(|pages| pages.borrow_mut().remove(&page));
                 PageEvent::Closed(page)
@@ -157,6 +239,7 @@ impl WebKitEngine {
 /// the Easel's and the note's empty pages, the credits, the passwords page that points at Settings, and a short page
 /// for Chromium's own pages, which WebKit has no counterpart for. The passwords page's link runs `open_passwords`.
 pub fn install_internal_pages(open_passwords: impl Fn() + 'static) {
+    // The bundle's resources on the Mac; the program's folder on Windows and Linux.
     let resources = std::env::current_exe()
         .ok()
         .and_then(|program| {
@@ -164,6 +247,9 @@ pub fn install_internal_pages(open_passwords: impl Fn() + 'static) {
                 .ancestors()
                 .find(|folder| folder.file_name().is_some_and(|name| name == "Contents"))
                 .map(|contents| contents.join("Resources"))
+                .or_else(|| {
+                    (!cfg!(target_os = "macos")).then(|| program.parent().map(std::path::Path::to_path_buf)).flatten()
+                })
         })
         .unwrap_or_default();
     openarc_webkit::set_internal_pages(move |url| {
@@ -212,6 +298,11 @@ fn internal_page_for(url: &str, resources: &std::path::Path) -> InternalPage {
 /// navigation, each compiled once into WebKit's store, away from the main thread.
 pub fn content_rules_changed() {
     if !STARTED.with(std::cell::Cell::get) {
+        return;
+    }
+    // WebView2 has no content rules: it asks the blocker about each request.
+    #[cfg(not(target_os = "macos"))]
+    if !openarc_webkit::uses_content_rules() {
         return;
     }
     for kind in crate::content_blocking::enabled_kinds() {
@@ -272,6 +363,7 @@ impl PageEngine for WebKitEngine {
         profile_path: Option<&str>,
     ) -> Option<PageId> {
         let profile = profile_path.or(self.default_profile.as_deref());
+        #[cfg(target_os = "macos")]
         if let Some(profile) = profile {
             sync_extensions(profile, false);
         }
@@ -282,6 +374,7 @@ impl PageEngine for WebKitEngine {
     unsafe fn create_private_page(&self, parent: *mut c_void, url: &str, hidden: bool) -> Option<PageId> {
         // A private window's pages run the window profile's extensions allowed in private browsing.
         let profile = self.default_profile.as_deref();
+        #[cfg(target_os = "macos")]
         if let Some(profile) = profile {
             sync_extensions(profile, false);
         }
@@ -320,7 +413,22 @@ impl PageEngine for WebKitEngine {
         openarc_webkit::set_focus(page, focus);
     }
 
-    fn set_bounds(&self, _page: PageId, _bounds: (i32, i32, i32, i32)) {}
+    /// The Mac's views fill their container; elsewhere the page's own window is placed in its holder.
+    fn set_bounds(&self, _page: PageId, _bounds: (i32, i32, i32, i32)) {
+        #[cfg(not(target_os = "macos"))]
+        openarc_webkit::set_bounds(_page, _bounds);
+    }
+
+    /// Windows and Linux: the window's shortcuts reach the shell before the page, as CEF keeps them; the Mac keeps
+    /// them on the page's slot.
+    fn reserve_key(&self, _keystroke: &gpui::Keystroke, _id: u32) -> bool {
+        #[cfg(not(target_os = "macos"))]
+        if let Some((code, modifiers)) = super::reserved_key(_keystroke) {
+            openarc_webkit::reserve_key(code, modifiers, _id);
+            return true;
+        }
+        false
+    }
 
     fn close(&self, page: PageId) {
         openarc_webkit::close(page);
@@ -350,6 +458,11 @@ impl PageEngine for WebKitEngine {
             }
             let mut scripts = provider(frame_url);
             scripts.extend(crate::userscripts::page_scripts(page | tag, main_frame));
+            // WebView2 has no content rules: the blocker's hiding style comes as a script, as in Chromium's pages.
+            #[cfg(not(target_os = "macos"))]
+            if !openarc_webkit::uses_content_rules() {
+                scripts.extend(crate::content_blocking::hiding_script(frame_url, _document_url, main_frame));
+            }
             scripts
         });
     }
@@ -384,6 +497,22 @@ impl PageEngine for WebKitEngine {
 
     fn set_picture_in_picture(&self, page: PageId, active: bool) {
         openarc_webkit::set_picture_in_picture(page, active);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn answer_dialog(&self, dialog: u64, accepted: bool, text: Option<String>) {
+        openarc_webkit::answer_dialog(dialog, accepted, text.as_deref());
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn context_command(&self, page: PageId, command: &str, argument: &str, _point: (i32, i32)) {
+        openarc_webkit::context_command(page, command, argument);
+    }
+
+    /// WebView2 hands the Fullscreen API's fullscreen to the window; WebKit shows its own.
+    #[cfg(not(target_os = "macos"))]
+    fn exit_fullscreen(&self, page: PageId) {
+        openarc_webkit::exit_fullscreen(page);
     }
 
     fn answer_permission(&self, prompt: u64, allowed: Option<bool>) {
