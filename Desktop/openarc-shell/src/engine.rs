@@ -4,6 +4,10 @@
 
 use std::ffi::c_void;
 
+mod switching;
+
+pub use switching::apply_preferred_engine;
+
 pub type PageId = u64;
 
 pub use openarc_chrome::{Download, DownloadState};
