@@ -104,6 +104,11 @@ inline PageBeforeUnloadHook g_page_before_unload = nullptr;
 using HiddenFromExtensionsHook = bool (*)(const content::WebContents* contents);
 inline HiddenFromExtensionsHook g_hidden_from_extensions = nullptr;
 
+// OpenArc lists and shows downloads itself: Chrome's download button, its started animation and its bubble never
+// show in the hidden windows, where the bubble came up over OpenArc's window as a window of its own
+// (chrome/browser/download/bubble).
+inline bool g_downloads_ui_off = false;
+
 // A page's getDisplayMedia(): OpenArc's own screen share picker answers it, as on CEF. True when it took
 // `callback` (chrome/browser/ui/browser_web_contents_delegate).
 using DisplayMediaRequestHook = bool (*)(content::WebContents* contents,

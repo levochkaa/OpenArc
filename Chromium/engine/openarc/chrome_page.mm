@@ -1271,6 +1271,7 @@ void StartPages() {
   g_page_before_unload = &PageBeforeUnload;
   g_page_open_url = &PageOpenURL;
   g_hidden_from_extensions = &HiddenFromExtensions;
+  g_downloads_ui_off = true;
   g_display_media_request = &DisplayMediaRequest;
   g_page_auto_resize = &PageAutoResize;
   g_navigation_throttles = &NavigationThrottles;

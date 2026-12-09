@@ -1,0 +1,27 @@
+diff --git a/chrome/browser/ui/views/location_bar/zoom_bubble_coordinator.cc b/chrome/browser/ui/views/location_bar/zoom_bubble_coordinator.cc
+index adc4773b28a..bdfe730c9d7 100644
+--- a/chrome/browser/ui/views/location_bar/zoom_bubble_coordinator.cc
++++ b/chrome/browser/ui/views/location_bar/zoom_bubble_coordinator.cc
+@@ -28,6 +28,7 @@
+ #include "extensions/common/extension.h"
+ #include "ui/base/base_window.h"
+ #include "ui/views/bubble/bubble_dialog_delegate_view.h"
++#include "ui/views/controls/webview/openarc_hosted_page.h"
+ #include "ui/views/widget/widget.h"
+ 
+ namespace {
+@@ -122,6 +123,14 @@ void ZoomBubbleCoordinator::Show(
+   if (!browser_->GetActiveTabInterface()) {
+     return;
+   }
++  // OpenArc shows a page's zoom itself: the bubble would anchor to the toolbar
++  // of the page's hidden window, which rides along over OpenArc's window or
++  // stays off screen.
++  if (contents && contents->GetUserData(views::OpenArcHostedPageKey())) {
++    UpdateBubbleVisibilityState(base::to_address(browser_),
++                                /*is_bubble_visible=*/false);
++    return;
++  }
+ 
+   if (RefreshIfShowing(contents)) {
+     return;

@@ -8,12 +8,17 @@ COMMAND="${1:-help}"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REMOTE_HOST="${OPENARC_CEF_REMOTE_HOST:-wsl}"
+# mac (the app's framework, the default), or linux or win: the GPUI shell's Chrome engine (docs/gpui-shell.md),
+# built from the CEF tree of the same target and kept on the host.
+ENGINE_TARGET="${OPENARC_CHROME_ENGINE_TARGET:-mac}"
+SUFFIX=""
+[[ "$ENGINE_TARGET" == mac ]] || SUFFIX="-$ENGINE_TARGET"
 # Relative paths are taken from the remote home directory.
-REMOTE_ROOT="${OPENARC_CHROME_ENGINE_REMOTE_ROOT:-chrome-engine}"
+REMOTE_ROOT="${OPENARC_CHROME_ENGINE_REMOTE_ROOT:-chrome-engine$SUFFIX}"
 # The CEF build root (script/cef_remote_build.sh): its Chromium checkout,
 # depot_tools and hermetic Xcode.
-CEF_REMOTE_ROOT="${OPENARC_CEF_REMOTE_ROOT:-cef-mac}"
-TMUX_SESSION="${OPENARC_CHROME_ENGINE_REMOTE_SESSION:-openarc-chrome-engine}"
+CEF_REMOTE_ROOT="${OPENARC_CEF_REMOTE_ROOT:-cef-${ENGINE_TARGET}}"
+TMUX_SESSION="${OPENARC_CHROME_ENGINE_REMOTE_SESSION:-openarc-chrome-engine$SUFFIX}"
 # strip -x for the pulled framework, the Xcode CEF builds against.
 CEF_XCODE="${OPENARC_CEF_XCODE:-/Applications/Xcode-26.6.0.app}"
 FRAMEWORK="OpenArc Framework.framework"
@@ -97,7 +102,7 @@ run_remote() {
   local root cef_root
   root="$(remote_path_expr "$REMOTE_ROOT")"
   cef_root="$(remote_path_expr "$CEF_REMOTE_ROOT")"
-  local env="CHROME_ENGINE_ROOT=\"$root\" CEF_CROSS_ROOT=\"$cef_root\" CHROMIUM_TAG=$CHROMIUM_TAG"
+  local env="CHROME_ENGINE_TARGET=$ENGINE_TARGET CHROME_ENGINE_ROOT=\"$root\" CEF_CROSS_ROOT=\"$cef_root\" CHROMIUM_TAG=$CHROMIUM_TAG"
   [[ -n "${EXTRA_GN_ARGS:-}" ]] && env="$env EXTRA_GN_ARGS='$EXTRA_GN_ARGS'"
   [[ -n "${NINJA_JOBS:-}" ]] && env="$env NINJA_JOBS=$NINJA_JOBS"
   local log="$root/logs/$command.log"
@@ -185,6 +190,7 @@ case "$COMMAND" in
     wait_remote
     ;;
   pull)
+    [[ "$ENGINE_TARGET" == mac ]] || { echo "error: a $ENGINE_TARGET engine stays on the host: $REMOTE_ROOT/artifacts/dist" >&2; exit 1; }
     pull
     ;;
   help|-h|--help)

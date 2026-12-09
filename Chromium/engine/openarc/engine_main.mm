@@ -17,6 +17,7 @@
 #include "base/version_info/version_info.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/chrome_browser_main_extra_parts.h"
+#include "chrome/browser/devtools/chrome_devtools_manager_delegate.h"
 #include "chrome/browser/lifetime/application_lifetime_desktop.h"
 #include "chrome/browser/openarc_engine_hooks.h"
 #include "components/keep_alive_registry/keep_alive_types.h"
@@ -179,6 +180,9 @@ __attribute__((visibility("default")))
   openarc::StopPages();
   delete g_keep_alive;
   g_keep_alive = nullptr;
+  // Chrome started with --no-startup-window and remote debugging (an automated copy) stays alive for its DevTools
+  // client until Browser.close; OpenArc's quit is that explicit close, so the process ends once Chrome has.
+  ChromeDevToolsManagerDelegate::AllowBrowserToClose();
   chrome::CloseAllBrowsersAndQuit();
 }
 

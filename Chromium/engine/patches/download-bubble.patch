@@ -1,0 +1,25 @@
+diff --git a/chrome/browser/download/bubble/download_bubble_prefs.cc b/chrome/browser/download/bubble/download_bubble_prefs.cc
+index e1ad7a5..dc27b89 100644
+--- a/chrome/browser/download/bubble/download_bubble_prefs.cc
++++ b/chrome/browser/download/bubble/download_bubble_prefs.cc
+@@ -7,6 +7,7 @@
+ #include "chrome/browser/download/download_core_service.h"
+ #include "chrome/browser/download/download_core_service_factory.h"
+ #include "chrome/browser/headless/headless_mode_util.h"
++#include "chrome/browser/openarc_engine_hooks.h"
+ #include "chrome/common/pref_names.h"
+ #include "components/prefs/pref_service.h"
+ 
+@@ -18,6 +19,12 @@ bool ShouldShowDownloadBubble(Profile* profile) {
+   if (headless::IsHeadlessMode()) {
+     return false;
+   }
++  // OpenArc lists and shows downloads itself; Chrome's button, its started
++  // animation and its bubble would come up in a page's hidden window, the
++  // bubble as a window of its own over OpenArc's window.
++  if (openarc::g_downloads_ui_off) {
++    return false;
++  }
+   // If the download UI is disabled by at least one extension, do not show the
+   // bubble and the toolbar icon.
+   return DownloadCoreServiceFactory::GetForBrowserContext(

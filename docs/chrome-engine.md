@@ -38,7 +38,7 @@ setting on and dimmed ([releasing.md](releasing.md#editions)).
   for one of Chromium's (`openarc://extensions/` loads `chrome://extensions/`; settings, history, bookmarks and
   passwords too) and shows the page's `chrome://` address as `openarc://`, through
   `BrowserChromeEngineInternalURLs`, as CEF does in `OnBeforeBrowse`. A tab opens only the `chrome://` pages
-  that work in a tab, as CEF opens only its own list: `openarc/tab_pages.mm` lists them, checked one by one, and
+  that work in a tab, as CEF opens only its own list: `openarc/tab_pages.cc` lists them, checked one by one, and
   a throttle (`patches/tab-pages.patch`) cancels a page's link or script to any other, so the tab keeps its page.
   Left out are pages that hang or crash the app in a tab (`bluetooth-internals`, `history-sync-optin`,
   `signout-confirmation`), Chrome's panels, bubbles and dialogs, Gemini's pages and an address with no page
@@ -121,6 +121,16 @@ setting on and dimmed ([releasing.md](releasing.md#editions)).
   - Translate Page uses Chrome's translate agent on the page (`translateToLanguage:`), as CEF's
     `OpenArcTranslatePage` does; Chrome's translate bubble never shows for OpenArc's pages
     (`patches/translate-bubble.patch`): it came up in the hidden window and brought the app to the front;
+  - Chrome's download UI never shows for OpenArc's pages (`patches/download-bubble.patch`,
+    `g_downloads_ui_off`): `download::ShouldShowDownloadBubble` answers false, so the hidden window's toolbar shows
+    no download button, no started animation and no bubble. OpenArc's own downloads list and progress show the
+    download. The bubble ("Recent Download History", the finished file, its size and "Done") anchors to the
+    hidden window's toolbar, so with the AppKit interface, whose hidden window rides along over the window in use,
+    it came up as a window of its own over the address field; the GPUI shell's hidden window is never ordered on
+    screen, so its bubble existed but stayed off screen;
+  - Chrome's zoom bubble never shows for OpenArc's pages (`patches/zoom-bubble.patch`): OpenArc shows a page's zoom
+    in a note of its own. The bubble anchors to the hidden window's toolbar, so zooming a small window's or a Peek
+    card's page brought it up over the card;
   - camera and microphone use reach the tab's capture indicator (`MediaStreamCaptureIndicator`);
   - a page's `getDisplayMedia()` shows OpenArc's screen share picker over the page, as on CEF, and the page gets
     the screen or window picked there (`requestScreenShareForOrigin:`);
@@ -172,6 +182,14 @@ setting on and dimmed ([releasing.md](releasing.md#editions)).
     (`importCookies:profilePath:ephemeral:`);
   - background mode is off (`background_mode.enabled` in local state): with an extension's background page it kept
     Chrome running behind a menu bar icon of its own;
+  - OpenArc's quit lets go of the hold Chrome keeps for a DevTools client: started with `--no-startup-window` and
+    `--remote-debugging-port` (an automated copy), Chrome keeps running after its windows close until the client
+    sends `Browser.close`, so the process stayed with its hidden window. `+quit` (and the embedding layer's quit)
+    calls `ChromeDevToolsManagerDelegate::AllowBrowserToClose()` first, as Chrome's own SIGTERM handling does, and
+    Chrome then ends as after any quit, with the profile written out: a copy started with `--remote-debugging-port`
+    ends every process within a second of its quit, in both interfaces. On Windows and Linux the GPUI shell still sends
+    `Browser.close` to its own DevTools port right after the engine's quit (`devtools.rs` in `Desktop/openarc-chrome`)
+    until those engines are rebuilt with it. A launch without remote debugging never had the hold;
   - crash reports go to `Crashpad` in the engine's user data folder instead of a Chromium folder in Application
     Support;
   - `OpenArcChromeApplication` is NSApp: Chrome's application class, which its message pump needs, with Cocoa's
@@ -230,8 +248,9 @@ setting on and dimmed ([releasing.md](releasing.md#editions)).
     before when a profile's pages start. Address and card suggestions stay.
   - `mac-key-events.patch`: an NSEvent of a type with no key gets no DOM key instead of a `NOTREACHED` that
     stopped the browser, as CEF's own patch does.
-  - `no-page-discards.patch`, `extension-tabs-placeholder.patch`, `translate-bubble.patch`,
-    `content-blocking.patch`, `devtools-undocked.patch`, `page-bridge.patch`, `autofill-off.patch`: see above.
+  - `no-page-discards.patch`, `extension-tabs-placeholder.patch`, `translate-bubble.patch`, `download-bubble.patch`,
+    `zoom-bubble.patch`, `content-blocking.patch`, `devtools-undocked.patch`, `page-bridge.patch`,
+    `autofill-off.patch`: see above.
   - `tpm-metrics-off.patch`: no TPM benchmark on the Mac. It made and deleted Secure Enclave keys in the login
     keychain 45 s after every launch for a histogram nobody receives; CEF already turns it off.
   - `passkey-configured-cached.patch`: while the layer loads a profile, whether iCloud Keychain holds passkeys is

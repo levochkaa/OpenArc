@@ -15,7 +15,7 @@ new file mode 100644
 index 0000000000..b070fb1d0d
 --- /dev/null
 +++ b/ui/views/controls/webview/openarc_hosted_page.h
-@@ -0,0 +1,22 @@
+@@ -0,0 +1,26 @@
 +// OpenArc (Chromium/engine in the OpenArc repository), based on Cra's hosted pages (MIT License).
 +#ifndef UI_VIEWS_CONTROLS_WEBVIEW_OPENARC_HOSTED_PAGE_H_
 +#define UI_VIEWS_CONTROLS_WEBVIEW_OPENARC_HOSTED_PAGE_H_
@@ -35,6 +35,10 @@ index 0000000000..b070fb1d0d
 +// there before OpenArc takes it.
 +inline constexpr char kOpenArcPageHostWindow[] = "openarc-page-host";
 +
++// The window OpenArc shows a page in on Windows and Linux (Chromium/engine/openarc/embed_page.cc): its WebView
++// attaches its page, which carries the key above.
++inline constexpr char kOpenArcPageHolderWindow[] = "openarc-page-holder";
++
 +}  // namespace views
 +
 +#endif  // UI_VIEWS_CONTROLS_WEBVIEW_OPENARC_HOSTED_PAGE_H_
@@ -50,12 +54,13 @@ index f6f346d1d5..55f3db6365 100644
  #include "ui/views/controls/webview/web_contents_set_background_color.h"
  #include "ui/views/focus/focus_manager.h"
  #include "ui/views/views_delegate.h"
-@@ -560,6 +561,11 @@ void WebView::AttachWebContentsNativeView() {
+@@ -560,6 +561,12 @@ void WebView::AttachWebContentsNativeView() {
    if (!GetWidget() || !web_contents()) {
      return;
    }
 +  // OpenArc: its pages stay in OpenArc's windows, and its page-host windows attach none.
-+  if (web_contents()->GetUserData(OpenArcHostedPageKey()) ||
++  if ((web_contents()->GetUserData(OpenArcHostedPageKey()) &&
++       !GetWidget()->GetNativeWindowProperty(kOpenArcPageHolderWindow)) ||
 +      GetWidget()->GetNativeWindowProperty(kOpenArcPageHostWindow)) {
 +    return;
 +  }

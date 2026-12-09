@@ -7,7 +7,8 @@
 #     components (openarc_password_hooks.h, openarc_autofill_hooks.h)
 #   - OpenArc's branding (the framework is "OpenArc Framework", its helpers "OpenArc Helper (…)")
 #   - the Chromium/chromium_src files listed in overrides (OpenArc's changes to Chromium shared with CEF)
-#   - OpenArc's changes to Chrome's own code (patches/series); a patch already in is left alone
+#   - OpenArc's changes to Chrome's own code (patches/series); a patch already in is left alone, and a changed one
+#     replaces the version applied before (kept in <src>/.openarc-applied)
 set -euo pipefail
 
 SRC="${1:?usage: apply.sh <chromium src>}"
@@ -44,11 +45,20 @@ grep -v '^#' "$HERE/overrides" | while read -r override; do
   copy_if_changed "$ROOT/Chromium/chromium_src/$override" "$SRC/$override"
 done
 
+# Each patch as applied, so a changed one replaces the version in the tree: the old one comes out first.
+APPLIED="$SRC/.openarc-applied"
+mkdir -p "$APPLIED"
 grep -v '^#' "$HERE/patches/series" | while read -r patch; do
   [[ -n "$patch" ]] || continue
   if git -C "$SRC" apply --reverse --check "$HERE/patches/$patch" 2>/dev/null; then
+    copy_if_changed "$HERE/patches/$patch" "$APPLIED/$patch"
     continue
   fi
+  if [[ -f "$APPLIED/$patch" ]] && git -C "$SRC" apply --reverse --check "$APPLIED/$patch" 2>/dev/null; then
+    git -C "$SRC" apply --reverse "$APPLIED/$patch"
+    echo "took out the previous $patch"
+  fi
   git -C "$SRC" apply "$HERE/patches/$patch" || { echo "apply.sh: $patch doesn't apply" >&2; exit 1; }
+  cp "$HERE/patches/$patch" "$APPLIED/$patch"
   echo "patched $patch"
 done

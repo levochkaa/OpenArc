@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Local edits so a mac/arm64 CEF or Chrome engine tree generates and builds on a
-Linux x64 host.
+"""Local edits so a mac/arm64 or win/x64 CEF or Chrome engine tree generates and
+builds on a Linux x64 host.
 
 Usage: crossfix.py CHROMIUM_SRC
 
@@ -72,3 +72,13 @@ for relative in ["cef/BUILD.gn", "chrome/BUILD.gn", "content/shell/BUILD.gn"]:
         snapshot + '\n        public_deps += [ "//v8:run_mksnapshot_default" ]',
         "//v8:run_mksnapshot_default",
     )
+
+# 4. A cross build has no V8 context snapshot (see 3), and CEF's make_distrib
+#    lists v8_context_snapshot.bin among a Windows distribution's files; the
+#    build reads snapshot_blob.bin instead.
+edit(
+    "cef/tools/make_distrib.py",
+    "{'path': 'v8_context_snapshot.bin'},",
+    "{'path': 'snapshot_blob.bin'},  # cross build: no context snapshot",
+    "cross build: no context snapshot",
+)

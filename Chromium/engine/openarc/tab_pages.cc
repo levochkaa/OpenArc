@@ -5,7 +5,7 @@
 // viewer, feedback, default browser), Gemini's pages (glic, contextual-tasks, skills), and internal debugging pages,
 // which Chrome keeps off. Add a page only after opening it in a tab on this engine.
 
-#import "openarc/tab_pages.h"
+#include "openarc/tab_pages.h"
 
 #include <algorithm>
 #include <memory>

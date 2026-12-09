@@ -1,5 +1,6 @@
 # OpenArc's changes to Chrome's own code, applied in this order by Chromium/engine/apply.sh.
 engine-hooks.patch
+embed-hooks.patch
 hosted-pages.patch
 browser-delegate.patch
 frame-sink-destruction.patch
@@ -25,3 +26,5 @@ content-blocking.patch
 devtools-undocked.patch
 autofill-off.patch
 page-bridge.patch
+download-bubble.patch
+zoom-bubble.patch

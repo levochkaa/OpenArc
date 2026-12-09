@@ -1,29 +1,35 @@
 diff --git a/chrome/renderer/chrome_content_renderer_client.cc b/chrome/renderer/chrome_content_renderer_client.cc
 --- a/chrome/renderer/chrome_content_renderer_client.cc
 +++ b/chrome/renderer/chrome_content_renderer_client.cc
-@@ -75,6 +75,7 @@
+@@ -75,6 +75,9 @@
  #include "chrome/renderer/webui_browser/webui_browser_renderer_extension.h"
  #include "chrome/renderer/worker_content_settings_client.h"
  #include "chrome/services/speech/buildflags/buildflags.h"
++#if BUILDFLAG(IS_MAC)
 +#include "openarc/page_bridge_renderer.h"  // nogncheck
++#endif
  #include "components/autofill/content/renderer/autofill_agent.h"
  #include "components/autofill/content/renderer/password_autofill_agent.h"
  #include "components/autofill/content/renderer/password_generation_agent.h"
-@@ -407,6 +408,8 @@
+@@ -407,6 +410,10 @@
  
  void ChromeContentRendererClient::RenderThreadStarted() {
    RenderThread* thread = RenderThread::Get();
-+  // OpenArc's scripts in its pages take the app's settings from the browser.
++#if BUILDFLAG(IS_MAC)
++  // OpenArc's scripts in its pages take the app's settings from the browser (macOS: openarc:core).
 +  openarc::StartPageBridgeRenderer();
++#endif
  
    main_thread_profiler_->SetAuxUnwinderFactory(base::BindRepeating(
        &CreateV8Unwinder, base::Unretained(v8::Isolate::GetCurrent())));
-@@ -652,6 +655,8 @@
+@@ -652,6 +659,10 @@
  
  void ChromeContentRendererClient::RenderFrameCreated(
      content::RenderFrame* render_frame) {
++#if BUILDFLAG(IS_MAC)
 +  // OpenArc's scripts in the frame's documents, before the page's own.
 +  openarc::AttachPageBridge(render_frame);
++#endif
    ChromeRenderFrameObserver* render_frame_observer =
        new ChromeRenderFrameObserver(render_frame, web_cache_impl_.get());
    service_manager::BinderRegistry* registry = render_frame_observer->registry();
