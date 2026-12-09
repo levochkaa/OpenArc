@@ -58,6 +58,9 @@ pub(super) fn render(
             window,
         ));
     }
+    // What draws the pages and what draws the windows, beside the edition that carries them.
+    #[cfg(target_os = "macos")]
+    general.extend([super::engines::engine_row(colors, window), super::engines::interface_row(colors, window)]);
     general.push(appearance_row(colors, window));
     general.push(toggle(
         "adaptive-dark-mode",

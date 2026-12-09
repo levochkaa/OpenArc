@@ -308,6 +308,42 @@ struct BrowserEngineChoiceTests {
             .ladybirdDataPath(cacheRoot: "/data/OpenArc/CEF-smoke") == "/data/OpenArc/Ladybird-smoke")
     }
 
+    @Test func theEnginePickerWritesTheTogglesKeys() throws {
+        let defaults = try scratchDefaults()
+        BrowserEngineChoice.setPreferredEngine(.chrome, defaults: defaults)
+        #expect(BrowserEngineChoice.preferredEngine(defaults: defaults) == .chrome)
+        // WebKit and Ladybird keep the Chromium choice underneath.
+        BrowserEngineChoice.setPreferredEngine(.webKit, defaults: defaults)
+        #expect(BrowserEngineChoice.preferredEngine(defaults: defaults) == .webKit)
+        #expect(BrowserEngineChoice.preferredChromiumEngine(defaults: defaults) == .chrome)
+        BrowserEngineChoice.setPreferredEngine(.ladybird, defaults: defaults)
+        #expect(BrowserEngineChoice.preferredEngine(defaults: defaults) == .ladybird)
+        #expect(!BrowserEngineChoice.isWebKitPreferred(defaults: defaults))
+        BrowserEngineChoice.setPreferredEngine(.cef, defaults: defaults)
+        #expect(BrowserEngineChoice.preferredEngine(defaults: defaults) == .cef)
+        #expect(defaults.object(forKey: BrowserEngineChoice.defaultsKey) == nil)
+        #expect(defaults.object(forKey: BrowserEngineChoice.webKitDefaultsKey) == nil)
+        #expect(defaults.object(forKey: BrowserEngineChoice.ladybirdDefaultsKey) == nil)
+    }
+
+    @Test func thePickerOffersTheEnginesTheBundleCarries() {
+        #expect(BrowserEngineChoice.availableEngines(
+            cefAvailable: true,
+            chromeEngineAvailable: true,
+            ladybirdAvailable: true,
+        ) == [.cef, .chrome, .webKit, .ladybird])
+        #expect(BrowserEngineChoice.availableEngines(
+            cefAvailable: true,
+            chromeEngineAvailable: false,
+            ladybirdAvailable: false,
+        ) == [.cef, .webKit])
+        #expect(BrowserEngineChoice.availableEngines(
+            cefAvailable: false,
+            chromeEngineAvailable: false,
+            ladybirdAvailable: false,
+        ) == [.webKit])
+    }
+
     private func scratchDefaults() throws -> UserDefaults {
         let name = "BrowserEngineChoiceTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))

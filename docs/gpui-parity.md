@@ -1182,7 +1182,7 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
     without an update (`OPENARC_PARITY_UPDATE_TOAST`, read only beside `--parity-background`): `update-toast`
     0.3 %, `update-toast-failed` 0.3 %, `update-toast-gone` 0.1 % (2026-12-08). Not checked live: the open card
     (AppKit opens it only in the active app, which a run leaves to the person), the rise frame for frame, and a
-    real update's restart (Sparkle relaunches the bundle without `--openarc-ui=gpui`). Windows and Linux have no
+    real update's restart (Sparkle relaunches the bundle without arguments, into the interface Settings pick). Windows and Linux have no
     updater.
 - Link status pill (`BrowserLinkStatusView`). GPUI (`window/link_status.rs`): the address the engine reports for the
   link under the pointer in the shown page (`PageEvent::StatusChanged`), without its scheme, `www.` or trailing slash,
@@ -1626,12 +1626,12 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
     outside the shortcut list keeps is refused in both interfaces with that item's name, as the system's keys are:
     Format ▸ Font's ⌘B, ⌘I and ⌘U, the spelling items' ⌘: and ⌘;, Enter Full Screen's ⌃⌘F and ⌃1–⌃4 for the first
     Spaces (the shell binds those four only, as AppKit does).
-  - **The engine switches**: turning the Chrome engine on or off for an engine the shell does not run asks to
-    relaunch in a sheet with AppKit's text and buttons, and Relaunch Now starts the app again with the same
-    arguments (`settings-engine-relaunch` 11.5 %: Relaunch Now is not tinted as the default button in the GPUI copy
-    in the background). WebKit and Ladybird for every page are kept for the AppKit interface: the shell runs on CEF
-    or the Chrome engine only and has no WebKit or Ladybird pages beside them (`--openarc-engine=webkit` is a launch of
-    its own).
+  - **Engine and Interface** (Settings ▸ General, `engines.rs`): the Engine pop-up offers the engines the bundle
+    carries and writes AppKit's keys; a choice the running process cannot switch to (`engine::apply_preferred_engine`)
+    asks to relaunch in a sheet with AppKit's text and buttons, and Relaunch Now starts the app again with the same
+    arguments (`settings-engine-relaunch`: Chrome, then CEF, Later; Relaunch Now is not tinted as the default button
+    in the GPUI copy in the background, 11.5 % with the old toggles). The Interface pop-up's
+    AppKit asks to relaunch into the AppKit interface ([gpui-shell.md](gpui-shell.md)).
   - **Userscripts** (`userscripts.rs`): Chrome engine pages run `<config>/scripts/*.user.js` as each document
     starts, with the Boosts, as the Mac app's Chrome engine tabs do (`@noframes` in the main frame only, none in
     private pages; the folder is read again when a file changes). Step `userscript` 0.4 % (run by name).

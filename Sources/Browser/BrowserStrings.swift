@@ -53,33 +53,57 @@ enum BrowserStrings {
         "browser.menu.open_page_in_chromium",
         comment: "View menu: show a WebKit page in Chromium again.",
     )
-    static let settingsEngineSection = NSLocalizedString(
-        "browser.settings.engine.section",
-        comment: "Settings section about the engine that draws Chromium pages.",
+    static let settingsEngine = NSLocalizedString(
+        "browser.settings.engine",
+        comment: "Settings pop-up: the engine that draws pages.",
     )
-    static let settingsChromeEngine = NSLocalizedString(
-        "browser.settings.engine.chrome",
-        comment: "Settings toggle: draw pages with Chrome's own engine instead of CEF.",
+    static let settingsEngineCEF = NSLocalizedString(
+        "browser.settings.engine.cef",
+        comment: "Engine pop-up item: CEF, the standard engine.",
     )
-    static let settingsChromeEngineDetail = NSLocalizedString(
-        "browser.settings.engine.chrome.detail",
-        comment: "Explains the Chrome engine toggle.",
+    static let settingsEngineChrome = NSLocalizedString(
+        "browser.settings.engine.chrome_option",
+        comment: "Engine pop-up item: Chrome's own engine.",
     )
-    static let settingsChromeEngineMissing = NSLocalizedString(
-        "browser.settings.engine.chrome.missing",
-        comment: "Shown under the Chrome engine toggle in a build without the engine.",
+    static let settingsEngineWebKit = NSLocalizedString(
+        "browser.settings.engine.webkit_option",
+        comment: "Engine pop-up item: WebKit, Safari's engine.",
     )
-    static let settingsChromeEngineOnly = NSLocalizedString(
-        "browser.settings.engine.chrome.only",
-        comment: "Shown under the Chrome engine toggle, on and dimmed, in a build with Chrome's engine but without CEF.",
+    static let settingsEngineLadybird = NSLocalizedString(
+        "browser.settings.engine.ladybird_option",
+        comment: "Engine pop-up item: the Ladybird engine.",
     )
-    static let settingsWebKitEngine = NSLocalizedString(
-        "browser.settings.engine.webkit",
-        comment: "Settings toggle: draw every page with WebKit, with no Chromium engine.",
+    static let settingsEngineDetail = NSLocalizedString(
+        "browser.settings.engine.detail",
+        comment: "Explains the engine pop-up.",
     )
-    static let settingsWebKitEngineDetail = NSLocalizedString(
-        "browser.settings.engine.webkit.detail",
-        comment: "Explains the WebKit engine toggle.",
+    static let settingsInterface = NSLocalizedString(
+        "browser.settings.interface",
+        comment: "Settings pop-up: AppKit or GPUI draws the app's windows.",
+    )
+    static let settingsInterfaceAppKit = NSLocalizedString(
+        "browser.settings.interface.appkit",
+        comment: "Interface pop-up item: the Mac's AppKit interface.",
+    )
+    static let settingsInterfaceGPUI = NSLocalizedString(
+        "browser.settings.interface.gpui",
+        comment: "Interface pop-up item: the GPUI interface, the same on every system.",
+    )
+    static let settingsInterfaceDetail = NSLocalizedString(
+        "browser.settings.interface.detail",
+        comment: "Explains the interface pop-up.",
+    )
+    static let settingsInterfaceMissing = NSLocalizedString(
+        "browser.settings.interface.missing",
+        comment: "Shown under the interface pop-up, dimmed, in a build without the GPUI interface.",
+    )
+    static let settingsInterfaceRelaunchTitle = NSLocalizedString(
+        "browser.settings.interface.relaunch.title",
+        comment: "Alert title after the interface setting changed.",
+    )
+    static let settingsInterfaceRelaunchMessage = NSLocalizedString(
+        "browser.settings.interface.relaunch.message",
+        comment: "Alert text after the interface setting changed.",
     )
     static let settingsWebKitEngineOnly = NSLocalizedString(
         "browser.settings.engine.webkit.only",
@@ -92,18 +116,6 @@ enum BrowserStrings {
     static let webKitEngineInternalPageMessage = NSLocalizedString(
         "browser.webkit_engine.internal_page",
         comment: "Shown on a Chromium page such as chrome://settings while the app runs on WebKit.",
-    )
-    static let settingsLadybirdEngine = NSLocalizedString(
-        "browser.settings.engine.ladybird",
-        comment: "Settings toggle: draw every page with the Ladybird engine, with no Chromium engine.",
-    )
-    static let settingsLadybirdEngineDetail = NSLocalizedString(
-        "browser.settings.engine.ladybird.detail",
-        comment: "Explains the Ladybird engine toggle.",
-    )
-    static let settingsLadybirdEngineMissing = NSLocalizedString(
-        "browser.settings.engine.ladybird.missing",
-        comment: "Shown under the Ladybird engine toggle in a build without the Ladybird engine.",
     )
     static let passwordsInSettingsMessage = NSLocalizedString(
         "browser.internal_page.passwords_in_settings",

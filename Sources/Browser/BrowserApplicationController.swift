@@ -379,6 +379,13 @@ NSMenuDelegate, NSUserInterfaceValidations {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.relaunchApplication() }
         }
+        NotificationCenter.default.addObserver(
+            forName: BrowserInterfaceChoice.relaunchRequestedNotification,
+            object: nil,
+            queue: .main,
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.relaunchApplication(takingInterfaceSetting: true) }
+        }
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
         if webAppConfiguration == nil {
@@ -2789,18 +2796,28 @@ NSMenuDelegate, NSUserInterfaceValidations {
         window.show()
     }
 
-    /// Waits for this process to end, then opens the app again with the same arguments.
-    private func relaunchApplication() {
+    /// Waits for this process to end, then opens the app again with the same arguments. After an interface change the
+    /// next launch takes the setting: `--openarc-ui=` and `OPENARC_UI` stay behind.
+    private func relaunchApplication(takingInterfaceSetting: Bool = false) {
         let waiter = Process()
         waiter.executableURL = URL(fileURLWithPath: "/bin/sh")
+        var arguments = Array(CommandLine.arguments.dropFirst())
+        if takingInterfaceSetting {
+            arguments = BrowserInterfaceChoice.relaunchArguments(arguments)
+            var environment = ProcessInfo.processInfo.environment
+            environment[BrowserInterfaceChoice.environmentKey] = nil
+            waiter.environment = environment
+        }
+        // A launch kept in the background (`--no-activate`) comes back there.
+        let open = arguments.contains("--no-activate") ? "/usr/bin/open -g -n" : "/usr/bin/open -n"
         waiter.arguments = [
             "-c",
             "pid=$1; app=$2; shift 2; while kill -0 \"$pid\" 2>/dev/null; do sleep 0.2; done; "
-                + "exec /usr/bin/open -n \"$app\" --args \"$@\"",
+                + "exec \(open) \"$app\" --args \"$@\"",
             "sh",
             String(ProcessInfo.processInfo.processIdentifier),
             Bundle.main.bundlePath,
-        ] + CommandLine.arguments.dropFirst()
+        ] + arguments
         do {
             try waiter.run()
         } catch {

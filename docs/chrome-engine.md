@@ -1,12 +1,12 @@
 # Chrome engine
 
 OpenArc can draw Chromium pages with Chrome's own framework (`//chrome:chrome_framework`) instead of CEF.
-Settings ▸ Advanced ▸ Engine ▸ "Use Chrome's engine" switches it; CEF stays the default. A process loads CEF or the Chrome engine only at launch, so switching between them takes effect after a relaunch, which the setting offers; WebKit and Ladybird switch without one ([engine-switching.md](engine-switching.md)). A launch with
-`--openarc-engine=chrome` or `--openarc-engine=cef` overrides the setting once. "Use WebKit for every page", a
-toggle of its own beside it, runs the app with no Chromium at all ([webkit-engine.md](webkit-engine.md)); while it is
-on, this setting waits for it to be turned off; so does "Use Ladybird for every page" ([ladybird-engine.md](ladybird-engine.md)).
-The `chrome` release edition carries the Chrome engine without CEF. It uses the Chrome engine by default, with the
-setting on and dimmed ([releasing.md](releasing.md#editions)).
+Settings ▸ General ▸ Engine ▸ Chrome switches it; CEF stays the default. A process loads CEF or the Chrome engine only at launch, so switching between them takes effect after a relaunch, which the setting offers; WebKit and Ladybird switch without one ([engine-switching.md](engine-switching.md)). A launch with
+`--openarc-engine=chrome` or `--openarc-engine=cef` overrides the setting once. WebKit, in the same pop-up, runs the
+app with no Chromium at all ([webkit-engine.md](webkit-engine.md)), as does Ladybird
+([ladybird-engine.md](ladybird-engine.md)); either keeps the CEF or Chrome choice (`BrowserChromiumEngine`) for when
+CEF or Chrome is picked again. The pop-up lists only the engines the bundle carries. The `chrome` release edition
+carries the Chrome engine without CEF and uses it by default ([releasing.md](releasing.md#editions)).
 
 ## Why
 

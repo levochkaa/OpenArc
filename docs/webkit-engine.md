@@ -1,10 +1,10 @@
 # WebKit engine
 
-OpenArc can run every page in WebKit, with no Chromium loaded. Settings ▸ Advanced ▸ Engine ▸ "Use WebKit for every
-page" turns it on. It is a toggle of its own: off, the app goes back to CEF or the Chrome engine, whichever "Use
-Chrome's engine" chose. Open pages switch to WebKit immediately without a relaunch ([engine-switching.md](engine-switching.md)); turning the toggle off switches them back without a relaunch if the process launched on the engine it returns to, and otherwise offers a relaunch. `--openarc-engine=webkit`
-(or `cef`, `chrome`, `ladybird`) overrides the setting for one launch. "Use Ladybird for every page"
-([ladybird-engine.md](ladybird-engine.md)) is the other such toggle; turning one on turns the other off.
+OpenArc can run every page in WebKit, with no Chromium loaded. Settings ▸ General ▸ Engine ▸ WebKit turns it on. It is
+stored as a flag of its own (`BrowserWebKitEngine`), which keeps the CEF or Chrome choice underneath. Open pages switch to WebKit immediately without a relaunch ([engine-switching.md](engine-switching.md)); picking CEF or Chrome again switches them back without a relaunch if the process launched on that engine, and otherwise offers a relaunch. `--openarc-engine=webkit`
+(or `cef`, `chrome`, `ladybird`) overrides the setting for one launch. Ladybird
+([ladybird-engine.md](ladybird-engine.md)) is the other such choice; choosing one clears the other. In a bundle with
+no other engine the pop-up shows WebKit alone, dimmed.
 
 Unless WebKit or Ladybird is chosen, a bundle without `Chromium Embedded Framework.framework` uses the Chrome engine if
 present, then Ladybird if its framework is present, and otherwise WebKit. This is the base of a Mac App Store build

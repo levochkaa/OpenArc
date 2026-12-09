@@ -4053,10 +4053,10 @@ SETTINGS_STEPS: list[dict] = [
     {"name": f"settings-{pane.lower()}", "settings": pane, "settle": 1.5} for pane in SETTINGS_PANES
 ]
 SCENARIO.extend(SETTINGS_STEPS)
-# The copies run the Chrome engine from their arguments: the switch turns it on as the choice without asking, then
-# turning it off asks to relaunch, as CEF loads only at launch; Later keeps the engine running.
-SCENARIO.append({"name": "settings-engine-relaunch", "settings": "Advanced", "settings_press":
-                 "browser.settings.chrome-engine", "presses": 2, "answer": "Later", "settle": 1.0})
+# The copies run the Chrome engine from their arguments: General's Engine pop-up picks Chrome as the choice without
+# asking, then CEF asks to relaunch, as CEF loads only at launch; Later keeps the engine running.
+SCENARIO.append({"name": "settings-engine-relaunch", "settings": "General", "settings_press": "browser.settings.engine",
+                 "settings_choices": ["Chrome", "CEF"], "answer": "Later", "settle": 1.0})
 # About OpenArc: a window of its own, centered on the screen. The copies' names differ ("OpenArc Parity AppKit",
 # "… GPUI"), which the name line shows.
 SCENARIO.append({"name": "about", "about": True, "settle": 1.5})
@@ -4279,15 +4279,33 @@ def settings_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
 
 def settings_sheet_step(step: dict, copies: tuple[Copy, Copy], out: Path, result: dict) -> dict:
     """Presses a control of the shown pane (`presses` times) and captures the alert sheet it opens over Settings (a
-    window of its own), then answers it with `answer`."""
+    window of its own), then answers it with `answer`. For a pop-up, `settings_choices` names the items chosen in turn
+    (one press each), the last one opening the sheet."""
     name = step["name"]
     shots = {}
-    for copy in copies:
-        for _ in range(step.get("presses", 1) - 1):
-            copy.press(step["settings_press"])
-            time.sleep(0.8)
-        known = {w["window_id"] for w in cua("list_windows", {"pid": copy.pid}).get("windows", [])}
+    choices = step.get("settings_choices", [])
+
+    def press(copy: Copy, choice: str | None) -> bool:
         if not copy.press(step["settings_press"]):
+            return False
+        if choice is None:
+            return True
+        # The pop-up's menu runs its loop as it opens; its item is pressed over accessibility.
+        time.sleep(0.8)
+        return bool(wait_until(lambda: run([str(BIN / "ax"), "menupress", str(copy.pid), choice],
+                                           check=False).returncode == 0, 5, 0.5))
+
+    for copy in copies:
+        if choices:
+            for choice in choices[:-1]:
+                press(copy, choice)
+                time.sleep(0.8)
+        else:
+            for _ in range(step.get("presses", 1) - 1):
+                copy.press(step["settings_press"])
+                time.sleep(0.8)
+        known = {w["window_id"] for w in cua("list_windows", {"pid": copy.pid}).get("windows", [])}
+        if not press(copy, choices[-1] if choices else None):
             result[f"{copy.kind}_problem"] = f"no control {step['settings_press']}"
             continue
 

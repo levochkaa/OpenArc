@@ -10,6 +10,8 @@ pub(crate) mod accounts;
 pub(crate) mod advanced;
 pub(crate) use advanced::short_date;
 pub mod controls;
+#[cfg(target_os = "macos")]
+mod engines;
 mod general;
 mod icon;
 pub mod import;

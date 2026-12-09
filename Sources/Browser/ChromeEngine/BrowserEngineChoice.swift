@@ -114,6 +114,14 @@ import Foundation
         activeEngineProvider()
     }
 
+    static var availableEngines: [BrowserEngine] {
+        availableEngines(
+            cefAvailable: isCEFAvailable,
+            chromeEngineAvailable: isChromeEngineAvailable,
+            ladybirdAvailable: isLadybirdEngineAvailable,
+        )
+    }
+
     /// The engine the user chose, whatever this build carries: Ladybird or WebKit while its toggle is on, else
     /// the Chromium engine.
     static func preferredEngine(defaults: UserDefaults = .standard) -> BrowserEngine {
@@ -135,6 +143,33 @@ import Foundation
         } else {
             defaults.removeObject(forKey: defaultsKey)
         }
+    }
+
+    /// Settings ▸ General ▸ Engine: CEF or Chrome turns WebKit and Ladybird off and becomes the Chromium engine;
+    /// WebKit or Ladybird keeps the Chromium choice for when the other is picked again.
+    static func setPreferredEngine(_ engine: BrowserEngine, defaults: UserDefaults = .standard) {
+        switch engine {
+        case .cef, .chrome:
+            setPreferredChromiumEngine(engine, defaults: defaults)
+            setWebKitPreferred(false, defaults: defaults)
+            setLadybirdPreferred(false, defaults: defaults)
+        case .webKit:
+            setWebKitPreferred(true, defaults: defaults)
+        case .ladybird:
+            setLadybirdPreferred(true, defaults: defaults)
+        }
+    }
+
+    /// The engines Settings offers, in their order: those this bundle carries. WebKit is the system's.
+    static func availableEngines(cefAvailable: Bool, chromeEngineAvailable: Bool, ladybirdAvailable: Bool)
+        -> [BrowserEngine]
+    {
+        [
+            cefAvailable ? .cef : nil,
+            chromeEngineAvailable ? .chrome : nil,
+            .webKit,
+            ladybirdAvailable ? .ladybird : nil,
+        ].compactMap(\.self)
     }
 
     /// The WebKit toggle. Off, the app goes back to the Chromium engine chosen before.

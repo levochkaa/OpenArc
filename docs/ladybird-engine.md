@@ -1,10 +1,10 @@
 # Ladybird engine
 
 OpenArc can run every page on [Ladybird](https://ladybird.org), an independent engine with its own HTML, CSS and
-JavaScript, with no Chromium loaded. Settings ▸ Advanced ▸ Engine ▸ "Use Ladybird for every page" turns it on. Like
-"Use WebKit for every page" ([webkit-engine.md](webkit-engine.md)) it is a toggle of its own, and turning one on turns
-the other off; off, the app goes back to CEF or the Chrome engine ([chrome-engine.md](chrome-engine.md)), whichever
-"Use Chrome's engine" chose. Open pages switch to Ladybird immediately without a relaunch: Ladybird starts inside a process running CEF, the Chrome engine, or WebKit ([engine-switching.md](engine-switching.md)). `--openarc-engine=ladybird` (or `cef`, `chrome`, `webkit`) overrides the setting
+JavaScript, with no Chromium loaded. Settings ▸ General ▸ Engine ▸ Ladybird turns it on. It is stored as a flag of its
+own (`BrowserLadybirdEngine`), as WebKit's is ([webkit-engine.md](webkit-engine.md)), and choosing one clears the other;
+picking CEF or Chrome again clears both and goes back to that engine ([chrome-engine.md](chrome-engine.md)). The
+pop-up offers Ladybird only in a bundle that carries it. Open pages switch to Ladybird immediately without a relaunch: Ladybird starts inside a process running CEF, the Chrome engine, or WebKit ([engine-switching.md](engine-switching.md)). `--openarc-engine=ladybird` (or `cef`, `chrome`, `webkit`) overrides the setting
 for one launch. A bundle without the framework runs Ladybird's choice on the Chromium engine, or on WebKit when it
 carries no CEF either.
 

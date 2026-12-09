@@ -54,6 +54,8 @@ struct BrowserSettingsIcon {
         "automatic-updates": .init("arrow.down.circle.fill", .systemGray),
         "update-channel": .init("shippingbox.fill", .systemGray),
         "update-edition": .init("square.stack.3d.up.fill", .systemGray),
+        "engine": .init("cpu.fill", .systemOrange),
+        "interface": .init("sidebar.left", .systemIndigo),
         "appearance": .init("circle.lefthalf.filled", .systemIndigo),
         "adaptive-dark-mode": .init("moon.fill", .systemIndigo),
         "theme": .init("paintpalette.fill", .systemIndigo),
@@ -98,9 +100,6 @@ struct BrowserSettingsIcon {
         "streaming-in-webkit": .init("play.tv.fill", .systemRed),
         "fairplay-in-chromium": .init("lock.shield.fill", .systemIndigo),
         "site-engines-reset": .init("arrow.uturn.backward", .systemGray),
-        "chrome-engine": .init("cpu.fill", .systemOrange),
-        "webkit-engine": .init("safari.fill", .systemBlue),
-        "ladybird-engine": .init("ladybug.fill", .systemRed),
         "share-theme-with-websites": .init("paintpalette.fill", .systemPurple),
         "agent-access": .init("terminal.fill", .systemGray),
         "chat-account": .init("bubble.left.and.text.bubble.right.fill", .systemTeal),
@@ -808,6 +807,8 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                 ),
                 updateChannelRow,
                 updateEditionRow,
+                engineRow(),
+                interfaceRow(),
                 picker(
                     "appearance",
                     BrowserStrings.settingsAppearance,
@@ -2114,10 +2115,6 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                     },
                 ),
             ]),
-            section(
-                BrowserStrings.settingsEngineSection,
-                rows: [engineRow(), webKitEngineRow(), ladybirdEngineRow()],
-            ),
             section(BrowserStrings.settingsSitePermissionsTitle, body: sitePermissionsBody),
             section(BrowserStrings.settingsBoostsTitle, rows: [
                 toggle(
@@ -2152,78 +2149,68 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         ])
     }
 
-    /// The Chrome engine instead of CEF. A process loads one of them at launch, so the change waits for a relaunch
-    /// unless the app already runs on the chosen one. Off and dimmed in a build without its framework, on and dimmed
-    /// in a build that carries it without CEF, and dimmed while WebKit or Ladybird draws every page, which keeps this
-    /// choice for when it is turned off.
+    /// The engine for the pages, among those this build carries: CEF, Chrome's engine, WebKit or Ladybird. Dimmed in
+    /// a build with one engine. WebKit and Ladybird keep the Chromium choice for when CEF or Chrome is picked again.
     private func engineRow() -> NSView {
-        let chrome = BrowserEngineChoice.isChromeEngineAvailable
-        let cef = BrowserEngineChoice.isCEFAvailable
-        let control = BrowserActionToggle()
-        control.setAccessibilityLabel(BrowserStrings.settingsChromeEngine)
-        control.setAccessibilityIdentifier("browser.settings.chrome-engine")
-        control.onChange = { [weak self] isOn in
-            BrowserEngineChoice.setPreferredChromiumEngine(isOn ? .chrome : .cef)
-            self?.applyEngineChange()
-        }
-        updateBindings.append { [weak control] in
-            let webKit = BrowserEngineChoice.isWebKitPreferred() || BrowserEngineChoice.isLadybirdPreferred()
-            control?.isEnabled = chrome && cef && !webKit
-            let chromePicked = !cef || BrowserEngineChoice.preferredChromiumEngine() == .chrome
-            control?.state = chrome && !webKit && chromePicked ? .on : .off
-        }
-        let detail =
-            switch (chrome, cef) {
-            case (true, true): BrowserStrings.settingsChromeEngineDetail
-            case (true, false): BrowserStrings.settingsChromeEngineOnly
-            case (false, _): BrowserStrings.settingsChromeEngineMissing
-            }
-        return row(BrowserStrings.settingsChromeEngine, detail: detail, icon: "chrome-engine", control: control)
+        let options = BrowserEngineChoice.availableEngines
+        return picker(
+            "engine",
+            BrowserStrings.settingsEngine,
+            detail: options.count > 1 ? BrowserStrings.settingsEngineDetail : BrowserStrings.settingsWebKitEngineOnly,
+            options: options,
+            title: { engine in
+                switch engine {
+                case .cef: BrowserStrings.settingsEngineCEF
+                case .chrome: BrowserStrings.settingsEngineChrome
+                case .webKit: BrowserStrings.settingsEngineWebKit
+                case .ladybird: BrowserStrings.settingsEngineLadybird
+                }
+            },
+            get: { BrowserEngineChoice.preferredAvailableEngine },
+            set: { [weak self] engine in
+                guard engine != BrowserEngineChoice.preferredAvailableEngine else { return }
+                BrowserEngineChoice.setPreferredEngine(engine)
+                self?.applyEngineChange()
+            },
+            enabled: { options.count > 1 },
+        )
     }
 
-    /// WebKit for every page, at once. A separate toggle: off, the app goes back to CEF, Chrome or Ladybird as chosen.
-    /// On and dimmed in a build that carries no other engine.
-    private func webKitEngineRow() -> NSView {
-        let otherEngineAvailable = BrowserEngineChoice.isCEFAvailable || BrowserEngineChoice.isChromeEngineAvailable
-            || BrowserEngineChoice.isLadybirdEngineAvailable
-        let control = BrowserActionToggle()
-        control.setAccessibilityLabel(BrowserStrings.settingsWebKitEngine)
-        control.setAccessibilityIdentifier("browser.settings.webkit-engine")
-        control.isEnabled = otherEngineAvailable
-        control.onChange = { [weak self] isOn in
-            BrowserEngineChoice.setWebKitPreferred(isOn)
-            self?.syncControls()
-            self?.applyEngineChange()
-        }
-        updateBindings.append { [weak control] in
-            control?.state = BrowserEngineChoice.preferredAvailableEngine == .webKit ? .on : .off
-        }
-        let detail = otherEngineAvailable
-            ? BrowserStrings.settingsWebKitEngineDetail
-            : BrowserStrings.settingsWebKitEngineOnly
-        return row(BrowserStrings.settingsWebKitEngine, detail: detail, icon: "webkit-engine", control: control)
+    /// AppKit or the GPUI shell for the app's windows. A process draws with one of them from its start, so a change
+    /// offers a relaunch unless this process already draws with the choice. Dimmed in a build without the shell.
+    private func interfaceRow() -> NSView {
+        let available = BrowserInterfaceChoice.isGPUIShellAvailable
+        let options: [BrowserInterface] = [.appKit, .gpui]
+        return picker(
+            "interface",
+            BrowserStrings.settingsInterface,
+            detail: available ? BrowserStrings.settingsInterfaceDetail : BrowserStrings.settingsInterfaceMissing,
+            options: options,
+            title: { $0 == .appKit ? BrowserStrings.settingsInterfaceAppKit : BrowserStrings.settingsInterfaceGPUI },
+            get: { available ? BrowserInterfaceChoice.preferredInterface() : .appKit },
+            set: { [weak self] interface in
+                guard interface != BrowserInterfaceChoice.preferredInterface() else { return }
+                BrowserInterfaceChoice.setPreferredInterface(interface)
+                // This process draws with AppKit.
+                if interface != .appKit {
+                    self?.offerRelaunchForInterfaceChange()
+                }
+            },
+            enabled: { available },
+        )
     }
 
-    /// Ladybird for every page, at once: it starts inside the running app. A separate toggle like WebKit's; turning
-    /// one on turns the other off. Off and dimmed in a build without Ladybird's framework.
-    private func ladybirdEngineRow() -> NSView {
-        let available = BrowserEngineChoice.isLadybirdEngineAvailable
-        let control = BrowserActionToggle()
-        control.setAccessibilityLabel(BrowserStrings.settingsLadybirdEngine)
-        control.setAccessibilityIdentifier("browser.settings.ladybird-engine")
-        control.isEnabled = available
-        control.onChange = { [weak self] isOn in
-            BrowserEngineChoice.setLadybirdPreferred(isOn)
-            self?.syncControls()
-            self?.applyEngineChange()
+    private func offerRelaunchForInterfaceChange() {
+        guard let window = view.window else { return }
+        let alert = NSAlert()
+        alert.messageText = BrowserStrings.settingsInterfaceRelaunchTitle
+        alert.informativeText = BrowserStrings.settingsInterfaceRelaunchMessage
+        alert.addButton(withTitle: BrowserStrings.settingsChromeEngineRelaunch)
+        alert.addButton(withTitle: BrowserStrings.settingsChromeEngineLater)
+        alert.beginSheetModal(for: window) { response in
+            guard response == .alertFirstButtonReturn else { return }
+            NotificationCenter.default.post(name: BrowserInterfaceChoice.relaunchRequestedNotification, object: nil)
         }
-        updateBindings.append { [weak control] in
-            control?.state = BrowserEngineChoice.preferredAvailableEngine == .ladybird ? .on : .off
-        }
-        let detail = available
-            ? BrowserStrings.settingsLadybirdEngineDetail
-            : BrowserStrings.settingsLadybirdEngineMissing
-        return row(BrowserStrings.settingsLadybirdEngine, detail: detail, icon: "ladybird-engine", control: control)
     }
 
     /// The pages move to the chosen engine at once. CEF and Chrome's engine load only at launch, so a switch to the

@@ -1,5 +1,5 @@
-//! Advanced: the browser's switches, agents, protected video, the engine, the sites' camera and microphone answers,
-//! Boosts, importing and the engine's own settings pages (`configureAdvanced`).
+//! Advanced: the browser's switches, agents, protected video, the sites' camera and microphone answers, Boosts,
+//! importing and the engine's own settings pages (`configureAdvanced`).
 
 use std::path::PathBuf;
 
@@ -122,7 +122,6 @@ pub(super) fn render(
             colors,
         )
         .into_any_element(),
-        controls::section(t("browser.settings.engine.section"), engine_rows(colors), colors).into_any_element(),
         controls::section(t("browser.settings.site_permissions"), site_permissions(colors), colors).into_any_element(),
         controls::section(
             t("browser.settings.boosts"),
@@ -176,48 +175,38 @@ pub(super) fn render(
     ]
 }
 
-/// CEF and the Chrome engine load only at launch: a switch to the one this process did not start with asks to
-/// relaunch now, in a sheet over Settings, as AppKit's `offerRelaunchForEngineChange` does.
-fn offer_relaunch(chosen: &'static str, window: &mut Window, cx: &mut gpui::App) {
-    let running = crate::ui::window::windows::engine(cx).map(|(engine, _)| engine.name());
-    if running.is_none_or(|running| running == chosen) {
-        return;
-    }
-    let answer = window.prompt(
-        gpui::PromptLevel::Info,
-        &t("browser.settings.engine.relaunch.title"),
-        Some(&t("browser.settings.engine.relaunch.message")),
-        // Relaunch Now keeps Return, as NSAlert's first button does; Later takes Escape.
-        &[
-            gpui::PromptButton::ok(t("browser.settings.engine.relaunch")),
-            gpui::PromptButton::cancel(t("browser.settings.engine.later")),
-        ],
-        cx,
-    );
-    cx.spawn(async move |cx| {
-        if answer.await == Ok(0) {
-            cx.update(relaunch);
-        }
-    })
-    .detach();
-}
-
 /// Starts the app again once this process has quit, with the same arguments, and quits: `relaunchApplication`.
 pub(crate) fn relaunch(cx: &mut gpui::App) {
+    relaunch_with(false, cx);
+}
+
+/// `relaunch`; after an interface change the next launch takes the setting, so `--openarc-ui=` and `OPENARC_UI`
+/// stay behind.
+pub(super) fn relaunch_with(taking_interface_setting: bool, cx: &mut gpui::App) {
     let Ok(program) = std::env::current_exe() else { return };
     // A Mac app opens again through LaunchServices; elsewhere the program starts itself.
     let bundle = program.ancestors().find(|folder| folder.extension().is_some_and(|extension| extension == "app"));
+    // A launch kept in the background (`--no-activate`) comes back there.
+    let background = std::env::args().any(|argument| argument == "--no-activate");
     let (target, start) = match bundle {
+        Some(bundle) if background => (bundle.to_path_buf(), r#"exec /usr/bin/open -g -n "$target" --args "$@""#),
         Some(bundle) => (bundle.to_path_buf(), r#"exec /usr/bin/open -n "$target" --args "$@""#),
         None => (program.clone(), r#"exec "$target" "$@""#),
     };
     let script =
         format!(r#"pid=$1; target=$2; shift 2; while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done; {start}"#);
-    let started = std::process::Command::new("/bin/sh")
-        .args(["-c", &script, "sh", &std::process::id().to_string()])
-        .arg(target)
-        .args(std::env::args_os().skip(1))
-        .spawn();
+    let mut command = std::process::Command::new("/bin/sh");
+    command.args(["-c", &script, "sh", &std::process::id().to_string()]).arg(target);
+    if taking_interface_setting {
+        command
+            .args(
+                std::env::args_os().skip(1).filter(|argument| !argument.to_string_lossy().starts_with("--openarc-ui=")),
+            )
+            .env_remove("OPENARC_UI");
+    } else {
+        command.args(std::env::args_os().skip(1));
+    }
+    let started = command.spawn();
     match started {
         Ok(_) => cx.quit(),
         Err(error) => log::error!("cannot relaunch: {error}"),
@@ -284,124 +273,6 @@ pub(crate) fn short_date(seconds_since_epoch: f64) -> String {
     let year = year_of_era + era * 400 + i64::from(month <= 2);
     const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     format!("{} {day}, {year}", MONTHS[(month - 1) as usize])
-}
-
-/// Which engines this bundle carries, by the frameworks it holds (`BrowserEngineChoice`).
-struct Engines {
-    chrome: bool,
-    cef: bool,
-    ladybird: bool,
-}
-
-fn bundled_engines() -> Engines {
-    let frameworks = std::env::current_exe()
-        .ok()
-        .and_then(|program| {
-            program
-                .ancestors()
-                .find(|folder| folder.file_name().is_some_and(|name| name == "Contents"))
-                .map(|contents| contents.join("Frameworks"))
-        })
-        .unwrap_or_default();
-    let has = |name: &str| frameworks.join(format!("{name}.framework")).exists();
-    Engines {
-        chrome: has("OpenArc Framework"),
-        cef: has("Chromium Embedded Framework"),
-        ladybird: has("OpenArc Ladybird"),
-    }
-}
-
-/// Chrome's engine instead of CEF, WebKit for every page and Ladybird for every page, as AppKit's three rows. The
-/// shell runs on the Chrome engine; a choice takes effect at the next launch of the AppKit interface.
-fn engine_rows(colors: &Colors) -> Vec<AnyElement> {
-    let engines = bundled_engines();
-    let webkit_on = prefs::flag(key::WEBKIT_ENGINE, false);
-    let ladybird_on = prefs::flag(key::LADYBIRD_ENGINE, false);
-    let other_engine = webkit_on || ladybird_on;
-    let chrome_picked = !engines.cef || prefs::text(key::CHROMIUM_ENGINE).as_deref() == Some("chrome");
-    let chrome_detail = match (engines.chrome, engines.cef) {
-        (true, true) => t("browser.settings.engine.chrome.detail"),
-        (true, false) => t("browser.settings.engine.chrome.only"),
-        (false, _) => t("browser.settings.engine.chrome.missing"),
-    };
-    let chrome = controls::switch(
-        "browser.settings.chrome-engine",
-        t("browser.settings.engine.chrome"),
-        engines.chrome && !other_engine && chrome_picked,
-        engines.chrome && engines.cef && !other_engine,
-        colors,
-        |on, window, cx| {
-            prefs::set_text(key::CHROMIUM_ENGINE, on.then_some("chrome"));
-            refresh(cx);
-            offer_relaunch(if on { "chrome" } else { "cef" }, window, cx);
-        },
-    );
-    let others = engines.cef || engines.chrome || engines.ladybird;
-    // `preferredAvailableEngine`: Ladybird wins over WebKit while both are set, and a build without Ladybird
-    // runs its choice on the Chromium engine.
-    let webkit_shown = webkit_on && !(ladybird_on && engines.ladybird);
-    let webkit = controls::switch(
-        "browser.settings.webkit-engine",
-        t("browser.settings.engine.webkit"),
-        webkit_shown || !others,
-        others,
-        colors,
-        |on, _, cx| {
-            prefs::set_flag(key::WEBKIT_ENGINE, on);
-            if on {
-                prefs::set_flag(key::LADYBIRD_ENGINE, false);
-            }
-            refresh(cx);
-        },
-    );
-    let ladybird = controls::switch(
-        "browser.settings.ladybird-engine",
-        t("browser.settings.engine.ladybird"),
-        ladybird_on && engines.ladybird,
-        engines.ladybird,
-        colors,
-        |on, _, cx| {
-            prefs::set_flag(key::LADYBIRD_ENGINE, on);
-            if on {
-                prefs::set_flag(key::WEBKIT_ENGINE, false);
-            }
-            refresh(cx);
-        },
-    );
-    vec![
-        controls::setting_row(
-            Some("chrome-engine"),
-            t("browser.settings.engine.chrome"),
-            Some(chrome_detail),
-            chrome,
-            colors,
-        )
-        .into_any_element(),
-        controls::setting_row(
-            Some("webkit-engine"),
-            t("browser.settings.engine.webkit"),
-            Some(t(if others {
-                "browser.settings.engine.webkit.detail"
-            } else {
-                "browser.settings.engine.webkit.only"
-            })),
-            webkit,
-            colors,
-        )
-        .into_any_element(),
-        controls::setting_row(
-            Some("ladybird-engine"),
-            t("browser.settings.engine.ladybird"),
-            Some(t(if engines.ladybird {
-                "browser.settings.engine.ladybird.detail"
-            } else {
-                "browser.settings.engine.ladybird.missing"
-            })),
-            ladybird,
-            colors,
-        )
-        .into_any_element(),
-    ]
 }
 
 /// The window profile's remembered camera and microphone answers, one row per site with Forget.
