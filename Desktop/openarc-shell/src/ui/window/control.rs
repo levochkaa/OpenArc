@@ -250,14 +250,24 @@ impl BrowserWindow {
                 "ok".to_owned()
             }
             "state" => self.control_state(cx),
-            // The task manager's names of the renderers: each renderer's process and its tabs' titles.
+            // The task manager's names of this window's renderers: each renderer's process and its tabs' titles, as
+            // `windows::renderer_tabs` gathers them for every window (which can't read this one while it updates).
             "renderers" => {
-                let mut renderers: Vec<String> = super::windows::renderer_tabs(cx)
-                    .into_iter()
-                    .map(|(pid, titles)| format!("{pid} {}", titles.join(", ")))
-                    .collect();
-                renderers.sort();
-                renderers.join("\n")
+                let mut tabs: std::collections::BTreeMap<u32, Vec<String>> = std::collections::BTreeMap::new();
+                for (tab, live) in &self.pages {
+                    if let Some(pid) = self.engine.renderer_process_id(live.page)
+                        && let Some(title) = self.session.tab(tab).map(|tab| tab.display_title())
+                    {
+                        tabs.entry(pid).or_default().push(title);
+                    }
+                }
+                tabs.into_iter()
+                    .map(|(pid, mut titles)| {
+                        titles.sort();
+                        format!("{pid} {}", titles.join(", "))
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")
             }
             // A mini player's play or pause button, on the newest player.
             "mini-player-play-pause" => match self.mini_player_items().first().map(|item| item.tab_id.clone()) {

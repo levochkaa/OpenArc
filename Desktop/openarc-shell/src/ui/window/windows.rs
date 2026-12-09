@@ -215,6 +215,9 @@ pub(crate) fn open_first(
             }
         })
         .detach();
+        // Sign-in callbacks and share links from launch on; the account's session comes later from the credential
+        // store.
+        crate::ui::settings::accounts::take_handed_over_links(cx);
     }
     // An Option-Command-clicked link the person sends to a small window (macOS, the Chrome engine).
     #[cfg(target_os = "macos")]

@@ -110,24 +110,7 @@ fn message(error: &AccountError) -> String {
 /// takes the address a provider's page ends a web sign-in at, and a shared page's Add to OpenArc link.
 pub(crate) fn load_account(cx: &mut App) {
     model(cx);
-    {
-        let (sender, receiver) = async_channel::unbounded::<(openarc_chrome::PageId, String)>();
-        openarc_chrome::set_sign_in_callback(move |page, url| {
-            sender.try_send((page, url.to_owned())).ok();
-        });
-        cx.spawn(async move |cx| {
-            while let Ok((page, url)) = receiver.recv().await {
-                cx.update(|cx| {
-                    crate::ui::window::windows::link_handed_over(page, &url, cx);
-                    match openarc_core::share::link_id(&url) {
-                        Some(id) => crate::ui::window::windows::open_share_link(id, cx),
-                        None => web_sign_in_returned(url, cx),
-                    }
-                });
-            }
-        })
-        .detach();
-    }
+    take_handed_over_links(cx);
     // Closing the provider's window ends the sign-in, as the person's refusal there does.
     cx.on_window_closed(|cx, closed| {
         let Some(state) = cx.try_global::<AccountModel>() else { return };
@@ -136,6 +119,32 @@ pub(crate) fn load_account(cx: &mut App) {
             state.web_sign_in = None;
             state.signing_in = false;
             refresh(cx);
+        }
+    })
+    .detach();
+}
+
+/// Takes the address a provider's page ends a web sign-in at, and a shared page's Add to OpenArc link, from the
+/// engines that hand them over: from launch on, before the account's session is read (on Windows and Linux the
+/// credential store answers later). Once per process.
+pub(crate) fn take_handed_over_links(cx: &mut App) {
+    static TAKEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if TAKEN.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    let (sender, receiver) = async_channel::unbounded::<(openarc_chrome::PageId, String)>();
+    openarc_chrome::set_sign_in_callback(move |page, url| {
+        sender.try_send((page, url.to_owned())).ok();
+    });
+    cx.spawn(async move |cx| {
+        while let Ok((page, url)) = receiver.recv().await {
+            cx.update(|cx| {
+                crate::ui::window::windows::link_handed_over(page, &url, cx);
+                match openarc_core::share::link_id(&url) {
+                    Some(id) => crate::ui::window::windows::open_share_link(id, cx),
+                    None => web_sign_in_returned(url, cx),
+                }
+            });
         }
     })
     .detach();
