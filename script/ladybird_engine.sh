@@ -53,6 +53,7 @@ fetch() {
     log "checking out $COMMIT"
     # The layer's own files and patches go again on top.
     git -C "$SOURCE" checkout -- .
+    rm -rf "$SOURCE/.openarc-applied"
     git -C "$SOURCE" checkout --quiet "$COMMIT"
   fi
 }

@@ -32,11 +32,37 @@ copy_if_changed "$ROOT/Sources/Browser/LadybirdEngine/BrowserLadybirdEngine.h" \
 copy_if_changed "$ROOT/Sources/Browser/ChromeEngine/BrowserChromeEngine.h" \
   "$LAYER/Browser/ChromeEngine/BrowserChromeEngine.h"
 
-grep -v '^#' "$HERE/patches/series" | while read -r patch; do
-  [[ -n "$patch" ]] || continue
-  if git -C "$SRC" apply --reverse --check "$HERE/patches/$patch" 2>/dev/null; then
+# Each patch applied is kept in <src>/.openarc-applied, so a later patch may change what an earlier one added (the
+# earlier one no longer reverses cleanly then), and a changed patch replaces its previous version: the patches from the
+# first changed one on go out in reverse order and come back in. A tree from before the record keeps a patch whose
+# reverse still applies.
+APPLIED="$SRC/.openarc-applied"
+mkdir -p "$APPLIED"
+PATCHES=()
+while read -r patch; do
+  [[ -n "$patch" ]] && PATCHES+=("$patch")
+done < <(grep -v '^#' "$HERE/patches/series")
+first_changed=${#PATCHES[@]}
+for index in "${!PATCHES[@]}"; do
+  patch="${PATCHES[$index]}"
+  if [[ -f "$APPLIED/$patch" ]]; then
+    cmp -s "$APPLIED/$patch" "$HERE/patches/$patch" && continue
+  elif git -C "$SRC" apply --reverse --check "$HERE/patches/$patch" 2>/dev/null; then
+    cp "$HERE/patches/$patch" "$APPLIED/$patch"
     continue
   fi
+  first_changed=$index
+  break
+done
+for ((index = ${#PATCHES[@]} - 1; index >= first_changed; index--)); do
+  patch="${PATCHES[$index]}"
+  [[ -f "$APPLIED/$patch" ]] || continue
+  git -C "$SRC" apply --reverse "$APPLIED/$patch" || { echo "apply.sh: the applied $patch doesn't reverse" >&2; exit 1; }
+  rm "$APPLIED/$patch"
+done
+for ((index = first_changed; index < ${#PATCHES[@]}; index++)); do
+  patch="${PATCHES[$index]}"
   git -C "$SRC" apply "$HERE/patches/$patch" || { echo "apply.sh: $patch doesn't apply" >&2; exit 1; }
+  cp "$HERE/patches/$patch" "$APPLIED/$patch"
   echo "patched $patch"
 done
