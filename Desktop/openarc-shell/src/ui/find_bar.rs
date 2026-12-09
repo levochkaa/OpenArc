@@ -183,7 +183,8 @@ impl Render for FindBar {
             .relative()
             .w(WIDTH)
             .h(HEIGHT)
-            .rounded(theme::FIND_BAR_RADIUS)
+            // In a pop-up window of its own on Windows, whose corners the system rounds.
+            .rounded(crate::platform::popup_card_corner(theme::FIND_BAR_RADIUS))
             .bg(theme.find_bar_fill)
             // 25 % black, blurred 8, 3 pt down.
             .shadow(vec![gpui::BoxShadow {

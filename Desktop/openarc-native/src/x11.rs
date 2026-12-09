@@ -2,10 +2,30 @@
 
 unsafe extern "C" {
     fn oa_native_x11_holder_create(parent: u64) -> u64;
-    fn oa_native_x11_holder_place(holder: u64, x: i32, y: i32, width: i32, height: i32, radius: i32);
+    fn oa_native_x11_holder_place(
+        holder: u64,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+        radius: i32,
+        holes: *const i32,
+        count: i32,
+    );
     fn oa_native_x11_holder_release(holder: u64);
     fn oa_native_x11_holder_yield_focus(holder: u64);
     fn oa_native_x11_holder_destroy(holder: u64);
+    fn oa_native_x11_control_down() -> i32;
+}
+
+/// Whether a Control key is down now, whichever window has the keyboard; `None` without a display.
+pub fn control_down() -> Option<bool> {
+    // SAFETY: an X11 query on the shim's own connection.
+    match unsafe { oa_native_x11_control_down() } {
+        1 => Some(true),
+        0 => Some(false),
+        _ => None,
+    }
 }
 
 /// An X11 window inside a GPUI window that an engine's page window goes into.
@@ -29,14 +49,27 @@ impl PageHolder {
         self.0
     }
 
-    /// Places the holder in its parent in device pixels, its corners rounded by `radius` device pixels; an empty
-    /// size takes it off the screen.
-    pub fn place(&self, bounds: (i32, i32, i32, i32), radius: i32) {
+    /// Places the holder in its parent in device pixels, its corners rounded by `radius` device pixels and `holes`
+    /// (x, y, width, height in device pixels from its top left) cut out of it, where the window draws over the page;
+    /// an empty size takes it off the screen.
+    pub fn place(&self, bounds: (i32, i32, i32, i32), radius: i32, holes: &[(i32, i32, i32, i32)]) {
         if self.1.get() {
             return;
         }
-        // SAFETY: the holder lives while `self` does.
-        unsafe { oa_native_x11_holder_place(self.0, bounds.0, bounds.1, bounds.2, bounds.3, radius) }
+        let flat: Vec<i32> = holes.iter().flat_map(|hole| [hole.0, hole.1, hole.2, hole.3]).collect();
+        // SAFETY: the holder lives while `self` does; `flat` holds four ints per hole and outlives the call.
+        unsafe {
+            oa_native_x11_holder_place(
+                self.0,
+                bounds.0,
+                bounds.1,
+                bounds.2,
+                bounds.3,
+                radius,
+                flat.as_ptr(),
+                holes.len() as i32,
+            )
+        }
     }
 
     /// Gives keyboard focus held by the page inside to the GPUI window, before the page closes and takes it

@@ -506,7 +506,7 @@ impl BrowserWindow {
         items.push(new_profile);
         let directories: Vec<String> = profiles.into_iter().map(|profile| profile.directory_name).collect();
         cx.spawn_in(window, async move |this, cx| {
-            let Some(index) = anchor.show(position, &items) else { return };
+            let Some(index) = anchor.show(cx, position, &items).await else { return };
             this.update(cx, |this, cx| {
                 let Some(draft) = &mut this.space_draft else { return };
                 if let Some(directory) = directories.get(index) {

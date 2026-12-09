@@ -865,14 +865,22 @@ fn shared_link_detail(link: &SharedLink) -> String {
 
 /// Stop Sharing asks first; the link then stops working for everyone (`confirmStopSharing`).
 fn confirm_stop_sharing(link: &SharedLink, cx: &mut App) {
-    let answer = openarc_native::settings::alert(
+    let link = link.clone();
+    crate::ui::dialogs::alert_then(
+        cx,
         &crate::ui::settings::strings::tf("browser.settings.shared_links.stop.title", &[&link.title]),
         &t("browser.settings.shared_links.stop.detail"),
         &[&t("browser.settings.shared_links.stop"), &t("browser.share.cancel")],
+        move |answer, cx| {
+            if answer == 0 {
+                stop_sharing(&link, cx);
+            }
+        },
     );
-    if answer != 0 {
-        return;
-    }
+}
+
+/// Stops sharing the link on the server and drops it from the list.
+fn stop_sharing(link: &SharedLink, cx: &mut App) {
     let Some(session) = model(cx).session.clone() else { return };
     let id = link.id.clone();
     let task = cx.background_executor().spawn(async move {
@@ -897,7 +905,7 @@ fn confirm_stop_sharing(link: &SharedLink, cx: &mut App) {
                         | crate::share::ShareError::Server(Some(message)) => message,
                         _ => t("browser.share.failed.detail"),
                     };
-                    openarc_native::settings::alert(&t("browser.share.failed"), &detail, &["OK"]);
+                    crate::ui::dialogs::alert_then(cx, &t("browser.share.failed"), &detail, &["OK"], |_, _| {});
                 }
             }
             refresh(cx);
@@ -916,14 +924,21 @@ pub(crate) fn shares_changed(cx: &mut App) {
 
 /// Delete Account…, which asks first; the server deletes the account, then this profile forgets it.
 fn confirm_deletion(cx: &mut App) {
-    let answer = openarc_native::settings::alert(
+    crate::ui::dialogs::alert_then(
+        cx,
         &t("browser.sync.account.delete_title"),
         &t("browser.sync.account.delete_message"),
         &[&t("browser.sync.account.delete_confirm"), &t("browser.sync.account.delete_cancel")],
+        |answer, cx| {
+            if answer == 0 {
+                delete_account(cx);
+            }
+        },
     );
-    if answer != 0 {
-        return;
-    }
+}
+
+/// Deletes the account on the server, then this profile forgets it.
+fn delete_account(cx: &mut App) {
     let state = model(cx);
     let Some(session) = state.session.clone() else { return };
     state.deleting = true;
@@ -946,10 +961,12 @@ fn confirm_deletion(cx: &mut App) {
                     state.binding_state = None;
                     state.shares = Shares::Idle;
                     state.last_error = forgotten.err().map(|error| message(&error));
-                    openarc_native::settings::alert(
+                    crate::ui::dialogs::alert_then(
+                        cx,
                         &t("browser.sync.account.deleted_title"),
                         &t("browser.sync.account.deleted_message"),
                         &[&t("browser.js_dialog.ok")],
+                        |_, _| {},
                     );
                 }
                 Err(error) => state.last_error = Some(message(&error)),

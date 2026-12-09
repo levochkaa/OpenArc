@@ -7823,23 +7823,6 @@ impl Window {
     where
         T: Clone + Into<PromptButton>,
     {
-        self.prompt_with_icon(level, message, detail, answers, None, cx)
-    }
-
-    /// [`Self::prompt`] with `icon` (an image file's bytes) in place of the app's icon, where the platform's dialog
-    /// shows one.
-    pub fn prompt_with_icon<T>(
-        &mut self,
-        level: PromptLevel,
-        message: &str,
-        detail: Option<&str>,
-        answers: &[T],
-        icon: Option<&[u8]>,
-        cx: &mut App,
-    ) -> oneshot::Receiver<usize>
-    where
-        T: Clone + Into<PromptButton>,
-    {
         let prompt_builder = cx.prompt_builder.take();
         let Some(prompt_builder) = prompt_builder else {
             unreachable!("Re-entrant window prompting is not supported by GPUI");
@@ -7853,7 +7836,7 @@ impl Window {
         let receiver = match &prompt_builder {
             PromptBuilder::Default => self
                 .platform_window
-                .prompt_with_icon(level, message, detail, &answers, icon)
+                .prompt(level, message, detail, &answers)
                 .unwrap_or_else(|| {
                     self.build_custom_prompt(&prompt_builder, level, message, detail, &answers, cx)
                 }),

@@ -313,6 +313,18 @@ impl PeekPanel {
                     bar.update(cx, |bar, cx| bar.set_matches(matches, active, cx));
                 }
             }
+            PageEvent::DialogRequested { page, dialog, kind, message, default_text, origin } if self.owns_page(page) => {
+                crate::ui::dialogs::answer_page_dialog(
+                    self.engine.clone(),
+                    dialog,
+                    kind,
+                    message,
+                    default_text,
+                    origin,
+                    window,
+                    cx,
+                );
+            }
             _ => {}
         }
         cx.notify();
@@ -385,7 +397,7 @@ impl PeekPanel {
         let spaces = self.spaces.clone();
         // The menu runs its own event loop, so it shows outside this update.
         cx.spawn_in(window, async move |this, cx| {
-            let Some(chosen) = anchor.show(position, &items) else { return };
+            let Some(chosen) = anchor.show(cx, position, &items).await else { return };
             let Some(space) = chosen.checked_sub(1).and_then(|index| spaces.get(index)) else { return };
             let space = space.id.clone();
             this.update(cx, |this, cx| {

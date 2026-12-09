@@ -123,7 +123,7 @@ impl WebApp {
         let items = popups::menu_items(&extension, pinned, url.as_deref());
         let id = id.to_owned();
         cx.spawn_in(window, async move |this, cx| {
-            let Some(choice) = popups::show_menu(&anchor, position, &items) else { return };
+            let Some(choice) = popups::show_menu(&anchor, cx, position, &items).await else { return };
             this.update_in(cx, |this, window, cx| match choice {
                 popups::MenuChoice::Store => this.open_site_link(&popups::store_url(&id), window, cx),
                 popups::MenuChoice::Details => this.open_site_link(&popups::details_url(&id), window, cx),
@@ -221,7 +221,7 @@ impl WebApp {
         ]);
         cx.spawn_in(window, async move |this, cx| {
             let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
-            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             let choice = items[chosen].1;
             this.update_in(cx, |this, window, cx| {
                 if matches!(choice, Choice::DeveloperMode) {

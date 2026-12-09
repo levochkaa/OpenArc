@@ -209,7 +209,8 @@ pub(crate) trait BoostsHost: Sized + 'static {
         let current =
             self.boosts_store().borrow().boost(&target.id).and_then(|boost| boost.title.clone()).unwrap_or_default();
         cx.spawn_in(window, async move |this, cx| {
-            let Some(typed) = openarc_native::name_prompt("Rename this Boost", &current, boosts::DEFAULT_TITLE, "Done")
+            let Some(typed) =
+                crate::ui::dialogs::name_prompt(cx, "Rename this Boost", &current, boosts::DEFAULT_TITLE, "Done").await
             else {
                 return;
             };
@@ -228,10 +229,8 @@ pub(crate) trait BoostsHost: Sized + 'static {
 
     /// Delete asks first: the Boost cannot come back.
     fn confirm_delete_boost(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(view) = crate::platform::native_view(window) else { return };
         let id = id.to_owned();
         cx.spawn_in(window, async move |this, cx| {
-            let (sender, receiver) = async_channel::bounded(1);
             let question = openarc_native::Confirmation {
                 title: "Delete this Boost?",
                 message: "This can't be undone.",
@@ -239,13 +238,7 @@ pub(crate) trait BoostsHost: Sized + 'static {
                 cancel: "Cancel",
                 suppression: None,
             };
-            // SAFETY: the window's view is live while the window is.
-            unsafe {
-                openarc_native::confirm_sheet(view, &question, move |confirmed, _| {
-                    sender.try_send(confirmed).ok();
-                });
-            }
-            if receiver.recv().await.unwrap_or(false) {
+            if crate::ui::dialogs::confirm(cx, &question).await.0 {
                 this.update(cx, |this, cx| {
                     this.remove_boost(&id, cx);
                     if this.boosts_state().editor.as_ref().is_some_and(|editor| editor.target.id == id) {
@@ -976,7 +969,7 @@ impl BrowserWindow {
                 MenuItem::separator(),
                 MenuItem::new("Delete…", true),
             ];
-            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             this.update_in(cx, |this, window, cx| match chosen {
                 0 => this.rename_boost(&target, window, cx),
                 1 => this.set_boost_enabled(&target.id, !enabled, cx),

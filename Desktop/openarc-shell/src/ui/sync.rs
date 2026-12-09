@@ -289,13 +289,6 @@ pub(crate) fn activation_changed(cx: &mut App) {
     });
 }
 
-/// The automatic archival setting changed: the next step sweeps expired tabs at once (`requestExpirySweep`).
-pub(crate) fn request_expiry_sweep(cx: &mut App) {
-    let Some(runtime) = sync_runtime(cx) else { return };
-    runtime.service.request_expiry_sweep();
-    schedule_pull(cx);
-}
-
 /// The core has dropped the generation's work: its timers stop too. A running worker finishes its step.
 fn cancel_pending_work(cx: &mut App) {
     let Some(runtime) = sync_runtime(cx) else { return };
@@ -535,9 +528,7 @@ fn prepare(host: &SyncHost, cx: &mut App) {
         .map(|boost| CoreSyncBoostEntry { id: boost.sync_id.clone(), record: boost_sync_record(boost.clone()) })
         .filter(|entry| openarc_core::sync::boosts::record_is_syncable(&entry.record))
         .collect();
-    // When Today tabs expire and which never do, from the profile's windows and the synced setting.
-    let expiry = super::window::expiry_scheduling_state(cx);
-    host.set_inputs(HostInputs { boosts, expiry });
+    host.set_inputs(HostInputs { boosts, expiry: None });
 }
 
 fn perform(event: HostEvent, cx: &mut App) {

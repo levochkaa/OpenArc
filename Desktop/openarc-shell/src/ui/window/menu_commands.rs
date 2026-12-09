@@ -627,35 +627,30 @@ impl BrowserWindow {
         let Some(store) = self.storage.as_ref().and_then(|storage| storage.core_store()) else { return };
         let Ok(boundary) = store.archive_clear_boundary() else { return };
         self.open_library(super::library::LibrarySection::Archive, window, cx);
-        let Some(view) = crate::platform::native_view(window) else { return };
-        let browser = cx.entity().downgrade();
-        let mut async_cx = window.to_async(cx);
         let (title, message, cancel) =
             (t("browser.archive.clear_confirm"), t("browser.archive.clear_message"), t("browser.action.cancel"));
-        let question = openarc_native::Confirmation {
-            title: &title,
-            message: &message,
-            confirm: &title,
-            cancel: &cancel,
-            suppression: None,
-        };
-        // SAFETY: the window's own view, on the main thread.
-        unsafe {
-            openarc_native::confirm_sheet(view, &question, move |confirmed, _| {
-                if !confirmed {
-                    return;
-                }
-                if let Err(error) = store.clear_archive(boundary) {
-                    log::error!("clearing the Archive failed: {error:#}");
-                }
-                browser
-                    .update(&mut async_cx, |this, cx| {
-                        this.library.archive_revision += 1;
-                        cx.notify();
-                    })
-                    .ok();
-            })
-        };
+        cx.spawn_in(window, async move |browser, cx| {
+            let question = openarc_native::Confirmation {
+                title: &title,
+                message: &message,
+                confirm: &title,
+                cancel: &cancel,
+                suppression: None,
+            };
+            if !crate::ui::dialogs::confirm(cx, &question).await.0 {
+                return;
+            }
+            if let Err(error) = store.clear_archive(boundary) {
+                log::error!("clearing the Archive failed: {error:#}");
+            }
+            browser
+                .update(cx, |this, cx| {
+                    this.library.archive_revision += 1;
+                    cx.notify();
+                })
+                .ok();
+        })
+        .detach();
     }
 
     fn open_extension_from_menu(

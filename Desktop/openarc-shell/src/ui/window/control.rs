@@ -138,10 +138,7 @@ impl BrowserWindow {
                 .unwrap_or_else(|| "error: no answer".to_owned()),
             "open-extension" => {
                 self.open_extension(argument, window, cx);
-                #[cfg(target_os = "macos")]
                 let panel = self.side_panel_open();
-                #[cfg(not(target_os = "macos"))]
-                let panel = false;
                 if self.extension_popup.is_some() || panel {
                     "ok".to_owned()
                 } else {
@@ -179,6 +176,26 @@ impl BrowserWindow {
                 crate::extensions::set_pinned(argument, true);
                 self.refresh_extensions(cx);
                 "ok".to_owned()
+            }
+            // A tab's row in the sidebar, by the start of its title.
+            "tab-anchor" => {
+                let id = self
+                    .session
+                    .tabs()
+                    .iter()
+                    .find(|tab| tab.display_title().starts_with(argument))
+                    .map(|tab| format!("browser.sidebar.tab.{}", tab.id()));
+                match id.and_then(|id| self.tooltips.anchors.borrow().get(id.as_str()).copied()) {
+                    Some(bounds) => format!(
+                        "{} {} {} {} {}",
+                        f32::from(bounds.origin.x),
+                        f32::from(bounds.origin.y),
+                        f32::from(bounds.size.width),
+                        f32::from(bounds.size.height),
+                        window.scale_factor()
+                    ),
+                    None => format!("error: no row {argument}"),
+                }
             }
             "anchor" => match self.tooltips.anchors.borrow().get(argument) {
                 Some(bounds) => format!(
@@ -379,6 +396,19 @@ impl BrowserWindow {
                 .join(","),
             self.is_page_fullscreen(),
             optional(crate::app_links::last_handed_over()),
+        );
+        #[cfg(not(target_os = "macos"))]
+        let menu = crate::ui::popup_menu::shown();
+        #[cfg(target_os = "macos")]
+        let menu: Option<Vec<String>> = None;
+        let extras = format!(
+            "{extras},\"menu\":{},\"dialog\":{},\"switcher\":{}",
+            menu.map_or("null".to_owned(), |titles| format!(
+                "[{}]",
+                titles.iter().map(|title| text(title)).collect::<Vec<_>>().join(",")
+            )),
+            optional(crate::ui::dialogs::shown_title()),
+            self.tab_switcher.as_ref().is_some_and(|switcher| switcher.visible),
         );
         format!(
             "{{\"space\":{},\"shown\":{},\"url\":{},\"sidebar\":{},\"pinned_collapsed\":{},\"command_bar\":{},\"find_bar\":{},\"favorites\":{},\"pinned\":[{}],\"tabs\":{},\"downloads\":{},\"theme\":{},\"library\":{}{extras}}}",

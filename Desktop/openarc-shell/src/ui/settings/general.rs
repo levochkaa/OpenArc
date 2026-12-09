@@ -58,9 +58,11 @@ pub(super) fn render(
             window,
         ));
     }
-    // What draws the pages and what draws the windows, beside the edition that carries them.
+    // What draws the pages and what draws the windows, beside the edition that carries them. Windows and Linux draw
+    // only with this shell, so they have no Interface row.
+    general.push(super::engines::engine_row(colors, window));
     #[cfg(target_os = "macos")]
-    general.extend([super::engines::engine_row(colors, window), super::engines::interface_row(colors, window)]);
+    general.push(super::engines::interface_row(colors, window));
     general.push(appearance_row(colors, window));
     general.push(toggle(
         "adaptive-dark-mode",

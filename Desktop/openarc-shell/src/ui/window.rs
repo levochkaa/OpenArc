@@ -213,7 +213,9 @@ fn reserve_engine_shortcuts(engine: &dyn PageEngine) -> Vec<Box<dyn gpui::Action
         return Vec::new();
     }
     static RESERVED: std::sync::Once = std::sync::Once::new();
-    let bindings = key_bindings(crate::ui::primary_modifier());
+    let mut bindings = key_bindings(crate::ui::primary_modifier());
+    // Control-Tab and Control-Shift-Tab open the tab switcher from a page too.
+    bindings.extend(crate::ui::tab_switcher::key_bindings().into_iter().filter(|binding| binding.predicate().is_none()));
     RESERVED.call_once(|| {
         for (id, binding) in bindings.iter().enumerate() {
             if let [keystroke] = binding.keystrokes()
@@ -292,8 +294,6 @@ use area_capture::AreaCaptureHost as _;
 pub(crate) mod boosts;
 mod bookmarks_bar;
 use boosts::BoostsHost as _;
-pub(crate) mod auto_archive;
-pub(crate) use auto_archive::expiry_scheduling_state;
 mod control;
 #[cfg(target_os = "macos")]
 mod chat_panel;
@@ -323,6 +323,7 @@ mod mini_player;
 mod notes;
 pub(crate) mod page_extras;
 mod page_fullscreen;
+mod page_menu;
 mod page_note;
 pub use page_extras::{
     BackToSearchResults, DescribeBoost, HideDistractingItems, HighlightSelection, ReopenClosedTab, WatchPage,
@@ -333,7 +334,6 @@ mod peek;
 mod sad_tab;
 mod screen_frames;
 mod share;
-#[cfg(target_os = "macos")]
 mod side_panel;
 mod sidebar;
 mod sidebar_drag;
@@ -354,8 +354,6 @@ mod web_app_install;
 pub use web_app_install::InstallCurrentSiteAsApp;
 mod webkit_addons;
 pub use webkit_addons::{AddAddonToWebKitPages, RemoveWebKitAddon};
-#[cfg(target_os = "macos")]
-pub(crate) use webkit_addons::{check_addon_updates, start_addon_updates};
 mod plugins;
 mod split;
 mod portrait;
@@ -456,7 +454,6 @@ pub struct BrowserWindow {
     #[cfg(target_os = "macos")]
     docked_devtools: devtools_dock::DockedDevTools,
     /// An extension's side panel beside the page (`window/side_panel.rs`).
-    #[cfg(target_os = "macos")]
     side_panels: side_panel::SidePanels,
     /// The chat panel on the edge across from the sidebar (`window/chat_panel.rs`).
     #[cfg(target_os = "macos")]
@@ -740,7 +737,6 @@ impl BrowserWindow {
             update_toast: Default::default(),
             #[cfg(target_os = "macos")]
             docked_devtools: Default::default(),
-            #[cfg(target_os = "macos")]
             side_panels: Default::default(),
             #[cfg(target_os = "macos")]
             chat_panel: Default::default(),
@@ -861,8 +857,6 @@ impl BrowserWindow {
                 this.came_forward(cx);
                 this.refresh_live_folders_if_due(window, cx);
                 this.refresh_extensions(cx);
-                // As the Mac app's window does as it comes forward.
-                this.archive_expired_today_tabs(window, cx);
             }
         }));
         // Open pages turn dark or light with the appearance, as Adaptive Dark Mode and a site's exception decide.
@@ -884,7 +878,6 @@ impl BrowserWindow {
             this.load_restored_pages(window, cx);
         }
         this.refresh_extensions(cx);
-        this.start_automatic_archival(window, cx);
         if this.session.shown_tab().is_none() {
             this.open_command_bar(CommandBarMode::NewTab, window, cx);
         }
@@ -1680,7 +1673,6 @@ impl BrowserWindow {
                 cx.notify();
             }
             PageEvent::Closed(page) => {
-                #[cfg(target_os = "macos")]
                 self.side_panel_page_closed(page);
                 if self.password_prompt.as_ref().is_some_and(|open| open.page == page) {
                     self.close_password_prompt(cx);
@@ -1784,10 +1776,13 @@ impl BrowserWindow {
             }
             // The page's context menu, a modifier's release and JavaScript dialogs (the Chrome engine on Windows and
             // Linux).
-            PageEvent::ContextMenu(..)
-            | PageEvent::ModifierReleased(_)
-            | PageEvent::DialogRequested { .. }
-            | PageEvent::DialogClosed { .. } => {}
+            PageEvent::ContextMenu(page, params) => self.show_page_context_menu(page, params, window, cx),
+            PageEvent::DialogRequested { dialog, kind, message, default_text, origin, .. } => {
+                self.show_page_dialog(dialog, kind, message, default_text, origin, window, cx);
+            }
+            // The tab switcher watches Control's state itself (`switcher.rs`); a withdrawn dialog's answer is
+            // ignored by the engine.
+            PageEvent::ModifierReleased(_) | PageEvent::DialogClosed { .. } => {}
             PageEvent::AllClosed => {}
         }
         cx.notify();
@@ -1825,12 +1820,6 @@ impl BrowserWindow {
 
     /// Closes a tab as a person does: a tab of Today goes to the Archive, as the Mac app archives it.
     fn close_tab_id(&mut self, tab: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.close_tab_id_with(tab, true, window, cx);
-    }
-
-    /// Closes a tab, a Today tab into the Archive; Undo brings it back when `registers_undo`, as for every tab the
-    /// person closes, and not for one archived by itself.
-    fn close_tab_id_with(&mut self, tab: &str, registers_undo: bool, window: &mut Window, cx: &mut Context<Self>) {
         let archived = self
             .session
             .tab_record(tab)
@@ -1850,7 +1839,6 @@ impl BrowserWindow {
         if self.session.tab(tab).is_some() {
             return;
         }
-        let place = place.filter(|_| registers_undo);
         let Some(storage) = &self.storage else {
             if let Some(place) = place {
                 self.session.record_closed(record, place, None);
@@ -1904,31 +1892,21 @@ impl BrowserWindow {
             self.set_space_profile(space_id, directory, window, cx);
             return;
         }
-        // Only macOS asks for now; elsewhere the Space moves at once.
-        let Some(view) = crate::platform::native_view(window) else {
-            self.set_space_profile(space_id, directory, window, cx);
-            return;
-        };
-        let (sender, receiver) = async_channel::bounded(1);
-        let question = openarc_native::Confirmation {
-            title: &format!("Change {space_title}’s Profile?"),
-            message: &format!(
-                "Each profile has different browser data, so you might get logged out of some websites, see \
-                 different Favorites up top, or need to reinstall extensions. {space_title} will use {profile_name}."
-            ),
-            confirm: "Change Profile",
-            cancel: "Cancel",
-            suppression: Some("Don’t ask again"),
-        };
-        // SAFETY: the window's view is live while the window is.
-        unsafe {
-            openarc_native::confirm_sheet(view, &question, move |confirmed, suppressed| {
-                sender.try_send((confirmed, suppressed)).ok();
-            });
-        }
+        let title = format!("Change {space_title}’s Profile?");
+        let message = format!(
+            "Each profile has different browser data, so you might get logged out of some websites, see different \
+             Favorites up top, or need to reinstall extensions. {space_title} will use {profile_name}."
+        );
         let (space_id, directory) = (space_id.to_owned(), directory.to_owned());
         cx.spawn_in(window, async move |this, cx| {
-            let Ok((confirmed, suppressed)) = receiver.recv().await else { return };
+            let question = openarc_native::Confirmation {
+                title: &title,
+                message: &message,
+                confirm: "Change Profile",
+                cancel: "Cancel",
+                suppression: Some("Don’t ask again"),
+            };
+            let (confirmed, suppressed) = crate::ui::dialogs::confirm(cx, &question).await;
             if !confirmed {
                 return;
             }
@@ -3264,9 +3242,9 @@ impl BrowserWindow {
     }
 
     /// Whether the window shows Settings' blurred background (on by default as in the Mac app): an incognito window
-    /// keeps its slate, and Windows and Linux the solid background.
+    /// keeps its slate, and Linux the solid background (Windows shows Mica).
     fn blurred_background(&self) -> bool {
-        cfg!(target_os = "macos")
+        crate::platform::WINDOW_BLUR
             && !self.windows.incognito
             && crate::ui::settings::prefs::flag(crate::ui::settings::prefs::key::BLURRED_BACKGROUND, true)
     }
@@ -3413,7 +3391,8 @@ impl BrowserWindow {
                             .rounded(px(12.))
                             .border_1()
                             .border_color(theme.sidebar_overlay_border),
-                    ),
+                    )
+                    .child(crate::platform::over_pages::marker()),
             )
             .child(handle.occlude())
             .into_any_element()
@@ -3523,12 +3502,9 @@ impl BrowserWindow {
         }
     }
 
-    /// What the side panels take of the page's frame at its trailing end (macOS).
+    /// What the side panels take of the page's frame at its trailing end.
     fn trailing_panel_reserve(&self) -> Pixels {
-        #[cfg(target_os = "macos")]
-        return if self.is_page_fullscreen() { px(0.) } else { self.side_panel_reserve() };
-        #[cfg(not(target_os = "macos"))]
-        px(0.)
+        if self.is_page_fullscreen() { px(0.) } else { self.side_panel_reserve() }
     }
 
     /// The command bar over the page, where the window draws it itself (macOS).
@@ -3730,6 +3706,7 @@ impl Render for BrowserWindow {
                                 .border_color(theme.sidebar_overlay_border)
                                 .opacity(border),
                         )
+                        .child(crate::platform::over_pages::marker())
                 })
             }
             _ => None,
@@ -3802,6 +3779,7 @@ impl Render for BrowserWindow {
             .relative()
             .overflow_hidden()
             .when(!blurred, |root| root.bg(theme.solid_background))
+            .child(crate::platform::over_pages::frame_start())
             .child(background)
             // The window's margins around the page move it, and a double click there zooms it.
             .when(!window.is_fullscreen(), |root| {
@@ -4065,8 +4043,7 @@ impl Render for BrowserWindow {
             })
             // An extension's side panel beside the page's frame.
             .children({
-                #[cfg(target_os = "macos")]
-                let panel = if page_fullscreen {
+                if page_fullscreen {
                     None
                 } else {
                     self.render_side_panel(
@@ -4079,10 +4056,7 @@ impl Render for BrowserWindow {
                         window,
                         cx,
                     )
-                };
-                #[cfg(not(target_os = "macos"))]
-                let panel: Option<AnyElement> = None;
-                panel
+                }
             })
             // The site toolbar and the bookmarks bar over the page, along its frame.
             .children(self.render_site_toolbar(content_left, content_width, &theme, window, cx))

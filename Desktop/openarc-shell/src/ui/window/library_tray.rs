@@ -762,7 +762,7 @@ impl BrowserWindow {
         };
         cx.spawn_in(window, async move |this, cx| {
             let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
-            let chosen = anchor.show(position, &menu);
+            let chosen = anchor.show(cx, position, &menu).await;
             // The pointer where the menu left it takes what lies under it again, as AppKit's tracking areas do once
             // a menu closes: the Library button under it shows its tooltip.
             cx.update(|window, cx| {

@@ -416,6 +416,18 @@ impl WebApp {
                     }
                 }
             }
+            PageEvent::DialogRequested { page, dialog, kind, message, default_text, origin } if self.owns_page(page) => {
+                crate::ui::dialogs::answer_page_dialog(
+                    self.engine.clone(),
+                    dialog,
+                    kind,
+                    message,
+                    default_text,
+                    origin,
+                    window,
+                    cx,
+                );
+            }
             _ => {}
         }
         if let Some(shown) = self.pages.last() {
@@ -575,32 +587,21 @@ impl WebApp {
     /// Uninstall: once the person agrees, the app's bundle goes to the Trash and the app quits; its browsing data
     /// stays, as AppKit's prompt says.
     fn uninstall(&mut self, _: &UninstallWebApp, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(view) = crate::platform::native_view(window) else { return };
         let message = tf("browser.web_app.uninstall_prompt.message", &[&self.configuration.name]);
         let title = t("browser.web_app.uninstall_prompt.title");
         let confirm = t("browser.web_app.uninstall_prompt.uninstall");
         let cancel = t("browser.action.cancel");
         let bundle = self.configuration.bundle_path.clone();
-        let (answers, answered) = async_channel::bounded::<bool>(1);
-        // SAFETY: the window's own live view, on the main thread.
-        unsafe {
-            openarc_native::confirm_sheet(
-                view,
-                &openarc_native::Confirmation {
-                    title: &title,
-                    message: &message,
-                    confirm: &confirm,
-                    cancel: &cancel,
-                    suppression: None,
-                },
-                move |confirmed, _| {
-                    answers.try_send(confirmed).ok();
-                },
-            );
-        }
-        cx.spawn(async move |_, cx| {
-            if answered.recv().await == Ok(true) && openarc_native::move_to_trash(&bundle) {
-                cx.update(|cx| cx.quit());
+        cx.spawn_in(window, async move |_, cx| {
+            let question = openarc_native::Confirmation {
+                title: &title,
+                message: &message,
+                confirm: &confirm,
+                cancel: &cancel,
+                suppression: None,
+            };
+            if crate::ui::dialogs::confirm(cx, &question).await.0 && openarc_native::move_to_trash(&bundle) {
+                cx.update(|_, cx| cx.quit()).ok();
             }
         })
         .detach();
@@ -647,7 +648,7 @@ impl WebApp {
             item(t("browser.web_app.cast_action"), has_page),
         ];
         cx.spawn_in(window, async move |this, cx| {
-            let Some(chosen) = anchor.show(position, &items) else { return };
+            let Some(chosen) = anchor.show(cx, position, &items).await else { return };
             this.update_in(cx, |this, window, cx| match chosen {
                 0 => this.show_info(&ShowWebAppInfo, window, cx),
                 1 => this.copy_url(&CopyUrl, window, cx),

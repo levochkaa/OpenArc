@@ -967,7 +967,7 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
         menu.push(MenuItem::separator());
         menu.push(MenuItem::new("All Site Settings…", true));
         cx.spawn_in(window, async move |this, cx| {
-            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             this.update_in(cx, |this, window, cx| {
                 if let Some(&value) = choices.get(chosen) {
                     set_site_setting(this.site_engine().as_ref(), this.site_page(), kind, value, &url);
@@ -1288,7 +1288,7 @@ impl BrowserWindow {
         ]);
         cx.spawn_in(window, async move |this, cx| {
             let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
-            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             let choice = items[chosen].1;
             this.update_in(cx, |this, window, cx| {
                 if matches!(choice, Choice::DeveloperMode) {

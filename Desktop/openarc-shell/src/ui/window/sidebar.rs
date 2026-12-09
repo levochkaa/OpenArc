@@ -2760,13 +2760,13 @@ impl BrowserWindow {
         // The menu runs its own event loop, so it shows outside this update, as the alerts its items ask in do.
         cx.spawn_in(window, async move |this, cx| {
             let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
-            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             let action = match (items[chosen].1.clone(), favorite_title) {
                 (TabMenuAction::EditPinnedUrl, _) => {
-                    TabMenuAction::SetPinnedUrl(openarc_native::prompt("Edit Pinned URL", &pinned_url))
+                    TabMenuAction::SetPinnedUrl(crate::ui::dialogs::prompt(cx, "Edit Pinned URL", &pinned_url).await)
                 }
                 (TabMenuAction::Rename, Some(title)) => {
-                    TabMenuAction::RenameFavorite(openarc_native::prompt("Rename Tab", &title))
+                    TabMenuAction::RenameFavorite(crate::ui::dialogs::prompt(cx, "Rename Tab", &title).await)
                 }
                 (action, _) => action,
             };
@@ -2842,7 +2842,7 @@ impl BrowserWindow {
         let tab_id = tab_id.to_owned();
         cx.spawn_in(window, async move |this, cx| {
             let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
-            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             let action = items[chosen].1.clone();
             this.update_in(cx, |this, window, cx| {
                 if matches!(action, TabMenuAction::ChangeIcon) {
@@ -4174,7 +4174,7 @@ impl BrowserWindow {
         let space_id = space_id.to_owned();
         cx.spawn_in(window, async move |this, cx| {
             let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
-            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             let action = items[chosen].1.clone();
             this.update_in(cx, |this, window, cx| match action {
                 SpaceMenuAction::ChangeIcon => {
@@ -4310,7 +4310,7 @@ impl BrowserWindow {
         let group = group_id.to_owned();
         cx.spawn_in(window, async move |this, cx| {
             let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
-            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             let choice = items[chosen].1;
             this.update_in(cx, |this, window, cx| match choice {
                 Choice::Rename => this.begin_rename_folder(&group, window, cx),
@@ -4391,7 +4391,7 @@ impl BrowserWindow {
         let folder_id = folder_id.to_owned();
         cx.spawn_in(window, async move |this, cx| {
             let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
-            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             let action = items[chosen].1.clone();
             this.update_in(cx, |this, window, cx| {
                 match action {
@@ -4577,11 +4577,14 @@ impl BrowserWindow {
         let members = members.to_vec();
         cx.spawn_in(window, async move |this, cx| {
             let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
-            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             let action = items[chosen].1.clone();
             // Rename asks in a modal alert of its own, outside any update, as the menu runs.
-            let renamed =
-                matches!(action, SplitMenuAction::Rename).then(|| openarc_native::prompt("Rename Split View…", &title));
+            let renamed = if matches!(action, SplitMenuAction::Rename) {
+                Some(crate::ui::dialogs::prompt(cx, "Rename Split View…", &title).await)
+            } else {
+                None
+            };
             this.update_in(cx, |this, window, cx| {
                 this.apply_split_menu(&group_id, &members, action, renamed, position, window, cx);
             })

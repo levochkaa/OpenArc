@@ -399,7 +399,7 @@ impl CommandBar {
         let position = gpui::point(bounds.left(), bounds.bottom() + px(8.));
         // The menu runs its own event loop, so it shows outside this update.
         cx.spawn_in(window, async move |this, cx| {
-            let Some(chosen) = anchor.show(position, &items) else { return };
+            let Some(chosen) = anchor.show(cx, position, &items).await else { return };
             this.update(cx, |this, cx| {
                 if let Some((value, _)) = chosen.checked_sub(1).and_then(|index| SEARCH_ENGINES.get(index)) {
                     prefs::set_text(key::SEARCH_ENGINE, Some(value));

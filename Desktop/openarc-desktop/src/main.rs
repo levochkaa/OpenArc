@@ -1,7 +1,7 @@
 //! The GPUI shell as its own executable, for Windows and Linux (docs/gpui-shell.md). It also runs
 //! CEF's other processes: CEF starts them from this executable with a `--type` argument.
 
-use openarc_shell::{CefSettings, EngineChoice, LaunchOptions, data_directory};
+use openarc_shell::{CefSettings, EngineChoice, LaunchOptions, data_directory, saved_chromium_engine};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -12,10 +12,15 @@ fn main() {
     let executable = std::env::current_exe().ok();
     let data = data_directory();
     // `--openarc-engine=chrome` runs OpenArc's Chrome engine from `chrome-engine` beside this executable instead of
-    // CEF.
-    let engine = if args.iter().any(|arg| arg == "--openarc-engine=chrome") {
-        let directory = executable.as_deref().and_then(|path| path.parent()).map(|path| path.join("chrome-engine"));
-        let binary = directory.unwrap_or_default().join(if cfg!(windows) { "chrome.exe" } else { "chrome" });
+    // CEF; without an `--openarc-engine=`, the engine Settings picked, where this build carries it.
+    let directory = executable.as_deref().and_then(|path| path.parent()).map(|path| path.join("chrome-engine"));
+    let binary = directory.unwrap_or_default().join(if cfg!(windows) { "chrome.exe" } else { "chrome" });
+    let chosen = args.iter().find_map(|arg| arg.strip_prefix("--openarc-engine=").map(str::to_owned));
+    let chrome = match chosen.as_deref() {
+        Some(engine) => engine == "chrome",
+        None => saved_chromium_engine(&data).as_deref() == Some("chrome") && binary.exists(),
+    };
+    let engine = if chrome {
         EngineChoice::Chrome { framework_binary: binary.to_string_lossy().into_owned(), arguments: Vec::new() }
     } else {
         EngineChoice::Cef

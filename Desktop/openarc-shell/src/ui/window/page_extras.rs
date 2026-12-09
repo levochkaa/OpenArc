@@ -248,7 +248,7 @@ impl BrowserWindow {
             items.extend(entries.iter().map(|(_, title)| MenuItem::new(title.clone(), true).symbol("globe")));
         }
         cx.spawn_in(window, async move |this, cx| {
-            let Some(chosen) = anchor.show(position, &items) else { return };
+            let Some(chosen) = anchor.show(cx, position, &items).await else { return };
             let Some((id, _)) = chosen.checked_sub(1).and_then(|index| entries.get(index).cloned()) else { return };
             this.update_in(cx, |this, window, cx| this.reopen_closed_tab(&ReopenClosedTab(id), window, cx)).ok();
         })

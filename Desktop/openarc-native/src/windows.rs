@@ -6,11 +6,14 @@ use std::{ffi::c_void, ptr::NonNull, sync::Once};
 use windows_sys::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
-        Graphics::Gdi::{BeginPaint, CreateRoundRectRgn, EndPaint, PAINTSTRUCT, SetWindowRgn},
+        Graphics::Gdi::{
+            BeginPaint, CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, EndPaint, PAINTSTRUCT, RGN_DIFF,
+            SetWindowRgn,
+        },
         System::LibraryLoader::GetModuleHandleW,
         UI::{
             HiDpi::GetDpiForWindow,
-            Input::KeyboardAndMouse::SetFocus,
+            Input::KeyboardAndMouse::{GetKeyState, SetFocus, VK_CONTROL},
             WindowsAndMessaging::{
                 CreateWindowExW, DefWindowProcW, DestroyWindow, GA_ROOT, GW_CHILD, GWLP_USERDATA, GetAncestor,
                 GetClientRect, GetWindow, GetWindowLongPtrW, HWND_BOTTOM, IDC_ARROW, LoadCursorW, RegisterClassW,
@@ -63,19 +66,33 @@ unsafe fn fit_children(holder: HWND) {
     }
 }
 
+thread_local! {
+    /// Each holder's holes: where the window draws over its page, in device pixels from the holder's top left.
+    static HOLES: std::cell::RefCell<std::collections::HashMap<usize, Vec<(i32, i32, i32, i32)>>> =
+        std::cell::RefCell::default();
+}
+
 /// Rounds the holder's corners, which clips the page inside: GPUI's own corner overlay is under the page's window.
-/// The radius, in logical pixels times 100, is the window's user data.
+/// The radius, in logical pixels times 100, is the window's user data. The holder's holes are cut out of it too, so
+/// what the window draws over the page shows there.
 unsafe fn round_corners(holder: HWND) {
     unsafe {
         let radius_hundredths = GetWindowLongPtrW(holder, GWLP_USERDATA);
-        if radius_hundredths <= 0 {
+        let holes = HOLES.with(|holes| holes.borrow().get(&(holder as usize)).cloned().unwrap_or_default());
+        if radius_hundredths <= 0 && holes.is_empty() {
+            SetWindowRgn(holder, std::ptr::null_mut(), 1);
             return;
         }
         let mut bounds: RECT = std::mem::zeroed();
         GetClientRect(holder, &mut bounds);
-        let diameter = (radius_hundredths as f32 / 100. * GetDpiForWindow(holder) as f32 / 96. * 2.).round() as i32;
+        let diameter = (radius_hundredths.max(0) as f32 / 100. * GetDpiForWindow(holder) as f32 / 96. * 2.).round() as i32;
         // The region's right and bottom edges are exclusive; the window owns the region once set.
         let region = CreateRoundRectRgn(0, 0, bounds.right + 1, bounds.bottom + 1, diameter, diameter);
+        for (x, y, width, height) in holes {
+            let hole = CreateRectRgn(x, y, x + width, y + height);
+            CombineRgn(region, region, hole, RGN_DIFF);
+            DeleteObject(hole);
+        }
         SetWindowRgn(holder, region, 1);
     }
 }
@@ -105,6 +122,32 @@ unsafe extern "system" fn holder_procedure(hwnd: HWND, message: u32, wparam: WPA
             }
             _ => DefWindowProcW(hwnd, message, wparam, lparam),
         }
+    }
+}
+
+/// Cuts `holes` (x, y, width, height in device pixels from the holder's top left) out of a page holder
+/// ([`PageContainer::view`]), and so out of its page, where the window draws over the page.
+///
+/// # Safety
+///
+/// `holder` must be a live page holder of this thread.
+pub unsafe fn set_page_holes(holder: *mut c_void, holes: Vec<(i32, i32, i32, i32)>) {
+    let key = holder as usize;
+    let changed = HOLES.with(|all| {
+        let mut all = all.borrow_mut();
+        if all.get(&key).map_or(holes.is_empty(), |kept| *kept == holes) {
+            return false;
+        }
+        if holes.is_empty() {
+            all.remove(&key);
+        } else {
+            all.insert(key, holes);
+        }
+        true
+    });
+    if changed {
+        // SAFETY: the caller vouches for the holder.
+        unsafe { round_corners(holder) }
     }
 }
 
@@ -176,6 +219,7 @@ impl Default for PageContainer {
 
 impl Drop for PageContainer {
     fn drop(&mut self) {
+        HOLES.with(|holes| holes.borrow_mut().remove(&(self.0.as_ptr() as usize)));
         // SAFETY: GPUI gave the window back when its native view went, which happens before this.
         unsafe { DestroyWindow(self.0.as_ptr()) };
     }
@@ -263,4 +307,37 @@ pub(crate) fn client_area_animation_off() -> bool {
     // SAFETY: SPI_GETCLIENTAREAANIMATION writes a BOOL.
     let ok = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut on).cast(), 0) };
     ok != 0 && on == 0
+}
+
+/// Whether a Control key is down, as the keys this thread has taken left it: a page's windows are this thread's, so
+/// its key presses and releases count too.
+pub fn control_down() -> Option<bool> {
+    // SAFETY: no pointers; reads the thread's keyboard state.
+    let state = unsafe { GetKeyState(VK_CONTROL as i32) };
+    Some(state < 0)
+}
+
+/// Gives a pop-up window the system's acrylic backdrop for transient windows (`DWMSBT_TRANSIENTWINDOW`, Windows 11
+/// 22H2 and later), as Windows' own menus show it: false where the system has none.
+///
+/// # Safety
+///
+/// `popup` must be a live HWND.
+pub unsafe fn set_acrylic_backdrop(popup: *mut c_void) -> bool {
+    use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
+    /// `DWMWA_SYSTEMBACKDROP_TYPE`.
+    const SYSTEM_BACKDROP_TYPE: u32 = 38;
+    /// `DWMSBT_TRANSIENTWINDOW`.
+    const TRANSIENT_WINDOW: u32 = 3;
+    let backdrop = TRANSIENT_WINDOW;
+    // SAFETY: the caller vouches for the window; the value outlives the call.
+    let result = unsafe {
+        DwmSetWindowAttribute(
+            popup,
+            SYSTEM_BACKDROP_TYPE,
+            &backdrop as *const u32 as *const c_void,
+            std::mem::size_of::<u32>() as u32,
+        )
+    };
+    result == 0
 }

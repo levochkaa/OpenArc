@@ -24,6 +24,9 @@ use crate::engine::{PageEngine, PageId};
 pub struct PageSurface {
     view: NativeView,
     container: openarc_native::PageContainer,
+    /// Where the page was laid out last, in the window (Windows).
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    laid_out: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -38,7 +41,7 @@ impl PageSurface {
         // SAFETY: the container is a new view or window in no hierarchy; GPUI keeps it while the view lives.
         let view = unsafe { NativeView::new(container.view(), window, cx)? };
         reserve(&view);
-        Ok(Self { view, container })
+        Ok(Self { view, container, laid_out: Rc::default() })
     }
 
     /// The handle the engine embeds the page into.
@@ -94,9 +97,37 @@ impl PageSurface {
     /// The page is about to close; a native view hands the keyboard back itself.
     pub fn yield_focus(&self) {}
 
-    /// The element that shows the page.
+    /// The element that shows the page. On Windows the page's holder leaves out what the window draws over it
+    /// ([`over_pages`]).
     pub fn element(&self) -> AnyElement {
+        #[cfg(windows)]
+        {
+            use gpui::{ParentElement as _, Styled as _};
+            let holder = self.parent() as usize;
+            let laid_out = self.laid_out.clone();
+            let holes = gpui::canvas(
+                |_, _, _| {},
+                move |bounds, _, window, _| {
+                    laid_out.set(Some(bounds));
+                    let holes = over_pages::holes(window, bounds);
+                    // SAFETY: the holder lives while the surface does, which keeps this element's window.
+                    unsafe { openarc_native::set_page_holes(holder as *mut c_void, holes) };
+                },
+            )
+            .absolute()
+            .size_full();
+            return gpui::div().relative().size_full().child(self.view.clone()).child(holes).into_any_element();
+        }
+        #[cfg(not(windows))]
         self.view.clone().into_any_element()
+    }
+
+    /// Where the page was laid out last, in the window's points (Windows, Linux).
+    pub fn laid_out(&self) -> Option<gpui::Bounds<gpui::Pixels>> {
+        #[cfg(windows)]
+        return self.laid_out.get();
+        #[cfg(not(windows))]
+        None
     }
 
     pub fn set_background(&self, color: gpui::Hsla, cx: &mut App) {
@@ -141,6 +172,10 @@ pub struct PageSurface {
     focus_handle: FocusHandle,
     page: Rc<std::cell::RefCell<Option<(PageId, Rc<dyn PageEngine>)>>>,
     placed: Rc<std::cell::Cell<Option<(i32, i32, i32, i32)>>>,
+    /// What the window drew over the page when it was placed last: cut out of the holder.
+    holes: Rc<std::cell::RefCell<Vec<(i32, i32, i32, i32)>>>,
+    /// Where the page was laid out last, in the window's points.
+    laid_out: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
 }
 
 #[cfg(target_os = "linux")]
@@ -151,7 +186,14 @@ impl PageSurface {
         anyhow::ensure!(!parent.is_null(), "pages need an X11 window (set DISPLAY; XWayland works)");
         let holder = openarc_native::PageHolder::new(parent as usize as u64)
             .ok_or_else(|| anyhow::anyhow!("no X11 display for the page holder"))?;
-        Ok(Self { holder, focus_handle: cx.focus_handle(), page: Rc::default(), placed: Rc::default() })
+        Ok(Self {
+            holder,
+            focus_handle: cx.focus_handle(),
+            page: Rc::default(),
+            placed: Rc::default(),
+            holes: Rc::default(),
+            laid_out: Rc::default(),
+        })
     }
 
     /// The holder's X11 id: the engine makes the page a child window of it.
@@ -171,7 +213,7 @@ impl PageSurface {
 
     /// Takes the page off the screen until its element is laid out again.
     pub fn hide(&self) {
-        self.holder.place((0, 0, 0, 0), 0);
+        self.holder.place((0, 0, 0, 0), 0, &[]);
         self.placed.set(None);
     }
 
@@ -200,15 +242,20 @@ impl PageSurface {
     }
 
     /// An element that moves the page's holder to where it is laid out, in device pixels, and fits the
-    /// page's own window to it. It carries the surface's focus, so actions dispatched while the page is
-    /// focused reach the window.
+    /// page's own window to it, leaving out what the window draws over it ([`over_pages`]). It carries the
+    /// surface's focus, so actions dispatched while the page is focused reach the window.
     pub fn element(&self) -> AnyElement {
         use gpui::{InteractiveElement as _, ParentElement as _};
         let page = self.page.clone();
         let placed = self.placed.clone();
+        let kept_holes = self.holes.clone();
+        let laid_out = self.laid_out.clone();
         let holder = self.holder.window();
+        // Placed as the window paints, once everything drawn over the page has been laid out.
         let canvas = gpui::canvas(
-            move |bounds, window, _| {
+            |_, _, _| {},
+            move |bounds, _, window, _| {
+                laid_out.set(Some(bounds));
                 let scale = window.scale_factor();
                 let device = (
                     (f32::from(bounds.origin.x) * scale).round() as i32,
@@ -216,20 +263,28 @@ impl PageSurface {
                     (f32::from(bounds.size.width) * scale).round() as i32,
                     (f32::from(bounds.size.height) * scale).round() as i32,
                 );
-                if placed.get() != Some(device) {
+                let holes = over_pages::holes(window, bounds);
+                if placed.get() != Some(device) || *kept_holes.borrow() != holes {
                     // A page window covers GPUI's corner overlay, so the holder itself is rounded.
                     let radius = (f32::from(crate::ui::theme::CONTENT_RADIUS) * scale).round() as i32;
-                    crate::platform::place_holder(holder, device, radius);
-                    if let Some((page, engine)) = page.borrow().as_ref() {
+                    crate::platform::place_holder(holder, device, radius, &holes);
+                    if placed.get() != Some(device)
+                        && let Some((page, engine)) = page.borrow().as_ref()
+                    {
                         engine.set_bounds(*page, (0, 0, device.2, device.3));
                     }
                     placed.set(Some(device));
+                    *kept_holes.borrow_mut() = holes;
                 }
             },
-            |_, _, _, _| {},
         )
         .size_full();
         gpui::div().track_focus(&self.focus_handle).size_full().child(canvas).into_any_element()
+    }
+
+    /// Where the page was laid out last, in the window's points.
+    pub fn laid_out(&self) -> Option<gpui::Bounds<gpui::Pixels>> {
+        self.laid_out.get()
     }
 
     pub fn set_background(&self, _color: gpui::Hsla, _cx: &mut App) {}
@@ -246,10 +301,10 @@ impl PageSurface {
 
 /// Moves a page holder by its X11 id.
 #[cfg(target_os = "linux")]
-fn place_holder(holder: u64, bounds: (i32, i32, i32, i32), radius: i32) {
+fn place_holder(holder: u64, bounds: (i32, i32, i32, i32), radius: i32, holes: &[(i32, i32, i32, i32)]) {
     // A holder of the same id, borrowed for the call: placing it never destroys it.
     let borrowed = std::mem::ManuallyDrop::new(openarc_native::PageHolder::from_window(holder));
-    borrowed.place(bounds, radius);
+    borrowed.place(bounds, radius, holes);
 }
 
 #[cfg(target_os = "linux")]
@@ -352,37 +407,44 @@ pub fn exclude_from_windows_menu(window: &Window) {
     let _ = window;
 }
 
-/// Where a context menu shows: the window's view (macOS), taken before the menu opens.
+/// Where a context menu shows: the window's view (macOS), or the window itself where the shell draws its menus
+/// (Windows, Linux: `ui::popup_menu`), taken before the menu opens.
 #[derive(Clone, Copy)]
-pub struct MenuAnchor(#[cfg_attr(not(target_os = "macos"), allow(dead_code))] *mut c_void);
+pub struct MenuAnchor {
+    #[cfg(target_os = "macos")]
+    view: *mut c_void,
+    #[cfg(not(target_os = "macos"))]
+    window: gpui::AnyWindowHandle,
+}
 
 impl MenuAnchor {
     pub fn of(window: &Window) -> Option<Self> {
         #[cfg(target_os = "macos")]
-        return ns_view(window).map(Self);
+        return ns_view(window).map(|view| Self { view });
         #[cfg(not(target_os = "macos"))]
-        {
-            let _ = window;
-            None
-        }
+        Some(Self { window: window.window_handle() })
     }
 
     /// Shows a context menu at `position` (points from the window's top left) and waits for the choice: the
-    /// chosen item's index. macOS shows the system's menu, as the AppKit interface does. Call it outside any
-    /// GPUI update: the menu runs its own event loop, which GPUI's events must be able to reach.
-    pub fn show(self, position: gpui::Point<gpui::Pixels>, items: &[openarc_native::MenuItem]) -> Option<usize> {
+    /// chosen item's index. macOS shows the system's menu, as the AppKit interface does; Windows and Linux the
+    /// shell's own in pop-up windows over the page. Call it outside any GPUI update: the Mac's menu runs its own
+    /// event loop, which GPUI's events must be able to reach.
+    pub async fn show(
+        self,
+        cx: &gpui::AsyncApp,
+        position: gpui::Point<gpui::Pixels>,
+        items: &[openarc_native::MenuItem],
+    ) -> Option<usize> {
         #[cfg(target_os = "macos")]
         {
+            let _ = cx;
             // SAFETY: the view was live when the anchor was taken, and the window outlives its menu's task.
             unsafe {
-                openarc_native::popup_menu(self.0, f32::from(position.x) as f64, f32::from(position.y) as f64, items)
+                openarc_native::popup_menu(self.view, f32::from(position.x) as f64, f32::from(position.y) as f64, items)
             }
         }
         #[cfg(not(target_os = "macos"))]
-        {
-            let _ = (position, items);
-            None
-        }
+        crate::ui::popup_menu::show(self.window, cx, position, items).await
     }
 }
 
@@ -517,6 +579,83 @@ pub fn perform_close(window: &mut Window, cx: &mut App) {
     });
 }
 
+/// What a window draws over its pages (Windows, Linux), where a page is a child window that covers GPUI's drawing:
+/// each page's holder leaves those parts out, so the panels, palettes and pills drawn over a page in the window show
+/// there, as they do over the Mac's pages, and take the pointer there.
+pub mod over_pages {
+    use std::{cell::RefCell, collections::HashMap};
+
+    use gpui::{Bounds, IntoElement, Pixels, Styled as _, Window, WindowId};
+
+    thread_local! {
+        static DRAWN: RefCell<HashMap<WindowId, Vec<Bounds<Pixels>>>> = RefCell::default();
+    }
+
+    /// Starts a frame of the window: what was over its pages in the last one no longer counts. The first child of
+    /// the window's root, so it is laid out before anything over the pages.
+    pub fn frame_start() -> impl IntoElement {
+        gpui::canvas(
+            |_, window, _| {
+                if super::PAGES_COVER_THE_WINDOW {
+                    let id = window.window_handle().window_id();
+                    DRAWN.with(|drawn| drawn.borrow_mut().remove(&id));
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .size_0()
+    }
+
+    /// Marks its parent as drawn over the pages: put it into an element over a page, as its last child.
+    pub fn marker() -> impl IntoElement {
+        gpui::canvas(
+            |bounds, window, _| {
+                if super::PAGES_COVER_THE_WINDOW && bounds.size.width > Pixels::ZERO && bounds.size.height > Pixels::ZERO {
+                    let id = window.window_handle().window_id();
+                    DRAWN.with(|drawn| {
+                        let mut drawn = drawn.borrow_mut();
+                        let parts = drawn.entry(id).or_default();
+                        if !parts.contains(&bounds) {
+                            parts.push(bounds);
+                        }
+                    });
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+    }
+
+    /// The parts of a page laid out at `page` that the window draws over, in device pixels from the page's top
+    /// left.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    pub(crate) fn holes(window: &Window, page: Bounds<Pixels>) -> Vec<(i32, i32, i32, i32)> {
+        let id = window.window_handle().window_id();
+        let scale = window.scale_factor();
+        DRAWN.with(|drawn| {
+            let drawn = drawn.borrow();
+            let Some(parts) = drawn.get(&id) else { return Vec::new() };
+            parts
+                .iter()
+                .filter_map(|part| {
+                    let over = part.intersect(&page);
+                    (over.size.width > Pixels::ZERO && over.size.height > Pixels::ZERO).then(|| {
+                        let left = (f32::from(over.origin.x - page.origin.x) * scale).floor() as i32;
+                        let top = (f32::from(over.origin.y - page.origin.y) * scale).floor() as i32;
+                        let right = (f32::from(over.right() - page.origin.x) * scale).ceil() as i32;
+                        let bottom = (f32::from(over.bottom() - page.origin.y) * scale).ceil() as i32;
+                        (left, top, right - left, bottom - top)
+                    })
+                })
+                .collect()
+        })
+    }
+}
+
 /// Whether a page's native view covers whatever GPUI draws under it in the window. On macOS GPUI composites
 /// pages beneath its own content and draws popovers over them; elsewhere a page is a child window, so what
 /// shows over a page goes into a window of its own ([`own_popup`]).
@@ -628,9 +767,10 @@ pub fn popover_disappear(window: &Window, tip: gpui::Point<gpui::Pixels>, durati
 pub const POPOVER_DISAPPEAR_DURATION: std::time::Duration = std::time::Duration::from_millis(520);
 
 /// The window's background blurring what lies behind it, as the AppKit interface's `BrowserChromeBackgroundNSView`
-/// in its blurred mode (Settings' blurred background), or its solid color: a transparent window over AppKit's
-/// material (the HUD window's in the dark, the sidebar's in the light, with their tint). macOS only; elsewhere the
-/// window stays solid.
+/// in its blurred mode (Settings' blurred background), or its solid color: on macOS a transparent window over
+/// AppKit's material (the HUD window's in the dark, the sidebar's in the light, with their tint); on Windows 11 the
+/// system's Mica backdrop, tinted light or dark with the window. Linux keeps the solid color: X11 has no blur a
+/// window can ask for ([`WINDOW_BLUR`]).
 pub fn set_window_blur(window: &mut Window, blurred: bool, dark: bool) {
     #[cfg(target_os = "macos")]
     {
@@ -644,8 +784,37 @@ pub fn set_window_blur(window: &mut Window, blurred: bool, dark: bool) {
             unsafe { openarc_native::window_backdrop(view, blurred, dark) };
         }
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        let _ = dark;
+        window.set_background_appearance(if blurred {
+            gpui::WindowBackgroundAppearance::MicaBackdrop
+        } else {
+            gpui::WindowBackgroundAppearance::Opaque
+        });
+    }
+    #[cfg(target_os = "linux")]
     let _ = (window, blurred, dark);
+}
+
+/// Whether the window can blur what lies behind it ([`set_window_blur`]); where it can't, the window draws its solid
+/// color whatever the setting says.
+pub const WINDOW_BLUR: bool = cfg!(any(target_os = "macos", target_os = "windows"));
+
+/// Windows: gives a pop-up window (made with a transparent background) the system's acrylic backdrop, as Windows'
+/// own menus have; false where the system has none, so the pop-up fills itself instead.
+pub fn acrylic_popup(window: &Window) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        let popup = native_window(window);
+        // SAFETY: the window's own live HWND, on its thread.
+        return !popup.is_null() && unsafe { openarc_native::set_acrylic_backdrop(popup) };
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = window;
+        false
+    }
 }
 
 /// macOS: opens a floating menu's window with `BrowserFloatingMenu`'s motion around its `tail` (points from the

@@ -21,11 +21,6 @@ impl BrowserWindow {
             self.engine.installed_extensions(&profile).map(|json| extensions::parse(&json)).unwrap_or_default();
         let pinned = extensions::pinned(&installed);
         if installed != self.extensions || pinned != self.pinned_extensions {
-            // WebKit pages keep Chromium's extensions on or off in step.
-            #[cfg(target_os = "macos")]
-            if installed != self.extensions {
-                crate::engine::webkit::chromium_extensions_changed();
-            }
             self.extensions = installed;
             self.pinned_extensions = pinned;
             cx.notify();
@@ -50,7 +45,6 @@ impl BrowserWindow {
             // The side panel the action asked for; one that ran by itself or failed opens the extension's side
             // panel too, if it has one (`BrowserChromeModel.openExtension`).
             Err(ActionResult::SidePanel | ActionResult::Handled | ActionResult::Failed) => {
-                #[cfg(target_os = "macos")]
                 self.open_extension_side_panel(id, window, cx);
             }
             Err(ActionResult::Popup(_)) => {}
@@ -71,7 +65,7 @@ impl BrowserWindow {
         let items = menu_items(&extension, pinned, self.session.shown_tab().map(|tab| tab.url()));
         let id = id.to_owned();
         cx.spawn_in(window, async move |this, cx| {
-            let Some(choice) = show_menu(&anchor, position, &items) else { return };
+            let Some(choice) = show_menu(&anchor, cx, position, &items).await else { return };
             this.update_in(cx, |this, window, cx| {
                 match choice {
                     MenuChoice::Store => this.open_url_in_new_tab(&store_url(&id), window, cx),
@@ -208,13 +202,14 @@ pub(crate) fn menu_items(
 }
 
 /// Shows the menu at `position` and answers what its chosen item does.
-pub(crate) fn show_menu(
+pub(crate) async fn show_menu(
     anchor: &crate::platform::MenuAnchor,
+    cx: &gpui::AsyncApp,
     position: gpui::Point<gpui::Pixels>,
     items: &[(openarc_native::MenuItem, MenuChoice)],
 ) -> Option<MenuChoice> {
     let menu: Vec<openarc_native::MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
-    anchor.show(position, &menu).map(|chosen| items[chosen].1)
+    anchor.show(cx, position, &menu).await.map(|chosen| items[chosen].1)
 }
 
 /// The extension's page in the Web Store.

@@ -63,9 +63,11 @@ static void RoundCorners(Display* display, Window holder, int width, int height,
   free(rows);
 }
 
-/// Places the holder in its parent in device pixels, with corners rounded by `radius` device pixels; an empty
-/// size takes it off the screen.
-void oa_native_x11_holder_place(uint64_t holder, int x, int y, int width, int height, int radius) {
+/// Places the holder in its parent in device pixels, with corners rounded by `radius` device pixels and `count`
+/// rectangles (x, y, width, height in device pixels from the holder's top left, four ints each) cut out of it, where
+/// the window draws over the page; an empty size takes it off the screen.
+void oa_native_x11_holder_place(uint64_t holder, int x, int y, int width, int height, int radius, const int* holes,
+                                int count) {
   Display* display = HolderDisplay();
   if (!display || !holder) {
     return;
@@ -75,6 +77,19 @@ void oa_native_x11_holder_place(uint64_t holder, int x, int y, int width, int he
   } else {
     XMoveResizeWindow(display, (Window)holder, x, y, (unsigned)width, (unsigned)height);
     RoundCorners(display, (Window)holder, width, height, radius);
+    if (holes && count > 0) {
+      XRectangle* cut = calloc((size_t)count, sizeof(XRectangle));
+      if (cut) {
+        for (int index = 0; index < count; index++) {
+          const int* hole = holes + index * 4;
+          const XRectangle rectangle = {(short)hole[0], (short)hole[1], (unsigned short)hole[2],
+                                        (unsigned short)hole[3]};
+          cut[index] = rectangle;
+        }
+        XShapeCombineRectangles(display, (Window)holder, ShapeBounding, 0, 0, cut, count, ShapeSubtract, Unsorted);
+        free(cut);
+      }
+    }
     XMapWindow(display, (Window)holder);
   }
   XFlush(display);
@@ -147,4 +162,23 @@ void oa_native_x11_holder_destroy(uint64_t holder) {
     XDestroyWindow(display, (Window)holder);
     XFlush(display);
   }
+}
+
+/// Whether a Control key is down now, as the X server's modifier state says: 1 down, 0 up, -1 without a display.
+int oa_native_x11_control_down(void) {
+  Display* display = HolderDisplay();
+  if (!display) {
+    return -1;
+  }
+  Window root = 0;
+  Window child = 0;
+  int root_x = 0;
+  int root_y = 0;
+  int x = 0;
+  int y = 0;
+  unsigned int mask = 0;
+  if (!XQueryPointer(display, DefaultRootWindow(display), &root, &child, &root_x, &root_y, &x, &y, &mask)) {
+    return -1;
+  }
+  return (mask & ControlMask) ? 1 : 0;
 }

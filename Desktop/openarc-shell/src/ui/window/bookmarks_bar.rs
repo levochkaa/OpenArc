@@ -909,6 +909,7 @@ impl BrowserWindow {
                         this.perform_bookmark_drop(dragged, window, cx);
                     }))
                     .child(div().relative().w_full().h(px(content)).children(rows).children(empty).children(indicator))
+                    .child(crate::platform::over_pages::marker())
                     .into_any_element(),
             );
         }
@@ -1117,7 +1118,7 @@ impl BrowserWindow {
         let page = self.session.shown_tab().map(|tab| (tab.display_title(), tab.url().to_owned())).unwrap_or_default();
         cx.spawn_in(window, async move |this, cx| {
             let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
-            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             let choice = items[chosen].1;
             // The editor runs its own event loop, outside any update.
             let edited = match (choice, &item) {

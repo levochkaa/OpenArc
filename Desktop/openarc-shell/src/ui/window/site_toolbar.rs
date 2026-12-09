@@ -776,7 +776,7 @@ impl BrowserWindow {
         }
         cx.spawn_in(window, async move |this, cx| {
             let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
-            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             let choice = items[chosen].1;
             this.update_in(cx, |this, window, cx| match choice {
                 Choice::Copy => this.copy_shown_link(cx),
@@ -875,7 +875,7 @@ impl BrowserWindow {
         ];
         cx.spawn_in(window, async move |this, cx| {
             let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
-            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             let choice = items[chosen].1;
             this.update_in(cx, |this, window, cx| match choice {
                 Choice::Add => window.dispatch_action(Box::new(super::AddSplitView), cx),

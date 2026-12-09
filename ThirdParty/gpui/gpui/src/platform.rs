@@ -1332,19 +1332,6 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
         detail: Option<&str>,
         answers: &[PromptButton],
     ) -> Option<oneshot::Receiver<usize>>;
-    /// A prompt showing `icon` (an image file's bytes) in place of the app's icon, where the platform can; elsewhere
-    /// the icon is left out.
-    fn prompt_with_icon(
-        &self,
-        level: PromptLevel,
-        msg: &str,
-        detail: Option<&str>,
-        answers: &[PromptButton],
-        icon: Option<&[u8]>,
-    ) -> Option<oneshot::Receiver<usize>> {
-        let _ = icon;
-        self.prompt(level, msg, detail, answers)
-    }
     fn activate(&self);
     /// Requests that the operating system draw attention to this window.
     fn request_attention(&self) {}

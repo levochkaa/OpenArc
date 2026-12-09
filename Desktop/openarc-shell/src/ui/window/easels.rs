@@ -98,10 +98,8 @@ impl BrowserWindow {
 
     /// Delete Easel asks first: the drawing cannot come back.
     pub(super) fn confirm_delete_easel(&mut self, easel_id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(view) = crate::platform::native_view(window) else { return };
         let easel_id = easel_id.to_owned();
         cx.spawn_in(window, async move |this, cx| {
-            let (sender, receiver) = async_channel::bounded(1);
             let question = openarc_native::Confirmation {
                 title: "Are you sure you want to delete this Easel?",
                 message: "Doing so will delete the Easel permanently.",
@@ -109,13 +107,7 @@ impl BrowserWindow {
                 cancel: "Cancel",
                 suppression: None,
             };
-            // SAFETY: the window's view is live while the window is.
-            unsafe {
-                openarc_native::confirm_sheet(view, &question, move |confirmed, _| {
-                    sender.try_send(confirmed).ok();
-                });
-            }
-            if receiver.recv().await.unwrap_or(false) {
+            if crate::ui::dialogs::confirm(cx, &question).await.0 {
                 this.update_in(cx, |this, window, cx| this.delete_easel(&easel_id, window, cx)).ok();
             }
         })

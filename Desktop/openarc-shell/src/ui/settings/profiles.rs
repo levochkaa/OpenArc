@@ -167,23 +167,28 @@ fn profile_rows(colors: &Colors) -> Vec<AnyElement> {
                 t("browser.settings.profiles.rename"),
                 true,
                 colors,
-                move |_, cx| {
+                move |window, cx| {
                     let (directory, current_name, shown) = renamed.clone();
-                    cx.defer(move |cx| {
-                        let Some(name) = openarc_native::name_prompt(
-                            &t("browser.settings.profiles.rename_prompt.title"),
-                            &shown,
-                            &shown,
-                            &t("browser.settings.profiles.rename_prompt.confirm"),
-                        ) else {
-                            return;
-                        };
-                        if let Some(store) = profile_store() {
-                            store.rename_profile(directory, current_name, name);
-                            crate::profiles::refresh();
-                        }
-                        refresh(cx);
-                    });
+                    window
+                        .spawn(cx, async move |cx| {
+                            let Some(name) = crate::ui::dialogs::name_prompt(
+                                cx,
+                                &t("browser.settings.profiles.rename_prompt.title"),
+                                &shown,
+                                &shown,
+                                &t("browser.settings.profiles.rename_prompt.confirm"),
+                            )
+                            .await
+                            else {
+                                return;
+                            };
+                            if let Some(store) = profile_store() {
+                                store.rename_profile(directory, current_name, name);
+                                crate::profiles::refresh();
+                            }
+                            cx.update(|_, cx| refresh(cx)).ok();
+                        })
+                        .detach();
                 },
             ));
             let backed_up = (directory.clone(), name.clone());
@@ -475,8 +480,8 @@ fn import_site_searches(source: openarc_core::import::CoreImportSource, cx: &mut
         Some(count) => tf("browser.settings.site_search.import.result", &[&count.to_string()]),
     };
     refresh(cx);
-    cx.defer(move |_| {
-        openarc_native::settings::alert(&t("browser.settings.site_search"), &message, &["OK"]);
+    cx.defer(move |cx| {
+        crate::ui::dialogs::alert_then(cx, &t("browser.settings.site_search"), &message, &["OK"], |_, _| {});
     });
 }
 
@@ -571,58 +576,24 @@ fn site_search_row(
         .into_any_element()
 }
 
-/// Temporary tabs: archive after a time or never, kept with the session as the Mac app keeps them; a profile with an
-/// account has the synced setting instead (Off, or a time), which sync's expiry follows on every device.
+/// Temporary tabs: archive after a time or never, kept with the session as the Mac app keeps them.
 fn temporary_tab_rows(colors: &Colors, window: &Window, cx: &mut Context<SettingsWindow>) -> Vec<AnyElement> {
-    use crate::ui::window::auto_archive::{LIFETIMES, LOCAL_ARCHIVAL_OFF, TEMPORARY_TAB_LIFETIME};
     let storage = crate::ui::window::windows::front_storage(cx);
-    let lifetime_title = |value: &str| t(&format!("browser.settings.temporary_tabs.lifetime.{value}"));
-    let store = storage.as_ref().and_then(|storage| storage.core_store());
-    // A store that cannot say whether it syncs counts as synced, as the Mac app's `usesSynchronizedAutomaticArchival`.
-    let synchronized = store.as_ref().is_some_and(|store| !matches!(store.sync_owner(), Ok(None)));
-    if synchronized {
-        let settings = store.as_ref().and_then(|store| store.load_automatic_tab_archival_settings().ok());
-        let mut options = vec![(String::new(), t("browser.settings.automatic_archival.off"))];
-        options.extend(LIFETIMES.iter().map(|value| {
-            let title =
-                if *value == "30d" { t("browser.settings.automatic_archival.30d") } else { lifetime_title(value) };
-            ((*value).to_owned(), title)
-        }));
-        let selected = settings.as_ref().map(|settings| {
-            let lifetime = settings.lifetime.as_deref().unwrap_or("30d");
-            if settings.enabled { options.iter().position(|(value, _)| value == lifetime).unwrap_or(0) } else { 0 }
-        });
-        let can_configure = store.as_ref().is_some_and(|store| matches!(store.sync_owner(), Ok(Some(_))));
-        let picker = picker(
-            "automatic-tab-archival",
-            "browser.settings.temporary_tabs.lifetime_label",
-            None,
-            options,
-            selected,
-            can_configure && settings.is_some(),
-            colors,
-            window,
-            move |value, cx| {
-                let Some(store) = &store else { return };
-                let current = store.load_automatic_tab_archival_settings().ok().and_then(|settings| settings.lifetime);
-                let lifetime =
-                    if value.is_empty() { current.unwrap_or_else(|| "30d".to_owned()) } else { value.to_owned() };
-                if let Err(error) = store.save_automatic_tab_archival(!value.is_empty(), lifetime) {
-                    log::error!("automatic archival not saved: {error}");
-                }
-                crate::ui::sync::request_expiry_sweep(cx);
-            },
-        );
-        return vec![picker, controls::note(t("browser.settings.automatic_archival.sync_description"), colors)];
-    }
+    let lifetimes = [
+        ("12h", "browser.settings.temporary_tabs.lifetime.12h"),
+        ("24h", "browser.settings.temporary_tabs.lifetime.24h"),
+        ("3d", "browser.settings.temporary_tabs.lifetime.3d"),
+        ("7d", "browser.settings.temporary_tabs.lifetime.7d"),
+        ("30d", "browser.settings.temporary_tabs.lifetime.30d"),
+    ];
     let off = storage.as_ref().and_then(|storage| storage.preference(LOCAL_ARCHIVAL_OFF)).as_deref() == Some("1");
     let lifetime = storage
         .as_ref()
         .and_then(|storage| storage.preference(TEMPORARY_TAB_LIFETIME))
-        .filter(|value| LIFETIMES.contains(&value.as_str()))
+        .filter(|value| lifetimes.iter().any(|(stored, _)| stored == value))
         .unwrap_or_else(|| "30d".to_owned());
     let mut options = vec![(String::new(), t("browser.settings.automatic_archival.never"))];
-    options.extend(LIFETIMES.iter().map(|value| ((*value).to_owned(), lifetime_title(value))));
+    options.extend(lifetimes.iter().map(|(value, title)| ((*value).to_owned(), t(title))));
     let selected = if off { Some(0) } else { options.iter().position(|(value, _)| *value == lifetime) };
     let picker = picker(
         "temporary-tab-lifetime",
@@ -639,8 +610,6 @@ fn temporary_tab_rows(colors: &Colors, window: &Window, cx: &mut Context<Setting
             if !value.is_empty() {
                 storage.set_preference(TEMPORARY_TAB_LIFETIME, Some(value));
             }
-            // A shorter time archives what is already past it, as the Mac app's `setLocalAutomaticArchival` does.
-            crate::ui::window::windows::archive_expired_today_tabs(cx);
         },
     );
     vec![picker, controls::note(t("browser.settings.temporary_tabs.description"), colors)]

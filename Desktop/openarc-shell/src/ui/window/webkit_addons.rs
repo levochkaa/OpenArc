@@ -2,9 +2,7 @@
 //! `removeWebKitAddon` run them (docs/extensions-webkit.md): a Firefox add-on an AMO page shows installs for the
 //! selected Space's profile after a prompt listing what it can do, and runs in that profile's WebKit pages; one
 //! listed there goes after asking. The files and records are the Mac app's (the core's `webkit_pages`), so both
-//! interfaces share them. Once a launch, as a profile's WebKit pages first run its extensions, its add-ons are checked
-//! on AMO when their daily check is due and a newer version replaces the one installed, as the Mac app's
-//! `checkForUpdates` does.
+//! interfaces share them.
 
 use gpui::{Context, Window};
 
@@ -87,8 +85,7 @@ impl BrowserWindow {
                 let now = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |since| since.as_secs() as i64);
-                match openarc_core::extensions::webkit_pages::commit_addon(std::path::Path::new(&profile), &staged, now)
-                {
+                match openarc_core::extensions::webkit_pages::commit_addon(std::path::Path::new(&profile), &staged, now) {
                     Ok(()) => {
                         log::info!("{} runs in WebKit pages", staged.id);
                         crate::engine::webkit::sync_extensions(&profile, true);
@@ -106,12 +103,7 @@ impl BrowserWindow {
         let _ = (window, cx);
     }
 
-    pub(super) fn remove_webkit_addon(
-        &mut self,
-        action: &RemoveWebKitAddon,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn remove_webkit_addon(&mut self, action: &RemoveWebKitAddon, window: &mut Window, cx: &mut Context<Self>) {
         let Some(profile) = self.webkit_addon_profile() else { return };
         let Some(addon) = openarc_core::extensions::webkit_pages::addons(std::path::Path::new(&profile))
             .into_iter()
@@ -143,153 +135,31 @@ impl BrowserWindow {
     }
 }
 
-/// A file from AMO's hosts, refused from anywhere else.
-#[cfg(target_os = "macos")]
-fn fetch_from_amo(url: &str) -> Result<Vec<u8>, String> {
-    use openarc_core::extensions::store::{self, CoreWebExtensionSource};
-    let failed = |status: u16| format!("The extension could not be downloaded (HTTP {status}).");
-    if !store::is_trusted_download(url, CoreWebExtensionSource::FirefoxAddons) {
-        return Err("The download did not come from the store.".to_owned());
-    }
-    match openarc_native::request("GET", url, &[], None) {
-        Some((200, data)) => Ok(data),
-        Some((status, _)) => Err(failed(status)),
-        None => Err(failed(0)),
-    }
-}
-
-/// AMO's record of the add-on `slug`: its current version and file.
-#[cfg(target_os = "macos")]
-fn amo_record(slug: &str) -> Result<openarc_core::extensions::store::CoreAmoAddon, String> {
-    use openarc_core::extensions::store;
-    let record_url = store::amo_addon_url(slug).ok_or("Not an add-on page.")?;
-    store::amo_addon(&fetch_from_amo(&record_url)?).map_err(|error| error.to_string())
-}
-
-/// The add-on's `.xpi` from Mozilla's hosts, checked against AMO's checksum.
-#[cfg(target_os = "macos")]
-fn download_archive(addon: &openarc_core::extensions::store::CoreAmoAddon) -> Result<Vec<u8>, String> {
-    let archive = fetch_from_amo(&addon.file_url)?;
-    openarc_core::extensions::webkit_pages::check_addon_archive(&archive, &addon.file_hash)?;
-    Ok(archive)
-}
-
 /// Looks the add-on up on AMO, downloads its `.xpi` from Mozilla's hosts, checks AMO's checksum and unpacks it into
 /// the library's staging folder, as the Mac app's `prepareInstall` does.
 #[cfg(target_os = "macos")]
-fn download_addon(profile: &str, slug: &str) -> Result<openarc_core::extensions::webkit_pages::StagedAddon, String> {
-    let addon = amo_record(slug)?;
-    let archive = download_archive(&addon)?;
+fn download_addon(
+    profile: &str,
+    slug: &str,
+) -> Result<openarc_core::extensions::webkit_pages::StagedAddon, String> {
+    use openarc_core::extensions::store::{self, CoreWebExtensionSource};
+    let failed = |status: u16| format!("The extension could not be downloaded (HTTP {status}).");
+    let fetch = |url: &str| -> Result<Vec<u8>, String> {
+        if !store::is_trusted_download(url, CoreWebExtensionSource::FirefoxAddons) {
+            return Err("The download did not come from the store.".to_owned());
+        }
+        match openarc_native::request("GET", url, &[], None) {
+            Some((200, data)) => Ok(data),
+            Some((status, _)) => Err(failed(status)),
+            None => Err(failed(0)),
+        }
+    };
+    let record_url = store::amo_addon_url(slug).ok_or("Not an add-on page.")?;
+    let addon = store::amo_addon(&fetch(&record_url)?).map_err(|error| error.to_string())?;
+    let archive = fetch(&addon.file_url)?;
+    openarc_core::extensions::webkit_pages::check_addon_archive(&archive, &addon.file_hash)?;
     openarc_core::extensions::webkit_pages::stage_addon(std::path::Path::new(profile), &archive, &addon.guid, slug)
         .map_err(|error| error.to_string())
-}
-
-#[cfg(target_os = "macos")]
-thread_local! {
-    /// Where profiles go for their add-ons' update check, once the updater runs.
-    static UPDATES: std::cell::RefCell<Option<async_channel::Sender<String>>> = const { std::cell::RefCell::new(None) };
-}
-
-/// Runs the add-on updater for the app: each profile [`check_addon_updates`] names is checked in turn.
-#[cfg(target_os = "macos")]
-pub(crate) fn start_addon_updates(cx: &mut gpui::App) {
-    let (sender, receiver) = async_channel::unbounded::<String>();
-    UPDATES.with(|updates| *updates.borrow_mut() = Some(sender));
-    cx.spawn(async move |cx| {
-        while let Ok(profile) = receiver.recv().await {
-            update_addons(&profile, cx).await;
-        }
-    })
-    .detach();
-}
-
-/// Checks the profile's add-ons for updates, as a profile's WebKit pages first run them this launch.
-#[cfg(target_os = "macos")]
-pub(crate) fn check_addon_updates(profile: &str) {
-    UPDATES.with(|updates| {
-        if let Some(updates) = updates.borrow().as_ref() {
-            updates.try_send(profile.to_owned()).ok();
-        }
-    });
-}
-
-/// The Mac app's `checkForUpdates` for one profile's add-ons: those due are looked up on AMO, a newer version is
-/// downloaded, checked, read by WebKit and takes the old one's place (its grants kept), and every one looked up is
-/// noted as checked. The profile's pages then load the new files.
-#[cfg(target_os = "macos")]
-async fn update_addons(profile: &str, cx: &mut gpui::AsyncApp) {
-    use openarc_core::extensions::{store, webkit_pages};
-    let now =
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0., |since| since.as_secs_f64());
-    let path = std::path::PathBuf::from(profile);
-    let due = webkit_pages::addons_due_for_update(&path, now, store::web_extension_update_interval());
-    if due.is_empty() {
-        return;
-    }
-    let background = cx.background_executor().clone();
-    let mut replaced = Vec::new();
-    for addon in &due {
-        let (task_path, slug, id, installed) =
-            (path.clone(), addon.slug.clone(), addon.id.clone(), addon.version.clone());
-        let staged = background
-            .spawn(async move {
-                let record = amo_record(&slug)?;
-                if !store::is_newer(&record.version, &installed) {
-                    return Ok(None);
-                }
-                let archive = download_archive(&record)?;
-                let staged = webkit_pages::stage_addon_update(&task_path, &archive, &record.guid, &slug, &id)
-                    .map_err(|error| error.to_string())?;
-                // A version under another ID is not this add-on's update.
-                if staged.id != id {
-                    webkit_pages::discard_addon(&staged);
-                    return Ok(None);
-                }
-                Ok::<_, String>(Some(staged))
-            })
-            .await;
-        let staged = match staged {
-            Ok(Some(staged)) => staged,
-            Ok(None) => continue,
-            Err(error) => {
-                log::warn!("update of {} failed: {error}", addon.id);
-                continue;
-            }
-        };
-        let (sender, checked) = async_channel::bounded(1);
-        let directory = staged.staging.to_string_lossy().into_owned();
-        cx.update(|_| {
-            openarc_webkit::check_extension(&directory, move |error| {
-                sender.try_send(error).ok();
-            })
-        });
-        if let Ok(Some(error)) = checked.recv().await {
-            log::warn!("update of {} failed: {error}", addon.id);
-            webkit_pages::discard_addon(&staged);
-            continue;
-        }
-        match webkit_pages::commit_addon_update(&path, &staged, now as i64) {
-            Ok(old) => {
-                log::info!("updated {} to {}", staged.name, staged.version);
-                replaced.extend(old);
-            }
-            Err(error) => {
-                log::warn!("update of {} failed: {error}", addon.id);
-                webkit_pages::discard_addon(&staged);
-            }
-        }
-    }
-    let ids: Vec<String> = due.iter().map(|addon| addon.id.clone()).collect();
-    if let Err(error) = webkit_pages::mark_addons_checked(&path, &ids, now as i64) {
-        log::warn!("add-on update checks not noted: {error}");
-    }
-    if !replaced.is_empty() {
-        // The pages take the new folders, and let go of the old ones before they go.
-        cx.update(|_| crate::engine::webkit::sync_extensions(profile, true));
-        for folder in replaced {
-            std::fs::remove_dir_all(folder).ok();
-        }
-    }
 }
 
 /// The Mac app's prompt: what the add-on can do, what will not work here, Add or Cancel.
@@ -307,47 +177,14 @@ fn ask_to_add(
         lines.push(t("browser.webkit_addon.unsupported"));
         lines.extend(staged.unsupported_features.iter().map(|line| format!("• {line}")));
     }
-    // The add-on's own icon, as the Mac app's prompt shows it.
-    let icon = addon_icon(&staged.staging);
-    let answer = window.prompt_with_icon(
+    let answer = window.prompt(
         gpui::PromptLevel::Info,
         &tf("browser.webkit_addon.prompt.title", &[&staged.name]),
         Some(&lines.join("\n")),
         &[t("browser.webkit_addon.add").as_str(), t("browser.action.cancel").as_str()],
-        icon.as_deref(),
         cx,
     );
     async move { answer.await == Ok(0) }
-}
-
-/// The add-on's icon for a 64 pt prompt icon, as `WKWebExtension.icon(for:)` picks it: from the manifest's `icons`,
-/// else its action's `default_icon`, the smallest at least 64 pixels wide, else the largest.
-#[cfg(target_os = "macos")]
-fn addon_icon(folder: &std::path::Path) -> Option<Vec<u8>> {
-    let manifest: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(folder.join("manifest.json")).ok()?).ok()?;
-    let sizes = ["icons"]
-        .iter()
-        .filter_map(|key| manifest.get(key))
-        .chain(["action", "browser_action"].iter().filter_map(|key| manifest.get(key)?.get("default_icon")))
-        .find_map(|icons| {
-            let icons: Vec<(u32, String)> = icons
-                .as_object()?
-                .iter()
-                .filter_map(|(size, path)| Some((size.parse().ok()?, path.as_str()?.to_owned())))
-                .collect();
-            (!icons.is_empty()).then_some(icons)
-        })?;
-    let (_, path) = sizes
-        .iter()
-        .filter(|(size, _)| *size >= 64)
-        .min_by_key(|(size, _)| *size)
-        .or_else(|| sizes.iter().max_by_key(|(size, _)| *size))?;
-    // Only a file inside the add-on.
-    if path.split('/').any(|part| part == "..") {
-        return None;
-    }
-    std::fs::read(folder.join(path.trim_start_matches('/'))).ok()
 }
 
 #[cfg(target_os = "macos")]

@@ -98,6 +98,30 @@ impl BrowserWindow {
             .ok();
         })
         .detach();
+        // A page's own window (Windows, Linux) keeps Control's release from the window: the keyboard's state tells.
+        if crate::platform::PAGES_COVER_THE_WINDOW && openarc_native::control_down().is_some() {
+            cx.spawn_in(window, async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(std::time::Duration::from_millis(30)).await;
+                    let open = this
+                        .update_in(cx, |this, window, cx| {
+                            if this.tab_switcher.is_none() || this.tab_previews.opened != opened {
+                                return false;
+                            }
+                            if openarc_native::control_down() == Some(false) {
+                                this.choose_in_tab_switcher(window, cx);
+                                return false;
+                            }
+                            true
+                        })
+                        .unwrap_or(false);
+                    if !open {
+                        break;
+                    }
+                }
+            })
+            .detach();
+        }
         cx.notify();
     }
 
@@ -111,6 +135,11 @@ impl BrowserWindow {
         if event.modifiers.control {
             return;
         }
+        self.choose_in_tab_switcher(window, cx);
+    }
+
+    /// Shows the tab chosen in the switcher and closes it.
+    fn choose_in_tab_switcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(switcher) = self.tab_switcher.take() else { return };
         let shown = self.session.shown_tab().map(|tab| tab.id().to_owned());
         if shown.as_deref() != Some(switcher.selected.as_str()) && self.session.tab(&switcher.selected).is_some() {
@@ -266,6 +295,7 @@ impl BrowserWindow {
         let size = tab_switcher::panel_size(viewport, cards.len());
         let panel = tab_switcher::render(switcher, cards, viewport, tint, theme, card_icon);
         let origin = point((viewport.width - size.width) / 2., (viewport.height - size.height) / 2.);
+        let panel = gpui::div().relative().child(panel).child(crate::platform::over_pages::marker());
         Some(deferred(anchored().position(origin).child(panel)).with_priority(2).into_any_element())
     }
 }

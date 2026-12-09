@@ -454,6 +454,18 @@ impl SmallWindow {
                     bar.update(cx, |bar, cx| bar.set_matches(matches, active, cx));
                 }
             }
+            PageEvent::DialogRequested { page, dialog, kind, message, default_text, origin } if self.owns_page(page) => {
+                crate::ui::dialogs::answer_page_dialog(
+                    self.engine.clone(),
+                    dialog,
+                    kind,
+                    message,
+                    default_text,
+                    origin,
+                    window,
+                    cx,
+                );
+            }
             _ => {}
         }
         cx.notify();

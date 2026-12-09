@@ -2042,14 +2042,17 @@ impl EaselView {
         let current = core::text_link_at(typing.formats.clone(), location).unwrap_or_default();
         let id = typing.id.clone();
         cx.spawn_in(window, async move |this, cx| {
-            let Some(answer) = openarc_native::link_prompt(
+            let Some(answer) = crate::ui::dialogs::link_prompt(
+                cx,
                 "Link to",
                 &current,
                 "https://",
                 "Link",
                 "Remove Link",
                 openarc_native::RemoveButton::Second,
-            ) else {
+            )
+            .await
+            else {
                 return;
             };
             let link = match answer {
@@ -2547,7 +2550,7 @@ impl EaselView {
         let position = event.position;
         cx.spawn_in(window, async move |this, cx| {
             let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
-            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             let choice = items[chosen].1.clone();
             this.update_in(cx, |this, window, cx| this.apply_menu(choice, target.as_deref(), window, cx)).ok();
         })
@@ -2603,7 +2606,7 @@ impl EaselView {
             MenuItem::new("Copy as Image", draws),
         ];
         cx.spawn_in(window, async move |this, cx| {
-            let Some(chosen) = anchor.show(position, &items) else { return };
+            let Some(chosen) = anchor.show(cx, position, &items).await else { return };
             this.update_in(cx, |this, window, cx| this.share(chosen, window, cx)).ok();
         })
         .detach();

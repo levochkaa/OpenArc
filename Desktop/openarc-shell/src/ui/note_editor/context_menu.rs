@@ -70,7 +70,7 @@ impl NoteEditor {
         let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
         let point = event.position;
         cx.spawn_in(window, async move |this, cx| {
-            let Some(chosen) = anchor.show(point, &menu) else { return };
+            let Some(chosen) = anchor.show(cx, point, &menu).await else { return };
             let choice = items[chosen].1.clone();
             this.update_in(cx, |this, window, cx| this.choose(choice, field, view, point, window, cx)).ok();
         })

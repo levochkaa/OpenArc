@@ -491,7 +491,7 @@ pub fn popup(
                 let choose = choose.clone();
                 window
                     .spawn(cx, async move |cx| {
-                        if let Some(index) = anchor.show(position, &items) {
+                        if let Some(index) = anchor.show(cx, position, &items).await {
                             cx.update(|window, cx| choose(index, window, cx)).ok();
                         }
                     })

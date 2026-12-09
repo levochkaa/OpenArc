@@ -958,7 +958,7 @@ impl BrowserWindow {
                             cx.spawn_in(window, async move |_, cx| {
                                 let label = if cfg!(target_os = "macos") { "Show in Finder" } else { "Show in Folder" };
                                 let menu = [openarc_native::MenuItem::new(label, true)];
-                                if anchor.show(position, &menu) == Some(0) {
+                                if anchor.show(cx, position, &menu).await == Some(0) {
                                     cx.update(|_, cx| cx.reveal_path(&reveal)).ok();
                                 }
                             })
@@ -1112,7 +1112,7 @@ impl BrowserWindow {
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
         cx.spawn_in(window, async move |this, cx| {
             let menu = vec![MenuItem::new("Open", true), MenuItem::separator(), MenuItem::new("Delete Easel", true)];
-            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             this.update_in(cx, |this, window, cx| match chosen {
                 0 => this.open_easel(&easel_id, window, cx),
                 2 => this.confirm_delete_easel(&easel_id, window, cx),
@@ -1468,7 +1468,7 @@ impl BrowserWindow {
                 MenuItem::new(crate::ui::settings::t("browser.bookmarks.open_new_tab"), true),
                 MenuItem::new(crate::ui::settings::t("browser.library.capture.copy_url"), true),
             ];
-            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             this.update_in(cx, |this, window, cx| {
                 if chosen == 0 {
                     this.open_mobile_tab(&url, window, cx);
@@ -1507,7 +1507,7 @@ impl BrowserWindow {
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
         cx.spawn_in(window, async move |this, cx| {
             let menu = vec![MenuItem::new("Restore", true), MenuItem::new("Delete", true)];
-            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             this.update_in(cx, |this, window, cx| {
                 if chosen == 0 {
                     this.restore_archived(&entry, window, cx);
@@ -1570,7 +1570,7 @@ impl BrowserWindow {
         let id = download.id;
         cx.spawn_in(window, async move |this, cx| {
             let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
-            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             let choice = items[chosen].1;
             this.update(cx, |this, cx| {
                 let file = std::path::Path::new(&path);
@@ -1614,7 +1614,7 @@ impl BrowserWindow {
         }
         cx.spawn_in(window, async move |this, cx| {
             let menu: Vec<MenuItem> = options.iter().map(|(title, _)| MenuItem::new(title.clone(), true)).collect();
-            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             let value = options[chosen].1.clone();
             this.update(cx, |this, cx| {
                 this.library.filter = value;

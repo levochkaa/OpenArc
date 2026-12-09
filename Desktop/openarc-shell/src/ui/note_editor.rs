@@ -1059,8 +1059,16 @@ impl NoteEditor {
         let remove = if current.is_some() { RemoveButton::Last } else { RemoveButton::Hidden };
         let current = current.unwrap_or_default();
         cx.spawn_in(window, async move |this, cx| {
-            let answer =
-                openarc_native::link_prompt("Link to", &current, "https://", "Add Link", "Remove Link", remove);
+            let answer = crate::ui::dialogs::link_prompt(
+                cx,
+                "Link to",
+                &current,
+                "https://",
+                "Add Link",
+                "Remove Link",
+                remove,
+            )
+            .await;
             let link = match answer {
                 Some(LinkAnswer::Link(typed)) if typed.is_empty() => return,
                 Some(LinkAnswer::Link(typed)) if typed.contains("://") || typed.starts_with("mailto:") => Some(typed),
@@ -1089,7 +1097,7 @@ impl NoteEditor {
         cx.spawn_in(window, async move |this, cx| {
             let menu: Vec<openarc_native::MenuItem> =
                 blocks.iter().map(|(title, _)| openarc_native::MenuItem::new(*title, true)).collect();
-            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             this.update_in(cx, |this, window, cx| this.set_block(blocks[chosen].1, window, cx)).ok();
         })
         .detach();
@@ -1099,7 +1107,6 @@ impl NoteEditor {
     fn show_menu(&mut self, position: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         use openarc_native::MenuItem;
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
-        let view = crate::platform::native_view(window);
         self.save_now(cx);
         let document = self.markdown_document();
         let title = openarc_core::notes::display_title(self.title.document.text(), UNTITLED);
@@ -1110,7 +1117,7 @@ impl NoteEditor {
                 MenuItem::separator(),
                 MenuItem::new("Delete Note…", true),
             ];
-            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             match chosen {
                 0 => {
                     cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string(document))).ok();
@@ -1119,8 +1126,6 @@ impl NoteEditor {
                     this.update_in(cx, |this, window, cx| this.export_markdown(&title, window, cx)).ok();
                 }
                 3 => {
-                    let Some(view) = view else { return };
-                    let (sender, receiver) = async_channel::bounded(1);
                     let question = openarc_native::Confirmation {
                         title: &format!("Delete “{title}”?"),
                         message: "The note and its images are deleted for good. This can’t be undone.",
@@ -1128,13 +1133,7 @@ impl NoteEditor {
                         cancel: "Cancel",
                         suppression: None,
                     };
-                    // SAFETY: the window's view is live while the window is.
-                    unsafe {
-                        openarc_native::confirm_sheet(view, &question, move |confirmed, _| {
-                            sender.try_send(confirmed).ok();
-                        });
-                    }
-                    if receiver.recv().await.unwrap_or(false) {
+                    if crate::ui::dialogs::confirm(cx, &question).await.0 {
                         this.update(cx, |_, cx| cx.emit(NoteEditorEvent::Delete)).ok();
                     }
                 }

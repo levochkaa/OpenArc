@@ -636,7 +636,7 @@ impl BoostEditor {
     ) {
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
         cx.spawn_in(window, async move |this, cx| {
-            let Some(index) = anchor.show(at, &items) else { return };
+            let Some(index) = anchor.show(cx, at, &items).await else { return };
             this.update(cx, |this, cx| chosen(this, index, cx)).ok();
         })
         .detach();

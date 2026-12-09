@@ -8,6 +8,7 @@ pub mod boost_editor;
 #[cfg(target_os = "macos")]
 pub mod chat;
 pub mod chrome_button;
+pub mod dialogs;
 pub mod code_editor;
 pub mod command_bar;
 pub mod downloads;
@@ -30,6 +31,8 @@ pub mod permission_prompt;
 #[cfg(target_os = "macos")]
 pub mod pip;
 pub mod plugin_view;
+#[cfg(not(target_os = "macos"))]
+pub(crate) mod popup_menu;
 pub mod settings;
 pub(crate) mod shortcut_overrides;
 pub mod small_window;
@@ -78,6 +81,7 @@ pub fn install(cx: &mut App) {
     easel_editor::load_fonts(cx);
     cx.on_action(|_: &small_window::NewSmallWindow, cx| cx.defer(small_window::launch));
     settings::install(cx);
+    dialogs::install(cx);
     // The chats, their agent and its sign-in: the Mac app's, which every window's panel shows.
     #[cfg(target_os = "macos")]
     chat::available(cx);
@@ -111,8 +115,6 @@ pub fn install(cx: &mut App) {
     // After the window the action came through is done with it.
     cx.on_action(|_: &window::windows::NewWindow, cx| cx.defer(window::windows::new_window));
     theme::remember_font_names(cx);
-    #[cfg(target_os = "macos")]
-    window::start_addon_updates(cx);
     app_menu::set(&app_menu::MenuState { sidebar_visible: true, ..Default::default() }, cx);
     #[cfg(target_os = "macos")]
     pip::start(cx);

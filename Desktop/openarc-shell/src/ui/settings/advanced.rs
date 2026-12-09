@@ -228,6 +228,73 @@ pub(crate) fn relaunch(cx: &mut gpui::App) {
 /// `relaunch`; after an interface change the next launch takes the setting, so `--openarc-ui=` and `OPENARC_UI`
 /// stay behind.
 pub(super) fn relaunch_with(taking_interface_setting: bool, cx: &mut gpui::App) {
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = taking_interface_setting;
+        match relaunch_program() {
+            Ok(()) => cx.quit(),
+            Err(error) => log::error!("cannot relaunch: {error}"),
+        }
+    }
+    #[cfg(target_os = "macos")]
+    relaunch_mac(taking_interface_setting, cx);
+}
+
+/// Windows and Linux: starts the `openarc` program again once this process has gone. From inside Chrome's process
+/// (the Chrome engine, `chrome-engine/` beside the program) that is the program a folder up, with the shell's own
+/// switches Chrome was given. The launch engine is the one Settings pick (`openarc-desktop`'s `main`), so a
+/// `--openarc-engine=` of this launch stays behind.
+#[cfg(not(target_os = "macos"))]
+fn relaunch_program() -> std::io::Result<()> {
+    let program = std::env::current_exe()?;
+    let name = if cfg!(windows) { "openarc.exe" } else { "openarc" };
+    let folder = program.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
+    let in_chrome = folder.file_name().is_some_and(|folder| folder == "chrome-engine");
+    let target = if in_chrome { folder.parent().map(|parent| parent.join(name)).unwrap_or_default() } else { program };
+    let arguments: Vec<String> = std::env::args()
+        .skip(1)
+        .filter(|argument| {
+            !argument.starts_with("--openarc-engine=")
+                && (!in_chrome
+                    || argument.starts_with("--openarc-shell-")
+                    || argument == "--no-activate"
+                    || argument.starts_with("--runtime-suffix=")
+                    || argument.starts_with("--load-extension="))
+        })
+        .collect();
+    let pid = std::process::id().to_string();
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let quote = |text: &str| format!("'{}'", text.replace('\'', "''"));
+        let list = arguments.iter().map(|argument| quote(argument)).collect::<Vec<_>>().join(",");
+        let start = if arguments.is_empty() {
+            format!("Start-Process -FilePath {}", quote(&target.to_string_lossy()))
+        } else {
+            format!("Start-Process -FilePath {} -ArgumentList @({list})", quote(&target.to_string_lossy()))
+        };
+        let script = format!("Wait-Process -Id {pid} -ErrorAction SilentlyContinue; {start}");
+        /// `CREATE_NO_WINDOW`: no console comes up.
+        const NO_WINDOW: u32 = 0x0800_0000;
+        std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script])
+            .creation_flags(NO_WINDOW)
+            .spawn()?;
+    }
+    #[cfg(not(windows))]
+    {
+        let script = r#"pid=$1; target=$2; shift 2; while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done; exec "$target" "$@""#;
+        std::process::Command::new("/bin/sh")
+            .args(["-c", script, "sh", &pid])
+            .arg(&target)
+            .args(&arguments)
+            .spawn()?;
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn relaunch_mac(taking_interface_setting: bool, cx: &mut gpui::App) {
     let Ok(program) = std::env::current_exe() else { return };
     // A Mac app opens again through LaunchServices; elsewhere the program starts itself.
     let bundle = program.ancestors().find(|folder| folder.extension().is_some_and(|extension| extension == "app"));

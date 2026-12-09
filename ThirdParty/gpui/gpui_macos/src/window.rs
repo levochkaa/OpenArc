@@ -1823,17 +1823,6 @@ impl PlatformWindow for MacWindow {
         detail: Option<&str>,
         answers: &[PromptButton],
     ) -> Option<oneshot::Receiver<usize>> {
-        self.prompt_with_icon(level, msg, detail, answers, None)
-    }
-
-    fn prompt_with_icon(
-        &self,
-        level: PromptLevel,
-        msg: &str,
-        detail: Option<&str>,
-        answers: &[PromptButton],
-        icon: Option<&[u8]>,
-    ) -> Option<oneshot::Receiver<usize>> {
         // NSAlert's first button keeps Return and Cancel keeps Escape, but the keyboard
         // focus (and therefore Space) defaults to Cancel, leaving the middle button of
         // prompts like "Save / Don't Save / Cancel" unreachable from the keyboard. Move
@@ -1858,13 +1847,6 @@ impl PlatformWindow for MacWindow {
         if let Some(detail) = detail {
             let detail_text = NSString::from_str(detail);
             alert.setInformativeText(detail_text.as_ref());
-        }
-
-        if let Some(icon) = icon {
-            let data = objc2_foundation::NSData::with_bytes(icon);
-            if let Some(image) = objc2_app_kit::NSImage::initWithData(objc2_app_kit::NSImage::alloc(), &data) {
-                unsafe { alert.setIcon(Some(&image)) };
-            }
         }
 
         let mut initial_focus_button: Option<Retained<NSButton>> = None;

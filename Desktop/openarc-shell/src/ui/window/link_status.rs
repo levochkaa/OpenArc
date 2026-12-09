@@ -142,6 +142,7 @@ impl BrowserWindow {
                         .text_ellipsis_middle()
                         .child(text),
                 )
+                .child(crate::platform::over_pages::marker())
                 .into_any_element(),
         )
     }

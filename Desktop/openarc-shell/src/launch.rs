@@ -51,6 +51,14 @@ impl From<&CefSettings> for openarc_cef::Settings {
 
 /// OpenArc's data folder on Windows and Linux: `%LOCALAPPDATA%\OpenArc` on Windows, `$XDG_DATA_HOME/openarc`
 /// elsewhere. `OPENARC_DATA_DIR` replaces it, as an isolated copy for checks does.
+/// Windows and Linux: the Chromium engine Settings ▸ General ▸ Engine picked (`BrowserChromiumEngine`, "chrome" for
+/// the Chrome engine), read from the preferences in `data` before anything starts, so `openarc-desktop` launches on
+/// it without `--openarc-engine=`. (macOS reads its own defaults.)
+pub fn saved_chromium_engine(data: &std::path::Path) -> Option<String> {
+    openarc_native::settings::set_preferences_file(data.join("Preferences"));
+    crate::ui::settings::prefs::text(crate::ui::settings::prefs::key::CHROMIUM_ENGINE)
+}
+
 pub fn data_directory() -> PathBuf {
     if let Some(directory) = std::env::var_os("OPENARC_DATA_DIR") {
         return PathBuf::from(directory);
