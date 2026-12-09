@@ -60,8 +60,9 @@ import Testing
             identityToken: "identity", authorizationCode: "code", deviceName: "iPhone", devicePlatform: "iOS",
         )
         let body = try #require(DeletionURLProtocol.requests.last?.body)
-        let json = try #require(JSONSerialization.jsonObject(with: body) as? [String: String])
-        #expect(json["identityToken"] == "identity" && json["authorizationCode"] == "code")
+        let json = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        #expect(json["identityToken"] as? String == "identity" && json["authorizationCode"] as? String == "code")
+        #expect(json["issueRefreshToken"] as? Bool == true, "the app keeps a refresh token")
     }
 
     @Test func deletingSignsOutAndUnbindsTheProfileButKeepsItsSpacesAndTabs() async throws {

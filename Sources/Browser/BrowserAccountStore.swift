@@ -308,6 +308,9 @@ enum BrowserAppleSignInError: Error {
         self.appleSignInService = appleSignInService
         self.webSignInService = webSignInService
         self.deviceIdentity = deviceIdentity
+        (syncClient as? BrowserRemoteSyncClient)?.attachSessionRenewal(store: authSessionStore) { [weak self] renewed in
+            self?.sessionDidRenew(renewed)
+        }
         guard let syncClient, let syncCoordinator else { return }
         do {
             // A failed Keychain removal must not silently sign back in at launch.
@@ -562,7 +565,7 @@ enum BrowserAppleSignInError: Error {
         do {
             try await syncClient.deleteAccount(authSession: session)
         } catch {
-            if self.session == session, bindingState == .enabled {
+            if self.session?.isSameSession(as: session) == true, bindingState == .enabled {
                 syncCoordinator?.accountSessionDidChange(session)
             }
             lastError = BrowserAccountDeletionError.from(error).localizedDescription
@@ -570,6 +573,12 @@ enum BrowserAppleSignInError: Error {
         }
         forgetDeletedAccount()
         return true
+    }
+
+    /// The transport renewed this device's tokens and saved them; the account stays as it is.
+    private func sessionDidRenew(_ renewed: BrowserAuthSession) {
+        guard let session, session.isSameSession(as: renewed) else { return }
+        self.session = renewed
     }
 
     /// Nil while another sign-in runs or sync is unavailable.

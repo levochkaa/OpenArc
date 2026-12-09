@@ -46,19 +46,59 @@ struct BrowserSyncConfiguration {
 struct BrowserAuthSession: Codable, Equatable {
     // MARK: Internal
 
+    /// Renewed this long before it expires, so a device that sleeps for days
+    /// still wakes with a token the server takes.
+    static let renewalLeadTime: TimeInterval = 7 * 24 * 60 * 60
+
     let accessToken: String
     let userID: String
     let userEmail: String?
     let deviceID: String
     /// Legacy credentials have no issuer provenance and require a fresh sign-in.
     let serverURL: URL?
+    /// Gets the next access token from `/v1/auth/refresh`. Nil for a session
+    /// signed in before refresh tokens; its access token gets one there once.
+    let refreshToken: String?
 
-    init(accessToken: String, userID: String, userEmail: String?, deviceID: String, serverURL: URL? = nil) {
+    /// When the access token stops working, from its `exp` claim; nil when it has none.
+    var accessTokenExpiry: Date? {
+        let parts = accessToken.split(separator: ".")
+        guard parts.count == 3 else { return nil }
+        var payload = parts[1].replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        payload += String(repeating: "=", count: (4 - payload.count % 4) % 4)
+        guard let data = Data(base64Encoded: payload),
+              let claims = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let expiry = claims["exp"] as? Double
+        else { return nil }
+        return Date(timeIntervalSince1970: expiry)
+    }
+
+    init(
+        accessToken: String,
+        userID: String,
+        userEmail: String?,
+        deviceID: String,
+        serverURL: URL? = nil,
+        refreshToken: String? = nil,
+    ) {
         self.accessToken = accessToken
         self.userID = userID
         self.userEmail = userEmail
         self.deviceID = deviceID
         self.serverURL = serverURL
+        self.refreshToken = refreshToken
+    }
+
+    /// Asks for a new access token: one near its end, or the first refresh token. A token that is no JWT (only
+    /// test doubles send one) is left to the server to refuse.
+    func needsRenewal(at now: Date) -> Bool {
+        guard let expiry = accessTokenExpiry else { return false }
+        return refreshToken == nil || expiry.timeIntervalSince(now) < Self.renewalLeadTime
+    }
+
+    /// The same signed-in device, whatever its tokens: a renewed session is still this one.
+    func isSameSession(as other: Self) -> Bool {
+        userID == other.userID && deviceID == other.deviceID && serverURL == other.serverURL
     }
 
     func belongs(to baseURL: URL) -> Bool {

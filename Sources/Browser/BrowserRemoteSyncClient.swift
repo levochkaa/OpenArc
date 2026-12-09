@@ -16,6 +16,8 @@ final class BrowserRemoteSyncClient: @unchecked Sendable {
     private let configuration: BrowserSyncConfiguration
     private let session: URLSession
     private let openAPITransport: URLSessionTransport
+    /// Keeps the signed-in device's access token current; set once by its account store.
+    private let renewer = OSAllocatedUnfairLock<BrowserAuthSessionRenewer?>(initialState: nil)
 
     // MARK: Internal
 
@@ -45,7 +47,17 @@ final class BrowserRemoteSyncClient: @unchecked Sendable {
             userEmail: body.user.email,
             deviceID: body.device.id,
             serverURL: serverURL,
+            refreshToken: body.refreshToken,
         )
+    }
+
+    private static func isUnauthorized(_ error: Error) -> Bool {
+        switch error {
+        case BrowserAccountDeletionError.signInRequired,
+             BrowserRemoteSyncError.unauthorized,
+             BrowserShareError.signedOut: true
+        default: false
+        }
     }
 
     private static func signInError(
@@ -75,6 +87,48 @@ final class BrowserRemoteSyncClient: @unchecked Sendable {
         }
     }
 
+    /// The account store's keychain session renews through this client from now on.
+    @MainActor func attachSessionRenewal(
+        store: any BrowserSyncAuthSessionStoring,
+        didRenew: @escaping @MainActor (BrowserAuthSession) -> Void,
+    ) {
+        let renewer = BrowserAuthSessionRenewer(store: store, didRenew: didRenew) { [weak self] session in
+            guard let self else { throw BrowserSyncAccountError.unavailable }
+            return try await refreshSession(session)
+        }
+        self.renewer.withLock { $0 = renewer }
+    }
+
+    /// A new access token and refresh token for the session's device. A session
+    /// from before refresh tokens sends its access token, which gets the first one.
+    func refreshSession(_ authSession: BrowserAuthSession) async throws -> BrowserAuthSession {
+        guard authSession.belongs(to: baseURL) else { throw BrowserSyncAccountError.serverChanged }
+        let request: Components.Schemas.AuthRefreshRequest =
+            if let refreshToken = authSession.refreshToken {
+                .init(refreshToken: refreshToken)
+            } else {
+                .init(accessToken: authSession.accessToken, deviceID: authSession.deviceID)
+            }
+        switch try await openAPIClient(accessToken: nil).refreshSession(.init(body: .json(request))) {
+        case .created(let response):
+            switch response.body {
+            case .json(let body):
+                let renewed = Self.authSession(body, serverURL: configuration.baseURL)
+                guard renewed.isSameSession(as: authSession)
+                else { throw BrowserRemoteSyncError.unexpectedOpenAPIResponse }
+                return renewed
+            }
+        case .default(let statusCode, let response):
+            if statusCode == 401 { throw BrowserSyncAccountError.signInRequired }
+            switch response.body {
+            case .json(let error): throw BrowserAccountSignInError.server(
+                    statusCode: statusCode,
+                    message: error.message,
+                )
+            }
+        }
+    }
+
     func authenticateWithApple(
         identityToken: String,
         deviceName: String,
@@ -97,6 +151,7 @@ final class BrowserRemoteSyncClient: @unchecked Sendable {
             authorizationCode: authorizationCode,
             deviceName: deviceName,
             devicePlatform: devicePlatform,
+            issueRefreshToken: true,
         ))))
         switch output {
         // The server has always answered 201 Created.
@@ -113,27 +168,7 @@ final class BrowserRemoteSyncClient: @unchecked Sendable {
     /// reply succeeds.
     func deleteAccount(authSession: BrowserAuthSession) async throws {
         guard authSession.belongs(to: baseURL) else { throw BrowserSyncAccountError.serverChanged }
-        let output: Operations.deleteAccount.Output
-        do {
-            output = try await openAPIClient(accessToken: authSession.accessToken).deleteAccount()
-        } catch let error as ClientError where error.underlyingError is URLError {
-            // The request may have reached the server; a retry is safe either way.
-            throw BrowserAccountDeletionError.offline
-        }
-        switch output {
-        case .noContent: return
-        case .default(let statusCode, let response):
-            switch statusCode {
-            case 401: throw BrowserAccountDeletionError.signInRequired
-            case 429: throw BrowserAccountDeletionError.tooManyRequests
-            default:
-                switch response.body {
-                case .json(let error): throw BrowserAccountDeletionError.server(
-                        statusCode: statusCode, message: error.message,
-                    )
-                }
-            }
-        }
+        try await authorized(authSession) { try await deleteAccount(accessToken: $0.accessToken) }
     }
 
     /// The sign-in methods the server is configured for, in its order.
@@ -159,6 +194,7 @@ final class BrowserRemoteSyncClient: @unchecked Sendable {
             codeVerifier: codeVerifier,
             deviceName: deviceName,
             devicePlatform: devicePlatform,
+            issueRefreshToken: true,
         ))))
         switch output {
         case .created(let response):
@@ -192,6 +228,7 @@ final class BrowserRemoteSyncClient: @unchecked Sendable {
             code: code,
             deviceName: deviceName,
             devicePlatform: devicePlatform,
+            issueRefreshToken: true,
         ))))
         switch output {
         case .created(let response):
@@ -224,7 +261,9 @@ final class BrowserRemoteSyncClient: @unchecked Sendable {
         let body = coreSyncPullBody(
             deviceId: authSession.deviceID, cursor: Int64(cursor), limit: 500, protocolVersion: Int64(protocolVersion),
         )
-        let data = try await exchange(path: "/v1/sync/pull", body: body, accessToken: authSession.accessToken)
+        let data = try await authorized(authSession) {
+            try await exchange(path: "/v1/sync/pull", body: body, accessToken: $0.accessToken)
+        }
         return try Self.decoded { try BrowserSyncPullResponse(coreSyncDecodePullResponse(body: data)) }
     }
 
@@ -266,13 +305,57 @@ final class BrowserRemoteSyncClient: @unchecked Sendable {
         return try await .init(push(.mobileTabs(mutation), authSession: authSession))
     }
 
+    /// Runs an authenticated request with the device's current access token,
+    /// renewed first when it is near its end, and once more with a renewed one
+    /// when the server refused it.
+    private func authorized<T>(
+        _ authSession: BrowserAuthSession,
+        _ request: (BrowserAuthSession) async throws -> T,
+    ) async throws -> T {
+        guard let renewer = renewer.withLock({ $0 }) else { return try await request(authSession) }
+        let session = try await renewer.session(for: authSession)
+        do {
+            return try await request(session)
+        } catch where Self.isUnauthorized(error) {
+            // A session the server will not renew keeps the refusal as the request's answer.
+            guard let renewed = try? await renewer.renewAfterRejection(of: session) else { throw error }
+            return try await request(renewed)
+        }
+    }
+
+    private func deleteAccount(accessToken: String) async throws {
+        let output: Operations.deleteAccount.Output
+        do {
+            output = try await openAPIClient(accessToken: accessToken).deleteAccount()
+        } catch let error as ClientError where error.underlyingError is URLError {
+            // The request may have reached the server; a retry is safe either way.
+            throw BrowserAccountDeletionError.offline
+        }
+        switch output {
+        case .noContent: return
+        case .default(let statusCode, let response):
+            switch statusCode {
+            case 401: throw BrowserAccountDeletionError.signInRequired
+            case 429: throw BrowserAccountDeletionError.tooManyRequests
+            default:
+                switch response.body {
+                case .json(let error): throw BrowserAccountDeletionError.server(
+                        statusCode: statusCode, message: error.message,
+                    )
+                }
+            }
+        }
+    }
+
     /// Sends a queued row with the core's codec (`sync::wire`) and checks the receipt against it.
     private func push(
         _ mutation: BrowserSyncQueuedMutation, authSession: BrowserAuthSession,
     ) async throws -> CoreSyncPushResponse {
         guard authSession.belongs(to: baseURL) else { throw BrowserSyncAccountError.serverChanged }
         let body = try Self.decoded { try coreSyncPushBody(mutation: mutation.core, deviceId: authSession.deviceID) }
-        let data = try await exchange(path: "/v1/sync/push", body: body, accessToken: authSession.accessToken)
+        let data = try await authorized(authSession) {
+            try await exchange(path: "/v1/sync/push", body: body, accessToken: $0.accessToken)
+        }
         let response = try Self.decoded {
             try coreSyncDecodePushResponse(protocolVersion: Int64(mutation.protocolVersion), body: data)
         }
@@ -312,6 +395,9 @@ final class BrowserRemoteSyncClient: @unchecked Sendable {
 
         let (data, response) = try await session.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse, (200..<300).contains(httpResponse.statusCode) else {
+            if (response as? HTTPURLResponse)?.statusCode == 401 {
+                throw BrowserRemoteSyncError.unauthorized
+            }
             if path == "/v1/sync/pull", (response as? HTTPURLResponse)?.statusCode == 409,
                let version = coreSyncBootstrapVersion(body: data),
                let bootstrap = BrowserRemoteSyncError(bootstrapVersion: version)
@@ -328,6 +414,8 @@ final class BrowserRemoteSyncClient: @unchecked Sendable {
 
 enum BrowserRemoteSyncError: Error {
     case invalidURL
+    /// The server refused the access token, and a renewed one too.
+    case unauthorized
     case unexpectedResponse(Data)
     case unexpectedOpenAPIResponse
     case invalidPullCursor
@@ -1121,8 +1209,12 @@ extension BrowserRemoteSyncClient: BrowserShareTransport {
         authSession: BrowserAuthSession,
     ) async throws -> BrowserSharedLink {
         guard authSession.belongs(to: baseURL) else { throw BrowserSyncAccountError.serverChanged }
-        let output = try await openAPIClient(accessToken: authSession.accessToken)
-            .publishShare(.init(body: .json(Self.publishBody(request))))
+        let output = try await authorized(authSession) {
+            let output = try await openAPIClient(accessToken: $0.accessToken)
+                .publishShare(.init(body: .json(Self.publishBody(request))))
+            if case .default(401, _) = output { throw BrowserShareError.signedOut }
+            return output
+        }
         switch output {
         case .created(let response):
             switch response.body {
@@ -1135,7 +1227,12 @@ extension BrowserRemoteSyncClient: BrowserShareTransport {
 
     func listShares(authSession: BrowserAuthSession) async throws -> [BrowserSharedLink] {
         guard authSession.belongs(to: baseURL) else { throw BrowserSyncAccountError.serverChanged }
-        switch try await openAPIClient(accessToken: authSession.accessToken).listShares() {
+        let output = try await authorized(authSession) {
+            let output = try await openAPIClient(accessToken: $0.accessToken).listShares()
+            if case .default(401, _) = output { throw BrowserShareError.signedOut }
+            return output
+        }
+        switch output {
         case .ok(let response):
             switch response.body {
             case .json(let body): return try body.shares.map(Self.sharedLink)
@@ -1147,9 +1244,12 @@ extension BrowserRemoteSyncClient: BrowserShareTransport {
 
     func deleteShare(id: String, authSession: BrowserAuthSession) async throws {
         guard authSession.belongs(to: baseURL) else { throw BrowserSyncAccountError.serverChanged }
-        switch try await openAPIClient(accessToken: authSession.accessToken)
-            .deleteShare(.init(path: .init(id: id)))
-        {
+        let output = try await authorized(authSession) {
+            let output = try await openAPIClient(accessToken: $0.accessToken).deleteShare(.init(path: .init(id: id)))
+            if case .default(401, _) = output { throw BrowserShareError.signedOut }
+            return output
+        }
+        switch output {
         case .noContent: return
         case .default(let statusCode, let response):
             throw Self.shareError(statusCode: statusCode, body: response.body)

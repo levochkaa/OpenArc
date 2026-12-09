@@ -37,11 +37,10 @@ pub struct CoreAuthSession {
 }
 
 impl CoreAuthSession {
-    /// `BrowserAuthSession ==`.
+    /// The same signed-in device, whatever its tokens and email (`BrowserAuthSession.isSameSession(as:)`): a
+    /// renewed access token keeps the session, and a request made with the old one stays current.
     fn same(&self, other: &Self) -> bool {
-        same(&self.access_token, &other.access_token)
-            && same(&self.user_id, &other.user_id)
-            && super::text::same_option(self.user_email.as_deref(), other.user_email.as_deref())
+        same(&self.user_id, &other.user_id)
             && same(&self.device_id, &other.device_id)
             && self.server_url == other.server_url
     }
