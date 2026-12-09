@@ -21,6 +21,12 @@ else()
     set(OPENARC_LADYBIRD_BROWSER_VERSION "${LADYBIRD_BROWSER_VERSION}")
 endif()
 
+if (NOT APPLE)
+    # Linux: a host process beside the GPUI shell instead of a framework in its process (linux/).
+    include("${CMAKE_CURRENT_SOURCE_DIR}/linux/host.cmake")
+    return()
+endif()
+
 add_library(openarc_ladybird SHARED
     openarc/engine_main.mm
     openarc/ladybird_page.mm
