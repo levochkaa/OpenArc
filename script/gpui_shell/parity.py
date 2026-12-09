@@ -3648,11 +3648,13 @@ def window_move_step(step: dict, copies: tuple[Copy, Copy]) -> dict:
     result: dict = {"name": name, "frames": {}}
     ax_, ay_ = step["window_move"]
     for copy in copies:
-        run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
-             f"{copy.pid})?.activate(options: [])"], check=False)
-        time.sleep(0.8)
         copy.place()
         x, y = WINDOW_FRAME[0] + ax_, WINDOW_FRAME[1] + ay_
+        # Active and topmost at the press: while the activation settled, a drag's first moves were lost (AppKit's
+        # window moved -8, 24 of a -60, 30 drag; GPUI's 47, 38 of 50, 40).
+        if not front_at(copy, (x, y)):
+            result[f"{copy.kind}_problem"] = f"not in front at {(x, y)}"
+        time.sleep(0.3)
         if step.get("double_click"):
             clicks = ("import CoreGraphics; import Foundation\n"
                       "func post(_ t: CGEventType, _ n: Int64) { let e = CGEvent(mouseEventSource: nil, mouseType: t, "
@@ -4442,6 +4444,20 @@ def plot_curves(curves: dict, path: Path, title: str) -> None:
     image.save(path)
 
 
+def outcome(result: dict) -> str:
+    """A step's line: how much its pictures differ, or for a step judged by something else (where a window landed,
+    whether a switch is on) whether that matched, as its 0 or 1 says."""
+    if "skipped" in result:
+        return "skipped"
+    if "compare" not in result:
+        criterion = next((label for key, label in (("moved", "window frames"), ("frames", "window frames"),
+                                                   ("appkit_enabled", "switch states"), ("appkit_pip", "video window"))
+                          if key in result), None)
+        if criterion:
+            return f"{criterion} {'match' if result.get('differs', 1.0) == 0 else 'differ'}"
+    return f"differs {result['differs']:.1%}"
+
+
 def report(results: list[dict], out: Path) -> Path:
     rows = []
     for result in results:
@@ -4450,7 +4466,7 @@ def report(results: list[dict], out: Path) -> Path:
             rows.append(f"<h2>{name}</h2><p>skipped: {html.escape(result['skipped'])}</p>")
             continue
         problems = " ".join(html.escape(f"{k}: {v}") for k, v in result.items() if k.endswith("_problem"))
-        block = [f"<h2>{name} — differs {result['differs']:.1%}</h2>"]
+        block = [f"<h2>{name} — {html.escape(outcome(result))}</h2>"]
         if problems:
             block.append(f"<p class=problem>{problems}</p>")
         motion = result.get("motion")
@@ -4648,7 +4664,14 @@ def max_actions(actions: list, copy: Copy) -> str:
 
     def agent(*arguments: str) -> str:
         process = agent_command(copy, "--json", *arguments)
-        output, _ = process.communicate(timeout=60)
+        try:
+            output, _ = process.communicate(timeout=60)
+        except subprocess.TimeoutExpired:
+            # `open` of a page that only offers a download waited past a minute in both copies: the step goes on.
+            process.kill()
+            process.communicate()
+            log(f"The {copy.kind} copy's `openarc {' '.join(arguments)}` gave no answer in 60 s")
+            return ""
         return output
 
     def tab_id(prefix: str) -> str | None:
@@ -5383,7 +5406,7 @@ def main() -> None:
                     copy.stop()
         page = report(results, options.out)
         for result in results:
-            print(f"{result['name']:22} " + ("skipped" if "skipped" in result else f"differs {result['differs']:.1%}"))
+            print(f"{result['name']:22} " + outcome(result))
         log(f"Report: {page}")
 
 
