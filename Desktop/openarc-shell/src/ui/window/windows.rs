@@ -1785,9 +1785,9 @@ impl BrowserWindow {
             .is_some_and(|tab| self.moved_pages.contains_key(tab.id()) && !self.pages.contains_key(tab.id()))
     }
 
-    /// The shown tab's page is in another window: its picture at 0.6, over the frame's background and cut to its
-    /// corners, which brings the page back here on a click.
-    pub(super) fn moved_page_element(&self, corners: [gpui::Rgba; 4], cx: &mut Context<Self>) -> Option<AnyElement> {
+    /// The shown tab's page is in another window: its picture at 0.6, over the frame's background and rounded with
+    /// its corners (what lies behind them showing, the blur too), which brings the page back here on a click.
+    pub(super) fn moved_page_element(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let tab = self.session.shown_tab()?.id().to_owned();
         let picture = self.moved_pages.get(&tab)?.clone();
         let fills = self.windows.fills_screen;
@@ -1804,8 +1804,8 @@ impl BrowserWindow {
                         .size_full()
                         .object_fit(gpui::ObjectFit::Cover)
                         .opacity(MOVED_PAGE_OPACITY)
+                        .when(!fills, |picture| picture.rounded(crate::ui::theme::CONTENT_RADIUS))
                 }))
-                .when(!fills, |frame| frame.child(super::rounded_corners(corners)))
                 .on_mouse_down(
                     gpui::MouseButton::Left,
                     cx.listener(move |this, _, window, cx| {

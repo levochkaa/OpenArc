@@ -2156,6 +2156,9 @@ impl Render for NoteEditor {
             .accessibility_id("browser.note.editor")
             .size_full()
             .relative()
+            // The page frame's corners, so what lies behind them shows, the blurred background too; where the frame
+            // is square (full screen, under a pane's bar) its own fill is the same color.
+            .rounded(theme::CONTENT_RADIUS)
             .bg(theme.content_background)
             .font_family(theme::ui_font_family());
         if self.missing {

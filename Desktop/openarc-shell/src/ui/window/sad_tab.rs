@@ -130,6 +130,8 @@ impl BrowserWindow {
                 .id(SharedString::from(format!("browser.sad-tab.{tab}")))
                 .accessibility_id("browser.sad-tab")
                 .size_full()
+                // Its corners are the page frame's, so what lies behind them shows, the blurred background too.
+                .rounded(crate::ui::theme::CONTENT_RADIUS)
                 .bg(theme.content_background)
                 .flex()
                 .flex_col()

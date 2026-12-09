@@ -3167,7 +3167,7 @@ impl BrowserWindow {
         };
         // The page another window took: its picture, faded, a click bringing the page back.
         let moved = match (&page, &note, &easel) {
-            (None, None, None) => self.moved_page_element(corners, cx),
+            (None, None, None) => self.moved_page_element(cx),
             _ => None,
         };
         let note = note.or(moved).or(easel.map(|easel| {
