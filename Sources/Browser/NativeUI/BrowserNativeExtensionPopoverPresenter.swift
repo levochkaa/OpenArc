@@ -45,7 +45,10 @@ import SecurityInterface
         centerController.menuForExtension = { [weak self] in self?.menu(for: $0) ?? NSMenu() }
         centerController.onContentSizeChange = { [weak self] size in self?.resizeCenter(to: size) }
         centerController.onAction = { [weak self] action in
-            self?.close()
+            // Reader and Dark Mode switch the page in place: the popover stays, its button lit or not.
+            if action != .reader, action != .darkMode {
+                self?.close()
+            }
             let urlString = model.currentTab?.urlString ?? ""
             switch action {
             case .copyURL: _ = model.copySelectedTabLink()

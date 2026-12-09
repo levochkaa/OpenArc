@@ -442,6 +442,15 @@ impl SiteControlsHost for WebApp {
             SiteControlsEvent::Key(Key::Share, bounds) => {
                 crate::platform::share(window, gpui::Bounds::new(origin + bounds.origin, bounds.size), &url);
             }
+            // Reader and Dark Mode switch the page in place: the popover stays, its key lit or not.
+            SiteControlsEvent::Key(Key::Reader, _) => {
+                self.toggle_reader_tool(window, cx);
+                self.refresh_site_panel(window, cx);
+            }
+            SiteControlsEvent::Key(Key::DarkMode, _) => {
+                self.toggle_site_dark_mode_tool(window, cx);
+                self.refresh_site_panel(window, cx);
+            }
             SiteControlsEvent::Key(key, _) => {
                 self.close_site_panel(cx);
                 match key {

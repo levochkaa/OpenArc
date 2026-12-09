@@ -1448,6 +1448,9 @@ impl SiteControlsHost for BrowserWindow {
                 }
                 return;
             }
+            // Reader and Dark Mode switch the page in place: the popover stays, its key lit or not.
+            SiteControlsEvent::Key(Key::Reader, _) => self.toggle_reader(&ToggleReader, window, cx),
+            SiteControlsEvent::Key(Key::DarkMode, _) => self.toggle_site_dark_mode(&ToggleSiteDarkMode, window, cx),
             SiteControlsEvent::Key(key, _) => {
                 self.close_site_controls(cx);
                 match key {
