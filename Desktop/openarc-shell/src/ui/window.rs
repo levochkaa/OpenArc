@@ -14,7 +14,7 @@ use crate::{
     platform::PageSurface,
     session::{Session, SessionStorage, TabId},
     ui::{
-        command_bar::{self, CommandBar, CommandBarEvent, CommandBarMode, Suggestion},
+        command_bar::{self, CommandBar, CommandBarEvent, CommandBarMode, OpenKind, Suggestion},
         downloads, favicons, find_bar, loading_indicator,
         motion::{Animated, Curve},
         password_prompt, permission_prompt, space_theme,
@@ -2621,9 +2621,8 @@ impl BrowserWindow {
             let mut suggestions = vec![Suggestion::Open {
                 url: page.url().to_owned(),
                 title: page.display_title(),
-                search: false,
+                kind: OpenKind::Url,
                 detail: None,
-                bookmark: false,
             }];
             suggestions.extend(
                 self.session
@@ -2801,6 +2800,18 @@ impl BrowserWindow {
                 Vec::new(),
             )
         }));
+        // Then new documents and the internal pages (Open Settings…) the text names, as actions too, up to six in
+        // all, each with its address after its name.
+        let room = 6usize.saturating_sub(app_commands.len() + plugin_commands.len());
+        for (title, url, detail) in menu_commands::command_rows::document_and_page_rows(query).into_iter().take(room) {
+            if let Some(detail) = detail {
+                details.insert(url.clone(), detail);
+            }
+            local.push(CoreCommandSuggestion {
+                is_action: true,
+                ..suggestion(CoreCommandSuggestionKind::Url, title, url, Vec::new())
+            });
+        }
         let remote: Vec<CoreCommandSuggestion> = self
             .remote_suggestions
             .iter()
@@ -2889,19 +2900,20 @@ impl BrowserWindow {
                     kind => Suggestion::Open {
                         url: chosen.resolved_url.clone(),
                         title: chosen.display_text.clone(),
-                        search: !matches!(
-                            kind,
-                            CoreCommandSuggestionKind::Url
-                                | CoreCommandSuggestionKind::History
-                                | CoreCommandSuggestionKind::Bookmark
-                        ),
-                        detail: matches!(
+                        kind: match kind {
+                            CoreCommandSuggestionKind::Url => OpenKind::Url,
+                            CoreCommandSuggestionKind::History => OpenKind::History,
+                            CoreCommandSuggestionKind::Bookmark => OpenKind::Bookmark,
+                            CoreCommandSuggestionKind::GoogleSuggestion => OpenKind::SearchSuggestion,
+                            _ => OpenKind::Search,
+                        },
+                        // An internal page's address follows its name, as a page's does its title.
+                        detail: (matches!(
                             kind,
                             CoreCommandSuggestionKind::History | CoreCommandSuggestionKind::Bookmark
-                        )
-                        .then(|| details.get(&chosen.resolved_url).cloned())
-                        .flatten(),
-                        bookmark: kind == CoreCommandSuggestionKind::Bookmark,
+                        ) || chosen.is_action)
+                            .then(|| details.get(&chosen.resolved_url).cloned())
+                            .flatten(),
                     },
                 })
             })
@@ -2940,6 +2952,7 @@ impl BrowserWindow {
 
     fn close_command_bar(&mut self, cx: &mut Context<Self>) -> Option<OpenCommandBar> {
         let open = self.command_bar.take()?;
+        open.bar.update(cx, |bar, cx| bar.hide_tooltip(cx));
         if let Some(popup) = open.popup {
             popup.update(cx, |_, popup, _| popup.remove_window()).ok();
         }
@@ -2950,7 +2963,8 @@ impl BrowserWindow {
     /// Shift-Return in the command bar: a search opens its top results through Instant Links where Max runs it,
     /// anything else goes as with Return (`submitSelectionWithInstantLinks`).
     fn confirm_with_instant_links(&mut self, suggestion: Suggestion, window: &mut Window, cx: &mut Context<Self>) {
-        let searches = matches!(&suggestion, Suggestion::Open { search: true, title, .. } if !title.trim().is_empty());
+        let searches =
+            matches!(&suggestion, Suggestion::Open { kind, title, .. } if kind.is_search() && !title.trim().is_empty());
         if !searches || !self.max_active("instantLinks") {
             self.confirm_suggestion(suggestion, window, cx);
             return;

@@ -101,6 +101,50 @@ impl BrowserWindow {
     }
 }
 
+/// The new documents and the internal pages typed text names, as the Mac app's `newDocumentSuggestions` and
+/// `internalPageSuggestions` find them: each one's title, address and the address shown after the title (an
+/// internal page's own). New documents need three letters and come first, the preferred writing app's leading.
+pub(crate) fn document_and_page_rows(query: &str) -> Vec<(String, String, Option<String>)> {
+    use openarc_core::new_documents::{CoreNewDocument, new_document_url, new_documents_matching};
+    const DOCUMENTS: [(CoreNewDocument, &str); 8] = [
+        (CoreNewDocument::GoogleDoc, "browser.new_document.google_doc"),
+        (CoreNewDocument::WordDocument, "browser.new_document.word"),
+        (CoreNewDocument::NotionPage, "browser.new_document.notion"),
+        (CoreNewDocument::GoogleSheet, "browser.new_document.google_sheet"),
+        (CoreNewDocument::GoogleSlides, "browser.new_document.google_slides"),
+        (CoreNewDocument::Figma, "browser.new_document.figma"),
+        (CoreNewDocument::FigJam, "browser.new_document.figjam"),
+        (CoreNewDocument::Meeting, "browser.new_document.meeting"),
+    ];
+    let preferred = match settings::prefs::text(settings::prefs::key::NEW_DOCUMENTS_APP).as_deref() {
+        Some("word") => CoreNewDocument::WordDocument,
+        Some("notion") => CoreNewDocument::NotionPage,
+        _ => CoreNewDocument::GoogleDoc,
+    };
+    let titles: Vec<String> = DOCUMENTS.iter().map(|(_, key)| t(key)).collect();
+    let mut rows: Vec<(String, String, Option<String>)> =
+        new_documents_matching(query.to_owned(), preferred, titles.clone())
+            .into_iter()
+            .filter_map(|document| {
+                let index = DOCUMENTS.iter().position(|(kind, _)| *kind == document)?;
+                Some((titles[index].clone(), new_document_url(document), None))
+            })
+            .collect();
+    // Found by their names, addresses and other words, as commands are.
+    let pages = openarc_core::web::internal_urls::internal_pages();
+    let words: Vec<Vec<String>> = pages
+        .iter()
+        .map(|page| [page.title.clone(), page.detail.clone()].into_iter().chain(page.aliases.clone()).collect())
+        .collect();
+    rows.extend(
+        openarc_core::command_bar::matching_commands(query, &words, MAXIMUM)
+            .into_iter()
+            .filter_map(|index| pages.get(index))
+            .map(|page| (page.title.clone(), page.url_string.clone(), Some(page.detail.clone()))),
+    );
+    rows
+}
+
 /// The window's state beside the menus' that the commands depend on.
 #[derive(Clone, Copy)]
 struct Facts {

@@ -1178,6 +1178,9 @@ SCENARIO: list[dict] = [
     {"name": "command-bar-pages", "type": "gr", "settle": 1.2},
     {"name": "command-bar-next-group", "keys": ["cmd", "down"], "settle": 0.6},
     {"name": "command-bar-previous-group", "keys": ["cmd", "up"], "settle": 0.6},
+    # The magnifier's tooltip names its menu.
+    {"name": "command-bar-search-tooltip", "hover": "browser.command.search-menu", "inside": 9, "wait": 1.2,
+     "pointer": True},
     {"name": "command-bar-search-menu", "menu": "browser.command.search-menu", "menu_press": True, "pointer": True},
     {"name": "command-bar-pages-closed", "keys": ["escape"], "settle": 0.6},
     # Instant answers above the list: a sum and a unit conversion, worked out as they are typed.
@@ -1430,6 +1433,11 @@ SCENARIO: list[dict] = [
     {"name": "command-bar-commands-open", "keys": ["cmd", "t"], "settle": 0.8},
     {"name": "command-bar-commands", "type": "new no", "settle": 1.5},
     {"name": "command-bar-commands-closed", "keys": ["escape"], "settle": 0.8},
+    # The internal pages the text names, as actions after the commands: Open Passwords with its address.
+    {"name": "command-bar-internal-open", "keys": ["cmd", "t"], "settle": 0.8},
+    {"name": "command-bar-internal", "type": "passwords", "settle": 1.5, "ids": "browser.command.suggestion."},
+    {"name": "command-bar-internal-last", "keys": ["up"], "settle": 0.8},
+    {"name": "command-bar-internal-closed", "keys": ["escape"], "settle": 0.8},
     # Control-Tab over the note: its card shows the note as the window drew it, as a page's shows the page.
     {"name": "note-switcher", "keys": ["ctrl", "tab"], "flags": "ctrl",
      "gpui_control": "action tab_switcher::ShowNextTab", "settle": 1.5},
@@ -2598,6 +2606,15 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     for copy in copies:
         shots[copy.kind] = capture_step_window(step, copy, out / f"{name}.{copy.kind}.png")
     result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    if "ids" in step:
+        # `ids`: the accessibility identifiers under this prefix in each copy, as both name them.
+        def identifiers(copy: Copy) -> list[str]:
+            lines = run([str(BIN / "ax"), "list", str(copy.pid), step["ids"]], check=False).stdout.splitlines()
+            return sorted({json.loads(line)["id"] for line in lines if line.startswith("{")})
+        listed = {copy.kind: identifiers(copy) for copy in copies}
+        result["ids"] = listed
+        result["ids_only_appkit"] = [line for line in listed["appkit"] if line not in listed["gpui"]]
+        result["ids_only_gpui"] = [line for line in listed["gpui"] if line not in listed["appkit"]]
     return result
 
 

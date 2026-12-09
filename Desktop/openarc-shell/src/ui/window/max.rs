@@ -886,7 +886,10 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Suggestion::Open { search: true, title, .. } = suggestion else { return false };
+        let Suggestion::Open { kind, title, .. } = suggestion else { return false };
+        if !kind.is_search() {
+            return false;
+        }
         let query = title.trim().to_owned();
         if query.is_empty() || !self.max_active("instantLinks") {
             return false;

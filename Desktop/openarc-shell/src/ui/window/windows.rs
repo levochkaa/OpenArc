@@ -1356,7 +1356,7 @@ impl BrowserWindow {
         query: &str,
         cx: &App,
     ) -> Vec<crate::ui::command_bar::Suggestion> {
-        use crate::ui::command_bar::{MAXIMUM_VISIBLE_SUGGESTIONS, Suggestion};
+        use crate::ui::command_bar::{MAXIMUM_VISIBLE_SUGGESTIONS, OpenKind, Suggestion};
         let mut suggestions = self.suggestions(mode, query);
         if !self.windows.blank || !query.is_empty() {
             return suggestions;
@@ -1384,9 +1384,8 @@ impl BrowserWindow {
             suggestions.push(Suggestion::Open {
                 url: tab.url().to_owned(),
                 title: tab.display_title(),
-                search: false,
+                kind: OpenKind::History,
                 detail: openarc_core::search::text::address_text(tab.url()),
-                bookmark: false,
             });
         }
         suggestions

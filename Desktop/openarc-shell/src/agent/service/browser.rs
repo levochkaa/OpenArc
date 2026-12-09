@@ -75,10 +75,7 @@ pub(super) fn command_bar(cx: &gpui::AsyncApp, params: &Params) -> Answer {
         let rows: Vec<(&str, String, String)> = suggestions
             .into_iter()
             .map(|suggestion| match suggestion {
-                Suggestion::Open { url, title, search: true, .. } => ("search", title, url),
-                Suggestion::Open { url, title, bookmark: true, .. } => ("bookmark", title, url),
-                Suggestion::Open { url, title, detail: Some(_), .. } => ("history", title, url),
-                Suggestion::Open { url, title, .. } => ("url", title, url),
+                Suggestion::Open { url, title, kind, .. } => (kind.name(), title, url),
                 Suggestion::SwitchToTab { url, title, .. } => ("openTab", title, url),
                 Suggestion::Note { note, title, .. } => ("note", title, crate::notes::url(&note)),
                 Suggestion::Command { plugin, command, title, .. } => {

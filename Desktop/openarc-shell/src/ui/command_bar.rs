@@ -15,8 +15,12 @@ use crate::{
         symbols::{Weight, symbol},
         text_input::{TextInput, TextInputEvent},
         theme::{self, Theme},
+        tooltip::{self, HasTooltips, TooltipContent, TooltipTarget},
     },
 };
+
+/// The magnifier's tooltip's anchor.
+const SEARCH_MENU_ID: &str = "browser.command.search-menu";
 
 actions!(
     command_bar,
@@ -74,16 +78,45 @@ pub enum CommandBarMode {
     Location(TabId),
 }
 
+/// What a row that opens a page is, as the Mac app's `BrowserCommandSuggestion.Kind` names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OpenKind {
+    /// An address: the typed one, an internal page (Open Settings) or a new document.
+    Url,
+    /// A visited page, or a tab open on the account's phones.
+    History,
+    Bookmark,
+    /// The typed text searched with the search engine.
+    Search,
+    /// One of the search engine's suggestions for the typed text.
+    SearchSuggestion,
+}
+
+impl OpenKind {
+    /// The kind's name as the Mac app gives it, in a row's accessibility identifier and to agents.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Url => "url",
+            Self::History => "history",
+            Self::Bookmark => "bookmark",
+            Self::Search => "search",
+            Self::SearchSuggestion => "googleSuggestion",
+        }
+    }
+
+    pub fn is_search(self) -> bool {
+        matches!(self, Self::Search | Self::SearchSuggestion)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Suggestion {
     Open {
         url: String,
         title: String,
-        search: bool,
-        /// A bookmark's or a visited page's address, after its title.
+        kind: OpenKind,
+        /// A bookmark's or a visited page's address, or an internal page's, after its title.
         detail: Option<String>,
-        /// The row is a bookmark's, which agents hear as such (`bookmark` rather than `history`).
-        bookmark: bool,
     },
     SwitchToTab {
         tab: TabId,
@@ -136,10 +169,49 @@ pub struct CommandBar {
     magnifier_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<Pixels>>>,
     /// The pointer's press showed the menu, so the click it ends in shows none.
     menu_pressed: bool,
+    /// The magnifier's tooltip.
+    tooltips: tooltip::Tooltips,
     _subscription: Subscription,
 }
 
 impl EventEmitter<CommandBarEvent> for CommandBar {}
+
+impl HasTooltips for CommandBar {
+    fn tooltips(&mut self) -> &mut tooltip::Tooltips {
+        &mut self.tooltips
+    }
+}
+
+/// What identifies a row, as the Mac app's `BrowserCommandSuggestion.id` does: its kind, command, title, address and
+/// tabs, joined by bars.
+pub fn row_id(suggestion: &Suggestion) -> String {
+    let (kind, command, title, url, tab): (&str, &str, &str, String, &str) = match suggestion {
+        Suggestion::Open { url, title, kind, .. } => (kind.name(), "", title, url.clone(), ""),
+        Suggestion::SwitchToTab { tab, title, url, .. } => ("openTab", "", title, url.clone(), tab),
+        Suggestion::Note { note, title, .. } => ("note", "", title, crate::notes::url(note), ""),
+        Suggestion::Command { plugin, command, title, .. } if plugin.is_empty() => {
+            ("command", command, title, String::new(), "")
+        }
+        Suggestion::Command { plugin, command, title, .. } => {
+            ("command", "", title, format!("openarc-plugin-command:{plugin}/{command}"), "")
+        }
+        Suggestion::Ask { prompt } => ("aiSearch", "", "Ask in Chat", ask_url(prompt), ""),
+    };
+    format!("{kind}|{command}|{title}|{url}|{tab}")
+}
+
+/// The chat page that asks `prompt`, as `BrowserChatURL.askURLString` writes it.
+fn ask_url(prompt: &str) -> String {
+    let mut url = String::from("openarc://chat/?ask=");
+    for byte in prompt.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~!$'()*,;:@/?".contains(&byte) {
+            url.push(byte as char);
+        } else {
+            url.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    url
+}
 
 impl CommandBar {
     pub fn new(mode: CommandBarMode, text: String, theme: Theme, cx: &mut Context<Self>) -> Self {
@@ -175,8 +247,14 @@ impl CommandBar {
             recent_searches: false,
             magnifier_bounds: Default::default(),
             menu_pressed: false,
+            tooltips: Default::default(),
             _subscription: subscription,
         }
+    }
+
+    /// Takes the magnifier's tooltip away, as the bar closes.
+    pub fn hide_tooltip(&mut self, cx: &mut Context<Self>) {
+        tooltip::dismiss(self, cx);
     }
 
     pub fn answer(&self) -> Option<&InstantAnswer> {
@@ -276,7 +354,7 @@ impl CommandBar {
             .suggestions
             .iter()
             .map(|suggestion| match suggestion {
-                Suggestion::Open { search: true, .. } => 1,
+                Suggestion::Open { kind, .. } if kind.is_search() => 1,
                 Suggestion::Command { .. } => 2,
                 _ => 0,
             })
@@ -334,9 +412,8 @@ impl CommandBar {
                         cx.emit(CommandBarEvent::Confirmed(Suggestion::Open {
                             url: resolved.resolved_url,
                             title: text.clone(),
-                            search: true,
+                            kind: OpenKind::Search,
                             detail: None,
-                            bookmark: false,
                         }));
                     }
                 }
@@ -351,9 +428,8 @@ impl CommandBar {
         let selected = index == self.selected;
         let white: gpui::Rgba = gpui::white().into();
         let page_icon = match suggestion {
-            Suggestion::SwitchToTab { url, .. } | Suggestion::Open { url, search: false, .. } => {
-                favicons::shown_icon(url)
-            }
+            Suggestion::SwitchToTab { url, .. } => favicons::shown_icon(url),
+            Suggestion::Open { url, kind, .. } if !kind.is_search() => favicons::shown_icon(url),
             Suggestion::Open { .. } | Suggestion::Note { .. } | Suggestion::Command { .. } | Suggestion::Ask { .. } => {
                 None
             }
@@ -377,8 +453,8 @@ impl CommandBar {
                 false,
             ),
             // "Title — address" for a bookmark or a visited page; the typed text's own page shows only its address.
-            Suggestion::Open { title, search, detail, .. } => (
-                if *search { "magnifyingglass" } else { "globe" },
+            Suggestion::Open { title, kind, detail, .. } => (
+                if kind.is_search() { "magnifyingglass" } else { "globe" },
                 title.clone(),
                 detail.as_ref().map(|detail| format!("— {detail}")).unwrap_or_default(),
                 false,
@@ -407,7 +483,7 @@ impl CommandBar {
         div()
             .id(("suggestion", index))
             .role(Role::Button)
-            .accessibility_id(format!("browser.command.suggestion.{index}"))
+            .accessibility_id(format!("browser.command.suggestion.{}", row_id(suggestion)))
             .aria_label(title.clone())
             .when_some(help, |row, help| row.aria_description(help))
             .relative()
@@ -748,7 +824,8 @@ impl Render for CommandBar {
         // The field shows the selected row's symbol once something is typed.
         let field_symbol = match self.suggestions.get(self.selected) {
             _ if self.query(cx).is_empty() => "magnifyingglass",
-            Some(Suggestion::Open { search: true, .. }) | None => "magnifyingglass",
+            Some(Suggestion::Open { kind, .. }) if kind.is_search() => "magnifyingglass",
+            None => "magnifyingglass",
             Some(Suggestion::Note { .. }) => "note.text",
             Some(Suggestion::Ask { .. }) => "sparkles",
             Some(Suggestion::Command { symbol, .. }) => symbol.as_str(),
@@ -842,6 +919,22 @@ impl Render for CommandBar {
                             )
                             .when(self.search_menu, |magnifier| {
                                 magnifier
+                                    // Its tooltip names the menu, as AppKit's magnifier's `toolTip` does.
+                                    .child(tooltip::anchor(&self.tooltips.anchors, SEARCH_MENU_ID.into()))
+                                    .on_hover(cx.listener(|this, hovered: &bool, window, cx| {
+                                        let content = TooltipContent::new(crate::ui::settings::strings::t(
+                                            "browser.command_bar.search_menu",
+                                        ));
+                                        tooltip::hover(
+                                            this,
+                                            SEARCH_MENU_ID.into(),
+                                            TooltipTarget::Button,
+                                            content,
+                                            *hovered,
+                                            window,
+                                            cx,
+                                        );
+                                    }))
                                     .role(Role::Button)
                                     .accessibility_id("browser.command.search-menu")
                                     .aria_label(crate::ui::settings::strings::t("browser.command_bar.search_menu"))
@@ -853,6 +946,7 @@ impl Render for CommandBar {
                                         gpui::MouseButton::Left,
                                         cx.listener(|this, _, window, cx| {
                                             cx.stop_propagation();
+                                            tooltip::dismiss(this, cx);
                                             this.menu_pressed = true;
                                             this.show_search_menu(window, cx);
                                         }),
@@ -936,5 +1030,34 @@ impl Render for CommandBar {
                 )
             })
             .when(rows_empty, |panel| panel.pb(OUTER_PADDING * if self.answer.is_some() { 2. } else { 1. }))
+    }
+}
+
+#[cfg(test)]
+mod row_id_tests {
+    use super::{OpenKind, Suggestion, row_id};
+
+    #[test]
+    fn rows_are_named_by_kind_command_title_address_and_tab() {
+        let page = Suggestion::Open {
+            url: "openarc://password-manager/passwords".to_owned(),
+            title: "Open Passwords".to_owned(),
+            kind: OpenKind::Url,
+            detail: Some("openarc://password-manager/passwords".to_owned()),
+        };
+        assert_eq!(row_id(&page), "url||Open Passwords|openarc://password-manager/passwords|");
+        let command = Suggestion::Command {
+            plugin: String::new(),
+            command: "newNote".to_owned(),
+            title: "New Note".to_owned(),
+            detail: String::new(),
+            symbol: "note.text".to_owned(),
+            shortcut: None,
+        };
+        assert_eq!(row_id(&command), "command|newNote|New Note||");
+        assert_eq!(
+            row_id(&Suggestion::Ask { prompt: "a b".to_owned() }),
+            "aiSearch||Ask in Chat|openarc://chat/?ask=a%20b|"
+        );
     }
 }

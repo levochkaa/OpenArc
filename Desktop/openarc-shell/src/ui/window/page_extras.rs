@@ -12,7 +12,7 @@ use gpui::{Context, Entity, Task, Window, actions};
 use super::BrowserWindow;
 use crate::{
     instant_answers, page_watches,
-    ui::command_bar::{CommandBar, CommandBarMode, Suggestion},
+    ui::command_bar::{CommandBar, CommandBarMode, OpenKind, Suggestion},
 };
 
 actions!(openarc, [WatchPage, DescribeBoost, HideDistractingItems, HighlightSelection, BackToSearchResults]);
@@ -176,15 +176,14 @@ impl BrowserWindow {
         let Some(open) = &self.command_bar else { return };
         let query = open.bar.read(cx).query(cx);
         let suggestion = match url {
-            Some(url) => Suggestion::Open { title: url.clone(), url, search: false, detail: None, bookmark: false },
+            Some(url) => Suggestion::Open { title: url.clone(), url, kind: OpenKind::Url, detail: None },
             None => {
                 let Some(resolution) = self.session.resolve(&query) else { return };
                 Suggestion::Open {
                     url: resolution.resolved_url,
                     title: resolution.display_text,
-                    search: true,
+                    kind: OpenKind::Search,
                     detail: None,
-                    bookmark: false,
                 }
             }
         };
