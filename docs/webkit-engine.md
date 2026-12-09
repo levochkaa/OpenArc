@@ -81,6 +81,8 @@ The WebKit-only bundle runs; these steps remain before a submission:
   access, camera, microphone, location, print.
 - No Sparkle: the store updates the app.
 - `BrowserWebKitPage.setAudioMuted` calls WebKit's private `_setPageMuted:`; it needs a public replacement.
+- Picture in Picture needs `WKPreferences._setAllowsPictureInPictureMediaPlayback:`, which WKWebView on the Mac leaves
+  off; it needs a public replacement too, or Picture in Picture goes.
 - `BrowserLaunchWarmup` loads `AppPredictionClient` from `PrivateFrameworks`.
 - Features that write outside the container need a sandboxed form or must go: the `openarc` link in `~/.local/bin`,
   native messaging host manifests for other browsers, web apps (`BrowserWebApps.swift`), and imports that read other

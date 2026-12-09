@@ -93,7 +93,8 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
 - **WebKit on macOS** (`Desktop/openarc-webkit`, `engine/webkit.rs`): a `WKWebView` in each page's container, beside
   the Chromium engine's pages once WebKit is chosen or a site's rule sends a page there, set up and driven as the Mac
   app's `BrowserWebKitPage` (find, zoom, scripts, the agent socket, downloads, permission prompts, private pages,
-  Boosts, userscripts, the blocker's content rules, popups, Web Inspector; [engine-switching.md](engine-switching.md#the-gpui-shell)
+  Boosts, userscripts, the blocker's content rules, popups, Web Inspector, the profile's extensions and Firefox
+  add-ons, Picture in Picture; [engine-switching.md](engine-switching.md#the-gpui-shell)
   lists what it does and lacks). With `--openarc-engine=webkit` it runs alone: with no engine loop to attach to, GPUI
   runs its own, and no Chromium is loaded.
 - **Ladybird on macOS:** started inside the running process on its run loop (`oa_ladybird_start` in the Chrome

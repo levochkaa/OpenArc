@@ -61,7 +61,7 @@ Ladybird beside it at launch or at the switch, so it can always go back to its C
   WebKit pages share one store that keeps nothing while the app runs, as the Mac app's do.
 - The shell's WebKit pages (`Desktop/openarc-webkit`) are set up as the Mac app's `BrowserWebKitPage`: Safari's
   user agent, each profile's own store (`WKWebsiteDataStore(forIdentifier:)`, the same identifier as the Mac app's for
-  the same data folder), find with match counts, page zoom, scripts and DevTools methods for the agent socket and page
+  the same data folder: `…/CEF-<suffix>/Default` for the window's own profile, `engine::webkit::window_profile_folder`), find with match counts, page zoom, scripts and DevTools methods for the agent socket and page
   tools (`Runtime.evaluate`, screenshots, history, cookies, input as AppKit events), downloads into the download
   folder, the shell's permission prompt for the camera, the microphone and location (prompts carry bit 40, downloads
   `0x4000_0000`), Boosts and userscripts as documents start, popups that keep `window.opener`, page alerts, file
@@ -71,10 +71,11 @@ Ladybird beside it at launch or at the switch, so it can always go back to its C
   pointer and ask the shell's prompt for the camera, the microphone and location (the Mac app's leave the camera and
   the microphone to WebKit's own prompt and refuse location). They lack, as the Mac app's WebKit tabs do: site
   notifications, saved sign-ins (fill and save), a sign-in sheet for HTTP authentication, and Chromium's history
-  database. Unlike the Mac app's, they run no WebKit extensions ([extensions-webkit.md](extensions-webkit.md)): the
-  shell's extension list, toolbar buttons and pop-ups are Chromium's, and WebKit's controller, add-on installs and
-  action pop-ups have no shell counterpart yet. A tab moving to WebKit from CEF takes no cookies along: the shell's CEF
-  pages answer no DevTools methods.
+  database. They run the profile's extensions as the Mac app's do ([extensions-webkit.md](extensions-webkit.md#mac-webkit-pages)):
+  Chromium's enabled ones and the Firefox add-ons View ▸ Add Add-on to WebKit Pages installs, with no toolbar buttons
+  or pop-ups. Picture in Picture needs WebKit's `_setAllowsPictureInPictureMediaPlayback:`, which WKWebView on the
+  Mac leaves off; both interfaces turn it on, so View ▸ Open Picture in Picture and leaving a tab with a playing video
+  float it.
 - Ladybird's pages lack what Ladybird
   lacks in the Mac app too ([ladybird-engine.md](ladybird-engine.md#not-on-ladybird)): the built-in blocker, which only
   Chromium's and WebKit's requests go past, and extensions. They run the site's Boost and the userscripts once loaded,
@@ -86,8 +87,12 @@ Ladybird beside it at launch or at the switch, so it can always go back to its C
   otherwise, Ladybird too while it is active, and while WebKit is active every page is WebKit's.
   `PageEngines::create_tab_page` opens a tab's page on its site's engine. A page that goes to a WebKit site moves its
   tab there; an address the app loads (`PageEngine::load`) moves it either way, a link the page follows only to
-  WebKit. A tab moving from a Chromium engine to WebKit takes its history's cookies along first, waiting 3 s at most,
-  as the Mac app's `switchTabWithID:toEngine:` does. View ▸ Open Page in WebKit (or in Chromium) keeps the other
+  WebKit. A tab moving from a Chromium engine to WebKit takes its site's cookies along first, waiting 3 s at most,
+  as the Mac app's `switchTabWithID:toEngine:` does: the profile's cookies on the registrable domains the core's
+  `engine_cookies::transfer_domains` picks from the page and its history (`PageEngines::copy_cookies_to_webkit`). The
+  Chrome engine gives them through DevTools (`Page.getNavigationHistory`, `Network.getAllCookies`); the shell's CEF
+  pages answer those two methods from CEF's history and cookie manager (`oa_cef_page_navigation_urls`,
+  `oa_cef_page_cookies`). View ▸ Open Page in WebKit (or in Chromium) keeps the other
   engine for the shown site, and the streaming settings move open tabs when they change.
 - The control file's `engine <key>` writes the setting and switches, `engines` lists each tab's engine
   (`ui/window/control.rs`).

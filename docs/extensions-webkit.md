@@ -5,7 +5,7 @@ The iPhone and iPad app and the Mac's WebKit pages run browser extensions with A
 | Surface | Sources | Installs from |
 | --- | --- | --- |
 | iPhone, iPad | Chrome Web Store, Firefox Add-ons (AMO) | Add to OpenArc on the store page |
-| Mac WebKit pages | the Chromium profile's extensions, AMO add-ons | Chromium; View › Add Add-on to WebKit Pages on an AMO page |
+| Mac WebKit pages (AppKit and the GPUI shell) | the Chromium profile's extensions, AMO add-ons | Chromium; View › Add Add-on to WebKit Pages on an AMO page |
 
 Code: `BrowserWebExtensionPackage.swift` (CRX3 and XPI checks), `BrowserWebExtensionStore.swift` (store pages, update service, AMO records, update schedule), `BrowserWebExtensionManifest.swift` (manifest reading, prompt text, background adaptation) and `BrowserWebExtensionLibrary.swift` (files, records, the controller) are shared by both apps. iOS adds `Sources/BrowseriOS/Extensions/` and `Engine/BrowserWebKitExtensionTabs.swift`; the Mac adds `Sources/Browser/WebKit/BrowserWebKitExtensions.swift`.
 
@@ -103,6 +103,18 @@ The action list: the page menu's Extensions row on iPhone, the Extensions button
 
 AMO add-ons install for the selected Space's profile from View › Add Add-on to WebKit Pages on an AMO add-on page (in either engine), with an alert as the prompt; View › Add-ons in WebKit Pages lists them and removes one after asking.
 
+The profile's key is its Chromium data folder: `<CEF-root>/Default` for the window's own profile, `<CEF-root>/<folder>` for a Space's.
+
+### The GPUI shell's WebKit pages
+
+The shell's WebKit pages run the same extensions the same way, from the same files, so both interfaces share one library per profile:
+
+- The core's `extensions::webkit_pages` (`Core/openarc-core/src/extensions/webkit_pages.rs`) reads what a profile runs: the enabled records of `WebKit Extensions/extensions.json` (the add-ons) and Chromium's enabled extensions (`installed_extension_files`, granted the manifest's permissions), and stages, commits and removes add-ons in the Mac app's record format (Swift's `Codable` shapes, ISO 8601 dates).
+- `engine::webkit::sync_extensions` hands that list to the WebKit layer as a new page opens, at most every 5 seconds per profile, and at once after an install or removal; an extension Chromium installed or switched since reaches pages opened after that.
+- The layer's `OpenArcShellExtensionHost` (`Desktop/openarc-webkit/shim/openarc_webkit_mac.m`) is `BrowserWebKitExtensionHost` in Objective-C: one `WKWebExtensionController` per profile key with the Mac app's controller identifier (so extension storage is shared too), normal and private windows, pages as tabs, private access from Allow in Incognito, runtime permission requests declined, new tabs through the shell, closing a tab as a page closing itself. A private window's pages use the window profile's host.
+- View › Add Add-on to WebKit Pages (`ui/window/webkit_addons.rs`) downloads the add-on from AMO, checks AMO's checksum, unpacks it, has WebKit read it, then asks with the Mac app's words; View › Add-ons in WebKit Pages lists the profile's add-ons and removes one after asking, with its WebKit storage.
+- Both need macOS 15.4, as `WKWebExtension` does; earlier systems run none.
+
 ## Private browsing
 
 A window is private when its pages' data store is not persistent: the Mac's incognito windows, and any iOS engine made with a non-persistent store. WebKit runs only contexts with `hasAccessToPrivateData` there, and `openWindows`/`focusedWindow` hide private windows from the others. The switch is Allow in Private Browsing in an extension's Settings page (off by default) on iOS, and Chromium's Allow in Incognito on the Mac. The iOS app has no private tabs today, so the switch matters once it does.
@@ -124,6 +136,8 @@ Checked on an iPhone 17 Pro simulator, iOS 27.2, Debug build without signing (so
 | Dark Reader 4.9.135 (AMO, MV2) | yes | dark pages once its persistent page becomes non-persistent; listed as Firefox, partially compatible; `theme` listed as unsupported | Firefox theme integration |
 | uBlock Origin 1.76.4 (AMO, MV2, blocking `webRequest`) | yes, listed with Blocking network requests, DNS lookups, Privacy settings as unsupported | — | blocks nothing, as expected: WebKit's `webRequest` only observes, and its background stops on `requestIdleCallback` and its `commands` entry |
 
+In the GPUI shell on WebKit, checked live on 2026-12-10 next to the AppKit interface: Dark Reader 4.9.137 from AMO installs through View › Add Add-on to WebKit Pages with the same prompt, opens its help tab (`tabs.create`), darkens pages, and goes with its files and record from View › Add-ons in WebKit Pages; Dark Reader from the Chrome Web Store, installed by the Chrome engine, darkens WebKit pages after a live switch to WebKit.
+
 On the Mac, the seven extensions of a real Chromium profile (uBlock Origin Lite, Refined GitHub, SponsorBlock, Material Icons for GitHub, iCloud Passwords, ChatGPT, Claude; all Manifest V3 service workers) parse and load into a `WKWebExtensionController` from their `Extensions/<id>/<version>` folders, read in place. Their behavior inside the app's WebKit pages has not been checked in the GUI yet.
 
 ## Known gaps
@@ -133,6 +147,7 @@ On the Mac, the seven extensions of a real Chromium profile (uBlock Origin Lite,
 - **APIs WebKit lacks**: `notifications` (stubbed in adapted backgrounds), `idle` (stubbed), `contextMenus`/`menus` on iOS, `fontSettings`, `sidePanel`, `offscreen`, `userScripts`, `downloads`, `history`, `bookmarks`, `privacy`, `proxy`, `contextualIdentities`, `identity`, `management`, `webNavigation.onCreatedNavigationTarget`.
 - **Native messaging** has no app on the other end; Bitwarden's and 1Password's desktop integrations do not connect.
 - **Mac WebKit pages** have no action buttons or popups yet.
+- **The GPUI shell** checks no add-on for updates: the Mac app's interface does, for the library both share. Its install prompt shows no add-on icon (GPUI's prompts take none).
 - **Mozilla's signature** on add-ons is not verified (see above).
 
 ## App Store
