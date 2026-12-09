@@ -110,6 +110,35 @@ struct Bounds {
     size: vec2<f32>,
 }
 
+// A linear fade over what a primitive draws, in device pixels: whole at `start`, gone from `end` on.
+// What lies past `end` stays drawn at `remains`.
+struct ContentFade {
+    start: vec2<f32>,
+    end: vec2<f32>,
+    remains: f32,
+    pad0: f32,
+    pad1: f32,
+    pad2: f32,
+}
+
+fn content_fade_vector(fade: ContentFade) -> vec4<f32> {
+    return vec4<f32>(fade.start, fade.end);
+}
+
+// How much of a point a fade (`start.xy`, `end.xy`, leaving `remains`) keeps; a fade whose ends meet keeps all of it.
+fn content_fade_alpha(fade: vec4<f32>, remains: f32, position: vec2<f32>) -> f32 {
+    let axis = fade.zw - fade.xy;
+    let length_squared = dot(axis, axis);
+    if (length_squared == 0.0) {
+        return 1.0;
+    }
+    return mix(1.0, remains, saturate(dot(position - fade.xy, axis) / length_squared));
+}
+
+fn has_content_fade(fade: ContentFade) -> bool {
+    return any(fade.start != fade.end);
+}
+
 struct Corners {
     top_left: f32,
     top_right: f32,
@@ -525,6 +554,7 @@ struct Quad {
     border_color: Hsla,
     corner_radii: Corners,
     border_widths: Edges,
+    fade: ContentFade,
 }
 
 fn has_rounded_corners(corner_radii: Corners) -> bool {
@@ -556,7 +586,8 @@ fn is_opaque_rectangle(quad: Quad) -> bool {
     return quad.background.tag == 0u
         && quad.background.solid.a >= 1.0
         && !has_rounded_corners(quad.corner_radii)
-        && !has_border(quad.border_widths);
+        && !has_border(quad.border_widths)
+        && !has_content_fade(quad.fade);
 }
 
 struct QuadVarying {
@@ -567,6 +598,8 @@ struct QuadVarying {
     @location(2) @interpolate(flat) background_color0: vec4<f32>,
     @location(3) @interpolate(flat) background_color1: vec4<f32>,
     @location(4) @interpolate(flat) background_tag: u32,
+    @location(5) @interpolate(flat) fade: vec4<f32>,
+    @location(6) @interpolate(flat) fade_remains: f32,
 }
 
 @vertex
@@ -591,13 +624,16 @@ fn vs_quad(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) insta
     out.background_color0 = background.color0;
     out.background_color1 = background.color1;
     out.background_tag = background.tag;
+    out.fade = content_fade_vector(quad.fade);
+    out.fade_remains = quad.fade.remains;
     return out;
 }
 
 @fragment
 fn fs_quad(input: QuadVarying) -> @location(0) vec4<f32> {
+    let fade = content_fade_alpha(input.fade, input.fade_remains, input.position.xy);
     if ((input.quad_id & SIMPLE_PRIMITIVE_FLAG) != 0u) {
-        return blend_color(input.background_color0, 1.0);
+        return blend_color(input.background_color0, fade);
     }
 
     let quad = load_quad(input.quad_id);
@@ -669,7 +705,7 @@ fn fs_quad(input: QuadVarying) -> @location(0) vec4<f32> {
     // However, that might negatively impact performance in the case of
     // reasonable sizes for rounded corners.
     if (is_within_inner_straight_border && !is_near_rounded_corner) {
-        return blend_color(background, 1.0);
+        return blend_color(background, fade);
     }
 
     // Signed distance of the point to the outside edge of the quad's border. It
@@ -905,7 +941,7 @@ fn fs_quad(input: QuadVarying) -> @location(0) vec4<f32> {
         color = over(background, border_color);
     }
 
-    return blend_color(color, saturate(antialias_threshold - outer_sdf));
+    return blend_color(color, saturate(antialias_threshold - outer_sdf) * fade);
 }
 
 // Returns the dash velocity of a corner given the dash velocity of the two
@@ -1372,6 +1408,7 @@ struct MonochromeSprite {
     content_mask: Bounds,
     color: Hsla,
     transformation: TransformationMatrix,
+    fade: ContentFade,
 }
 
 
@@ -1380,6 +1417,8 @@ struct MonoSpriteVarying {
     @location(0) tile_position: vec2<f32>,
     @location(1) @interpolate(flat) color: vec4<f32>,
     @location(3) clip_distances: vec4<f32>,
+    @location(4) @interpolate(flat) fade: vec4<f32>,
+    @location(5) @interpolate(flat) fade_remains: f32,
 }
 
 @vertex
@@ -1393,6 +1432,8 @@ fn vs_mono_sprite(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
     out.tile_position = to_tile_position(unit_vertex, sprite.tile);
     out.color = hsla_to_rgba(sprite.color);
     out.clip_distances = distance_from_clip_rect_transformed(unit_vertex, sprite.bounds, sprite.content_mask, sprite.transformation);
+    out.fade = content_fade_vector(sprite.fade);
+    out.fade_remains = sprite.fade.remains;
     return out;
 }
 
@@ -1406,7 +1447,7 @@ fn fs_mono_sprite(input: MonoSpriteVarying) -> @location(0) vec4<f32> {
         return vec4<f32>(0.0);
     }
 
-    return blend_color(input.color, alpha_corrected);
+    return blend_color(input.color, alpha_corrected * content_fade_alpha(input.fade, input.fade_remains, input.position.xy));
 }
 
 // --- polychrome sprites --- //
@@ -1420,6 +1461,7 @@ struct PolychromeSprite {
     bounds: Bounds,
     content_mask: Bounds,
     corner_radii: Corners,
+    fade: ContentFade,
 }
 
 
@@ -1428,6 +1470,8 @@ struct PolySpriteVarying {
     @location(0) tile_position: vec2<f32>,
     @location(1) @interpolate(flat) sprite_id: u32,
     @location(2) @interpolate(flat) opacity: f32,
+    @location(3) @interpolate(flat) fade: vec4<f32>,
+    @location(4) @interpolate(flat) fade_remains: f32,
 }
 
 @vertex
@@ -1442,14 +1486,17 @@ fn vs_poly_sprite(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
     let simple = !has_rounded_corners(sprite.corner_radii) && sprite.grayscale == 0u;
     out.sprite_id = instance_id | select(0u, SIMPLE_PRIMITIVE_FLAG, simple);
     out.opacity = sprite.opacity;
+    out.fade = content_fade_vector(sprite.fade);
+    out.fade_remains = sprite.fade.remains;
     return out;
 }
 
 @fragment
 fn fs_poly_sprite(input: PolySpriteVarying) -> @location(0) vec4<f32> {
     var color = textureSample(t_sprite, s_sprite, input.tile_position);
+    let opacity = input.opacity * content_fade_alpha(input.fade, input.fade_remains, input.position.xy);
     if ((input.sprite_id & SIMPLE_PRIMITIVE_FLAG) != 0u) {
-        return blend_color(color, input.opacity);
+        return blend_color(color, opacity);
     }
 
     let sprite = load_poly_sprite(input.sprite_id);
@@ -1457,7 +1504,7 @@ fn fs_poly_sprite(input: PolySpriteVarying) -> @location(0) vec4<f32> {
         color = vec4<f32>(vec3<f32>(dot(color.rgb, GRAYSCALE_FACTORS)), color.a);
     }
     let distance = quad_sdf(input.position.xy, sprite.bounds, sprite.corner_radii);
-    return blend_color(color, input.opacity * saturate(0.5 - distance));
+    return blend_color(color, opacity * saturate(0.5 - distance));
 }
 
 // --- surfaces --- //

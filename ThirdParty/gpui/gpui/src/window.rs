@@ -1480,6 +1480,7 @@ pub struct Window {
     pub(crate) rendered_entity_stack: Vec<EntityId>,
     pub(crate) element_offset_stack: Vec<Point<Pixels>>,
     pub(crate) element_opacity: f32,
+    pub(crate) content_fade: ContentFade<Pixels>,
     pub(crate) content_mask_stack: Vec<ContentMask<Pixels>>,
     pub(crate) requested_autoscroll: Option<Bounds<Pixels>>,
     /// The [`TextInputConfiguration`] most recently forwarded to the platform
@@ -2699,6 +2700,7 @@ impl Window {
             element_offset_stack: Vec::new(),
             content_mask_stack: Vec::new(),
             element_opacity: 1.0,
+            content_fade: ContentFade::default(),
             requested_autoscroll: None,
             last_text_input_configuration: None,
             focused_text_input: None,
@@ -2789,6 +2791,45 @@ pub struct DispatchEventResult {
 pub struct ContentMask<P: Clone + Debug + Default + PartialEq> {
     /// The bounds
     pub bounds: Bounds<P>,
+}
+
+/// A linear fade over what is painted, as a gradient mask over content: drawn fully up to `start`, then fading along
+/// the line from `start` to `end`, and drawn at `remains` (0 to 1) from `end` on. A fade whose ends meet draws
+/// everything. Quads and sprites (text, symbols, images) follow it; shadows, underlines and paths do not.
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+#[repr(C)]
+pub struct ContentFade<P: Clone + Debug + Default + PartialEq> {
+    /// Where the fade starts: content up to here is drawn fully.
+    pub start: Point<P>,
+    /// Where the fade ends: content from here on is drawn at `remains`.
+    pub end: Point<P>,
+    /// How much of what lies past `end` stays drawn.
+    pub remains: f32,
+    /// Keeps the fade eight words long, so the records that hold it stay in whole texels for WebGL.
+    pub padding: [f32; 3],
+}
+
+impl<P: Clone + Debug + Default + PartialEq> ContentFade<P> {
+    /// A fade from `start` to `end` that leaves `remains` of what lies past its end.
+    pub fn new(start: Point<P>, end: Point<P>, remains: f32) -> Self {
+        Self {
+            start,
+            end,
+            remains,
+            padding: [0.; 3],
+        }
+    }
+}
+
+impl ContentFade<Pixels> {
+    /// Scale the fade's pixel units by the given scaling factor.
+    pub fn scale(&self, factor: f32) -> ContentFade<ScaledPixels> {
+        ContentFade::new(
+            self.start.scale(factor),
+            self.end.scale(factor),
+            self.remains,
+        )
+    }
 }
 
 impl ContentMask<Pixels> {
@@ -5050,6 +5091,29 @@ impl Window {
         result
     }
 
+    /// Invoke the given function with what it paints faded by `fade` (window coordinates), in place of a fade
+    /// around it. This method should only be called during the paint phase of element drawing.
+    pub fn with_content_fade<R>(
+        &mut self,
+        fade: Option<ContentFade<Pixels>>,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        self.invalidator.debug_assert_paint();
+        let Some(fade) = fade else {
+            return f(self);
+        };
+        let previous = std::mem::replace(&mut self.content_fade, fade);
+        let result = f(self);
+        self.content_fade = previous;
+        result
+    }
+
+    /// The fade over what is painted now, in scaled pixels.
+    #[inline]
+    fn scaled_content_fade(&self) -> ContentFade<ScaledPixels> {
+        self.content_fade.scale(self.scale_factor())
+    }
+
     /// Perform prepaint on child elements in a "retryable" manner, so that any side effects
     /// of prepaints can be discarded before prepainting again. This is used to support autoscroll
     /// where we need to prepaint children to detect the autoscroll bounds, then adjust the
@@ -5519,6 +5583,7 @@ impl Window {
             corner_radii: quad.corner_radii.scale(self.scale_factor()),
             border_widths: snapped_border_widths,
             border_style: quad.border_style,
+            fade: self.scaled_content_fade(),
         };
         self.insert_quad(quad);
     }
@@ -5745,6 +5810,7 @@ impl Window {
                     color: color.opacity(element_opacity),
                     tile,
                     transformation: TransformationMatrix::unit(),
+                    fade: self.scaled_content_fade(),
                 });
             } else {
                 self.next_frame.scene.insert_primitive(MonochromeSprite {
@@ -5755,6 +5821,7 @@ impl Window {
                     color: color.opacity(element_opacity),
                     tile,
                     transformation: TransformationMatrix::unit(),
+                    fade: self.scaled_content_fade(),
                 });
             }
         }
@@ -5839,6 +5906,7 @@ impl Window {
                 content_mask,
                 tile,
                 opacity,
+                fade: self.scaled_content_fade(),
             });
         }
         Ok(())
@@ -5919,6 +5987,7 @@ impl Window {
             color: color.opacity(element_opacity),
             tile,
             transformation,
+            fade: self.scaled_content_fade(),
         };
         match animation {
             Some(animation) => self
@@ -6049,6 +6118,7 @@ impl Window {
             corner_radii,
             tile: sub_tile,
             opacity,
+            fade: self.scaled_content_fade(),
         });
         Ok(())
     }

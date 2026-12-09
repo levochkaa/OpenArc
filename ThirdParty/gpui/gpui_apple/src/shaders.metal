@@ -61,7 +61,29 @@ struct QuadFragmentInput {
   float4 position [[position]];
   float4 border_color [[flat]];
   PreparedBackground background;
+  float4 fade [[flat]];
+  float fade_remains [[flat]];
 };
+
+// A primitive's fade (`ContentFade`) as `start.xy`, `end.xy`, in device pixels.
+float4 content_fade_vector(ContentFade_ScaledPixels fade) {
+  return float4(fade.start.x, fade.start.y, fade.end.x, fade.end.y);
+}
+
+// How much of a point a fade keeps: all of it up to its start, `remains` from its end on; a fade whose ends meet
+// keeps all of it.
+float content_fade_alpha(float4 fade, float remains, float2 position) {
+  float2 axis = fade.zw - fade.xy;
+  float length_squared = dot(axis, axis);
+  if (length_squared == 0.0) {
+    return 1.0;
+  }
+  return mix(1.0, remains, saturate(dot(position - fade.xy, axis) / length_squared));
+}
+
+bool has_content_fade(ContentFade_ScaledPixels fade) {
+  return fade.start.x != fade.end.x || fade.start.y != fade.end.y;
+}
 
 constant float4 CULLED_POSITION = float4(0., 0., 0., 1.);
 
@@ -73,7 +95,7 @@ float quad_depth(uint quad_id, float depth_scale) {
 bool is_opaque_rectangle(Quad quad) {
   return quad.background.tag == 0u && quad.background.solid.a >= 1.0 &&
          !has_rounded_corners(quad.corner_radii) &&
-         !has_border(quad.border_widths);
+         !has_border(quad.border_widths) && !has_content_fade(quad.fade);
 }
 
 vertex QuadFragmentInput quad_vertex(
@@ -103,14 +125,17 @@ vertex QuadFragmentInput quad_vertex(
       quad_id | (simple ? SIMPLE_PRIMITIVE_FLAG : 0u),
       device_position,
       border_color,
-      background};
+      background,
+      content_fade_vector(quad.fade),
+      quad.fade.remains};
 }
 
 fragment float4 quad_fragment(QuadFragmentInput input [[stage_in]],
                               constant Quad *quads
                               [[buffer(QuadInputIndex_Quads)]]) {
+  float fade = content_fade_alpha(input.fade, input.fade_remains, input.position.xy);
   if ((input.quad_id & SIMPLE_PRIMITIVE_FLAG) != 0u) {
-    return input.background.color0;
+    return input.background.color0 * float4(1.0, 1.0, 1.0, fade);
   }
 
   Quad quad = quads[input.quad_id];
@@ -175,7 +200,7 @@ fragment float4 quad_fragment(QuadFragmentInput input [[stage_in]],
 
   // Fast path for points that must be part of the background
   if (is_within_inner_straight_border && !is_near_rounded_corner) {
-    return background;
+    return background * float4(1.0, 1.0, 1.0, fade);
   }
 
   // Signed distance of the point to the outside edge of the quad's border
@@ -390,7 +415,7 @@ fragment float4 quad_fragment(QuadFragmentInput input [[stage_in]],
     color = over(background, border_color);
   }
 
-  return color * float4(1.0, 1.0, 1.0, saturate(antialias_threshold - outer_sdf));
+  return color * float4(1.0, 1.0, 1.0, saturate(antialias_threshold - outer_sdf) * fade);
 }
 
 // Returns the dash velocity of a corner given the dash velocity of the two
@@ -669,6 +694,8 @@ struct MonochromeSpriteFragmentInput {
   float2 tile_position;
   float4 color [[flat]];
   float4 clip_distance;
+  float4 fade [[flat]];
+  float fade_remains [[flat]];
 };
 
 vertex MonochromeSpriteFragmentInput monochrome_sprite_vertex(
@@ -690,7 +717,9 @@ vertex MonochromeSpriteFragmentInput monochrome_sprite_vertex(
       device_position,
       tile_position,
       color,
-      {clip_distance.x, clip_distance.y, clip_distance.z, clip_distance.w}};
+      {clip_distance.x, clip_distance.y, clip_distance.z, clip_distance.w},
+      content_fade_vector(sprite.fade),
+      sprite.fade.remains};
 }
 
 fragment float4 monochrome_sprite_fragment(
@@ -706,7 +735,7 @@ fragment float4 monochrome_sprite_fragment(
   float4 sample =
       atlas_texture.sample(atlas_texture_sampler, input.tile_position);
   float4 color = input.color;
-  color.a *= sample.a;
+  color.a *= sample.a * content_fade_alpha(input.fade, input.fade_remains, input.position.xy);
   return color;
 }
 
@@ -715,6 +744,8 @@ struct PolychromeSpriteFragmentInput {
   float2 tile_position;
   uint sprite_id [[flat]];
   float opacity [[flat]];
+  float4 fade [[flat]];
+  float fade_remains [[flat]];
 };
 
 vertex PolychromeSpriteFragmentInput polychrome_sprite_vertex(
@@ -738,7 +769,9 @@ vertex PolychromeSpriteFragmentInput polychrome_sprite_vertex(
       device_position,
       tile_position,
       sprite_id | (simple ? SIMPLE_PRIMITIVE_FLAG : 0u),
-      sprite.opacity};
+      sprite.opacity,
+      content_fade_vector(sprite.fade),
+      sprite.fade.remains};
 }
 
 fragment float4 polychrome_sprite_fragment(
@@ -749,8 +782,9 @@ fragment float4 polychrome_sprite_fragment(
                                           min_filter::linear);
   float4 color =
       atlas_texture.sample(atlas_texture_sampler, input.tile_position);
+  float opacity = input.opacity * content_fade_alpha(input.fade, input.fade_remains, input.position.xy);
   if ((input.sprite_id & SIMPLE_PRIMITIVE_FLAG) != 0u) {
-    return float4(color.rgb, color.a * input.opacity);
+    return float4(color.rgb, color.a * opacity);
   }
 
   PolychromeSprite sprite = sprites[input.sprite_id];
@@ -762,7 +796,7 @@ fragment float4 polychrome_sprite_fragment(
   }
   float distance =
       quad_sdf(input.position.xy, sprite.bounds, sprite.corner_radii);
-  color.a *= input.opacity * saturate(0.5 - distance);
+  color.a *= opacity * saturate(0.5 - distance);
   return color;
 }
 
