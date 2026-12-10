@@ -14,6 +14,7 @@ pub mod commands;
 #[cfg(target_os = "macos")]
 pub mod devtools;
 pub mod intelligence;
+pub mod microphone;
 pub mod page_tools;
 #[cfg(target_os = "macos")]
 pub mod pip;
@@ -46,6 +47,8 @@ pub fn control_down() -> Option<bool> {
 }
 mod http;
 pub use http::download;
+#[cfg(windows)]
+pub use windows::reclaim_activation;
 
 #[cfg(target_os = "macos")]
 mod ffi {

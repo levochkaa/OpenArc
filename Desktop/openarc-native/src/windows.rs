@@ -289,6 +289,32 @@ pub unsafe fn place_owned_popup(popup: *mut c_void, owner: *mut c_void, x: f32, 
     unsafe { SetTimer(std::ptr::null_mut(), 0, 0, Some(place_pending_popups)) };
 }
 
+/// Takes the activation back for the top-level window holding `view` when one of this process's windows nobody sees
+/// took it, as Chrome's hidden browser window does while a page loads in the background: whether it did. Another
+/// app's window, or one of ours on screen, keeps it.
+///
+/// # Safety
+///
+/// `view` must be a live HWND.
+pub unsafe fn reclaim_activation(view: *mut c_void) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetForegroundWindow, GetWindowThreadProcessId, IsWindowVisible, SetForegroundWindow,
+    };
+    unsafe {
+        let root = GetAncestor(view, GA_ROOT);
+        let front = GetForegroundWindow();
+        if front.is_null() || front == root {
+            return false;
+        }
+        let mut process = 0u32;
+        GetWindowThreadProcessId(front, &mut process);
+        if process != std::process::id() || IsWindowVisible(front) != 0 {
+            return false;
+        }
+        SetForegroundWindow(root) != 0
+    }
+}
+
 /// Puts the top-level window that holds `view` behind every other window without activating it.
 ///
 /// # Safety
