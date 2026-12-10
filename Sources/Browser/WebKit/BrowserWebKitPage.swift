@@ -331,6 +331,11 @@ import WebKit
         configuration.preferences.isFraudulentWebsiteWarningEnabled = true
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.defaultWebpagePreferences.preferredContentMode = .desktop
+        // WKWebView on the Mac turns Picture in Picture off unless asked; without it no video supports the mode, and
+        // View › Open Picture in Picture and `requestPictureInPicture()` fail.
+        if configuration.preferences.responds(to: NSSelectorFromString("_setAllowsPictureInPictureMediaPlayback:")) {
+            configuration.preferences.setValue(true, forKey: "allowsPictureInPictureMediaPlayback")
+        }
         // Without CEF, WebKit serves the app's own pages too. A popup's configuration is a copy of its opener's,
         // handlers included.
         if BrowserUsesWebKitEngine() != 0 {
