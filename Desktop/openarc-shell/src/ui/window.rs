@@ -215,7 +215,10 @@ fn reserve_engine_shortcuts(engine: &dyn PageEngine) -> Vec<Box<dyn gpui::Action
     static RESERVED: std::sync::Once = std::sync::Once::new();
     let mut bindings = key_bindings(crate::ui::primary_modifier());
     // Control-Tab and Control-Shift-Tab open the tab switcher from a page too.
-    bindings.extend(crate::ui::tab_switcher::key_bindings().into_iter().filter(|binding| binding.predicate().is_none()));
+    bindings.extend(crate::ui::tab_switcher::key_bindings());
+    // A binding for a context of the window's own (Escape while renaming a row) is not the page's to give up: it
+    // would never reach the page.
+    bindings.retain(|binding| binding.predicate().is_none());
     RESERVED.call_once(|| {
         for (id, binding) in bindings.iter().enumerate() {
             if let [keystroke] = binding.keystrokes()
