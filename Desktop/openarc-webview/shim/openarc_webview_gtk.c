@@ -2261,6 +2261,25 @@ static gboolean OnInspectorClosed(WebKitWebInspector* inspector, gpointer data) 
   return FALSE;
 }
 
+static gboolean DetachInspector(gpointer data) {
+  Page* page = FindPage((oa_page_id)(uintptr_t)data);
+  if (page) {
+    WebKitWebInspector* inspector = F(webkit_web_view_get_inspector)(page->view);
+    if (F(webkit_web_inspector_get_web_view)(inspector)) {
+      F(webkit_web_inspector_detach)(inspector);
+    }
+  }
+  return G_SOURCE_REMOVE;
+}
+
+// WebKit opens the Web Inspector attached to the page when it opens before the call to detach it takes (its page
+// loads in a process of its own): once attached, it detaches into its window.
+static gboolean OnInspectorAttach(WebKitWebInspector* inspector, gpointer data) {
+  (void)inspector;
+  F(g_timeout_add)(0, DetachInspector, data);
+  return FALSE;
+}
+
 // Web Inspector in a window of its own, which the shell docks beside the page as it docks Chromium's tools.
 void oa_wv_page_show_devtools(oa_page_id id) {
   Page* page = FindPage(id);
@@ -2269,6 +2288,7 @@ void oa_wv_page_show_devtools(oa_page_id id) {
     if (!page->watches_inspector) {
       page->watches_inspector = true;
       ConnectSignal(inspector, "closed", G_CALLBACK(OnInspectorClosed), (gpointer)(uintptr_t)page->id);
+      ConnectSignal(inspector, "attach", G_CALLBACK(OnInspectorAttach), (gpointer)(uintptr_t)page->id);
     }
     // The command toggles the tools, as Chrome's does.
     if (F(webkit_web_inspector_get_web_view)(inspector)) {
