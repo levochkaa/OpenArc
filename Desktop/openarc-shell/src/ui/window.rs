@@ -234,6 +234,12 @@ struct LivePage {
     /// Linux: gives the page the keyboard when the window focuses its slot. A native view does that itself
     /// on macOS and Windows.
     _focus: Option<Subscription>,
+    /// Whether the engine said it made the page.
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    created: std::cell::Cell<bool>,
+    /// What had the keyboard in the window when the page was asked for.
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    focus_before: Option<FocusHandle>,
 }
 
 impl LivePage {
@@ -250,7 +256,8 @@ impl LivePage {
                 });
             })
         });
-        Self { page, surface, _focus: focus }
+        let focus_before = window.focused(cx);
+        Self { page, surface, _focus: focus, created: std::cell::Cell::new(false), focus_before }
     }
 }
 
@@ -1699,6 +1706,7 @@ impl BrowserWindow {
             PageEvent::Created(page) => {
                 if let Some(live) = self.pages.values().find(|live| live.page == page) {
                     live.surface.page_created();
+                    live.created.set(true);
                 }
                 self.easel_page_event(page, false, cx);
                 self.chat_page_event(page, false, cx);
@@ -1763,6 +1771,21 @@ impl BrowserWindow {
                 }
             }
             PageEvent::Focused(page) => {
+                // Making a page on Windows (a background tab the chat's agent opened) can hand the keyboard to the
+                // shown page, which no click did: while such a page is being made, the window's own focus keeps it.
+                #[cfg(target_os = "windows")]
+                if let Some(before) = self
+                    .pages
+                    .values()
+                    .filter(|live| live.page != page && !live.created.get())
+                    .find_map(|live| live.focus_before.clone())
+                    .filter(|before| !self.pages.values().any(|live| live.surface.focus_handle(cx) == *before))
+                {
+                    crate::platform::take_keyboard_back(window);
+                    window.focus(&before, cx);
+                    cx.notify();
+                    return;
+                }
                 let tab = tab_of(&page);
                 // A click in a tab's page closes an extension's popup, as a click anywhere else in the window does.
                 if tab.is_some() {

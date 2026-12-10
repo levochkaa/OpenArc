@@ -400,6 +400,19 @@ pub fn reclaim_activation(window: &Window) {
     let _ = window;
 }
 
+/// Gives the keyboard back to the window's own drawing (Windows), away from a page's window that took it.
+#[cfg(target_os = "windows")]
+pub fn take_keyboard_back(window: &Window) {
+    use raw_window_handle::RawWindowHandle;
+    if let Ok(handle) = raw_window_handle::HasWindowHandle::window_handle(window)
+        && let RawWindowHandle::Win32(handle) = handle.as_raw()
+    {
+        // SAFETY: the handle belongs to a live window, on its thread.
+        unsafe { openarc_native::take_keyboard(handle.hwnd.get() as *mut std::ffi::c_void) };
+        log::info!("took the keyboard back from a page that a hidden page's creation focused");
+    }
+}
+
 /// The AppKit view of a GPUI window (macOS).
 #[cfg(target_os = "macos")]
 fn ns_view(window: &Window) -> Option<*mut c_void> {
