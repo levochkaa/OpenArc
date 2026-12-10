@@ -448,6 +448,7 @@ fn window_options(bounds: WindowBounds) -> WindowOptions {
         window_min_size: Some(size(px(WINDOW_MIN_SIZE.0), px(WINDOW_MIN_SIZE.1))),
         // A window in the background keeps its motion at the display's rate, as the AppKit window does.
         inactive_frame_interval: None,
+        app_id: Some(crate::ui::APP_ID.into()),
         ..WindowOptions::default()
     }
 }

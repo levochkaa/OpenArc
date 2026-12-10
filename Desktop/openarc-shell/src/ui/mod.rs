@@ -71,6 +71,9 @@ pub(crate) fn keys(text: String) -> &'static str {
     Box::leak(text.into_boxed_str())
 }
 
+/// The windows' application id: their X11 class on Linux, which the desktop file's `StartupWMClass` names.
+pub(crate) const APP_ID: &str = "openarc";
+
 /// Binds the shell's keys and sets its menus.
 pub fn install(cx: &mut App) {
     theme::choose_ui_font(cx);

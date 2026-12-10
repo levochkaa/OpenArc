@@ -203,6 +203,7 @@ pub fn open(pane: Option<Pane>, cx: &mut App) {
         }),
         is_resizable: false,
         is_minimizable: false,
+        app_id: Some(crate::ui::APP_ID.into()),
         ..WindowOptions::default()
     };
     let opened = cx.open_window(options, |window, cx| cx.new(|cx| SettingsWindow::new(pane, window, cx)));

@@ -48,15 +48,28 @@ impl Info {
         let name = info_string("CFBundleDisplayName")
             .or_else(|| info_string("CFBundleName"))
             .unwrap_or_else(|| t("browser.app.name"));
-        let marketing = info_string("CFBundleShortVersionString").unwrap_or_else(|| unknown.clone());
-        let build = info_string("CFBundleVersion").unwrap_or_else(|| unknown.clone());
-        let chromium = openarc_native::settings::framework_version("OpenArc Framework").unwrap_or(unknown);
+        // Windows and Linux have no Info.plist: their numbers are compiled in from project.yml (openarc-update).
+        #[cfg(target_os = "macos")]
+        let (marketing, build) = (
+            info_string("CFBundleShortVersionString").unwrap_or_else(|| unknown.clone()),
+            info_string("CFBundleVersion").unwrap_or_else(|| unknown.clone()),
+        );
+        #[cfg(not(target_os = "macos"))]
+        let (marketing, build) = (openarc_update::VERSION.to_owned(), openarc_update::BUILD.to_string());
+        let chromium = openarc_native::settings::framework_version("OpenArc Framework")
+            .or_else(|| packaged_file("chromium-version").and_then(|path| std::fs::read_to_string(path).ok()))
+            .map(|version| version.trim().to_owned())
+            .unwrap_or(unknown);
         Self {
             name,
             version: tf("browser.about.application_version", &[&marketing, &build]),
             engine_version: tf("browser.about.chromium_version", &[&chromium]),
             copyright: info_string("NSHumanReadableCopyright").unwrap_or_else(|| t("browser.about.copyright")),
             icon: openarc_native::settings::application_icon_png(92., 2.)
+                .or_else(|| {
+                    packaged_file("share/icons/hicolor/256x256/apps/openarc.png")
+                        .and_then(|path| std::fs::read(path).ok())
+                })
                 .map(|png| Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, png))),
         }
     }
@@ -92,6 +105,7 @@ pub fn open(cx: &mut App) {
         }),
         is_resizable: false,
         is_minimizable: false,
+        app_id: Some(crate::ui::APP_ID.into()),
         ..WindowOptions::default()
     };
     match cx.open_window(options, |window, cx| {
@@ -142,16 +156,27 @@ fn credits() -> (String, Vec<(std::ops::Range<usize>, String)>) {
     (text, links)
 }
 
-/// OpenArc's own credits page in the app's resources.
+/// Windows and Linux: a file the release put beside the program (`script/release_linux.sh`), which is one folder up
+/// from the Chrome engine's process in `chrome-engine`.
+fn packaged_file(name: &str) -> Option<std::path::PathBuf> {
+    let program = std::env::current_exe().ok()?;
+    let folder = program.parent()?;
+    let folder = if folder.file_name().is_some_and(|name| name == "chrome-engine") { folder.parent()? } else { folder };
+    Some(folder.join(name)).filter(|path| path.is_file())
+}
+
+/// OpenArc's own credits page in the app's resources (macOS), or beside the program (Windows and Linux).
 fn openarc_credits_url() -> String {
-    let resources = std::env::current_exe()
-        .ok()
+    let program = std::env::current_exe().ok();
+    let resources = program
+        .as_deref()
         .and_then(|program| {
             program
                 .ancestors()
                 .find(|folder| folder.file_name().is_some_and(|name| name == "Contents"))
                 .map(|contents| contents.join("Resources"))
         })
+        .or_else(|| program.as_deref().and_then(std::path::Path::parent).map(std::path::Path::to_path_buf))
         .unwrap_or_default();
     format!("file://{}", resources.join("Credits.html").display())
 }

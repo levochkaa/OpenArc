@@ -139,6 +139,7 @@ pub fn launch(cx: &mut App) {
         is_resizable: false,
         is_minimizable: false,
         window_background: gpui::WindowBackgroundAppearance::Opaque,
+        app_id: Some(crate::ui::APP_ID.into()),
         ..WindowOptions::default()
     };
     let opened = cx.open_window(options, |popup, cx| {
@@ -244,6 +245,7 @@ pub fn open(url: Option<String>, cx: &mut App) -> Option<WindowHandle<SmallWindo
         }),
         window_min_size: Some(size(px(MIN_SIZE.0), px(MIN_SIZE.1))),
         inactive_frame_interval: None,
+        app_id: Some(crate::ui::APP_ID.into()),
         ..WindowOptions::default()
     };
     let (sender, receiver) = async_channel::unbounded();

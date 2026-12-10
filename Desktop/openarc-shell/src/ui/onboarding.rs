@@ -140,6 +140,7 @@ fn open(import_only: bool, source: Option<CoreImportSource>, cx: &mut App) {
         is_minimizable: false,
         // A launch in the background (`--no-activate`) shows the welcome behind other windows, as the browser's.
         focus: !crate::launch::args().into_iter().any(|argument| argument == "--no-activate"),
+        app_id: Some(crate::ui::APP_ID.into()),
         ..WindowOptions::default()
     };
     match cx.open_window(options, |window, cx| {
