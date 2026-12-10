@@ -4,6 +4,7 @@
 //! the Swift ones.
 
 pub mod files;
+pub mod html;
 pub mod models;
 pub mod prompt;
 pub mod release;
