@@ -29,6 +29,8 @@ const MAXIMUM_VISIBLE_ROWS: usize = 8;
 const SEARCH_HEIGHT: f32 = 36.;
 const PADDING: f32 = 6.;
 const CORNER: f32 = 10.;
+/// A label's text cell insets its text this far from the label's frame on each side.
+const LABEL_INSET: f32 = 2.;
 /// The sites whose pinned tabs and Favorites list their recent pages (`recentPagesHosts`).
 const RECENT_PAGES_HOSTS: [&str; 7] =
     ["linear.app", "notion.so", "www.notion.so", "notion.com", "www.notion.com", "figma.com", "www.figma.com"];
@@ -481,32 +483,36 @@ impl PreviewList {
                 Some(&item.tab),
                 theme,
             )))
+            // The labels' frames from 32 pt to 8 pt before the end, their text inset 2 pt on each side; with a second
+            // line, the title's frame ends a point above the middle and the second line's starts a point below it.
             .child(
                 div()
                     .absolute()
-                    .left(px(32.))
-                    .right(px(8.))
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .truncate()
-                            .text_size(px(12.5))
-                            .line_height(px(16.))
-                            .text_color(theme.primary_text)
-                            .child(item.title.clone()),
-                    )
-                    .when_some(item.subtitle.clone(), |column, subtitle| {
-                        column.child(
-                            div()
-                                .truncate()
-                                .text_size(px(11.))
-                                .line_height(px(14.))
-                                .text_color(theme.secondary_text)
-                                .child(subtitle),
-                        )
-                    }),
+                    .left(px(32. + LABEL_INSET))
+                    .right(px(8. + LABEL_INSET))
+                    .top(px(if item.subtitle.is_some() { height / 2. - 17. } else { (height - 16.) / 2. }))
+                    .h(px(16.))
+                    .truncate()
+                    .text_size(px(12.5))
+                    .line_height(px(16.))
+                    .text_color(theme.primary_text)
+                    .child(item.title.clone()),
             )
+            .when_some(item.subtitle.clone(), |row, subtitle| {
+                row.child(
+                    div()
+                        .absolute()
+                        .left(px(32. + LABEL_INSET))
+                        .right(px(8. + LABEL_INSET))
+                        .top(px(height / 2. + 1.))
+                        .h(px(14.))
+                        .truncate()
+                        .text_size(px(11.))
+                        .line_height(px(14.))
+                        .text_color(theme.secondary_text)
+                        .child(subtitle),
+                )
+            })
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                 if *hovered {
                     this.hovered_row = Some(position);
@@ -532,7 +538,8 @@ impl Render for PreviewList {
             .map(|(position, index)| self.row(position, index, height, cx))
             .collect();
         let empty = rows.is_empty();
-        let glass = crate::ui::symbols::symbol("magnifyingglass", 11., crate::ui::symbols::Weight::Regular);
+        // `NSSearchField`'s magnifier, a point wider than a 12 pt symbol.
+        let glass = crate::ui::symbols::symbol("magnifyingglass", 13., crate::ui::symbols::Weight::Regular);
         div()
             .id("browser.folder-preview")
             .role(Role::Dialog)
@@ -546,10 +553,22 @@ impl Render for PreviewList {
                 cx.emit(PreviewEvent::Hover(*hovered));
             }))
             .size_full()
+            .relative()
             .rounded(px(CORNER))
             .bg(theme.tooltip_background)
-            .border_1()
-            .border_color(theme.tooltip_border)
+            // The border is stroked over the panel half a point in from its edge, as the AppKit panel's surface
+            // strokes it, and takes no room.
+            .child(
+                div()
+                    .absolute()
+                    .top(px(0.5))
+                    .left(px(0.5))
+                    .right(px(0.5))
+                    .bottom(px(0.5))
+                    .rounded(px(CORNER - 0.5))
+                    .border_1()
+                    .border_color(theme.tooltip_border),
+            )
             .p(px(PADDING))
             .flex()
             .flex_col()
@@ -557,19 +576,22 @@ impl Render for PreviewList {
                 div()
                     .id("browser.folder-preview.search")
                     .accessibility_id("browser.folder-preview.search")
-                    // `NSSearchField`: a capsule with the magnifying glass before the text.
-                    .h(px(SEARCH_HEIGHT - 12.))
-                    .mt(px(5.))
-                    .mb(px(7.))
+                    // `NSSearchField`, 26 pt tall at 4 pt below the padding: a capsule with the magnifying glass
+                    // before the text, filled as the dark field fills it.
+                    .h(px(SEARCH_HEIGHT - 10.))
+                    .mt(px(4.))
+                    .mb(px(6.))
                     .mx(px(2.))
-                    .pl(px(7.))
+                    .pl(px(6.))
                     .pr(px(8.))
                     .rounded_full()
-                    .bg(theme.command_bar_field_tint)
+                    .bg(if theme.dark { gpui::rgb(0x1b1b1b) } else { theme.command_bar_field_tint })
                     .text_size(px(13.))
+                    // The caret's height, as the field editor's.
+                    .line_height(px(14.5))
                     .flex()
                     .items_center()
-                    .gap(px(4.))
+                    .gap(px(1.))
                     .child(
                         gpui::svg()
                             .path(glass.path)
