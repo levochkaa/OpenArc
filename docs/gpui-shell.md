@@ -109,6 +109,11 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
   engine's layer, which makes and drives its pages as `BrowserChromePage`s), beside CEF, the Chrome engine or WebKit.
   `engine/ladybird.rs` gives its tabs the app's `openarc://` pages and runs the site's Boost and the userscripts once
   a page has loaded, as the Mac app's Ladybird tabs do ([ladybird-engine.md](ladybird-engine.md)).
+- **Ladybird on Linux:** a process of its own, `openarc-ladybird` (`Ladybird/engine/linux`, built and packaged on the
+  Linux build host by `script/ladybird_linux.sh`), beside the Chrome engine or CEF; each page is an X11 window it
+  makes inside the page's holder, showing the frames Ladybird paints in memory. `engine/ladybird_host.rs` starts it
+  and speaks its line protocol ([ladybird-engine.md](ladybird-engine.md#linux)). Not on Windows
+  ([ladybird-engine.md](ladybird-engine.md#windows)).
 - **A page is the engine's own view in a slot of GPUI's layout.** On macOS that is GPUI's `NativeView`: an `NSView`
   composited beneath GPUI's content, which GPUI cuts a hole in, so anything GPUI paints after the page (the command
   bar, popovers) shows above it. Each page sits in a container view (`OpenArcPageContainerView`, `openarc-native`)
@@ -309,6 +314,7 @@ message hook, since CEF's loop has no call for GPUI. Nothing of Helium's or unde
 | WebKit (`--openarc-engine=webkit`, GPUI's own loop) | done (WKWebView, as the Mac app's WebKit tabs) | — | — |
 | Engine per site (`browser.settings.siteEngines`, streaming sites) | done | — | — |
 | Engines switched while running (WebKit, Ladybird beside a Chromium engine) | done | — | — |
+| Ladybird beside the Chromium engine, switched while running | done (in the app's process) | not offered (no Windows build of Ladybird to embed) | done (its own process, `linux_check.py`'s `ladybird-*` steps) |
 | Quit: pages close, the engine's loop ends, no helper left | done (both engines) | done (closing the window) | done |
 | Context menus, dialogs, panels over pages | the system's (`NSMenu`, `NSAlert`) | the shell's pop-ups (Windows 11 look, acrylic menus) | the shell's pop-ups (GNOME look) |
 

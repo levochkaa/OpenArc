@@ -2088,3 +2088,27 @@ answer reaches the page, "Location granted"), the download in the run's folder, 
 A download once went to the Downloads folder in the home folder when the run's folder in the preferences had lost
 its backslashes (a run's own mistake, not the shell's: Settings fall back there for a folder that does not
 exist).
+
+## Ladybird on Windows and Linux
+
+Linux runs Ladybird beside the Chrome engine as the Mac does, in a process of its own (`openarc-ladybird`, built by
+`script/ladybird_linux.sh`; [ladybird-engine.md](ladybird-engine.md#linux)). `linux_check.py` plays its steps after
+the Chrome engine's (`checks.ladybird_steps`): `ladybird-switch` (Settings' engine to Ladybird, every tab moves live),
+`ladybird-page`, `ladybird-internal-page` (`openarc://extensions` shows the app's page for it), `ladybird-find`
+(Ladybird's matches counted in the find bar), `ladybird-password-fill-asked` and `-filled` (the sign-in the Chrome
+steps kept is offered on Ladybird's form and fills it), `ladybird-dialog-*` (confirm and prompt in the shell's
+dialogs, answered with Return), `ladybird-permission-*` (the shell's prompt for notifications; Block cancels the
+request, as in the Mac app), `ladybird-download` (into the run's folder), `ladybird-blocker` (the ad picture and the
+tracker blocked by Ladybird's own blocker with OpenArc's lists), `ladybird-handover-sign-in` (a web sign-in's
+callback reaches the shell), `ladybird-fullscreen-*` (the page takes the window; Escape in the page gives it back) and
+`ladybird-back` (Chrome again, every tab moves back).
+
+Checked live on Linux (WSL, Xvfb, 2026-12-10): all 27 steps pass, after the Chrome engine's sign-in steps (the last
+fullscreen step in a run of its own after its fix). What it found and fixed: Ladybird opens its own FFmpeg by name at
+run time, so the package missed it and WebContent crashed at every page; Escape in a fullscreen page went to the
+shell's kept shortcuts first, and the page lost the keyboard when the shell laid its holder out for fullscreen.
+
+Left: select lists, file and colour pickers, the context menu over a Ladybird page, Developer Tools, printing, site
+notifications, IME into pages and drag and drop; frames come from memory (`--force-cpu-painting`), not the GPU.
+Windows offers no Ladybird: it builds there only natively with clang-cl, which the build machine lacks
+([ladybird-engine.md](ladybird-engine.md#windows)).

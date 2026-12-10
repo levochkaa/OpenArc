@@ -142,8 +142,8 @@ carries no CEF either.
 
 ## Building
 
-Ladybird builds natively on macOS only, so `script/ladybird_engine.sh` builds on the Mac, at low priority, in
-`~/ladybird-engine` (`OPENARC_LADYBIRD_ROOT`).
+The Mac's framework builds on the Mac, so `script/ladybird_engine.sh` builds there, at low priority, in
+`~/ladybird-engine` (`OPENARC_LADYBIRD_ROOT`). Linux's process builds on the Linux build host (**Linux** below).
 
 | Step | Command | Notes |
 | --- | --- | --- |
@@ -187,6 +187,66 @@ sessions. OpenArc's own data (Spaces, tabs, notes, Easels, boosts, bookmarks, sy
   reported either.
 - A page in a window covered by others is not drawn (Ladybird skips occluded pages, as Chromium does), so a capture
   of it gives no picture until the window shows.
+
+## Linux
+
+The GPUI shell on Linux ([gpui-shell.md](gpui-shell.md)) runs Ladybird beside the Chrome engine or CEF, as the Mac's
+does, and switches to it and back live ([engine-switching.md](engine-switching.md#the-gpui-shell)). Ladybird runs in a
+process of its own there, `openarc-ladybird`, which takes the place of Ladybird's Hub as the Mac's layer does in the
+app's process: the shell runs Chromium's message loop, and Ladybird's application and views run on Ladybird's own
+loop in the host, with its helpers (WebContent, RequestServer, Compositor …) as its children.
+
+- **The host** (`Ladybird/engine/linux`, the CMake target `openarc_ladybird_host`, built in place of the Mac's
+  framework by `linux/host.cmake`): `host_main.cpp` runs `WebView::Application` and a view per page (`PageView`, the
+  Mac's `WebViewBridge` for Linux), `x11_surface.cpp` makes each page's X11 window as a child of the shell's page
+  holder, shows the frames the Compositor presents from memory there (`--force-cpu-painting`, `XPutImage`) and reads
+  the window's pointer, wheel, key and focus events into Ladybird's input events (`host_keys.cpp`). Xlib stays in its
+  own file, as its macros clash with Ladybird's names.
+- **The protocol.** The shell starts the host with one end of a socket as descriptor 3 (`--openarc-fd=3`, the profile
+  with `--openarc-data=`, Ladybird's switches with their `--ladybird-` prefix dropped) and speaks one JSON object a
+  line each way (`Desktop/openarc-shell/src/engine/ladybird_host.rs`, `LadybirdHostEngine`): commands to make,
+  load, size, show, focus and close pages, find, zoom, mute, run console input, take pictures, answer permission
+  prompts and dialogs, cancel downloads, set the download folder and the blocker's lists, keep the window's
+  shortcuts; events for addresses, titles, icons, loading, link status, opened pages, focus, crashes, permission
+  prompts, dialogs, downloads, fullscreen, find results, sound, kept shortcuts, the clipboard and a web sign-in's
+  callback. A thread writes, another reads; the main thread handles what it read. The host ends when the shell's end
+  closes, and Ladybird's helpers with it.
+- **What the pages do**, as the Mac's Ladybird pages: the app's `openarc://` pages (Ladybird's settings under
+  `openarc://settings`, the core's internal pages from the shell, which hands the HTML over), the site's Boost and the
+  userscripts once loaded, scripts and the agent socket's `Runtime.evaluate` as console input (the same wrapper and
+  polling), `Page.captureScreenshot` from the frame or, with `captureBeyondViewport`, the whole page, the agent's
+  clicks, keys and text as events of the page's window, find with match counts, zoom, mute, downloads into the chosen
+  folder, the shell's permission prompt (an Allow holds for the site until quit) and dialogs, kept sign-ins found,
+  offered and filled by the same script, the built-in blocker through Ladybird's ContentBlocking with OpenArc's lists,
+  a web sign-in's callback (`on_hand_over_url`), element fullscreen (Escape leaves it), the shell's crash page when
+  WebContent goes, and private windows on Ladybird's private sessions. The window's shortcuts reach the shell from a
+  page (`reserve`, as CEF keeps them).
+- **Not on Linux yet**, beyond **Not on Ladybird**: select lists, file and colour pickers (the page's choice stays),
+  Developer Tools, printing, notifications, IME into pages, drag and drop, the context menu over a page, and GPU
+  presentation (frames come from memory).
+
+| Step | Command | Notes |
+| --- | --- | --- |
+| Everything | `./script/ladybird_linux.sh all` | `fetch`, `image`, `build`, `package` on the Linux build host. |
+| Get the source | `./script/ladybird_linux.sh fetch` | `~/ladybird-linux/ladybird` at `LADYBIRD_COMMIT`, a shallow fetch. |
+| Container | `./script/ladybird_linux.sh image` | Ubuntu 22.04 with clang 22, gcc 14 and CMake 3.30+ (`script/ladybird_linux/Dockerfile`): the host's are too old, and its glibc stays the one the result runs on. |
+| Build | `./script/ladybird_linux.sh build` | Applies the layer and patches (`apply.sh`), builds vcpkg's ports with gcc 14 the first time (about an hour), then Ladybird and the host with clang 22 (gcc 14 leaves LibWeb's consteval constructors out). `OPENARC_LADYBIRD_LINUX_JOBS` caps the jobs (8). |
+| Package | `./script/ladybird_linux.sh package` | `~/ladybird-linux/dist`: `bin/openarc-ladybird`, `libexec/` (helpers), `lib/` (Ladybird's, vcpkg's and gcc 14's C++ libraries, found through `$ORIGIN` run paths), `share/Lagom`, `share/licenses`. |
+
+`script/gpui_shell.sh linux-build` copies the package to `ladybird/` beside the shell, where Settings ▸ General ▸
+Engine finds it (`OPENARC_LADYBIRD_HOST` names another host). The tree takes about 15 GB on the host.
+
+## Windows
+
+Ladybird is not offered on Windows: Settings ▸ General ▸ Engine leaves it out. Ladybird release 2026.49.1 builds on
+Windows only natively (clang-cl in a Visual Studio command prompt, its vcpkg ports through the toolchain file at
+configure time); its CI's Windows job builds the Sanitizer preset only, its build instructions call the native build
+experimental with "windows specific issues and the functionality is limited", and its Linux script builds no Windows
+target. Pieces are still missing there: no renderer sandbox (`RendererSandboxUnimplemented.cpp`), no camera backend and
+no audio device list (FIXMEs in CameraServer and AudioServer), and the Hub's watch of its UI process. The Windows build
+machine has neither Visual Studio, clang-cl nor CMake, and its C: drive, which holds the Linux build host's disk, has
+too little room for a second Ladybird tree with its ports. An embedding of its own (a child window per page with Win32
+input) would follow Linux's host once Ladybird builds there.
 
 ## First launch
 
