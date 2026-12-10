@@ -76,7 +76,7 @@ pub fn base_url() -> Option<String> {
     if let Ok(url) = std::env::var("OPENARC_SYNC_BASE_URL") {
         return (!url.is_empty()).then(|| url.trim_end_matches('/').to_owned());
     }
-    if crate::session::runtime_suffix(std::env::args()).is_some() {
+    if crate::session::runtime_suffix(crate::launch::args()).is_some() {
         return None;
     }
     openarc_native::settings::info_string("OpenArcSyncBaseURL")

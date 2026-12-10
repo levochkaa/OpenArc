@@ -59,6 +59,12 @@ pub fn saved_chromium_engine(data: &std::path::Path) -> Option<String> {
     crate::ui::settings::prefs::text(crate::ui::settings::prefs::key::CHROMIUM_ENGINE)
 }
 
+/// The process's command line, as `std::env::args()` would give it: in Chrome's process on Windows and Linux the one
+/// Chrome handed over, which survives Chrome's rewrite of its process title (`openarc_chrome::process_args`).
+pub fn args() -> Vec<String> {
+    openarc_chrome::process_args()
+}
+
 pub fn data_directory() -> PathBuf {
     if let Some(directory) = std::env::var_os("OPENARC_DATA_DIR") {
         return PathBuf::from(directory);
@@ -480,7 +486,7 @@ impl log::Log for ShellLogger {
 }
 
 fn argument_value(name: &str) -> Option<String> {
-    std::env::args().find_map(|arg| arg.strip_prefix(name).and_then(|rest| rest.strip_prefix('=')).map(str::to_owned))
+    args().into_iter().find_map(|arg| arg.strip_prefix(name).and_then(|rest| rest.strip_prefix('=')).map(str::to_owned))
 }
 
 fn init_logging() {
@@ -492,7 +498,7 @@ fn init_logging() {
     if log::set_logger(logger).is_ok() {
         // OPENARC_SHELL_LOG=debug logs input and page events too.
         let debug = std::env::var("OPENARC_SHELL_LOG").is_ok_and(|level| level == "debug")
-            || std::env::args().any(|arg| arg == "--openarc-shell-log=debug" || arg == "--openarc-shell-log=all");
+            || args().into_iter().any(|arg| arg == "--openarc-shell-log=debug" || arg == "--openarc-shell-log=all");
         log::set_max_level(if debug { log::LevelFilter::Debug } else { log::LevelFilter::Info });
     }
     std::panic::set_hook(Box::new(|info| {

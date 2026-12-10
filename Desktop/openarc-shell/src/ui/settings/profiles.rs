@@ -707,7 +707,7 @@ fn download_location_row(colors: &Colors) -> AnyElement {
 /// a copy's runtime suffix (`BrowserRuntimeIdentity.keychainService`).
 pub(super) fn keychain_service(kind: &str) -> String {
     let service = format!("com.levochkaa.OpenArc.{kind}.{}", crate::profiles::WINDOW_PROFILE);
-    match crate::session::runtime_suffix(std::env::args()) {
+    match crate::session::runtime_suffix(crate::launch::args()) {
         Some(suffix) => format!("{service}.runtime-{suffix}"),
         None => service,
     }

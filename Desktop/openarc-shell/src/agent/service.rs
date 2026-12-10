@@ -192,7 +192,7 @@ pub(super) fn refresh_access(cx: &mut App) {
 /// never goes near the person's, else the browser's own socket; whether the path was chosen.
 fn socket_path() -> (PathBuf, bool) {
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-    socket_path_for(std::env::args().collect(), &home.join("Library/Application Support/OpenArc"))
+    socket_path_for(crate::launch::args(), &home.join("Library/Application Support/OpenArc"))
 }
 
 fn socket_path_for(arguments: Vec<String>, directory: &std::path::Path) -> (PathBuf, bool) {

@@ -136,7 +136,7 @@ pub fn folder() -> PathBuf {
 
 /// Where the shell keeps what plugins hold: `Plugins` beside the engine's profiles, `Plugins-<suffix>` for a copy.
 fn data_folder() -> PathBuf {
-    let name = match crate::session::runtime_suffix(std::env::args()) {
+    let name = match crate::session::runtime_suffix(crate::launch::args()) {
         Some(suffix) => format!("Plugins-{suffix}"),
         None => "Plugins".to_owned(),
     };
@@ -172,7 +172,7 @@ fn platform() -> CorePluginPlatform {
 /// A keychain service name as the Mac app's `BrowserRuntimeIdentity.keychainService` makes it: a copy with a
 /// runtime suffix keeps its own items.
 fn keychain_service(service: &str) -> String {
-    match crate::session::runtime_suffix(std::env::args()) {
+    match crate::session::runtime_suffix(crate::launch::args()) {
         Some(suffix) => format!("{service}.runtime-{suffix}"),
         None => service.to_owned(),
     }

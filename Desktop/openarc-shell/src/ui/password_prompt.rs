@@ -64,7 +64,7 @@ pub fn add_further_account(origin: &str, username: &str) {
 /// What every sign-in's key starts with: a copy started with a runtime suffix keeps its own, so an automated check
 /// never reads or writes the person's.
 pub fn credential_prefix() -> String {
-    match crate::session::runtime_suffix(std::env::args()) {
+    match crate::session::runtime_suffix(crate::launch::args()) {
         Some(suffix) => format!("openarc-password.runtime-{suffix}:"),
         None => "openarc-password:".to_owned(),
     }

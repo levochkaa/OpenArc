@@ -135,7 +135,7 @@ pub(crate) fn last_sync(cx: &App) -> Option<SystemTime> {
 
 /// A copy started with `--no-activate` stands in for a person using it, so it syncs in the background too.
 fn runs_in_background() -> bool {
-    std::env::args().any(|argument| argument == "--no-activate")
+    crate::launch::args().into_iter().any(|argument| argument == "--no-activate")
 }
 
 /// Starts sync for the profile's storage, once its first window is up. The account panel's model reads the saved

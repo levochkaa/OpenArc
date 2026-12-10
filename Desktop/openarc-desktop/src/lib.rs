@@ -45,10 +45,11 @@ pub unsafe extern "C" fn openarc_shell_attach(
     if !unsafe { openarc_chrome::embed::install(api) } {
         return 2;
     }
-    let args = (0..argc.max(0) as usize)
+    let args: Vec<String> = (0..argc.max(0) as usize)
         // SAFETY: the caller passes `argc` strings.
         .filter_map(|index| text(unsafe { *argv.add(index) }))
         .collect();
+    openarc_chrome::set_process_args(args.clone());
     openarc_shell::attach_to_chrome(args)
 }
 

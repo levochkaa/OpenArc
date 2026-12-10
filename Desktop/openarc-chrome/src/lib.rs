@@ -7,6 +7,21 @@
 
 pub type PageId = u64;
 
+static PROCESS_ARGS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+
+/// Windows and Linux: keeps the command line Chrome hands the shell as it attaches (`openarc_shell_attach`). In
+/// Chrome's process `std::env::args()` can't be trusted: on Linux Chrome rewrites its process title over the
+/// arguments' memory, which then reads as one string. Set once, before anything reads [`process_args`].
+pub fn set_process_args(args: Vec<String>) {
+    PROCESS_ARGS.set(args).ok();
+}
+
+/// The process's command line: the one the engine handed over when the shell runs in Chrome's process, else
+/// `std::env::args()`.
+pub fn process_args() -> Vec<String> {
+    PROCESS_ARGS.get().cloned().unwrap_or_else(|| std::env::args().collect())
+}
+
 /// Where a download stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DownloadState {

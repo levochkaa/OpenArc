@@ -644,7 +644,7 @@ pub fn set_request_filter(filter: impl Fn(&str, Option<&str>, &str, i64) -> bool
 pub fn quit() {
     (api().quit)();
     // The shell runs in Chrome's process, whose command line has Chrome's switches.
-    crate::devtools::release_client(std::env::args().collect());
+    crate::devtools::release_client(crate::process_args());
 }
 
 /// Linux: calls `ready` on the UI thread whenever `fd` can be read, and at least every `interval_ms`, for the rest

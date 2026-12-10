@@ -148,7 +148,7 @@ fn autosave_key(profile: &str, suffix: Option<&str>) -> String {
 }
 
 fn first_window_key(profile: &str) -> String {
-    autosave_key(profile, crate::session::runtime_suffix(std::env::args()).as_deref())
+    autosave_key(profile, crate::session::runtime_suffix(crate::launch::args()).as_deref())
 }
 
 /// `NSWindow`'s saved frame: the window's frame, then its screen's visible area, in whole points.

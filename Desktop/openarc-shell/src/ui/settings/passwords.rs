@@ -10,7 +10,7 @@ use crate::ui::symbols::{self, Weight};
 
 fn keychain_service(profile: &str) -> String {
     let service = format!("com.levochkaa.OpenArc.passwords.{profile}");
-    match crate::session::runtime_suffix(std::env::args()) {
+    match crate::session::runtime_suffix(crate::launch::args()) {
         Some(suffix) => format!("{service}.runtime-{suffix}"),
         None => service,
     }

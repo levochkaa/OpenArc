@@ -279,7 +279,7 @@ impl ProfileStorage {
         let store = CoreSessionStore::new(path.to_string_lossy().into_owned(), DEFAULT_SPACE_TITLE.to_owned())
             .with_context(|| format!("opening {}", path.display()))?;
         let today_groups = if cfg!(target_os = "macos") {
-            let suffix = runtime_suffix(std::env::args()).map(|suffix| format!(".{suffix}")).unwrap_or_default();
+            let suffix = runtime_suffix(crate::launch::args()).map(|suffix| format!(".{suffix}")).unwrap_or_default();
             TodayGroupsPlace::Defaults(format!("browser.max.todayGroups.Default{suffix}"))
         } else {
             TodayGroupsPlace::File(session_directory.join("today-groups.json"))

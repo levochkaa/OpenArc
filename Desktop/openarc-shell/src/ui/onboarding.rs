@@ -71,7 +71,7 @@ impl Global for OpenWindow {}
 /// Opens the welcome when this launch should show it: forced with `--show-onboarding`, or not done yet and the
 /// session new (`is_new`: a tab at most). An existing session marks it done without showing it.
 pub fn open_at_launch(is_new: bool, cx: &mut App) {
-    let forced = std::env::args().any(|argument| argument == "--show-onboarding");
+    let forced = crate::launch::args().into_iter().any(|argument| argument == "--show-onboarding");
     if !forced && prefs::flag(prefs::key::ONBOARDING_COMPLETED, false) {
         return;
     }
@@ -139,7 +139,7 @@ fn open(import_only: bool, source: Option<CoreImportSource>, cx: &mut App) {
         is_resizable: false,
         is_minimizable: false,
         // A launch in the background (`--no-activate`) shows the welcome behind other windows, as the browser's.
-        focus: !std::env::args().any(|argument| argument == "--no-activate"),
+        focus: !crate::launch::args().into_iter().any(|argument| argument == "--no-activate"),
         ..WindowOptions::default()
     };
     match cx.open_window(options, |window, cx| {

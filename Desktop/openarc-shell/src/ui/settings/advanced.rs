@@ -250,7 +250,8 @@ fn relaunch_program() -> std::io::Result<()> {
     let folder = program.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
     let in_chrome = folder.file_name().is_some_and(|folder| folder == "chrome-engine");
     let target = if in_chrome { folder.parent().map(|parent| parent.join(name)).unwrap_or_default() } else { program };
-    let arguments: Vec<String> = std::env::args()
+    let arguments: Vec<String> = crate::launch::args()
+        .into_iter()
         .skip(1)
         .filter(|argument| {
             !argument.starts_with("--openarc-engine=")
@@ -298,7 +299,7 @@ fn relaunch_mac(taking_interface_setting: bool, cx: &mut gpui::App) {
     // A Mac app opens again through LaunchServices; elsewhere the program starts itself.
     let bundle = program.ancestors().find(|folder| folder.extension().is_some_and(|extension| extension == "app"));
     // A launch kept in the background (`--no-activate`) comes back there.
-    let background = std::env::args().any(|argument| argument == "--no-activate");
+    let background = crate::launch::args().into_iter().any(|argument| argument == "--no-activate");
     let (target, start) = match bundle {
         Some(bundle) if background => (bundle.to_path_buf(), r#"exec /usr/bin/open -g -n "$target" --args "$@""#),
         Some(bundle) => (bundle.to_path_buf(), r#"exec /usr/bin/open -n "$target" --args "$@""#),

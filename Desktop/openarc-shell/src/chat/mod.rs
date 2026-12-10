@@ -142,7 +142,7 @@ pub fn install(cx: &mut App) {
     if cx.has_global::<Chats>() {
         return;
     }
-    let suffix = crate::session::runtime_suffix(std::env::args());
+    let suffix = crate::session::runtime_suffix(crate::launch::args());
     let places = Places::current();
     // A check's copy keeps everything of the chat in a folder of its own.
     let (root, agent_root) = match std::env::var_os("OPENARC_CHAT_ROOT").filter(|root| !root.is_empty()) {
@@ -338,7 +338,7 @@ fn now() -> f64 {
 /// runtime suffix.
 pub fn socket_path() -> PathBuf {
     // A socket's path is short (108 bytes on Linux): a long suffix is cut.
-    let suffix = crate::session::runtime_suffix(std::env::args())
+    let suffix = crate::session::runtime_suffix(crate::launch::args())
         .map(|suffix| format!("-{}", suffix.chars().take(24).collect::<String>()))
         .unwrap_or_default();
     #[cfg(unix)]

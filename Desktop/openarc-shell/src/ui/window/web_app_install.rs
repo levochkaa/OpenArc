@@ -157,7 +157,7 @@ impl BrowserWindow {
             let result = executor.spawn(async move { install_app(&request) }).await;
             this.update_in(cx, |_, window, _| match result {
                 Ok(installed) => {
-                    let activate = !std::env::args().any(|arg| arg == "--no-activate");
+                    let activate = !crate::launch::args().into_iter().any(|arg| arg == "--no-activate");
                     openarc_native::web_app::installed(&installed.bundle_path, activate);
                 }
                 Err(error) => {

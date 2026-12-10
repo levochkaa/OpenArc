@@ -22,7 +22,7 @@ pub fn config_folder() -> PathBuf {
         xdg_config_home: variable("XDG_CONFIG_HOME"),
         app_data: variable("APPDATA"),
         override_directory: variable("OPENARC_CONFIG_DIR"),
-        runtime_suffix: crate::session::runtime_suffix(std::env::args()),
+        runtime_suffix: crate::session::runtime_suffix(crate::launch::args()),
     }))
 }
 
