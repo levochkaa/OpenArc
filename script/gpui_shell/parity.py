@@ -2904,9 +2904,10 @@ TAB_MOVE_STEPS: list[dict] = [
     {"name": "tab-move-to-window", "windows": "drag_out", "press": "browser.sidebar.tab.", "label": "Orange",
      "to_window": [12, 400], "settle": 2.0, "pointer": True},
     {"name": "tab-move-window-closed", "windows": "close", "settle": 1.5},
-    # Two tabs picked together (Google with Command) go to the first window together.
+    # Two tabs picked together (Orange shown, Google added with Command) go to the first window together.
     {"name": "tabs-move-window", "windows": "new", "settle": 1.5},
     {"name": "tabs-move-bar-closed", "windows": "keys", "keys": ["escape"], "settle": 1.0},
+    {"name": "tabs-move-shown", "windows": "click", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 2.0},
     {"name": "tabs-move-to-window", "windows": "drag_out", "press": "browser.sidebar.tab.", "label": "Orange",
      "also": "Google", "to_window": [12, 400], "settle": 2.0, "pointer": True},
     {"name": "tabs-move-window-closed", "windows": "close", "settle": 1.5},
@@ -3106,7 +3107,6 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             if also:
                 ax_, ay_, _, aheight = also[0]["frame"]
                 front_at(copy, (ax_ + 40, ay_ + aheight / 2))
-                run(["/usr/bin/swift", "-e", "import CoreGraphics; import Foundation\n"
                 # The window the rows are in on top of the copy's others: bringing the copy forward raised the window
                 # that had the keyboard, and the click and the drag landed on the first window's rows under it.
                 # A click on the strip of it the older window leaves uncovered (its page's trailing edge) brings it
@@ -3114,10 +3114,16 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                 click_at(bounds["x"] + bounds["width"] - 14, bounds["y"] + bounds["height"] / 2)
                 # Command goes down before the click and up after it, as a hand's does: the window reads it held
                 # until its release.
+                run(["/usr/bin/swift", "-e", "import CoreGraphics; import Foundation\n"
                      f"let p = CGPoint(x: {ax_ + 40}, y: {ay_ + aheight / 2})\n"
+                     "func command(_ down: Bool) { let e = CGEvent(keyboardEventSource: nil, virtualKey: 55, "
+                     "keyDown: down); e?.type = .flagsChanged; e?.flags = down ? .maskCommand : []; "
+                     "e?.post(tap: .cghidEventTap); usleep(30000) }\n"
+                     "command(true)\n"
                      "for t in [CGEventType.leftMouseDown, .leftMouseUp] { let e = CGEvent(mouseEventSource: nil, "
                      "mouseType: t, mouseCursorPosition: p, mouseButton: .left); e?.flags = .maskCommand; "
-                     "e?.post(tap: .cghidEventTap); usleep(30000) }"], check=False)
+                     "e?.post(tap: .cghidEventTap); usleep(30000) }\n"
+                     "command(false)"], check=False)
                 note_own_input()
                 time.sleep(0.6)
             elif step.get("also"):
