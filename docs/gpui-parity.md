@@ -2241,9 +2241,20 @@ HTTP sign-in and printing, checked live on both (2026-12-10): the check's page s
 (`parity/pages/auth_server.py`, a test account for the run's loopback only). `http-auth-page` shows the shell's
 Sign in form, a wrong pair asks again (`http-auth-wrong`) and the test account loads the page (`http-auth-right`).
 `print-dialog` captures the system's print dialog (`print-dialog-system.png`: GTK's on Linux, Windows 11's own on
-Windows), `print-cancelled` cancels it and the page loads its next address (`devtools-page`). With no window manager
-on Xvfb the keyboard stays with no window once the dialog closes, so the Linux driver gives it back to the shell's
-window.
+Windows), `print-cancelled` cancels it and the page loads its next address (`devtools-page`). Once the dialog closes
+Chrome gives its page the keyboard; with no window manager on Xvfb nothing gives it back to the shell's window when
+the check clicks there, so the Linux driver does, after Chrome is done.
+
+Chrome's own dialogs belong to the shell's window (`dialogs-over-shell.patch`, [chrome-engine.md](chrome-engine.md)):
+Chrome took the page's widget, a child window inside the shell's, for their parent. Checked live (2026-12-10): on
+Linux the GTK print dialog is transient for the shell's top-level window (`WM_TRANSIENT_FOR`, which a window manager
+places it over); on Windows 11 the print dialog shows centred over the shell's window, which takes no input until it
+closes and takes it again after.
+
+A page made for a background tab no longer takes the keyboard (`chat-field-kept`, `chat-field-cleared`, both
+platforms): showing the current tab again, as such a page redraws it when the chat's agent opens one, focused the shown
+page in GPUI, which focused its window in Chrome, and the chat's field lost what was typed next. The engine only
+reported it. A tab shown anew still takes the keyboard; shown again, it leaves it with what has it.
 
 The shell's pop-up cards on Windows (permission and password prompts, the downloads tray) are square, and Windows
 rounds their windows (DWM, 8 points), as it rounds the command bar's: a 12-point card left the window's own light

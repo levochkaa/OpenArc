@@ -457,6 +457,15 @@ public static class ShellWindow {
     }
   }
 
+  [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr hwnd);
+
+  // A window's frame on the screen, whether it takes input, and its owner.
+  public static string Info(IntPtr hwnd) {
+    RECT r; GetWindowRect(hwnd, out r);
+    return r.Left + "," + r.Top + " " + (r.Right - r.Left) + "x" + (r.Bottom - r.Top) + " enabled=" + IsWindowEnabled(hwnd) +
+      " owner=" + GetWindow(hwnd, 4);  // GW_OWNER
+  }
+
   // Every shown top-level window of the desktop, whichever process it is of: handle, process id, class, title.
   public static string Desktop() {
     var lines = new System.Text.StringBuilder();
@@ -508,7 +517,7 @@ function Invoke-InDesktopSession {
   if (Test-Path $result) { Get-Content $result }
 }
 
-if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "real-input", "close", "wheel", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-close", "desktop-windows") -and
+if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "real-input", "close", "wheel", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-close", "desktop-windows", "window-info") -and
     (Get-Process -Id $PID).SessionId -eq 0) {
   Invoke-InDesktopSession
   exit
@@ -587,6 +596,7 @@ switch ($Action) {
   }
   "forget-credentials" { [ShellWindow]::Forget($A1) }
   "desktop-windows" { [ShellWindow]::Desktop() }
+  "window-info" { if ($A1) { [ShellWindow]::Info([IntPtr][long]$A1) } else { [ShellWindow]::Info((Shell-Window)) } }
   "all-windows" { [ShellWindow]::All([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id })) }
   "processes" {
     $ids = @(Shell-Processes | ForEach-Object { $_.Id })

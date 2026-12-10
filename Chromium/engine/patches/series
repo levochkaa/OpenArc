@@ -29,3 +29,4 @@ page-bridge.patch
 download-bubble.patch
 zoom-bubble.patch
 embed-pages.patch
+dialogs-over-shell.patch

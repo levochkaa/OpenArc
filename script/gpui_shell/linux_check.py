@@ -215,7 +215,9 @@ class Linux(Driver):
     def close_system_dialog(self, title: str) -> None:
         x(f"for w in $(xdotool search --onlyvisible --name {shlex.quote('^' + title + '$')}); do "
           f"xdotool key --window $w Escape; done")
-        time.sleep(1)
+        # Chrome gives its page the keyboard once the dialog is gone, a moment after it closes.
+        wait(lambda: not self.system_dialog(title), 5)
+        time.sleep(2)
         # With no window manager the keyboard stays with no window once the dialog that held it is gone, where a
         # desktop gives it back to the window below: back to the shell's (the largest shown window short of the screen).
         listing = x("for w in $(xdotool search --onlyvisible --name '' 2>/dev/null); do "

@@ -260,6 +260,12 @@ carries the Chrome engine without CEF and uses it by default ([releasing.md](rel
   - `embed-pages.patch`: on Windows and Linux a page's context menu (`HandleContextMenu`) and its alert, confirm and
     prompt (the tab-modal dialog manager's `CreateNewDialog`) go to the GPUI shell, which draws them: Chrome's own
     would anchor to the hidden window. Both hooks stay null on the Mac, where Chrome's native menu and dialogs show.
+  - `dialogs-over-shell.patch`: on Windows and Linux Chrome's own dialogs (the print dialog, file choosers) belong to
+    the shell's window, not to the page's widget, a child window inside it. On X11 the dialog is transient for the
+    top-level window (the window manager's client window, or the ancestor just below the root), and so is the
+    desktop portal's parent handle; on Windows the print and file dialogs are owned by the root window
+    (`GetAncestor(GA_ROOT)`), which they also disable while they show. A browser window of Chrome's own is its own
+    top level, so nothing changes there, nor on the Mac, which builds none of these files.
 - The hooks (`Chromium/engine/hooks`) are null until `OpenArcChromeEngineMain` sets them,
   so the patched code behaves as Chrome's own otherwise.
 - The layer is based on Cra's engine bridge (github.com/VictorKildahl/cra, MIT License), credited in
