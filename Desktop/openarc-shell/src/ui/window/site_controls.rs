@@ -54,6 +54,12 @@ const CORNER: f32 = 18.5;
 /// A text field draws its text this much higher in its frame than GPUI centers it in a line, as the keys' image
 /// views place their symbols.
 const TEXT_RISE: f32 = 0.5;
+/// A label's text cell insets its text this far from the label's frame on each side.
+const LABEL_INSET: f32 = 2.;
+/// AppKit's surfaces fill and stroke their frame this far in, half their 1 pt stroke's width.
+const SURFACE_INSET: f32 = 0.5;
+/// A 13 pt semibold heading sits half a point higher still in its 18 pt label.
+const HEADING_RISE: f32 = 0.5;
 /// How long the popover takes to go.
 const CLOSE_DURATION: std::time::Duration = std::time::Duration::from_millis(210);
 /// The arrow's tip below the address row's top.
@@ -263,12 +269,12 @@ fn keycap(id: SharedString, lightness: f32, lit: bool, enabled: bool, radius: f3
         b: resting.b + (1. - resting.b) * 0.12,
         a: resting.a,
     };
+    // As AppKit's surface draws it: the fill on the frame half a point in, the 1 pt rim stroked along that edge.
+    let group: SharedString = format!("{id}.key").into();
     div()
         .id(id)
-        .rounded(px(radius))
-        .bg(resting)
-        .border_1()
-        .border_color(gray(1., 0.09))
+        .group(group.clone())
+        .rounded(px(radius + SURFACE_INSET))
         .shadow(vec![gpui::BoxShadow {
             color: gray(0., 0.35).into(),
             offset: point(px(0.), px(1.)),
@@ -276,10 +282,28 @@ fn keycap(id: SharedString, lightness: f32, lit: bool, enabled: bool, radius: f3
             spread_radius: px(0.),
             inset: false,
         }])
+        .child(
+            div()
+                .absolute()
+                .top(px(SURFACE_INSET))
+                .left(px(SURFACE_INSET))
+                .right(px(SURFACE_INSET))
+                .bottom(px(SURFACE_INSET))
+                .rounded(px(radius))
+                .bg(resting)
+                .when(enabled, |fill| fill.group_hover(group.clone(), move |style| style.bg(hovered))),
+        )
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .rounded(px(radius + SURFACE_INSET))
+                .border_1()
+                .border_color(gray(1., 0.09)),
+        )
         .flex()
         .items_center()
         .justify_center()
-        .when(enabled, |key| key.hover(move |style| style.bg(hovered)))
         .opacity(if enabled { 1. } else { 0.4 })
 }
 
@@ -345,12 +369,13 @@ impl SiteControls {
             .rounded(px(8.))
             .hover(move |style| style.bg(gray(if dark { 1. } else { 0. }, 0.05)))
             .child(
+                // The 32 pt badge's surface fills its frame half a point in.
                 div()
                     .absolute()
-                    .left(px(4.))
-                    .top(px((ROW - 32.) / 2.))
-                    .size(px(32.))
-                    .rounded(px(16.))
+                    .left(px(4. + SURFACE_INSET))
+                    .top(px((ROW - 32.) / 2. + SURFACE_INSET))
+                    .size(px(32. - 2. * SURFACE_INSET))
+                    .rounded(px(16. - SURFACE_INSET))
                     .bg(gray(1., if active { 0.94 } else { 0.32 }))
                     .flex()
                     .items_center()
@@ -360,9 +385,9 @@ impl SiteControls {
             .child(
                 div()
                     .absolute()
-                    .left(px(44.))
+                    .left(px(44. + LABEL_INSET))
                     .top(px(ROW / 2. - 17. - TEXT_RISE))
-                    .w(px(width - 48. - 32.))
+                    .w(px(width - 48. - 32. - 2. * LABEL_INSET))
                     .h(px(17.))
                     .overflow_hidden()
                     .whitespace_nowrap()
@@ -375,9 +400,9 @@ impl SiteControls {
             .child(
                 div()
                     .absolute()
-                    .left(px(44.))
+                    .left(px(44. + LABEL_INSET))
                     .top(px(ROW / 2. - TEXT_RISE))
-                    .w(px(width - 48.))
+                    .w(px(width - 48. - 2. * LABEL_INSET))
                     .h(px(15.))
                     .whitespace_nowrap()
                     .text_size(px(11.))
@@ -390,8 +415,8 @@ impl SiteControls {
     fn heading(text: &'static str, y: f32, dark: bool) -> AnyElement {
         div()
             .absolute()
-            .left(px(PADDING))
-            .top(px(y - TEXT_RISE))
+            .left(px(PADDING + LABEL_INSET))
+            .top(px(y - TEXT_RISE - HEADING_RISE))
             .h(px(18.))
             .text_size(px(13.))
             .line_height(px(18.))
@@ -425,7 +450,8 @@ impl SiteControls {
                 .accessibility_id("browser.extensions.manage")
                 .aria_label("Manage")
                 .absolute()
-                .right(px(PADDING))
+                // A borderless button's text keeps its cell's 2 pt inset from the button's frame.
+                .right(px(PADDING + LABEL_INSET))
                 .top(px(y - 2.))
                 .h(px(22.))
                 .flex()
@@ -605,8 +631,16 @@ impl SiteControls {
                     .top(px(y))
                     .w(px(text_width + 36.))
                     .h(px(ITEM))
-                    .rounded(px(8.))
-                    .bg(chip_fill(dark))
+                    .child(
+                        div()
+                            .absolute()
+                            .top(px(SURFACE_INSET))
+                            .left(px(SURFACE_INSET))
+                            .right(px(SURFACE_INSET))
+                            .bottom(px(SURFACE_INSET))
+                            .rounded(px(8.))
+                            .bg(chip_fill(dark)),
+                    )
                     .child(div().absolute().left(px(9.)).top(px((ITEM - 14.) / 2.)).child(centered_glyph(
                         if secure { "lock.fill" } else { "lock.open" },
                         11.,
