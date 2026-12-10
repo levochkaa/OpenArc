@@ -114,7 +114,11 @@ impl PageSurface {
                     unsafe { openarc_native::set_page_holes(holder as *mut c_void, holes) };
                 },
             )
+            // Over the view, at the slot's top left: an absolute element without a place lies where the flow puts
+            // it, after the view, a page's height lower.
             .absolute()
+            .top_0()
+            .left_0()
             .size_full();
             return gpui::div().relative().size_full().child(self.view.clone()).child(holes).into_any_element();
         }
