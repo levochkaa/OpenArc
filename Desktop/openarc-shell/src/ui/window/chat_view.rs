@@ -1315,6 +1315,12 @@ impl ChatView {
     }
 
     fn render_composer(&self, chat: &str, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        // The field's words and caret in the panel's ink, light on a dark panel.
+        let ink = Hsla::from(theme.primary_text);
+        self.editor.update(cx, |editor, _| {
+            editor.text_color = ink;
+            editor.cursor_color = ink;
+        });
         let chats = cx.global::<Chats>();
         let session = chats.session(chat);
         let running = session.is_some_and(|session| session.transcript.is_running);
