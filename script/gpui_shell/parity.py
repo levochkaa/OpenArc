@@ -1437,7 +1437,10 @@ SCENARIO: list[dict] = [
     # The internal pages the text names, as actions after the commands: Open Passwords with its address.
     {"name": "command-bar-internal-open", "keys": ["cmd", "t"], "settle": 0.8},
     {"name": "command-bar-internal", "type": "passwords", "settle": 1.5, "ids": "browser.command.suggestion."},
-    {"name": "command-bar-internal-last", "keys": ["up"], "settle": 0.8},
+    # Up stays on the first row; Command-Down twice reaches the actions, the list scrolling to Open Passwords.
+    {"name": "command-bar-internal-up", "keys": ["up"], "settle": 0.6},
+    {"name": "command-bar-internal-searches", "keys": ["cmd", "down"], "settle": 0.6},
+    {"name": "command-bar-internal-last", "keys": ["cmd", "down"], "settle": 0.8},
     {"name": "command-bar-internal-closed", "keys": ["escape"], "settle": 0.8},
     # Control-Tab over the note: its card shows the note as the window drew it, as a page's shows the page.
     {"name": "note-switcher", "keys": ["ctrl", "tab"], "flags": "ctrl",

@@ -169,8 +169,12 @@ pub struct CommandBar {
     magnifier_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<Pixels>>>,
     /// The pointer's press showed the menu, so the click it ends in shows none.
     menu_pressed: bool,
-    /// The magnifier's tooltip.
+    /// The magnifier's tooltip: the system's on the Mac, as the AppKit magnifier's `toolTip`, held by the view of the
+    /// window it was given to, with its place; the window's bubble elsewhere.
     tooltips: tooltip::Tooltips,
+    system_tool_tip: std::rc::Rc<std::cell::RefCell<Option<(usize, [f64; 4])>>>,
+    /// The list's scroll, which keeps the selected row in view.
+    list_scroll: gpui::ScrollHandle,
     _subscription: Subscription,
 }
 
@@ -248,6 +252,8 @@ impl CommandBar {
             magnifier_bounds: Default::default(),
             menu_pressed: false,
             tooltips: Default::default(),
+            system_tool_tip: Default::default(),
+            list_scroll: gpui::ScrollHandle::new(),
             _subscription: subscription,
         }
     }
@@ -255,6 +261,10 @@ impl CommandBar {
     /// Takes the magnifier's tooltip away, as the bar closes.
     pub fn hide_tooltip(&mut self, cx: &mut Context<Self>) {
         tooltip::dismiss(self, cx);
+        if let Some((view, _)) = self.system_tool_tip.borrow_mut().take() {
+            // SAFETY: the view of the window the bar shows in, which outlives the bar, on the main thread.
+            unsafe { openarc_native::commands::set_tool_tips(view as *mut std::ffi::c_void, SEARCH_MENU_ID, &[]) };
+        }
     }
 
     pub fn answer(&self) -> Option<&InstantAnswer> {
@@ -322,6 +332,7 @@ impl CommandBar {
     pub fn set_suggestions(&mut self, suggestions: Vec<Suggestion>, cx: &mut Context<Self>) {
         self.selected = self.selected.min(suggestions.len().saturating_sub(1));
         self.suggestions = suggestions;
+        self.reveal_selected();
         cx.notify();
     }
 
@@ -336,12 +347,22 @@ impl CommandBar {
         }
     }
 
+    /// Up and Down move the selection a row, stopping at the list's ends as AppKit's `moveSelection` does.
     fn select(&mut self, offset: isize, cx: &mut Context<Self>) {
         if !self.suggestions.is_empty() {
-            let count = self.suggestions.len() as isize;
-            self.selected = (self.selected as isize + offset).rem_euclid(count) as usize;
+            let last = self.suggestions.len() as isize - 1;
+            self.selected = (self.selected as isize + offset).clamp(0, last) as usize;
+            self.reveal_selected();
             cx.notify();
         }
+    }
+
+    /// Scrolls the list the least that shows the selected row whole, as AppKit's table scrolls to it.
+    fn reveal_selected(&mut self) {
+        let shown = MAXIMUM_VISIBLE_SUGGESTIONS.min(self.suggestions.len());
+        let offset = self.list_scroll.offset();
+        let top = revealed_top(self.selected, shown, -offset.y);
+        self.list_scroll.set_offset(gpui::point(offset.x, -top));
     }
 
     /// Command-Down and Command-Up: the first row of the next or previous group, as pages, searches and commands
@@ -350,17 +371,10 @@ impl CommandBar {
         if self.suggestions.is_empty() {
             return;
         }
-        let groups = self
-            .suggestions
-            .iter()
-            .map(|suggestion| match suggestion {
-                Suggestion::Open { kind, .. } if kind.is_search() => 1,
-                Suggestion::Command { .. } => 2,
-                _ => 0,
-            })
-            .collect();
+        let groups = list_groups(&self.suggestions);
         self.selected =
             openarc_core::command_bar::command_bar_group_target(groups, self.selected as u32, forward) as usize;
+        self.reveal_selected();
         cx.notify();
     }
 
@@ -650,6 +664,64 @@ pub fn panel_height(rows: usize, answer: bool) -> Pixels {
         }
 }
 
+/// Hands the magnifier's place in the window to the system's tooltips (macOS) whenever it moved.
+fn system_tool_tip(given: &std::rc::Rc<std::cell::RefCell<Option<(usize, [f64; 4])>>>) -> impl IntoElement {
+    let given = given.clone();
+    gpui::canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let Some(view) = crate::platform::native_view(window) else { return };
+            let rect = [bounds.origin.x, bounds.origin.y, bounds.size.width, bounds.size.height]
+                .map(|value| f64::from(f32::from(value)));
+            let mut given = given.borrow_mut();
+            if *given != Some((view as usize, rect)) {
+                let text = crate::ui::settings::strings::t("browser.command_bar.search_menu");
+                // SAFETY: the window's own view, on the main thread.
+                unsafe { openarc_native::commands::set_tool_tips(view, SEARCH_MENU_ID, &[(rect, text)]) };
+                *given = Some((view as usize, rect));
+            }
+        },
+    )
+    .absolute()
+    .size_full()
+}
+
+/// Each row's group, as the Mac app's `listGroup` has it: pages 0, searches and Ask 1, commands 2, and so are the
+/// new documents and internal pages listed after the searches as actions.
+fn list_groups(suggestions: &[Suggestion]) -> Vec<u32> {
+    let mut after_pages = false;
+    suggestions
+        .iter()
+        .map(|suggestion| {
+            let group = match suggestion {
+                Suggestion::Open { kind, .. } if kind.is_search() => 1,
+                Suggestion::Ask { .. } => 1,
+                Suggestion::Command { .. } => 2,
+                Suggestion::Open { .. } if after_pages => 2,
+                _ => 0,
+            };
+            after_pages |= group > 0;
+            group
+        })
+        .collect()
+}
+
+/// The list's scroll, from its top, that shows row `selected` whole among `shown` rows at a time when it stood
+/// `current` down before.
+fn revealed_top(selected: usize, shown: usize, current: Pixels) -> Pixels {
+    let stride = ROW_HEIGHT + ROW_SPACING;
+    let row_top = stride * selected as f32;
+    let window = list_height(shown) - LIST_INSET * 2.;
+    if row_top < current {
+        row_top
+    } else if row_top + ROW_HEIGHT > current + window {
+        // AppKit's table leaves the row 2 pt into the list's bottom inset, half the gap between rows.
+        row_top + ROW_HEIGHT - window - ROW_SPACING / 2.
+    } else {
+        current
+    }
+}
+
 fn list_height(rows: usize) -> Pixels {
     ROW_HEIGHT * rows as f32 + ROW_SPACING * rows.saturating_sub(1) as f32 + LIST_INSET * 2.
 }
@@ -919,9 +991,14 @@ impl Render for CommandBar {
                             )
                             .when(self.search_menu, |magnifier| {
                                 magnifier
-                                    // Its tooltip names the menu, as AppKit's magnifier's `toolTip` does.
+                                    // Its tooltip names the menu, as AppKit's magnifier's `toolTip` does: the system's
+                                    // on the Mac.
                                     .child(tooltip::anchor(&self.tooltips.anchors, SEARCH_MENU_ID.into()))
+                                    .child(system_tool_tip(&self.system_tool_tip))
                                     .on_hover(cx.listener(|this, hovered: &bool, window, cx| {
+                                        if cfg!(target_os = "macos") {
+                                            return;
+                                        }
                                         let content = TooltipContent::new(crate::ui::settings::strings::t(
                                             "browser.command_bar.search_menu",
                                         ));
@@ -996,6 +1073,7 @@ impl Render for CommandBar {
                         .mx(OUTER_PADDING * 2.)
                         .h(list_height(rows.len().min(MAXIMUM_VISIBLE_SUGGESTIONS)))
                         .overflow_y_scroll()
+                        .track_scroll(&self.list_scroll)
                         .py(LIST_INSET)
                         .child(
                             div()
@@ -1030,6 +1108,42 @@ impl Render for CommandBar {
                 )
             })
             .when(rows_empty, |panel| panel.pb(OUTER_PADDING * if self.answer.is_some() { 2. } else { 1. }))
+    }
+}
+
+#[cfg(test)]
+mod group_tests {
+    use super::{OpenKind, Suggestion, list_groups};
+
+    #[test]
+    fn actions_after_the_searches_are_commands() {
+        let open = |kind| Suggestion::Open { url: String::new(), title: String::new(), kind, detail: None };
+        let rows = [
+            open(OpenKind::Url),
+            open(OpenKind::History),
+            open(OpenKind::Search),
+            Suggestion::Ask { prompt: String::new() },
+            open(OpenKind::Url),
+        ];
+        assert_eq!(list_groups(&rows), [0, 0, 1, 1, 2]);
+    }
+}
+
+#[cfg(test)]
+mod reveal_tests {
+    use super::{LIST_INSET, ROW_HEIGHT, ROW_SPACING, list_height, revealed_top};
+    use gpui::px;
+
+    #[test]
+    fn the_list_scrolls_the_least_that_shows_the_selected_row() {
+        let stride = ROW_HEIGHT + ROW_SPACING;
+        let window = list_height(5) - LIST_INSET * 2.;
+        // A row in view keeps the scroll.
+        assert_eq!(revealed_top(2, 5, px(0.)), px(0.));
+        // The sixth row brings its bottom to the list's bottom.
+        assert_eq!(revealed_top(5, 5, px(0.)), stride * 5. + ROW_HEIGHT - window - ROW_SPACING / 2.);
+        // A row above comes to the top.
+        assert_eq!(revealed_top(1, 5, stride * 3.), stride);
     }
 }
 
