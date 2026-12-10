@@ -85,6 +85,11 @@ impl BrowserWindow {
         }
     }
 
+    /// The address the pill shows or is about to, for the control file's `state`.
+    pub(super) fn link_status_text(&self) -> Option<String> {
+        self.link_status.wanted.then(|| self.link_status.text.to_string())
+    }
+
     /// The pill over the page area starting at `left`, `width` wide.
     pub(super) fn render_link_status(&self, left: Pixels, width: Pixels, window: &mut Window) -> Option<AnyElement> {
         let opacity = self.link_status.opacity.as_ref()?;

@@ -228,9 +228,13 @@ pub async fn page_dialog(
         }
         PageDialogKind::Confirm => (alert(cx, &title, message, &["OK", "Cancel"]).await == 0, None),
         // An HTTP sign-in prompt is cancelled until its form is drawn here (engine::PageEngine::answer_sign_in).
+        // Answered with the name and password (`answer_page_dialog`, `sign_in`).
         PageDialogKind::SignIn => (false, None),
         PageDialogKind::BeforeUnload => {
-            let leave = alert(cx, "Leave site?", "Changes you made may not be saved.", &["Leave", "Cancel"]).await;
+            // The engine names what the page is leaving for: a reload, or another page.
+            let (title, confirm) =
+                if message == "reload" { ("Reload site?", "Reload") } else { ("Leave site?", "Leave") };
+            let leave = alert(cx, title, "Changes you made may not be saved.", &[confirm, "Cancel"]).await;
             (leave == 0, None)
         }
         PageDialogKind::Prompt => {
@@ -271,6 +275,11 @@ pub fn answer_page_dialog(
 ) {
     window
         .spawn(cx, async move |cx| {
+            if kind == crate::engine::PageDialogKind::SignIn {
+                let credentials = sign_in(cx, &origin, &message).await;
+                engine.answer_sign_in(dialog, credentials);
+                return;
+            }
             let (accepted, text) = page_dialog(cx, kind, &origin, &message, &default_text).await;
             engine.answer_dialog(dialog, accepted, text);
         })
@@ -283,6 +292,35 @@ pub fn shown_title() -> Option<String> {
     return imp::SHOWN.with(|shown| shown.borrow().last().cloned());
     #[cfg(target_os = "macos")]
     None
+}
+
+/// A site's HTTP sign-in, as Chrome asks for it: "Sign in" to `origin` with Username and Password, Sign In and
+/// Cancel; the name and password, `None` when cancelled. On macOS the engine shows its own.
+pub async fn sign_in(cx: &mut AsyncWindowContext, origin: &str, message: &str) -> Option<(String, String)> {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = (cx, origin, message);
+        None
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let detail = if message.is_empty() {
+            format!("{origin} requires a username and password")
+        } else {
+            format!("{origin}\n{message}")
+        };
+        let request = imp::Request {
+            title: "Sign in".to_owned(),
+            message: detail,
+            field: Some((String::new(), "Username".to_owned())),
+            password: Some("Password".to_owned()),
+            buttons: vec!["Sign In".to_owned(), "Cancel".to_owned()],
+            cancel: Some(1),
+            ..imp::Request::default()
+        };
+        let answer = imp::ask(cx, request).await;
+        (answer.button == Some(0)).then_some((answer.text, answer.password))
+    }
 }
 
 /// Routes GPUI's `Window::prompt` to the shell's dialogs (Windows, Linux).
@@ -321,6 +359,8 @@ mod imp {
         pub message: String,
         /// A text field: its text and placeholder.
         pub field: Option<(String, String)>,
+        /// A second field under it, secure (a password): its placeholder.
+        pub password: Option<String>,
         /// The first is the default.
         pub buttons: Vec<String>,
         /// The button Escape chooses.
@@ -333,6 +373,8 @@ mod imp {
         /// None when the dialog went without a choice (its window closed).
         pub button: Option<usize>,
         pub text: String,
+        /// The second field's text.
+        pub password: String,
         pub suppressed: bool,
     }
 
@@ -463,19 +505,21 @@ mod imp {
         request: Rc<Request>,
         style: Style,
         field: Option<Entity<TextInput>>,
+        password: Option<Entity<TextInput>>,
         suppressed: bool,
         focus: FocusHandle,
         answer: Option<async_channel::Sender<Answer>>,
         hovered: Option<usize>,
-        _subscription: Option<gpui::Subscription>,
+        _subscriptions: Vec<gpui::Subscription>,
     }
 
     impl DialogView {
         fn finish(&mut self, button: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
             self.forget();
             let text = self.field.as_ref().map(|field| field.read(cx).text().to_owned()).unwrap_or_default();
+            let password = self.password.as_ref().map(|field| field.read(cx).text().to_owned()).unwrap_or_default();
             if let Some(answer) = self.answer.take() {
-                answer.try_send(Answer { button, text, suppressed: self.suppressed }).ok();
+                answer.try_send(Answer { button, text, password, suppressed: self.suppressed }).ok();
             }
             window.remove_window();
         }
@@ -499,6 +543,12 @@ mod imp {
                     }
                 }
                 "enter" if self.field.is_none() => self.finish(Some(0), window, cx),
+                // Tab moves between the two fields of a sign-in.
+                "tab" if self.password.is_some() => {
+                    let (Some(field), Some(password)) = (&self.field, &self.password) else { return };
+                    let next = if field.read(cx).focus_handle(cx).is_focused(window) { password } else { field };
+                    window.focus(&next.read(cx).focus_handle(cx), cx);
+                }
                 _ => return,
             }
             cx.stop_propagation();
@@ -553,9 +603,9 @@ mod imp {
                 buttons.reverse();
             }
             let buttons = div().flex().flex_row().gap(px(style.button_gap)).children(buttons);
-            let field = self.field.clone().map(|field| {
+            let boxed = |field: Entity<TextInput>, top: f32| {
                 div()
-                    .mt(px(16.))
+                    .mt(px(top))
                     .h(px(style.field_height))
                     .px(px(10.))
                     .flex()
@@ -566,7 +616,9 @@ mod imp {
                     .border_color(style.field_border)
                     .text_size(px(style.text_size))
                     .child(field)
-            });
+            };
+            let field = self.field.clone().map(|field| boxed(field, 16.));
+            let password = self.password.clone().map(|field| boxed(field, 8.));
             let suppression = request.suppression.clone().map(|label| {
                 let ticked = self.suppressed;
                 div()
@@ -624,6 +676,7 @@ mod imp {
                     )
                 })
                 .children(field.map(|field| div().w_full().child(field)))
+                .children(password.map(|field| div().w_full().child(field)))
                 .children(suppression);
             let footer = match style.footer {
                 Some(fill) => div().p(px(style.padding)).bg(fill).child(buttons),
@@ -663,6 +716,9 @@ mod imp {
         if request.field.is_some() {
             height += 16. + style.field_height;
         }
+        if request.password.is_some() {
+            height += 8. + style.field_height;
+        }
         if request.suppression.is_some() {
             height += 12. + 20.;
         }
@@ -696,35 +752,49 @@ mod imp {
         let request = Rc::new(request);
         cx.open_window(options, move |popup, cx| {
             crate::platform::own_popup(popup, owner, relative.x, relative.y);
-            let field = request.field.clone().map(|(value, placeholder)| {
+            let make = |value: String, placeholder: String, secure: bool, cx: &mut App| {
                 cx.new(|cx| {
                     let mut field = TextInput::new(placeholder, cx);
                     field.set_text(value, true, cx);
+                    field.secure = secure;
                     field.text_color = style.text.into();
                     field.placeholder_color = style.secondary.into();
                     field.cursor_color = style.text.into();
                     field.selection_color = Rgba { a: 0.35, ..style.accent }.into();
                     field
                 })
-            });
+            };
+            let field = request.field.clone().map(|(value, placeholder)| make(value, placeholder, false, cx));
+            let password = request.password.clone().map(|placeholder| make(String::new(), placeholder, true, cx));
             let focus = cx.focus_handle();
             match &field {
                 Some(field) => popup.focus(&field.read(cx).focus_handle(cx), cx),
                 None => popup.focus(&focus, cx),
             }
             cx.new(|cx| {
-                let subscription = field.as_ref().map(|field| {
-                    cx.subscribe_in(field, popup, |this: &mut DialogView, _, event, window, cx| {
-                        if *event == TextInputEvent::Confirmed {
-                            this.finish(Some(0), window, cx);
-                        }
+                let subscriptions = field
+                    .iter()
+                    .chain(password.iter())
+                    .map(|field| {
+                        cx.subscribe_in(field, popup, |this: &mut DialogView, _, event, window, cx| {
+                            if *event == TextInputEvent::Confirmed {
+                                this.finish(Some(0), window, cx);
+                            }
+                        })
                     })
-                });
+                    .collect();
                 // The window closing by other means answers with no choice.
                 cx.on_release(|this: &mut DialogView, _| {
                     if let Some(answer) = this.answer.take() {
                         this.forget();
-                        answer.try_send(Answer { button: None, text: String::new(), suppressed: false }).ok();
+                        answer
+                            .try_send(Answer {
+                                button: None,
+                                text: String::new(),
+                                password: String::new(),
+                                suppressed: false,
+                            })
+                            .ok();
                     }
                 })
                 .detach();
@@ -732,11 +802,12 @@ mod imp {
                     request,
                     style,
                     field,
+                    password,
                     suppressed: false,
                     focus,
                     answer: Some(sender),
                     hovered: None,
-                    _subscription: subscription,
+                    _subscriptions: subscriptions,
                 }
             })
         })
@@ -772,10 +843,13 @@ mod imp {
     pub(super) async fn ask(cx: &mut AsyncWindowContext, request: Request) -> Answer {
         let receiver = cx.update(|window, cx| open(window, request, cx)).ok().flatten();
         match receiver {
-            Some(receiver) => {
-                receiver.recv().await.unwrap_or(Answer { button: None, text: String::new(), suppressed: false })
-            }
-            None => Answer { button: None, text: String::new(), suppressed: false },
+            Some(receiver) => receiver.recv().await.unwrap_or(Answer {
+                button: None,
+                text: String::new(),
+                password: String::new(),
+                suppressed: false,
+            }),
+            None => Answer { button: None, text: String::new(), password: String::new(), suppressed: false },
         }
     }
 
