@@ -115,11 +115,21 @@ fn asset_platform(asset_name: &str) -> &'static str {
     let name = asset_name.to_lowercase();
     if name.starts_with("openarc-windows-") || name.ends_with(".exe") || name.ends_with(".msi") {
         "windows"
-    } else if name.ends_with(".appimage") || name.ends_with(".deb") || name.ends_with(".rpm") {
+    } else if name.starts_with("openarc-linux-")
+        || name.ends_with(".appimage")
+        || name.ends_with(".deb")
+        || name.ends_with(".rpm")
+    {
         "linux"
     } else {
         "macos"
     }
+}
+
+/// `OpenArc-Linux-<version>-<build>-x86_64.AppImage.zsync`, as
+/// `script/release_linux.sh` names it.
+fn is_appimage_zsync(asset_name: &str) -> bool {
+    asset_name.starts_with("OpenArc-Linux-") && asset_name.ends_with("-x86_64.AppImage.zsync")
 }
 
 /// The appcast without its `<sparkle:deltas>` blocks, so Sparkle downloads
@@ -252,6 +262,19 @@ impl UpdatesService {
             Some(asset) => self.appcast_text(asset).await,
             None => Ok("null".to_string()),
         }
+    }
+
+    /// The name of the AppImage's `.zsync` in the newest release of the
+    /// channel that carries one: AppImageUpdate and other tools follow the
+    /// update information the image carries to it, then to the image the
+    /// `.zsync` names beside itself.
+    pub async fn newest_appimage_zsync(&self, channel: Channel) -> ApiResult<Option<String>> {
+        let releases = public_releases(self.fetch_releases().await?);
+        Ok(releases
+            .iter()
+            .filter(|release| channel == Channel::Beta || release_channel(release) == Channel::Stable)
+            .find_map(|release| release.assets.iter().find(|asset| is_appimage_zsync(&asset.name)))
+            .map(|asset| asset.name.clone()))
     }
 
     pub async fn sparkle_download(&self, asset_name: &str) -> ApiResult<Download> {
@@ -524,7 +547,7 @@ fn serialize_release(release: &Release, base_url: &str, latest_stable: Option<i6
 }
 
 /// JavaScript's `encodeURIComponent`.
-fn encode_uri_component(text: &str) -> String {
+pub(crate) fn encode_uri_component(text: &str) -> String {
     let mut output = String::new();
     for byte in text.bytes() {
         if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
@@ -625,6 +648,10 @@ mod tests {
         assert_eq!(asset_platform("OpenArc-Windows-0.5.10-27-x64-setup.exe"), "windows");
         assert_eq!(asset_platform("OpenArc-0.5.10-27-x86_64.AppImage"), "linux");
         assert_eq!(asset_platform("openarc_0.5.10-27_amd64.deb"), "linux");
+        assert_eq!(asset_platform("OpenArc-Linux-0.5.10-27-x86_64.AppImage.zsync"), "linux");
+        assert_eq!(asset_platform("openarc-0.5.10.27-1.x86_64.rpm"), "linux");
+        assert!(is_appimage_zsync("OpenArc-Linux-0.5.10-27-x86_64.AppImage.zsync"));
+        assert!(!is_appimage_zsync("OpenArc-Linux-0.5.10-27-x86_64.AppImage"));
         assert!(parse_desktop_platform("windows").is_ok() && parse_desktop_platform("linux").is_ok());
         assert!(parse_desktop_platform("macos").is_err() && parse_desktop_platform("Windows").is_err());
     }

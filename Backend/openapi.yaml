@@ -428,6 +428,31 @@ paths:
                 $ref: "#/components/schemas/DesktopFeed"
         default:
           $ref: "#/components/responses/Error"
+  /v1/desktop/linux/{channel}/OpenArc-x86_64.AppImage.zsync:
+    get:
+      operationId: getLinuxAppImageZsync
+      description: >-
+        Where the Linux AppImage's update information leads AppImageUpdate and other tools: a redirect to the
+        `OpenArc-Linux-<version>-<build>-x86_64.AppImage.zsync` of the newest release in the channel that carries
+        one, under `/downloads`, beside the AppImage it names. Stable reads releases that are not pre-releases, beta
+        the newest release of either kind.
+      tags: [Updates]
+      parameters:
+        - name: channel
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [stable, beta]
+      responses:
+        "302":
+          description: The newest `.zsync`, under `/downloads`.
+          headers:
+            Location:
+              schema:
+                type: string
+        default:
+          $ref: "#/components/responses/Error"
   /v1/releases:
     get:
       operationId: listReleases

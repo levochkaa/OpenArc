@@ -468,6 +468,44 @@ async fn windows_and_linux_read_the_newest_feed_of_their_platform_in_their_chann
 }
 
 #[tokio::test]
+async fn the_appimage_update_information_leads_to_the_newest_zsync_of_its_channel() {
+    let stable = "OpenArc-Linux-0.5.10-26-x86_64.AppImage.zsync";
+    let beta = "OpenArc-Linux-0.5.11-27-x86_64.AppImage.zsync";
+    let github = fake_github_with_releases(json!([
+        release_json(1, false, "2026-12-01T00:00:00Z", &["appcast.xml", stable, "desktop-linux.json"]),
+        release_json(2, true, "2026-12-02T00:00:00Z", &["appcast.xml", beta, "desktop-linux.json"]),
+        release_json(3, true, "2026-12-03T00:00:00Z", &["appcast.xml", "desktop-windows.json"]),
+    ]))
+    .await;
+    for (path, expected) in [
+        ("/v1/desktop/linux/stable/OpenArc-x86_64.AppImage.zsync", stable),
+        ("/v1/desktop/linux/beta/OpenArc-x86_64.AppImage.zsync", beta),
+    ] {
+        let (status, headers, body) =
+            send(app_with(&github, &[]), Request::get(path).body(Body::empty()).unwrap()).await;
+        assert_eq!(status, StatusCode::FOUND, "{path}: {body}");
+        assert_eq!(headers["location"], format!("/downloads/{expected}"), "{path}");
+    }
+    for (path, expected) in [
+        ("/v1/desktop/windows/stable/OpenArc-x86_64.AppImage.zsync", StatusCode::NOT_FOUND),
+        ("/v1/desktop/linux/stable/OpenArc-aarch64.AppImage.zsync", StatusCode::NOT_FOUND),
+        ("/v1/desktop/linux/nightly/OpenArc-x86_64.AppImage.zsync", StatusCode::BAD_REQUEST),
+        ("/v1/desktop/macos/stable/OpenArc-x86_64.AppImage.zsync", StatusCode::BAD_REQUEST),
+    ] {
+        let (status, _, body) = send(app_with(&github, &[]), Request::get(path).body(Body::empty()).unwrap()).await;
+        assert_eq!(status, expected, "{path}: {body}");
+    }
+    let none =
+        fake_github_with_releases(json!([release_json(1, false, "2026-12-01T00:00:00Z", &["appcast.xml"])])).await;
+    let (status, _, _) = send(
+        app_with(&none, &[]),
+        Request::get("/v1/desktop/linux/stable/OpenArc-x86_64.AppImage.zsync").body(Body::empty()).unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn an_app_moving_to_another_edition_gets_its_appcast_without_deltas() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());

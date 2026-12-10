@@ -82,6 +82,7 @@ pub fn router(state: AppState) -> Router {
         .route("/downloads/{asset_name}", get(sparkle_download))
         .route("/updates/downloads/{asset_name}", get(sparkle_download))
         .route("/v1/desktop/{platform}/{feed}", get(desktop_feed))
+        .route("/v1/desktop/{platform}/{channel}/{file}", get(desktop_latest_file))
         .route("/v1/releases", get(releases))
         .route("/v1/releases/assets/{asset_id}/{asset_name}", get(release_asset_download))
         .fallback(not_found)
@@ -415,6 +416,30 @@ async fn desktop_feed(
     let mut response = feed.into_response();
     response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=60"));
     Ok(with_content_type(response, "application/json; charset=utf-8"))
+}
+
+/// `/v1/desktop/linux/<channel>/OpenArc-x86_64.AppImage.zsync`: the update
+/// information the Linux AppImage carries for AppImageUpdate and other tools,
+/// sent on to the newest release's `.zsync` in the channel under `/downloads`,
+/// beside the image it names.
+async fn desktop_latest_file(
+    State(state): State<AppState>,
+    path: Result<Path<(String, String, String)>, PathRejection>,
+) -> ApiResult<Response> {
+    let (platform, channel, file) = path_value(path)?;
+    if parse_desktop_platform(&platform)? != "linux" || file != "OpenArc-x86_64.AppImage.zsync" {
+        return Err(ApiError::status(404, "Not Found"));
+    }
+    let Some(name) = state.updates.newest_appimage_zsync(parse_channel(&channel)?).await? else {
+        return Err(ApiError::status(404, "No release has a Linux AppImage yet"));
+    };
+    let mut response = StatusCode::FOUND.into_response();
+    let location = format!("/downloads/{}", crate::updates::encode_uri_component(&name));
+    if let Ok(value) = HeaderValue::from_str(&location) {
+        response.headers_mut().insert(header::LOCATION, value);
+    }
+    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=60"));
+    Ok(response)
 }
 
 /// An undecodable path parameter is a Bad Request, as in Nest.
