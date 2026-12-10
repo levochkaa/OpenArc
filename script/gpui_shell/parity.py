@@ -647,7 +647,7 @@ def build_tools() -> None:
     BIN.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, DEVELOPER_DIR=os.environ.get(
         "DEVELOPER_DIR", "/Applications/Xcode-27.2.0.app/Contents/Developer"))
-    for tool in ("ax", "frames", "pasteboard", "dragsource"):
+    for tool in ("ax", "frames", "pasteboard", "dragsource", "shot"):
         source = HERE / f"{tool}.swift"
         binary = BIN / tool
         if not binary.exists() or binary.stat().st_mtime < source.stat().st_mtime:
@@ -2090,13 +2090,19 @@ STILL_FOR = 0.75
 STILL_WAIT = 4.0
 
 
-def settle_both(copies: tuple[Copy, Copy], scratch: Path) -> None:
+def settle_both(copies: tuple[Copy, Copy], scratch: Path, step: dict | None = None) -> None:
+    """Waits until both windows stay the same for a moment. With a step whose capture lays the copy's other windows
+    over its window (`composite`), those count too: a docking DevTools window still moving over it."""
     last: dict[str, tuple[bytes, float]] = {}
     deadline = time.monotonic() + STILL_WAIT
     while time.monotonic() < deadline:
         now = time.monotonic()
         for copy in copies:
-            picture = copy.capture(scratch.with_suffix(f".{copy.kind}.png")).read_bytes()
+            path = scratch.with_suffix(f".{copy.kind}.png")
+            if step and step.get("composite"):
+                picture = capture_step_window(step, copy, path).read_bytes()
+            else:
+                picture = copy.capture(path).read_bytes()
             seen = last.get(copy.kind)
             if seen is None or seen[0] != picture:
                 last[copy.kind] = (picture, now)
@@ -2116,6 +2122,12 @@ def click_at(x: float, y: float) -> None:
          "usleep(30000) }"], check=False)
     note_own_input()
     time.sleep(0.6)
+
+
+def park_pointer() -> None:
+    """The pointer away from both windows, right of them, where it hovers nothing a later step captures: over a page
+    it would light a row that comes in under it (a command bar's) in one copy, which tracks it, and not the other."""
+    move_pointer(WINDOW_FRAME[0] + WINDOW_FRAME[2] + 100, WINDOW_FRAME[1] + 400)
 
 
 def move_pointer(x: float, y: float) -> None:
@@ -2167,9 +2179,8 @@ def hover_capture(step: dict, copy: Copy, frame: list, path: Path) -> str | None
         copy.capture(path)
     else:
         extra = step.get("capture_beside", (300, 120))
-        run(["/usr/sbin/screencapture", "-x", "-R", f"{x - 60},{y - 60},{width + extra[0]},{height + extra[1]}",
-             str(path)])
-    move_pointer(x + 900, y + 300)
+        capture_region(copy, x - 60, y - 60, width + extra[0], height + extra[1], path)
+    park_pointer()
     time.sleep(0.8)
     return None
 
@@ -2456,7 +2467,7 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         time.sleep(step.get("settle", 1.0))
         if step.get("capture") == "window":
             # The item changes the window, not a popover.
-            settle_both(copies, out / f"{name}.settle")
+            settle_both(copies, out / f"{name}.settle", step)
             shots = {copy.kind: capture_step_window(step, copy, out / f"{name}.{copy.kind}.png") for copy in copies}
             result.update(compare(name, shots["appkit"], shots["gpui"], out))
             return result
@@ -4064,9 +4075,8 @@ def tray_tooltip_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             move_pointer(x + width / 2 + (rx + rw / 2 - x - width / 2) * i / 10, ry + rh / 2)
             time.sleep(0.03)
         time.sleep(step.get("wait", 2.2))
-        region = f"{round(rx)},{round(ry)},{round(rw + 260)},{round(rh + 50)}"
-        run(["/usr/sbin/screencapture", "-x", f"-R{region}", str(out / f"{name}.{copy.kind}.png")])
-        move_pointer(x + 900, y - 300)
+        capture_region(copy, rx, ry, rw + 260, rh + 50, out / f"{name}.{copy.kind}.png")
+        park_pointer()
         time.sleep(0.8)
     if all((out / f"{name}.{copy.kind}.png").exists() for copy in copies):
         result.update(compare(name, out / f"{name}.appkit.png", out / f"{name}.gpui.png", out))
@@ -4075,11 +4085,19 @@ def tray_tooltip_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     return result
 
 
+def capture_region(copy: Copy, x: float, y: float, width: float, height: float, path: Path) -> None:
+    """A part of the screen with only the copy's windows in it (`parity/shot.swift`): a tooltip or a tray beside its
+    window, without what other apps show around it, which differs between the two captures."""
+    region = [str(round(value)) for value in (x, y, width, height)]
+    if run([str(BIN / "shot"), str(path), str(copy.pid), *region], check=False).returncode:
+        run(["/usr/sbin/screencapture", "-x", f"-R{','.join(region)}", str(path)])
+
+
 def capture_with_tooltip(copy: Copy, path: Path) -> None:
     """The screen over the copy's window, in front, and a little below it, with the Library button's tooltip: GPUI's
     tooltip is a window of its own, which a capture of the browser window leaves out."""
     x, y, width, height = copy.bounds()
-    run(["/usr/sbin/screencapture", "-x", f"-R{round(x)},{round(y)},{round(width)},{round(height) + 30}", str(path)])
+    capture_region(copy, x, y, width, height + 30, path)
 
 
 def tray_remove_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
@@ -4111,7 +4129,7 @@ def tray_remove_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                                        "right_click": True, "choose": "Remove from List"}, copy, row)
         time.sleep(step.get("settle", 1.0))
         capture_with_tooltip(copy, out / f"{name}.{copy.kind}.png")
-        move_pointer(x + 900, y - 300)
+        park_pointer()
         time.sleep(0.8)
     result["menu"] = menus
     shown = compare(f"{name}-shown", out / f"{name}-shown.appkit.png", out / f"{name}-shown.gpui.png", out)
@@ -4400,6 +4418,10 @@ def about_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                 result[f"{copy.kind}_problem"] = f"no menu item {menu_path}"
             note_own_input()
     time.sleep(step.get("settle", 1.0))
+    # AppKit's About and Task Manager activate their app as they open; both are captured inactive, as the
+    # background run captures them.
+    if FRONT_ALLOWED and copy_in_front():
+        send_to_back()
     for copy in copies:
         window = wait_until(lambda: about_window(copy, width), 10, 0.3)
         if window is None:
@@ -4439,6 +4461,9 @@ def settings_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     time.sleep(step.get("settle", 1.0))
     if "settings_press" in step:
         return settings_sheet_step(step, copies, out, result)
+    # Settings activates the AppKit copy as it opens; both are captured inactive.
+    if FRONT_ALLOWED and copy_in_front():
+        send_to_back()
     for copy in copies:
         window = settings_window(copy)
         if window:
@@ -4537,7 +4562,9 @@ def settings_sheet_step(step: dict, copies: tuple[Copy, Copy], out: Path, result
 
         def sheet() -> dict | None:
             found = cua("list_windows", listed).get("windows", [])
+            # A pop-up's menu, still fading out after its item was picked, lies above the windows' level.
             return next((w for w in found if w["window_id"] not in known and w.get("is_on_screen")
+                         and w.get("layer", 0) == 0
                          and w["bounds"]["width"] < step.get("sheet_width", 600)
                          and (w.get("pid") == copy.pid or "Save" in (w.get("app_name") or ""))), None)
         window = wait_until(sheet, 5, 0.3)
@@ -5104,8 +5131,9 @@ SCENARIO.extend(LIST_COMMAND_STEPS)
 WEBKIT_ADDON_STEPS: list[dict] = [
     {"name": "webkit-addon-page", "agent": "run",
      "args": ["navigate", "https://addons.mozilla.org/en-US/firefox/addon/darkreader/"], "settle": 4.0},
+    # The prompt is a sheet on the window in both, a window of its own over it.
     {"name": "webkit-addon-prompt", "menubar_press": "View > Add Add-on to WebKit Pages",
-     "gpui_action": "openarc::AddAddonToWebKitPages", "capture": "window", "settle": 8.0},
+     "gpui_action": "openarc::AddAddonToWebKitPages", "capture": "window", "composite": "both", "settle": 8.0},
     {"name": "webkit-addon-cancelled", "keys": ["escape"], "settle": 1.0},
 ]
 SCENARIO.extend(WEBKIT_ADDON_STEPS)
@@ -5521,6 +5549,9 @@ def share_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                     links[copy.kind].append(copied)
             sheets(f"{kind}-copied", None, "Done")
         result["links"] = links
+        # Accounts lists the links as it shows: through another pane and back, each copy reads the list again after
+        # both shared (AppKit kept the list it read after its own share, before the GPUI copy's).
+        settings_step({"name": f"{name}-general", "settings": "General", "settle": 0.5}, copies, out)
         result["share-links"] = settings_step({"name": f"{name}-links", "settings": "Accounts", "settle": 2.0},
                                               copies, out)
 
