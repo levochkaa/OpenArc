@@ -783,10 +783,10 @@ impl BrowserWindow {
                 let single = dragged.tabs.len() == 1;
                 let position = event.event.position;
                 let at = position - event.bounds.origin;
-                let reached = single
-                    && at.y < px(favorites_drag::ENTRY_HEIGHT)
-                    && at.x >= -padding
-                    && at.x <= event.bounds.size.width + padding;
+                // Held above the list's top, as AppKit's `showsEmptyAppGuide` asks only of the pointer's height: past
+                // the window's leading edge too, though not over the page.
+                let toward_page = if this.sidebar_on_right { -at.x } else { at.x - event.bounds.size.width };
+                let reached = single && at.y < px(favorites_drag::ENTRY_HEIGHT) && toward_page <= padding;
                 let inside = single && event.bounds.contains(&position);
                 let container =
                     CoreSidebarContainer { section: CoreSidebarSection::App, space_id: None, folder_id: None };
