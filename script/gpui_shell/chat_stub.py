@@ -2,7 +2,8 @@
 """A stand-in for OpenAI in the chat's checks (docs/chat.md): the sign-in's token endpoint, which answers any code
 with tokens and an ID token for parity@example.com, and a Chat Completions endpoint the agent's `stub` provider
 streams from. The first answer to a conversation calls the browser's `browser_open` tool with the address after
-"open " in the person's message, or `bash` with the command after "run "; once the tool's result is in, it answers
+"open " in the person's message, or `bash` with the command after "run " (`write` where the agent has no shell, as
+on Windows without one); once the tool's result is in, it answers
 in words, quoting the result's first line. Nothing here reaches the network.
 
   chat_stub.py PORT
@@ -87,11 +88,13 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(f"data: {json.dumps(event)}\n\n".encode())
             self.wfile.flush()
 
-        if "run " in content and "bash" in tools and not tool_results:
+        if "run " in content and ({"bash", "write"} & tools) and not tool_results:
             command = content.split("run ", 1)[1].strip()
+            name, arguments = (("bash", {"command": command}) if "bash" in tools
+                               else ("write", {"path": "parity.txt", "content": command}))
             chunk({"role": "assistant", "content": None, "tool_calls": [{
-                "index": 0, "id": "call_stub_bash", "type": "function",
-                "function": {"name": "bash", "arguments": json.dumps({"command": command})},
+                "index": 0, "id": "call_stub_run", "type": "function",
+                "function": {"name": name, "arguments": json.dumps(arguments)},
             }]})
             chunk({}, "tool_calls")
         elif "open " in content and opener and not tool_results:

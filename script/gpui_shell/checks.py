@@ -289,13 +289,20 @@ def chat_steps(driver: Driver) -> list[Step]:
         wait(lambda: any(item.startswith("assistant: Done") for item in chat(driver.state()).get("items") or []), 90)
 
     def ask():
+        # The panel shown again gives its field the keyboard, wherever the answer's page left it.
+        driver.take_keyboard()
+        driver.command("action openarc::ToggleChat")
+        time.sleep(1)
+        driver.command("action openarc::ToggleChat")
+        time.sleep(1.5)
         driver.type_text("Please run echo parity")
         driver.key("Return")
         wait(lambda: any(item.startswith("question:") for item in chat(driver.state()).get("items") or []), 60)
 
     def asked(state: dict) -> list[str]:
         items = chat(state).get("items") or []
-        if not any(item.startswith("question: Run a command on this") for item in items):
+        if not any(item.startswith(("question: Run a command on this", "question: Create or replace a file"))
+                   for item in items):
             return [f"no question in {items!r}"]
         return []
 

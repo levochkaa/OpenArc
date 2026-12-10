@@ -40,7 +40,7 @@ CHAT = "check-chat"
 PORT = 47731
 SUFFIX = "parity-check"
 # Windows' virtual keys.
-KEYS = {"Return": "13", "Escape": "27", "Tab": "9", "v": "86"}
+KEYS = {"Return": "13", "Escape": "27", "Tab": "9", "v": "86", "space": "32"}
 
 
 def ssh(host: str, command: str, check: bool = True, timeout: int = 120) -> str:
@@ -180,7 +180,12 @@ class Windows(Driver):
         windows("key", KEYS["Tab"], "ctrl")
 
     def type_text(self, text: str) -> None:
-        windows("text", text)
+        # A space does not survive the hop into the desktop session's task: it goes as its key.
+        for index, word in enumerate(text.split(" ")):
+            if index:
+                windows("key", KEYS["space"])
+            if word:
+                windows("text", word)
 
     def key(self, name: str) -> None:
         if name == "ctrl+a":
