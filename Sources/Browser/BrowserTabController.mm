@@ -6164,6 +6164,21 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   return opened;
 }
 
+// A pinned tab's WebKit page asks as the Chrome engine's does (`chromePage:peeksLinkToURLString:`), where a card can
+// open.
+- (BOOL)webKitPage:(BrowserWebKitPage *)page peeksLinkToURLString:(NSString *)urlString {
+  NSString *tabID = [self tabIDForWebKitPage:page];
+  if (tabID == nil || !BrowserPeekShowsEngine() || ![self shouldPeekNavigationFromTabID:tabID toURLString:urlString]) {
+    return NO;
+  }
+  // After WebKit has cancelled this navigation.
+  __weak BrowserTabController *weakSelf = self;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [weakSelf showPeekWithURLString:urlString];
+  });
+  return YES;
+}
+
 - (void)webKitPage:(BrowserWebKitPage *)page openURLStringInNewTab:(NSString *)urlString inBackground:(BOOL)inBackground {
   NSString *tabID = [self tabIDForWebKitPage:page];
   if (tabID != nil) {

@@ -23,6 +23,9 @@ import WebKit
     ) -> BrowserWebKitPage?
     /// A Command-click or middle click: the link opens in a new tab, in the background.
     func webKitPage(_ page: BrowserWebKitPage, openURLStringInNewTab urlString: String, inBackground: Bool)
+    /// A clicked link of the page that goes to Peek instead (a pinned tab's link to another site, when Settings say
+    /// so); true when the delegate took it.
+    @objc optional func webKitPage(_ page: BrowserWebKitPage, peeksLinkToURLString urlString: String) -> Bool
     func webKitPageDidRequestClose(_ page: BrowserWebKitPage)
     func webKitPage(
         _ page: BrowserWebKitPage,
@@ -847,6 +850,12 @@ extension BrowserWebKitPage: WKNavigationDelegate {
                     openURLStringInNewTab: url.absoluteString,
                     inBackground: !flags.contains(.shift),
                 )
+                return .cancel
+            }
+            // A pinned tab's link to another site opens in Peek when Settings say so, the tab keeping its page.
+            if navigationAction.targetFrame?.isMainFrame != false,
+               delegate?.webKitPage?(self, peeksLinkToURLString: url.absoluteString) == true
+            {
                 return .cancel
             }
         }
