@@ -211,7 +211,8 @@ void oa_page_tools_capture_launch_links(void) {
   [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationWillFinishLaunchingNotification
                                                   object:nil
                                                    queue:nil
-                                              usingBlock:^(NSNotification*) {
+                                              usingBlock:^(NSNotification* notification) {
+                                                (void)notification;
                                                 install();
                                               }];
 }
