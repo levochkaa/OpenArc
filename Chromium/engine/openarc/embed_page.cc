@@ -1295,13 +1295,13 @@ class ShellDialog : public javascript_dialogs::TabModalDialogView {
   uint64_t id() const { return id_; }
   base::WeakPtr<ShellDialog> GetWeakPtr() { return weak_factory_.GetWeakPtr(); }
 
-  // The shell's answer: the page gets it and the dialog goes, as Chrome's own dialog's buttons answer.
+  // The shell's answer: the page gets it and the dialog goes, as Chrome's own dialog's buttons answer. The manager
+  // takes the answer only while its view is alive, so the view goes after it.
   void Answer(bool accept, const std::u16string& text) {
-    auto callback = std::move(callback_);
-    delete this;
-    if (callback) {
-      std::move(callback).Run(accept, accept ? text : std::u16string());
+    if (callback_) {
+      std::move(callback_).Run(accept, accept ? text : std::u16string());
     }
+    delete this;
   }
 
   // javascript_dialogs::TabModalDialogView:
