@@ -4159,12 +4159,6 @@ INTERFACE_THEME = {
               "currentURLRow": "#E5E9F0", "sidebarDimText": "#5E81AC"},
 }
 SCENARIO.append({"name": "interface-theme", "settle": 1.0, "interface_theme": INTERFACE_THEME})
-# A theme's type, sizes and hidden parts (run only by name, alone: one theme per run): Avenir Next row titles at
-# 15 pt times 1.1, 30 pt rows 2 pt apart with 6 pt corners, a 260 pt sidebar, and no navigation buttons, Spaces or
-# Library buttons.
-INTERFACE_THEME_LAYOUT = {
-    "type": {"family": "Avenir Next", "scale": 1.1, "rowSize": 15},
-    "metrics": {"rowHeight": 30, "rowSpacing": 2, "rowRadius": 6, "sidebarWidth": 260},
 # Export Data (Settings ▸ Advanced; run by name, with --pointer): the real pointer scrolls to the button and clicks
 # it, the save panel shows with OpenArc-session.json, and Cancel closes it. (Save would write into Documents, where
 # both panels start: Go to Folder typed into the panel did not reach it.)
@@ -4175,9 +4169,21 @@ EXPORT_DATA_STEPS: list[dict] = [
      "answer": "Cancel"},
 ]
 SCENARIO.extend(EXPORT_DATA_STEPS)
+# A theme's type, sizes and hidden parts (run only by name, alone: one theme per run): Avenir Next row titles at
+# 15 pt times 1.1, 30 pt rows 2 pt apart with 6 pt corners, a 260 pt sidebar, and no navigation buttons, Spaces or
+# Library buttons.
+INTERFACE_THEME_LAYOUT = {
+    "type": {"family": "Avenir Next", "scale": 1.1, "rowSize": 15},
+    "metrics": {"rowHeight": 30, "rowSpacing": 2, "rowRadius": 6, "sidebarWidth": 260},
     "layout": {"hide": ["navigationButtons", "spaces", "library"]},
 }
 SCENARIO.append({"name": "interface-theme-layout", "settle": 1.0, "interface_theme": INTERFACE_THEME_LAYOUT})
+# A theme's icons (run only by name, alone): the sidebar button, Reload and New Tab drawn with other symbols.
+INTERFACE_THEME_ICONS = {
+    "icons": {"sidebar.left": "sidebar.right", "arrow.clockwise": "arrow.triangle.2.circlepath",
+              "plus": "plus.circle"},
+}
+SCENARIO.append({"name": "interface-theme-icons", "settle": 1.0, "interface_theme": INTERFACE_THEME_ICONS})
 # The smoke test's plugin in both copies' config folders (run only when named): approved in the consent panel, then
 # its toast, its view's panel, its command bar rows, its toolbar button beside the address, its tab menu item and its
 # theme; turned off at the end, which takes all of it away.
@@ -4201,12 +4207,6 @@ PLUGIN_STEPS: list[dict] = [
 ]
 SCENARIO.extend(PLUGIN_STEPS)
 
-# A theme's icons (run only by name, alone): the sidebar button, Reload and New Tab drawn with other symbols.
-INTERFACE_THEME_ICONS = {
-    "icons": {"sidebar.left": "sidebar.right", "arrow.clockwise": "arrow.triangle.2.circlepath",
-              "plus": "plus.circle"},
-}
-SCENARIO.append({"name": "interface-theme-icons", "settle": 1.0, "interface_theme": INTERFACE_THEME_ICONS})
 
 # MARK: - Settings
 
@@ -4456,12 +4456,6 @@ def settings_sheet_step(step: dict, copies: tuple[Copy, Copy], out: Path, result
     choices = step.get("settings_choices", [])
 
     def press(copy: Copy, choice: str | None) -> bool:
-        if not copy.press(step["settings_press"]):
-            return False
-        if choice is None:
-            return True
-        # The pop-up's menu runs its loop as it opens; its item is pressed over accessibility.
-        time.sleep(0.8)
         if step.get("settings_pointer"):
             run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
                  f"{copy.pid})?.activate(options: [])"], check=False)
@@ -4485,6 +4479,12 @@ def settings_sheet_step(step: dict, copies: tuple[Copy, Copy], out: Path, result
             time.sleep(0.2)
             click_at(x + width / 2, y + height / 2)
             return True
+        if not copy.press(step["settings_press"]):
+            return False
+        if choice is None:
+            return True
+        # The pop-up's menu runs its loop as it opens; its item is pressed over accessibility.
+        time.sleep(0.8)
         return bool(wait_until(lambda: run([str(BIN / "ax"), "menupress", str(copy.pid), choice],
                                            check=False).returncode == 0, 5, 0.5))
 
@@ -4536,15 +4536,15 @@ def settings_sheet_step(step: dict, copies: tuple[Copy, Copy], out: Path, result
                                       check=False).returncode:
             result[f"{copy.kind}_problem"] = f"no button {step['answer']!r}"
         note_own_input()
+        if "save_to" in step:
+            saved = Path(step["save_to"]) / copy.kind / step.get("saved", "")
+            result[f"{copy.kind}_saved"] = bool(wait_until(saved.exists, 5, 0.3))
     if len(shots) == 2:
         result.update(compare(name, shots["appkit"], shots["gpui"], out))
     else:
         result["differs"] = 1.0
     return result
 
-        if "save_to" in step:
-            saved = Path(step["save_to"]) / copy.kind / step.get("saved", "")
-            result[f"{copy.kind}_saved"] = bool(wait_until(saved.exists, 5, 0.3))
 
 # MARK: - Comparing
 
@@ -5050,6 +5050,25 @@ DEVTOOLS_SPLIT_STEPS: list[dict] = [
     {"name": "devtools-split-separated", "agent": "run", "args": ["command", "separateSplitView"], "settle": 1.2},
 ]
 SCENARIO.extend(DEVTOOLS_SPLIT_STEPS)
+# Commands of the command list no menu shows (run by name after `agent-consent`): their availability, Mute All Tabs
+# and Unmute All Tabs, Show iPhone Tabs (the Library's Mobile section), Add Split View on the left (the command bar,
+# then the page left of the shown one), and Translate Page on a German page.
+LIST_COMMAND_STEPS: list[dict] = [
+    {"name": "list-commands", "agent": "commands",
+     "show": ["translatePage", "muteAllTabs", "unmuteAllTabs", "showMobileTabs", "addLeftSplit"]},
+    {"name": "list-mute-all", "agent": "run", "args": ["command", "muteAllTabs"], "settle": 1.0},
+    {"name": "list-mute-all-state", "agent": "commands", "show": ["muteAllTabs", "unmuteAllTabs"]},
+    {"name": "list-unmute-all", "agent": "run", "args": ["command", "unmuteAllTabs"], "settle": 1.0},
+    {"name": "list-mobile-tabs", "agent": "run", "args": ["command", "showMobileTabs"], "settle": 1.5},
+    {"name": "list-mobile-tabs-closed", "keys": ["escape"], "settle": 1.0},
+    {"name": "list-left-split", "agent": "run", "args": ["command", "addLeftSplit"], "settle": 1.0},
+    {"name": "list-left-split-typed", "type": "openarc-parity.localhost:47731/blue.html", "settle": 0.5},
+    {"name": "list-left-split-open", "keys": ["return"], "settle": 2.0},
+    {"name": "list-left-split-closed", "agent": "run", "args": ["command", "separateSplitView"], "settle": 1.2},
+    {"name": "list-translate-page", "agent": "run", "args": ["navigate", "PAGE:german.html"], "settle": 1.5},
+    {"name": "list-translate", "agent": "run", "args": ["command", "translatePage"], "settle": 8.0},
+]
+SCENARIO.extend(LIST_COMMAND_STEPS)
 # View ▸ Add Add-on to WebKit Pages on an AMO add-on's page (run by name after `agent-consent`; it reads AMO): the
 # prompt with the add-on's icon, what it can do, Add and Cancel; Escape cancels it, installing nothing.
 WEBKIT_ADDON_STEPS: list[dict] = [
@@ -5079,7 +5098,19 @@ PINNED_PEEK_STEPS: list[dict] = [
      "settle": 2.0},
     {"name": "pinned-peek-consent", "agent": "consent", "settle": 1.0},
     {"name": "pinned-peek-page", "agent": "run", "args": ["navigate", "PAGE:other-site.html"], "settle": 1.5},
+    # What the page holds (run by name): its address, its loading state and its title.
+    {"name": "pinned-peek-read", "agent": "run", "keep_output": True, "settle": 0.5,
+     "args": ["eval", "JSON.stringify([location.href, document.readyState, document.title])"]},
     {"name": "pinned-peek", "agent": "run", "args": ["click", "#away"], "settle": 2.5},
+    # The link clicked by the real pointer (run with --pointer), for pages the agent can't click (the shell's CEF
+    # pages have no DevTools session).
+    {"name": "pinned-peek-click", "click": "", "at": [700, 400, 90, 30], "pointer": True, "settle": 2.5},
+    # The link from the keyboard, as a person's Tab and Return: no pointer, and no DevTools session asked.
+    {"name": "pinned-peek-tab", "keys": ["tab"], "settle": 0.8},
+    {"name": "pinned-peek-enter", "keys": ["return"], "settle": 2.5},
+    # Another tab shown puts the card away: Green's row shows its site in the Peek badge; Green again brings it back.
+    {"name": "pinned-peek-badge", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 1.5},
+    {"name": "pinned-peek-again", "press": "browser.sidebar.tab.", "label": "Green", "settle": 1.5},
 ]
 SCENARIO.extend(PINNED_PEEK_STEPS)
 # A WebKit add-on's update (run by name with OPENARC_PARITY_ENGINE=webkit; it reads AMO): Dark Reader recorded at
@@ -5102,25 +5133,6 @@ SCENARIO.extend(WEBKIT_ADDON_UPDATE_STEPS)
 PAGE_NOTE_STEPS: list[dict] = [
     {"name": "highlight-page", "agent": "run", "args": ["open", "PAGE:article.html"], "settle": 2.0},
     {"name": "highlight-selected", "agent": "run",
-# Commands of the command list no menu shows (run by name after `agent-consent`): their availability, Mute All Tabs
-# and Unmute All Tabs, Show iPhone Tabs (the Library's Mobile section), Add Split View on the left (the command bar,
-# then the page left of the shown one), and Translate Page on a German page.
-LIST_COMMAND_STEPS: list[dict] = [
-    {"name": "list-commands", "agent": "commands",
-     "show": ["translatePage", "muteAllTabs", "unmuteAllTabs", "showMobileTabs", "addLeftSplit"]},
-    {"name": "list-mute-all", "agent": "run", "args": ["command", "muteAllTabs"], "settle": 1.0},
-    {"name": "list-mute-all-state", "agent": "commands", "show": ["muteAllTabs", "unmuteAllTabs"]},
-    {"name": "list-unmute-all", "agent": "run", "args": ["command", "unmuteAllTabs"], "settle": 1.0},
-    {"name": "list-mobile-tabs", "agent": "run", "args": ["command", "showMobileTabs"], "settle": 1.5},
-    {"name": "list-mobile-tabs-closed", "keys": ["escape"], "settle": 1.0},
-    {"name": "list-left-split", "agent": "run", "args": ["command", "addLeftSplit"], "settle": 1.0},
-    {"name": "list-left-split-typed", "type": "openarc-parity.localhost:47731/blue.html", "settle": 0.5},
-    {"name": "list-left-split-open", "keys": ["return"], "settle": 2.0},
-    {"name": "list-left-split-closed", "agent": "run", "args": ["command", "separateSplitView"], "settle": 1.2},
-    {"name": "list-translate-page", "agent": "run", "args": ["navigate", "PAGE:german.html"], "settle": 1.5},
-    {"name": "list-translate", "agent": "run", "args": ["command", "translatePage"], "settle": 8.0},
-]
-SCENARIO.extend(LIST_COMMAND_STEPS)
      "args": ["eval", "getSelection().selectAllChildren(document.querySelectorAll('p')[1]); 1"], "settle": 0.5},
     {"name": "highlight", "menubar_press": "Edit > Highlight Selection", "gpui_action": "openarc::HighlightSelection",
      "capture": "window", "settle": 0.8},
@@ -5160,19 +5172,7 @@ def agent_command(copy: Copy, *arguments: str) -> subprocess.Popen:
     cli = copy.app / "Contents" / "Resources" / "bin" / "openarc"
     return subprocess.Popen([str(cli), *arguments], env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             text=True)
-    # The same page at localhost, for engines that don't resolve the fixture's .localhost host (WebKit).
-    {"name": "pinned-peek-page-local", "agent": "run", "args": ["navigate", "http://localhost:47731/other-site.html"],
-     "settle": 2.0},
 
-    # The link clicked by the real pointer (run with --pointer), for pages the agent can't click (the shell's CEF
-    # pages have no DevTools session).
-    {"name": "pinned-peek-click", "click": "", "at": [700, 400, 90, 30], "pointer": True, "settle": 2.5},
-    # The link from the keyboard, as a person's Tab and Return: no pointer, and no DevTools session asked.
-    {"name": "pinned-peek-tab", "keys": ["tab"], "settle": 0.8},
-    {"name": "pinned-peek-enter", "keys": ["return"], "settle": 2.5},
-    # Another tab shown puts the card away: Green's row shows its site in the Peek badge; Green again brings it back.
-    {"name": "pinned-peek-badge", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 1.5},
-    {"name": "pinned-peek-again", "press": "browser.sidebar.tab.", "label": "Green", "settle": 1.5},
 
 def sign_out(copy: Copy) -> bool:
     """Signs the copy out from Settings ▸ Accounts, shown, by its Sign Out button; true once the sign-in field shows.
@@ -5606,12 +5606,15 @@ def agent_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                          for argument in step["args"]]
             command = agent_command(copy, *arguments)
             try:
-                _, errors = command.communicate(timeout=30)
+                output, errors = command.communicate(timeout=30)
             except subprocess.TimeoutExpired:
                 command.kill()
-                errors = "no answer"
+                output, errors = "", "no answer"
             if command.returncode:
                 result[f"{copy.kind}_problem"] = errors.strip()[:200]
+            # What the command printed, for steps that read the page (`eval`).
+            if step.get("keep_output"):
+                result[f"{copy.kind}_output"] = output.strip()[:400]
     if step["agent"] == "presence":
         # An action in the tab the person looks at: a scroll changes nothing on the fixture's short pages.
         for copy in copies:

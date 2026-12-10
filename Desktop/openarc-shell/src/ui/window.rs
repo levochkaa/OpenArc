@@ -304,13 +304,13 @@ pub(crate) mod boosts;
 mod bookmarks_bar;
 use boosts::BoostsHost as _;
 pub(crate) mod auto_archive;
-pub(crate) use auto_archive::expiry_scheduling_state;
-mod control;
-mod chat_panel;
 mod list_commands;
 pub use list_commands::{
     AddBottomSplit, AddLeftSplit, AddRightSplit, AddTopSplit, MuteAllTabs, ShowMobileTabs, TranslatePage, UnmuteAllTabs,
 };
+pub(crate) use auto_archive::expiry_scheduling_state;
+mod control;
+mod chat_panel;
 mod chat_view;
 pub(crate) use chat_view::key_bindings as chat_view_key_bindings;
 mod create;
@@ -791,8 +791,8 @@ impl BrowserWindow {
             split_divider: None,
             split_area: None,
             pane_pages: Vec::new(),
-            pending_split_place: None,
             pending_split_anchor: None,
+            pending_split_place: None,
             tab_drag: None,
             tab_before_drag: None,
             sidebar_pick: Default::default(),
@@ -923,10 +923,10 @@ impl BrowserWindow {
         for live in self.pages.values() {
             live.surface.release();
         }
+        self.release_devtools();
     }
 
     /// The session as it stands, for a save at quit.
-        self.release_devtools();
     pub fn save_now(&mut self) {
         self.save_task = None;
         self.session.prune_today_groups();
