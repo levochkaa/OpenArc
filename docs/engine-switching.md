@@ -145,7 +145,15 @@ their address, a tab moving from a Chromium engine carries its site's cookies, a
   renderer, which would show them blank there. Chromium's fork handler in its browser process gives every child a
   new stack canary, also the children GLib forks to start WebKit's processes, which then aborted ("stack smashing
   detected") before running the new program and left pages unloaded; the layer's own fork handler gives such a
-  child the parent's canary back.
+  child the parent's canary back. A page a page opens is a view related to its opener (it keeps `window.opener`),
+  and WebKitGTK runs it with its opener's user content manager whatever manager it is made with: the layer keeps
+  each page's scripts and lists itself and fills the shared manager with all of them, each page's main-frame
+  scripts guarded to its address and its messages marked with the page. The shell makes page holders on an X
+  connection of its own, so the server may take the layer's request to put a page into its holder before the one
+  that makes the holder: the page then waits out of sight and tries again, rather than showing at the screen's
+  corner. Print and `window.print()` show GTK's print dialog without waiting for it (WebKit's own dialog is modal
+  and would hold the shell's loop until it closed); `view-source:` shows the page's source text the layer reads.
+  The app's `openarc://` pages show on both web views as on the Mac's WebKit pages, their text naming the web view.
 
 What the system's web view lacks or does otherwise there, and why:
 
@@ -153,16 +161,26 @@ What the system's web view lacks or does otherwise there, and why:
   folders as its first page starts (those allowed in private browsing in a private window's), without toolbar
   buttons or pop-ups, as the Mac's WebKit pages run them; WebKitGTK runs none. The shell's extension buttons and
   pages stay Chromium's.
-- Boosts and userscripts run in the main frame only, installed as each main-frame navigation starts: neither web
-  view asks per frame as WKWebView's navigation delegate does. On WebView2 a script is added asynchronously, so a
-  document that starts before WebView2 has it misses it.
+- Boosts and userscripts run in frames too, as on the Mac's WebKit pages: the scripts for a frame's address, guarded
+  to that frame, are added as its navigation starts (WebKitGTK's navigation policy decision for the frame; WebView2's
+  `FrameCreated`, then the frame's `NavigationStarting` and `ContentLoading`, which runs them with `ExecuteScript`).
+  On WebView2 a script is added asynchronously, so a document that starts before WebView2 has it misses it; the
+  scripts also run as its content starts loading.
 - The task manager cannot name a renderer: neither gives a page's renderer process. WebView2's certificate chain
   comes from DevTools' `Network.getCertificate` as each navigation completes.
-- Picture in Picture: WebKitGTK has none; WebView2's follows the page's own `requestPictureInPicture`.
+- Picture in Picture: WebKitGTK has none, so the layer shows the page itself in a small window above the others
+  (480×270 at the screen's bottom right, titled Picture in Picture), a style making its playing video fill it; the
+  command again, the window's close button or showing the tab brings it back. WebView2's is the page's own
+  `requestPictureInPicture`, called through DevTools' `Runtime.evaluate` with a user gesture, which it needs.
 - Save Page As writes MHTML for the complete page (both web views' only whole-page form), HTML for the page alone.
 - Site notifications are refused, saved sign-ins are not filled or offered, and HTTP sign-in prompts are the web
   view's own, as on the Mac's WebKit pages.
-- Developer Tools open in a window of their own (WebView2's DevTools, WebKit's Web Inspector), not docked.
+- Developer Tools (WebView2's DevTools, WebKit's Web Inspector detached into a window of its own) dock beside the
+  page as Chrome's do (`openarc_native::devtools` finds their window by its title), and the same command closes
+  them; WebView2 has no call to close them, so the layer closes the DevTools window it finds by title. The Web
+  Inspector's window keeps GTK's own title bar.
+- The agent socket is served on the Mac only; on Windows and Linux the control file's `page-devtools` sends the
+  same DevTools methods to a page (`linux_check.py` and `windows_check.py` check them so).
 - Linux runs on X11 (XWayland under Wayland), as the rest of the shell.
 
 ## Limits
