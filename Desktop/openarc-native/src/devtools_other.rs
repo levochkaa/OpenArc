@@ -37,7 +37,7 @@ mod platform {
             HiDpi::GetDpiForWindow,
             WindowsAndMessaging::{
                 EnumChildWindows, EnumWindows, GA_PARENT, GWL_EXSTYLE, GWL_STYLE, GetAncestor, GetClassNameW,
-                GetWindowLongPtrW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, HWND_TOP, IsWindow,
+                GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, HWND_TOP, InternalGetWindowText, IsWindow,
                 IsWindowVisible, SW_HIDE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER,
                 SWP_SHOWWINDOW, SetParent, SetWindowLongPtrW, SetWindowPos, ShowWindow, WS_CAPTION, WS_CHILD,
                 WS_CLIPSIBLINGS, WS_EX_APPWINDOW, WS_EX_WINDOWEDGE, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP,
@@ -58,8 +58,10 @@ mod platform {
 
     fn title(window: HWND) -> String {
         let mut buffer = [0u16; 512];
-        // SAFETY: the buffer outlives the call and its length is given.
-        let length = unsafe { GetWindowTextW(window, buffer.as_mut_ptr(), buffer.len() as i32) };
+        // The title as the system keeps it, without sending WM_GETTEXT: the process's own windows would answer it
+        // in their window procedures (GPUI's, while its app is borrowed). SAFETY: the buffer outlives the call and
+        // its length is given.
+        let length = unsafe { InternalGetWindowText(window, buffer.as_mut_ptr(), buffer.len() as i32) };
         String::from_utf16_lossy(&buffer[..length.max(0) as usize])
     }
 
