@@ -17,6 +17,8 @@ mod ffi {
         pub fn oa_page_tools_short_time(minute_of_day: i32) -> *mut c_char;
         pub fn oa_page_tools_set_activity(view: *mut c_void, url: *const c_char, title: *const c_char);
         pub fn oa_page_tools_handle_links(open: extern "C" fn(*const c_char));
+        pub fn oa_page_tools_capture_links();
+        pub fn oa_page_tools_capture_launch_links();
         pub fn oa_page_tools_request_notifications();
         pub fn oa_page_tools_watch_sheet(
             view: *mut c_void,
@@ -208,6 +210,26 @@ extern "C" fn open_link(url: *const std::ffi::c_char) {
     let url = unsafe { std::ffi::CStr::from_ptr(url) }.to_string_lossy().into_owned();
     if let Some(handler) = link_handler().get() {
         handler(url);
+    }
+}
+
+/// From now on, web links in `GetURL` Apple events wait for [`handle_links`]: called before the engine starts, as the
+/// link that starts the app comes before any delegate could take it (macOS).
+pub fn capture_launch_links() {
+    #[cfg(target_os = "macos")]
+    // SAFETY: no arguments; main thread.
+    unsafe {
+        ffi::oa_page_tools_capture_launch_links();
+    }
+}
+
+/// From now on, links other apps open with the app and pages other devices hand over wait for [`handle_links`]
+/// instead of going to the app's delegate: the link that starts the app comes before the first window (macOS).
+pub fn capture_links() {
+    #[cfg(target_os = "macos")]
+    // SAFETY: no arguments; main thread.
+    unsafe {
+        ffi::oa_page_tools_capture_links();
     }
 }
 

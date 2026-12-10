@@ -111,11 +111,24 @@ void oa_page_tools_set_activity(void* view, const char* url, const char* title) 
 }
 
 static void (*OpenArcOpenLink)(const char*);
+/// Links that came before the shell could open them (a link that starts the app), kept until it can.
+static NSMutableArray<NSString*>* OpenArcWaitingLinks;
+
+static void OpenArcDeliverLink(NSString* url) {
+  if (OpenArcOpenLink) {
+    OpenArcOpenLink(url.UTF8String);
+    return;
+  }
+  if (!OpenArcWaitingLinks) {
+    OpenArcWaitingLinks = [NSMutableArray array];
+  }
+  [OpenArcWaitingLinks addObject:[url copy]];
+}
 
 static void OpenArcOpenHandedOver(NSURL* url) {
   NSString* scheme = url.scheme.lowercaseString;
-  if (OpenArcOpenLink && ([scheme isEqualToString:@"http"] || [scheme isEqualToString:@"https"])) {
-    OpenArcOpenLink(url.absoluteString.UTF8String);
+  if ([scheme isEqualToString:@"http"] || [scheme isEqualToString:@"https"]) {
+    OpenArcDeliverLink(url.absoluteString);
   }
 }
 
@@ -126,16 +139,95 @@ static BOOL OpenArcTakesLink(NSURL* url) {
          [scheme isEqualToString:@"openarc"];
 }
 
-/// Links other apps open with OpenArc, a page handed over from another device, and a Notify Me notification clicked
-/// go to `open` on the main thread. The app's delegate (GPUI's, or the Chrome engine's, which would open the page in a
-/// window of its own) hands those links and browsing activities to the shell and anything else to what it did
-/// before.
-void oa_page_tools_handle_links(void (*open)(const char*)) {
-  OpenArcOpenLink = open;
-  Class delegate = [NSApp.delegate class];
-  if (!delegate) {
+/// Takes the links the `GetURL` and `OpenDocuments` Apple events bring, from before the app finishes launching: the
+/// one that starts the app comes then, before any delegate of the engine or GPUI could take it.
+@interface OpenArcLaunchLinks : NSObject
+@end
+
+@implementation OpenArcLaunchLinks
+
+/// An event's link, or each of its list's.
+static NSArray<NSURL*>* OpenArcEventURLs(NSAppleEventDescriptor* event) {
+  NSAppleEventDescriptor* direct = [event paramDescriptorForKeyword:keyDirectObject];
+  NSMutableArray<NSURL*>* urls = [NSMutableArray array];
+  NSInteger count = direct.descriptorType == typeAEList ? direct.numberOfItems : 0;
+  for (NSInteger index = count ? 1 : 0; index <= count; index++) {
+    NSAppleEventDescriptor* item = count ? [direct descriptorAtIndex:index] : direct;
+    NSString* text = item.stringValue;
+    if (!text && item.data) {
+      text = [[NSString alloc] initWithData:item.data encoding:NSUTF8StringEncoding];
+    }
+    NSURL* url = text ? [NSURL URLWithString:text] : nil;
+    if (url) {
+      [urls addObject:url];
+    }
+    if (!count) {
+      break;
+    }
+  }
+  return urls;
+}
+
+- (void)openURLsOfEvent:(NSAppleEventDescriptor*)event withReplyEvent:(NSAppleEventDescriptor*)reply {
+  NSMutableArray<NSURL*>* others = [NSMutableArray array];
+  for (NSURL* url in OpenArcEventURLs(event)) {
+    if (OpenArcTakesLink(url)) {
+      OpenArcDeliverLink(url.absoluteString);
+    } else {
+      [others addObject:url];
+    }
+  }
+  // Anything else goes where AppKit would send it.
+  id delegate = NSApp.delegate;
+  if (others.count && [delegate respondsToSelector:@selector(application:openURLs:)]) {
+    [delegate application:NSApp openURLs:others];
+  }
+}
+
+@end
+
+/// Takes `GetURL` and `OpenDocuments` Apple events as the app finishes launching, before the engine's application or
+/// GPUI could: the link that starts the app waits for the shell's first window. AppKit sets its own handlers as it
+/// finishes launching, so ours go in as it is about to, as an app's delegate would in
+/// `applicationWillFinishLaunching:`, and again at once when the app already runs.
+void oa_page_tools_capture_launch_links(void) {
+  static OpenArcLaunchLinks* links;
+  if (links) {
     return;
   }
+  links = [[OpenArcLaunchLinks alloc] init];
+  void (^install)(void) = ^{
+    NSAppleEventManager* manager = NSAppleEventManager.sharedAppleEventManager;
+    [manager setEventHandler:links
+                 andSelector:@selector(openURLsOfEvent:withReplyEvent:)
+               forEventClass:kInternetEventClass
+                  andEventID:kAEGetURL];
+    [manager setEventHandler:links
+                 andSelector:@selector(openURLsOfEvent:withReplyEvent:)
+               forEventClass:kCoreEventClass
+                  andEventID:kAEOpenDocuments];
+  };
+  install();
+  [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationWillFinishLaunchingNotification
+                                                  object:nil
+                                                   queue:nil
+                                              usingBlock:^(NSNotification*) {
+                                                install();
+                                              }];
+}
+
+/// From now on the app's delegate (GPUI's, or the Chrome engine's, which would open the page in a window of its own)
+/// keeps the links other apps open with OpenArc and the pages other devices hand over for the shell, and hands
+/// anything else to what it did before. Links that come before `oa_page_tools_handle_links` wait for it: the one
+/// that starts the app comes as it finishes launching, before the first window.
+void oa_page_tools_capture_links(void) {
+  static BOOL captured;
+  Class delegate = [NSApp.delegate class];
+  if (captured || !delegate) {
+    return;
+  }
+  captured = YES;
+
   SEL continueSelector = @selector(application:continueUserActivity:restorationHandler:);
   typedef BOOL (*Continue)(id, SEL, NSApplication*, NSUserActivity*, id);
   Method existing = class_getInstanceMethod(delegate, continueSelector);
@@ -160,8 +252,8 @@ void oa_page_tools_handle_links(void (*open)(const char*)) {
   IMP openURLs = imp_implementationWithBlock(^(id self, NSApplication* app, NSArray<NSURL*>* urls) {
     NSMutableArray<NSURL*>* others = [NSMutableArray array];
     for (NSURL* url in urls) {
-      if (OpenArcOpenLink && OpenArcTakesLink(url)) {
-        OpenArcOpenLink(url.absoluteString.UTF8String);
+      if (OpenArcTakesLink(url)) {
+        OpenArcDeliverLink(url.absoluteString);
       } else {
         [others addObject:url];
       }
@@ -189,6 +281,18 @@ void oa_page_tools_handle_links(void (*open)(const char*)) {
     method_setImplementation(existingWill, willContinue);
   } else {
     class_addMethod(delegate, willSelector, willContinue, "c@:@@");
+  }
+}
+
+/// Links other apps open with OpenArc, a page handed over from another device, and a Notify Me notification clicked
+/// go to `open` on the main thread, those that waited first.
+void oa_page_tools_handle_links(void (*open)(const char*)) {
+  oa_page_tools_capture_links();
+  OpenArcOpenLink = open;
+  NSArray<NSString*>* waiting = OpenArcWaitingLinks;
+  OpenArcWaitingLinks = nil;
+  for (NSString* url in waiting) {
+    open(url.UTF8String);
   }
 }
 

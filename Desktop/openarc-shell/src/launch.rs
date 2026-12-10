@@ -196,6 +196,8 @@ pub fn run(options: LaunchOptions) -> i32 {
         return code;
     }
     init_logging();
+    // The link that starts the app comes as it finishes launching, before the shell's first window.
+    openarc_native::page_tools::capture_launch_links();
     if options.args.iter().any(|arg| arg == "--openarc-shell-ui-only") {
         // The window on GPUI's own loop, without an engine: a check of the interface alone.
         let (sender, receiver) = async_channel::unbounded();
