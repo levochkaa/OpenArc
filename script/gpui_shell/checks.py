@@ -515,7 +515,7 @@ def shell_ui_steps(driver: Driver, open_location) -> list[Step]:
         # The keyboard chooses: a row's first letter, then Return.
         ("page-menu-chosen", lambda: (driver.key("v"), time.sleep(0.3), driver.key("Return")),
          dict(menu=None, url=lambda url: (url or "").startswith("view-source:"))),
-        ("row-menu", right_click_row("Orange"), menu_has("Copy Link", "Close Tab")),
+        ("row-menu", right_click_row("Orange"), menu_has("Copy Link", "Archive Tab")),
         ("row-menu-closed", lambda: driver.key("Escape"), dict(menu=None)),
         ("dialog-page", open_location(f"{site}/engine-dialog.html"), dict(shown="Dialogs")),
         ("dialog-confirm", lambda: driver.click_page(0.6, 0.5), dict(dialog=lambda title: "says" in (title or ""))),
@@ -526,6 +526,8 @@ def shell_ui_steps(driver: Driver, open_location) -> list[Step]:
          dict(dialog=lambda title: bool(title))),
         ("app-dialog-cancelled", lambda: driver.key("Escape"), dict(dialog=None)),
         ("app-dialog-library-closed", lambda: driver.command("action openarc::ViewLibrary"), dict(library=None)),
+        # A page that does nothing on a click, which takes the keyboard.
+        ("switcher-page", open_location(f"{site}/article.html"), dict(shown=lambda title: title.startswith("A Long"))),
         ("switcher-from-page", control_tab_from_page, switcher_over_page),
         ("switcher-chosen", driver.release_control, switched),
     ]
