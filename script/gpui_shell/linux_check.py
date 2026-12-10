@@ -17,7 +17,10 @@ import subprocess
 import sys
 import time
 
-from checks import EXTENSION, FIXTURE, PAGES, WORK, Driver, run, wait
+import json
+
+from checks import (CHAT_MODELS, CHAT_SETTINGS, CHAT_STUB_PORT, CHAT_TOKEN_URL, EXTENSION, FIXTURE, HERE, PAGES, WORK,
+                    Driver, run, wait)
 
 HOST = "wsl"
 REMOTE = "$HOME/openarc-desktop"
@@ -61,6 +64,14 @@ class Linux(Driver):
         subprocess.run(["rsync", "-a", "--delete", f"{PAGES}/", f"{HOST}:openarc-desktop/parity-pages/"], check=True)
         subprocess.run(["rsync", "-a", "--delete", f"{EXTENSION}/", f"{HOST}:openarc-desktop/parity-extension/"],
                        check=True)
+        # The chat starts signed out on the stand-in model; the assistant's release stays from run to run.
+        chat = f"{DATA}/chat/Chat"
+        subprocess.run(["scp", "-q", str(HERE / "chat_stub.py"), f"{HOST}:openarc-desktop/chat_stub.py"], check=True)
+        ssh(f"rm -rf {chat}; mkdir -p {chat}/Agent; "
+            f"printf '%s' {shlex.quote(json.dumps(CHAT_MODELS))} > {chat}/Agent/models.json; "
+            f"printf '%s' {shlex.quote(json.dumps(CHAT_SETTINGS))} > {chat}/Agent/settings.json; "
+            f"pkill -f '^python3 {REMOTE.replace('$HOME', '/home/[^/]*')}/chat_stub.py'; "
+            f"setsid -f python3 {REMOTE}/chat_stub.py {CHAT_STUB_PORT} >/dev/null 2>&1")
         ssh(f"rm -rf {DATA}/Chrome {DATA}/keyrings ~/{DOWNLOADS}; mkdir -p ~/{DOWNLOADS}; : > {CONTROL}; "
             f"rm -f {CONTROL}.out; "
             # Downloads go to the run's own folder, as Settings ▸ Downloads would send them.
@@ -82,6 +93,7 @@ class Linux(Driver):
             f"pgrep -f '^Xvfb {DISPLAY}( |$)' >/dev/null || (setsid -f Xvfb {DISPLAY} -screen 0 1600x1000x24 >/dev/null 2>&1; sleep 1); "
             f"cd {REMOTE}/linux && env DISPLAY={DISPLAY} NODEVICE_SELECT=1 OPENARC_DATA_DIR={DATA} "
             f"OPENARC_SHELL_CONTROL={CONTROL} DBUS_SESSION_BUS_ADDRESS=unix:path={BUS} XDG_DATA_HOME={DATA} "
+            f"OPENARC_CHAT_TOKEN_URL={CHAT_TOKEN_URL} OPENARC_CHAT_ROOT={DATA}/chat "
             f"setsid -f ./openarc --no-activate --openarc-engine={self.engine} --runtime-suffix=parity-check "
             f"--load-extension={self.home}/openarc-desktop/parity-extension "
             f"--openarc-shell-log=debug --openarc-shell-log-file={REMOTE}/linux/parity-shell.log >/dev/null 2>&1")
@@ -91,6 +103,7 @@ class Linux(Driver):
 
     def stop(self) -> None:
         ssh(f"pkill -f '^python3 -m http.server {PORT}'; pkill -x oo7-daemon; "
+            f"pkill -f '^python3 {REMOTE.replace('$HOME', '/home/[^/]*')}/chat_stub.py'; "
             f"pkill -f '^dbus-daemon --config-file=/usr/share/dbus-1/session.conf --address=unix:path={BUS}'",
             check=False)
 
@@ -184,6 +197,9 @@ class Linux(Driver):
 
     def downloaded(self, path: str) -> bool:
         return ssh(f"test -s {shlex.quote(path)} && echo yes", check=False).strip() == "yes"
+
+    def chat_callback(self, target: str) -> None:
+        ssh(f"curl -s -o /dev/null --max-time 10 {shlex.quote('http://127.0.0.1:1455' + target)}", check=False)
 
 
 if __name__ == "__main__":

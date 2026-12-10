@@ -19,7 +19,11 @@ import subprocess
 import sys
 import time
 
-from checks import EXTENSION, FIXTURE, PAGES, WORK, Driver, run, wait
+import json
+import shlex
+
+from checks import (CHAT_MODELS, CHAT_SETTINGS, CHAT_STUB_PORT, CHAT_TOKEN_URL, EXTENSION, FIXTURE, HERE, PAGES, WORK,
+                    Driver, run, wait)
 
 WSL = "wsl"
 WIN = "win"
@@ -29,6 +33,9 @@ MOUNT = "/mnt/c/Users/lev/OpenArcGPUI"
 DATA = "check-data"
 DOWNLOADS = "check-downloads"
 CONTROL = "check-control.txt"
+# The chat's folder for the run (`OPENARC_CHAT_ROOT`): its chats in `Chat`, the assistant in `ChatAgent`, which stays
+# from run to run.
+CHAT = "check-chat"
 # The fixture's tabs name this port, which linux_check.py's server uses too: run one check at a time.
 PORT = 47731
 SUFFIX = "parity-check"
@@ -49,6 +56,8 @@ def windows(action: str, *arguments: str, timeout: int = 60) -> str:
     quoted = " ".join("'" + argument.replace("'", "''") + "'" for argument in arguments)
     return ssh(WIN, f"$env:OPENARC_DATA_DIR = '{FOLDER}\\{DATA}'; "
                     f"$env:OPENARC_SHELL_CONTROL = '{FOLDER}\\{CONTROL}'; "
+                    f"$env:OPENARC_CHAT_ROOT = '{FOLDER}\\{CHAT}'; "
+                    f"$env:OPENARC_CHAT_TOKEN_URL = '{CHAT_TOKEN_URL}'; "
                     f"powershell -NoProfile -ExecutionPolicy Bypass -File {FOLDER}\\windows_check.ps1 {action} {quoted}",
                check=False, timeout=timeout)
 
@@ -71,6 +80,14 @@ class Windows(Driver):
         subprocess.run(["rsync", "-rt", f"{FIXTURE}/", f"{WSL}:{MOUNT}/{DATA}/Session/"], check=True)
         subprocess.run(["rsync", "-rt", f"{EXTENSION}/", f"{WSL}:{MOUNT}/check-extension/"], check=True)
         subprocess.run(["rsync", "-a", "--delete", f"{PAGES}/", f"{WSL}:openarc-desktop/windows-pages/"], check=True)
+        # The chat starts signed out on the stand-in model, which answers on the shared loopback.
+        chat = f"{MOUNT}/{CHAT}/Chat"
+        subprocess.run(["scp", "-q", str(HERE / "chat_stub.py"), f"{WSL}:openarc-desktop/chat_stub.py"], check=True)
+        ssh(WSL, f"rm -rf {chat}; mkdir -p {chat}/Agent; "
+                 f"printf '%s' {shlex.quote(json.dumps(CHAT_MODELS))} > {chat}/Agent/models.json; "
+                 f"printf '%s' {shlex.quote(json.dumps(CHAT_SETTINGS))} > {chat}/Agent/settings.json; "
+                 f"pkill -f '^python3 /home/[^/]*/openarc-desktop/chat_stub.py'; "
+                 f"setsid -f python3 $HOME/openarc-desktop/chat_stub.py {CHAT_STUB_PORT} >/dev/null 2>&1")
         downloads = self.downloads_folder.replace("\\", "\\\\")
         ssh(WSL, f"printf 'browser.settings.downloadDirectoryPath\\ttext\\t%s\\n' '{downloads}' "
                  f"> {MOUNT}/{DATA}/Preferences; "
@@ -95,7 +112,8 @@ class Windows(Driver):
         windows("stop")
         self.keep_crashes()
         self.forget_sign_ins()
-        ssh(WSL, f"pkill -f '^python3 -m http.server {PORT}'", check=False)
+        ssh(WSL, f"pkill -f '^python3 -m http.server {PORT}'; "
+                 f"pkill -f '^python3 /home/[^/]*/openarc-desktop/chat_stub.py'", check=False)
 
     def keep_crashes(self) -> None:
         """Chrome's crash reports and the shell's standard error (a panic's message) outlive the run's data, which
@@ -190,6 +208,10 @@ class Windows(Driver):
     def downloaded(self, path: str) -> bool:
         local = MOUNT + path[len(FOLDER):].replace("\\", "/")
         return ssh(WSL, f"test -s '{local}' && echo yes", check=False).strip() == "yes"
+
+    def chat_callback(self, target: str) -> None:
+        # The build host shares the laptop's loopback, where the shell's sign-in listens.
+        ssh(WSL, f"curl -s -o /dev/null --max-time 10 {shlex.quote('http://127.0.0.1:1455' + target)}", check=False)
 
 
 if __name__ == "__main__":

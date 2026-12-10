@@ -3,7 +3,8 @@
 # front. Run over `ssh win`:
 #   powershell -File windows_check.ps1 start <exe> [arg:<arguments>]
 #                                                          start the shell in the desktop session, with
-#                                                          OPENARC_DATA_DIR and OPENARC_SHELL_CONTROL when set
+#                                                          OPENARC_DATA_DIR, OPENARC_SHELL_CONTROL and the chat's
+#                                                          OPENARC_CHAT_ROOT and OPENARC_CHAT_TOKEN_URL when set
 #   powershell -File windows_check.ps1 shot <png>          capture the shell's window (PrintWindow)
 #   powershell -File windows_check.ps1 screen-shot <png>   capture it as the screen shows it, DWM's composition and
 #                                                          all: raised over other windows for a moment without
@@ -341,7 +342,7 @@ switch ($Action) {
     # from a script beside it, which also hands it this session's OPENARC_DATA_DIR and OPENARC_SHELL_CONTROL.
     $launcher = Join-Path (Split-Path $PSCommandPath) "check-launch.ps1"
     $lines = @()
-    foreach ($name in @("OPENARC_DATA_DIR", "OPENARC_SHELL_CONTROL")) {
+    foreach ($name in @("OPENARC_DATA_DIR", "OPENARC_SHELL_CONTROL", "OPENARC_CHAT_ROOT", "OPENARC_CHAT_TOKEN_URL")) {
       $value = [Environment]::GetEnvironmentVariable($name)
       if ($value) { $lines += "`$env:$name = '$value'" }
     }

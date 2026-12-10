@@ -426,9 +426,10 @@ impl BrowserWindow {
             self.tab_switcher.as_ref().is_some_and(|switcher| switcher.visible),
         );
         let extras = format!(
-            "{extras},\"chat_shown\":{},\"chat\":{}",
+            "{extras},\"chat_shown\":{},\"chat\":{},\"chat_field\":{}",
             self.chat_shown(),
             crate::chat::describe(self.chat_panel_chat(), cx),
+            optional(self.chat_field_text(cx)),
         );
         format!(
             "{{\"space\":{},\"shown\":{},\"url\":{},\"sidebar\":{},\"pinned_collapsed\":{},\"command_bar\":{},\"find_bar\":{},\"favorites\":{},\"pinned\":[{}],\"tabs\":{},\"downloads\":{},\"theme\":{},\"library\":{}{extras}}}",

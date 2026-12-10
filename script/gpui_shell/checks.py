@@ -106,6 +106,10 @@ class Driver:
         """Whether the file is on disk in the run's download folder."""
         raise NotImplementedError
 
+    def chat_callback(self, target: str) -> None:
+        """Sends OpenAI's redirect for `target` to the shell's sign-in listener, as the sign-in tab would."""
+        raise NotImplementedError
+
     downloads_folder = ""
 
     # The control file: one command a line, each answer numbered as its line.
@@ -226,6 +230,97 @@ def scenario(driver: Driver) -> list[Step]:
         ("library-open", press("action openarc::ViewLibrary"), dict(library="Downloads")),
         ("library-spaces", press("action openarc::ManageSpaces"), dict(library="Spaces")),
         *engine_steps(driver, open_location, find),
+        *chat_steps(driver),
+    ]
+
+
+# The chat's stand-in for OpenAI (chat_stub.py), on the build host's loopback, which Windows shares.
+CHAT_STUB_PORT = 47758
+CHAT_TOKEN_URL = f"http://127.0.0.1:{CHAT_STUB_PORT}/api/accounts/oauth/token"
+# The agent's provider for the run: the stand-in's Chat Completions, picked for every chat.
+CHAT_MODELS = {"providers": {"stub": {
+    "baseUrl": f"http://127.0.0.1:{CHAT_STUB_PORT}/v1",
+    "api": "openai-completions",
+    "apiKey": "stub",
+    "models": [{"id": "stub-model", "name": "Stub Model"}],
+}}}
+CHAT_SETTINGS = {"defaultProvider": "stub", "defaultModel": "stub-model", "defaultThinkingLevel": "off"}
+
+
+def chat_steps(driver: Driver) -> list[Step]:
+    """The chat (docs/chat.md): the panel, the assistant installed from its release, Sign in with ChatGPT up to
+    OpenAI's page and back through the loopback callback (the stand-in answers the token request), then a message
+    the stand-in model answers by opening a page in the browser through the chat's socket and `openarc mcp`."""
+    site = driver.site
+    press = lambda line: lambda: driver.command(line)  # noqa: E731
+
+    def chat(state: dict) -> dict:
+        return state.get("chat") or {}
+
+    def install():
+        state = chat(driver.state())
+        if state.get("install") != "installed":
+            driver.command("chat installAgent")
+            wait(lambda: not str(chat(driver.state()).get("install", "")).startswith(("downloading", "installing")),
+                 400)
+
+    def sign_in():
+        driver.command("chat signIn")
+        wait(lambda: chat(driver.state()).get("sign_in_url"), 20)
+
+    def callback():
+        url = chat(driver.state()).get("sign_in_url") or ""
+        query = dict(part.split("=", 1) for part in url.split("?", 1)[-1].split("&") if "=" in part)
+        target = f"/auth/callback?code=parity-code&state={query.get('state', '')}&client_id=parity-client"
+        driver.chat_callback(target)
+
+    def send():
+        # The agent starts once the signed-in panel shows; the message waits for it.
+        wait(lambda: chat(driver.state()).get("state") == "Ready", 60)
+        driver.take_keyboard()
+        driver.command("action openarc::NewChat")
+        time.sleep(1.5)
+        driver.type_text(f"Please open http://{site}/blue.html")
+        driver.key("Return")
+        wait(lambda: any(item.startswith("assistant: Done") for item in chat(driver.state()).get("items") or []), 90)
+
+    def ask():
+        driver.type_text("Please run echo parity")
+        driver.key("Return")
+        wait(lambda: any(item.startswith("question:") for item in chat(driver.state()).get("items") or []), 60)
+
+    def asked(state: dict) -> list[str]:
+        items = chat(state).get("items") or []
+        if not any(item.startswith("question: Run a command on this") for item in items):
+            return [f"no question in {items!r}"]
+        return []
+
+    def answered(state: dict) -> list[str]:
+        items = chat(state).get("items") or []
+        problems = []
+        if not any(item.startswith("user: Please open") for item in items):
+            problems.append(f"no message in {items!r} (the field holds {state.get('chat_field')!r})")
+        if not any(item.startswith("tool Done: Opened") and "blue.html" in item for item in items):
+            problems.append(f"no page opened in {items!r}")
+        if not any(item.startswith("assistant: Done. The browser said") for item in items):
+            problems.append(f"no answer in {items!r}")
+        return problems
+
+    return [
+        ("chat-show", press("action openarc::ToggleChat"),
+         dict(chat_shown=True, chat=lambda value: (value or {}).get("account") == "signed-out")),
+        ("chat-install", install, dict(chat=lambda value: (value or {}).get("install") == "installed")),
+        # OpenAI's page, in a tab of its own: it moves on to its sign-in form.
+        ("chat-sign-in", sign_in,
+         dict(chat=lambda value: (value or {}).get("account") == "signing-in",
+              url=lambda url: (url or "").startswith("https://auth.openai.com/"))),
+        ("chat-signed-in", callback,
+         dict(chat=lambda value: (value or {}).get("account") == "signed-in parity@example.com",
+              url=lambda url: not (url or "").startswith("https://auth.openai.com/"))),
+        ("chat-answer", send, answered),
+        # A command asks the person first: a card with the extension's three answers.
+        ("chat-question", ask, asked),
+        ("chat-hide", press("action openarc::ToggleChat"), dict(chat_shown=False)),
     ]
 
 
