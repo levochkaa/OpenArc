@@ -465,6 +465,14 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
       contents_->WasHidden();
     } else {
       widget_->Show();
+#if BUILDFLAG(IS_WIN)
+      // On Windows the page's view lost its window and drew nothing once hidden and shown again; attached anew, it
+      // gets its windows back.
+      if (web_view_) {
+        web_view_->SetWebContents(nullptr);
+        web_view_->SetWebContents(contents_);
+      }
+#endif
       contents_->WasShown();
       BecomeActiveTab();
     }
