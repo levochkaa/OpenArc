@@ -346,6 +346,9 @@ struct Page {
     bool is_private { false };
     bool closed { false };
     bool fullscreen { false };
+    // The page had the keyboard last: a page in element fullscreen takes it back when the shell's relayout maps its
+    // window again (X gives the focus to the parent when a window it was in goes away).
+    bool wants_focus { false };
     bool reported_back { false };
     bool reported_forward { false };
     Gfx::IntSize size { 800, 600 };
@@ -1106,6 +1109,8 @@ static void handle_window_event(OpenArcX11::Event const& event)
     switch (event.type) {
     case Type::Exposed:
         paint_page(*page);
+        if (page->fullscreen && page->wants_focus && !OpenArcX11::has_focus(page->window))
+            OpenArcX11::focus(page->window);
         break;
     case Type::MouseMove:
         page->view->enqueue_input_event(mouse_event(Web::MouseEvent::Type::MouseMove, event.x, event.y, event.root_x, event.root_y, event.state, Web::UIEvents::MouseButton::None, 0));
@@ -1139,9 +1144,14 @@ static void handle_window_event(OpenArcX11::Event const& event)
     case Type::KeyUp: {
         auto down = event.type == Type::KeyDown;
         if (down) {
-            // The shell's shortcuts are kept from the page.
             auto name = key_name_for_keysym(event.base_keysym);
             auto modifiers = shell_modifiers(event.state);
+            // Escape leaves element fullscreen before the page or the shell's shortcuts see it.
+            if (page->fullscreen && name == "escape"sv && modifiers == 0) {
+                page->view->exit_fullscreen();
+                return;
+            }
+            // The shell's shortcuts are kept from the page.
             for (auto const& reserved : s_reserved_keys) {
                 if (!name.is_empty() && reserved.key == name && reserved.modifiers == modifiers) {
                     JsonObject object = page_object(*page);
@@ -1150,16 +1160,13 @@ static void handle_window_event(OpenArcX11::Event const& event)
                     return;
                 }
             }
-            // Escape leaves element fullscreen before the page sees it.
-            if (page->fullscreen && name == "escape"sv && modifiers == 0) {
-                page->view->exit_fullscreen();
-                return;
-            }
         }
         page->view->enqueue_input_event(key_event(down, event.keysym, event.base_keysym, event.keycode, event.state, event.code_point, event.repeat));
         break;
     }
     case Type::Focused:
+        for (auto& entry : s_pages)
+            entry.value->wants_focus = entry.value.ptr() == page;
         page->view->set_has_system_focus(true);
         if (s_last_focused_page != page->id) {
             s_last_focused_page = page->id;
@@ -1662,6 +1669,8 @@ static void handle_command(JsonObject const& command)
     } else if (name == "focus"sv) {
         if (get_flag(command, "v"sv))
             focus_page(*page);
+        else
+            page->wants_focus = false;
         page->view->set_has_system_focus(get_flag(command, "v"sv));
     } else if (name == "bounds"sv) {
         auto width = max(1, static_cast<int>(get_number(command, "w"sv, 1)));
