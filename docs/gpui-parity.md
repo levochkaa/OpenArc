@@ -221,6 +221,25 @@ opens and is cancelled). `pinned-close-hover` 3.7 % (GPUI's row tooltip already 
 `icon-picker` 6.7 % (as before). `peek-front-*` and `peek-card-*` found no card in either copy after the card closed
 in the step before: unchecked.
 
+**The rest of the front and pointer steps (2026-12-10 23:00 to 2026-12-11 01:10, fresh build).** With nobody at the
+Mac, `--pointer` and the idle gate (no `--mac-free`), the 84 steps left: the groups in order, then the steps that need
+their state played from it: the window moves and the bars' drags from `site-toolbar`, the Easel's marks from
+`new-easel` and its menus and pinch from `easel-fixture`, picture in picture from its page, Peek in front from
+`peek-open`, the folder preview from the welcome's import. Now no step of the scenario is unchecked since the night's
+changes: 559 pictures compare, 438 within 1 %, 523 within 2 % (median 0.30 %); 53 steps are judged by frames, menus
+or switch states. The new ones all within 2 % but the tooltip and hover steps as before (`command-bar-search-tooltip`
+5.0 %, `library-tooltip` 4.0 %, `tray-tooltip` 4.1 %, `share` 3.0 %, `folder-preview` 3.3 %, `task-manager` 3.7 %).
+Fixed in the harness: the click step dropped its `at`, so `pinned-peek-click` clicked the first element it found and
+closed both windows (now 0.3 %, the card in both); Export Data scrolls on until its button is in the window, which
+AppKit's pane needed: AppKit's save sheet opens on `OpenArc-session.json` and is cancelled. It differs from GPUI's
+(`export-data` 93 %): the shell's save panel is a window of its own (`prompt_for_new_path`), AppKit's a sheet on the
+Settings window. Peek from a pinned WebKit tab beside the Chrome engine (`webkit-peek-*`, run by name,
+`siteEngines` set for the fixture's site): GPUI opened the card where AppKit's WebKit tab left for the other site;
+AppKit's WebKit pages now ask too (b778bbfa), 0.4–0.5 % with the real pointer. Still above 2 %:
+`webapp-new-boost` (the editor opens in neither copy in the run), `settings-engine-relaunch` (the relaunched windows
+cannot be captured), `devtools-split-open` 26.6 % and `crash-peek-reloaded` 70 % in single background runs (AppKit
+caught mid-draw or at another size).
+
 **The final run (2026-12-09, Debug build, `./build.sh build` and `parity.py prepare` fresh).** Every step of the
 scenario, 540, with the front and the real pointer allowed while nobody used the Mac
 (`OPENARC_PARITY_ALLOW_FRONT=1 OPENARC_PARITY_FRONT_CURVES=1 --pointer --mac-free`), in 28 groups of 20 in the
