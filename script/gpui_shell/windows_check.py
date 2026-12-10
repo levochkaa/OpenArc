@@ -79,7 +79,7 @@ class Windows(Driver):
                  f"setsid -f python3 -m http.server {PORT} --bind 127.0.0.1 >/dev/null 2>&1); "
                  f"for i in $(seq 50); do timeout 2 curl -sf -o /dev/null http://127.0.0.1:{PORT}/blue.html && break; "
                  f"sleep 0.2; done")
-        arguments = (f"arg:--openarc-engine=chrome --runtime-suffix={SUFFIX} "
+        arguments = (f"arg:--openarc-engine={self.engine} --runtime-suffix={SUFFIX} "
                      f"--load-extension={FOLDER}\\check-extension")
         started = windows("start", f"{FOLDER}\\openarc.exe", arguments).strip()
         self.log(started)
@@ -193,4 +193,9 @@ class Windows(Driver):
 
 
 if __name__ == "__main__":
-    run(Windows(), set(sys.argv[1:]))
+    driver = Windows()
+    # `--engine=webkit` runs the system's web view's steps on it (checks.webview_scenario).
+    arguments = sys.argv[1:]
+    driver.engine = next((argument.split("=", 1)[1] for argument in arguments if argument.startswith("--engine=")),
+                         "chrome")
+    run(driver, {argument for argument in arguments if not argument.startswith("--")})

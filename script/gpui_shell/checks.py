@@ -34,6 +34,8 @@ class Driver:
     """A platform's side: the control file, input, screenshots and what only the system can tell."""
 
     name = ""
+    # The engine the run's pages open on: `chrome`, or `webkit` for the system's web view (`--engine=webkit`).
+    engine = "chrome"
     report: Path
     # The fixture pages' site, and the same pages at 127.0.0.1, which the extension's content script matches.
     site = ""
@@ -434,11 +436,103 @@ def shell_ui_steps(driver: Driver, open_location) -> list[Step]:
     ]
 
 
+def webview_scenario(driver: Driver) -> list[Step]:
+    """The system's web view (WebView2, WebKitGTK) as the engine pages open on: the WebKit engine's place on Windows
+    and Linux, beside the launch's Chromium engine. Its pages, find, a page a page opens, the shell's location prompt,
+    a download into the run's folder, the shell's dialogs and context menu, the built-in blocker, a live switch to the
+    Chrome engine and back."""
+    site = driver.site
+
+    def open_location(address: str):
+        def run():
+            driver.take_keyboard()
+            driver.command("action openarc::OpenLocation")
+            time.sleep(1.0)
+            driver.key("ctrl+a")
+            driver.type_text(address)
+            driver.key("Return")
+        return run
+
+    def find(text: str):
+        def run():
+            driver.take_keyboard()
+            driver.command("action openarc::FindInPage")
+            time.sleep(1.0)
+            driver.type_text(text)
+        return run
+
+    def engines(wanted: str):
+        """Every tab with a page is on `wanted`, which is the engine new pages open on."""
+        def check(state: dict) -> list[str]:
+            answer = driver.command("engines")
+            parts = [part.strip() for part in answer.split(";") if part.strip()]
+            problems = [] if parts and parts[0] == f"active={wanted}" else [f"engines: {answer}"]
+            problems += [f"{part} is not on {wanted}" for part in parts[1:] if not part.endswith(f"={wanted}")]
+            return problems
+        return check
+
+    def both(*titles_wanted: str):
+        def check(state: dict) -> list[str]:
+            return [f"no tab {title!r} among {titles(state)!r}" for title in titles_wanted if title not in titles(state)]
+        return check
+
+    chromium = ["chrome"]
+
+    def to_chromium():
+        for key in ("chrome", "cef"):
+            if driver.command(f"engine {key}").startswith("live"):
+                chromium[0] = key
+                return
+
+    def download_done(state: dict) -> list[str]:
+        items = [item for item in state.get("download_items") or [] if item.startswith("paper.pdf ")]
+        if not items:
+            return [f"no paper.pdf among {state.get('download_items')!r}"]
+        name, status, path = items[-1].split(" ", 2)
+        problems = [] if status == "Complete" else [f"paper.pdf is {status}"]
+        if not path.replace("\\", "/").startswith(driver.downloads_folder.replace("\\", "/")):
+            problems.append(f"paper.pdf went to {path}, not {driver.downloads_folder}")
+        elif not driver.downloaded(path):
+            problems.append(f"{path} is not on disk")
+        return problems
+
+    return [
+        ("window", lambda: None, dict(shown=lambda title: bool(title), sidebar=True)),
+        ("webview-active", lambda: None, engines("webkit")),
+        ("webview-page", open_location(f"{site}/article.html"), dict(shown=lambda title: (title or "").startswith("A Long"))),
+        ("find-matches", find("posuere"), dict(find_bar=True, find_matches=lambda count: (count or 0) >= 2)),
+        ("find-matches-closed", lambda: driver.key("Escape"), dict(find_bar=False)),
+        ("opener-page", open_location(f"{site}/engine-opener.html"), dict(shown="Opener")),
+        ("opener-child", lambda: driver.click_page(0.6, 0.5), both("Child with opener", "Opener answered")),
+        ("location-page", open_location(f"{site}/engine-location.html"), dict(shown="Location")),
+        ("location-asked", lambda: driver.click_page(0.6, 0.5),
+         dict(permission=lambda text: "location" in (text or ""))),
+        ("location-allowed", lambda: driver.command("permission allow"),
+         dict(permission=None, shown=lambda title: title in ("Location granted", "Location error 2"))),
+        ("download", open_location(f"{site}/download-document.html"), download_done),
+        # The page's dialogs and context menu are the shell's.
+        ("dialog-page", open_location(f"{site}/engine-dialog.html"), dict(shown="Dialogs")),
+        ("dialog-confirm", lambda: driver.click_page(0.6, 0.5), dict(dialog=lambda title: bool(title))),
+        ("dialog-prompt", lambda: driver.key("Return"), dict(dialog=lambda title: bool(title))),
+        ("dialog-answered", lambda: driver.key("Return"), dict(dialog=None, shown="Confirmed parity")),
+        ("page-menu", lambda: driver.right_click_page(0.6, 0.5),
+         lambda state: [] if state.get("menu") and "Reload" in state["menu"] else [f"menu is {state.get('menu')!r}"]),
+        ("page-menu-closed", lambda: driver.key("Escape"), dict(menu=None)),
+        ("blocker", open_location(f"{site}/engine-blocked.html"),
+         dict(shown="Blocker ad blocked tracker blocked slot hidden")),
+        # Back to the Chromium engine the shell launched on (the one whose switch goes live), and to the web view.
+        ("switch-to-chromium", to_chromium, lambda state: engines(chromium[0])(state)),
+        ("switch-back", lambda: driver.command("engine webkit"), engines("webkit")),
+        ("webview-after-switch", lambda: driver.command("action openarc::Reload"),
+         dict(shown="Blocker ad blocked tracker blocked slot hidden")),
+    ]
+
+
 def run(driver: Driver, names: set[str]) -> None:
     driver.start()
     results = []
     try:
-        for name, action, wanted in scenario(driver):
+        for name, action, wanted in (webview_scenario if driver.engine == "webkit" else scenario)(driver):
             if names and name not in names:
                 continue
             before = driver.state()

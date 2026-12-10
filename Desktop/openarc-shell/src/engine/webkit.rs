@@ -135,7 +135,9 @@ impl WebKitEngine {
             };
             follow();
             openarc_native::settings::observe_defaults(follow);
-            // WebView2 has no content rules: the built-in blocker filters its requests.
+            // The built-in blocker's settings and lists, which a launch on CEF has not read yet; WebView2 has no
+            // content rules, so the blocker filters its requests.
+            crate::content_blocking::reload_settings();
             openarc_webkit::set_request_filter(|url, page_url, kind| {
                 crate::content_blocking::should_block(url, None, page_url, kind)
             });

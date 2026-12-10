@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Location</title>
+<style>html,body{margin:0;height:100%;background:#e5f4ff;color:#234;font:600 24px system-ui,sans-serif}
+body{display:flex;align-items:center;justify-content:center}</style>
+<body>A click asks for the location.</body>
+<script>
+// The answer goes to the title: granted, or the error's code (1 is a refusal; 2, no position, follows an allow where
+// the system has no location to give).
+document.addEventListener("click", () => {
+  document.title = "Location asked";
+  navigator.geolocation.getCurrentPosition(
+    () => (document.title = "Location granted"),
+    (error) => (document.title = `Location error ${error.code}`),
+  );
+});
+</script>

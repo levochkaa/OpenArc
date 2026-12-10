@@ -82,7 +82,7 @@ class Linux(Driver):
             f"pgrep -f '^Xvfb {DISPLAY}( |$)' >/dev/null || (setsid -f Xvfb {DISPLAY} -screen 0 1600x1000x24 >/dev/null 2>&1; sleep 1); "
             f"cd {REMOTE}/linux && env DISPLAY={DISPLAY} NODEVICE_SELECT=1 OPENARC_DATA_DIR={DATA} "
             f"OPENARC_SHELL_CONTROL={CONTROL} DBUS_SESSION_BUS_ADDRESS=unix:path={BUS} XDG_DATA_HOME={DATA} "
-            f"setsid -f ./openarc --no-activate --openarc-engine=chrome --runtime-suffix=parity-check "
+            f"setsid -f ./openarc --no-activate --openarc-engine={self.engine} --runtime-suffix=parity-check "
             f"--load-extension={self.home}/openarc-desktop/parity-extension "
             f"--openarc-shell-log=debug --openarc-shell-log-file={REMOTE}/linux/parity-shell.log >/dev/null 2>&1")
         if not wait(lambda: self.state().get("shown") is not None, 60):
@@ -187,4 +187,9 @@ class Linux(Driver):
 
 
 if __name__ == "__main__":
-    run(Linux(), set(sys.argv[1:]))
+    driver = Linux()
+    # `--engine=webkit` runs the system's web view's steps on it (checks.webview_scenario).
+    arguments = sys.argv[1:]
+    driver.engine = next((argument.split("=", 1)[1] for argument in arguments if argument.startswith("--engine=")),
+                         "chrome")
+    run(driver, {argument for argument in arguments if not argument.startswith("--")})
