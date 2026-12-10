@@ -33,6 +33,8 @@ const SHOW_SPREAD: f32 = 0.46;
 const HIDE_SPREAD: f32 = 0.1;
 const GATHER_POINT_BELOW: f32 = 55.;
 const THUMBNAIL_SIZE: f32 = 40.;
+/// A label's text cell insets its text this far from the label's frame on each side.
+const LABEL_INSET: f32 = 2.;
 /// The list above fades in over this many points above the tray.
 const FADE_BAND: f32 = 155.;
 /// Where the Mac app keeps the files taken out of the tray, and how many of the newest it keeps.
@@ -487,12 +489,13 @@ impl BrowserWindow {
             );
         let detail = entry.progress.clone().unwrap_or_else(|| relative_date(entry.date, SystemTime::now()));
         let cancel_size = 24.;
-        let text_x = 60.;
+        // The labels' frames start at 60 pt; their text keeps a text cell's 2 pt inset on each side.
+        let text_x = 60. + LABEL_INSET;
         let text_width = if entry.cancel.is_some() {
-            f32::from(width) - 12. - cancel_size - 6. - text_x
+            f32::from(width) - 12. - cancel_size - 6. - 60.
         } else {
-            f32::from(width) - 10. - text_x
-        };
+            f32::from(width) - 10. - 60.
+        } - 2. * LABEL_INSET;
         let hover_id = id.clone();
         let tip_id: SharedString = format!("{id}.name").into();
         let name = entry.title.clone();
@@ -533,7 +536,8 @@ impl BrowserWindow {
                 div()
                     .absolute()
                     .left(px(text_x))
-                    .top(px(ROW_HEIGHT / 2. - 18.))
+                    // The 14 pt label draws its text half a point lower in its 18 pt frame than a line at its top.
+                    .top(px(ROW_HEIGHT / 2. - 18. + 0.5))
                     .w(px(text_width.max(0.)))
                     .h(px(18.))
                     .text_size(px(14.))

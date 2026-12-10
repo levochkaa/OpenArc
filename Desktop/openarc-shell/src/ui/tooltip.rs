@@ -35,6 +35,7 @@ const KEY_SPACING: f32 = 3.;
 const KEY_HEIGHT: f32 = 19.;
 const KEY_PADDING: f32 = 4.;
 const KEY_FACE_HEIGHT: f32 = 15.5;
+const KEY_FACE_INSET: f32 = 1.;
 const ANCHOR_Y: f32 = 0.8125;
 const VERTICAL_GAP: f32 = 3.5;
 const VIEWPORT_PADDING: f32 = 8.;
@@ -337,19 +338,36 @@ impl Render for TooltipView {
         }
         let theme = self.theme;
         let keys = self.content.keys.iter().map(|key| {
+            // AppKit's key cap: the base, darkening to 10 % black at its foot, and the face over it a point in from
+            // its top and sides, the key's text centered on the face. The padding sizes the cap around its text only.
             div()
                 .flex_none()
+                .relative()
                 .min_w(px(KEY_HEIGHT))
                 .h(px(KEY_HEIGHT))
                 .px(px(KEY_PADDING))
                 .rounded(px(4.))
                 .bg(theme.tooltip_key_base)
+                .child(div().absolute().inset_0().rounded(px(4.)).bg(gpui::linear_gradient(
+                    180.,
+                    gpui::linear_color_stop(gpui::hsla(0., 0., 0., 0.), 0.),
+                    gpui::linear_color_stop(gpui::hsla(0., 0., 0., 0.1), 1.),
+                )))
                 .child(
                     div()
-                        .mt(px(1.))
+                        .absolute()
+                        .left(px(KEY_FACE_INSET))
+                        .right(px(KEY_FACE_INSET))
+                        .top(px(KEY_FACE_INSET))
                         .h(px(KEY_FACE_HEIGHT))
                         .rounded(px(3.))
-                        .bg(theme.tooltip_key_background)
+                        .bg(theme.tooltip_key_background),
+                )
+                .child(
+                    div()
+                        .relative()
+                        .mt(px(KEY_FACE_INSET))
+                        .h(px(KEY_FACE_HEIGHT))
                         .flex()
                         .items_center()
                         .justify_center()
