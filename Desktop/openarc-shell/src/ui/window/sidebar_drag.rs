@@ -53,6 +53,11 @@ thread_local! {
     static LAST_SIDEBAR: RefCell<HashMap<WindowId, Bounds<Pixels>>> = RefCell::default();
 }
 
+/// Where the window's sidebar was drawn last, in the window.
+pub(super) fn last_sidebar_bounds(window: &Window) -> Option<Bounds<Pixels>> {
+    LAST_SIDEBAR.with_borrow(|sidebars| sidebars.get(&window.window_handle().window_id()).copied())
+}
+
 /// The window draws no sidebar until its sidebar says where it is, later in the same frame.
 pub(super) fn forget_sidebar_bounds(window: &Window) {
     SIDEBAR.with_borrow_mut(|sidebars| sidebars.remove(&window.window_handle().window_id()));

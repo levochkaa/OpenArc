@@ -2089,6 +2089,8 @@ impl BrowserWindow {
                             this.clear_pick();
                         }
                         if !keeps_pick && !modified && this.session.shown_tab().is_none_or(|shown| shown.id() != tab) {
+                            // The page shown before comes back while the tab is held past the sidebar.
+                            this.tab_before_drag = this.session.shown_tab().map(|shown| shown.id().to_owned());
                             this.select_tab(&tab, window, cx);
                         }
                     })

@@ -1440,7 +1440,12 @@ impl BrowserWindow {
                                 return;
                             }
                             let Some(view) = browser.upgrade() else { return };
-                            let Some(tabs) = view.update(cx, |this, _| this.tab_drag.take()) else { return };
+                            let Some(tabs) = view.update(cx, |this, _| {
+                                this.tab_before_drag = None;
+                                this.tab_drag.take()
+                            }) else {
+                                return;
+                            };
                             let size = window.viewport_size();
                             let inside = event.position.x >= px(0.)
                                 && event.position.y >= px(0.)

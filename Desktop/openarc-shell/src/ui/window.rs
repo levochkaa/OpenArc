@@ -525,6 +525,8 @@ pub struct BrowserWindow {
     /// The sidebar tabs held now (the held one, or the tabs picked with it): let go outside the window, they go to
     /// another window or a new one.
     tab_drag: Option<Vec<TabId>>,
+    /// The tab shown before a single held tab took its place, which comes back while it is past the sidebar.
+    tab_before_drag: Option<TabId>,
     /// The tabs picked together in the sidebar with Command- and Shift-clicks (`window/sidebar_pick.rs`).
     sidebar_pick: openarc_core::sidebar_selection::CoreSidebarPick,
     /// The Favorites' tiles moving and the grid's height while tabs are dragged over them.
@@ -778,6 +780,7 @@ impl BrowserWindow {
             pane_pages: Vec::new(),
             pending_split_anchor: None,
             tab_drag: None,
+            tab_before_drag: None,
             sidebar_pick: Default::default(),
             favorites_motion: Default::default(),
             expanded_split_pane: None,
@@ -3905,12 +3908,24 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(Self::reset_shown_tab))
             .on_action(cx.listener(|this, _: &CollapseAllFolders, _, cx| this.set_all_folders_expanded(false, cx)))
             .on_action(cx.listener(|this, _: &ExpandAllFolders, _, cx| this.set_all_folders_expanded(true, cx)))
-            .on_drag_move(cx.listener(|this, event: &DragMoveEvent<DraggedTab>, _, cx| {
+            .on_drag_move(cx.listener(|this, event: &DragMoveEvent<DraggedTab>, window, cx| {
                 // Over the page, a held tab shows the half it would take; over the sidebar, none. Tabs picked together
                 // split no page.
                 let tab = event.drag(cx).tab.clone();
                 let single = event.drag(cx).tabs.len() == 1;
                 this.tab_drag = Some(event.drag(cx).tabs.clone());
+                // A single held tab shows its page while over the sidebar; past it the page shown before comes
+                // back, as AppKit's `showPageUnderDrag` does, so a drop on the page can open the tab beside it.
+                if single && let Some(previous) = this.tab_before_drag.clone() {
+                    let over_sidebar = sidebar_drag::last_sidebar_bounds(window)
+                        .is_some_and(|sidebar| sidebar.contains(&event.event.position));
+                    let wanted = if over_sidebar { tab.clone() } else { previous };
+                    if this.session.shown_tab().is_some_and(|shown| shown.id() != wanted)
+                        && this.session.tab(&wanted).is_some()
+                    {
+                        this.select_tab(&wanted, window, cx);
+                    }
+                }
                 let over_page = single && this.split_area.is_some_and(|area| {
                     let x = event.event.position.x;
                     x >= area.origin.x && x <= area.right()
