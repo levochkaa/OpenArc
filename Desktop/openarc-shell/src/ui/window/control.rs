@@ -417,13 +417,14 @@ impl BrowserWindow {
         #[cfg(target_os = "macos")]
         let menu: Option<Vec<String>> = None;
         let extras = format!(
-            "{extras},\"menu\":{},\"dialog\":{},\"switcher\":{}",
+            "{extras},\"menu\":{},\"dialog\":{},\"switcher\":{},\"side_panel\":{}",
             menu.map_or("null".to_owned(), |titles| format!(
                 "[{}]",
                 titles.iter().map(|title| text(title)).collect::<Vec<_>>().join(",")
             )),
             optional(crate::ui::dialogs::shown_title()),
             self.tab_switcher.as_ref().is_some_and(|switcher| switcher.visible),
+            self.side_panel_open(),
         );
         let extras = format!(
             "{extras},\"chat_shown\":{},\"chat\":{},\"chat_field\":{}",

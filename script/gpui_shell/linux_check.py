@@ -19,8 +19,8 @@ import time
 
 import json
 
-from checks import (CHAT_MODELS, CHAT_SETTINGS, CHAT_STUB_PORT, CHAT_TOKEN_URL, EXTENSION, FIXTURE, HERE, PAGES, WORK,
-                    Driver, run, wait)
+from checks import (CHAT_MODELS, CHAT_SETTINGS, CHAT_STUB_PORT, CHAT_TOKEN_URL, EXTENSION, FIXTURE, HERE, PAGES,
+                    SIDE_PANEL_EXTENSION, WORK, Driver, run, wait)
 
 HOST = "wsl"
 REMOTE = "$HOME/openarc-desktop"
@@ -54,6 +54,9 @@ class Linux(Driver):
         self.home = ssh("echo $HOME").strip()
         self.downloads_folder = f"{self.home}/{DOWNLOADS}"
 
+    # Whether the run loads the side panel's extension instead of the smoke test's (`side-panel` asked for).
+    side_panel = False
+
     def start(self) -> None:
         self.log("Starting the shell on the fixture …")
         ssh(f"pkill -f '^{REMOTE.replace('$HOME', '/home/[^/]*')}/linux/chrome-engine/' || true", check=False)
@@ -64,6 +67,8 @@ class Linux(Driver):
         subprocess.run(["rsync", "-a", "--delete", f"{PAGES}/", f"{HOST}:openarc-desktop/parity-pages/"], check=True)
         subprocess.run(["rsync", "-a", "--delete", f"{EXTENSION}/", f"{HOST}:openarc-desktop/parity-extension/"],
                        check=True)
+        subprocess.run(["rsync", "-a", "--delete", f"{SIDE_PANEL_EXTENSION}/",
+                        f"{HOST}:openarc-desktop/parity-side-panel/"], check=True)
         # The chat starts signed out on the stand-in model; the assistant's release stays from run to run.
         chat = f"{DATA}/chat/Chat"
         subprocess.run(["scp", "-q", str(HERE / "chat_stub.py"), f"{HOST}:openarc-desktop/chat_stub.py"], check=True)
@@ -95,7 +100,9 @@ class Linux(Driver):
             f"OPENARC_SHELL_CONTROL={CONTROL} DBUS_SESSION_BUS_ADDRESS=unix:path={BUS} XDG_DATA_HOME={DATA} "
             f"OPENARC_CHAT_TOKEN_URL={CHAT_TOKEN_URL} OPENARC_CHAT_ROOT={DATA}/chat "
             f"setsid -f ./openarc --no-activate --openarc-engine={self.engine} --runtime-suffix=parity-check "
-            f"--load-extension={self.home}/openarc-desktop/parity-extension "
+            # Chrome loads one unpacked extension from the command line: the side panel's when its step runs.
+            f"--load-extension={self.home}/openarc-desktop/"
+            f"{'parity-side-panel' if self.side_panel else 'parity-extension'} "
             f"--openarc-shell-log=debug --openarc-shell-log-file={REMOTE}/linux/parity-shell.log >/dev/null 2>&1")
         if not wait(lambda: self.state().get("shown") is not None, 60):
             raise RuntimeError("the shell did not answer its control file")
@@ -203,6 +210,7 @@ class Linux(Driver):
 
 
 if __name__ == "__main__":
+    Linux.side_panel = "side-panel" in sys.argv[1:]
     driver = Linux()
     # `--engine=webkit` runs the system's web view's steps on it (checks.webview_scenario).
     arguments = sys.argv[1:]

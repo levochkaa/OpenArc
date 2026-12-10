@@ -25,6 +25,10 @@ FIXTURE = WORK / "fixture" / "Session"
 PAGES = HERE / "parity" / "pages"
 EXTENSION = HERE.parent / "cef_smoke_test" / "fixtures" / "extension"
 EXTENSION_NAME = "OpenArc Smoke Test"
+# An extension whose toolbar action opens its side panel (`chrome.sidePanel`), loaded beside the first; its key
+# fixes its id.
+SIDE_PANEL_EXTENSION = HERE / "parity" / "side-panel-extension"
+SIDE_PANEL_ID = "gkpffalogfklkkcclmgigohilpahcaec"
 USERNAME = "parity-user"
 # A second sign-in for the same site.
 OTHER_USERNAME = "parity-other"
@@ -530,6 +534,10 @@ def shell_ui_steps(driver: Driver, open_location) -> list[Step]:
         ("switcher-page", open_location(f"{site}/article.html"), dict(shown=lambda title: title.startswith("A Long"))),
         ("switcher-from-page", control_tab_from_page, switcher_over_page),
         ("switcher-chosen", driver.release_control, switched),
+        # An extension's side panel beside the page, as its toolbar action opens it (run by name: the run then
+        # loads that extension instead of the smoke test's).
+        *([("side-panel", lambda: driver.command(f"open-extension {SIDE_PANEL_ID}"), dict(side_panel=True))]
+          if getattr(driver, "side_panel", False) else []),
     ]
 
 
