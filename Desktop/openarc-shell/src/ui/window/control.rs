@@ -36,6 +36,12 @@
 //!                              its switch: `live` when the tabs move to it, `relaunch` when only a relaunch can
 //!   engines                    the active engine, then each tab with a page and the engine drawing it
 //!                              (`active=webkit; Title=webkit; …`)
+//!   page-devtools <method> <params>
+//!                              sends a DevTools method to the shown page's engine, as the agent socket does;
+//!                              `page-devtools-answer` gives its answer when it came (`pending` before), cut short
+//!   zoom-level                 the shown page's zoom level as its engine reports it
+//!   certificates               how many certificates the shown page's engine gives for its chain
+//!   picture-in-picture         whether the shown tab's video plays in Picture in Picture (`yes`, `no`)
 
 use super::boosts::BoostsHost as _;
 use std::{fmt::Write as _, path::PathBuf, time::Duration};
@@ -43,6 +49,11 @@ use std::{fmt::Write as _, path::PathBuf, time::Duration};
 use gpui::{App, Context, Window};
 
 use super::BrowserWindow;
+
+thread_local! {
+    /// The answer to the last `page-devtools` command, once it came.
+    static DEVTOOLS_ANSWER: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
 
 impl BrowserWindow {
     /// Starts reading the control file `OPENARC_SHELL_CONTROL` names, when it names one, for the life of the app: the
@@ -348,6 +359,37 @@ impl BrowserWindow {
                 }
                 parts.join("; ")
             }
+            "page-devtools" => {
+                let Some(page) = self.shown_page_id() else { return "error: no page".to_owned() };
+                let (method, params) = argument.split_once(' ').unwrap_or((argument, "{}"));
+                DEVTOOLS_ANSWER.with(|answer| *answer.borrow_mut() = None);
+                self.engine.devtools(
+                    page,
+                    method,
+                    params,
+                    Box::new(|value| {
+                        let value = value.unwrap_or_else(|| "none".to_owned());
+                        DEVTOOLS_ANSWER.with(|answer| *answer.borrow_mut() = Some(value));
+                    }),
+                );
+                "ok".to_owned()
+            }
+            "page-devtools-answer" => DEVTOOLS_ANSWER
+                .with(|answer| answer.borrow().clone())
+                .map_or_else(|| "pending".to_owned(), |value| value.chars().take(400).collect()),
+            "zoom-level" => match self.shown_page_id() {
+                Some(page) => format!("{:.3}", self.engine.zoom_level(page)),
+                None => "error: no page".to_owned(),
+            },
+            "certificates" => match self.shown_page_id() {
+                Some(page) => self.engine.certificate_chain(page).len().to_string(),
+                None => "error: no page".to_owned(),
+            },
+            "picture-in-picture" => match self.session.shown_tab() {
+                Some(tab) if self.tab_media.in_picture_in_picture(tab.id()) => "yes".to_owned(),
+                Some(_) => "no".to_owned(),
+                None => "error: no tab".to_owned(),
+            },
             _ => format!("error: unknown command {command}"),
         }
     }

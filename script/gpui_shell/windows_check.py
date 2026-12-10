@@ -218,8 +218,9 @@ class Windows(Driver):
                 windows("text", word)
 
     def key(self, name: str) -> None:
-        if name == "ctrl+a":
-            windows("key", "65", "ctrl")
+        if name.startswith("ctrl+") and len(name) == 6 and name[5].isalpha():
+            # Control and a letter: the letter's virtual key is its capital's code.
+            windows("key", str(ord(name[5].upper())), "ctrl")
         elif len(name) == 1:
             # A letter is its character: a posted key press makes none, where a real one is translated into it.
             windows("text", name)

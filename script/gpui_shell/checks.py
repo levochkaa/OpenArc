@@ -861,6 +861,58 @@ def webview_scenario(driver: Driver) -> list[Step]:
         return check
 
     chromium = ["chrome"]
+    local = driver.local_site
+
+    def make_boost():
+        # A Boost for the site of the page shown, from its editor's code, then the page again.
+        driver.command("edit-boost")
+        time.sleep(1.5)
+        driver.command("boost-css body { background: rgb(1, 2, 3) !important; }")
+        time.sleep(1.0)
+        driver.key("Escape")
+        time.sleep(0.5)
+        driver.command("action openarc::Reload")
+
+    def page_devtools(method: str, params: str = "{}"):
+        def run():
+            driver.command(f"page-devtools {method} {params}")
+        return run
+
+    def devtools_answer(*wanted: str):
+        def check(state: dict) -> list[str]:
+            answer = "pending"
+            for _ in range(20):
+                answer = driver.command("page-devtools-answer")
+                if answer != "pending":
+                    break
+                time.sleep(0.5)
+            return [] if all(part in answer for part in wanted) else [f"DevTools answered {answer!r}"]
+        return check
+
+    def zoomed(state: dict) -> list[str]:
+        level = driver.command("zoom-level")
+        return [] if level.startswith(("0.", "1.", "2.")) and float(level) > 0.5 else [f"zoom level {level}"]
+
+    def print_dialog_shown(state: dict) -> list[str]:
+        if not wait(lambda: driver.system_dialog("Print"), 15):
+            return ["no print dialog"]
+        # The shell keeps answering while the dialog shows.
+        try:
+            driver.command("engines")
+        except RuntimeError:
+            return ["the shell does not answer while the dialog shows"]
+        return []
+
+    def picture_in_picture(wanted: str):
+        def check(state: dict) -> list[str]:
+            answer = driver.command("picture-in-picture")
+            return [] if answer == wanted else [f"Picture in Picture is {answer!r}, not {wanted!r}"]
+        return check
+
+    def shortcut_from_page():
+        driver.click_page(0.6, 0.5)
+        time.sleep(0.8)
+        driver.key("ctrl+t")
 
     def to_chromium():
         for key in ("chrome", "cef"):
@@ -896,6 +948,57 @@ def webview_scenario(driver: Driver) -> list[Step]:
         ("download", open_location(f"{site}/download-document.html"), download_done),
         ("blocker", open_location(f"{site}/engine-blocked.html"),
          dict(shown="Blocker ad blocked tracker blocked slot hidden")),
+        # A site's Boost in the page and in a frame of another site's page.
+        ("boost-page", open_location(f"{local}/engine-boost.html"),
+         dict(shown=lambda title: (title or "").startswith("Boost "))),
+        ("boost-made", make_boost, dict(shown="Boost rgb(1, 2, 3)")),
+        ("boost-in-frame", open_location(f"{site}/engine-frame.html"), dict(shown="Frame rgb(1, 2, 3)")),
+        # The window's shortcuts reach the shell from a page that has the keyboard.
+        ("shortcut-from-page", shortcut_from_page, dict(command_bar=True)),
+        ("shortcut-closed", lambda: driver.key("Escape"), dict(command_bar=False)),
+        # The app's own pages, the page's source, zoom, and the agent's DevTools methods.
+        ("openarc-page", open_location("openarc://history"),
+         dict(shown=lambda title: "Not Available" in (title or ""))),
+        ("view-source", open_location(f"view-source:http://{site}/blue.html"),
+         dict(url=lambda url: (url or "").startswith("view-source:"))),
+        ("zoom-page", open_location(f"{site}/article.html"), dict(shown=lambda title: (title or "").startswith("A Long"))),
+        ("zoom-in", lambda: (driver.command("action openarc::ZoomIn"), driver.command("action openarc::ZoomIn")), zoomed),
+        ("zoom-reset", lambda: driver.command("action openarc::ZoomToActualSize"), lambda state: []),
+        ("devtools-evaluate", page_devtools("Runtime.evaluate", '{"expression":"6*7"}'), devtools_answer("42")),
+        ("devtools-screenshot", page_devtools("Page.captureScreenshot"), devtools_answer('"data":"iVBOR')),
+        ("devtools-history", page_devtools("Page.getNavigationHistory"), devtools_answer('"currentIndex"', '"entries"')),
+        ("devtools-insert-text", lambda: (driver.click_page(0.55, 0.19), page_devtools(
+            "Input.insertText", '{"text":"typed by the agent"}')()), devtools_answer("{}")),
+        # What a page plays: off screen it gets a mini player, whose button pauses it through the Media Session.
+        ("media-page", open_location(f"{site}/engine-media.html"), dict(shown="Media")),
+        ("media-playing", lambda: driver.click_page(0.6, 0.5), dict(shown="Media playing")),
+        ("mini-player", lambda: driver.command("press-tab Red"),
+         dict(shown="Red", mini_players=lambda rows: "Media playing playing" in (rows or []))),
+        ("mini-player-paused", lambda: driver.command("mini-player-play-pause"),
+         dict(mini_players=lambda rows: "Media playing paused" in (rows or []))),
+        ("mini-player-back", lambda: driver.command("press-tab Media playing"),
+         dict(shown="Media playing", mini_players=[])),
+        # Picture in Picture of the page's video (the step's picture shows its window), and back.
+        ("pip-video", open_location(f"{site}/video.html"), dict(shown=lambda title: bool(title))),
+        ("pip-in", lambda: (driver.click_page(0.6, 0.5), time.sleep(1.5),
+                            driver.command("action openarc::TogglePictureInPicture")), picture_in_picture("yes")),
+        ("pip-out", lambda: driver.command("action openarc::TogglePictureInPicture"), picture_in_picture("no")),
+        # Print shows the web view's dialog: GTK's print dialog on Linux, which leaves the shell running and closes
+        # as its Cancel does; WebView2's print preview over the page (the step's picture), which Escape cancels.
+        ("print", lambda: driver.command("action openarc::PrintPage"),
+         print_dialog_shown if driver.name == "linux" else lambda state: []),
+        ("print-cancelled",
+         (lambda: driver.close_system_dialog("Print")) if driver.name == "linux" else lambda: driver.key("Escape"),
+         lambda state: ["the print dialog still shows"] if driver.name == "linux" and driver.system_dialog("Print")
+         else []),
+        # The page's developer tools, which the shell docks beside the page.
+        ("devtools", lambda: driver.command("action openarc::ShowDeveloperTools"), dict(devtools_docked=1)),
+        ("devtools-closed", lambda: driver.command("action openarc::ShowDeveloperTools"), dict(devtools_docked=0)),
+        # A secure site's certificate chain (needs the network).
+        ("certificate-page", open_location("https://example.com/"),
+         dict(url=lambda url: (url or "").startswith("https://example.com"))),
+        ("certificates", lambda: None, lambda state: [] if driver.command("certificates") not in ("0", "")
+         else ["no certificate"]),
         # The page's dialogs and context menu are the shell's.
         ("dialog-page", open_location(f"{site}/engine-dialog.html"), dict(shown="Dialogs")),
         ("dialog-confirm", lambda: driver.click_page(0.6, 0.5), dict(dialog=lambda title: bool(title))),

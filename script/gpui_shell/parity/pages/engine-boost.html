@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Boost</title>
+<style>html,body{margin:0;height:100%;background:#fafafa;color:#222;font:600 24px system-ui,sans-serif}
+body{display:flex;align-items:center;justify-content:center}</style>
+<body>The title reports this page's background, which a Boost for its site sets.</body>
+<script>
+const report = () => (document.title = `Boost ${getComputedStyle(document.body).backgroundColor}`);
+report();
+setInterval(report, 300);
+</script>

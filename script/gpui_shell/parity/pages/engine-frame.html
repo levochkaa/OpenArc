@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Frame</title>
+<style>html,body{margin:0;height:100%;background:#eef;color:#223;font:600 24px system-ui,sans-serif}
+iframe{width:60%;height:40%;border:1px solid #889}</style>
+<body><p>A frame of another site reports its background, which a Boost for that site sets.</p>
+<iframe id="child"></iframe>
+<script>
+// The child is the same pages at 127.0.0.1, another site than this page's.
+document.getElementById("child").src = `http://127.0.0.1:${location.port}/engine-frame-child.html`;
+window.addEventListener("message", (event) => {
+  if (typeof event.data === "string" && event.data.startsWith("background ")) {
+    document.title = `Frame ${event.data.slice("background ".length)}`;
+  }
+});
+</script>
+</body>
