@@ -85,6 +85,11 @@ impl WindowsWindowInner {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> LRESULT {
+        // The GPUI window is gone and the HWND waits to be destroyed: input, sizes and activation it is sent meanwhile
+        // would each fail to find the window.
+        if self.dropped.get() && msg != WM_DESTROY {
+            return unsafe { DefWindowProcW(handle, msg, wparam, lparam) };
+        }
         let handled = match msg {
             // `DefWindowProc` answers `MA_NOACTIVATE` for a left click on `HTCAPTION`.
             // The activation is only triggered when `DefWindowProc` handles the following `WM_NCLBUTTONDOWN`.
@@ -842,19 +847,20 @@ impl WindowsWindowInner {
         if activated {
             this.state.last_reported_modifiers.set(None);
             this.state.last_reported_capslock.set(None);
-
-            if let Some(mut func) = this.state.callbacks.input.take() {
-                let input = PlatformInput::ModifiersChanged(ModifiersChangedEvent {
-                    modifiers: current_modifiers(),
-                    capslock: current_capslock(),
-                });
-                func(input);
-                this.state.callbacks.input.set(Some(func));
-            }
         }
 
+        // From the executor, as the status change: activating a window from inside a GPUI update (closing a pop-up,
+        // `activate_window`) sends this message at once, while the app is borrowed.
         self.executor
             .spawn(async move {
+                if activated && let Some(mut func) = this.state.callbacks.input.take() {
+                    let input = PlatformInput::ModifiersChanged(ModifiersChangedEvent {
+                        modifiers: current_modifiers(),
+                        capslock: current_capslock(),
+                    });
+                    func(input);
+                    this.state.callbacks.input.set(Some(func));
+                }
                 if let Some(mut func) = this.state.callbacks.active_status_change.take() {
                     func(activated);
                     this.state.callbacks.active_status_change.set(Some(func));
