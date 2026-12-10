@@ -175,6 +175,12 @@ pub fn content_blocking_allowed_site(settings: CoreContentBlockingSettings, host
     settings.allowed_site(&host)
 }
 
+/// The sites where no list turned on blocks, for an engine that blocks with all its lists at once.
+#[uniffi::export(name = "core_content_blocking_sites_without_blocking")]
+pub fn content_blocking_sites_without_blocking(settings: CoreContentBlockingSettings) -> Vec<String> {
+    settings.sites_without_blocking()
+}
+
 #[uniffi::export(name = "core_content_blocking_is_allowed")]
 pub fn content_blocking_is_allowed(settings: CoreContentBlockingSettings, url: String) -> bool {
     settings.is_allowed(&url)

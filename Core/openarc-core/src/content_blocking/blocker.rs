@@ -178,6 +178,24 @@ impl CoreContentBlockingSettings {
         }
     }
 
+    /// The sites where no list turned on blocks: those allowed for every list, and those whose allowances for single
+    /// lists cover every list turned on. An engine that blocks with all its lists at once (Ladybird) stays out of
+    /// them; each covers its subdomains.
+    pub fn sites_without_blocking(&self) -> Vec<String> {
+        let enabled = self.enabled_kinds();
+        let mut sites = self.allowed_sites.clone();
+        for site in self.allowed_sites_by_kind.iter().flat_map(|entry| entry.sites.iter()) {
+            let url = format!("https://{site}/");
+            if !sites.iter().any(|known| same(known, site))
+                && enabled.iter().all(|kind| self.is_kind_allowed(*kind, &url))
+            {
+                sites.push(site.clone());
+            }
+        }
+        sort(&mut sites);
+        sites
+    }
+
     pub fn remove_allowed_site(&mut self, site: &str) {
         self.allowed_sites.retain(|other| !same(other, site));
         let entries = std::mem::take(&mut self.allowed_sites_by_kind);
@@ -392,5 +410,30 @@ impl CoreContentBlocker {
         }
         state.hiding_scripts.insert(key, script.clone());
         (!script.is_empty()).then_some(script)
+    }
+}
+
+#[cfg(test)]
+mod sites_without_blocking_tests {
+    use super::*;
+
+    #[test]
+    fn a_site_is_left_alone_when_its_allowances_cover_every_list_turned_on() {
+        let mut settings = CoreContentBlockingSettings::default();
+        settings.set_allowed(true, "https://www.news.example/");
+        settings.set_kind_allowed(true, CoreFilterListKind::Ads, "https://shop.example/");
+        settings.set_kind_allowed(true, CoreFilterListKind::Ads, "https://video.example/");
+        settings.set_kind_allowed(true, CoreFilterListKind::Trackers, "https://video.example/");
+        // Every list is on: only the site allowed everything, and the one allowed for every list by itself.
+        assert_eq!(settings.sites_without_blocking(), vec!["news.example".to_owned()]);
+        settings.set_kind_allowed(true, CoreFilterListKind::CookieBanners, "https://video.example/");
+        assert_eq!(settings.sites_without_blocking(), vec!["news.example".to_owned(), "video.example".to_owned()]);
+        // With only ads blocked, a site allowed ads blocks nothing either.
+        settings.blocks_trackers = false;
+        settings.blocks_cookie_banners = false;
+        assert_eq!(
+            settings.sites_without_blocking(),
+            vec!["news.example".to_owned(), "shop.example".to_owned(), "video.example".to_owned()]
+        );
     }
 }

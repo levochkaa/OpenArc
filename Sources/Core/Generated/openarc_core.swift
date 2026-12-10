@@ -39439,6 +39439,17 @@ public func coreContentBlockingSiteKey(url: String) -> String?  {
 })
 }
 /**
+ * The sites where no list turned on blocks, for an engine that blocks with all its lists at once.
+ */
+public func coreContentBlockingSitesWithoutBlocking(settings: CoreContentBlockingSettings) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_content_blocking_sites_without_blocking(
+        FfiConverterTypeCoreContentBlockingSettings_lower(settings),uniffiCallStatus
+    )
+})
+}
+/**
  * WebKit's regular expressions for a network filter's URL pattern.
  */
 public func coreContentRuleUrlFilters(filter: CoreNetworkFilter) -> [String]  {
@@ -44248,6 +44259,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_content_blocking_site_key() != 6668) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_content_blocking_sites_without_blocking() != 38428) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_content_rule_url_filters() != 47476) {
