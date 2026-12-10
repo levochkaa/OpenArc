@@ -125,7 +125,12 @@ class Linux(Driver):
     def shot(self, name: str) -> None:
         self.report.mkdir(parents=True, exist_ok=True)
         ssh(f"DISPLAY={DISPLAY} timeout 20 import -window root /tmp/linux-{name}.png", check=False)
-        subprocess.run(["scp", "-q", f"{HOST}:/tmp/linux-{name}.png", str(self.report / f"{name}.png")], check=False)
+        # Bounded, as every call to the host: a host that went away mid-run must not hold the run forever.
+        try:
+            subprocess.run(["scp", "-q", f"{HOST}:/tmp/linux-{name}.png", str(self.report / f"{name}.png")], check=False,
+                           timeout=60)
+        except subprocess.TimeoutExpired:
+            self.log(f"{name}: no picture from the host")
 
     def window(self) -> tuple[int, int, int, int]:
         """The shell's window: left, top, width, height on the screen. It is the largest shown window short of the
