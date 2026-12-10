@@ -2285,7 +2285,9 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     if "click" in step:
         # The real pointer clicks an element with modifier keys held (`modifiers`: cmd, shift), in each copy brought
         # to the front, as a person picks rows together.
-        frame = hover_frame({"hover": step["click"], "label": step.get("label", "")}, copies)
+        # `at`: a place in the window instead, for what has no element (a page's link).
+        place = {key: step[key] for key in ("at",) if key in step}
+        frame = hover_frame({"hover": step["click"], "label": step.get("label", ""), **place}, copies)
         if frame is None:
             return {"name": name, "differs": 1.0, "gpui_problem": f"no element {step['click']}*"}
         x, y, width, height = frame
@@ -3238,6 +3240,9 @@ def relaunch_with_defaults(step: dict, copies: tuple[Copy, Copy]) -> None:
                 run(["/usr/bin/defaults", "write", copy.bundle_id, key, "-bool", "YES" if value else "NO"])
             elif isinstance(value, int):
                 run(["/usr/bin/defaults", "write", copy.bundle_id, key, "-int", str(value)])
+            elif isinstance(value, dict):
+                run(["/usr/bin/defaults", "write", copy.bundle_id, key, "-dict",
+                     *(item for pair in value.items() for item in pair)])
             else:
                 run(["/usr/bin/defaults", "write", copy.bundle_id, key, "-array", *value])
     for copy in copies:
@@ -4462,15 +4467,20 @@ def settings_sheet_step(step: dict, copies: tuple[Copy, Copy], out: Path, result
             time.sleep(0.8)
             window = settings_window(copy)
             if window and step.get("settings_scroll"):
-                # The pointer's wheel scrolls the pane down to the control, as a person's does.
+                # The pointer's wheel scrolls the pane down to the control, as a person's does, again while the
+                # control is still below the window (AppKit's pane takes fewer lines per wheel step).
                 bounds = window["bounds"]
                 move_pointer(bounds["x"] + bounds["width"] / 2, bounds["y"] + bounds["height"] * 0.6)
-                run(["/usr/bin/swift", "-e", "import CoreGraphics; import Foundation\n"
-                     f"for _ in 0..<{step['settings_scroll']} {{ CGEvent(scrollWheelEvent2Source: nil, units: .line, "
-                     "wheelCount: 1, wheel1: -5, wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap); usleep(30000) }"],
-                    check=False)
-                note_own_input()
-                time.sleep(1.0)
+                for _ in range(6):
+                    run(["/usr/bin/swift", "-e", "import CoreGraphics; import Foundation\n"
+                         f"for _ in 0..<{step['settings_scroll']} {{ CGEvent(scrollWheelEvent2Source: nil, "
+                         "units: .line, wheelCount: 1, wheel1: -5, wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap); "
+                         "usleep(30000) }"], check=False)
+                    note_own_input()
+                    time.sleep(1.0)
+                    shown = copy.elements(step["settings_press"])
+                    if shown and shown[0]["frame"][1] + shown[0]["frame"][3] <= bounds["y"] + bounds["height"]:
+                        break
             elements = copy.elements(step["settings_press"])
             if not elements:
                 return False
@@ -5111,11 +5121,29 @@ PINNED_PEEK_STEPS: list[dict] = [
     # The link from the keyboard, as a person's Tab and Return: no pointer, and no DevTools session asked.
     {"name": "pinned-peek-tab", "keys": ["tab"], "settle": 0.8},
     {"name": "pinned-peek-enter", "keys": ["return"], "settle": 2.5},
-    # Another tab shown puts the card away: Green's row shows its site in the Peek badge; Green again brings it back.
+    # Another tab shown puts the card away: Green's row, titled by its page now, shows the card's site in the Peek
+    # badge; the row again brings the card back.
     {"name": "pinned-peek-badge", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 1.5},
-    {"name": "pinned-peek-again", "press": "browser.sidebar.tab.", "label": "Green", "settle": 1.5},
+    {"name": "pinned-peek-again", "press": "browser.sidebar.tab.", "label": "Other Site", "settle": 1.5},
 ]
 SCENARIO.extend(PINNED_PEEK_STEPS)
+# The same from a WebKit tab beside the active Chromium engine (run by name, with --pointer): the fixture's site is
+# set to open in WebKit (`siteEngines`), so the pinned Green tab's page of that site is a WebKit page whose link to
+# another site asks for Peek, as the Chromium pages' do.
+PINNED_PEEK_WEBKIT_STEPS: list[dict] = [
+    {"name": "webkit-peek-ready", "by_name": True,
+     "relaunch_defaults": {"browser.settings.peeksLinksToOtherSites": True,
+                           "browser.settings.siteEngines": {f"http://{HOST}:{PORT}": "webkit"}},
+     "settle": 2.0},
+    {"name": "webkit-peek-consent", "by_name": True, "agent": "consent", "settle": 1.0},
+    {"name": "webkit-peek-page", "by_name": True, "agent": "run", "args": ["navigate", "PAGE:other-site.html"],
+     "settle": 2.5},
+    {"name": "webkit-peek-click", "by_name": True, "click": "", "at": [700, 400, 90, 30], "pointer": True,
+     "settle": 2.5},
+    {"name": "webkit-peek-badge", "by_name": True, "press": "browser.sidebar.tab.", "label": "Orange", "settle": 1.5},
+    {"name": "webkit-peek-again", "by_name": True, "press": "browser.sidebar.tab.", "label": "Other Site", "settle": 1.5},
+]
+SCENARIO.extend(PINNED_PEEK_WEBKIT_STEPS)
 # A WebKit add-on's update (run by name with OPENARC_PARITY_ENGINE=webkit; it reads AMO): Dark Reader recorded at
 # 4.0 and never checked in both profiles; as the first WebKit page runs the profile's extensions the copy finds a
 # newer version on AMO and installs it. `relaunch_files` writes the record; the run's report lists each copy's.
@@ -5748,7 +5776,8 @@ def main() -> None:
                      else not s.get("easel_fixture") and not s.get("note_fixture") and not s.get("bookmarks_fixture")
                      and not s.get("drag_extras")
                      and not s.get("shortcut_overrides") and not s.get("userscript")
-                     and not s.get("interface_theme") and "plugin" not in s and not s.get("plugin_fixture"))]
+                     and not s.get("interface_theme") and "plugin" not in s and not s.get("plugin_fixture")
+                     and not s.get("by_name"))]
         if options.names and "window" not in options.names:
             steps.insert(0, SCENARIO[0])
         shutil.rmtree(options.out, ignore_errors=True)
