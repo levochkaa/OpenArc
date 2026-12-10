@@ -1,0 +1,263 @@
+//! Linux: the default browser, as freedesktop.org's MIME applications spec keeps it: `mimeapps.list` files name the
+//! desktop file that opens `x-scheme-handler/https`. The packages install `openarc.desktop` system-wide; an AppImage or
+//! an unpacked build writes its own to `~/.local/share/applications` when it becomes the default.
+
+use std::path::{Path, PathBuf};
+
+/// The desktop file's name, which the packages install and `StartupWMClass` matches.
+pub const DESKTOP_FILE: &str = "openarc.desktop";
+
+const TYPES: &[&str] = &["x-scheme-handler/http", "x-scheme-handler/https", "text/html", "application/xhtml+xml"];
+
+fn home() -> PathBuf {
+    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
+}
+
+fn config_home() -> PathBuf {
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .unwrap_or_else(|| home().join(".config"))
+}
+
+fn data_home() -> PathBuf {
+    std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .unwrap_or_else(|| home().join(".local/share"))
+}
+
+fn dirs(variable: &str, default: &str) -> Vec<PathBuf> {
+    std::env::var(variable)
+        .ok()
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| default.to_owned())
+        .split(':')
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .collect()
+}
+
+/// The `mimeapps.list` files in the order the spec reads them, desktop-specific ones (`gnome-mimeapps.list`) first
+/// in each folder.
+fn mimeapps_files() -> Vec<PathBuf> {
+    let desktops: Vec<String> = std::env::var("XDG_CURRENT_DESKTOP")
+        .unwrap_or_default()
+        .split(':')
+        .filter(|desktop| !desktop.is_empty())
+        .map(str::to_lowercase)
+        .collect();
+    let mut folders = vec![config_home()];
+    folders.extend(dirs("XDG_CONFIG_DIRS", "/etc/xdg"));
+    folders.push(data_home().join("applications"));
+    folders
+        .extend(dirs("XDG_DATA_DIRS", "/usr/local/share:/usr/share").into_iter().map(|dir| dir.join("applications")));
+    let mut files = Vec::new();
+    for folder in folders {
+        for desktop in &desktops {
+            files.push(folder.join(format!("{desktop}-mimeapps.list")));
+        }
+        files.push(folder.join("mimeapps.list"));
+    }
+    files
+}
+
+/// The first desktop file a `mimeapps.list`'s `[Default Applications]` names for `mime`.
+fn default_in(text: &str, mime: &str) -> Option<String> {
+    let mut in_defaults = false;
+    for line in text.lines().map(str::trim) {
+        if line.starts_with('[') {
+            in_defaults = line == "[Default Applications]";
+        } else if in_defaults
+            && let Some((key, value)) = line.split_once('=')
+            && key.trim() == mime
+        {
+            return value.split(';').map(str::trim).find(|entry| !entry.is_empty()).map(str::to_owned);
+        }
+    }
+    None
+}
+
+/// The desktop file that opens `mime`, by the first `mimeapps.list` that names one.
+pub fn default_application(mime: &str) -> Option<String> {
+    mimeapps_files()
+        .iter()
+        .filter_map(|file| std::fs::read_to_string(file).ok())
+        .find_map(|text| default_in(&text, mime))
+}
+
+/// Whether web links open with OpenArc.
+pub fn is_default() -> bool {
+    default_application("x-scheme-handler/https").is_some_and(|name| name == DESKTOP_FILE)
+}
+
+/// `text` with `[Default Applications]` naming `desktop_file` for each of [`TYPES`], the rest kept.
+fn with_defaults(text: &str, desktop_file: &str) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    let mut section: Option<usize> = None;
+    let mut in_defaults = false;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') {
+            in_defaults = trimmed == "[Default Applications]";
+            if in_defaults {
+                section = Some(lines.len());
+            }
+        } else if in_defaults && trimmed.split_once('=').is_some_and(|(key, _)| TYPES.contains(&key.trim())) {
+            continue;
+        }
+        lines.push(line.to_owned());
+    }
+    let entries = TYPES.iter().map(|mime| format!("{mime}={desktop_file};"));
+    match section {
+        Some(index) => {
+            lines.splice(index + 1..index + 1, entries);
+        }
+        None => {
+            if lines.last().is_some_and(|line| !line.trim().is_empty()) {
+                lines.push(String::new());
+            }
+            lines.push("[Default Applications]".to_owned());
+            lines.extend(entries);
+        }
+    }
+    lines.join("\n") + "\n"
+}
+
+/// The program a desktop file starts: the AppImage itself when running from one, else this executable.
+fn launcher() -> Option<PathBuf> {
+    if let Some(image) = std::env::var_os("APPIMAGE").map(PathBuf::from).filter(|path| path.is_file()) {
+        return Some(image);
+    }
+    std::env::current_exe().ok()
+}
+
+/// Whether a system-wide desktop file starts this very program (a package's install).
+fn installed_system_wide(program: &Path) -> bool {
+    dirs("XDG_DATA_DIRS", "/usr/local/share:/usr/share").iter().any(|dir| {
+        std::fs::read_to_string(dir.join("applications").join(DESKTOP_FILE)).is_ok_and(|text| {
+            text.lines().filter_map(|line| line.strip_prefix("Exec=")).any(|exec| {
+                let command = exec.split_whitespace().next().unwrap_or_default();
+                let command = if command.contains('/') {
+                    PathBuf::from(command)
+                } else {
+                    // `Exec=openarc`: the one on the PATH, a link to the installed program.
+                    std::env::var_os("PATH")
+                        .map(|path| std::env::split_paths(&path).map(|dir| dir.join(command)).collect::<Vec<_>>())
+                        .unwrap_or_default()
+                        .into_iter()
+                        .find(|candidate| candidate.is_file())
+                        .unwrap_or_default()
+                };
+                command
+                    .canonicalize()
+                    .is_ok_and(|command| program.canonicalize().is_ok_and(|program| program == command))
+            })
+        })
+    })
+}
+
+/// A desktop file quoting `program` as the spec's `Exec` key needs.
+fn desktop_entry(program: &Path) -> String {
+    let quoted = format!(
+        "\"{}\"",
+        program.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"").replace('$', "\\$").replace('`', "\\`")
+    );
+    format!(
+        "[Desktop Entry]\nVersion=1.5\nType=Application\nName=OpenArc\nGenericName=Web Browser\nComment=Browse the web\n\
+         Exec={quoted} %U\nIcon=openarc\nTerminal=false\nCategories=Network;WebBrowser;\n\
+         MimeType={};x-scheme-handler/openarc;\nStartupNotify=true\nStartupWMClass=openarc\n\
+         Actions=new-window;new-private-window;\n\n\
+         [Desktop Action new-window]\nName=New Window\nExec={quoted} --new-window\n\n\
+         [Desktop Action new-private-window]\nName=New Incognito Window\nExec={quoted} --incognito\n",
+        TYPES.join(";")
+    )
+}
+
+/// Copies the icons beside the program (`share/icons/hicolor`) into the person's icon theme folder, so the desktop
+/// file's `Icon=openarc` finds them once the AppImage is unmounted.
+fn install_icons(program_dir: &Path) {
+    let source = program_dir.join("share/icons/hicolor");
+    let Ok(sizes) = std::fs::read_dir(&source) else { return };
+    for size in sizes.flatten() {
+        let icon = size.path().join("apps/openarc.png");
+        if icon.is_file() {
+            let target = data_home().join("icons/hicolor").join(size.file_name()).join("apps");
+            if std::fs::create_dir_all(&target).is_ok() {
+                std::fs::copy(&icon, target.join("openarc.png")).ok();
+            }
+        }
+    }
+}
+
+fn run(program: &str, args: &[&str]) -> bool {
+    std::process::Command::new(program)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+/// Makes OpenArc the default browser: its desktop file where no package installed one for this program, then the
+/// desktop's own tool (`xdg-settings`, which also tells KDE), and `mimeapps.list` itself where that is missing or
+/// did not take.
+pub fn make_default() {
+    if let Some(program) = launcher()
+        && !installed_system_wide(&program)
+    {
+        let applications = data_home().join("applications");
+        if std::fs::create_dir_all(&applications).is_ok() {
+            std::fs::write(applications.join(DESKTOP_FILE), desktop_entry(&program)).ok();
+            let code = std::env::current_exe().ok();
+            if let Some(dir) = code.as_deref().and_then(Path::parent) {
+                install_icons(dir);
+            }
+            run("update-desktop-database", &[&applications.to_string_lossy()]);
+        }
+    }
+    run("xdg-settings", &["set", "default-web-browser", DESKTOP_FILE]);
+    if !is_default() || TYPES.iter().any(|mime| default_application(mime).as_deref() != Some(DESKTOP_FILE)) {
+        let file = config_home().join("mimeapps.list");
+        let text = std::fs::read_to_string(&file).unwrap_or_default();
+        std::fs::create_dir_all(config_home()).ok();
+        std::fs::write(&file, with_defaults(&text, DESKTOP_FILE)).ok();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_default_counts() {
+        let text = "[Added Associations]\nx-scheme-handler/https=other.desktop;\n\n[Default Applications]\n\
+                    x-scheme-handler/https=openarc.desktop;firefox.desktop;\ntext/html=firefox.desktop\n";
+        assert_eq!(default_in(text, "x-scheme-handler/https").as_deref(), Some("openarc.desktop"));
+        assert_eq!(default_in(text, "text/html").as_deref(), Some("firefox.desktop"));
+        assert_eq!(default_in(text, "x-scheme-handler/http"), None);
+    }
+
+    #[test]
+    fn defaults_replace_the_types_and_keep_the_rest() {
+        let text = "[Default Applications]\nx-scheme-handler/https=firefox.desktop;\nimage/png=eog.desktop;\n\n\
+                    [Added Associations]\ntext/html=firefox.desktop;\n";
+        let written = with_defaults(text, "openarc.desktop");
+        for mime in TYPES {
+            assert_eq!(default_in(&written, mime).as_deref(), Some("openarc.desktop"), "{mime}");
+        }
+        assert_eq!(default_in(&written, "image/png").as_deref(), Some("eog.desktop"));
+        assert!(written.contains("[Added Associations]\ntext/html=firefox.desktop;"));
+        assert_eq!(written.matches("x-scheme-handler/https=").count(), 1, "{written}");
+        let fresh = with_defaults("", "openarc.desktop");
+        assert!(fresh.starts_with("[Default Applications]\n"), "{fresh}");
+    }
+
+    #[test]
+    fn the_desktop_entry_quotes_its_program() {
+        let entry = desktop_entry(Path::new("/home/a b/Web \"Browser\"$.AppImage"));
+        assert!(entry.contains("Exec=\"/home/a b/Web \\\"Browser\\\"\\$.AppImage\" %U\n"), "{entry}");
+        assert!(entry.contains("StartupWMClass=openarc"));
+    }
+}

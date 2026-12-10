@@ -8,6 +8,8 @@ pub mod app_links;
 #[path = "agent_other.rs"]
 pub mod agent;
 pub mod bookmarks;
+#[cfg(target_os = "linux")]
+mod default_browser_linux;
 #[cfg(windows)]
 mod default_browser_windows;
 #[cfg(target_os = "macos")]
