@@ -12,6 +12,8 @@
 #                                                          been away for two minutes
 #   powershell -File windows_check.ps1 click <x> <y>       left click at window pixels
 #   powershell -File windows_check.ps1 rclick <x> <y>      right click at window pixels
+#   powershell -File windows_check.ps1 move <x> <y>        move the pointer to window pixels
+#   powershell -File windows_check.ps1 tree                the shell window's child windows: class, shown, frame, region
 #   powershell -File windows_check.ps1 text <text>         type text into the focused element (WM_CHAR)
 #   powershell -File windows_check.ps1 key <vk> [ctrl]     press a virtual key, with Ctrl when asked
 #   powershell -File windows_check.ps1 wheel <x> <y> <n>   turn the wheel n notches at window pixels (negative: down)
@@ -153,6 +155,31 @@ public static class ShellWindow {
     SendMessage(target, 0x0201, (IntPtr)1, l);    // WM_LBUTTONDOWN
     System.Threading.Thread.Sleep(60);
     SendMessage(target, 0x0202, IntPtr.Zero, l);  // WM_LBUTTONUP
+  }
+
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc proc, IntPtr data);
+  [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr hwnd);
+  [DllImport("user32.dll")] static extern int GetWindowRgnBox(IntPtr hwnd, out RECT r);
+
+  // The shell window's child windows, depth first: handle, parent, class, visible, rectangle, region box.
+  public static string Tree(IntPtr hwnd) {
+    var lines = new System.Text.StringBuilder();
+    EnumChildWindows(hwnd, (window, data) => {
+      var name = new System.Text.StringBuilder(128); GetClassName(window, name, 128);
+      RECT r; GetWindowRect(window, out r);
+      RECT box; int region = GetWindowRgnBox(window, out box);
+      lines.AppendFormat("{0} parent={1} {2} {3} {4},{5} {6}x{7} region={8}:{9},{10},{11},{12}\n", window,
+        GetParent(window), name, IsWindowVisible(window) ? "visible" : "hidden", r.Left, r.Top, r.Right - r.Left,
+        r.Bottom - r.Top, region, box.Left, box.Top, box.Right, box.Bottom);
+      return true;
+    }, IntPtr.Zero);
+    return lines.ToString();
+  }
+
+  public static void Move(IntPtr hwnd, int x, int y) {
+    POINT point = new POINT { X = x, Y = y };
+    IntPtr target = Target(hwnd, ref point);
+    SendMessage(target, 0x0200, IntPtr.Zero, (IntPtr)((point.Y << 16) | (point.X & 0xffff)));  // WM_MOUSEMOVE
   }
 
   public static void RightClick(IntPtr hwnd, int x, int y) {
@@ -310,7 +337,7 @@ function Invoke-InDesktopSession {
   if (Test-Path $result) { Get-Content $result }
 }
 
-if ($Action -in @("shot", "windows", "click", "rclick", "text", "key", "close", "wheel", "all-windows", "forget-credentials", "screen-shot") -and
+if ($Action -in @("shot", "windows", "tree", "click", "rclick", "move", "text", "key", "close", "wheel", "all-windows", "forget-credentials", "screen-shot") -and
     (Get-Process -Id $PID).SessionId -eq 0) {
   Invoke-InDesktopSession
   exit
@@ -361,6 +388,8 @@ switch ($Action) {
   "windows" { [ShellWindow]::List((Shell-Window)) }
   "click" { [ShellWindow]::Click((Shell-Window), [int]$A1, [int]$A2); "clicked" }
   "rclick" { [ShellWindow]::RightClick((Shell-Window), [int]$A1, [int]$A2); "right-clicked" }
+  "move" { [ShellWindow]::Move((Shell-Window), [int]$A1, [int]$A2); "moved" }
+  "tree" { [ShellWindow]::Tree((Shell-Window)) }
   "text" { [ShellWindow]::Text((Shell-Window), $A1); "typed" }
   "key" { [ShellWindow]::Key((Shell-Window), [int]$A1, $A2 -eq "ctrl"); "pressed" }
   "wheel" { [ShellWindow]::Wheel((Shell-Window), [int]$A1, [int]$A2, [int]$A3); "scrolled" }

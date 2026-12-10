@@ -91,6 +91,10 @@ class Driver:
         """Control-Tab, Control let go after it, into whatever has the keyboard."""
         raise NotImplementedError
 
+    def hover_page(self, x: float, y: float) -> None:
+        """The pointer moved to that fraction of the window, over the page."""
+        raise NotImplementedError
+
     def control_tab_held(self) -> None:
         """Control-Tab with Control kept down (where the platform's input can hold it; else as `control_tab`)."""
         self.control_tab()
@@ -639,6 +643,10 @@ def shell_ui_steps(driver: Driver, open_location) -> list[Step]:
          dict(dialog=lambda title: bool(title))),
         ("app-dialog-cancelled", lambda: driver.key("Escape"), dict(dialog=None)),
         ("app-dialog-library-closed", lambda: driver.command("action openarc::ViewLibrary"), dict(library=None)),
+        # The pointer over a link: its address in the pill at the page's bottom corner, over the page.
+        ("link-status-page", open_location(f"{site}/peek.html"), dict(shown="Peek")),
+        ("link-status", lambda: (driver.hover_page(0.6, 0.45), time.sleep(0.3), driver.hover_page(0.62, 0.5)),
+         dict(link_status=lambda text: (text or "").endswith("green.html"))),
         # A page that does nothing on a click, which takes the keyboard.
         ("switcher-page", open_location(f"{site}/article.html"), dict(shown=lambda title: title.startswith("A Long"))),
         ("switcher-from-page", control_tab_from_page, switcher_over_page),

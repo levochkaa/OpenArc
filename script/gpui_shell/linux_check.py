@@ -164,6 +164,10 @@ class Linux(Driver):
         left, top, _, _ = self.window()
         x(f"xdotool mousemove {left + round(x_point * scale)} {top + round(y_point * scale)} click 3")
 
+    def hover_page(self, fx: float, fy: float) -> None:
+        left, top, width, height = self.window()
+        x(f"xdotool mousemove {left + int(width * fx)} {top + int(height * fy)}")
+
     def control_tab(self) -> None:
         x("xdotool keydown ctrl; sleep 0.2; xdotool key Tab; sleep 0.6; xdotool keyup ctrl")
 

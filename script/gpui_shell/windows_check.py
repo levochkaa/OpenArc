@@ -176,6 +176,10 @@ class Windows(Driver):
     def right_click_point(self, x: float, y: float, scale: float) -> None:
         windows("rclick", str(round(x * scale)), str(round(y * scale)))
 
+    def hover_page(self, fx: float, fy: float) -> None:
+        width, height = self.window()
+        windows("move", str(int(width * fx)), str(int(height * fy)))
+
     def control_tab(self) -> None:
         windows("key", KEYS["Tab"], "ctrl")
 
