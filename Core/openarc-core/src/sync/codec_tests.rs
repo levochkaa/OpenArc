@@ -234,10 +234,10 @@ fn session_recovery_export_is_the_mac_apps_pretty_sorted_json() {
     let expected = format!(
         "{{\n  \"pinnedTabFolders\" : [\n\n  ],\n  \"spaces\" : [\n    {{\n      \"id\" : \"S\",\n      \
          \"isPinnedSectionCollapsed\" : false,\n      \"selectedTabIndex\" : 0,\n      \"systemImageName\" : \
-         \"star\",\n      \"title\" : \"Home\"\n    }}\n  ],\n  \"tabs\" : [\n    {{\n      \"id\" : \"T\",\n      \
+         \"star\",\n      \"title\" : \"Home\"\n    }}\n  ],\n  \"tabURLStrings\" : [\n    \
+         \"https:\\/\\/example.com\\/a\"\n  ],\n  \"tabs\" : [\n    {{\n      \"id\" : \"T\",\n      \
          \"lastActivityTimestamp\" : 1.5,\n      \"placement\" : \"temporary\",\n      \"spaceID\" : \"S\",\n      \
-         \"urlString\" : \"https:\\/\\/example.com\\/a\"\n    }}\n  ],\n  \"tabURLStrings\" : [\n    \
-         \"https:\\/\\/example.com\\/a\"\n  ],\n  \"version\" : {}\n}}",
+         \"urlString\" : \"https:\\/\\/example.com\\/a\"\n    }}\n  ],\n  \"version\" : {}\n}}",
         crate::profile_document::current_version()
     );
     assert_eq!(String::from_utf8(written).unwrap(), expected);

@@ -66,7 +66,7 @@ impl Json {
     }
 
     /// As `JSONEncoder` with `.prettyPrinted` writes it: two spaces a level, `" : "` after a key, an empty array or
-    /// object as `[\n\n]` or `{\n\n}`.
+    /// object with an empty line inside.
     pub fn write_pretty(&self, format: Format) -> Result<Vec<u8>, NonFiniteNumber> {
         let mut out = Vec::new();
         self.write_pretty_into(&mut out, format, 0)?;
@@ -86,7 +86,7 @@ impl Json {
                     value.write_pretty_into(out, format, depth + 1)?;
                 }
                 out.push(b'\n');
-                indent(out, if values.is_empty() { 0 } else { depth });
+                indent(out, depth);
                 out.push(b']');
             }
             Self::Object(members) => {
@@ -105,7 +105,7 @@ impl Json {
                     value.write_pretty_into(out, format, depth + 1)?;
                 }
                 out.push(b'\n');
-                indent(out, if members.is_empty() { 0 } else { depth });
+                indent(out, depth);
                 out.push(b'}');
             }
             value => value.write_into(out, format)?,
