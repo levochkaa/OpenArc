@@ -40,15 +40,25 @@ pub enum DownloadsEvent {
     ClearFinished,
 }
 
-/// A byte count as the system's file-size formatter writes it: "6 bytes", "12 KB", "1.2 MB", "3.45 GB".
+/// A byte count as the AppKit interface's downloads write it (`ByteCountFormatter`, file style, in kilobytes and
+/// up): "Zero KB", "12 KB", "1.2 MB", "2 MB", "3.45 GB".
 pub fn byte_string(bytes: i64) -> String {
     let bytes = bytes.max(0) as f64;
     match bytes {
-        b if b < 1_000. => format!("{} bytes", b as i64),
-        b if b < 1_000_000. => format!("{} KB", (b / 1_000.).round() as i64),
-        b if b < 1_000_000_000. => format!("{:.1} MB", b / 1_000_000.),
-        b => format!("{:.2} GB", b / 1_000_000_000.),
+        0. => "Zero KB".to_owned(),
+        b if b < 999_500. => format!("{} KB", (b / 1_000.).round() as i64),
+        b if b < 999_950_000. => format!("{} MB", trimmed(format!("{:.1}", b / 1_000_000.))),
+        b => format!("{} GB", trimmed(format!("{:.2}", b / 1_000_000_000.))),
     }
+}
+
+/// A number's text without its fraction's trailing zeros, as `ByteCountFormatter` writes it: "2.0" as "2", "1.50"
+/// as "1.5".
+pub fn trimmed(text: String) -> String {
+    if !text.contains('.') {
+        return text;
+    }
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
 /// The row's state on the trailing edge.
@@ -346,9 +356,13 @@ mod tests {
 
     #[test]
     fn writes_sizes_and_progress_as_the_mac_does() {
-        assert_eq!(byte_string(6), "6 bytes");
+        assert_eq!(byte_string(0), "Zero KB");
+        assert_eq!(byte_string(6), "0 KB");
+        assert_eq!(byte_string(999), "1 KB");
         assert_eq!(byte_string(12_400), "12 KB");
         assert_eq!(byte_string(1_234_567), "1.2 MB");
+        assert_eq!(byte_string(1_070_000_000), "1.07 GB");
+        assert_eq!(byte_string(3_000_000_000), "3 GB");
         let download = Download {
             page: 1,
             id: 1,
@@ -360,6 +374,6 @@ mod tests {
             bytes_per_second: 0,
             state: DownloadState::InProgress,
         };
-        assert_eq!(detail(&download), "500 KB of 2.0 MB");
+        assert_eq!(detail(&download), "500 KB of 2 MB");
     }
 }

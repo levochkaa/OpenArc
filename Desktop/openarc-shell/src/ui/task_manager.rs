@@ -64,6 +64,7 @@ fn open(cx: &mut App) {
             traffic_light_position: None,
         }),
         is_minimizable: false,
+        app_id: Some(crate::ui::APP_ID.into()),
         ..WindowOptions::default()
     };
     match cx.open_window(options, |window, cx| {
@@ -158,7 +159,7 @@ impl TaskManager {
 }
 
 /// `ByteCountFormatter` in its memory style: binary units, kilobytes whole, megabytes to a tenth, gigabytes to a
-/// hundredth.
+/// hundredth, without the fraction's trailing zeros ("7 MB", "1.5 GB").
 fn memory(bytes: u64) -> String {
     let bytes = bytes as f64;
     const KB: f64 = 1024.;
@@ -167,9 +168,9 @@ fn memory(bytes: u64) -> String {
     } else if bytes < KB * KB {
         format!("{:.0} KB", bytes / KB)
     } else if bytes < KB * KB * KB {
-        format!("{:.1} MB", bytes / (KB * KB))
+        format!("{} MB", crate::ui::downloads::trimmed(format!("{:.1}", bytes / (KB * KB))))
     } else {
-        format!("{:.2} GB", bytes / (KB * KB * KB))
+        format!("{} GB", crate::ui::downloads::trimmed(format!("{:.2}", bytes / (KB * KB * KB))))
     }
 }
 
@@ -300,6 +301,9 @@ mod tests {
         assert_eq!(memory(512), "512 bytes");
         assert_eq!(memory(300 * 1024), "300 KB");
         assert_eq!(memory(45 * 1024 * 1024 + 200 * 1024), "45.2 MB");
-        assert_eq!(memory(3 * 1024 * 1024 * 1024 / 2), "1.50 GB");
+        assert_eq!(memory(3 * 1024 * 1024 * 1024 / 2), "1.5 GB");
+        assert_eq!(memory(1024 * 1024 * 1024), "1 GB");
+        assert_eq!(memory(7 * 1024 * 1024 + 1000), "7 MB");
+        assert_eq!(memory(11 * 1024 * 1024), "11 MB");
     }
 }
