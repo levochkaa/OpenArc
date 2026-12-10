@@ -1708,8 +1708,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
     open sets that window's sidebar width and where the address shows (`ui/theme.rs` `row_height()` and the rest,
     `interface_theme::generation`). `interface-theme-layout` (Avenir Next at 15 pt × 1.1, 30 pt rows 2 pt apart,
     6 pt corners, three parts hidden) shows the same rows, gaps and titles in both (2026-12-10; AppKit's fix from the
-    comparison: its Library box stayed with the Library button hidden). Left: its icons (the shell draws its own
-    symbols).
+    comparison: its Library box stayed with the Library button hidden). Its `icons` replace the symbols the shell
+    draws in its buttons and sidebar rows where the system has the replacement (`theme::themed_symbol`, as
+    `BrowserChromeTheme.symbol`): `interface-theme-icons` (the sidebar button, Reload and New Tab's plus drawn with
+    other symbols) 0.2 % (2026-12-10).
   - **Boosts** on or off: every window's open pages restyle or reload at once, as an edit brings them along.
   - **Recorded shortcuts** (`ui/shortcut_overrides.rs`): the overrides bind over the shell's keys at launch and after
     each change, an overridden command losing its default keys, and the menus list the new ones; commands the shell

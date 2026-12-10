@@ -82,6 +82,15 @@ pub fn row_font_family() -> Option<gpui::SharedString> {
     FONT_NAMES.with(|known| known.borrow().contains(&family)).then(|| family.into())
 }
 
+/// The symbol to draw for `name` on the chrome's buttons and the sidebar's rows: the interface theme's replacement
+/// where it names one the system has (`BrowserChromeTheme.symbol`).
+pub fn themed_symbol(name: &str) -> String {
+    crate::ui::interface_theme::current()
+        .and_then(|theme| theme.icons.iter().find(|icon| icon.name == name).map(|icon| icon.replacement.clone()))
+        .filter(|replacement| crate::ui::symbols::exists(replacement))
+        .unwrap_or_else(|| name.to_owned())
+}
+
 /// Whether the interface theme hides a part of the chrome (`navigationButtons`, `profile`, `spaces`, `library`).
 pub fn hides(part: &str) -> bool {
     crate::ui::interface_theme::current().is_some_and(|theme| theme.hidden_parts.iter().any(|hidden| hidden == part))

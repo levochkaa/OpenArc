@@ -307,7 +307,11 @@ pub(super) fn tab_page_icon(url: &str, tab: Option<&str>, theme: &Theme) -> AnyE
     // An Easel shows the Easel symbol as a tab's chosen icon shows: drawn at the icon's size, fitted to its square.
     if crate::easels::easel_id(url).is_some() {
         let side = f32::from(theme::FAVICON_SIZE);
-        let glyph = crate::ui::symbols::symbol("scribble.variable", side, crate::ui::symbols::Weight::Semibold);
+        let glyph = crate::ui::symbols::symbol(
+            &theme::themed_symbol("scribble.variable"),
+            side,
+            crate::ui::symbols::Weight::Semibold,
+        );
         let scale = (side / f32::from(glyph.size.width)).min(side / f32::from(glyph.size.height));
         return div()
             .size_full()
@@ -325,7 +329,8 @@ pub(super) fn tab_page_icon(url: &str, tab: Option<&str>, theme: &Theme) -> AnyE
     }
     // A note shows the note symbol in the internal pages' blue, fitted to the icon's square.
     if crate::notes::note_id(url).is_some() {
-        let glyph = crate::ui::symbols::symbol("note.text", 13., crate::ui::symbols::Weight::Semibold);
+        let glyph =
+            crate::ui::symbols::symbol(&theme::themed_symbol("note.text"), 13., crate::ui::symbols::Weight::Semibold);
         let side = f32::from(theme::FAVICON_SIZE);
         let scale = (side / f32::from(glyph.size.width)).min(side / f32::from(glyph.size.height));
         return div()
@@ -353,7 +358,8 @@ pub(super) fn tab_page_icon(url: &str, tab: Option<&str>, theme: &Theme) -> AnyE
             _ => None,
         };
         if let Some(symbol) = symbol {
-            let glyph = crate::ui::symbols::symbol(symbol, 13., crate::ui::symbols::Weight::Semibold);
+            let glyph =
+                crate::ui::symbols::symbol(&theme::themed_symbol(symbol), 13., crate::ui::symbols::Weight::Semibold);
             let side = f32::from(theme::FAVICON_SIZE);
             let scale = (side / f32::from(glyph.size.width)).min(side / f32::from(glyph.size.height));
             return div()
@@ -1072,10 +1078,11 @@ impl BrowserWindow {
         let shows_chevron = hovered_space && has_pinned;
         // A Space with an icon of its own shows it before its name.
         let space_icon = if shows_chevron {
-            Some(symbol("chevron.right", theme::SPACE_SYMBOL_SIZE, Weight::Regular))
+            Some(symbol(&theme::themed_symbol("chevron.right"), theme::SPACE_SYMBOL_SIZE, Weight::Regular))
         } else {
-            (space.system_image_name != openarc_core::sync::model::default_space_icon())
-                .then(|| symbol(&space.system_image_name, theme::SPACE_SYMBOL_SIZE, Weight::Regular))
+            (space.system_image_name != openarc_core::sync::model::default_space_icon()).then(|| {
+                symbol(&theme::themed_symbol(&space.system_image_name), theme::SPACE_SYMBOL_SIZE, Weight::Regular)
+            })
         };
         let space_field = self
             .renaming
@@ -1974,6 +1981,38 @@ impl BrowserWindow {
             let back_tab = tab_id.to_owned();
             row.child(
                 div()
+        .children(peek_badge.map(|url| {
+            // The site's icon, or a globe in the secondary text's color, as AppKit's badge falls back.
+            let icon = match favicons::page_or_site_icon(&url) {
+                Some(image) => gpui::img(image).size_full().into_any_element(),
+                None => {
+                    let side = f32::from(PEEK_BADGE_SIZE - px(6.));
+                    let glyph = symbol(&theme::themed_symbol("globe"), side, Weight::Regular);
+                    let scale = (side / f32::from(glyph.size.width)).min(side / f32::from(glyph.size.height));
+                    div()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(
+                            gpui::svg()
+                                .path(glyph.path)
+                                .w(glyph.size.width * scale)
+                                .h(glyph.size.height * scale)
+                                .text_color(theme.secondary_text),
+                        )
+                        .into_any_element()
+                }
+            };
+            div()
+                .absolute()
+                .left(close_x + PEEK_BADGE_INSET)
+                .top((theme::row_height() - PEEK_BADGE_SIZE) / 2.)
+                .size(PEEK_BADGE_SIZE)
+                .rounded(PEEK_BADGE_SIZE / 2.)
+                .bg(theme.row_hover)
+                .child(div().absolute().left(px(3.)).top(px(3.)).size(PEEK_BADGE_SIZE - px(6.)).child(icon))
+        }))
                     .id(SharedString::from(format!("browser.sidebar.pinned-icon.{tab_id}")))
                     .absolute()
                     .left(indent)
@@ -2206,7 +2245,7 @@ impl BrowserWindow {
                             ))
                         } else {
                             // Drawn large and scaled into the panel, as AppKit draws it at 24 points.
-                            let drawn = symbol(name, 24., Weight::Bold);
+                            let drawn = symbol(&theme::themed_symbol(name), 24., Weight::Bold);
                             let scale = (box_width / f32::from(drawn.size.width))
                                 .min(box_height / f32::from(drawn.size.height));
                             placed.child(
@@ -2310,7 +2349,7 @@ impl BrowserWindow {
         let id: SharedString = "browser.sidebar.new-tab".into();
         let key: SharedString = format!("{space_id}/new-tab").into();
         let hovered = self.row_hovered(&key, window);
-        let glyph = symbol("plus", theme::NEW_TAB_SYMBOL_SIZE, Weight::Regular);
+        let glyph = symbol(&theme::themed_symbol("plus"), theme::NEW_TAB_SYMBOL_SIZE, Weight::Regular);
         let (motion, scale) = row_press(&key, window, cx);
         let hover_id = key.clone();
         row_frame(

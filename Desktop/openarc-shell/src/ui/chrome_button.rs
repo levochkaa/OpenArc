@@ -306,7 +306,7 @@ pub fn chrome_button_hovered(
     } else {
         mix(style.foreground, style.pressed_foreground.unwrap_or(theme.chrome_button_pressed_foreground), press)
     };
-    let glyph = symbol(symbol_name, style.symbol_size, style.symbol_weight);
+    let glyph = symbol(&crate::ui::theme::themed_symbol(symbol_name), style.symbol_size, style.symbol_weight);
     let mut scale = 1. - (1. - style.pressed_scale) * press;
     let mut transformation = Transformation::default();
     match effect {
@@ -365,7 +365,7 @@ pub fn chrome_button_hovered(
         .child(div().absolute().top(inset).left(inset).right(inset).bottom(inset).rounded(style.corner_radius).bg(fill))
         .when_some(previous_symbol, |button, previous| {
             let (gone, _) = dissolve_amounts(symbol_name, dissolve);
-            let old = symbol(&previous, style.symbol_size, style.symbol_weight);
+            let old = symbol(&crate::ui::theme::themed_symbol(&previous), style.symbol_size, style.symbol_weight);
             button.child(
                 svg()
                     .path(old.path)

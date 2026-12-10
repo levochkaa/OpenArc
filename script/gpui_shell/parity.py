@@ -4178,6 +4178,12 @@ PLUGIN_STEPS: list[dict] = [
 ]
 SCENARIO.extend(PLUGIN_STEPS)
 
+# A theme's icons (run only by name, alone): the sidebar button, Reload and New Tab drawn with other symbols.
+INTERFACE_THEME_ICONS = {
+    "icons": {"sidebar.left": "sidebar.right", "arrow.clockwise": "arrow.triangle.2.circlepath",
+              "plus": "plus.circle"},
+}
+SCENARIO.append({"name": "interface-theme-icons", "settle": 1.0, "interface_theme": INTERFACE_THEME_ICONS})
 
 # MARK: - Settings
 
