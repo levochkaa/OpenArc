@@ -1117,6 +1117,11 @@ pub struct EaselView {
     editor: Option<EaselEditor>,
     /// The editor's size, which the window sets.
     pub size: gpui::Size<Pixels>,
+    /// Which corners of what shows of the canvas (top left, top right, bottom right, bottom left) an object reaches,
+    /// as the last frame painted them: the page frame cuts those to its rounded corners.
+    pub corner_hits: Rc<std::cell::Cell<[bool; 4]>>,
+    /// Its fill takes the page frame's rounded corners, which the window says (not in full screen).
+    pub rounded: bool,
     /// The share panel's bounds in the window, as last laid out.
     share_bounds: Rc<std::cell::Cell<Bounds<Pixels>>>,
     /// The tools' tooltips as this frame laid them out, and as the system last took them.
@@ -1195,6 +1200,8 @@ impl EaselView {
             store,
             editor: document.map(EaselEditor::new),
             size: size(px(800.), px(600.)),
+            corner_hits: Default::default(),
+            rounded: true,
             focus: cx.focus_handle(),
             text_focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
@@ -2704,6 +2711,11 @@ impl EaselView {
             window,
             cx,
         );
+        // The objects, with room for their outlines and handles, that reach into a corner of what shows.
+        let shown = window.content_mask().bounds;
+        let frames: Vec<Bounds<Pixels>> =
+            document.objects.iter().map(|object| (self.view_rect(object.frame) + origin).dilate(px(6.))).collect();
+        self.corner_hits.set(corner_hits(shown, &frames, crate::ui::theme::CONTENT_RADIUS));
         for object in &document.objects {
             if let Some(capture) = editor::capture_of(object) {
                 let rect = self.view_rect(object.frame) + origin;
@@ -3438,6 +3450,8 @@ impl Render for EaselView {
             .relative()
             .overflow_hidden()
             .bg(background(dark))
+            // The page frame's corners, so what lies behind them shows, the blurred background too.
+            .when(self.rounded, |root| root.rounded(theme::CONTENT_RADIUS))
             .font_family(theme::ui_font_family());
         if self.editor.is_none() {
             return root.child(self.render_missing(dark));
@@ -3661,5 +3675,33 @@ impl Render for EaselView {
             .child(self.render_toolbar(dark, cx))
             .child(self.render_share(dark, cx))
             .child(self.tool_tips_applier())
+    }
+}
+
+/// Which corners of `shown` (top left, top right, bottom right, bottom left) one of `frames` reaches, within `radius`
+/// of the corner.
+fn corner_hits(shown: Bounds<Pixels>, frames: &[Bounds<Pixels>], radius: Pixels) -> [bool; 4] {
+    let corner = |x: Pixels, y: Pixels| Bounds::new(point(x, y), size(radius, radius));
+    let squares = [
+        corner(shown.left(), shown.top()),
+        corner(shown.right() - radius, shown.top()),
+        corner(shown.right() - radius, shown.bottom() - radius),
+        corner(shown.left(), shown.bottom() - radius),
+    ];
+    squares.map(|square| frames.iter().any(|frame| frame.intersects(&square)))
+}
+
+#[cfg(test)]
+mod corner_tests {
+    use super::corner_hits;
+    use gpui::{Bounds, point, px, size};
+
+    #[test]
+    fn an_object_in_a_corner_of_what_shows_reaches_it() {
+        let shown = Bounds::new(point(px(0.), px(0.)), size(px(100.), px(80.)));
+        let middle = Bounds::new(point(px(30.), px(30.)), size(px(20.), px(20.)));
+        let bottom_right = Bounds::new(point(px(90.), px(70.)), size(px(40.), px(40.)));
+        assert_eq!(corner_hits(shown, &[middle], px(6.)), [false; 4]);
+        assert_eq!(corner_hits(shown, &[middle, bottom_right], px(6.)), [false, false, true, false]);
     }
 }

@@ -3111,6 +3111,7 @@ impl BrowserWindow {
         &self,
         theme: &Theme,
         corners: [gpui::Rgba; 4],
+        erases_corners: bool,
         left: Pixels,
         width: Pixels,
         frame_left: Pixels,
@@ -3151,7 +3152,12 @@ impl BrowserWindow {
             }),
             Some(_) => None,
         };
-        // An Easel's canvas fills it too, cut to its corners as a page is.
+        // An Easel's canvas fills it too, cut to its corners as a page is: over the blur only where its objects reach.
+        let easel_corners = self
+            .session
+            .shown_tab()
+            .and_then(|tab| self.easel_editor(tab.id()))
+            .map(|editor| editor.read(cx).corner_hits.clone());
         let easel = match (&page, &note) {
             (None, None) => self
                 .session
@@ -3170,7 +3176,7 @@ impl BrowserWindow {
                 .relative()
                 .size_full()
                 .child(easel)
-                .when(!fills, |frame| frame.child(rounded_corners(corners)))
+                .when(!fills, |frame| frame.child(frame_corners_cover(corners, erases_corners, easel_corners)))
                 .into_any_element()
         }));
         div().id("content").absolute().left(left).w(width).top(self.page_top()).bottom(self.content_edge()).child(
@@ -3207,7 +3213,9 @@ impl BrowserWindow {
                                     .overflow_hidden()
                                     .bg(theme.content_background)
                                     .child(div().absolute().left(-shift).top(px(0.)).w(width).h(height).child(page))
-                                    .when(!fills, |clip| clip.child(rounded_corners(corners))),
+                                    .when(!fills, |clip| {
+                                        clip.child(frame_corners_cover(corners, erases_corners, None))
+                                    }),
                             ),
                             None => match beside {
                                 // Beside docked Developer Tools the page takes the rest of its frame.
@@ -3669,6 +3677,13 @@ impl Render for BrowserWindow {
         // The sidebar's text and fills follow the selected Space's theme.
         let sidebar_theme = selected_theme.as_ref().map_or(theme, space_theme::sidebar_theme);
         let background = self.render_theme_background(&theme, window);
+        // Settings' blurred background, on by default as in the Mac app: what lies behind the window shows blurred
+        // under the theme, as `BrowserChromeBackgroundNSView` draws it; an incognito window keeps its slate. Windows
+        // and Linux keep the solid background.
+        let blurred = self.blurred_background();
+        // Over the blur on the Mac, what GPUI draws in the page's frame is cut to its corners (erased outside them)
+        // and the theme alone is laid in them, over the blur.
+        let erases_corners = cfg!(target_os = "macos") && blurred;
         // What lies behind the page's corners: the Space's theme there, or the window's background.
         let corners = {
             let size = window.viewport_size();
@@ -3677,6 +3692,14 @@ impl Render for BrowserWindow {
             let (left, right) = (f32::from(content_left), f32::from(content_left + content_width));
             let (top, bottom) = (f32::from(self.page_top()), height - f32::from(inset));
             [(left, top), (right, top), (right, bottom), (left, bottom)].map(|(x, y)| match &selected_theme {
+                Some(space_theme) if erases_corners => space_theme::tint_at(
+                    space_theme,
+                    aspect,
+                    space_theme::draws_dark(space_theme, theme.dark),
+                    x / width,
+                    y / height,
+                ),
+                None if erases_corners => gpui::Rgba { r: 0., g: 0., b: 0., a: 0. },
                 Some(space_theme) => space_theme::color_at(
                     space_theme,
                     aspect,
@@ -3772,10 +3795,6 @@ impl Render for BrowserWindow {
         .then(|| gpui::Bounds::new(page_frame.origin, gpui::size(content_width, px(window_drag::PAGE_TOP_STRIP))));
         window_drag::set_page_top(window, page_top_strip);
         sidebar_drag::forget_sidebar_bounds(window);
-        // Settings' blurred background, on by default as in the Mac app: what lies behind the window shows blurred
-        // under the theme, as `BrowserChromeBackgroundNSView` draws it; an incognito window keeps its slate. Windows
-        // and Linux keep the solid background.
-        let blurred = self.blurred_background();
         if self.background_mode != Some((blurred, theme.dark)) {
             self.background_mode = Some((blurred, theme.dark));
             crate::platform::set_window_blur(window, blurred, theme.dark);
@@ -4023,6 +4042,7 @@ impl Render for BrowserWindow {
                         self.render_content(
                             &theme,
                             corners,
+                            erases_corners,
                             content_left,
                             content_width,
                             page_frame_left,
@@ -4203,32 +4223,77 @@ fn frame_corners(beside: Option<gpui::Bounds<Pixels>>, width: Pixels, height: Pi
     }
 }
 
-pub(crate) fn rounded_corners(backgrounds: [gpui::Rgba; 4]) -> impl IntoElement {
+/// What covers the corners of what GPUI draws in the page's frame: the window's background color there, or over the
+/// blur (`erases`, macOS) the corners something reaches (`reached`, as an Easel tells; all four without it) have what
+/// was drawn outside them taken away and the theme alone laid there; the others are the frame's own rounded fill.
+fn frame_corners_cover(
+    backgrounds: [gpui::Rgba; 4],
+    erases: bool,
+    reached: Option<Rc<std::cell::Cell<[bool; 4]>>>,
+) -> AnyElement {
+    if !erases {
+        return rounded_corners(backgrounds).into_any_element();
+    }
     gpui::canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
-            let radius = theme::CONTENT_RADIUS;
-            // A cubic curve this far along the tangents draws a quarter circle closely.
-            let handle = radius * 0.4477;
-            let corners = [
-                (bounds.origin, (1., 1.)),
-                (point(bounds.right(), bounds.top()), (-1., 1.)),
-                (point(bounds.right(), bounds.bottom()), (-1., -1.)),
-                (point(bounds.left(), bounds.bottom()), (1., -1.)),
-            ];
-            for ((corner, direction), background) in corners.into_iter().zip(backgrounds) {
-                let along = |x: Pixels, y: Pixels| point(corner.x + x * direction.0, corner.y + y * direction.1);
-                let mut path = gpui::PathBuilder::fill();
-                path.move_to(corner);
-                path.line_to(along(radius, px(0.)));
-                path.cubic_bezier_to(along(px(0.), radius), along(handle, px(0.)), along(px(0.), handle));
-                path.close();
-                if let Ok(path) = path.build() {
-                    window.paint_path(path, background);
-                }
-            }
+            let reached = reached.as_ref().map_or([true; 4], |reached| reached.get());
+            let radius = |corner: usize| if reached[corner] { theme::CONTENT_RADIUS } else { px(0.) };
+            #[cfg(target_os = "macos")]
+            window.erase_outside_corners(
+                bounds,
+                gpui::Corners {
+                    top_left: radius(0),
+                    top_right: radius(1),
+                    bottom_right: radius(2),
+                    bottom_left: radius(3),
+                },
+            );
+            #[cfg(not(target_os = "macos"))]
+            let _ = radius;
+            let mut index = 0;
+            paint_corner_paths(
+                bounds,
+                backgrounds.map(|background| {
+                    index += 1;
+                    reached[index - 1].then_some(background)
+                }),
+                window,
+            );
         },
     )
     .absolute()
     .inset_0()
+    .into_any_element()
+}
+
+/// Paints each corner outside the page frame's rounded corner of `bounds` in its color, where it has one.
+fn paint_corner_paths(bounds: gpui::Bounds<Pixels>, backgrounds: [Option<gpui::Rgba>; 4], window: &mut Window) {
+    let radius = theme::CONTENT_RADIUS;
+    // A cubic curve this far along the tangents draws a quarter circle closely.
+    let handle = radius * 0.4477;
+    let corners = [
+        (bounds.origin, (1., 1.)),
+        (point(bounds.right(), bounds.top()), (-1., 1.)),
+        (point(bounds.right(), bounds.bottom()), (-1., -1.)),
+        (point(bounds.left(), bounds.bottom()), (1., -1.)),
+    ];
+    for ((corner, direction), background) in corners.into_iter().zip(backgrounds) {
+        let Some(background) = background else { continue };
+        let along = |x: Pixels, y: Pixels| point(corner.x + x * direction.0, corner.y + y * direction.1);
+        let mut path = gpui::PathBuilder::fill();
+        path.move_to(corner);
+        path.line_to(along(radius, px(0.)));
+        path.cubic_bezier_to(along(px(0.), radius), along(handle, px(0.)), along(px(0.), handle));
+        path.close();
+        if let Ok(path) = path.build() {
+            window.paint_path(path, background);
+        }
+    }
+}
+
+pub(crate) fn rounded_corners(backgrounds: [gpui::Rgba; 4]) -> impl IntoElement {
+    gpui::canvas(|_, _, _| {}, move |bounds, _, window, _| paint_corner_paths(bounds, backgrounds.map(Some), window))
+        .absolute()
+        .inset_0()
 }

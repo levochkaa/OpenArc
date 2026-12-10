@@ -397,9 +397,11 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let editor = self.easel_editor(tab)?;
+        let rounded = !self.windows.fills_screen;
         editor.update(cx, |editor, cx| {
-            if editor.size != size {
+            if editor.size != size || editor.rounded != rounded {
                 editor.size = size;
+                editor.rounded = rounded;
                 cx.notify();
             }
         });

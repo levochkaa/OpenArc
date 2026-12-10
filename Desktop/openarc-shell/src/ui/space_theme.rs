@@ -68,6 +68,19 @@ fn drawn(theme: &CoreSpaceTheme, aspect: f32, dark: bool) -> Option<((String, i3
     Some((key, drawn))
 }
 
+/// The theme alone at `u`, `v` (0 to 1 across and down), its color and its own opacity, as it lies over a blurred
+/// window background.
+pub fn tint_at(theme: &CoreSpaceTheme, aspect: f32, dark: bool, u: f32, v: f32) -> Rgba {
+    let Some((_, drawn)) = drawn(theme, aspect, dark) else { return Rgba { r: 0., g: 0., b: 0., a: 0. } };
+    let (values, width, height) = &*drawn;
+    let x = ((u * *width as f32) as u32).min(width - 1);
+    let y = ((v * *height as f32) as u32).min(height - 1);
+    let index = ((y * width + x) * 4) as usize;
+    let [red, green, blue, alpha] = [values[index], values[index + 1], values[index + 2], values[index + 3]];
+    let straight = |value: f32| if alpha > 0. { (value / alpha).clamp(0., 1.) } else { 0. };
+    Rgba { r: straight(red), g: straight(green), b: straight(blue), a: alpha.clamp(0., 1.) }
+}
+
 /// The window's background at `u`, `v` (0 to 1 across and down): the theme over `base`.
 pub fn color_at(theme: &CoreSpaceTheme, aspect: f32, dark: bool, u: f32, v: f32, base: Rgba) -> Rgba {
     let Some((_, drawn)) = drawn(theme, aspect, dark) else { return base };
