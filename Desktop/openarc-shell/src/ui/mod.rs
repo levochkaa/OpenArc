@@ -139,8 +139,6 @@ pub(crate) fn bind_keys(cx: &mut App) {
     cx.bind_keys(code_editor::key_bindings(primary));
     cx.bind_keys(window::chat_view_key_bindings(primary));
     cx.bind_keys(boost_editor::key_bindings());
-    cx.bind_keys(note_editor::key_bindings(primary));
-    cx.bind_keys(easel_editor::key_bindings(primary));
     cx.bind_keys(command_bar::key_bindings());
     cx.bind_keys(find_bar::key_bindings());
     cx.bind_keys(icon_picker::key_bindings());
@@ -151,6 +149,10 @@ pub(crate) fn bind_keys(cx: &mut App) {
     cx.bind_keys(peek::key_bindings(primary));
     cx.bind_keys(web_app::key_bindings(primary));
     cx.bind_keys(app_menu::key_bindings(primary));
+    // After the menus' keys: a binding of no context ranks with the deepest context's, the later one first, so ⌘B,
+    // which shows the chat elsewhere, sets bold in a note and an Easel's text as Format ▸ Bold does in the Mac app's.
+    cx.bind_keys(note_editor::key_bindings(primary));
+    cx.bind_keys(easel_editor::key_bindings(primary));
     let overrides = shortcut_overrides::bindings(cx);
     cx.bind_keys(overrides);
 }
