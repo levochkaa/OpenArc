@@ -354,8 +354,16 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   the page takes the window's material in a view of its own between the page and GPUI's drawing
   (`openarc_native::MaterialView`, its corners rounded the same way), as AppKit's floating sidebar does
   (`window-blurred-floating` 0.2 %, `window-blurred` 0.2 %, `window-blurred-pinned` 0.2 %, 2026-12-10). A note's
-  page and the crash page had square corners before in both backgrounds (`note-typed` 0.3 %, `sad-tab` 0.3 %). Left: an Easel's canvas, which GPUI cannot clip to rounded
-  corners, keeps its corners painted in the window's color, solid over the blur.
+  page and the crash page had square corners before in both backgrounds (`note-typed` 0.3 %, `sad-tab` 0.3 %). An Easel's fill takes the frame's corners too, and an object
+  that reaches a corner is cut to it over the blur: what GPUI drew outside that rounded corner is erased
+  (`Window::erase_outside_corners`, GPUI patch `0029-erase-outside-corners`) and the Space's theme alone, its own
+  opacity, laid there (`space_theme::tint_at`); `easel-blurred` 1.4 %, `easel-blurred-solid` 1.5 %, the corners as
+  AppKit's (the rest is the fixture's text, as in `easel-fixture`). The light dots a window capture shows on the
+  window's rounded corners in GPUI are pixels at 1 to 4 of 255 opacity from the titled window's own edge (AppKit's
+  borderless window leaves them clear); the comparison drops opacity, so they show white there, where a screen
+  shows at most 4/255 of them. Rounding
+  the window's content to AppKit's 16 pt continuous corner left them and matched AppKit's outline worse, so the
+  shell keeps the system's.
 - The page's rounded frame and shadow, `BrowserPageBackdrop`; the inactive window's look. GPUI: the window
   is a titled one with a transparent title bar, whose own view drew a 1 px light top edge and a shade under it; it
   is hidden now (`openarc-native`'s `hide_window_buttons`), so the window shows as the borderless AppKit one does
@@ -854,7 +862,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   View, the half it will take lit, and the drop makes it; Option held at the drop leaves a copy at the line; files
   dragged in from other apps find the line and open there as background tabs, and so do links dragged from pages and
   other apps (the window takes web addresses and text too, `patches/0019-macos-link-drags.patch`; which addresses
-  count is the core's `sidebar_drop::link_drop_urls`, as AppKit's `BrowserSidebarLinkDrop`). While the pointer is over
+  count is the core's `sidebar_drop::link_drop_urls`, as AppKit's `BrowserSidebarLinkDrop`); a dropped address loads
+  at once, hidden, so its row has its page's title and icon as AppKit's does (`drop-url-sidebar`: an address dragged
+  from another app onto a row's top edge opens before it in both; let go over the page, `drop-url-page`, neither
+  takes it). While the pointer is over
   the sidebar the preview is cut by its edges, as AppKit's preview is a view in the sidebar; a tab let go in the list
   travels from the preview's place to its row on the landing's curve (0.12 s), the row hidden in its final place
   until it arrives. Steps (pointer, run by name): `drag-split` 1.0 % and `-dropped` 0.5 %, `drag-margin-space` 0.9 %
@@ -1593,8 +1604,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   (`easel-canvas-menu`) and each kind of object's (`easel-text-menu`, `easel-heading-menu`, `easel-title-menu`,
   `easel-link-menu`, `easel-card-menu`, `easel-live-menu`), played with the front allowed: all eight match AppKit's item
   for item. Web addresses dropped on the canvas from other apps or a page become link cards there, 20 points
-  apart, as AppKit's `insertLinks` makes them (GPUI's link drops, patch 0019; unchecked live: no step drags an
-  address in from another app). Not yet: the color picker, text menu, menus, ⌘K's prompt, link fetching and drops checked
+  apart, as AppKit's `insertLinks` makes them (GPUI's link drops, patch 0019): `drop-url-easel` drags an address in
+  from another app (`parity/dragsource.swift`, a window of the run's own that starts a real dragging session, pointer)
+  and both make the same card, filled from its page, 1.4 % as `easel-fixture`. Not yet: the color picker, text menu, menus, ⌘K's prompt, link fetching and drops checked
   against AppKit in the harness (they need the pointer or the network). A pinch magnifies a live page as AppKit
   magnifies its web view: laid out at 1×, its view scaled by its layer (`NativeView::set_scale`); the color picker
   and the text menu are laid out at 1× and grow with the zoom, as on AppKit's magnified canvas. The tools show the
