@@ -639,6 +639,13 @@ fn set_up(
                 if let Some(sender) = sender {
                     completed_loading.set(false);
                     report_loading(&sender, false);
+                    // The security domain reports the page's state again as it is turned on, which another DevTools
+                    // client (the page's own DevTools window) may have turned off since.
+                    let _ = sender.CallDevToolsProtocolMethod(
+                        w!("Security.enable"),
+                        w!("{}"),
+                        &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(()))),
+                    );
                 }
                 Ok(())
             })),
