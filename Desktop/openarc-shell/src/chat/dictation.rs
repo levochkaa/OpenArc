@@ -16,7 +16,8 @@ pub const LANGUAGE_KEY: &str = "browser.settings.dictationLanguage";
 
 /// Where the credential store keeps the key: this copy's own beside a runtime suffix.
 fn key_url() -> String {
-    let suffix = crate::session::runtime_suffix(std::env::args()).unwrap_or_else(|| "default".to_owned());
+    // The command line as launched: Chrome rewrites its process title over what `std::env::args()` reads.
+    let suffix = crate::session::runtime_suffix(crate::launch::args()).unwrap_or_else(|| "default".to_owned());
     format!("openarc-dictation://{suffix}/openai")
 }
 
