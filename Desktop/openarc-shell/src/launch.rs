@@ -50,7 +50,8 @@ impl From<&CefSettings> for openarc_cef::Settings {
 }
 
 /// OpenArc's data folder on Windows and Linux: `%LOCALAPPDATA%\OpenArc` on Windows, `$XDG_DATA_HOME/openarc`
-/// elsewhere. `OPENARC_DATA_DIR` replaces it, as an isolated copy for checks does.
+/// elsewhere. `OPENARC_DATA_DIR` replaces it, as an isolated copy for checks does; a Windows build compiled with
+/// `OPENARC_APP_ID` (a test install beside a real one) uses that name instead of `OpenArc`.
 /// Windows and Linux: the Chromium engine Settings ▸ General ▸ Engine picked (`BrowserChromiumEngine`, "chrome" for
 /// the Chrome engine), read from the preferences in `data` before anything starts, so `openarc-desktop` launches on
 /// it without `--openarc-engine=`. (macOS reads its own defaults.)
@@ -72,7 +73,7 @@ pub fn data_directory() -> PathBuf {
     if cfg!(windows)
         && let Some(local) = std::env::var_os("LOCALAPPDATA")
     {
-        return PathBuf::from(local).join("OpenArc");
+        return PathBuf::from(local).join(option_env!("OPENARC_APP_ID").unwrap_or("OpenArc"));
     }
     if let Some(data) = std::env::var_os("XDG_DATA_HOME") {
         return PathBuf::from(data).join("openarc");

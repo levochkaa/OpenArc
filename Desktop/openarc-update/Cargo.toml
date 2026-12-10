@@ -1,0 +1,23 @@
+[package]
+name = "openarc-update"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Updates for the Windows and Linux builds: the release feed, signature checks, downloads and installs."
+
+[dependencies]
+anyhow.workspace = true
+base64 = "0.23.1"
+ed25519-dalek = { version = "2.2.0", default-features = false, features = ["std", "hazmat"] }
+getrandom = "0.3.4"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.10.9"
+
+[target.'cfg(windows)'.dependencies]
+log.workspace = true
+
+[[bin]]
+name = "openarc-update-tool"
+path = "src/bin/openarc-update-tool.rs"

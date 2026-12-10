@@ -1,6 +1,10 @@
-//! Updates, as the Mac app runs them: Sparkle and the AppKit interface's policy in the app the shell runs in
-//! (`openarc_native::updates`), which reports the toast every window draws above its dock (`window/update_toast.rs`)
-//! and answers OpenArc ▸ Check for Updates…. Windows, Linux and a shell outside the Mac app have no updater.
+//! Updates. On the Mac, Sparkle and the AppKit interface's policy in the app the shell runs in
+//! (`openarc_native::updates`) report the toast every window draws above its dock (`window/update_toast.rs`) and
+//! answer OpenArc ▸ Check for Updates…. On Windows and Linux the shell runs the updater itself (`openarc_update`):
+//! it reads the platform's release feed at launch and every six hours while Automatic Updates is on, downloads and
+//! checks the update, shows the same toast, and installs on quit (Restart and Update quits and starts the new build).
+//! A build that was not installed (run from where it was built) has no updater; one that cannot replace itself (a
+//! system package) only offers the download.
 
 use gpui::{App, Global, actions};
 
@@ -17,26 +21,313 @@ impl Global for Updates {}
 
 /// Starts the updater, as the Mac app does once its first window shows.
 pub fn start(cx: &mut App) {
-    cx.on_action(|_: &CheckForUpdates, _| openarc_native::updates::check());
-    let (sender, receiver) = async_channel::unbounded();
-    if !openarc_native::updates::start(move |toast| {
-        sender.try_send(toast).ok();
-    }) {
-        return;
-    }
-    cx.set_global(Updates::default());
-    cx.spawn(async move |cx| {
-        while let Ok(toast) = receiver.recv().await {
-            cx.update(|cx| {
-                cx.global_mut::<Updates>().toast = toast;
-                crate::ui::window::windows::redraw_all(cx);
-            });
+    #[cfg(target_os = "macos")]
+    {
+        cx.on_action(|_: &CheckForUpdates, _| openarc_native::updates::check());
+        let (sender, receiver) = async_channel::unbounded();
+        if !openarc_native::updates::start(move |toast| {
+            sender.try_send(toast).ok();
+        }) {
+            return;
         }
-    })
-    .detach();
+        cx.set_global(Updates::default());
+        cx.spawn(async move |cx| {
+            while let Ok(toast) = receiver.recv().await {
+                cx.update(|cx| set_toast(toast, cx));
+            }
+        })
+        .detach();
+    }
+    #[cfg(not(target_os = "macos"))]
+    desktop::start(cx);
+}
+
+fn set_toast(toast: Option<Toast>, cx: &mut App) {
+    if cx.try_global::<Updates>().is_none() {
+        cx.set_global(Updates::default());
+    }
+    cx.global_mut::<Updates>().toast = toast;
+    crate::ui::window::windows::redraw_all(cx);
 }
 
 /// The toast to show, if an update is ready or failed.
 pub fn toast(cx: &App) -> Option<Toast> {
     cx.try_global::<Updates>().and_then(|updates| updates.toast.clone())
+}
+
+/// The toast's button: restart into the downloaded update, or open its download.
+pub fn perform_toast_action(cx: &mut App) {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = cx;
+        openarc_native::updates::perform_toast_action();
+    }
+    #[cfg(not(target_os = "macos"))]
+    desktop::perform_toast_action(cx);
+}
+
+/// Whether OpenArc ▸ Check for Updates… can run now.
+pub fn can_check() -> bool {
+    #[cfg(target_os = "macos")]
+    return openarc_native::updates::can_check();
+    #[cfg(not(target_os = "macos"))]
+    desktop::CAN_CHECK.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The toast's Automatic Updates checkbox and Settings' switch, once the preference holds the new value.
+pub fn set_automatic(enabled: bool, cx: &mut App) {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = cx;
+        openarc_native::updates::set_automatic(enabled);
+    }
+    #[cfg(not(target_os = "macos"))]
+    if enabled {
+        desktop::check(false, cx);
+    }
+}
+
+/// Whether this build updates itself: Settings shows the update rows only then.
+pub fn available() -> bool {
+    #[cfg(target_os = "macos")]
+    return true;
+    #[cfg(not(target_os = "macos"))]
+    !openarc_update::asset_kinds().is_empty()
+}
+
+#[cfg(not(target_os = "macos"))]
+mod desktop {
+    use std::{
+        path::Path,
+        sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        },
+        time::Duration,
+    };
+
+    use anyhow::{Context as _, Result, bail};
+    use gpui::{App, Global};
+    use openarc_update::{Feed, Staged, Transport, Updater};
+
+    use super::{CheckForUpdates, Toast, set_toast};
+    use crate::ui::settings::{prefs, strings::t};
+
+    /// Between automatic checks.
+    const INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+    /// After launch, before the first: the windows and pages come first.
+    const FIRST_CHECK: Duration = Duration::from_secs(15);
+
+    /// The shell's own HTTP: WinHTTP on Windows, the system's libcurl on Linux.
+    struct NativeHttp;
+
+    impl Transport for NativeHttp {
+        fn get(&self, url: &str) -> Result<Vec<u8>> {
+            match openarc_native::request("GET", url, &[("Accept", "application/json")], None) {
+                Some((status, body)) if (200..300).contains(&status) => Ok(body),
+                Some((status, _)) => bail!("the server answered {status}"),
+                None => bail!("the server cannot be reached"),
+            }
+        }
+
+        fn download(&self, url: &str, destination: &Path) -> Result<()> {
+            match openarc_native::download(url, destination, &mut |_| true) {
+                Ok(status) if (200..300).contains(&status) => Ok(()),
+                Ok(status) => bail!("the server answered {status}"),
+                Err(error) => bail!("{error}"),
+            }
+        }
+    }
+
+    enum State {
+        Idle,
+        Checking,
+        /// Downloaded and checked: installs on quit.
+        Ready(Staged),
+        /// This install cannot replace itself: the toast opens the release's page.
+        Notice(String),
+        /// The last check or download failed; the toast's button tries again.
+        Failed,
+    }
+
+    struct Desktop {
+        updater: Arc<Updater<NativeHttp>>,
+        state: State,
+        /// Restart and Update: the quit starts the new build.
+        relaunch: bool,
+    }
+
+    impl Global for Desktop {}
+
+    pub(super) fn start(cx: &mut App) {
+        if openarc_update::asset_kinds().is_empty() {
+            log::info!("no updater: this build was not installed by its installer");
+            return;
+        }
+        let updater = Updater::new(NativeHttp, crate::launch::data_directory().join("Updates"));
+        let state = match updater.staged() {
+            Some(staged) => State::Ready(staged),
+            None => {
+                // The installer of the update now running, or a download of an older build.
+                updater.clear_staged();
+                State::Idle
+            }
+        };
+        log::info!("updates: version {} ({}), feed {}", openarc_update::VERSION, openarc_update::BUILD, feed_url());
+        cx.set_global(Desktop { updater: Arc::new(updater), state, relaunch: false });
+        show(cx);
+        cx.on_action(|_: &CheckForUpdates, cx| check(true, cx));
+        cx.on_app_quit(|cx| {
+            install_on_quit(cx);
+            async {}
+        })
+        .detach();
+        cx.spawn(async move |cx| {
+            cx.background_executor().timer(FIRST_CHECK).await;
+            loop {
+                cx.update(|cx| {
+                    if prefs::flag(prefs::key::AUTOMATIC_UPDATES, true) {
+                        check(false, cx);
+                    }
+                });
+                cx.background_executor().timer(INTERVAL).await;
+            }
+        })
+        .detach();
+    }
+
+    fn feed_url() -> String {
+        openarc_update::feed_url(openarc_update::OS, &channel())
+    }
+
+    fn channel() -> String {
+        prefs::text(prefs::key::UPDATE_CHANNEL).filter(|channel| channel == "beta").unwrap_or_else(|| "stable".into())
+    }
+
+    /// The toast for the state.
+    fn show(cx: &mut App) {
+        let checking = cx.try_global::<Desktop>().is_none_or(|desktop| matches!(desktop.state, State::Checking));
+        CAN_CHECK.store(!checking, Ordering::Relaxed);
+        let toast = cx.try_global::<Desktop>().and_then(|desktop| match &desktop.state {
+            State::Ready(_) => {
+                Some(Toast { title: t("browser.updates.ready.title"), action: t("browser.updates.restart_action") })
+            }
+            State::Notice(_) => {
+                Some(Toast { title: t("browser.updates.ready.title"), action: t("browser.updates.download_action") })
+            }
+            State::Failed => {
+                Some(Toast { title: t("browser.updates.failed.title"), action: t("browser.updates.download_action") })
+            }
+            State::Idle | State::Checking => None,
+        });
+        set_toast(toast, cx);
+    }
+
+    /// The updater runs and is not checking now (the app menu's Check for Updates…).
+    pub(super) static CAN_CHECK: AtomicBool = AtomicBool::new(false);
+
+    /// Reads the feed and, with a newer build, downloads it; `manual` (Check for Updates…) also says when there is
+    /// none or the check failed.
+    pub(super) fn check(manual: bool, cx: &mut App) {
+        if !cx.has_global::<Desktop>() {
+            return;
+        }
+        let desktop = cx.global_mut::<Desktop>();
+        match desktop.state {
+            State::Checking => return,
+            // Downloaded already; a newer build replaces it at the next check after its install.
+            State::Ready(_) if !manual => return,
+            _ => {}
+        }
+        let previous = std::mem::replace(&mut desktop.state, State::Checking);
+        let updater = desktop.updater.clone();
+        CAN_CHECK.store(false, Ordering::Relaxed);
+        let channel = channel();
+        let work = cx.background_executor().spawn(async move { find_and_download(&updater, &channel) });
+        cx.spawn(async move |cx| {
+            let outcome = work.await;
+            cx.update(|cx| {
+                if !cx.has_global::<Desktop>() {
+                    return;
+                }
+                let desktop = cx.global_mut::<Desktop>();
+                desktop.state = match outcome {
+                    Ok(Found::Staged(staged)) => {
+                        log::info!("update {} ({}) downloaded and checked", staged.version, staged.build);
+                        State::Ready(staged)
+                    }
+                    Ok(Found::Notice(page)) => State::Notice(page),
+                    Ok(Found::Nothing) => match previous {
+                        State::Ready(staged) => State::Ready(staged),
+                        _ => State::Idle,
+                    },
+                    Err(error) => {
+                        log::warn!("update check failed: {error:#}");
+                        State::Failed
+                    }
+                };
+                let up_to_date = matches!(desktop.state, State::Idle);
+                show(cx);
+                if manual && up_to_date {
+                    let message = format!(
+                        "OpenArc {} ({}) is the newest version available.",
+                        openarc_update::VERSION,
+                        openarc_update::BUILD
+                    );
+                    crate::ui::dialogs::alert_then(cx, "You're up to date!", &message, &["OK"], |_, _| {});
+                }
+            });
+        })
+        .detach();
+    }
+
+    enum Found {
+        Nothing,
+        Staged(Staged),
+        Notice(String),
+    }
+
+    fn find_and_download(updater: &Updater<NativeHttp>, channel: &str) -> Result<Found> {
+        let Some(feed) = updater.check(channel)? else { return Ok(Found::Nothing) };
+        let asset = feed.asset(openarc_update::asset_kinds(), openarc_update::ARCH);
+        if !openarc_update::can_install_in_place() {
+            let page = page(&feed, asset).context("the release has no page to download it from")?;
+            return Ok(Found::Notice(page));
+        }
+        let asset = asset.with_context(|| format!("release {} has no file for this platform", feed.build))?;
+        Ok(Found::Staged(updater.download(&feed, asset)?))
+    }
+
+    fn page(feed: &Feed, asset: Option<&openarc_update::Asset>) -> Option<String> {
+        feed.download_page(asset).map(str::to_owned)
+    }
+
+    pub(super) fn perform_toast_action(cx: &mut App) {
+        if !cx.has_global::<Desktop>() {
+            return;
+        }
+        let desktop = cx.global_mut::<Desktop>();
+        match &desktop.state {
+            State::Ready(_) => {
+                desktop.relaunch = true;
+                // As ⌘Q: the windows save the session (and may ask about open tabs); the quit installs.
+                crate::ui::window::windows::quit_on_request(cx);
+            }
+            State::Notice(page) => {
+                let page = page.clone();
+                crate::ui::settings::open_url(&page, cx);
+            }
+            State::Failed => check(true, cx),
+            State::Idle | State::Checking => {}
+        }
+    }
+
+    /// The app quits with a downloaded update: its installer replaces the app once the process is gone.
+    fn install_on_quit(cx: &mut App) {
+        let Some(desktop) = cx.try_global::<Desktop>() else { return };
+        let State::Ready(staged) = &desktop.state else { return };
+        if let Err(error) = openarc_update::install(staged, desktop.relaunch) {
+            log::error!("cannot install update {}: {error:#}", staged.build);
+        }
+    }
 }

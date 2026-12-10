@@ -5,6 +5,10 @@ use openarc_shell::{CefSettings, EngineChoice, LaunchOptions, data_directory, sa
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).is_some_and(|arg| arg == "--version") {
+        println!("OpenArc {} ({})", openarc_update::VERSION, openarc_update::BUILD);
+        return;
+    }
     // `openarc mcp`, `openarc tabs` and the rest of the command line agents run, as the Mac app's `openarc` tool.
     if let Some(code) = openarc_shell::agent::client::run(&args[1.min(args.len())..]) {
         std::process::exit(code);

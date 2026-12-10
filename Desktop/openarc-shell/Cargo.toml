@@ -34,6 +34,8 @@ uds_windows = "1.2.1"
 # The system's web view on Windows and Linux (WebView2, WebKitGTK), the Mac's WebKit engine's counterpart.
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 openarc-webview.workspace = true
+# The Windows and Linux updater (the Mac app updates through Sparkle).
+openarc-update.workspace = true
 
 [features]
 # CEF, the default engine. The shell library Chrome loads on Windows and Linux (the Chrome engine) leaves it out:

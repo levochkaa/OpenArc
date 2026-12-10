@@ -20,8 +20,9 @@ pub(super) fn render(
     cx: &mut Context<SettingsWindow>,
 ) -> Vec<AnyElement> {
     let hosted = super::accounts::hosted_service_enabled();
-    // Windows and Linux have no updater, channel or edition yet: their builds are installed by hand.
-    let updates = cfg!(target_os = "macos");
+    // Windows and Linux update an installed build (`ui/updates.rs`); a build run where it was built has no updater.
+    // Editions are the Mac's.
+    let updates = crate::ui::updates::available();
     let mut general = Vec::new();
     general.extend(updates.then(|| toggle(
         "automatic-updates",
@@ -30,8 +31,8 @@ pub(super) fn render(
         key::AUTOMATIC_UPDATES,
         true,
         colors,
-        // The Mac app's updater takes it at once, as the toast's checkbox does.
-        |on, _| openarc_native::updates::set_automatic(on),
+        // The updater takes it at once, as the toast's checkbox does.
+        |on, cx| crate::ui::updates::set_automatic(on, cx),
     )));
     if hosted && updates {
         general.push(string_picker(
@@ -44,6 +45,7 @@ pub(super) fn render(
             colors,
             window,
         ));
+        #[cfg(target_os = "macos")]
         general.push(string_picker(
             "update-edition",
             "browser.settings.general.update_edition",
@@ -179,6 +181,7 @@ pub(super) fn render(
 }
 
 /// The edition this bundle is (`BrowserEdition.current`), which updates install unless another is chosen.
+#[cfg(target_os = "macos")]
 fn installed_edition() -> String {
     openarc_native::settings::info_string("OpenArcEdition")
         .map(|edition| edition.trim().to_lowercase())

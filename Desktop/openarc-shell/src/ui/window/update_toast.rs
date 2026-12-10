@@ -2,7 +2,7 @@
 //! a 24 pt pill with "New OpenArc Version Available" (or "Update Failed") that rises from behind the dock as an update
 //! is ready, the list making room for it at once, and opens into a card 0.3 s after the pointer comes over it while
 //! the app is active: the Automatic Updates checkbox and the gradient Restart and Update (or Download Update) button.
-//! Its state comes from the Mac app's updater (`ui/updates.rs`).
+//! Its state comes from the updater (`ui/updates.rs`): the Mac app's, or the shell's own on Windows and Linux.
 
 use std::time::Duration;
 
@@ -153,7 +153,7 @@ impl BrowserWindow {
                 .child(controls::text("Automatic Updates", 12., FontWeight::NORMAL, gray(foreground, 0.85)))
                 .on_click(move |_, _, cx| {
                     prefs::set_flag(prefs::key::AUTOMATIC_UPDATES, !automatic);
-                    openarc_native::updates::set_automatic(!automatic);
+                    crate::ui::updates::set_automatic(!automatic, cx);
                     crate::ui::window::windows::redraw_all(cx);
                 })
         };
@@ -186,7 +186,7 @@ impl BrowserWindow {
                     .pt(px(2.))
                     .child(controls::text(toast.action.clone(), 12., FontWeight::MEDIUM, gpui::white())),
             )
-            .on_click(|_, _, _| openarc_native::updates::perform_toast_action());
+            .on_click(|_, _, cx| crate::ui::updates::perform_toast_action(cx));
         let card = div()
             .id("browser.update.toast")
             .role(Role::Group)
