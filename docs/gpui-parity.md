@@ -170,6 +170,51 @@ The whole scenario runs after each change to shared code, so a fix in one place 
 
 ## Where it stands
 
+**The steps above 2 %, played again (2026-12-11, 02:00–04:00, fresh builds).** With nobody at the Mac, `--pointer`
+and the idle gate, each in a group from the fixture with the steps it builds on. Found and fixed in the shell: Up,
+Down and ⌘↑/⌘↓ put the chosen row's address or search in the command bar's field, as AppKit's
+`previewDisplayText` does (`command-bar-previous-group` showed the typed "gr" where AppKit shows the row's address);
+⌘B in an Easel's text and in a note opened the chat instead of setting bold (a binding of no context ranks with the
+deepest context's, the later one first, and the menus' were bound after the editors'; `easel-bold` to
+`-struck` 2.1 % to 0.6 %, and every step after them, which kept the chat open); GPUI's `MouseExited` left the
+window's pointer position inside, so the Library button's tooltip and tray stayed after the pointer left (GPUI
+patch 0033); labels keep a text cell's 2 pt inset in the downloads tray, the site controls, the folder preview and
+the toolbar palette, and AppKit's surfaces fill and stroke their frame half a point in (the site controls' keys,
+badges and chip; the folder preview's border took room and pushed its rows down a point); a tooltip's key cap
+drew its face only over the cap's padded middle; an emoji sat 0.3 pt low; the create menu's keys a point low;
+byte counts kept a fraction's trailing zero ("11.0 MB", "2.0 MB"). In AppKit: View ▸ Add Add-on to WebKit Pages from
+the background ran its prompt app-modal, which only asked for attention (`webkit-addon-prompt`); it is a sheet on
+the browser window now. In the harness: hovers and trays are captured with the copy's windows only
+(`parity/shot.swift`), not the other apps around them; the pointer rests right of both windows after a hover;
+About, the Task Manager and Settings are captured inactive in front runs too; a pop-up's menu fading out no longer
+passes for the sheet it opened (`settings-engine-relaunch` could not be captured); a composite step settles on its
+composite (`devtools-split-open` caught AppKit's tools window mid-dock); Accounts is shown again before the shared
+links are read.
+
+| Step | Before | After | Left |
+| --- | --- | --- | --- |
+| `icon-picker` | 6.7 % | 1.2 % | |
+| `site-controls`, `-reader-open`, `-dark-open`, `-lit` | 4.9–5.0 % | 1.6 % | |
+| `webapp-extensions`, `-selected` | 5.6 %, 1.6 % | 1.9 %, 1.3 % | |
+| `command-bar-search-tooltip` | 5.0 % | 2.9 % | AppKit strokes the panel's border on its edge, GPUI inside it; the field's globe |
+| `library-tooltip`, `tray-tooltip` | 4.0 %, 4.1 % | 0.9 %, 2.0 % | The downloads' ages ("35 seconds ago" against "19 seconds ago") |
+| `pinned-close-hover` | 3.7 % | 0.7 % | |
+| `task-manager`, `about` | 3.7 %, 2.5 % | 2.5 %, 2.4 % | Each copy's own processes and name |
+| `folder-preview`, `share` | 3.3 %, 3.0 % | 1.9 %, 1.4 % | |
+| `create-menu`, `toolbar-customize` and the palette's steps | 2.1 %, 2.3 % | 1.5 %, 2.1 % | |
+| `webapp-new-boost` | 100 % | 1.2 % | Its group had started without the web app open |
+| `settings-engine-relaunch` | 100 % | 0.1 % | |
+| `crash-peek-reloaded`, `devtools-split-open` | 70 %, 26.6 % | 0.2 %, 0.4 % | |
+| `webkit-addon-prompt` | 9.8 % | 0.1 % | |
+| `export-data` | 93 % | 4.6 % | Both save sheets alike, GPUI's a point higher on Settings, whose toolbar items sit a point lower than AppKit's |
+| `settings-general` | 2.1 % | 2.1 % | The Interface row's detail wraps a word earlier |
+
+Not played again: `plugin-toolbar`, `plugin-view`, `easel-fixture-*`, `onboarding-look` (2.2 % in this run),
+`max-tidy-done`, `blocked-page-open` (2.0–2.9 %: glyph edges, a hover under a resting pointer that the parked
+pointer now avoids). Also found: an Easel tab sent to a page by its address goes Back to the Easel in AppKit and
+stays on the page in GPUI (the Easel is no page of the engine's history); GPUI's command bar completes no typed
+text inline (AppKit's `inlineCompletionSuffix`).
+
 **The background run (2026-12-10, Debug build, `./build.sh build` and `parity.py prepare` fresh).** The whole
 scenario again after the night's changes, 606 steps in 31 groups of 20 in its order, each from the fixture, in the
 background only (no `--pointer`, no front: someone used the Mac): 465 steps played, 141 skipped as front or pointer
