@@ -57,6 +57,9 @@ struct Page {
     hidden: bool,
     /// The scripts added for the current document's address, removed when the next navigation starts.
     scripts: Vec<String>,
+    /// The current navigation's scripts, also run as its content starts loading: WebView2 may create the document
+    /// before it has the scripts added as the navigation started.
+    sources: Vec<String>,
     find: Option<ICoreWebView2Find>,
     find_text: String,
     /// The page's address, as the blocker asks for requests' pages.
@@ -314,6 +317,7 @@ pub unsafe fn create_page(
         private: ephemeral,
         hidden,
         scripts: Vec::new(),
+        sources: Vec::new(),
         find: None,
         find_text: String::new(),
         url: url.to_owned(),
@@ -541,6 +545,20 @@ fn set_up(
             })),
             &mut token,
         );
+        let _ = webview.add_ContentLoading(
+            &ContentLoadingEventHandler::create(Box::new(move |sender, _| {
+                let Some(sender) = sender else { return Ok(()) };
+                let sources = with_state(|state| state.pages.get(&id).map(|page| page.sources.clone()));
+                for source in sources.unwrap_or_default() {
+                    let _ = sender.ExecuteScript(
+                        &HSTRING::from(source),
+                        &ExecuteScriptCompletedHandler::create(Box::new(|_, _| Ok(()))),
+                    );
+                }
+                Ok(())
+            })),
+            &mut token,
+        );
         let completed_loading = loading.clone();
         let _ = webview.add_NavigationCompleted(
             &NavigationCompletedEventHandler::create(Box::new(move |sender, _| {
@@ -746,6 +764,7 @@ fn install_scripts(id: PageId, webview: &ICoreWebView2, url: &str) {
     let old = with_state(|state| {
         state.pages.get_mut(&id).map(|page| {
             page.url = url.to_owned();
+            page.sources.clear();
             std::mem::take(&mut page.scripts)
         })
     });
@@ -757,11 +776,19 @@ fn install_scripts(id: PageId, webview: &ICoreWebView2, url: &str) {
         if url.is_empty() || !(url.starts_with("http:") || url.starts_with("https:") || url.starts_with("file:")) {
             return;
         }
-        for source in crate::document_scripts(id, url, url, true) {
+        for (index, source) in crate::document_scripts(id, url, url, true).into_iter().enumerate() {
+            // Runs once a document, from whichever comes first: WebView2's document start or the content's.
+            let key = scripts::serde_json_string(&format!("{}{index}", scripts::once_key()));
             let guarded = format!(
-                "if (window.top === window && location.href === {}) {{\n{source}\n}}",
+                "if (window.top === window && location.href === {} && !window[{key}]) {{\n\
+                 Object.defineProperty(window, {key}, {{ value: true }});\n{source}\n}}",
                 scripts::serde_json_string(url)
             );
+            with_state(|state| {
+                if let Some(page) = state.pages.get_mut(&id) {
+                    page.sources.push(guarded.clone());
+                }
+            });
             let _ = webview.AddScriptToExecuteOnDocumentCreated(
                 &HSTRING::from(guarded),
                 &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(move |_, script_id| {
@@ -820,6 +847,7 @@ fn new_window(opener: PageId, args: ICoreWebView2NewWindowRequestedEventArgs) {
                     private,
                     hidden: false,
                     scripts: Vec::new(),
+                    sources: Vec::new(),
                     find: None,
                     find_text: String::new(),
                     url: url.clone(),

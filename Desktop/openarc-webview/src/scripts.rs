@@ -16,6 +16,13 @@ fn token() -> &'static str {
     })
 }
 
+/// The prefix of the window properties that mark a document's scripts as run, so WebView2's two paths run each
+/// once.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn once_key() -> String {
+    format!("{}Ran", token())
+}
+
 /// The JavaScript function that sends `{kind, value}` to the layer.
 const POST: &str = "(kind, value) => { try { const channel = window.webkit && window.webkit.messageHandlers && \
                     window.webkit.messageHandlers.openArc ? window.webkit.messageHandlers.openArc : \
