@@ -1,0 +1,1039 @@
+//! Ladybird on Linux (docs/ladybird-engine.md): `openarc-ladybird`, a process of its own built from Ladybird with
+//! OpenArc's layer (`Ladybird/engine/linux`), plays the part the layer plays inside the Mac app's process. It runs
+//! Ladybird's application, shows each page in an X11 window it makes inside the page's holder and takes the page's
+//! input there. The shell drives it over a socket: one JSON object per line each way, commands (`"c"`) from here and
+//! events (`"e"`) back, which a thread reads and [`dispatch`] turns into the windows' [`PageEvent`]s on the main
+//! thread. Pages, permission prompts and dialogs carry [`PAGE_TAG`], downloads [`DOWNLOAD_TAG`], as on the Mac.
+
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    ffi::c_void,
+    io::{BufRead, BufReader, Write},
+    os::unix::{io::AsRawFd, net::UnixStream, process::CommandExt},
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    rc::Rc,
+    sync::OnceLock,
+    time::Duration,
+};
+
+use serde_json::{Value, json};
+
+use super::{Download, DownloadState, MediaAction, PageCommand, PageEngine, PageEvent, PageId};
+
+pub use super::ladybird::PAGE_TAG;
+/// The bit Ladybird's downloads carry, as the Mac's layer tags them.
+pub const DOWNLOAD_TAG: u32 = 0x8000_0000;
+
+/// What the host sent, waiting for the main thread.
+fn replies() -> &'static (async_channel::Sender<Value>, async_channel::Receiver<Value>) {
+    static REPLIES: OnceLock<(async_channel::Sender<Value>, async_channel::Receiver<Value>)> = OnceLock::new();
+    REPLIES.get_or_init(async_channel::unbounded)
+}
+
+/// Hands the host's events to [`dispatch`] on the main thread for the rest of the process. Call once, as the first
+/// window opens.
+pub fn run_dispatcher(cx: &mut gpui::App) {
+    let receiver = replies().1.clone();
+    cx.spawn(async move |cx| {
+        while let Ok(message) = receiver.recv().await {
+            cx.update(|cx| dispatch(message, cx));
+        }
+    })
+    .detach();
+}
+
+/// The host's executable beside the shell's: `ladybird/bin/openarc-ladybird` next to the `openarc` executable or the
+/// Chrome engine's folder; `OPENARC_LADYBIRD_HOST` names another.
+pub fn host_executable() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("OPENARC_LADYBIRD_HOST").map(PathBuf::from) {
+        return path.is_file().then_some(path);
+    }
+    let program = std::env::current_exe().ok()?;
+    program
+        .ancestors()
+        .skip(1)
+        .take(2)
+        .map(|folder| folder.join("ladybird/bin/openarc-ladybird"))
+        .find(|path| path.is_file())
+}
+
+/// Whether this build carries Ladybird and a display it can show pages on.
+pub fn available() -> bool {
+    std::env::var_os("DISPLAY").is_some() && host_executable().is_some()
+}
+
+type TextDone = Box<dyn FnOnce(Option<String>)>;
+type BytesDone = Box<dyn FnOnce(Option<Vec<u8>>)>;
+
+/// What the shell keeps about a page: what it needs to answer synchronously, and its sign-in's state.
+#[derive(Default)]
+struct PageState {
+    zoom_level: f64,
+    url: String,
+    private: bool,
+    loading: bool,
+    /// A sign-in typed into the page: username, password, the address of its form, and whether the form was sent.
+    sign_in: Option<(String, String, String, bool)>,
+    reported_form: Option<String>,
+    watching: bool,
+}
+
+struct Host {
+    /// Lines to the host, written by a thread of its own so the main thread never waits on the socket.
+    commands: std::sync::mpsc::Sender<String>,
+    child: RefCell<Option<Child>>,
+    events: async_channel::Sender<PageEvent>,
+    next_page: Cell<u64>,
+    next_request: Cell<u64>,
+    texts: RefCell<HashMap<u64, TextDone>>,
+    pictures: RefCell<HashMap<u64, BytesDone>>,
+    pages: RefCell<HashMap<PageId, PageState>>,
+    /// The key each permission prompt's answer holds for (its kind and site).
+    prompts: RefCell<HashMap<u64, String>>,
+    /// Pages the host opened (`window.open`), until the shell places them.
+    opened: RefCell<Vec<PageId>>,
+}
+
+thread_local! {
+    static HOST: RefCell<Option<Rc<Host>>> = const { RefCell::new(None) };
+    /// Where a web sign-in's end (`openarc-auth://…`) goes.
+    static SIGN_IN: RefCell<Option<Rc<dyn Fn(PageId, &str)>>> = const { RefCell::new(None) };
+    /// The keys the windows keep from pages, as `reserve_key` got them.
+    static RESERVED: RefCell<Vec<Value>> = const { RefCell::new(Vec::new()) };
+}
+
+fn host() -> Option<Rc<Host>> {
+    HOST.with_borrow(Clone::clone)
+}
+
+/// Where a web sign-in's callback goes (the account settings' handler), as Chrome's pages hand it over.
+pub fn set_sign_in_callback(handler: impl Fn(PageId, &str) + 'static) {
+    SIGN_IN.with_borrow_mut(|slot| *slot = Some(Rc::new(handler)));
+}
+
+fn send(value: Value) {
+    if let Some(host) = host() {
+        host.send(value);
+    }
+}
+
+impl Host {
+    fn send(&self, value: Value) {
+        self.commands.send(value.to_string()).ok();
+    }
+
+    fn request(&self) -> u64 {
+        let id = self.next_request.get() + 1;
+        self.next_request.set(id);
+        id
+    }
+
+    fn event(&self, event: PageEvent) {
+        self.events.try_send(event).ok();
+    }
+}
+
+/// Starts the host with its profile in `data` (`Ladybird` or `Ladybird-<suffix>` beside Chromium's data) and
+/// Ladybird's own switches; its pages report into `events`.
+pub fn start(data: &Path, args: &[String], events: async_channel::Sender<PageEvent>) -> bool {
+    if host().is_some() {
+        return true;
+    }
+    let Some(executable) = host_executable() else {
+        log::error!("this build has no Ladybird engine");
+        return false;
+    };
+    let (shell_end, host_end) = match UnixStream::pair() {
+        Ok(pair) => pair,
+        Err(error) => {
+            log::error!("cannot talk to Ladybird: {error}");
+            return false;
+        }
+    };
+    std::fs::create_dir_all(data).ok();
+    let mut command = Command::new(&executable);
+    command
+        .arg("--openarc-fd=3")
+        .arg(format!("--openarc-data={}", data.display()))
+        .args(args.iter().skip(1))
+        .stdin(Stdio::null());
+    // What Ladybird and its helpers print goes to a log in its profile, `openarc-ladybird.log`.
+    if let Ok(log) = std::fs::File::create(data.join("openarc-ladybird.log")) {
+        if let Ok(copy) = log.try_clone() {
+            command.stdout(copy);
+        }
+        command.stderr(log);
+    }
+    let host_fd = host_end.as_raw_fd();
+    // SAFETY: only async-signal-safe calls between fork and exec: the host's end becomes descriptor 3.
+    unsafe {
+        command.pre_exec(move || {
+            if host_fd == 3 {
+                let flags = libc_fcntl(3, F_GETFD, 0);
+                libc_fcntl(3, F_SETFD, flags & !FD_CLOEXEC);
+            } else if libc_dup2(host_fd, 3) < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let child = match command.spawn() {
+        Ok(child) => child,
+        Err(error) => {
+            log::error!("Ladybird did not start ({}): {error}", executable.display());
+            return false;
+        }
+    };
+    drop(host_end);
+    let Ok(reader) = shell_end.try_clone() else { return false };
+    let (commands, lines) = std::sync::mpsc::channel::<String>();
+    let mut writer = shell_end;
+    std::thread::Builder::new()
+        .name("ladybird-commands".into())
+        .spawn(move || {
+            while let Ok(line) = lines.recv() {
+                if writer.write_all(line.as_bytes()).and_then(|()| writer.write_all(b"\n")).is_err() {
+                    break;
+                }
+            }
+        })
+        .ok();
+    let sender = replies().0.clone();
+    std::thread::Builder::new()
+        .name("ladybird-events".into())
+        .spawn(move || {
+            for line in BufReader::new(reader).lines() {
+                let Ok(line) = line else { break };
+                match serde_json::from_str::<Value>(&line) {
+                    Ok(value) => {
+                        sender.try_send(value).ok();
+                    }
+                    Err(error) => log::warn!("Ladybird sent a line that is no JSON: {error}"),
+                }
+            }
+            sender.try_send(json!({ "e": "gone" })).ok();
+        })
+        .ok();
+    let host = Rc::new(Host {
+        commands,
+        child: RefCell::new(Some(child)),
+        events,
+        next_page: Cell::new(0),
+        next_request: Cell::new(0),
+        texts: RefCell::new(HashMap::new()),
+        pictures: RefCell::new(HashMap::new()),
+        pages: RefCell::new(HashMap::new()),
+        prompts: RefCell::new(HashMap::new()),
+        opened: RefCell::new(Vec::new()),
+    });
+    HOST.with_borrow_mut(|slot| *slot = Some(host.clone()));
+    // Downloads go into the folder Settings chose, also after it changes.
+    let follow = || {
+        let (folder, _) = crate::ui::downloads::folder();
+        send(json!({ "c": "download_dir", "path": folder.to_string_lossy() }));
+    };
+    follow();
+    openarc_native::settings::observe_defaults(follow);
+    let reserved = RESERVED.with_borrow(Clone::clone);
+    if !reserved.is_empty() {
+        host.send(json!({ "c": "reserve", "keys": reserved }));
+    }
+    log::info!("Ladybird runs in its own process ({})", executable.display());
+    true
+}
+
+// The few libc calls the child makes between fork and exec, without the libc crate.
+const F_GETFD: i32 = 1;
+const F_SETFD: i32 = 2;
+const FD_CLOEXEC: i32 = 1;
+unsafe extern "C" {
+    #[link_name = "fcntl"]
+    fn libc_fcntl(fd: i32, command: i32, argument: i32) -> i32;
+    #[link_name = "dup2"]
+    fn libc_dup2(old: i32, new: i32) -> i32;
+}
+
+/// Hands the built-in blocker's lists turned on and the sites where nothing blocks to Ladybird's own blocker.
+pub fn set_content_blocker(lists: &[(&str, &str)], sites: &[String]) {
+    let lists: serde_json::Map<String, Value> =
+        lists.iter().map(|(kind, text)| ((*kind).to_owned(), Value::String((*text).to_owned()))).collect();
+    send(json!({ "c": "blocker", "lists": lists, "sites": sites }));
+}
+
+/// The pages close with the host, which pauses its downloads as the app quits.
+pub fn quit() {
+    send(json!({ "c": "quit" }));
+}
+
+/// The text of a JSON value as the engines' `evaluate` answers it: strings as they are, other values as JSON, `None`
+/// for null.
+fn answer_text(value: &Value) -> Option<String> {
+    match value {
+        Value::Null => None,
+        Value::String(text) => Some(text.clone()),
+        other => Some(other.to_string()),
+    }
+}
+
+/// Runs `source` as Ladybird's console input in the page and answers its result as JSON text (`None` when the input
+/// threw, did not parse or got no answer in 2 seconds).
+fn console(page: PageId, source: &str, done: TextDone) {
+    let Some(host) = host() else {
+        done(None);
+        return;
+    };
+    let id = host.request();
+    host.texts.borrow_mut().insert(id, done);
+    host.send(json!({ "c": "console", "page": page, "id": id, "source": source }));
+}
+
+/// The page's answer to `script` as `{"value": …}` or `{"error": "…"}`, as the Mac's layer gets it
+/// (`evaluateRawScript:`): an expression runs inside a wrapper that keeps its value, or its promise's result, in the
+/// page as JSON, read back until it settles (5 seconds at most); statements do not parse there and run as they are.
+fn evaluate_raw(page: PageId, script: &str, done: TextDone) {
+    let Some(host) = host() else {
+        done(None);
+        return;
+    };
+    let token = format!("__openArcEvaluation{}", host.request());
+    let wrapped = format!(
+        "window.{token} = {{ done: false }}; (() => {{ const box = window.{token};\
+         const finish = (k, r) => {{ box.done = true; try {{ box.text = JSON.stringify(k === 'value' ? {{ value: r === undefined ? null : r }} : {{ error: String(r && r.message || r) }}); }}\
+         catch (e) {{ box.text = JSON.stringify({{ value: String(r) }}); }} }};\
+         try {{ Promise.resolve((\n{script}\n)).then((r) => finish('value', r), (e) => finish('error', e)); }} catch (e) {{ finish('error', e); }} }})(); 0"
+    );
+    let read = format!(
+        "(() => {{ const box = window.{token}; if (!box || !box.done) return '__openArcPending__'; delete window.{token}; return box.text; }})()"
+    );
+    let script = script.to_owned();
+    console(
+        page,
+        &wrapped,
+        Box::new(move |answer| {
+            if answer.is_some() {
+                poll(page, read, std::time::Instant::now() + Duration::from_secs(5), done);
+                return;
+            }
+            console(
+                page,
+                &script,
+                Box::new(move |answer| {
+                    let Some(answer) = answer else {
+                        done(Some(r#"{"error":"The script threw or did not parse"}"#.to_owned()));
+                        return;
+                    };
+                    let mut value: Value = serde_json::from_str(&answer).unwrap_or(Value::Null);
+                    // The console describes undefined and the like as {"type": …}.
+                    if value.get("type").is_some() {
+                        value = Value::Null;
+                    }
+                    done(Some(json!({ "value": value }).to_string()));
+                }),
+            );
+        }),
+    );
+}
+
+fn poll(page: PageId, read: String, deadline: std::time::Instant, done: TextDone) {
+    let again = read.clone();
+    console(
+        page,
+        &read,
+        Box::new(move |answer| {
+            let text = answer.and_then(|answer| serde_json::from_str::<Value>(&answer).ok()).and_then(|value| match value {
+                Value::String(text) => Some(text),
+                _ => None,
+            });
+            if let Some(text) = text.filter(|text| text != "__openArcPending__") {
+                done(Some(text));
+                return;
+            }
+            if std::time::Instant::now() >= deadline {
+                done(None);
+                return;
+            }
+            later(Duration::from_millis(20), move || poll(page, again, deadline, done));
+        }),
+    );
+}
+
+/// Runs `then` on the main thread after `delay`, through the dispatcher's channel.
+fn later(delay: Duration, then: impl FnOnce() + 'static) {
+    thread_local! {
+        static LATER: RefCell<HashMap<u64, Box<dyn FnOnce()>>> = RefCell::new(HashMap::new());
+        static NEXT: Cell<u64> = const { Cell::new(0) };
+    }
+    let id = NEXT.with(|next| {
+        next.set(next.get() + 1);
+        next.get()
+    });
+    LATER.with_borrow_mut(|later| later.insert(id, Box::new(then)));
+    let sender = replies().0.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(delay);
+        sender.try_send(json!({ "e": "later", "id": id })).ok();
+    });
+    fn run(id: u64) {
+        if let Some(then) = LATER.with_borrow_mut(|later| later.remove(&id)) {
+            then();
+        }
+    }
+    RUN_LATER.with(|slot| slot.set(Some(run)));
+}
+
+thread_local! {
+    static RUN_LATER: Cell<Option<fn(u64)>> = const { Cell::new(None) };
+}
+
+/// Runs `script` in the page and answers as the engines' `evaluate` does: strings as they are, other values as JSON,
+/// `None` for undefined, null, an exception or no answer.
+fn evaluate(page: PageId, script: &str, done: TextDone) {
+    evaluate_raw(
+        page,
+        script,
+        Box::new(move |json| {
+            let value = json.and_then(|json| serde_json::from_str::<Value>(&json).ok());
+            done(value.and_then(|value| value.get("value").and_then(answer_text)));
+        }),
+    );
+}
+
+/// Keeps what the page's sign-in fields hold, and whether a form with them was sent, in `window.__openArcSignIn`;
+/// answers whether the document has a password field, and its address (the Mac's layer's script).
+const SIGN_IN_WATCH: &str = "(() => { const field = (root) => [...(root || document).querySelectorAll('input[type=password]')];\
+ const userFor = (pass) => { const inputs = [...(pass.form || document).querySelectorAll('input')];\
+   return inputs.slice(0, inputs.indexOf(pass)).reverse().find((i) => i.autocomplete === 'username' || /^(text|email|tel)$/.test(i.type)); };\
+ if (!window.__openArcSignIn) { window.__openArcSignIn = { u: '', p: '', submitted: false };\
+   const grab = (root) => { const pass = field(root).find((i) => i.value); if (!pass) return false;\
+     const user = userFor(pass); const state = window.__openArcSignIn;\
+     state.u = user ? user.value : state.u; state.p = pass.value; state.url = location.href; return true; };\
+   document.addEventListener('input', () => { grab(); }, true);\
+   document.addEventListener('submit', (e) => { if (grab(e.target)) window.__openArcSignIn.submitted = true; }, true);\
+   document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target && e.target.type === 'password' && grab()) window.__openArcSignIn.submitted = true; }, true);\
+   document.addEventListener('click', (e) => { const b = e.target && e.target.closest && e.target.closest('button, input[type=submit]');\
+     if (b && grab()) window.__openArcSignIn.submitted = true; }, true); }\
+ return JSON.stringify({ form: field().length > 0, url: location.href, state: window.__openArcSignIn }); })()";
+
+/// Looks at the page's sign-in fields: reports a password form once per address, keeps what was typed, hands a sent
+/// sign-in over, and looks again each second while the page has a password field or typed one.
+fn watch_sign_in(page: PageId) {
+    let private = host().is_none_or(|running| running.pages.borrow().get(&page).is_none_or(|state| state.private));
+    if private {
+        return;
+    }
+    evaluate(
+        page,
+        SIGN_IN_WATCH,
+        Box::new(move |text| {
+            let Some(host) = host() else { return };
+            let Some(answer) = text.and_then(|text| serde_json::from_str::<Value>(&text).ok()) else {
+                if let Some(state) = host.pages.borrow_mut().get_mut(&page) {
+                    state.watching = false;
+                }
+                return;
+            };
+            let form = answer.get("form").and_then(Value::as_bool).unwrap_or(false);
+            let url = answer.get("url").and_then(Value::as_str).unwrap_or_default().to_owned();
+            let mut report_form = None;
+            let keep_watching;
+            {
+                let mut pages = host.pages.borrow_mut();
+                let Some(state) = pages.get_mut(&page) else { return };
+                if let Some(typed) = answer.get("state") {
+                    let password = typed.get("p").and_then(Value::as_str).unwrap_or_default();
+                    if !password.is_empty() {
+                        state.sign_in = Some((
+                            typed.get("u").and_then(Value::as_str).unwrap_or_default().to_owned(),
+                            password.to_owned(),
+                            typed.get("url").and_then(Value::as_str).unwrap_or(&url).to_owned(),
+                            typed.get("submitted").and_then(Value::as_bool).unwrap_or(false),
+                        ));
+                    }
+                }
+                if form && state.reported_form.as_deref() != Some(&url) {
+                    state.reported_form = Some(url.clone());
+                    report_form = Some(url.clone());
+                }
+                keep_watching = form || state.sign_in.is_some();
+                state.watching = keep_watching;
+            }
+            if let Some(url) = report_form {
+                host.event(PageEvent::PasswordFormFound { page, frame: String::new(), url });
+            }
+            report_sign_in(page, false);
+            if keep_watching {
+                later(Duration::from_secs(1), move || watch_sign_in(page));
+            }
+        }),
+    );
+}
+
+/// Hands a sent sign-in to the shell, which asks whether to keep it: one the page marked sent, or with `leaving`, the
+/// last one typed into a page that is navigating away.
+fn report_sign_in(page: PageId, leaving: bool) {
+    let Some(host) = host() else { return };
+    let taken = {
+        let mut pages = host.pages.borrow_mut();
+        let Some(state) = pages.get_mut(&page) else { return };
+        match &state.sign_in {
+            Some((_, _, _, sent)) if *sent || leaving => {
+                state.reported_form = None;
+                state.sign_in.take()
+            }
+            _ => None,
+        }
+    };
+    let Some((username, password, url, sent)) = taken else { return };
+    let reset = if sent {
+        "(() => { window.__openArcSignIn = { u: '', p: '', submitted: false }; return 1; })()"
+    } else {
+        "(() => { window.__openArcSignIn = undefined; return 1; })()"
+    };
+    evaluate(page, reset, Box::new(|_| {}));
+    host.event(PageEvent::PasswordSubmitted { page, url, username, password });
+}
+
+/// What the host reported, on the main thread.
+pub fn dispatch(message: Value, cx: &mut gpui::App) {
+    let Some(host) = host() else { return };
+    let name = message.get("e").and_then(Value::as_str).unwrap_or_default();
+    let page = message.get("page").and_then(Value::as_u64).unwrap_or_default();
+    let text = |key: &str| message.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
+    let flag = |key: &str| message.get(key).and_then(Value::as_bool).unwrap_or(false);
+    let number = |key: &str| message.get(key).and_then(Value::as_f64).unwrap_or_default();
+    match name {
+        "ready" => log::info!("Ladybird {} is ready", text("version")),
+        "later" => {
+            if let (Some(run), Some(id)) = (RUN_LATER.with(Cell::get), message.get("id").and_then(Value::as_u64)) {
+                run(id);
+            }
+        }
+        "gone" => {
+            log::error!("Ladybird's process ended");
+            HOST.with_borrow_mut(|slot| *slot = None);
+            let pages: Vec<PageId> = host.pages.borrow().keys().copied().collect();
+            for page in pages {
+                host.event(PageEvent::RenderProcessGone { page, status: 2 });
+            }
+            let texts: Vec<TextDone> = host.texts.borrow_mut().drain().map(|(_, done)| done).collect();
+            for done in texts {
+                done(None);
+            }
+            let pictures: Vec<BytesDone> = host.pictures.borrow_mut().drain().map(|(_, done)| done).collect();
+            for done in pictures {
+                done(None);
+            }
+            if let Some(mut child) = host.child.borrow_mut().take() {
+                child.wait().ok();
+            }
+        }
+        "console" => {
+            let id = message.get("id").and_then(Value::as_u64).unwrap_or_default();
+            // Taken out first: the answer may run the next console input, which waits here too.
+            let done = host.texts.borrow_mut().remove(&id);
+            if let Some(done) = done {
+                done(message.get("text").and_then(Value::as_str).map(str::to_owned));
+            }
+        }
+        "picture" => {
+            let id = message.get("id").and_then(Value::as_u64).unwrap_or_default();
+            let done = host.pictures.borrow_mut().remove(&id);
+            if let Some(done) = done {
+                done(message.get("png").and_then(Value::as_str).and_then(openarc_core::base64::decode));
+            }
+        }
+        "address" => {
+            let url = text("url");
+            if let Some(state) = host.pages.borrow_mut().get_mut(&page) {
+                state.url = url.clone();
+            }
+            host.event(PageEvent::AddressChanged(page, url));
+        }
+        "title" => host.event(PageEvent::TitleChanged(page, text("title"))),
+        "favicon" => host.event(PageEvent::FaviconChanged(page, text("url"))),
+        "loading" => {
+            let loading = flag("loading");
+            let was_loading = host.pages.borrow_mut().get_mut(&page).map(|state| std::mem::replace(&mut state.loading, loading));
+            host.event(PageEvent::LoadingChanged {
+                page,
+                loading,
+                can_go_back: flag("back"),
+                can_go_forward: flag("forward"),
+            });
+            match (was_loading, loading) {
+                // A sign-in form usually sends itself by navigating; what its fields held goes over first.
+                (Some(false), true) => report_sign_in(page, true),
+                (Some(true), false) => {
+                    watch_sign_in(page);
+                    // Pages that build their sign-in form with script get a second look.
+                    later(Duration::from_millis(1500), move || {
+                        if host_page_idle(page) {
+                            watch_sign_in(page);
+                        }
+                    });
+                }
+                _ => {}
+            }
+        }
+        "status" => host.event(PageEvent::StatusChanged(page, text("url"))),
+        "opened" => {
+            let opened = message.get("page").and_then(Value::as_u64).unwrap_or_default();
+            let opener = message.get("opener").and_then(Value::as_u64).unwrap_or_default();
+            let private = host.pages.borrow().get(&opener).is_some_and(|state| state.private);
+            host.pages.borrow_mut().insert(opened, PageState { private, ..PageState::default() });
+            host.opened.borrow_mut().push(opened);
+            host.event(PageEvent::Opened { opener, page: opened, url: text("url"), foreground: !flag("background") });
+        }
+        "open" => host.event(PageEvent::OpenRequested {
+            opener: message.get("opener").and_then(Value::as_u64).unwrap_or_default(),
+            url: text("url"),
+            foreground: !flag("background"),
+        }),
+        "internal_url" => load_url(page, &text("url")),
+        "hand_over" => {
+            let url = text("url");
+            if let Some(callback) = SIGN_IN.with_borrow(Clone::clone) {
+                callback(page, &url);
+            }
+        }
+        "focused" => host.event(PageEvent::Focused(page)),
+        "close_requested" => host.event(PageEvent::Closed(page)),
+        "crashed" => host.event(PageEvent::RenderProcessGone { page, status: number("status") as i32 }),
+        "permission" => {
+            let prompt = message.get("prompt").and_then(Value::as_u64).unwrap_or_default();
+            host.prompts.borrow_mut().insert(prompt, text("key"));
+            host.event(PageEvent::PermissionRequested { page, prompt, origin: text("origin"), kinds: vec![text("kind")] });
+        }
+        "dialog" => {
+            let dialog = message.get("dialog").and_then(Value::as_u64).unwrap_or_default() | PAGE_TAG;
+            let kind = match number("kind") as i32 {
+                1 => super::PageDialogKind::Confirm,
+                2 => super::PageDialogKind::Prompt,
+                _ => super::PageDialogKind::Alert,
+            };
+            host.event(PageEvent::DialogRequested {
+                page,
+                dialog,
+                kind,
+                origin: text("origin"),
+                message: text("message"),
+                default_text: text("default"),
+            });
+        }
+        "dialog_closed" => {
+            let dialog = message.get("dialog").and_then(Value::as_u64).unwrap_or_default() | PAGE_TAG;
+            host.event(PageEvent::DialogClosed { page, dialog });
+        }
+        "download" => {
+            let state = match number("state") as i32 {
+                1 => DownloadState::Complete,
+                2 => DownloadState::Canceled,
+                3 => DownloadState::Interrupted,
+                _ => DownloadState::InProgress,
+            };
+            host.event(PageEvent::DownloadUpdated(Download {
+                page,
+                id: (number("id") as u32) | DOWNLOAD_TAG,
+                file_name: text("name"),
+                url: text("url"),
+                path: text("path"),
+                received_bytes: number("received") as i64,
+                total_bytes: number("total") as i64,
+                bytes_per_second: number("speed") as i64,
+                state,
+            }));
+        }
+        "fullscreen" => host.event(PageEvent::FullscreenChanged { page, fullscreen: flag("v") }),
+        "find" => host.event(PageEvent::FindResult {
+            page,
+            matches: number("matches") as i64,
+            active: number("active") as i64,
+            final_update: true,
+        }),
+        "media" => {
+            let playing = flag("playing");
+            host.event(PageEvent::AudibleChanged { page, audible: flag("audible") });
+            host.event(PageEvent::MediaChanged {
+                page,
+                audible: flag("audible"),
+                playing,
+                paused: !playing,
+                video: false,
+                title: String::new(),
+            });
+        }
+        "reserved_key" => host.event(PageEvent::ReservedKey(page, number("id") as u32)),
+        "clipboard" => cx.write_to_clipboard(gpui::ClipboardItem::new_string(text("text"))),
+        other => log::debug!("Ladybird reported {other}"),
+    }
+}
+
+fn host_page_idle(page: PageId) -> bool {
+    host().is_some_and(|host| host.pages.borrow().get(&page).is_some_and(|state| !state.loading && !state.watching))
+}
+
+/// Loads `url` in the page: the app's openarc:// pages come from the shell, Ladybird's settings from Ladybird.
+fn load_url(page: PageId, url: &str) {
+    if let Some(command) = load_command(page, url) {
+        send(command);
+    }
+}
+
+/// The command that loads `url` in `page`; `None` when the address goes elsewhere (the passwords page's link opens
+/// Settings).
+fn load_command(page: PageId, url: &str) -> Option<Value> {
+    let lower = url.to_ascii_lowercase();
+    if lower.starts_with("openarc://") || lower.starts_with("chrome://") {
+        let host_name = lower.split("://").nth(1).unwrap_or_default().split(['/', '?', '#']).next().unwrap_or_default();
+        // Ladybird's own pages for its settings and the like show under openarc://.
+        if ["settings", "about", "newtab", "support"].contains(&host_name) {
+            return Some(json!({ "c": "about", "page": page, "url": format!("about:{host_name}") }));
+        }
+        // The passwords page's Open Settings link opens Settings ▸ Passwords instead.
+        return match super::ladybird::app_page(url) {
+            super::ladybird::SchemePage::Html(_, html) => {
+                Some(json!({ "c": "html", "page": page, "url": url, "html": html }))
+            }
+            super::ladybird::SchemePage::Taken => None,
+        };
+    }
+    Some(json!({ "c": "load", "page": page, "url": url }))
+}
+
+/// The engine the windows hold for Ladybird's pages on Linux.
+pub struct LadybirdHostEngine;
+
+impl LadybirdHostEngine {
+    fn create(&self, parent: *mut c_void, size: (i32, i32), url: &str, hidden: bool, private: bool) -> Option<PageId> {
+        let host = host()?;
+        let page = PAGE_TAG | (host.next_page.get() + 1);
+        host.next_page.set(host.next_page.get() + 1);
+        host.pages.borrow_mut().insert(page, PageState { private, ..PageState::default() });
+        let mut command = json!({
+            "c": "create",
+            "page": page,
+            "parent": parent as usize as u64,
+            "w": size.0.max(1),
+            "h": size.1.max(1),
+            "hidden": hidden,
+            "private": private,
+        });
+        match load_command(page, url) {
+            Some(Value::Object(load)) if load.get("c").and_then(Value::as_str) == Some("html") => {
+                command["url"] = load["url"].clone();
+                command["html"] = load["html"].clone();
+                host.send(command);
+            }
+            Some(Value::Object(load)) if load.get("c").and_then(Value::as_str) == Some("load") => {
+                command["url"] = Value::String(url.to_owned());
+                host.send(command);
+            }
+            other => {
+                host.send(command);
+                if let Some(other) = other {
+                    host.send(other);
+                }
+            }
+        }
+        Some(page)
+    }
+}
+
+impl PageEngine for LadybirdHostEngine {
+    fn name(&self) -> &'static str {
+        "ladybird"
+    }
+
+    unsafe fn create_page(&self, parent: *mut c_void, size: (i32, i32), url: &str, hidden: bool) -> Option<PageId> {
+        self.create(parent, size, url, hidden, false)
+    }
+
+    /// Ladybird keeps one profile for the process: the shell's profiles share it on this engine.
+    unsafe fn create_page_in_profile(
+        &self,
+        parent: *mut c_void,
+        size: (i32, i32),
+        url: &str,
+        hidden: bool,
+        _profile_path: Option<&str>,
+    ) -> Option<PageId> {
+        self.create(parent, size, url, hidden, false)
+    }
+
+    unsafe fn create_private_page(&self, parent: *mut c_void, url: &str, hidden: bool) -> Option<PageId> {
+        let page = self.create(parent, (800, 600), url, hidden, true)?;
+        crate::userscripts::note_private_page(page);
+        Some(page)
+    }
+
+    fn has_private_pages(&self) -> bool {
+        true
+    }
+
+    /// Kept for `scripts_after_load`: Ladybird has no hook as a document starts.
+    fn set_document_scripts(&self, provider: Box<dyn Fn(&str) -> Vec<String>>) {
+        super::ladybird::set_document_scripts(provider);
+    }
+
+    fn load(&self, page: PageId, url: &str) {
+        load_url(page, url);
+    }
+
+    fn command(&self, page: PageId, command: PageCommand) {
+        let name = match command {
+            PageCommand::Back => "back",
+            PageCommand::Forward => "forward",
+            PageCommand::Reload => "reload",
+            PageCommand::Stop => "stop",
+        };
+        send(json!({ "c": name, "page": page }));
+    }
+
+    fn set_hidden(&self, page: PageId, hidden: bool) {
+        send(json!({ "c": "hidden", "page": page, "v": hidden }));
+    }
+
+    fn set_focus(&self, page: PageId, focus: bool) {
+        send(json!({ "c": "focus", "page": page, "v": focus }));
+    }
+
+    /// The page's window fills its holder, in device pixels.
+    fn set_bounds(&self, page: PageId, (x, y, width, height): (i32, i32, i32, i32)) {
+        send(json!({ "c": "bounds", "page": page, "x": x, "y": y, "w": width, "h": height }));
+    }
+
+    fn close(&self, page: PageId) {
+        send(json!({ "c": "close", "page": page }));
+        if let Some(host) = host() {
+            host.pages.borrow_mut().remove(&page);
+            host.opened.borrow_mut().retain(|opened| *opened != page);
+        }
+    }
+
+    /// A page Ladybird opened gets its window once the shell gives it a place.
+    unsafe fn attach_page(&self, page: PageId, parent: *mut c_void) -> bool {
+        let Some(host) = host() else { return false };
+        host.opened.borrow_mut().retain(|opened| *opened != page);
+        host.send(json!({ "c": "attach", "page": page, "parent": parent as usize as u64 }));
+        true
+    }
+
+    /// The window's shortcuts reach the shell before the page, as CEF keeps them.
+    fn reserve_key(&self, keystroke: &gpui::Keystroke, id: u32) -> bool {
+        let modifiers = &keystroke.modifiers;
+        let bits = u32::from(modifiers.control)
+            | (u32::from(modifiers.alt) << 1)
+            | (u32::from(modifiers.shift) << 2)
+            | (u32::from(modifiers.platform) << 3);
+        let key = json!({ "key": keystroke.key, "mods": bits, "id": id });
+        let keys = RESERVED.with_borrow_mut(|reserved| {
+            reserved.push(key);
+            reserved.clone()
+        });
+        send(json!({ "c": "reserve", "keys": keys }));
+        true
+    }
+
+    fn find(&self, page: PageId, text: &str, forward: bool, find_next: bool) {
+        send(json!({ "c": "find", "page": page, "text": text, "forward": forward, "next": find_next }));
+    }
+
+    fn stop_finding(&self, page: PageId) {
+        send(json!({ "c": "stop_finding", "page": page }));
+    }
+
+    fn evaluate(&self, page: PageId, script: &str, done: Box<dyn FnOnce(Option<String>)>) {
+        evaluate(page, script, done);
+    }
+
+    fn capture_preview(&self, page: PageId, pixel_width: f64, done: Box<dyn FnOnce(Option<Vec<u8>>)>) {
+        picture(page, false, [0., 0., 1., 1.], pixel_width, done);
+    }
+
+    fn capture_region(&self, page: PageId, fraction: [f64; 4], done: Box<dyn FnOnce(Option<Vec<u8>>)>) {
+        picture(page, false, fraction, 0., done);
+    }
+
+    fn set_muted(&self, page: PageId, muted: bool) {
+        send(json!({ "c": "mute", "page": page, "v": muted }));
+    }
+
+    /// Ladybird reports no media sessions; a page's players are driven by script.
+    fn control_media(&self, page: PageId, action: MediaAction) {
+        let script = match action.name() {
+            "play" => "document.querySelectorAll('video, audio').forEach((m) => m.play())",
+            "pause" => "document.querySelectorAll('video, audio').forEach((m) => m.pause())",
+            _ => return,
+        };
+        evaluate(page, script, Box::new(|_| {}));
+    }
+
+    fn exit_fullscreen(&self, page: PageId) {
+        send(json!({ "c": "exit_fullscreen", "page": page }));
+    }
+
+    /// Ladybird's prompts carry its pages' tag; the answer holds for the site until quit.
+    fn answer_permission(&self, prompt: u64, allowed: Option<bool>) {
+        let key = host().and_then(|host| host.prompts.borrow_mut().remove(&prompt)).unwrap_or_default();
+        let answer = match allowed {
+            Some(true) => 1,
+            Some(false) => 0,
+            None => -1,
+        };
+        send(json!({ "c": "permission", "prompt": prompt, "answer": answer, "key": key }));
+    }
+
+    fn answer_dialog(&self, dialog: u64, accepted: bool, text: Option<String>) {
+        send(json!({ "c": "dialog", "dialog": dialog & !PAGE_TAG, "ok": accepted, "text": text.unwrap_or_default() }));
+    }
+
+    fn cancel_download(&self, id: u32) {
+        send(json!({ "c": "cancel_download", "id": id & !DOWNLOAD_TAG }));
+    }
+
+    /// Fills a saved sign-in into the main frame while it is still on the sign-in's site, as typing would.
+    fn fill_password(&self, page: PageId, frame: &str, url_prefix: &str, username: &str, password: &str) {
+        if !frame.is_empty() {
+            return;
+        }
+        let json = |text: &str| Value::String(text.to_owned()).to_string();
+        let script = format!(
+            "((prefix, u, p) => {{ const href = location.href;\
+             if (!href.startsWith(prefix) || (href.length > prefix.length && !'/:'.includes(href[prefix.length]))) return false;\
+             const pass = [...document.querySelectorAll('input[type=password]')].find((i) => !i.disabled); if (!pass) return false;\
+             const inputs = [...(pass.form || document).querySelectorAll('input')];\
+             const user = inputs.slice(0, inputs.indexOf(pass)).reverse().find((i) => i.autocomplete === 'username' || /^(text|email|tel)$/.test(i.type));\
+             const set = (el, v) => {{ el.focus(); el.value = v; el.dispatchEvent(new Event('input', {{ bubbles: true }})); el.dispatchEvent(new Event('change', {{ bubbles: true }})); }};\
+             if (user && u) set(user, u); set(pass, p); return true; }})({}, {}, {})",
+            json(url_prefix),
+            json(username),
+            json(password)
+        );
+        evaluate(page, &script, Box::new(|_| {}));
+    }
+
+    /// The methods the agent socket and page tools use: `Runtime.evaluate`, `Page.captureScreenshot` (with
+    /// `captureBeyondViewport`, the whole page as Ladybird draws it), `Page.reload` and the input methods, which reach
+    /// the page as events of its own window.
+    fn devtools(&self, page: PageId, method: &str, params: &str, done: Box<dyn FnOnce(Option<String>)>) {
+        let params: Value = serde_json::from_str(params).unwrap_or_else(|_| json!({}));
+        match method {
+            "Runtime.evaluate" => {
+                let Some(expression) = params.get("expression").and_then(Value::as_str) else {
+                    done(None);
+                    return;
+                };
+                evaluate_raw(
+                    page,
+                    expression,
+                    Box::new(move |json| {
+                        let value = json.and_then(|json| serde_json::from_str::<Value>(&json).ok());
+                        let answer = match value {
+                            Some(value) if value.get("error").is_some() => {
+                                let message = answer_text(&value["error"]).unwrap_or_default();
+                                json!({ "exceptionDetails": { "text": message, "exception": { "description": message } } })
+                            }
+                            Some(value) => {
+                                let result = value.get("value").cloned().unwrap_or(Value::Null);
+                                let kind = match &result {
+                                    Value::String(_) => "string",
+                                    Value::Number(_) => "number",
+                                    Value::Bool(_) => "boolean",
+                                    _ => "object",
+                                };
+                                json!({ "result": { "type": kind, "value": result } })
+                            }
+                            None => {
+                                json!({ "exceptionDetails": { "text": "No answer", "exception": { "description": "No answer" } } })
+                            }
+                        };
+                        done(Some(answer.to_string()));
+                    }),
+                );
+            }
+            "Page.captureScreenshot" => {
+                let full = params.get("captureBeyondViewport").and_then(Value::as_bool).unwrap_or(false);
+                picture(
+                    page,
+                    full,
+                    [0., 0., 1., 1.],
+                    0.,
+                    Box::new(move |png| {
+                        done(png.map(|png| json!({ "data": openarc_core::base64::encode(&png) }).to_string()));
+                    }),
+                );
+            }
+            "Page.reload" => {
+                let nocache = params.get("ignoreCache").and_then(Value::as_bool).unwrap_or(false);
+                send(json!({ "c": "reload", "page": page, "nocache": nocache }));
+                done(Some("{}".to_owned()));
+            }
+            "Input.dispatchMouseEvent" | "Input.dispatchKeyEvent" | "Input.insertText" => {
+                send(json!({ "c": "input", "page": page, "method": method, "params": params }));
+                done(Some("{}".to_owned()));
+            }
+            _ => done(None),
+        }
+    }
+
+    fn reload_ignoring_cache(&self, page: PageId) {
+        send(json!({ "c": "reload", "page": page, "nocache": true }));
+    }
+
+    fn zoom_level(&self, page: PageId) -> f64 {
+        host().and_then(|host| host.pages.borrow().get(&page).map(|state| state.zoom_level)).unwrap_or_default()
+    }
+
+    fn set_zoom_level(&self, page: PageId, level: f64) {
+        if let Some(host) = host()
+            && let Some(state) = host.pages.borrow_mut().get_mut(&page)
+        {
+            state.zoom_level = level;
+        }
+        send(json!({ "c": "zoom", "page": page, "level": level }));
+    }
+
+    fn quit(&self) {
+        quit();
+    }
+}
+
+/// A picture of the page as PNG: its frame (`fraction` of it, `pixel_width` wide, 0 for its own size), or with `full`
+/// its whole content as Ladybird draws it.
+fn picture(page: PageId, full: bool, fraction: [f64; 4], pixel_width: f64, done: BytesDone) {
+    let Some(host) = host() else {
+        done(None);
+        return;
+    };
+    let id = host.request();
+    host.pictures.borrow_mut().insert(id, done);
+    host.send(json!({ "c": "picture", "page": page, "id": id, "full": full, "fraction": fraction, "width": pixel_width }));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_apps_pages_come_from_the_shell() {
+        let page = PAGE_TAG | 1;
+        let load = load_command(page, "https://example.com/").unwrap();
+        assert_eq!(load["c"], "load");
+        let settings = load_command(page, "openarc://settings").unwrap();
+        assert_eq!(settings["c"], "about");
+        assert_eq!(settings["url"], "about:settings");
+        let easel = load_command(page, "openarc://easel/E1").unwrap();
+        assert_eq!(easel["c"], "html");
+        assert!(easel["html"].as_str().unwrap().contains("<title>Easel</title>"));
+    }
+
+    #[test]
+    fn answers_values_as_the_engines_do() {
+        assert_eq!(answer_text(&json!("text")), Some("text".to_owned()));
+        assert_eq!(answer_text(&json!(3)), Some("3".to_owned()));
+        assert_eq!(answer_text(&json!({ "a": 1 })), Some("{\"a\":1}".to_owned()));
+        assert_eq!(answer_text(&Value::Null), None);
+    }
+}

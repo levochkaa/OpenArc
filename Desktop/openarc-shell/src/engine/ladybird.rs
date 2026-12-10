@@ -1,24 +1,48 @@
-//! Ladybird (macOS), started inside a process another engine runs (docs/engine-switching.md). Its pages are
-//! `BrowserChromePage`s, which the Chrome engine's layer (`openarc_chrome`) keeps and drives beside Chrome's: their ids
-//! carry [`openarc_chrome::LADYBIRD_PAGE_TAG`] and their events come through that layer's sink.
+//! Ladybird beside the engine the process launched on (docs/engine-switching.md). On macOS it starts inside the
+//! process: its pages are `BrowserChromePage`s, which the Chrome engine's layer (`openarc_chrome`) keeps and drives
+//! beside Chrome's, and their events come through that layer's sink. On Linux it runs as a process of its own
+//! ([`super::ladybird_host`]). Their ids carry [`PAGE_TAG`] on both. What their pages share is here: the app's
+//! `openarc://` pages, the scripts a page runs once loaded and the built-in blocker's lists.
 
+#[cfg(target_os = "macos")]
+use std::ffi::c_void;
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},
-    ffi::c_void,
     path::Path,
 };
 
-use openarc_chrome::SchemePage;
+#[cfg(target_os = "macos")]
+pub use openarc_chrome::SchemePage;
 use openarc_core::web::internal_pages::{
     CoreInternalPageEngine, CoreInternalPageKind, internal_page, internal_page_html, is_password_settings_url,
     message_page_html, password_settings_url,
 };
 
-use super::{ChromeEngine, MediaAction, PageCommand, PageEngine, PageId};
+use super::PageId;
+#[cfg(target_os = "macos")]
+use super::{ChromeEngine, MediaAction, PageCommand, PageEngine};
 use crate::ui::settings::strings::t;
 
+/// The bit Ladybird's page ids carry, its permission prompts' and its dialogs' (`kLadybirdPageTag` in the Mac's
+/// layer, `LADYBIRD_PAGE_TAG` in Linux's host).
+pub const PAGE_TAG: PageId = 2 << 40;
+
+/// What a Ladybird page shows at an `openarc://` address the shell serves.
+#[cfg(not(target_os = "macos"))]
+pub enum SchemePage {
+    /// The page's status and HTML: Linux's host shows the HTML whatever the status.
+    Html(#[allow(dead_code)] u16, String),
+    /// The shell took the address itself (the passwords page's Open Settings): the navigation stops.
+    Taken,
+}
+
 type ScriptProvider = Box<dyn Fn(&str) -> Vec<String>>;
+
+/// Keeps the scripts a document of an address runs, for [`scripts_after_load`].
+pub fn set_document_scripts(provider: ScriptProvider) {
+    DOCUMENT_SCRIPTS.with(|slot| *slot.borrow_mut() = Some(provider));
+}
 
 thread_local! {
     /// The scripts a document of an address runs (a site's Boost), as the windows hand them to every engine.
@@ -96,6 +120,7 @@ pub fn note_address(page: PageId, url: Option<&str>) {
 /// Gives Ladybird's tabs the app's `openarc://` pages, as the Mac app's `BrowserLadybirdEngineMain.mm` does; the
 /// passwords page's Open Settings link runs `open_passwords` instead (Settings ▸ Passwords). Set once.
 pub fn install_scheme_pages(open_passwords: impl Fn() + 'static) {
+    // The app's resources: the bundle's on macOS, the executable's folder elsewhere.
     let resources = std::env::current_exe()
         .ok()
         .and_then(|program| {
@@ -103,15 +128,34 @@ pub fn install_scheme_pages(open_passwords: impl Fn() + 'static) {
                 .ancestors()
                 .find(|folder| folder.file_name().is_some_and(|name| name == "Contents"))
                 .map(|contents| contents.join("Resources"))
+                .or_else(|| program.parent().map(Path::to_path_buf))
         })
         .unwrap_or_default();
-    openarc_chrome::set_ladybird_scheme_pages(move |url| {
+    let provider = move |url: &str| {
         if is_password_settings_url(url.to_owned()) {
             open_passwords();
             return SchemePage::Taken;
         }
         scheme_page(url, &resources)
-    });
+    };
+    #[cfg(target_os = "macos")]
+    openarc_chrome::set_ladybird_scheme_pages(provider);
+    #[cfg(not(target_os = "macos"))]
+    SCHEME_PAGES.with(|slot| *slot.borrow_mut() = Some(Box::new(provider)));
+}
+
+#[cfg(not(target_os = "macos"))]
+thread_local! {
+    /// The provider [`install_scheme_pages`] set.
+    static SCHEME_PAGES: RefCell<Option<Box<dyn Fn(&str) -> SchemePage>>> = const { RefCell::new(None) };
+}
+
+/// What a Ladybird page shows at the app's `url` (Linux's host asks before it loads one).
+#[cfg(not(target_os = "macos"))]
+pub fn app_page(url: &str) -> SchemePage {
+    SCHEME_PAGES
+        .with(|slot| slot.borrow().as_ref().map(|provider| provider(url)))
+        .unwrap_or_else(|| scheme_page(url, Path::new("")))
 }
 
 /// The page for an internal address on Ladybird (`BrowserWebKitInternalPages.ladybirdPageHTML`): the Easel's and
@@ -177,7 +221,10 @@ pub fn content_blocker_changed() {
         .filter_map(|kind| crate::content_blocking::list_text(*kind).map(|text| (kind.raw_value(), text)))
         .collect();
     let lists: Vec<(&str, &str)> = texts.iter().map(|(kind, text)| (*kind, text.as_str())).collect();
+    #[cfg(target_os = "macos")]
     openarc_chrome::set_ladybird_content_blocker(&lists, &sites);
+    #[cfg(not(target_os = "macos"))]
+    super::ladybird_host::set_content_blocker(&lists, &sites);
     SENT.with(|sent| *sent.borrow_mut() = Some((names, sites)));
 }
 
@@ -187,8 +234,10 @@ pub fn started() {
     content_blocker_changed();
 }
 
+#[cfg(target_os = "macos")]
 pub struct LadybirdEngine;
 
+#[cfg(target_os = "macos")]
 impl PageEngine for LadybirdEngine {
     fn name(&self) -> &'static str {
         "ladybird"
@@ -226,7 +275,7 @@ impl PageEngine for LadybirdEngine {
 
     /// Kept for [`scripts_after_load`]: Ladybird has no hook as a document starts.
     fn set_document_scripts(&self, provider: Box<dyn Fn(&str) -> Vec<String>>) {
-        DOCUMENT_SCRIPTS.with(|slot| *slot.borrow_mut() = Some(provider));
+        set_document_scripts(provider);
     }
 
     /// Ladybird takes the address as it is: its layer answers `openarc://` itself.
@@ -369,7 +418,7 @@ mod tests {
 
     #[test]
     fn runs_scripts_once_a_started_load_finishes() {
-        let page = openarc_chrome::LADYBIRD_PAGE_TAG | 7;
+        let page = PAGE_TAG | 7;
         // A new page reports itself loaded at about:blank before it starts.
         assert!(!note_loading(page, false));
         assert!(!note_loading(page, true));

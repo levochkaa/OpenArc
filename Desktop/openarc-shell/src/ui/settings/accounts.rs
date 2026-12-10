@@ -60,7 +60,7 @@ struct AccountModel {
 }
 
 /// A sign-in on a provider's page: the verifier whose challenge started it, and where the page shows. The Chrome
-/// engine and the Mac's Ladybird hand its end over.
+/// engine and Ladybird (macOS and Linux) hand its end over.
 struct WebSignIn {
     generation: u64,
     verifier: String,
@@ -69,7 +69,7 @@ struct WebSignIn {
 
 /// Where a provider's page shows: a small window, or on Ladybird, which shows none, a tab of the front window (with
 /// the window and the tab shown before it).
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
 enum SignInPlace {
     Window(gpui::WindowHandle<crate::ui::small_window::SmallWindow>),
     Tab(gpui::WindowHandle<crate::ui::window::BrowserWindow>, Option<String>, String),
@@ -86,12 +86,12 @@ impl SignInPlace {
             Self::Window(window) => {
                 window.update(cx, |view, window, cx| view.close(window, cx)).ok();
             }
-            // Only Ladybird, on the Mac, shows the page in a tab.
-            #[cfg(target_os = "macos")]
+            // Only Ladybird shows the page in a tab.
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
             Self::Tab(handle, previous, opened) => {
                 crate::ui::window::windows::close_sign_in_tab(handle, previous, opened, cx)
             }
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(not(any(target_os = "macos", target_os = "linux")))]
             Self::Tab(..) => {}
         }
     }
@@ -133,6 +133,14 @@ pub(crate) fn take_handed_over_links(cx: &mut App) {
         return;
     }
     let (sender, receiver) = async_channel::unbounded::<(openarc_chrome::PageId, String)>();
+    // Ladybird's process on Linux hands it over too.
+    #[cfg(target_os = "linux")]
+    {
+        let sender = sender.clone();
+        crate::engine::ladybird_host::set_sign_in_callback(move |page, url| {
+            sender.try_send((page, url.to_owned())).ok();
+        });
+    }
     openarc_chrome::set_sign_in_callback(move |page, url| {
         sender.try_send((page, url.to_owned())).ok();
     });
@@ -150,11 +158,12 @@ pub(crate) fn take_handed_over_links(cx: &mut App) {
     .detach();
 }
 
-/// Whether the provider's page can end a sign-in here: the Chrome engine (every platform) and Ladybird on the Mac
-/// hand its callback over.
+/// Whether the provider's page can end a sign-in here: the Chrome engine (every platform) and Ladybird (macOS and
+/// Linux) hand its callback over.
 fn web_sign_in_available(cx: &App) -> bool {
     crate::ui::window::windows::engine(cx).is_some_and(|(engine, _)| {
-        engine.name() == "chrome" || (cfg!(target_os = "macos") && engine.name() == "ladybird")
+        engine.name() == "chrome"
+            || (cfg!(any(target_os = "macos", target_os = "linux")) && engine.name() == "ladybird")
     })
 }
 
@@ -166,7 +175,7 @@ fn sign_in_with_web(provider: String, cx: &mut App) {
     let verifier = openarc_core::account::random_verifier();
     let place = openarc_core::account::web_sign_in_url(&base_url, &provider, &verifier).and_then(|url| {
         // Ladybird shows no small window: the page opens in a tab, which closes once the person is back.
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         if !crate::engine::switching::opens_small_windows() {
             let (handle, previous, opened) = crate::ui::window::windows::open_sign_in_tab(&url, cx)?;
             watch_sign_in_tab(generation, handle, opened.clone(), cx);
@@ -186,7 +195,7 @@ fn sign_in_with_web(provider: String, cx: &mut App) {
 }
 
 /// Closing the sign-in's tab ends the sign-in, as closing its small window does: checked each second while it runs.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn watch_sign_in_tab(
     generation: u64,
     handle: gpui::WindowHandle<crate::ui::window::BrowserWindow>,

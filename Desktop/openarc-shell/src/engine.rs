@@ -4,15 +4,19 @@
 
 use std::ffi::c_void;
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod ladybird;
+#[cfg(target_os = "linux")]
+pub mod ladybird_host;
 mod site_engines;
 pub mod switching;
 pub mod webkit;
 
 #[cfg(target_os = "macos")]
+pub use ladybird::LadybirdEngine;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub use ladybird::{
-    LadybirdEngine, content_blocker_changed as ladybird_content_blocker_changed,
+    PAGE_TAG as LADYBIRD_PAGE_TAG, content_blocker_changed as ladybird_content_blocker_changed,
     install_scheme_pages as install_ladybird_scheme_pages, note_address as ladybird_note_address,
     note_loading as ladybird_note_loading, scripts_after_load as ladybird_scripts_after_load,
 };

@@ -262,6 +262,22 @@ pub(crate) fn open_first(
         })
         .detach();
     }
+    // Linux: Ladybird's process reports to the main thread; its tabs show the app's openarc:// pages, and the
+    // passwords page's link opens Settings ▸ Passwords.
+    #[cfg(target_os = "linux")]
+    {
+        crate::engine::ladybird_host::run_dispatcher(cx);
+        let (opens, opened) = async_channel::unbounded::<()>();
+        crate::engine::install_ladybird_scheme_pages(move || {
+            opens.try_send(()).ok();
+        });
+        cx.spawn(async move |cx| {
+            while opened.recv().await.is_ok() {
+                cx.update(|cx| crate::ui::settings::open(Some(crate::ui::settings::Pane::Passwords), cx));
+            }
+        })
+        .detach();
+    }
     if activate {
         cx.activate(true);
     }
@@ -734,10 +750,10 @@ fn run_loaded_userscripts(event: &PageEvent, cx: &App) {
     {
         crate::userscripts::note_private_page(*page);
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
         use crate::engine::{ladybird_note_address, ladybird_note_loading, ladybird_scripts_after_load};
-        let ladybird = |page: PageId| page & openarc_chrome::LADYBIRD_PAGE_TAG != 0;
+        let ladybird = |page: PageId| page & crate::engine::LADYBIRD_PAGE_TAG != 0;
         match event {
             PageEvent::AddressChanged(page, url) if ladybird(*page) => ladybird_note_address(*page, Some(url)),
             PageEvent::Closed(page) if ladybird(*page) => ladybird_note_address(*page, None),
@@ -753,7 +769,7 @@ fn run_loaded_userscripts(event: &PageEvent, cx: &App) {
             _ => {}
         }
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     let _ = cx;
 }
 
@@ -1142,7 +1158,7 @@ pub(crate) fn open_url_as_tab(url: &str, cx: &mut App) {
         .ok();
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 /// The chat's sign-in page: a tab of the front window, shown; answers the window, the tab shown before and the new
 /// one, which [`close_sign_in_tab`] takes away once the person is back (`openChatSignInPage`).
 pub(crate) fn open_sign_in_tab(
@@ -1162,13 +1178,13 @@ pub(crate) fn open_sign_in_tab(
         .ok()
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 /// Whether the window still has the tab, as a sign-in's tab until it closes.
 pub(crate) fn has_tab(handle: WindowHandle<BrowserWindow>, tab: &str, cx: &App) -> bool {
     handle.read(cx).is_ok_and(|view| view.session.tab(tab).is_some())
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 /// Closes the sign-in tab, without an undo, and shows the tab shown before it again.
 pub(crate) fn close_sign_in_tab(
     handle: WindowHandle<BrowserWindow>,
