@@ -42,6 +42,7 @@ pub fn media_observer() -> String {
   const proto = HTMLMediaElement.prototype;
   const nativePlay = proto.play;
   const tracked = new Set();
+  const attached = new WeakSet();
   let volume = 1;
   let last = '';
   let timer = 0;
@@ -57,12 +58,15 @@ pub fn media_observer() -> String {
   function evaluate() {{
     let playing = false, paused = false, audible = false, video = false;
     for (const media of tracked) {{
-      if (!media.isConnected && media.paused) {{ tracked.delete(media); continue; }}
+      // Media taken out of the page goes once stopped; media never in it (`new Audio()`) stays.
+      if (media.isConnected) attached.add(media);
+      else if (media.paused && attached.has(media)) {{ tracked.delete(media); continue; }}
       if (!media.paused && !media.ended) {{
         playing = true;
         audible = audible || (!media.muted && media.volume > 0);
         video = video || (media instanceof HTMLVideoElement && media.videoWidth > 0);
-      }} else if (!media.ended && media.currentTime > 0) {{
+      }} else if (!media.ended && (media.currentTime > 0 || media === document.pictureInPictureElement)) {{
+        // Stopped media that can resume, a video in Picture in Picture too wherever it stopped.
         paused = true;
       }}
     }}
@@ -85,8 +89,8 @@ pub fn media_observer() -> String {
   proto.play = function () {{ track(this); return nativePlay.apply(this, arguments); }};
   addEventListener('play', (event) => track(event.target), true);
   addEventListener('playing', (event) => track(event.target), true);
-  addEventListener('enterpictureinpicture', () => send('pictureInPicture', true), true);
-  addEventListener('leavepictureinpicture', () => send('pictureInPicture', false), true);
+  addEventListener('enterpictureinpicture', (event) => {{ track(event.target); send('pictureInPicture', true); }}, true);
+  addEventListener('leavepictureinpicture', (event) => {{ track(event.target); send('pictureInPicture', false); }}, true);
   Object.defineProperty(window, '{token}', {{ value: (action, argument) => {{
     if (action === 'volume') {{
       volume = argument;
