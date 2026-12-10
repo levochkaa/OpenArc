@@ -342,11 +342,10 @@ slot.
 
 ## Not done yet
 
-- Windows: the CEF sandbox, IME into pages, and the last `RefCell already borrowed` errors: Windows sends a window
-  its activation and focus messages at once, and GPUI drops them while one of its updates runs. The shell's own
-  activation and focus calls (and the Chrome engine's focus and show) now run from the message loop
-  (`openarc_native::on_message_loop`), which took a click run from dozens to a few, left inside GPUI's nested input
-  dispatch.
+- Windows: the CEF sandbox and IME into pages. (Windows sends a window its activation and focus messages at once,
+  which GPUI dropped while one of its updates ran, "RefCell already borrowed": the shell's own activation and focus
+  calls run from the message loop, `openarc_native::on_message_loop`, and GPUI patch 0031 sends an activated window's
+  modifiers from the executor; a click run logs none.)
 - Linux: the CEF sandbox, native Wayland, IME into pages, and fonts beyond the first installed of a short list of desktop faces (`theme::choose_ui_font`).
 - What of the AppKit interface the shell still lacks or draws differently is listed feature by feature in
   [gpui-parity.md](gpui-parity.md) (its inventory, and **Where it stands** for the measured differences).

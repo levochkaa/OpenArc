@@ -371,8 +371,13 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   `oa_native_window_backdrop`), the HUD window's material in the dark and the sidebar's in the light, behind the
   window and active, as `BrowserChromeBackgroundNSView` takes them; the switch applies at once. GPUI's own blurred
   background takes the material's tint and extra saturation away and showed lighter (`window-blurred` 20.2 %).
-  Windows 11 shows the system's Mica backdrop in its place (`MicaBackdrop`, tinted light or dark with the window);
-  Linux keeps the solid background, as X11 offers no blur a window can ask for. The run starts both copies again
+  Windows 11 shows the system's Mica backdrop in its place (`MicaBackdrop`, tinted light or dark with the window).
+  On Linux the window turns transparent and asks the compositor to blur behind it (KWin's
+  `_KDE_NET_WM_BLUR_BEHIND_REGION`, `openarc_native::set_blur_behind`) where a compositing manager announces that
+  atom on the root window, the window's solid color at 75 % over the blur as its tint; GNOME's Mutter blurs nothing
+  behind a window, so there and without a compositor the background stays solid (`platform::window_blur`). Checked
+  on Xvfb with KWin 5.24 compositing on llvmpipe and its blur effect loaded: the window carries the property and the
+  sidebar shows what lies behind blurred under the tint; without KWin it stays solid (2026-12-10). The run starts both copies again
   with it on, then off
   (`relaunch_defaults`): `window-blurred` 0.1 %, `window-solid` 0.1 % (2026-12-08). The other steps run with it off.
   Over the blur the page's corners show the blurred background around them: on the Mac the page's view rounds its
@@ -726,7 +731,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   on, which turned light and dark again with the appearance. The card shows the popover's own material behind it: on the Mac the popover's
   window holds the glass `NSPopover` draws on macOS 26 (an `NSGlassEffectView` of the popover's variant, shaped to
   the card and its arrow, `oa_native_popover_material`; the popover material in a mask of that outline before macOS
-  26), so it blurs what lies behind as AppKit's does; Windows and Linux keep the solid fill. The popover's window
+  26), so it blurs what lies behind as AppKit's does. On Windows 11 (22H2 and later) it stands on the system's
+  acrylic as Windows' flyouts do (`platform::popover_acrylic`, `DWMSBT_TRANSIENTWINDOW`, dark or light with the
+  card), without the arrow, the system rounding the window and the card's fill at half its strength over the
+  material, the card where it was below the button; the control center checked on the laptop (2026-12-10), the icon
+  picker built the same way. Linux keeps the solid fill. The popover's window
   gives the window server that outline as its corner mask (`_cornerMask`, as `_NSPopoverWindow`'s frame does), so
   the shadow and the light rim of a key popover follow the card and its arrow; without it a popover that took the
   keys showed a thin outline along the window's rectangle, outside the card's corners. Checked: the window answers
@@ -1301,7 +1310,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   and `link-status-gone` 0.9 % (with the Max steps: the agent's `hover`; the rest is Today's headings, worded per copy),
   the pill's fill, line and text on the same pixels. On Windows and Linux, where the page's window covers the window's
   drawing, the pill marks its place (`over_pages`) and the page holder leaves it out, so it shows over the page
-  (`linux_check.py`'s `link-status`, the address of the link under the pointer, 2026-12-10).
+  (`linux_check.py`'s `link-status`, the address of the link under the pointer, 2026-12-10; `windows_check.py`'s
+  too, where Chrome reports the link only under the system's pointer, which the check moves there).
 - Capture… (`BrowserAreaCaptureOverlay`, `BrowserCaptureCardView`), from File ▸ Capture… (⇧⌘2) and the site control
   center's Capture. GPUI (`window/area_capture.rs`): a window of its own over the page (pages cover the browser
   window's drawing) shows the page's picture (the engine's `capturePreviewWithMaximumPixelWidth:`) in gray at three
@@ -1459,7 +1469,7 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
     (`side-panel-resize` 0.2 % held 100 pt in, `side-panel-resized` 0.4 %, `side-panel-resize-narrow` 0.2 % stopped at
     280 pt; pointer, 2026-12-10). On Windows and Linux the panel's page is a page holder beside the page's (the
     Chrome engine runs the extension's `chrome.sidePanel`): `linux_check.py side-panel` opens the parity side panel
-    extension's from its action (2026-12-10); Windows is built the same way and unchecked.
+    extension's from its action, and `windows_check.py side-panel` on Windows (2026-12-10).
 
 ### Footer, Library and the rest
 
@@ -1737,7 +1747,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   `openarc-native`'s `settings`; on Windows and Linux the defaults live in `Preferences` beside the session), the core
   reads and writes link rules, site searches, content blocking, Max, site permissions and shortcut overrides, and the
   window redraws when the shell changes a setting elsewhere, and on coming forward. Strings come from the Mac app's
-  `en.lproj/Localizable.strings` (`settings/strings.rs`), the command list from `BrowserKeyboardShortcuts.swift`
+  `en.lproj/Localizable.strings` (`settings/strings.rs`; on Windows and Linux a `<key>.windows` or `<key>.linux` beside
+  a text that names macOS or the Mac is read first: Appearance's "Follow Windows or always use one theme." and "Follow
+  the system theme …", the welcome's import texts and the sync account's "this computer"), the command list from `BrowserKeyboardShortcuts.swift`
   (`script/gpui_shell/shortcut_catalog.py` writes `settings/shortcut_catalog.rs`). Steps `settings-<pane>`:
   Accounts 0.9 %, General 1.7 %, Profiles 1.5 %, Max 5.2 %, Links 1.4 %, Shortcuts 3.2 %, Icon 0.8 %, Advanced 1.5 %
   (the first screen of each pane; text rendering makes most of what remains; Max 3.1 % since its rows keep AppKit's
@@ -2048,10 +2060,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   now**).
 - **Materials.** On the Mac the window blurs what lies behind it with the AppKit interface's material and tint
   while the blurred background setting is on (**Window**); Windows 11 shows Mica there (`platform::set_window_blur`),
-  Linux draws it solid (X11 has no blur to ask for). On the Mac, popovers show `NSPopover`'s material behind their
-  card (`oa_native_popover_material`); Windows' context menus stand on the system's acrylic
-  (`DWMSBT_TRANSIENTWINDOW`, `openarc_native::set_acrylic_backdrop`) as its own menus do, and the other pop-ups keep
-  solid fills. Windows rounds every pop-up window of the shell with its own 8-point corners (`DWMWCP_ROUND`) and the
+  Linux has KWin blur behind it where the compositor offers that and draws it solid elsewhere. On the Mac, popovers
+  show `NSPopover`'s material behind their card (`oa_native_popover_material`); Windows' context menus and popovers
+  stand on the system's acrylic (`DWMSBT_TRANSIENTWINDOW`, `openarc_native::set_acrylic_backdrop`) as its own menus
+  and flyouts do, and the other pop-ups keep solid fills. Windows rounds every pop-up window of the shell with its own 8-point corners (`DWMWCP_ROUND`) and the
   cards in them stay square (`platform::popup_card_corner`), so menus, dialogs, prompts and trays share one corner.
 - **Icons.** On the Mac the chrome's symbols are SF Symbols drawn by AppKit at the size and weight the AppKit
   interface asks for (`ui/symbols.rs`); elsewhere the shell's own icons (`Desktop/openarc-shell/assets/icons`) stand
@@ -2080,9 +2092,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Return open the page's source), `row-menu`, `dialog-confirm`, `-prompt`, `-answered` (a page's confirm and prompt,
   answered with Return), `app-dialog`, `-cancelled` (Clear Archive's question, Escape), `switcher-from-page` (Control
   held over a focused page shows the switcher over it) and `switcher-chosen` (its release shows the chosen tab); the
-  system web view's pages pass the dialog steps on Linux and Windows too. On Windows (`windows_check.py`, 150 %) the
-  dialog, app-dialog and switcher steps pass as well and the page menu opens at the pointer; choosing in it with the
-  check's posted keys is unchecked there. Without a compositor (Xvfb) the pop-ups' rounded corners show black.
+  system web view's pages pass the dialog steps on Linux and Windows too. On Windows (`windows_check.py`, 150 %) all
+  21 of these steps pass in one run, `page-menu-chosen`, `row-menu` and `link-status` included, and the shell's log
+  stays free of GPUI's "RefCell already borrowed" (GPUI patch 0031: activating a window from inside an update sent
+  it its modifiers at once, and a dropped pop-up's window still took input; 2026-12-10). Without a compositor (Xvfb) the pop-ups' rounded corners show black.
 - **Accessibility.** AccessKit with identifiers, roles and labels; the AppKit interface's identifiers are the
   contract.
 
