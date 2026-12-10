@@ -636,7 +636,7 @@ fn temporary_tab_rows(colors: &Colors, window: &Window, cx: &mut Context<Setting
         storage.is_some(),
         colors,
         window,
-        move |value, _| {
+        move |value, cx| {
             let Some(storage) = &storage else { return };
             storage.set_preference(LOCAL_ARCHIVAL_OFF, value.is_empty().then_some("1"));
             if !value.is_empty() {
