@@ -22,8 +22,8 @@ import time
 import json
 import shlex
 
-from checks import (AUTH_PORT, CHAT_MODELS, CHAT_SETTINGS, CHAT_STUB_PORT, CHAT_TOKEN_URL, EXTENSION, FIXTURE, HERE, PAGES, WORK,
-                    Driver, run, wait)
+from checks import (AUTH_PORT, CHAT_MODELS, CHAT_SETTINGS, CHAT_STUB_PORT, CHAT_TOKEN_URL, EXTENSION, FIXTURE, HERE, PAGES,
+                    SIDE_PANEL_EXTENSION, WORK, Driver, run, wait)
 
 WSL = "wsl"
 WIN = "win"
@@ -68,6 +68,8 @@ class Windows(Driver):
     site = f"openarc-parity.localhost:{PORT}"
     local_site = f"127.0.0.1:{PORT}"
     downloads_folder = f"{FOLDER}\\{DOWNLOADS}"
+    # Whether the run loads the side panel's extension instead of the smoke test's (`side-panel` asked for).
+    side_panel = False
 
     def start(self) -> None:
         self.log("Starting the shell on the fixture …")
@@ -78,7 +80,9 @@ class Windows(Driver):
                  f"mkdir -p {MOUNT}/{DATA}/Session {MOUNT}/{DOWNLOADS} {MOUNT}/check-extension "
                  f"openarc-desktop/windows-pages; : > {MOUNT}/{CONTROL}; rm -f {MOUNT}/check-control.out")
         subprocess.run(["rsync", "-rt", f"{FIXTURE}/", f"{WSL}:{MOUNT}/{DATA}/Session/"], check=True)
-        subprocess.run(["rsync", "-rt", f"{EXTENSION}/", f"{WSL}:{MOUNT}/check-extension/"], check=True)
+        # Chrome loads one unpacked extension from the command line: the side panel's when its step runs.
+        extension = SIDE_PANEL_EXTENSION if self.side_panel else EXTENSION
+        subprocess.run(["rsync", "-rt", f"{extension}/", f"{WSL}:{MOUNT}/check-extension/"], check=True)
         subprocess.run(["rsync", "-a", "--delete", f"{PAGES}/", f"{WSL}:openarc-desktop/windows-pages/"], check=True)
         # The chat starts signed out on the stand-in model, which answers on the shared loopback.
         chat = f"{MOUNT}/{CHAT}/Chat"
@@ -192,8 +196,11 @@ class Windows(Driver):
         windows("rclick", str(round(x * scale)), str(round(y * scale)))
 
     def hover_page(self, fx: float, fy: float) -> None:
+        # The system's pointer: Chrome reports a link under it only for real moves (a posted one is not enough).
         width, height = self.window()
-        windows("move", str(int(width * fx)), str(int(height * fy)))
+        answer = windows("pointer", str(int(width * fx)), str(int(height * fy))).strip()
+        if answer != "pointed":
+            self.log(answer)
 
     def control_tab(self) -> None:
         windows("key", KEYS["Tab"], "ctrl")
@@ -242,6 +249,7 @@ class Windows(Driver):
 
 
 if __name__ == "__main__":
+    Windows.side_panel = "side-panel" in sys.argv[1:]
     driver = Windows()
     # `--engine=webkit` runs the system's web view's steps on it (checks.webview_scenario).
     arguments = sys.argv[1:]

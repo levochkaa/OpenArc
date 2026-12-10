@@ -691,7 +691,12 @@ def shell_ui_steps(driver: Driver, open_location) -> list[Step]:
 
     def right_click_row(title: str):
         def run():
-            tab = next((tab for tab in driver.state().get("tabs") or [] if tab.startswith(title)), None)
+            # The steps before may have loaded another page in that tab (a location opens in the tab shown): then a
+            # row of another tab.
+            state = driver.state()
+            tabs = state.get("tabs") or []
+            tab = next((tab for tab in tabs if tab.startswith(title)), None) or \
+                next((tab for tab in tabs if tab and tab != state.get("shown")), None)
             answer = driver.command(f"tab-anchor {tab or title}")
             if answer.startswith("error"):
                 raise RuntimeError(answer)

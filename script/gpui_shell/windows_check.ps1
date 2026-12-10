@@ -7,12 +7,16 @@
 #                                                          OPENARC_CHAT_ROOT and OPENARC_CHAT_TOKEN_URL when set
 #   powershell -File windows_check.ps1 shot <png>          capture the shell's window (PrintWindow)
 #   powershell -File windows_check.ps1 screen-shot <png>   capture it as the screen shows it, DWM's composition and
-#                                                          all: raised over other windows for a moment without
-#                                                          taking the focus, then put back; only while the user has
-#                                                          been away for two minutes
+#                                                          all: raised with its pop-ups over other windows for a
+#                                                          moment without taking the focus, then put back; only
+#                                                          while the user has been away for two minutes
 #   powershell -File windows_check.ps1 click <x> <y>       left click at window pixels
 #   powershell -File windows_check.ps1 rclick <x> <y>      right click at window pixels
-#   powershell -File windows_check.ps1 move <x> <y>        move the pointer to window pixels
+#   powershell -File windows_check.ps1 move <x> <y>        move the pointer to window pixels (a posted move)
+#   powershell -File windows_check.ps1 pointer <x> <y>     move the system's pointer there, the window raised over
+#                                                          the others without the focus first: a page reports
+#                                                          hovering only for the real pointer; only while the user
+#                                                          has been away for two minutes
 #   powershell -File windows_check.ps1 tree                the shell window's child windows: class, shown, frame, region
 #   powershell -File windows_check.ps1 text <text>         type text into the focused element (WM_CHAR)
 #   powershell -File windows_check.ps1 key <vk> [ctrl]     press a virtual key, with Ctrl when asked
@@ -196,6 +200,26 @@ public static class ShellWindow {
     SendMessage(target, 0x0200, IntPtr.Zero, (IntPtr)((point.Y << 16) | (point.X & 0xffff)));  // WM_MOUSEMOVE
   }
 
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+
+  // The system's pointer to window pixels, over the window raised to the top of the other windows (not topmost, not
+  // active): the window under the pointer gets its moves as from a mouse, which a page needs to report hovering.
+  public static string Pointer(IntPtr hwnd, int x, int y) {
+    var input = new LASTINPUTINFO(); input.cbSize = 8; GetLastInputInfo(ref input);
+    uint idle = ((uint)Environment.TickCount - input.dwTime) / 1000;
+    if (idle < 120) return "the user is at the computer (" + idle + " s since input); not moving the pointer";
+    const uint keep = 0x0001 | 0x0002 | 0x0010;  // SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
+    SetWindowPos(hwnd, (IntPtr)(-1), 0, 0, 0, 0, keep);
+    SetWindowPos(hwnd, (IntPtr)(-2), 0, 0, 0, 0, keep);
+    POINT point = new POINT { X = x - 4, Y = y - 4 };
+    ClientToScreen(hwnd, ref point);
+    // Two steps, so the page sees the pointer arrive and then move over the point.
+    SetCursorPos(point.X, point.Y);
+    System.Threading.Thread.Sleep(150);
+    SetCursorPos(point.X + 4, point.Y + 4);
+    return "pointed";
+  }
+
   public static void RightClick(IntPtr hwnd, int x, int y) {
     POINT point = new POINT { X = x, Y = y };
     IntPtr target = Target(hwnd, ref point);
@@ -255,16 +279,29 @@ public static class ShellWindow {
     uint idle = ((uint)Environment.TickCount - input.dwTime) / 1000;
     if (idle < 120) return "the user is at the computer (" + idle + " s since input); not raising the window";
     const uint keep = 0x0001 | 0x0002 | 0x0010;  // SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
+    // The shell's other shown windows (pop-ups no window owns, as popovers), bottom first, go over it.
+    uint pid; GetWindowThreadProcessId(hwnd, out pid);
+    var others = new System.Collections.Generic.List<IntPtr>();
+    EnumWindows((window, data) => {
+      uint owner; GetWindowThreadProcessId(window, out owner);
+      if (owner == pid && window != hwnd && IsWindowVisible(window)) others.Add(window);
+      return true;
+    }, IntPtr.Zero);
+    others.Reverse();
     // Topmost takes the shell's owned pop-ups along; neither change activates anything.
     SetWindowPos(hwnd, (IntPtr)(-1), 0, 0, 0, 0, keep);
+    foreach (var window in others) SetWindowPos(window, (IntPtr)(-1), 0, 0, 0, 0, keep);
     System.Threading.Thread.Sleep(500);
     RECT r; GetWindowRect(hwnd, out r);
     using (var bitmap = new Bitmap(r.Right - r.Left, r.Bottom - r.Top)) {
       using (var g = Graphics.FromImage(bitmap)) {
         g.CopyFromScreen(r.Left, r.Top, 0, 0, bitmap.Size);
       }
+      foreach (var window in others) SetWindowPos(window, (IntPtr)(-2), 0, 0, 0, 0, keep);
       SetWindowPos(hwnd, (IntPtr)(-2), 0, 0, 0, 0, keep);
-      SetWindowPos(hwnd, (IntPtr)1, 0, 0, 0, 0, keep);  // back under the user's windows
+      // Back under the user's windows, the pop-ups still over the shell's window.
+      foreach (var window in others) SetWindowPos(window, (IntPtr)1, 0, 0, 0, 0, keep);
+      SetWindowPos(hwnd, (IntPtr)1, 0, 0, 0, 0, keep);
       bitmap.Save(path, ImageFormat.Png);
     }
     return "saved " + path;
@@ -365,7 +402,7 @@ function Invoke-InDesktopSession {
   if (Test-Path $result) { Get-Content $result }
 }
 
-if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "move", "text", "key", "close", "wheel", "all-windows", "forget-credentials", "screen-shot") -and
+if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "move", "pointer", "text", "key", "close", "wheel", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-close") -and
     (Get-Process -Id $PID).SessionId -eq 0) {
   Invoke-InDesktopSession
   exit
@@ -417,6 +454,7 @@ switch ($Action) {
   "click" { [ShellWindow]::Click((Shell-Window), [int]$A1, [int]$A2); "clicked" }
   "rclick" { [ShellWindow]::RightClick((Shell-Window), [int]$A1, [int]$A2); "right-clicked" }
   "move" { [ShellWindow]::Move((Shell-Window), [int]$A1, [int]$A2); "moved" }
+  "pointer" { [ShellWindow]::Pointer((Shell-Window), [int]$A1, [int]$A2) }
   "tree" { [ShellWindow]::Tree((Shell-Window)) }
   "focused" { [ShellWindow]::FocusedWindows((Shell-Window)) }
   "text" { [ShellWindow]::Text((Shell-Window), $A1); "typed" }
