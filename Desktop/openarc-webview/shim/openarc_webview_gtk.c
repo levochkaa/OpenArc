@@ -745,13 +745,16 @@ static void OnInternalPage(WebKitURISchemeRequest* request, gpointer unused) {
 
 // MARK: Pages
 
-static void ReportLoading(Page* page) {
+// `finished`: the load ended, which WebKitGTK's is-loading does not say yet while it reports the end.
+static void ReportLoadingAs(Page* page, bool finished) {
   if (g_callbacks.loading_changed) {
-    g_callbacks.loading_changed(g_callbacks.context, page->id, F(webkit_web_view_is_loading)(page->view),
+    g_callbacks.loading_changed(g_callbacks.context, page->id, !finished && F(webkit_web_view_is_loading)(page->view),
                                 F(webkit_web_view_can_go_back)(page->view),
                                 F(webkit_web_view_can_go_forward)(page->view));
   }
 }
+
+static void ReportLoading(Page* page) { ReportLoadingAs(page, false); }
 
 static void WithdrawPrompts(oa_page_id page) {
   Prompt** link = &g_prompts;
@@ -940,7 +943,7 @@ static void OnLoadChanged(WebKitWebView* view, WebKitLoadEvent event, gpointer d
     WithdrawPrompts(page->id);
     CloseDialogs(page->id);
   }
-  ReportLoading(page);
+  ReportLoadingAs(page, event == WEBKIT_LOAD_FINISHED);
   if (event == WEBKIT_LOAD_FINISHED && g_callbacks.load_finished) {
     g_callbacks.load_finished(g_callbacks.context, page->id);
   }
