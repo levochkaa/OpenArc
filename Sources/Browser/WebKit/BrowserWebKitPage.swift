@@ -169,8 +169,10 @@ import WebKit
     @objc init(configuration: WKWebViewConfiguration) {
         let mediaToken = "__openArcMedia" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
         self.mediaToken = mediaToken
-        let controller = configuration.userContentController
-        controller.removeAllScriptMessageHandlers()
+        // A popup's configuration carries its opener's controller, whose scripts and messages are the opener's: this
+        // page gets its own, or each page's next documents would run the other's media observer and Boosts.
+        let controller = WKUserContentController()
+        configuration.userContentController = controller
         // Incognito pages, whose store keeps nothing, run no boosts.
         let runsBoosts = configuration.websiteDataStore.isPersistent
         Self.installUserScripts(
