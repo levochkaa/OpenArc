@@ -8174,7 +8174,23 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 - (void)captureFullPageActiveTabToPasteboard {
   std::string activeKey = ToStdString(_activeTabID);
   auto it = _tabRecords.find(activeKey);
-  if (it == _tabRecords.end() || !it->second.browser) {
+  if (it == _tabRecords.end()) {
+    return;
+  }
+  // A Chrome engine page has no CEF browser: its own DevTools session takes the same two methods.
+  if (id<BrowserChromePage> page = ChromePageOfRecord(it->second)) {
+    [BrowserFullPageCapture
+        captureWithDevTools:^(NSString *method, NSString *params, void (^done)(NSString *)) {
+          [page executeDevToolsMethod:method params:params completion:done];
+        }
+                 completion:^(NSData *png) {
+                   if (png != nil) {
+                     [BrowserFullPageCapture copyPNG:png toPasteboard:NSPasteboard.generalPasteboard];
+                   }
+                 }];
+    return;
+  }
+  if (!it->second.browser) {
     return;
   }
 

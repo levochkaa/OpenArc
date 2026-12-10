@@ -39230,6 +39230,19 @@ public func coreBoostsPutting(boosts: [CoreBoost], boost: CoreBoost, host: Strin
 })
 }
 /**
+ * Capture Full Page's `Page.captureScreenshot` parameters from the page's `Page.getLayoutMetrics` answer: the
+ * whole content, in device-independent pixels (CSS pixels times the page's zoom), captured beyond the viewport.
+ * `None` when the answer has no content size or it is empty.
+ */
+public func coreCaptureFullPageScreenshotParams(layoutMetrics: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_capture_full_page_screenshot_params(
+        FfiConverterString.lower(layoutMetrics),uniffiCallStatus
+    )
+})
+}
+/**
  * Reads a theme file. Only a file that isn't a JSON object fails; anything else wrong is skipped and listed in
  * `problems`.
  */
@@ -44196,6 +44209,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_boosts_putting() != 30194) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_capture_full_page_screenshot_params() != 41806) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_chrome_theme_parse() != 20392) {

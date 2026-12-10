@@ -209,9 +209,56 @@ impl CoreCaptureStore {
     }
 }
 
+/// Capture Full Page's `Page.captureScreenshot` parameters from the page's `Page.getLayoutMetrics` answer: the
+/// whole content, in device-independent pixels (CSS pixels times the page's zoom), captured beyond the viewport.
+/// `None` when the answer has no content size or it is empty.
+#[uniffi::export(name = "core_capture_full_page_screenshot_params")]
+pub fn full_page_screenshot_params(layout_metrics: String) -> Option<String> {
+    let metrics: Value = serde_json::from_str(&layout_metrics).ok()?;
+    let content = metrics.get("cssContentSize").or_else(|| metrics.get("contentSize"))?;
+    let zoom = metrics
+        .get("cssVisualViewport")
+        .and_then(|viewport| viewport.get("zoom"))
+        .and_then(Value::as_f64)
+        .filter(|zoom| *zoom > 0.)
+        .unwrap_or(1.);
+    let width = content.get("width")?.as_f64()? * zoom;
+    let height = content.get("height")?.as_f64()? * zoom;
+    if width <= 0. || height <= 0. {
+        return None;
+    }
+    Some(
+        serde_json::json!({
+            "format": "png",
+            "fromSurface": true,
+            "captureBeyondViewport": true,
+            "clip": { "x": 0, "y": 0, "width": width, "height": height, "scale": 1 },
+        })
+        .to_string(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_full_page_capture_clips_the_content_at_the_page_zoom() {
+        let params = full_page_screenshot_params(
+            r#"{"cssContentSize":{"x":0,"y":0,"width":800,"height":3000},"cssVisualViewport":{"zoom":1.25}}"#.into(),
+        )
+        .unwrap();
+        let params: Value = serde_json::from_str(&params).unwrap();
+        assert_eq!(params["clip"]["width"], 1000.0);
+        assert_eq!(params["clip"]["height"], 3750.0);
+        assert_eq!(params["captureBeyondViewport"], true);
+        assert_eq!(params["format"], "png");
+        let plain =
+            full_page_screenshot_params(r#"{"contentSize":{"width":10,"height":20}}"#.into()).unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&plain).unwrap()["clip"]["height"], 20.0);
+        assert!(full_page_screenshot_params(r#"{"cssContentSize":{"width":0,"height":20}}"#.into()).is_none());
+        assert!(full_page_screenshot_params("not json".into()).is_none());
+    }
 
     #[test]
     fn the_index_reads_and_writes_as_jsonencoder_did() {
