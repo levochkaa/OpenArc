@@ -1,0 +1,214 @@
+#!/usr/bin/env bash
+# Builds OpenArc for Windows as a release: the optimized shell with CEF and the Chrome engine, the per-user installer
+# (script/windows/installer.nsi, NSIS on the Linux build host), Authenticode signatures when a certificate is given,
+# and the update feed `desktop-windows.json` signed with the release key (docs/releasing.md).
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$ROOT_DIR/script/sparkle_tools.sh"
+if ! command -v cargo >/dev/null 2>&1 && [[ -x "$HOME/.cargo/bin/cargo" ]]; then
+  export PATH="$HOME/.cargo/bin:$PATH"
+fi
+
+usage() {
+  cat >&2 <<'EOF'
+Usage: script/release_windows.sh [--version V] [--build N] [--notes FILE] [--out DIR] [--upload TAG --repo OWNER/REPO]
+
+  --version, --build  Default to MARKETING_VERSION and CURRENT_PROJECT_VERSION in project.yml.
+  --notes FILE        Release notes (Markdown) for the feed.
+  --out DIR           Where the installer and the feed go (default .build/releases/windows/<version>-<build>).
+  --base-url URL      The server the feed's downloads point at (default https://api.openarc.su).
+  --app-id ID         Another app id and name (a test install beside a real one: its own folder, profile and
+                      registry entries); --app-name NAME names it in Start and Installed apps.
+  --upload TAG        Upload the installer and the feed to that GitHub release (made by create_sparkle_release.sh).
+
+The release key signs the installer for the updater: SPARKLE_ED_KEY_FILE or SPARKLE_ED_PRIVATE_KEY, as for the Mac,
+else the key Sparkle keeps in the keychain (account OPENARC_SPARKLE_KEY_ACCOUNT, default OpenArc). Test builds give
+OPENARC_UPDATE_PUBLIC_KEY with a throwaway key's public half, which the build then trusts instead of project.yml's.
+
+Authenticode (optional; unsigned builds otherwise): OPENARC_WINDOWS_SIGN_PKCS12 (a .pfx on this machine) with
+OPENARC_WINDOWS_SIGN_PASSWORD, signed with osslsigncode on the build host; or OPENARC_WINDOWS_SIGN_COMMAND, run on the
+build host for each file with the file's path as its last argument (a cloud or hardware key: jsign for Azure Trusted
+Signing, osslsigncode with a PKCS#11 module). OPENARC_WINDOWS_TIMESTAMP_URL picks the timestamp server.
+EOF
+  exit 2
+}
+
+project_setting() {
+  sed -nE "s/^[[:space:]]*$1:[[:space:]]*\"?([^\"]*)\"?[[:space:]]*$/\\1/p" "$ROOT_DIR/project.yml" | head -1
+}
+
+version="$(project_setting MARKETING_VERSION)"
+build="$(project_setting CURRENT_PROJECT_VERSION)"
+notes=""
+out=""
+base_url="https://api.openarc.su"
+app_id="OpenArc"
+app_name=""
+upload_tag=""
+repo="${GITHUB_RELEASE_REPOSITORY:-}"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --version) version="${2:?}"; shift 2 ;;
+    --build) build="${2:?}"; shift 2 ;;
+    --notes) notes="${2:?}"; shift 2 ;;
+    --out) out="${2:?}"; shift 2 ;;
+    --base-url) base_url="${2:?}"; shift 2 ;;
+    --app-id) app_id="${2:?}"; shift 2 ;;
+    --app-name) app_name="${2:?}"; shift 2 ;;
+    --upload) upload_tag="${2:?}"; shift 2 ;;
+    --repo) repo="${2:?}"; shift 2 ;;
+    -h | --help) usage ;;
+    *) usage ;;
+  esac
+done
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "error: version '$version' is not X.Y.Z" >&2; exit 2; }
+[[ "$build" =~ ^[0-9]+$ ]] || { echo "error: build '$build' is not a number" >&2; exit 2; }
+[[ "$app_id" =~ ^[A-Za-z][A-Za-z0-9]*$ ]] || { echo "error: app id '$app_id' must be letters and digits" >&2; exit 2; }
+[[ -n "$app_name" ]] || app_name="$app_id"
+[[ -z "$notes" || -f "$notes" ]] || { echo "error: no notes file $notes" >&2; exit 2; }
+[[ -z "$upload_tag" || -n "$repo" ]] || { echo "error: --upload needs --repo" >&2; exit 2; }
+out="${out:-$ROOT_DIR/.build/releases/windows/$version-$build}"
+mkdir -p "$out"
+out="$(cd "$out" && pwd)"
+
+HOST="${OPENARC_DESKTOP_HOST:-wsl}"
+HOST_ROOT="openarc-desktop/release/windows/$app_id-$version-$build"
+LAYOUT="\$HOME/$HOST_ROOT/$app_id"
+setup_name="$app_id-Windows-$version-$build-x64-setup.exe"
+if [[ "$app_id" == "OpenArc" ]]; then
+  setup_name="OpenArc-Windows-$version-$build-x64-setup.exe"
+fi
+
+echo "OpenArc for Windows $version ($build) as $app_id → $out"
+
+host_home="$(ssh "$HOST" 'printf %s "$HOME"')"
+
+# 0. GPUI's Direct3D shaders: an optimized Windows build embeds them compiled, and fxc.exe runs only on Windows. They
+# are compiled on a Windows machine with the Windows SDK (OPENARC_WINDOWS_HOST, default win) once per version of the
+# shaders and kept on the build host; GPUI_SHADERS_BYTES (a path there) gives them instead.
+if [[ -z "${GPUI_SHADERS_BYTES:-}" ]]; then
+  shaders="$ROOT_DIR/ThirdParty/gpui/gpui_windows/src"
+  hash="$(cat "$shaders/shaders.hlsl" "$shaders/alpha_correction.hlsl" | shasum -a 256 | cut -c1-16)"
+  cached="openarc-desktop/tools/gpui-shaders/$hash.rs"
+  if ! ssh "$HOST" "test -s \$HOME/$cached"; then
+    windows="${OPENARC_WINDOWS_HOST:-win}"
+    compiled="$(mktemp)"
+    ssh "$windows" 'powershell -NoProfile -Command "New-Item -ItemType Directory -Force openarc-gpui-shaders | Out-Null"'
+    scp -q "$shaders/shaders.hlsl" "$shaders/alpha_correction.hlsl" "$ROOT_DIR/script/windows/gpui_shaders.ps1" \
+      "$windows:openarc-gpui-shaders/"
+    ssh "$windows" 'powershell -NoProfile -ExecutionPolicy Bypass -File openarc-gpui-shaders\gpui_shaders.ps1 openarc-gpui-shaders\shaders.hlsl openarc-gpui-shaders\shaders_bytes.rs'
+    scp -q "$windows:openarc-gpui-shaders/shaders_bytes.rs" "$compiled"
+    ssh "$windows" 'powershell -NoProfile -Command "Remove-Item -Recurse -Force openarc-gpui-shaders"'
+    ssh "$HOST" "mkdir -p \$HOME/openarc-desktop/tools/gpui-shaders"
+    scp -q "$compiled" "$HOST:$cached"
+    rm -f "$compiled"
+  fi
+  export GPUI_SHADERS_BYTES="$host_home/$cached"
+fi
+
+# 1. The optimized shell, CEF, the Chrome engine and its shell library, laid out on the build host.
+export OPENARC_MARKETING_VERSION="$version" OPENARC_BUILD_NUMBER="$build" CARGO_PROFILE_RELEASE_DEBUG=0
+if [[ "$app_id" != "OpenArc" ]]; then
+  export OPENARC_APP_ID="$app_id"
+fi
+"$ROOT_DIR/script/gpui_shell.sh" windows-package "$host_home/$HOST_ROOT/$app_id"
+
+# 2. Authenticode signatures on every program and library without one (Microsoft's redistributables keep theirs),
+# then the installer and its uninstaller as NSIS writes them.
+tools="\$HOME/openarc-desktop/tools/root/usr"
+sign_setup=""
+if [[ -n "${OPENARC_WINDOWS_SIGN_PKCS12:-}" || -n "${OPENARC_WINDOWS_SIGN_COMMAND:-}" ]]; then
+  timestamp="${OPENARC_WINDOWS_TIMESTAMP_URL:-http://timestamp.digicert.com}"
+  sign_script="\$HOME/$HOST_ROOT/sign.sh"
+  if [[ -n "${OPENARC_WINDOWS_SIGN_PKCS12:-}" ]]; then
+    [[ -n "${OPENARC_WINDOWS_SIGN_PASSWORD:-}" ]] || { echo "error: OPENARC_WINDOWS_SIGN_PASSWORD is not set" >&2; exit 2; }
+    scp -q "$OPENARC_WINDOWS_SIGN_PKCS12" "$HOST:$HOST_ROOT/certificate.pfx"
+    # The password goes to the host on standard input, never on a command line.
+    printf '%s' "$OPENARC_WINDOWS_SIGN_PASSWORD" | ssh "$HOST" "umask 077; cat > \$HOME/$HOST_ROOT/certificate.pass"
+    signer="$tools/bin/osslsigncode sign -pkcs12 \$HOME/$HOST_ROOT/certificate.pfx -readpass \$HOME/$HOST_ROOT/certificate.pass -h sha256 -n '$app_name' -i https://openarc.su -t $timestamp"
+    sign_line="$signer -in \"\$1\" -out \"\$1.signed\" && mv \"\$1.signed\" \"\$1\""
+  else
+    sign_line="$OPENARC_WINDOWS_SIGN_COMMAND \"\$1\""
+  fi
+  ssh "$HOST" "cat > $sign_script <<'SIGN'
+#!/usr/bin/env bash
+set -euo pipefail
+$sign_line
+SIGN
+chmod +x $sign_script"
+  ssh "$HOST" "set -e; cd $LAYOUT
+    find . -type f \\( -iname '*.exe' -o -iname '*.dll' \\) -print0 | while IFS= read -r -d '' file; do
+      $tools/bin/osslsigncode verify -in \"\$file\" >/dev/null 2>&1 || $sign_script \"\$file\"
+    done"
+  sign_setup="$sign_script"
+fi
+
+# About's version, Chromium version and icon read files beside the program, as on Linux (ui/about.rs).
+chromium="$(sed -nE 's/^#define CHROME_VERSION_(MAJOR|MINOR|BUILD|PATCH) //p' \
+  "$ROOT_DIR/ThirdParty/cef/export/include/cef_version.h" | paste -sd. -)"
+ssh "$HOST" "set -e; cd $LAYOUT; mkdir -p share/icons/hicolor/256x256/apps
+  printf '%s\\n%s\\n' '$version' '$build' > version; printf '%s\\n' '$chromium' > chromium-version"
+scp -q "$ROOT_DIR/Sources/Browser/Assets.xcassets/AppIcon.appiconset/icon_256.png" \
+  "$HOST:$HOST_ROOT/$app_id/share/icons/hicolor/256x256/apps/openarc.png"
+
+# 3. The installer: installed-files.txt lists what it puts in place, for the next version's installer and the
+# uninstaller; makensis from Debian's package, unpacked into the tools folder when the host has none.
+ssh "$HOST" "set -e
+  if [ ! -x $tools/bin/makensis ]; then
+    mkdir -p \$HOME/openarc-desktop/tools/debs && cd \$HOME/openarc-desktop/tools/debs
+    apt-get download nsis nsis-common osslsigncode >/dev/null
+    for deb in *.deb; do dpkg -x \"\$deb\" ../root; done
+  fi
+  cd $LAYOUT
+  { find . -mindepth 1 -type f | sed 's|^\\./|F |'; find . -mindepth 1 -type d | sort -r | sed 's|^\\./|D |'; } |
+    sed 's|/|\\\\|g' > ../installed-files.txt
+  echo 'F installed-files.txt' >> ../installed-files.txt
+  mv ../installed-files.txt installed-files.txt
+  du -sh $LAYOUT"
+scp -q "$ROOT_DIR/script/windows/installer.nsi" "$ROOT_DIR/script/windows/wizard.bmp" \
+  "$ROOT_DIR/Desktop/openarc-desktop/windows/openarc.ico" \
+  "$HOST:$HOST_ROOT/"
+ssh "$HOST" "set -e; cd \$HOME/$HOST_ROOT
+  NSISDIR=$tools/share/nsis nice $tools/bin/makensis -V2 -DAPP_ID=$app_id '-DAPP_NAME=$app_name' -DVERSION=$version \
+    -DBUILD=$build -DSOURCE=$LAYOUT -DOUTPUT=\$HOME/$HOST_ROOT/$setup_name -DICON=\$HOME/$HOST_ROOT/openarc.ico \
+    ${sign_setup:+-DSIGN_COMMAND=$sign_setup} installer.nsi
+  rm -rf $LAYOUT \$HOME/$HOST_ROOT/certificate.pfx \$HOME/$HOST_ROOT/certificate.pass
+  ls -la \$HOME/$HOST_ROOT/$setup_name"
+scp -q "$HOST:$HOST_ROOT/$setup_name" "$out/$setup_name"
+ssh "$HOST" "rm -rf \$HOME/$HOST_ROOT"
+
+# 4. The feed, signed here with the release key.
+(cd "$ROOT_DIR/Desktop" && env -u SDKROOT cargo build -q --release -p openarc-update --bin openarc-update-tool)
+tool="$ROOT_DIR/Desktop/target/release/openarc-update-tool"
+key_file="${SPARKLE_ED_KEY_FILE:-}"
+cleanup_key=""
+if [[ -z "$key_file" && -z "${SPARKLE_ED_PRIVATE_KEY:-}" ]]; then
+  ensure_sparkle_tools
+  key_file="$(mktemp)"
+  cleanup_key="$key_file"
+  rm -f "$key_file"
+  "$SPARKLE_TOOLS_DIR/bin/generate_keys" --account "${OPENARC_SPARKLE_KEY_ACCOUNT:-OpenArc}" -x "$key_file" >/dev/null
+fi
+trap '[[ -z "$cleanup_key" ]] || rm -f "$cleanup_key"' EXIT
+feed_args=(feed --os windows --version "$version" --build "$build" --base-url "$base_url"
+  --published "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --page "https://openarc.su/download"
+  --asset "exe:x86_64:$out/$setup_name")
+[[ -z "$notes" ]] || feed_args+=(--notes "$notes")
+if [[ -n "$key_file" ]]; then
+  feed_args+=(--key-file "$key_file")
+fi
+OPENARC_UPDATE_PRIVATE_KEY="${SPARKLE_ED_PRIVATE_KEY:-}" "$tool" "${feed_args[@]}" > "$out/desktop-windows.json"
+# The public half the build trusts must match the key that signed it.
+expected="${OPENARC_UPDATE_PUBLIC_KEY:-$(project_setting OPENARC_SPARKLE_PUBLIC_KEY)}"
+signed_with="$(OPENARC_UPDATE_PRIVATE_KEY="${SPARKLE_ED_PRIVATE_KEY:-}" "$tool" public-key ${key_file:+--key-file "$key_file"})"
+if [[ "$signed_with" != "$expected" ]]; then
+  echo "error: the release key ($signed_with) is not the one the build trusts ($expected)" >&2
+  exit 1
+fi
+echo "Wrote $out/$setup_name and $out/desktop-windows.json"
+
+# 5. Publish: beside the Mac's archives in the GitHub release, where the server serves them.
+if [[ -n "$upload_tag" ]]; then
+  gh release upload "$upload_tag" --repo "$repo" --clobber "$out/$setup_name" "$out/desktop-windows.json"
+fi

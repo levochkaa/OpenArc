@@ -24,6 +24,9 @@ Actions:
   windows-build  Cross-build the Windows shell on the Linux build host (OPENARC_DESKTOP_HOST, default wsl) with
                cargo-xwin and lay it out with CEF's Windows files on the Windows disk (OPENARC_WINDOWS_DIR, default
                /mnt/c/Users/lev/OpenArcGPUI as the build host sees it).
+  windows-package DIR  The same, optimized, as a fresh layout in DIR on the build host, for
+               script/release_windows.sh; OPENARC_MARKETING_VERSION, OPENARC_BUILD_NUMBER, OPENARC_UPDATE_PUBLIC_KEY
+               and OPENARC_APP_ID reach the build there.
   linux-build  Build the Linux shell on the Linux build host and lay it out with CEF's Linux files in
                ~/openarc-desktop/linux there.
   linux-run    Start it there on a virtual X display (Xvfb :91, or DISPLAY=:0 with --wslg for WSLg's real
@@ -74,7 +77,8 @@ while [[ $# -gt 0 ]]; do
       exit 0
       ;;
     *)
-      if [[ ("$action" == "stage" || "$action" == "run" || "$action" == *-shot) && -z "$app" ]]; then
+      if [[ ("$action" == "stage" || "$action" == "run" || "$action" == *-shot || "$action" == windows-package) &&
+        -z "$app" ]]; then
         app="$1"
       else
         usage >&2
@@ -308,12 +312,33 @@ sync_sources() {
     "$DESKTOP_HOST:$REMOTE_ROOT/src/")
 }
 
+# What a release or a test build compiles in, for the build host's Cargo: the version and build number, the update key
+# (Desktop/openarc-update/build.rs), a test install's app id (launch.rs) and GPUI's compiled shaders, which an
+# optimized Windows build embeds (a path on the build host, script/release_windows.sh).
+forwarded_build_env() {
+  local name
+  for name in OPENARC_MARKETING_VERSION OPENARC_BUILD_NUMBER OPENARC_UPDATE_PUBLIC_KEY OPENARC_APP_ID \
+    CARGO_PROFILE_RELEASE_DEBUG GPUI_SHADERS_BYTES; do
+    if [[ -n "${!name:-}" ]]; then
+      printf 'export %s=%q; ' "$name" "${!name}"
+    fi
+  done
+}
+
+# windows_build [PACKAGE_DIR]: the development layout on the Windows disk, or (windows-package) a fresh layout in
+# PACKAGE_DIR on the build host for script/release_windows.sh, which leaves running copies alone.
 windows_build() {
-  # A running copy keeps its executable locked, and the new one would not replace it.
-  windows_check stop >/dev/null 2>&1 || true
+  local package="${1:-}"
+  if [[ -n "$package" ]]; then
+    local WINDOWS_DIR="$package"
+    ssh "$DESKTOP_HOST" "rm -rf '$package'"
+  else
+    # A running copy keeps its executable locked, and the new one would not replace it.
+    windows_check stop >/dev/null 2>&1 || true
+  fi
   sync_sources
   # Chromium's own clang (clang-cl, lld-link) from the CEF build root compiles the C++ parts.
-  ssh "$DESKTOP_HOST" "set -e; export PATH=\$HOME/.cargo/bin:\$HOME/cef-mac/chromium/src/third_party/llvm-build/Release+Asserts/bin:\$PATH
+  ssh "$DESKTOP_HOST" "set -e; $(forwarded_build_env)export PATH=\$HOME/.cargo/bin:\$HOME/cef-mac/chromium/src/third_party/llvm-build/Release+Asserts/bin:\$PATH
     # OpenArc's own Windows CEF (script/cef_remote_build.sh with OPENARC_CEF_TARGET=win) once it is built, CEF's
     # prebuilt distribution of the same version before.
     export OPENARC_CEF_DIR=\$HOME/cef-win/artifacts/dist
@@ -321,6 +346,9 @@ windows_build() {
       OPENARC_CEF_DIR=\$HOME/$REMOTE_ROOT/cef/${CEF_DISTRIBUTION}_windows64_minimal
     echo \"CEF: \$OPENARC_CEF_DIR\"
     cd \$HOME/$REMOTE_ROOT/src/Desktop
+    # A release's icon and version resource (openarc-desktop/build.rs): its build script runs again even where
+    # rsync kept an older time on it than its last run.
+    [ -z '$package' ] || touch openarc-desktop/build.rs
     nice cargo xwin build -p openarc-desktop --bin openarc --target x86_64-pc-windows-msvc ${cargo_profile[*]:-}
     mkdir -p '$WINDOWS_DIR'
     cp -u \$OPENARC_CEF_DIR/Release/*.dll \$OPENARC_CEF_DIR/Release/*.bin '$WINDOWS_DIR/'
@@ -342,7 +370,8 @@ windows_build() {
       # The built-in blocker's lists, beside the program that loads the shell (content_blocking.rs).
       cp -u ../Sources/Browser/Resources/filter-list-*.txt '$WINDOWS_DIR/chrome-engine/'
     fi"
-  scp -q "$ROOT_DIR/script/gpui_shell/windows_check.ps1" "win:C:/Users/lev/OpenArcGPUI/windows_check.ps1"
+  [[ -n "$package" ]] ||
+    scp -q "$ROOT_DIR/script/gpui_shell/windows_check.ps1" "win:C:/Users/lev/OpenArcGPUI/windows_check.ps1"
 }
 
 LINUX_DIR="\$HOME/$REMOTE_ROOT/linux"
@@ -442,6 +471,15 @@ case "$action" in
     ;;
   linux-stop) ssh "$DESKTOP_HOST" "pkill -x openarc || true" ;;
   windows-build) windows_build ;;
+  windows-package)
+    [[ -n "$app" ]] || {
+      usage >&2
+      exit 2
+    }
+    profile="release"
+    cargo_profile=(--release)
+    windows_build "$app"
+    ;;
   windows-run)
     windows_check stop >/dev/null 2>&1 || true
     windows_check start "$WINDOWS_DIR_NATIVE\\openarc.exe" ${app_arguments[@]+"arg:${app_arguments[0]}"}

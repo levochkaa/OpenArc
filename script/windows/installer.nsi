@@ -1,0 +1,308 @@
+; OpenArc's Windows installer: a per-user install without administrator rights, into
+; %LOCALAPPDATA%\Programs\<app id>, registered with Default Apps, Start, and Apps ▸ Installed apps.
+; script/release_windows.sh builds it with makensis on the Linux build host (docs/releasing.md).
+;
+; makensis -DAPP_ID=OpenArc -DAPP_NAME=OpenArc -DVERSION=0.5.10 -DBUILD=27 -DSOURCE=<layout>
+;          -DOUTPUT=<setup.exe> -DICON=<openarc.ico> [-DSIGN_COMMAND=<script taking a file>] installer.nsi
+;
+; The layout holds `installed-files.txt`: every file and folder it installs, which the next version's installer
+; and the uninstaller remove, so nothing else in the folder is touched.
+;
+; Switches: /S silent; /UPDATE the app's own update (waits for it to quit, keeps every choice); /RELAUNCH starts the
+; app afterwards with the switches in relaunch.txt beside the installer; /D=<folder> last, unquoted.
+; The profile (%LOCALAPPDATA%\<app id>) stays through updates and, unless the person asks, uninstalls.
+
+Unicode true
+ManifestDPIAware true
+Target amd64-unicode
+RequestExecutionLevel user
+SetCompressor /SOLID lzma
+SetCompressorDictSize 64
+
+!macro REQUIRE NAME
+  !ifndef ${NAME}
+    !error "define ${NAME} (APP_ID, APP_NAME, VERSION, BUILD, SOURCE, OUTPUT and ICON)"
+  !endif
+!macroend
+!insertmacro REQUIRE APP_ID
+!insertmacro REQUIRE APP_NAME
+!insertmacro REQUIRE VERSION
+!insertmacro REQUIRE BUILD
+!insertmacro REQUIRE SOURCE
+!insertmacro REQUIRE OUTPUT
+!insertmacro REQUIRE ICON
+
+; Authenticode: SIGN_COMMAND signs the installer and the uninstaller as makensis writes them.
+!ifdef SIGN_COMMAND
+  !finalize '"${SIGN_COMMAND}" "%1"'
+  !uninstfinalize '"${SIGN_COMMAND}" "%1"'
+!endif
+
+!define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_ID}"
+!define CLIENT_KEY "Software\Clients\StartMenuInternet\${APP_ID}"
+!define PROG_ID "${APP_ID}HTML"
+!define EXE "openarc.exe"
+
+Name "${APP_NAME}"
+OutFile "${OUTPUT}"
+InstallDir "$LOCALAPPDATA\Programs\${APP_ID}"
+InstallDirRegKey HKCU "${UNINSTALL_KEY}" "InstallLocation"
+BrandingText "${APP_NAME} ${VERSION} (${BUILD})"
+ShowInstDetails nevershow
+ShowUninstDetails nevershow
+
+VIProductVersion "${VERSION}.${BUILD}"
+VIFileVersion "${VERSION}.${BUILD}"
+VIAddVersionKey "ProductName" "${APP_NAME}"
+VIAddVersionKey "FileDescription" "${APP_NAME} Setup"
+VIAddVersionKey "CompanyName" "OpenArc"
+VIAddVersionKey "LegalCopyright" "OpenArc contributors"
+VIAddVersionKey "FileVersion" "${VERSION} (${BUILD})"
+VIAddVersionKey "ProductVersion" "${VERSION} (${BUILD})"
+
+!include "MUI2.nsh"
+!include "FileFunc.nsh"
+!include "LogicLib.nsh"
+!include "TextFunc.nsh"
+
+; The welcome and finish pages' picture: the icon on the window's gray, drawn at twice the size so it stays sharp
+; when Windows scales the page.
+!ifndef WIZARD_BITMAP
+  !define WIZARD_BITMAP "wizard.bmp"
+!endif
+!define MUI_WELCOMEFINISHPAGE_BITMAP "${WIZARD_BITMAP}"
+!define MUI_WELCOMEFINISHPAGE_BITMAP_STRETCH AspectFitHeight
+!define MUI_UNWELCOMEFINISHPAGE_BITMAP "${WIZARD_BITMAP}"
+!define MUI_WELCOMEPAGE_TITLE "Install ${APP_NAME}"
+!define MUI_WELCOMEPAGE_TEXT "${APP_NAME} ${VERSION} installs in your user folder and needs no administrator rights.$\r$\n$\r$\nClick Install to continue."
+!define MUI_FINISHPAGE_TITLE "${APP_NAME} is installed"
+!define MUI_FINISHPAGE_TEXT "Find ${APP_NAME} in Start. To open links with it, choose it in Settings > Apps > Default apps."
+!define MUI_ICON "${ICON}"
+!define MUI_UNICON "${ICON}"
+!define MUI_ABORTWARNING
+!define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
+!define MUI_FINISHPAGE_RUN_TEXT "Open ${APP_NAME}"
+!define MUI_FINISHPAGE_NOREBOOTSUPPORT
+
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "English"
+
+Var Update
+Var Relaunch
+
+; Waits until the app's files are free: a running OpenArc keeps its executables and libraries open. A silent update
+; waits up to a minute for the app it came from to finish quitting; otherwise the person closes it.
+!macro WAIT_FOR_APP UN
+Function ${UN}WaitForApp
+  StrCpy $R1 0
+  ${Do}
+    StrCpy $R2 0
+    ${If} ${FileExists} "$INSTDIR\${EXE}"
+      ClearErrors
+      FileOpen $R0 "$INSTDIR\${EXE}" a
+      ${If} ${Errors}
+        StrCpy $R2 1
+      ${Else}
+        FileClose $R0
+      ${EndIf}
+    ${EndIf}
+    ${If} ${FileExists} "$INSTDIR\chrome-engine\chrome.dll"
+      ClearErrors
+      FileOpen $R0 "$INSTDIR\chrome-engine\chrome.dll" a
+      ${If} ${Errors}
+        StrCpy $R2 1
+      ${Else}
+        FileClose $R0
+      ${EndIf}
+    ${EndIf}
+    ${If} $R2 == 0
+      Return
+    ${EndIf}
+    ${If} ${Silent}
+      IntOp $R1 $R1 + 1
+      ${If} $R1 > 120
+        SetErrorLevel 2
+        Quit
+      ${EndIf}
+      Sleep 500
+    ${ElseIf} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Quit ${APP_NAME} to continue." IDCANCEL`
+      Quit
+    ${EndIf}
+  ${Loop}
+FunctionEnd
+!macroend
+!insertmacro WAIT_FOR_APP ""
+!insertmacro WAIT_FOR_APP "un."
+
+; Deletes what `installed-files.txt` lists: `F <path>` files, then `D <path>` folders, deepest first, if empty.
+!macro REMOVE_INSTALLED UN
+Function ${UN}RemoveInstalled
+  ${IfNot} ${FileExists} "$INSTDIR\installed-files.txt"
+    Return
+  ${EndIf}
+  ClearErrors
+  FileOpen $R0 "$INSTDIR\installed-files.txt" r
+  ${IfNot} ${Errors}
+    ${Do}
+      ClearErrors
+      FileRead $R0 $R1
+      ${If} ${Errors}
+        ${Break}
+      ${EndIf}
+      ${TrimNewLines} $R1 $R1
+      StrCpy $R2 $R1 2
+      StrCpy $R3 $R1 "" 2
+      ${If} $R3 == ""
+        ${Continue}
+      ${EndIf}
+      ${If} $R2 == "F "
+        Delete "$INSTDIR\$R3"
+      ${ElseIf} $R2 == "D "
+        RMDir "$INSTDIR\$R3"
+      ${EndIf}
+    ${Loop}
+    FileClose $R0
+  ${EndIf}
+  Delete "$INSTDIR\installed-files.txt"
+FunctionEnd
+!macroend
+!insertmacro REMOVE_INSTALLED ""
+!insertmacro REMOVE_INSTALLED "un."
+
+Function .onInit
+  SetShellVarContext current
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/UPDATE" $R1
+  ${IfNot} ${Errors}
+    StrCpy $Update 1
+  ${EndIf}
+  ClearErrors
+  ${GetOptions} $R0 "/RELAUNCH" $R1
+  ${IfNot} ${Errors}
+    StrCpy $Relaunch 1
+  ${EndIf}
+FunctionEnd
+
+Function un.onInit
+  SetShellVarContext current
+FunctionEnd
+
+Section "Install"
+  SetOutPath "$INSTDIR"
+  Call WaitForApp
+  ; The previous version's files, so none it had and this one dropped stays behind.
+  Call RemoveInstalled
+  SetOutPath "$INSTDIR"
+  File /r "${SOURCE}/*"
+  WriteUninstaller "$INSTDIR\uninstall.exe"
+
+  ; Apps ▸ Installed apps.
+  ${GetSize} "$INSTDIR" "/S=0K" $R0 $R1 $R2
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${APP_NAME}"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION} (${BUILD})"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "OpenArc"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\${EXE},0"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "URLInfoAbout" "https://openarc.su"
+  WriteRegDWORD HKCU "${UNINSTALL_KEY}" "EstimatedSize" $R0
+  WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
+  WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
+  WriteRegDWORD HKCU "${UNINSTALL_KEY}" "VersionBuild" ${BUILD}
+
+  ; The class pages and links open with: http, https and the page files below.
+  WriteRegStr HKCU "Software\Classes\${PROG_ID}" "" "${APP_NAME} HTML Document"
+  WriteRegStr HKCU "Software\Classes\${PROG_ID}" "URL Protocol" ""
+  WriteRegStr HKCU "Software\Classes\${PROG_ID}\DefaultIcon" "" "$INSTDIR\${EXE},0"
+  WriteRegStr HKCU "Software\Classes\${PROG_ID}\shell\open\command" "" '"$INSTDIR\${EXE}" "%1"'
+  WriteRegStr HKCU "Software\Classes\${PROG_ID}\Application" "ApplicationName" "${APP_NAME}"
+  WriteRegStr HKCU "Software\Classes\${PROG_ID}\Application" "ApplicationIcon" "$INSTDIR\${EXE},0"
+  WriteRegStr HKCU "Software\Classes\${PROG_ID}\Application" "ApplicationCompany" "OpenArc"
+
+  ; Default Apps: OpenArc as a browser, with the links and files it can open.
+  WriteRegStr HKCU "${CLIENT_KEY}" "" "${APP_NAME}"
+  WriteRegStr HKCU "${CLIENT_KEY}\DefaultIcon" "" "$INSTDIR\${EXE},0"
+  WriteRegStr HKCU "${CLIENT_KEY}\shell\open\command" "" '"$INSTDIR\${EXE}"'
+  WriteRegStr HKCU "${CLIENT_KEY}\Capabilities" "ApplicationName" "${APP_NAME}"
+  WriteRegStr HKCU "${CLIENT_KEY}\Capabilities" "ApplicationIcon" "$INSTDIR\${EXE},0"
+  WriteRegStr HKCU "${CLIENT_KEY}\Capabilities" "ApplicationDescription" "A web browser for your tabs, Spaces and the web."
+  WriteRegStr HKCU "${CLIENT_KEY}\Capabilities\StartMenu" "StartMenuInternet" "${APP_ID}"
+  WriteRegStr HKCU "${CLIENT_KEY}\Capabilities\URLAssociations" "http" "${PROG_ID}"
+  WriteRegStr HKCU "${CLIENT_KEY}\Capabilities\URLAssociations" "https" "${PROG_ID}"
+  !macro ASSOCIATE EXTENSION
+    WriteRegStr HKCU "${CLIENT_KEY}\Capabilities\FileAssociations" "${EXTENSION}" "${PROG_ID}"
+    WriteRegStr HKCU "Software\Classes\${EXTENSION}\OpenWithProgids" "${PROG_ID}" ""
+  !macroend
+  !insertmacro ASSOCIATE ".htm"
+  !insertmacro ASSOCIATE ".html"
+  !insertmacro ASSOCIATE ".shtml"
+  !insertmacro ASSOCIATE ".xht"
+  !insertmacro ASSOCIATE ".xhtml"
+  !insertmacro ASSOCIATE ".svg"
+  !insertmacro ASSOCIATE ".webp"
+  !insertmacro ASSOCIATE ".pdf"
+  WriteRegStr HKCU "Software\RegisteredApplications" "${APP_ID}" "${CLIENT_KEY}\Capabilities"
+  !if "${APP_ID}" == "OpenArc"
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\${EXE}" "" "$INSTDIR\${EXE}"
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\${EXE}" "Path" "$INSTDIR"
+  !endif
+
+  ; Start. An update keeps the shortcut the person may have moved or removed.
+  ${If} $Update != 1
+    CreateShortCut "$SMPROGRAMS\${APP_NAME}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\${EXE}" 0
+  ${EndIf}
+  ; Explorer and Default Apps read the new registration.
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+
+  ${If} $Relaunch == 1
+    StrCpy $R1 ""
+    ClearErrors
+    FileOpen $R0 "$EXEDIR\relaunch.txt" r
+    ${IfNot} ${Errors}
+      FileRead $R0 $R1
+      FileClose $R0
+      ${TrimNewLines} $R1 $R1
+    ${EndIf}
+    Exec '"$INSTDIR\${EXE}" $R1'
+  ${EndIf}
+SectionEnd
+
+Section "Uninstall"
+  Call un.WaitForApp
+  Call un.RemoveInstalled
+  Delete "$INSTDIR\uninstall.exe"
+  RMDir "$INSTDIR"
+  Delete "$SMPROGRAMS\${APP_NAME}.lnk"
+
+  DeleteRegKey HKCU "${UNINSTALL_KEY}"
+  DeleteRegKey HKCU "${CLIENT_KEY}"
+  DeleteRegValue HKCU "Software\RegisteredApplications" "${APP_ID}"
+  DeleteRegKey HKCU "Software\Classes\${PROG_ID}"
+  !macro UNASSOCIATE EXTENSION
+    DeleteRegValue HKCU "Software\Classes\${EXTENSION}\OpenWithProgids" "${PROG_ID}"
+  !macroend
+  !insertmacro UNASSOCIATE ".htm"
+  !insertmacro UNASSOCIATE ".html"
+  !insertmacro UNASSOCIATE ".shtml"
+  !insertmacro UNASSOCIATE ".xht"
+  !insertmacro UNASSOCIATE ".xhtml"
+  !insertmacro UNASSOCIATE ".svg"
+  !insertmacro UNASSOCIATE ".webp"
+  !insertmacro UNASSOCIATE ".pdf"
+  !if "${APP_ID}" == "OpenArc"
+    DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\${EXE}"
+  !endif
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+
+  ; The profile: tabs, history, sign-ins. Kept unless the person asks (a silent uninstall keeps it).
+  ${IfNot} ${Silent}
+  ${AndIf} ${Cmd} `MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete your ${APP_NAME} data (tabs, history, passwords and settings)?" IDYES`
+    RMDir /r "$LOCALAPPDATA\${APP_ID}"
+  ${EndIf}
+SectionEnd

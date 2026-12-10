@@ -1357,8 +1357,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
     without an update (`OPENARC_PARITY_UPDATE_TOAST`, read only beside `--parity-background`): `update-toast`
     0.3 %, `update-toast-failed` 0.3 %, `update-toast-gone` 0.1 % (2026-12-08). Not checked live: the open card
     (AppKit opens it only in the active app, which a run leaves to the person), the rise frame for frame, and a
-    real update's restart (Sparkle relaunches the bundle without arguments, into the interface Settings pick). Windows and Linux have no
-    updater.
+    real update's restart (Sparkle relaunches the bundle without arguments, into the interface Settings pick). On Windows
+    the shell's own updater (`Desktop/openarc-update`) fills the same toast for an installed build
+    ([releasing.md](releasing.md#windows)), and so does Linux's ([releasing.md](releasing.md#linux)).
 - Link status pill (`BrowserLinkStatusView`). GPUI (`window/link_status.rs`): the address the engine reports for the
   link under the pointer in the shown page (`PageEvent::StatusChanged`), without its scheme, `www.` or trailing slash,
   in 11 pt white on black at 85 % with a white 15 % line, 22 pt tall, 6 pt inside the page's bottom leading corner,
@@ -1901,7 +1902,7 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 
   Automatic updates reach the Mac app's updater at once (`ui/updates.rs`); the update channel and edition are read
   by it at launch only (its preferences store does not see the shell's writes). Kept but not acted on by the shell
-  yet: updates on Windows and Linux (no updater there), FairPlay in Chromium (the engine's; streaming sites and site
+  yet: FairPlay in Chromium (the engine's; streaming sites and site
   rules do move pages to WebKit, [engine-switching.md](engine-switching.md#the-gpui-shell)), the split focus ring, Battery Saver, small-window and Peek
   options besides the small window for links from other apps, sound effects besides the capture sound, theme
   sharing,

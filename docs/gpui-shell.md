@@ -146,13 +146,15 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
 | --- | --- |
 | `ThirdParty/gpui` | GPUI vendored from a pinned Zed commit, with OpenArc's patches (`script/gpui_vendor.sh`). |
 | `Desktop/openarc-webview` | The system's web view as a page engine on Windows (WebView2) and Linux (WebKitGTK, loaded with `dlopen`), with the calls of `openarc-webkit`. |
+| `Desktop/openarc-update` | Updates for Windows and Linux: the release feed, the download's signature check, the install; `openarc-update-tool` signs releases and writes the feed ([releasing.md](releasing.md#windows)). |
 | `Desktop/openarc-native` | The platform views pages sit in (macOS: the page container, background windows; Windows: the page holder and owned pop-ups; Linux: the X11 page holder), for every engine. |
 | `Desktop/openarc-chrome` | OpenArc's Chrome engine for the shell (macOS): loads `OpenArc Framework.framework`, runs `ChromeMain`, makes and drives pages through the contract. |
 | `Desktop/openarc-cef` | CEF for the shell: a small C++ layer (`shim/`) with a C interface, and its Rust side. The build script compiles CEF's `libcef_dll_wrapper` with CMake from the CEF export. |
 | `Desktop/openarc-shell` | The shell: `session.rs` (the session over the core), `engine.rs`, `platform.rs`, `launch.rs` (process start), `ui/` (window, sidebar, command bar, text field, theme, icons). |
 | `Desktop/openarc-desktop` | Entry points: `libopenarc_desktop.dylib`, which the Mac app loads, and the `openarc` executable for Windows and Linux. |
 | `Sources/Browser/GPUIShell`, `Sources/Browser/BrowserInterfaceChoice.swift` | The Mac app's side: the interface choice, then `main()` loads the library from `Contents/Frameworks` and hands it the process with the runtime paths (`BrowserRuntimeConfiguration`). |
-| `script/gpui_shell.sh` | Builds, stages, runs and tests the shell; `windows-build`, `windows-run`, `windows-shot`, `windows-stop` drive the Windows build, and `linux-build`, `linux-run`, `linux-shot`, `linux-stop` the Linux one. |
+| `script/gpui_shell.sh` | Builds, stages, runs and tests the shell; `windows-build`, `windows-run`, `windows-shot`, `windows-stop` drive the Windows build, `windows-package` lays out a release, and `linux-build`, `linux-run`, `linux-shot`, `linux-stop` the Linux one. |
+| `script/release_windows.sh`, `script/windows/` | The Windows release: the installer (NSIS), Authenticode, the update feed ([releasing.md](releasing.md#windows)). |
 | `script/gpui_shell/parity.py`, `script/gpui_shell/parity/` | The parity check: the AppKit and GPUI windows side by side, the same steps on both, pictures and frame-by-frame transitions ([gpui-parity.md](gpui-parity.md)). |
 | `script/gpui_shell/checks.py` | The scenario both of the next two play: the parity scenario's steps without the pointer's, then the Chrome engine's own (hidden browser, extension content script and popup, find, `window.opener`, permission prompts, a kept and filled sign-in, a download into the run's folder, the renderers' sandbox), each checked through the shell's control file and captured. |
 | `script/gpui_shell/linux_check.py` | `checks.py` on the Linux build host (Xvfb, the Chrome engine): keys, text and clicks through the X server, sign-ins in a Secret Service of the run's own (oo7-daemon on a private session bus). |
@@ -353,4 +355,6 @@ slot.
   Windows and Linux the session goes to the system's credential store and the requests to WinHTTP and libcurl, built
   and unit-tested there but not yet signed in live. Web sign-in needs the Chrome engine (its callback is handed over
   on every platform) or the Mac's Ladybird.
-- An update channel on Windows and Linux (`platform::Updater` has no implementation there).
+- Updates on Windows and Linux: the updater (`Desktop/openarc-update`, `ui/updates.rs`) installs a Windows build the
+  installer put in place ([releasing.md](releasing.md#windows)), and the Linux AppImage replaces itself, while a .deb or
+  .rpm install only hears of an update ([releasing.md](releasing.md#linux)).

@@ -1,6 +1,6 @@
 # Releasing
 
-This covers the Mac app. The iOS app ships through TestFlight, see [ios-testflight.md](ios-testflight.md).
+This covers the Mac app, and the Windows app in **Windows** below. The iOS app ships through TestFlight, see [ios-testflight.md](ios-testflight.md).
 
 Releases are GitHub releases of `levochkaa/OpenArc`, served to the app by the server in `Backend` at `https://api.openarc.su`. The app reads its Sparkle feed from `https://api.openarc.su/appcast.xml`: the newest release that is not a pre-release, or with `?channel=beta`, which the Beta channel in Settings adds, the newest release of any kind. The server reads releases with `GITHUB_RELEASE_TOKEN` and proxies their downloads, so updates work while the repository is private. Publish with `--prerelease` to reach only the Beta channel.
 
@@ -82,3 +82,87 @@ Then, for each edition, in `.build/releases/work/<tag>/<edition>`:
 RELEASE_OUTPUT_DIR=/tmp/openarc-release SPARKLE_ED_KEY_FILE=/tmp/ed_private.txt \
   ./script/create_sparkle_release.sh --app path/to/OpenArc.app --no-publish --no-notarize
 ```
+
+## Windows
+
+The Windows app is the GPUI shell ([gpui-shell.md](gpui-shell.md)) with CEF and the Chrome engine, shipped as a
+per-user installer: `OpenArc-Windows-<version>-<build>-x64-setup.exe`, uploaded to the same GitHub release as the
+Mac's archives, with the update feed `desktop-windows.json` beside it. Version and build number are the Mac's
+(`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`).
+
+```bash
+./script/release_windows.sh --notes notes.md --upload v0.5.10-27 --repo levochkaa/OpenArc
+```
+
+Without `--upload` the installer and feed stay in `.build/releases/windows/<version>-<build>`. The script:
+
+1. Has GPUI's Direct3D shaders compiled: an optimized Windows build embeds them, and `fxc.exe` runs only on Windows,
+   so `script/windows/gpui_shaders.ps1` runs on a Windows machine with the Windows SDK (`OPENARC_WINDOWS_HOST`,
+   default `win`) once per version of the shaders; the result stays on the build host (`GPUI_SHADERS_BYTES` gives
+   one instead).
+2. Builds the optimized shell, its Chrome engine library, and lays them out with CEF and the Chrome engine on the
+   Linux build host (`script/gpui_shell.sh windows-package`). The executable carries the app icon
+   (`Desktop/openarc-desktop/windows/openarc.ico`) and its version; `openarc --version` prints it.
+3. Signs every program and library without a signature with Authenticode, when a certificate is given (below).
+4. Writes the installer with NSIS (`script/windows/installer.nsi`; `makensis` from Debian's package, unpacked into
+   `~/openarc-desktop/tools` on the build host without root), signs it and its uninstaller, and deletes the layout.
+5. Writes `desktop-windows.json` with `openarc-update-tool` (`Desktop/openarc-update`): the version, build, notes,
+   and the installer's size, SHA-256 and Ed25519 signature with the release key, the same key Sparkle signs the
+   Mac's archives with (`SPARKLE_ED_KEY_FILE`, `SPARKLE_ED_PRIVATE_KEY`, or the keychain's, exported for the run).
+   The download link goes through the server's `/downloads/` proxy.
+
+### The installer
+
+NSIS builds on Linux without Wine and installs per user without administrator rights, as Chrome does: into
+`%LOCALAPPDATA%\Programs\OpenArc`, with an entry in Apps ▸ Installed apps (`HKCU\…\Uninstall\OpenArc`), a Start
+shortcut, and the registration Default Apps reads: `Software\Clients\StartMenuInternet\OpenArc` with its
+capabilities (http, https, `.htm`, `.html`, `.shtml`, `.xht`, `.xhtml`, `.svg`, `.webp`, `.pdf`), the `OpenArcHTML`
+class that opens them (`openarc.exe "%1"`), `RegisteredApplications`, Open with, and App Paths. Windows lets only the
+person pick the default browser: Set as Default Browser opens Settings ▸ Apps ▸ Default apps at OpenArc's page.
+MSIX was the other choice; it must always be signed, even to test, and packages a browser's child processes and
+sandbox in a container with its own rules. WiX's Linux port (`wixl`) builds per-user MSIs but lacks the custom
+actions an update needs.
+
+The installer lists what it installs in `installed-files.txt`; the next version's installer and the uninstaller
+delete exactly those files, so nothing else in the folder is touched. An update runs the new installer silently in
+place (`/S /UPDATE`), which waits for the app to quit and keeps the folder, Start shortcut and profile
+(`%LOCALAPPDATA%\OpenArc`). The uninstaller keeps the profile unless the person asks to delete it.
+
+`--app-id ID --app-name NAME` builds a copy that lives beside a real install: its own folder, profile
+(`%LOCALAPPDATA%\<ID>`), registry entries and Start shortcut. Checks use it with a throwaway key:
+
+```bash
+tool=Desktop/target/release/openarc-update-tool   # cargo build --release -p openarc-update --bin openarc-update-tool
+$tool keygen --out /tmp/test.key > /tmp/test.pub
+OPENARC_UPDATE_PUBLIC_KEY=$(cat /tmp/test.pub) SPARKLE_ED_KEY_FILE=/tmp/test.key \
+  ./script/release_windows.sh --build 9001 --app-id OpenArcInstallTest --app-name "OpenArc Install Test" \
+  --base-url http://127.0.0.1:47741 --out /tmp/win-9001
+```
+
+### Updates
+
+The app reads `https://api.openarc.su/v1/desktop/windows/<channel>.json` (the newest release in the channel with a
+`desktop-windows.json`, served by `Backend`) at launch and every six hours while Automatic Updates is on, downloads
+the installer into `%LOCALAPPDATA%\OpenArc\Updates`, and checks its size, SHA-256 and signature against the key the
+build trusts (`OPENARC_SPARKLE_PUBLIC_KEY` in `project.yml`). Then the update toast offers Restart and Update; the app
+also installs it when it quits. Settings ▸ General shows Automatic Updates and the channel, as on the Mac; editions
+are the Mac's. A build run from where it was built (`script/gpui_shell.sh windows-build`) has no updater.
+`OPENARC_UPDATE_FEED_URL` (with `{os}` and `{channel}`) points an app at a test server.
+
+### Code signing
+
+Windows warns about an unsigned installer (SmartScreen: "Windows protected your PC") and an unsigned app. Builds are
+unsigned until a certificate is given. Since 2023 a code-signing key must live in a hardware module or a cloud
+service, so a `.pfx` file works only for test certificates; the release goes through a signing service:
+
+- **Azure Trusted Signing** (Microsoft's; about USD 10 a month at its launch, for validated organizations and, in
+  some countries, individuals): sign with `jsign` on the build host, which runs on Linux:
+  `OPENARC_WINDOWS_SIGN_COMMAND='jsign --storetype TRUSTEDSIGNING --keystore weu.codesigning.azure.net --storepass "$(az account get-access-token --resource https://codesigning.azure.net --query accessToken -o tsv)" --alias <account>/<profile> --tsaurl http://timestamp.acs.microsoft.com'`.
+- **An OV or EV certificate in a cloud HSM** (SSL.com eSigner, DigiCert KeyLocker, Certum SimplySign, about USD
+  200–500 a year): their PKCS#11 module with `osslsigncode -pkcs11module`, in `OPENARC_WINDOWS_SIGN_COMMAND`.
+
+`OPENARC_WINDOWS_SIGN_COMMAND` runs on the build host with each file's path last. `OPENARC_WINDOWS_SIGN_PKCS12`
+and `OPENARC_WINDOWS_SIGN_PASSWORD` sign with a `.pfx` through `osslsigncode` instead. Every `.exe` and `.dll`
+without a signature is signed, then the installer and the uninstaller as NSIS writes them; timestamps come from
+`OPENARC_WINDOWS_TIMESTAMP_URL` (default DigiCert's). A new certificate starts without SmartScreen reputation, which
+grows with downloads; Trusted Signing and EV certificates start with more.
