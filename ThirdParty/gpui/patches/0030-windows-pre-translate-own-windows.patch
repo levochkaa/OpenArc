@@ -1,0 +1,20 @@
+Attached platform: a message for a child of another top-level window of the process (a host's window with
+children of its own, as Chrome's Developer Tools window) is routed to a GPUI window only when the root is one
+of GPUI's, found in its registry: the root's user data is the host's own pointer otherwise, which
+`window_from_hwnd` took for GPUI's and wrote through.
+
+diff --git a/gpui_windows/src/platform.rs b/gpui_windows/src/platform.rs
+index 384639a0..34b6eb17 100644
+--- a/gpui_windows/src/platform.rs
++++ b/gpui_windows/src/platform.rs
+@@ -1277,7 +1277,9 @@ impl WindowsPlatformInner {
+         if root == msg.hwnd {
+             return false;
+         }
+-        window_from_hwnd(root).is_some_and(|window| window.route_native_view_message(msg))
++        // Only GPUI's own windows: another top-level window of the process (the host's) keeps a pointer of its own
++        // in its user data.
++        self.window_from_hwnd(root).is_some_and(|window| window.route_native_view_message(msg))
+     }
+ 
+     fn translate_accelerator(&self, msg: &MSG) -> bool {

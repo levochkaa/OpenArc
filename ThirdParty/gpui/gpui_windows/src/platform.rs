@@ -1277,7 +1277,9 @@ impl WindowsPlatformInner {
         if root == msg.hwnd {
             return false;
         }
-        window_from_hwnd(root).is_some_and(|window| window.route_native_view_message(msg))
+        // Only GPUI's own windows: another top-level window of the process (the host's) keeps a pointer of its own
+        // in its user data.
+        self.window_from_hwnd(root).is_some_and(|window| window.route_native_view_message(msg))
     }
 
     fn translate_accelerator(&self, msg: &MSG) -> bool {
