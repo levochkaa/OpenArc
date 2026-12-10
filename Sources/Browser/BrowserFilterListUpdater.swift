@@ -34,6 +34,12 @@ struct BrowserFilterListMetadata: Codable, Equatable {
 
     static let updateInterval: TimeInterval = 4 * 24 * 60 * 60
 
+    /// Where the downloaded lists are kept.
+    nonisolated static let directory: URL = {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("OpenArc/Filter Lists", isDirectory: true)
+    }()
+
     // MARK: Private
 
     private static let logger = Logger(subsystem: "com.levochkaa.OpenArc", category: "content-blocking")
@@ -42,10 +48,7 @@ struct BrowserFilterListMetadata: Codable, Equatable {
 
     private(set) var isUpdating = false
 
-    private let directory: URL = {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("OpenArc/Filter Lists", isDirectory: true)
-    }()
+    private let directory = BrowserFilterListUpdater.directory
 
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
@@ -303,3 +306,60 @@ struct BrowserFilterListMetadata: Codable, Equatable {
         }
     }
 }
+
+#if os(macOS)
+
+    // MARK: - BrowserLadybirdContentBlocking
+
+    /// The built-in blocker on Ladybird's pages, which no request filter of the app sees: Ladybird's own content
+    /// blocker takes the lists turned on and the sites where nothing blocks, now and whenever they change.
+    @objc final class BrowserLadybirdContentBlocking: NSObject {
+        // MARK: Private
+
+        @MainActor private static var apply: (([String: String], [String]) -> Void)?
+        @MainActor private static var subscription: AnyCancellable?
+        /// What was sent last, so a change elsewhere in the updater sends nothing.
+        @MainActor private static var sent: (kinds: [BrowserFilterListKind], sites: [String], stamps: [Date?])?
+        @MainActor private static var generation = 0
+
+        // MARK: Internal
+
+        /// Calls `apply` on the main thread with each list turned on (its text, under its kind's raw value) and the
+        /// sites where nothing blocks.
+        @MainActor @objc static func follow(_ apply: @escaping ([String: String], [String]) -> Void) {
+            self.apply = apply
+            subscription = BrowserFilterListUpdater.shared.changes.sink { _ in
+                MainActor.assumeIsolated { send() }
+            }
+            send()
+        }
+
+        /// Reads the lists away from the main thread; only the latest read is sent.
+        @MainActor private static func send() {
+            let settings = BrowserContentBlocker.shared.settings
+            let kinds = settings.enabledKinds
+            let sites = coreContentBlockingSitesWithoutBlocking(settings: settings.core)
+            let directory = BrowserFilterListUpdater.directory
+            let stamps = kinds.flatMap(\.sources).map { source in
+                (try? BrowserFilterListUpdater.cachedListURL(for: source, directory: directory)
+                    .resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            }
+            if let sent, sent.kinds == kinds, sent.sites == sites, sent.stamps == stamps {
+                return
+            }
+            sent = (kinds, sites, stamps)
+            generation += 1
+            let current = generation
+            Task.detached(priority: .utility) {
+                var lists = [String: String]()
+                for kind in kinds {
+                    lists[kind.rawValue] = BrowserFilterListUpdater.listText(for: kind, directory: directory)
+                }
+                await MainActor.run {
+                    guard current == generation else { return }
+                    apply?(lists, sites)
+                }
+            }
+        }
+    }
+#endif

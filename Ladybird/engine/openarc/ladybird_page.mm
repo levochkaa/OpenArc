@@ -669,6 +669,19 @@ struct PendingEvaluation {
                           }];
     };
 
+    // A web sign-in ends at the app's callback (`openarc-auth://callback?…`): the app takes it, as from Chrome's pages,
+    // before Ladybird would ask macOS for the scheme's app, which could be another OpenArc. It goes over even with no
+    // click in the page, as when the provider sends the person straight back.
+    view.on_hand_over_url = [weak_self](URL::URL const& url) -> bool {
+        OpenArcLadybirdPage* self = weak_self;
+        if (self == nil || url.scheme() != "openarc-auth"sv)
+            return false;
+        id<BrowserChromePageDelegate> delegate = self.delegate;
+        if (![delegate respondsToSelector:@selector(chromePage:handsOverURLString:mainFrame:)])
+            return false;
+        return [delegate chromePage:self handsOverURLString:Ladybird::string_to_ns_string(url.serialize()) mainFrame:YES];
+    };
+
     // window.print() opens the same print panel as File › Print.
     view.on_request_print = [weak_self] {
         [weak_self print];

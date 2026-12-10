@@ -1,3 +1,5 @@
 # OpenArc changes to Ladybird, applied in order by apply.sh
 openarc-subdirectory.patch
 window-print.patch
+hand-over-url.patch
+content-blocking-subdomains.patch

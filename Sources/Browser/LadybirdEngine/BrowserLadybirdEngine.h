@@ -41,6 +41,14 @@ NS_ASSUME_NONNULL_BEGIN
 + (NSInteger)importCookies:(NSArray<NSDictionary<NSString *, id> *> *)cookies;
 /// Stops Ladybird's helper processes and ends the run loop; `OpenArcLadybirdEngineMain` returns once it has.
 + (void)quit;
+@optional
+/// The folder downloads go to (Settings ▸ Downloads), as the Chrome engine's `setDownloadDirectory:`; the Downloads
+/// folder until it is set, or while it does not exist.
++ (void)setDownloadDirectory:(NSString *)path;
+/// The built-in blocker on Ladybird's own content blocker: the text of each filter list turned on (Adblock Plus syntax),
+/// under its kind ("ads", "trackers", "cookieBanners"), and the sites where nothing blocks. Each site covers its
+/// subdomains. No lists turn Ladybird's blocker off.
++ (void)setContentBlockerLists:(NSDictionary<NSString *, NSString *> *)lists disabledSites:(NSArray<NSString *> *)sites;
 @end
 
 #ifdef __cplusplus

@@ -6,6 +6,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/Array.h>
 #include <AK/LexicalPath.h>
 #include <LibHTTP/Cookie/ParsedCookie.h>
 #include <LibWebView/BrowsingSession.h>
@@ -16,6 +17,8 @@
 #include <LibHTTP/Cookie/Cookie.h>
 #include <LibMain/Main.h>
 #include <LibURL/Parser.h>
+#include <LibWebCommon/Loader/ContentBlocking.h>
+#include <LibWebCommon/Loader/DownloadFilename.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/CookieJar.h>
 #include <LibWebView/FileDownloader.h>
@@ -43,6 +46,8 @@
 #endif
 
 static int s_screenshot_captures = 0;
+// The folder downloads go to (BrowserLadybirdEngine's setDownloadDirectory:); empty for the Downloads folder.
+static ByteString s_download_directory;
 static bool s_devtools_enabled = false;
 // Started inside a process another engine (or WebKit alone) already runs: AppKit's run loop is that engine's, and
 // Ladybird's queue is processed from a run loop observer instead of NSApp's application-defined events.
@@ -211,26 +216,43 @@ private:
         Ladybird::resolve_external_url_handler(url, move(callback));
     }
 
-    // Downloads go to the Downloads folder without asking, as on OpenArc's other engines; a page capture goes to a
+    // Downloads go to the folder chosen in Settings without asking, as on OpenArc's other engines (the Downloads
+    // folder until the app names one, or when it is gone), under a name no file there has yet: a link the page follows
+    // to a download (default_path_for_downloaded_file) and a download it asks for alike. A page capture goes to a
     // temporary file the page reads back.
+    virtual ErrorOr<LexicalPath> default_path_for_downloaded_file(ByteString const& file) const override
+    {
+        auto directory = download_directory();
+        if (!FileSystem::is_directory(directory))
+            return Error::from_errno(ENOENT);
+        return LexicalPath { unused_path(directory, Web::sanitize_suggested_download_filename(file).to_byte_string()) };
+    }
+
     virtual NonnullRefPtr<Core::Promise<ByteString>> ask_user_for_download_path(ByteString const& file) const override
     {
         ByteString directory;
         if (s_screenshot_captures > 0 && file.starts_with("screenshot-"sv) && file.ends_with(".png"sv))
             directory = Ladybird::ns_string_to_byte_string(NSTemporaryDirectory());
         else
-            directory = Core::StandardPaths::downloads_directory();
+            directory = download_directory();
         if (!FileSystem::is_directory(directory))
             return Core::Promise<ByteString>::rejected(Error::from_errno(ENOENT));
-        auto name = LexicalPath { file };
+        return Core::Promise<ByteString>::resolved(unused_path(directory, file));
+    }
+
+    static ByteString download_directory()
+    {
+        if (!s_download_directory.is_empty() && FileSystem::is_directory(s_download_directory))
+            return s_download_directory;
+        return Core::StandardPaths::downloads_directory();
+    }
+
+    static ByteString unused_path(ByteString const& directory, ByteString const& file)
+    {
         auto candidate = LexicalPath::join(directory, file);
-        for (int i = 1; FileSystem::exists(candidate.string()); ++i) {
-            auto numbered = name.extension().is_empty()
-                ? ByteString::formatted("{} ({})", name.title(), i)
-                : ByteString::formatted("{} ({}).{}", name.title(), i, name.extension());
-            candidate = LexicalPath::join(directory, numbered);
-        }
-        return Core::Promise<ByteString>::resolved(candidate.string());
+        for (u64 i = 1; FileSystem::exists(candidate.string()); ++i)
+            candidate = LexicalPath::join(directory, Web::numbered_download_filename(file, i));
+        return candidate.string();
     }
 
     // The downloads list shows a finished download; no dialog.
@@ -368,6 +390,74 @@ __attribute__((visibility("default")))
         return;
     auto id = strtoull([[downloadID substringFromIndex:strlen("ladybird-")] UTF8String], nullptr, 10);
     WebView::Application::the().file_downloader().cancel_download(id);
+}
+
++ (void)setDownloadDirectory:(NSString*)path
+{
+    s_download_directory = path.length ? Ladybird::ns_string_to_byte_string(path) : ByteString {};
+}
+
+// OpenArc's lists go into Ladybird's own built-in ones of the same lists, so Ladybird's settings page shows them on.
+static constexpr Array<Array<StringView, 2>, 3> s_content_blocker_lists { {
+    { "ads"sv, "easyList"sv },
+    { "trackers"sv, "easyPrivacy"sv },
+    { "cookieBanners"sv, "easyListCookie"sv },
+} };
+
++ (void)setContentBlockerLists:(NSDictionary<NSString*, NSString*>*)lists disabledSites:(NSArray<NSString*>*)sites
+{
+    if (!s_application)
+        return;
+    auto& settings = WebView::Application::settings();
+    auto directory = LexicalPath::join(WebView::Application::profile().paths().data, "ContentBlocking/Lists"sv).string();
+    [NSFileManager.defaultManager createDirectoryAtPath:Ladybird::string_to_ns_string(directory)
+                            withIntermediateDirectories:YES
+                                             attributes:nil
+                                                  error:nil];
+    // Each change below applies at once: Ladybird reads its lists again and hands them to every page's process.
+    for (auto const& entry : s_content_blocker_lists) {
+        auto kind = Ladybird::string_to_ns_string(entry[0]);
+        auto identifier = entry[1];
+        NSString* text = lists[kind];
+        bool rewritten = false;
+        if (text != nil) {
+            auto* path = Ladybird::string_to_ns_string(LexicalPath::join(directory, ByteString::formatted("{}.txt", identifier)).string());
+            NSData* data = [text dataUsingEncoding:NSUTF8StringEncoding];
+            if (![[NSData dataWithContentsOfFile:path] isEqualToData:data]) {
+                [data writeToFile:path atomically:YES];
+                rewritten = true;
+            }
+        }
+        auto list = settings.content_blocker_list(identifier);
+        if (!list.has_value())
+            continue;
+        bool const enabled = text != nil;
+        if (list->enabled != enabled) {
+            settings.set_content_blocker_list_enabled(identifier, enabled);
+        } else if (enabled && rewritten) {
+            // A list in use whose text changed: Ladybird reads lists again only when its settings change.
+            settings.set_content_blocker_list_enabled(identifier, false);
+            settings.set_content_blocker_list_enabled(identifier, true);
+        }
+    }
+    settings.set_content_blocker_enabled(lists.count > 0);
+
+    HashTable<String> wanted;
+    for (NSString* site in sites) {
+        if (auto host = Web::canonical_content_blocking_host(Ladybird::ns_string_to_string(site)); host.has_value())
+            wanted.set(host.release_value());
+    }
+    Vector<String> current;
+    for (auto const& site : settings.content_blocker_disabled_sites())
+        current.append(site);
+    for (auto const& site : current) {
+        if (!wanted.contains(site))
+            (void)settings.set_content_blocker_enabled_for_site(site, true);
+    }
+    for (auto const& site : wanted) {
+        if (!settings.content_blocker_disabled_sites().contains(site))
+            (void)settings.set_content_blocker_enabled_for_site(site, false);
+    }
 }
 
 + (NSInteger)importCookies:(NSArray<NSDictionary<NSString*, id>*>*)cookies

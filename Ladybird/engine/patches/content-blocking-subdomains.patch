@@ -1,0 +1,22 @@
+--- a/Libraries/LibWeb/Page/Page.cpp
++++ b/Libraries/LibWeb/Page/Page.cpp
+@@ -2413,7 +2413,18 @@
+         return true;
+ 
+     auto host = content_blocking_site(*url);
+-    return !host.has_value() || !m_content_blocking_disabled_sites.contains(*host);
++    if (!host.has_value())
++        return true;
++    // A site where the blocker stays out covers its subdomains.
++    auto domain = host->bytes_as_string_view();
++    while (true) {
++        if (m_content_blocking_disabled_sites.contains(MUST(String::from_utf8(domain))))
++            return false;
++        auto dot = domain.find('.');
++        if (!dot.has_value())
++            return true;
++        domain = domain.substring_view(*dot + 1);
++    }
+ }
+ 
+ void Page::set_content_blocking_policy(bool enabled, ReadonlySpan<String> disabled_sites)

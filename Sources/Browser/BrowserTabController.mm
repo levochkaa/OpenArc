@@ -5206,6 +5206,8 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
   NSString *_activeTabID;
   // The tab whose page is in fullscreen through the Fullscreen API.
   NSString *_pageFullscreenTabID;
+  // The tab a web sign-in runs in where no small window can show it (Ladybird), until its callback or its close.
+  NSString *_signInTabID;
   // Developer Tools shown beside a tab's page, by tab: their own window made a
   // borderless child of this one.
   NSMutableDictionary<NSString *, NSWindow *> *_dockedDevTools;
@@ -6225,10 +6227,34 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 }
 
 - (BOOL)chromePage:(id)page handsOverURLString:(NSString *)urlString mainFrame:(BOOL)mainFrame {
-  if ([self tabIDForWebKitPage:page] == nil) {
+  NSString *tabID = [self tabIDForWebKitPage:page];
+  if (tabID == nil) {
     return NO;
   }
-  return HandOverChromeEngineURL(urlString, mainFrame, [self tabWindow], nullptr);
+  BOOL signInCallback = NO;
+  if (!HandOverChromeEngineURL(urlString, mainFrame, [self tabWindow], &signInCallback)) {
+    return NO;
+  }
+  // A sign-in's tab closes at its callback, as its small window does.
+  if (signInCallback && [_signInTabID isEqualToString:tabID]) {
+    _signInTabID = nil;
+    __weak BrowserTabController *weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [weakSelf closeTabWithID:tabID];
+    });
+  }
+  return YES;
+}
+
+/// The sign-in's tab closed before its callback: the sign-in ends, as when its small window closes.
+- (void)endSignInTabWithID:(NSString *)tabID cancelled:(BOOL)cancelled {
+  if (tabID == nil || ![_signInTabID isEqualToString:tabID]) {
+    return;
+  }
+  _signInTabID = nil;
+  if (cancelled) {
+    [NSNotificationCenter.defaultCenter postNotificationName:BrowserSignInEvents.windowDidClose object:nil];
+  }
 }
 
 - (BOOL)chromePage:(id)page movesToWebKitURLString:(NSString *)urlString {
@@ -8398,7 +8424,13 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 
 - (void)showSignInWindowWithURLString:(NSString *)urlString {
   if (!BrowserPeekShowsEngine()) {
-    NSLog(@"OpenArc: web sign-in needs a Chromium engine; WebKit and Ladybird have no sign-in window yet");
+    // Ladybird shows no small window: the provider's page opens in a tab, which its callback closes.
+    if (BrowserUsesLadybirdEngine()) {
+      [self endSignInTabWithID:_signInTabID cancelled:YES];
+      _signInTabID = [self createTabWithURLString:urlString makeActive:YES];
+      return;
+    }
+    NSLog(@"OpenArc: web sign-in needs a Chromium engine or Ladybird; WebKit has no sign-in window yet");
     return;
   }
   [self presentPeekWithURLString:urlString standalone:YES];
@@ -10094,6 +10126,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     [self retirePageForTabID:tabID record:it->second];
   }
   _tabRecords.erase(tabKey);
+  [self endSignInTabWithID:tabID cancelled:YES];
   if (wasActive) {
     [self showSuccessorOfClosedActiveTabWithID:tabID];
   }

@@ -1,0 +1,23 @@
+--- a/Libraries/LibWebView/ViewImplementation.h
++++ b/Libraries/LibWebView/ViewImplementation.h
+@@ -723,6 +723,8 @@
+     Function<void(Utf16String const& message)> on_request_set_prompt_text;
+     Function<void()> on_before_browser_initiated_navigation;
+     Function<void(URL::URL const&, URL::Origin const&, ExternalURLHandler const&, Function<void(bool)>)> on_request_external_url_confirmation;
++    // An address outside the web the browser takes itself instead of any app (true), whatever asked for it.
++    Function<bool(URL::URL const&)> on_hand_over_url;
+     Function<void()> on_request_accept_dialog;
+     Function<void()> on_request_website_issue_report;
+     Function<void()> on_request_screenshot;
+--- a/Libraries/LibWebView/ViewImplementation.cpp
++++ b/Libraries/LibWebView/ViewImplementation.cpp
+@@ -1589,6 +1589,9 @@
+ 
+ void ViewImplementation::handle_external_url(URL::URL url, URL::Origin initiator_origin, bool has_transient_activation)
+ {
++    if (on_hand_over_url && on_hand_over_url(url))
++        return;
++
+     if (m_external_url_confirmation_pending)
+         return;
+ 
