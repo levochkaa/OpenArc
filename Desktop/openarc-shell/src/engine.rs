@@ -1116,10 +1116,18 @@ impl PageEngine for EmbeddedChromeEngine {
     }
 
     fn set_hidden(&self, page: PageId, hidden: bool) {
+        // On Windows showing a page's widget activates and focuses windows, whose messages reach the shell's window
+        // at once: from the message loop, outside the GPUI update that asked.
+        #[cfg(windows)]
+        openarc_native::on_message_loop(move || openarc_chrome::embed::set_hidden(page, hidden));
+        #[cfg(not(windows))]
         openarc_chrome::embed::set_hidden(page, hidden);
     }
 
     fn set_focus(&self, page: PageId, focus: bool) {
+        #[cfg(windows)]
+        openarc_native::on_message_loop(move || openarc_chrome::embed::set_focus(page, focus));
+        #[cfg(not(windows))]
         openarc_chrome::embed::set_focus(page, focus);
     }
 
