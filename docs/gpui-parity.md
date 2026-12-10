@@ -1165,8 +1165,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   a tab sounds or is muted), Show iPhone Tabs (the Library's Mobile section) and Add Split View to Top, Bottom, Left
   or Right (the command bar's empty pane on that side of the shown page, the page chosen going there). Steps
   `list-commands` and `list-mute-all-state` offer the same in both; `list-mute-all` 0.2 %, `list-unmute-all` 0.2 %,
-  `list-mobile-tabs` 0.4 %, `list-translate` 0.4 % (german.html in English in both), `list-left-split-open` 0.5 %
-  (2026-12-10).
+  `list-mobile-tabs` 0.4 %, `list-translate` 0.4 % (german.html in English in both), `list-left-split` 0.9 % (the empty pane
+  and the command bar over it on the left in both), `list-left-split-open` 0.4 % (2026-12-10).
 - Plugins (`BrowserPlugins`, `BrowserPluginHost`; docs/plugins.md). GPUI: `crate::plugins` reads
   `<config>/plugins`, keeps the Mac app's `plugins.json` and storage beside the profiles (approvals carry between the
   interfaces), shows the consent panel (`openarc_native::plugins::consent`, the AppKit panel's title, lines and

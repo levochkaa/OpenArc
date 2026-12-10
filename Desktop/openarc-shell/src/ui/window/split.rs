@@ -505,9 +505,18 @@ impl BrowserWindow {
         self.pending_split_anchor.as_ref()?;
         let area = self.split_area?;
         let shown = self.session.shown_tab()?.id().to_owned();
-        let group = self.shown_split();
-        let count = self.session.shown_split_panes(&shown).len() + 1;
-        let vertical = group.as_ref().is_some_and(|group| group.orientation == CoreTabSplitOrientation::Vertical);
+        // The pane the content area lays out for it: after the last one, or on the side Add Split View to Top,
+        // Bottom, Left or Right asked for.
+        let laid_out = self.displayed_split().and_then(|group| {
+            let index = group.tab_ids.iter().position(|id| id == PLACEHOLDER)?;
+            Some((group.tab_ids.len(), group.orientation == CoreTabSplitOrientation::Vertical, index))
+        });
+        let (count, vertical, index) = laid_out.unwrap_or_else(|| {
+            let count = self.session.shown_split_panes(&shown).len() + 1;
+            let vertical =
+                self.shown_split().as_ref().is_some_and(|group| group.orientation == CoreTabSplitOrientation::Vertical);
+            (count, vertical, count - 1)
+        });
         let frames = pane_frames(
             f32::from(area.size.width),
             f32::from(area.size.height),
@@ -516,10 +525,10 @@ impl BrowserWindow {
             vertical,
             None,
         );
-        let last = frames.last()?;
+        let frame = frames.get(index)?;
         Some(Bounds::new(
-            area.origin + point(px(last.origin.x), px(last.origin.y)),
-            size(px(last.size.width), px(last.size.height)),
+            area.origin + point(px(frame.origin.x), px(frame.origin.y)),
+            size(px(frame.size.width), px(frame.size.height)),
         ))
     }
 
