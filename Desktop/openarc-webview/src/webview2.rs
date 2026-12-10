@@ -67,6 +67,10 @@ struct Page {
     /// The `view-source:` address the page was sent to: WebView2 shows the source but reports the page's own
     /// address, which the shell gets with the prefix back while it is the page's.
     view_source: Option<String>,
+    /// Between a navigation's start and its content's: the focus the shell asked for meanwhile waits, as WebView2
+    /// moving it while it makes the next document's window can hold the navigation until the system's input arrives.
+    navigating: bool,
+    focus_waiting: bool,
 }
 
 #[derive(Default)]
@@ -299,10 +303,32 @@ fn fit(page: PageId) {
 }
 
 fn focus(page: PageId) {
-    let controller = with_state(|state| state.pages.get(&page).and_then(|page| page.controller.clone()));
+    let controller = with_state(|state| {
+        let entry = state.pages.get_mut(&page)?;
+        if entry.navigating {
+            log::debug!("web view page {page} takes the focus once its navigation has content");
+            entry.focus_waiting = true;
+            return None;
+        }
+        entry.controller.clone()
+    });
     if let Some(controller) = controller {
+        log::debug!("web view page {page} takes the focus");
         // SAFETY: a live controller.
         let _ = unsafe { controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC) };
+    }
+}
+
+/// The page's navigation has its content (or ended): the focus it was asked for meanwhile goes to it now.
+fn focus_after_navigation(page: PageId) {
+    let waiting = with_state(|state| {
+        state.pages.get_mut(&page).is_some_and(|page| {
+            page.navigating = false;
+            std::mem::take(&mut page.focus_waiting)
+        })
+    });
+    if waiting {
+        later(move || focus(page));
     }
 }
 
@@ -371,6 +397,8 @@ pub unsafe fn create_page(
         find_text: String::new(),
         url: url.to_owned(),
         view_source: url.starts_with(VIEW_SOURCE).then(|| url.to_owned()),
+        navigating: false,
+        focus_waiting: false,
     };
     with_state(|state| state.pages.insert(id, page));
     if hidden {
@@ -567,6 +595,7 @@ fn set_up(
                         }
                         page.view_source.clone()
                     });
+                    log::debug!("web view page {id} shows {url}");
                     emit(PageEvent::AddressChanged(id, shown.unwrap_or(url)));
                 }
                 Ok(())
@@ -601,6 +630,11 @@ fn set_up(
                 let url = take(|value| args.Uri(value));
                 log::debug!("web view page {id} starts navigating to {url}");
                 close_dialogs(id);
+                with_state(|state| {
+                    if let Some(page) = state.pages.get_mut(&id) {
+                        page.navigating = true;
+                    }
+                });
                 install_scripts(id, &sender, &url);
                 starting_loading.set(true);
                 report_loading(&sender, true);
@@ -611,6 +645,8 @@ fn set_up(
         let _ = webview.add_ContentLoading(
             &ContentLoadingEventHandler::create(Box::new(move |sender, _| {
                 let Some(sender) = sender else { return Ok(()) };
+                log::debug!("web view page {id} content loading");
+                focus_after_navigation(id);
                 let sources = with_state(|state| state.pages.get(&id).map(|page| page.sources.clone()));
                 for source in sources.unwrap_or_default() {
                     let _ = sender.ExecuteScript(
@@ -636,6 +672,7 @@ fn set_up(
                         status.0
                     );
                 }
+                focus_after_navigation(id);
                 if let Some(sender) = sender {
                     completed_loading.set(false);
                     report_loading(&sender, false);
@@ -1013,6 +1050,8 @@ fn new_window(opener: PageId, args: ICoreWebView2NewWindowRequestedEventArgs) {
                     find_text: String::new(),
                     url: url.clone(),
                     view_source: None,
+                    navigating: false,
+                    focus_waiting: false,
                 },
             )
         });
