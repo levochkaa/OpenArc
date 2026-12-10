@@ -1260,10 +1260,11 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
             }
             CardAction::Save => {
                 let directory = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default().join("Downloads");
-                let chosen = cx.prompt_for_new_path(&directory, Some(&format!("{FILE_NAME}.png")));
+                let panel = crate::ui::dialogs::FilePanel { types: &["public.png"], title: "", message: "" };
+                let chosen = crate::ui::dialogs::save_path(window, cx, &format!("{FILE_NAME}.png"), &panel, &directory);
                 let png = card.png.clone();
                 cx.spawn_in(window, async move |this, cx| {
-                    let Ok(Ok(Some(path))) = chosen.await else { return };
+                    let Some(path) = chosen.await else { return };
                     if std::fs::write(&path, &png).is_ok() {
                         this.update(cx, |this, cx| this.close_capture_card(cx)).ok();
                     }

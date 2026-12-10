@@ -185,10 +185,12 @@ impl BrowserWindow {
     /// Save: the copied picture to a file the person names.
     fn save_copied(&mut self, png: &Arc<Vec<u8>>, window: &mut Window, cx: &mut Context<Self>) {
         let directory = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default().join("Downloads");
-        let chosen = cx.prompt_for_new_path(&directory, Some(&format!("{}.png", t("browser.capture.file_name"))));
+        let name = format!("{}.png", t("browser.capture.file_name"));
+        let panel = crate::ui::dialogs::FilePanel { types: &["public.png"], title: "", message: "" };
+        let chosen = crate::ui::dialogs::save_path(window, cx, &name, &panel, &directory);
         let png = png.clone();
         cx.spawn_in(window, async move |_, _| {
-            if let Ok(Ok(Some(path))) = chosen.await {
+            if let Some(path) = chosen.await {
                 std::fs::write(&path, png.as_slice()).ok();
             }
         })

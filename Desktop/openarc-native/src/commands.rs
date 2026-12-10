@@ -92,6 +92,23 @@ mod ffi {
             done: extern "C" fn(*mut c_void, *const c_char),
             context: *mut c_void,
         );
+        pub fn oa_native_save_panel_sheet(
+            view: *mut c_void,
+            name: *const c_char,
+            types: *const c_char,
+            title: *const c_char,
+            message: *const c_char,
+            done: extern "C" fn(*mut c_void, *const c_char),
+            context: *mut c_void,
+        );
+        pub fn oa_native_file_panel_sheet(
+            view: *mut c_void,
+            multiple: bool,
+            types: *const c_char,
+            message: *const c_char,
+            done: extern "C" fn(*mut c_void, *const c_char),
+            context: *mut c_void,
+        );
         pub fn oa_native_alert_sheet(view: *mut c_void, title: *const c_char, message: *const c_char);
         pub fn oa_native_set_file_dates(path: *const c_char, created: f64, modified: f64);
         pub fn oa_native_html_note_paragraphs(bytes: *const u8, length: usize) -> *mut c_char;
@@ -525,6 +542,101 @@ pub unsafe fn open_panel_sheet(
     #[cfg(not(target_os = "macos"))]
     {
         let _ = (view, panel);
+        done(None);
+    }
+}
+
+/// What a save panel, or an open panel for files, shows besides its own controls.
+pub struct FilePanel<'a> {
+    /// Uniform type identifiers (`public.png`) or filename extensions (`md`) the panel takes; any when empty.
+    pub types: &'a [&'a str],
+    /// The panel's title, the system's when empty.
+    pub title: &'a str,
+    /// The line over the panel's browser, none when empty.
+    pub message: &'a str,
+}
+
+/// The paths the shim passes to a panel's `done`, a line each, or NULL when cancelled.
+#[cfg(target_os = "macos")]
+extern "C" fn finish_file_panel(context: *mut c_void, paths: *const c_char) {
+    // SAFETY: the box `save_panel_sheet` or `file_panel_sheet` leaked, handed back once.
+    let done = unsafe { Box::from_raw(context.cast::<Box<dyn FnOnce(Option<Vec<String>>)>>()) };
+    // SAFETY: the shim passes a NUL-terminated string that lives through the call, or NULL.
+    let paths = (!paths.is_null())
+        .then(|| unsafe { CStr::from_ptr(paths) }.to_string_lossy().lines().map(str::to_owned).collect::<Vec<_>>());
+    done(paths);
+}
+
+/// A save panel as a sheet over the window holding `view`, the file named `name`: `done` gets the chosen path, or
+/// nothing when cancelled. Elsewhere than on the Mac `done` gets nothing.
+///
+/// # Safety
+///
+/// As [`open_panel_sheet`].
+pub unsafe fn save_panel_sheet(
+    view: *mut std::ffi::c_void,
+    name: &str,
+    panel: &FilePanel,
+    done: impl FnOnce(Option<String>) + 'static,
+) {
+    #[cfg(target_os = "macos")]
+    {
+        let (name, types, title, message) = (c(name), c(&panel.types.join(",")), c(panel.title), c(panel.message));
+        let done: Box<dyn FnOnce(Option<Vec<String>>)> =
+            Box::new(move |paths: Option<Vec<String>>| done(paths.and_then(|paths| paths.into_iter().next())));
+        // SAFETY: the caller vouches for `view`; the strings live through the call, which copies them; the box comes
+        // back once through `finish_file_panel`.
+        unsafe {
+            ffi::oa_native_save_panel_sheet(
+                view,
+                name.as_ptr(),
+                types.as_ptr(),
+                title.as_ptr(),
+                message.as_ptr(),
+                finish_file_panel,
+                Box::into_raw(Box::new(done)).cast(),
+            )
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (view, name, panel);
+        done(None);
+    }
+}
+
+/// An open panel for files alone as a sheet over the window holding `view`, several when `multiple`: `done` gets the
+/// chosen paths, or nothing when cancelled. The panel's title is the system's. Elsewhere than on the Mac `done` gets
+/// nothing.
+///
+/// # Safety
+///
+/// As [`open_panel_sheet`].
+pub unsafe fn file_panel_sheet(
+    view: *mut std::ffi::c_void,
+    multiple: bool,
+    panel: &FilePanel,
+    done: impl FnOnce(Option<Vec<String>>) + 'static,
+) {
+    #[cfg(target_os = "macos")]
+    {
+        let (types, message) = (c(&panel.types.join(",")), c(panel.message));
+        let done: Box<dyn FnOnce(Option<Vec<String>>)> = Box::new(done);
+        // SAFETY: as in `save_panel_sheet`.
+        unsafe {
+            ffi::oa_native_file_panel_sheet(
+                view,
+                multiple,
+                types.as_ptr(),
+                message.as_ptr(),
+                finish_file_panel,
+                Box::into_raw(Box::new(done)).cast(),
+            )
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (view, multiple, panel);
         done(None);
     }
 }

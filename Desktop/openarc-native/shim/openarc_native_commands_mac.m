@@ -734,6 +734,88 @@ void oa_native_open_panel_sheet(void* view, bool files, bool multiple, const cha
   }
 }
 
+// MARK: Save and open panels
+
+/// The comma-separated `types`, each a uniform type identifier or else a filename extension, as content types.
+static NSArray<UTType*>* OpenArcPanelTypes(const char* types) {
+  NSMutableArray<UTType*>* found = [NSMutableArray array];
+  if (types == NULL || types[0] == 0) {
+    return found;
+  }
+  for (NSString* name in [@(types) componentsSeparatedByString:@","]) {
+    UTType* type = [UTType typeWithIdentifier:name] ?: [UTType typeWithFilenameExtension:name];
+    if (type != nil) {
+      [found addObject:type];
+    }
+  }
+  return found;
+}
+
+/// Begins `panel` as a sheet over the window holding `view`, or runs it modally without one.
+static void OpenArcBeginPanel(NSSavePanel* panel, void* view, void (^finish)(NSModalResponse)) {
+  NSWindow* window = OpenArcCommandsWindow(view);
+  if (window != nil) {
+    [panel beginSheetModalForWindow:window completionHandler:finish];
+  } else {
+    finish([panel runModal]);
+  }
+}
+
+/// A save panel as a sheet over the window holding `view` (a modal panel without one), as the Mac app's
+/// `NSSavePanel.beginSheetModal(for:)`: named `name`, of `types` (comma-separated identifiers or extensions), with
+/// `title` and `message` when not empty. `done` gets the chosen path, or NULL when cancelled.
+void oa_native_save_panel_sheet(void* view, const char* name, const char* types, const char* title,
+                                const char* message, void (*done)(void* context, const char* path), void* context) {
+  @autoreleasepool {
+    NSSavePanel* panel = [NSSavePanel savePanel];
+    NSArray<UTType*>* allowed = OpenArcPanelTypes(types);
+    if (allowed.count > 0) {
+      panel.allowedContentTypes = allowed;
+    }
+    if (title != NULL && title[0] != 0) {
+      panel.title = @(title);
+    }
+    if (message != NULL && message[0] != 0) {
+      panel.message = @(message);
+    }
+    panel.nameFieldStringValue = @(name ?: "");
+    OpenArcBeginPanel(panel, view, ^(NSModalResponse response) {
+      done(context, response == NSModalResponseOK && panel.URL != nil ? panel.URL.path.UTF8String : NULL);
+    });
+  }
+}
+
+/// An open panel for files alone as a sheet over the window holding `view` (a modal panel without one), as the Mac
+/// app's `NSOpenPanel.beginSheetModal(for:)`: of `types` (comma-separated identifiers or extensions), several when
+/// `multiple`, with `message` when not empty. `done` gets the chosen paths, a line each, or NULL when cancelled.
+void oa_native_file_panel_sheet(void* view, bool multiple, const char* types, const char* message,
+                                void (*done)(void* context, const char* paths), void* context) {
+  @autoreleasepool {
+    NSOpenPanel* panel = [NSOpenPanel openPanel];
+    NSArray<UTType*>* allowed = OpenArcPanelTypes(types);
+    if (allowed.count > 0) {
+      panel.allowedContentTypes = allowed;
+    }
+    panel.allowsMultipleSelection = multiple;
+    panel.canChooseDirectories = NO;
+    panel.canChooseFiles = YES;
+    if (message != NULL && message[0] != 0) {
+      panel.message = @(message);
+    }
+    OpenArcBeginPanel(panel, view, ^(NSModalResponse response) {
+      if (response != NSModalResponseOK) {
+        done(context, NULL);
+        return;
+      }
+      NSMutableArray<NSString*>* paths = [NSMutableArray array];
+      for (NSURL* url in panel.URLs) {
+        [paths addObject:url.path];
+      }
+      done(context, [paths componentsJoinedByString:@"\n"].UTF8String);
+    });
+  }
+}
+
 /// An informational alert as a sheet over the window holding `view`, with OK.
 void oa_native_alert_sheet(void* view, const char* title, const char* message) {
   NSAlert* alert = [[NSAlert alloc] init];

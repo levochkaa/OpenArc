@@ -1147,7 +1147,9 @@ impl NoteEditor {
     fn export_markdown(&mut self, title: &str, window: &mut Window, cx: &mut Context<Self>) {
         let name = format!("{}.md", openarc_core::notes::export_file_name(title, UNTITLED));
         let directory = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default().join("Downloads");
-        let chosen = cx.prompt_for_new_path(&directory, Some(&name));
+        // `UTType(filenameExtension: "md")`, a sheet on the note's window on macOS.
+        let panel = crate::ui::dialogs::FilePanel { types: &["md"], title: "", message: "" };
+        let chosen = crate::ui::dialogs::save_path(window, cx, &name, &panel, &directory);
         let ids = self.body.document.image_ids();
         let images: Vec<(String, Option<Arc<Vec<u8>>>)> = ids
             .iter()
@@ -1160,7 +1162,7 @@ impl NoteEditor {
         let markdown = self.body.document.to_markdown();
         let title = title.to_owned();
         cx.spawn_in(window, async move |_, _| {
-            let Ok(Ok(Some(path))) = chosen.await else { return };
+            let Some(path) = chosen.await else { return };
             let folder = path.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
             let mut exported = Vec::new();
             for (id, data) in images {

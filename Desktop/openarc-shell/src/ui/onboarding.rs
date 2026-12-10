@@ -902,15 +902,13 @@ impl Onboarding {
     /// line meanwhile and the result after.
     /// Asks for the ZIP Safari exported, which then stands in for its profile (`chooseArchive`).
     fn choose_safari_archive(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: None,
-        });
+        // A ZIP, with how to export one, in a sheet on the welcome on macOS.
+        let message = t("browser.onboarding.safari_export_hint");
+        let panel = crate::ui::dialogs::FilePanel { types: &["public.zip-archive"], title: "", message: &message };
+        let paths = crate::ui::dialogs::open_paths(window, cx, false, &panel);
         let handle = window.window_handle();
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = paths.await else { return };
+            let Some(paths) = paths.await else { return };
             let Some(archive) = paths.into_iter().next() else { return };
             cx.update_window(handle, |_, window, cx| {
                 this.update(cx, |this, cx| {

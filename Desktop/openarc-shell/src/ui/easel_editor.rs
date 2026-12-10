@@ -2443,14 +2443,11 @@ impl EaselView {
 
     fn choose_images(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let center = self.visible_center();
-        let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: true,
-            prompt: None,
-        });
+        // Pictures, several at once, in a sheet on the window on macOS.
+        let panel = crate::ui::dialogs::FilePanel { types: &["public.image"], title: "", message: "" };
+        let paths = crate::ui::dialogs::open_paths(window, cx, true, &panel);
         cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(paths))) = paths.await else { return };
+            let Some(paths) = paths.await else { return };
             let pictures: Vec<Vec<u8>> = paths.iter().filter_map(|path| std::fs::read(path).ok()).collect();
             this.update(cx, |this, cx| this.insert_pictures(pictures, center, cx)).ok();
         })
@@ -2636,9 +2633,10 @@ impl EaselView {
             }
             1 => {
                 let directory = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
-                let chosen = cx.prompt_for_new_path(&directory, Some(&name));
+                let panel = crate::ui::dialogs::FilePanel { types: &["public.png"], title: "", message: "" };
+                let chosen = crate::ui::dialogs::save_path(window, cx, &name, &panel, &directory);
                 cx.spawn(async move |_, _| {
-                    if let Ok(Ok(Some(path))) = chosen.await {
+                    if let Some(path) = chosen.await {
                         std::fs::write(path, png).ok();
                     }
                 })

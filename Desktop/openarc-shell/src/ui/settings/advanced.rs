@@ -175,14 +175,16 @@ pub(super) fn render(
 }
 
 /// Export Data: the front window's session where the person chooses, as the Mac app's recovery export writes it
-/// (`BrowserSessionRecoveryExporter`): `OpenArc-session.json`, taken when the panel closes so changes made while it was
-/// open come along. A failure shows the error under the Mac app's title.
+/// (`BrowserSessionRecoveryExporter`): `OpenArc-session.json`, its save panel a sheet on Settings on macOS, taken when
+/// the panel closes so changes made while it was open come along. A failure shows the error under the Mac app's title.
 fn export_data(window: &mut Window, cx: &mut gpui::App) {
     let directory = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default().join("Documents");
-    let chosen = cx.prompt_for_new_path(&directory, Some("OpenArc-session.json"));
+    let title = t("browser.session.recovery.save_copy");
+    let panel = crate::ui::dialogs::FilePanel { types: &["public.json"], title: &title, message: "" };
+    let chosen = crate::ui::dialogs::save_path(window, cx, "OpenArc-session.json", &panel, &directory);
     window
         .spawn(cx, async move |cx| {
-            let Ok(Ok(Some(path))) = chosen.await else { return };
+            let Some(path) = chosen.await else { return };
             let snapshot = cx.update(|_, cx| crate::ui::window::windows::front_session_snapshot(cx)).ok().flatten();
             let written = snapshot
                 .ok_or_else(|| "OpenArc has no window open.".to_owned())

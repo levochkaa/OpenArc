@@ -1893,7 +1893,14 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   app's recovery export does (`OpenArc-session.json`, its `BrowserTabSessionSnapshot` shape, pretty-printed with
   sorted keys: the core's `session_recovery_json`, unit-tested against that shape). Checked live with the pointer (`export-data`, scrolled to the button and
   clicked): the shell's save panel opens on `OpenArc-session.json` in Documents and Save writes the front window's
-  session there in the recovery export's shape (2026-12-10). Left: web sign-in works on the
+  session there in the recovery export's shape (2026-12-10). On the Mac its save panel is a sheet on Settings, as
+  AppKit's (`openarc_native::commands::save_panel_sheet`, titled Save a Copy…, JSON only); so are the other save and
+  open panels AppKit shows as sheets: a note's Export as Markdown…, the Easel's Save as Image… and Add Image, a
+  capture's Save… (the card and the copied note) and the welcome's Safari ZIP (its hint as the panel's message), all
+  through `ui::dialogs::save_path` and `open_paths`, which keep GPUI's dialogs on Windows and Linux. Save Page As and
+  the notes' import and export were sheets already; Bookmarks File (HTML) and the download folder stay modal panels,
+  as in AppKit. `export-data-sheet` (background: cua-driver scrolls the pane, the button pressed over accessibility,
+  the sheet cancelled) 0.1 % (2026-12-11). Left: web sign-in works on the
   Mac's Chrome engine and Ladybird only (see **Accounts** below); a profile's Open is unavailable (profiles belong
   to Spaces in the shell); Update Now reloads the lists the AppKit interface downloaded instead of downloading;
   Max's banner and feature pictures are drawn by the shim from `BrowserMaxSettingsViewController`'s and

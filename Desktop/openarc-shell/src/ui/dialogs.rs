@@ -323,6 +323,63 @@ pub async fn sign_in(cx: &mut AsyncWindowContext, origin: &str, message: &str) -
     }
 }
 
+/// What a save panel, or an open panel for files, shows besides its own controls, as
+/// [`openarc_native::commands::FilePanel`].
+pub use openarc_native::commands::FilePanel;
+
+/// A path a panel answers with later: `None` when cancelled.
+pub type PanelAnswer<T> = std::pin::Pin<Box<dyn std::future::Future<Output = Option<T>>>>;
+
+/// Asks where to save a file named `name`: on macOS a save panel as a sheet over `window`, as the Mac app's
+/// `NSSavePanel.beginSheetModal(for:)`; on Windows and Linux the system's save dialog, starting in `directory`.
+pub fn save_path(
+    window: &gpui::Window,
+    cx: &mut gpui::App,
+    name: &str,
+    panel: &FilePanel,
+    directory: &std::path::Path,
+) -> PanelAnswer<std::path::PathBuf> {
+    #[cfg(target_os = "macos")]
+    if let Some(view) = crate::platform::native_view(window) {
+        let (sender, receiver) = async_channel::bounded(1);
+        // SAFETY: the window's own view, on the main thread.
+        unsafe {
+            openarc_native::commands::save_panel_sheet(view, name, panel, move |path| {
+                let _ = sender.try_send(path.map(std::path::PathBuf::from));
+            })
+        };
+        return Box::pin(async move { receiver.recv().await.ok().flatten() });
+    }
+    let _ = (window, panel);
+    let chosen = cx.prompt_for_new_path(directory, Some(name));
+    Box::pin(async move { chosen.await.ok().and_then(Result::ok).flatten() })
+}
+
+/// Asks for files to open, several when `multiple`: on macOS an open panel as a sheet over `window` taking `panel`'s
+/// types, as the Mac app's `NSOpenPanel.beginSheetModal(for:)`; on Windows and Linux the system's open dialog.
+pub fn open_paths(
+    window: &gpui::Window,
+    cx: &mut gpui::App,
+    multiple: bool,
+    panel: &FilePanel,
+) -> PanelAnswer<Vec<std::path::PathBuf>> {
+    #[cfg(target_os = "macos")]
+    if let Some(view) = crate::platform::native_view(window) {
+        let (sender, receiver) = async_channel::bounded(1);
+        // SAFETY: the window's own view, on the main thread.
+        unsafe {
+            openarc_native::commands::file_panel_sheet(view, multiple, panel, move |paths| {
+                let _ = sender.try_send(paths.map(|paths| paths.into_iter().map(std::path::PathBuf::from).collect()));
+            })
+        };
+        return Box::pin(async move { receiver.recv().await.ok().flatten() });
+    }
+    let _ = (window, panel);
+    let chosen =
+        cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple, prompt: None });
+    Box::pin(async move { chosen.await.ok().and_then(Result::ok).flatten() })
+}
+
 /// Routes GPUI's `Window::prompt` to the shell's dialogs (Windows, Linux).
 pub fn install(cx: &mut gpui::App) {
     #[cfg(not(target_os = "macos"))]
