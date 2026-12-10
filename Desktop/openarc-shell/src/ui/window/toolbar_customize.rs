@@ -205,11 +205,13 @@ impl BrowserWindow {
                     ),
                 )
                 .child(
+                    // The label's frame is 88 pt from 4 pt in; its text keeps a text cell's 2 pt inset on each side,
+                    // where a long title is cut short.
                     div()
                         .absolute()
-                        .left(px(4.))
+                        .left(px(4. + 2.))
                         .top(px(36.))
-                        .w(px(88.))
+                        .w(px(88. - 4.))
                         .h(px(16.))
                         .text_center()
                         .overflow_hidden()

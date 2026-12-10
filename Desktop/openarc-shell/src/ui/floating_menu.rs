@@ -173,7 +173,7 @@ impl Render for FloatingMenu {
                                 .absolute()
                                 .left(px(0.))
                                 .right(px(8.))
-                                .top(px(1.5))
+                                .top(px(0.5))
                                 .h(px(ROW))
                                 .line_height(px(ROW))
                                 .text_right()
