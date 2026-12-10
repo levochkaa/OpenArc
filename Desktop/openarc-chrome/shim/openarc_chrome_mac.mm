@@ -881,6 +881,22 @@ void oa_chrome_page_set_muted(oa_page_id page, bool muted) {
   [Page(page) setAudioMuted:muted];
 }
 
+/// Translates the page in place with Chrome's translate agent: 0 when it can't, 1 when it started, 2 when the page
+/// is already in `language`.
+int oa_chrome_page_translate(oa_page_id page, const char* language) {
+  id<BrowserChromePage> target = Page(page);
+  return target ? (int)[target translateToLanguage:[NSString stringWithUTF8String:language ?: "en"]] : 0;
+}
+
+void oa_chrome_page_revert_translation(oa_page_id page) {
+  [Page(page) revertTranslation];
+}
+
+/// 0: not translated, 1: translating, 2: translated.
+int oa_chrome_page_translation_state(oa_page_id page) {
+  return (int)Page(page).translationState;
+}
+
 /// A media control from the shell's mini player: "play", "pause", "previoustrack" or "nexttrack", as the page's
 /// Media Session takes them.
 void oa_chrome_page_control_media(oa_page_id page, const char* action) {

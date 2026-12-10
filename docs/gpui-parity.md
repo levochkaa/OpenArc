@@ -1154,8 +1154,15 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   from its pinned page, Collapse and Expand All Folders, the zoom limits, Jump to Selection off. ⌘1 to ⌘8 show the
   sidebar's tab at that place and ⌘9 the last, a Split View counted once, as the Mac app's hidden Tabs items do.
   `agent-commands` and `agent-commands-loading` (slow.html held for 20 s) list the same availability in both,
-  Stop Loading on only while loading (2026-12-10); a bookmark's `commandbar` row says `bookmark`. Left: Translate
-  Page, Mute All Tabs, Show iPhone Tabs and the four Add Split View to … sides, which the shell does not do.
+  Stop Loading on only while loading (2026-12-10); a bookmark's `commandbar` row says `bookmark`. The commands the
+  shell lacked do as the Mac app's (`window/list_commands.rs`): Translate Page (a web page: the Chrome engine's own
+  translation to the system's language, `oa_chrome_page_translate`, again reverting it; tried twice for 15 s, then
+  the page opens in Google Translate, as other engines do at once), Mute All Tabs and Unmute All Tabs (offered while
+  a tab sounds or is muted), Show iPhone Tabs (the Library's Mobile section) and Add Split View to Top, Bottom, Left
+  or Right (the command bar's empty pane on that side of the shown page, the page chosen going there). Steps
+  `list-commands` and `list-mute-all-state` offer the same in both; `list-mute-all` 0.2 %, `list-unmute-all` 0.2 %,
+  `list-mobile-tabs` 0.4 %, `list-translate` 0.4 % (german.html in English in both), `list-left-split-open` 0.5 %
+  (2026-12-10).
 - Plugins (`BrowserPlugins`, `BrowserPluginHost`; docs/plugins.md). GPUI: `crate::plugins` reads
   `<config>/plugins`, keeps the Mac app's `plugins.json` and storage beside the profiles (approvals carry between the
   interfaces), shows the consent panel (`openarc_native::plugins::consent`, the AppKit panel's title, lines and

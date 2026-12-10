@@ -524,7 +524,9 @@ impl BrowserWindow {
     }
 
     /// What the content area lays out: the shown Split View, with Add Split View's empty pane after its last one
-    /// while the command bar asks for the page, or the shown page beside that empty pane.
+    /// while the command bar asks for the page, or the shown page beside that empty pane; Add Split View to Top,
+    /// Bottom, Left or Right puts it before or after the shown page, a new split taking that orientation, as the
+    /// page chosen will go (`open_in_split_at_now`).
     pub(super) fn displayed_split(&self) -> Option<CoreTabSplitGroup> {
         let adding = self.pending_split_anchor.is_some() && self.command_bar.is_some();
         let mut group = self.live_split();
@@ -534,16 +536,22 @@ impl BrowserWindow {
             let left = group.or_else(|| {
                 self.shown_split().map(|group| CoreTabSplitGroup { tab_ids: vec![shown.clone()], ..group })
             });
+            let place = self.pending_split_place;
             let mut grown = left.unwrap_or_else(|| CoreTabSplitGroup {
                 id: PLACEHOLDER.to_owned(),
-                tab_ids: vec![shown],
-                orientation: CoreTabSplitOrientation::Horizontal,
+                tab_ids: vec![shown.clone()],
+                orientation: place.map_or(CoreTabSplitOrientation::Horizontal, |(_, orientation)| orientation),
                 fractions: None,
                 focused_tab_id: None,
                 title: None,
                 system_image_name: None,
             });
-            grown.tab_ids.push(PLACEHOLDER.to_owned());
+            let at = grown.tab_ids.iter().position(|id| *id == shown).unwrap_or(grown.tab_ids.len().saturating_sub(1));
+            match place.map(|(insertion, _)| insertion) {
+                Some(crate::session::SplitInsertion::Before) => grown.tab_ids.insert(at, PLACEHOLDER.to_owned()),
+                Some(crate::session::SplitInsertion::After) => grown.tab_ids.insert(at + 1, PLACEHOLDER.to_owned()),
+                _ => grown.tab_ids.push(PLACEHOLDER.to_owned()),
+            }
             grown.fractions = None;
             group = Some(grown);
         }

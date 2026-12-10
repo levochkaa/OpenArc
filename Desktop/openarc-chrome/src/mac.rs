@@ -118,6 +118,9 @@ unsafe extern "C" {
     fn oa_chrome_page_command(page: PageId, command: c_int);
     fn oa_chrome_page_set_hidden(page: PageId, hidden: bool);
     fn oa_chrome_page_set_muted(page: PageId, muted: bool);
+    fn oa_chrome_page_translate(page: PageId, language: *const c_char) -> c_int;
+    fn oa_chrome_page_revert_translation(page: PageId);
+    fn oa_chrome_page_translation_state(page: PageId) -> c_int;
     fn oa_chrome_page_control_media(page: PageId, action: *const c_char);
     fn oa_chrome_page_set_media_volume(page: PageId, volume: f64);
     fn oa_chrome_page_set_picture_in_picture(page: PageId, active: bool);
@@ -746,6 +749,25 @@ pub fn set_request_filter(filter: impl Fn(&str, Option<&str>, &str, i64) -> bool
 pub fn set_muted(page: PageId, muted: bool) {
     // SAFETY: an id the layer made, or one it ignores.
     unsafe { oa_chrome_page_set_muted(page, muted) }
+}
+
+/// Translates the page in place with Chrome's translate agent: 0 when it can't, 1 when it started, 2 when the page is
+/// already in `language`.
+pub fn translate(page: PageId, language: &str) -> i32 {
+    let Ok(language) = CString::new(language) else { return 0 };
+    // SAFETY: the string lives through the call; an unknown page answers 0.
+    unsafe { oa_chrome_page_translate(page, language.as_ptr()) }
+}
+
+pub fn revert_translation(page: PageId) {
+    // SAFETY: an id the layer made, or one it ignores.
+    unsafe { oa_chrome_page_revert_translation(page) }
+}
+
+/// 0: not translated, 1: translating, 2: translated.
+pub fn translation_state(page: PageId) -> i32 {
+    // SAFETY: an id the layer made, or one it answers 0 for.
+    unsafe { oa_chrome_page_translation_state(page) }
 }
 
 /// A media control for the page's Media Session: "play", "pause", "previoustrack" or "nexttrack".

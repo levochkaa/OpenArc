@@ -298,6 +298,10 @@ pub(crate) mod auto_archive;
 pub(crate) use auto_archive::expiry_scheduling_state;
 mod control;
 mod chat_panel;
+mod list_commands;
+pub use list_commands::{
+    AddBottomSplit, AddLeftSplit, AddRightSplit, AddTopSplit, MuteAllTabs, ShowMobileTabs, TranslatePage, UnmuteAllTabs,
+};
 mod chat_view;
 pub(crate) use chat_view::key_bindings as chat_view_key_bindings;
 mod create;
@@ -523,6 +527,9 @@ pub struct BrowserWindow {
     split_area: Option<gpui::Bounds<Pixels>>,
     pane_pages: Vec<PageId>,
     pending_split_anchor: Option<String>,
+    /// Where Add Split View on a side puts the page the command bar opens: before or after the shown one, and how a
+    /// new Split View lies.
+    pending_split_place: Option<(crate::session::SplitInsertion, openarc_core::sync::model::CoreTabSplitOrientation)>,
     /// The sidebar tabs held now (the held one, or the tabs picked with it): let go outside the window, they go to
     /// another window or a new one.
     tab_drag: Option<Vec<TabId>>,
@@ -779,6 +786,7 @@ impl BrowserWindow {
             split_divider: None,
             split_area: None,
             pane_pages: Vec::new(),
+            pending_split_place: None,
             pending_split_anchor: None,
             tab_drag: None,
             tab_before_drag: None,
@@ -3009,9 +3017,17 @@ impl BrowserWindow {
                 }
                 CommandBarMode::NewTab => {
                     let opened = self.session.open_tab(&url);
-                    // Add Split View: the page joins the tab it was asked beside.
+                    // Add Split View: the page joins the tab it was asked beside, on the side asked for.
+                    let place = self.pending_split_place.take();
                     if let Some(anchor) = self.pending_split_anchor.take() {
-                        self.session.open_in_split(&opened, &anchor);
+                        match place {
+                            Some((insertion, orientation)) => {
+                                self.session.open_in_split_at_now(&opened, &anchor, insertion, orientation);
+                            }
+                            None => {
+                                self.session.open_in_split(&opened, &anchor);
+                            }
+                        }
                     }
                     self.show_current_tab(window, cx);
                 }
@@ -3039,7 +3055,14 @@ impl BrowserWindow {
             }
             Suggestion::SwitchToTab { tab, .. } => match self.pending_split_anchor.take() {
                 Some(anchor) if self.session.can_open_in_split(&tab, &anchor) => {
-                    self.session.open_in_split(&tab, &anchor);
+                    match self.pending_split_place.take() {
+                        Some((insertion, orientation)) => {
+                            self.session.open_in_split_at_now(&tab, &anchor, insertion, orientation);
+                        }
+                        None => {
+                            self.session.open_in_split(&tab, &anchor);
+                        }
+                    }
                     self.show_current_tab(window, cx);
                 }
                 _ => self.select_tab(&tab, window, cx),
@@ -3051,6 +3074,7 @@ impl BrowserWindow {
 
     fn dismiss_command_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.pending_split_anchor = None;
+        self.pending_split_place = None;
         if let Some(open) = self.close_command_bar(cx) {
             match open.focus_before {
                 Some(focus) if open.popup.is_none() => window.focus(&focus, cx),
@@ -3835,6 +3859,7 @@ impl Render for BrowserWindow {
             .text_color(theme.primary_text)
             .map(|root| Self::page_extra_actions(root, cx))
             .map(|root| Self::menu_command_actions(root, cx))
+            .map(|root| Self::list_command_actions(root, cx))
             .map(|root| Self::undo_actions(root, cx))
             .map(|root| Self::toolbar_drop_actions(Self::bar_actions(root, cx), cx))
             .on_action(cx.listener(Self::new_tab))

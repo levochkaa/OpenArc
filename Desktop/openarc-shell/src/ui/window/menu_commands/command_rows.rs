@@ -93,6 +93,9 @@ impl BrowserWindow {
             away_from_pinned: shown.is_some_and(|tab| tab.is_away_from_pinned()),
             folders_to_collapse: self.session.can_set_folders_expanded(space, false),
             folders_to_expand: self.session.can_set_folders_expanded(space, true),
+            web_page: shown.is_some_and(|tab| tab.url().starts_with("http")),
+            unmuted_tab: self.has_unmuted_tab(),
+            muted_tab: self.has_muted_tab(),
             loading: shown.is_some_and(|tab| tab.loading),
             can_go_forward: shown.is_some_and(|tab| tab.can_go_forward),
             incognito: self.is_incognito(),
@@ -158,6 +161,11 @@ struct Facts {
     /// The Space has expanded folders, or collapsed ones.
     folders_to_collapse: bool,
     folders_to_expand: bool,
+    /// The shown page's address starts with `http`, as Translate Page asks.
+    web_page: bool,
+    /// Some tab plays sound, or is silenced.
+    unmuted_tab: bool,
+    muted_tab: bool,
     loading: bool,
     can_go_forward: bool,
     incognito: bool,
@@ -209,6 +217,9 @@ fn available(id: &str, state: &MenuState, facts: &Facts) -> bool {
         away_from_pinned,
         folders_to_collapse,
         folders_to_expand,
+        web_page,
+        unmuted_tab,
+        muted_tab,
         loading,
         can_go_forward,
         incognito,
@@ -248,6 +259,11 @@ fn available(id: &str, state: &MenuState, facts: &Facts) -> bool {
         "resetZoom" => zoom.is_some_and(|zoom| zoom != 100),
         "newChat" | "toggleChat" => extra.supports_chats,
         "goToLastSidebarItem" => sidebar_items > 0,
+        "translatePage" => web_page,
+        "muteAllTabs" => unmuted_tab,
+        "unmuteAllTabs" => muted_tab,
+        "showMobileTabs" => true,
+        "addTopSplit" | "addBottomSplit" | "addLeftSplit" | "addRightSplit" => state.can_add_split,
         id if id.starts_with("goToSidebarItem") => {
             id["goToSidebarItem".len()..].parse::<usize>().is_ok_and(|place| sidebar_items >= place)
         }

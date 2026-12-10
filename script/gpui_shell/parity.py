@@ -5026,6 +5026,25 @@ SCENARIO.extend(WEBKIT_ADDON_UPDATE_STEPS)
 PAGE_NOTE_STEPS: list[dict] = [
     {"name": "highlight-page", "agent": "run", "args": ["open", "PAGE:article.html"], "settle": 2.0},
     {"name": "highlight-selected", "agent": "run",
+# Commands of the command list no menu shows (run by name after `agent-consent`): their availability, Mute All Tabs
+# and Unmute All Tabs, Show iPhone Tabs (the Library's Mobile section), Add Split View on the left (the command bar,
+# then the page left of the shown one), and Translate Page on a German page.
+LIST_COMMAND_STEPS: list[dict] = [
+    {"name": "list-commands", "agent": "commands",
+     "show": ["translatePage", "muteAllTabs", "unmuteAllTabs", "showMobileTabs", "addLeftSplit"]},
+    {"name": "list-mute-all", "agent": "run", "args": ["command", "muteAllTabs"], "settle": 1.0},
+    {"name": "list-mute-all-state", "agent": "commands", "show": ["muteAllTabs", "unmuteAllTabs"]},
+    {"name": "list-unmute-all", "agent": "run", "args": ["command", "unmuteAllTabs"], "settle": 1.0},
+    {"name": "list-mobile-tabs", "agent": "run", "args": ["command", "showMobileTabs"], "settle": 1.5},
+    {"name": "list-mobile-tabs-closed", "keys": ["escape"], "settle": 1.0},
+    {"name": "list-left-split", "agent": "run", "args": ["command", "addLeftSplit"], "settle": 1.0},
+    {"name": "list-left-split-typed", "type": "openarc-parity.localhost:47731/blue.html", "settle": 0.5},
+    {"name": "list-left-split-open", "keys": ["return"], "settle": 2.0},
+    {"name": "list-left-split-closed", "agent": "run", "args": ["command", "separateSplitView"], "settle": 1.2},
+    {"name": "list-translate-page", "agent": "run", "args": ["navigate", "PAGE:german.html"], "settle": 1.5},
+    {"name": "list-translate", "agent": "run", "args": ["command", "translatePage"], "settle": 8.0},
+]
+SCENARIO.extend(LIST_COMMAND_STEPS)
      "args": ["eval", "getSelection().selectAllChildren(document.querySelectorAll('p')[1]); 1"], "settle": 0.5},
     {"name": "highlight", "menubar_press": "Edit > Highlight Selection", "gpui_action": "openarc::HighlightSelection",
      "capture": "window", "settle": 0.8},

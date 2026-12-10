@@ -112,6 +112,14 @@ pub(crate) fn action(command: &str) -> Option<Box<dyn Action>> {
         "resetZoom" => Box::new(super::zoom::ZoomToActualSize),
         "goToLastSidebarItem" => Box::new(GoToSidebarItem(None)),
         "archiveTab" => Box::new(CloseTab),
+        "translatePage" => Box::new(TranslatePage),
+        "muteAllTabs" => Box::new(MuteAllTabs),
+        "unmuteAllTabs" => Box::new(UnmuteAllTabs),
+        "showMobileTabs" => Box::new(ShowMobileTabs),
+        "addTopSplit" => Box::new(AddTopSplit),
+        "addBottomSplit" => Box::new(AddBottomSplit),
+        "addLeftSplit" => Box::new(AddLeftSplit),
+        "addRightSplit" => Box::new(AddRightSplit),
         #[cfg(target_os = "macos")]
         "newChat" => Box::new(super::chat::NewChat),
         #[cfg(target_os = "macos")]
@@ -200,6 +208,7 @@ mod tests {
             assert!(action(command).is_some(), "{command}");
         }
         assert!(action("printPage").is_some());
-        assert!(action("translatePage").is_none());
+        assert!(action("translatePage").is_some());
+        assert!(action("copyLinkToHighlight").is_none());
     }
 }

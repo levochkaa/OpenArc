@@ -459,6 +459,20 @@ pub trait PageEngine {
     fn set_muted(&self, page: PageId, muted: bool) {
         let _ = (page, muted);
     }
+    /// Translates the page in place into `language`: 0 when the engine can't, 1 when it started, 2 when the page is
+    /// already in it.
+    fn translate(&self, page: PageId, language: &str) -> i32 {
+        let _ = (page, language);
+        0
+    }
+    fn revert_translation(&self, page: PageId) {
+        let _ = page;
+    }
+    /// 0: not translated, 1: translating, 2: translated.
+    fn translation_state(&self, page: PageId) -> i32 {
+        let _ = page;
+        0
+    }
     /// Plays, pauses or skips the page's media, or toggles its call's microphone or camera.
     fn control_media(&self, page: PageId, action: MediaAction) {
         let _ = (page, action);
@@ -924,6 +938,15 @@ impl PageEngine for ChromeEngine {
     }
     fn set_muted(&self, page: PageId, muted: bool) {
         openarc_chrome::set_muted(page, muted);
+    }
+    fn translate(&self, page: PageId, language: &str) -> i32 {
+        openarc_chrome::translate(page, language)
+    }
+    fn revert_translation(&self, page: PageId) {
+        openarc_chrome::revert_translation(page);
+    }
+    fn translation_state(&self, page: PageId) -> i32 {
+        openarc_chrome::translation_state(page)
     }
     fn control_media(&self, page: PageId, action: MediaAction) {
         openarc_chrome::control_media(page, action.name());

@@ -798,6 +798,21 @@ impl PageEngine for PageEngines {
         engine.set_muted(page, muted);
     }
 
+    fn translate(&self, page: PageId, language: &str) -> i32 {
+        let (engine, page) = self.route(page);
+        engine.translate(page, language)
+    }
+
+    fn revert_translation(&self, page: PageId) {
+        let (engine, page) = self.route(page);
+        engine.revert_translation(page);
+    }
+
+    fn translation_state(&self, page: PageId) -> i32 {
+        let (engine, page) = self.route(page);
+        engine.translation_state(page)
+    }
+
     fn control_media(&self, page: PageId, action: MediaAction) {
         let (engine, page) = self.route(page);
         engine.control_media(page, action);
