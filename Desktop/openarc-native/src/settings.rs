@@ -283,7 +283,9 @@ pub fn is_default_browser() -> bool {
     #[cfg(target_os = "macos")]
     // SAFETY: no arguments.
     return unsafe { ffi::oa_settings_is_default_browser() };
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    return crate::default_browser_windows::is_default();
+    #[cfg(not(any(target_os = "macos", windows)))]
     true
 }
 
@@ -294,6 +296,8 @@ pub fn set_default_browser() {
     unsafe {
         ffi::oa_settings_set_default_browser()
     };
+    #[cfg(windows)]
+    crate::default_browser_windows::make_default();
 }
 
 /// A folder the person picks, starting at `start`; `None` when they cancel or where there is no panel. Runs its own
