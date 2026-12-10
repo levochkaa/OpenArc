@@ -435,6 +435,8 @@ impl BrowserWindow {
             optional(self.chat_field_text(cx)),
             self.chat_page_count(cx),
         );
+        // How many tabs of the window have their Developer Tools docked beside the page.
+        let extras = format!("{extras},\"devtools_docked\":{}", self.docked_devtools_count());
         format!(
             "{{\"space\":{},\"shown\":{},\"url\":{},\"sidebar\":{},\"pinned_collapsed\":{},\"command_bar\":{},\"find_bar\":{},\"favorites\":{},\"pinned\":[{}],\"tabs\":{},\"downloads\":{},\"theme\":{},\"library\":{}{extras}}}",
             text(&space.title),
@@ -453,5 +455,3 @@ impl BrowserWindow {
         )
     }
 }
-        // How many tabs of the window have their Developer Tools docked beside the page.
-        let extras = format!("{extras},\"devtools_docked\":{}", self.docked_devtools_count());
