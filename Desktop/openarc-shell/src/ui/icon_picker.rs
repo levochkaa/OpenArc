@@ -54,11 +54,24 @@ pub fn icon(name: &str, point_size: f32, weight: Weight, color: Rgba) -> AnyElem
             .size(px(point_size + 4.))
             .text_size(px(point_size))
             .line_height(px(point_size + 4.))
-            .child(emoji)
+            .child(div().relative().top(px(emoji_baseline_shift(point_size))).child(emoji))
             .into_any_element();
     }
     let symbol = symbol(name, point_size, weight);
     svg().path(symbol.path).w(symbol.size.width).h(symbol.size.height).text_color(color).into_any_element()
+}
+
+/// How far an emoji's text sits from where the AppKit interface draws it. AppKit draws the emoji into an image of
+/// its line's height, rounded up, with the baseline at the system font's ascender rounded, and centers the image;
+/// GPUI centers the line's ascender and descender. With the system font's metrics on the Mac (ascender 0.9668 and
+/// descender 0.2109 of the size), the 22 pt emoji of the picker sat 0.3 pt lower. Other systems' fonts differ.
+fn emoji_baseline_shift(point_size: f32) -> f32 {
+    if !cfg!(target_os = "macos") {
+        return 0.;
+    }
+    let ascender = 0.966_797 * point_size;
+    let descender = 0.210_937_5 * point_size;
+    (ascender.round() - (ascender + descender).ceil() / 2.) - (ascender - descender) / 2.
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -264,7 +277,8 @@ impl Render for IconPicker {
                 .h(grid_height),
             );
         if emoji {
-            let magnifier = symbol("magnifyingglass", 12., Weight::Regular);
+            // `NSSearchField`'s magnifier, a point wider than a 12 pt symbol.
+            let magnifier = symbol("magnifyingglass", 13., Weight::Regular);
             root = root.child(
                 div()
                     .id("browser.icon-picker.search")
@@ -293,10 +307,12 @@ impl Render for IconPicker {
                     })
                     .flex()
                     .items_center()
-                    .gap(px(2.))
+                    .gap(px(1.))
                     .pl(px(6.))
                     .pr(px(7.))
                     .text_size(px(13.))
+                    // The caret's height, as the field editor's.
+                    .line_height(px(14.5))
                     .child(
                         svg()
                             .path(magnifier.path)
