@@ -601,6 +601,8 @@ impl BrowserWindow {
         for url in urls {
             let tab = self.session.open_background_tab(url);
             self.session.drop_tab_into(&tab, proposal.container.clone(), proposal.before.clone());
+            // It loads at once, hidden, as the Mac app's dropped tab does: its title and icon show in its row.
+            self.load_page(&tab, true, window, cx);
         }
         if let Some(shown) = shown {
             self.session.select_tab(&shown);
