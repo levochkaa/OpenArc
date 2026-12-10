@@ -259,7 +259,9 @@ do_package() {
       *) echo "error: unknown format $format" >&2; exit 2 ;;
     esac
   done
-  (cd "$OUT" && sha256sum $(ls | grep -vE '^(SHA256SUMS|desktop-linux\.json)$') > SHA256SUMS)
+  # Named for Linux: the release holds other platforms' files beside these.
+  local sums="OpenArc-Linux-$version-$build-SHA256SUMS"
+  (cd "$OUT" && sha256sum $(ls | grep -vE -e '-SHA256SUMS$' -e '^desktop-linux\.json$') > "$sums")
   ls -la "$OUT"
 }
 
