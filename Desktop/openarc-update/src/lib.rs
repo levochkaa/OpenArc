@@ -51,7 +51,7 @@ pub use windows::{asset_kinds, can_install_in_place, install};
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
-pub use linux::{asset_kinds, can_install_in_place, install};
+pub use linux::{asset_kinds, can_install_in_place, install, set_arguments};
 
 /// The Mac updates through Sparkle.
 #[cfg(not(any(windows, target_os = "linux")))]

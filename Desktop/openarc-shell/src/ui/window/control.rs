@@ -42,6 +42,7 @@
 //!   zoom-level                 the shown page's zoom level as its engine reports it
 //!   certificates               how many certificates the shown page's engine gives for its chain
 //!   picture-in-picture         whether the shown tab's video plays in Picture in Picture (`yes`, `no`)
+//!   update-action              the update toast's button (Restart and Update, Download Update), as its click runs it
 
 use super::boosts::BoostsHost as _;
 use std::{fmt::Write as _, path::PathBuf, time::Duration};
@@ -262,6 +263,10 @@ impl BrowserWindow {
                 "ok".to_owned()
             }
             "state" => self.control_state(cx),
+            "update-action" => {
+                crate::ui::updates::perform_toast_action(cx);
+                "ok".to_owned()
+            }
             // The chat's Settings commands ("installAgent", "signIn", …), as its buttons run them.
             "chat" => {
                 crate::ui::chat::command(argument, cx);

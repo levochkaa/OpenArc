@@ -1,17 +1,173 @@
-//! Linux: the AppImage replaces itself; a .deb or .rpm install only hears of an update. Not yet: updates by hand.
+//! Linux: the AppImage replaces itself; a .deb or .rpm install only hears of an update (the package manager owns its
+//! files), and a build run from where it was built has no updater. The packages write which they are to
+//! `install-kind` beside the program (`script/release_linux.sh`).
 
-use anyhow::{Result, bail};
+use std::{
+    path::{Path, PathBuf},
+    sync::OnceLock,
+};
+
+use anyhow::{Context, Result, ensure};
 
 use crate::Staged;
 
+/// The AppImage this process runs from, as its runtime says in `$APPIMAGE`.
+fn appimage() -> Option<PathBuf> {
+    std::env::var_os("APPIMAGE").map(PathBuf::from).filter(|path| path.is_absolute() && path.is_file())
+}
+
+/// What `install-kind` beside the program says: `deb`, `rpm` or `appimage`. The Chrome engine's process runs from
+/// `chrome-engine`, one folder down.
+fn install_kind() -> Option<String> {
+    let executable = std::env::current_exe().ok()?;
+    let directory = executable.parent()?;
+    let directory =
+        if directory.file_name().is_some_and(|name| name == "chrome-engine") { directory.parent()? } else { directory };
+    std::fs::read_to_string(directory.join("install-kind")).ok().map(|kind| kind.trim().to_owned())
+}
+
 pub fn asset_kinds() -> &'static [&'static str] {
-    &[]
+    if appimage().is_some() {
+        return &["appimage"];
+    }
+    match install_kind().as_deref() {
+        Some("deb") => &["deb"],
+        Some("rpm") => &["rpm"],
+        // An AppImage unpacked and run from its folder, or a build run where it was built.
+        _ => &[],
+    }
 }
 
+/// Only an AppImage in a folder this user can write replaces itself.
 pub fn can_install_in_place() -> bool {
-    false
+    appimage().and_then(|image| image.parent().map(Path::to_path_buf)).is_some_and(|folder| writable(&folder))
 }
 
-pub fn install(_staged: &Staged, _relaunch: bool) -> Result<()> {
-    bail!("this build installs updates by hand")
+fn writable(folder: &Path) -> bool {
+    let probe = folder.join(format!(".openarc-update-{}", std::process::id()));
+    let made = std::fs::File::create(&probe).is_ok();
+    std::fs::remove_file(&probe).ok();
+    made
+}
+
+static ARGUMENTS: OnceLock<Vec<String>> = OnceLock::new();
+
+/// The launch's command line, the program first. The Chrome engine rewrites its process's own (its title), so the
+/// shell hands over the one it kept; without it the process's arguments count.
+pub fn set_arguments(arguments: Vec<String>) {
+    ARGUMENTS.set(arguments).ok();
+}
+
+/// The switches a relaunch keeps: a check's copy stays the same copy.
+fn relaunch_arguments() -> Vec<String> {
+    let arguments = ARGUMENTS.get().cloned().unwrap_or_else(|| std::env::args().collect());
+    arguments
+        .into_iter()
+        .skip(1)
+        .filter(|argument| {
+            argument.starts_with("--runtime-suffix=")
+                || argument.starts_with("--openarc-shell-log")
+                || argument == "--no-activate"
+                || argument == "--use-mock-keychain"
+        })
+        .collect()
+}
+
+/// Puts the staged AppImage in place of the running one: a copy beside it, then a rename over it, so the image is
+/// whole at every moment and the running process keeps reading the old one, which stays open until it ends. With
+/// `relaunch`, the new image starts once this process has ended (a launch before would hand itself to this one).
+pub fn install(staged: &Staged, relaunch: bool) -> Result<()> {
+    ensure!(staged.asset.kind == "appimage", "a {} update installs through the package manager", staged.asset.kind);
+    let image = appimage().context("not running from an AppImage")?;
+    staged.verify()?;
+    let folder = image.parent().context("the AppImage has no folder")?;
+    let name = image.file_name().context("the AppImage has no name")?.to_string_lossy().into_owned();
+    let partial = folder.join(format!(".{name}.update"));
+    std::fs::copy(&staged.path, &partial)
+        .with_context(|| format!("cannot copy the update to {}", partial.display()))?;
+    replace(&partial, &image)?;
+    log::info!("installed update {} ({}) at {}", staged.version, staged.build, image.display());
+    std::fs::remove_file(&staged.path).ok();
+    if relaunch {
+        relaunch_after_exit(&image)?;
+    }
+    Ok(())
+}
+
+/// Makes `partial` executable and renames it over `image`.
+fn replace(partial: &Path, image: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let result = std::fs::set_permissions(partial, std::fs::Permissions::from_mode(0o755))
+        .and_then(|()| std::fs::rename(partial, image));
+    if let Err(error) = result {
+        std::fs::remove_file(partial).ok();
+        return Err(error).with_context(|| format!("cannot replace {}", image.display()));
+    }
+    Ok(())
+}
+
+/// A shell that waits for this process to end, then starts `image` with the relaunch's switches, in a session of its
+/// own so the quit does not take it along.
+fn relaunch_after_exit(image: &Path) -> Result<()> {
+    use std::os::unix::process::CommandExt as _;
+    let script = "while kill -0 \"$0\" 2>/dev/null; do sleep 0.2; done; exec \"$@\"";
+    let mut command = std::process::Command::new("/bin/sh");
+    command
+        .arg("-c")
+        .arg(script)
+        .arg(std::process::id().to_string())
+        .arg(image)
+        .args(relaunch_arguments())
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    // SAFETY: setsid is async-signal-safe and touches only the child.
+    unsafe {
+        command.pre_exec(|| {
+            unsafe extern "C" {
+                fn setsid() -> i32;
+            }
+            setsid();
+            Ok(())
+        });
+    }
+    command.spawn().context("cannot start the updated AppImage")?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replacing_keeps_the_old_image_readable_and_leaves_no_partial() {
+        let folder = std::env::temp_dir().join(format!("openarc-update-linux-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let image = folder.join("OpenArc.AppImage");
+        std::fs::write(&image, b"old").unwrap();
+        let open = std::fs::File::open(&image).unwrap();
+        let partial = folder.join(".OpenArc.AppImage.update");
+        std::fs::write(&partial, b"new").unwrap();
+        replace(&partial, &image).unwrap();
+        assert_eq!(std::fs::read(&image).unwrap(), b"new");
+        assert!(!partial.exists());
+        // The running image's open file still reads the old bytes.
+        let mut old = String::new();
+        std::io::Read::read_to_string(&mut &open, &mut old).unwrap();
+        assert_eq!(old, "old");
+        use std::os::unix::fs::PermissionsExt as _;
+        assert_eq!(std::fs::metadata(&image).unwrap().permissions().mode() & 0o777, 0o755);
+        assert!(writable(&folder));
+        std::fs::remove_dir_all(&folder).ok();
+    }
+
+    #[test]
+    fn a_relaunch_keeps_only_the_copys_switches() {
+        set_arguments(
+            ["openarc", "https://example.com", "--runtime-suffix=check", "--no-activate", "--incognito"]
+                .map(str::to_owned)
+                .to_vec(),
+        );
+        assert_eq!(relaunch_arguments(), ["--runtime-suffix=check", "--no-activate"]);
+    }
 }
