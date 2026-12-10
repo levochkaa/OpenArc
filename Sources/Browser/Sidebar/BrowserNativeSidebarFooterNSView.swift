@@ -456,9 +456,10 @@ final class BrowserNativeSidebarFooterNSView: NSView, NSPopoverDelegate, Browser
         downloadsButton.isSelected = popover.isShown || active
         // While a download runs the button shows its arrow; otherwise the Library's box.
         downloadsButton.drawsSymbol = active
-        libraryGlyph.isHidden = active
+        // A theme that hides the Library takes its box and dot along with the button.
+        libraryGlyph.isHidden = active || downloadsButton.isHidden
         libraryGlyph.updateColors()
-        downloadDot.isHidden = !active || !state.model.hasLibrary
+        downloadDot.isHidden = !active || downloadsButton.isHidden
     }
 }
 
