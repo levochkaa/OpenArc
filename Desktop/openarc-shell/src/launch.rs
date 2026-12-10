@@ -350,12 +350,14 @@ fn run_on_chrome(options: LaunchOptions, executable: &str, arguments: &[String])
         .args(chrome_feature_switches())
         .args(arguments)
         // The shell's own switches (logging, --no-activate, a copy's --runtime-suffix, which keeps its sign-ins
-        // apart) reach it through Chrome's command line, and so do unpacked extensions to load.
+        // apart) reach it through Chrome's command line, and so do unpacked extensions to load and a check's silent
+        // output (pages play into a stand-in stream, which still measures their sound).
         .args(options.args.iter().skip(1).filter(|arg| {
             arg.starts_with("--openarc-shell-")
                 || *arg == "--no-activate"
                 || arg.starts_with("--runtime-suffix=")
                 || arg.starts_with("--load-extension=")
+                || *arg == "--disable-audio-output"
         }));
     log::info!("handing the process to Chrome: {command:?}");
     #[cfg(unix)]

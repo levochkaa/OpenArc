@@ -555,6 +555,9 @@ switch ($Action) {
     }
     # A panic's message goes to the standard error, which the log file never sees.
     $lines += "`$env:RUST_BACKTRACE = '1'"
+    # WebView2's pages make no sound either: they play into a stand-in output stream, as Chrome's do with the
+    # same switch on the shell's command line. The system's volume stays as it is.
+    $lines += "`$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--disable-audio-output'"
     $errors = Join-Path (Split-Path $A1) "openarc-stderr.log"
     $lines += "Start-Process -FilePath '$A1' -ArgumentList '$arguments' -RedirectStandardError '$errors'"
     Set-Content -Path $launcher -Value $lines -Encoding UTF8

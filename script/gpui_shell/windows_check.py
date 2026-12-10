@@ -114,8 +114,10 @@ class Windows(Driver):
                  f"setsid -f python3 auth_server.py {AUTH_PORT} >/dev/null 2>&1); "
                  f"for i in $(seq 50); do timeout 2 curl -sf -o /dev/null http://127.0.0.1:{PORT}/blue.html && break; "
                  f"sleep 0.2; done")
+        # The run makes no sound: Chrome's and CEF's pages play into a stand-in output stream, which still measures
+        # what they play (WebView2 gets the switch from the launcher's environment).
         arguments = (f"arg:--openarc-engine={self.engine} --runtime-suffix={SUFFIX} "
-                     f"--load-extension={FOLDER}\\check-extension")
+                     f"--load-extension={FOLDER}\\check-extension --disable-audio-output")
         started = windows("start", f"{FOLDER}\\openarc.exe", arguments).strip()
         self.log(started)
         if started.startswith("error"):
