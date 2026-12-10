@@ -3667,9 +3667,9 @@ impl Window {
             .retain(|callback| callback(self, cx));
     }
 
-    /// Returns the appearance of the current window.
+    /// Returns the appearance of the current window: the app's own where [`App::set_window_appearance`] set one.
     pub fn appearance(&self) -> WindowAppearance {
-        self.appearance
+        appearance_override().unwrap_or(self.appearance)
     }
 
     /// Returns the size of the drawable area within the window.
@@ -12352,5 +12352,27 @@ mod inspector_tests {
             }
         })
         .expect("closed inspector has no bookkeeping and no style overrides");
+    }
+}
+
+/// The app's own appearance over the system's, for every window: 0 none, 1 light, 2 dark.
+static APPEARANCE_OVERRIDE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// Sets the appearance every window reports from [`Window::appearance`] over the system's, or gives the system's back
+/// with `None` ([`App::set_window_appearance`]). Windows draw with it from their next frame.
+pub(crate) fn set_appearance_override(appearance: Option<WindowAppearance>) {
+    let value = match appearance {
+        None => 0,
+        Some(WindowAppearance::Light | WindowAppearance::VibrantLight) => 1,
+        Some(WindowAppearance::Dark | WindowAppearance::VibrantDark) => 2,
+    };
+    APPEARANCE_OVERRIDE.store(value, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub(crate) fn appearance_override() -> Option<WindowAppearance> {
+    match APPEARANCE_OVERRIDE.load(std::sync::atomic::Ordering::Relaxed) {
+        1 => Some(WindowAppearance::Light),
+        2 => Some(WindowAppearance::Dark),
+        _ => None,
     }
 }

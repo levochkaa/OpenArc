@@ -2045,7 +2045,7 @@ impl App {
 
     /// Returns the appearance of the application's windows.
     pub fn window_appearance(&self) -> WindowAppearance {
-        self.platform.window_appearance()
+        crate::window::appearance_override().unwrap_or_else(|| self.platform.window_appearance())
     }
 
     /// Overrides the appearance (light/dark) applied to the app's windows, independent of
@@ -2057,9 +2057,12 @@ impl App {
     /// when the app uses a dark theme while the system is in light mode (or vice versa)
     /// so the window edges render to match the theme. While an appearance is forced,
     /// windows stop tracking system light/dark changes; pass `None` to resume following
-    /// the system. On other platforms this is a no-op.
+    /// the system. On other platforms the windows report it from [`Window::appearance`] (and
+    /// this from [`App::window_appearance`]) over the system's, and draw with it from their
+    /// next frame; their native chrome stays the system's.
     pub fn set_window_appearance(&self, appearance: Option<WindowAppearance>) {
         self.platform.set_window_appearance(appearance);
+        crate::window::set_appearance_override(appearance);
     }
 
     /// Returns the window button layout configuration when supported.

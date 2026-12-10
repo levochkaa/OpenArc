@@ -121,6 +121,12 @@ pub fn install(cx: &mut App) {
     #[cfg(target_os = "macos")]
     pip::start(cx);
     window::watch_unrequested_devtools(cx);
+    // The app's own appearance from the start (the Mac's shim sets it as the app launches).
+    #[cfg(not(target_os = "macos"))]
+    crate::platform::set_app_appearance(
+        settings::prefs::choice(settings::prefs::key::APPEARANCE, &["system", "light", "dark"], "system"),
+        cx,
+    );
     crate::agent::install(cx);
 }
 

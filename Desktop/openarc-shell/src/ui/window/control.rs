@@ -246,7 +246,8 @@ impl BrowserWindow {
                 Err(error) => format!("error: {error}"),
             },
             "appearance" => {
-                openarc_native::set_app_appearance(argument);
+                crate::platform::set_app_appearance(argument, cx);
+                crate::ui::window::windows::redraw_all(cx);
                 "ok".to_owned()
             }
             "state" => self.control_state(cx),

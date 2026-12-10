@@ -1,0 +1,72 @@
+App::set_window_appearance works off macOS: every window reports the app's appearance from Window::appearance
+(and App::window_appearance) over the system's until it is set back to None, where macOS sets NSApp.appearance.
+
+diff --git a/gpui/src/app.rs b/gpui/src/app.rs
+index 7edf6b0a..a2bb09d4 100644
+--- a/gpui/src/app.rs
++++ b/gpui/src/app.rs
+@@ -2045,7 +2045,7 @@ impl App {
+ 
+     /// Returns the appearance of the application's windows.
+     pub fn window_appearance(&self) -> WindowAppearance {
+-        self.platform.window_appearance()
++        crate::window::appearance_override().unwrap_or_else(|| self.platform.window_appearance())
+     }
+ 
+     /// Overrides the appearance (light/dark) applied to the app's windows, independent of
+@@ -2057,9 +2057,12 @@ impl App {
+     /// when the app uses a dark theme while the system is in light mode (or vice versa)
+     /// so the window edges render to match the theme. While an appearance is forced,
+     /// windows stop tracking system light/dark changes; pass `None` to resume following
+-    /// the system. On other platforms this is a no-op.
++    /// the system. On other platforms the windows report it from [`Window::appearance`] (and
++    /// this from [`App::window_appearance`]) over the system's, and draw with it from their
++    /// next frame; their native chrome stays the system's.
+     pub fn set_window_appearance(&self, appearance: Option<WindowAppearance>) {
+         self.platform.set_window_appearance(appearance);
++        crate::window::set_appearance_override(appearance);
+     }
+ 
+     /// Returns the window button layout configuration when supported.
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index 4bfe8814..d0540df0 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -3667,9 +3667,9 @@ impl Window {
+             .retain(|callback| callback(self, cx));
+     }
+ 
+-    /// Returns the appearance of the current window.
++    /// Returns the appearance of the current window: the app's own where [`App::set_window_appearance`] set one.
+     pub fn appearance(&self) -> WindowAppearance {
+-        self.appearance
++        appearance_override().unwrap_or(self.appearance)
+     }
+ 
+     /// Returns the size of the drawable area within the window.
+@@ -12354,3 +12354,25 @@ mod inspector_tests {
+         .expect("closed inspector has no bookkeeping and no style overrides");
+     }
+ }
++
++/// The app's own appearance over the system's, for every window: 0 none, 1 light, 2 dark.
++static APPEARANCE_OVERRIDE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
++
++/// Sets the appearance every window reports from [`Window::appearance`] over the system's, or gives the system's back
++/// with `None` ([`App::set_window_appearance`]). Windows draw with it from their next frame.
++pub(crate) fn set_appearance_override(appearance: Option<WindowAppearance>) {
++    let value = match appearance {
++        None => 0,
++        Some(WindowAppearance::Light | WindowAppearance::VibrantLight) => 1,
++        Some(WindowAppearance::Dark | WindowAppearance::VibrantDark) => 2,
++    };
++    APPEARANCE_OVERRIDE.store(value, std::sync::atomic::Ordering::Relaxed);
++}
++
++pub(crate) fn appearance_override() -> Option<WindowAppearance> {
++    match APPEARANCE_OVERRIDE.load(std::sync::atomic::Ordering::Relaxed) {
++        1 => Some(WindowAppearance::Light),
++        2 => Some(WindowAppearance::Dark),
++        _ => None,
++    }
++}

@@ -152,7 +152,7 @@ pub fn install(cx: &mut App) {
     // the system's.
     let appearance = |preference: &'static str, cx: &mut App| {
         openarc_native::settings::set_defaults_string(APPEARANCE, Some(preference));
-        openarc_native::set_app_appearance(preference);
+        crate::platform::set_app_appearance(preference, cx);
         super::windows::redraw_all(cx);
         crate::ui::settings::refresh(cx);
         crate::ui::app_menu::refresh(cx);

@@ -203,9 +203,10 @@ fn appearance_row(colors: &Colors, window: &Window) -> AnyElement {
         true,
         colors,
         window,
-        |value, _| {
+        |value, cx| {
             prefs::set_text(key::APPEARANCE, Some(value));
-            openarc_native::set_app_appearance(value);
+            crate::platform::set_app_appearance(value, cx);
+            crate::ui::window::windows::redraw_all(cx);
         },
     )
 }

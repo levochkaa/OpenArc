@@ -572,6 +572,22 @@ pub fn popover_material(window: &Window, tip: Option<f32>, arrow: f32, dark: Opt
     let _ = (window, tip, arrow, dark);
 }
 
+/// The app's own appearance over the system's (Settings' Appearance, View ▸ Appearance: "system", "light" or "dark"):
+/// on macOS `NSApp.appearance`, which AppKit's chrome takes too; elsewhere every GPUI window's appearance, which the
+/// shell draws with from the next frame (the system's title bar keeps the system's).
+pub fn set_app_appearance(preference: &str, cx: &mut gpui::App) {
+    #[cfg(target_os = "macos")]
+    let _ = cx;
+    #[cfg(target_os = "macos")]
+    openarc_native::set_app_appearance(preference);
+    #[cfg(not(target_os = "macos"))]
+    cx.set_window_appearance(match preference {
+        "light" => Some(gpui::WindowAppearance::Light),
+        "dark" => Some(gpui::WindowAppearance::Dark),
+        _ => None,
+    });
+}
+
 /// Whether popovers show the system's material behind their cards, so they leave their own fill out.
 pub const POPOVER_MATERIAL: bool = cfg!(target_os = "macos");
 
