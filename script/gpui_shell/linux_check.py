@@ -214,8 +214,12 @@ class Linux(Driver):
         self.shot(name)
 
     def close_system_dialog(self, title: str) -> None:
+        # Escape through the X server's keyboard, to the dialog given the keyboard first. `key --window` presses it
+        # through the keyboard while the window has the focus and releases it with an event sent to the window once
+        # the press took the focus away (a dialog that closes on the press): the server then holds Escape down and
+        # repeats it into whatever window has the keyboard next, which closed the next step's location bar.
         x(f"for w in $(xdotool search --onlyvisible --name {shlex.quote('^' + title + '$')}); do "
-          f"xdotool key --window $w Escape; done")
+          f"xdotool windowfocus $w; sleep 0.2; xdotool key Escape; done")
         # Chrome gives its page the keyboard once the dialog is gone, a moment after it closes.
         wait(lambda: not self.system_dialog(title), 5)
         time.sleep(2)
