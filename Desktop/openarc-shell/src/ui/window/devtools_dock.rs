@@ -11,11 +11,17 @@
 //!
 //! On Windows and Linux the Chrome engine opens the tools in Chrome's own window as well (`devtools-undocked.patch`);
 //! `openarc_native::devtools` there makes it a child of the browser window with Chrome's title bar and edges cut
-//! away. The shell looks for new tools windows, and for docked ones that closed, on a timer of its own; their side
-//! comes from Settings' key alone, without the Mac's handle to drag or its menu.
+//! away. The shell looks for new tools windows, and for docked ones that closed, on a timer of its own. Their handle
+//! is the window's own: the tools leave its 5 pt on their inner edge to the window (their window covers whatever the
+//! window draws), where it drags, resets on a double click and offers the Mac's menu.
 
 use std::{cell::Cell, collections::HashMap};
 
+#[cfg(not(target_os = "macos"))]
+use gpui::{
+    AnyElement, InteractiveElement as _, IntoElement as _, ParentElement as _, StatefulInteractiveElement as _,
+    Styled as _, div,
+};
 use gpui::{Bounds, Context, Pixels, Task, Window, point, px, size};
 
 use super::BrowserWindow;
@@ -24,6 +30,12 @@ use crate::session::TabId;
 const SIDE_KEY: &str = "browser.devtools.dockSide";
 const DEFAULT_FRACTION: f64 = 0.3235;
 const MINIMUM: f64 = 240.;
+/// Windows and Linux: the handle's width on the tools' inner edge, as the Mac's.
+#[cfg(not(target_os = "macos"))]
+const HANDLE: f32 = 5.;
+/// The handle's menu, by side (0 right, 1 bottom, 2 left, 3 a window of their own), as the Mac's.
+#[cfg(not(target_os = "macos"))]
+const SIDE_TITLES: [&str; 4] = ["Dock to Right", "Dock to Bottom", "Dock to Left", "Undock into Separate Window"];
 
 thread_local! {
     /// The tools' share of the page's frame, for every window, as `gDockedDevToolsFraction`.
@@ -172,6 +184,12 @@ pub(super) struct DockedDevTools {
     panes: HashMap<TabId, Bounds<Pixels>>,
     messages: Option<async_channel::Sender<Message>>,
     _listen: Option<Task<()>>,
+    /// Windows and Linux: each shown tab's handle in the window, laid out with its tools.
+    #[cfg(not(target_os = "macos"))]
+    handles: Vec<(TabId, Bounds<Pixels>)>,
+    /// Windows and Linux: the tab whose handle the pointer holds.
+    #[cfg(not(target_os = "macos"))]
+    dragging: Option<TabId>,
 }
 
 impl BrowserWindow {
@@ -259,19 +277,7 @@ impl BrowserWindow {
             Message::Event(tab, Event::Closed) => {
                 self.docked_devtools.tools.remove(&tab);
             }
-            Message::Event(tab, Event::Dragged(x, y)) => {
-                let Some(pane) = self.docked_devtools.panes.get(&tab).copied() else { return };
-                let (left, top) = (f64::from(f32::from(pane.origin.x)), f64::from(f32::from(pane.origin.y)));
-                let (width, height) = (f64::from(f32::from(pane.size.width)), f64::from(f32::from(pane.size.height)));
-                let fraction = match dock_side() {
-                    DockSide::Bottom if height > 0. => (top + height - y) / height,
-                    DockSide::Left if width > 0. => (x - left) / width,
-                    DockSide::Right if width > 0. => (left + width - x) / width,
-                    _ => return,
-                };
-                FRACTION.with(|share| share.set(fraction.clamp(0., 1.)));
-                crate::ui::window::windows::redraw_all(cx);
-            }
+            Message::Event(tab, Event::Dragged(x, y)) => self.drag_devtools(&tab, x, y, cx),
             Message::Event(_, Event::Reset) => {
                 FRACTION.with(|share| share.set(DEFAULT_FRACTION));
                 crate::ui::window::windows::redraw_all(cx);
@@ -279,6 +285,125 @@ impl BrowserWindow {
             Message::Event(_, Event::Side(side)) => set_dock_side(side, cx),
         }
         cx.notify();
+    }
+
+    /// The handle of `tab`'s tools dragged to (`x`, `y`) in the window: the tools' share of the page's frame follows,
+    /// for every window.
+    fn drag_devtools(&mut self, tab: &TabId, x: f64, y: f64, cx: &mut Context<Self>) {
+        let Some(pane) = self.docked_devtools.panes.get(tab).copied() else { return };
+        let (left, top) = (f64::from(f32::from(pane.origin.x)), f64::from(f32::from(pane.origin.y)));
+        let (width, height) = (f64::from(f32::from(pane.size.width)), f64::from(f32::from(pane.size.height)));
+        let fraction = match dock_side() {
+            DockSide::Bottom if height > 0. => (top + height - y) / height,
+            DockSide::Left if width > 0. => (x - left) / width,
+            DockSide::Right if width > 0. => (left + width - x) / width,
+            _ => return,
+        };
+        FRACTION.with(|share| share.set(fraction.clamp(0., 1.)));
+        crate::ui::window::windows::redraw_all(cx);
+    }
+
+    /// Windows and Linux: the handles of the tools laid out in the window, as the Mac's handle view on their edge: a
+    /// drag resizes the tools (the held handle follows the pointer anywhere in the window), a double click gives
+    /// them their first share back, and its menu docks them to another side or undocks them.
+    #[cfg(not(target_os = "macos"))]
+    pub(super) fn render_devtools_handles(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let side = dock_side();
+        let vertical = side == DockSide::Bottom;
+        let mut elements: Vec<AnyElement> = self
+            .docked_devtools
+            .handles
+            .iter()
+            .map(|(tab, bounds)| {
+                let pressed = tab.clone();
+                let handle = div()
+                    .id(gpui::SharedString::from(format!("browser.devtools.handle.{tab}")))
+                    .role(gpui::Role::Splitter)
+                    .absolute()
+                    .left(bounds.origin.x)
+                    .top(bounds.origin.y)
+                    .w(bounds.size.width)
+                    .h(bounds.size.height)
+                    // Where it lies, for the checks (`anchor browser.devtools.handle`).
+                    .child(crate::ui::tooltip::anchor(&self.tooltips.anchors, "browser.devtools.handle".into()))
+                    .on_mouse_down(
+                        gpui::MouseButton::Left,
+                        cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
+                            if event.click_count == 2 {
+                                FRACTION.with(|share| share.set(DEFAULT_FRACTION));
+                                crate::ui::window::windows::redraw_all(cx);
+                            } else {
+                                this.docked_devtools.dragging = Some(pressed.clone());
+                            }
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    )
+                    .on_mouse_down(
+                        gpui::MouseButton::Right,
+                        cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            this.show_devtools_handle_menu(event.position, window, cx);
+                        }),
+                    );
+                if vertical { handle.cursor_row_resize() } else { handle.cursor_col_resize() }.into_any_element()
+            })
+            .collect();
+        if self.docked_devtools.dragging.is_some() {
+            let browser = cx.entity().downgrade();
+            let tracking = div()
+                .absolute()
+                .inset_0()
+                .on_mouse_move(move |event: &gpui::MouseMoveEvent, _, cx| {
+                    browser
+                        .update(cx, |this, cx| {
+                            let Some(tab) = this.docked_devtools.dragging.clone() else { return };
+                            let (x, y) =
+                                (f64::from(f32::from(event.position.x)), f64::from(f32::from(event.position.y)));
+                            this.drag_devtools(&tab, x, y, cx);
+                        })
+                        .ok();
+                })
+                .on_mouse_up(
+                    gpui::MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        this.docked_devtools.dragging = None;
+                        cx.notify();
+                    }),
+                );
+            elements.push(
+                if vertical { tracking.cursor_row_resize() } else { tracking.cursor_col_resize() }.into_any_element(),
+            );
+        }
+        elements
+    }
+
+    /// Windows and Linux: the handle's menu at `position`, the side in force checked, as the Mac's.
+    #[cfg(not(target_os = "macos"))]
+    fn show_devtools_handle_menu(
+        &mut self,
+        position: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
+        let current = dock_side() as usize;
+        let mut menu = Vec::new();
+        for (side, title) in SIDE_TITLES.iter().enumerate() {
+            if side == 3 {
+                menu.push(openarc_native::MenuItem::separator());
+            }
+            let mut item = openarc_native::MenuItem::new(*title, true);
+            item.checked = side == current;
+            menu.push(item);
+        }
+        cx.spawn_in(window, async move |_, cx| {
+            let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
+            // The separator before Undock takes a place in the list.
+            let side = if chosen >= 4 { 3 } else { chosen as i32 };
+            cx.update(|_, cx| set_dock_side(side, cx)).ok();
+        })
+        .detach();
     }
 
     /// Docks the engine's tools window `window` beside `tab`'s page; false when the tab has no page or tools already.
@@ -370,6 +495,8 @@ impl BrowserWindow {
     /// undocked. A Split View's tools round only the pane's bottom corners they share, and keep off the focused
     /// pane's ring.
     pub(super) fn place_pane_devtools(&mut self, panes: &[DevToolsPane], rounded: bool, window: &mut Window) {
+        #[cfg(not(target_os = "macos"))]
+        self.docked_devtools.handles.clear();
         if self.docked_devtools.tools.is_empty() {
             return;
         }
@@ -392,6 +519,13 @@ impl BrowserWindow {
             match (panes.iter().find(|pane| pane.tab == *tab), view) {
                 (Some(pane), Some(view)) => {
                     let frame = pane.inset_from_ring(split(pane.page, side).0, side);
+                    // Windows and Linux: the handle's strip on the inner edge is the window's.
+                    #[cfg(not(target_os = "macos"))]
+                    let frame = {
+                        let (handle, rest) = handle_strip(frame, side);
+                        self.docked_devtools.handles.push((tab.clone(), handle));
+                        rest
+                    };
                     let (code, corners) = match (side, pane.split) {
                         (DockSide::Bottom, _) => (1, 4 | 8),
                         (DockSide::Left, false) => (2, 1 | 4),
@@ -423,6 +557,27 @@ impl BrowserWindow {
                 _ => unsafe { openarc_native::devtools::hide(*tools) },
             }
         }
+    }
+}
+
+/// Windows and Linux: the handle's strip on the inner edge of the tools' `frame` at `side`, and what remains for them.
+#[cfg(not(target_os = "macos"))]
+fn handle_strip(frame: Bounds<Pixels>, side: DockSide) -> (Bounds<Pixels>, Bounds<Pixels>) {
+    let handle = px(HANDLE);
+    let (origin, extent) = (frame.origin, frame.size);
+    match side {
+        DockSide::Bottom => (
+            Bounds::new(origin, size(extent.width, handle)),
+            Bounds::new(point(origin.x, origin.y + handle), size(extent.width, (extent.height - handle).max(px(0.)))),
+        ),
+        DockSide::Left => (
+            Bounds::new(point(origin.x + extent.width - handle, origin.y), size(handle, extent.height)),
+            Bounds::new(origin, size((extent.width - handle).max(px(0.)), extent.height)),
+        ),
+        _ => (
+            Bounds::new(origin, size(handle, extent.height)),
+            Bounds::new(point(origin.x + handle, origin.y), size((extent.width - handle).max(px(0.)), extent.height)),
+        ),
     }
 }
 

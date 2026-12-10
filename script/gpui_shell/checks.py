@@ -87,6 +87,10 @@ class Driver:
         """A right click at a point of the window (its points from the top left; `scale` pixels a point)."""
         raise NotImplementedError
 
+    def drag_point(self, start: tuple[float, float], end: tuple[float, float], scale: float) -> None:
+        """A press at `start`, the pointer moved to `end` while held, and the release there (points, as above)."""
+        raise NotImplementedError
+
     def control_tab(self) -> None:
         """Control-Tab, Control let go after it, into whatever has the keyboard."""
         raise NotImplementedError
@@ -442,6 +446,59 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
             driver.key("Return")
         return run
 
+    def handle() -> tuple[float, ...] | None:
+        answer = driver.command("anchor browser.devtools.handle")
+        return None if answer.startswith("error") else tuple(float(value) for value in answer.split())
+
+    def right_click_handle():
+        found = handle()
+        if found:
+            x, y, width, height, scale = found
+            driver.right_click_point(x + width / 2, y + height / 2, scale)
+
+    def choose(downs: int):
+        def run():
+            for _ in range(downs):
+                driver.key("Down")
+                time.sleep(0.2)
+            driver.key("Return")
+        return run
+
+    def handle_lies(vertical: bool):
+        """The handle along the tools' inner edge: 5 pt across, a row over bottom tools or a column beside others."""
+        def check(state: dict) -> list[str]:
+            found = handle()
+            if not found:
+                return ["no handle"]
+            _, _, width, height, _ = found
+            across, along = (height, width) if vertical else (width, height)
+            problems = expect(state, menu=None, devtools_docked=1)
+            if round(across) != 5 or along < 100:
+                problems.append(f"the handle is {width:.0f} by {height:.0f}")
+            return problems
+        return check
+
+    held: dict[str, float] = {}
+
+    def drag_handle():
+        found = handle()
+        if found:
+            x, y, width, height, scale = found
+            held["x"] = x
+            driver.drag_point((x + width / 2, y + height / 2), (x + width / 2 - 120, y + height / 2), scale)
+
+    def handle_moved(state: dict) -> list[str]:
+        found = handle()
+        if not found or "x" not in held:
+            return ["no handle"]
+        moved = held["x"] - found[0]
+        return [] if 100 <= moved <= 140 else [f"the handle moved {moved:.0f} pt, not 120"]
+
+    def handle_menu(state: dict) -> list[str]:
+        menu = state.get("menu") or []
+        wanted = ["Dock to Right", "Dock to Bottom", "Dock to Left", "Undock into Separate Window"]
+        return [] if [item for item in menu if item != "-"] == wanted else [f"the menu is {menu!r}"]
+
     def renderer_named(state: dict) -> list[str]:
         renderers = driver.command("renderers")
         shown = state.get("shown") or ""
@@ -546,6 +603,12 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         ("devtools-page", open_location(f"{site}/article.html"),
          dict(shown=lambda title: (title or "").startswith("A Long"))),
         ("devtools-docked", lambda: driver.command("action openarc::ShowDeveloperTools"), dict(devtools_docked=1)),
+        # Their handle on the inner edge: its menu docks them to another side and back, a drag widens them.
+        ("devtools-handle-menu", right_click_handle, handle_menu),
+        ("devtools-handle-bottom", choose(2), handle_lies(vertical=True)),
+        ("devtools-handle-menu-again", right_click_handle, handle_menu),
+        ("devtools-handle-right", choose(1), handle_lies(vertical=False)),
+        ("devtools-handle-dragged", drag_handle, handle_moved),
         ("devtools-closed", lambda: driver.command("action openarc::ShowDeveloperTools"), dict(devtools_docked=0)),
         ("sandbox", lambda: None, lambda state: driver.sandbox()),
     ]

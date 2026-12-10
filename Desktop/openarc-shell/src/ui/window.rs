@@ -4119,6 +4119,12 @@ impl Render for BrowserWindow {
                     }
                 },
             )
+            // Windows and Linux: the docked Developer Tools' handles, on the window beside their windows.
+            .map(|root| {
+                #[cfg(not(target_os = "macos"))]
+                let root = root.children(self.render_devtools_handles(cx));
+                root
+            })
             // The chat panel on the window's edge across from the sidebar.
             .children(if page_fullscreen {
                 None

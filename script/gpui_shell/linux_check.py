@@ -173,6 +173,13 @@ class Linux(Driver):
         left, top, _, _ = self.window()
         x(f"xdotool mousemove {left + round(x_point * scale)} {top + round(y_point * scale)} click 3")
 
+    def drag_point(self, start: tuple[float, float], end: tuple[float, float], scale: float) -> None:
+        left, top, _, _ = self.window()
+        (x1, y1), (x2, y2) = [(left + round(x * scale), top + round(y * scale)) for x, y in (start, end)]
+        steps = " ".join(f"mousemove {x1 + (x2 - x1) * i // 8} {y1 + (y2 - y1) * i // 8} sleep 0.05"
+                         for i in range(1, 9))
+        x(f"xdotool mousemove {x1} {y1} mousedown 1 sleep 0.2 {steps} sleep 0.2 mouseup 1")
+
     def hover_page(self, fx: float, fy: float) -> None:
         left, top, width, height = self.window()
         x(f"xdotool mousemove {left + int(width * fx)} {top + int(height * fy)}")

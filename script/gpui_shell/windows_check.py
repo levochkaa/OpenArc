@@ -188,6 +188,10 @@ class Windows(Driver):
     def click_point(self, x: float, y: float, scale: float) -> None:
         windows("click", str(round(x * scale)), str(round(y * scale)))
 
+    def drag_point(self, start: tuple[float, float], end: tuple[float, float], scale: float) -> None:
+        (x1, y1), (x2, y2) = [(round(x * scale), round(y * scale)) for x, y in (start, end)]
+        windows("drag", f"{x1},{y1}", f"{x2},{y2}")
+
     def right_click_page(self, fx: float, fy: float) -> None:
         width, height = self.window()
         windows("rclick", str(int(width * fx)), str(int(height * fy)))

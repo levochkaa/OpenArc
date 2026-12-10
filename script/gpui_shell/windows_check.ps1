@@ -12,6 +12,8 @@
 #                                                          while the user has been away for two minutes
 #   powershell -File windows_check.ps1 click <x> <y>       left click at window pixels
 #   powershell -File windows_check.ps1 rclick <x> <y>      right click at window pixels
+#   powershell -File windows_check.ps1 drag <x,y> <x,y>    press at the first window pixel, move to the second while
+#                                                          held, release there (to the window pressed, as captured)
 #   powershell -File windows_check.ps1 move <x> <y>        move the pointer to window pixels (a posted move)
 #   powershell -File windows_check.ps1 pointer <x> <y>     move the system's pointer there, the window raised over
 #                                                          the others without the focus first: a page reports
@@ -220,6 +222,24 @@ public static class ShellWindow {
     return "pointed";
   }
 
+  // A press, moves while held and the release, all to the window pressed, which holds the mouse as a captured one.
+  public static void Drag(IntPtr hwnd, int x1, int y1, int x2, int y2) {
+    POINT point = new POINT { X = x1, Y = y1 };
+    IntPtr target = Target(hwnd, ref point);
+    POINT origin = new POINT { X = 0, Y = 0 }; ClientToScreen(target, ref origin);
+    POINT top = new POINT { X = 0, Y = 0 }; ClientToScreen(hwnd, ref top);
+    int dx = top.X - origin.X, dy = top.Y - origin.Y;
+    Func<int, int, IntPtr> at = (x, y) => (IntPtr)(((y + dy) << 16) | ((x + dx) & 0xffff));
+    SendMessage(target, 0x0200, IntPtr.Zero, at(x1, y1));  // WM_MOUSEMOVE
+    SendMessage(target, 0x0201, (IntPtr)1, at(x1, y1));    // WM_LBUTTONDOWN
+    for (int i = 1; i <= 8; i++) {
+      System.Threading.Thread.Sleep(40);
+      SendMessage(target, 0x0200, (IntPtr)1, at(x1 + (x2 - x1) * i / 8, y1 + (y2 - y1) * i / 8));  // MK_LBUTTON
+    }
+    System.Threading.Thread.Sleep(100);
+    SendMessage(target, 0x0202, IntPtr.Zero, at(x2, y2));  // WM_LBUTTONUP
+  }
+
   public static void RightClick(IntPtr hwnd, int x, int y) {
     POINT point = new POINT { X = x, Y = y };
     IntPtr target = Target(hwnd, ref point);
@@ -402,7 +422,7 @@ function Invoke-InDesktopSession {
   if (Test-Path $result) { Get-Content $result }
 }
 
-if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "move", "pointer", "text", "key", "close", "wheel", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-close") -and
+if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "close", "wheel", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-close") -and
     (Get-Process -Id $PID).SessionId -eq 0) {
   Invoke-InDesktopSession
   exit
@@ -453,6 +473,10 @@ switch ($Action) {
   "windows" { [ShellWindow]::List((Shell-Window)) }
   "click" { [ShellWindow]::Click((Shell-Window), [int]$A1, [int]$A2); "clicked" }
   "rclick" { [ShellWindow]::RightClick((Shell-Window), [int]$A1, [int]$A2); "right-clicked" }
+  "drag" {
+    $from = $A1.Split(","); $to = $A2.Split(",")
+    [ShellWindow]::Drag((Shell-Window), [int]$from[0], [int]$from[1], [int]$to[0], [int]$to[1]); "dragged"
+  }
   "move" { [ShellWindow]::Move((Shell-Window), [int]$A1, [int]$A2); "moved" }
   "pointer" { [ShellWindow]::Pointer((Shell-Window), [int]$A1, [int]$A2) }
   "tree" { [ShellWindow]::Tree((Shell-Window)) }
