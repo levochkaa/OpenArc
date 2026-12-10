@@ -3171,10 +3171,11 @@ impl BrowserWindow {
         let crashed = self.session.shown_tab().and_then(|tab| self.sad_tab_element(tab.id(), theme, cx));
         let live = self.session.shown_tab().filter(|_| crashed.is_none()).and_then(|tab| self.pages.get(tab.id()));
         let fills = self.windows.fills_screen;
-        // On the Mac the page's view rounds its own corners where they are the frame's (not beside docked tools,
-        // nor moved aside into a clip of its own), so the window's background shows around them, blurred too.
+        // The page's view (its holder on Windows and Linux) rounds its own corners where they are the frame's (not
+        // beside docked tools, nor moved aside into a clip of its own), so the window's background shows around
+        // them, blurred too.
         let beside = self.devtools_page(width, height);
-        let native_corners = cfg!(target_os = "macos") && aside.is_none() && !fills;
+        let native_corners = aside.is_none() && !fills;
         let page = live.map(|live| {
             let (inset, scale) = behind.map_or((point(px(0.), px(0.)), 1.), |(inset, scale, _)| (inset, scale));
             live.surface.set_scale(scale, cx);

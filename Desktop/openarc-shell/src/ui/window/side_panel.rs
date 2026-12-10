@@ -216,7 +216,7 @@ impl BrowserWindow {
         .aria_label("Close Side Panel")
         .on_click(cx.listener(|this, _, _, cx| this.close_extension_side_panel(cx)));
         let page_height = (height - px(HEADER_HEIGHT)).max(px(0.));
-        #[cfg(target_os = "macos")]
+        // Only the page's bottom corners are the panel's; its top meets the header.
         panel.surface.set_corner_radii(
             gpui::Corners {
                 bottom_left: if rounded { theme::CONTENT_RADIUS } else { px(0.) },

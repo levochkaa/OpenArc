@@ -41,9 +41,10 @@ uint64_t oa_native_x11_holder_create(uint64_t parent) {
   return (uint64_t)holder;
 }
 
-/// Gives the holder, and so the page inside, rounded corners of `radius` device pixels: one rectangle per row of
-/// the corner arcs and one for the middle.
-static void RoundCorners(Display* display, Window holder, int width, int height, int radius) {
+/// Gives the holder, and so the page inside, rounded corners of `radius` device pixels where `corners` says (1 top
+/// left, 2 top right, 4 bottom left, 8 bottom right; the others stay square): one rectangle per row of the corner
+/// arcs and one for the middle.
+static void RoundCorners(Display* display, Window holder, int width, int height, int radius, int corners) {
   if (radius * 2 > width || radius * 2 > height) {
     radius = 0;
   }
@@ -56,8 +57,13 @@ static void RoundCorners(Display* display, Window holder, int width, int height,
     // The arc's inset at the middle of this row.
     const double dy = radius - row - 0.5;
     const int inset = (int)lround(radius - sqrt((double)radius * radius - dy * dy));
-    const XRectangle top = {(short)inset, (short)row, (unsigned short)(width - inset * 2), 1};
-    const XRectangle bottom = {(short)inset, (short)(height - 1 - row), (unsigned short)(width - inset * 2), 1};
+    const int top_left = corners & 1 ? inset : 0;
+    const int top_right = corners & 2 ? inset : 0;
+    const int bottom_left = corners & 4 ? inset : 0;
+    const int bottom_right = corners & 8 ? inset : 0;
+    const XRectangle top = {(short)top_left, (short)row, (unsigned short)(width - top_left - top_right), 1};
+    const XRectangle bottom = {(short)bottom_left, (short)(height - 1 - row),
+                               (unsigned short)(width - bottom_left - bottom_right), 1};
     rows[count++] = top;
     rows[count++] = bottom;
   }
@@ -67,11 +73,12 @@ static void RoundCorners(Display* display, Window holder, int width, int height,
   free(rows);
 }
 
-/// Places the holder in its parent in device pixels, with corners rounded by `radius` device pixels and `count`
-/// rectangles (x, y, width, height in device pixels from the holder's top left, four ints each) cut out of it, where
-/// the window draws over the page; an empty size takes it off the screen.
-void oa_native_x11_holder_place(uint64_t holder, int x, int y, int width, int height, int radius, const int* holes,
-                                int count) {
+/// Places the holder in its parent in device pixels, with the corners `corners` names (as `RoundCorners` takes
+/// them) rounded by `radius` device pixels and `count` rectangles (x, y, width, height in device pixels from the
+/// holder's top left, four ints each) cut out of it, where the window draws over the page; an empty size takes it
+/// off the screen.
+void oa_native_x11_holder_place(uint64_t holder, int x, int y, int width, int height, int radius, int corners,
+                                const int* holes, int count) {
   Display* display = HolderDisplay();
   if (!display || !holder) {
     return;
@@ -80,7 +87,7 @@ void oa_native_x11_holder_place(uint64_t holder, int x, int y, int width, int he
     XUnmapWindow(display, (Window)holder);
   } else {
     XMoveResizeWindow(display, (Window)holder, x, y, (unsigned)width, (unsigned)height);
-    RoundCorners(display, (Window)holder, width, height, radius);
+    RoundCorners(display, (Window)holder, width, height, radius, corners);
     if (holes && count > 0) {
       XRectangle* cut = calloc((size_t)count, sizeof(XRectangle));
       if (cut) {

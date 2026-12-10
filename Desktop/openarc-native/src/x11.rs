@@ -9,6 +9,7 @@ unsafe extern "C" {
         width: i32,
         height: i32,
         radius: i32,
+        corners: i32,
         holes: *const i32,
         count: i32,
     );
@@ -43,6 +44,9 @@ pub fn control_down() -> Option<bool> {
     }
 }
 
+/// Every corner of a holder ([`PageHolder::place_rounding`]).
+pub const ALL_CORNERS: i32 = 1 | 2 | 4 | 8;
+
 /// An X11 window inside a GPUI window that an engine's page window goes into.
 pub struct PageHolder(u64, std::cell::Cell<bool>);
 
@@ -68,6 +72,18 @@ impl PageHolder {
     /// (x, y, width, height in device pixels from its top left) cut out of it, where the window draws over the page;
     /// an empty size takes it off the screen.
     pub fn place(&self, bounds: (i32, i32, i32, i32), radius: i32, holes: &[(i32, i32, i32, i32)]) {
+        self.place_rounding(bounds, radius, ALL_CORNERS, holes);
+    }
+
+    /// [`Self::place`], rounding only the corners `corners` names (1 top left, 2 top right, 4 bottom left, 8 bottom
+    /// right); the others stay square, as a frame's corners beside docked tools are.
+    pub fn place_rounding(
+        &self,
+        bounds: (i32, i32, i32, i32),
+        radius: i32,
+        corners: i32,
+        holes: &[(i32, i32, i32, i32)],
+    ) {
         if self.1.get() {
             return;
         }
@@ -81,6 +97,7 @@ impl PageHolder {
                 bounds.2,
                 bounds.3,
                 radius,
+                corners,
                 flat.as_ptr(),
                 holes.len() as i32,
             )

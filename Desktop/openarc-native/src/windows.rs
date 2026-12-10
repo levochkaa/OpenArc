@@ -8,7 +8,7 @@ use windows_sys::{
         Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
         Graphics::Gdi::{
             BeginPaint, CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, EndPaint, PAINTSTRUCT, RGN_DIFF,
-            SetWindowRgn,
+            RGN_OR, SetWindowRgn,
         },
         System::LibraryLoader::GetModuleHandleW,
         UI::{
@@ -70,6 +70,8 @@ thread_local! {
     /// Each holder's holes: where the window draws over its page, in device pixels from the holder's top left.
     static HOLES: std::cell::RefCell<std::collections::HashMap<usize, Vec<(i32, i32, i32, i32)>>> =
         std::cell::RefCell::default();
+    /// Each holder's square corners (1 top left, 2 top right, 4 bottom left, 8 bottom right), where it has some.
+    static SQUARE: std::cell::RefCell<std::collections::HashMap<usize, i32>> = std::cell::RefCell::default();
 }
 
 /// Rounds the holder's corners, which clips the page inside: GPUI's own corner overlay is under the page's window.
@@ -85,9 +87,25 @@ unsafe fn round_corners(holder: HWND) {
         }
         let mut bounds: RECT = std::mem::zeroed();
         GetClientRect(holder, &mut bounds);
-        let diameter = (radius_hundredths.max(0) as f32 / 100. * GetDpiForWindow(holder) as f32 / 96. * 2.).round() as i32;
+        let diameter =
+            (radius_hundredths.max(0) as f32 / 100. * GetDpiForWindow(holder) as f32 / 96. * 2.).round() as i32;
         // The region's right and bottom edges are exclusive; the window owns the region once set.
         let region = CreateRoundRectRgn(0, 0, bounds.right + 1, bounds.bottom + 1, diameter, diameter);
+        // Corners kept square fill their quarter of the rounding again.
+        let square = SQUARE.with(|square| square.borrow().get(&(holder as usize)).copied().unwrap_or(0));
+        let half = diameter / 2 + 1;
+        for (bit, (x, y)) in [
+            (1, (0, 0)),
+            (2, (bounds.right - half, 0)),
+            (4, (0, bounds.bottom - half)),
+            (8, (bounds.right - half, bounds.bottom - half)),
+        ] {
+            if square & bit != 0 {
+                let corner = CreateRectRgn(x, y, x + half, y + half);
+                CombineRgn(region, region, corner, RGN_OR);
+                DeleteObject(corner);
+            }
+        }
         for (x, y, width, height) in holes {
             let hole = CreateRectRgn(x, y, x + width, y + height);
             CombineRgn(region, region, hole, RGN_DIFF);
@@ -204,6 +222,29 @@ impl PageContainer {
         }
     }
 
+    /// Rounds only the corners `corners` names (1 top left, 2 top right, 4 bottom left, 8 bottom right) by the
+    /// holder's radius; the others stay square, as the page's corners beside docked tools are.
+    pub fn set_rounded_corners(&self, corners: i32) {
+        let key = self.0.as_ptr() as usize;
+        let square = !corners & 15;
+        let changed = SQUARE.with(|all| {
+            let mut all = all.borrow_mut();
+            if all.get(&key).copied().unwrap_or(0) == square {
+                return false;
+            }
+            if square == 0 {
+                all.remove(&key);
+            } else {
+                all.insert(key, square);
+            }
+            true
+        });
+        if changed {
+            // SAFETY: the window lives while `self` does.
+            unsafe { round_corners(self.0.as_ptr()) }
+        }
+    }
+
     /// Fits what an engine put into the holder to it.
     pub fn fit(&self) {
         // SAFETY: the window lives while `self` does.
@@ -220,6 +261,7 @@ impl Default for PageContainer {
 impl Drop for PageContainer {
     fn drop(&mut self) {
         HOLES.with(|holes| holes.borrow_mut().remove(&(self.0.as_ptr() as usize)));
+        SQUARE.with(|square| square.borrow_mut().remove(&(self.0.as_ptr() as usize)));
         // SAFETY: GPUI gave the window back when its native view went, which happens before this.
         unsafe { DestroyWindow(self.0.as_ptr()) };
     }
