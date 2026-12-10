@@ -66,8 +66,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def complete(self, request: dict) -> None:
         messages = request.get("messages") or []
-        tool_results = [message for message in messages if message.get("role") == "tool"]
-        user = next((message for message in reversed(messages) if message.get("role") == "user"), {})
+        # This turn's: the messages after the person's last one.
+        last_user = max((index for index, message in enumerate(messages) if message.get("role") == "user"), default=-1)
+        tool_results = [message for message in messages[last_user + 1:] if message.get("role") == "tool"]
+        user = messages[last_user] if last_user >= 0 else {}
         content = user.get("content")
         if isinstance(content, list):
             content = " ".join(part.get("text", "") for part in content if isinstance(part, dict))

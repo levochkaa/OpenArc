@@ -276,6 +276,14 @@ impl BrowserWindow {
                         .view
                         .clone()
                         .is_some_and(|view| view.update(cx, |view, cx| view.focus(window, cx)));
+                // A page's own window may hold the system's keyboard (Linux): it goes back to the window, whose
+                // focus is the field's now.
+                #[cfg(not(target_os = "macos"))]
+                if focused {
+                    for live in this.pages.values() {
+                        live.surface.yield_focus();
+                    }
+                }
                 if !focused {
                     this.focus_page(window, cx);
                 }
