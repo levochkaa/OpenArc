@@ -7,7 +7,7 @@
 
 use std::{cell::RefCell, collections::HashMap};
 
-use gpui::{App, Context, EntityId, Window, actions, prelude::FluentBuilder as _};
+use gpui::{App, Context, EntityId, Window, actions};
 
 use super::BrowserWindow;
 use crate::ui::settings::strings::t;
@@ -229,14 +229,8 @@ impl BrowserWindow {
                     Some(crate::session::ARCHIVE_TAB | crate::session::CLEAR | crate::session::PEEK_CLOSE)
                 ),
             has_tab: shown.is_some(),
-            #[cfg(target_os = "macos")]
             supports_chats: !self.windows.incognito && crate::ui::chat::is_available(cx),
-            #[cfg(not(target_os = "macos"))]
-            supports_chats: false,
-            #[cfg(target_os = "macos")]
             chat_shown: self.chat_shown(),
-            #[cfg(not(target_os = "macos"))]
-            chat_shown: false,
             #[cfg(target_os = "macos")]
             devtools_undocked: super::devtools_dock::dock_side() == super::devtools_dock::DockSide::Window,
             #[cfg(not(target_os = "macos"))]
@@ -717,17 +711,10 @@ impl BrowserWindow {
             .on_action(cx.listener(Self::cast_page))
             .on_action(cx.listener(Self::view_source))
             .on_action(cx.listener(|this, _: &ShowDeveloperTools, _, cx| this.show_devtools(None, cx)))
-            .map(|root| {
-                #[cfg(target_os = "macos")]
-                let root = root
-                    .on_action(
-                        cx.listener(|this, _: &crate::ui::chat::ToggleChat, window, cx| this.toggle_chat(window, cx)),
-                    )
-                    .on_action(cx.listener(|this, _: &crate::ui::chat::NewChat, window, cx| {
-                        this.show_chat(true, None, window, cx)
-                    }));
-                root
-            })
+            .on_action(cx.listener(|this, _: &crate::ui::chat::ToggleChat, window, cx| this.toggle_chat(window, cx)))
+            .on_action(
+                cx.listener(|this, _: &crate::ui::chat::NewChat, window, cx| this.show_chat(true, None, window, cx)),
+            )
             .on_action(cx.listener(|this, _: &InspectElements, _, cx| this.show_devtools(Some("inspect"), cx)))
             .on_action(cx.listener(|this, _: &ShowJavaScriptConsole, _, cx| this.show_devtools(Some("console"), cx)))
             .on_action(cx.listener(|this, _: &ShowNetworkInspector, _, cx| this.show_devtools(Some("network"), cx)))

@@ -1158,7 +1158,6 @@ pub(crate) fn open_url_as_tab(url: &str, cx: &mut App) {
         .ok();
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
 /// The chat's sign-in page: a tab of the front window, shown; answers the window, the tab shown before and the new
 /// one, which [`close_sign_in_tab`] takes away once the person is back (`openChatSignInPage`).
 pub(crate) fn open_sign_in_tab(
@@ -1184,7 +1183,6 @@ pub(crate) fn has_tab(handle: WindowHandle<BrowserWindow>, tab: &str, cx: &App) 
     handle.read(cx).is_ok_and(|view| view.session.tab(tab).is_some())
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
 /// Closes the sign-in tab, without an undo, and shows the tab shown before it again.
 pub(crate) fn close_sign_in_tab(
     handle: WindowHandle<BrowserWindow>,

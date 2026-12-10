@@ -5,11 +5,12 @@
 //   OPENARC_CHAT_TOOL         the `openarc` command inside the app
 //   OPENARC_AGENT_SOCKET      the chat's own socket into the browser
 //   OPENARC_SESSION           the chat, so the browser keeps its tabs apart from other agents'
-//   OPENARC_CHAT_READ_ROOTS   folders read without asking, separated by ":"
+//   OPENARC_CHAT_READ_ROOTS   folders read without asking, separated by ":" (";" on Windows)
 //   OPENARC_CHAT_FAST_FILE    present while the person has Fast on: requests to OpenAI ask for the priority tier
+//   OPENARC_CHAT_MACHINE      what the questions call the machine: "Mac", or "computer" elsewhere
 
 import { existsSync } from "node:fs";
-import { resolve, sep } from "node:path";
+import { delimiter, resolve, sep } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
@@ -19,7 +20,7 @@ const DENY = "Don't Allow";
 
 function readRoots(): string[] {
 	return (process.env.OPENARC_CHAT_READ_ROOTS ?? "")
-		.split(":")
+		.split(delimiter)
 		.filter((root) => root.length > 0)
 		.map((root) => resolve(root));
 }
@@ -29,18 +30,22 @@ function isInside(path: string, roots: string[]): boolean {
 	return roots.some((root) => absolute === root || absolute.startsWith(root + sep));
 }
 
+const MACHINE = process.env.OPENARC_CHAT_MACHINE || "Mac";
+
 /** The question for a call that needs the person's answer, or undefined when it runs without asking. */
 function question(toolName: string, input: Record<string, unknown>, roots: string[]) {
 	const path = typeof input.path === "string" ? input.path : "";
 	switch (toolName) {
 		case "bash":
-			return { kind: "command", title: "Run a command on this Mac?", detail: String(input.command ?? "") };
+			return { kind: "command", title: `Run a command on this ${MACHINE}?`, detail: String(input.command ?? "") };
 		case "write":
 			return { kind: "write", title: "Create or replace a file?", detail: path };
 		case "edit":
 			return { kind: "write", title: "Change a file?", detail: path };
 		case "read":
-			return isInside(path, roots) ? undefined : { kind: "read", title: "Read a file on this Mac?", detail: path };
+			return isInside(path, roots)
+				? undefined
+				: { kind: "read", title: `Read a file on this ${MACHINE}?`, detail: path };
 		default:
 			return undefined;
 	}

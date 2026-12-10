@@ -1,6 +1,8 @@
 //! A plain-text editor of many lines in a monospaced face, as the AppKit interface's code views are a plain
 //! `NSTextView`: lines wrap at the view's width, Return starts a line, Tab types a tab, the arrows move by character
-//! and line, and the view scrolls to keep the caret in sight. Adapted from the one-line [`super::text_input`].
+//! and line, and the view scrolls to keep the caret in sight. Adapted from the one-line [`super::text_input`]. With a
+//! family of its own and `submits` it is a message field instead, as the chat's: Return sends, Shift-Return and
+//! Option-Return start a line.
 
 use std::ops::Range;
 
@@ -32,6 +34,7 @@ actions!(
         Cut,
         Copy,
         Newline,
+        LineBreak,
         Tab
     ]
 );
@@ -41,6 +44,8 @@ const KEY_CONTEXT: &str = "CodeEditor";
 #[derive(Clone, Debug, PartialEq)]
 pub enum CodeEditorEvent {
     Changed,
+    /// Return in a field that `submits`.
+    Submitted,
     /// The editor lost the keyboard.
     Blurred,
 }
@@ -65,6 +70,10 @@ pub struct CodeEditor {
     pub cursor_color: Hsla,
     /// Its accessibility identifier and name.
     pub accessibility: Option<(SharedString, SharedString)>,
+    /// The face it draws in; the monospaced one when `None`.
+    pub font_family: Option<SharedString>,
+    /// Return sends (`CodeEditorEvent::Submitted`) instead of starting a line.
+    pub submits: bool,
     /// Counts the text's edits, so a key the system's text input left alone can be told from one it typed.
     edits: u64,
 }
@@ -100,12 +109,42 @@ impl CodeEditor {
             selection_color: gpui::hsla(0.6, 0.8, 0.6, 0.35),
             cursor_color: gpui::black(),
             accessibility: None,
+            font_family: None,
+            submits: false,
             edits: 0,
         }
     }
 
     pub fn text(&self) -> &str {
         &self.content
+    }
+
+    /// Replaces the text, the caret at its end.
+    pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.content = text.to_owned();
+        self.selected_range = text.len()..text.len();
+        self.selection_reversed = false;
+        self.marked_range = None;
+        self.scroll = px(0.);
+        self.edits += 1;
+        cx.emit(CodeEditorEvent::Changed);
+        cx.notify();
+    }
+
+    /// The height of a line.
+    pub fn line_height(&self) -> Pixels {
+        self.line_height
+    }
+
+    pub fn set_line_height(&mut self, height: f32) {
+        self.line_height = px(height);
+    }
+
+    /// The text's height in the last layout, a line at least.
+    pub fn content_height(&self) -> Pixels {
+        self.layout
+            .last()
+            .map_or(self.line_height, |(_, line, top)| *top + line.size(self.line_height).height.max(self.line_height))
     }
 
     fn cursor_offset(&self) -> usize {
@@ -280,6 +319,14 @@ impl CodeEditor {
     }
 
     fn newline(&mut self, _: &Newline, window: &mut Window, cx: &mut Context<Self>) {
+        if self.submits {
+            cx.emit(CodeEditorEvent::Submitted);
+            return;
+        }
+        self.replace_text_in_range(None, "\n", window, cx);
+    }
+
+    fn line_break(&mut self, _: &LineBreak, window: &mut Window, cx: &mut Context<Self>) {
         self.replace_text_in_range(None, "\n", window, cx);
     }
 
@@ -546,8 +593,9 @@ impl Element for CodeElement {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let font = gpui::font(super::easel_editor::MONO_FAMILY);
         self.editor.update(cx, |editor, _| {
+            let family = editor.font_family.clone().unwrap_or(super::easel_editor::MONO_FAMILY.into());
+            let font = gpui::font(family);
             let width = (bounds.size.width - editor.inset.0 * 2.).max(px(1.));
             let mut layout = Vec::new();
             let mut top = px(0.);
@@ -672,6 +720,7 @@ impl Render for CodeEditor {
             .on_action(cx.listener(Self::line_start_action))
             .on_action(cx.listener(Self::line_end_action))
             .on_action(cx.listener(Self::newline))
+            .on_action(cx.listener(Self::line_break))
             .on_action(cx.listener(Self::tab))
             .on_action(cx.listener(Self::paste))
             .on_action(cx.listener(Self::cut))
@@ -714,6 +763,8 @@ pub fn key_bindings(primary: &str) -> Vec<gpui::KeyBinding> {
         KeyBinding::new("home", LineStart, context),
         KeyBinding::new("end", LineEnd, context),
         KeyBinding::new("enter", Newline, context),
+        KeyBinding::new("shift-enter", LineBreak, context),
+        KeyBinding::new("alt-enter", LineBreak, context),
         KeyBinding::new("tab", Tab, context),
     ];
     if cfg!(target_os = "macos") {

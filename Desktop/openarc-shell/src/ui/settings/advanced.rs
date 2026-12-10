@@ -75,7 +75,6 @@ pub(super) fn render(
             colors,
         )
         .into_any_element(),
-        #[cfg(target_os = "macos")]
         controls::section(t("browser.settings.chat.section"), chat_rows(view, colors, window, _cx), colors)
             .into_any_element(),
         controls::section(t("browser.settings.agents_section"), agents, colors).into_any_element(),
@@ -453,16 +452,16 @@ fn site_permissions(colors: &Colors) -> Vec<AnyElement> {
     rows
 }
 
-/// Settings › Advanced › Chat (macOS), as the Mac app's: the agent, installed on request, and the ChatGPT sign-in,
-/// worded and run by the Mac app's chats (`openarc_native::chat`); Show Chat Button; and what transcribes dictation.
-#[cfg(target_os = "macos")]
+/// Settings › Advanced › Chat, as the Mac app's: the agent, installed on request, and the ChatGPT sign-in, worded
+/// and run by whichever chats serve (`ui::chat`); Show Chat Button; and, with the Mac app's chats, what transcribes
+/// dictation.
 fn chat_rows(
     view: &mut SettingsWindow,
     colors: &Colors,
     window: &mut Window,
     cx: &mut Context<SettingsWindow>,
 ) -> Vec<AnyElement> {
-    let mut rows: Vec<AnyElement> = openarc_native::chat::settings_rows()
+    let mut rows: Vec<AnyElement> = crate::ui::chat::settings_rows(cx)
         .into_iter()
         .zip(["chat-agent", "chat-account"])
         .map(|(row, icon)| {
@@ -476,8 +475,8 @@ fn chat_rows(
                 .child(controls::title_detail(row.title, Some(row.detail), colors));
             let buttons =
                 div().flex().flex_row().gap(px(8.)).children(row.buttons.into_iter().map(|(title, command)| {
-                    controls::button(format!("browser.settings.chat.{command}"), title, true, colors, move |_, _| {
-                        openarc_native::chat::command(&command)
+                    controls::button(format!("browser.settings.chat.{command}"), title, true, colors, move |_, cx| {
+                        crate::ui::chat::command(&command, cx)
                     })
                 }));
             controls::row(label, buttons).into_any_element()
@@ -492,6 +491,24 @@ fn chat_rows(
         colors,
         |_, cx| crate::ui::window::windows::redraw_all(cx),
     ));
+    #[cfg(target_os = "macos")]
+    if crate::ui::chat::is_native(cx) {
+        dictation_rows(&mut rows, view, colors, window, cx);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (view, window);
+    rows
+}
+
+/// Dictation: what transcribes it, its language and the Whisper key, as the Mac app's chats keep them.
+#[cfg(target_os = "macos")]
+fn dictation_rows(
+    rows: &mut Vec<AnyElement>,
+    view: &mut SettingsWindow,
+    colors: &Colors,
+    window: &mut Window,
+    cx: &mut Context<SettingsWindow>,
+) {
     rows.push(super::string_picker(
         "dictation-engine",
         "browser.settings.chat.dictation_engine",
@@ -560,7 +577,6 @@ fn chat_rows(
         )
         .into_any_element(),
     );
-    rows
 }
 
 /// A chat row's label: its badge, its title and its detail.

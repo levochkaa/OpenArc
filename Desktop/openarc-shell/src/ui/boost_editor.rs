@@ -1442,6 +1442,7 @@ impl BoostCode {
                     }));
                 }
                 CodeEditorEvent::Blurred => this.commit_css(cx),
+                CodeEditorEvent::Submitted => {}
             }),
             cx.subscribe_in(&java_script, window, |this, _, event: &CodeEditorEvent, _, cx| {
                 if *event == CodeEditorEvent::Blurred {

@@ -295,8 +295,7 @@ impl BrowserWindow {
                 id: "browser.sidebar.create-menu.tab",
             },
         ];
-        // New Chat after New Note, on the Mac, where the window has the chat.
-        #[cfg(target_os = "macos")]
+        // New Chat after New Note, where the window has the chat.
         if let Some(separator) = items.iter().position(|item| matches!(item, FloatingMenuItem::Separator)) {
             items.insert(
                 separator,
@@ -418,7 +417,6 @@ impl BrowserWindow {
             "browser.sidebar.create-menu.note" => self.new_note(&super::NewNote, window, cx),
             "browser.sidebar.create-menu.easel" => self.new_easel(&super::NewEasel, window, cx),
             "browser.sidebar.create-menu.boost" => self.edit_current_site_boost(&super::EditBoost, window, cx),
-            #[cfg(target_os = "macos")]
             "browser.sidebar.create-menu.chat" => self.show_chat(true, None, window, cx),
             _ => {}
         }

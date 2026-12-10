@@ -1357,13 +1357,7 @@ impl SiteControlsHost for BrowserWindow {
         };
         // The site button stands one action (28 pt) before the row's end when the Chat button follows it
         // (`header.rs`).
-        #[cfg(target_os = "macos")]
         let chat_slot = if self.shows_chat_button(cx) { 28. } else { 0. };
-        #[cfg(not(target_os = "macos"))]
-        let chat_slot = {
-            let _ = cx;
-            0.
-        };
         let button_center = row_right - px(5. + 14. + chat_slot);
         let row_top = theme::SIDEBAR_OUTER_PADDING + theme::CHROME_BUTTON_SIZE + theme::SIDEBAR_SECTION_SPACING;
         let left = (button_center - px(WIDTH / 2.)).max(px(5.)).min(viewport.width - px(WIDTH + 5.));

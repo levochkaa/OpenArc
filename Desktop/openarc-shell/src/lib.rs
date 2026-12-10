@@ -6,6 +6,7 @@ pub mod agent;
 pub mod app_links;
 pub mod bookmarks;
 pub mod boosts;
+pub mod chat;
 pub mod content_blocking;
 pub mod easels;
 pub mod engine;

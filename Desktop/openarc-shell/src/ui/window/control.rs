@@ -250,6 +250,11 @@ impl BrowserWindow {
                 "ok".to_owned()
             }
             "state" => self.control_state(cx),
+            // The chat's Settings commands ("installAgent", "signIn", …), as its buttons run them.
+            "chat" => {
+                crate::ui::chat::command(argument, cx);
+                "ok".to_owned()
+            }
             // The task manager's names of this window's renderers: each renderer's process and its tabs' titles, as
             // `windows::renderer_tabs` gathers them for every window (which can't read this one while it updates).
             "renderers" => {
@@ -419,6 +424,11 @@ impl BrowserWindow {
             )),
             optional(crate::ui::dialogs::shown_title()),
             self.tab_switcher.as_ref().is_some_and(|switcher| switcher.visible),
+        );
+        let extras = format!(
+            "{extras},\"chat_shown\":{},\"chat\":{}",
+            self.chat_shown(),
+            crate::chat::describe(self.chat_panel_chat(), cx),
         );
         format!(
             "{{\"space\":{},\"shown\":{},\"url\":{},\"sidebar\":{},\"pinned_collapsed\":{},\"command_bar\":{},\"find_bar\":{},\"favorites\":{},\"pinned\":[{}],\"tabs\":{},\"downloads\":{},\"theme\":{},\"library\":{}{extras}}}",

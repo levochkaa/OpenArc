@@ -297,8 +297,8 @@ use boosts::BoostsHost as _;
 pub(crate) mod auto_archive;
 pub(crate) use auto_archive::expiry_scheduling_state;
 mod control;
-#[cfg(target_os = "macos")]
 mod chat_panel;
+mod chat_view;
 mod create;
 #[cfg(target_os = "macos")]
 mod devtools_dock;
@@ -460,7 +460,6 @@ pub struct BrowserWindow {
     /// An extension's side panel beside the page (`window/side_panel.rs`).
     side_panels: side_panel::SidePanels,
     /// The chat panel on the edge across from the sidebar (`window/chat_panel.rs`).
-    #[cfg(target_os = "macos")]
     chat_panel: chat_panel::ChatPanel,
     /// What the tabs play, and the mini players above the dock (`window/mini_player.rs`).
     tab_media: crate::media::TabMedia,
@@ -742,7 +741,6 @@ impl BrowserWindow {
             #[cfg(target_os = "macos")]
             docked_devtools: Default::default(),
             side_panels: Default::default(),
-            #[cfg(target_os = "macos")]
             chat_panel: Default::default(),
             tab_media: Default::default(),
             mini_players: Default::default(),
@@ -1505,16 +1503,10 @@ impl BrowserWindow {
         }
     }
 
-    /// The command bar's Ask row, Ask in Chat, once the person signed in to the chat in a window with chats (macOS),
-    /// as the Mac app's `aiSearchSuggestion` gives it whether or not Settings › Max shows the Ask AI row.
+    /// The command bar's Ask row, Ask in Chat, once the person signed in to the chat in a window with chats, as the
+    /// Mac app's `aiSearchSuggestion` gives it whether or not Settings › Max shows the Ask AI row.
     fn asks_chat(&self, query: &str) -> bool {
-        #[cfg(target_os = "macos")]
-        return !query.trim().is_empty() && !self.windows.incognito && openarc_native::chat::signed_in();
-        #[cfg(not(target_os = "macos"))]
-        {
-            let _ = query;
-            false
-        }
+        !query.trim().is_empty() && !self.windows.incognito && crate::ui::chat::signed_in()
     }
 
     fn shown_page(&self) -> Option<PageId> {
@@ -3013,10 +3005,7 @@ impl BrowserWindow {
             }
             Suggestion::Ask { prompt } => {
                 self.pending_split_anchor = None;
-                #[cfg(target_os = "macos")]
                 self.show_chat(true, Some(&prompt), window, cx);
-                #[cfg(not(target_os = "macos"))]
-                let _ = prompt;
             }
             Suggestion::Command { plugin, command, .. } if plugin.is_empty() => {
                 // The app's own command, as its menu item does it, once the bar is gone.
@@ -3503,12 +3492,9 @@ impl BrowserWindow {
         (left, width)
     }
 
-    /// The page's frame narrowed for the chat panel (macOS): from its leading side with the sidebar on the right.
+    /// The page's frame narrowed for the chat panel: from its leading side with the sidebar on the right.
     fn beside_chat(&self, left: Pixels, frame_left: Pixels, width: Pixels) -> (Pixels, Pixels, Pixels) {
-        #[cfg(target_os = "macos")]
         let chat = if self.is_page_fullscreen() { px(0.) } else { self.chat_reserve() };
-        #[cfg(not(target_os = "macos"))]
-        let chat = px(0.);
         if crate::ui::settings::prefs::sidebar_on_right() {
             (left + chat, frame_left + chat, (width - chat).max(px(0.)))
         } else {
@@ -4048,22 +4034,16 @@ impl Render for BrowserWindow {
                 },
             )
             // The chat panel on the window's edge across from the sidebar.
-            .children({
-                #[cfg(target_os = "macos")]
-                let panel = if page_fullscreen {
-                    None
-                } else {
-                    self.render_chat_panel(
-                        window.viewport_size().width,
-                        window.viewport_size().height,
-                        self.content_edge(),
-                        window,
-                        cx,
-                    )
-                };
-                #[cfg(not(target_os = "macos"))]
-                let panel: Option<AnyElement> = None;
-                panel
+            .children(if page_fullscreen {
+                None
+            } else {
+                self.render_chat_panel(
+                    window.viewport_size().width,
+                    window.viewport_size().height,
+                    self.content_edge(),
+                    window,
+                    cx,
+                )
             })
             // An extension's side panel beside the page's frame.
             .children({

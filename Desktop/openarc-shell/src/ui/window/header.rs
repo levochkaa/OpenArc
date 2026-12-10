@@ -236,10 +236,7 @@ impl BrowserWindow {
         let plugin_buttons = crate::plugins::toolbar_buttons(cx);
         // The Chat button after the site controls, for a window with chats and a person who turned it on
         // (`BrowserSiteControlsNSView.showsChatButton`).
-        #[cfg(target_os = "macos")]
         let shows_chat = self.shows_chat_button(cx);
-        #[cfg(not(target_os = "macos"))]
-        let shows_chat = false;
         let chat_slot = if shows_chat { 1 } else { 0 };
         let actions_width = action_size * (2 + chat_slot + pinned.len() + plugin_buttons.len()) as f32 + px(5.);
         let masked = if shows_actions || actions_opacity > 0. { actions_width } else { px(3.) };
@@ -412,10 +409,7 @@ impl BrowserWindow {
         let chat = if shows_chat {
             let id = "browser.site.chat";
             let chat_tip = self.button_tooltip(id, TooltipContent::new("Show Chat").keys(&["⌘", "B"]), cx);
-            #[cfg(target_os = "macos")]
             let style = self.chat_button_style(ButtonStyle::current_url(theme), theme);
-            #[cfg(not(target_os = "macos"))]
-            let style = ButtonStyle::current_url(theme);
             Some(
                 chrome_button_hovered(
                     id,
@@ -439,10 +433,7 @@ impl BrowserWindow {
                 .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(|this, _, window, cx| {
                     cx.stop_propagation();
-                    #[cfg(target_os = "macos")]
                     this.toggle_chat(window, cx);
-                    #[cfg(not(target_os = "macos"))]
-                    let _ = (this, window);
                 })),
             )
         } else {
