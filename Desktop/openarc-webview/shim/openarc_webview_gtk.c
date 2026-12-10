@@ -449,6 +449,19 @@ static Page* PageOfView(WebKitWebView* view) {
 
 // MARK: Loading
 
+// Chromium's browser process changes the stack protector's canary in a child it forks (`--change-stack-guard-on-fork`
+// gives its children a guard of their own), and its fork handler runs in every child, also in the ones GLib forks to
+// start WebKit's processes. Such a child returns through frames the parent wrote with the old canary before it
+// executes the new program, and aborts ("stack smashing detected"), so WebKit's process never starts and the page
+// never loads. The layer's own fork handlers, which run after Chromium's, give the child the parent's canary back.
+#if defined(__x86_64__)
+static uintptr_t g_parent_canary;
+
+static void SaveCanary(void) { __asm__ volatile("mov %%fs:0x28, %0" : "=r"(g_parent_canary)); }
+
+static void RestoreCanary(void) { __asm__ volatile("mov %0, %%fs:0x28" : : "r"(g_parent_canary) : "memory"); }
+#endif
+
 static bool Load(void) {
   if (g_state) {
     return g_state > 0;
@@ -472,6 +485,9 @@ static bool Load(void) {
       return false;
     }
   }
+#if defined(__x86_64__)
+  pthread_atfork(SaveCanary, NULL, RestoreCanary);
+#endif
   if (!F(gtk_init_check)(NULL, NULL)) {
     fprintf(stderr, "openarc webview: GTK cannot open the display\n");
     return false;

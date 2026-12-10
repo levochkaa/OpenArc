@@ -510,6 +510,8 @@ def webview_scenario(driver: Driver) -> list[Step]:
         ("location-allowed", lambda: driver.command("permission allow"),
          dict(permission=None, shown=lambda title: title in ("Location granted", "Location error 2"))),
         ("download", open_location(f"{site}/download-document.html"), download_done),
+        ("blocker", open_location(f"{site}/engine-blocked.html"),
+         dict(shown="Blocker ad blocked tracker blocked slot hidden")),
         # The page's dialogs and context menu are the shell's.
         ("dialog-page", open_location(f"{site}/engine-dialog.html"), dict(shown="Dialogs")),
         ("dialog-confirm", lambda: driver.click_page(0.6, 0.5), dict(dialog=lambda title: bool(title))),
@@ -518,12 +520,10 @@ def webview_scenario(driver: Driver) -> list[Step]:
         ("page-menu", lambda: driver.right_click_page(0.6, 0.5),
          lambda state: [] if state.get("menu") and "Reload" in state["menu"] else [f"menu is {state.get('menu')!r}"]),
         ("page-menu-closed", lambda: driver.key("Escape"), dict(menu=None)),
-        ("blocker", open_location(f"{site}/engine-blocked.html"),
-         dict(shown="Blocker ad blocked tracker blocked slot hidden")),
         # Back to the Chromium engine the shell launched on (the one whose switch goes live), and to the web view.
         ("switch-to-chromium", to_chromium, lambda state: engines(chromium[0])(state)),
         ("switch-back", lambda: driver.command("engine webkit"), engines("webkit")),
-        ("webview-after-switch", lambda: driver.command("action openarc::Reload"),
+        ("webview-after-switch", open_location(f"{site}/engine-blocked.html"),
          dict(shown="Blocker ad blocked tracker blocked slot hidden")),
     ]
 

@@ -326,6 +326,9 @@ windows_build() {
     cp -u \$OPENARC_CEF_DIR/Release/*.dll \$OPENARC_CEF_DIR/Release/*.bin '$WINDOWS_DIR/'
     cp -ru \$OPENARC_CEF_DIR/Resources/* '$WINDOWS_DIR/'
     cp target/x86_64-pc-windows-msvc/$profile/openarc.exe '$WINDOWS_DIR/'
+    # The built-in blocker's lists, beside the program (content_blocking.rs): a launch on CEF and its system web
+    # view block with them.
+    cp -u ../Sources/Browser/Resources/filter-list-*.txt '$WINDOWS_DIR/'
     # OpenArc's Chrome engine (script/chrome_engine.sh with OPENARC_CHROME_ENGINE_TARGET=win) and the shell library
     # it loads, built without CEF, once the engine is built.
     engine=\$HOME/chrome-engine-win/artifacts/dist
@@ -363,6 +366,15 @@ linux_build() {
     cp -u \$OPENARC_CEF_DIR/Release/*.so \$OPENARC_CEF_DIR/Release/*.bin $LINUX_DIR/
     cp -ru \$OPENARC_CEF_DIR/Resources/* $LINUX_DIR/
     cp --remove-destination target/$profile/openarc $LINUX_DIR/
+    # The built-in blocker's lists, beside the program (content_blocking.rs): a launch on CEF and its system web
+    # view block with them.
+    cp -u ../Sources/Browser/Resources/filter-list-*.txt $LINUX_DIR/
+    # OpenArc's Ladybird engine (script/ladybird_linux.sh), once it is packaged: ladybird/ beside the program.
+    if [ -x \$HOME/ladybird-linux/dist/bin/openarc-ladybird ]; then
+      pkill -f \"^$LINUX_DIR/ladybird/\" || true
+      mkdir -p $LINUX_DIR/ladybird
+      rsync -a --delete \$HOME/ladybird-linux/dist/ $LINUX_DIR/ladybird/
+    fi
     # OpenArc's Chrome engine (script/chrome_engine.sh with OPENARC_CHROME_ENGINE_TARGET=linux) and the shell library
     # it loads, built without CEF, once the engine is built.
     engine=\$HOME/chrome-engine-linux/artifacts/dist
