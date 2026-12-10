@@ -817,7 +817,11 @@ extension BrowserWebKitPage: WKNavigationDelegate {
                 urlString: url.absoluteString,
             )
         }
-        if navigationAction.navigationType == .linkActivated, navigationAction.targetFrame?.isMainFrame != false {
+        // A Command- or middle click opens a tab; the first load of a window the page opened (a context menu's Open
+        // Link in New Window carries its click) stays in that window.
+        if navigationAction.navigationType == .linkActivated, navigationAction.targetFrame?.isMainFrame != false,
+           webView.backForwardList.currentItem != nil
+        {
             let flags = navigationAction.modifierFlags
             if flags.contains(.command) || navigationAction.buttonNumber == 2 {
                 delegate?.webKitPage(
