@@ -331,6 +331,9 @@ impl ChatView {
         for id in gone {
             self.close_html_page(&id);
         }
+            if let Some(html) = &self.html {
+                html.engine.set_hidden(page, false);
+            }
         let Some(html) = &self.html else { return };
         let (engine, reserve) = (html.engine.clone(), html.reserve);
         let Some(folder) = cx.try_global::<Chats>().map(|chats| chats.files.root.join("Pages")) else { return };
@@ -356,13 +359,11 @@ impl ChatView {
             surface.set_clips_where_shown(true, cx);
             // SAFETY: the surface's handle is live while the surface is, which this panel keeps until the page closed.
             let page = unsafe {
-                engine.create_page_in_profile(
-                    surface.parent(),
-                    (600, HTML_HEIGHT as i32),
-                    &file_url(&file),
-                    false,
-                    None,
-                )
+                if engine.has_private_pages() {
+                    engine.create_private_page(surface.parent(), &url, false)
+                } else {
+                    engine.create_page_in_profile(surface.parent(), (600, HTML_HEIGHT as i32), &url, false, None)
+                }
             };
             let Some(page) = page else { continue };
             surface.set_page(page, engine.clone());
@@ -373,6 +374,11 @@ impl ChatView {
     pub(crate) fn show(&mut self, chat: &str, cx: &mut Context<Self>) {
         if self.chat.as_deref() != Some(chat) {
             let ids: Vec<String> = self.html_pages.keys().cloned().collect();
+            // The panel is drawn over the window's pages, but not over its own.
+            surface.set_in_panel(true);
+            // A page that keeps no data, where the engine has them, as the Mac app's own web view for it: no cookies,
+            // storage or sign-ins of the browser's.
+            let url = file_url(&file);
             for id in ids {
                 self.close_html_page(&id);
             }
@@ -385,6 +391,8 @@ impl ChatView {
         cx.notify();
     }
 
+            // It shows as long as the conversation does, as a tab's page does while shown.
+            engine.set_hidden(page, false);
     pub(crate) fn field_text(&self, cx: &App) -> String {
         self.editor.read(cx).text().to_owned()
     }

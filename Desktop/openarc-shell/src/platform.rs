@@ -27,6 +27,9 @@ pub struct PageSurface {
     /// Where the page was laid out last, in the window (Windows).
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     laid_out: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
+    /// How the page's holder takes what the window draws over it (Windows).
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    cover: Rc<std::cell::Cell<over_pages::Cover>>,
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -41,7 +44,7 @@ impl PageSurface {
         // SAFETY: the container is a new view or window in no hierarchy; GPUI keeps it while the view lives.
         let view = unsafe { NativeView::new(container.view(), window, cx)? };
         reserve(&view);
-        Ok(Self { view, container, laid_out: Rc::default() })
+        Ok(Self { view, container, laid_out: Rc::default(), cover: Rc::default() })
     }
 
     /// The handle the engine embeds the page into.
@@ -105,11 +108,12 @@ impl PageSurface {
             use gpui::{ParentElement as _, Styled as _};
             let holder = self.parent() as usize;
             let laid_out = self.laid_out.clone();
+            let cover = self.cover.clone();
             let holes = gpui::canvas(
                 |_, _, _| {},
                 move |bounds, _, window, _| {
                     laid_out.set(Some(bounds));
-                    let holes = over_pages::holes(window, bounds);
+                    let holes = over_pages::holes(window, bounds, cover.get());
                     // SAFETY: the holder lives while the surface does, which keeps this element's window.
                     unsafe { openarc_native::set_page_holes(holder as *mut c_void, holes) };
                 },
@@ -157,9 +161,16 @@ impl PageSurface {
     }
 
     /// Cuts a scaled page to its element's clip where it shows, as a scroll view cuts a magnified page, instead of
-    /// scaling the clip with it.
+    /// scaling the clip with it. On Windows the holder leaves out what lies outside the clip.
     pub fn set_clips_where_shown(&self, clips_where_shown: bool, cx: &mut App) {
         self.view.set_clips_where_shown(clips_where_shown, cx);
+        self.cover.set(over_pages::Cover { clipped: clips_where_shown, ..self.cover.get() });
+    }
+
+    /// The page lies in a panel drawn over the window's pages (the chat's): the panel is not over it (Windows,
+    /// Linux).
+    pub fn set_in_panel(&self, in_panel: bool) {
+        self.cover.set(over_pages::Cover { in_panel, ..self.cover.get() });
     }
 }
 
@@ -180,6 +191,8 @@ pub struct PageSurface {
     holes: Rc<std::cell::RefCell<Vec<(i32, i32, i32, i32)>>>,
     /// Where the page was laid out last, in the window's points.
     laid_out: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
+    /// How the holder takes what the window draws over the page.
+    cover: Rc<std::cell::Cell<over_pages::Cover>>,
 }
 
 #[cfg(target_os = "linux")]
@@ -197,6 +210,7 @@ impl PageSurface {
             placed: Rc::default(),
             holes: Rc::default(),
             laid_out: Rc::default(),
+            cover: Rc::default(),
         })
     }
 
@@ -254,6 +268,7 @@ impl PageSurface {
         let placed = self.placed.clone();
         let kept_holes = self.holes.clone();
         let laid_out = self.laid_out.clone();
+        let cover = self.cover.clone();
         let holder = self.holder.window();
         // Placed as the window paints, once everything drawn over the page has been laid out.
         let canvas = gpui::canvas(
@@ -267,7 +282,7 @@ impl PageSurface {
                     (f32::from(bounds.size.width) * scale).round() as i32,
                     (f32::from(bounds.size.height) * scale).round() as i32,
                 );
-                let holes = over_pages::holes(window, bounds);
+                let holes = over_pages::holes(window, bounds, cover.get());
                 if placed.get() != Some(device) || *kept_holes.borrow() != holes {
                     // A page window covers GPUI's corner overlay, so the holder itself is rounded.
                     let radius = (f32::from(crate::ui::theme::CONTENT_RADIUS) * scale).round() as i32;
@@ -297,7 +312,15 @@ impl PageSurface {
 
     pub fn set_scale(&self, _scale: f32, _cx: &mut App) {}
 
-    pub fn set_clips_where_shown(&self, _clips_where_shown: bool, _cx: &mut App) {}
+    /// The holder leaves out what lies outside the element's clip, as a scrolled conversation cuts its page.
+    pub fn set_clips_where_shown(&self, clips_where_shown: bool, _cx: &mut App) {
+        self.cover.set(over_pages::Cover { clipped: clips_where_shown, ..self.cover.get() });
+    }
+
+    /// The page lies in a panel drawn over the window's pages (the chat's): the panel is not over it.
+    pub fn set_in_panel(&self, in_panel: bool) {
+        self.cover.set(over_pages::Cover { in_panel, ..self.cover.get() });
+    }
 
     /// The window paints the page's corners over its holder here.
     pub fn set_corner_radii(&self, _radii: gpui::Corners<gpui::Pixels>, _cx: &mut App) {}
@@ -607,7 +630,7 @@ pub fn perform_close(window: &mut Window, cx: &mut App) {
 pub mod over_pages {
     use std::{cell::RefCell, collections::HashMap};
 
-    use gpui::{Bounds, IntoElement, Pixels, Styled as _, Window, WindowId};
+    use gpui::{Bounds, IntoElement, Pixels, Styled as _, Window, WindowId, point};
 
     thread_local! {
         static DRAWN: RefCell<HashMap<WindowId, Vec<Bounds<Pixels>>>> = RefCell::default();
@@ -652,29 +675,61 @@ pub mod over_pages {
         .size_full()
     }
 
+    /// How a page's holder takes what is drawn around it.
+    #[derive(Clone, Copy, Default, PartialEq, Eq)]
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    pub struct Cover {
+        /// What lies outside the element's clip (a scrolled list's) is left out too.
+        pub clipped: bool,
+        /// The page lies in a part drawn over the pages: a part that holds the whole page is its panel, not over it.
+        pub in_panel: bool,
+    }
+
     /// The parts of a page laid out at `page` that the window draws over, in device pixels from the page's top
     /// left.
     #[cfg_attr(target_os = "macos", allow(dead_code))]
-    pub(crate) fn holes(window: &Window, page: Bounds<Pixels>) -> Vec<(i32, i32, i32, i32)> {
+    pub(crate) fn holes(window: &Window, page: Bounds<Pixels>, cover: Cover) -> Vec<(i32, i32, i32, i32)> {
         let id = window.window_handle().window_id();
         let scale = window.scale_factor();
-        DRAWN.with(|drawn| {
+        let hole = |part: Bounds<Pixels>| {
+            let over = part.intersect(&page);
+            (over.size.width > Pixels::ZERO && over.size.height > Pixels::ZERO).then(|| {
+                let left = (f32::from(over.origin.x - page.origin.x) * scale).floor() as i32;
+                let top = (f32::from(over.origin.y - page.origin.y) * scale).floor() as i32;
+                let right = (f32::from(over.right() - page.origin.x) * scale).ceil() as i32;
+                let bottom = (f32::from(over.bottom() - page.origin.y) * scale).ceil() as i32;
+                (left, top, right - left, bottom - top)
+            })
+        };
+        // What of the page shows: all of it, or what its clip leaves.
+        let shown = if cover.clipped { page.intersect(&window.content_mask().bounds) } else { page };
+        let mut holes: Vec<_> = DRAWN.with(|drawn| {
             let drawn = drawn.borrow();
             let Some(parts) = drawn.get(&id) else { return Vec::new() };
             parts
                 .iter()
-                .filter_map(|part| {
-                    let over = part.intersect(&page);
-                    (over.size.width > Pixels::ZERO && over.size.height > Pixels::ZERO).then(|| {
-                        let left = (f32::from(over.origin.x - page.origin.x) * scale).floor() as i32;
-                        let top = (f32::from(over.origin.y - page.origin.y) * scale).floor() as i32;
-                        let right = (f32::from(over.right() - page.origin.x) * scale).ceil() as i32;
-                        let bottom = (f32::from(over.bottom() - page.origin.y) * scale).ceil() as i32;
-                        (left, top, right - left, bottom - top)
-                    })
-                })
+                .filter(|part| !(cover.in_panel && part.intersect(&shown) == shown))
+                .filter_map(|part| hole(*part))
                 .collect()
-        })
+        });
+        if cover.clipped {
+            if shown.size.width <= Pixels::ZERO || shown.size.height <= Pixels::ZERO {
+                holes.extend(hole(page));
+            } else {
+                let corners = |left, top, right, bottom| Bounds::from_corners(point(left, top), point(right, bottom));
+                holes.extend(
+                    [
+                        corners(page.left(), page.top(), page.right(), shown.top()),
+                        corners(page.left(), shown.bottom(), page.right(), page.bottom()),
+                        corners(page.left(), shown.top(), shown.left(), shown.bottom()),
+                        corners(shown.right(), shown.top(), page.right(), shown.bottom()),
+                    ]
+                    .into_iter()
+                    .filter_map(hole),
+                );
+            }
+        }
+        holes
     }
 }
 
