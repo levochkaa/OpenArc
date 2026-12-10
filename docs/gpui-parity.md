@@ -2325,6 +2325,24 @@ later, in 3 of 5 runs); once it shows, the Boost reaches the frame ("Frame rgb(1
 inspector closed) did not come back in the final run, with the inspector docked again; why the keyboard went
 back to the page then is not understood.
 
+Fourth round, 2026-12-11 night: Windows 49 of 50, Linux 46 of 49. Fixed: `boost-in-frame` on Windows. The shell moved
+the keyboard to the page right after starting a navigation; when the navigation went to another site, WebView2 then
+held it before it committed (the document was fetched, its frame never asked for, DevTools calls unanswered) until the
+system's input reached the window, so the frame page showed only after the next step's click. The focus asked for
+while a page navigates now waits for the navigation's content (3 of 3 runs of the scenario's steps up to it failed
+before, 5 of 5 passed after). The docked inspector's console showed "Attempting to change value of a readonly
+property": a page another page opened shares its opener's user content manager, which held each page's media
+observer, so the observer ran twice in each document; the manager now holds each script for every frame once, and
+the observer leaves a document that already has it. The Mac's WebKit pages did not run it twice, but a page another
+page opened kept its opener's controller there, so the opener's next documents ran the new page's observer and its
+messages went to the new page; it gets a controller of its own now. After WSL restarted, WebKitGTK's inspector opened
+on WSLg's Wayland compositor, whose first round trip never returned (no tools window, Linux `devtools`): the layer
+points WebKit's processes at the X server. The checks make no sound: the Linux check points every engine at no
+sound server, and on Windows Chrome, CEF and WebView2 get `--disable-audio-output`, which plays into a stand-in
+output stream that still measures the page's sound (the audio, media and mini player steps pass on both engines).
+Open: Linux's `certificate-page`, `certificates` and `page-menu-closed` failed again (the keyboard back with the page
+after the inspector closed; see the third round), and Windows' `certificates` gave no chain once (example.com).
+
 Checked live on Linux (WSL, Xvfb, 2026-12-10, launched on CEF): 21 of 21 steps. It found what kept WebKitGTK's
 pages from loading in that process: Chromium's fork handler gives every child of the browser process a new stack
 canary, also the ones GLib forks to start WebKit's processes, which aborted ("stack smashing detected") before
