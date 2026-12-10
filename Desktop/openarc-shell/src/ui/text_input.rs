@@ -76,6 +76,16 @@ impl TextInput {
         &self.content
     }
 
+    /// Shows `text` in the field with the caret after it, without telling the field's owner: what a field shows for
+    /// the row its list selects, which the owner keeps apart from what was typed.
+    pub fn show_text(&mut self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.content = text.into();
+        self.marked_range = None;
+        self.selection_reversed = false;
+        self.selected_range = self.content.len()..self.content.len();
+        cx.notify();
+    }
+
     /// Replaces the text; `select_all` selects it, as the address bar does with the current address.
     pub fn set_text(&mut self, text: impl Into<SharedString>, select_all: bool, cx: &mut Context<Self>) {
         self.content = text.into();

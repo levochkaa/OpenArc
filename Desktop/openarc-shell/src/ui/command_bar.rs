@@ -175,6 +175,10 @@ pub struct CommandBar {
     system_tool_tip: std::rc::Rc<std::cell::RefCell<Option<(usize, [f64; 4])>>>,
     /// The list's scroll, which keeps the selected row in view.
     list_scroll: gpui::ScrollHandle,
+    /// The row was chosen with the keys: once something is typed, the field shows its address or search in place of
+    /// the typed text, which `typed` keeps meanwhile, as the AppKit interface's `previewDisplayText` does.
+    chosen: bool,
+    typed: Option<String>,
     _subscription: Subscription,
 }
 
@@ -204,6 +208,21 @@ pub fn row_id(suggestion: &Suggestion) -> String {
     format!("{kind}|{command}|{title}|{url}|{tab}")
 }
 
+/// What the field shows for a row chosen in the list, as the Rust core's `field_text`: a page's address, a search's
+/// text, a note's title; an action (an internal page or new document, listed with its address after its name), a
+/// command and Ask in Chat leave the typed text.
+fn field_text(suggestion: &Suggestion) -> Option<String> {
+    let address = |url: &str, title: &str| openarc_core::search::text::address(url).unwrap_or_else(|| title.to_owned());
+    match suggestion {
+        Suggestion::Open { url, title, kind: OpenKind::History | OpenKind::Bookmark, .. } => Some(address(url, title)),
+        Suggestion::Open { title, kind: OpenKind::Search | OpenKind::SearchSuggestion, .. } => Some(title.clone()),
+        Suggestion::Open { title, kind: OpenKind::Url, detail, .. } => detail.is_none().then(|| title.clone()),
+        Suggestion::SwitchToTab { url, title, .. } => Some(address(url, title)),
+        Suggestion::Note { title, .. } => Some(title.clone()),
+        Suggestion::Command { .. } | Suggestion::Ask { .. } => None,
+    }
+}
+
 /// The chat page that asks `prompt`, as `BrowserChatURL.askURLString` writes it.
 fn ask_url(prompt: &str) -> String {
     let mut url = String::from("openarc://chat/?ask=");
@@ -229,7 +248,10 @@ impl CommandBar {
             input
         });
         let subscription = cx.subscribe(&input, |this, input, event: &TextInputEvent, cx| match event {
+            // Typing over a row's address shown in the field goes on from it, as the AppKit field editor holds it.
             TextInputEvent::Changed => {
+                this.typed = None;
+                this.chosen = false;
                 let query = input.read(cx).text().trim().to_owned();
                 cx.emit(CommandBarEvent::QueryChanged(query));
             }
@@ -254,6 +276,8 @@ impl CommandBar {
             tooltips: Default::default(),
             system_tool_tip: Default::default(),
             list_scroll: gpui::ScrollHandle::new(),
+            chosen: false,
+            typed: None,
             _subscription: subscription,
         }
     }
@@ -316,11 +340,36 @@ impl CommandBar {
     }
 
     pub fn query(&self, cx: &App) -> String {
-        self.input.read(cx).text().trim().to_owned()
+        self.typed.as_deref().unwrap_or_else(|| self.input.read(cx).text()).trim().to_owned()
+    }
+
+    /// The field shows the row chosen with the keys, by its address or its search, once something is typed and it
+    /// differs from the typed text; commands and Ask in Chat leave the typed text.
+    fn show_chosen(&mut self, cx: &mut Context<Self>) {
+        let typed = self.typed.clone().unwrap_or_else(|| self.input.read(cx).text().to_owned());
+        let shown = self
+            .suggestions
+            .get(self.selected)
+            .filter(|_| self.chosen && !typed.is_empty())
+            .and_then(field_text)
+            .filter(|shown| *shown != typed && !(*shown == typed.trim() && typed.trim() != typed));
+        match shown {
+            Some(shown) => {
+                self.typed.get_or_insert(typed);
+                self.input.update(cx, |input, cx| input.show_text(shown, cx));
+            }
+            None => {
+                if let Some(typed) = self.typed.take() {
+                    self.input.update(cx, |input, cx| input.show_text(typed, cx));
+                }
+            }
+        }
     }
 
     /// Types `text` into the field in place of what it holds, as an agent's `commandbar` does.
     pub fn set_query(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.typed = None;
+        self.chosen = false;
         let text = text.to_owned();
         self.input.update(cx, |input, cx| input.set_text(text, false, cx));
     }
@@ -333,6 +382,7 @@ impl CommandBar {
         self.selected = self.selected.min(suggestions.len().saturating_sub(1));
         self.suggestions = suggestions;
         self.reveal_selected();
+        self.show_chosen(cx);
         cx.notify();
     }
 
@@ -352,7 +402,9 @@ impl CommandBar {
         if !self.suggestions.is_empty() {
             let last = self.suggestions.len() as isize - 1;
             self.selected = (self.selected as isize + offset).clamp(0, last) as usize;
+            self.chosen = true;
             self.reveal_selected();
+            self.show_chosen(cx);
             cx.notify();
         }
     }
@@ -374,7 +426,9 @@ impl CommandBar {
         let groups = list_groups(&self.suggestions);
         self.selected =
             openarc_core::command_bar::command_bar_group_target(groups, self.selected as u32, forward) as usize;
+        self.chosen = true;
         self.reveal_selected();
+        self.show_chosen(cx);
         cx.notify();
     }
 
