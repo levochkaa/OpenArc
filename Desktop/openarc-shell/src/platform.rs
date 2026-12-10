@@ -405,23 +405,6 @@ pub fn reclaim_activation(window: &Window) {
     let _ = window;
 }
 
-/// Gives the keyboard back to the window's own drawing (Windows), away from a page's window that took it.
-#[cfg(target_os = "windows")]
-pub fn take_keyboard_back(window: &Window) {
-    use raw_window_handle::RawWindowHandle;
-    if let Ok(handle) = raw_window_handle::HasWindowHandle::window_handle(window)
-        && let RawWindowHandle::Win32(handle) = handle.as_raw()
-    {
-        let hwnd = handle.hwnd.get() as usize;
-        // From the message loop: focusing sends the window its messages at once, inside this update.
-        openarc_native::on_message_loop(move || {
-            // SAFETY: a window of this thread; a window gone meanwhile only makes the call fail.
-            unsafe { openarc_native::take_keyboard(hwnd as *mut std::ffi::c_void) };
-        });
-        log::info!("took the keyboard back from a page that a hidden page's creation focused");
-    }
-}
-
 /// The AppKit view of a GPUI window (macOS).
 #[cfg(target_os = "macos")]
 fn ns_view(window: &Window) -> Option<*mut c_void> {

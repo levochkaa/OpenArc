@@ -40,7 +40,8 @@ CHAT = "check-chat"
 PORT = 47731
 SUFFIX = "parity-check"
 # Windows' virtual keys.
-KEYS = {"Return": "13", "Escape": "27", "Tab": "9", "v": "86", "space": "32", "Down": "40", "Up": "38"}
+KEYS = {"Return": "13", "Escape": "27", "Tab": "9", "v": "86", "space": "32", "Down": "40", "Up": "38",
+        "BackSpace": "8"}
 
 
 def ssh(host: str, command: str, check: bool = True, timeout: int = 120) -> str:

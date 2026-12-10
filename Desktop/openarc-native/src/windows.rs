@@ -315,17 +315,6 @@ pub unsafe fn reclaim_activation(view: *mut c_void) -> bool {
     }
 }
 
-/// Gives the keyboard to the top-level window that holds `view`, away from a page's window inside it.
-///
-/// # Safety
-///
-/// `view` must be a live HWND.
-pub unsafe fn take_keyboard(view: *mut c_void) {
-    unsafe {
-        SetFocus(GetAncestor(view, GA_ROOT));
-    }
-}
-
 /// Puts the top-level window that holds `view` behind every other window without activating it.
 ///
 /// # Safety

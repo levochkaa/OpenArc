@@ -381,6 +381,11 @@ def chat_steps(driver: Driver) -> list[Step]:
          dict(chat=lambda value: (value or {}).get("account") == "signed-in parity@example.com",
               url=lambda url: not (url or "").startswith("https://auth.openai.com/"))),
         ("chat-answer", send, answered),
+        # The field keeps the keyboard while the page the agent opened is made in a background tab: what is typed next
+        # goes into it.
+        ("chat-field-kept", lambda: driver.type_text("kept"), dict(chat_field="kept")),
+        ("chat-field-cleared", lambda: (driver.key("ctrl+a"), driver.key("BackSpace")),
+         dict(chat_field=lambda text: not text)),
         # A page the assistant shows sits in the conversation.
         ("chat-html", lambda: say("Please show the bars"), shown_page),
         # A command asks the person first: a card with the extension's three answers.
