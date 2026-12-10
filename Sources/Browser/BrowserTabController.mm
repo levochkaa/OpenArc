@@ -7360,10 +7360,24 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     NSRect inHost = DockedDevToolsRectInPane(paneFrame, hostView.isFlipped);
     const CGFloat ring = BrowserSplitPaneLayout.focusRingWidth;
     if (split && [tabID isEqualToString:_activeTabID] && BrowserSplitPaneLayout.showsFocusRing) {
-      inHost.size.width -= ring;
+      // The tools keep off the focused pane's ring along the pane's outer edges: its bottom, and its left or right
+      // as the tools sit there (both at the bottom).
       inHost.size.height -= ring;
       if (!hostView.isFlipped) {
         inHost.origin.y += ring;
+      }
+      switch (BrowserDevToolsDockMenu.currentSide) {
+        case BrowserDevToolsDockSideLeft:
+          inHost.origin.x += ring;
+          inHost.size.width -= ring;
+          break;
+        case BrowserDevToolsDockSideBottom:
+          inHost.origin.x += ring;
+          inHost.size.width -= ring * 2;
+          break;
+        default:
+          inHost.size.width -= ring;
+          break;
       }
     }
     const NSRect inWindow = [hostView convertRect:inHost toView:nil];
@@ -7401,7 +7415,18 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   CACornerMask corners = 0;
   CGFloat radius = clipLayer.cornerRadius;
   if (split) {
-    corners = LayerCornerAt(layer, NO, YES);
+    // The pane's bottom corners the tools share: its bottom left or right as the tools sit there, both at the bottom.
+    switch (BrowserDevToolsDockMenu.currentSide) {
+      case BrowserDevToolsDockSideLeft:
+        corners = LayerCornerAt(layer, NO, NO);
+        break;
+      case BrowserDevToolsDockSideBottom:
+        corners = LayerCornerAt(layer, NO, NO) | LayerCornerAt(layer, NO, YES);
+        break;
+      default:
+        corners = LayerCornerAt(layer, NO, YES);
+        break;
+    }
     radius = BrowserSplitPaneLayout.paneCornerRadius;
   } else if (clipLayer != nil) {
     for (int corner = 0; corner < 4; corner++) {
