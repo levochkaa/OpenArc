@@ -20,7 +20,10 @@ pub(super) fn render(
     cx: &mut Context<SettingsWindow>,
 ) -> Vec<AnyElement> {
     let hosted = super::accounts::hosted_service_enabled();
-    let mut general = vec![toggle(
+    // Windows and Linux have no updater, channel or edition yet: their builds are installed by hand.
+    let updates = cfg!(target_os = "macos");
+    let mut general = Vec::new();
+    general.extend(updates.then(|| toggle(
         "automatic-updates",
         "browser.settings.general.automatic_updates",
         Some("browser.settings.general.automatic_updates.detail"),
@@ -29,8 +32,8 @@ pub(super) fn render(
         colors,
         // The Mac app's updater takes it at once, as the toast's checkbox does.
         |on, _| openarc_native::updates::set_automatic(on),
-    )];
-    if hosted {
+    )));
+    if hosted && updates {
         general.push(string_picker(
             "update-channel",
             "browser.settings.general.update_channel",
