@@ -170,6 +170,34 @@ The whole scenario runs after each change to shared code, so a fix in one place 
 
 ## Where it stands
 
+**The background run (2026-12-10, Debug build, `./build.sh build` and `parity.py prepare` fresh).** The whole
+scenario again after the night's changes, 606 steps in 31 groups of 20 in its order, each from the fixture, in the
+background only (no `--pointer`, no front: someone used the Mac): 465 steps played, 141 skipped as front or pointer
+steps (the hover, tooltip and menu-by-pointer steps, drags, resizes, the curves taken with a copy in front). The
+pasteboard's count moved under the run several times while someone worked at the Mac, which stops a group; those
+groups were played again until each of their steps had a result. Per step the latest result counts. Of the 443
+pictures, 339 differ by 1 % or less and 413 by 2 % or less (median 0.25 %); 18 steps are judged by frames, menus or
+switch states. Nothing the 2026-12-09 run had within 2 % came back worse for a reason of the shell's own, except:
+
+| Steps | Differs | Why |
+| --- | --- | --- |
+| `peek-tab-back`, `-zoomed`, `-zoom-reset`, `-find`, `-find-closed` | 80–81 % | In one of three runs the tab under the Peek card took the card page's title ("/ Green") and its Forward button, as if the shift-click's navigation reached the tab; the next step finds no "Peek" row. Not reproduced in two runs since; the other runs match within 1.3 %. In another run AppKit's ⌘F in the card opened its window's find bar and Escape closed the card (`peek-find-closed` 79 %) |
+| Peek badge | — | Showed an icon of the card's site (any of its pages) where AppKit shows the card page's own icon or the globe; fixed (26c5fc36) |
+
+The rest above 2 % comes from playing in the background: `site-controls`, `-reader-open`,
+`-dark-open`, `-lit`, `-reader` 3.3–41.8 % and `webapp-extensions`, `-selected`, `webapp-dark`, `-dark-back`
+4.9–66.1 % (`NSPopover`'s glass over a window without the keys); `webapp-new-boost` (the editor opens in neither copy
+without activation), `settings-engine-relaunch` (the relaunched copies' windows cannot be captured),
+`first-window-frame-restored` and `-centered` (each copy reopens at its own kept frame, which earlier skipped steps
+left apart; the launch's activation is stopped), `webkit-addon-prompt` 9.8 % (the prompt asks for attention);
+`crash-peek-reloaded` 70 % and `library-download-preview-closed` 66 % in single runs (AppKit's window captured at
+another size; both show the same page, and the other runs are within 0.2 %); `library-download-preview` 49 % in one
+run (QuickLook's own panel size per copy, as noted below); `devtools-split-open` 26.6 % (AppKit's tools window caught
+mid-draw; 0.4 % in the run before). Within 3 %: `task-manager`, `about`, `plugin-view`, `max-preview`,
+`-preview-loading`, `max-tidy-done`, `toolbar-customize`, `-reset`, `onboarding-look`, `settings-general`,
+`create-menu`, `easel-word-selected`, `easel-font-mono`, as before (each copy's own processes and name, glyph edges).
+The front and pointer steps keep their results from the 2026-12-09 run below.
+
 **The final run (2026-12-09, Debug build, `./build.sh build` and `parity.py prepare` fresh).** Every step of the
 scenario, 540, with the front and the real pointer allowed while nobody used the Mac
 (`OPENARC_PARITY_ALLOW_FRONT=1 OPENARC_PARITY_FRONT_CURVES=1 --pointer --mac-free`), in 28 groups of 20 in the
