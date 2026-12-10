@@ -416,10 +416,21 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Windows 11 shows the system's Mica backdrop in its place (`MicaBackdrop`, tinted light or dark with the window).
   On Linux the window turns transparent and asks the compositor to blur behind it (KWin's
   `_KDE_NET_WM_BLUR_BEHIND_REGION`, `openarc_native::set_blur_behind`) where a compositing manager announces that
-  atom on the root window, the window's solid color at 75 % over the blur as its tint; GNOME's Mutter blurs nothing
-  behind a window, so there and without a compositor the background stays solid (`platform::window_blur`). Checked
-  on Xvfb with KWin 5.24 compositing on llvmpipe and its blur effect loaded: the window carries the property and the
-  sidebar shows what lies behind blurred under the tint; without KWin it stays solid (2026-12-10). The run starts both copies again
+  atom on the root window, the window's solid color at 75 % over the blur as its tint. GNOME's Mutter blurs nothing
+  behind a window and offers no request for it (no X property, no Wayland protocol); the Blur my Shell extension's
+  application blur is the desktop's only facility there, and the shell uses it as the extension takes it
+  (`openarc_native::blur_behind`, asked once over GNOME Shell's `GetExtensionInfo` and `gsettings` with the
+  extension's own schemas): releases up to 59 (GNOME 40 to 46) blur a window that asks with `_MUTTER_HINTS`
+  `blur-provider=default`, which the shell sets only while the extension's application Opacity is the full 255,
+  since the extension lays every window it blurs at that opacity, pages included (230 by default); any release blurs
+  a window whose class (`openarc`) its whitelist names, or every window with Blur all, where the person chose that
+  look. Elsewhere, and without a compositor, the background stays solid (`platform::window_blur`). Checked on Xvfb
+  with KWin 5.24 compositing on llvmpipe and its blur effect loaded: the window carries the property and the
+  sidebar shows what lies behind blurred under the tint; without KWin it stays solid (2026-12-10). Checked again
+  under KWin and under GNOME Shell 42 (Mutter, X11, on Xvfb) with Blur my Shell 47 (2026-12-11): at its defaults the
+  window stays solid; at Opacity 255 the window asks with the hint and the sidebar shows the wallpaper blurred while
+  the page stays opaque; with `openarc` in the whitelist the extension blurs it at its own opacity. While a modal
+  dialog is attached the extension drops the blur and the transparent window shows the wallpaper sharp. The run starts both copies again
   with it on, then off
   (`relaunch_defaults`): `window-blurred` 0.1 %, `window-solid` 0.1 % (2026-12-08). The other steps run with it off.
   Over the blur the page's corners show the blurred background around them: on the Mac the page's view rounds its
@@ -1504,7 +1515,12 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
     pop-up menu) docks them to another side or undocks them (`render_devtools_handles`). `linux_check.py` and
     `windows_check.py` `devtools-handle-menu`, `-bottom`, `-menu-again`, `-right` (the handle a 5 pt row over bottom
     tools, a column beside others) and `-dragged` (dragged 120 pt, the tools widening with it) pass (2026-12-10).
-    Left there: Linux rounds all four corners of the tools.
+    Only the corners the tools share with the page's frame are rounded on Linux too (the X11 holder takes a corner
+    mask, `PageHolder::place_rounding`), and on both the page's holder keeps the corners beside the tools square as
+    the Mac's page view does (`PageSurface::set_corner_radii`; Windows' holder region, Linux's holder shape), so do
+    a page that fills the screen and the extension side panel's page under its header. Under a window manager the
+    tools window is found three levels below the root (KWin puts a wrapper window between its frame and the client),
+    where it was looked for two levels down and never docked (KWin 5.24 on Xvfb, 2026-12-11).
   - Extension side panel (`window/side_panel.rs`), as `BrowserExtensionSidePanelNSView`: an action that asks for
     the panel (`chrome.sidePanel`, or one that ran by itself or failed with a `side_panel.default_path`) opens the
     extension's page beside the page's frame, 360 pt wide, 8 pt past it and as tall, a 38 pt header with its icon,
@@ -1945,8 +1961,18 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   and Ctrl+Shift+D in the field dictate through Whisper with the key and language in Settings ▸ Advanced ▸ Chat
   (waveIn, PulseAudio), and say the key is missing before recording without one; on Windows a page the agent makes
   in the background no longer takes the keyboard from the field. Left: Ask in Chat sends only once the agent is
-  signed in, which the copies are not; dictation's recording and Whisper's answer are unchecked live (no microphone
-  is used in checks); the check still shows the panel again before its next message.
+  signed in, which the copies are not; the check still shows the panel again before its next message. Dictation
+  checked live on Linux without a microphone (2026-12-11): a PulseAudio server of the run's own whose default
+  source is a null sink's monitor, a sentence from `espeak-ng` playing into the sink on a loop, the shell's
+  `PULSE_SERVER` pointed at it and `OPENARC_CHAT_WHISPER_URL` at a local Whisper (faster-whisper `base.en`) that
+  answers as OpenAI's endpoint does; Ctrl+Shift+D in the signed-in chat's field records (the bar counting), the
+  second press sends 10.8 s of 16 kHz WAV with the stored key and the field shows the words heard ("Blue Page").
+  This found the key read from the wrong place on Linux: its address took the runtime suffix from
+  `std::env::args()`, which Chrome's title rewrite clobbers, so a copy said its key was missing. OpenAI's own
+  Whisper is unchecked (no key the run may read; the person's is in a keychain item that asks before `security`
+  reads it). Windows records through waveIn from the default capture device: without a microphone that takes
+  installing a virtual audio driver, a change to the system, and a file standing in for the capture would skip
+  waveIn, the only part of dictation Windows does not share with Linux, so it stays unchecked there.
 - Settings ▸ Passwords (`configurePasswords`). GPUI (`settings/passwords.rs`): a tab of its own after Profiles, its
   intro, a profile picker with more than one profile, the chosen profile's sign-ins (its own keychain service);
   Copy asks for Touch ID or the Mac's password once (`BrowserGPUIAuthentication.swift`, `OpenArcAuthentication`,
@@ -2278,7 +2304,14 @@ Chrome's own dialogs belong to the shell's window (`dialogs-over-shell.patch`, [
 Chrome took the page's widget, a child window inside the shell's, for their parent. Checked live (2026-12-10): on
 Linux the GTK print dialog is transient for the shell's top-level window (`WM_TRANSIENT_FOR`, which a window manager
 places it over); on Windows 11 the print dialog shows centred over the shell's window, which takes no input until it
-closes and takes it again after.
+closes and takes it again after. On real window managers (2026-12-11, Xvfb, the Chrome engine): under KWin 5.24
+Chrome's GTK print dialog and file chooser are transient for the shell's window and centred over it; under GNOME
+Shell 42 (Mutter, `XDG_CURRENT_DESKTOP=GNOME`) Chrome shows both through the desktop portal (xdg-desktop-portal-gtk),
+which makes them transient for the shell's window too, centred over it. The portal's print dialog is titled
+"&Print…": Chromium passes its menu string `IDS_PRINT`, mnemonic and all, as the portal's title (upstream, in
+`print_dialog_linux_portal.cc`; not changed here, it needs an engine rebuild). WSLg could not be checked: its
+Weston restarts after a crash every two minutes (158 restarts since 2026-12-10 21:36 in `/mnt/wslg/stderr.log`),
+so no X client connects to its display.
 
 A page made for a background tab no longer takes the keyboard (`chat-field-kept`, `chat-field-cleared`, both
 platforms): showing the current tab again, as such a page redraws it when the chat's agent opens one, focused the shown
