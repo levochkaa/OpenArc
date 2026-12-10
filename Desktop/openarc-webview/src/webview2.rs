@@ -1733,19 +1733,27 @@ fn read_certificates(id: PageId) {
         return;
     }
     let params = serde_json::json!({ "origin": origin_of(&url) }).to_string();
+    // DevTools answers `getCertificate` only with its network domain on.
     devtools(
         id,
-        "Network.getCertificate",
-        &params,
-        Box::new(move |answer| {
-            let chain: Vec<Vec<u8>> = answer
-                .and_then(|answer| serde_json::from_str::<serde_json::Value>(&answer).ok())
-                .and_then(|answer| answer["tableNames"].as_array().cloned())
-                .unwrap_or_default()
-                .iter()
-                .filter_map(|entry| entry.as_str().and_then(crate::base64_decode))
-                .collect();
-            with_state(|state| state.certificates.insert(id, chain));
+        "Network.enable",
+        "{}",
+        Box::new(move |_| {
+            devtools(
+                id,
+                "Network.getCertificate",
+                &params,
+                Box::new(move |answer| {
+                    let chain: Vec<Vec<u8>> = answer
+                        .and_then(|answer| serde_json::from_str::<serde_json::Value>(&answer).ok())
+                        .and_then(|answer| answer["tableNames"].as_array().cloned())
+                        .unwrap_or_default()
+                        .iter()
+                        .filter_map(|entry| entry.as_str().and_then(crate::base64_decode))
+                        .collect();
+                    with_state(|state| state.certificates.insert(id, chain));
+                }),
+            );
         }),
     );
 }
