@@ -1,0 +1,17 @@
+The window's pointer position follows the pointer out of the window: MouseExited sets it to where the pointer
+left, so a hover that checks the position (a tooltip that waits while the pointer stays on its button) no longer
+finds the pointer inside after it left without a last move inside.
+
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index d0540df0..16d37e5b 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -6747,6 +6747,8 @@ impl Window {
+                 PlatformInput::MousePressure(mouse_pressure)
+             }
+             PlatformInput::MouseExited(mouse_exited) => {
++                // The pointer is where it left the window, so what asks for it no longer finds it inside.
++                self.mouse_position = mouse_exited.position;
+                 self.modifiers = mouse_exited.modifiers;
+                 PlatformInput::MouseExited(mouse_exited)
+             }
