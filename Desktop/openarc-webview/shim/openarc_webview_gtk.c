@@ -543,6 +543,10 @@ static bool Load(void) {
     fprintf(stderr, "openarc webview: GTK cannot open the display\n");
     return false;
   }
+  // WebKit's processes open the display themselves (the Web Inspector's runs GTK): on this X server, where the pages'
+  // windows live and the shell docks the inspector, not on a Wayland compositor the session may also offer (WSLg's,
+  // which can leave it waiting forever).
+  setenv("GDK_BACKEND", "x11", 0);
   // WebKitGTK's DMA-BUF renderer shares buffers with the X server through DRI3; a server without it (Xvfb, a remote
   // display) would show the pages blank, so they draw through shared memory there.
   Display* display = XOpenDisplay(NULL);
