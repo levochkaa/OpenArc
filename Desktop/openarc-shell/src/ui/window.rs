@@ -207,9 +207,10 @@ fn reserve_shortcuts(view: &NativeView) {
 }
 
 /// Keeps the window's shortcuts from pages through the engine, where the page's own window takes the keyboard
-/// and no native view of GPUI's sees the keys first (Linux). Returns each kept shortcut's action, by id.
+/// and no native view of GPUI's sees the keys first (Linux, and WebView2's pages on Windows, whose keys go to
+/// WebView2's process). Returns each kept shortcut's action, by id.
 fn reserve_engine_shortcuts(engine: &dyn PageEngine) -> Vec<Box<dyn gpui::Action>> {
-    if !cfg!(target_os = "linux") {
+    if !cfg!(any(target_os = "linux", target_os = "windows")) {
         return Vec::new();
     }
     static RESERVED: std::sync::Once = std::sync::Once::new();

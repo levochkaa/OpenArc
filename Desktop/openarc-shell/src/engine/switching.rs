@@ -735,6 +735,11 @@ impl PageEngine for PageEngines {
                 side.reserve_key(keystroke, id);
             }
         }
+        // Windows: GPUI's message hook sees the keys of CEF's and Chrome's pages first, so only the system web view's
+        // pages, whose keys go to WebView2's process, keep the shortcuts, now or when the web view starts.
+        if cfg!(target_os = "windows") {
+            return true;
+        }
         self.launch.reserve_key(keystroke, id)
     }
 
