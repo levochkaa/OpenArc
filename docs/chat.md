@@ -57,6 +57,20 @@ The app does not carry pi, a 99 MB Bun program. `BrowserChatAgentInstaller` down
 - On `before_provider_request` it adds `service_tier: "priority"` to a Responses request while `OPENARC_CHAT_FAST_FILE` exists (Fast, above).
 - On `tool_call` it asks the person (`ctx.ui.select`, an `extension_ui_request` the chat shows as a card) before `bash`, `write` and `edit`, and before `read` outside `OPENARC_CHAT_READ_ROOTS` (the chat's `Files` folder and the skills folder). Allow in This Chat stops asking about that kind of call for the rest of the process. A refusal blocks the call with a reason the model reads.
 
+## Windows and Linux
+
+The GPUI shell (docs/gpui-shell.md) runs the chat on Windows and Linux itself; on the Mac it shows the AppKit interface's chats (`OPENARC_GPUI_CHAT=1` picks the shell's own there too, for checking them). The logic every platform shares is the Rust core's, `openarc_core::chat`, written to read and write the same files as the Swift above:
+
+- `files`: the chat's folder and its files (`auth.json` under the agent's lock, `account.json`, the agent's `settings.json` defaults and `deviceId`, `openarc-fast`, `models.json`, `chats.json` with Foundation's dates). The folder is `%APPDATA%\OpenArc\Chat` on Windows and `$XDG_DATA_HOME/openarc/Chat` (`~/.local/share/openarc/Chat`) on Linux, `Chat-<suffix>` beside a runtime suffix; the assistant goes to `%LOCALAPPDATA%\OpenArc\ChatAgent` and `$XDG_DATA_HOME/openarc/ChatAgent`. `OPENARC_CHAT_ROOT` puts both in one folder of a check's own.
+- `sign_in`: the authorize address with PKCE, the callback's code and client, the token form and answer, the email from the ID token, and the loopback's page.
+- `release`: pi's release for each platform (`pi-linux-x64.tar.gz`, `pi-windows-x64.zip`, the Mac's two), checked by SHA-256 and unpacked in Rust (tar and zip) beside the final folder, as on the Mac.
+- `prompt`: the system prompt, which names the machine ("Mac" or "computer"), and the agent's arguments and clean environment. Windows keeps its system variables and the person's `PATH`; `OPENARC_CHAT_READ_ROOTS` is separated by `;` there, which the extension reads with `path.delimiter`, and `OPENARC_CHAT_MACHINE` words its questions.
+- `rpc` and `transcript`: the agent's records and the rows its events build.
+
+The shell (`Desktop/openarc-shell/src/chat`) runs them: the agent's process with threads on its pipes, the loopback listener on 127.0.0.1:1455 and the token request (`openarc_native::request`), the download (`openarc_native::download`: WinHTTP, libcurl), and the extension, which it carries and writes beside the agent's settings. The browser tools reach the chat's own socket (a Unix socket on Linux, AF_UNIX on Windows) through the shell's agent service, as on the Mac, and the agent's MCP server is the shell's own executable: `openarc mcp`, as well as the rest of the `openarc` command line, runs from `openarc` / `openarc.exe` (`agent/client.rs`). GPUI draws the panel (`ui/window/chat_view.rs`): the header with Chats, Models (a list of checkboxes) and New Chat, the steps to install and sign in, the conversation with Markdown answers, step rows with their results as tooltips and question cards, and the message field with the model, reasoning and Fast. A page `show_html` showed is a card with Open in Tab, which opens it from the chat's `Files` folder; it has no inline view there yet. Dictation is the Mac's only. `OPENARC_CHAT_TOKEN_URL` sends the token request to a stand-in for checks.
+
+`script/gpui_shell/linux_check.py` and `windows_check.py` run the chat's steps (`checks.py`, `chat_*`): the panel, the assistant installed from its release, Sign in with ChatGPT up to OpenAI's page and back through a callback sent to the listener, answered by `chat_stub.py`, and a message its Chat Completions stand-in (a `stub` provider in the agent's `models.json`) answers by opening a page through `browser_open`, then in words, and a command whose question card shows its three answers.
+
 ## Code
 
 | Piece | Where |
