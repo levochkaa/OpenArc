@@ -129,7 +129,13 @@ their address, a tab moving from a Chromium engine carries its site's cookies, a
   request stays open so Copy Image, Save Image and Inspect run WebView2's own items); the blocker filters each request
   (`WebResourceRequested`, the core's blocker by resource type) and hides with its script; `openarc://` is a custom
   scheme the shell answers; element fullscreen takes the window as the Chromium engines' does; `window.print()` and
-  File › Print show WebView2's print preview.
+  File › Print show WebView2's print preview. The window's shortcuts reach the shell before the page: a page's
+  keys go to WebView2's process, where GPUI's message hook (which sees CEF's and Chrome's pages' keys) never sees
+  them, so the window keeps its shortcuts for WebView2's pages as for Linux's pages (`reserve_key`), which the layer
+  answers from `AcceleratorKeyPressed`; the modifiers held are read from the keyboard too (`GetAsyncKeyState`), since
+  those keys never change the shell's thread's key state. WebView2 shows a
+  `view-source:` address's source itself but reports the page's own address, so the layer hands the shell the
+  `view-source:` address it was sent to while that page shows.
 - **Linux:** each page is a `WebKitWebView` in a GTK 3 pop-up window reparented into the page holder (GTK 4 cannot
   put a window into a foreign X11 window, and Chrome's process loads GTK 3). WebKitGTK is loaded with `dlopen`
   (`shim/openarc_webview_gtk.c` resolves each call), so the shell starts without it; the build host needs
@@ -152,14 +158,19 @@ their address, a tab moving from a Chromium engine carries its site's cookies, a
   connection of its own, so the server may take the layer's request to put a page into its holder before the one
   that makes the holder: the page then waits out of sight and tries again, rather than showing at the screen's
   corner. Print and `window.print()` show GTK's print dialog without waiting for it (WebKit's own dialog is modal
-  and would hold the shell's loop until it closed); `view-source:` shows the page's source text the layer reads.
+  and would hold the shell's loop until it closed); `view-source:` shows the page's source text the layer reads. WebKit opens the Web
+  Inspector attached inside the page when it opens before the layer's call to detach it takes (the inspector's page
+  loads in a process of its own), so the layer takes WebKit's request to attach it and detaches it into its window.
   The app's `openarc://` pages show on both web views as on the Mac's WebKit pages, their text naming the web view.
 
 What the system's web view lacks or does otherwise there, and why:
 
 - Extensions: WebView2 pages run the profile's Chromium extensions, added to the page's WebView2 profile from their
   folders as its first page starts (those allowed in private browsing in a private window's), without toolbar
-  buttons or pop-ups, as the Mac's WebKit pages run them; WebKitGTK runs none. The shell's extension buttons and
+  buttons or pop-ups, as the Mac's WebKit pages run them; WebKitGTK runs none. The extensions of the profile's
+  library for these pages (`WebKit Extensions`) load the same way; a launch on CEF records no `--load-extension`
+  extension in its profile, so `windows_check.py` puts the smoke test extension there and its content script answers
+  from a WebView2 page (`webview-extension`). The shell's extension buttons and
   pages stay Chromium's.
 - Boosts and userscripts run in frames too, as on the Mac's WebKit pages: the scripts for a frame's address, guarded
   to that frame, are added as its navigation starts (WebKitGTK's navigation policy decision for the frame; WebView2's
@@ -167,12 +178,15 @@ What the system's web view lacks or does otherwise there, and why:
   On WebView2 a script is added asynchronously, so a document that starts before WebView2 has it misses it; the
   scripts also run as its content starts loading.
 - The task manager cannot name a renderer: neither gives a page's renderer process. WebView2's certificate chain
-  comes from DevTools' `Network.getCertificate` as each navigation completes.
+  comes from DevTools' security domain (`Security.visibleSecurityStateChanged`, each time the page's visible
+  security state changes); the network domain's `getCertificate` gives WebView2 no chain.
 - Picture in Picture: WebKitGTK has none, so the layer shows the page itself in a small window above the others
   (480×270 at the screen's bottom right, titled Picture in Picture), a style making its playing video fill it; the
   command again, the window's close button or showing the tab brings it back. WebView2's is the page's own
-  `requestPictureInPicture`, called through DevTools' `Runtime.evaluate` with a user gesture, which it needs; the
-  Windows check has not seen it start yet (gpui-parity.md).
+  `requestPictureInPicture`, called through DevTools' `Runtime.evaluate` with a user gesture, which it needs, and
+  shown in the runtime's own floating window. A video in Picture in Picture counts as media that can resume, wherever
+  it stopped, so the tab keeps its state; and media never put in the page (`new Audio()`) stays reported while
+  paused, as its mini player needs.
 - Save Page As writes MHTML for the complete page (both web views' only whole-page form), HTML for the page alone.
 - Site notifications are refused, saved sign-ins are not filled or offered, and HTTP sign-in prompts are the web
   view's own, as on the Mac's WebKit pages.

@@ -2290,6 +2290,30 @@ Picture in Picture (`pip-in`); the mini player loses the paused page (`mini-play
 docked tools' window lookup read titles with `GetWindowTextW`, which sends `WM_GETTEXT` to the process's own
 windows while GPUI is borrowed (fixed in `openarc-native`, c1a2e85c).
 
+Third round, 2026-12-10 night: Linux 49 of 49, Windows 48 of 50 (the Windows run has one step more,
+`webview-extension`). Fixed on the way: the media observer dropped every paused element outside the document, so
+audio a page made with `new Audio()` lost its mini player when paused (`mini-player-paused` on both; the Mac's WebKit
+pages had the same observer and the same fix); a video in Picture in Picture now counts as media that can resume, so
+the tab keeps its Picture in Picture state after the page pauses it (`pip-in`: WebView2's `requestPictureInPicture`
+did start, the tab's state was lost); WebView2 reports a source view at the page's own address, which the layer now
+hands the shell as the `view-source:` address (`view-source`); the network domain's `getCertificate` gives WebView2
+no chain, so the chain comes from the security domain's visible security state, turned on again as each navigation
+completes since the page's own DevTools turn it off (`certificates`); a WebView2 page's keys go to WebView2's process,
+where GPUI's hook never sees them, so the window now keeps its shortcuts for those pages as for Linux's, and the
+check presses them with the system's pointer and keyboard (`real-input`), as posted keys only reach the shell's
+window (`shortcut-from-page`); WebKitGTK opened the Web Inspector attached inside the page when it opened before the
+call to detach it took, and the layer now detaches it once attached (Linux `devtools`). The Linux run points
+WebKitGTK's GStreamer at no sound server: it had played into WSLg's server on the laptop, late, so `media-playing`
+missed it; into GStreamer's stand-in sink the tone starts in time and silently. The profile's extensions run on
+WebView2's pages: the smoke test extension, given through the library of extensions for system web view pages (a
+launch on CEF records no command-line extension), answers from its content script with the tabs its service worker
+sees ("Extension tabs 8 self"). Open on Windows: navigating from the Boost's page (127.0.0.1) to the frame page
+sometimes takes longer than the step waits (`boost-in-frame`; it commits, then its document shows only seconds
+later, in 3 of 5 runs); once it shows, the Boost reaches the frame ("Frame rgb(1, 2, 3)"). Linux's earlier
+`certificate-page`, `certificates` and `page-menu-closed` failures (the keyboard back with the page after the
+inspector closed) did not come back in the final run, with the inspector docked again; why the keyboard went
+back to the page then is not understood.
+
 Checked live on Linux (WSL, Xvfb, 2026-12-10, launched on CEF): 21 of 21 steps. It found what kept WebKitGTK's
 pages from loading in that process: Chromium's fork handler gives every child of the browser process a new stack
 canary, also the ones GLib forks to start WebKit's processes, which aborted ("stack smashing detected") before
