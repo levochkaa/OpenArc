@@ -345,8 +345,15 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   background takes the material's tint and extra saturation away and showed lighter (`window-blurred` 20.2 %).
   Windows and Linux keep the solid background. The run starts both copies again with it on, then off
   (`relaunch_defaults`): `window-blurred` 0.1 %, `window-solid` 0.1 % (2026-12-08). The other steps run with it off.
-  Left: the fades and corners drawn in the window's solid color, and the floating sidebar's fill, stay solid over
-  the blur.
+  Over the blur the page's corners show the blurred background around them: on the Mac the page's view rounds its
+  own corners where they are its frame's (not beside docked tools) and GPUI's hole for it spares them
+  (`NativeView::set_corner_radii`, GPUI patch `0027-native-view-corners`), and so do the extension side panel's
+  page, a note, the crash page and a moved page's picture, which round their own fills. The sidebar floating over
+  the page takes the window's material in a view of its own between the page and GPUI's drawing
+  (`openarc_native::MaterialView`, its corners rounded the same way), as AppKit's floating sidebar does
+  (`window-blurred-floating` 0.2 %, `window-blurred` 0.2 %, `window-blurred-pinned` 0.2 %, 2026-12-10). A note's
+  page and the crash page had square corners before in both backgrounds (`note-typed` 0.3 %, `sad-tab` 0.3 %). Left: an Easel's canvas, which GPUI cannot clip to rounded
+  corners, keeps its corners painted in the window's color, solid over the blur.
 - The page's rounded frame and shadow, `BrowserPageBackdrop`; the inactive window's look. GPUI: the window
   is a titled one with a transparent title bar, whose own view drew a 1 px light top edge and a shade under it; it
   is hidden now (`openarc-native`'s `hide_window_buttons`), so the window shows as the borderless AppKit one does
@@ -769,8 +776,12 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   ends. A drop lands on its tile, the preview turning into a tile on the way (`drag-to-favorites` 0.8 % held with
   the three tiles in place in both, `-dropped` 0.2 %; the landing ends 99 ms after the release in AppKit, 135 ms in
   GPUI; `drag-favorites-leave` 1.0 %, over the grid and back to the list, and `-dropped` 0.2 %). Several tabs never
-  go in together, as the core's plan says. Left: a Space without Favorites has no grid to
-  drop on (AppKit's empty guide above the list).
+  go in together, as the core's plan says. A Space without Favorites
+  offers their place as AppKit's empty guide does: a single tab held above the list's top (past the window's leading
+  edge too) shows "Drag to add Favorites" under the header, the list moving down for it; carried into it the grid
+  opens with the tab's tile, and let go there the tab lands as the first Favorite (`favorites-guide`, the guide and
+  the list in the same places, AppKit's copy leaving its page as it took the press without the front;
+  `favorites-guide-dropped`, `favorites-first`, `-dropped` 0.2 %, pointer, 2026-12-10).
 - Pinned section header with disclosure chevron (spring 0.3 s / 0.6), collapse and expand animation (0.12 s).
   GPUI: a press on the Space's title row hides its pinned rows (the divider stays) and shows them again, the rows
   moving and fading as AppKit's (`pinned-collapse` and `pinned-expand`, 0.2–0.3 %); over it the pointer shows the
@@ -985,7 +996,16 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   shortcut's words are the core's `command_bar::matching_commands` and `shortcut_search_aliases`), each on a tile with
   its symbol and its shortcut on a badge, white on the selected row; a switch names what it does next (Pin Tab, Hide
   Bookmarks Bar); choosing one does it as its menu item does. `command-bar-commands` 0.9 % ("new no": New Note with
-  ⌃⇧N). Left: the magnifier's tooltip (the bar has no tooltips yet), and the internal pages as rows.
+  ⌃⇧N). After the commands and plugins' commands, up to six actions in all, come the new documents and the internal
+  pages the text names (`command_rows::document_and_page_rows`: the core's `new_documents_matching` and
+  `internal_pages`, found as commands are), an internal page with its address after its name: "passwords" lists Open
+  Passwords — openarc://password-manager/passwords in both (`command-bar-internal` 0.9 %). Up and Down stop at the
+  list's ends (the shell's went round), Command-Down counts these actions with the commands and Ask with the
+  searches, and the list scrolls the least that shows the selected row (`command-bar-internal-up` 0.9 %,
+  `command-bar-internal-last` 1.4 %, Open Passwords scrolled into view in both). The
+  magnifier shows its tooltip, "Search Engine and Recent Searches": the system's on the Mac, as AppKit's `toolTip`
+  (`openarc_native::commands::set_tool_tips`; `command-bar-search-tooltip` 2.0 %, pointer), the window's own bubble
+  elsewhere.
 - Instant answers (`BrowserInstantAnswerCardView`). GPUI: the same card above the list (`command_bar.rs`), 66 pt
   under an 8 pt gap, its tile colored by kind, the answer, what it answers, the source and copy or open. Sums and
   unit conversions come from the core as they are typed; rates (open.er-api.com), weather (Open-Meteo), flights
@@ -1327,7 +1347,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
     moving frame to the last, the curves on each other; `side-panel` 0.3 %, `side-panel-close` one frame in both,
     `side-panel-closed` 0.3 % (2026-12-08). The panel takes the side area the Mac app's chat panel shares with it
     (`BrowserWindowChromeLayout.extensionFrame`): the page's trailing reserve is the panel's, and the chat's goes on
-    beyond it at the window's edge. Left: the panel's resize handle (280–560 pt), and the panel on Windows and
+    beyond it at the window's edge. The 8 pt gap before it is its resize handle, as AppKit's `extensionResize`:
+    dragged toward the page it widens the panel, the page following, between 280 and 560 pt, its line showing once
+    the pointer rested there 0.5 s or while it drags, and a double click gives the panel its 360 pt back
+    (`side-panel-resize` 0.2 % held 100 pt in, `side-panel-resized` 0.4 %, `side-panel-resize-narrow` 0.2 % stopped at
+    280 pt; pointer, 2026-12-10). Left: the panel on Windows and
     Linux.
 
 ### Footer, Library and the rest
@@ -1553,7 +1577,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   (pointer, run only when named): the row's (`easel-row-menu`), Share's (`easel-share-menu`), the canvas's
   (`easel-canvas-menu`) and each kind of object's (`easel-text-menu`, `easel-heading-menu`, `easel-title-menu`,
   `easel-link-menu`, `easel-card-menu`, `easel-live-menu`), played with the front allowed: all eight match AppKit's item
-  for item. Not yet: web addresses dropped from other apps (GPUI's drops carry only files), and the color picker, text menu, menus, ⌘K's prompt, link fetching and drops checked
+  for item. Web addresses dropped on the canvas from other apps or a page become link cards there, 20 points
+  apart, as AppKit's `insertLinks` makes them (GPUI's link drops, patch 0019; unchecked live: no step drags an
+  address in from another app). Not yet: the color picker, text menu, menus, ⌘K's prompt, link fetching and drops checked
   against AppKit in the harness (they need the pointer or the network). A pinch magnifies a live page as AppKit
   magnifies its web view: laid out at 1×, its view scaled by its layer (`NativeView::set_scale`); the color picker
   and the text menu are laid out at 1× and grow with the zoom, as on AppKit's magnified canvas. The tools show the
@@ -1570,9 +1596,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   (the control file's `new-boost`) one more; the editor, zapping, Code, rename and delete work on one Boost and leave
   the site's others; the Library lists each with its switch. The colors go through the core's style script, so the
   Chrome engine paints them itself and pictures keep theirs (`<meta id="openarc-boost-colors">`, `boost-two`
-  0.1–0.3 %).
-  Left: the site control center, where AppKit lists the site's Boosts a row each and has New Boost…, is not in the
-  shell yet (its button does nothing), so nothing but the control file makes a second Boost of a site.
+  0.1–0.3 %). The site control center lists the site's Boosts a row each and has New Boost (see **The site control
+  center** above), which makes a second Boost of a site as the control file's `new-boost` does.
 - Picture in Picture. The Chrome engine's video window (`video_overlay_window_native_widget_mac.mm`) hides Chrome's
   controls and posts `OpenArcPictureInPictureStateDidChange` for the app to draw its own over the video
   (`BrowserPictureInPictureWindow`). GPUI (`ui/pip.rs`, `openarc-native`'s `pip`): a clear borderless window over the
@@ -1860,8 +1885,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   is laid out beside the shown one, clipped by the sidebar, so the other Spaces' rows stay in the tree as AppKit's
   do. Compared with `ax dump` (`script/gpui_shell/parity/ax.swift`: role, subrole, value, title, description, help
   and ancestors of every identified element) in both copies, at rest, with the command bar open and in Settings ▸
-  General. Left: the command bar's rows are identified by their place (`browser.command.suggestion.0`) where AppKit
-  names them by kind and address; a push button with a title (Update Now) gives it as its description where AppKit
+  General. The command bar's rows are identified as AppKit names them, by kind, command, title, address and tab
+  (`browser.command.suggestion.url||Open Passwords|openarc://password-manager/passwords|`; `command-bar-internal`
+  lists the same nine identifiers in both). Left: a push button with a title (Update Now) gives it as its description where AppKit
   gives it as its title; the sidebar's lists are not scroll areas; AppKit's grouping views (`browser.window.chrome`,
   `browser.sidebar`, `browser.content`) have no GPUI counterpart.
 
