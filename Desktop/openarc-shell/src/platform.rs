@@ -390,10 +390,15 @@ pub fn reclaim_activation(window: &Window) {
         use raw_window_handle::RawWindowHandle;
         if let Ok(handle) = raw_window_handle::HasWindowHandle::window_handle(window)
             && let RawWindowHandle::Win32(handle) = handle.as_raw()
-            // SAFETY: the handle belongs to a live window, on its thread.
-            && unsafe { openarc_native::reclaim_activation(handle.hwnd.get() as *mut std::ffi::c_void) }
         {
-            log::info!("took the window's activation back from a hidden window");
+            let hwnd = handle.hwnd.get() as usize;
+            // From the message loop: activating sends the window its messages at once, inside this update.
+            openarc_native::on_message_loop(move || {
+                // SAFETY: a window of this thread; a window gone meanwhile only makes the call fail.
+                if unsafe { openarc_native::reclaim_activation(hwnd as *mut std::ffi::c_void) } {
+                    log::info!("took the window's activation back from a hidden window");
+                }
+            });
         }
     }
     #[cfg(not(target_os = "windows"))]
@@ -407,8 +412,12 @@ pub fn take_keyboard_back(window: &Window) {
     if let Ok(handle) = raw_window_handle::HasWindowHandle::window_handle(window)
         && let RawWindowHandle::Win32(handle) = handle.as_raw()
     {
-        // SAFETY: the handle belongs to a live window, on its thread.
-        unsafe { openarc_native::take_keyboard(handle.hwnd.get() as *mut std::ffi::c_void) };
+        let hwnd = handle.hwnd.get() as usize;
+        // From the message loop: focusing sends the window its messages at once, inside this update.
+        openarc_native::on_message_loop(move || {
+            // SAFETY: a window of this thread; a window gone meanwhile only makes the call fail.
+            unsafe { openarc_native::take_keyboard(hwnd as *mut std::ffi::c_void) };
+        });
         log::info!("took the keyboard back from a page that a hidden page's creation focused");
     }
 }

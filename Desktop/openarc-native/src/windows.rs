@@ -378,3 +378,26 @@ pub unsafe fn set_acrylic_backdrop(popup: *mut c_void) -> bool {
     };
     result == 0
 }
+
+thread_local! {
+    static LATER: std::cell::RefCell<Vec<Box<dyn FnOnce()>>> = std::cell::RefCell::default();
+}
+
+unsafe extern "system" fn run_later(_: HWND, _: u32, timer: usize, _: u32) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::KillTimer;
+    // SAFETY: a thread timer this module set.
+    unsafe { KillTimer(std::ptr::null_mut(), timer) };
+    for work in LATER.with(|later| std::mem::take(&mut *later.borrow_mut())) {
+        work();
+    }
+}
+
+/// Runs `work` from the message loop, outside whatever handles the message now. A call that activates or focuses a
+/// window sends that window's messages at once, which GPUI must not get while one of its updates is running (it
+/// logs "RefCell already borrowed" and drops them).
+pub fn on_message_loop(work: impl FnOnce() + 'static) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::SetTimer;
+    LATER.with(|later| later.borrow_mut().push(Box::new(work)));
+    // SAFETY: a thread timer with a procedure that lives for the process.
+    unsafe { SetTimer(std::ptr::null_mut(), 0, 0, Some(run_later)) };
+}

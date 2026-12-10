@@ -36,7 +36,9 @@ pub use x11::PageHolder;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub use windows::{PageContainer, order_window_back, place_owned_popup, set_acrylic_backdrop, set_page_holes};
+pub use windows::{
+    PageContainer, on_message_loop, order_window_back, place_owned_popup, set_acrylic_backdrop, set_page_holes,
+};
 
 /// Whether a Control key is down now, whichever window or page has the keyboard (Windows, Linux): a page's own
 /// window keeps the key's release from the shell. `None` where it can't tell.
