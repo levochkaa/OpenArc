@@ -362,6 +362,7 @@ import WebKit
           const proto = HTMLMediaElement.prototype;
           const nativePlay = proto.play;
           const tracked = new Set();
+          const attached = new WeakSet();
           let volume = 1;
           let last = '';
           let timer = 0;
@@ -377,7 +378,9 @@ import WebKit
           function evaluate() {
             let playing = false, paused = false, audible = false, video = false;
             for (const media of tracked) {
-              if (!media.isConnected && media.paused) { tracked.delete(media); continue; }
+              // Media taken out of the page goes once stopped; media never in it (`new Audio()`) stays.
+              if (media.isConnected) attached.add(media);
+              else if (media.paused && attached.has(media)) { tracked.delete(media); continue; }
               if (!media.paused && !media.ended) {
                 playing = true;
                 audible = audible || (!media.muted && media.volume > 0);
