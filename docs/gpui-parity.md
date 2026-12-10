@@ -726,8 +726,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Readability, poll Reader and the video viewer as the Mac app does, and apply Adaptive Dark Mode per site through
   DevTools (`Emulation.setEmulatedMedia`, `setAutoDarkModeOverride`) as each page loads, or the page script where
   an engine has no DevTools, and again on every open page as the appearance changes. The shell follows Settings ▸
-  Appearance (`browser.settings.appearancePreference`) as the Mac app applies it (`openarc_native::
-  set_app_appearance`; the control file's `appearance`): checked live on the article page with Adaptive Dark Mode
+  Appearance (`browser.settings.appearancePreference`) as the Mac app applies it (`platform::set_app_appearance`:
+  `NSApp.appearance` on the Mac; on Windows and Linux every GPUI window's appearance, GPUI patch 0032, applied at
+  launch too, the system's title bar keeping the system's; the control file's `appearance`): checked live on the
+  article page with Adaptive Dark Mode
   on, which turned light and dark again with the appearance. The card shows the popover's own material behind it: on the Mac the popover's
   window holds the glass `NSPopover` draws on macOS 26 (an `NSGlassEffectView` of the popover's variant, shaped to
   the card and its arrow, `oa_native_popover_material`; the popover material in a mask of that outline before macOS
@@ -1450,8 +1452,14 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
     `windows_check.py` `devtools-docked` and `devtools-closed` pass (the checks' state counts docked tools,
     2026-12-10). Docking them found a GPUI crash on Windows: a message for a child of another top-level window of
     the process (the tools window's own children) made `pre_translate` read that window's user data as GPUI's
-    (`patches/0030-windows-pre-translate-own-windows.patch`). Left there: the handle (drag, double click, its menu)
-    is the Mac's alone, the side comes from Settings; Linux rounds all four corners of the tools.
+    (`patches/0030-windows-pre-translate-own-windows.patch`). Their handle is the window's own there: the tools leave
+    its 5 pt on their inner edge to the browser window (their window covers whatever GPUI draws), so a 5 pt strip of
+    the window shows between page and tools; it drags the share (the held handle follows the pointer anywhere in the
+    window), a double click resets it, and its menu (the Mac's four items, the side in force ticked, in the shell's
+    pop-up menu) docks them to another side or undocks them (`render_devtools_handles`). `linux_check.py` and
+    `windows_check.py` `devtools-handle-menu`, `-bottom`, `-menu-again`, `-right` (the handle a 5 pt row over bottom
+    tools, a column beside others) and `-dragged` (dragged 120 pt, the tools widening with it) pass (2026-12-10).
+    Left there: Linux rounds all four corners of the tools.
   - Extension side panel (`window/side_panel.rs`), as `BrowserExtensionSidePanelNSView`: an action that asks for
     the panel (`chrome.sidePanel`, or one that ran by itself or failed with a `side_panel.default_path`) opens the
     extension's page beside the page's frame, 360 pt wide, 8 pt past it and as tall, a 38 pt header with its icon,
