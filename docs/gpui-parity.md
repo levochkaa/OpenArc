@@ -2229,7 +2229,32 @@ WebView2 (Windows) and WebKitGTK (Linux) take the WebKit engine's place there
 the Chromium engine the shell launched on: every tab on the web view at launch, a page, find with its count, a page a
 page opens keeping its opener, the shell's location prompt answering the page, a download into the run's folder,
 the shell's dialogs (confirm, then prompt) and context menu, the built-in blocker, and a live switch to the
-Chromium engine and back.
+Chromium engine and back. Since the second round also a site's Boost in the page and in a frame of another site,
+the window's shortcuts from a page, an `openarc://` page, `view-source:`, zoom, the DevTools methods the agent
+sends (`page-devtools`: evaluate, screenshot, history, typing), what a page plays and its mini player, Picture in
+Picture, print, the docked developer tools and a secure page's certificates.
+
+Second round, 2026-12-10 evening: Linux 43 of 49, Windows 43 of 49. Linux passes the Boosts (page and frame),
+`openarc://`, view-source, zoom, the DevTools methods, Picture in Picture (the page in its small window), print
+(GTK's dialog, the shell answering while it shows) and the docked Web Inspector opening and closing. What failed
+and why: WSL's GStreamer has no sound output under Xvfb, so the test tone starts late and the mini player does not
+see it paused (`media-playing`, `mini-player-paused`); after the docked inspector closes, the page takes the
+keyboard back as the location bar opens, so the next typed address and Escape reach the page under Xvfb, which has
+no window manager (`certificate-page`, `certificates`, `page-menu-closed`; not yet understood). The run found: the
+WebKitGTK layer's callbacks out of order (frame navigations went to the Picture in Picture callback), pages a page
+opens sharing their opener's user content manager (their scripts and messages went to the opener), a page shown at
+the screen's corner when its holder was not yet known to the X server, WebKit's modal print dialog holding the
+shell's loop, `openarc://` pages not served on Windows and Linux, and Escape (bound only while a row is renamed)
+kept from every page on Linux. Windows passes the Boost in the page (the script's run mark now names it by its
+text: the last navigation's scripts, not yet removed, marked a new one as run), media and the mini player,
+print, the docked DevTools opening and closing, `openarc://`, zoom and the DevTools methods. Open there:
+navigating from the Boost's page (127.0.0.1) to the frame page hangs before it commits (`boost-in-frame`); the
+check's Control-T goes to the shell's window, not through the page (`shortcut-from-page`); WebView2 loads a
+`view-source:` address's page itself (`view-source`); `requestPictureInPicture` through DevTools does not start
+Picture in Picture (`pip-in`); the mini player loses the paused page (`mini-player-paused`); and DevTools'
+`Network.getCertificate` gives no chain (`certificates`). The first run of this round also crashed the shell: the
+docked tools' window lookup read titles with `GetWindowTextW`, which sends `WM_GETTEXT` to the process's own
+windows while GPUI is borrowed (fixed in `openarc-native`, c1a2e85c).
 
 Checked live on Linux (WSL, Xvfb, 2026-12-10, launched on CEF): 21 of 21 steps. It found what kept WebKitGTK's
 pages from loading in that process: Chromium's fork handler gives every child of the browser process a new stack

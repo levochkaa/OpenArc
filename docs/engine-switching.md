@@ -171,7 +171,8 @@ What the system's web view lacks or does otherwise there, and why:
 - Picture in Picture: WebKitGTK has none, so the layer shows the page itself in a small window above the others
   (480×270 at the screen's bottom right, titled Picture in Picture), a style making its playing video fill it; the
   command again, the window's close button or showing the tab brings it back. WebView2's is the page's own
-  `requestPictureInPicture`, called through DevTools' `Runtime.evaluate` with a user gesture, which it needs.
+  `requestPictureInPicture`, called through DevTools' `Runtime.evaluate` with a user gesture, which it needs; the
+  Windows check has not seen it start yet (gpui-parity.md).
 - Save Page As writes MHTML for the complete page (both web views' only whole-page form), HTML for the page alone.
 - Site notifications are refused, saved sign-ins are not filled or offered, and HTTP sign-in prompts are the web
   view's own, as on the Mac's WebKit pages.
