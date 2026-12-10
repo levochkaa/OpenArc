@@ -175,6 +175,20 @@ pub fn is_same_site(first: String, second: String) -> bool {
     }
 }
 
+/// Whether a link clicked in a pinned tab or a Favorite opens in Peek, as the setting for links to other sites asks
+/// (`peeksNavigation`): a web page going to another site than the one it shows and the tab's pinned one, so a link
+/// back home stays in the tab.
+pub fn peeks_link_from_pinned_tab(current: &str, target: &str, pinned: Option<&str>) -> bool {
+    let web = |url: &str| {
+        let lower = url.trim_start().to_ascii_lowercase();
+        lower.starts_with("http://") || lower.starts_with("https://")
+    };
+    web(current)
+        && web(target)
+        && !is_same_site(current.to_owned(), target.to_owned())
+        && !pinned.is_some_and(|pinned| is_same_site(pinned.to_owned(), target.to_owned()))
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::Read;
@@ -233,5 +247,15 @@ mod tests {
             failures.len(),
             failures[..failures.len().min(10)].join("\n")
         );
+    }
+
+    #[test]
+    fn links_from_pinned_tabs_to_other_sites_peek() {
+        let peeks = super::peeks_link_from_pinned_tab;
+        assert!(peeks("https://mail.google.com/inbox", "https://example.com/", None));
+        assert!(!peeks("https://mail.google.com/inbox", "https://docs.google.com/a", None));
+        assert!(!peeks("https://example.com/away", "https://mail.google.com/", Some("https://mail.google.com/")));
+        assert!(!peeks("about:blank", "https://example.com/", None));
+        assert!(!peeks("https://example.com/", "mailto:a@example.com", None));
     }
 }

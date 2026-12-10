@@ -90,6 +90,10 @@ unsafe extern "C" {
     fn oa_chrome_page_create_ephemeral(parent: *mut c_void, url: *const c_char, hidden: bool) -> PageId;
     fn oa_chrome_set_small_window_link(handler: extern "C" fn(*mut c_void, *const c_char), context: *mut c_void);
     fn oa_chrome_set_peek_link(handler: extern "C" fn(*mut c_void, PageId, *const c_char), context: *mut c_void);
+    fn oa_chrome_set_peeks_link(
+        handler: extern "C" fn(*mut c_void, PageId, *const c_char, *const c_char) -> bool,
+        context: *mut c_void,
+    );
     fn oa_chrome_set_sign_in_callback(handler: extern "C" fn(*mut c_void, PageId, *const c_char), context: *mut c_void);
     fn oa_chrome_set_ladybird_scheme_pages(
         provider: extern "C" fn(*mut c_void, *const c_char, SchemePageAnswer, *mut c_void),
@@ -498,6 +502,19 @@ pub fn set_peek_link(handler: impl Fn(PageId, &str) + 'static) {
     let handler: Box<Box<dyn Fn(PageId, &str)>> = Box::new(Box::new(handler));
     // SAFETY: the box lives for the process; the shim calls it on the main thread.
     unsafe { oa_chrome_set_peek_link(trampoline, Box::into_raw(handler).cast()) }
+}
+
+/// Decides, as a link is clicked in a page, whether it opens in Peek instead (its page's address and the link's): the
+/// link then goes to [`set_peek_link`]'s handler and Chrome cancels the navigation. Set once; it lives for the process.
+pub fn set_peeks_link(decide: impl Fn(PageId, &str, &str) -> bool + 'static) {
+    extern "C" fn trampoline(context: *mut c_void, page: PageId, from: *const c_char, url: *const c_char) -> bool {
+        // SAFETY: the box `set_peeks_link` leaked for the process.
+        let decide = unsafe { &*context.cast::<Box<dyn Fn(PageId, &str, &str) -> bool>>() };
+        decide(page, &text(from), &text(url))
+    }
+    let decide: Box<Box<dyn Fn(PageId, &str, &str) -> bool>> = Box::new(Box::new(decide));
+    // SAFETY: the box lives for the process; the shim calls it on the main thread.
+    unsafe { oa_chrome_set_peeks_link(trampoline, Box::into_raw(decide).cast()) }
 }
 
 /// Takes the address a web sign-in ends at (`openarc-auth://callback?…`), or a shared page's Add to OpenArc link

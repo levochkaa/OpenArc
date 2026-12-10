@@ -224,7 +224,8 @@ class Copy:
     def debugging_port(self) -> int:
         return 47741 if self.gpui else 47740
 
-    def launch(self, suffix: str | None = None, extra: list[str] | None = None, env: dict | None = None) -> int:
+    def launch(self, suffix: str | None = None, extra: list[str] | None = None, env: dict | None = None,
+               urls: tuple = ()) -> int:
         # The audio steps' page plays without a click first.
         # `--parity-background`: the copy never activates itself and its panels never take the person's typing.
         self.launched_suffix = suffix or self.suffix
@@ -262,7 +263,7 @@ class Copy:
             # OPENARC_SHELL_LOG=debug for the run logs the shell's input and page events too.
             if os.environ.get("OPENARC_SHELL_LOG"):
                 environment += ["--env", f"OPENARC_SHELL_LOG={os.environ['OPENARC_SHELL_LOG']}"]
-        start_app(self.app, arguments, environment, log_path)
+        start_app(self.app, arguments, environment, log_path, urls)
         executable = str(self.app / "Contents" / "MacOS" / "OpenArc")
 
         def main_pid():
@@ -383,12 +384,12 @@ class Copy:
         return path
 
 
-def start_app(app: Path, arguments: list[str], environment: list[str], log_path: Path) -> None:
+def start_app(app: Path, arguments: list[str], environment: list[str], log_path: Path, urls: tuple = ()) -> None:
     """Starts the copy through LaunchServices in the background (`open -g`; started from a shell it would come to the
     front), with `environment`'s `--env NAME=VALUE` pairs. It shows in the Dock until it checks in, then turns into an
-    accessory app (`--parity-background`)."""
+    accessory app (`--parity-background`). `urls` go to it as it starts, as a link another app opens starts it."""
     run(["/usr/bin/open", "-g", "-n", "-a", str(app), *environment, "--stdout", str(log_path), "--stderr",
-         str(log_path), "--args", *arguments])
+         str(log_path), *urls, "--args", *arguments])
 
 
 def set_identity(plist: Path, bundle_id: str, name: str | None) -> None:
@@ -3147,6 +3148,12 @@ def relaunch_with_defaults(step: dict, copies: tuple[Copy, Copy]) -> None:
     environment; the step then captures the window as any other. The AppKit interface reads its settings once."""
     for copy in copies:
         copy.stop()
+        # `relaunch_files`: files written under Application Support before it starts again, `{suffix}` in their
+        # paths naming the copy's runtime suffix.
+        for relative, content in step.get("relaunch_files", {}).items():
+            path = SUPPORT / relative.format(suffix=copy.suffix)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content)
         # `relaunch_sql`: statements on each copy's stored session before it starts again.
         if step.get("relaunch_sql"):
             with sqlite3.connect(SUPPORT / f"Session-{copy.suffix}" / "OpenArc.sqlite") as connection:
@@ -3160,7 +3167,9 @@ def relaunch_with_defaults(step: dict, copies: tuple[Copy, Copy]) -> None:
             else:
                 run(["/usr/bin/defaults", "write", copy.bundle_id, key, "-array", *value])
     for copy in copies:
-        copy.launch(extra=step.get("relaunch_args"), env=step.get("relaunch_env"))
+        # `relaunch_urls`: fixture pages the copy starts with, as a link another app opens starts it.
+        urls = tuple(Pages.url(page) for page in step.get("relaunch_urls", []))
+        copy.launch(extra=step.get("relaunch_args"), env=step.get("relaunch_env"), urls=urls)
         copy.find_window()
     for copy in copies:
         copy.place()
@@ -4905,6 +4914,30 @@ AUTO_ARCHIVE_STEPS: list[dict] = [
     {"name": "auto-archive", "activate": True, "keys": ["escape"], "pointer": True, "settle": 2.0},
 ]
 SCENARIO.extend(AUTO_ARCHIVE_STEPS)
+# Settings' Peek for links from pinned tabs to other sites (run by name): the pinned Green tab goes to a page of its
+# own site with a link to another one (127.0.0.1), and the link clicked opens in Peek, the tab keeping its page.
+PINNED_PEEK_STEPS: list[dict] = [
+    {"name": "pinned-peek-ready", "relaunch_defaults": {"browser.settings.peeksLinksToOtherSites": True},
+     "settle": 2.0},
+    {"name": "pinned-peek-consent", "agent": "consent", "settle": 1.0},
+    {"name": "pinned-peek-page", "agent": "run", "args": ["navigate", "PAGE:other-site.html"], "settle": 1.5},
+    {"name": "pinned-peek", "agent": "run", "args": ["click", "#away"], "settle": 2.5},
+]
+SCENARIO.extend(PINNED_PEEK_STEPS)
+# A WebKit add-on's update (run by name with OPENARC_PARITY_ENGINE=webkit; it reads AMO): Dark Reader recorded at
+# 4.0 and never checked in both profiles; as the first WebKit page runs the profile's extensions the copy finds a
+# newer version on AMO and installs it. `relaunch_files` writes the record; the run's report lists each copy's.
+ADDON_RECORD = json.dumps([{
+    "allowsPrivateBrowsing": False, "baseHost": "parity-dark-reader", "directory": "ParityDarkReader",
+    "grantedMatchPatterns": [], "grantedPermissions": ["storage"], "id": "addon@darkreader.org",
+    "installedAt": "2026-01-01T00:00:00Z", "isEnabled": True, "lastUpdateCheck": "2026-01-01T00:00:00Z",
+    "name": "Dark Reader", "siteAccess": {"requested": {}}, "source": "firefoxAddons",
+    "storeIdentifier": "darkreader", "unsupportedFeatures": [], "version": "4.0"}])
+WEBKIT_ADDON_UPDATE_STEPS: list[dict] = [
+    {"name": "webkit-addon-update", "relaunch_defaults": {},
+     "relaunch_files": {"CEF-{suffix}/Default/WebKit Extensions/extensions.json": ADDON_RECORD}, "settle": 20.0},
+]
+SCENARIO.extend(WEBKIT_ADDON_UPDATE_STEPS)
 # Edit ▸ Highlight Selection on the article (its first paragraph selected by the agent interface, after
 # `agent-consent`): the text marked, the note at the window's corner; Archive ▸ Back to Search Results on a tab whose
 # history has no results page says so in the same place. Run by name: each run adds to the article's note.
@@ -4932,6 +4965,9 @@ LINK_STEPS: list[dict] = [
     {"name": "link-small-window", "open_link": "teal.html", "settle": 3.0},
     {"name": "link-new-tab", "open_link": "violet.html", "launch_defaults": {"browser.settings.littleArcEnabled": False},
      "settle": 3.0},
+    # A link that starts the app: both copies quit, then start with it, the small window off.
+    {"name": "link-starts-app", "relaunch_defaults": {"browser.settings.littleArcEnabled": False},
+     "relaunch_urls": ["violet.html"], "settle": 4.0},
 ]
 SCENARIO.extend(LINK_STEPS)
 # The variables a coding agent's session comes from (`core_agent_cli_session`): without them a command goes to the tab

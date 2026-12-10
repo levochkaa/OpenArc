@@ -92,6 +92,9 @@ static void* g_small_window_link_context;
 /// Where a Shift-clicked link goes: Peek, over the page's window.
 static void (*g_peek_link)(void* context, oa_page_id page, const char* url);
 static void* g_peek_link_context;
+/// Whether a clicked link goes to Peek instead of its pinned tab's page, as the setting for links to other sites asks.
+static bool (*g_peeks_link)(void* context, oa_page_id page, const char* from, const char* url);
+static void* g_peeks_link_context;
 /// Where a web sign-in's callback (`openarc-auth:`) goes instead of the page.
 static void (*g_sign_in_callback)(void* context, oa_page_id page, const char* url);
 static void* g_sign_in_callback_context;
@@ -126,6 +129,24 @@ static void* g_sign_in_callback_context;
     return YES;
   }
   return NO;
+}
+
+/// A link clicked in the page: in a pinned tab or a Favorite with the setting for links to other sites on, one to
+/// another site opens in Peek and the tab keeps its page, as the Mac app's tabs do (`peeksNavigation`).
+- (BOOL)chromePage:(id)page peeksLinkToURLString:(NSString*)urlString {
+  if (!g_peeks_link || !g_peek_link) {
+    return NO;
+  }
+  NSString* current = [page respondsToSelector:@selector(urlString)] ? [page urlString] : nil;
+  if (!g_peeks_link(g_peeks_link_context, self.pageID, Text(current ?: @""), Text(urlString))) {
+    return NO;
+  }
+  const oa_page_id pageID = self.pageID;
+  NSString* link = [urlString copy];
+  dispatch_async(dispatch_get_main_queue(), ^{
+    g_peek_link(g_peek_link_context, pageID, Text(link));
+  });
+  return YES;
 }
 
 /// An address a frame is about to load: a web sign-in's callback (`openarc-auth://callback?…`) and a shared page's Add
@@ -415,6 +436,12 @@ void oa_chrome_set_small_window_link(void (*handler)(void* context, const char* 
 void oa_chrome_set_peek_link(void (*handler)(void* context, oa_page_id page, const char* url), void* context) {
   g_peek_link = handler;
   g_peek_link_context = context;
+}
+
+void oa_chrome_set_peeks_link(bool (*handler)(void* context, oa_page_id page, const char* from, const char* url),
+                               void* context) {
+  g_peeks_link = handler;
+  g_peeks_link_context = context;
 }
 
 void oa_chrome_set_sign_in_callback(void (*handler)(void* context, oa_page_id page, const char* url), void* context) {

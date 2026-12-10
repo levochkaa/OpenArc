@@ -11,6 +11,36 @@ use crate::ui::{
     peek::{self, PageProfile, PeekEvent, PeekPanel, PeekSpace, Placement},
 };
 
+thread_local! {
+    /// The pages of pinned tabs and Favorites on screen, with their tabs' pinned addresses, for the setting that opens
+    /// their links to other sites in Peek.
+    static PINNED_PAGES: std::cell::RefCell<std::collections::HashMap<crate::engine::PageId, Option<String>>> =
+        std::cell::RefCell::default();
+}
+
+/// Notes whether `page` shows a pinned tab or a Favorite (`Some`, with its pinned address) or another tab (`None`).
+pub(super) fn note_pinned_page(page: crate::engine::PageId, pinned: Option<Option<String>>) {
+    PINNED_PAGES.with(|pages| match pinned {
+        Some(home) => {
+            pages.borrow_mut().insert(page, home);
+        }
+        None => {
+            pages.borrow_mut().remove(&page);
+        }
+    });
+}
+
+/// Whether a link clicked in `page`, which shows `from`, opens in Peek instead (`peeksNavigation`): with Settings'
+/// Peek for links to other sites on, a pinned tab's or a Favorite's link to another site than the one it shows and
+/// its pinned one.
+pub(super) fn peeks_link(page: crate::engine::PageId, from: &str, url: &str) -> bool {
+    if !openarc_native::defaults_bool(crate::ui::settings::prefs::key::PEEK_OTHER_SITES, false) {
+        return false;
+    }
+    let Some(home) = PINNED_PAGES.with(|pages| pages.borrow().get(&page).cloned()) else { return false };
+    openarc_core::link_routing::peeks_link_from_pinned_tab(from, url, home.as_deref())
+}
+
 /// The window's Peek card and how far the page behind it has stepped back.
 pub(super) struct PeekState {
     panel: Option<WindowHandle<PeekPanel>>,

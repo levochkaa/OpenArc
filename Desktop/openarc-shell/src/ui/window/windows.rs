@@ -237,6 +237,8 @@ pub(crate) fn open_first(
         openarc_chrome::set_peek_link(move |page, url| {
             links.try_send((page, url.to_owned())).ok();
         });
+        // A pinned tab's link to another site, when Settings say so.
+        openarc_chrome::set_peeks_link(super::peek::peeks_link);
         cx.spawn(async move |cx| {
             while let Ok((page, url)) = clicked.recv().await {
                 cx.update(|cx| open_peek(page, url, cx));
