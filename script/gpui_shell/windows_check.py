@@ -85,6 +85,16 @@ class Windows(Driver):
         extension = SIDE_PANEL_EXTENSION if self.side_panel else EXTENSION
         subprocess.run(["rsync", "-rt", f"{extension}/", f"{WSL}:{MOUNT}/check-extension/"], check=True)
         subprocess.run(["rsync", "-a", "--delete", f"{PAGES}/", f"{WSL}:openarc-desktop/windows-pages/"], check=True)
+        if self.engine == "webkit":
+            # The launch on CEF records no extension of the command line's in its profile, so the profile's pages
+            # get the smoke test extension from the library of extensions for system web view pages instead
+            # (`webkit_pages::page_extensions`), which WebView2 loads from its folder as from Chromium's.
+            record = [{"id": "openarc-smoke-test@parity", "name": "OpenArc Smoke Test", "isEnabled": True,
+                       "source": "firefoxAddons", "directory": f"{FOLDER}\\check-extension",
+                       "allowsPrivateBrowsing": True, "grantedPermissions": ["tabs", "storage"],
+                       "grantedMatchPatterns": ["http://127.0.0.1/*"]}]
+            library = f"{MOUNT}/{DATA}/CEF/Default/WebKit Extensions"
+            ssh(WSL, f"mkdir -p '{library}' && printf '%s' {shlex.quote(json.dumps(record))} > '{library}/extensions.json'")
         # The chat starts signed out on the stand-in model, which answers on the shared loopback.
         chat = f"{MOUNT}/{CHAT}/Chat"
         subprocess.run(["scp", "-q", str(HERE / "chat_stub.py"), f"{WSL}:openarc-desktop/chat_stub.py"], check=True)
@@ -209,6 +219,23 @@ class Windows(Driver):
 
     def control_tab(self) -> None:
         windows("key", KEYS["Tab"], "ctrl")
+
+    def page_shortcut(self, fx: float, fy: float, name: str) -> None:
+        # The system's pointer and keyboard: a page's web view (WebView2) takes input in its own process, which
+        # posted messages miss.
+        if name.startswith("ctrl+") and len(name) == 6 and name[5].isalpha():
+            key = (str(ord(name[5].upper())), "ctrl")
+        else:
+            key = (KEYS[name], "")
+        width, height = self.window()
+        # It waits for the person at the laptop to leave it alone for two minutes.
+        for _ in range(30):
+            answer = windows("real-input", str(int(width * fx)), str(int(height * fy)), *key).strip()
+            if not answer.startswith("the user is at the computer"):
+                break
+            time.sleep(10)
+        if answer != "pressed":
+            self.log(answer)
 
     def type_text(self, text: str) -> None:
         # A space does not survive the hop into the desktop session's task: it goes as its key.

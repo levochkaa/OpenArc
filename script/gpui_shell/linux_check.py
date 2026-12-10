@@ -102,6 +102,9 @@ class Linux(Driver):
             # Anchored, so pgrep does not find the shell running this command, whose line names Xvfb too.
             f"pgrep -f '^Xvfb {DISPLAY}( |$)' >/dev/null || (setsid -f Xvfb {DISPLAY} -screen 0 1600x1000x24 >/dev/null 2>&1; sleep 1); "
             f"cd {REMOTE}/linux && env DISPLAY={DISPLAY} NODEVICE_SELECT=1 OPENARC_DATA_DIR={DATA} "
+            # WebKitGTK's GStreamer finds the build host's sound server (WSLg's, which plays on the laptop) through the
+            # runtime folder: pointed at none, it plays into GStreamer's stand-in sink, in time and silent.
+            f"{'PULSE_SERVER=unix:/nonexistent ' if self.engine == 'webkit' else ''}"
             f"OPENARC_SHELL_CONTROL={CONTROL} DBUS_SESSION_BUS_ADDRESS=unix:path={BUS} XDG_DATA_HOME={DATA} "
             f"OPENARC_CHAT_TOKEN_URL={CHAT_TOKEN_URL} OPENARC_CHAT_ROOT={DATA}/chat "
             f"setsid -f ./openarc --no-activate --openarc-engine={self.engine} --runtime-suffix=parity-check "

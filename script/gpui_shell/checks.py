@@ -71,6 +71,13 @@ class Driver:
         """`ctrl+a`, `Return` or `Escape`."""
         raise NotImplementedError
 
+    def page_shortcut(self, x: float, y: float, name: str) -> None:
+        """A click on the page at that fraction of the window, then a key as `key` names it, as a person presses
+        them there (where the platform's posted input goes to the shell's window instead of the page)."""
+        self.click_page(x, y)
+        time.sleep(0.8)
+        self.key(name)
+
     def click_page(self, x: float, y: float) -> None:
         """A click at that fraction of the window, over the page."""
         raise NotImplementedError
@@ -926,9 +933,7 @@ def webview_scenario(driver: Driver) -> list[Step]:
         return check
 
     def shortcut_from_page():
-        driver.click_page(0.6, 0.5)
-        time.sleep(0.8)
-        driver.key("ctrl+t")
+        driver.page_shortcut(0.6, 0.5, "ctrl+t")
 
     def to_chromium():
         for key in ("chrome", "cef"):
@@ -954,6 +959,10 @@ def webview_scenario(driver: Driver) -> list[Step]:
         ("webview-page", open_location(f"{site}/article.html"), dict(shown=lambda title: (title or "").startswith("A Long"))),
         ("find-matches", find("posuere"), dict(find_bar=True, find_matches=lambda count: (count or 0) >= 2)),
         ("find-matches-closed", lambda: driver.key("Escape"), dict(find_bar=False)),
+        # The profile's Chromium extensions run in WebView2's pages (WebKitGTK runs none): the smoke test extension's
+        # content script asks its service worker for the tabs and puts the answer in the title.
+        *([("webview-extension", open_location(f"{local}/engine-extension.html"),
+            dict(shown=lambda title: (title or "").startswith("Extension tabs")))] if driver.name == "windows" else []),
         ("opener-page", open_location(f"{site}/engine-opener.html"), dict(shown="Opener")),
         ("opener-child", lambda: driver.click_page(0.6, 0.5), both("Child with opener", "Opener answered")),
         ("location-page", open_location(f"{site}/engine-location.html"), dict(shown="Location")),

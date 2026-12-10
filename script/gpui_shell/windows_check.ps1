@@ -22,6 +22,13 @@
 #   powershell -File windows_check.ps1 tree                the shell window's child windows: class, shown, frame, region
 #   powershell -File windows_check.ps1 text <text>         type text into the focused element (WM_CHAR)
 #   powershell -File windows_check.ps1 key <vk> [ctrl]     press a virtual key, with Ctrl when asked
+#   powershell -File windows_check.ps1 real-input <x> <y> <vk> [ctrl]
+#                                                          click at window pixels with the system's pointer, then
+#                                                          press the key on the system's keyboard, with Ctrl when
+#                                                          asked, the shell's window in front for them (a page's
+#                                                          web view gets them as a person's), the window that was in
+#                                                          front and the pointer put back after; only while the user
+#                                                          has been away for two minutes
 #   powershell -File windows_check.ps1 wheel <x> <y> <n>   turn the wheel n notches at window pixels (negative: down)
 #   powershell -File windows_check.ps1 close               close the shell's window, as its close button does
 #   powershell -File windows_check.ps1 all-windows         every top-level window of the shell's processes, shown
@@ -31,7 +38,7 @@
 #                                                          takes the shell's sign-ins whose key starts with this
 #                                                          out of the credential store (a check's own)
 #   powershell -File windows_check.ps1 stop                end the shell
-param([string]$Action, [string]$A1, [string]$A2, [string]$A3)
+param([string]$Action, [string]$A1, [string]$A2, [string]$A3, [string]$A4)
 $ErrorActionPreference = "Stop"
 # The shell's processes: openarc.exe, and on the Chrome engine chrome.exe from this folder's chrome-engine (never
 # another Chrome on the machine).
@@ -290,6 +297,55 @@ public static class ShellWindow {
     }
   }
 
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+
+  [DllImport("user32.dll")] static extern void mouse_event(uint flags, int dx, int dy, uint data, UIntPtr extra);
+  [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT point);
+
+  // A click of the system's pointer and a key of its keyboard, as a person's: they go to the window under the pointer
+  // and then to the window with the keyboard, a page's web view in its own process too, which posted input misses.
+  public static string RealInput(IntPtr hwnd, int x, int y, int vk, bool ctrl) {
+    var input = new LASTINPUTINFO(); input.cbSize = 8; GetLastInputInfo(ref input);
+    uint idle = ((uint)Environment.TickCount - input.dwTime) / 1000;
+    if (idle < 120) return "the user is at the computer (" + idle + " s since input); not pressing";
+    IntPtr before = GetForegroundWindow();
+    POINT cursor; GetCursorPos(out cursor);
+    uint pid;
+    uint front = GetWindowThreadProcessId(before, out pid);
+    uint mine = GetCurrentThreadId();
+    // Joined to the front window's input, this thread may hand the front to another window.
+    AttachThreadInput(mine, front, true);
+    SetForegroundWindow(hwnd);
+    AttachThreadInput(mine, front, false);
+    System.Threading.Thread.Sleep(300);
+    if (GetForegroundWindow() != hwnd) return "the shell's window did not come to the front";
+    POINT point = new POINT { X = x, Y = y };
+    ClientToScreen(hwnd, ref point);
+    SetCursorPos(point.X, point.Y);
+    System.Threading.Thread.Sleep(100);
+    mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);  // MOUSEEVENTF_LEFTDOWN
+    System.Threading.Thread.Sleep(60);
+    mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);  // MOUSEEVENTF_LEFTUP
+    System.Threading.Thread.Sleep(800);
+    // Held as a person holds them: Ctrl down before the key and up a moment after it.
+    if (ctrl) { keybd_event(0x11, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(100); }
+    keybd_event((byte)vk, 0, 0, UIntPtr.Zero);
+    System.Threading.Thread.Sleep(80);
+    keybd_event((byte)vk, 0, 2, UIntPtr.Zero);  // KEYEVENTF_KEYUP
+    if (ctrl) { System.Threading.Thread.Sleep(300); keybd_event(0x11, 0, 2, UIntPtr.Zero); }
+    System.Threading.Thread.Sleep(500);
+    SetCursorPos(cursor.X, cursor.Y);
+    if (before != IntPtr.Zero && before != hwnd) {
+      front = GetWindowThreadProcessId(hwnd, out pid);
+      AttachThreadInput(mine, front, true);
+      SetForegroundWindow(before);
+      AttachThreadInput(mine, front, false);
+    }
+    return "pressed";
+  }
+
   [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
   [StructLayout(LayoutKind.Sequential)] struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
   [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
@@ -438,7 +494,7 @@ public static class ShellWindow {
 function Invoke-InDesktopSession {
   $result = Join-Path (Split-Path $PSCommandPath) "check-result.txt"
   Remove-Item $result -ErrorAction SilentlyContinue
-  $arguments = (@($Action, $A1, $A2, $A3) | Where-Object { $_ } | ForEach-Object { '"' + $_ + '"' }) -join ' '
+  $arguments = (@($Action, $A1, $A2, $A3, $A4) | Where-Object { $_ } | ForEach-Object { '"' + $_ + '"' }) -join ' '
   # A headless console host: no console window comes up on the user's desktop or takes its focus.
   $command = 'conhost.exe --headless cmd /c powershell -NoProfile -ExecutionPolicy Bypass -File "' + $PSCommandPath +
     '" ' + $arguments + ' > "' + $result + '" 2>&1'
@@ -452,7 +508,7 @@ function Invoke-InDesktopSession {
   if (Test-Path $result) { Get-Content $result }
 }
 
-if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "close", "wheel", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-close", "desktop-windows") -and
+if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "real-input", "close", "wheel", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-close", "desktop-windows") -and
     (Get-Process -Id $PID).SessionId -eq 0) {
   Invoke-InDesktopSession
   exit
@@ -513,6 +569,7 @@ switch ($Action) {
   "focused" { [ShellWindow]::FocusedWindows((Shell-Window)) }
   "text" { [ShellWindow]::Text((Shell-Window), $A1); "typed" }
   "key" { [ShellWindow]::Key((Shell-Window), [int]$A1, $A2 -eq "ctrl"); "pressed" }
+  "real-input" { [ShellWindow]::RealInput((Shell-Window), [int]$A1, [int]$A2, [int]$A3, $A4 -eq "ctrl") }
   "wheel" { [ShellWindow]::Wheel((Shell-Window), [int]$A1, [int]$A2, [int]$A3); "scrolled" }
   "close" { [ShellWindow]::Close((Shell-Window)); "closing" }
   # A system dialog of the shell's processes by its title (the print dialog): whether it shows, its picture, closing it.
