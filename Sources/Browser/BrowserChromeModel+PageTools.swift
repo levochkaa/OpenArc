@@ -378,7 +378,9 @@ extension BrowserChromeModel {
     }
 
     /// Chromium darkens the page itself, and sites with a dark theme of
-    /// their own show it; other engines invert the page's colors.
+    /// their own show it. A WebKit page answers both methods with
+    /// `OpenArcAdaptiveDarkMode.js` in its own world; Ladybird, which has no
+    /// DevTools here, runs the same script in the page.
     private func applyDarkMode(_ on: Bool, tabID: String) {
         guard on || pageTools.darkTabIDs.contains(tabID) else {
             return
@@ -392,10 +394,7 @@ extension BrowserChromeModel {
         executeDevTools(method: "Emulation.setEmulatedMedia", paramsJSON: media, tabID: tabID) { [weak self] answer in
             guard let self else { return }
             guard answer != nil else {
-                evaluateJavaScript(
-                    BrowserPageToolsScript.call("window.__openArcMacTools.setDarkMode(\(on))"),
-                    inTabWithID: tabID,
-                ) { _ in }
+                evaluateJavaScript(BrowserPageToolsScript.setAdaptiveDarkMode(on), inTabWithID: tabID) { _ in }
                 return
             }
             let override = on ? #"{"enabled":true}"# : "{}"
@@ -559,6 +558,20 @@ extension BrowserChromeModel {
         }
         saveExcludedHosts()
         changed()
+    }
+
+    /// What a WebKit document reads as it starts, to turn dark before it
+    /// draws: `__openArcAdaptiveDarkMode.boot`'s argument as JSON.
+    func bootConfiguration() -> String {
+        let configuration: [String: Any] = [
+            "enabled": isEnabled,
+            "dark": isAppearanceDark(),
+            "excludedHosts": excludedHosts.sorted(),
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: configuration, options: [.sortedKeys]) else {
+            return "{}"
+        }
+        return String(decoding: data, as: UTF8.self)
     }
 
     /// The appearance changed.

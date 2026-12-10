@@ -380,6 +380,7 @@ targets:
           - OpenAPI/**
           - Resources/filter-list-*.txt
           - Resources/OpenArcPageTools.js
+          - Resources/OpenArcAdaptiveDarkMode.js
         excludes:
           - Browser*Controller.swift
           - Browser*View.swift

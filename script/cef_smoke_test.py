@@ -93,7 +93,7 @@ What it does:
 Checks:
   chromium-engine, sandbox, no-notification-request-at-launch, engine-version, page-load-js-navigation,
   webassembly, proprietary-codecs, agent-actions, extension-sees-tabs, passkeys, media-devices, history,
-  webkit-engine, print-preview, screen-share-picker, extension-popup,
+  adaptive-dark-mode, webkit-engine, print-preview, screen-share-picker, extension-popup,
   notification-after-site-permission, translate-in-place, background-launch,
   stability.
 
@@ -149,6 +149,66 @@ def pid_alive(pid: int) -> bool:
     except PermissionError:
         return True
     return True
+
+
+def relative_luminance(r: int, g: int, b: int) -> float:
+    def channel(c: int) -> float:
+        c = c / 255
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+    return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+
+
+def read_png(path: Path):
+    """(width, height, pixel(x, y) → (r, g, b)) of an 8-bit RGB or RGBA PNG."""
+    import zlib
+
+    data = path.read_bytes()
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError(f"{path} is not a PNG")
+    offset, chunks, header = 8, [], None
+    while offset < len(data):
+        length = int.from_bytes(data[offset:offset + 4], "big")
+        kind = data[offset + 4:offset + 8]
+        body = data[offset + 8:offset + 8 + length]
+        if kind == b"IHDR":
+            header = body
+        elif kind == b"IDAT":
+            chunks.append(body)
+        offset += 12 + length
+    width, height = int.from_bytes(header[0:4], "big"), int.from_bytes(header[4:8], "big")
+    depth, color, interlace = header[8], header[9], header[12]
+    if depth != 8 or color not in (2, 6) or interlace:
+        raise ValueError(f"{path}: unsupported PNG (depth {depth}, colour type {color}, interlace {interlace})")
+    size = 4 if color == 6 else 3
+    raw = zlib.decompress(b"".join(chunks))
+    stride = width * size
+    rows, previous = [], bytearray(stride)
+    for y in range(height):
+        kind = raw[y * (stride + 1)]
+        line = bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
+        for i in range(stride):
+            left = line[i - size] if i >= size else 0
+            up = previous[i]
+            corner = previous[i - size] if i >= size else 0
+            if kind == 1:
+                line[i] = (line[i] + left) & 255
+            elif kind == 2:
+                line[i] = (line[i] + up) & 255
+            elif kind == 3:
+                line[i] = (line[i] + (left + up) // 2) & 255
+            elif kind == 4:
+                p = left + up - corner
+                pa, pb, pc = abs(p - left), abs(p - up), abs(p - corner)
+                line[i] = (line[i] + (left if pa <= pb and pa <= pc else up if pb <= pc else corner)) & 255
+        rows.append(line)
+        previous = line
+
+    def pixel(x: int, y: int) -> tuple[int, int, int]:
+        row = rows[y]
+        return row[x * size], row[x * size + 1], row[x * size + 2]
+
+    return width, height, pixel
 
 
 def wait_until(predicate, timeout: float, interval: float = 0.25):
@@ -904,6 +964,7 @@ class SmokeTest:
         self.check("passkeys", self.check_passkeys, needs=("webauthn",))
         self.check("media-devices", self.check_media_devices)
         self.check("history", self.check_history)
+        self.check("adaptive-dark-mode", self.check_adaptive_dark_mode)
         self.check("built-in-blocker", self.check_content_blocking, needs=("built-in-blocker",))
         self.check("webkit-engine", self.check_webkit)
         self.check("userscripts", self.check_userscripts, needs=("userscripts",))
@@ -1775,6 +1836,75 @@ class SmokeTest:
         if not found:
             raise CheckFailed(f"{wanted} did not reach the History database within 30 s", details)
         return {"evidence": f"{evidence}; {len(found)} fixture URL(s) in History, including both", **details}
+
+    def page_pixels(self, tab: str, name: str, selectors: list[str]) -> dict:
+        """The page's picture (`openarc screenshot`, which every engine answers) and the colour at the centre of each
+        element, as relative luminance."""
+        path = self.out_dir / f"{name}.png"
+        path.unlink(missing_ok=True)
+        self.instance.cli("screenshot", "--tab", tab, str(path))
+        width, height, pixel = read_png(path)
+        boxes = json.loads(self.instance.eval(
+            "JSON.stringify({width: innerWidth, boxes: " + json.dumps(selectors) + ".map((s) => { "
+            "const r = document.querySelector(s).getBoundingClientRect(); return [r.x + r.width / 2, r.y + 8]; })})",
+            tab))
+        scale = width / boxes["width"]
+        values = {}
+        for selector, (x, y) in zip(selectors, boxes["boxes"]):
+            r, g, b = pixel(min(width - 1, int(x * scale)), min(height - 1, int(y * scale)))
+            values[selector] = round(relative_luminance(r, g, b), 3)
+        return {"screenshot": str(path), "luminance": values}
+
+    def check_adaptive_dark_mode(self) -> dict:
+        """Adaptive Dark Mode on every engine: with the appearance dark, Dark Mode for This Site turns a light page
+        dark in the engine's own way while a dark header keeps its colour, a `light only` page stays light, and
+        turning the site off brings its colours back."""
+        style = run(["/usr/bin/defaults", "read", "-g", "AppleInterfaceStyle"], check=False).stdout.strip()
+        if style != "Dark":
+            raise CheckSkipped("the Mac's appearance is light, and Adaptive Dark Mode follows it")
+        tab = self.open_tab("dark-mode", self.server.url("dark-mode.html"))
+        self.select(tab)
+        wait_until(lambda: self.instance.eval("document.readyState", tab) == "complete", 15, 0.5)
+        steps: dict = {}
+        details = {"method": "dark-mode.html (a #f5f5f5 panel on white under a #202124 header) shown; the colour at "
+                             "the panel and the header in `openarc screenshot` before and after `openarc command "
+                             "toggleSiteDarkMode`, which turns Adaptive Dark Mode on; dark-mode-light-only.html "
+                             "(meta color-scheme light only) then; the command again turns the site off",
+                   "steps": steps}
+        selectors = ["#panel", "#header"]
+        steps["before"] = self.page_pixels(tab, "dark-mode-before", selectors)
+        self.instance.cli("command", "toggleSiteDarkMode")
+        dark = wait_until(lambda: (lambda p: p if p["luminance"]["#panel"] < 0.05 else None)(
+            self.page_pixels(tab, "dark-mode-on", selectors)), 15, 1)
+        steps["on"] = dark or self.page_pixels(tab, "dark-mode-on", selectors)
+        light_only = self.open_tab("dark-mode-light-only", self.server.url("dark-mode-light-only.html"))
+        self.select(light_only)
+        wait_until(lambda: self.instance.eval("document.readyState", light_only) == "complete", 15, 0.5)
+        time.sleep(2)
+        steps["light_only"] = self.page_pixels(light_only, "dark-mode-light-only", ["#panel"])
+        self.instance.cli("close", light_only)
+        self.select(tab)
+        self.instance.cli("command", "toggleSiteDarkMode")
+        restored = wait_until(lambda: (lambda p: p if p["luminance"]["#panel"] > 0.8 else None)(
+            self.page_pixels(tab, "dark-mode-off", selectors)), 15, 1)
+        steps["off"] = restored or self.page_pixels(tab, "dark-mode-off", selectors)
+        self.instance.cli("close", tab)
+        details["screenshots"] = [steps[k]["screenshot"] for k in ("before", "on", "light_only", "off")]
+        before, on = steps["before"]["luminance"], steps["on"]["luminance"]
+        if before["#panel"] < 0.8:
+            raise CheckFailed(f"the panel was not light before: {before}", details)
+        if not dark:
+            raise CheckFailed(f"Dark Mode for This Site left the panel light: {on}", details)
+        if abs(on["#header"] - before["#header"]) > 0.02:
+            raise CheckFailed(f"the dark header changed: {before['#header']} → {on['#header']}", details)
+        if steps["light_only"]["luminance"]["#panel"] < 0.8:
+            raise CheckFailed(f"the light only page turned dark: {steps['light_only']['luminance']}", details)
+        if not restored:
+            raise CheckFailed(f"turning the site off left it dark: {steps['off']['luminance']}", details)
+        return {"evidence": f"panel luminance {before['#panel']} → {on['#panel']} with the header at "
+                            f"{on['#header']}; the light only page stayed at "
+                            f"{steps['light_only']['luminance']['#panel']}; off brought "
+                            f"{steps['off']['luminance']['#panel']} back", **details}
 
     def check_webkit(self) -> dict:
         url = f"http://127.0.0.1:{self.webkit_server.port}/webkit.html"

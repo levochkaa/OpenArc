@@ -1,7 +1,8 @@
 // OpenArcPageTools.js
-// Page tools on the Mac, on every engine: Reader, the page summary card, the video viewer, highlights and dark
-// mode for sites. The app evaluates this file before each call, so it installs itself once per document; the
-// app reads state back by polling `__openArcMacTools.poll()`, as zapping does. Reader runs after Readability.js.
+// Page tools on the Mac, on every engine: Reader, the page summary card, the video viewer and highlights (dark
+// mode for sites is OpenArcAdaptiveDarkMode.js). The app evaluates this file before each call, so it installs
+// itself once per document; the app reads state back by polling `__openArcMacTools.poll()`, as zapping does.
+// Reader runs after Readability.js.
 (function () {
   "use strict";
   if (window.__openArcMacTools && window.__openArcMacTools.version === 1) return;
@@ -579,38 +580,6 @@
     range.setEnd(end.node, Math.min(end.offset, end.node.nodeValue.length));
     return range;
   }
-
-  // MARK: Dark mode for sites
-
-  /// Turns a light page dark by inverting its lightness and turning pictures back, unless it is dark already.
-  let darkSheet = null;
-  tools.setDarkMode = function (on) {
-    if (!on) {
-      unadopt(document, darkSheet);
-      darkSheet = null;
-      return "off";
-    }
-    if (darkSheet) return "on";
-    const background = () => {
-      for (const node of [document.body, document.documentElement]) {
-        if (!node) continue;
-        const color = getComputedStyle(node).backgroundColor;
-        const match = color.match(/rgba?\(([\d.]+), ([\d.]+), ([\d.]+)(?:, ([\d.]+))?\)/);
-        if (match && (match[4] === undefined || Number(match[4]) > 0.1)) {
-          return (0.2126 * match[1] + 0.7152 * match[2] + 0.0722 * match[3]) / 255;
-        }
-      }
-      return 1;
-    };
-    if (document.body && background() < 0.35) return "dark-already";
-    darkSheet = adopt(
-      document,
-      "html { filter: invert(0.92) hue-rotate(180deg) !important; background: #fff !important; }" +
-        "img, picture, video, canvas, iframe, embed, object, svg image, [style*='background-image']," +
-        " openarc-tools, openarc-video-viewer { filter: invert(1) hue-rotate(180deg) !important; }"
-    );
-    return "on";
-  };
 
   // MARK: Polling
 

@@ -4,11 +4,14 @@ import Foundation
 
 // MARK: - BrowserPageToolsScript
 
-/// The page side of Reader, the summary card, the video viewer, highlights and
-/// dark mode (`OpenArcPageTools.js`): each call evaluates the tools, which set
+/// The page side of Reader, the summary card, the video viewer and highlights
+/// (`OpenArcPageTools.js`): each call evaluates the tools, which set
 /// themselves up once per document, then one of their functions.
 enum BrowserPageToolsScript {
     static let tools = resource("OpenArcPageTools")
+    /// Adaptive Dark Mode for engines that do not darken pages themselves
+    /// (`OpenArcAdaptiveDarkMode.js`).
+    static let adaptiveDarkMode = resource("OpenArcAdaptiveDarkMode")
     /// Mozilla's Readability, which Reader and summaries read articles with.
     static let readability = resource("Readability") + "\n" + resource("Readability-readerable")
 
@@ -17,6 +20,11 @@ enum BrowserPageToolsScript {
         [readability ? Self.readability : nil, tools, "(function () { return \(expression); })()"]
             .compactMap(\.self)
             .joined(separator: "\n;\n")
+    }
+
+    /// Turns Adaptive Dark Mode on or off in the page; answers the page's verdict.
+    static func setAdaptiveDarkMode(_ on: Bool) -> String {
+        adaptiveDarkMode + "\n;\nwindow.__openArcAdaptiveDarkMode.set(\(on))"
     }
 
     /// A value as a JavaScript literal.
@@ -28,12 +36,17 @@ enum BrowserPageToolsScript {
     }
 
     private static func resource(_ name: String) -> String {
-        guard let url = Bundle.main.url(forResource: name, withExtension: "js"),
+        // The bundle the code is in: the app's, or the test bundle that carries the scripts too.
+        guard let url = Bundle(for: BrowserPageToolsBundleToken.self).url(forResource: name, withExtension: "js"),
               let text = try? String(contentsOf: url, encoding: .utf8)
         else { return "" }
         return text
     }
 }
+
+// MARK: - BrowserPageToolsBundleToken
+
+private final class BrowserPageToolsBundleToken {}
 
 // MARK: - BrowserReaderSettings
 

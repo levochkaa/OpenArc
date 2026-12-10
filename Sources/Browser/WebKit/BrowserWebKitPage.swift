@@ -53,9 +53,14 @@ import WebKit
     /// `window.print()` posts here: WKWebView has no public delegate call for it.
     static let printMessageName = "openArcPrint"
 
+    /// Each frame's Adaptive Dark Mode says here that it started, so a change reaches every frame.
+    fileprivate static let adaptiveDarkModeMessageName = "openArcAdaptiveDarkMode"
+
     // MARK: Private
 
     private static let mediaMessageName = "openArcMedia"
+    /// Adaptive Dark Mode's world: the page sees its styles, not its globals.
+    private static let adaptiveDarkModeWorld = WKContentWorld.world(name: "OpenArcAdaptiveDarkMode")
 
     /// Hands `window.print()` to the app, which shows the same print panel as File › Print.
     private static let printScript = """
@@ -109,6 +114,11 @@ import WebKit
     private var boostsObservation: AnyCancellable?
     private var userScriptsObservation: AnyCancellable?
     private var contentRulesObservation: AnyCancellable?
+    private var darkModeObservation: (any NSObjectProtocol)?
+    /// The frames other than the main one whose Adaptive Dark Mode started in the current document.
+    private var adaptiveDarkModeFrames = [WKFrameInfo]()
+    /// Whether the page runs Boosts and userscripts: a private page does not.
+    private let runsBoosts: Bool
     /// The profile's extensions, which run in this page.
     private weak var extensionHost: BrowserWebKitExtensionHost?
 
@@ -178,6 +188,7 @@ import WebKit
         configuration.userContentController = controller
         // Incognito pages, whose store keeps nothing, run no boosts.
         let runsBoosts = configuration.websiteDataStore.isPersistent
+        self.runsBoosts = runsBoosts
         Self.installUserScripts(
             in: controller,
             mediaToken: mediaToken,
@@ -190,22 +201,12 @@ import WebKit
         // Later documents run the new boosts; the window restyles or reloads the open one.
         self.boostsObservation = BrowserBoostCatalog.shared.changes.sink { [weak self] change in
             guard let self, runsBoosts else { return }
-            Self.installUserScripts(
-                in: webView.configuration.userContentController,
-                mediaToken: mediaToken,
-                boosts: change.new,
-                userScripts: BrowserUserScripts.shared.scripts,
-            )
+            reinstallUserScripts(boosts: change.new)
         }
         // The person's userscripts, from the next document on.
         self.userScriptsObservation = BrowserUserScripts.shared.changes.sink { [weak self] scripts in
             guard let self, runsBoosts else { return }
-            Self.installUserScripts(
-                in: webView.configuration.userContentController,
-                mediaToken: mediaToken,
-                boosts: BrowserBoostCatalog.shared.boosts,
-                userScripts: scripts,
-            )
+            reinstallUserScripts(userScripts: scripts)
         }
         // The blocker's lists for the site in the tab; a new page picks them as it navigates.
         BrowserWebKitContentRules.shared.apply(to: controller, urlString: nil)
@@ -218,6 +219,20 @@ import WebKit
         }
         controller.add(BrowserWebKitMessageProxy(page: self), name: Self.mediaMessageName)
         controller.add(BrowserWebKitMessageProxy(page: self), name: Self.printMessageName)
+        controller.add(
+            BrowserWebKitMessageProxy(page: self),
+            contentWorld: Self.adaptiveDarkModeWorld,
+            name: Self.adaptiveDarkModeMessageName,
+        )
+        // Adaptive Dark Mode, its sites or the appearance changed: later documents start with the new state; the
+        // chrome model turns the open one through `Emulation.setAutoDarkModeOverride`.
+        self.darkModeObservation = NotificationCenter.default.addObserver(
+            forName: BrowserSiteDarkMode.didChange,
+            object: nil,
+            queue: .main,
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.reinstallUserScripts() }
+        }
         webView.page = self
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -292,8 +307,8 @@ import WebKit
         return (try? JSONSerialization.data(withJSONObject: answer)).flatMap { String(data: $0, encoding: .utf8) }
     }
 
-    /// The media observer, then the boosts' scripts, all at document start in every frame; then the person's
-    /// userscripts, each when and where its header asks.
+    /// Adaptive Dark Mode in its own world, then the media observer and the boosts' scripts, all at document start
+    /// in every frame; then the person's userscripts, each when and where its header asks.
     private static func installUserScripts(
         in controller: WKUserContentController,
         mediaToken: String,
@@ -301,6 +316,16 @@ import WebKit
         userScripts: [CoreUserScript],
     ) {
         controller.removeAllUserScripts()
+        let darkMode = BrowserSiteDarkMode.shared
+        if darkMode.isEnabled {
+            controller.addUserScript(WKUserScript(
+                source: BrowserPageToolsScript.adaptiveDarkMode
+                    + "\n;\nwindow.__openArcAdaptiveDarkMode.boot(\(darkMode.bootConfiguration()));",
+                injectionTime: .atDocumentStart,
+                forMainFrameOnly: false,
+                in: adaptiveDarkModeWorld,
+            ))
+        }
         let ownScripts = [mediaObserverScript(token: mediaToken), printScript]
         for source in ownScripts + BrowserBoostScript.webKitUserScripts(for: boosts) {
             controller.addUserScript(WKUserScript(
@@ -544,6 +569,17 @@ import WebKit
             }
             return
         }
+        if method == "Emulation.setEmulatedMedia" {
+            // WebKit pages follow the app's appearance, so `prefers-color-scheme` is dark with it already.
+            completion("{}")
+            return
+        }
+        if method == "Emulation.setAutoDarkModeOverride" {
+            let params = paramsJSON.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) }
+            setAdaptiveDarkMode((params as? [String: Any])?["enabled"] as? Bool ?? false)
+            completion("{}")
+            return
+        }
         guard method == "Runtime.evaluate",
               let data = paramsJSON.data(using: .utf8),
               let params = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
@@ -695,6 +731,9 @@ import WebKit
         observations.removeAll()
         boostsObservation = nil
         userScriptsObservation = nil
+        darkModeObservation.map(NotificationCenter.default.removeObserver)
+        darkModeObservation = nil
+        adaptiveDarkModeFrames.removeAll()
         webView.stopLoading()
         webView.pauseAllMediaPlayback(completionHandler: nil)
         webView.configuration.userContentController.removeAllScriptMessageHandlers()
@@ -708,6 +747,15 @@ import WebKit
     }
 
     // MARK: Fileprivate
+
+    /// A frame's Adaptive Dark Mode started: a new main document forgets the old document's frames.
+    fileprivate func adaptiveDarkModeStarted(in frame: WKFrameInfo) {
+        if frame.isMainFrame {
+            adaptiveDarkModeFrames.removeAll()
+        } else if adaptiveDarkModeFrames.count < 64 {
+            adaptiveDarkModeFrames.append(frame)
+        }
+    }
 
     fileprivate func receiveMediaMessage(_ body: Any) {
         guard let values = body as? [Any], values.count == 5 else { return }
@@ -724,6 +772,30 @@ import WebKit
     fileprivate func webViewDidBecomeFirstResponder() {
         extensionHost?.focus(self)
         delegate?.webKitPageDidBecomeFocused(self)
+    }
+
+    /// The scripts for the next documents, with the Boosts and userscripts given or the current ones.
+    private func reinstallUserScripts(boosts: [BrowserBoost]? = nil, userScripts: [CoreUserScript]? = nil) {
+        guard !isClosed else { return }
+        Self.installUserScripts(
+            in: webView.configuration.userContentController,
+            mediaToken: mediaToken,
+            boosts: runsBoosts ? boosts ?? BrowserBoostCatalog.shared.boosts : [],
+            userScripts: runsBoosts ? userScripts ?? BrowserUserScripts.shared.scripts : [],
+        )
+    }
+
+    // MARK: Adaptive Dark Mode
+
+    /// Turns Adaptive Dark Mode on or off in the shown document: the main frame, which gets the script if it did
+    /// not start with it, and each frame that started with it.
+    private func setAdaptiveDarkMode(_ on: Bool) {
+        let world = Self.adaptiveDarkModeWorld
+        webView.evaluateJavaScript(BrowserPageToolsScript.setAdaptiveDarkMode(on), in: nil, in: world) { _ in }
+        let call = "window.__openArcAdaptiveDarkMode && window.__openArcAdaptiveDarkMode.set(\(on))"
+        for frame in adaptiveDarkModeFrames {
+            webView.evaluateJavaScript(call, in: frame, in: world) { _ in }
+        }
     }
 
     private func observe() {
@@ -1055,6 +1127,10 @@ private final class BrowserWebKitMessageProxy: NSObject, WKScriptMessageHandler 
 
     func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
         MainActor.assumeIsolated {
+            if message.name == BrowserWebKitPage.adaptiveDarkModeMessageName {
+                page?.adaptiveDarkModeStarted(in: message.frameInfo)
+                return
+            }
             guard message.frameInfo.isMainFrame else { return }
             if message.name == BrowserWebKitPage.printMessageName {
                 page?.print()
