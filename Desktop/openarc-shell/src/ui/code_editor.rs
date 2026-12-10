@@ -381,8 +381,12 @@ impl CodeEditor {
     }
 
     /// A printable key types its character when the system's text input does not, as in a panel of an app in the
-    /// background: after the key, unless the text changed by then.
+    /// background (macOS): after the key, unless the text changed by then. Windows sends the character after the
+    /// key, which the fallback would type a second time.
     fn on_key_down(&mut self, event: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if !cfg!(target_os = "macos") {
+            return;
+        }
         let keystroke = &event.keystroke;
         let modifiers = keystroke.modifiers;
         if modifiers.control || modifiers.platform || modifiers.function || modifiers.alt || self.marked_range.is_some()
