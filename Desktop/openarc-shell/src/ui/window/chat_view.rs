@@ -253,6 +253,7 @@ pub(crate) struct ChatView {
     /// Pages asked to close, kept until the engine says they did.
     closing_pages: Vec<(PageId, PageSurface)>,
     _subscription: gpui::Subscription,
+    _dictation_keys: gpui::Subscription,
 }
 
 impl EventEmitter<ChatViewEvent> for ChatView {}
@@ -281,6 +282,23 @@ impl ChatView {
             CodeEditorEvent::Changed => cx.notify(),
             CodeEditorEvent::Blurred => {}
         });
+        // ⌘⇧D (Ctrl+Shift+D) is View ▸ Show Toolbar's too, which the window's keys take before the field's: in the
+        // field it dictates, as the Mac app's `BrowserChatTextView.handleDictationShortcut` takes it first.
+        let this = cx.entity().downgrade();
+        let field = editor.read(cx).focus_handle(cx);
+        let dictation_keys = cx.intercept_keystrokes(move |event, window, cx| {
+            let keys = &event.keystroke;
+            let primary = if cfg!(target_os = "macos") { keys.modifiers.platform } else { keys.modifiers.control };
+            if primary
+                && keys.modifiers.shift
+                && !keys.modifiers.alt
+                && keys.key.eq_ignore_ascii_case("d")
+                && field.is_focused(window)
+            {
+                cx.stop_propagation();
+                this.update(cx, |this, cx| this.toggle_dictation(cx)).ok();
+            }
+        });
         Self {
             chat: None,
             editor,
@@ -295,6 +313,7 @@ impl ChatView {
             html_pages: HashMap::new(),
             closing_pages: Vec::new(),
             _subscription: subscription,
+            _dictation_keys: dictation_keys,
         }
     }
 
@@ -312,6 +331,9 @@ impl ChatView {
             self.closing_pages.retain(|(closing, _)| *closing != page);
         } else if let Some(shown) = self.html_pages.values().find(|shown| shown.page == page) {
             shown.surface.page_created();
+            if let Some(html) = &self.html {
+                html.engine.set_hidden(page, false);
+            }
         }
     }
 
@@ -331,9 +353,6 @@ impl ChatView {
         for id in gone {
             self.close_html_page(&id);
         }
-            if let Some(html) = &self.html {
-                html.engine.set_hidden(page, false);
-            }
         let Some(html) = &self.html else { return };
         let (engine, reserve) = (html.engine.clone(), html.reserve);
         let Some(folder) = cx.try_global::<Chats>().map(|chats| chats.files.root.join("Pages")) else { return };
@@ -357,6 +376,11 @@ impl ChatView {
             surface.set_background(Hsla::from(Theme::for_window(window).content_background), cx);
             // The conversation scrolls: the page is cut to where it shows.
             surface.set_clips_where_shown(true, cx);
+            // The panel is drawn over the window's pages, but not over its own.
+            surface.set_in_panel(true);
+            // A page that keeps no data, where the engine has them, as the Mac app's own web view for it: no cookies,
+            // storage or sign-ins of the browser's.
+            let url = file_url(&file);
             // SAFETY: the surface's handle is live while the surface is, which this panel keeps until the page closed.
             let page = unsafe {
                 if engine.has_private_pages() {
@@ -367,6 +391,8 @@ impl ChatView {
             };
             let Some(page) = page else { continue };
             surface.set_page(page, engine.clone());
+            // It shows as long as the conversation does, as a tab's page does while shown.
+            engine.set_hidden(page, false);
             self.html_pages.insert(id.clone(), HtmlPage { page, surface });
         }
     }
@@ -374,11 +400,6 @@ impl ChatView {
     pub(crate) fn show(&mut self, chat: &str, cx: &mut Context<Self>) {
         if self.chat.as_deref() != Some(chat) {
             let ids: Vec<String> = self.html_pages.keys().cloned().collect();
-            // The panel is drawn over the window's pages, but not over its own.
-            surface.set_in_panel(true);
-            // A page that keeps no data, where the engine has them, as the Mac app's own web view for it: no cookies,
-            // storage or sign-ins of the browser's.
-            let url = file_url(&file);
             for id in ids {
                 self.close_html_page(&id);
             }
@@ -391,8 +412,6 @@ impl ChatView {
         cx.notify();
     }
 
-            // It shows as long as the conversation does, as a tab's page does while shown.
-            engine.set_hidden(page, false);
     pub(crate) fn field_text(&self, cx: &App) -> String {
         self.editor.read(cx).text().to_owned()
     }
@@ -417,6 +436,12 @@ impl ChatView {
     }
 
     fn start_dictation(&mut self, cx: &mut Context<Self>) {
+        // Whisper is the only engine here: without its key nothing is recorded, as nothing could hear it.
+        if crate::chat::dictation::key(cx).trim().is_empty() {
+            self.dictation = Dictation::Failed(t("browser.chat.dictation_missing_key"));
+            cx.notify();
+            return;
+        }
         self.dictation = match openarc_native::microphone::start() {
             Ok(recorder) => {
                 // The voice's levels move the bar a few times a second.
