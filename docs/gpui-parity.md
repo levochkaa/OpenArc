@@ -196,7 +196,23 @@ run (QuickLook's own panel size per copy, as noted below); `devtools-split-open`
 mid-draw; 0.4 % in the run before). Within 3 %: `task-manager`, `about`, `plugin-view`, `max-preview`,
 `-preview-loading`, `max-tidy-done`, `toolbar-customize`, `-reset`, `onboarding-look`, `settings-general`,
 `create-menu`, `easel-word-selected`, `easel-font-mono`, as before (each copy's own processes and name, glyph edges).
-The front and pointer steps keep their results from the 2026-12-09 run below.
+The front and pointer steps keep their results from the 2026-12-09 run below, except those played again below.
+
+**The front and pointer steps, played again (2026-12-10, 17:30–18:10, fresh build).** With nobody at the Mac and
+`--pointer --mac-free`, the groups most likely touched by the night came first, each from the fixture: the sidebar's
+menus and renames, the drags and picks, the Favorites' drags, moving tabs to another window, Peek, Split View, the side
+panel, the first small window, the Library (from `folder-into-space`) and the picks (from the fixture). 57 of the 141 steps
+the background run skipped have a result again: 47 within 1 %, 54 within 2 %. Over the whole scenario, 486 pictures
+compare: 377 within 1 %, 459 within 2 % (median 0.28 %); 84 steps keep the 2026-12-09 results (the window moves, the
+toolbar's and bookmark's drags, the Easel's menus and marks, picture in picture, the swipes, the other small window's steps, hovers and
+tooltips of groups not reached). Found and fixed: a tab held at the sidebar's edge switched Spaces, but the page under the drag
+selected it again in the Space it left, so the window went back with its sidebar stopped halfway (`drag-margin-space`
+99 % to 0.2 %, and `drag-copy`, `link-page`, `link-dragged-in` after it from 99.6 % and 20.5 % to 0.1 %). Open:
+`site-controls`, `-reader-open`, `-dark-open` 38.7–41.8 % also with the copy in front (13.4 % at most on 2026-12-09):
+the popover's glass shows the page behind it darker in GPUI. `export-data`'s AppKit save panel was not found (GPUI's
+opens and is cancelled). `pinned-close-hover` 3.7 % (GPUI's row tooltip already shows at the capture),
+`icon-picker` 6.7 % (as before). `peek-front-*` and `peek-card-*` found no card in either copy after the card closed
+in the step before: unchecked.
 
 **The final run (2026-12-09, Debug build, `./build.sh build` and `parity.py prepare` fresh).** Every step of the
 scenario, 540, with the front and the real pointer allowed while nobody used the Mac
