@@ -20,7 +20,7 @@ use windows::{
             LibraryLoader::GetModuleHandleW,
         },
         UI::{
-            Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT},
+            Input::KeyboardAndMouse::{GetAsyncKeyState, GetKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT},
             WindowsAndMessaging::*,
         },
     },
@@ -64,6 +64,9 @@ struct Page {
     find_text: String,
     /// The page's address, as the blocker asks for requests' pages.
     url: String,
+    /// The `view-source:` address the page was sent to: WebView2 shows the source but reports the page's own
+    /// address, which the shell gets with the prefix back while it is the page's.
+    view_source: Option<String>,
 }
 
 #[derive(Default)]
@@ -98,6 +101,8 @@ thread_local! {
     static INSTALLED: Cell<Option<bool>> = const { Cell::new(None) };
 }
 
+const VIEW_SOURCE: &str = "view-source:";
+
 const HOST_CLASS: PCWSTR = w!("OpenArcWebView2Host");
 const MESSAGE_CLASS: PCWSTR = w!("OpenArcWebView2Messages");
 const RUN: u32 = WM_APP + 0x31;
@@ -112,7 +117,12 @@ thread_local! {
 
 /// Runs `work` from the thread's message loop, after the caller returns.
 fn later(work: impl FnOnce() + 'static) {
-    LATER.with(|later| later.borrow_mut().push_back(Box::new(work)));
+    let waiting = LATER.with(|later| {
+        let mut later = later.borrow_mut();
+        later.push_back(Box::new(work));
+        later.len()
+    });
+    log::debug!("web view work for the message loop ({waiting} waiting)");
     // SAFETY: the message window lives for the process.
     if unsafe { PostMessageW(Some(MESSAGES.with(Cell::get)), RUN_LATER, WPARAM(0), LPARAM(0)) }.is_err() {
         if let Some(work) = LATER.with(|later| later.borrow_mut().pop_back()) {
@@ -185,7 +195,9 @@ unsafe extern "system" fn host_procedure(window: HWND, message: u32, wparam: WPA
 
 unsafe extern "system" fn message_procedure(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if message == RUN_LATER {
-        if let Some(work) = LATER.try_with(|later| later.borrow_mut().pop_front()).ok().flatten() {
+        let work = LATER.try_with(|later| later.borrow_mut().pop_front()).ok().flatten();
+        log::debug!("web view work from the message loop ({})", if work.is_some() { "run" } else { "none" });
+        if let Some(work) = work {
             work();
         }
         return LRESULT(0);
@@ -358,6 +370,7 @@ pub unsafe fn create_page(
         find: None,
         find_text: String::new(),
         url: url.to_owned(),
+        view_source: url.starts_with(VIEW_SOURCE).then(|| url.to_owned()),
     };
     with_state(|state| state.pages.insert(id, page));
     if hidden {
@@ -492,8 +505,10 @@ fn controller(id: PageId) -> Option<ICoreWebView2Controller> {
 
 /// The state of the modifier keys, as the shell numbers them: shift 1, control 2, alt 4, Windows 8.
 fn modifiers() -> u32 {
-    // SAFETY: reads the thread's keyboard state.
-    let down = |key: u16| unsafe { GetKeyState(i32::from(key)) } < 0;
+    // The page's keys go to WebView2's own process, so this thread's keyboard state (`GetKeyState`) has not seen the
+    // modifiers held for them: the keyboard's own state (`GetAsyncKeyState`) has.
+    // SAFETY: reads the thread's and the keyboard's state.
+    let down = |key: u16| unsafe { GetKeyState(i32::from(key)) < 0 || GetAsyncKeyState(i32::from(key)) < 0 };
     let mut flags = 0;
     if down(VK_SHIFT.0) {
         flags |= 1;
@@ -539,12 +554,20 @@ fn set_up(
             &SourceChangedEventHandler::create(Box::new(move |sender, _| {
                 if let Some(sender) = sender {
                     let url = take(|value| sender.Source(value));
-                    with_state(|state| {
-                        if let Some(page) = state.pages.get_mut(&id) {
-                            page.url = url.clone();
+                    let shown = with_state(|state| {
+                        let page = state.pages.get_mut(&id)?;
+                        page.url = url.clone();
+                        // WebView2 reports a source view at the address of the page it shows.
+                        let source_shown = page
+                            .view_source
+                            .as_deref()
+                            .is_some_and(|source| &source[VIEW_SOURCE.len()..] == url.as_str());
+                        if !source_shown {
+                            page.view_source = None;
                         }
+                        page.view_source.clone()
                     });
-                    emit(PageEvent::AddressChanged(id, url));
+                    emit(PageEvent::AddressChanged(id, shown.unwrap_or(url)));
                 }
                 Ok(())
             })),
@@ -576,6 +599,7 @@ fn set_up(
             &NavigationStartingEventHandler::create(Box::new(move |sender, args| {
                 let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
                 let url = take(|value| args.Uri(value));
+                log::debug!("web view page {id} starts navigating to {url}");
                 close_dialogs(id);
                 install_scripts(id, &sender, &url);
                 starting_loading.set(true);
@@ -600,11 +624,21 @@ fn set_up(
         );
         let completed_loading = loading.clone();
         let _ = webview.add_NavigationCompleted(
-            &NavigationCompletedEventHandler::create(Box::new(move |sender, _| {
+            &NavigationCompletedEventHandler::create(Box::new(move |sender, args| {
+                if let Some(args) = &args {
+                    let mut success = BOOL(0);
+                    let mut status = COREWEBVIEW2_WEB_ERROR_STATUS::default();
+                    let _ = args.IsSuccess(&mut success);
+                    let _ = args.WebErrorStatus(&mut status);
+                    log::debug!(
+                        "web view page {id} navigation completed: success {} status {}",
+                        success.as_bool(),
+                        status.0
+                    );
+                }
                 if let Some(sender) = sender {
                     completed_loading.set(false);
                     report_loading(&sender, false);
-                    read_certificates(id);
                 }
                 Ok(())
             })),
@@ -774,7 +808,9 @@ fn set_up(
                 }
                 let mut key = 0u32;
                 let _ = args.VirtualKey(&mut key);
-                if let Some(reserved) = crate::reserved_key(key as i32, modifiers()) {
+                let held = modifiers();
+                log::debug!("web view page {id} key {key:#x} with modifiers {held}");
+                if let Some(reserved) = crate::reserved_key(key as i32, held) {
                     let _ = args.SetHandled(true);
                     emit(PageEvent::ReservedKey(id, reserved));
                 }
@@ -782,6 +818,26 @@ fn set_up(
             })),
             &mut token,
         );
+        // The page's certificate chain, as DevTools' security domain reports the page's visible security state at
+        // each change (the network domain's `getCertificate` answers WebView2 with no chain).
+        if let Ok(receiver) = webview.GetDevToolsProtocolEventReceiver(w!("Security.visibleSecurityStateChanged")) {
+            let _ = receiver.add_DevToolsProtocolEventReceived(
+                &DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, args| {
+                    if let Some(args) = args {
+                        let json = take(|value| args.ParameterObjectAsJson(value));
+                        let chain = certificates_of(&json);
+                        with_state(|state| state.certificates.insert(id, chain));
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            );
+            let _ = webview.CallDevToolsProtocolMethod(
+                w!("Security.enable"),
+                w!("{}"),
+                &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(()))),
+            );
+        }
         apply_extensions(id, &webview);
         let profile = with_state(|state| state.pages.get(&id).map(|page| page.profile.clone())).unwrap_or_default();
         let cookies = with_state(|state| state.cookies.remove(&profile)).unwrap_or_default();
@@ -949,6 +1005,7 @@ fn new_window(opener: PageId, args: ICoreWebView2NewWindowRequestedEventArgs) {
                     find: None,
                     find_text: String::new(),
                     url: url.clone(),
+                    view_source: None,
                 },
             )
         });
@@ -1409,10 +1466,16 @@ pub unsafe fn attach_page(page: PageId, parent: *mut c_void) -> bool {
 
 pub fn load(page: PageId, url: &str) {
     let url = url.to_owned();
+    with_state(|state| {
+        if let Some(page) = state.pages.get_mut(&page) {
+            page.view_source = url.starts_with(VIEW_SOURCE).then(|| url.clone());
+        }
+    });
     later(move || {
         when_ready(page, move |webview| {
             // SAFETY: a live web view.
-            let _ = unsafe { webview.Navigate(&HSTRING::from(url.as_str())) };
+            let navigated = unsafe { webview.Navigate(&HSTRING::from(url.as_str())) };
+            log::debug!("web view page {page} navigates to {url}: {navigated:?}");
         });
     });
 }
@@ -1720,42 +1783,21 @@ pub fn process_id(_page: PageId) -> Option<u32> {
     None
 }
 
-/// The chain DevTools' `Network.getCertificate` gave for the page's origin as its last navigation completed.
+/// The page's certificate chain, leaf first, as its visible security state last gave it.
 pub fn certificate_chain(page: PageId) -> Vec<Vec<u8>> {
     with_state(|state| state.certificates.get(&page).cloned()).unwrap_or_default()
 }
 
-/// Reads the page's certificate chain for its origin, kept for [`certificate_chain`], which answers at once.
-fn read_certificates(id: PageId) {
-    let url = with_state(|state| state.pages.get(&id).map(|page| page.url.clone())).unwrap_or_default();
-    if !url.starts_with("https:") {
-        with_state(|state| state.certificates.remove(&id));
-        return;
-    }
-    let params = serde_json::json!({ "origin": origin_of(&url) }).to_string();
-    // DevTools answers `getCertificate` only with its network domain on.
-    devtools(
-        id,
-        "Network.enable",
-        "{}",
-        Box::new(move |_| {
-            devtools(
-                id,
-                "Network.getCertificate",
-                &params,
-                Box::new(move |answer| {
-                    let chain: Vec<Vec<u8>> = answer
-                        .and_then(|answer| serde_json::from_str::<serde_json::Value>(&answer).ok())
-                        .and_then(|answer| answer["tableNames"].as_array().cloned())
-                        .unwrap_or_default()
-                        .iter()
-                        .filter_map(|entry| entry.as_str().and_then(crate::base64_decode))
-                        .collect();
-                    with_state(|state| state.certificates.insert(id, chain));
-                }),
-            );
-        }),
-    );
+/// The chain in `Security.visibleSecurityStateChanged`'s parameters (each certificate as base64 DER); none for a page
+/// without one.
+fn certificates_of(json: &str) -> Vec<Vec<u8>> {
+    serde_json::from_str::<serde_json::Value>(json)
+        .ok()
+        .and_then(|value| value["visibleSecurityState"]["certificateSecurityState"]["certificate"].as_array().cloned())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|entry| entry.as_str().and_then(crate::base64_decode))
+        .collect()
 }
 
 /// The profile's extensions (the core's `webkit_pages::page_extensions` as JSON): its pages run them from their next
