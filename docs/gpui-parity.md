@@ -2143,7 +2143,12 @@ release, evaluate, Save Page, zoom, content settings and Reload past the cache. 
 Version 8 hands the shell a page's beforeunload question (Chrome's app-modal dialog, `tab_modal_dialog_manager.cc`)
 and its HTTP sign-in prompt (`login_handler_views.cc`, answered with `page_login_answer`; until the shell draws its
 form, the prompt is cancelled), and prints through the system's print dialog (`page_print`, Chrome's basic printing:
-Chrome's print preview is a dialog of the hidden window). In Chrome's process on Linux Chrome rewrites its process
+Chrome's print preview is a dialog of the hidden window). Chrome on Linux asks the desktop portal for that dialog;
+outside a desktop session (no XDG_CURRENT_DESKTOP, as on the check's bare X server) the portal can be on the bus with
+no desktop to show it on and never answers, and the page waited for it, so there the shell starts Chrome without it
+(`--disable-features=LinuxXdgPrintPortal`, `launch.rs`) and Chrome's own GTK dialog shows. On Windows 11 the dialog
+is the system's own, which Explorer hosts (an `ApplicationFrameWindow` titled with the app's name, then "Print" in
+the system's language). In Chrome's process on Linux Chrome rewrites its process
 title over its arguments, so `std::env::args()` read one long string there (a copy's runtime suffix took the rest of
 the line with it); the shell reads the arguments Chrome hands it at attach (`launch::args`).
 
@@ -2223,9 +2228,15 @@ view of the dialog before handing Chrome the answer, which Chrome's tab-modal di
 stayed blocked. On Windows a page hidden behind another tab and shown again stayed blank and took no input (its view
 had lost its windows); the layer now attaches the page to its view anew as it shows. The renderers' names reached the
 check only for the first renderer on Windows, as the control file answers on one line. On Windows `fullscreen-in`
-takes the person's screen for a moment (the window goes into full screen on the desktop the check runs in). Not
-checked live: the HTTP sign-in prompt (it reaches the shell; its form is the shell's to draw) and printing (the
-system's print dialog would come up on the person's screen).
+takes the person's screen for a moment (the window goes into full screen on the desktop the check runs in).
+
+HTTP sign-in and printing, checked live on both (2026-12-10): the check's page server has a Basic sign-in endpoint
+(`parity/pages/auth_server.py`, a test account for the run's loopback only). `http-auth-page` shows the shell's
+Sign in form, a wrong pair asks again (`http-auth-wrong`) and the test account loads the page (`http-auth-right`).
+`print-dialog` captures the system's print dialog (`print-dialog-system.png`: GTK's on Linux, Windows 11's own on
+Windows), `print-cancelled` cancels it and the page loads its next address (`devtools-page`). With no window manager
+on Xvfb the keyboard stays with no window once the dialog closes, so the Linux driver gives it back to the shell's
+window.
 
 The shell's pop-up cards on Windows (permission and password prompts, the downloads tray) are square, and Windows
 rounds their windows (DWM, 8 points), as it rounds the command bar's: a 12-point card left the window's own light

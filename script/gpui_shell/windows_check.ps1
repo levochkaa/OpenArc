@@ -372,18 +372,48 @@ public static class ShellWindow {
     return best;
   }
 
-  // A shown top-level window of these processes with exactly this title (a system dialog of the engine's, as Print).
+  // A shown top-level window of a system dialog of the engine's (Print): one of these processes' with exactly this
+  // title, or the system's own dialog, which Windows 11 hosts outside the app (an ApplicationFrameWindow of
+  // Explorer's) and titles with the app's name first, the rest in the system's language ("OpenArc", a dash, "Print").
   public static IntPtr Titled(uint[] pids, string text) {
     IntPtr found = IntPtr.Zero;
     EnumWindows((window, data) => {
+      if (!IsWindowVisible(window)) return true;
       uint owner; GetWindowThreadProcessId(window, out owner);
-      if (Array.IndexOf(pids, owner) >= 0 && IsWindowVisible(window)) {
-        var title = new System.Text.StringBuilder(256); GetWindowText(window, title, 256);
-        if (title.ToString() == text) { found = window; return false; }
-      }
+      var title = new System.Text.StringBuilder(256); GetWindowText(window, title, 256);
+      var name = new System.Text.StringBuilder(128); GetClassName(window, name, 128);
+      bool ours = Array.IndexOf(pids, owner) >= 0 && title.ToString() == text;
+      bool hosted = name.ToString() == "ApplicationFrameWindow" && title.ToString().StartsWith("OpenArc ");
+      if (ours || hosted) { found = window; return false; }
       return true;
     }, IntPtr.Zero);
     return found;
+  }
+
+  // What the screen shows where this window is (a dialog another process may draw).
+  public static void ScreenOf(IntPtr hwnd, string path) {
+    RECT r; GetWindowRect(hwnd, out r);
+    using (var bitmap = new Bitmap(Math.Max(1, r.Right - r.Left), Math.Max(1, r.Bottom - r.Top))) {
+      using (var g = Graphics.FromImage(bitmap)) {
+        g.CopyFromScreen(r.Left, r.Top, 0, 0, bitmap.Size);
+      }
+      bitmap.Save(path, ImageFormat.Png);
+    }
+  }
+
+  // Every shown top-level window of the desktop, whichever process it is of: handle, process id, class, title.
+  public static string Desktop() {
+    var lines = new System.Text.StringBuilder();
+    EnumWindows((window, data) => {
+      if (IsWindowVisible(window)) {
+        uint owner; GetWindowThreadProcessId(window, out owner);
+        var name = new System.Text.StringBuilder(128); GetClassName(window, name, 128);
+        var title = new System.Text.StringBuilder(256); GetWindowText(window, title, 256);
+        lines.AppendFormat("{0}\t{1}\t{2}\t{3}\n", window, owner, name, title);
+      }
+      return true;
+    }, IntPtr.Zero);
+    return lines.ToString();
   }
 
   // Every top-level window of these processes, shown or not: handle, visible, class, title.
@@ -422,7 +452,7 @@ function Invoke-InDesktopSession {
   if (Test-Path $result) { Get-Content $result }
 }
 
-if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "close", "wheel", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-close") -and
+if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "close", "wheel", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-close", "desktop-windows") -and
     (Get-Process -Id $PID).SessionId -eq 0) {
   Invoke-InDesktopSession
   exit
@@ -492,13 +522,14 @@ switch ($Action) {
   }
   "titled-shot" {
     $window = [ShellWindow]::Titled([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }), $A1)
-    if ($window -ne [IntPtr]::Zero) { [ShellWindow]::Capture($window, $A2); "saved $A2" } else { "none" }
+    if ($window -ne [IntPtr]::Zero) { [ShellWindow]::ScreenOf($window, $A2); "saved $A2" } else { "none" }
   }
   "titled-close" {
     $window = [ShellWindow]::Titled([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }), $A1)
     if ($window -ne [IntPtr]::Zero) { [ShellWindow]::Close($window); "closing" } else { "none" }
   }
   "forget-credentials" { [ShellWindow]::Forget($A1) }
+  "desktop-windows" { [ShellWindow]::Desktop() }
   "all-windows" { [ShellWindow]::All([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id })) }
   "processes" {
     $ids = @(Shell-Processes | ForEach-Object { $_.Id })
