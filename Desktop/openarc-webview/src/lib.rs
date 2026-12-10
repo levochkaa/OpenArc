@@ -324,8 +324,14 @@ pub fn set_request_filter(filter: impl Fn(&str, &str, i64) -> bool + 'static) {
     platform::set_request_filter(Box::new(filter));
 }
 
-/// The extensions a profile runs: the system web views run none of Chromium's, so this keeps nothing.
-pub fn set_extensions(_profile_key: &str, _json: &str) {}
+/// The extensions the profile kept at `profile_key` runs in its pages (the core's `webkit_pages::page_extensions` as
+/// JSON): WebView2 adds Chromium's extensions to its profile; WebKitGTK runs none.
+pub fn set_extensions(profile_key: &str, json: &str) {
+    #[cfg(windows)]
+    webview2::set_extensions(profile_key, json);
+    #[cfg(not(windows))]
+    let _ = (profile_key, json);
+}
 
 pub fn remove_extension_data(_profile_key: &str, _id: &str) {}
 
@@ -377,10 +383,11 @@ pub unsafe fn create_ephemeral_page(
     parent: *mut std::ffi::c_void,
     url: &str,
     hidden: bool,
-    _extensions_key: Option<&str>,
+    extensions_key: Option<&str>,
 ) -> Option<PageId> {
-    // SAFETY: the caller vouches for `parent`.
-    let page = unsafe { platform::create_page(parent, url, hidden, None, true) }?;
+    // SAFETY: the caller vouches for `parent`. Private pages keep no data; WebView2 makes them in the InPrivate side
+    // of the profile whose extensions they run.
+    let page = unsafe { platform::create_page(parent, url, hidden, extensions_key, true) }?;
     FIRST_LOADS.with(|loads| loads.borrow_mut().insert(page, url.to_owned()));
     Some(page)
 }

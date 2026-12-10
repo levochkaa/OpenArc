@@ -141,11 +141,20 @@ pub(super) fn engine_row(colors: &Colors, window: &Window) -> AnyElement {
     controls::setting_row(
         Some("engine"),
         t("browser.settings.engine"),
-        Some(t(detail)),
+        Some(engine_detail(detail)),
         controls::picker_column(popup),
         colors,
     )
     .into_any_element()
+}
+
+/// The Engine row's note: on Windows and Linux it names the system's web view where the Mac's names WebKit.
+fn engine_detail(key: &str) -> String {
+    let text = t(key);
+    if cfg!(target_os = "macos") {
+        return text;
+    }
+    text.replace("WebKit", crate::engine::webkit::display_name())
 }
 
 /// An engine's name in the pop-up: the system's web view by its own name on Windows and Linux.

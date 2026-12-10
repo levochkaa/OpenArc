@@ -380,7 +380,8 @@ impl PageEngine for WebKitEngine {
         profile_path: Option<&str>,
     ) -> Option<PageId> {
         let profile = profile_path.or(self.default_profile.as_deref());
-        #[cfg(target_os = "macos")]
+        // WebKitGTK runs no extensions.
+        #[cfg(not(target_os = "linux"))]
         if let Some(profile) = profile {
             sync_extensions(profile, false);
         }
@@ -391,7 +392,7 @@ impl PageEngine for WebKitEngine {
     unsafe fn create_private_page(&self, parent: *mut c_void, url: &str, hidden: bool) -> Option<PageId> {
         // A private window's pages run the window profile's extensions allowed in private browsing.
         let profile = self.default_profile.as_deref();
-        #[cfg(target_os = "macos")]
+        #[cfg(not(target_os = "linux"))]
         if let Some(profile) = profile {
             sync_extensions(profile, false);
         }

@@ -82,6 +82,12 @@ struct State {
     menus: HashMap<PageId, (ICoreWebView2ContextMenuRequestedEventArgs, ICoreWebView2Deferral)>,
     /// Cookies a profile gets before its next page's first navigation (`add_cookies`).
     cookies: HashMap<String, Vec<serde_json::Value>>,
+    /// The extensions each profile runs (`set_extensions`): id and folder, and whether private pages run it.
+    extensions: HashMap<String, Vec<(String, String, bool)>>,
+    /// The profiles whose WebView2 profile has the extensions above.
+    extensions_applied: std::collections::HashSet<String>,
+    /// Each page's certificate chain, leaf first, as DER, read as its navigations complete.
+    certificates: HashMap<PageId, Vec<Vec<u8>>>,
 }
 
 thread_local! {
@@ -364,6 +370,8 @@ fn with_environment(work: impl FnOnce(&ICoreWebView2Environment) + 'static) {
         scheme.set_has_authority_component(true);
         scheme.set_allowed_origins(vec!["*".to_owned()]);
         options.set_scheme_registrations(vec![Some(scheme.into())]);
+        // The profile's Chromium extensions run in its pages, as WebKit's run them on the Mac.
+        options.set_are_browser_extensions_enabled(true);
     }
     let options: ICoreWebView2EnvironmentOptions = options.into();
     let handler = CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(move |result, environment| {
@@ -565,6 +573,7 @@ fn set_up(
                 if let Some(sender) = sender {
                     completed_loading.set(false);
                     report_loading(&sender, false);
+                    read_certificates(id);
                 }
                 Ok(())
             })),
@@ -733,6 +742,7 @@ fn set_up(
             })),
             &mut token,
         );
+        apply_extensions(id, &webview);
         let profile = with_state(|state| state.pages.get(&id).map(|page| page.profile.clone())).unwrap_or_default();
         let cookies = with_state(|state| state.cookies.remove(&profile)).unwrap_or_default();
         if !cookies.is_empty() {
@@ -1367,6 +1377,7 @@ pub fn set_bounds(page: PageId, (x, y, width, height): (i32, i32, i32, i32)) {
 }
 
 pub fn close(page: PageId) {
+    with_state(|state| state.certificates.remove(&page));
     withdraw_prompts(page);
     close_dialogs(page);
     if let Some((_, deferral)) = with_state(|state| state.menus.remove(&page)) {
@@ -1607,8 +1618,130 @@ pub fn process_id(_page: PageId) -> Option<u32> {
     None
 }
 
-pub fn certificate_chain(_page: PageId) -> Vec<Vec<u8>> {
-    Vec::new()
+/// The chain DevTools' `Network.getCertificate` gave for the page's origin as its last navigation completed.
+pub fn certificate_chain(page: PageId) -> Vec<Vec<u8>> {
+    with_state(|state| state.certificates.get(&page).cloned()).unwrap_or_default()
+}
+
+/// Reads the page's certificate chain for its origin, kept for [`certificate_chain`], which answers at once.
+fn read_certificates(id: PageId) {
+    let url = with_state(|state| state.pages.get(&id).map(|page| page.url.clone())).unwrap_or_default();
+    if !url.starts_with("https:") {
+        with_state(|state| state.certificates.remove(&id));
+        return;
+    }
+    let params = serde_json::json!({ "origin": origin_of(&url) }).to_string();
+    devtools(
+        id,
+        "Network.getCertificate",
+        &params,
+        Box::new(move |answer| {
+            let chain: Vec<Vec<u8>> = answer
+                .and_then(|answer| serde_json::from_str::<serde_json::Value>(&answer).ok())
+                .and_then(|answer| answer["tableNames"].as_array().cloned())
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|entry| entry.as_str().and_then(crate::base64_decode))
+                .collect();
+            with_state(|state| state.certificates.insert(id, chain));
+        }),
+    );
+}
+
+/// The profile's extensions (the core's `webkit_pages::page_extensions` as JSON): its pages run them from their next
+/// page on.
+pub fn set_extensions(profile_key: &str, json: &str) {
+    let entries: Vec<serde_json::Value> = serde_json::from_str(json).unwrap_or_default();
+    let wanted: Vec<(String, String, bool)> = entries
+        .iter()
+        .filter_map(|entry| {
+            Some((
+                entry["id"].as_str()?.to_owned(),
+                entry["directory"].as_str()?.to_owned(),
+                entry["allowsPrivate"].as_bool().unwrap_or(false),
+            ))
+        })
+        .collect();
+    let profile = profile_name(Some(profile_key));
+    with_state(|state| {
+        if state.extensions.get(&profile) != Some(&wanted) {
+            state.extensions.insert(profile.clone(), wanted);
+            state.extensions_applied.remove(&profile);
+        }
+    });
+}
+
+/// Gives the page's WebView2 profile the extensions its profile runs, once a change: adds the missing ones from their
+/// folders and removes those the profile no longer runs. A private window's pages (the window profile's InPrivate
+/// profile) run those allowed in private browsing.
+fn apply_extensions(id: PageId, webview: &ICoreWebView2) {
+    let Some((profile, private)) =
+        with_state(|state| state.pages.get(&id).map(|page| (page.profile.clone(), page.private)))
+    else {
+        return;
+    };
+    let key = if private { format!("{profile} private") } else { profile.clone() };
+    let source = profile;
+    let wanted: Vec<(String, String)> = with_state(|state| {
+        if state.extensions_applied.contains(&key) {
+            return None;
+        }
+        let entries = state.extensions.get(&source)?;
+        state.extensions_applied.insert(key);
+        Some(
+            entries
+                .iter()
+                .filter(|(_, _, allows_private)| !private || *allows_private)
+                .map(|(id, directory, _)| (id.clone(), directory.clone()))
+                .collect(),
+        )
+    })
+    .unwrap_or_default();
+    // SAFETY: COM calls on the live web view's profile.
+    unsafe {
+        let Ok(profile) = webview
+            .cast::<ICoreWebView2_13>()
+            .and_then(|webview| webview.Profile())
+            .and_then(|profile| profile.cast::<ICoreWebView2Profile7>())
+        else {
+            return;
+        };
+        let adding = profile.clone();
+        let _ = profile.GetBrowserExtensions(&ProfileGetBrowserExtensionsCompletedHandler::create(Box::new(
+            move |_, list| {
+                let mut installed = Vec::new();
+                if let Some(list) = list {
+                    let mut count = 0u32;
+                    let _ = list.Count(&mut count);
+                    for index in 0..count {
+                        if let Ok(extension) = list.GetValueAtIndex(index) {
+                            installed.push((take(|value| extension.Id(value)), extension));
+                        }
+                    }
+                }
+                for (id, extension) in &installed {
+                    if !wanted.iter().any(|(wanted_id, _)| wanted_id == id) {
+                        let _ = extension.Remove(&BrowserExtensionRemoveCompletedHandler::create(Box::new(|_| Ok(()))));
+                    }
+                }
+                for (id, directory) in &wanted {
+                    if installed.iter().any(|(installed_id, _)| installed_id == id) {
+                        continue;
+                    }
+                    let _ = adding.AddBrowserExtension(
+                        &HSTRING::from(directory.as_str()),
+                        &ProfileAddBrowserExtensionCompletedHandler::create(Box::new(|result, _| {
+                            if let Err(error) = result {
+                                log::error!("WebView2 did not add an extension: {error}");
+                            }
+                            Ok(())
+                        })),
+                    );
+                }
+                Ok(())
+            },
+        )));
+    }
 }
 
 /// WebView2's own DevTools, in a window of their own.
