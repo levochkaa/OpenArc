@@ -1834,10 +1834,14 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Markdown answers, step rows, question cards, the message field with model, reasoning and Fast, the Models list).
   `linux_check.py` and `windows_check.py` run the chat's steps (`chat-show` to `chat-hide`: installed from the
   release, OpenAI's sign-in page reached, the callback answered by `chat_stub.py`, a message the stand-in model
-  answers by opening a page through `browser_open`, a question card); both pass through the answer on 2026-12-10. Left: Ask in Chat sends only once the agent is signed in, which the
-  copies are not; off the Mac a `show_html` page is a card with Open in Tab (no inline web view), dictation is the
-  Mac's only, an answer's text is not selectable, and on Windows a page the agent opens in the background takes the
-  keyboard from the message field (the check shows the panel again before its next message).
+  answers by opening a page through `browser_open`, a question card); both pass through the answer on 2026-12-10. A page `show_html` shows sits in the conversation in a page of its
+  own under its title and Open in Tab, as on the Mac (`chat-html`: Linux, Windows, and the Mac's GPUI panel with
+  `OPENARC_GPUI_CHAT=1`, 2026-12-10); answers and messages select with the pointer and copy; the microphone button
+  and Ctrl+Shift+D in the field dictate through Whisper with the key and language in Settings ▸ Advanced ▸ Chat
+  (waveIn, PulseAudio), and say the key is missing before recording without one; on Windows a page the agent makes
+  in the background no longer takes the keyboard from the field. Left: Ask in Chat sends only once the agent is
+  signed in, which the copies are not; dictation's recording and Whisper's answer are unchecked live (no microphone
+  is used in checks); the check still shows the panel again before its next message.
 - Settings ▸ Passwords (`configurePasswords`). GPUI (`settings/passwords.rs`): a tab of its own after Profiles, its
   intro, a profile picker with more than one profile, the chosen profile's sign-ins (its own keychain service);
   Copy asks for Touch ID or the Mac's password once (`BrowserGPUIAuthentication.swift`, `OpenArcAuthentication`,
