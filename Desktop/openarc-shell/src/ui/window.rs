@@ -294,6 +294,8 @@ use area_capture::AreaCaptureHost as _;
 pub(crate) mod boosts;
 mod bookmarks_bar;
 use boosts::BoostsHost as _;
+pub(crate) mod auto_archive;
+pub(crate) use auto_archive::expiry_scheduling_state;
 mod control;
 #[cfg(target_os = "macos")]
 mod chat_panel;
@@ -354,6 +356,8 @@ mod web_app_install;
 pub use web_app_install::InstallCurrentSiteAsApp;
 mod webkit_addons;
 pub use webkit_addons::{AddAddonToWebKitPages, RemoveWebKitAddon};
+#[cfg(target_os = "macos")]
+pub(crate) use webkit_addons::{check_addon_updates, start_addon_updates};
 mod plugins;
 mod split;
 mod portrait;
@@ -857,6 +861,8 @@ impl BrowserWindow {
                 this.came_forward(cx);
                 this.refresh_live_folders_if_due(window, cx);
                 this.refresh_extensions(cx);
+                // As the Mac app's window does as it comes forward.
+                this.archive_expired_today_tabs(window, cx);
             }
         }));
         // Open pages turn dark or light with the appearance, as Adaptive Dark Mode and a site's exception decide.
@@ -878,6 +884,7 @@ impl BrowserWindow {
             this.load_restored_pages(window, cx);
         }
         this.refresh_extensions(cx);
+        this.start_automatic_archival(window, cx);
         if this.session.shown_tab().is_none() {
             this.open_command_bar(CommandBarMode::NewTab, window, cx);
         }
@@ -1820,6 +1827,12 @@ impl BrowserWindow {
 
     /// Closes a tab as a person does: a tab of Today goes to the Archive, as the Mac app archives it.
     fn close_tab_id(&mut self, tab: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_tab_id_with(tab, true, window, cx);
+    }
+
+    /// Closes a tab, a Today tab into the Archive; Undo brings it back when `registers_undo`, as for every tab the
+    /// person closes, and not for one archived by itself.
+    fn close_tab_id_with(&mut self, tab: &str, registers_undo: bool, window: &mut Window, cx: &mut Context<Self>) {
         let archived = self
             .session
             .tab_record(tab)
@@ -1839,6 +1852,7 @@ impl BrowserWindow {
         if self.session.tab(tab).is_some() {
             return;
         }
+        let place = place.filter(|_| registers_undo);
         let Some(storage) = &self.storage else {
             if let Some(place) = place {
                 self.session.record_closed(record, place, None);

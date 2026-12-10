@@ -3,3 +3,4 @@ openarc-subdirectory.patch
 window-print.patch
 hand-over-url.patch
 content-blocking-subdomains.patch
+openarc-linux.patch

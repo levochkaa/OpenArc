@@ -1,0 +1,101 @@
+Prompts with an icon: Window::prompt_with_icon shows an image file's bytes in place of the app's icon, as an
+NSAlert's icon on macOS (PlatformWindow::prompt_with_icon; elsewhere the icon is left out and the prompt is the
+same). The shell's add-on install prompt shows the add-on's icon so.
+
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
+index c7469c5a..2ad9e3d7 100644
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
+@@ -1332,6 +1332,19 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+         detail: Option<&str>,
+         answers: &[PromptButton],
+     ) -> Option<oneshot::Receiver<usize>>;
++    /// A prompt showing `icon` (an image file's bytes) in place of the app's icon, where the platform can; elsewhere
++    /// the icon is left out.
++    fn prompt_with_icon(
++        &self,
++        level: PromptLevel,
++        msg: &str,
++        detail: Option<&str>,
++        answers: &[PromptButton],
++        icon: Option<&[u8]>,
++    ) -> Option<oneshot::Receiver<usize>> {
++        let _ = icon;
++        self.prompt(level, msg, detail, answers)
++    }
+     fn activate(&self);
+     /// Requests that the operating system draw attention to this window.
+     fn request_attention(&self) {}
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index ae0da62c..71e7ef5f 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -7820,6 +7820,23 @@ impl Window {
+         answers: &[T],
+         cx: &mut App,
+     ) -> oneshot::Receiver<usize>
++    where
++        T: Clone + Into<PromptButton>,
++    {
++        self.prompt_with_icon(level, message, detail, answers, None, cx)
++    }
++
++    /// [`Self::prompt`] with `icon` (an image file's bytes) in place of the app's icon, where the platform's dialog
++    /// shows one.
++    pub fn prompt_with_icon<T>(
++        &mut self,
++        level: PromptLevel,
++        message: &str,
++        detail: Option<&str>,
++        answers: &[T],
++        icon: Option<&[u8]>,
++        cx: &mut App,
++    ) -> oneshot::Receiver<usize>
+     where
+         T: Clone + Into<PromptButton>,
+     {
+@@ -7836,7 +7853,7 @@ impl Window {
+         let receiver = match &prompt_builder {
+             PromptBuilder::Default => self
+                 .platform_window
+-                .prompt(level, message, detail, &answers)
++                .prompt_with_icon(level, message, detail, &answers, icon)
+                 .unwrap_or_else(|| {
+                     self.build_custom_prompt(&prompt_builder, level, message, detail, &answers, cx)
+                 }),
+diff --git a/gpui_macos/src/window.rs b/gpui_macos/src/window.rs
+index 34012ba1..c9cf96c2 100644
+--- a/gpui_macos/src/window.rs
++++ b/gpui_macos/src/window.rs
+@@ -1822,6 +1822,17 @@ impl PlatformWindow for MacWindow {
+         msg: &str,
+         detail: Option<&str>,
+         answers: &[PromptButton],
++    ) -> Option<oneshot::Receiver<usize>> {
++        self.prompt_with_icon(level, msg, detail, answers, None)
++    }
++
++    fn prompt_with_icon(
++        &self,
++        level: PromptLevel,
++        msg: &str,
++        detail: Option<&str>,
++        answers: &[PromptButton],
++        icon: Option<&[u8]>,
+     ) -> Option<oneshot::Receiver<usize>> {
+         // NSAlert's first button keeps Return and Cancel keeps Escape, but the keyboard
+         // focus (and therefore Space) defaults to Cancel, leaving the middle button of
+@@ -1849,6 +1860,13 @@ impl PlatformWindow for MacWindow {
+             alert.setInformativeText(detail_text.as_ref());
+         }
+ 
++        if let Some(icon) = icon {
++            let data = objc2_foundation::NSData::with_bytes(icon);
++            if let Some(image) = objc2_app_kit::NSImage::initWithData(objc2_app_kit::NSImage::alloc(), &data) {
++                unsafe { alert.setIcon(Some(&image)) };
++            }
++        }
++
+         let mut initial_focus_button: Option<Retained<NSButton>> = None;
+         for (ix, answer) in answers.iter().enumerate() {
+             let title = NSString::from_str(answer.label());

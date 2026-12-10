@@ -1,0 +1,99 @@
+/*
+ * The X11 side of OpenArc's Ladybird host on Linux: one window per page inside the shell's page holder, which shows
+ * the frames Ladybird's Compositor presents and takes the page's pointer and keyboard input. Kept apart from
+ * Ladybird's headers, whose names (None, Bool, Status …) Xlib's macros would replace.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+#pragma once
+
+#include <cstdint>
+#include <functional>
+
+namespace OpenArcX11 {
+
+struct Event {
+    enum class Type {
+        MouseMove,
+        MouseDown,
+        MouseUp,
+        Wheel,
+        Leave,
+        KeyDown,
+        KeyUp,
+        Focused,
+        Unfocused,
+        Exposed,
+    };
+    Type type { Type::MouseMove };
+    std::uint64_t window { 0 };
+    int x { 0 };
+    int y { 0 };
+    int root_x { 0 };
+    int root_y { 0 };
+    // 1 left, 2 middle, 3 right, 8 back, 9 forward.
+    int button { 0 };
+    // X's modifier and button state (ShiftMask, ControlMask, Mod1Mask, Mod4Mask, Button1Mask …).
+    unsigned state { 0 };
+    int click_count { 0 };
+    // Wheel notches: down and right are positive.
+    int wheel_x { 0 };
+    int wheel_y { 0 };
+    // The key's symbol with the modifiers applied, and the one without them (a letter's lower case).
+    unsigned keysym { 0 };
+    unsigned base_keysym { 0 };
+    // The key's X keycode: the evdev code plus 8.
+    unsigned keycode { 0 };
+    // The text the key types, as one code point (0 for none).
+    std::uint32_t code_point { 0 };
+    bool repeat { false };
+};
+
+// X's modifier masks, for the side that may not include Xlib.
+constexpr unsigned ShiftMask = 1 << 0;
+constexpr unsigned ControlMask = 1 << 2;
+constexpr unsigned AltMask = 1 << 3;
+constexpr unsigned SuperMask = 1 << 6;
+constexpr unsigned Button1Mask = 1 << 8;
+constexpr unsigned Button2Mask = 1 << 9;
+constexpr unsigned Button3Mask = 1 << 10;
+
+// The connection to the display in $DISPLAY; false without one.
+bool open_display();
+int connection_fd();
+// The screen's size in pixels.
+void screen_size(int& width, int& height);
+
+// A page window inside `parent` (the shell's page holder), unmapped until shown.
+std::uint64_t create_window(std::uint64_t parent, int width, int height);
+void destroy_window(std::uint64_t window);
+void set_bounds(std::uint64_t window, int x, int y, int width, int height);
+void set_visible(std::uint64_t window, bool visible);
+// Takes the keyboard for the page window, as a page's own window does when clicked.
+void focus(std::uint64_t window);
+bool has_focus(std::uint64_t window);
+// Shows a frame: `pixels` are 32-bit BGRA rows of `pitch` bytes. The rest of the window shows `background`
+// (0xRRGGBB).
+void paint(std::uint64_t window, std::uint8_t const* pixels, int width, int height, int pitch, std::uint32_t background);
+
+enum class Cursor {
+    Arrow,
+    Hand,
+    Text,
+    Crosshair,
+    Move,
+    Wait,
+    ResizeColumn,
+    ResizeRow,
+    NotAllowed,
+    Help,
+    Hidden,
+};
+void set_cursor(std::uint64_t window, Cursor);
+
+// Hands every pending event to `handler`.
+void process_events(std::function<void(Event const&)> const& handler);
+void flush();
+
+}

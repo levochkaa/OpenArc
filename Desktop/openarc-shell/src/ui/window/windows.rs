@@ -1017,6 +1017,13 @@ pub(crate) fn front_spaces(cx: &App) -> (Vec<openarc_core::sync::model::CoreSpac
     (view.session.spaces().to_vec(), Some(view.session.selected_space().id.clone()))
 }
 
+/// Archives expired Today tabs in the window that keeps the profile's session, after Settings changed their time.
+pub(crate) fn archive_expired_today_tabs(cx: &mut App) {
+    for handle in browser_windows(cx) {
+        handle.update(cx, |view, window, cx| view.archive_expired_today_tabs(window, cx)).ok();
+    }
+}
+
 /// The front window's session as the store keeps it, for Settings' Export Data.
 pub(crate) fn front_session_snapshot(cx: &App) -> Option<openarc_core::sync::model::CoreSessionSnapshot> {
     front(cx).and_then(|front| front.read(cx).ok()).map(|view| view.session.snapshot())

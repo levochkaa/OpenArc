@@ -224,10 +224,33 @@ pub fn check_addon_archive(archive: &[u8], hash: &str) -> Result<(), String> {
 /// Unpacks a checked `.xpi` into `Staging/<uuid>` of the profile's library and reads its manifest; entries that
 /// would land outside the folder are refused, as ZIPFoundation refuses them. `amo_guid` and `slug` are AMO's.
 pub fn stage_addon(profile: &Path, archive: &[u8], amo_guid: &str, slug: &str) -> Result<StagedAddon, AddonError> {
+    stage(profile, archive, amo_guid, slug, None)
+}
+
+/// Unpacks a newer version of the installed add-on `updating`, as [`stage_addon`] does: only that add-on's own
+/// record may already have its ID.
+pub fn stage_addon_update(
+    profile: &Path,
+    archive: &[u8],
+    amo_guid: &str,
+    slug: &str,
+    updating: &str,
+) -> Result<StagedAddon, AddonError> {
+    stage(profile, archive, amo_guid, slug, Some(updating))
+}
+
+fn stage(
+    profile: &Path,
+    archive: &[u8],
+    amo_guid: &str,
+    slug: &str,
+    updating: Option<&str>,
+) -> Result<StagedAddon, AddonError> {
     let root = library_root(profile);
     let existing = records(&root);
     let known = |id: &str| {
-        existing.iter().find(|record| {
+        let other = |record: &&Value| updating.is_none_or(|updating| text(record, "id") != Some(updating));
+        existing.iter().filter(other).find(|record| {
             text(record, "id") == Some(id)
                 || (text(record, "source") == Some(SOURCE_FIREFOX) && text(record, "storeIdentifier") == Some(slug))
         })
@@ -327,6 +350,76 @@ pub fn commit_addon(profile: &Path, staged: &StagedAddon, now: i64) -> std::io::
     all.retain(|existing| text(existing, "id") != Some(staged.id.as_str()));
     all.push(record);
     save_records(&root, &all)
+}
+
+/// An add-on whose update check is due: its ID, its AMO slug and the version installed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AddonUpdateCheck {
+    pub id: String,
+    pub slug: String,
+    pub version: String,
+}
+
+/// The profile's add-ons whose daily update check is due at `now` (seconds since 1970), as the Mac app's
+/// `checkForUpdates` picks them: never checked, checked `interval` seconds ago or more, or in the future.
+pub fn addons_due_for_update(profile: &Path, now: f64, interval: f64) -> Vec<AddonUpdateCheck> {
+    records(&library_root(profile))
+        .iter()
+        .filter(|record| text(record, "source") == Some(SOURCE_FIREFOX))
+        .filter(|record| {
+            let last = text(record, "lastUpdateCheck").and_then(crate::sync::dates::parse);
+            super::store::update_is_due(last, now, interval)
+        })
+        .filter_map(|record| {
+            Some(AddonUpdateCheck {
+                id: text(record, "id")?.to_owned(),
+                slug: text(record, "storeIdentifier")?.to_owned(),
+                version: text(record, "version").unwrap_or_default().to_owned(),
+            })
+        })
+        .collect()
+}
+
+/// Notes that the add-ons `ids` were checked at `now`, as the Mac app sets `lastUpdateCheck` after a check.
+pub fn mark_addons_checked(profile: &Path, ids: &[String], now: i64) -> std::io::Result<()> {
+    let root = library_root(profile);
+    let mut all = records(&root);
+    let date = iso8601(now);
+    for record in &mut all {
+        if text(record, "id").is_some_and(|id| ids.iter().any(|checked| checked == id))
+            && let Some(object) = record.as_object_mut()
+        {
+            object.insert("lastUpdateCheck".to_owned(), Value::String(date.clone()));
+        }
+    }
+    save_records(&root, &all)
+}
+
+/// A staged update takes its add-on's place: the files go to a new `Installed/<uuid>` folder (so a loaded page
+/// reloads it), and the record keeps its grants and settings with the new name, version and unsupported features,
+/// as the Mac app's `commit` keeps an existing record. Returns the folder the old files were in, to remove once
+/// pages have let go of them.
+pub fn commit_addon_update(profile: &Path, staged: &StagedAddon, now: i64) -> std::io::Result<Option<PathBuf>> {
+    let root = library_root(profile);
+    let mut all = records(&root);
+    let Some(record) = all.iter_mut().find(|record| text(record, "id") == Some(staged.id.as_str())) else {
+        return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "The add-on is no longer installed."));
+    };
+    let installed = root.join("Installed");
+    fs::create_dir_all(&installed)?;
+    let folder = new_uuid();
+    fs::rename(&staged.staging, installed.join(&folder))?;
+    let old = text(record, "directory")
+        .map(|folder| if folder.starts_with('/') { PathBuf::from(folder) } else { installed.join(folder) });
+    if let Some(object) = record.as_object_mut() {
+        object.insert("directory".to_owned(), Value::String(folder));
+        object.insert("name".to_owned(), Value::String(staged.name.clone()));
+        object.insert("version".to_owned(), Value::String(staged.version.clone()));
+        object.insert("unsupportedFeatures".to_owned(), json!(staged.unsupported_features));
+        object.insert("lastUpdateCheck".to_owned(), Value::String(iso8601(now)));
+    }
+    save_records(&root, &all)?;
+    Ok(old)
 }
 
 /// Removes an add-on: its record and its files. Its WebKit storage is the platform's to clear. Returns whether it
@@ -470,6 +563,35 @@ mod tests {
         assert!(remove_addon(&profile, "dark@example"));
         assert!(!Path::new(&loaded[0].directory).exists());
         assert!(page_extensions(&profile).is_empty());
+        fs::remove_dir_all(profile).ok();
+    }
+
+    #[test]
+    fn an_update_takes_a_new_folder_and_keeps_the_grants() {
+        let profile = temporary("update");
+        let manifest = |version: &str| {
+            format!(
+                r#"{{"manifest_version":2,"name":"Dark","version":"{version}","permissions":["storage"],
+                    "browser_specific_settings":{{"gecko":{{"id":"dark@example"}}}}}}"#
+            )
+        };
+        let staged = stage_addon(&profile, &xpi(&manifest("4.9")), "{amo-guid}", "dark").unwrap();
+        commit_addon(&profile, &staged, 1_796_895_000).unwrap();
+        let day = 86_400.;
+        assert!(addons_due_for_update(&profile, 1_796_895_000. + 3600., day).is_empty());
+        let due = addons_due_for_update(&profile, 1_796_895_000. + day, day);
+        assert_eq!(due, [AddonUpdateCheck { id: "dark@example".into(), slug: "dark".into(), version: "4.9".into() }]);
+        mark_addons_checked(&profile, &["dark@example".to_owned()], 1_796_895_000 + 86_400).unwrap();
+        assert!(addons_due_for_update(&profile, 1_796_895_000. + day + 60., day).is_empty());
+        let before = page_extensions(&profile)[0].clone();
+        let newer = stage_addon_update(&profile, &xpi(&manifest("5.0")), "{amo-guid}", "dark", "dark@example").unwrap();
+        let old = commit_addon_update(&profile, &newer, 1_796_895_000 + 2 * 86_400).unwrap();
+        assert_eq!(old.as_deref(), Some(Path::new(&before.directory)));
+        let after = page_extensions(&profile)[0].clone();
+        assert_ne!(after.directory, before.directory);
+        assert_eq!((after.base_host, after.granted_permissions), (before.base_host, before.granted_permissions));
+        assert_eq!(addons(&profile)[0].version, "5.0");
+        assert_eq!(records(&library_root(&profile))[0]["lastUpdateCheck"], "2026-12-12T09:30:00Z");
         fs::remove_dir_all(profile).ok();
     }
 

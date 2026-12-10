@@ -21,6 +21,11 @@ impl BrowserWindow {
             self.engine.installed_extensions(&profile).map(|json| extensions::parse(&json)).unwrap_or_default();
         let pinned = extensions::pinned(&installed);
         if installed != self.extensions || pinned != self.pinned_extensions {
+            // WebKit pages keep Chromium's extensions on or off in step.
+            #[cfg(target_os = "macos")]
+            if installed != self.extensions {
+                crate::engine::webkit::chromium_extensions_changed();
+            }
             self.extensions = installed;
             self.pinned_extensions = pinned;
             cx.notify();
