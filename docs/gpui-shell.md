@@ -350,6 +350,9 @@ slot.
   calls run from the message loop, `openarc_native::on_message_loop`, and GPUI patch 0031 sends an activated window's
   modifiers from the executor; a click run logs none.)
 - Linux: the CEF sandbox, native Wayland, IME into pages, and fonts beyond the first installed of a short list of desktop faces (`theme::choose_ui_font`).
+- Linux on Mesa 25's software renderer (llvmpipe without DRI3, as Ubuntu 24.04 in a VM or container without a GPU
+  has): the windows open and lay out but show nothing, black, with GL and with Vulkan left out; Mesa 23 (Ubuntu
+  22.04) shows them. A desktop with a GPU driver is not affected.
 - What of the AppKit interface the shell still lacks or draws differently is listed feature by feature in
   [gpui-parity.md](gpui-parity.md) (its inventory, and **Where it stands** for the measured differences).
 - Sync: the shell runs the core's sync service with the account ([gpui-parity.md](gpui-parity.md), **Sync**); on
