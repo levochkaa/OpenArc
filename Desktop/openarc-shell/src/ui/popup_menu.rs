@@ -445,7 +445,10 @@ impl MenuPanel {
             }
             _ => {
                 // A row's first letter, as the platforms' menus take one: the next row starting with it.
-                let Some(typed) = keystroke.key_char.as_ref().and_then(|typed| typed.chars().next()) else {
+                // The key's character, or its name where it is one (a key press with no text of its own, as Windows
+                // posts a bare key).
+                let named = Some(keystroke.key.as_str()).filter(|key| key.chars().count() == 1);
+                let Some(typed) = keystroke.key_char.as_deref().or(named).and_then(|typed| typed.chars().next()) else {
                     return;
                 };
                 if keystroke.modifiers.control || keystroke.modifiers.alt || typed.is_control() {
@@ -730,6 +733,22 @@ fn open_panel(
     match opened {
         Ok(handle) => {
             listed.windows.borrow_mut().push(handle.into());
+            if focus {
+                // The page a right click opened the menu from may take the keyboard back as it handles the click's
+                // release (Windows): the menu takes it again once that is done.
+                cx.spawn(async move |cx| {
+                    cx.background_executor().timer(Duration::from_millis(150)).await;
+                    handle
+                        .update(cx, |panel, window, cx| {
+                            if !window.is_window_active() || !panel.focus.is_focused(window) {
+                                window.activate_window();
+                                window.focus(&panel.focus, cx);
+                            }
+                        })
+                        .ok();
+                })
+                .detach();
+            }
             Some(handle)
         }
         Err(error) => {

@@ -54,6 +54,7 @@ public static class ShellWindow {
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
   [DllImport("user32.dll")] static extern IntPtr GetFocus();
+  [DllImport("user32.dll")] static extern IntPtr GetActiveWindow();
   [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool attach);
   [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
   [DllImport("user32.dll")] static extern bool GetKeyboardState(byte[] state);
@@ -174,6 +175,19 @@ public static class ShellWindow {
       return true;
     }, IntPtr.Zero);
     return lines.ToString();
+  }
+
+  // The window with the keyboard in the shell's thread, and the active one: handle and class each.
+  public static string FocusedWindows(IntPtr hwnd) {
+    IntPtr focus = Focused(hwnd);
+    uint pid; uint thread = GetWindowThreadProcessId(hwnd, out pid);
+    uint mine = GetCurrentThreadId();
+    AttachThreadInput(mine, thread, true);
+    IntPtr active = GetActiveWindow();
+    AttachThreadInput(mine, thread, false);
+    var a = new System.Text.StringBuilder(128); GetClassName(focus, a, 128);
+    var b = new System.Text.StringBuilder(128); GetClassName(active, b, 128);
+    return "focus=" + focus + " " + a + " active=" + active + " " + b;
   }
 
   public static void Move(IntPtr hwnd, int x, int y) {
@@ -337,7 +351,7 @@ function Invoke-InDesktopSession {
   if (Test-Path $result) { Get-Content $result }
 }
 
-if ($Action -in @("shot", "windows", "tree", "click", "rclick", "move", "text", "key", "close", "wheel", "all-windows", "forget-credentials", "screen-shot") -and
+if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "move", "text", "key", "close", "wheel", "all-windows", "forget-credentials", "screen-shot") -and
     (Get-Process -Id $PID).SessionId -eq 0) {
   Invoke-InDesktopSession
   exit
@@ -390,6 +404,7 @@ switch ($Action) {
   "rclick" { [ShellWindow]::RightClick((Shell-Window), [int]$A1, [int]$A2); "right-clicked" }
   "move" { [ShellWindow]::Move((Shell-Window), [int]$A1, [int]$A2); "moved" }
   "tree" { [ShellWindow]::Tree((Shell-Window)) }
+  "focused" { [ShellWindow]::FocusedWindows((Shell-Window)) }
   "text" { [ShellWindow]::Text((Shell-Window), $A1); "typed" }
   "key" { [ShellWindow]::Key((Shell-Window), [int]$A1, $A2 -eq "ctrl"); "pressed" }
   "wheel" { [ShellWindow]::Wheel((Shell-Window), [int]$A1, [int]$A2, [int]$A3); "scrolled" }

@@ -694,8 +694,8 @@ def shell_ui_steps(driver: Driver, open_location) -> list[Step]:
     return [
         ("page-menu-page", open_location(f"{site}/blue.html"), dict(shown="Blue")),
         ("page-menu", lambda: driver.right_click_page(0.6, 0.5), menu_has("Back", "Reload", "View Page Source", "Inspect")),
-        # The keyboard chooses: a row's first letter, then Return.
-        ("page-menu-chosen", lambda: (driver.key("v"), time.sleep(0.3), driver.key("Return")),
+        # The keyboard chooses: Down past Back and Reload (Forward is disabled) to View Page Source, then Return.
+        ("page-menu-chosen", lambda: ([(driver.key("Down"), time.sleep(0.2)) for _ in range(3)], driver.key("Return")),
          dict(menu=None, url=lambda url: (url or "").startswith("view-source:"))),
         ("row-menu", right_click_row("Orange"), menu_has("Copy Link", "Archive Tab")),
         ("row-menu-closed", lambda: driver.key("Escape"), dict(menu=None)),

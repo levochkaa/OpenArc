@@ -40,7 +40,7 @@ CHAT = "check-chat"
 PORT = 47731
 SUFFIX = "parity-check"
 # Windows' virtual keys.
-KEYS = {"Return": "13", "Escape": "27", "Tab": "9", "v": "86", "space": "32"}
+KEYS = {"Return": "13", "Escape": "27", "Tab": "9", "v": "86", "space": "32", "Down": "40", "Up": "38"}
 
 
 def ssh(host: str, command: str, check: bool = True, timeout: int = 120) -> str:
@@ -194,6 +194,9 @@ class Windows(Driver):
     def key(self, name: str) -> None:
         if name == "ctrl+a":
             windows("key", "65", "ctrl")
+        elif len(name) == 1:
+            # A letter is its character: a posted key press makes none, where a real one is translated into it.
+            windows("text", name)
         else:
             windows("key", KEYS[name])
 
