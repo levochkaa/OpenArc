@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Notifications</title>
+<style>html,body{margin:0;height:100%;background:#e8f0ff;color:#234;font:600 24px system-ui,sans-serif}
+body{display:flex;align-items:center;justify-content:center}</style>
+<body>A click asks to show notifications.</body>
+<script>
+// The answer goes to the title as the site's permission then stands.
+document.addEventListener("click", () => {
+  document.title = "Notifications asked";
+  Notification.requestPermission().then((value) => (document.title = `Notifications ${value}`));
+});
+</script>

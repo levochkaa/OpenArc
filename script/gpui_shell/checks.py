@@ -234,6 +234,7 @@ def scenario(driver: Driver) -> list[Step]:
         ("library-open", press("action openarc::ViewLibrary"), dict(library="Downloads")),
         ("library-spaces", press("action openarc::ManageSpaces"), dict(library="Spaces")),
         *engine_steps(driver, open_location, find),
+        *(ladybird_steps(driver, open_location, find) if getattr(driver, "ladybird", False) else []),
         *chat_steps(driver),
     ]
 
@@ -471,6 +472,99 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         # The task manager names each renderer by its tabs: the engine tells each page's renderer.
         ("renderer-names", lambda: None, renderer_named),
         ("sandbox", lambda: None, lambda state: driver.sandbox()),
+    ]
+
+
+def ladybird_steps(driver: Driver, open_location, find) -> list[Step]:
+    """Ladybird beside the Chrome engine (docs/engine-switching.md): the tabs move to it at their address and back, and
+    its pages do what the Mac app's Ladybird pages do: the app's openarc:// pages, find, kept sign-ins, dialogs, the
+    permission prompt, downloads into the run's folder, the built-in blocker, a web sign-in's callback, fullscreen."""
+    site = driver.site
+    answers: dict[str, str] = {}
+
+    def switch(key: str):
+        def run():
+            answers[key] = driver.command(f"engine {key}", timeout=60)
+        return run
+
+    def engines() -> dict[str, str]:
+        """The active engine and each tab's: `active=ladybird; Title=ladybird; …`."""
+        listed = {}
+        for part in driver.command("engines").split("; "):
+            name, _, engine = part.rpartition("=")
+            listed[name] = engine
+        return listed
+
+    def all_on(key: str):
+        def check(state: dict) -> list[str]:
+            problems = [] if (answers.get(key) or "").startswith("live") else [f"engine {key} answered {answers.get(key)!r}"]
+            listed = engines()
+            if listed.get("active") != key:
+                problems.append(f"pages open on {listed.get('active')!r}")
+            problems += [f"{title!r} is on {engine}" for title, engine in listed.items() if title != "active" and engine != key]
+            return problems
+        return check
+
+    def shown_on_ladybird(title: str):
+        def check(state: dict) -> list[str]:
+            problems = expect(state, shown=title) if isinstance(title, str) else []
+            shown = state.get("shown") or ""
+            if callable(title) and not title(shown):
+                problems.append(f"shown is {shown!r}")
+            engine = engines().get(shown)
+            if engine != "ladybird":
+                problems.append(f"{shown!r} is on {engine!r}")
+            return problems
+        return check
+
+    def downloaded(state: dict) -> list[str]:
+        items = [item for item in state.get("download_items") or [] if item.split(" ", 1)[0].endswith(".pdf")]
+        if not items:
+            return [f"no PDF among {state.get('download_items')!r}"]
+        name, status, path = items[-1].split(" ", 2)
+        problems = [] if status == "Complete" else [f"{name} is {status}"]
+        if not path.startswith(driver.downloads_folder):
+            problems.append(f"{name} went to {path}, not {driver.downloads_folder}")
+        elif not driver.downloaded(path):
+            problems.append(f"{path} is not on disk")
+        return problems
+
+    return [
+        ("ladybird-switch", switch("ladybird"), all_on("ladybird")),
+        ("ladybird-page", open_location(f"{site}/blue.html"), shown_on_ladybird("Blue")),
+        ("ladybird-internal-page", open_location("openarc://extensions"),
+         shown_on_ladybird(lambda title: "Ladybird" in title)),
+        ("ladybird-find-page", open_location(f"{site}/article.html"),
+         shown_on_ladybird(lambda title: title.startswith("A Long"))),
+        ("ladybird-find", find("posuere"), dict(find_bar=True, find_matches=lambda count: (count or 0) >= 2)),
+        ("ladybird-find-closed", lambda: driver.key("Escape"), dict(find_bar=False)),
+        # The sign-in the Chrome engine's steps kept is offered on Ladybird's page and fills its form.
+        ("ladybird-password-fill-asked", open_location(f"{site}/engine-login.html"),
+         dict(password=lambda text: (text or "").startswith("fill ") and USERNAME in text)),
+        ("ladybird-password-filled", lambda: driver.command("password fill"), dict(shown=f"Sign in filled {USERNAME}")),
+        ("ladybird-dialog-page", open_location(f"{site}/engine-dialog.html"), shown_on_ladybird("Dialogs")),
+        ("ladybird-dialog-confirm", lambda: driver.click_page(0.6, 0.5), dict(dialog=lambda title: bool(title))),
+        ("ladybird-dialog-prompt", lambda: driver.key("Return"), dict(dialog=lambda title: bool(title))),
+        ("ladybird-dialog-answered", lambda: driver.key("Return"), dict(dialog=None, shown="Confirmed parity")),
+        ("ladybird-permission-page", open_location(f"{site}/engine-notifications.html"),
+         shown_on_ladybird("Notifications")),
+        ("ladybird-permission-asked", lambda: driver.click_page(0.6, 0.5),
+         dict(permission=lambda text: "notifications" in (text or ""))),
+        # Block cancels Ladybird's request, as in the Mac app: Ladybird keeps no answer of its own, so the page reads
+        # its permission as still to ask.
+        ("ladybird-permission-blocked", lambda: driver.command("permission block"),
+         dict(permission=None, shown="Notifications default")),
+        ("ladybird-download", open_location(f"{site}/download-document.html"), downloaded),
+        ("ladybird-blocker", open_location(f"{site}/engine-blocked.html"),
+         dict(shown=lambda title: (title or "").startswith("Blocker ad blocked tracker blocked"))),
+        ("ladybird-handover-page", open_location(f"{site}/engine-handover.html"), shown_on_ladybird("Hand over")),
+        ("ladybird-handover-sign-in", lambda: driver.click_page(0.6, 0.25),
+         dict(handed_over=lambda url: (url or "").startswith("openarc-auth://callback"))),
+        ("ladybird-fullscreen-page", open_location(f"{site}/engine-fullscreen.html"),
+         dict(shown="Fullscreen out", page_fullscreen=False)),
+        ("ladybird-fullscreen-in", lambda: driver.click_page(0.6, 0.5), dict(shown="Fullscreen in", page_fullscreen=True)),
+        ("ladybird-fullscreen-escape", lambda: driver.key("Escape"), dict(shown="Fullscreen out", page_fullscreen=False)),
+        ("ladybird-back", switch("chrome"), all_on("chrome")),
     ]
 
 

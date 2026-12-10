@@ -366,6 +366,12 @@ linux_build() {
     cp -u \$OPENARC_CEF_DIR/Release/*.so \$OPENARC_CEF_DIR/Release/*.bin $LINUX_DIR/
     cp -ru \$OPENARC_CEF_DIR/Resources/* $LINUX_DIR/
     cp --remove-destination target/$profile/openarc $LINUX_DIR/
+    # OpenArc's Ladybird engine (script/ladybird_linux.sh), once it is packaged: ladybird/ beside the program.
+    if [ -x \$HOME/ladybird-linux/dist/bin/openarc-ladybird ]; then
+      pkill -f \"^$LINUX_DIR/ladybird/\" || true
+      mkdir -p $LINUX_DIR/ladybird
+      rsync -a --delete \$HOME/ladybird-linux/dist/ $LINUX_DIR/ladybird/
+    fi
     # The built-in blocker's lists, beside the program (content_blocking.rs): a launch on CEF and its system web
     # view block with them.
     cp -u ../Sources/Browser/Resources/filter-list-*.txt $LINUX_DIR/

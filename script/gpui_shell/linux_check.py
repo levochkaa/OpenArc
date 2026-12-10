@@ -46,6 +46,8 @@ def x(command: str) -> str:
 
 class Linux(Driver):
     name = "linux"
+    # Ladybird's process beside the Chrome engine (script/ladybird_linux.sh), laid out by linux-build.
+    ladybird = True
     report = WORK / "linux"
     site = f"openarc-parity.localhost:{PORT}"
     local_site = f"127.0.0.1:{PORT}"
