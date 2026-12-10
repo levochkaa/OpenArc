@@ -4159,6 +4159,16 @@ SCENARIO.append({"name": "interface-theme", "settle": 1.0, "interface_theme": IN
 INTERFACE_THEME_LAYOUT = {
     "type": {"family": "Avenir Next", "scale": 1.1, "rowSize": 15},
     "metrics": {"rowHeight": 30, "rowSpacing": 2, "rowRadius": 6, "sidebarWidth": 260},
+# Export Data (Settings ▸ Advanced; run by name, with --pointer): the real pointer scrolls to the button and clicks
+# it, the save panel shows with OpenArc-session.json, and Cancel closes it. (Save would write into Documents, where
+# both panels start: Go to Folder typed into the panel did not reach it.)
+EXPORT_DATA_STEPS: list[dict] = [
+    {"name": "export-data-pane", "settings": "Advanced", "settle": 1.5},
+    {"name": "export-data", "settings": "Advanced", "settings_press": "browser.settings.export-data",
+     "settings_pointer": True, "settings_scroll": 20, "pointer": True, "sheet_width": 2000, "settle": 1.5,
+     "answer": "Cancel"},
+]
+SCENARIO.extend(EXPORT_DATA_STEPS)
     "layout": {"hide": ["navigationButtons", "spaces", "library"]},
 }
 SCENARIO.append({"name": "interface-theme-layout", "settle": 1.0, "interface_theme": INTERFACE_THEME_LAYOUT})
@@ -4431,7 +4441,10 @@ def settings_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
 def settings_sheet_step(step: dict, copies: tuple[Copy, Copy], out: Path, result: dict) -> dict:
     """Presses a control of the shown pane (`presses` times) and captures the alert sheet it opens over Settings (a
     window of its own), then answers it with `answer`. For a pop-up, `settings_choices` names the items chosen in turn
-    (one press each), the last one opening the sheet."""
+    (one press each), the last one opening the sheet. With `settings_pointer` the real pointer clicks the control,
+    its copy brought to the front; `sheet_width` is the widest window taken for the sheet (a save panel's is wider);
+    `save_to` names a folder the save panel goes to (⇧⌘G, each copy a folder of its own there) before Save, the
+    result saying whether `saved` came to be in it."""
     name = step["name"]
     shots = {}
     choices = step.get("settings_choices", [])
@@ -4443,6 +4456,29 @@ def settings_sheet_step(step: dict, copies: tuple[Copy, Copy], out: Path, result
             return True
         # The pop-up's menu runs its loop as it opens; its item is pressed over accessibility.
         time.sleep(0.8)
+        if step.get("settings_pointer"):
+            run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
+                 f"{copy.pid})?.activate(options: [])"], check=False)
+            time.sleep(0.8)
+            window = settings_window(copy)
+            if window and step.get("settings_scroll"):
+                # The pointer's wheel scrolls the pane down to the control, as a person's does.
+                bounds = window["bounds"]
+                move_pointer(bounds["x"] + bounds["width"] / 2, bounds["y"] + bounds["height"] * 0.6)
+                run(["/usr/bin/swift", "-e", "import CoreGraphics; import Foundation\n"
+                     f"for _ in 0..<{step['settings_scroll']} {{ CGEvent(scrollWheelEvent2Source: nil, units: .line, "
+                     "wheelCount: 1, wheel1: -5, wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap); usleep(30000) }"],
+                    check=False)
+                note_own_input()
+                time.sleep(1.0)
+            elements = copy.elements(step["settings_press"])
+            if not elements:
+                return False
+            x, y, width, height = elements[0]["frame"]
+            move_pointer(x + width / 2, y + height / 2)
+            time.sleep(0.2)
+            click_at(x + width / 2, y + height / 2)
+            return True
         return bool(wait_until(lambda: run([str(BIN / "ax"), "menupress", str(copy.pid), choice],
                                            check=False).returncode == 0, 5, 0.5))
 
@@ -4455,15 +4491,19 @@ def settings_sheet_step(step: dict, copies: tuple[Copy, Copy], out: Path, result
             for _ in range(step.get("presses", 1) - 1):
                 copy.press(step["settings_press"])
                 time.sleep(0.8)
-        known = {w["window_id"] for w in cua("list_windows", {"pid": copy.pid}).get("windows", [])}
+        # A save panel may be the system's panel service's window, not the copy's.
+        service = step.get("sheet_width", 600) > 600
+        listed = {} if service else {"pid": copy.pid}
+        known = {w["window_id"] for w in cua("list_windows", listed).get("windows", [])}
         if not press(copy, choices[-1] if choices else None):
             result[f"{copy.kind}_problem"] = f"no control {step['settings_press']}"
             continue
 
         def sheet() -> dict | None:
-            found = cua("list_windows", {"pid": copy.pid}).get("windows", [])
+            found = cua("list_windows", listed).get("windows", [])
             return next((w for w in found if w["window_id"] not in known and w.get("is_on_screen")
-                         and w["bounds"]["width"] < 600), None)
+                         and w["bounds"]["width"] < step.get("sheet_width", 600)
+                         and (w.get("pid") == copy.pid or "Save" in (w.get("app_name") or ""))), None)
         window = wait_until(sheet, 5, 0.3)
         if window is None:
             result[f"{copy.kind}_problem"] = "no sheet"
@@ -4473,7 +4513,20 @@ def settings_sheet_step(step: dict, copies: tuple[Copy, Copy], out: Path, result
         # A sheet's capture holds its parents too: its own rect is cut out of it.
         capture_settings(copy, window, path)
         shots[copy.kind] = path
-        if step.get("answer") and run([str(BIN / "ax"), "presslabel", str(copy.pid), step["answer"]],
+        panel = window.get("pid") or copy.pid
+        result[f"{copy.kind}_panel"] = window.get("app_name")
+        if "save_to" in step:
+            folder = Path(step["save_to"]) / copy.kind
+            folder.mkdir(parents=True, exist_ok=True)
+            # Go to Folder, the folder's path, then back in the panel.
+            run([str(BIN / "ax"), "post", str(panel), "cmd+shift+g"], check=False)
+            time.sleep(1.0)
+            run([str(BIN / "ax"), "type", str(panel), str(folder)], check=False)
+            time.sleep(0.5)
+            run([str(BIN / "ax"), "post", str(panel), "return"], check=False)
+            note_own_input()
+            time.sleep(1.0)
+        if step.get("answer") and run([str(BIN / "ax"), "presslabel", str(panel), step["answer"]],
                                       check=False).returncode:
             result[f"{copy.kind}_problem"] = f"no button {step['answer']!r}"
         note_own_input()
@@ -4483,6 +4536,9 @@ def settings_sheet_step(step: dict, copies: tuple[Copy, Copy], out: Path, result
         result["differs"] = 1.0
     return result
 
+        if "save_to" in step:
+            saved = Path(step["save_to"]) / copy.kind / step.get("saved", "")
+            result[f"{copy.kind}_saved"] = bool(wait_until(saved.exists, 5, 0.3))
 
 # MARK: - Comparing
 

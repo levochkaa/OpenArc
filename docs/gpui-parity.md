@@ -1787,7 +1787,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   sharing,
   new-document app. Export Data (Advanced) saves the front window's session where the person chooses as the Mac
   app's recovery export does (`OpenArc-session.json`, its `BrowserTabSessionSnapshot` shape, pretty-printed with
-  sorted keys: the core's `session_recovery_json`, unit-tested against that shape). Left: web sign-in works on the
+  sorted keys: the core's `session_recovery_json`, unit-tested against that shape). Checked live with the pointer (`export-data`, scrolled to the button and
+  clicked): the shell's save panel opens on `OpenArc-session.json` in Documents and Save writes the front window's
+  session there in the recovery export's shape (2026-12-10). Left: web sign-in works on the
   Mac's Chrome engine and Ladybird only (see **Accounts** below); a profile's Open is unavailable (profiles belong
   to Spaces in the shell); Update Now reloads the lists the AppKit interface downloaded instead of downloading;
   Max's banner and feature pictures are drawn by the shim from `BrowserMaxSettingsViewController`'s and
