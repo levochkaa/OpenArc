@@ -166,3 +166,113 @@ and `OPENARC_WINDOWS_SIGN_PASSWORD` sign with a `.pfx` through `osslsigncode` in
 without a signature is signed, then the installer and the uninstaller as NSIS writes them; timestamps come from
 `OPENARC_WINDOWS_TIMESTAMP_URL` (default DigiCert's). A new certificate starts without SmartScreen reputation, which
 grows with downloads; Trusted Signing and EV certificates start with more.
+
+## Linux
+
+The Linux app is the GPUI shell ([gpui-shell.md](gpui-shell.md)) with CEF, the Chrome engine and Ladybird
+([ladybird-engine.md](ladybird-engine.md#linux)), built on the Linux build host (Ubuntu 22.04, so glibc 2.35 or newer)
+and shipped three ways, uploaded to the same GitHub release as the Mac's archives with the update feed
+`desktop-linux.json` beside them:
+
+| File | Installs to | Updates |
+| --- | --- | --- |
+| `OpenArc-Linux-<version>-<build>-x86_64.AppImage` (and its `.zsync`) | wherever it is saved; runs without installing | replaces itself |
+| `openarc_<version>.<build>-1_amd64.deb` | `/opt/openarc`, `openarc` on the PATH | the toast opens the download page |
+| `openarc-<version>.<build>-1.x86_64.rpm` | the same | the same |
+
+Version and build number are the Mac's (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`, compiled in by
+`Desktop/openarc-update`); the packages' version is `<version>.<build>`, so dpkg and rpm order builds as Sparkle does.
+
+```bash
+./script/release_linux.sh --notes notes.md --key-file ed_private.txt --publish v0.5.10-27
+```
+
+On a Mac the script copies the checkout's files to the build host (`OPENARC_DESKTOP_HOST`, default `wsl`, into
+`~/openarc-release`) and runs there; it also runs on Linux directly. Its steps, each callable alone
+(`build`, `stage`, `package`, `feed`):
+
+1. **build**: the shell (`openarc`) and the library the Chrome engine loads, release profile without debug
+   information, in `script/gpui_shell.sh`'s Cargo target folder.
+2. **stage**: `stage/openarc` with CEF's files beside the program (OpenArc's own Linux CEF, `~/cef-linux`), the Chrome
+   engine in `chrome-engine/` (`~/chrome-engine-linux`), Ladybird in `ladybird/` (`~/ladybird-linux/dist`), the
+   blocker's lists, `Credits.html`, `LICENSE`, `version` and `chromium-version` (About reads them), icons in the
+   hicolor sizes 16–512, `openarc.desktop` (Web Browser, `MimeType` for http, https, `openarc:`, `text/html` and
+   XHTML, `StartupWMClass=openarc`, New Window and New Incognito Window actions) and AppStream metadata. Every ELF
+   file is stripped. `--without-chrome-engine` and `--without-ladybird` leave an engine out.
+3. **package** (`--formats appimage,deb,rpm`): the AppImage from AppImage's type 2 runtime (the pinned `20251108`
+   release) and a zstd SquashFS written by `script/release_linux/pack_appimage.py`, with update information
+   `zsync|https://api.openarc.su/v1/desktop/linux/<channel>/OpenArc-x86_64.AppImage.zsync` (`--channel`, stable by
+   default), and the `.zsync` from `zsyncmake`; the .deb and .rpm with nfpm (pinned, downloaded into
+   `~/openarc-release/tools`). Their dependencies come from the libraries the ELF files load and do not carry
+   (`depends.py`: the build host's packages for the .deb, sonames for the .rpm), plus EGL, which GPUI opens itself;
+   Mesa's EGL and drivers, GTK (Chrome's dialogs) and `xdg-utils` are recommended and WebKitGTK suggested.
+4. **feed**: `desktop-linux.json` with `openarc-update-tool`, listing every package with its size, SHA-256 and
+   Ed25519 signature by the release key (the Sparkle key; export it with Sparkle's `generate_keys -x FILE` for
+   `--key-file`, or set `OPENARC_UPDATE_KEY_FILE` or `OPENARC_UPDATE_PRIVATE_KEY`), linked through the server's
+   `/downloads/` proxy (`--download-base`).
+
+Output goes to `~/openarc-release/out/<version>-<build>` on the build host; `--publish TAG` copies it to
+`.build/releases/linux/<version>-<build>` and uploads it to the release, the feed last. Each package is about 390 MB
+(AppImage) to 470 MB (rpm).
+
+### Sandboxes
+
+CEF runs unsandboxed on Linux (`openarc_cef_linux.cc`). The Chrome engine sandboxes its renderers with unprivileged
+user namespaces, or with its setuid helper where the kernel does not allow them:
+
+- The .deb and .rpm install `chrome-engine/chrome-sandbox` setuid root, and on AppArmor 4 (Ubuntu 23.10 and later,
+  which allows user namespaces only to programs with a profile) the postinst installs and loads
+  `/etc/apparmor.d/openarc` (`script/release_linux/apparmor-openarc`), which removal takes away again.
+- An AppImage cannot carry a setuid file (its mount is `nosuid`), so it ships without the helper. Its `AppRun` tries a
+  user namespace; where none is allowed it sets `OPENARC_CHROME_NO_SANDBOX=1` and the shell starts Chrome with
+  `--no-sandbox`, logging it. The .deb is the sandboxed choice on such systems.
+
+### Desktop integration
+
+The packages put `openarc.desktop`, the icons and the metadata in `/usr/share` and run `update-desktop-database` and
+`gtk-update-icon-cache`; an AppImage carries them inside, which AppImage launchers (Gear Lever, AppImageLauncher)
+install. Set as Default Browser writes `~/.local/share/applications/openarc.desktop` (pointing at `$APPIMAGE` or the
+program, with the icons copied to `~/.local/share/icons`) unless a package's desktop file starts this program, then
+runs `xdg-settings set default-web-browser openarc.desktop` and, where that is missing or did not take, writes the
+http, https, HTML and XHTML defaults to `~/.config/mimeapps.list` itself (`default_browser_linux.rs`). A second
+`openarc` on the same profile (a link from another app, the desktop file's actions) hands its links to the running
+shell over `instance.sock` in the profile and ends (`instance.rs`). The windows' X11 class is `openarc`.
+
+The profile is `~/.local/share/openarc` (`$XDG_DATA_HOME/openarc`). No package touches it: upgrades and removal keep
+it.
+
+### Updates
+
+As on Windows, the app reads `https://api.openarc.su/v1/desktop/linux/<channel>.json` at launch and every six hours
+while Automatic Updates is on. What it does depends on how it was installed (`install-kind` beside the program, or
+`$APPIMAGE`):
+
+- **AppImage** in a folder the person can write: downloads the new AppImage into `~/.local/share/openarc/Updates`,
+  checks its size, SHA-256 and signature, and offers Restart and Update; at quit it copies the image beside the
+  running one and renames it over it (`Desktop/openarc-update/src/linux.rs`), so the file is whole at every moment
+  and the running process keeps its open copy. Restart and Update starts the new image once the old process has
+  ended. The `.zsync` lets AppImageUpdate and other tools update it too, downloading only the changed blocks.
+- **.deb, .rpm**, or an AppImage in a folder it cannot write: the toast says a new version is out and opens the
+  download page; the package manager installs it. There is no apt or dnf repository yet: one needs a GPG key and
+  hosting (`apt-ftparchive` and `createrepo_c` over the release's packages); with it, the .deb's postinst would add
+  `/etc/apt/sources.list.d/openarc.list` with the key in `/usr/share/keyrings`, as Chrome's does.
+- A build run from where it was built (`script/gpui_shell.sh linux-build`) has no updater.
+
+`OPENARC_UPDATE_FEED_URL` points an app at a test feed. The update flow can be checked end to end with a throwaway
+key and two builds, as on Windows:
+
+```bash
+tool=Desktop/target/release/openarc-update-tool   # on the build host: cargo build --release -p openarc-update --bin openarc-update-tool
+$tool keygen --out /tmp/test.key > /tmp/test.pub
+./script/release_linux.sh build stage package --build 9001 --public-key "$(cat /tmp/test.pub)" --formats appimage
+./script/release_linux.sh --build 9002 --public-key "$(cat /tmp/test.pub)" --formats appimage --key-file /tmp/test.key \
+  --download-base http://127.0.0.1:47795/0.5.10-9002
+# serve ~/openarc-release/out on 47795, then run build 9001's AppImage with
+# OPENARC_UPDATE_FEED_URL=http://127.0.0.1:47795/0.5.10-9002/desktop-linux.json and a HOME of its own.
+```
+
+### Not done yet
+
+- Signing: the packages are not GPG-signed (`dpkg-sig`, `rpm --addsign`) and the AppImage carries no embedded
+  signature; the feed's Ed25519 signatures are what the updater checks.
+- arm64 builds, Flatpak and Snap.

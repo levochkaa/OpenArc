@@ -1,0 +1,25 @@
+[Desktop Entry]
+Version=1.5
+Type=Application
+Name=OpenArc
+GenericName=Web Browser
+Comment=Browse the web
+Exec=openarc %U
+TryExec=openarc
+Icon=openarc
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;x-scheme-handler/openarc;
+Keywords=browser;web;internet;
+StartupNotify=true
+StartupWMClass=openarc
+Actions=new-window;new-private-window;
+X-AppImage-Version=@VERSION@
+
+[Desktop Action new-window]
+Name=New Window
+Exec=openarc --new-window
+
+[Desktop Action new-private-window]
+Name=New Incognito Window
+Exec=openarc --incognito

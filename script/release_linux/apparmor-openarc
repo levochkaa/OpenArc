@@ -1,0 +1,10 @@
+# Ubuntu 23.10+ (AppArmor 4) lets only programs with a profile like this one make unprivileged user namespaces,
+# which Chrome's sandbox needs. The package's postinst installs it as /etc/apparmor.d/openarc where AppArmor 4 is.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile openarc /opt/openarc/{openarc,chrome-engine/chrome} flags=(unconfined) {
+  userns,
+
+  include if exists <local/openarc>
+}

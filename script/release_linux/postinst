@@ -1,0 +1,23 @@
+#!/bin/sh
+# After the .deb or .rpm installs or upgrades OpenArc in /opt/openarc.
+set -e
+# Chrome's sandbox needs user namespaces, which AppArmor 4 (Ubuntu 23.10+) allows only to programs with a profile.
+if [ -f /etc/apparmor.d/abi/4.0 ]; then
+  install -m 644 /opt/openarc/apparmor-openarc /etc/apparmor.d/openarc
+  if command -v apparmor_parser >/dev/null 2>&1 && [ -d /sys/kernel/security/apparmor ]; then
+    apparmor_parser -r -T -W /etc/apparmor.d/openarc || true
+  fi
+fi
+# Its setuid helper, where user namespaces are not allowed at all. The package sets the mode; this keeps it where an
+# unpacker dropped it.
+if [ -f /opt/openarc/chrome-engine/chrome-sandbox ]; then
+  chown root:root /opt/openarc/chrome-engine/chrome-sandbox
+  chmod 4755 /opt/openarc/chrome-engine/chrome-sandbox
+fi
+if command -v update-desktop-database >/dev/null 2>&1; then
+  update-desktop-database -q /usr/share/applications || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+  gtk-update-icon-cache -q -t /usr/share/icons/hicolor || true
+fi
+exit 0

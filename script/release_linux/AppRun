@@ -1,0 +1,12 @@
+#!/bin/sh
+# The AppImage's entry point: runs the shell from the mounted image. $APPIMAGE (set by the runtime) is the image's
+# own path, which the updater replaces and Settings registers as the default browser.
+here="$(dirname "$(readlink -f "$0")")"
+# Nothing in an AppImage can be setuid, so the Chrome engine's sandbox needs unprivileged user namespaces. Where the
+# system forbids them (Ubuntu 23.10+ without an AppArmor profile for the image, some hardened kernels) Chrome would
+# not start: the shell then runs it unsandboxed, as it runs CEF, and says so in its log. The .deb and .rpm install
+# chrome-sandbox setuid and an AppArmor profile instead.
+if [ -z "${OPENARC_CHROME_NO_SANDBOX:-}" ] && ! unshare --user --map-root-user true 2>/dev/null; then
+  export OPENARC_CHROME_NO_SANDBOX=1
+fi
+exec "$here/openarc" "$@"
