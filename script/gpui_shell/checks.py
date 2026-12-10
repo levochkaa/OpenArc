@@ -114,6 +114,18 @@ class Driver:
         """Whether the file is on disk in the run's download folder."""
         raise NotImplementedError
 
+    def system_dialog(self, title: str) -> bool:
+        """Whether a window of the system's with this title shows, as the print dialog."""
+        raise NotImplementedError
+
+    def system_dialog_shot(self, title: str, name: str) -> None:
+        """A screenshot of the system's window with this title, into the report."""
+        raise NotImplementedError
+
+    def close_system_dialog(self, title: str) -> None:
+        """Closes the system's window with this title, as its Cancel does."""
+        raise NotImplementedError
+
     def upload_file(self) -> str:
         """A small file on the machine the shell runs on, for file inputs: its path."""
         raise NotImplementedError
@@ -253,6 +265,10 @@ def scenario(driver: Driver) -> list[Step]:
 
 # The chat's stand-in for OpenAI (chat_stub.py), on the build host's loopback, which Windows shares.
 CHAT_STUB_PORT = 47758
+# The HTTP sign-in endpoint (parity/pages/auth_server.py) and its test account, for the run's loopback only.
+AUTH_PORT = 47732
+AUTH_USER = "parity-user"
+AUTH_PASSWORD = "parity-pass"
 CHAT_TOKEN_URL = f"http://127.0.0.1:{CHAT_STUB_PORT}/api/accounts/oauth/token"
 # The agent's provider for the run: the stand-in's Chat Completions, picked for every chat.
 CHAT_MODELS = {"providers": {"stub": {
@@ -418,6 +434,14 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
     def credential_kept(state: dict) -> list[str]:
         return expect(state, password=None)
 
+    def sign_in(user: str, password: str):
+        def run():
+            driver.type_text(user)
+            driver.key("Tab")
+            driver.type_text(password)
+            driver.key("Return")
+        return run
+
     def renderer_named(state: dict) -> list[str]:
         renderers = driver.command("renderers")
         shown = state.get("shown") or ""
@@ -512,6 +536,11 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         ("beforeunload-asked-again", lambda: driver.command("action openarc::Reload"),
          dict(dialog=lambda title: bool(title))),
         ("beforeunload-reloaded", lambda: driver.key("Return"), dict(dialog=None, shown="Before unload")),
+        # An HTTP sign-in (Basic) asks in the shell's form: a wrong pair asks again, the test account signs in. The
+        # endpoint and its account are the run's own (parity/pages/auth_server.py).
+        ("http-auth-page", open_location(f"openarc-parity.localhost:{AUTH_PORT}/"), dict(dialog="Sign in")),
+        ("http-auth-wrong", sign_in("nobody", "wrong"), dict(dialog="Sign in")),
+        ("http-auth-right", sign_in(AUTH_USER, AUTH_PASSWORD), dict(dialog=None, shown="Signed in by HTTP")),
         # Developer Tools dock beside the page, in Chrome's own window made a child of the shell's; the same command
         # closes them.
         ("devtools-page", open_location(f"{site}/article.html"),

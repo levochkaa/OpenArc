@@ -22,7 +22,7 @@ import time
 import json
 import shlex
 
-from checks import (CHAT_MODELS, CHAT_SETTINGS, CHAT_STUB_PORT, CHAT_TOKEN_URL, EXTENSION, FIXTURE, HERE, PAGES, WORK,
+from checks import (AUTH_PORT, CHAT_MODELS, CHAT_SETTINGS, CHAT_STUB_PORT, CHAT_TOKEN_URL, EXTENSION, FIXTURE, HERE, PAGES, WORK,
                     Driver, run, wait)
 
 WSL = "wsl"
@@ -94,6 +94,9 @@ class Windows(Driver):
                  # A fresh page server each run on the shared loopback, answering before the shell asks it.
                  f"pkill -f '^python3 -m http.server {PORT}'; (cd openarc-desktop/windows-pages && "
                  f"setsid -f python3 -m http.server {PORT} --bind 127.0.0.1 >/dev/null 2>&1); "
+                 # The HTTP sign-in endpoint, beside it.
+                 f"pkill -f '^python3 auth_server.py {AUTH_PORT}'; (cd openarc-desktop/windows-pages && "
+                 f"setsid -f python3 auth_server.py {AUTH_PORT} >/dev/null 2>&1); "
                  f"for i in $(seq 50); do timeout 2 curl -sf -o /dev/null http://127.0.0.1:{PORT}/blue.html && break; "
                  f"sleep 0.2; done")
         arguments = (f"arg:--openarc-engine={self.engine} --runtime-suffix={SUFFIX} "
@@ -112,7 +115,7 @@ class Windows(Driver):
         windows("stop")
         self.keep_crashes()
         self.forget_sign_ins()
-        ssh(WSL, f"pkill -f '^python3 -m http.server {PORT}'; "
+        ssh(WSL, f"pkill -f '^python3 -m http.server {PORT}'; pkill -f '^python3 auth_server.py {AUTH_PORT}'; "
                  f"pkill -f '^python3 /home/[^/]*/openarc-desktop/chat_stub.py'", check=False)
 
     def keep_crashes(self) -> None:
@@ -145,6 +148,18 @@ class Windows(Driver):
         windows("shot", f"{FOLDER}\\shot-{name}.png")
         subprocess.run(["scp", "-q", f"{WIN}:C:/Users/lev/OpenArcGPUI/shot-{name}.png", str(self.report / f"{name}.png")],
                        check=False)
+
+    def system_dialog(self, title: str) -> bool:
+        return windows("titled", title).strip().startswith("shown")
+
+    def system_dialog_shot(self, title: str, name: str) -> None:
+        self.report.mkdir(parents=True, exist_ok=True)
+        windows("titled-shot", title, f"{FOLDER}\\shot-{name}.png")
+        subprocess.run(["scp", "-q", f"{WIN}:C:/Users/lev/OpenArcGPUI/shot-{name}.png", str(self.report / f"{name}.png")],
+                       check=False)
+
+    def close_system_dialog(self, title: str) -> None:
+        windows("titled-close", title)
 
     def window(self) -> tuple[int, int]:
         """The shell's window's size in device pixels."""

@@ -315,6 +315,20 @@ public static class ShellWindow {
     return best;
   }
 
+  // A shown top-level window of these processes with exactly this title (a system dialog of the engine's, as Print).
+  public static IntPtr Titled(uint[] pids, string text) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((window, data) => {
+      uint owner; GetWindowThreadProcessId(window, out owner);
+      if (Array.IndexOf(pids, owner) >= 0 && IsWindowVisible(window)) {
+        var title = new System.Text.StringBuilder(256); GetWindowText(window, title, 256);
+        if (title.ToString() == text) { found = window; return false; }
+      }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+
   // Every top-level window of these processes, shown or not: handle, visible, class, title.
   public static string All(uint[] pids) {
     var lines = new System.Text.StringBuilder();
@@ -409,6 +423,19 @@ switch ($Action) {
   "key" { [ShellWindow]::Key((Shell-Window), [int]$A1, $A2 -eq "ctrl"); "pressed" }
   "wheel" { [ShellWindow]::Wheel((Shell-Window), [int]$A1, [int]$A2, [int]$A3); "scrolled" }
   "close" { [ShellWindow]::Close((Shell-Window)); "closing" }
+  # A system dialog of the shell's processes by its title (the print dialog): whether it shows, its picture, closing it.
+  "titled" {
+    $window = [ShellWindow]::Titled([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }), $A1)
+    if ($window -ne [IntPtr]::Zero) { "shown $window" } else { "none" }
+  }
+  "titled-shot" {
+    $window = [ShellWindow]::Titled([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }), $A1)
+    if ($window -ne [IntPtr]::Zero) { [ShellWindow]::Capture($window, $A2); "saved $A2" } else { "none" }
+  }
+  "titled-close" {
+    $window = [ShellWindow]::Titled([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }), $A1)
+    if ($window -ne [IntPtr]::Zero) { [ShellWindow]::Close($window); "closing" } else { "none" }
+  }
   "forget-credentials" { [ShellWindow]::Forget($A1) }
   "all-windows" { [ShellWindow]::All([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id })) }
   "processes" {

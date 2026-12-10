@@ -19,7 +19,7 @@ import time
 
 import json
 
-from checks import (CHAT_MODELS, CHAT_SETTINGS, CHAT_STUB_PORT, CHAT_TOKEN_URL, EXTENSION, FIXTURE, HERE, PAGES,
+from checks import (AUTH_PORT, CHAT_MODELS, CHAT_SETTINGS, CHAT_STUB_PORT, CHAT_TOKEN_URL, EXTENSION, FIXTURE, HERE, PAGES,
                     SIDE_PANEL_EXTENSION, WORK, Driver, run, wait)
 
 HOST = "wsl"
@@ -86,6 +86,9 @@ class Linux(Driver):
             # A fresh page server each run, answering before the shell asks it for anything.
             f"pkill -f '^python3 -m http.server {PORT}'; (cd {REMOTE}/parity-pages && "
             f"setsid -f python3 -m http.server {PORT} --bind 127.0.0.1 >/dev/null 2>&1); "
+            # The HTTP sign-in endpoint, beside it.
+            f"pkill -f '^python3 auth_server.py {AUTH_PORT}'; (cd {REMOTE}/parity-pages && "
+            f"setsid -f python3 auth_server.py {AUTH_PORT} >/dev/null 2>&1); "
             f"for i in $(seq 50); do timeout 2 curl -sf -o /dev/null http://127.0.0.1:{PORT}/blue.html && break; "
             f"sleep 0.2; done; "
             # A session bus and Secret Service of the run's own, with its keyring in the run's data.
@@ -111,7 +114,8 @@ class Linux(Driver):
         time.sleep(3)
 
     def stop(self) -> None:
-        ssh(f"pkill -f '^python3 -m http.server {PORT}'; pkill -x oo7-daemon; "
+        ssh(f"pkill -f '^python3 -m http.server {PORT}'; pkill -f '^python3 auth_server.py {AUTH_PORT}'; "
+            f"pkill -x oo7-daemon; "
             f"pkill -f '^python3 {REMOTE.replace('$HOME', '/home/[^/]*')}/chat_stub.py'; "
             f"pkill -f '^dbus-daemon --config-file=/usr/share/dbus-1/session.conf --address=unix:path={BUS}'",
             check=False)
@@ -190,6 +194,17 @@ class Linux(Driver):
 
     def key(self, name: str) -> None:
         x(f"xdotool key {shlex.quote(name)}")
+
+    def system_dialog(self, title: str) -> bool:
+        return bool(x(f"xdotool search --onlyvisible --name {shlex.quote('^' + title + '$')}").strip())
+
+    def system_dialog_shot(self, title: str, name: str) -> None:
+        # The whole screen, which the dialog is on.
+        self.shot(name)
+
+    def close_system_dialog(self, title: str) -> None:
+        x(f"for w in $(xdotool search --onlyvisible --name {shlex.quote('^' + title + '$')}); do "
+          f"xdotool key --window $w Escape; done")
 
     def hidden_browser(self) -> list[str]:
         # Every top-level window of the screen: its map state and class.
