@@ -425,7 +425,8 @@ mod tests {
             CoreShortcutConflict::Reserved { index } => Some(reserved()[index as usize].1.clone()),
             _ => None,
         };
-        assert_eq!(conflict(shortcut("b", COMMAND)).as_deref(), Some("Bold"));
+        // ⌘B is Show Chat's, a command of the list, which takes it before Bold.
+        assert_eq!(conflict(shortcut("i", COMMAND)).as_deref(), Some("Italic"));
         assert_eq!(conflict(shortcut("f", COMMAND | CONTROL)).as_deref(), Some("Enter Full Screen"));
         assert_eq!(conflict(shortcut("1", CONTROL)).as_deref(), Some("Space 1"));
         assert_eq!(conflict(shortcut("u", COMMAND | SHIFT)), None);
