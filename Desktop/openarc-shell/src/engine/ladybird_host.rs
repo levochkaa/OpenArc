@@ -805,11 +805,14 @@ fn choose_files(page: PageId, multiple: bool, cx: &mut gpui::App) {
     });
 }
 
-/// Whether the session bus offers the desktop portal's file chooser, which GPUI's file dialog asks; a session without
-/// one (a bare X server) would wait on it.
+/// Whether GPUI's file dialog can show: a desktop session whose bus offers the desktop portal's file chooser. Outside
+/// one (a bare X server) the portal has no display to show its dialog on, and the request would wait forever.
 fn file_portal_available() -> bool {
     static AVAILABLE: OnceLock<bool> = OnceLock::new();
     *AVAILABLE.get_or_init(|| {
+        if std::env::var_os("XDG_CURRENT_DESKTOP").is_none_or(|desktop| desktop.is_empty()) {
+            return false;
+        }
         let names = |method: &str| {
             Command::new("dbus-send")
                 .args(["--session", "--print-reply", "--dest=org.freedesktop.DBus", "/org/freedesktop/DBus"])
