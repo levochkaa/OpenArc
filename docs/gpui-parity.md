@@ -450,8 +450,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   again (the engine's page handed over; `tab-move-out`: neither copy's page reloaded, by its document's start through
   DevTools). A drop on the line the tab already holds shows it there too (AppKit showed it only after a move), and the
   window the page left shows its faded picture, which brings it back on a click, with the search prompt in its
-  address row (`tab-move-to-window` 0.2 %, its first window 0.8 %, front run 2026-12-08). Left:
-  several tabs at once; ⌘` is the system's and stays unchecked (it needs the copy in front).
+  address row (`tab-move-to-window` 0.2 %, its first window 0.8 %, front run 2026-12-08). Two picked tabs
+  (Google with Command) go to the other window together, which shows them as AppKit's does (`tabs-move-to-window`,
+  its first window 0.3–0.9 %, pointer, 2026-12-10). Left: the window they left shows an empty frame where AppKit's
+  shows the faded picture of the page that went (80 %; with one tab both show it); ⌘` is the system's and stays
+  unchecked (it needs the copy in front).
 - Blank windows (`BrowserWindowMode.blank`). GPUI: File ▸ Blank Window (⌃⌘N), and a tab dragged out of every
   window, open a window of the profile outside its Spaces with a session of its own that nothing saves, its tabs
   under This Window, its title Blank Window; before anything is typed its command bar offers the profile window's
@@ -799,9 +802,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   go in together, as the core's plan says. A Space without Favorites
   offers their place as AppKit's empty guide does: a single tab held above the list's top (past the window's leading
   edge too) shows "Drag to add Favorites" under the header, the list moving down for it; carried into it the grid
-  opens with the tab's tile, and let go there the tab lands as the first Favorite (`favorites-guide`, the guide and
-  the list in the same places, AppKit's copy leaving its page as it took the press without the front;
-  `favorites-guide-dropped`, `favorites-first`, `-dropped` 0.2 %, pointer, 2026-12-10).
+  opens with the tab's tile, and let go there the tab lands as the first Favorite (`favorites-guide` 1.2 %,
+  `favorites-guide-dropped`, `favorites-first`, `-dropped` 0.2 %, pointer, 2026-12-10). A single held tab shows its
+  page while it is over the sidebar and, past it, the page shown before, as AppKit's `showPageUnderDrag` does, so a
+  tab held over the page offers the half it would take beside that page without Option (`drag-page-split` 1.6 %,
+  `-dropped` 0.4 %); GPUI had kept the held tab's own page, which the guide step showed as Violet against Green.
 - Pinned section header with disclosure chevron (spring 0.3 s / 0.6), collapse and expand animation (0.12 s).
   GPUI: a press on the Space's title row hides its pinned rows (the divider stays) and shows them again, the rows
   moving and fading as AppKit's (`pinned-collapse` and `pinned-expand`, 0.2–0.3 %); over it the pointer shows the
