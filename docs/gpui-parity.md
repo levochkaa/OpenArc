@@ -186,7 +186,8 @@ switch states. Nothing the 2026-12-09 run had within 2 % came back worse for a r
 
 The rest above 2 % comes from playing in the background: `site-controls`, `-reader-open`,
 `-dark-open`, `-lit`, `-reader` 3.3–41.8 % and `webapp-extensions`, `-selected`, `webapp-dark`, `-dark-back`
-4.9–66.1 % (`NSPopover`'s glass over a window without the keys); `webapp-new-boost` (the editor opens in neither copy
+4.9–66.1 % (`NSPopover`'s glass in its inactive look, as the AppKit copy is never the active app, where the shell's
+popovers keep the active one; the parity copies now show `NSPopover`'s active look too, see below); `webapp-new-boost` (the editor opens in neither copy
 without activation), `settings-engine-relaunch` (the relaunched copies' windows cannot be captured),
 `first-window-frame-restored` and `-centered` (each copy reopens at its own kept frame, which earlier skipped steps
 left apart; the launch's activation is stopped), `webkit-addon-prompt` 9.8 % (the prompt asks for attention);
@@ -207,9 +208,15 @@ compare: 377 within 1 %, 459 within 2 % (median 0.28 %); 84 steps keep the 2026-
 toolbar's and bookmark's drags, the Easel's menus and marks, picture in picture, the swipes, the other small window's steps, hovers and
 tooltips of groups not reached). Found and fixed: a tab held at the sidebar's edge switched Spaces, but the page under the drag
 selected it again in the Space it left, so the window went back with its sidebar stopped halfway (`drag-margin-space`
-99 % to 0.2 %, and `drag-copy`, `link-page`, `link-dragged-in` after it from 99.6 % and 20.5 % to 0.1 %). Open:
-`site-controls`, `-reader-open`, `-dark-open` 38.7–41.8 % also with the copy in front (13.4 % at most on 2026-12-09):
-the popover's glass shows the page behind it darker in GPUI. `export-data`'s AppKit save panel was not found (GPUI's
+99 % to 0.2 %, and `drag-copy`, `link-page`, `link-dragged-in` after it from 99.6 % and 20.5 % to 0.1 %). Also
+found: `site-controls`, `-reader-open`, `-dark-open` 38.7–41.8 % over the fixture's green page, also in front (13.4 %
+at most on 2026-12-09). The shell's popover glass keeps its active look whatever has the keys (cba1800d, as asked);
+`NSPopover`'s window follows the window it points from, which in a parity copy never has them, so AppKit's glass
+showed its inactive look, lighter and more blurred. In lldb, the shell's popover window made to follow its parent
+again matched AppKit's (38.7 % to 5.2 %). A parity copy (`--parity-background`, `BrowserMain.mm`) now has
+`_NSPopoverWindow` answer `_hasActiveAppearance` with yes, as over a key window in a person's use: `site-controls`
+and the rest 4.9–5.0 % over the green page and the article, `webapp-extensions` 66.1 % to 5.6 %, `-selected`,
+`webapp-dark`, `-dark-back` 1.6 %. `export-data`'s AppKit save panel was not found (GPUI's
 opens and is cancelled). `pinned-close-hover` 3.7 % (GPUI's row tooltip already shows at the capture),
 `icon-picker` 6.7 % (as before). `peek-front-*` and `peek-card-*` found no card in either copy after the card closed
 in the step before: unchecked.
