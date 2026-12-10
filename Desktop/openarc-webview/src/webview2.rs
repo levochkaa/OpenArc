@@ -101,6 +101,25 @@ thread_local! {
 const HOST_CLASS: PCWSTR = w!("OpenArcWebView2Host");
 const MESSAGE_CLASS: PCWSTR = w!("OpenArcWebView2Messages");
 const RUN: u32 = WM_APP + 0x31;
+/// Runs the next of the thread's [`LATER`] work.
+const RUN_LATER: u32 = WM_APP + 0x32;
+
+thread_local! {
+    /// Work the shell asked for inside its own update that sends the windows messages at once (focus, navigation):
+    /// it runs from the message loop right after, as GPUI's window must not get input while it updates.
+    static LATER: RefCell<std::collections::VecDeque<Box<dyn FnOnce()>>> = RefCell::default();
+}
+
+/// Runs `work` from the thread's message loop, after the caller returns.
+fn later(work: impl FnOnce() + 'static) {
+    LATER.with(|later| later.borrow_mut().push_back(Box::new(work)));
+    // SAFETY: the message window lives for the process.
+    if unsafe { PostMessageW(Some(MESSAGES.with(Cell::get)), RUN_LATER, WPARAM(0), LPARAM(0)) }.is_err() {
+        if let Some(work) = LATER.with(|later| later.borrow_mut().pop_back()) {
+            work();
+        }
+    }
+}
 
 fn with_state<T>(work: impl FnOnce(&mut State) -> T) -> T {
     STATE.with(|state| work(&mut state.borrow_mut()))
@@ -139,6 +158,12 @@ pub fn available() -> bool {
 }
 
 unsafe extern "system" fn host_procedure(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    // As the process exits, Windows destroys the window after the thread's storage is gone: the layer's state is
+    // out of reach then, and a panic here could not unwind.
+    if STATE.try_with(|_| ()).is_err() {
+        // SAFETY: the window's own message.
+        return unsafe { DefWindowProcW(window, message, wparam, lparam) };
+    }
     // SAFETY: Windows calls this with the window's own messages.
     unsafe {
         match message {
@@ -159,6 +184,12 @@ unsafe extern "system" fn host_procedure(window: HWND, message: u32, wparam: WPA
 }
 
 unsafe extern "system" fn message_procedure(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if message == RUN_LATER {
+        if let Some(work) = LATER.try_with(|later| later.borrow_mut().pop_front()).ok().flatten() {
+            work();
+        }
+        return LRESULT(0);
+    }
     if message == RUN {
         // SAFETY: `run_on_main` posted a leaked box, handed back once.
         let work = unsafe { Box::from_raw(lparam.0 as *mut Box<dyn FnOnce() + Send>) };
@@ -1321,9 +1352,11 @@ pub unsafe fn attach_page(page: PageId, parent: *mut c_void) -> bool {
 
 pub fn load(page: PageId, url: &str) {
     let url = url.to_owned();
-    when_ready(page, move |webview| {
-        // SAFETY: a live web view.
-        let _ = unsafe { webview.Navigate(&HSTRING::from(url.as_str())) };
+    later(move || {
+        when_ready(page, move |webview| {
+            // SAFETY: a live web view.
+            let _ = unsafe { webview.Navigate(&HSTRING::from(url.as_str())) };
+        });
     });
 }
 
@@ -1364,7 +1397,7 @@ pub fn set_hidden(page: PageId, hidden: bool) {
 
 pub fn set_focus(page: PageId, focus_page: bool) {
     if focus_page {
-        focus(page);
+        later(move || focus(page));
     }
 }
 
