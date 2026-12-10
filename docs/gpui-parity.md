@@ -531,7 +531,12 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   link activated in the main frame (`decidePolicyForNavigationAction`; `set_peeks_link` in both). A tab with a
   card, shown or put away, shows the card's site in a badge 20 pt across centered where its close button goes (a
   globe without the site's icon), while the close button does not show, as AppKit's row: `pinned-peek-badge` 0.2 %
-  (Orange shown, the card put away with Green), `pinned-peek-again` 0.2 % (2026-12-10).
+  (Orange shown, the card put away with Green), `pinned-peek-again` 0.2 % (2026-12-10). On CEF
+  (`OPENARC_PARITY_ENGINE=cef`) the link taken from the keyboard (`pinned-peek-tab`, `pinned-peek-enter`) opens
+  the card over the page with the row's badge in the shell (the agent can't click the shell's CEF pages: they have
+  no DevTools session; AppKit's copy took no keys there, its agent click opens its card). Left: WebKit is unchecked
+  live: its copies don't render the fixture's .localhost host, and from localhost both interfaces keep the link in
+  the tab.
 - Incognito windows. GPUI: File ▸ New Incognito Window (⇧⌘N) opens a window of its own session beside the front
   one, which nothing saves and the profile's windows do not share; its pages keep no data (the engine's ephemeral
   pages, through the shim). It is a dark slate without Spaces: Incognito Tabs heads its tabs, the dock has no
