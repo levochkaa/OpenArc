@@ -11,6 +11,7 @@ use crate::ui::{
     peek::{self, PageProfile, PeekEvent, PeekPanel, PeekSpace, Placement},
 };
 
+#[cfg(target_os = "macos")]
 thread_local! {
     /// The pages of pinned tabs and Favorites on screen, with their tabs' pinned addresses, for the setting that opens
     /// their links to other sites in Peek.
@@ -18,6 +19,7 @@ thread_local! {
         std::cell::RefCell::default();
 }
 
+#[cfg(target_os = "macos")]
 /// Notes whether `page` shows a pinned tab or a Favorite (`Some`, with its pinned address) or another tab (`None`).
 pub(super) fn note_pinned_page(page: crate::engine::PageId, pinned: Option<Option<String>>) {
     PINNED_PAGES.with(|pages| match pinned {
@@ -30,6 +32,7 @@ pub(super) fn note_pinned_page(page: crate::engine::PageId, pinned: Option<Optio
     });
 }
 
+#[cfg(target_os = "macos")]
 /// Whether a link clicked in `page`, which shows `from`, opens in Peek instead (`peeksNavigation`): with Settings'
 /// Peek for links to other sites on, a pinned tab's or a Favorite's link to another site than the one it shows and
 /// its pinned one.
