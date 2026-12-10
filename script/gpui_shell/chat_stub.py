@@ -2,7 +2,7 @@
 """A stand-in for OpenAI in the chat's checks (docs/chat.md): the sign-in's token endpoint, which answers any code
 with tokens and an ID token for parity@example.com, and a Chat Completions endpoint the agent's `stub` provider
 streams from. The first answer to a conversation calls the browser's `browser_open` tool with the address after
-"open " in the person's message, or `bash` with the command after "run " (`write` where the agent has no shell, as
+"open " in the person's message, `show_html` with a small chart for "show ", or `bash` with the command after "run " (`write` where the agent has no shell, as
 on Windows without one); once the tool's result is in, it answers
 in words, quoting the result's first line. Nothing here reaches the network.
 
@@ -90,7 +90,17 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(f"data: {json.dumps(event)}\n\n".encode())
             self.wfile.flush()
 
-        if "run " in content and ({"bash", "write"} & tools) and not tool_results:
+        if "show " in content and "show_html" in tools and not tool_results:
+            page = ("<!doctype html><html><head><title>Bars</title></head><body><h3>Parity bars</h3>"
+                    "<div style='display:flex;gap:8px;align-items:flex-end;height:140px'>"
+                    + "".join(f"<div style='width:40px;height:{h}px;background:#3b82f6'></div>" for h in (40, 90, 60, 130))
+                    + "</div></body></html>")
+            chunk({"role": "assistant", "content": None, "tool_calls": [{
+                "index": 0, "id": "call_stub_show", "type": "function",
+                "function": {"name": "show_html", "arguments": json.dumps({"title": "Parity bars", "html": page})},
+            }]})
+            chunk({}, "tool_calls")
+        elif "run " in content and ({"bash", "write"} & tools) and not tool_results:
             command = content.split("run ", 1)[1].strip()
             name, arguments = (("bash", {"command": command}) if "bash" in tools
                                else ("write", {"path": "parity.txt", "content": command}))

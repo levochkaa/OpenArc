@@ -293,6 +293,25 @@ def chat_steps(driver: Driver) -> list[Step]:
         driver.key("Return")
         wait(lambda: any(item.startswith("assistant: Done") for item in chat(driver.state()).get("items") or []), 90)
 
+    def say(text: str):
+        driver.take_keyboard()
+        driver.command("action openarc::ToggleChat")
+        time.sleep(1)
+        driver.command("action openarc::ToggleChat")
+        time.sleep(1.5)
+        driver.type_text(text)
+        driver.key("Return")
+        wait(lambda: not chat(driver.state()).get("running") and any(
+            item.startswith("tool Done: Show") for item in chat(driver.state()).get("items") or []), 60)
+        time.sleep(3)
+
+    def shown_page(state: dict) -> list[str]:
+        items = chat(state).get("items") or []
+        problems = [] if any(item.startswith("tool Done: Show") for item in items) else [f"no page in {items!r}"]
+        if not state.get("chat_pages"):
+            problems.append("no page shows in the conversation")
+        return problems
+
     def ask():
         # The panel shown again gives its field the keyboard, wherever the answer's page left it.
         driver.take_keyboard()
@@ -334,6 +353,8 @@ def chat_steps(driver: Driver) -> list[Step]:
          dict(chat=lambda value: (value or {}).get("account") == "signed-in parity@example.com",
               url=lambda url: not (url or "").startswith("https://auth.openai.com/"))),
         ("chat-answer", send, answered),
+        # A page the assistant shows sits in the conversation.
+        ("chat-html", lambda: say("Please show the bars"), shown_page),
         # A command asks the person first: a card with the extension's three answers.
         ("chat-question", ask, asked),
         ("chat-hide", press("action openarc::ToggleChat"), dict(chat_shown=False)),
