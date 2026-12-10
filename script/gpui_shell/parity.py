@@ -3670,6 +3670,17 @@ for _step in EMPTY_FAVORITES_STEPS:
     _step["drag_extras"] = True
 SCENARIO.extend(EMPTY_FAVORITES_STEPS)
 
+# A tab held over the page (pointer, run by name): past the sidebar the page shown before comes back and offers the
+# half the tab would take beside it; let go, the two show in a Split View.
+PAGE_SPLIT_STEPS: list[dict] = [
+    {"name": "drag-page-split", "drag": "browser.sidebar.tab.", "label": "Violet", "by": [800, 0], "hold": True,
+     "hold_for": 0.8, "slow": True, "settle": 1.0, "pointer": True},
+    {"name": "drag-page-split-dropped", "settle": 1.5},
+]
+for _step in PAGE_SPLIT_STEPS:
+    _step["drag_extras"] = True
+SCENARIO.extend(PAGE_SPLIT_STEPS)
+
 # System Settings' Fill for a title bar's double click, set in each copy's own domain: the AppKit window zooms for it,
 # and so does the GPUI window.
 SCENARIO.append({"name": "window-zoom-fill", "window_move": [115, 22], "double_click": True, "pointer": True,
