@@ -46,10 +46,25 @@ fn quoted(rest: &mut &str) -> Option<String> {
     None
 }
 
-/// The text of `key`, or the key itself when the table lacks it.
+/// The text of `key`, or the key itself when the table lacks it. On Windows and Linux a `key.windows` or `key.linux`
+/// beside it (a text that names macOS or the Mac) is read instead.
 pub fn t(key: &str) -> String {
-    table().get(key).cloned().unwrap_or_else(|| key.to_owned())
+    let table = table();
+    SYSTEM
+        .and_then(|system| table.get(&format!("{key}.{system}")))
+        .or_else(|| table.get(key))
+        .cloned()
+        .unwrap_or_else(|| key.to_owned())
 }
+
+/// The suffix of the keys this system reads before the Mac's own ([`t`]).
+const SYSTEM: Option<&str> = if cfg!(target_os = "windows") {
+    Some("windows")
+} else if cfg!(target_os = "linux") {
+    Some("linux")
+} else {
+    None
+};
 
 /// The text of `key` with its `%@`, `%d` and positional `%1$@` places filled from `arguments`, in order.
 pub fn tf(key: &str, arguments: &[&str]) -> String {
@@ -107,6 +122,16 @@ mod tests {
     fn reads_the_mac_apps_strings() {
         assert_eq!(t("browser.settings.general"), "General");
         assert_eq!(t("browser.no.such.key"), "browser.no.such.key");
+    }
+
+    #[test]
+    fn reads_this_systems_words() {
+        let detail = t("browser.settings.general.appearance.detail");
+        if cfg!(target_os = "macos") {
+            assert!(detail.contains("macOS"), "{detail}");
+        } else {
+            assert!(!detail.contains("macOS"), "{detail}");
+        }
     }
 
     #[test]

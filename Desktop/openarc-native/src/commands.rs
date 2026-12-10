@@ -589,13 +589,73 @@ pub unsafe fn set_tool_tips(view: *mut std::ffi::c_void, group: &str, tips: &[([
     let _ = (view, group, tips);
 }
 
-/// The system's version as Copy OpenArc Info writes it, such as "Version 26.1 (Build 25B78)".
+/// The system's name as Copy OpenArc Info writes it before its version: "macOS", "Windows 11", or the Linux
+/// distribution's (`PRETTY_NAME` of `/etc/os-release`).
+pub fn system_name() -> String {
+    #[cfg(target_os = "macos")]
+    return "macOS".to_owned();
+    #[cfg(windows)]
+    return if windows_build().is_some_and(|build| build >= 22000) { "Windows 11" } else { "Windows 10" }.to_owned();
+    #[cfg(target_os = "linux")]
+    return std::fs::read_to_string("/etc/os-release")
+        .ok()
+        .and_then(|release| {
+            release.lines().find_map(|line| {
+                Some(line.strip_prefix("PRETTY_NAME=")?.trim_matches('"').to_owned()).filter(|name| !name.is_empty())
+            })
+        })
+        .unwrap_or_else(|| "Linux".to_owned());
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
+    String::new()
+}
+
+/// The system's version as Copy OpenArc Info writes it, such as "Version 26.1 (Build 25B78)" on macOS, "Build 26100"
+/// on Windows and "Kernel 6.8.0-49-generic" on Linux.
 pub fn system_version() -> String {
     #[cfg(target_os = "macos")]
     // SAFETY: the answer is ours to free.
     return take_string(unsafe { ffi::oa_native_system_version() }).unwrap_or_default();
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    return windows_build().map(|build| format!("Build {build}")).unwrap_or_default();
+    #[cfg(target_os = "linux")]
+    return std::fs::read_to_string("/proc/sys/kernel/osrelease")
+        .map(|kernel| format!("Kernel {}", kernel.trim()))
+        .unwrap_or_default();
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
     String::new()
+}
+
+/// Windows' build number, as `RtlGetVersion` gives it (`GetVersionEx` answers what the manifest claims).
+#[cfg(windows)]
+pub fn windows_build() -> Option<u32> {
+    use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+    /// `RTL_OSVERSIONINFOW`.
+    #[repr(C)]
+    struct VersionInfo {
+        size: u32,
+        major: u32,
+        minor: u32,
+        build: u32,
+        platform: u32,
+        service_pack: [u16; 128],
+    }
+    let ntdll: Vec<u16> = "ntdll.dll".encode_utf16().chain(Some(0)).collect();
+    // SAFETY: ntdll is loaded in every process; the function's signature is `RtlGetVersion`'s, and the structure
+    // says its size.
+    unsafe {
+        let module = GetModuleHandleW(ntdll.as_ptr());
+        let function = GetProcAddress(module, c"RtlGetVersion".as_ptr().cast())?;
+        let get_version: unsafe extern "system" fn(*mut VersionInfo) -> i32 = std::mem::transmute(function);
+        let mut info = VersionInfo {
+            size: std::mem::size_of::<VersionInfo>() as u32,
+            major: 0,
+            minor: 0,
+            build: 0,
+            platform: 0,
+            service_pack: [0; 128],
+        };
+        (get_version(&mut info) == 0).then_some(info.build)
+    }
 }
 
 /// macOS: a text view's Look Up for `text`, the system's definition panel with its baseline at (`x`, `y`) points from

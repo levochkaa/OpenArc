@@ -186,7 +186,8 @@ pub fn install(cx: &mut App) {
 fn application_info() -> String {
     let version = openarc_native::settings::info_string("CFBundleShortVersionString").unwrap_or_else(|| "?".into());
     let build = openarc_native::settings::info_string("CFBundleVersion").unwrap_or_else(|| "?".into());
-    format!("OpenArc {version} ({build})\nmacOS {}", openarc_native::commands::system_version())
+    let system = openarc_native::commands::system_name();
+    format!("OpenArc {version} ({build})\n{system} {}", openarc_native::commands::system_version())
 }
 
 /// The bundled Getting Started page, beside the app's other resources.

@@ -108,8 +108,14 @@
 "browser.onboarding.get_started" = "Set Up OpenArc";
 "browser.onboarding.import_title" = "Bring your browser with you";
 "browser.onboarding.import_subtitle" = "These browsers are on this Mac. Pick one and what to copy; it stays as it is.";
+"browser.onboarding.import_subtitle.windows" = "These browsers are on this computer. Pick one and what to copy; it stays as it is.";
+"browser.onboarding.import_subtitle.linux" = "These browsers are on this computer. Pick one and what to copy; it stays as it is.";
 "browser.onboarding.import_nothing" = "No other browser was found on this Mac. You can import one later with OpenArc › Import from Another Browser.";
+"browser.onboarding.import_nothing.windows" = "No other browser was found on this computer. You can import one later with OpenArc › Import from Another Browser.";
+"browser.onboarding.import_nothing.linux" = "No other browser was found on this computer. You can import one later with OpenArc › Import from Another Browser.";
 "browser.onboarding.import_note" = "For passwords and sign-ins, macOS asks for your permission to read that browser's keychain entry. Nothing leaves this Mac.";
+"browser.onboarding.import_note.windows" = "Passwords and sign-ins are read on this computer. Nothing leaves it.";
+"browser.onboarding.import_note.linux" = "Passwords and sign-ins are read on this computer. Nothing leaves it.";
 "browser.onboarding.import" = "Import";
 "browser.onboarding.continue" = "Continue";
 "browser.onboarding.skip" = "Skip";
@@ -147,6 +153,8 @@
 "browser.onboarding.choose_another" = "Choose Another…";
 "browser.menu.show_welcome" = "Welcome to OpenArc…";
 "browser.onboarding.import_nothing_done" = "Nothing was imported. If macOS asked for your password, allow access and try again.";
+"browser.onboarding.import_nothing_done.windows" = "Nothing was imported. Close that browser and try again.";
+"browser.onboarding.import_nothing_done.linux" = "Nothing was imported. Close that browser and try again.";
 "browser.screen_share.title" = "Share your screen with %@";
 "browser.screen_share.screens" = "Entire Screen";
 "browser.screen_share.windows" = "Windows";
@@ -363,6 +371,8 @@
 "browser.settings.site_search.import" = "Import From";
 "browser.settings.site_search.import.nothing" = "No site searches were found.";
 "browser.settings.site_search.import.missing" = "This browser has no profile on this Mac.";
+"browser.settings.site_search.import.missing.windows" = "This browser has no profile on this computer.";
+"browser.settings.site_search.import.missing.linux" = "This browser has no profile on this computer.";
 "browser.settings.site_search.import.result" = "Imported %d site searches.";
 "browser.settings.import_section" = "Import Data";
 "browser.settings.import" = "Import";
@@ -372,6 +382,8 @@
 "browser.settings.import_bookmarks_html_one" = "Imported 1 bookmark.";
 "browser.settings.import_bookmarks_html_result" = "Imported %d bookmarks.";
 "browser.sidebar_import.missing" = "%@'s sidebar was not found on this Mac.";
+"browser.sidebar_import.missing.windows" = "%@'s sidebar was not found on this computer.";
+"browser.sidebar_import.missing.linux" = "%@'s sidebar was not found on this computer.";
 "browser.sidebar_import.unreadable" = "%@'s sidebar could not be read.";
 "browser.sidebar_import.nothing" = "%@'s sidebar has no Spaces or Favorites to import.";
 "browser.sidebar_import.unavailable" = "Try again when the window has finished loading.";
@@ -546,6 +558,8 @@
 "browser.sync.account.sync_sidebar" = "Sync Sidebar";
 "browser.sync.account.syncing" = "Syncing…";
 "browser.sync.account.paused" = "Paused. Spaces and tabs stay on this Mac.";
+"browser.sync.account.paused.windows" = "Paused. Spaces and tabs stay on this computer.";
+"browser.sync.account.paused.linux" = "Paused. Spaces and tabs stay on this computer.";
 "browser.sync.account.last_synced" = "Last synced: %@";
 "browser.sync.account.different_owner" = "This profile is linked to another account or server. Sign in with the linked account, or create a separate profile in Profiles for a different account.";
 "browser.sync.account.sign_in_again" = "Sign in again to connect this profile to the configured sync server.";
@@ -570,12 +584,16 @@
 "browser.sync.account.delete_detail" = "Removes the account and its synced Spaces, tabs and Boosts from the sync server.";
 "browser.sync.account.delete_title" = "Delete your OpenArc account?";
 "browser.sync.account.delete_message" = "This deletes your account from the sync server, with the Spaces, tabs and Boosts synced to it. Your other devices stop syncing. You can’t undo this.\n\nSpaces, tabs, Boosts, history and passwords on this Mac stay here.";
+"browser.sync.account.delete_message.windows" = "This deletes your account from the sync server, with the Spaces, tabs and Boosts synced to it. Your other devices stop syncing. You can’t undo this.\n\nSpaces, tabs, Boosts, history and passwords on this computer stay here.";
+"browser.sync.account.delete_message.linux" = "This deletes your account from the sync server, with the Spaces, tabs and Boosts synced to it. Your other devices stop syncing. You can’t undo this.\n\nSpaces, tabs, Boosts, history and passwords on this computer stay here.";
 "browser.sync.account.delete_clear_browsing_data" = "Then clear browsing data on this Mac";
 "browser.sync.account.delete_confirm" = "Delete Account";
 "browser.sync.account.delete_cancel" = "Cancel";
 "browser.sync.account.deleting" = "Deleting account…";
 "browser.sync.account.deleted_title" = "Account deleted";
 "browser.sync.account.deleted_message" = "Spaces, tabs and Boosts on this Mac stay here and no longer sync.";
+"browser.sync.account.deleted_message.windows" = "Spaces, tabs and Boosts on this computer stay here and no longer sync.";
+"browser.sync.account.deleted_message.linux" = "Spaces, tabs and Boosts on this computer stay here and no longer sync.";
 "browser.sync.server_unreachable" = "Couldn’t reach the sync server. Check your connection and try again.";
 "browser.sync.account.delete_sign_in_again" = "Your sign-in has expired. Sign out, sign in again, then delete the account.";
 "browser.sync.account.delete_failed" = "The account was not deleted. Try again later.";
@@ -589,6 +607,8 @@
 "browser.settings.general.update_edition.detail" = "CEF is the default. Change only if you know what you're doing. Another edition installs on the next update check.";
 "browser.settings.general.appearance" = "Appearance";
 "browser.settings.general.appearance.detail" = "Follow macOS or always use one theme.";
+"browser.settings.general.appearance.detail.windows" = "Follow Windows or always use one theme.";
+"browser.settings.general.appearance.detail.linux" = "Follow the system theme or always use one theme.";
 "browser.settings.plugins.section" = "Plugins";
 "browser.settings.plugins.empty" = "Put plugins in ~/.config/openarc/plugins.";
 "browser.plugins.consent.title" = "Turn on %@?";
