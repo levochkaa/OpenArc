@@ -257,6 +257,9 @@ carries the Chrome engine without CEF and uses it by default ([releasing.md](rel
     keychain 45 s after every launch for a histogram nobody receives; CEF already turns it off.
   - `passkey-configured-cached.patch`: while the layer loads a profile, whether iCloud Keychain holds passkeys is
     answered from the last result and refreshed in the background instead of a synchronous XPC per profile.
+  - `embed-pages.patch`: on Windows and Linux a page's context menu (`HandleContextMenu`) and its alert, confirm and
+    prompt (the tab-modal dialog manager's `CreateNewDialog`) go to the GPUI shell, which draws them: Chrome's own
+    would anchor to the hidden window. Both hooks stay null on the Mac, where Chrome's native menu and dialogs show.
 - The hooks (`Chromium/engine/hooks`) are null until `OpenArcChromeEngineMain` sets them,
   so the patched code behaves as Chrome's own otherwise.
 - The layer is based on Cra's engine bridge (github.com/VictorKildahl/cra, MIT License), credited in

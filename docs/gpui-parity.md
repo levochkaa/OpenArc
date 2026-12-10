@@ -695,9 +695,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   the Chrome engine through the shim's `setRequestFilter:` before the engine starts; every frame's new document runs
   the lists' hiding styles before the site's Boost, as the Mac app's tabs run them. The control center's Ads and
   Trackers row reloads it. `blocked-page` 0.1 % (an ad picture, an ad slot and a tracker pixel, none of them shown or
-  loaded in either). Left: list downloads stay with the Mac app, which shares the folder; Windows and Linux block
-  nothing, as the engine's table there (`openarc_embed.h`) has no request filter or document scripts yet, which takes
-  an engine change. Neither interface counts what it blocked.
+  loaded in either). Windows and Linux block the same way: the Chrome engine's table there (`openarc_embed.h`,
+  version 7) takes the same filter (`set_request_filter`, `embed_content_blocking.cc`) and asks for each frame's
+  scripts as its document commits (`document_scripts`: the hiding styles, the site's Boost, the userscripts), with the
+  lists the build lays out beside the engine (`blocker`). Left: list downloads stay with the Mac app, which shares the
+  folder (Windows and Linux use the lists the build ships). Neither interface counts what it blocked.
 - Chrome button press spring (0.23 s / 0.72), hover ease-out 0.1 s. GPUI: both, with AppKit's press effects
   (compress, turn, nudge) and Reload and Stop dissolving into each other; Copy Link's link turns into a check (0.4 s,
   the check arriving after a pause), held 1.2 s, and back (0.3 s), as AppKit's.
@@ -971,8 +973,12 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   start that copy from the fixture again. A session the server refuses (401) only goes to the log in both
   interfaces: the switch stays on at "Syncing…" and sharing says to sign in again (`sync_status` test). A tab opened
   at the link (by a page's link, the agent or the command bar) shows about:blank once the engine hands the link over,
-  as AppKit's (unit test). Left: Windows and Linux hand no link over yet (their engine has no hand-over hook), and their
-  alerts are GPUI's own.
+  as AppKit's (unit test). On Windows and Linux the engine's table asks the shell before every frame's navigation and
+  redirect (`hands_over`): a sign-in's callback and the Add button go the same way, and an app's link (a scheme the
+  browser doesn't load) opens its app through the system (`app_links.rs`: `AssocQueryString` and `ShellExecute`,
+  `xdg-mime` and `xdg-open`, at most one a second per page) instead of reaching Chrome's protocol dialog in its hidden
+  window; a Shift-clicked link opens Peek (`opens_elsewhere`). Steps `handover-sign-in`, `handover-app-link`. Their
+  alerts are the shell's dialogs (`ui/dialogs.rs`), in a pop-up window over the browser window.
 
 ### Command bar
 
@@ -1800,8 +1806,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Linux), refreshed every 1.5 s, and End Process. A renderer shows by its tabs' titles, sorted and joined as AppKit's
   `taskManagerPages` does, from the Chrome engine's `rendererProcessID` of each page in every window; other helpers
   by their process names. Step `task-manager` 7.4 %, nearly all of it the rows' numbers, which are each copy's own
-  processes (the same tabs name the renderers in both). Left: Windows and Linux name renderers by process, as their
-  engines do not report a page's renderer yet.
+  processes (the same tabs name the renderers in both). On Windows and Linux the engine's table tells each page's
+  renderer too (`page_renderer_process_id`), so their renderers take their tabs' names (`renderer-names`).
 - The mini players over the footer (`BrowserMiniPlayerNSView`): a page with sound in the background, a call or a
   video gets a row with its controls above the dock, and the list ends above it. GPUI: `window/mini_player.rs` over
   `media.rs` (the model's `BrowserTabMedia`: start order, Close until it plays again, two at most, calls first, no
@@ -1820,8 +1826,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   `mini-player-volume` 0.4 % (pointer: a held press on the speaker of the muted tab), the slider alike pixel for
   pixel. In the app's own light appearance (View ▸ Appearance ▸ Light over the system's dark one) the player's fill is an
   even 221 gray and the slider's fill 8 gray, the knob white, as AppKit draws them there (`appearance-light` 0.4 % at rest,
-  `mini-player-volume-light` 0.4 %, pointer, from 2.1 %). Left: the slider's empty part is unmeasured (only a drag moves it off full); Windows
-  and Linux report no media beyond sound, so they show no players yet.
+  `mini-player-volume-light` 0.4 %, pointer, from 2.1 %). Left: the slider's empty part is unmeasured (only a drag moves it off full). On Windows
+  and Linux the engine's layer reports the same (`media_changed` with the Media Session's title,
+  `picture_in_picture_changed`, `capture_changed`) and takes the same controls (`page_control_media`,
+  `page_set_media_volume`, `page_set_picture_in_picture`), so the players show there too (`mini-player`,
+  `mini-player-paused`).
 - The app menus and every shortcut of `BrowserKeyboardShortcuts` (the shortcut editor, non-Latin layouts through
   the physical-key monitor). GPUI: the menus list AppKit's items in its order with its shortcuts (`app-menus` reads
   both menu bars over accessibility: 0.0 %). What the shell does works:
@@ -1960,8 +1969,15 @@ window (`page-dialogs.patch` keeps `BrowserView::Show`, `ShowInactive` and `Acti
 tab would show it); each page's contents sit in a views widget that is a child window of the shell's page holder
 (`hosted-pages.patch`), and Chrome's active tab follows the page shown or focused, as permission prompts need; a
 page added to the hidden browser leaves the page in use active, and an extension's popup the shell shows never
-becomes it. Embedding table version 6 (`openarc_embed.h`): version 6 adds the download folder and the extension
-calls (`embed_extensions.cc`).
+becomes it. Embedding table version 7 (`openarc_embed.h`): version 6 added the download folder and the extension
+calls (`embed_extensions.cc`); version 7 gives Windows and Linux what the Mac's layer reports and takes: the built-in
+blocker's request filter (`embed_content_blocking.cc`) and each new document's scripts, what a page plays with its
+media controls, the page's renderer process, element fullscreen (Escape in the page ends it), the link under the
+pointer, a hand-over asked before every frame's navigation and redirect (sign-in callbacks, share links, app links)
+and before a link opened elsewhere (a Shift-click opens Peek), the page's context menu and its alert, confirm and
+prompt for the shell to draw (`embed-pages.patch`: Chrome's own would anchor to the hidden window), a modifier's
+release, evaluate, Save Page, zoom, content settings and Reload past the cache. Pages count as OpenArc's to Chrome
+(`g_is_page`) there too, so a page's popup becomes a tab and Developer Tools open in a window of their own.
 
 Both platforms play the same scenario: `script/gpui_shell/checks.py`, the parity scenario's steps without the
 pointer's and then the engine's own, through `linux_check.py` and `windows_check.py`. The engine's steps:
@@ -1977,8 +1993,12 @@ click in the app outside it and stays when the app goes to the background), `fin
 credential store, then offered and filled on the form), `password-other-…` and `password-both-offered` (a second
 sign-in for the site is kept beside the first, both are offered, and the one chosen fills; a site's first sign-in
 keeps its key, each further one is kept under the key and its username, which the preferences list),
-`download` (into the run's folder from Settings) and
-`sandbox` (the renderers run sandboxed).
+`download` (into the run's folder from Settings), `blocker` (an ad picture and a tracker fail and the lists' hiding
+style hides an ad slot), `handover-sign-in` and `handover-app-link` (a sign-in callback and an app's link go to the
+shell; the page stays), `fullscreen-in` and `fullscreen-escape` (the Fullscreen API takes the window and Escape in
+the page gives it back), `media-playing`, `mini-player`, `mini-player-paused` (a tab playing off screen gets a mini
+player whose button pauses it through the Media Session), `renderer-names` (the task manager's names) and `sandbox`
+(the renderers run sandboxed).
 
 Checked live on Windows 11 (the laptop, `script/gpui_shell/windows_check.py`, 2026-12-08): 60 of 60 steps, the
 engine rebuilt from this branch in the Linux engine's checkout ([gpui-shell.md](gpui-shell.md)). The run keeps to
@@ -2025,6 +2045,12 @@ Checked live on Linux (WSL, Xvfb, `script/gpui_shell.sh linux-run -- --openarc-e
 Checked live on Linux the same day with the rebuilt engine (`script/gpui_shell/linux_check.py`, WSL, Xvfb): 60
 of 60 steps, sign-ins kept in a Secret Service of the run's own (oo7-daemon on a private session bus, its login
 keyring unlocked with the run's password), renderers under seccomp-bpf without `--no-sandbox`.
+
+Checked live with the version 7 engines (2026-12-10, `linux_check.py` and `windows_check.py`, the new steps with the
+ones before them): on Linux all 17 pass; on Windows 16 of 17, `renderer-names` naming only one of the window's
+renderers there (left to look into). A page's confirm and prompt answered in the shell's dialog reach the page
+(`dialog-confirm`, `dialog-prompt`, `dialog-answered` on Linux): the layer first deleted its view of the dialog before
+handing Chrome the answer, which Chrome's tab-modal dialog manager then dropped, so the page stayed blocked.
 
 The shell's pop-up cards on Windows (permission and password prompts, the downloads tray) are square, and Windows
 rounds their windows (DWM, 8 points), as it rounds the command bar's: a 12-point card left the window's own light

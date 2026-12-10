@@ -116,7 +116,8 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
   view as a plain rectangle, so the window paints the page area's rounded corners over it. A click on the page focuses it; the
   window's shortcuts are reserved on the slot (`NativeView::reserve_action`), so a page cannot swallow ⌘T, ⌘L, ⌘W.
 - **Element fullscreen** (`ui/window/page_fullscreen.rs`): a page's Fullscreen API request on CEF, the Chrome engine
-  or Ladybird (`PageEvent::FullscreenChanged`) takes the window into full screen with the page alone in it, as the
+  (every platform; on Windows and Linux the embedding table's `fullscreen_changed`) or Ladybird
+  (`PageEvent::FullscreenChanged`) takes the window into full screen with the page alone in it, as the
   Mac app's `followPageFullscreen` does: no sidebar, Library, bars, panels or docked tools, and no insets or corners.
   Escape (the engines' layers take it before the page: CEF's `OnPreKeyEvent`, the Chrome engine's layer for Chrome's
   and Ladybird's pages), the page's `exitFullscreen()`, leaving the window's full screen and another tab showing end
@@ -304,7 +305,7 @@ message hook, since CEF's loop has no call for GPUI. Nothing of Helium's or unde
 | Keyboard between page and UI, scrolling, resizing | done | done (scrolling not checked) | done |
 | CEF | OpenArc's own build | OpenArc's own build (cross-built on the Linux host) | OpenArc's own build |
 | IME in GPUI fields | marked text checked (a dead key); a full composition needs the app active | — | done (XIM; ibus pinyin checked) |
-| Chrome engine (`ChromeMain`) under the shell | done | done (hidden browser; extensions, passwords, permissions, downloads, find, `window.opener`, sandbox checked) | done (the same, `linux_check.py`) |
+| Chrome engine (`ChromeMain`) under the shell | done | done (hidden browser; extensions, passwords, permissions, downloads, find, `window.opener`, sandbox, the built-in blocker, sign-in and app-link hand-over, element fullscreen, mini players checked) | done (the same, `linux_check.py`) |
 | WebKit (`--openarc-engine=webkit`, GPUI's own loop) | done (WKWebView, as the Mac app's WebKit tabs) | — | — |
 | Engine per site (`browser.settings.siteEngines`, streaming sites) | done | — | — |
 | Engines switched while running (WebKit, Ladybird beside a Chromium engine) | done | — | — |
@@ -342,5 +343,6 @@ slot.
   [gpui-parity.md](gpui-parity.md) (its inventory, and **Where it stands** for the measured differences).
 - Sync: the shell runs the core's sync service with the account ([gpui-parity.md](gpui-parity.md), **Sync**); on
   Windows and Linux the session goes to the system's credential store and the requests to WinHTTP and libcurl, built
-  and unit-tested there but not yet signed in live. Web sign-in needs the Mac's Chrome engine or Ladybird.
+  and unit-tested there but not yet signed in live. Web sign-in needs the Chrome engine (its callback is handed over
+  on every platform) or the Mac's Ladybird.
 - An update channel on Windows and Linux (`platform::Updater` has no implementation there).
