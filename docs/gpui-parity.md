@@ -2131,17 +2131,18 @@ page opens keeping its opener, the shell's location prompt answering the page, a
 the shell's dialogs (confirm, then prompt) and context menu, the built-in blocker, and a live switch to the
 Chromium engine and back.
 
-Checked live on Linux (WSL, Xvfb, 2026-12-10, launched on CEF): 20 of 21 steps; the blocker's step lost its typed
-address to the context menu closing before it, and the same page blocked the ad and the tracker and hid the slot
-on the step after the switch back. It found what kept WebKitGTK's pages from loading in that process: Chromium's
-fork handler gives every child of the browser process a new stack canary, also the ones GLib forks to start
-WebKit's processes, which aborted ("stack smashing detected") before running them; the layer restores the canary
-in such a child. Also that `MessagePumpGlib` runs GLib's context there, and the layer's own pump beside it held
-loads for a minute.
+Checked live on Linux (WSL, Xvfb, 2026-12-10, launched on CEF): 21 of 21 steps. It found what kept WebKitGTK's
+pages from loading in that process: Chromium's fork handler gives every child of the browser process a new stack
+canary, also the ones GLib forks to start WebKit's processes, which aborted ("stack smashing detected") before
+running them; the layer restores the canary in such a child. Also that `MessagePumpGlib` runs GLib's context
+there, and the layer's own pump beside it held loads for a minute.
 
-Checked live on Windows 11 (the laptop, 2026-12-10, launched on CEF): 19 of 21 steps; the blocker's two failed
-because the built-in blocker's lists were only in `chrome-engine`, beside the program a Chrome launch loads, and a
-launch on CEF found none (`windows-build` and `linux-build` now copy them beside `openarc` too). WebView2 itself
+Checked live on Windows 11 (the laptop, 2026-12-10, launched on CEF): 19 of 21 steps. The blocker's two failed:
+first the built-in blocker's lists were only in `chrome-engine`, beside the program a Chrome launch loads, and a
+launch on CEF found none (`windows-build` and `linux-build` now copy them beside `openarc` too); then the ad and the
+tracker were blocked but the slot showed, as WebView2 had made the document before it had the hiding script added
+as the navigation started (the scripts now also run as the content starts loading; not yet run again on Windows,
+whose build of the shared tree broke on other work in progress). WebView2 itself
 answered every step: InPrivate pages, live switches both ways, the location prompt through the shell's prompt (the
 answer reaches the page, "Location granted"), the download in the run's folder, the dialogs and the context menu.
 A download once went to the Downloads folder in the home folder when the run's folder in the preferences had lost

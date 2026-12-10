@@ -149,13 +149,15 @@ their address, a tab moving from a Chromium engine carries its site's cookies, a
 
 What the system's web view lacks or does otherwise there, and why:
 
-- Extensions: WebView2 runs only extensions added to its profile one by one and WebKitGTK none; the shell's
-  extension buttons and pages stay Chromium's.
+- Extensions: WebView2 pages run the profile's Chromium extensions, added to the page's WebView2 profile from their
+  folders as its first page starts (those allowed in private browsing in a private window's), without toolbar
+  buttons or pop-ups, as the Mac's WebKit pages run them; WebKitGTK runs none. The shell's extension buttons and
+  pages stay Chromium's.
 - Boosts and userscripts run in the main frame only, installed as each main-frame navigation starts: neither web
   view asks per frame as WKWebView's navigation delegate does. On WebView2 a script is added asynchronously, so a
   document that starts before WebView2 has it misses it.
-- The task manager cannot name a renderer (neither gives a page's renderer process), and WebView2 gives no
-  certificate chain.
+- The task manager cannot name a renderer: neither gives a page's renderer process. WebView2's certificate chain
+  comes from DevTools' `Network.getCertificate` as each navigation completes.
 - Picture in Picture: WebKitGTK has none; WebView2's follows the page's own `requestPictureInPicture`.
 - Save Page As writes MHTML for the complete page (both web views' only whole-page form), HTML for the page alone.
 - Site notifications are refused, saved sign-ins are not filled or offered, and HTTP sign-in prompts are the web
