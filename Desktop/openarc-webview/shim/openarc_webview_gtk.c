@@ -1687,10 +1687,24 @@ static void AddScript(WebKitUserContentManager* manager, const char* source, boo
   F(webkit_user_script_unref)(script);
 }
 
-// Puts the scripts of every page using `manager` into it.
+// Whether `source` is among the first `count` of `sources`.
+static bool Listed(const char* const* sources, size_t count, const char* source) {
+  for (size_t index = 0; index < count; index++) {
+    if (!strcmp(sources[index], source)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Puts the scripts of every page using `manager` into it. A script for every frame runs in every page sharing the
+// manager, so each such script goes in once: the media observer, which each page has, and a frame's Boost that two
+// pages ask for would otherwise run twice in each document.
 static void InstallScripts(WebKitUserContentManager* manager) {
   F(webkit_user_content_manager_remove_all_scripts)(manager);
   const bool shared = PagesSharing(manager) > 1;
+  const char** added = NULL;
+  size_t added_count = 0;
   for (Page* page = g_pages; page; page = page->next) {
     if (page->closed || page->content != manager) {
       continue;
@@ -1709,15 +1723,24 @@ static void InstallScripts(WebKitUserContentManager* manager) {
         snprintf(guarded, length, "if (location.href === %s) {\n%s\n}", address, page->scripts[index]);
         AddScript(manager, guarded, true);
         free(guarded);
-      } else {
+      } else if (page->script_main[index] || !Listed(added, added_count, page->scripts[index])) {
         AddScript(manager, page->scripts[index], page->script_main[index]);
+        if (!page->script_main[index]) {
+          added = realloc(added, (added_count + 1) * sizeof *added);
+          added[added_count++] = page->scripts[index];
+        }
       }
     }
     for (size_t index = 0; index < page->frame_script_count; index++) {
-      AddScript(manager, page->frame_scripts[index], false);
+      if (!Listed(added, added_count, page->frame_scripts[index])) {
+        AddScript(manager, page->frame_scripts[index], false);
+        added = realloc(added, (added_count + 1) * sizeof *added);
+        added[added_count++] = page->frame_scripts[index];
+      }
     }
     free(address);
   }
+  free(added);
 }
 
 // Replaces the page's scripts for the document at `url`: `sources` run at document start, `main_only` marks those
@@ -1750,8 +1773,17 @@ void oa_wv_page_add_frame_scripts(oa_page_id id, const char* const* sources, siz
   }
   page->frame_scripts = realloc(page->frame_scripts, (page->frame_script_count + count) * sizeof *page->frame_scripts);
   for (size_t index = 0; index < count; index++) {
+    // A script the manager already holds (the frame loaded the address before, or a page sharing the manager has
+    // a frame there) goes in once.
+    bool held = false;
+    for (Page* other = g_pages; other && !held; other = other->next) {
+      held = !other->closed && other->content == page->content &&
+             Listed((const char* const*)other->frame_scripts, other->frame_script_count, sources[index]);
+    }
     page->frame_scripts[page->frame_script_count++] = Copy(sources[index]);
-    AddScript(page->content, sources[index], false);
+    if (!held) {
+      AddScript(page->content, sources[index], false);
+    }
   }
 }
 

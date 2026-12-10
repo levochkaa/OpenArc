@@ -36,7 +36,8 @@ pub fn media_observer() -> String {
     format!(
         r#"(() => {{
   'use strict';
-  if (window.top !== window) return;
+  // Once a document: a second run would find its control already defined.
+  if (window.top !== window || Object.prototype.hasOwnProperty.call(window, '{token}')) return;
   const send = {POST};
   const post = (state) => send('media', state);
   const proto = HTMLMediaElement.prototype;
