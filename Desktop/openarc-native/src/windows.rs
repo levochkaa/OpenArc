@@ -355,28 +355,35 @@ pub fn control_down() -> Option<bool> {
 }
 
 /// Gives a pop-up window the system's acrylic backdrop for transient windows (`DWMSBT_TRANSIENTWINDOW`, Windows 11
-/// 22H2 and later), as Windows' own menus show it: false where the system has none.
+/// 22H2 and later), as Windows' own menus and flyouts show it, light or dark as `dark` says (else as the window was):
+/// false where the system has none.
 ///
 /// # Safety
 ///
 /// `popup` must be a live HWND.
-pub unsafe fn set_acrylic_backdrop(popup: *mut c_void) -> bool {
+pub unsafe fn set_acrylic_backdrop(popup: *mut c_void, dark: Option<bool>) -> bool {
     use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
+    /// `DWMWA_USE_IMMERSIVE_DARK_MODE`: the backdrop's dark tint.
+    const IMMERSIVE_DARK_MODE: u32 = 20;
     /// `DWMWA_SYSTEMBACKDROP_TYPE`.
     const SYSTEM_BACKDROP_TYPE: u32 = 38;
     /// `DWMSBT_TRANSIENTWINDOW`.
     const TRANSIENT_WINDOW: u32 = 3;
-    let backdrop = TRANSIENT_WINDOW;
-    // SAFETY: the caller vouches for the window; the value outlives the call.
-    let result = unsafe {
-        DwmSetWindowAttribute(
-            popup,
-            SYSTEM_BACKDROP_TYPE,
-            &backdrop as *const u32 as *const c_void,
-            std::mem::size_of::<u32>() as u32,
-        )
+    let set = |attribute: u32, value: u32| {
+        // SAFETY: the caller vouches for the window; the value outlives the call.
+        unsafe {
+            DwmSetWindowAttribute(
+                popup,
+                attribute,
+                &value as *const u32 as *const c_void,
+                std::mem::size_of::<u32>() as u32,
+            )
+        }
     };
-    result == 0
+    if let Some(dark) = dark {
+        set(IMMERSIVE_DARK_MODE, u32::from(dark));
+    }
+    set(SYSTEM_BACKDROP_TYPE, TRANSIENT_WINDOW) == 0
 }
 
 thread_local! {

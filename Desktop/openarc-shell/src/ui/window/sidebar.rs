@@ -3175,17 +3175,17 @@ impl BrowserWindow {
             IconTarget::Tab(id) | IconTarget::Space(id) | IconTarget::Folder(id) | IconTarget::Split(id) => id.clone(),
             IconTarget::Draft => super::create::DRAFT_SPACE.to_owned(),
         };
-        use crate::ui::icon_picker::{ARROW, IconPicker, IconPickerEvent, SIZE};
+        use crate::ui::icon_picker::{ARROW, IconPicker, IconPickerEvent, SIZE, arrow};
         self.close_icon_picker(cx);
         self.window_handle = Some(window.window_handle());
-        // The arrow's tip at the pointer, the picker centered under it.
-        let origin = window.bounds().origin + gpui::point(position.x - SIZE / 2., position.y);
+        // The arrow's tip at the pointer, the picker centered under it (where the arrow would end, without one).
+        let origin = window.bounds().origin + gpui::point(position.x - SIZE / 2., position.y + ARROW - arrow());
         let options = gpui::WindowOptions {
             // On the browser window's display: GPUI places a window on the main one otherwise.
             display_id: window.display(cx).map(|display| display.id()),
             window_bounds: Some(gpui::WindowBounds::Windowed(gpui::Bounds::new(
                 origin,
-                gpui::size(SIZE, SIZE + ARROW),
+                gpui::size(SIZE, SIZE + arrow()),
             ))),
             titlebar: None,
             kind: gpui::WindowKind::PopUp,
@@ -3194,7 +3194,7 @@ impl BrowserWindow {
             is_movable: false,
             is_resizable: false,
             is_minimizable: false,
-            window_background: gpui::WindowBackgroundAppearance::Transparent,
+            window_background: crate::platform::popover_background(),
             ..gpui::WindowOptions::default()
         };
         let browser = cx.entity().downgrade();
@@ -3205,7 +3205,7 @@ impl BrowserWindow {
             crate::platform::attach_child_window(parent, popup);
             // NSPopover's dark material behind the picker, in its outline with the arrow at the pointer.
             crate::platform::make_popover_window(popup);
-            crate::platform::popover_material(popup, Some(f32::from(SIZE) / 2.), f32::from(ARROW), Some(true));
+            crate::platform::popover_material(popup, Some(f32::from(SIZE) / 2.), f32::from(arrow()), Some(true));
             let picker = cx.new(IconPicker::new);
             popup.focus(&picker.focus_handle(cx), cx);
             let picked_for = tab.clone();

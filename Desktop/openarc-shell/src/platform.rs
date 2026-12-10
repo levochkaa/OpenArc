@@ -549,21 +549,53 @@ pub fn make_utility_panel(window: &Window) {
     let _ = window;
 }
 
-/// macOS: the system popover's material behind a popover window's card (made with [`make_popover_window`]), with
-/// its arrow `arrow` tall at the top and its tip `tip` from the leading edge, or none. Elsewhere the card stays the
-/// solid fill the popover draws itself.
+/// The system popover's material behind a popover window's card: on macOS (the window made with
+/// [`make_popover_window`]) with its arrow `arrow` tall at the top and its tip `tip` from the leading edge, or none;
+/// on Windows' acrylic ([`popover_acrylic`]) the whole window's, light or dark as `dark` says. Elsewhere the card
+/// stays the solid fill the popover draws itself.
 pub fn popover_material(window: &Window, tip: Option<f32>, arrow: f32, dark: Option<bool>) {
     #[cfg(target_os = "macos")]
     if let Some(view) = ns_view(window) {
         // SAFETY: the window's own view, on the main thread.
         unsafe { openarc_native::popover_material(view, tip.map(f64::from), f64::from(arrow), dark) };
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        let _ = (tip, arrow);
+        let popup = native_window(window);
+        if popover_acrylic() && !popup.is_null() {
+            // SAFETY: the window's own live HWND, on its thread.
+            unsafe { openarc_native::set_acrylic_backdrop(popup, dark) };
+        }
+    }
+    #[cfg(target_os = "linux")]
     let _ = (window, tip, arrow, dark);
 }
 
 /// Whether popovers show the system's material behind their cards, so they leave their own fill out.
 pub const POPOVER_MATERIAL: bool = cfg!(target_os = "macos");
+
+/// Whether popovers stand on Windows' acrylic (Windows 11 22H2 and later), as its flyouts do: without an arrow, the
+/// system rounding their window, their cards tinting the material ([`popover_material`]).
+pub fn popover_acrylic() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        static ACRYLIC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ACRYLIC.get_or_init(|| openarc_native::commands::windows_build().is_some_and(|build| build >= 22621))
+    }
+    #[cfg(not(target_os = "windows"))]
+    false
+}
+
+/// The background a popover's window opens with: transparent around its card, or for Windows' acrylic the system
+/// backdrop that [`popover_material`] makes acrylic.
+pub fn popover_background() -> gpui::WindowBackgroundAppearance {
+    if popover_acrylic() {
+        gpui::WindowBackgroundAppearance::MicaBackdrop
+    } else {
+        gpui::WindowBackgroundAppearance::Transparent
+    }
+}
 
 /// Places a window at `bounds` (global, its top left kept as it grows), where the platform can; elsewhere it resizes.
 pub fn place_window(window: &mut Window, bounds: gpui::Bounds<gpui::Pixels>) {
@@ -907,7 +939,7 @@ pub fn acrylic_popup(window: &Window) -> bool {
     {
         let popup = native_window(window);
         // SAFETY: the window's own live HWND, on its thread.
-        return !popup.is_null() && unsafe { openarc_native::set_acrylic_backdrop(popup) };
+        return !popup.is_null() && unsafe { openarc_native::set_acrylic_backdrop(popup, None) };
     }
     #[cfg(not(target_os = "windows"))]
     {

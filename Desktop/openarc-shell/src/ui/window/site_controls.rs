@@ -43,6 +43,12 @@ const TILE_GAP: f32 = 8.;
 const MAX_TILES: usize = 8;
 /// The popover's arrow above the card, its tip under the site button.
 const ARROW: f32 = 11.;
+
+/// The arrow the window draws above the card: none on Windows' acrylic, whose flyouts have none; the card keeps its
+/// place under the button.
+fn arrow() -> f32 {
+    if crate::platform::popover_acrylic() { 0. } else { ARROW }
+}
 /// NSPopover's corners on macOS 26.
 const CORNER: f32 = 18.5;
 /// A text field draws its text this much higher in its frame than GPUI centers it in a line, as the keys' image
@@ -198,11 +204,13 @@ fn gray(white: f32, alpha: f32) -> Rgba {
     Rgba { r: white, g: white, b: white, a: alpha }
 }
 
-/// The popover's card: on the Mac the system's popover material behind the window shows through; elsewhere a solid
-/// fill without the blur of what lies behind it.
+/// The popover's card: on the Mac the system's popover material behind the window shows through, on Windows its
+/// acrylic under the card's tint; elsewhere a solid fill without the blur of what lies behind it.
 fn card_fill(dark: bool) -> Rgba {
     if crate::platform::POPOVER_MATERIAL {
         gray(0., 0.)
+    } else if crate::platform::popover_acrylic() {
+        if dark { Rgba { r: 0.106, g: 0.11, b: 0.125, a: 0.5 } } else { gray(0.93, 0.5) }
     } else if dark {
         Rgba { r: 0.106, g: 0.11, b: 0.125, a: 1. }
     } else {
@@ -290,7 +298,7 @@ impl SiteControls {
     fn render_key(&self, key: Key, x: f32, y: f32, width: f32, cx: &mut Context<Self>) -> AnyElement {
         let enabled = self.snapshot.enabled.contains(&key);
         let lit = self.snapshot.lit.contains(&key);
-        let bounds = gpui::Bounds::new(point(px(x), px(y + ARROW)), size(px(width), px(ITEM)));
+        let bounds = gpui::Bounds::new(point(px(x), px(y + arrow())), size(px(width), px(ITEM)));
         keycap(key.identifier().into(), 0.1, lit, enabled, 8.)
             .role(gpui::Role::Button)
             .accessibility_id(key.identifier())
@@ -558,7 +566,7 @@ impl SiteControls {
                     )
                     .role(gpui::Role::Button)
                     .on_click(cx.listener(move |_, _, _, cx| {
-                        let at = point(px(WIDTH - PADDING - 4.), px(ARROW + row_top + ROW / 2.));
+                        let at = point(px(WIDTH - PADDING - 4.), px(arrow() + row_top + ROW / 2.));
                         cx.emit(SiteControlsEvent::Setting(kind, value, at));
                     }));
                 children.push(row.into_any_element());
@@ -638,7 +646,7 @@ impl SiteControls {
                 .child(centered_glyph("ellipsis", 14., Weight::Medium, label(true), 18.))
                 .when(snapshot.can_open_more, |button| {
                     button.on_click(cx.listener(move |_, _, _, cx| {
-                        let at = point(px(WIDTH - PADDING - ITEM), px(ARROW + more_top + ITEM + 4.));
+                        let at = point(px(WIDTH - PADDING - ITEM), px(arrow() + more_top + ITEM + 4.));
                         cx.emit(SiteControlsEvent::More(at));
                     }))
                 })
@@ -648,10 +656,11 @@ impl SiteControls {
         div()
             .absolute()
             .left(px(0.))
-            .top(px(ARROW))
+            .top(px(arrow()))
             .w(px(WIDTH))
             .h(px(snapshot.height()))
-            .rounded(px(CORNER))
+            // On acrylic the system rounds the window, and the card fills it.
+            .rounded(px(if crate::platform::popover_acrylic() { 0. } else { CORNER }))
             .bg(card_fill(dark))
             .children(children)
             .into_any_element()
@@ -708,7 +717,7 @@ impl Render for SiteControls {
         let fill = card_fill(self.snapshot.dark);
         let tip = self.tip_x;
         // The arrow: a rounded tip whose sides flare into the card's top edge.
-        let arrow = canvas(
+        let arrow_path = canvas(
             |_, _, _| {},
             move |bounds, _, window, _| {
                 let origin = bounds.origin;
@@ -742,9 +751,9 @@ impl Render for SiteControls {
             }))
             .relative()
             .w(px(WIDTH))
-            .h(px(ARROW + self.snapshot.height()))
+            .h(px(arrow() + self.snapshot.height()))
             .font_family(theme::ui_font_family())
-            .when(!crate::platform::POPOVER_MATERIAL, |panel| panel.child(arrow))
+            .when(!crate::platform::POPOVER_MATERIAL && arrow() > 0., |panel| panel.child(arrow_path))
             .child(self.render_card(cx))
     }
 }
@@ -820,8 +829,8 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
             // On the browser window's display: GPUI places a window on the main one otherwise.
             display_id: window.display(cx).map(|display| display.id()),
             window_bounds: Some(gpui::WindowBounds::Windowed(gpui::Bounds::new(
-                window.bounds().origin + origin,
-                size(px(WIDTH), px(height + ARROW)),
+                window.bounds().origin + origin + point(px(0.), px(ARROW - arrow())),
+                size(px(WIDTH), px(height + arrow())),
             ))),
             titlebar: None,
             kind: gpui::WindowKind::PopUp,
@@ -832,14 +841,14 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
             is_movable: false,
             is_resizable: false,
             is_minimizable: false,
-            window_background: gpui::WindowBackgroundAppearance::Transparent,
+            window_background: crate::platform::popover_background(),
             ..gpui::WindowOptions::default()
         };
         let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
         let host = cx.entity().downgrade();
         let opened = cx.open_window(options, move |popup, cx| {
             crate::platform::make_popover_window(popup);
-            crate::platform::popover_material(popup, Some(tip_x), ARROW, Some(dark));
+            crate::platform::popover_material(popup, Some(tip_x), arrow(), Some(dark));
             crate::platform::attach_child_window(parent, popup);
             crate::platform::popover_appear(popup, point(px(tip_x), px(0.)));
             let view = cx.new(|cx| SiteControls::new(snapshot, tip_x, cx));
@@ -930,13 +939,16 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
         }
         let snapshot = self.site_snapshot(window);
         let height = snapshot.height();
-        let bounds = gpui::Bounds::new(window.bounds().origin + origin, size(px(WIDTH), px(height + ARROW)));
+        let bounds = gpui::Bounds::new(
+            window.bounds().origin + origin + point(px(0.), px(ARROW - arrow())),
+            size(px(WIDTH), px(height + arrow())),
+        );
         let dark = snapshot.dark;
         view.update(cx, |panel, cx| panel.set_snapshot(snapshot, cx));
         handle
             .update(cx, |_, popup, _| {
                 crate::platform::place_window(popup, bounds);
-                crate::platform::popover_material(popup, Some(tip_x), ARROW, Some(dark));
+                crate::platform::popover_material(popup, Some(tip_x), arrow(), Some(dark));
             })
             .ok();
     }

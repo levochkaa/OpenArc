@@ -27,6 +27,12 @@ use crate::ui::{
 pub const SIZE: Pixels = px(272.);
 /// The popover's arrow above the picker, pointing at where the menu was.
 pub const ARROW: Pixels = px(13.);
+
+/// The arrow the window draws above the picker: none on Windows' acrylic, whose flyouts have none; the picker keeps
+/// its place below the point.
+pub fn arrow() -> Pixels {
+    if crate::platform::popover_acrylic() { px(0.) } else { ARROW }
+}
 const ARROW_HALF_WIDTH: f32 = 13.;
 const COLUMNS: usize = 8;
 const ROW_HEIGHT: Pixels = px(31.);
@@ -187,10 +193,16 @@ impl Focusable for IconPicker {
 impl Render for IconPicker {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let emoji = self.tab == Tab::Emoji;
-        // On the Mac the popover's own material shows through from behind the window; elsewhere a dark fill
-        // without the blur of what lies behind it.
-        let fill =
-            if crate::platform::POPOVER_MATERIAL { gpui::hsla(0., 0., 0., 0.) } else { gpui::hsla(0., 0., 0.13, 0.94) };
+        // On the Mac the popover's own material shows through from behind the window, on Windows its acrylic under a
+        // dark tint; elsewhere a dark fill without the blur of what lies behind it.
+        let acrylic = crate::platform::popover_acrylic();
+        let fill = if crate::platform::POPOVER_MATERIAL {
+            gpui::hsla(0., 0., 0., 0.)
+        } else if acrylic {
+            gpui::hsla(0., 0., 0.13, 0.5)
+        } else {
+            gpui::hsla(0., 0., 0.13, 0.94)
+        };
         let search_focused = self.search.focus_handle(cx).is_focused(window);
         let rows = self.items.len().div_ceil(COLUMNS);
         let grid_top = if emoji { SEARCH_TOP } else { TABS_TOP };
@@ -217,10 +229,11 @@ impl Render for IconPicker {
             .id("browser.icon-picker.body")
             .absolute()
             .left(px(0.))
-            .top(ARROW)
+            .top(arrow())
             .size(SIZE)
             .bg(fill)
-            .rounded(px(10.))
+            // On acrylic the system rounds the window, and the picker fills it.
+            .rounded(px(if acrylic { 0. } else { 10. }))
             .overflow_hidden()
             .child(
                 div()
@@ -324,7 +337,7 @@ impl Render for IconPicker {
             }
             root = root.child(bar);
         }
-        let arrow = gpui::canvas(
+        let arrow_path = gpui::canvas(
             |_, _, _| {},
             move |bounds, _, window, _| {
                 let middle = bounds.origin.x + SIZE / 2.;
@@ -349,9 +362,9 @@ impl Render for IconPicker {
             .on_action(cx.listener(|_, _: &DismissPicker, _, cx| cx.emit(IconPickerEvent::Dismissed)))
             .relative()
             .w(SIZE)
-            .h(SIZE + ARROW)
+            .h(SIZE + arrow())
             .font_family(theme::ui_font_family())
-            .when(!crate::platform::POPOVER_MATERIAL, |picker| picker.child(arrow))
+            .when(!crate::platform::POPOVER_MATERIAL && !acrylic, |picker| picker.child(arrow_path))
             .child(root)
     }
 }
