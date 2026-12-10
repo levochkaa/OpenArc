@@ -27,6 +27,9 @@ bool g_quitting = false;
 oa_page_id g_next_page = 1;
 
 class PageClient;
+/// Whether a clicked link goes to Peek instead of its pinned tab's page; the shell opens the card itself.
+bool (*g_peeks_link)(void* context, oa_page_id page, const char* from, const char* url);
+void* g_peeks_link_context;
 std::map<oa_page_id, CefRefPtr<PageClient>>& Pages() {
   static auto* pages = new std::map<oa_page_id, CefRefPtr<PageClient>>();
   return *pages;
@@ -75,7 +78,8 @@ class PageClient : public CefClient,
                    public CefFocusHandler,
                    public CefKeyboardHandler,
                    public CefLifeSpanHandler,
-                   public CefLoadHandler {
+                   public CefLoadHandler,
+                   public CefRequestHandler {
  public:
   explicit PageClient(oa_page_id id) : id_(id) {}
 
@@ -101,6 +105,7 @@ class PageClient : public CefClient,
   CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
   CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+  CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
 
   // CefDisplayHandler
@@ -168,13 +173,28 @@ class PageClient : public CefClient,
     return false;
   }
 
+  // CefRequestHandler
+  /// A pinned tab's clicked link to another site opens in Peek when Settings say so, the tab keeping its page.
+  bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser,
+                      CefRefPtr<CefFrame> frame,
+                      CefRefPtr<CefRequest> request,
+                      bool user_gesture,
+                      bool is_redirect) override {
+    if (!g_peeks_link || !user_gesture || is_redirect || !frame->IsMain()) {
+      return false;
+    }
+    const std::string from = frame->GetURL().ToString();
+    const std::string url = request->GetURL().ToString();
+    return g_peeks_link(g_peeks_link_context, id_, from.c_str(), url.c_str());
+  }
+
   // CefLifeSpanHandler
   bool OnBeforePopup(CefRefPtr<CefBrowser> browser,
                      CefRefPtr<CefFrame> frame,
                      int popup_id,
                      const CefString& target_url,
                      const CefString& target_frame_name,
-                     WindowOpenDisposition target_disposition,
+                     CefLifeSpanHandler::WindowOpenDisposition target_disposition,
                      bool user_gesture,
                      const CefPopupFeatures& popup_features,
                      CefWindowInfo& window_info,
@@ -563,6 +583,12 @@ void oa_cef_page_close(oa_page_id page) {
   if (CefRefPtr<PageClient> client = FindPage(page)) {
     client->Close();
   }
+}
+
+void oa_cef_set_peeks_link(bool (*decide)(void* context, oa_page_id page, const char* from, const char* url),
+                           void* context) {
+  g_peeks_link = decide;
+  g_peeks_link_context = context;
 }
 
 void oa_cef_page_show_devtools(oa_page_id page, const char* panel) {

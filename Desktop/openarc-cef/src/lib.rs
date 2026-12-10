@@ -171,6 +171,10 @@ mod ffi {
         pub fn oa_cef_page_set_bounds(page: PageId, x: c_int, y: c_int, width: c_int, height: c_int);
         pub fn oa_cef_page_close(page: PageId);
         pub fn oa_cef_page_show_devtools(page: PageId, panel: *const c_char);
+        pub fn oa_cef_set_peeks_link(
+            decide: extern "C" fn(*mut c_void, PageId, *const c_char, *const c_char) -> bool,
+            context: *mut c_void,
+        );
         pub fn oa_cef_page_exit_fullscreen(page: PageId);
         #[cfg(target_os = "macos")]
         pub fn oa_cef_mac_prepare_application() -> bool;
@@ -435,6 +439,21 @@ pub fn set_bounds(page: PageId, x: i32, y: i32, width: i32, height: i32) {
 pub fn close(page: PageId) {
     // SAFETY: an unknown page is ignored.
     unsafe { ffi::oa_cef_page_close(page) }
+}
+
+/// Decides, as a link is clicked in a page's main frame, whether it opens in Peek instead (its page's address and the
+/// link's): the navigation is cancelled. Set once; it lives for the process.
+pub fn set_peeks_link(decide: impl Fn(PageId, &str, &str) -> bool + 'static) {
+    extern "C" fn trampoline(context: *mut c_void, page: PageId, from: *const c_char, url: *const c_char) -> bool {
+        // SAFETY: the box `set_peeks_link` leaked for the process.
+        let decide = unsafe { &*context.cast::<Box<dyn Fn(PageId, &str, &str) -> bool>>() };
+        // SAFETY: the shim passes NUL-terminated strings that live through the call.
+        let text = |value: *const c_char| unsafe { CStr::from_ptr(value) }.to_string_lossy().into_owned();
+        decide(page, &text(from), &text(url))
+    }
+    let decide: Box<Box<dyn Fn(PageId, &str, &str) -> bool>> = Box::new(Box::new(decide));
+    // SAFETY: the box lives for the process; the shim calls it on the UI thread.
+    unsafe { ffi::oa_cef_set_peeks_link(trampoline, Box::into_raw(decide).cast()) }
 }
 
 /// Developer Tools for the page in a window of their own: `None` toggles them, `console` or `network` opens them on

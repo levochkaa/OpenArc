@@ -130,6 +130,9 @@ void oa_cef_page_close(oa_page_id page);
 /// Developer Tools for the page in a window of their own: `panel` NULL toggles them, "console" or "network" opens
 /// them on that panel (closing them when they show it), "inspect" opens them with the element picker on.
 void oa_cef_page_show_devtools(oa_page_id page, const char* panel);
+/// Asks, as a link is clicked in a page's main frame, whether it opens in Peek instead: the navigation is cancelled.
+void oa_cef_set_peeks_link(bool (*decide)(void* context, oa_page_id page, const char* from, const char* url),
+                           void* context);
 /// Takes the page out of fullscreen when it is in.
 void oa_cef_page_exit_fullscreen(oa_page_id page);
 /// Keeps a key from every page: pressing `windows_key_code` (a Windows virtual-key code, as CEF reports

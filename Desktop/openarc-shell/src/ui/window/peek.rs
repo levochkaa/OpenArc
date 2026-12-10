@@ -54,12 +54,24 @@ pub(super) struct PeekState {
     hidden: bool,
     /// 0 the page as it is, 1 stepped back and dimmed.
     back: Animated,
+    /// The card's address, for the Peek badge on its tab's row.
+    page_url: Option<String>,
     _events: Option<Subscription>,
+    _address: Option<Subscription>,
 }
 
 impl Default for PeekState {
     fn default() -> Self {
-        Self { panel: None, panel_id: None, tab: None, hidden: false, back: Animated::new(0.), _events: None }
+        Self {
+            panel: None,
+            panel_id: None,
+            tab: None,
+            hidden: false,
+            back: Animated::new(0.),
+            page_url: None,
+            _events: None,
+            _address: None,
+        }
     }
 }
 
@@ -173,6 +185,15 @@ impl BrowserWindow {
         self.peek._events = Some(cx.subscribe_in(&panel, window, |this, _, event: &PeekEvent, window, cx| {
             this.peek_event(event.clone(), window, cx);
         }));
+        // The row of the card's tab shows the card's site while its close button does not.
+        self.peek.page_url = Some(panel.read(cx).url().to_owned());
+        self.peek._address = Some(cx.observe(&panel, |this, panel, cx| {
+            let url = panel.read(cx).url().to_owned();
+            if this.peek.page_url.as_deref() != Some(url.as_str()) {
+                this.peek.page_url = Some(url);
+                cx.notify();
+            }
+        }));
         // Where the card cannot wait unseen it sprang out as it was made, before this heard it.
         if !cfg!(target_os = "macos") {
             self.peek.back.set(1., peek::CARD_CLOSES);
@@ -243,6 +264,8 @@ impl BrowserWindow {
 
     fn remove_peek(&mut self, cx: &mut Context<Self>) {
         self.peek._events = None;
+        self.peek._address = None;
+        self.peek.page_url = None;
         self.peek.tab = None;
         self.peek.hidden = false;
         if let Some(id) = self.peek.panel_id.take() {
@@ -286,6 +309,13 @@ impl BrowserWindow {
                 })
                 .ok();
         });
+    }
+
+    /// The address in the card over `tab`'s page, shown or put away with its tab (`peekPagesByTabID`): its row shows
+    /// a Peek badge with the site's icon.
+    pub(super) fn peek_page(&self, tab: &str) -> Option<&str> {
+        self.peek.panel.as_ref()?;
+        (self.peek.tab.as_deref() == Some(tab)).then(|| self.peek.page_url.as_deref().unwrap_or_default())
     }
 
     /// The page behind the card while it steps back, in its frame of `width` x `height`: how far its view shows from

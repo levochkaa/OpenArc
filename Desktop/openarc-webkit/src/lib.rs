@@ -87,6 +87,10 @@ type Done = extern "C" fn(*mut c_void, *const c_char);
 type DoneBytes = extern "C" fn(*mut c_void, *const u8, usize);
 
 unsafe extern "C" {
+    fn oa_webkit_set_peeks_link(
+        decide: extern "C" fn(*mut c_void, PageId, *const c_char, *const c_char) -> bool,
+        context: *mut c_void,
+    );
     fn oa_webkit_set_callbacks(callbacks: *const Callbacks);
     fn oa_webkit_set_dialog_strings(ok: *const c_char, cancel: *const c_char, title: *const c_char);
     fn oa_webkit_page_create(parent: *mut c_void, url: *const c_char, hidden: bool, profile_key: *const c_char)
@@ -328,6 +332,19 @@ extern "C" fn internal_page(_context: *mut c_void, url: *const c_char, add: AddT
 /// Sets what WebKit's pages show at internal addresses (`openarc://`, `chrome://`).
 pub fn set_internal_pages(provider: impl Fn(&str) -> InternalPage + 'static) {
     INTERNAL_PAGES.with(|slot| *slot.borrow_mut() = Some(Box::new(provider)));
+}
+
+/// Decides, as a link is clicked in a page, whether it opens in Peek instead (its page's address and the link's): the
+/// page keeps its own. Set once; it lives for the process.
+pub fn set_peeks_link(decide: impl Fn(PageId, &str, &str) -> bool + 'static) {
+    extern "C" fn trampoline(context: *mut c_void, page: PageId, from: *const c_char, url: *const c_char) -> bool {
+        // SAFETY: the box `set_peeks_link` leaked for the process.
+        let decide = unsafe { &*context.cast::<Box<dyn Fn(PageId, &str, &str) -> bool>>() };
+        decide(page, &text(from), &text(url))
+    }
+    let decide: Box<Box<dyn Fn(PageId, &str, &str) -> bool>> = Box::new(Box::new(decide));
+    // SAFETY: the box lives for the process; the layer calls it on the main thread.
+    unsafe { oa_webkit_set_peeks_link(trampoline, Box::into_raw(decide).cast()) }
 }
 
 /// `sink` receives every page's events for the rest of the process.

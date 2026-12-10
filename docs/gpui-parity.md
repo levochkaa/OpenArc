@@ -525,8 +525,12 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   page it showed ("Undo Close Peek", checked in GPUI). With Settings' Peek for links from pinned tabs to other sites
   on, a pinned tab's or a Favorite's clicked link to another site than the one it shows and its pinned one opens in
   Peek and the tab keeps its page (`peeks_link`, the Chrome engine's `peeksLinkToURLString:`, the core's
-  `peeks_link_from_pinned_tab`); `pinned-peek` 0.3 % (the card over the page in both, 2026-12-10). Left: the shell's CEF
-  and WebKit pages do not ask yet, and the row shows no Peek badge where AppKit's does.
+  `peeks_link_from_pinned_tab`); `pinned-peek` 0.3 % (the card over the page in both, 2026-12-10). The shell's CEF
+  pages ask too, before a link a person clicked leaves the main frame (`OnBeforeBrowse`), and its WebKit pages for a
+  link activated in the main frame (`decidePolicyForNavigationAction`; `set_peeks_link` in both). A tab with a
+  card, shown or put away, shows the card's site in a badge 20 pt across centered where its close button goes (a
+  globe without the site's icon), while the close button does not show, as AppKit's row: `pinned-peek-badge` 0.2 %
+  (Orange shown, the card put away with Green), `pinned-peek-again` 0.2 % (2026-12-10).
 - Incognito windows. GPUI: File ▸ New Incognito Window (⇧⌘N) opens a window of its own session beside the front
   one, which nothing saves and the profile's windows do not share; its pages keep no data (the engine's ephemeral
   pages, through the shim). It is a dark slate without Spaces: Incognito Tabs heads its tabs, the dock has no

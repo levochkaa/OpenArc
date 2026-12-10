@@ -36,6 +36,10 @@ actions!(sidebar, [CancelRename]);
 const RENAME_CONTEXT: &str = "SidebarRename";
 /// The speaker of a tab with sound.
 const MUTE_BUTTON_SIZE: Pixels = px(26.);
+/// The Peek badge of a tab with a Peek card: a circle 20 pt across, centered where the close button's middle is.
+const PEEK_BADGE_SIZE: Pixels = px(20.);
+/// From the close button's leading edge to the badge's: half the close button less half the badge.
+const PEEK_BADGE_INSET: Pixels = px(2.);
 /// How long after a folder closes or opens, or a drop, the rows move on its curve.
 const FOLDER_ROW_CURVE_SPAN: std::time::Duration = std::time::Duration::from_millis(300);
 
@@ -1832,6 +1836,18 @@ impl BrowserWindow {
                 this.close_tab_id(&close_id, window, cx);
             }))
         });
+        // A tab with a Peek card, shown or put away, shows the card's site in a badge where its close button goes,
+        // while that does not show.
+        let peek_badge =
+            (close.is_none() && !renaming_this).then(|| self.peek_page(tab_id).map(str::to_owned)).flatten();
+        // The title ends at the close button, 4 pt before the badge, or at the row's padding.
+        let trailing = if close.is_some() {
+            close_x
+        } else if peek_badge.is_some() {
+            close_x + PEEK_BADGE_INSET - px(4.)
+        } else {
+            width - theme::ROW_TRAILING_PADDING
+        };
         let title_field =
             self.renaming.as_ref().filter(|renaming| renaming.kind == RenameKind::Tab && renaming.tab == tab_id).map(
                 |renaming| {
@@ -1933,7 +1949,7 @@ impl BrowserWindow {
                     (hovered && !icon_hovered).then_some(theme.row_hover)
                 },
                 indent,
-                trailing: if close.is_some() { close_x } else { width - theme::ROW_TRAILING_PADDING },
+                trailing,
                 slash: slash_visible.then_some(theme.sidebar_pinned_slash),
                 title_field,
                 icon_fill: icon_hovered.then_some((theme.row_hover, selected)),
@@ -1963,24 +1979,8 @@ impl BrowserWindow {
         .aria_label(title)
         .children(sweep.map(|progress| {
             let title_left = label_x + px(2.) + if speaker.is_some() { MUTE_BUTTON_SIZE - px(1.) } else { px(0.) };
-            let trailing = if close.is_some() { close_x } else { width - theme::ROW_TRAILING_PADDING };
             Self::render_sweep(progress, title_left, width - trailing)
         }))
-        // A drag resting on the row's middle offers a split: the half the tab will take shows.
-        .children(self.split_drop_halves(tab_id, indent, width, theme))
-        // Unread mail on a Gmail tab: a red dot 8 pt across, 4 pt in from the row's trailing and bottom edges.
-        .when(self.unread_mail(tab_id) > 0, |row| {
-            row.child(div().absolute().right(px(4.)).bottom(px(4.)).size(px(8.)).rounded(px(4.)).bg(if theme.dark {
-                gpui::rgb(0xFF453A)
-            } else {
-                gpui::rgb(0xFF3B30)
-            }))
-        })
-        .when(away, |row| {
-            let zone_tab = tab_id.to_owned();
-            let back_tab = tab_id.to_owned();
-            row.child(
-                div()
         .children(peek_badge.map(|url| {
             // The site's icon, or a globe in the secondary text's color, as AppKit's badge falls back.
             let icon = match favicons::page_or_site_icon(&url) {
@@ -2013,6 +2013,21 @@ impl BrowserWindow {
                 .bg(theme.row_hover)
                 .child(div().absolute().left(px(3.)).top(px(3.)).size(PEEK_BADGE_SIZE - px(6.)).child(icon))
         }))
+        // A drag resting on the row's middle offers a split: the half the tab will take shows.
+        .children(self.split_drop_halves(tab_id, indent, width, theme))
+        // Unread mail on a Gmail tab: a red dot 8 pt across, 4 pt in from the row's trailing and bottom edges.
+        .when(self.unread_mail(tab_id) > 0, |row| {
+            row.child(div().absolute().right(px(4.)).bottom(px(4.)).size(px(8.)).rounded(px(4.)).bg(if theme.dark {
+                gpui::rgb(0xFF453A)
+            } else {
+                gpui::rgb(0xFF3B30)
+            }))
+        })
+        .when(away, |row| {
+            let zone_tab = tab_id.to_owned();
+            let back_tab = tab_id.to_owned();
+            row.child(
+                div()
                     .id(SharedString::from(format!("browser.sidebar.pinned-icon.{tab_id}")))
                     .absolute()
                     .left(indent)

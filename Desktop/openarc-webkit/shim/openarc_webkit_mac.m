@@ -69,6 +69,15 @@ void oa_webkit_page_command(oa_page_id page, int command);
 static void AddText(void* list, const char* text);
 
 static oa_webkit_callbacks g_callbacks;
+/// Whether a clicked link goes to Peek instead of its pinned tab's page; the shell opens the card itself.
+static bool (*g_peeks_link)(void* context, oa_page_id page, const char* from, const char* url);
+static void* g_peeks_link_context;
+
+void oa_webkit_set_peeks_link(bool (*decide)(void* context, oa_page_id page, const char* from, const char* url),
+                              void* context) {
+  g_peeks_link = decide;
+  g_peeks_link_context = context;
+}
 static oa_page_id g_next_page = 1;
 static uint64_t g_next_prompt = 1;
 static NSMutableDictionary<NSNumber*, OpenArcShellWebKitPage*>* g_pages;
@@ -792,6 +801,12 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
         g_callbacks.open_requested(g_callbacks.context, self.pageID, Text(url.absoluteString),
                                    (flags & NSEventModifierFlagShift) != 0);
       }
+      decisionHandler(WKNavigationActionPolicyCancel);
+      return;
+    }
+    // A pinned tab's link to another site opens in Peek when Settings say so, the tab keeping its page.
+    if (g_peeks_link && g_peeks_link(g_peeks_link_context, self.pageID, Text(webView.URL.absoluteString ?: @""),
+                                     Text(url.absoluteString))) {
       decisionHandler(WKNavigationActionPolicyCancel);
       return;
     }

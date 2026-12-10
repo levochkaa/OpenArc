@@ -3107,6 +3107,13 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                 ax_, ay_, _, aheight = also[0]["frame"]
                 front_at(copy, (ax_ + 40, ay_ + aheight / 2))
                 run(["/usr/bin/swift", "-e", "import CoreGraphics; import Foundation\n"
+                # The window the rows are in on top of the copy's others: bringing the copy forward raised the window
+                # that had the keyboard, and the click and the drag landed on the first window's rows under it.
+                # A click on the strip of it the older window leaves uncovered (its page's trailing edge) brings it
+                # forward with the keyboard, in both copies.
+                click_at(bounds["x"] + bounds["width"] - 14, bounds["y"] + bounds["height"] / 2)
+                # Command goes down before the click and up after it, as a hand's does: the window reads it held
+                # until its release.
                      f"let p = CGPoint(x: {ax_ + 40}, y: {ay_ + aheight / 2})\n"
                      "for t in [CGEventType.leftMouseDown, .leftMouseUp] { let e = CGEvent(mouseEventSource: nil, "
                      "mouseType: t, mouseCursorPosition: p, mouseButton: .left); e?.flags = .maskCommand; "
@@ -5003,7 +5010,8 @@ AUTO_ARCHIVE_STEPS: list[dict] = [
 ]
 SCENARIO.extend(AUTO_ARCHIVE_STEPS)
 # Settings' Peek for links from pinned tabs to other sites (run by name): the pinned Green tab goes to a page of its
-# own site with a link to another one (127.0.0.1), and the link clicked opens in Peek, the tab keeping its page.
+# own site with a link to another one (127.0.0.1), and the link clicked opens in Peek, the tab keeping its page. With
+# OPENARC_PARITY_ENGINE=webkit or cef the shell's own pages ask too.
 PINNED_PEEK_STEPS: list[dict] = [
     {"name": "pinned-peek-ready", "relaunch_defaults": {"browser.settings.peeksLinksToOtherSites": True},
      "settle": 2.0},
@@ -5090,7 +5098,19 @@ def agent_command(copy: Copy, *arguments: str) -> subprocess.Popen:
     cli = copy.app / "Contents" / "Resources" / "bin" / "openarc"
     return subprocess.Popen([str(cli), *arguments], env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             text=True)
+    # The same page at localhost, for engines that don't resolve the fixture's .localhost host (WebKit).
+    {"name": "pinned-peek-page-local", "agent": "run", "args": ["navigate", "http://localhost:47731/other-site.html"],
+     "settle": 2.0},
 
+    # The link clicked by the real pointer (run with --pointer), for pages the agent can't click (the shell's CEF
+    # pages have no DevTools session).
+    {"name": "pinned-peek-click", "click": "", "at": [700, 400, 90, 30], "pointer": True, "settle": 2.5},
+    # The link from the keyboard, as a person's Tab and Return: no pointer, and no DevTools session asked.
+    {"name": "pinned-peek-tab", "keys": ["tab"], "settle": 0.8},
+    {"name": "pinned-peek-enter", "keys": ["return"], "settle": 2.5},
+    # Another tab shown puts the card away: Green's row shows its site in the Peek badge; Green again brings it back.
+    {"name": "pinned-peek-badge", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 1.5},
+    {"name": "pinned-peek-again", "press": "browser.sidebar.tab.", "label": "Green", "settle": 1.5},
 
 def sign_out(copy: Copy) -> bool:
     """Signs the copy out from Settings ▸ Accounts, shown, by its Sign Out button; true once the sign-in field shows.
