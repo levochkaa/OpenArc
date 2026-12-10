@@ -274,6 +274,13 @@ struct BrowserChatTranscriptTests {
         #expect(kinds == ["user", "assistant:Hello!", "tool:done", "question:Allow"])
     }
 
+    @Test func aFileReadIsToldFromAPageRead() {
+        #expect(BrowserChatTranscript.title(toolName: "read", arguments: ["path": "/tmp/notes.txt"])
+            == "\(BrowserStrings.chatToolReadFile) /tmp/notes.txt")
+        #expect(BrowserChatTranscript.title(toolName: "mcp__openarc__browser_read", arguments: [:])
+            == BrowserStrings.chatToolReadPage)
+    }
+
     @Test func aFailedAnswerAndAnUnansweredQuestionShowAsSuch() {
         var transcript = BrowserChatTranscript()
         transcript.apply(["type": "agent_start"])

@@ -129,7 +129,8 @@ struct BrowserChatTranscript: Equatable {
         let joined = { (verb: String, object: String) in object.isEmpty ? verb : "\(verb) \(object)" }
         switch name {
         case "navigate", "open": return joined(BrowserStrings.chatToolOpen, argument(["url"]))
-        case "read":
+        // The agent's own `read` reads a file; the browser's reads a page.
+        case "read" where toolName != "read":
             let target = argument(["url", "selector", "target"])
             return target.isEmpty ? BrowserStrings.chatToolReadPage : joined(BrowserStrings.chatToolRead, target)
         case "snapshot": return BrowserStrings.chatToolSnapshot
