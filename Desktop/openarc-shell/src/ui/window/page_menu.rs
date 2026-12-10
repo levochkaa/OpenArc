@@ -151,7 +151,16 @@ impl BrowserWindow {
         let (can_go_back, can_go_forward) =
             self.session.tab(&tab).map_or((false, false), |tab| (tab.can_go_back, tab.can_go_forward));
         let items = items(&params, can_go_back, can_go_forward);
-        let position = origin + point(px(params.x as f32), px(params.y as f32));
+        // Chrome gives the point in the page's device pixels (its zoom for the display's scale), the other engines
+        // in points.
+        let scale = if crate::engine::engines()
+            .is_some_and(|engines| engines.kind_of(page) == crate::engine::EngineKind::Chrome)
+        {
+            window.scale_factor()
+        } else {
+            1.
+        };
+        let position = origin + point(px(params.x as f32 / scale), px(params.y as f32 / scale));
         let at = (params.x, params.y);
         let engine = self.engine.clone();
         cx.spawn_in(window, async move |this, cx| {
