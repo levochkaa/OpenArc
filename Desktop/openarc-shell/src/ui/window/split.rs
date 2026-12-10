@@ -591,7 +591,6 @@ impl BrowserWindow {
             self.session.shown_tab().map(|tab| tab.id().to_owned())
         };
         // Each pane's docked Developer Tools lie in its pane, under its bar, as the Mac app lays them.
-        #[cfg(target_os = "macos")]
         {
             let top = self.page_top();
             let panes: Vec<super::devtools_dock::DevToolsPane> = group

@@ -305,7 +305,6 @@ pub use list_commands::{
 mod chat_view;
 pub(crate) use chat_view::key_bindings as chat_view_key_bindings;
 mod create;
-#[cfg(target_os = "macos")]
 mod devtools_dock;
 mod easels;
 mod engine_switch;
@@ -322,7 +321,6 @@ mod live;
 mod mail;
 mod max;
 pub(crate) use max::install as install_max;
-#[cfg(target_os = "macos")]
 pub(crate) use devtools_dock::watch_unrequested as watch_unrequested_devtools;
 pub(crate) mod media;
 pub(crate) mod menu_commands;
@@ -462,7 +460,6 @@ pub struct BrowserWindow {
     /// The update toast over the dock (`window/update_toast.rs`).
     update_toast: update_toast::UpdateToastState,
     /// Developer Tools docked beside their page (`window/devtools_dock.rs`).
-    #[cfg(target_os = "macos")]
     docked_devtools: devtools_dock::DockedDevTools,
     /// An extension's side panel beside the page (`window/side_panel.rs`).
     side_panels: side_panel::SidePanels,
@@ -750,7 +747,6 @@ impl BrowserWindow {
             muted: Default::default(),
             crashes: Default::default(),
             update_toast: Default::default(),
-            #[cfg(target_os = "macos")]
             docked_devtools: Default::default(),
             side_panels: Default::default(),
             chat_panel: Default::default(),
@@ -921,6 +917,7 @@ impl BrowserWindow {
     }
 
     /// The session as it stands, for a save at quit.
+        self.release_devtools();
     pub fn save_now(&mut self) {
         self.save_task = None;
         self.session.prune_today_groups();
@@ -1503,27 +1500,14 @@ impl BrowserWindow {
         window.focus(&focus, cx);
     }
 
-    /// A Split View pane's page frame beside its tab's docked Developer Tools, in its frame `width` by `height`
-    /// (macOS).
+    /// A Split View pane's page frame beside its tab's docked Developer Tools, in its frame `width` by `height`.
     fn pane_devtools_page(&self, tab: &str, width: Pixels, height: Pixels) -> Option<gpui::Bounds<Pixels>> {
-        #[cfg(target_os = "macos")]
-        return self.pane_page_beside_devtools(tab, width, height);
-        #[cfg(not(target_os = "macos"))]
-        {
-            let _ = (tab, width, height);
-            None
-        }
+        self.pane_page_beside_devtools(tab, width, height)
     }
 
-    /// The page's frame beside the shown tab's docked Developer Tools, in its frame `width` by `height` (macOS).
+    /// The page's frame beside the shown tab's docked Developer Tools, in its frame `width` by `height`.
     fn devtools_page(&self, width: Pixels, height: Pixels) -> Option<gpui::Bounds<Pixels>> {
-        #[cfg(target_os = "macos")]
-        return self.page_beside_devtools(width, height);
-        #[cfg(not(target_os = "macos"))]
-        {
-            let _ = (width, height);
-            None
-        }
+        self.page_beside_devtools(width, height)
     }
 
     /// The command bar's Ask row, Ask in Chat, once the person signed in to the chat in a window with chats, as the
@@ -4082,7 +4066,6 @@ impl Render for BrowserWindow {
                             gpui::size(content_width, height),
                         ));
                         let window_height = window.viewport_size().height;
-                        #[cfg(target_os = "macos")]
                         self.place_devtools(
                             (!page_fullscreen).then(|| {
                                 gpui::Bounds::new(

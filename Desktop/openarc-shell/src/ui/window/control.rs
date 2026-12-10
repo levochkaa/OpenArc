@@ -453,3 +453,5 @@ impl BrowserWindow {
         )
     }
 }
+        // How many tabs of the window have their Developer Tools docked beside the page.
+        let extras = format!("{extras},\"devtools_docked\":{}", self.docked_devtools_count());

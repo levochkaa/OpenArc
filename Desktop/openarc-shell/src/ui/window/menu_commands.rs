@@ -139,7 +139,6 @@ pub struct MenuExtras {
 /// The app's own commands, which work without a window.
 pub fn install(cx: &mut App) {
     cx.on_action(|_: &DockDeveloperToolsAgain, cx| {
-        #[cfg(target_os = "macos")]
         super::devtools_dock::dock_again(cx);
         crate::ui::app_menu::refresh(cx);
     });
@@ -231,10 +230,7 @@ impl BrowserWindow {
             has_tab: shown.is_some(),
             supports_chats: !self.windows.incognito && crate::ui::chat::is_available(cx),
             chat_shown: self.chat_shown(),
-            #[cfg(target_os = "macos")]
             devtools_undocked: super::devtools_dock::dock_side() == super::devtools_dock::DockSide::Window,
-            #[cfg(not(target_os = "macos"))]
-            devtools_undocked: false,
             web_page,
             can_step_find: self.find_bar.as_ref().is_some_and(|(bar, ..)| bar.read(cx).has_matches()),
             can_picture_in_picture: shown
@@ -576,12 +572,9 @@ impl BrowserWindow {
 
     fn show_devtools(&mut self, panel: Option<&str>, cx: &mut Context<Self>) {
         if let Some(page) = self.shown_page_id() {
-            // On the Mac the window the tools open in docks beside the page: the windows are noted before the
-            // engine opens it, which it may do at once.
-            #[cfg(target_os = "macos")]
+            // The window the tools open in docks beside the page: the windows are noted before the engine opens
+            // it, which it may do at once.
             self.expect_devtools(cx);
-            #[cfg(not(target_os = "macos"))]
-            let _ = cx;
             self.engine.show_devtools(page, panel);
         }
     }

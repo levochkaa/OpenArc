@@ -512,6 +512,12 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         ("beforeunload-asked-again", lambda: driver.command("action openarc::Reload"),
          dict(dialog=lambda title: bool(title))),
         ("beforeunload-reloaded", lambda: driver.key("Return"), dict(dialog=None, shown="Before unload")),
+        # Developer Tools dock beside the page, in Chrome's own window made a child of the shell's; the same command
+        # closes them.
+        ("devtools-page", open_location(f"{site}/article.html"),
+         dict(shown=lambda title: (title or "").startswith("A Long"))),
+        ("devtools-docked", lambda: driver.command("action openarc::ShowDeveloperTools"), dict(devtools_docked=1)),
+        ("devtools-closed", lambda: driver.command("action openarc::ShowDeveloperTools"), dict(devtools_docked=0)),
         ("sandbox", lambda: None, lambda state: driver.sandbox()),
     ]
 

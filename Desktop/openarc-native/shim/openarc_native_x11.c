@@ -3,12 +3,15 @@
 // window of another depth; this holder has the default visual, its own colormap and a border pixel, which X
 // allows, and the engine's window goes inside it.
 
+#include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/extensions/shape.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
 
 static Display* g_display;
 
@@ -181,4 +184,200 @@ int oa_native_x11_control_down(void) {
     return -1;
   }
   return (mask & ControlMask) ? 1 : 0;
+}
+
+// Developer Tools docked beside the page (`src/devtools_other.rs`): the window the Chrome engine opens a page's
+// tools in goes inside a holder in the browser window, its own title bar and edges cut away.
+
+static int IgnoreErrors(Display* display, XErrorEvent* error) {
+  (void)display;
+  (void)error;
+  return 0;
+}
+
+/// The value of a CARDINAL property of `window`, up to `count` of them; how many it has.
+static int CardinalProperty(Display* display, Window window, const char* name, long* values, int count) {
+  Atom type = 0;
+  int format = 0;
+  unsigned long items = 0;
+  unsigned long after = 0;
+  unsigned char* data = NULL;
+  if (XGetWindowProperty(display, window, XInternAtom(display, name, False), 0, count, False, XA_CARDINAL, &type,
+                         &format, &items, &after, &data) != Success ||
+      !data) {
+    return 0;
+  }
+  const int found = format == 32 ? (int)(items < (unsigned long)count ? items : (unsigned long)count) : 0;
+  for (int index = 0; index < found; index++) {
+    values[index] = ((long*)data)[index];
+  }
+  XFree(data);
+  return found;
+}
+
+/// Whether `window` is a shown window of this process: its _NET_WM_PID names it.
+static int IsOwnShownWindow(Display* display, Window window) {
+  long pid = 0;
+  if (CardinalProperty(display, window, "_NET_WM_PID", &pid, 1) != 1 || pid != (long)getpid()) {
+    return 0;
+  }
+  XWindowAttributes attributes;
+  return XGetWindowAttributes(display, window, &attributes) && attributes.map_state == IsViewable;
+}
+
+/// Adds this process's shown windows among `window`'s children, two levels down (a window manager's frame holds
+/// the client), to `windows`.
+static void CollectOwnWindows(Display* display, Window window, int depth, uint64_t* windows, int capacity,
+                              int* count) {
+  Window root = 0;
+  Window parent = 0;
+  Window* children = NULL;
+  unsigned found = 0;
+  if (!XQueryTree(display, window, &root, &parent, &children, &found)) {
+    return;
+  }
+  for (unsigned index = 0; index < found && *count < capacity; index++) {
+    if (IsOwnShownWindow(display, children[index])) {
+      windows[(*count)++] = children[index];
+    } else if (depth > 0) {
+      CollectOwnWindows(display, children[index], depth - 1, windows, capacity, count);
+    }
+  }
+  if (children) {
+    XFree(children);
+  }
+}
+
+/// This process's shown top-level windows (the tools among them), at most `capacity`; how many.
+int oa_native_x11_tool_windows(uint64_t* windows, int capacity) {
+  Display* display = HolderDisplay();
+  if (!display) {
+    return 0;
+  }
+  int (*previous)(Display*, XErrorEvent*) = XSetErrorHandler(IgnoreErrors);
+  int count = 0;
+  CollectOwnWindows(display, DefaultRootWindow(display), 1, windows, capacity, &count);
+  XSync(display, False);
+  XSetErrorHandler(previous);
+  return count;
+}
+
+/// The window's title in UTF-8 (_NET_WM_NAME, else WM_NAME), at most `capacity` bytes; its length.
+int oa_native_x11_window_title(uint64_t window, char* title, int capacity) {
+  Display* display = HolderDisplay();
+  if (!display || capacity <= 0) {
+    return 0;
+  }
+  int (*previous)(Display*, XErrorEvent*) = XSetErrorHandler(IgnoreErrors);
+  int length = 0;
+  Atom type = 0;
+  int format = 0;
+  unsigned long items = 0;
+  unsigned long after = 0;
+  unsigned char* data = NULL;
+  if (XGetWindowProperty(display, (Window)window, XInternAtom(display, "_NET_WM_NAME", False), 0, capacity / 4 + 1,
+                         False, XInternAtom(display, "UTF8_STRING", False), &type, &format, &items, &after,
+                         &data) == Success &&
+      data && format == 8) {
+    length = (int)(items < (unsigned long)capacity ? items : (unsigned long)capacity);
+    memcpy(title, data, (size_t)length);
+  } else {
+    char* name = NULL;
+    if (XFetchName(display, (Window)window, &name) && name) {
+      length = (int)strnlen(name, (size_t)capacity);
+      memcpy(title, name, (size_t)length);
+      XFree(name);
+    }
+  }
+  if (data) {
+    XFree(data);
+  }
+  XSync(display, False);
+  XSetErrorHandler(previous);
+  return length;
+}
+
+/// Whether the window still exists.
+int oa_native_x11_window_exists(uint64_t window) {
+  Display* display = HolderDisplay();
+  if (!display || !window) {
+    return 0;
+  }
+  int (*previous)(Display*, XErrorEvent*) = XSetErrorHandler(IgnoreErrors);
+  XWindowAttributes attributes;
+  const Status status = XGetWindowAttributes(display, (Window)window, &attributes);
+  XSync(display, False);
+  XSetErrorHandler(previous);
+  return status != 0;
+}
+
+/// How far the tools' page lies inside their window, in device pixels (left, top, right, bottom): the shadow
+/// Chrome draws around its own frame (_GTK_FRAME_EXTENTS: left, right, top, bottom) and its title bar.
+void oa_native_x11_tools_insets(uint64_t tools, int* insets) {
+  Display* display = HolderDisplay();
+  insets[0] = insets[1] = insets[2] = insets[3] = 0;
+  if (!display) {
+    return;
+  }
+  int (*previous)(Display*, XErrorEvent*) = XSetErrorHandler(IgnoreErrors);
+  long extents[4] = {0, 0, 0, 0};
+  if (CardinalProperty(display, (Window)tools, "_GTK_FRAME_EXTENTS", extents, 4) == 4) {
+    insets[0] = (int)extents[0];
+    insets[1] = (int)extents[2];
+    insets[2] = (int)extents[1];
+    insets[3] = (int)extents[3];
+  }
+  XSync(display, False);
+  XSetErrorHandler(previous);
+}
+
+/// Puts the tools inside `holder` at `x`, `y` (negative: their frame outside the holder) and `width` x `height`.
+void oa_native_x11_tools_dock(uint64_t tools, uint64_t holder, int x, int y, int width, int height) {
+  Display* display = HolderDisplay();
+  if (!display || !tools || !holder || width <= 0 || height <= 0) {
+    return;
+  }
+  int (*previous)(Display*, XErrorEvent*) = XSetErrorHandler(IgnoreErrors);
+  Window root = 0;
+  Window parent = 0;
+  Window* children = NULL;
+  unsigned count = 0;
+  if (XQueryTree(display, (Window)tools, &root, &parent, &children, &count)) {
+    if (children) {
+      XFree(children);
+    }
+    if (parent != (Window)holder) {
+      XReparentWindow(display, (Window)tools, (Window)holder, x, y);
+    }
+  }
+  XMoveResizeWindow(display, (Window)tools, x, y, (unsigned)width, (unsigned)height);
+  XMapWindow(display, (Window)tools);
+  XSync(display, False);
+  XSetErrorHandler(previous);
+}
+
+/// Puts the holder of docked tools away while their tab does not show.
+void oa_native_x11_tools_hide(uint64_t holder) {
+  Display* display = HolderDisplay();
+  if (display && holder) {
+    XUnmapWindow(display, (Window)holder);
+    XFlush(display);
+  }
+}
+
+/// Gives the tools back to the root window, as a window of their own, before their holder goes.
+void oa_native_x11_tools_undock(uint64_t tools, uint64_t holder) {
+  Display* display = HolderDisplay();
+  if (!display || !tools) {
+    return;
+  }
+  int (*previous)(Display*, XErrorEvent*) = XSetErrorHandler(IgnoreErrors);
+  int x = 0;
+  int y = 0;
+  Window child = 0;
+  XTranslateCoordinates(display, (Window)holder, DefaultRootWindow(display), 0, 0, &x, &y, &child);
+  XReparentWindow(display, (Window)tools, DefaultRootWindow(display), x, y);
+  XMapWindow(display, (Window)tools);
+  XSync(display, False);
+  XSetErrorHandler(previous);
 }

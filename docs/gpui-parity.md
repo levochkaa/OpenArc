@@ -1388,7 +1388,17 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
     (`OPENARC_PARITY_ENGINE=cef` `devtools-right` 0.6 %, the panels' own state apart). A tab dropped on another
     window's docked tools or Peek card goes to that window (`window_number_at` counts a child window as its parent,
     as AppKit's `onMoveTabsToWindow` does). Ladybird's tools are Firefox's, outside both interfaces, and WebKit's Web
-    Inspector docks inside its page in both. Left: Windows and Linux keep the engine's window.
+    Inspector docks inside its page in both. On Windows and Linux the Chrome engine's tools window (Chrome's own,
+    "DevTools - " and the address; WebView2's and WebKitGTK's inspectors too) docks the same way
+    (`openarc_native::devtools`, `devtools_other.rs`): it becomes a child of the browser window (an X11 holder on
+    Linux) beside the page at Settings' side, Chrome's title bar and edges cut away (the page's own child window
+    tells how far on Windows, `_GTK_FRAME_EXTENTS` on Linux); a 400 ms timer docks tools opened without a request
+    and lets go of docked ones that closed, and docked tools leave a closing window first. `linux_check.py` and
+    `windows_check.py` `devtools-docked` and `devtools-closed` pass (the checks' state counts docked tools,
+    2026-12-10). Docking them found a GPUI crash on Windows: a message for a child of another top-level window of
+    the process (the tools window's own children) made `pre_translate` read that window's user data as GPUI's
+    (`patches/0030-windows-pre-translate-own-windows.patch`). Left there: the handle (drag, double click, its menu)
+    is the Mac's alone, the side comes from Settings; Linux rounds all four corners of the tools.
   - Extension side panel (`window/side_panel.rs`), as `BrowserExtensionSidePanelNSView`: an action that asks for
     the panel (`chrome.sidePanel`, or one that ran by itself or failed with a `side_panel.default_path`) opens the
     extension's page beside the page's frame, 360 pt wide, 8 pt past it and as tall, a 38 pt header with its icon,

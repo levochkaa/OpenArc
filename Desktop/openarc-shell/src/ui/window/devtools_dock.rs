@@ -8,6 +8,11 @@
 //! under its bar. Tools the engine opens without a request (the Chrome engine's own page menu's Inspect, or tools
 //! that came after a request stopped waiting) dock beside the page on screen whose address their window's title
 //! names.
+//!
+//! On Windows and Linux the Chrome engine opens the tools in Chrome's own window as well (`devtools-undocked.patch`);
+//! `openarc_native::devtools` there makes it a child of the browser window with Chrome's title bar and edges cut
+//! away. The shell looks for new tools windows, and for docked ones that closed, on a timer of its own; their side
+//! comes from Settings' key alone, without the Mac's handle to drag or its menu.
 
 use std::{cell::Cell, collections::HashMap};
 
@@ -48,24 +53,41 @@ fn set_dock_side(side: i32, cx: &mut gpui::App) {
     crate::ui::settings::prefs::set_defaults_double(SIDE_KEY, f64::from(side));
     crate::ui::window::windows::redraw_all(cx);
     crate::ui::app_menu::refresh(cx);
-    // Tools in a window of their own dock beside their page again.
+    // Tools in a window of their own dock beside their page again (Windows and Linux look again on their timer).
+    #[cfg(target_os = "macos")]
     if side != 3 {
         openarc_native::devtools::rescan();
     }
 }
 
 /// Whether a tools window's title names the page at `url`: once loaded, the tools title their window "DevTools - "
-/// and the page's address without `http://` or `https://` and without its fragment.
+/// and the page's address without `http://` or `https://` and without its fragment (WebKitGTK's inspector, on Linux,
+/// "Web Inspector — " and the whole address).
 fn title_inspects(title: &str, url: &str) -> bool {
     let address = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")).unwrap_or(url);
     let without_fragment = address.split_once('#').map_or(address, |(page, _)| page);
-    [address, without_fragment]
+    [address, without_fragment, url]
         .iter()
         .any(|address| !address.is_empty() && title.strip_suffix(address).is_some_and(|before| before.ends_with(' ')))
 }
 
+/// Docks tools the engine opened without a request, titled `title`, beside the shown page whose address the title
+/// names, in the first window showing it.
+fn dock_unrequested(tools: usize, title: &str, cx: &mut gpui::App) {
+    if dock_side() == DockSide::Window {
+        return;
+    }
+    for handle in crate::ui::window::windows::browser_windows(cx) {
+        let docked = handle.update(cx, |this, _, cx| this.dock_unrequested_devtools(tools, title, cx)).unwrap_or(false);
+        if docked {
+            break;
+        }
+    }
+}
+
 /// Watches for tools the engine opens without a request, for the process: each docks beside the shown page whose
 /// address its title names, in the first window showing it.
+#[cfg(target_os = "macos")]
 pub(crate) fn watch_unrequested(cx: &mut gpui::App) {
     let (sender, receiver) = async_channel::unbounded::<(usize, String)>();
     openarc_native::devtools::watch(move |tools, title| {
@@ -73,17 +95,29 @@ pub(crate) fn watch_unrequested(cx: &mut gpui::App) {
     });
     cx.spawn(async move |cx| {
         while let Ok((tools, title)) = receiver.recv().await {
+            cx.update(|cx| dock_unrequested(tools, &title, cx));
+        }
+    })
+    .detach();
+}
+
+/// How often Windows and Linux look for tools windows of their own and for docked ones that closed.
+#[cfg(not(target_os = "macos"))]
+const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_millis(400);
+
+/// Windows and Linux: every [`LOOK_AGAIN`], tools windows of their own dock beside the page their title names (a
+/// request's tools that came after it stopped waiting among them), and docked ones that closed leave their tab.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn watch_unrequested(cx: &mut gpui::App) {
+    cx.spawn(async move |cx| {
+        loop {
+            cx.background_executor().timer(LOOK_AGAIN).await;
             cx.update(|cx| {
-                if dock_side() == DockSide::Window {
-                    return;
-                }
                 for handle in crate::ui::window::windows::browser_windows(cx) {
-                    let docked = handle
-                        .update(cx, |this, _, cx| this.dock_unrequested_devtools(tools, &title, cx))
-                        .unwrap_or(false);
-                    if docked {
-                        break;
-                    }
+                    handle.update(cx, |this, _, cx| this.forget_closed_devtools(cx)).ok();
+                }
+                for (tools, title) in openarc_native::devtools::tool_windows() {
+                    dock_unrequested(tools, &title, cx);
                 }
             });
         }
@@ -122,6 +156,8 @@ fn split(pane: Bounds<Pixels>, side: DockSide) -> (Bounds<Pixels>, Bounds<Pixels
 
 enum Message {
     Found(TabId, Option<usize>),
+    /// What a docked window's handle tells (the Mac's; Windows and Linux notice a closed window on their timer).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Event(TabId, openarc_native::devtools::Event),
 }
 
@@ -164,9 +200,49 @@ impl BrowserWindow {
         }
         self.docked_devtools.pending = Some(tab.clone());
         let messages = self.devtools_messages(cx);
+        #[cfg(target_os = "macos")]
         openarc_native::devtools::expect(move |window| {
             messages.try_send(Message::Found(tab, window)).ok();
         });
+        // Windows and Linux: the first tools window that was not there before, within 3 s.
+        #[cfg(not(target_os = "macos"))]
+        {
+            let before: Vec<usize> =
+                openarc_native::devtools::tool_windows().into_iter().map(|(tools, _)| tools).collect();
+            cx.spawn(async move |_, cx| {
+                for _ in 0..30 {
+                    cx.background_executor().timer(std::time::Duration::from_millis(100)).await;
+                    let new = openarc_native::devtools::tool_windows()
+                        .into_iter()
+                        .map(|(tools, _)| tools)
+                        .find(|tools| !before.contains(tools));
+                    if let Some(tools) = new {
+                        messages.try_send(Message::Found(tab, Some(tools))).ok();
+                        return;
+                    }
+                }
+                messages.try_send(Message::Found(tab, None)).ok();
+            })
+            .detach();
+        }
+    }
+
+    /// Windows and Linux: docked tools whose window closed (their tab's toggle, or Chrome's own close) leave it.
+    #[cfg(not(target_os = "macos"))]
+    fn forget_closed_devtools(&mut self, cx: &mut Context<Self>) {
+        let closed: Vec<TabId> = self
+            .docked_devtools
+            .tools
+            .iter()
+            .filter(|(_, tools)| !openarc_native::devtools::is_open(**tools))
+            .map(|(tab, _)| tab.clone())
+            .collect();
+        for tab in closed {
+            if let Some(tools) = self.docked_devtools.tools.remove(&tab) {
+                openarc_native::devtools::forget(tools);
+            }
+            cx.notify();
+        }
     }
 
     fn devtools_message(&mut self, message: Message, cx: &mut Context<Self>) {
@@ -210,15 +286,20 @@ impl BrowserWindow {
         if !self.pages.contains_key(&tab) || self.docked_devtools.tools.contains_key(&tab) {
             return false;
         }
-        let messages = self.devtools_messages(cx);
-        let key = tab.clone();
-        // SAFETY: a tools window the engine opened and has not closed, on the main thread.
-        unsafe {
-            openarc_native::devtools::dock(window, move |event| {
-                messages.try_send(Message::Event(key.clone(), event)).ok();
-            })
-        };
+        #[cfg(target_os = "macos")]
+        {
+            let messages = self.devtools_messages(cx);
+            let key = tab.clone();
+            // SAFETY: a tools window the engine opened and has not closed, on the main thread.
+            unsafe {
+                openarc_native::devtools::dock(window, move |event| {
+                    messages.try_send(Message::Event(key.clone(), event)).ok();
+                })
+            };
+        }
         self.docked_devtools.tools.insert(tab, window);
+        // The next frame lays them out beside the page.
+        cx.notify();
         true
     }
 
@@ -244,6 +325,20 @@ impl BrowserWindow {
         let docked = self.dock_devtools(tab, tools, cx);
         cx.notify();
         docked
+    }
+
+    /// Windows and Linux: docked tools leave the window before it goes, which would take Chrome's window along.
+    pub(super) fn release_devtools(&self) {
+        #[cfg(not(target_os = "macos"))]
+        for tools in self.docked_devtools.tools.values() {
+            // SAFETY: a docked window, or one that closed, which the platform layer passes over; main thread.
+            unsafe { openarc_native::devtools::undock(*tools) };
+        }
+    }
+
+    /// How many of the window's tabs have docked tools, for the checks' state.
+    pub(super) fn docked_devtools_count(&self) -> usize {
+        self.docked_devtools.tools.len()
     }
 
     /// The page's frame beside the shown tab's docked tools, in its frame `width` by `height`.
@@ -287,7 +382,12 @@ impl BrowserWindow {
             return;
         }
         self.docked_devtools.panes = panes.iter().map(|pane| (pane.tab.clone(), pane.page)).collect();
+        #[cfg(target_os = "macos")]
         let view = crate::platform::native_view(window);
+        #[cfg(not(target_os = "macos"))]
+        let view = Some(crate::platform::native_window(window)).filter(|view| !view.is_null());
+        #[cfg(not(target_os = "macos"))]
+        let scale = f64::from(window.scale_factor());
         for (tab, tools) in &self.docked_devtools.tools {
             match (panes.iter().find(|pane| pane.tab == *tab), view) {
                 (Some(pane), Some(view)) => {
@@ -311,6 +411,8 @@ impl BrowserWindow {
                                 value(frame.size.width),
                                 value(frame.size.height),
                             ),
+                            #[cfg(not(target_os = "macos"))]
+                            scale,
                             code,
                             f64::from(f32::from(crate::ui::theme::CONTENT_RADIUS)),
                             if rounded { corners } else { 0 },
@@ -373,5 +475,6 @@ mod tests {
         assert!(!title_inspects("DevTools - example.com/", "https://www.example.com/"));
         assert!(!title_inspects("DevTools - notexample.com/", "https://example.com/"));
         assert!(!title_inspects("DevTools - ", ""));
+        assert!(title_inspects("Web Inspector — https://example.com/a", "https://example.com/a"));
     }
 }
