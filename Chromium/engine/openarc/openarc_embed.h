@@ -14,7 +14,7 @@
 extern "C" {
 #endif
 
-#define OA_CHROME_EMBED_VERSION 7u
+#define OA_CHROME_EMBED_VERSION 8u
 
 /// A page the engine made, numbered from 1. 0 is no page.
 typedef uint64_t oa_chrome_page_id;
@@ -49,6 +49,12 @@ enum {
   OA_CHROME_DIALOG_ALERT = 0,
   OA_CHROME_DIALOG_CONFIRM = 1,
   OA_CHROME_DIALOG_PROMPT = 2,
+  /// Version 8. Leave or reload a page whose beforeunload asks: `message` is "leave" or "reload"; answered with
+  /// page_dialog_answer (accept leaves or reloads).
+  OA_CHROME_DIALOG_BEFORE_UNLOAD = 3,
+  /// Version 8. An HTTP sign-in prompt: `origin` is the authority asking, `message` Chrome's explanation (may be
+  /// empty); answered with page_login_answer.
+  OA_CHROME_DIALOG_SIGN_IN = 4,
 };
 
 /// What pages report. Strings are UTF-8 and live only for the call.
@@ -150,7 +156,8 @@ typedef struct oa_chrome_events {
                            void (*add)(void* list, const char* script),
                            void* list);
   /// A context menu was asked for in the page; Chrome shows none. `json` holds what is under the pointer:
-  /// "x", "y" (DIPs from the page's top-left), "link_url", "link_text", "src_url", "has_image_contents",
+  /// "x", "y" (from the page's top-left, in the page's own pixels: DIPs on Linux, device pixels where Chrome zooms
+  /// for the device scale, as on Windows), "link_url", "link_text", "src_url", "has_image_contents",
   /// "media_type" (none, image, video, audio, canvas, file, plugin), "selection_text", "is_editable",
   /// "is_password_field", "spellcheck_enabled", "edit_flags" (can_undo, can_redo, can_cut, can_copy, can_paste,
   /// can_delete, can_select_all, can_edit_richly), "misspelled_word", "dictionary_suggestions", "frame_url",
@@ -262,6 +269,10 @@ typedef struct oa_chrome_api {
                                             const char* document_url,
                                             int64_t type),
                              void* context);
+  /// Version 8. Answers an OA_CHROME_DIALOG_SIGN_IN prompt: `username` NULL cancels (as page_dialog_answer does).
+  void (*page_login_answer)(uint64_t dialog, const char* username, const char* password);
+  /// Prints the page through the system's print dialog.
+  void (*page_print)(oa_chrome_page_id page);
 } oa_chrome_api;
 
 /// The shell library's entry: starts the shell on Chrome's UI thread and returns 0, or not 0 when it cannot run.

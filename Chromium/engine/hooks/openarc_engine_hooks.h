@@ -5,6 +5,7 @@
 #define CHROME_BROWSER_OPENARC_ENGINE_HOOKS_H_
 
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "base/functional/callback_forward.h"
@@ -155,6 +156,25 @@ using PageDialogHook = base::WeakPtr<javascript_dialogs::TabModalDialogView> (*)
     content::JavaScriptDialogManager::DialogClosedCallback& callback,
     base::OnceClosure& closed_callback);
 inline PageDialogHook g_page_dialog = nullptr;
+
+// A page's beforeunload dialog, which its tab-modal dialog manager hands to the app-modal one: true when OpenArc
+// shows it and took `callback`, false for Chrome's own (components/javascript_dialogs/tab_modal_dialog_manager.cc).
+using PageBeforeUnloadDialogHook = bool (*)(content::WebContents* contents,
+                                            bool is_reload,
+                                            content::JavaScriptDialogManager::DialogClosedCallback& callback);
+inline PageBeforeUnloadDialogHook g_page_before_unload_dialog = nullptr;
+
+// An HTTP sign-in prompt for one of OpenArc's pages: the id of OpenArc's own prompt, which answers through `answer`
+// (no username: Cancel), or 0 for Chrome's own. Chrome closing it reports through g_page_login_closed
+// (chrome/browser/ui/views/login_handler_views.cc).
+using PageLoginAnswer = base::OnceCallback<void(std::optional<std::u16string> username, std::u16string password)>;
+using PageLoginPromptHook = uint64_t (*)(content::WebContents* contents,
+                                         const std::u16string& authority,
+                                         const std::u16string& explanation,
+                                         PageLoginAnswer answer);
+inline PageLoginPromptHook g_page_login_prompt = nullptr;
+using PageLoginClosedHook = void (*)(uint64_t prompt);
+inline PageLoginClosedHook g_page_login_closed = nullptr;
 
 }  // namespace openarc
 

@@ -60,6 +60,9 @@ void SetZoomLevel(oa_chrome_page_id page, double level);
 int PageContentSetting(oa_chrome_page_id page, const char* url, const char* kind);
 void SetPageContentSetting(oa_chrome_page_id page, const char* url, const char* kind, int value);
 void AnswerDialog(uint64_t dialog, bool accept, const char* text);
+// Version 8.
+void AnswerLogin(uint64_t dialog, const char* username, const char* password);
+void PrintPage(oa_chrome_page_id page);
 // Closes every page and reports all_pages_closed; `done` runs after it.
 void CloseAllPages(void (*done)());
 

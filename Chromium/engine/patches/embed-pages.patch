@@ -55,3 +55,91 @@ diff --git a/chrome/browser/ui/views/javascript_tab_modal_dialog_view_views.cc b
    return (new JavaScriptTabModalDialogViewViews(
                web_contents_, alerting_web_contents, title, dialog_type,
                message_text, default_prompt_text, std::move(dialog_callback),
+diff --git a/chrome/browser/ui/views/login_handler_views.cc b/chrome/browser/ui/views/login_handler_views.cc
+--- a/chrome/browser/ui/views/login_handler_views.cc
++++ b/chrome/browser/ui/views/login_handler_views.cc
+@@ -3,9 +3,11 @@
+ // found in the LICENSE file.
+ 
+ #include <string>
++#include <utility>
+ 
+ #include "base/memory/raw_ptr.h"
+ #include "base/strings/utf_string_conversions.h"
++#include "chrome/browser/openarc_engine_hooks.h"
+ #include "chrome/browser/ui/blocked_content/popunder_preventer.h"
+ #include "chrome/browser/ui/dialogs/browser_dialogs.h"
+ #include "chrome/browser/ui/login/login_handler.h"
+@@ -49,6 +51,8 @@
+ 
+  private:
+   raw_ptr<LoginHandlerViewsDialog> dialog_ = nullptr;
++  // OpenArc's own prompt for this sign-in, while it shows.
++  uint64_t openarc_prompt_ = 0;
+   std::unique_ptr<PopunderPreventer> popunder_preventer_;
+ };
+ 
+@@ -118,6 +122,29 @@
+   CHECK_CURRENTLY_ON(content::BrowserThread::UI, base::NotFatalUntil::M162);
+   CHECK(!dialog_, base::NotFatalUntil::M162);
+ 
++  // OpenArc shows its pages' sign-in prompts itself (Windows and Linux).
++  if (openarc::g_page_login_prompt) {
++    openarc_prompt_ = openarc::g_page_login_prompt(
++        web_contents(), authority, explanation,
++        base::BindOnce(
++            [](base::WeakPtr<LoginHandler> handler,
++               std::optional<std::u16string> username,
++               std::u16string password) {
++              if (!handler) {
++                return;
++              }
++              if (username) {
++                handler->SetAuth(*username, password);
++              } else {
++                handler->CancelAuth(/*notify_others=*/false);
++              }
++            },
++            GetWeakPtr()));
++    if (openarc_prompt_) {
++      return true;
++    }
++  }
++
+   // A WebContentsModalDialogManager is necessary to show the Dialog. A manager
+   // may not be available during the shutdown process of the WebContents, which
+   // can trigger DidFinishNavigation events. See https://crbug.com/328462789.
+@@ -133,6 +160,9 @@
+ }
+ 
+ void LoginHandlerViews::CloseDialog() {
++  if (openarc_prompt_ && openarc::g_page_login_closed) {
++    openarc::g_page_login_closed(std::exchange(openarc_prompt_, 0));
++  }
+   // The hosting widget may have been freed.
+   if (dialog_) {
+     dialog_->CloseDialog();
+diff --git a/components/javascript_dialogs/tab_modal_dialog_manager.cc b/components/javascript_dialogs/tab_modal_dialog_manager.cc
+--- a/components/javascript_dialogs/tab_modal_dialog_manager.cc
++++ b/components/javascript_dialogs/tab_modal_dialog_manager.cc
+@@ -11,6 +11,7 @@
+ #include "base/functional/callback.h"
+ #include "base/memory/ptr_util.h"
+ #include "base/strings/stringprintf.h"
++#include "chrome/browser/openarc_engine_hooks.h"
+ #include "components/javascript_dialogs/app_modal_dialog_manager.h"
+ #include "components/javascript_dialogs/tab_modal_dialog_view.h"
+ #include "components/navigation_metrics/navigation_metrics.h"
+@@ -224,6 +225,12 @@
+   // - they can be requested for many tabs at the same time
+   // and therefore auto-dismissal is inappropriate for them.
+ 
++  // OpenArc shows its pages' beforeunload dialogs itself (Windows and Linux).
++  if (openarc::g_page_before_unload_dialog &&
++      openarc::g_page_before_unload_dialog(web_contents, is_reload, callback)) {
++    return;
++  }
++
+   return GetAppModalDialogManager()->RunBeforeUnloadDialogWithOptions(
+       web_contents, render_frame_host, is_reload, delegate_->IsApp(),
+       std::move(callback));

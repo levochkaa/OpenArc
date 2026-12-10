@@ -63,6 +63,7 @@
 #include "components/permissions/permission_request.h"
 #include "components/permissions/request_type.h"
 #include "components/spellcheck/spellcheck_buildflags.h"
+#include "printing/buildflags/buildflags.h"
 #include "components/tabs/public/tab_interface.h"
 #include "components/zoom/zoom_controller.h"
 #include "content/public/browser/context_menu_params.h"
@@ -108,6 +109,9 @@
 #endif
 #if BUILDFLAG(IS_WIN)
 #include <windows.h>
+#endif
+#if BUILDFLAG(ENABLE_PRINTING) && BUILDFLAG(ENABLE_BASIC_PRINT_DIALOG)
+#include "chrome/browser/printing/print_view_manager_common.h"
 #endif
 #if BUILDFLAG(ENABLE_SPELLCHECK)
 #include "chrome/browser/spellchecker/spellcheck_custom_dictionary.h"
@@ -197,6 +201,9 @@ uint32_t ModifierOfKey(int windows_key_code) {
 void Later(base::OnceClosure task) {
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE, std::move(task));
 }
+
+// Closes the shell's beforeunload dialogs of a page that went (defined with the dialogs below).
+void CloseStandaloneDialogs(oa_chrome_page_id page);
 
 // The shell's document_scripts hands each script here.
 void AddDocumentScript(void* list, const char* script) {
@@ -674,6 +681,7 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
       return;
     }
     Pages().erase(it);
+    CloseStandaloneDialogs(id);
     Notify(g_events.page_closed, id);
     ReportAllClosedIfQuitting();
   }
@@ -1293,6 +1301,7 @@ class ShellDialog : public javascript_dialogs::TabModalDialogView {
   ~ShellDialog() override { Dialogs().erase(id_); }
 
   uint64_t id() const { return id_; }
+  oa_chrome_page_id page() const { return page_; }
   base::WeakPtr<ShellDialog> GetWeakPtr() { return weak_factory_.GetWeakPtr(); }
 
   // The shell's answer: the page gets it and the dialog goes, as Chrome's own dialog's buttons answer. The manager
@@ -1342,6 +1351,86 @@ base::WeakPtr<javascript_dialogs::TabModalDialogView> PageDialog(
   Notify(g_events.page_dialog, page->id(), dialog->id(), kind, origin.c_str(), base::UTF16ToUTF8(message).c_str(),
          base::UTF16ToUTF8(default_prompt).c_str());
   return dialog->GetWeakPtr();
+}
+
+// Beforeunload dialogs the shell shows: no tab-modal manager owns them, so they go with their page.
+std::set<uint64_t>& StandaloneDialogs() {
+  static base::NoDestructor<std::set<uint64_t>> dialogs;
+  return *dialogs;
+}
+
+void CloseStandaloneDialogs(oa_chrome_page_id page) {
+  std::vector<base::WeakPtr<ShellDialog>> closing;
+  for (auto it = StandaloneDialogs().begin(); it != StandaloneDialogs().end();) {
+    auto found = Dialogs().find(*it);
+    if (found == Dialogs().end() || !found->second) {
+      it = StandaloneDialogs().erase(it);
+    } else if (found->second->page() == page) {
+      closing.push_back(found->second);
+      it = StandaloneDialogs().erase(it);
+    } else {
+      ++it;
+    }
+  }
+  for (const base::WeakPtr<ShellDialog>& dialog : closing) {
+    if (dialog) {
+      dialog->CloseDialogWithoutCallback();
+    }
+  }
+}
+
+// A page's beforeunload asks before it reloads or leaves: the shell shows it (page_dialog), as Chrome's app-modal
+// dialog would over its hidden window.
+bool PageBeforeUnloadDialog(content::WebContents* contents,
+                            bool is_reload,
+                            content::JavaScriptDialogManager::DialogClosedCallback& callback) {
+  Page* page = PageFor(contents);
+  if (!page || !g_events.page_dialog) {
+    return false;
+  }
+  auto* dialog = new ShellDialog(page->id(), std::move(callback), base::OnceClosure());
+  StandaloneDialogs().insert(dialog->id());
+  const std::string origin = contents->GetLastCommittedURL().DeprecatedGetOriginAsURL().spec();
+  Notify(g_events.page_dialog, page->id(), dialog->id(), static_cast<int>(OA_CHROME_DIALOG_BEFORE_UNLOAD),
+         origin.c_str(), is_reload ? "reload" : "leave", "");
+  return true;
+}
+
+// HTTP sign-in prompts of OpenArc's pages, which the shell shows (page_dialog) and answers (page_login_answer).
+struct LoginPrompt {
+  oa_chrome_page_id page;
+  PageLoginAnswer answer;
+};
+
+std::map<uint64_t, LoginPrompt>& LoginPrompts() {
+  static base::NoDestructor<std::map<uint64_t, LoginPrompt>> prompts;
+  return *prompts;
+}
+
+uint64_t PageLoginPrompt(content::WebContents* contents,
+                         const std::u16string& authority,
+                         const std::u16string& explanation,
+                         PageLoginAnswer answer) {
+  Page* page = PageFor(contents);
+  if (!page || !g_events.page_dialog) {
+    return 0;
+  }
+  const uint64_t id = ++g_next_dialog_id;
+  LoginPrompts()[id] = LoginPrompt{page->id(), std::move(answer)};
+  Notify(g_events.page_dialog, page->id(), id, static_cast<int>(OA_CHROME_DIALOG_SIGN_IN),
+         base::UTF16ToUTF8(authority).c_str(), base::UTF16ToUTF8(explanation).c_str(), "");
+  return id;
+}
+
+// Chrome closed the prompt (answered, or withdrawn by a navigation or another tab's sign-in).
+void PageLoginClosed(uint64_t prompt) {
+  auto it = LoginPrompts().find(prompt);
+  if (it == LoginPrompts().end()) {
+    return;
+  }
+  const oa_chrome_page_id page = it->second.page;
+  LoginPrompts().erase(it);
+  Notify(g_events.page_dialog_closed, page, prompt);
 }
 
 // Camera and microphone use of OpenArc's pages, for the tab's capture indicator, as the macOS layer reports it.
@@ -1475,6 +1564,9 @@ void SetProfile(Profile* profile) {
   g_navigation_throttles = &NavigationThrottles;
   g_page_context_menu = &PageContextMenu;
   g_page_dialog = &PageDialog;
+  g_page_before_unload_dialog = &PageBeforeUnloadDialog;
+  g_page_login_prompt = &PageLoginPrompt;
+  g_page_login_closed = &PageLoginClosed;
   g_url_loader_factory = &ProxyURLLoaderFactory;
   CaptureWatch::Start();
   g_permission_prompt = &PagePermissionPrompt;
@@ -1557,7 +1649,9 @@ int64_t RendererProcessID(oa_chrome_page_id page) {
     return 0;
   }
   content::RenderProcessHost* process = contents->GetPrimaryMainFrame()->GetProcess();
-  return process && process->GetProcess().IsValid() ? static_cast<int64_t>(process->GetProcess().Pid()) : 0;
+  const int64_t pid =
+      process && process->GetProcess().IsValid() ? static_cast<int64_t>(process->GetProcess().Pid()) : 0;
+  return pid;
 }
 
 void ExitPageFullscreen(oa_chrome_page_id page) {
@@ -1751,11 +1845,39 @@ void SetPageContentSetting(oa_chrome_page_id page, const char* url, const char* 
 void AnswerDialog(uint64_t dialog, bool accept, const char* text) {
   auto it = Dialogs().find(dialog);
   if (it == Dialogs().end() || !it->second) {
+    // A sign-in prompt answered as a dialog has no credentials: it is cancelled.
+    if (LoginPrompts().count(dialog)) {
+      AnswerLogin(dialog, nullptr, nullptr);
+    }
     return;
   }
   // In a task of its own, never inside Chrome's call that showed it.
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE, base::BindOnce(&ShellDialog::Answer, it->second, accept, base::UTF8ToUTF16(text ? text : "")));
+}
+
+void AnswerLogin(uint64_t dialog, const char* username, const char* password) {
+  auto it = LoginPrompts().find(dialog);
+  if (it == LoginPrompts().end()) {
+    return;
+  }
+  PageLoginAnswer answer = std::move(it->second.answer);
+  LoginPrompts().erase(it);
+  std::optional<std::u16string> name;
+  if (username) {
+    name = base::UTF8ToUTF16(username);
+  }
+  // In a task of its own, never inside Chrome's call that showed it.
+  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, base::BindOnce(std::move(answer), std::move(name), base::UTF8ToUTF16(password ? password : "")));
+}
+
+void PrintPage(oa_chrome_page_id page) {
+#if BUILDFLAG(ENABLE_PRINTING) && BUILDFLAG(ENABLE_BASIC_PRINT_DIALOG)
+  if (Page* found = Find(page); found && found->contents()) {
+    printing::StartBasicPrint(found->contents());
+  }
+#endif
 }
 
 void SetEvents(const oa_chrome_events* events) {
@@ -1870,6 +1992,7 @@ void ClosePage(oa_chrome_page_id page) {
   Later(base::BindOnce(
       [](std::unique_ptr<Page> closing, oa_chrome_page_id page) {
         closing.reset();
+        CloseStandaloneDialogs(page);
         Notify(g_events.page_closed, page);
         ReportAllClosedIfQuitting();
       },
