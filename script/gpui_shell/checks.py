@@ -446,6 +446,12 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
             driver.key("Return")
         return run
 
+    def print_dialog_shown(state: dict) -> list[str]:
+        if not wait(lambda: driver.system_dialog("Print"), 15):
+            return ["no print dialog"]
+        driver.system_dialog_shot("Print", "print-dialog-system")
+        return []
+
     def handle() -> tuple[float, ...] | None:
         answer = driver.command("anchor browser.devtools.handle")
         return None if answer.startswith("error") else tuple(float(value) for value in answer.split())
@@ -598,6 +604,11 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         ("http-auth-page", open_location(f"openarc-parity.localhost:{AUTH_PORT}/"), dict(dialog="Sign in")),
         ("http-auth-wrong", sign_in("nobody", "wrong"), dict(dialog="Sign in")),
         ("http-auth-right", sign_in(AUTH_USER, AUTH_PASSWORD), dict(dialog=None, shown="Signed in by HTTP")),
+        # Print: the system's print dialog comes up for the page (Chrome's basic printing), and Cancel closes it.
+        ("print-page", open_location(f"{site}/green.html"), dict(shown="Green")),
+        ("print-dialog", lambda: driver.command("action openarc::PrintPage"), print_dialog_shown),
+        ("print-cancelled", lambda: driver.close_system_dialog("Print"),
+         lambda state: ["the print dialog still shows"] if driver.system_dialog("Print") else []),
         # Developer Tools dock beside the page, in Chrome's own window made a child of the shell's; the same command
         # closes them.
         ("devtools-page", open_location(f"{site}/article.html"),

@@ -212,6 +212,23 @@ class Linux(Driver):
     def close_system_dialog(self, title: str) -> None:
         x(f"for w in $(xdotool search --onlyvisible --name {shlex.quote('^' + title + '$')}); do "
           f"xdotool key --window $w Escape; done")
+        time.sleep(1)
+        # With no window manager the keyboard stays with no window once the dialog that held it is gone, where a
+        # desktop gives it back to the window below: back to the shell's (the largest shown window short of the screen).
+        listing = x("for w in $(xdotool search --onlyvisible --name '' 2>/dev/null); do "
+                    "printf '%s ' $w; xdotool getwindowgeometry --shell $w | tr '\\n' ' '; echo; done")
+        best = None
+        for line in listing.splitlines():
+            window, _, rest = line.partition(" ")
+            values = dict(part.split("=", 1) for part in rest.split() if "=" in part)
+            try:
+                width, height = int(values["WIDTH"]), int(values["HEIGHT"])
+            except (KeyError, ValueError):
+                continue
+            if width < 1600 and (best is None or width * height > best[1]):
+                best = (window, width * height)
+        if best:
+            x(f"xdotool windowfocus {best[0]}")
 
     def hidden_browser(self) -> list[str]:
         # Every top-level window of the screen: its map state and class.

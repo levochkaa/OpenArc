@@ -325,6 +325,16 @@ fn run_on_chrome(options: LaunchOptions, framework_binary: &str, arguments: &[St
     )
 }
 
+/// Chrome's features the shell turns off for its process. Outside a desktop session (a bare X server, no
+/// XDG_CURRENT_DESKTOP) the desktop portal can be on the bus with no desktop to show its print dialog on: Chrome asks it
+/// and the page waits for the answer forever. Chrome's own (GTK) print dialog shows there instead.
+#[cfg(not(target_os = "macos"))]
+fn chrome_feature_switches() -> Vec<String> {
+    let bare_x_server = cfg!(target_os = "linux")
+        && std::env::var_os("XDG_CURRENT_DESKTOP").is_none_or(|desktop| desktop.is_empty());
+    if bare_x_server { vec!["--disable-features=LinuxXdgPrintPortal".to_owned()] } else { Vec::new() }
+}
+
 /// Windows and Linux: Chrome owns the process, so the shell hands it over: Chrome's executable starts with the
 /// shell's library (`--openarc-shell`), which it loads once its browser runs ([`attach_to_chrome`]).
 #[cfg(not(target_os = "macos"))]
@@ -337,6 +347,7 @@ fn run_on_chrome(options: LaunchOptions, executable: &str, arguments: &[String])
         .arg(format!("--openarc-shell={}", library.display()))
         .arg(format!("--user-data-dir={}", data.join("Chrome").display()))
         .args(["--no-startup-window", "--no-first-run", "--no-default-browser-check"])
+        .args(chrome_feature_switches())
         .args(arguments)
         // The shell's own switches (logging, --no-activate, a copy's --runtime-suffix, which keeps its sign-ins
         // apart) reach it through Chrome's command line, and so do unpacked extensions to load.
