@@ -85,7 +85,8 @@ def refuse_front(command: list[str]) -> None:
     if any(marker in script for marker in FRONT_MARKERS):
         raise FrontRefused("brings a copy to the front or moves the pointer (OPENARC_PARITY_ALLOW_FRONT=1)")
     # cua-driver's click goes to the window's process without the pointer; on the run's own display it shows nothing.
-    background_click = DISPLAY[0] is not None and len(command) > 2 and command[2] == "click"
+    # So does its scroll at a point of a window.
+    background_click = DISPLAY[0] is not None and len(command) > 2 and command[2] in ("click", "scroll")
     if command[:2] == ["cua-driver", "call"] and len(command) > 2 and command[2] in FRONT_CUA_TOOLS \
             and not background_click:
         raise FrontRefused(f"cua-driver {command[2]} (OPENARC_PARITY_ALLOW_FRONT=1)")
@@ -4172,6 +4173,9 @@ EXPORT_DATA_STEPS: list[dict] = [
     {"name": "export-data", "settings": "Advanced", "settings_press": "browser.settings.export-data",
      "settings_pointer": True, "settings_scroll": 20, "pointer": True, "sheet_width": 2000, "settle": 1.5,
      "answer": "Cancel"},
+    # The same in the background: the button pressed over accessibility, the save sheet on Settings cancelled.
+    {"name": "export-data-sheet", "settings": "Advanced", "settings_press": "browser.settings.export-data",
+     "settings_scroll": 20, "sheet_width": 2000, "settle": 1.5, "answer": "Cancel"},
 ]
 SCENARIO.extend(EXPORT_DATA_STEPS)
 # A theme's type, sizes and hidden parts (run only by name, alone: one theme per run): Avenir Next row titles at
@@ -4453,7 +4457,8 @@ def settings_sheet_step(step: dict, copies: tuple[Copy, Copy], out: Path, result
     """Presses a control of the shown pane (`presses` times) and captures the alert sheet it opens over Settings (a
     window of its own), then answers it with `answer`. For a pop-up, `settings_choices` names the items chosen in turn
     (one press each), the last one opening the sheet. With `settings_pointer` the real pointer clicks the control,
-    its copy brought to the front; `sheet_width` is the widest window taken for the sheet (a save panel's is wider);
+    its copy brought to the front; `settings_scroll` scrolls the pane to the control first (the pointer's wheel, or
+    in the background cua-driver's scroll at the window); `sheet_width` is the widest window taken for the sheet (a save panel's is wider);
     `save_to` names a folder the save panel goes to (⇧⌘G, each copy a folder of its own there) before Save, the
     result saying whether `saved` came to be in it."""
     name = step["name"]
@@ -4489,6 +4494,21 @@ def settings_sheet_step(step: dict, copies: tuple[Copy, Copy], out: Path, result
             time.sleep(0.2)
             click_at(x + width / 2, y + height / 2)
             return True
+        window = settings_window(copy) if step.get("settings_scroll") else None
+        if window:
+            # In the background a scroll at the window brings the control into it: GPUI's press is
+            # a click at the control's middle, which lands nowhere while the control is scrolled out of the pane.
+            bounds = window["bounds"]
+            target = {"pid": copy.pid, "window_id": window["window_id"]}
+            for _ in range(6):
+                shown = copy.elements(step["settings_press"])
+                if not shown or shown[0]["frame"][1] + shown[0]["frame"][3] <= bounds["y"] + bounds["height"]:
+                    break
+                # cua-driver scrolls at a point of the window's own capture, which it takes first.
+                state = cua("get_window_state", dict(target, include_accessibility_tree=False, max_dimension=400))
+                cua("scroll", dict(target, direction="down", amount=step["settings_scroll"],
+                                   x=state.get("screenshot_width", 400) / 2, y=state.get("screenshot_height", 400) * 0.6))
+                time.sleep(0.8)
         if not copy.press(step["settings_press"]):
             return False
         if choice is None:
