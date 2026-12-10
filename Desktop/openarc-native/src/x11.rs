@@ -19,19 +19,192 @@ unsafe extern "C" {
     fn oa_native_x11_control_down() -> i32;
     fn oa_native_x11_blur_available() -> i32;
     fn oa_native_x11_set_blur_behind(window: u64, on: i32);
+    fn oa_native_x11_compositing() -> i32;
+    fn oa_native_x11_window_manager_name(name: *mut u8, capacity: i32) -> i32;
+    fn oa_native_x11_set_mutter_hints(window: u64, hints: *const std::ffi::c_char);
 }
 
-/// Whether the compositor can blur what lies behind a window: a compositing manager runs and announces KWin's blur
-/// (`_KDE_NET_WM_BLUR_BEHIND_REGION`). GNOME's offers none.
-pub fn blur_available() -> bool {
+/// How the desktop blurs what lies behind a window ([`blur_behind`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BlurBehind {
+    /// KWin's blur effect, asked for with `_KDE_NET_WM_BLUR_BEHIND_REGION`.
+    KWin,
+    /// GNOME Shell's Blur my Shell extension with its application blur on and its Opacity at the full 255, in a
+    /// release (up to 59, GNOME 40 to 46) that blurs a window asking with `_MUTTER_HINTS` `blur-provider=…`.
+    MutterHint,
+    /// Blur my Shell's application blur listing the browser's class (`WM_CLASS`) itself: any release blurs such a
+    /// window, and from 60 on that is the only way (no request from a window).
+    Listed,
+}
+
+/// Whether the compositor can blur what lies behind a window of class `class` (`WM_CLASS`'s class half), and how:
+/// a compositing manager runs and announces KWin's blur, or it is GNOME Shell (whose Mutter blurs nothing behind a
+/// window by itself) with Blur my Shell's application blur on, asked over GNOME Shell's extension interface and the
+/// extension's settings. None elsewhere.
+pub fn blur_behind(class: &str) -> Option<BlurBehind> {
     // SAFETY: X11 queries on the shim's own connection.
-    unsafe { oa_native_x11_blur_available() == 1 }
+    if unsafe { oa_native_x11_blur_available() } == 1 {
+        return Some(BlurBehind::KWin);
+    }
+    // SAFETY: as above.
+    if unsafe { oa_native_x11_compositing() } != 1 || window_manager_name() != "GNOME Shell" {
+        return None;
+    }
+    blur_my_shell(class)
 }
 
-/// Asks the compositor to blur what lies behind all of the X11 window `window` ([`blur_available`]), or to stop.
-pub fn set_blur_behind(window: u64, on: bool) {
-    // SAFETY: an X11 call on a window id; a bad id only makes X report an error, which the shim ignores.
-    unsafe { oa_native_x11_set_blur_behind(window, i32::from(on)) };
+/// Asks the compositor to blur what lies behind all of the X11 window `window` the way `how` says
+/// ([`blur_behind`]), or to stop (`None`).
+pub fn set_blur_behind(window: u64, how: Option<BlurBehind>) {
+    // SAFETY: X11 calls on a window id; a bad id only makes X report an error, which the shim ignores.
+    unsafe {
+        oa_native_x11_set_blur_behind(window, i32::from(how == Some(BlurBehind::KWin)));
+        if how == Some(BlurBehind::MutterHint) {
+            // The extension's own blur strength and brightness: the window lays its tint over the blur itself.
+            oa_native_x11_set_mutter_hints(window, c"blur-provider=default".as_ptr());
+        } else {
+            oa_native_x11_set_mutter_hints(window, std::ptr::null());
+        }
+    }
+}
+
+/// The running window manager's name ("KWin", "GNOME Shell"), empty without one.
+fn window_manager_name() -> String {
+    let mut name = [0u8; 128];
+    // SAFETY: the buffer outlives the call and its length is given.
+    let length = unsafe { oa_native_x11_window_manager_name(name.as_mut_ptr(), name.len() as i32) };
+    String::from_utf8_lossy(&name[..length.clamp(0, 128) as usize]).into_owned()
+}
+
+const BLUR_MY_SHELL: &str = "blur-my-shell@aunetx";
+const BLUR_MY_SHELL_SCHEMA: &str = "org.gnome.shell.extensions.blur-my-shell";
+
+/// Blur my Shell's application blur for a window of class `class`, when GNOME Shell runs the extension: its state,
+/// release and folder from GNOME Shell's `GetExtensionInfo`, its settings (the person's, else the defaults of the
+/// schema it ships) through `gsettings` (`gdbus` and `gsettings` come with every GNOME desktop).
+fn blur_my_shell(class: &str) -> Option<BlurBehind> {
+    let info = command(
+        "gdbus",
+        &[
+            "call",
+            "--session",
+            "--timeout",
+            "2",
+            "--dest",
+            "org.gnome.Shell",
+            "--object-path",
+            "/org/gnome/Shell",
+            "--method",
+            "org.gnome.Shell.Extensions.GetExtensionInfo",
+            BLUR_MY_SHELL,
+        ],
+    )?;
+    // `ExtensionState.ENABLED` (`ACTIVE` from GNOME 45) is 1.
+    if gvariant_number(&info, "state")? != 1. {
+        return None;
+    }
+    let release = gvariant_number(&info, "version")?;
+    let schemas = format!("{}/schemas", gvariant_string(&info, "path")?);
+    let setting = |schema: &str, key: &str| {
+        command("gsettings", &["--schemadir", &schemas, "get", schema, key]).map(|value| value.trim().to_owned())
+    };
+    let applications = format!("{BLUR_MY_SHELL_SCHEMA}.applications");
+    // The application blur's switch: a schema of its own from release 34, a key of the extension's before.
+    let on = setting(&applications, "blur")
+        .or_else(|| setting(BLUR_MY_SHELL_SCHEMA, "applications-blur"))
+        .or_else(|| setting(BLUR_MY_SHELL_SCHEMA, "blur-applications"));
+    if on.as_deref() != Some("true") {
+        return None;
+    }
+    if release <= 59. {
+        // The extension lays every blurred window at its Opacity setting (230 of 255 unless changed), pages and all:
+        // a window asks for it only where that keeps the page opaque. A window the person listed takes it anyway.
+        let opacity =
+            setting(&applications, "opacity").or_else(|| setting(BLUR_MY_SHELL_SCHEMA, "applications-opacity"));
+        if opacity.as_deref() == Some("255") {
+            return Some(BlurBehind::MutterHint);
+        }
+    }
+    let list = |key: &str| setting(&applications, key).map(|value| gvariant_strings(&value)).unwrap_or_default();
+    let listed = |patterns: &[String]| !class.is_empty() && patterns.iter().any(|pattern| matches(pattern, class));
+    let all = setting(&applications, "enable-all").as_deref() == Some("true");
+    let blurred = if all { !listed(&list("blacklist")) } else { listed(&list("whitelist")) };
+    blurred.then_some(BlurBehind::Listed)
+}
+
+/// What a command printed, when it ran and succeeded.
+fn command(program: &str, arguments: &[&str]) -> Option<String> {
+    let output = std::process::Command::new(program)
+        .args(arguments)
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    output.status.success().then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// The number after `'key': <` in a printed GVariant dictionary (`'state': <1.0>`, `'version': <47.0>`).
+fn gvariant_number(text: &str, key: &str) -> Option<f64> {
+    let start = text.find(&format!("'{key}': <"))? + key.len() + 5;
+    let rest = &text[start..];
+    rest[..rest.find('>')?].trim().trim_start_matches("uint32 ").trim_start_matches("int32 ").parse().ok()
+}
+
+/// The string after `'key': <'` in a printed GVariant dictionary (`'path': <'/usr/share/…'>`).
+fn gvariant_string(text: &str, key: &str) -> Option<String> {
+    let start = text.find(&format!("'{key}': <'"))? + key.len() + 6;
+    let rest = &text[start..];
+    Some(rest[..rest.find('\'')?].to_owned())
+}
+
+/// The strings of a printed GVariant string array (`['Openarc', 'kitty']`, `@as []`).
+fn gvariant_strings(text: &str) -> Vec<String> {
+    text.split('\'').skip(1).step_by(2).map(str::to_owned).collect()
+}
+
+/// Whether `class` matches a list entry as Blur my Shell compares them: `*` and `?` as wildcards, case ignored; a
+/// `title:` entry names a title, which a class never matches.
+fn matches(pattern: &str, class: &str) -> bool {
+    fn glob(pattern: &[char], text: &[char]) -> bool {
+        match pattern.split_first() {
+            None => text.is_empty(),
+            Some(('*', rest)) => (0..=text.len()).any(|skip| glob(rest, &text[skip..])),
+            Some((&first, rest)) => {
+                text.split_first().is_some_and(|(&head, tail)| (first == '?' || first == head) && glob(rest, tail))
+            }
+        }
+    }
+    if pattern.starts_with("title:") {
+        return false;
+    }
+    let pattern: Vec<char> = pattern.to_lowercase().chars().collect();
+    let class: Vec<char> = class.to_lowercase().chars().collect();
+    glob(&pattern, &class)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_blur_my_shell_answers() {
+        let info = "({'uuid': <'blur-my-shell@aunetx'>, 'name': <'Blur my Shell'>, 'state': <1.0>, \
+                    'version': <47.0>, 'type': <2.0>},)";
+        assert_eq!(gvariant_number(info, "state"), Some(1.));
+        assert_eq!(gvariant_number(info, "version"), Some(47.));
+        let info = "({'path': <'/home/a/.local/share/gnome-shell/extensions/blur-my-shell@aunetx'>},)";
+        assert_eq!(
+            gvariant_string(info, "path").as_deref(),
+            Some("/home/a/.local/share/gnome-shell/extensions/blur-my-shell@aunetx")
+        );
+        assert_eq!(gvariant_strings("['Openarc', 'kitty']\n"), vec!["Openarc", "kitty"]);
+        assert!(gvariant_strings("@as []").is_empty());
+        assert!(matches("openarc", "OpenArc"));
+        assert!(matches("open*", "OpenArc"));
+        assert!(matches("?penarc", "OpenArc"));
+        assert!(!matches("title:OpenArc", "OpenArc"));
+        assert!(!matches("firefox", "OpenArc"));
+    }
 }
 
 /// Whether a Control key is down now, whichever window has the keyboard; `None` without a display.

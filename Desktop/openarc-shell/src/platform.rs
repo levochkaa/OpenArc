@@ -929,8 +929,9 @@ pub const POPOVER_DISAPPEAR_DURATION: std::time::Duration = std::time::Duration:
 /// in its blurred mode (Settings' blurred background), or its solid color: on macOS a transparent window over
 /// AppKit's material (the HUD window's in the dark, the sidebar's in the light, with their tint); on Windows 11 the
 /// system's Mica backdrop, tinted light or dark with the window; on Linux a transparent window the compositor blurs
-/// behind (KWin's `_KDE_NET_WM_BLUR_BEHIND_REGION`) where it offers that, and the solid color elsewhere: GNOME's
-/// blurs nothing behind a window ([`window_blur`]).
+/// behind (KWin's `_KDE_NET_WM_BLUR_BEHIND_REGION`, or on GNOME the Blur my Shell extension's application blur) where
+/// it offers that, and the solid color elsewhere: GNOME's Mutter alone blurs nothing behind a window
+/// ([`window_blur`]).
 pub fn set_window_blur(window: &mut Window, blurred: bool, dark: bool) {
     #[cfg(target_os = "macos")]
     {
@@ -956,26 +957,41 @@ pub fn set_window_blur(window: &mut Window, blurred: bool, dark: bool) {
     #[cfg(target_os = "linux")]
     {
         let _ = dark;
-        let blurred = blurred && window_blur();
-        window.set_background_appearance(if blurred {
+        let how = linux_blur().filter(|_| blurred);
+        window.set_background_appearance(if how.is_some() {
             gpui::WindowBackgroundAppearance::Transparent
         } else {
             gpui::WindowBackgroundAppearance::Opaque
         });
         let x_window = native_window(window) as u64;
         if x_window != 0 {
-            openarc_native::set_blur_behind(x_window, blurred);
+            openarc_native::set_blur_behind(x_window, how);
         }
     }
 }
 
+/// The browser windows' X11 class (`WM_CLASS`, from their app id), which Blur my Shell's list names.
+#[cfg(target_os = "linux")]
+const WINDOW_CLASS: &str = "openarc";
+
+/// How the Linux desktop blurs behind the browser's windows ([`openarc_native::blur_behind`]), asked once.
+#[cfg(target_os = "linux")]
+fn linux_blur() -> Option<openarc_native::BlurBehind> {
+    static BLUR: std::sync::OnceLock<Option<openarc_native::BlurBehind>> = std::sync::OnceLock::new();
+    *BLUR.get_or_init(|| {
+        let how = openarc_native::blur_behind(WINDOW_CLASS);
+        log::info!("blur behind the window: {how:?}");
+        how
+    })
+}
+
 /// Whether the window can blur what lies behind it ([`set_window_blur`]): on Linux only under a compositor that
-/// offers it (KWin), asked once. Where it can't, the window draws its solid color whatever the setting says.
+/// offers it (KWin, or GNOME Shell with Blur my Shell's application blur), asked once. Where it can't, the window
+/// draws its solid color whatever the setting says.
 pub fn window_blur() -> bool {
     #[cfg(target_os = "linux")]
     {
-        static BLUR: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        *BLUR.get_or_init(openarc_native::blur_available)
+        linux_blur().is_some()
     }
     #[cfg(not(target_os = "linux"))]
     cfg!(any(target_os = "macos", target_os = "windows"))

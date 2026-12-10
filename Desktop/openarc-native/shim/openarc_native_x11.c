@@ -391,18 +391,83 @@ void oa_native_x11_tools_undock(uint64_t tools, uint64_t holder) {
 }
 
 // Settings' blurred background: the compositor blurs what lies behind the browser window, where it offers that
-// (KWin's `_KDE_NET_WM_BLUR_BEHIND_REGION`; an empty region is the whole window).
+// (KWin's `_KDE_NET_WM_BLUR_BEHIND_REGION`, an empty region being the whole window; on GNOME the Blur my Shell
+// extension's application blur, which an older release lets a window ask for with `_MUTTER_HINTS`).
 
-/// Whether a compositing manager runs on the default screen and announces KWin's blur on the root window, as
-/// `KWindowEffects::isEffectAvailable` asks.
-int oa_native_x11_blur_available(void) {
+/// Whether a compositing manager runs on the default screen.
+int oa_native_x11_compositing(void) {
   Display* display = HolderDisplay();
   if (!display) {
     return 0;
   }
   char selection[32];
   snprintf(selection, sizeof selection, "_NET_WM_CM_S%d", DefaultScreen(display));
-  if (XGetSelectionOwner(display, XInternAtom(display, selection, False)) == None) {
+  return XGetSelectionOwner(display, XInternAtom(display, selection, False)) != None;
+}
+
+/// The running window manager's name in UTF-8 (`_NET_WM_NAME` of its `_NET_SUPPORTING_WM_CHECK` window: "KWin",
+/// "GNOME Shell"), at most `capacity` bytes; its length, 0 without one.
+int oa_native_x11_window_manager_name(char* name, int capacity) {
+  Display* display = HolderDisplay();
+  if (!display || capacity <= 0) {
+    return 0;
+  }
+  Atom type = None;
+  int format = 0;
+  unsigned long items = 0;
+  unsigned long after = 0;
+  unsigned char* data = NULL;
+  Window check = None;
+  if (XGetWindowProperty(display, DefaultRootWindow(display), XInternAtom(display, "_NET_SUPPORTING_WM_CHECK", False),
+                         0, 1, False, XA_WINDOW, &type, &format, &items, &after, &data) == Success &&
+      data) {
+    if (format == 32 && items == 1) {
+      check = (Window)((unsigned long*)data)[0];
+    }
+    XFree(data);
+  }
+  if (check == None) {
+    return 0;
+  }
+  int length = 0;
+  int (*previous)(Display*, XErrorEvent*) = XSetErrorHandler(IgnoreErrors);
+  data = NULL;
+  if (XGetWindowProperty(display, check, XInternAtom(display, "_NET_WM_NAME", False), 0, capacity / 4 + 1, False,
+                         XInternAtom(display, "UTF8_STRING", False), &type, &format, &items, &after,
+                         &data) == Success &&
+      data) {
+    length = (int)items < capacity ? (int)items : capacity;
+    memcpy(name, data, (size_t)length);
+    XFree(data);
+  }
+  XSync(display, False);
+  XSetErrorHandler(previous);
+  return length;
+}
+
+/// Sets `window`'s `_MUTTER_HINTS` to `hints` (UTF-8), or removes it with `NULL`.
+void oa_native_x11_set_mutter_hints(uint64_t window, const char* hints) {
+  Display* display = HolderDisplay();
+  if (!display || !window) {
+    return;
+  }
+  Atom property = XInternAtom(display, "_MUTTER_HINTS", False);
+  int (*previous)(Display*, XErrorEvent*) = XSetErrorHandler(IgnoreErrors);
+  if (hints) {
+    XChangeProperty(display, (Window)window, property, XInternAtom(display, "UTF8_STRING", False), 8,
+                    PropModeReplace, (const unsigned char*)hints, (int)strlen(hints));
+  } else {
+    XDeleteProperty(display, (Window)window, property);
+  }
+  XSync(display, False);
+  XSetErrorHandler(previous);
+}
+
+/// Whether a compositing manager runs on the default screen and announces KWin's blur on the root window, as
+/// `KWindowEffects::isEffectAvailable` asks.
+int oa_native_x11_blur_available(void) {
+  Display* display = HolderDisplay();
+  if (!display || !oa_native_x11_compositing()) {
     return 0;
   }
   Atom blur = XInternAtom(display, "_KDE_NET_WM_BLUR_BEHIND_REGION", True);
