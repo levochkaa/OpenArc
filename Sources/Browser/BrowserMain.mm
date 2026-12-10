@@ -90,6 +90,18 @@ static void BrowserApplyParityBackground(int argc, char* argv[]) {
     return;
   }
   BrowserUseParityPasteboards(runtime_suffix ?: web_app_bundle.lastPathComponent.stringByDeletingPathExtension);
+  // A popover's glass shows its active look, as over the window with the keys in a person's use: the copy is never
+  // the active app, so `NSPopover`'s window, which follows the window it points from, would show its inactive look,
+  // lighter and more blurred, where the GPUI shell's popovers keep the active one.
+  if (Class popover_window = NSClassFromString(@"_NSPopoverWindow")) {
+    SEL active = NSSelectorFromString(@"_hasActiveAppearance");
+    if (Method method = class_getInstanceMethod(popover_window, active)) {
+      class_replaceMethod(popover_window, active, imp_implementationWithBlock(^BOOL(id) {
+                            return YES;
+                          }),
+                          method_getTypeEncoding(method));
+    }
+  }
   // `OPENARC_PARITY_ALLOW_FRONT=1`: the run's steps that need the front (the real pointer, context menus) bring the
   // copy forward, so it activates and its panels take the keyboard as in a person's use; its windows still come on
   // screen on the run's own display only.
