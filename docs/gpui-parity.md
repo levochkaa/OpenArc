@@ -1256,8 +1256,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   pointer reaches a link (the window's first at once, as AppKit's first visibility change does, then fading in over
   0.2 s), follows from link to link at once and fades out over 0.1 s keeping its address. Steps `link-status` 1.0 %
   and `link-status-gone` 0.9 % (with the Max steps: the agent's `hover`; the rest is Today's headings, worded per copy),
-  the pill's fill, line and text on the same pixels. GPUI draws it in the window, under a page that covers the window
-  (Linux, Windows) it does not show yet.
+  the pill's fill, line and text on the same pixels. On Windows and Linux, where the page's window covers the window's
+  drawing, the pill marks its place (`over_pages`) and the page holder leaves it out, so it shows over the page
+  (`linux_check.py`'s `link-status`, the address of the link under the pointer, 2026-12-10).
 - Capture… (`BrowserAreaCaptureOverlay`, `BrowserCaptureCardView`), from File ▸ Capture… (⇧⌘2) and the site control
   center's Capture. GPUI (`window/area_capture.rs`): a window of its own over the page (pages cover the browser
   window's drawing) shows the page's picture (the engine's `capturePreviewWithMaximumPixelWidth:`) in gray at three
@@ -1403,8 +1404,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
     dragged toward the page it widens the panel, the page following, between 280 and 560 pt, its line showing once
     the pointer rested there 0.5 s or while it drags, and a double click gives the panel its 360 pt back
     (`side-panel-resize` 0.2 % held 100 pt in, `side-panel-resized` 0.4 %, `side-panel-resize-narrow` 0.2 % stopped at
-    280 pt; pointer, 2026-12-10). Left: the panel on Windows and
-    Linux.
+    280 pt; pointer, 2026-12-10). On Windows and Linux the panel's page is a page holder beside the page's (the
+    Chrome engine runs the extension's `chrome.sidePanel`): `linux_check.py side-panel` opens the parity side panel
+    extension's from its action (2026-12-10); Windows is built the same way and unchecked.
 
 ### Footer, Library and the rest
 
@@ -2017,8 +2019,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Return open the page's source), `row-menu`, `dialog-confirm`, `-prompt`, `-answered` (a page's confirm and prompt,
   answered with Return), `app-dialog`, `-cancelled` (Clear Archive's question, Escape), `switcher-from-page` (Control
   held over a focused page shows the switcher over it) and `switcher-chosen` (its release shows the chosen tab); the
-  system web view's pages pass the dialog steps on Linux and Windows too. Without a compositor (Xvfb) the pop-ups'
-  rounded corners show black.
+  system web view's pages pass the dialog steps on Linux and Windows too. On Windows (`windows_check.py`, 150 %) the
+  dialog, app-dialog and switcher steps pass as well and the page menu opens at the pointer; choosing in it with the
+  check's posted keys is unchecked there. Without a compositor (Xvfb) the pop-ups' rounded corners show black.
 - **Accessibility.** AccessKit with identifiers, roles and labels; the AppKit interface's identifiers are the
   contract.
 
