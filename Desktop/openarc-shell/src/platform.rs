@@ -355,6 +355,24 @@ pub fn send_to_back(window: &Window) {
     let _ = window;
 }
 
+/// Takes the activation back for `window` when a window of this process nobody sees took it (Windows: Chrome's
+/// hidden browser window, as the agent loads a page in a background tab).
+pub fn reclaim_activation(window: &Window) {
+    #[cfg(target_os = "windows")]
+    {
+        use raw_window_handle::RawWindowHandle;
+        if let Ok(handle) = raw_window_handle::HasWindowHandle::window_handle(window)
+            && let RawWindowHandle::Win32(handle) = handle.as_raw()
+            // SAFETY: the handle belongs to a live window, on its thread.
+            && unsafe { openarc_native::reclaim_activation(handle.hwnd.get() as *mut std::ffi::c_void) }
+        {
+            log::info!("took the window's activation back from a hidden window");
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = window;
+}
+
 /// The AppKit view of a GPUI window (macOS).
 #[cfg(target_os = "macos")]
 fn ns_view(window: &Window) -> Option<*mut c_void> {

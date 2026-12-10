@@ -861,6 +861,15 @@ impl BrowserWindow {
             this.session.set_viewing(window.is_window_active());
             this.schedule_save(cx);
             crate::ui::sync::activation_changed(cx);
+            // A page loading in a background tab can hand the activation to a window nobody sees (Windows); it
+            // comes back a moment later.
+            if !window.is_window_active() {
+                cx.spawn_in(window, async move |_, cx| {
+                    cx.background_executor().timer(std::time::Duration::from_millis(80)).await;
+                    cx.update(|window, _| crate::platform::reclaim_activation(window)).ok();
+                })
+                .detach();
+            }
             if window.is_window_active() {
                 this.came_forward(cx);
                 this.refresh_live_folders_if_due(window, cx);
