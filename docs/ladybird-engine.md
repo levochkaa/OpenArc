@@ -129,7 +129,15 @@ carries no CEF either.
   - `hand-over-url.patch` gives the view `on_hand_over_url`, which sees an address outside the web before Ladybird's
     external URL policy, which drops one asked for without a recent click;
   - `content-blocking-subdomains.patch` makes a site where the content blocker stays out cover its subdomains, as
-    OpenArc's allowed sites do.
+    OpenArc's allowed sites do;
+  - `openarc-linux.patch` takes the first one's Qt and tests out on every platform, not only macOS;
+  - `openarc-windows.patch` leaves Qt out of vcpkg's ports on Windows, where Ladybird's manifest asks for it
+    whatever the build (its build failed there, and the host needs none);
+  - `windows-root-trust.patch` lets RequestServer on Windows trust a server whose root the system's store lacks yet:
+    Windows keeps only the roots something has asked for and fetches the others as it builds a chain, so curl's copy
+    of the store missed them and such sites failed (Amazon Root CA 1, GTS Root R1 on a fresh laptop). When OpenSSL
+    finds no trusted root, Windows builds the chain from the server's certificates (`CertGetCertificateChain`, SSL
+    policy); if it trusts it, its root joins the connection's store and OpenSSL verifies the chain again.
 
   The layer's event loop keeps a notifier alive until its activation returns, as Ladybird's own loops do: a request
   or a helper that lets its notifier go from that activation crashed the process otherwise.
@@ -251,15 +259,45 @@ Engine finds it (`OPENARC_LADYBIRD_HOST` names another host). The tree takes abo
 
 ## Windows
 
-Ladybird is not offered on Windows: Settings ▸ General ▸ Engine leaves it out. Ladybird release 2026.49.1 builds on
-Windows only natively (clang-cl in a Visual Studio command prompt, its vcpkg ports through the toolchain file at
-configure time); its CI's Windows job builds the Sanitizer preset only, its build instructions call the native build
-experimental with "windows specific issues and the functionality is limited", and its Linux script builds no Windows
-target. Pieces are still missing there: no renderer sandbox (`RendererSandboxUnimplemented.cpp`), no camera backend and
-no audio device list (FIXMEs in CameraServer and AudioServer), and the Hub's watch of its UI process. The Windows build
-machine has neither Visual Studio, clang-cl nor CMake, and its C: drive, which holds the Linux build host's disk, has
-too little room for a second Ladybird tree with its ports. An embedding of its own (a child window per page with Win32
-input) would follow Linux's host once Ladybird builds there.
+The GPUI shell on Windows runs Ladybird as Linux's does: a process of its own beside the Chrome engine or CEF,
+switched to live, offered by Settings ▸ General ▸ Engine where the build carries it (`ladybird\` beside the
+program). The host is Linux's (`Ladybird/engine/linux/host_main.cpp`, the same commands and events) with a Win32 side
+(`Ladybird/engine/windows`) in place of X11's:
+
+- **Pages** are child windows of the shell's page holder, a window of the shell's process. They live on a thread of
+  the host's own that only pumps their messages, as a child window of another process shares its input queue with
+  the shell's window and a host busy in Ladybird's loop must never keep the shell waiting; the thread hands its events
+  to Ladybird's loop through a queue and a loopback socket the loop watches. Frames come from memory
+  (`--force-cpu-painting`) and are drawn with `SetDIBitsToDevice`. The host is per-monitor DPI aware and draws pages at
+  the screen's scale.
+- **Input**: the pointer, wheel (whole notches; a touchpad's fractions add up), keys and focus of the page's window.
+  Each key goes in as the X keysym and evdev keycode X would report, so `host_keys.cpp` maps keys for both
+  (`windows/keysyms.h` holds the keysyms it names); a key and the characters `TranslateMessage` makes of it go in as
+  one key event, AltGr's text as text, and an input method's committed text as typed characters. Files dropped on a
+  page arrive through `WM_DROPFILES`. Alt+F4 in a page closes the shell's window.
+- **The channel** is a TCP connection on the loopback interface, as Windows hands a process no socket at a descriptor
+  number: the shell listens, starts the host with `--openarc-port=` and `--openarc-token=`, and takes the connection
+  that first sends the token (`ladybird_host.rs`'s `Channel`).
+- A file input shows the system's file dialog.
+
+Ladybird release 2026.49.1 builds on Windows only natively, with clang-cl and vcpkg's ports built at configure time;
+its build instructions call that build experimental. `script/ladybird_windows.sh` builds it on the Windows machine
+(`ssh win`) in `C:\lb`:
+
+| Step | Command | Notes |
+| --- | --- | --- |
+| Toolchain | `./script/ladybird_windows.sh toolchain` | Visual Studio 2022 Build Tools (MSVC, Windows 11 SDK), LLVM 20.1.8 (the clang-cl Ladybird's CI uses), Python 3.13, rustup, and CMake 3.31, Ninja and MinGit in `C:\lb\tools`; each download's SHA-256 checked. About 7 GB. |
+| Get the source | `./script/ladybird_windows.sh fetch` | `C:\lb\src` at `LADYBIRD_COMMIT`. |
+| Build | `./script/ladybird_windows.sh build` | The Linux build host applies the layer and patches through `/mnt/c` (`apply.sh`); then vcpkg's ports the first time (about half an hour), Ladybird and the host, detached from the ssh session (`build.log`). Release without debug information. |
+| Package | `./script/ladybird_windows.sh package` | `C:\lb\dist`: `bin\` (`openarc-ladybird.exe`, the helpers `ladybird-render.exe` …, every DLL), `share\Lagom`, `share\licenses`. |
+
+`script/gpui_shell.sh windows-build` copies the package to `ladybird\` beside the shell. The tree takes about 9 GB
+once vcpkg's build trees and Rust's intermediate files are gone.
+
+Not on Windows, beyond **Not on Ladybird** and Linux's GPU presentation: Ladybird's renderer sandbox
+(`RendererSandboxUnimplemented.cpp`: WebContent runs with the user's rights), a camera backend and the audio device
+list (FIXMEs in CameraServer and AudioServer), an input method's composition shown in the page (it shows in the input
+method's own window, committed text goes in), and drags of text or links from other apps (only files).
 
 ## First launch
 

@@ -369,6 +369,11 @@ windows_build() {
         '$WINDOWS_DIR/chrome-engine/openarc_chrome_shell.dll'
       # The built-in blocker's lists, beside the program that loads the shell (content_blocking.rs).
       cp -u ../Sources/Browser/Resources/filter-list-*.txt '$WINDOWS_DIR/chrome-engine/'
+    fi
+    # OpenArc's Ladybird engine (script/ladybird_windows.sh), once it is packaged: ladybird/ beside the program.
+    if [ -f /mnt/c/lb/dist/bin/openarc-ladybird.exe ]; then
+      mkdir -p '$WINDOWS_DIR/ladybird'
+      rsync -rt --delete /mnt/c/lb/dist/ '$WINDOWS_DIR/ladybird/'
     fi"
   [[ -n "$package" ]] ||
     scp -q "$ROOT_DIR/script/gpui_shell/windows_check.ps1" "win:C:/Users/lev/OpenArcGPUI/windows_check.ps1"

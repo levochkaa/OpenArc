@@ -71,6 +71,15 @@ class Windows(Driver):
     downloads_folder = f"{FOLDER}\\{DOWNLOADS}"
     # Whether the run loads the side panel's extension instead of the smoke test's (`side-panel` asked for).
     side_panel = False
+    _ladybird: bool | None = None
+
+    @property
+    def ladybird(self) -> bool:
+        """Whether Ladybird's process (script/ladybird_windows.sh) is laid out beside the shell by windows-build."""
+        if self._ladybird is None:
+            self._ladybird = ssh(WSL, f"test -f {MOUNT}/ladybird/bin/openarc-ladybird.exe && echo yes",
+                                 check=False).strip() == "yes"
+        return self._ladybird
 
     def start(self) -> None:
         self.log("Starting the shell on the fixture …")
@@ -273,6 +282,20 @@ class Windows(Driver):
             return [f"no renderer among {[row[:2] for row in processes]!r}"]
         return [f"renderer {row[0]} runs without the sandbox" for row in processes
                 if len(row) > 2 and "--no-sandbox" in row[2]]
+
+    def upload_file(self) -> str:
+        ssh(WSL, f"printf 'parity' > {MOUNT}/parity-upload.txt")
+        return f"{FOLDER}\\parity-upload.txt"
+
+    def printed_pdf(self) -> bool:
+        return ssh(WSL, f"ls {MOUNT}/{DOWNLOADS} | grep -c ' [0-9]*\\.pdf$'", check=False).strip() not in ("", "0")
+
+    def file_dialog(self) -> bool:
+        """Whether the system's file dialog shows (a file input's, on Windows always the system's)."""
+        return windows("file-dialog").strip().startswith("shown")
+
+    def choose_file(self, path: str) -> None:
+        windows("file-dialog-choose", path)
 
     def downloaded(self, path: str) -> bool:
         local = MOUNT + path[len(FOLDER):].replace("\\", "/")

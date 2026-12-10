@@ -60,11 +60,18 @@
 #include "x11_surface.h"
 
 #include <errno.h>
-#include <fcntl.h>
-#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
+#ifndef AK_OS_WINDOWS
+#    include <fcntl.h>
+#    include <signal.h>
+#    include <unistd.h>
+#endif
+
+#ifdef AK_OS_WINDOWS
+// Last, as Ladybird's headers ask of it.
+#    include <AK/Windows.h>
+#endif
 
 namespace OpenArcHost {
 
@@ -81,6 +88,36 @@ static int s_screenshot_captures = 0;
 
 // MARK: - The channel to the shell
 
+#ifdef AK_OS_WINDOWS
+// On Windows the channel is a TCP connection on the loopback interface (the shell's listener; see main), so it reads
+// and writes as a socket. A call that would block reports EAGAIN, as on Linux.
+static intptr_t channel_read(int fd, char* buffer, size_t size)
+{
+    auto count = recv(static_cast<SOCKET>(fd), buffer, static_cast<int>(size), 0);
+    if (count == SOCKET_ERROR) {
+        errno = WSAGetLastError() == WSAEWOULDBLOCK ? EAGAIN : EIO;
+        return -1;
+    }
+    return count;
+}
+
+static intptr_t channel_write(int fd, u8 const* bytes, size_t size)
+{
+    auto count = ::send(static_cast<SOCKET>(fd), reinterpret_cast<char const*>(bytes), static_cast<int>(size), 0);
+    if (count == SOCKET_ERROR) {
+        errno = WSAGetLastError() == WSAEWOULDBLOCK ? EAGAIN : EIO;
+        return -1;
+    }
+    return count;
+}
+
+static void wait_for_channel() { Sleep(1); }
+#else
+static intptr_t channel_read(int fd, char* buffer, size_t size) { return ::read(fd, buffer, size); }
+static intptr_t channel_write(int fd, u8 const* bytes, size_t size) { return ::write(fd, bytes, size); }
+static void wait_for_channel() { usleep(1000); }
+#endif
+
 class Channel {
 public:
     explicit Channel(int fd)
@@ -96,13 +133,13 @@ public:
         auto bytes = line.bytes();
         size_t written = 0;
         while (written < bytes.size()) {
-            auto result = ::write(m_fd, bytes.data() + written, bytes.size() - written);
+            auto result = channel_write(m_fd, bytes.data() + written, bytes.size() - written);
             if (result < 0) {
                 if (errno == EINTR)
                     continue;
                 if (errno == EAGAIN) {
                     // The shell reads on a thread of its own; it catches up.
-                    usleep(1000);
+                    wait_for_channel();
                     continue;
                 }
                 return;
@@ -119,7 +156,7 @@ private:
     {
         char buffer[65536];
         for (;;) {
-            auto count = ::read(m_fd, buffer, sizeof(buffer));
+            auto count = channel_read(m_fd, buffer, sizeof(buffer));
             if (count < 0) {
                 if (errno == EINTR)
                     continue;
@@ -2090,13 +2127,52 @@ static void handle_command(JsonObject const& command)
 
 using namespace OpenArcHost;
 
+#ifdef AK_OS_WINDOWS
+// Windows hands a process no socket at a descriptor number: the shell listens on the loopback interface, and the host
+// connects and proves it is the process the shell started with the token it was given.
+static int connect_to_shell(int port, StringView token)
+{
+    WSADATA data {};
+    if (WSAStartup(MAKEWORD(2, 2), &data) != 0)
+        return -1;
+    auto connection = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (connection == INVALID_SOCKET)
+        return -1;
+    sockaddr_in address {};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(static_cast<u16>(port));
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (connect(connection, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
+        closesocket(connection);
+        return -1;
+    }
+    BOOL no_delay = TRUE;
+    setsockopt(connection, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<char const*>(&no_delay), sizeof(no_delay));
+    auto line = ByteString::formatted("{}\n", token);
+    if (::send(connection, line.characters(), static_cast<int>(line.length()), 0) != static_cast<int>(line.length())) {
+        closesocket(connection);
+        return -1;
+    }
+    return static_cast<int>(connection);
+}
+#endif
+
 int main(int argc, char** argv)
 {
     AK::set_rich_debug_enabled(false);
+#ifndef AK_OS_WINDOWS
     // The shell reads and writes the socket on threads of its own; a closed socket ends the host, not a signal.
     signal(SIGPIPE, SIG_IGN);
+#endif
 
     int fd = -1;
+#ifdef AK_OS_WINDOWS
+    int port = -1;
+    ByteString token;
+    // Pages draw at the screen's scale (its pixels per 96), as the shell's windows do; --openarc-scale= overrides.
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    s_scale = GetDpiForSystem() / 96.0;
+#endif
     ByteString data_path;
     Vector<ByteString> ladybird_arguments;
     ladybird_arguments.append(argc > 0 ? argv[0] : "openarc-ladybird");
@@ -2104,6 +2180,12 @@ int main(int argc, char** argv)
         StringView argument { argv[i], strlen(argv[i]) };
         if (argument.starts_with("--openarc-fd="sv)) {
             fd = argument.substring_view(13).to_number<int>().value_or(-1);
+#ifdef AK_OS_WINDOWS
+        } else if (argument.starts_with("--openarc-port="sv)) {
+            port = argument.substring_view(15).to_number<int>().value_or(-1);
+        } else if (argument.starts_with("--openarc-token="sv)) {
+            token = argument.substring_view(16);
+#endif
         } else if (argument.starts_with("--openarc-data="sv)) {
             data_path = argument.substring_view(15);
         } else if (argument.starts_with("--openarc-scale="sv)) {
@@ -2114,6 +2196,19 @@ int main(int argc, char** argv)
             ladybird_arguments.append(argument);
         }
     }
+#ifdef AK_OS_WINDOWS
+    if (port > 0)
+        fd = connect_to_shell(port, token);
+    if (fd < 0) {
+        warnln("openarc-ladybird: no shell at --openarc-port= to talk to");
+        return 1;
+    }
+    // Ladybird's event loop makes the socket non-blocking as it starts watching it.
+    if (!OpenArcX11::open_display()) {
+        warnln("openarc-ladybird: the page windows' thread did not start");
+        return 1;
+    }
+#else
     if (fd < 0) {
         warnln("openarc-ladybird: no --openarc-fd= to talk to the shell on");
         return 1;
@@ -2124,6 +2219,7 @@ int main(int argc, char** argv)
         warnln("openarc-ladybird: no X display");
         return 1;
     }
+#endif
     if (!data_path.is_empty())
         ladybird_arguments.append(ByteString::formatted("--profile-path={}", data_path));
     // Pages paint into memory the host reads, where it shows each frame in the page's X11 window.

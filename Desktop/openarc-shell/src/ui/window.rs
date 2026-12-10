@@ -335,7 +335,7 @@ mod notes;
 pub(crate) mod page_extras;
 mod page_fullscreen;
 mod page_menu;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 pub(crate) mod page_select;
 mod page_note;
 pub use page_extras::{

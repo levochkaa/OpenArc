@@ -1,7 +1,7 @@
 //! Several engines in one process, and switching the engine pages open on while the app runs
 //! (docs/engine-switching.md). The process keeps the engine it launched on (CEF or the Chrome engine, or WebKit on
-//! GPUI's own loop) for its whole life; WebKit (the system's web view on Windows and Linux) and Ladybird (macOS and
-//! Linux) start beside it when pages first need them.
+//! GPUI's own loop) for its whole life; WebKit (the system's web view on Windows and Linux) and Ladybird start beside
+//! it when pages first need them.
 //! [`PageEngines`] is the one [`PageEngine`] the windows hold: each page belongs to the engine that made it, and every
 //! call about a page goes to that engine. New pages open on the active engine.
 
@@ -62,13 +62,10 @@ impl EngineKind {
     }
 }
 
-/// Whether this build carries Ladybird's process and a display for its pages (Linux; Windows runs no Ladybird).
+/// Whether this build carries Ladybird's process and a display for its pages (Linux and Windows).
 #[cfg(not(target_os = "macos"))]
 fn ladybird_host_available() -> bool {
-    #[cfg(target_os = "linux")]
-    return super::ladybird_host::available();
-    #[cfg(not(target_os = "linux"))]
-    false
+    super::ladybird_host::available()
 }
 
 /// The engines this build of the app carries.
@@ -212,7 +209,7 @@ impl EngineSetup {
                 cef,
                 chrome,
                 webkit: openarc_webkit::installed(),
-                ladybird: cfg!(target_os = "linux") && ladybird_host_available(),
+                ladybird: ladybird_host_available(),
             },
             ladybird_framework: None,
             cache_root: (!cache_root.is_empty()).then(|| cache_root.to_owned()),
@@ -251,7 +248,7 @@ pub struct PageEngines {
     launch: Rc<dyn PageEngine>,
     launch_kind: EngineKind,
     webkit: RefCell<Option<Rc<dyn PageEngine>>>,
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "linux", windows))]
     ladybird: RefCell<Option<Rc<dyn PageEngine>>>,
     /// The keys the windows keep from pages, for the engines that start later.
     reserved_keys: RefCell<Vec<(gpui::Keystroke, u32)>>,
@@ -288,7 +285,7 @@ impl PageEngines {
             launch,
             launch_kind,
             webkit: RefCell::new(None),
-            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            #[cfg(any(target_os = "macos", target_os = "linux", windows))]
             ladybird: RefCell::new(None),
             reserved_keys: RefCell::new(Vec::new()),
             active: Cell::new(launch_kind),
@@ -482,7 +479,7 @@ impl PageEngines {
         }
         match kind {
             EngineKind::WebKit => self.webkit.borrow().clone(),
-            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            #[cfg(any(target_os = "macos", target_os = "linux", windows))]
             EngineKind::Ladybird => self.ladybird.borrow().clone(),
             _ => None,
         }
@@ -511,8 +508,8 @@ impl PageEngines {
             log::info!("{} runs beside {}", super::webkit::display_name(), self.launch_kind.key());
             return true;
         }
-        // Linux: Ladybird in a process of its own, its pages in windows inside the shell's holders.
-        #[cfg(target_os = "linux")]
+        // Linux and Windows: Ladybird in a process of its own, its pages in windows inside the shell's holders.
+        #[cfg(any(target_os = "linux", windows))]
         if kind == EngineKind::Ladybird {
             let data = match &self.setup.cache_root {
                 Some(cache_root) => ladybird_data_path(Path::new(cache_root)),
@@ -595,7 +592,7 @@ impl PageEngines {
 
     /// Closes Ladybird's pages and pauses its downloads as the app quits; the launch engine ends the loop.
     pub fn quit_side_engines(&self) {
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        #[cfg(any(target_os = "macos", target_os = "linux", windows))]
         if let Some(ladybird) = self.ladybird.borrow().clone() {
             ladybird.quit();
         }
@@ -726,9 +723,9 @@ impl PageEngine for PageEngines {
     /// engines running get them too, and those that start later when they start.
     fn reserve_key(&self, keystroke: &gpui::Keystroke, id: u32) -> bool {
         self.reserved_keys.borrow_mut().push((keystroke.clone(), id));
-        #[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(unused_mut))]
+        #[cfg_attr(not(any(target_os = "macos", target_os = "linux", windows)), allow(unused_mut))]
         let mut sides = vec![self.webkit.borrow().clone()];
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        #[cfg(any(target_os = "macos", target_os = "linux", windows))]
         sides.push(self.ladybird.borrow().clone());
         for side in sides.into_iter().flatten() {
             if !Rc::ptr_eq(&side, &self.launch) {
@@ -770,9 +767,9 @@ impl PageEngine for PageEngines {
     fn set_document_scripts(&self, provider: Box<dyn Fn(&str) -> Vec<String>>) {
         let provider: Rc<dyn Fn(&str) -> Vec<String>> = Rc::from(provider);
         *self.document_scripts.borrow_mut() = Some(provider.clone());
-        #[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(unused_mut))]
+        #[cfg_attr(not(any(target_os = "macos", target_os = "linux", windows)), allow(unused_mut))]
         let mut sides = vec![self.webkit.borrow().clone()];
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        #[cfg(any(target_os = "macos", target_os = "linux", windows))]
         sides.push(self.ladybird.borrow().clone());
         for side in sides.into_iter().flatten() {
             if !Rc::ptr_eq(&side, &self.launch) {
@@ -893,9 +890,9 @@ impl PageEngine for PageEngines {
         }
         #[cfg(target_os = "macos")]
         let ladybird_download = id & openarc_chrome::LADYBIRD_DOWNLOAD_TAG != 0;
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         let ladybird_download = id & super::ladybird_host::DOWNLOAD_TAG != 0;
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        #[cfg(any(target_os = "macos", target_os = "linux", windows))]
         if ladybird_download && let Some(ladybird) = self.engine(EngineKind::Ladybird) {
             ladybird.cancel_download(id);
             return;

@@ -702,6 +702,21 @@ def ladybird_steps(driver: Driver, open_location, find) -> list[Step]:
     def printed(state: dict) -> list[str]:
         return [] if driver.printed_pdf() else [f"no PDF of the page in {driver.downloads_folder}"]
 
+    def file_steps() -> list[Step]:
+        """The file input's button, at its start: on Windows the system's file dialog, where the path goes into its
+        name field; on Linux with no desktop session (Xvfb) the shell asks for the file's path."""
+        chosen = dict(dialog=None, shown="File parity-upload.txt")
+        if driver.name == "windows":
+            return [
+                ("ladybird-file", lambda: driver.click_page(0.39, 0.826),
+                 lambda state: [] if wait(driver.file_dialog, 10) else ["no file dialog shows"]),
+                ("ladybird-file-chosen", lambda: (driver.choose_file(driver.upload_file()), time.sleep(1)), chosen),
+            ]
+        return [
+            ("ladybird-file", lambda: driver.click_page(0.39, 0.826), dict(dialog=lambda title: "File" in (title or ""))),
+            ("ladybird-file-chosen", lambda: (driver.type_text(driver.upload_file()), driver.key("Return")), chosen),
+        ]
+
     return [
         ("ladybird-switch", switch("ladybird"), all_on("ladybird")),
         ("ladybird-page", open_location(f"{site}/blue.html"), shown_on_ladybird("Blue")),
@@ -746,10 +761,7 @@ def ladybird_steps(driver: Driver, open_location, find) -> list[Step]:
         ("ladybird-colour", lambda: driver.click_page(0.6, 0.5), dict(dialog=lambda title: "Colour" in (title or ""))),
         ("ladybird-colour-chosen", lambda: (driver.key("ctrl+a"), driver.type_text("#00ff00"), driver.key("Return")),
          dict(dialog=None, shown="Colour #00ff00")),
-        # The file input's button, at its start: with no desktop session (Xvfb) the shell asks for the file's path.
-        ("ladybird-file", lambda: driver.click_page(0.39, 0.826), dict(dialog=lambda title: "File" in (title or ""))),
-        ("ladybird-file-chosen", lambda: (driver.type_text(driver.upload_file()), driver.key("Return")),
-         dict(dialog=None, shown="File parity-upload.txt")),
+        *file_steps(),
         ("ladybird-context-menu", lambda: driver.right_click_page(0.9, 0.5), menu_items("Back", "Reload", "Inspect")),
         ("ladybird-context-menu-closed", lambda: driver.key("Escape"), dict(menu=None)),
         ("ladybird-print", lambda: driver.command("action openarc::PrintPage"), printed),

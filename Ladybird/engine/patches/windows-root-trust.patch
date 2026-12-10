@@ -1,0 +1,154 @@
+diff --git a/Services/RequestServer/AIA.cpp b/Services/RequestServer/AIA.cpp
+index d5d78786..0d8de8d8 100644
+--- a/Services/RequestServer/AIA.cpp
++++ b/Services/RequestServer/AIA.cpp
+@@ -14,6 +14,7 @@
+ #include <AK/AnyOf.h>
+ #include <AK/ByteString.h>
+ #include <AK/HashMap.h>
++#include <AK/ScopeGuard.h>
+ #include <AK/Time.h>
+ #include <AK/Vector.h>
+ 
+@@ -21,6 +22,7 @@
+ // Included before the OpenSSL headers so the winsock2 struct timeval is renamed and can't collide with AK's.
+ // Same reason CURL.h includes it before curl.h.
+ #    include <AK/Windows.h>
++#    include <wincrypt.h>
+ #endif
+ 
+ #include <openssl/err.h>
+@@ -398,6 +400,102 @@ void explain_system_verifier_refusal([[maybe_unused]] AIACollector& collector)
+ #endif
+ }
+ 
++#ifdef AK_OS_WINDOWS
++// Windows keeps only the roots something has asked for in its root store, and fetches the others from Windows Update
++// as it builds a chain that needs them, so curl's copy of the store (CURLSSLOPT_NATIVE_CA) lacks roots Windows trusts.
++// When OpenSSL finds no issuer, Windows builds the chain from the server's certificates; if it trusts it for a TLS
++// server, its root joins the context's store and OpenSSL verifies the chain again.
++static bool add_root_windows_trusts(X509_STORE_CTX* context)
++{
++    auto* leaf = X509_STORE_CTX_get0_cert(context);
++    auto* store = X509_STORE_CTX_get0_store(context);
++    if (!leaf || !store)
++        return false;
++
++    auto encoded = [](X509* certificate) {
++        Vector<u8> bytes;
++        auto length = i2d_X509(certificate, nullptr);
++        if (length <= 0)
++            return bytes;
++        bytes.resize(static_cast<size_t>(length));
++        auto* cursor = bytes.data();
++        i2d_X509(certificate, &cursor);
++        return bytes;
++    };
++
++    auto* server_store = CertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0, CERT_STORE_CREATE_NEW_FLAG, nullptr);
++    if (!server_store)
++        return false;
++    ScopeGuard close_store = [&] { CertCloseStore(server_store, 0); };
++    if (auto* untrusted = X509_STORE_CTX_get0_untrusted(context)) {
++        for (int i = 0; i < sk_X509_num(untrusted); ++i) {
++            auto bytes = encoded(sk_X509_value(untrusted, i));
++            if (!bytes.is_empty())
++                CertAddEncodedCertificateToStore(server_store, X509_ASN_ENCODING, bytes.data(), static_cast<DWORD>(bytes.size()), CERT_STORE_ADD_USE_EXISTING, nullptr);
++        }
++    }
++    auto leaf_bytes = encoded(leaf);
++    auto const* leaf_context = CertCreateCertificateContext(X509_ASN_ENCODING, leaf_bytes.data(), static_cast<DWORD>(leaf_bytes.size()));
++    if (!leaf_context)
++        return false;
++    ScopeGuard free_leaf = [&] { CertFreeCertificateContext(leaf_context); };
++
++    char server_authentication[] = szOID_PKIX_KP_SERVER_AUTH;
++    LPSTR usages[] = { server_authentication };
++    CERT_CHAIN_PARA chain_parameters {};
++    chain_parameters.cbSize = sizeof(chain_parameters);
++    chain_parameters.RequestedUsage.dwType = USAGE_MATCH_TYPE_AND;
++    chain_parameters.RequestedUsage.Usage.cUsageIdentifier = 1;
++    chain_parameters.RequestedUsage.Usage.rgpszUsageIdentifier = usages;
++    PCCERT_CHAIN_CONTEXT chain = nullptr;
++    if (!CertGetCertificateChain(nullptr, leaf_context, nullptr, server_store, &chain_parameters, 0, nullptr, &chain) || !chain)
++        return false;
++    ScopeGuard free_chain = [&] { CertFreeCertificateChain(chain); };
++
++    // Trusted for a TLS server; the host name is curl's to check.
++    SSL_EXTRA_CERT_CHAIN_POLICY_PARA ssl_parameters {};
++    ssl_parameters.cbSize = sizeof(ssl_parameters);
++    ssl_parameters.dwAuthType = AUTHTYPE_SERVER;
++    // SECURITY_FLAG_IGNORE_CERT_CN_INVALID, from wininet.h.
++    ssl_parameters.fdwChecks = 0x00001000;
++    CERT_CHAIN_POLICY_PARA policy_parameters {};
++    policy_parameters.cbSize = sizeof(policy_parameters);
++    policy_parameters.pvExtraPolicyPara = &ssl_parameters;
++    CERT_CHAIN_POLICY_STATUS policy_status {};
++    policy_status.cbSize = sizeof(policy_status);
++    if (!CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL, chain, &policy_parameters, &policy_status) || policy_status.dwError != 0)
++        return false;
++    if (chain->cChain == 0 || chain->rgpChain[0]->cElement == 0)
++        return false;
++
++    auto const* root = chain->rgpChain[0]->rgpElement[chain->rgpChain[0]->cElement - 1]->pCertContext;
++    unsigned char const* cursor = root->pbCertEncoded;
++    auto* root_certificate = d2i_X509(nullptr, &cursor, static_cast<long>(root->cbCertEncoded));
++    if (!root_certificate)
++        return false;
++    // The store may hold it already, from another connection that raced this one.
++    X509_STORE_add_cert(store, root_certificate);
++    X509_free(root_certificate);
++    ERR_clear_error();
++    return true;
++}
++
++// OpenSSL verifies the chain again with Windows' root, in a fresh context: one runs X509_verify_cert() only once.
++static int verify_again(X509_STORE_CTX* context)
++{
++    auto* again = X509_STORE_CTX_new();
++    if (!again)
++        return 0;
++    ScopeGuard free_again = [&] { X509_STORE_CTX_free(again); };
++    if (X509_STORE_CTX_init(again, X509_STORE_CTX_get0_store(context), X509_STORE_CTX_get0_cert(context), X509_STORE_CTX_get0_untrusted(context)) != 1)
++        return 0;
++    X509_VERIFY_PARAM_set1(X509_STORE_CTX_get0_param(again), X509_STORE_CTX_get0_param(context));
++    auto result = X509_verify_cert(again);
++    X509_STORE_CTX_set_error(context, X509_STORE_CTX_get_error(again));
++    return result;
++}
++#endif
++
+ // Installed via SSL_CTX_set_cert_verify_callback. On failure, we record the failing cert's caIssuers URLs for the
+ // request layer to fetch and retry.
+ static int verify_callback(X509_STORE_CTX* context, void* collector_data)
+@@ -420,6 +518,17 @@ static int verify_callback(X509_STORE_CTX* context, void* collector_data)
+ 
+     auto result = X509_verify_cert(context);
+ 
++#ifdef AK_OS_WINDOWS
++    if (result <= 0) {
++        auto const error = X509_STORE_CTX_get_error(context);
++        // A server that sends the root along gets "self-signed certificate in chain" for one the store lacks.
++        auto const root_unknown = error == X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT || error == X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY
++            || error == X509_V_ERR_SELF_SIGNED_CERT_IN_CHAIN;
++        if (root_unknown && add_root_windows_trusts(context))
++            result = verify_again(context);
++    }
++#endif
++
+     // Reverification needs the fetched intermediates before they are removed from the context.
+     auto accepted_by_exception = collector && apply_certificate_exception(context, result, *collector);
+ 
+diff --git a/Services/RequestServer/CMakeLists.txt b/Services/RequestServer/CMakeLists.txt
+index 14b64b26..3732e0d4 100644
+--- a/Services/RequestServer/CMakeLists.txt
++++ b/Services/RequestServer/CMakeLists.txt
+@@ -45,6 +45,8 @@ target_link_libraries(requestserverservice PRIVATE OpenSSL::Crypto OpenSSL::SSL)
+ 
+ if (WIN32)
+     ladybird_windows_bin(RequestServer CONSOLE)
++    # Windows builds the chain of a server whose root the store lacks yet (AIA.cpp).
++    target_link_libraries(requestserverservice PRIVATE crypt32)
+ endif()
+ 
+ if (${CMAKE_SYSTEM_NAME} MATCHES "SunOS")

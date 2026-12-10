@@ -296,9 +296,9 @@ pub(crate) fn open_first(
         })
         .detach();
     }
-    // Linux: Ladybird's process reports to the main thread; its tabs show the app's openarc:// pages, and the
-    // passwords page's link opens Settings ▸ Passwords.
-    #[cfg(target_os = "linux")]
+    // Linux and Windows: Ladybird's process reports to the main thread; its tabs show the app's openarc:// pages, and
+    // the passwords page's link opens Settings ▸ Passwords.
+    #[cfg(any(target_os = "linux", windows))]
     {
         crate::engine::ladybird_host::run_dispatcher(cx);
         let (opens, opened) = async_channel::unbounded::<()>();
@@ -784,7 +784,7 @@ fn run_loaded_userscripts(event: &PageEvent, cx: &App) {
     {
         crate::userscripts::note_private_page(*page);
     }
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "linux", windows))]
     {
         use crate::engine::{ladybird_note_address, ladybird_note_loading, ladybird_scripts_after_load};
         let ladybird = |page: PageId| page & crate::engine::LADYBIRD_PAGE_TAG != 0;

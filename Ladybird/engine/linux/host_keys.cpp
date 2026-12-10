@@ -9,8 +9,13 @@
 #include <LibWebCommon/UIEvents/KeyCode.h>
 #include <LibWebCommon/UIEvents/PhysicalKey.h>
 
-#include <X11/keysym.h>
-#include <xkbcommon/xkbcommon.h>
+#ifdef _WIN32
+// Windows reports its keys as X keysyms too (windows/win32_surface.cpp).
+#    include "keysyms.h"
+#else
+#    include <X11/keysym.h>
+#    include <xkbcommon/xkbcommon.h>
+#endif
 
 namespace OpenArcHost {
 
@@ -381,7 +386,11 @@ unsigned keysym_for_dom_code(StringView code, StringView key)
     }
     if (Utf8View { key }.length() == 1) {
         auto code_point = *Utf8View { key }.begin();
+#ifdef _WIN32
+        return keysym_for_code_point(code_point);
+#else
         return xkb_utf32_to_keysym(code_point);
+#endif
     }
     return 0;
 }

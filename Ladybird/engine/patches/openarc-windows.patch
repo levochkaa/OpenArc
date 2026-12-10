@@ -1,0 +1,35 @@
+diff --git a/vcpkg.json b/vcpkg.json
+index 06af2df1..906a8ab7 100644
+--- a/vcpkg.json
++++ b/vcpkg.json
+@@ -170,29 +170,9 @@
+         "zstd"
+       ]
+     },
+-    {
+-      "name": "qtbase",
+-      "platform": "windows",
+-      "default-features": false,
+-      "features": [
+-        "doubleconversion",
+-        "freetype",
+-        "gui",
+-        "icu",
+-        "jpeg",
+-        "network",
+-        "opengl",
+-        "pcre2",
+-        "png",
+-        "thread",
+-        "widgets",
+-        "windeployqt",
+-        "zstd"
+-      ]
+-    },
+     {
+       "name": "qtpositioning",
+-      "platform": "windows | freebsd",
++      "platform": "freebsd",
+       "default-features": false
+     },
+     {

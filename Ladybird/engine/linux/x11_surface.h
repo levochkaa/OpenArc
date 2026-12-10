@@ -1,7 +1,8 @@
 /*
  * The X11 side of OpenArc's Ladybird host on Linux: one window per page inside the shell's page holder, which shows
  * the frames Ladybird's Compositor presents and takes the page's pointer and keyboard input. Kept apart from
- * Ladybird's headers, whose names (None, Bool, Status …) Xlib's macros would replace.
+ * Ladybird's headers, whose names (None, Bool, Status …) Xlib's macros would replace. On Windows,
+ * windows/win32_surface.cpp implements the same interface with Win32 child windows and reports keys as X would.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */

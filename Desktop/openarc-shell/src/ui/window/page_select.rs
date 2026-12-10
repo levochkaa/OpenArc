@@ -1,4 +1,4 @@
-//! A select element's list where the engine leaves it to the shell (Ladybird on Linux): its options in the shell's
+//! A select element's list where the engine leaves it to the shell (Ladybird on Linux and Windows): its options in the shell's
 //! menu, at the element, the chosen one back to the engine.
 
 use gpui::{App, Context, Window, point, px};

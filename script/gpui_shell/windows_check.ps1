@@ -40,12 +40,14 @@
 #   powershell -File windows_check.ps1 stop                end the shell
 param([string]$Action, [string]$A1, [string]$A2, [string]$A3, [string]$A4)
 $ErrorActionPreference = "Stop"
-# The shell's processes: openarc.exe, and on the Chrome engine chrome.exe from this folder's chrome-engine (never
-# another Chrome on the machine).
+# The shell's processes: openarc.exe, on the Chrome engine chrome.exe from this folder's chrome-engine (never
+# another Chrome on the machine), and on Ladybird its process and helpers from this folder's ladybird.
 function Shell-Processes {
   $folder = Split-Path $PSCommandPath
   Get-Process -Name openarc, chrome -ErrorAction SilentlyContinue |
     Where-Object { $_.Path -and $_.Path.StartsWith($folder, [StringComparison]::OrdinalIgnoreCase) }
+  Get-Process -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -and $_.Path.StartsWith("$folder\ladybird\", [StringComparison]::OrdinalIgnoreCase) }
 }
 
 Add-Type -ReferencedAssemblies System.Drawing @"
@@ -446,6 +448,36 @@ public static class ShellWindow {
     return found;
   }
 
+  // A dialog (class #32770) of the shell's processes: the system's file dialog.
+  public static IntPtr Dialog(uint[] pids) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((window, data) => {
+      if (!IsWindowVisible(window)) return true;
+      uint owner; GetWindowThreadProcessId(window, out owner);
+      var name = new System.Text.StringBuilder(128); GetClassName(window, name, 128);
+      if (Array.IndexOf(pids, owner) >= 0 && name.ToString() == "#32770") { found = window; return false; }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+
+  [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr hwnd);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr hwnd, uint msg, IntPtr w, string l);
+
+  // Types a path into the file dialog's name field (control 1148) and presses its Open button (IDOK).
+  public static bool ChooseFile(IntPtr dialog, string path) {
+    IntPtr field = IntPtr.Zero;
+    EnumChildWindows(dialog, (window, data) => {
+      var name = new System.Text.StringBuilder(64); GetClassName(window, name, 64);
+      if (name.ToString() == "Edit" && GetDlgCtrlID(window) == 1148) { field = window; return false; }
+      return true;
+    }, IntPtr.Zero);
+    if (field == IntPtr.Zero) return false;
+    SendMessage(field, 0x000C, IntPtr.Zero, path);  // WM_SETTEXT
+    PostMessage(dialog, 0x0111, (IntPtr)1, IntPtr.Zero);  // WM_COMMAND IDOK
+    return true;
+  }
+
   // What the screen shows where this window is (a dialog another process may draw).
   public static void ScreenOf(IntPtr hwnd, string path) {
     RECT r; GetWindowRect(hwnd, out r);
@@ -596,6 +628,15 @@ switch ($Action) {
   "titled-close" {
     $window = [ShellWindow]::Titled([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }), $A1)
     if ($window -ne [IntPtr]::Zero) { [ShellWindow]::Close($window); "closing" } else { "none" }
+  }
+  # The system's file dialog of the shell's processes: whether it shows, and choosing a file in it.
+  "file-dialog" {
+    $window = [ShellWindow]::Dialog([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }))
+    if ($window -ne [IntPtr]::Zero) { "shown $window" } else { "none" }
+  }
+  "file-dialog-choose" {
+    $window = [ShellWindow]::Dialog([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }))
+    if ($window -ne [IntPtr]::Zero -and [ShellWindow]::ChooseFile($window, $A1)) { "chosen" } else { "none" }
   }
   "forget-credentials" { [ShellWindow]::Forget($A1) }
   "desktop-windows" { [ShellWindow]::Desktop() }

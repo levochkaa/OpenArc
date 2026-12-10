@@ -1,7 +1,8 @@
-//! Ladybird on Linux (docs/ladybird-engine.md): `openarc-ladybird`, a process of its own built from Ladybird with
-//! OpenArc's layer (`Ladybird/engine/linux`), plays the part the layer plays inside the Mac app's process. It runs
-//! Ladybird's application, shows each page in an X11 window it makes inside the page's holder and takes the page's
-//! input there. The shell drives it over a socket: one JSON object per line each way, commands (`"c"`) from here and
+//! Ladybird on Linux and Windows (docs/ladybird-engine.md): `openarc-ladybird`, a process of its own built from Ladybird
+//! with OpenArc's layer (`Ladybird/engine/linux`, and `windows` for its Win32 side), plays the part the layer plays
+//! inside the Mac app's process. It runs Ladybird's application, shows each page in a child window (X11's or Win32's)
+//! it makes inside the page's holder and takes the page's input there. The shell drives it over a socket (a socket pair
+//! on Linux, a loopback TCP connection on Windows): one JSON object per line each way, commands (`"c"`) from here and
 //! events (`"e"`) back, which a thread reads and [`dispatch`] turns into the windows' [`PageEvent`]s on the main
 //! thread. Pages, permission prompts and dialogs carry [`PAGE_TAG`], downloads [`DOWNLOAD_TAG`], as on the Mac.
 
@@ -9,8 +10,7 @@ use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
     ffi::c_void,
-    io::{BufRead, BufReader, Write},
-    os::unix::{io::AsRawFd, net::UnixStream, process::CommandExt},
+    io::{BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     rc::Rc,
@@ -44,8 +44,8 @@ pub fn run_dispatcher(cx: &mut gpui::App) {
     .detach();
 }
 
-/// The host's executable beside the shell's: `ladybird/bin/openarc-ladybird` next to the `openarc` executable or the
-/// Chrome engine's folder; `OPENARC_LADYBIRD_HOST` names another.
+/// The host's executable beside the shell's: `ladybird/bin/openarc-ladybird` (`.exe` on Windows) next to the `openarc`
+/// executable or the Chrome engine's folder; `OPENARC_LADYBIRD_HOST` names another.
 pub fn host_executable() -> Option<PathBuf> {
     if let Some(path) = std::env::var_os("OPENARC_LADYBIRD_HOST").map(PathBuf::from) {
         return path.is_file().then_some(path);
@@ -55,13 +55,13 @@ pub fn host_executable() -> Option<PathBuf> {
         .ancestors()
         .skip(1)
         .take(2)
-        .map(|folder| folder.join("ladybird/bin/openarc-ladybird"))
+        .map(|folder| folder.join(format!("ladybird/bin/openarc-ladybird{}", std::env::consts::EXE_SUFFIX)))
         .find(|path| path.is_file())
 }
 
-/// Whether this build carries Ladybird and a display it can show pages on.
+/// Whether this build carries Ladybird and a display it can show pages on (an X server on Linux).
 pub fn available() -> bool {
-    std::env::var_os("DISPLAY").is_some() && host_executable().is_some()
+    (cfg!(windows) || std::env::var_os("DISPLAY").is_some()) && host_executable().is_some()
 }
 
 type TextDone = Box<dyn FnOnce(Option<String>)>;
@@ -145,20 +145,10 @@ pub fn start(data: &Path, args: &[String], events: async_channel::Sender<PageEve
         log::error!("this build has no Ladybird engine");
         return false;
     };
-    let (shell_end, host_end) = match UnixStream::pair() {
-        Ok(pair) => pair,
-        Err(error) => {
-            log::error!("cannot talk to Ladybird: {error}");
-            return false;
-        }
-    };
+    let Some(mut channel) = Channel::new() else { return false };
     std::fs::create_dir_all(data).ok();
     let mut command = Command::new(&executable);
-    command
-        .arg("--openarc-fd=3")
-        .arg(format!("--openarc-data={}", data.display()))
-        .args(args.iter().skip(1))
-        .stdin(Stdio::null());
+    command.arg(format!("--openarc-data={}", data.display())).args(args.iter().skip(1)).stdin(Stdio::null());
     // What Ladybird and its helpers print goes to a log in its profile, `openarc-ladybird.log`.
     if let Ok(log) = std::fs::File::create(data.join("openarc-ladybird.log")) {
         if let Ok(copy) = log.try_clone() {
@@ -166,19 +156,7 @@ pub fn start(data: &Path, args: &[String], events: async_channel::Sender<PageEve
         }
         command.stderr(log);
     }
-    let host_fd = host_end.as_raw_fd();
-    // SAFETY: only async-signal-safe calls between fork and exec: the host's end becomes descriptor 3.
-    unsafe {
-        command.pre_exec(move || {
-            if host_fd == 3 {
-                let flags = libc_fcntl(3, F_GETFD, 0);
-                libc_fcntl(3, F_SETFD, flags & !FD_CLOEXEC);
-            } else if libc_dup2(host_fd, 3) < 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(())
-        });
-    }
+    channel.pass_to(&mut command);
     let child = match command.spawn() {
         Ok(child) => child,
         Err(error) => {
@@ -186,13 +164,13 @@ pub fn start(data: &Path, args: &[String], events: async_channel::Sender<PageEve
             return false;
         }
     };
-    drop(host_end);
-    let Ok(reader) = shell_end.try_clone() else { return false };
     let (commands, lines) = std::sync::mpsc::channel::<String>();
-    let mut writer = shell_end;
+    let (writers, writer) = std::sync::mpsc::channel::<Box<dyn Write + Send>>();
     std::thread::Builder::new()
         .name("ladybird-commands".into())
         .spawn(move || {
+            // Commands wait until the host is connected.
+            let Ok(mut writer) = writer.recv() else { return };
             while let Ok(line) = lines.recv() {
                 if writer.write_all(line.as_bytes()).and_then(|()| writer.write_all(b"\n")).is_err() {
                     break;
@@ -204,6 +182,10 @@ pub fn start(data: &Path, args: &[String], events: async_channel::Sender<PageEve
     std::thread::Builder::new()
         .name("ladybird-events".into())
         .spawn(move || {
+            let Some(reader) = channel.open(&writers) else {
+                sender.try_send(json!({ "e": "gone" })).ok();
+                return;
+            };
             for line in BufReader::new(reader).lines() {
                 let Ok(line) = line else { break };
                 match serde_json::from_str::<Value>(&line) {
@@ -244,15 +226,147 @@ pub fn start(data: &Path, args: &[String], events: async_channel::Sender<PageEve
     true
 }
 
-// The few libc calls the child makes between fork and exec, without the libc crate.
-const F_GETFD: i32 = 1;
-const F_SETFD: i32 = 2;
-const FD_CLOEXEC: i32 = 1;
-unsafe extern "C" {
-    #[link_name = "fcntl"]
-    fn libc_fcntl(fd: i32, command: i32, argument: i32) -> i32;
-    #[link_name = "dup2"]
-    fn libc_dup2(old: i32, new: i32) -> i32;
+/// The shell's end of the socket to the host, and how the host finds its own.
+#[cfg(unix)]
+struct Channel {
+    shell_end: std::os::unix::net::UnixStream,
+    host_end: Option<std::os::unix::net::UnixStream>,
+}
+
+#[cfg(unix)]
+impl Channel {
+    fn new() -> Option<Self> {
+        match std::os::unix::net::UnixStream::pair() {
+            Ok((shell_end, host_end)) => Some(Self { shell_end, host_end: Some(host_end) }),
+            Err(error) => {
+                log::error!("cannot talk to Ladybird: {error}");
+                None
+            }
+        }
+    }
+
+    /// The host's end becomes its descriptor 3 (`--openarc-fd=3`).
+    fn pass_to(&mut self, command: &mut Command) {
+        use std::os::unix::{io::AsRawFd, process::CommandExt};
+        // The few libc calls the child makes between fork and exec, without the libc crate.
+        const F_GETFD: i32 = 1;
+        const F_SETFD: i32 = 2;
+        const FD_CLOEXEC: i32 = 1;
+        unsafe extern "C" {
+            #[link_name = "fcntl"]
+            fn libc_fcntl(fd: i32, command: i32, argument: i32) -> i32;
+            #[link_name = "dup2"]
+            fn libc_dup2(old: i32, new: i32) -> i32;
+        }
+        let Some(host_end) = &self.host_end else { return };
+        let host_fd = host_end.as_raw_fd();
+        command.arg("--openarc-fd=3");
+        // SAFETY: only async-signal-safe calls between fork and exec: the host's end becomes descriptor 3.
+        unsafe {
+            command.pre_exec(move || {
+                if host_fd == 3 {
+                    let flags = libc_fcntl(3, F_GETFD, 0);
+                    libc_fcntl(3, F_SETFD, flags & !FD_CLOEXEC);
+                } else if libc_dup2(host_fd, 3) < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+    }
+
+    /// Once the host runs: hands the writing end to `writers` and returns the reading one.
+    fn open(mut self, writers: &std::sync::mpsc::Sender<Box<dyn Write + Send>>) -> Option<Box<dyn Read + Send>> {
+        // The host has its copy; the shell's would keep the socket open after the host ends.
+        self.host_end = None;
+        writers.send(Box::new(self.shell_end.try_clone().ok()?)).ok()?;
+        Some(Box::new(self.shell_end))
+    }
+}
+
+/// Windows hands a process no socket at a descriptor number: the shell listens on the loopback interface, and the
+/// host connects (`--openarc-port=`) and first sends the token it was started with (`--openarc-token=`), so no other
+/// local process takes its place.
+#[cfg(windows)]
+struct Channel {
+    listener: std::net::TcpListener,
+    token: String,
+}
+
+#[cfg(windows)]
+impl Channel {
+    fn new() -> Option<Self> {
+        use std::hash::{BuildHasher, Hasher};
+        let listener = match std::net::TcpListener::bind(("127.0.0.1", 0)) {
+            Ok(listener) => listener,
+            Err(error) => {
+                log::error!("cannot talk to Ladybird: {error}");
+                return None;
+            }
+        };
+        // 128 random bits from the standard library's per-process hash keys, mixed with the time.
+        let random = || {
+            let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+            hasher.write_u128(
+                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos(),
+            );
+            hasher.finish()
+        };
+        Some(Self { listener, token: format!("{:016x}{:016x}", random(), random()) })
+    }
+
+    fn pass_to(&mut self, command: &mut Command) {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let port = self.listener.local_addr().map(|address| address.port()).unwrap_or_default();
+        command.arg(format!("--openarc-port={port}")).arg(format!("--openarc-token={}", self.token));
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    /// Waits for the host to connect (a minute at most) and checks its token; then hands the writing end to `writers`
+    /// and returns the reading one.
+    fn open(self, writers: &std::sync::mpsc::Sender<Box<dyn Write + Send>>) -> Option<Box<dyn Read + Send>> {
+        self.listener.set_nonblocking(true).ok()?;
+        let deadline = std::time::Instant::now() + Duration::from_secs(60);
+        let stream = loop {
+            match self.listener.accept() {
+                Ok((stream, _)) => break stream,
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    if std::time::Instant::now() > deadline {
+                        log::error!("Ladybird did not connect");
+                        return None;
+                    }
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                Err(error) => {
+                    log::error!("Ladybird did not connect: {error}");
+                    return None;
+                }
+            }
+        };
+        stream.set_nonblocking(false).ok()?;
+        stream.set_nodelay(true).ok();
+        stream.set_read_timeout(Some(Duration::from_secs(10))).ok()?;
+        let mut line = Vec::new();
+        let mut byte = [0u8; 1];
+        let mut reading = &stream;
+        while line.len() <= self.token.len() {
+            if reading.read(&mut byte).ok()? == 0 {
+                return None;
+            }
+            if byte[0] == b'\n' {
+                break;
+            }
+            line.push(byte[0]);
+        }
+        if line != self.token.as_bytes() {
+            log::error!("a process that is not the Ladybird the shell started connected");
+            return None;
+        }
+        stream.set_read_timeout(None).ok()?;
+        writers.send(Box::new(stream.try_clone().ok()?)).ok()?;
+        Some(Box::new(stream))
+    }
 }
 
 /// Hands the built-in blocker's lists turned on and the sites where nothing blocks to Ladybird's own blocker.
@@ -808,6 +922,10 @@ fn choose_files(page: PageId, multiple: bool, cx: &mut gpui::App) {
 /// Whether GPUI's file dialog can show: a desktop session whose bus offers the desktop portal's file chooser. Outside
 /// one (a bare X server) the portal has no display to show its dialog on, and the request would wait forever.
 fn file_portal_available() -> bool {
+    // Windows always has its file dialog.
+    if cfg!(windows) {
+        return true;
+    }
     static AVAILABLE: OnceLock<bool> = OnceLock::new();
     *AVAILABLE.get_or_init(|| {
         if std::env::var_os("XDG_CURRENT_DESKTOP").is_none_or(|desktop| desktop.is_empty()) {

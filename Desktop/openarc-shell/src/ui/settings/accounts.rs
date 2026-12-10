@@ -133,8 +133,8 @@ pub(crate) fn take_handed_over_links(cx: &mut App) {
         return;
     }
     let (sender, receiver) = async_channel::unbounded::<(openarc_chrome::PageId, String)>();
-    // Ladybird's process on Linux hands it over too.
-    #[cfg(target_os = "linux")]
+    // Ladybird's process on Linux and Windows hands it over too.
+    #[cfg(any(target_os = "linux", windows))]
     {
         let sender = sender.clone();
         crate::engine::ladybird_host::set_sign_in_callback(move |page, url| {
@@ -158,13 +158,10 @@ pub(crate) fn take_handed_over_links(cx: &mut App) {
     .detach();
 }
 
-/// Whether the provider's page can end a sign-in here: the Chrome engine (every platform) and Ladybird (macOS and
-/// Linux) hand its callback over.
+/// Whether the provider's page can end a sign-in here: the Chrome engine and Ladybird hand its callback over.
 fn web_sign_in_available(cx: &App) -> bool {
-    crate::ui::window::windows::engine(cx).is_some_and(|(engine, _)| {
-        engine.name() == "chrome"
-            || (cfg!(any(target_os = "macos", target_os = "linux")) && engine.name() == "ladybird")
-    })
+    crate::ui::window::windows::engine(cx)
+        .is_some_and(|(engine, _)| engine.name() == "chrome" || engine.name() == "ladybird")
 }
 
 /// Signs in on the provider's page in a small window, then exchanges the code it ends with for a session

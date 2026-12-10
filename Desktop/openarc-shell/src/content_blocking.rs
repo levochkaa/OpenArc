@@ -68,8 +68,8 @@ fn apply(settings: CoreContentBlockingSettings) {
     // The system's web view on Linux blocks with the same content rules (WebKitGTK).
     #[cfg(not(target_os = "macos"))]
     crate::engine::webkit::content_rules_changed();
-    // Ladybird's process on Linux blocks with its own blocker, as the Mac's does.
-    #[cfg(target_os = "linux")]
+    // Ladybird's process on Linux and Windows blocks with its own blocker, as the Mac's does.
+    #[cfg(any(target_os = "linux", windows))]
     crate::engine::ladybird_content_blocker_changed();
     let mut loaded = LOADED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let new: HashSet<CoreFilterListKind> = enabled.into_iter().filter(|kind| !loaded.contains(kind)).collect();
