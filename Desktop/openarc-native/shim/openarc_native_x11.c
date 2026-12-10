@@ -233,8 +233,8 @@ static int IsOwnShownWindow(Display* display, Window window) {
   return XGetWindowAttributes(display, window, &attributes) && attributes.map_state == IsViewable;
 }
 
-/// Adds this process's shown windows among `window`'s children, two levels down (a window manager's frame holds
-/// the client), to `windows`.
+/// Adds this process's shown windows among `window`'s children, three levels down (a window manager's frame holds
+/// the client, KWin's through a wrapper window between them), to `windows`.
 static void CollectOwnWindows(Display* display, Window window, int depth, uint64_t* windows, int capacity,
                               int* count) {
   Window root = 0;
@@ -264,7 +264,7 @@ int oa_native_x11_tool_windows(uint64_t* windows, int capacity) {
   }
   int (*previous)(Display*, XErrorEvent*) = XSetErrorHandler(IgnoreErrors);
   int count = 0;
-  CollectOwnWindows(display, DefaultRootWindow(display), 1, windows, capacity, &count);
+  CollectOwnWindows(display, DefaultRootWindow(display), 2, windows, capacity, &count);
   XSync(display, False);
   XSetErrorHandler(previous);
   return count;
