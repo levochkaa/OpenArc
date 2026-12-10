@@ -1566,7 +1566,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
     the Mac's page view does (`PageSurface::set_corner_radii`; Windows' holder region, Linux's holder shape), so do
     a page that fills the screen and the extension side panel's page under its header. Under a window manager the
     tools window is found three levels below the root (KWin puts a wrapper window between its frame and the client),
-    where it was looked for two levels down and never docked (KWin 5.24 on Xvfb, 2026-12-11).
+    where it was looked for two levels down and never docked (KWin 5.24 on Xvfb, 2026-12-11: docked at the right,
+    the page's left corners and the tools' right corners rounded, the four between them square). Windows' page
+    corners beside the tools are built but not yet seen live.
   - Extension side panel (`window/side_panel.rs`), as `BrowserExtensionSidePanelNSView`: an action that asks for
     the panel (`chrome.sidePanel`, or one that ran by itself or failed with a `side_panel.default_path`) opens the
     extension's page beside the page's frame, 360 pt wide, 8 pt past it and as tall, a 38 pt header with its icon,
