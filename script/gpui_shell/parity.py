@@ -646,7 +646,7 @@ def build_tools() -> None:
     BIN.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, DEVELOPER_DIR=os.environ.get(
         "DEVELOPER_DIR", "/Applications/Xcode-27.2.0.app/Contents/Developer"))
-    for tool in ("ax", "frames", "pasteboard"):
+    for tool in ("ax", "frames", "pasteboard", "dragsource"):
         source = HERE / f"{tool}.swift"
         binary = BIN / tool
         if not binary.exists() or binary.stat().st_mtime < source.stat().st_mtime:
@@ -1500,6 +1500,15 @@ SCENARIO: list[dict] = [
     # Select All outlines every object, Shift-arrows move them together, and a pinch zooms in on the canvas.
     {"name": "easel-fixture", "press": "browser.sidebar.tab.", "label": "Parity Easel", "settle": 3.0,
      "easel_fixture": True},
+    # Over the blurred background the Easel's canvas is cut to the page's corners, the blur showing around them
+    # (run only when named, as it starts both copies again).
+    # A web address dragged in from another app (pointer): on the canvas it becomes a link card there.
+    {"name": "drop-url-easel", "drag_url": f"http://127.0.0.1:{PORT}/violet.html", "from": [60, 720], "to": [700, 400],
+     "settle": 3.0, "easel_fixture": True, "pointer": True},
+    {"name": "easel-blurred", "relaunch_defaults": {"browser.settings.blurredChromeBackgroundEnabled": True},
+     "settle": 3.0, "easel_fixture": True},
+    {"name": "easel-blurred-solid", "relaunch_defaults": {"browser.settings.blurredChromeBackgroundEnabled": False},
+     "settle": 3.0, "easel_fixture": True},
     {"name": "easel-fixture-all", "keys": ["cmd", "a"], "settle": 1.0, "easel_fixture": True, "activate": True,
      "pointer": True},
     {"name": "easel-fixture-nudged", "keys": ["shift", "right"], "settle": 1.0, "easel_fixture": True},
@@ -2310,6 +2319,33 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         shots = {copy.kind: capture_step_window(step, copy, out / f"{name}.{copy.kind}.png") for copy in copies}
         result.update(compare(name, shots["appkit"], shots["gpui"], out))
         return result
+    if "drag_url" in step:
+        # A web address dragged in from another app (`parity/dragsource.swift`): its window shows at `from` in the
+        # copy's window (points from its top left), the real pointer carries the address to `to` and lets go there.
+        for copy in copies:
+            x, y, _, _ = copy.bounds()
+            fx, fy = step["from"]
+            tx, ty = step.get("to", (0, 0))
+            if "to_element" in step:
+                # `to_element` (with `label`): let go on that row's top edge, where a drop goes before it.
+                rows = [e for e in copy.elements(step["to_element"]) if e["label"].startswith(step.get("label", ""))
+                        and e["frame"]]
+                if not rows:
+                    result[f"{copy.kind}_problem"] = f"no element {step['to_element']}* labelled {step.get('label')!r}"
+                    continue
+                ex, ey, _, _ = rows[0]["frame"]
+                tx, ty = ex + 40 - x, ey + 3 - y
+            if not front_at(copy, (x + tx, y + ty)):
+                result[f"{copy.kind}_problem"] = "not in front at the drop"
+            answer = run([str(BIN / "dragsource"), step["drag_url"], str(x + fx), str(y + fy), str(x + tx),
+                          str(y + ty)], check=False, timeout=30).stdout.strip()
+            note_own_input()
+            result[f"{copy.kind}_drop"] = answer
+            move_pointer(x + 900, y + 300)
+        time.sleep(step.get("settle", 1.5))
+        shots = {copy.kind: capture_step_window(step, copy, out / f"{name}.{copy.kind}.png") for copy in copies}
+        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+        return result
     if "drag" in step:
         # The real pointer presses an element, carries it `by` points and lets go, in each copy brought to the front.
         # `at` places the press in the window, in points from its top left, for what lists no element.
@@ -2868,6 +2904,12 @@ TAB_MOVE_STEPS: list[dict] = [
     {"name": "tab-move-to-window", "windows": "drag_out", "press": "browser.sidebar.tab.", "label": "Orange",
      "to_window": [12, 400], "settle": 2.0, "pointer": True},
     {"name": "tab-move-window-closed", "windows": "close", "settle": 1.5},
+    # Two tabs picked together (Google with Command) go to the first window together.
+    {"name": "tabs-move-window", "windows": "new", "settle": 1.5},
+    {"name": "tabs-move-bar-closed", "windows": "keys", "keys": ["escape"], "settle": 1.0},
+    {"name": "tabs-move-to-window", "windows": "drag_out", "press": "browser.sidebar.tab.", "label": "Orange",
+     "also": "Google", "to_window": [12, 400], "settle": 2.0, "pointer": True},
+    {"name": "tabs-move-window-closed", "windows": "close", "settle": 1.5},
     # A Today tab's page goes along without loading again (`origin`: its document's start before and after).
     {"name": "tab-move-out", "windows": "drag_out", "press": "browser.sidebar.tab.", "label": "Violet",
      "to_window": [WINDOW_FRAME[2] + 200, 300], "settle": 2.5, "pointer": True,
@@ -3057,6 +3099,22 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                 result[f"{copy.kind}_problem"] = f"no element {step['press']}* labelled {step.get('label')!r}"
                 continue
             x, y, width, height = rows[0]["frame"]
+            # `also`: the row labelled so picked first with Command held, so both go together.
+            also = [e for e in copy.elements(step["press"]) if step.get("also") and e["label"].startswith(step["also"])
+                    and e["frame"] and bounds["x"] <= e["frame"][0] < bounds["x"] + bounds["width"]
+                    and bounds["y"] <= e["frame"][1] < bounds["y"] + bounds["height"]]
+            if also:
+                ax_, ay_, _, aheight = also[0]["frame"]
+                front_at(copy, (ax_ + 40, ay_ + aheight / 2))
+                run(["/usr/bin/swift", "-e", "import CoreGraphics; import Foundation\n"
+                     f"let p = CGPoint(x: {ax_ + 40}, y: {ay_ + aheight / 2})\n"
+                     "for t in [CGEventType.leftMouseDown, .leftMouseUp] { let e = CGEvent(mouseEventSource: nil, "
+                     "mouseType: t, mouseCursorPosition: p, mouseButton: .left); e?.flags = .maskCommand; "
+                     "e?.post(tap: .cghidEventTap); usleep(30000) }"], check=False)
+                note_own_input()
+                time.sleep(0.6)
+            elif step.get("also"):
+                result[f"{copy.kind}_problem"] = f"no element labelled {step['also']!r}"
             origin = page_origin(copy, step["origin"]) if "origin" in step else None
             # `to_window`: from the first window's top left, wherever the run's display lies.
             to = (WINDOW_FRAME[0] + step["to_window"][0], WINDOW_FRAME[1] + step["to_window"][1])
@@ -3581,6 +3639,16 @@ PICK_STEPS: list[dict] = [
 for _step in PICK_STEPS:
     _step["drag_extras"] = True
 SCENARIO.extend(PICK_STEPS)
+
+# A web address dragged in from another app (pointer, run by name): let go over the sidebar's list it opens as a tab
+# there, over the page the page goes to it.
+DROP_URL_STEPS: list[dict] = [
+    {"name": "drop-url-sidebar", "drag_url": f"http://{HOST}:{PORT}/blue.html", "from": [60, 720],
+     "to_element": "browser.sidebar.tab.", "label": "Violet", "settle": 2.5, "pointer": True},
+    {"name": "drop-url-page", "drag_url": f"http://{HOST}:{PORT}/violet.html", "from": [60, 720], "to": [700, 400],
+     "settle": 2.5, "pointer": True},
+]
+SCENARIO.extend(DROP_URL_STEPS)
 
 # No Favorites (both taken out through their menus; pointer, run by name): a Today tab held over the header shows the
 # guide under it and the list moves down for it; carried into the guide's place the grid opens with the tab's tile, and
