@@ -156,8 +156,7 @@ typedef struct oa_chrome_events {
                            void (*add)(void* list, const char* script),
                            void* list);
   /// A context menu was asked for in the page; Chrome shows none. `json` holds what is under the pointer:
-  /// "x", "y" (from the page's top-left, in the page's own pixels: DIPs on Linux, device pixels where Chrome zooms
-  /// for the device scale, as on Windows), "link_url", "link_text", "src_url", "has_image_contents",
+  /// "x", "y" (DIPs from the page's top-left), "link_url", "link_text", "src_url", "has_image_contents",
   /// "media_type" (none, image, video, audio, canvas, file, plugin), "selection_text", "is_editable",
   /// "is_password_field", "spellcheck_enabled", "edit_flags" (can_undo, can_redo, can_cut, can_copy, can_paste,
   /// can_delete, can_select_all, can_edit_richly), "misspelled_word", "dictionary_suggestions", "frame_url",

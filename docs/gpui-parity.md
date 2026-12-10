@@ -2108,13 +2108,16 @@ Checked live on Linux the same day with the rebuilt engine (`script/gpui_shell/l
 of 60 steps, sign-ins kept in a Secret Service of the run's own (oo7-daemon on a private session bus, its login
 keyring unlocked with the run's password), renderers under seccomp-bpf without `--no-sandbox`.
 
-Checked live with the version 7 engines (2026-12-10, `linux_check.py` and `windows_check.py`, the new steps with the
-ones before them): on Linux all 17 pass; on Windows 20 of 21 with the dialog steps, `renderer-names` there finding
-the renderer of only one page of the window (the engine answers no process for the others; left to look into). A
-page's confirm and prompt answered in the shell's dialog reach the page (`dialog-confirm`, `dialog-prompt`,
-`dialog-answered`, on both): the layer first deleted its view of the dialog before handing Chrome the answer, which
-Chrome's tab-modal dialog manager then dropped, so the page stayed blocked. On Windows `fullscreen-in` takes the
-person's screen for a moment (the window goes into full screen on the desktop the check runs in).
+Checked live with the version 8 engines (2026-12-10, `linux_check.py` and `windows_check.py`, the new steps with the
+ones before them and the dialog steps): all 26 pass on Linux and on Windows. A page's confirm and prompt answered in
+the shell's dialog reach the page (`dialog-confirm`, `dialog-prompt`, `dialog-answered`): the layer first deleted its
+view of the dialog before handing Chrome the answer, which Chrome's tab-modal dialog manager then dropped, so the page
+stayed blocked. On Windows a page hidden behind another tab and shown again stayed blank and took no input (its view
+had lost its windows); the layer now attaches the page to its view anew as it shows. The renderers' names reached the
+check only for the first renderer on Windows, as the control file answers on one line. On Windows `fullscreen-in`
+takes the person's screen for a moment (the window goes into full screen on the desktop the check runs in). Not
+checked live: the HTTP sign-in prompt (it reaches the shell; its form is the shell's to draw) and printing (the
+system's print dialog would come up on the person's screen).
 
 The shell's pop-up cards on Windows (permission and password prompts, the downloads tray) are square, and Windows
 rounds their windows (DWM, 8 points), as it rounds the command bar's: a 12-point card left the window's own light
