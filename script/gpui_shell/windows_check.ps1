@@ -10,6 +10,7 @@
 #                                                          taking the focus, then put back; only while the user has
 #                                                          been away for two minutes
 #   powershell -File windows_check.ps1 click <x> <y>       left click at window pixels
+#   powershell -File windows_check.ps1 rclick <x> <y>      right click at window pixels
 #   powershell -File windows_check.ps1 text <text>         type text into the focused element (WM_CHAR)
 #   powershell -File windows_check.ps1 key <vk> [ctrl]     press a virtual key, with Ctrl when asked
 #   powershell -File windows_check.ps1 wheel <x> <y> <n>   turn the wheel n notches at window pixels (negative: down)
@@ -151,6 +152,16 @@ public static class ShellWindow {
     SendMessage(target, 0x0201, (IntPtr)1, l);    // WM_LBUTTONDOWN
     System.Threading.Thread.Sleep(60);
     SendMessage(target, 0x0202, IntPtr.Zero, l);  // WM_LBUTTONUP
+  }
+
+  public static void RightClick(IntPtr hwnd, int x, int y) {
+    POINT point = new POINT { X = x, Y = y };
+    IntPtr target = Target(hwnd, ref point);
+    IntPtr l = (IntPtr)((point.Y << 16) | (point.X & 0xffff));
+    SendMessage(target, 0x0200, IntPtr.Zero, l);  // WM_MOUSEMOVE
+    SendMessage(target, 0x0204, (IntPtr)2, l);    // WM_RBUTTONDOWN
+    System.Threading.Thread.Sleep(60);
+    SendMessage(target, 0x0205, IntPtr.Zero, l);  // WM_RBUTTONUP
   }
 
   // The window with keyboard focus in the shell's thread.
@@ -298,7 +309,7 @@ function Invoke-InDesktopSession {
   if (Test-Path $result) { Get-Content $result }
 }
 
-if ($Action -in @("shot", "windows", "click", "text", "key", "close", "wheel", "all-windows", "forget-credentials", "screen-shot") -and
+if ($Action -in @("shot", "windows", "click", "rclick", "text", "key", "close", "wheel", "all-windows", "forget-credentials", "screen-shot") -and
     (Get-Process -Id $PID).SessionId -eq 0) {
   Invoke-InDesktopSession
   exit
@@ -348,6 +359,7 @@ switch ($Action) {
   "screen-shot" { [ShellWindow]::ScreenCapture((Shell-Window), $A1) }
   "windows" { [ShellWindow]::List((Shell-Window)) }
   "click" { [ShellWindow]::Click((Shell-Window), [int]$A1, [int]$A2); "clicked" }
+  "rclick" { [ShellWindow]::RightClick((Shell-Window), [int]$A1, [int]$A2); "right-clicked" }
   "text" { [ShellWindow]::Text((Shell-Window), $A1); "typed" }
   "key" { [ShellWindow]::Key((Shell-Window), [int]$A1, $A2 -eq "ctrl"); "pressed" }
   "wheel" { [ShellWindow]::Wheel((Shell-Window), [int]$A1, [int]$A2, [int]$A3); "scrolled" }

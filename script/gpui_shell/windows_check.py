@@ -33,7 +33,7 @@ CONTROL = "check-control.txt"
 PORT = 47731
 SUFFIX = "parity-check"
 # Windows' virtual keys.
-KEYS = {"Return": "13", "Escape": "27", "Tab": "9"}
+KEYS = {"Return": "13", "Escape": "27", "Tab": "9", "v": "86"}
 
 
 def ssh(host: str, command: str, check: bool = True, timeout: int = 120) -> str:
@@ -150,6 +150,16 @@ class Windows(Driver):
 
     def click_point(self, x: float, y: float, scale: float) -> None:
         windows("click", str(round(x * scale)), str(round(y * scale)))
+
+    def right_click_page(self, fx: float, fy: float) -> None:
+        width, height = self.window()
+        windows("rclick", str(int(width * fx)), str(int(height * fy)))
+
+    def right_click_point(self, x: float, y: float, scale: float) -> None:
+        windows("rclick", str(round(x * scale)), str(round(y * scale)))
+
+    def control_tab(self) -> None:
+        windows("key", KEYS["Tab"], "ctrl")
 
     def type_text(self, text: str) -> None:
         windows("text", text)

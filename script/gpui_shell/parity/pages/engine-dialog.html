@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Dialogs</title>
+<style>html,body{margin:0;height:100%;background:#fff4e0;color:#432;font:600 24px system-ui,sans-serif}
+body{display:flex;align-items:center;justify-content:center}</style>
+<body>A click asks to confirm, then for a name.</body>
+<script>
+document.addEventListener("click", () => {
+  const confirmed = window.confirm("Keep going?");
+  const name = confirmed ? window.prompt("Your name?", "parity") : null;
+  document.title = confirmed ? `Confirmed ${name ?? "nothing"}` : "Declined";
+});
+</script>

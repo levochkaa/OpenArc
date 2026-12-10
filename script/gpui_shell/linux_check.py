@@ -134,6 +134,23 @@ class Linux(Driver):
         left, top, _, _ = self.window()
         self.x_click(left + round(x * scale), top + round(y * scale))
 
+    def right_click_page(self, fx: float, fy: float) -> None:
+        left, top, width, height = self.window()
+        x(f"xdotool mousemove {left + int(width * fx)} {top + int(height * fy)} click 3")
+
+    def right_click_point(self, x_point: float, y_point: float, scale: float) -> None:
+        left, top, _, _ = self.window()
+        x(f"xdotool mousemove {left + round(x_point * scale)} {top + round(y_point * scale)} click 3")
+
+    def control_tab(self) -> None:
+        x("xdotool keydown ctrl; sleep 0.2; xdotool key Tab; sleep 0.6; xdotool keyup ctrl")
+
+    def control_tab_held(self) -> None:
+        x("xdotool keydown ctrl; sleep 0.2; xdotool key Tab")
+
+    def release_control(self) -> None:
+        x("xdotool keyup ctrl")
+
     def x_click(self, x_position: int, y_position: int) -> None:
         x(f"xdotool mousemove {x_position} {y_position} click 1")
 

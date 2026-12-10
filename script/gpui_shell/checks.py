@@ -73,6 +73,25 @@ class Driver:
         """A click at a point of the window (its points from the top left; `scale` pixels a point)."""
         raise NotImplementedError
 
+    def right_click_page(self, x: float, y: float) -> None:
+        """A right click at that fraction of the window, over the page."""
+        raise NotImplementedError
+
+    def right_click_point(self, x: float, y: float, scale: float) -> None:
+        """A right click at a point of the window (its points from the top left; `scale` pixels a point)."""
+        raise NotImplementedError
+
+    def control_tab(self) -> None:
+        """Control-Tab, Control let go after it, into whatever has the keyboard."""
+        raise NotImplementedError
+
+    def control_tab_held(self) -> None:
+        """Control-Tab with Control kept down (where the platform's input can hold it; else as `control_tab`)."""
+        self.control_tab()
+
+    def release_control(self) -> None:
+        """Control let go after `control_tab_held`."""
+
     def hidden_browser(self) -> list[str]:
         """Problems with the hidden browser: Chrome's window that holds the pages exists and never shows."""
         raise NotImplementedError
@@ -317,6 +336,7 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         ("password-other-filled", lambda: driver.command("password fill 1"),
          dict(shown=f"Sign in filled {OTHER_USERNAME}")),
         ("download", open_location(f"{site}/download-document.html"), download_done),
+        *shell_ui_steps(driver, open_location),
         # The built-in blocker: an ad picture and a tracker fail to load, and the lists' hiding style hides an ad slot.
         ("blocker", open_location(f"{site}/engine-blocked.html"),
          dict(shown="Blocker ad blocked tracker blocked slot hidden")),
@@ -343,6 +363,74 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         # The task manager names each renderer by its tabs: the engine tells each page's renderer.
         ("renderer-names", lambda: None, renderer_named),
         ("sandbox", lambda: None, lambda state: driver.sandbox()),
+    ]
+
+
+def shell_ui_steps(driver: Driver, open_location) -> list[Step]:
+    """What the shell draws over pages on Windows and Linux, where a page is a window that covers the shell's own
+    drawing: context menus (a page's from the engine, a row's), page and app dialogs, the tab switcher from a page
+    with the keyboard."""
+    site = driver.site
+    previous: dict[str, str] = {}
+
+    def menu_has(*items: str):
+        def check(state: dict) -> list[str]:
+            menu = state.get("menu")
+            if menu is None:
+                return ["no menu shows"]
+            return [f"no {item!r} in the menu {menu!r}" for item in items if item not in menu]
+        return check
+
+    def right_click_row(title: str):
+        def run():
+            tab = next((tab for tab in driver.state().get("tabs") or [] if tab.startswith(title)), None)
+            answer = driver.command(f"tab-anchor {tab or title}")
+            if answer.startswith("error"):
+                raise RuntimeError(answer)
+            x, y, width, height, scale = (float(value) for value in answer.split())
+            driver.right_click_point(x + width / 2, y + height / 2, scale)
+        return run
+
+    def note_shown():
+        previous["shown"] = driver.state().get("shown") or ""
+
+    def switched(state: dict) -> list[str]:
+        problems = expect(state, menu=None)
+        if state.get("shown") == previous.get("shown"):
+            problems.append(f"Control-Tab left {state.get('shown')!r} shown")
+        return problems
+
+    def control_tab_from_page():
+        driver.click_page(0.6, 0.5)
+        time.sleep(0.5)
+        note_shown()
+        driver.control_tab_held()
+
+    def switcher_over_page(state: dict) -> list[str]:
+        # Held: the switcher shows over the page; where Control can't be held, it has already chosen.
+        if state.get("switcher") or state.get("shown") != previous.get("shown"):
+            return []
+        return ["no tab switcher shows"]
+
+    return [
+        ("page-menu-page", open_location(f"{site}/blue.html"), dict(shown="Blue")),
+        ("page-menu", lambda: driver.right_click_page(0.6, 0.5), menu_has("Back", "Reload", "View Page Source", "Inspect")),
+        # The keyboard chooses: a row's first letter, then Return.
+        ("page-menu-chosen", lambda: (driver.key("v"), time.sleep(0.3), driver.key("Return")),
+         dict(menu=None, url=lambda url: (url or "").startswith("view-source:"))),
+        ("row-menu", right_click_row("Orange"), menu_has("Copy Link", "Close Tab")),
+        ("row-menu-closed", lambda: driver.key("Escape"), dict(menu=None)),
+        ("dialog-page", open_location(f"{site}/engine-dialog.html"), dict(shown="Dialogs")),
+        ("dialog-confirm", lambda: driver.click_page(0.6, 0.5), dict(dialog=lambda title: "says" in (title or ""))),
+        ("dialog-prompt", lambda: driver.key("Return"), dict(dialog=lambda title: "says" in (title or ""))),
+        ("dialog-answered", lambda: driver.key("Return"), dict(dialog=None, shown="Confirmed parity")),
+        # An app's question: Clear Archive asks first; Escape answers Cancel.
+        ("app-dialog", lambda: driver.command("action openarc::ClearArchive"),
+         dict(dialog=lambda title: bool(title))),
+        ("app-dialog-cancelled", lambda: driver.key("Escape"), dict(dialog=None)),
+        ("app-dialog-library-closed", lambda: driver.command("action openarc::ViewLibrary"), dict(library=None)),
+        ("switcher-from-page", control_tab_from_page, switcher_over_page),
+        ("switcher-chosen", driver.release_control, switched),
     ]
 
 
