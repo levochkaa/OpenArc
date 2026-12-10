@@ -388,7 +388,7 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
     def renderer_named(state: dict) -> list[str]:
         renderers = driver.command("renderers")
         shown = state.get("shown") or ""
-        named = any(shown in line.partition(" ")[2].split(", ") for line in renderers.splitlines())
+        named = any(shown in entry.partition(" ")[2].split(", ") for entry in renderers.split("; "))
         return [] if shown and named else [f"no renderer names {shown!r}: {renderers!r}"]
 
     def download_done(state: dict) -> list[str]:
@@ -471,6 +471,14 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
          dict(shown="Media playing", mini_players=[])),
         # The task manager names each renderer by its tabs: the engine tells each page's renderer.
         ("renderer-names", lambda: None, renderer_named),
+        # A page's beforeunload asks in the shell's dialog before a reload: Escape stays, Return reloads.
+        ("beforeunload-page", open_location(f"{site}/engine-beforeunload.html"), dict(shown="Before unload")),
+        ("beforeunload-armed", lambda: driver.click_page(0.6, 0.5), dict(shown="Armed")),
+        ("beforeunload-asked", lambda: driver.command("action openarc::Reload"), dict(dialog=lambda title: bool(title))),
+        ("beforeunload-stayed", lambda: driver.key("Escape"), dict(dialog=None, shown="Armed")),
+        ("beforeunload-asked-again", lambda: driver.command("action openarc::Reload"),
+         dict(dialog=lambda title: bool(title))),
+        ("beforeunload-reloaded", lambda: driver.key("Return"), dict(dialog=None, shown="Before unload")),
         ("sandbox", lambda: None, lambda state: driver.sandbox()),
     ]
 

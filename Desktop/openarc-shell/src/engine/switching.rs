@@ -841,6 +841,11 @@ impl PageEngine for PageEngines {
         self.launch.answer_dialog(dialog, accepted, text);
     }
 
+    /// Only the launch engine (Chromium) asks with HTTP sign-in prompts.
+    fn answer_sign_in(&self, dialog: u64, credentials: Option<(String, String)>) {
+        self.launch.answer_sign_in(dialog, credentials);
+    }
+
     /// Ladybird's prompts carry its pages' tag, WebKit's its own.
     fn answer_permission(&self, prompt: u64, allowed: Option<bool>) {
         if prompt & openarc_webkit::PROMPT_TAG != 0

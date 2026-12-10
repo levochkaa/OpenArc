@@ -12,7 +12,7 @@ use std::{
 use crate::{Download, DownloadState, PageEvent, PageId};
 
 /// `OA_CHROME_EMBED_VERSION` this side speaks.
-pub const VERSION: u32 = 7;
+pub const VERSION: u32 = 8;
 
 pub mod key_modifiers {
     pub const SHIFT: u32 = 1 << 0;
@@ -106,6 +106,8 @@ pub struct Api {
     page_set_content_setting: extern "C" fn(PageId, *const c_char, *const c_char, c_int),
     page_dialog_answer: extern "C" fn(u64, bool, *const c_char),
     set_request_filter: extern "C" fn(Option<RequestFilterFunction>, *mut c_void),
+    page_login_answer: extern "C" fn(u64, *const c_char, *const c_char),
+    page_print: extern "C" fn(PageId),
 }
 
 // SAFETY: the engine's table is immutable and lives for the process; it is only called on the UI thread.
@@ -618,6 +620,22 @@ pub fn set_content_setting(page: PageId, url: &str, kind: &str, value: i32) {
 pub fn answer_dialog(dialog: u64, accepted: bool, text: &str) {
     let text = CString::new(text).unwrap_or_default();
     (api().page_dialog_answer)(dialog, accepted, text.as_ptr());
+}
+
+/// Answers a [`crate::DialogKind::SignIn`] prompt with a username and password, or `None` to cancel it.
+pub fn answer_sign_in(dialog: u64, credentials: Option<(&str, &str)>) {
+    match credentials {
+        Some((username, password)) => {
+            let [username, password] = [username, password].map(|value| CString::new(value).unwrap_or_default());
+            (api().page_login_answer)(dialog, username.as_ptr(), password.as_ptr());
+        }
+        None => (api().page_login_answer)(dialog, std::ptr::null(), std::ptr::null()),
+    }
+}
+
+/// Prints the page through the system's print dialog.
+pub fn print(page: PageId) {
+    (api().page_print)(page);
 }
 
 /// The built-in blocker every page's requests go past: `filter(url, source_url, document_url, resource_type)`,

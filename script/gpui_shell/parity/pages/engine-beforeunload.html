@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Before unload</title>
+<style>html,body{margin:0;height:100%;background:#e0f0e8;color:#243;font:600 24px system-ui,sans-serif}
+body{display:flex;align-items:center;justify-content:center}</style>
+<body>A click arms a question before the page leaves or reloads.</body>
+<script>
+document.addEventListener("click", () => {
+  window.addEventListener("beforeunload", (event) => { event.preventDefault(); event.returnValue = ""; });
+  document.title = "Armed";
+});
+</script>

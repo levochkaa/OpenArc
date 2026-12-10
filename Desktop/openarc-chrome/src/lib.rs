@@ -64,6 +64,10 @@ pub enum DialogKind {
     Alert,
     Confirm,
     Prompt,
+    /// The page's beforeunload asks before it leaves or reloads (`message` "leave" or "reload").
+    BeforeUnload,
+    /// An HTTP sign-in prompt (`origin` the authority asking), answered with `embed::answer_sign_in`.
+    SignIn,
 }
 
 impl DialogKind {
@@ -72,6 +76,8 @@ impl DialogKind {
         match kind {
             1 => Self::Confirm,
             2 => Self::Prompt,
+            3 => Self::BeforeUnload,
+            4 => Self::SignIn,
             _ => Self::Alert,
         }
     }

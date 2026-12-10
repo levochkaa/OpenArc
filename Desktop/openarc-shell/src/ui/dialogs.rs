@@ -227,6 +227,8 @@ pub async fn page_dialog(
             (true, None)
         }
         PageDialogKind::Confirm => (alert(cx, &title, message, &["OK", "Cancel"]).await == 0, None),
+        // An HTTP sign-in prompt is cancelled until its form is drawn here (engine::PageEngine::answer_sign_in).
+        PageDialogKind::SignIn => (false, None),
         PageDialogKind::BeforeUnload => {
             let leave = alert(cx, "Leave site?", "Changes you made may not be saved.", &["Leave", "Cancel"]).await;
             (leave == 0, None)

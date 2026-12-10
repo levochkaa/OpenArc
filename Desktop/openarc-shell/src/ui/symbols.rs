@@ -207,6 +207,18 @@ fn fallback(name: &str) -> &'static str {
         "exclamationmark.circle" => "alert-circle",
         "exclamationmark.triangle" => "warning",
         "info.circle" => "info",
+        // The mini player's controls.
+        "play.fill" => "play-fill",
+        "pause.fill" => "pause-fill",
+        "backward.end.fill" => "backward-end-fill",
+        "forward.end.fill" => "forward-end-fill",
+        "speaker.wave.2.fill" => "speaker-fill",
+        "speaker.slash.fill" => "speaker-slash-fill",
+        "mic.fill" => "mic-fill",
+        "mic.slash.fill" => "mic-slash-fill",
+        "video.fill" => "video-fill",
+        "video.slash.fill" => "video-slash-fill",
+        "pip.enter" => "pip-enter",
         _ => "space",
     }
 }

@@ -164,6 +164,9 @@ pub enum PageDialogKind {
     Confirm,
     Prompt,
     BeforeUnload,
+    /// An HTTP sign-in prompt: `origin` is the authority asking, `message` the engine's explanation; answered with
+    /// [`PageEngine::answer_sign_in`].
+    SignIn,
 }
 
 /// What a page's context menu was asked over, as the engine tells it.
@@ -481,6 +484,10 @@ pub trait PageEngine {
     /// Answers [`PageEvent::DialogRequested`]: OK (`accepted`) or Cancel, with a prompt's text.
     fn answer_dialog(&self, dialog: u64, accepted: bool, text: Option<String>) {
         let _ = (dialog, accepted, text);
+    }
+    /// Answers a [`PageDialogKind::SignIn`] prompt with a username and password, or `None` to cancel it.
+    fn answer_sign_in(&self, dialog: u64, credentials: Option<(String, String)>) {
+        let _ = (dialog, credentials);
     }
     /// Answers [`PageEvent::PermissionRequested`]: allow, block, or `None` to close the prompt unanswered.
     fn answer_permission(&self, prompt: u64, allowed: Option<bool>) {
@@ -811,6 +818,8 @@ fn dialog_kind(kind: openarc_chrome::DialogKind) -> PageDialogKind {
         openarc_chrome::DialogKind::Alert => PageDialogKind::Alert,
         openarc_chrome::DialogKind::Confirm => PageDialogKind::Confirm,
         openarc_chrome::DialogKind::Prompt => PageDialogKind::Prompt,
+        openarc_chrome::DialogKind::BeforeUnload => PageDialogKind::BeforeUnload,
+        openarc_chrome::DialogKind::SignIn => PageDialogKind::SignIn,
     }
 }
 
@@ -1193,6 +1202,15 @@ impl PageEngine for EmbeddedChromeEngine {
 
     fn answer_dialog(&self, dialog: u64, accepted: bool, text: Option<String>) {
         openarc_chrome::embed::answer_dialog(dialog, accepted, text.as_deref().unwrap_or_default());
+    }
+
+    fn answer_sign_in(&self, dialog: u64, credentials: Option<(String, String)>) {
+        let credentials = credentials.as_ref().map(|(username, password)| (username.as_str(), password.as_str()));
+        openarc_chrome::embed::answer_sign_in(dialog, credentials);
+    }
+
+    fn print(&self, page: PageId) {
+        openarc_chrome::embed::print(page);
     }
 
     fn content_setting(&self, page: PageId, url: &str, kind: &str) -> Option<i32> {

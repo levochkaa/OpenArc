@@ -256,7 +256,8 @@ impl BrowserWindow {
                 "ok".to_owned()
             }
             // The task manager's names of this window's renderers: each renderer's process and its tabs' titles, as
-            // `windows::renderer_tabs` gathers them for every window (which can't read this one while it updates).
+            // `windows::renderer_tabs` gathers them for every window (which can't read this one while it updates). One
+            // line, as the control file answers each command on one: renderers apart by "; ".
             "renderers" => {
                 let mut tabs: std::collections::BTreeMap<u32, Vec<String>> = std::collections::BTreeMap::new();
                 for (tab, live) in &self.pages {
@@ -272,7 +273,7 @@ impl BrowserWindow {
                         format!("{pid} {}", titles.join(", "))
                     })
                     .collect::<Vec<_>>()
-                    .join("\n")
+                    .join("; ")
             }
             // A mini player's play or pause button, on the newest player.
             "mini-player-play-pause" => match self.mini_player_items().first().map(|item| item.tab_id.clone()) {
