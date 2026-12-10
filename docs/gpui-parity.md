@@ -2047,10 +2047,12 @@ of 60 steps, sign-ins kept in a Secret Service of the run's own (oo7-daemon on a
 keyring unlocked with the run's password), renderers under seccomp-bpf without `--no-sandbox`.
 
 Checked live with the version 7 engines (2026-12-10, `linux_check.py` and `windows_check.py`, the new steps with the
-ones before them): on Linux all 17 pass; on Windows 16 of 17, `renderer-names` naming only one of the window's
-renderers there (left to look into). A page's confirm and prompt answered in the shell's dialog reach the page
-(`dialog-confirm`, `dialog-prompt`, `dialog-answered` on Linux): the layer first deleted its view of the dialog before
-handing Chrome the answer, which Chrome's tab-modal dialog manager then dropped, so the page stayed blocked.
+ones before them): on Linux all 17 pass; on Windows 20 of 21 with the dialog steps, `renderer-names` there finding
+the renderer of only one page of the window (the engine answers no process for the others; left to look into). A
+page's confirm and prompt answered in the shell's dialog reach the page (`dialog-confirm`, `dialog-prompt`,
+`dialog-answered`, on both): the layer first deleted its view of the dialog before handing Chrome the answer, which
+Chrome's tab-modal dialog manager then dropped, so the page stayed blocked. On Windows `fullscreen-in` takes the
+person's screen for a moment (the window goes into full screen on the desktop the check runs in).
 
 The shell's pop-up cards on Windows (permission and password prompts, the downloads tray) are square, and Windows
 rounds their windows (DWM, 8 points), as it rounds the command bar's: a 12-point card left the window's own light
