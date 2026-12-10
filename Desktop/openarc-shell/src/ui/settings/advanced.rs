@@ -157,7 +157,6 @@ pub(super) fn render(
                     None,
                     t("browser.settings.export_data.detail"),
                     None,
-                    // The recovery export is the AppKit session model's; the shell has none to write yet.
                     controls::button(
                         "browser.settings.export-data",
                         t("browser.settings.export_data"),
@@ -495,10 +494,83 @@ fn chat_rows(
     #[cfg(target_os = "macos")]
     if crate::ui::chat::is_native(cx) {
         dictation_rows(&mut rows, view, colors, window, cx);
+        return rows;
     }
-    #[cfg(not(target_os = "macos"))]
-    let _ = (view, window);
+    shell_dictation_rows(&mut rows, view, colors, window, cx);
     rows
+}
+
+/// Dictation where the shell runs its own chats: Whisper transcribes it, in the language chosen here, with the
+/// OpenAI key the system's credential store keeps (`chat::dictation`).
+fn shell_dictation_rows(
+    rows: &mut Vec<AnyElement>,
+    view: &mut SettingsWindow,
+    colors: &Colors,
+    window: &mut Window,
+    cx: &mut Context<SettingsWindow>,
+) {
+    use gpui::{InteractiveElement as _, StatefulInteractiveElement as _};
+    let languages = crate::chat::dictation::languages();
+    let current = prefs::text(crate::chat::dictation::LANGUAGE_KEY).unwrap_or_default();
+    let selected = languages.iter().position(|(identifier, _)| *identifier == current).or(Some(0));
+    let identifiers: Vec<String> = languages.iter().map(|(identifier, _)| identifier.clone()).collect();
+    let picker = controls::popup(
+        "browser.settings.dictation-language",
+        t("browser.settings.chat.dictation_language"),
+        languages.into_iter().map(|(_, title)| title).collect(),
+        selected,
+        true,
+        colors,
+        window,
+        move |index, _, cx| {
+            if let Some(identifier) = identifiers.get(index) {
+                prefs::set_text(crate::chat::dictation::LANGUAGE_KEY, Some(identifier));
+                super::refresh(cx);
+            }
+        },
+    );
+    rows.push(
+        controls::row(
+            chat_label("dictation-language", "browser.settings.chat.dictation_language", None, colors),
+            controls::picker_column(picker),
+        )
+        .into_any_element(),
+    );
+    let key = view.field(
+        "dictation-key",
+        &crate::chat::dictation::key(cx),
+        "sk-…",
+        colors,
+        |text, cx| crate::chat::dictation::set_key(text, cx),
+        cx,
+    );
+    key.update(cx, |field, cx| {
+        if !field.secure {
+            field.secure = true;
+            cx.notify();
+        }
+    });
+    rows.push(
+        controls::row(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(10.))
+                .child(controls::badge("mic.fill", controls::SystemColor::Teal, colors))
+                .child(controls::title_detail(
+                    t("browser.settings.chat.dictation_key"),
+                    Some("Whisper turns dictation into text. Kept in the system's credential store.".to_owned()),
+                    colors,
+                )),
+            div()
+                .id("browser.settings.dictation-key")
+                .accessibility_id("browser.settings.dictation-key")
+                .w(px(controls::PICKER_WIDTH))
+                .child(super::links::field_box(key, Some(controls::PICKER_WIDTH), colors)),
+        )
+        .into_any_element(),
+    );
 }
 
 /// Dictation: what transcribes it, its language and the Whisper key, as the Mac app's chats keep them.
@@ -581,7 +653,6 @@ fn dictation_rows(
 }
 
 /// A chat row's label: its badge, its title and its detail.
-#[cfg(target_os = "macos")]
 fn chat_label(id: &str, title: &str, detail: Option<&str>, colors: &Colors) -> gpui::Div {
     let (symbol, color) = controls::badge_of(id).unwrap_or(("mic.fill", controls::SystemColor::Teal));
     div()

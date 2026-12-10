@@ -28,6 +28,7 @@ use serde_json::{Map, Value, json};
 
 use crate::ui::settings::strings::{t, tf};
 
+pub mod dictation;
 pub mod process;
 mod sign_in_listener;
 
@@ -116,6 +117,8 @@ pub struct Chats {
     install_cancel: Option<Arc<AtomicBool>>,
     socket: Option<String>,
     next_serial: u64,
+    /// The OpenAI key Whisper transcribes dictation with, as the credential store keeps it.
+    pub dictation_key: Option<String>,
 }
 
 impl Global for Chats {}
@@ -168,9 +171,14 @@ pub fn install(cx: &mut App) {
         install_cancel: None,
         socket: None,
         next_serial: 0,
+        dictation_key: None,
     };
     chats.refresh_account();
     cx.set_global(chats);
+    // The Mac dictates through the app's own recorder and keychain item.
+    if !cfg!(target_os = "macos") {
+        dictation::load_key(cx);
+    }
 }
 
 fn chats(cx: &App) -> Option<&Chats> {

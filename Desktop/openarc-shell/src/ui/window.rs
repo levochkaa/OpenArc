@@ -299,6 +299,7 @@ pub(crate) use auto_archive::expiry_scheduling_state;
 mod control;
 mod chat_panel;
 mod chat_view;
+pub(crate) use chat_view::key_bindings as chat_view_key_bindings;
 mod create;
 #[cfg(target_os = "macos")]
 mod devtools_dock;
@@ -1685,6 +1686,7 @@ impl BrowserWindow {
                 self.sync_permission_prompt(window, cx);
                 self.closing.remove(&page);
                 self.easel_page_event(page, true, cx);
+                self.chat_page_event(page, true, cx);
                 if let Some(tab) = self.tabs_by_page.remove(&page) {
                     self.pages.remove(&tab);
                     self.tab_media.forget(&tab);
@@ -1696,6 +1698,7 @@ impl BrowserWindow {
                     live.surface.page_created();
                 }
                 self.easel_page_event(page, false, cx);
+                self.chat_page_event(page, false, cx);
             }
             PageEvent::ReservedKey(_, id) => {
                 if let Some(action) = self.reserved_actions.get(id as usize) {

@@ -429,10 +429,11 @@ impl BrowserWindow {
             optional(self.link_status_text()),
         );
         let extras = format!(
-            "{extras},\"chat_shown\":{},\"chat\":{},\"chat_field\":{}",
+            "{extras},\"chat_shown\":{},\"chat\":{},\"chat_field\":{},\"chat_pages\":{}",
             self.chat_shown(),
             crate::chat::describe(self.chat_panel_chat(), cx),
             optional(self.chat_field_text(cx)),
+            self.chat_page_count(cx),
         );
         format!(
             "{{\"space\":{},\"shown\":{},\"url\":{},\"sidebar\":{},\"pinned_collapsed\":{},\"command_bar\":{},\"find_bar\":{},\"favorites\":{},\"pinned\":[{}],\"tabs\":{},\"downloads\":{},\"theme\":{},\"library\":{}{extras}}}",

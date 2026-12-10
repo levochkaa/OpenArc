@@ -12,7 +12,7 @@ use gpui::{Focusable as _, NativeView};
 
 use super::{
     BrowserWindow,
-    chat_view::{ChatView, ChatViewEvent},
+    chat_view::{ChatView, ChatViewEvent, HtmlPages},
 };
 use crate::ui::motion::{Animated, Curve};
 
@@ -76,9 +76,21 @@ impl BrowserWindow {
         self.chat_panel.shown
     }
 
+    /// The engine made or closed a page: a page the chat showed is the panel's to place or let go.
+    pub(super) fn chat_page_event(&mut self, page: crate::engine::PageId, closed: bool, cx: &mut Context<Self>) {
+        if let Some(view) = &self.chat_panel.view {
+            view.update(cx, |view, _| view.page_event(page, closed));
+        }
+    }
+
     /// The chat the panel shows.
     pub(super) fn chat_panel_chat(&self) -> Option<&str> {
         self.chat_panel.chat.as_deref()
+    }
+
+    /// How many pages the chat shows inline, where GPUI draws the panel.
+    pub(super) fn chat_page_count(&self, cx: &gpui::App) -> usize {
+        self.chat_panel.view.as_ref().map_or(0, |view| view.read(cx).page_count())
     }
 
     /// What the panel's message field holds, where GPUI draws the panel.
@@ -120,6 +132,8 @@ impl BrowserWindow {
         if !crate::ui::chat::is_native(cx) {
             if self.chat_panel.view.is_none() {
                 let view = cx.new(|cx| ChatView::new(window, cx));
+                let pages = HtmlPages { engine: self.engine.clone(), reserve: super::reserve_shortcuts };
+                view.update(cx, |view, _| view.set_html_pages(pages));
                 cx.subscribe_in(&view, window, |this, _, event: &ChatViewEvent, window, cx| {
                     this.chat_view_event(event.clone(), window, cx)
                 })

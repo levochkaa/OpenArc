@@ -3,13 +3,17 @@
 //! chats, the models, New Chat and Hide Chat; before the assistant is installed and signed in, the steps to get
 //! there; then the conversation in a centered column (720 pt at most) and the message field under it, with the
 //! model, the reasoning level, Fast and Send or Stop. Each step shows as a row, its result in the row's tooltip; a
-//! question the agent waits on shows as a card with its answers. A page `show_html` showed is a card with Open in
-//! Tab, which opens it from the chat's folder with the whole browser.
+//! question the agent waits on shows as a card with its answers. A page `show_html` showed shows inline, a page of
+//! the window's engine under its title and Open in Tab, which opens it from the chat's folder with the whole browser;
+//! its document carries the policy that keeps it off the network (`openarc_core::chat::html`). The messages' and answers' text selects by a
+//! drag, a paragraph at a time, and Copy takes it.
+
+use std::{cell::RefCell, collections::HashMap, ops::Range, rc::Rc};
 
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Entity, EventEmitter, Focusable as _, FontStyle, FontWeight, Hsla,
-    InteractiveText, Pixels, Rgba, ScrollHandle, SharedString, StyledText, TextRun, UnderlineStyle, Window, div,
-    prelude::*, px, svg,
+    AnyElement, App, ClickEvent, ClipboardItem, Context, CursorStyle, Entity, EventEmitter, FocusHandle,
+    Focusable as _, FontStyle, FontWeight, Hsla, MouseButton, Pixels, Rgba, ScrollHandle, SharedString, StyledText,
+    TextRun, UnderlineStyle, WeakEntity, Window, actions, div, prelude::*, px, svg,
 };
 use openarc_core::{
     chat::{
@@ -21,6 +25,8 @@ use openarc_core::{
 
 use crate::{
     chat::{Account, Chats, InstallState, SessionState},
+    engine::{PageEngine, PageId},
+    platform::PageSurface,
     ui::{
         chrome_button::{ButtonStyle, PressEffect, chrome_button},
         code_editor::{CodeEditor, CodeEditorEvent},
@@ -33,7 +39,184 @@ use crate::{
     },
 };
 
+actions!(chat_view, [CopySelection, ToggleDictation, CancelDictation]);
+
+/// The key context of the message field, which dictation's keys answer in.
+const COMPOSER_CONTEXT: &str = "ChatComposer";
+
+/// The key context of the conversation, which Copy answers in.
+const TRANSCRIPT_CONTEXT: &str = "ChatTranscript";
+
+/// Copy in the conversation; `primary` is "cmd" on macOS and "ctrl" elsewhere.
+pub(crate) fn key_bindings(primary: &str) -> Vec<gpui::KeyBinding> {
+    vec![
+        gpui::KeyBinding::new(crate::ui::keys(format!("{primary}-c")), CopySelection, Some(TRANSCRIPT_CONTEXT)),
+        gpui::KeyBinding::new(crate::ui::keys(format!("{primary}-shift-d")), ToggleDictation, Some(COMPOSER_CONTEXT)),
+        gpui::KeyBinding::new("escape", CancelDictation, Some(COMPOSER_CONTEXT)),
+    ]
+}
+
+/// Dictation in the message field (`BrowserChatDictationBar.Mode`).
+enum Dictation {
+    Idle,
+    Recording {
+        recorder: openarc_native::microphone::Recorder,
+        started: std::time::Instant,
+        levels: Vec<f32>,
+        _tick: gpui::Task<()>,
+    },
+    Transcribing,
+    Failed(String),
+}
+
+impl Dictation {
+    fn is_idle(&self) -> bool {
+        matches!(self, Self::Idle)
+    }
+}
+
+/// The text selected in the conversation: a stretch of one paragraph, `key` naming it.
+struct Selected {
+    key: String,
+    anchor: usize,
+    head: usize,
+    text: String,
+    dragging: bool,
+}
+
+impl Selected {
+    fn range(&self) -> Range<usize> {
+        self.anchor.min(self.head)..self.anchor.max(self.head)
+    }
+
+    fn selected_text(&self) -> Option<&str> {
+        let range = self.range();
+        (!range.is_empty()).then(|| self.text.get(range)).flatten()
+    }
+}
+
+/// What a paragraph needs to take part in the selection.
+#[derive(Clone)]
+struct Selection {
+    selected: Rc<RefCell<Option<Selected>>>,
+    view: WeakEntity<ChatView>,
+    focus: FocusHandle,
+    highlight: Hsla,
+}
+
+/// `runs` with the background of `range` filled, split at its ends.
+fn highlighted(runs: Vec<TextRun>, range: Range<usize>, background: Hsla) -> Vec<TextRun> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    for run in runs {
+        let end = start + run.len;
+        let cuts = [start, range.start.clamp(start, end), range.end.clamp(start, end), end];
+        for (index, pair) in cuts.windows(2).enumerate() {
+            if pair[1] > pair[0] {
+                let mut piece = run.clone();
+                piece.len = pair[1] - pair[0];
+                if index == 1 {
+                    piece.background_color = Some(background);
+                }
+                out.push(piece);
+            }
+        }
+        start = end;
+    }
+    out
+}
+
+/// A paragraph whose text a drag selects and whose links a click opens.
+fn selectable_text(
+    key: String,
+    content: String,
+    runs: Vec<TextRun>,
+    links: Vec<(Range<usize>, String)>,
+    on_link: Rc<dyn Fn(String, &mut Window, &mut App)>,
+    selection: &Selection,
+) -> AnyElement {
+    let range = selection.selected.borrow().as_ref().filter(|selected| selected.key == key).map(Selected::range);
+    let runs = match range {
+        Some(range) if !range.is_empty() => highlighted(runs, range, selection.highlight),
+        _ => runs,
+    };
+    let styled = StyledText::new(content.clone()).with_runs(runs);
+    let layout = styled.layout().clone();
+    let (down_layout, move_layout) = (layout.clone(), layout);
+    let (down, moved, up) = (selection.clone(), selection.clone(), selection.clone());
+    let (down_key, move_key, up_key) = (key.clone(), key.clone(), key.clone());
+    div()
+        .id(SharedString::from(key))
+        .cursor(CursorStyle::IBeam)
+        .child(styled)
+        .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+            let index = down_layout.index_for_position(event.position).unwrap_or_else(|index| index);
+            *down.selected.borrow_mut() = Some(Selected {
+                key: down_key.clone(),
+                anchor: index,
+                head: index,
+                text: content.clone(),
+                dragging: true,
+            });
+            window.focus(&down.focus, cx);
+            down.view.update(cx, |_, cx| cx.notify()).ok();
+        })
+        .on_mouse_move(move |event, _, cx| {
+            if event.pressed_button != Some(MouseButton::Left) {
+                return;
+            }
+            let index = move_layout.index_for_position(event.position).unwrap_or_else(|index| index);
+            let changed = {
+                let mut selected = moved.selected.borrow_mut();
+                match selected.as_mut().filter(|selected| selected.key == move_key && selected.dragging) {
+                    Some(selected) if selected.head != index => {
+                        selected.head = index;
+                        true
+                    }
+                    _ => false,
+                }
+            };
+            if changed {
+                moved.view.update(cx, |_, cx| cx.notify()).ok();
+            }
+        })
+        .on_mouse_up(MouseButton::Left, move |_, window, cx| {
+            let clicked = {
+                let mut selected = up.selected.borrow_mut();
+                let Some(current) = selected.as_mut().filter(|selected| selected.key == up_key) else { return };
+                current.dragging = false;
+                let clicked = (current.anchor == current.head).then_some(current.head);
+                if clicked.is_some() {
+                    *selected = None;
+                }
+                clicked
+            };
+            // A click, not a drag, on a link opens it.
+            if let Some(index) = clicked
+                && let Some((_, link)) = links.iter().find(|(range, _)| range.contains(&index))
+            {
+                on_link(link.clone(), window, cx);
+            }
+            up.view.update(cx, |_, cx| cx.notify()).ok();
+        })
+        .into_any_element()
+}
+
 const COLUMN_WIDTH: f32 = 720.;
+/// A shown page's height in the conversation.
+const HTML_HEIGHT: f32 = 360.;
+
+/// What the pages `show_html` shows need of the window: its engine, and how a page's view leaves the window's keys.
+pub(crate) struct HtmlPages {
+    pub engine: Rc<dyn PageEngine>,
+    pub reserve: fn(&gpui::NativeView),
+}
+
+/// A page `show_html` showed, by its call.
+struct HtmlPage {
+    page: PageId,
+    surface: PageSurface,
+}
 const HEADER_HEIGHT: f32 = 44.;
 const HEADER_PADDING: f32 = 6.;
 /// The message field's line, and the most lines it shows before it scrolls.
@@ -61,6 +244,14 @@ pub(crate) struct ChatView {
     /// What the conversation showed last, to keep it at its end as it grows.
     shown: (usize, usize),
     models_open: bool,
+    /// The text selected in the conversation, and the keyboard focus Copy answers with.
+    selected: Rc<RefCell<Option<Selected>>>,
+    transcript_focus: FocusHandle,
+    dictation: Dictation,
+    html: Option<HtmlPages>,
+    html_pages: HashMap<String, HtmlPage>,
+    /// Pages asked to close, kept until the engine says they did.
+    closing_pages: Vec<(PageId, PageSurface)>,
     _subscription: gpui::Subscription,
 }
 
@@ -77,7 +268,16 @@ impl ChatView {
             editor
         });
         let subscription = cx.subscribe(&editor, |this, _, event: &CodeEditorEvent, cx| match event {
-            CodeEditorEvent::Submitted => this.send(cx),
+            CodeEditorEvent::Submitted => match this.dictation {
+                // Return while dictating ends it and sends the words.
+                Dictation::Recording { .. } => this.finish_dictation(true, cx),
+                Dictation::Failed(_) => {
+                    this.dictation = Dictation::Idle;
+                    cx.notify();
+                }
+                Dictation::Transcribing => {}
+                Dictation::Idle => this.send(cx),
+            },
             CodeEditorEvent::Changed => cx.notify(),
             CodeEditorEvent::Blurred => {}
         });
@@ -88,12 +288,94 @@ impl ChatView {
             started: None,
             shown: (0, 0),
             models_open: false,
+            selected: Rc::default(),
+            transcript_focus: cx.focus_handle(),
+            dictation: Dictation::Idle,
+            html: None,
+            html_pages: HashMap::new(),
+            closing_pages: Vec::new(),
             _subscription: subscription,
+        }
+    }
+
+    pub(crate) fn page_count(&self) -> usize {
+        self.html_pages.len()
+    }
+
+    pub(crate) fn set_html_pages(&mut self, pages: HtmlPages) {
+        self.html = Some(pages);
+    }
+
+    /// The engine made or closed a page: a shown page's is this panel's to place or let go.
+    pub(crate) fn page_event(&mut self, page: PageId, closed: bool) {
+        if closed {
+            self.closing_pages.retain(|(closing, _)| *closing != page);
+        } else if let Some(shown) = self.html_pages.values().find(|shown| shown.page == page) {
+            shown.surface.page_created();
+        }
+    }
+
+    fn close_html_page(&mut self, id: &str) {
+        let Some(shown) = self.html_pages.remove(id) else { return };
+        if let Some(html) = &self.html {
+            shown.surface.yield_focus();
+            html.engine.close(shown.page);
+        }
+        self.closing_pages.push((shown.page, shown.surface));
+    }
+
+    /// Each page `show_html` showed in the chat has its page; pages of calls no longer shown close.
+    fn sync_html_pages(&mut self, wanted: &[(String, String, String)], window: &mut Window, cx: &mut Context<Self>) {
+        let gone: Vec<String> =
+            self.html_pages.keys().filter(|id| !wanted.iter().any(|(wanted, _, _)| wanted == *id)).cloned().collect();
+        for id in gone {
+            self.close_html_page(&id);
+        }
+        let Some(html) = &self.html else { return };
+        let (engine, reserve) = (html.engine.clone(), html.reserve);
+        let Some(folder) = cx.try_global::<Chats>().map(|chats| chats.files.root.join("Pages")) else { return };
+        for (id, document, _) in wanted {
+            if self.html_pages.contains_key(id) {
+                continue;
+            }
+            let file = folder.join(format!("{}.html", id.replace(|c: char| !c.is_ascii_alphanumeric(), "_")));
+            let written = std::fs::create_dir_all(&folder)
+                .and_then(|()| std::fs::write(&file, openarc_core::chat::html::prepared(document)));
+            if written.is_err() {
+                continue;
+            }
+            let surface = match PageSurface::new(window, cx, reserve) {
+                Ok(surface) => surface,
+                Err(error) => {
+                    log::error!("no page surface for a chat's page: {error:#}");
+                    return;
+                }
+            };
+            surface.set_background(Hsla::from(Theme::for_window(window).content_background), cx);
+            // The conversation scrolls: the page is cut to where it shows.
+            surface.set_clips_where_shown(true, cx);
+            // SAFETY: the surface's handle is live while the surface is, which this panel keeps until the page closed.
+            let page = unsafe {
+                engine.create_page_in_profile(
+                    surface.parent(),
+                    (600, HTML_HEIGHT as i32),
+                    &file_url(&file),
+                    false,
+                    None,
+                )
+            };
+            let Some(page) = page else { continue };
+            surface.set_page(page, engine.clone());
+            self.html_pages.insert(id.clone(), HtmlPage { page, surface });
         }
     }
 
     pub(crate) fn show(&mut self, chat: &str, cx: &mut Context<Self>) {
         if self.chat.as_deref() != Some(chat) {
+            let ids: Vec<String> = self.html_pages.keys().cloned().collect();
+            for id in ids {
+                self.close_html_page(&id);
+            }
             self.chat = Some(chat.to_owned());
             self.shown = (0, 0);
             self.models_open = false;
@@ -115,6 +397,190 @@ impl ChatView {
         let handle = self.editor.read(cx).focus_handle(cx);
         window.focus(&handle, cx);
         true
+    }
+
+    /// ⌘⇧D (Ctrl+Shift+D) and the microphone button: start dictating, or end it and put its words in the field.
+    fn toggle_dictation(&mut self, cx: &mut Context<Self>) {
+        match self.dictation {
+            Dictation::Idle | Dictation::Failed(_) => self.start_dictation(cx),
+            Dictation::Recording { .. } => self.finish_dictation(false, cx),
+            Dictation::Transcribing => {}
+        }
+    }
+
+    fn start_dictation(&mut self, cx: &mut Context<Self>) {
+        self.dictation = match openarc_native::microphone::start() {
+            Ok(recorder) => {
+                // The voice's levels move the bar a few times a second.
+                let tick = cx.spawn(async move |this, cx| {
+                    loop {
+                        cx.background_executor().timer(std::time::Duration::from_millis(80)).await;
+                        let going = this
+                            .update(cx, |this, cx| {
+                                if let Dictation::Recording { recorder, levels, .. } = &mut this.dictation {
+                                    levels.push(recorder.level());
+                                    let excess = levels.len().saturating_sub(48);
+                                    levels.drain(..excess);
+                                    cx.notify();
+                                    true
+                                } else {
+                                    false
+                                }
+                            })
+                            .unwrap_or(false);
+                        if !going {
+                            break;
+                        }
+                    }
+                });
+                Dictation::Recording { recorder, started: std::time::Instant::now(), levels: Vec::new(), _tick: tick }
+            }
+            Err(_) => Dictation::Failed(t("browser.chat.dictation_no_input")),
+        };
+        cx.notify();
+    }
+
+    /// Done (or Send): the recording goes to Whisper and its words into the field at the caret, sent at once when
+    /// `send`.
+    fn finish_dictation(&mut self, send: bool, cx: &mut Context<Self>) {
+        let Dictation::Recording { recorder, .. } = std::mem::replace(&mut self.dictation, Dictation::Transcribing)
+        else {
+            return;
+        };
+        let samples = recorder.stop();
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = crate::chat::dictation::transcribe(samples, cx).await;
+            this.update(cx, |this, cx| {
+                match result {
+                    Ok(text) => {
+                        this.dictation = Dictation::Idle;
+                        this.editor.update(cx, |editor, cx| {
+                            let current = editor.text().to_owned();
+                            let joined = if current.is_empty() || current.ends_with(char::is_whitespace) {
+                                format!("{current}{text}")
+                            } else {
+                                format!("{current} {text}")
+                            };
+                            editor.set_text(&joined, cx);
+                        });
+                        if send {
+                            this.send(cx);
+                        }
+                    }
+                    Err(message) => this.dictation = Dictation::Failed(message),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn cancel_dictation(&mut self, cx: &mut Context<Self>) {
+        if !self.dictation.is_idle() {
+            // Dropping the recorder stops the microphone; nothing goes anywhere.
+            self.dictation = Dictation::Idle;
+            cx.notify();
+        }
+    }
+
+    /// The bar in the field's place while dictating (`BrowserChatDictationBar`): Cancel, a red dot, the time, the
+    /// voice's levels and Done; the error, until Cancel.
+    fn render_dictation(&self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let style = ButtonStyle { size: px(28.), symbol_size: 13., ..ButtonStyle::chrome(theme) };
+        let cancel = chrome_button(
+            "browser.chat.dictation-cancel",
+            "xmark",
+            style,
+            PressEffect::Compress,
+            true,
+            theme,
+            window,
+            cx,
+        )
+        .role(gpui::Role::Button)
+        .accessibility_id("browser.chat.dictation-cancel")
+        .aria_label(SharedString::from(t("browser.chat.dictation_cancel")))
+        .flex_none()
+        .on_click(cx.listener(|this, _, _, cx| this.cancel_dictation(cx)));
+        let middle: AnyElement = match &self.dictation {
+            Dictation::Recording { started, levels, .. } => {
+                let seconds = started.elapsed().as_secs();
+                let bars = levels.iter().map(|level| {
+                    div().w(px(2.)).h(px((2. + level * 18.).round())).rounded(px(1.)).bg(theme.secondary_text)
+                });
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(div().size(px(8.)).rounded_full().bg(red()))
+                    .child(label(
+                        format!("{}:{:02}", seconds / 60, seconds % 60),
+                        13.,
+                        FontWeight::NORMAL,
+                        theme.primary_text,
+                    ))
+                    .child(
+                        div()
+                            .flex_1()
+                            .h(px(20.))
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_end()
+                            .gap(px(2.))
+                            .children(bars),
+                    )
+                    .into_any_element()
+            }
+            Dictation::Transcribing => {
+                label(t("browser.chat.dictation_transcribing"), 13., FontWeight::NORMAL, theme.secondary_text)
+                    .flex_1()
+                    .into_any_element()
+            }
+            Dictation::Failed(message) => label(message.clone(), 12., FontWeight::NORMAL, red())
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .into_any_element(),
+            Dictation::Idle => div().into_any_element(),
+        };
+        let recording = matches!(self.dictation, Dictation::Recording { .. });
+        let done = recording.then(|| {
+            div()
+                .id("browser.chat.dictation-done")
+                .role(gpui::Role::Button)
+                .accessibility_id("browser.chat.dictation-done")
+                .px(px(8.))
+                .h(px(28.))
+                .rounded(px(7.))
+                .flex()
+                .items_center()
+                .hover(|style| style.bg(theme.sidebar_chrome_hover))
+                .text_size(px(13.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme.primary_text)
+                .child(t("browser.chat.dictation_done"))
+                .on_click(cx.listener(|this, _, _, cx| this.finish_dictation(false, cx)))
+        });
+        div()
+            .flex_1()
+            .min_w_0()
+            .h(px(28.))
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(6.))
+            .child(cancel)
+            .child(middle)
+            .children(done)
+            .into_any_element()
     }
 
     /// Return or Send: the message goes, or with none while the agent works, Send stops it.
@@ -233,7 +699,7 @@ impl ChatView {
     fn open_html(&mut self, html: &str, title: &str, cx: &mut Context<Self>) {
         let Some(chats) = cx.try_global::<Chats>() else { return };
         chats.files.make_directories();
-        let name = html_file_name(title);
+        let name = openarc_core::chat::html::file_name(title);
         let path = chats.files.work_directory().join(name);
         if std::fs::write(&path, html).is_ok() {
             cx.emit(ChatViewEvent::OpenLink(file_url(&path)));
@@ -263,17 +729,6 @@ fn effort_title(level: &str) -> String {
             chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default()
         }
     }
-}
-
-/// The file a page goes to: its title made a name (`BrowserChatHTMLDocument.fileName`).
-fn html_file_name(title: &str) -> String {
-    let cleaned: String = title
-        .chars()
-        .map(|char| if char.is_alphanumeric() || char == ' ' || char == '-' || char == '_' { char } else { ' ' })
-        .collect();
-    let name = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
-    let name = if name.is_empty() { t("browser.chat.html_untitled") } else { name.chars().take(60).collect() };
-    format!("{name}.html")
 }
 
 /// A `file://` address for a path, as a tab opens it.
@@ -361,7 +816,8 @@ fn markdown(
     text: &str,
     color: Rgba,
     link_color: Rgba,
-    on_link: impl Fn(String, &mut Window, &mut App) + Clone + 'static,
+    on_link: Rc<dyn Fn(String, &mut Window, &mut App)>,
+    selection: &Selection,
 ) -> AnyElement {
     let family: SharedString = theme::ui_font_family().into();
     let mut numbers = [0i64; 8];
@@ -433,18 +889,7 @@ fn markdown(
                 strikethrough: None,
             });
         }
-        let styled = StyledText::new(content).with_runs(text_runs);
-        let ranges: Vec<std::ops::Range<usize>> = links.iter().map(|(range, _)| range.clone()).collect();
-        let addresses: Vec<String> = links.into_iter().map(|(_, link)| link).collect();
-        let on_link = on_link.clone();
-        let text = InteractiveText::new(SharedString::from(format!("{id}-{index}")), styled).on_click(
-            ranges,
-            move |clicked, window, cx| {
-                if let Some(address) = addresses.get(clicked) {
-                    on_link(address.clone(), window, cx);
-                }
-            },
-        );
+        let text = selectable_text(format!("{id}-{index}"), content, text_runs, links, on_link.clone(), selection);
         div()
             .flex()
             .flex_row()
@@ -613,6 +1058,13 @@ impl ChatView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let secondary = theme.secondary_text;
+        let accent: Rgba = theme::accent_color().into();
+        let selection = Selection {
+            selected: self.selected.clone(),
+            view: cx.entity().downgrade(),
+            focus: self.transcript_focus.clone(),
+            highlight: Hsla::from(Rgba { a: 0.3, ..accent }),
+        };
         match item {
             Item::User { id, text } => div()
                 .id(SharedString::from(format!("browser.chat.user.{id}")))
@@ -630,7 +1082,21 @@ impl ChatView {
                         .text_size(px(15.))
                         .line_height(px(20.))
                         .text_color(theme.primary_text)
-                        .child(text.clone()),
+                        .child(selectable_text(
+                            format!("browser.chat.user-text.{id}"),
+                            text.clone(),
+                            vec![TextRun {
+                                len: text.len(),
+                                font: gpui::font(theme::ui_font_family()),
+                                color: Hsla::from(theme.primary_text),
+                                background_color: None,
+                                underline: None,
+                                strikethrough: None,
+                            }],
+                            Vec::new(),
+                            Rc::new(|_, _, _| {}),
+                            &selection,
+                        )),
                 )
                 .into_any_element(),
             Item::Assistant { id, text, thinking } => {
@@ -640,9 +1106,10 @@ impl ChatView {
                 }
                 let this = cx.entity().downgrade();
                 let link: Rgba = theme::accent_color().into();
-                markdown(&format!("browser.chat.answer.{id}"), text, theme.primary_text, link, move |url, _, cx| {
+                let on_link: Rc<dyn Fn(String, &mut Window, &mut App)> = Rc::new(move |url, _, cx| {
                     this.update(cx, |_, cx| cx.emit(ChatViewEvent::OpenLink(url))).ok();
-                })
+                });
+                markdown(&format!("browser.chat.answer.{id}"), text, theme.primary_text, link, on_link, &selection)
             }
             Item::Tool(tool) if tool.html.is_some() && tool.state != ToolState::Failed => {
                 self.render_html(tool, theme, colors, cx)
@@ -745,21 +1212,27 @@ impl ChatView {
         let this = cx.entity().downgrade();
         let file_title = tool.html_title.clone();
         let id: &'static str = Box::leak(format!("browser.chat.html.{}", tool.id).into_boxed_str());
+        let page = self.html_pages.get(&tool.id).map(|shown| {
+            div().w_full().h(px(HTML_HEIGHT)).rounded(px(10.)).overflow_hidden().child(shown.surface.element())
+        });
         div()
             .w_full()
-            .p(px(14.))
-            .rounded(px(14.))
-            .border_1()
-            .border_color(theme.button_border)
             .flex()
-            .flex_row()
-            .items_center()
-            .gap(px(10.))
-            .child(icon("doc", 14., theme.secondary_text))
-            .child(label(title, 14., FontWeight::SEMIBOLD, theme.primary_text).flex_1().min_w_0())
-            .child(controls::button(id, t("browser.chat.html_open_in_tab"), true, colors, move |_, cx| {
-                this.update(cx, |this, cx| this.open_html(&html, &file_title, cx)).ok();
-            }))
+            .flex_col()
+            .gap(px(6.))
+            .child(
+                div()
+                    .h(px(30.))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(10.))
+                    .child(label(title, 13., FontWeight::SEMIBOLD, theme.primary_text).flex_1().min_w_0())
+                    .child(controls::button(id, t("browser.chat.html_open_in_tab"), true, colors, move |_, cx| {
+                        this.update(cx, |this, cx| this.open_html(&html, &file_title, cx)).ok();
+                    })),
+            )
+            .children(page)
             .into_any_element()
     }
 
@@ -887,9 +1360,52 @@ impl ChatView {
         .accessibility_id("browser.chat.send")
         .aria_label(SharedString::from(if running { t("browser.chat.stop") } else { t("browser.chat.send") }))
         .flex_none()
-        .on_click(cx.listener(|this, _, _, cx| this.send_or_stop(cx)));
+        .on_click(cx.listener(|this, _, _, cx| match this.dictation {
+            // Send while dictating ends it and sends the words.
+            Dictation::Recording { .. } => this.finish_dictation(true, cx),
+            Dictation::Transcribing => {}
+            Dictation::Failed(_) => {
+                this.dictation = Dictation::Idle;
+                this.send_or_stop(cx);
+            }
+            Dictation::Idle => this.send_or_stop(cx),
+        }));
         let editor_focus = self.editor.read(cx).focus_handle(cx);
-        div()
+        let composer = div()
+            .key_context(COMPOSER_CONTEXT)
+            .on_action(cx.listener(|this, _: &ToggleDictation, _, cx| this.toggle_dictation(cx)))
+            .on_action(cx.listener(|this, _: &CancelDictation, _, cx| this.cancel_dictation(cx)));
+        if !self.dictation.is_idle() {
+            // One row: the bar, then Send, which ends the dictation and sends it.
+            let bar = self.render_dictation(theme, window, cx);
+            return composer
+                .id("browser.chat.composer")
+                .w_full()
+                .flex_none()
+                .h(px(48.))
+                .px(px(8.))
+                .rounded(px(16.))
+                .bg(theme.content_background)
+                .border_1()
+                .border_color(theme.button_border)
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(4.))
+                .track_focus(&editor_focus)
+                .child(bar)
+                .child(send)
+                .into_any_element();
+        }
+        let mic_style = ButtonStyle { size: px(28.), symbol_size: 15., ..ButtonStyle::chrome(theme) };
+        let mic =
+            chrome_button("browser.chat.dictate", "mic", mic_style, PressEffect::Compress, true, theme, window, cx)
+                .role(gpui::Role::Button)
+                .accessibility_id("browser.chat.dictate")
+                .aria_label(SharedString::from(t("browser.chat.dictate")))
+                .flex_none()
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_dictation(cx)));
+        composer
             .id("browser.chat.composer")
             .w_full()
             .flex_none()
@@ -937,6 +1453,7 @@ impl ChatView {
                     .flex_row()
                     .items_center()
                     .child(div().flex_1().min_w_0().flex().flex_row().items_center().overflow_hidden().children(bar))
+                    .child(mic)
                     .child(send),
             )
             .into_any_element()
@@ -1089,6 +1606,17 @@ impl Render for ChatView {
         } else {
             let items: Vec<Item> =
                 chats.session(&chat).map(|session| session.transcript.items.clone()).unwrap_or_default();
+            // The pages `show_html` showed, inline where their calls are.
+            let wanted: Vec<(String, String, String)> = items
+                .iter()
+                .filter_map(|item| match item {
+                    Item::Tool(tool) if tool.state != ToolState::Failed => {
+                        Some((tool.id.clone(), tool.html.clone()?, tool.html_title.clone()))
+                    }
+                    _ => None,
+                })
+                .collect();
+            self.sync_html_pages(&wanted, window, cx);
             // The conversation stays at its end as it grows, when it was there.
             let size = (
                 items.len(),
@@ -1134,6 +1662,18 @@ impl Render for ChatView {
                             div()
                                 .id("browser.chat")
                                 .accessibility_id("browser.chat")
+                                .key_context(TRANSCRIPT_CONTEXT)
+                                .track_focus(&self.transcript_focus)
+                                .on_action(cx.listener(|this, _: &CopySelection, _, cx| {
+                                    let text = this
+                                        .selected
+                                        .borrow()
+                                        .as_ref()
+                                        .and_then(|selected| selected.selected_text().map(str::to_owned));
+                                    if let Some(text) = text {
+                                        cx.write_to_clipboard(ClipboardItem::new_string(text));
+                                    }
+                                }))
                                 .size_full()
                                 .overflow_y_scroll()
                                 .track_scroll(&self.scroll)
@@ -1210,7 +1750,6 @@ mod tests {
 
     #[test]
     fn pages_go_to_files_named_by_their_title() {
-        assert_eq!(html_file_name("Sales / 2026: chart"), "Sales 2026 chart.html");
         assert_eq!(file_url(std::path::Path::new("/a b/c.html")), "file:///a%20b/c.html");
         assert_eq!(file_url(std::path::Path::new("C:\\x\\c.html")), "file:///C:/x/c.html");
         assert_eq!(effort_levels(&["off".into()]), Vec::<String>::new());
