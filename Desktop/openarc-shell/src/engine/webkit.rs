@@ -297,9 +297,10 @@ fn internal_page_for(url: &str, resources: &std::path::Path) -> InternalPage {
         ),
         CoreInternalPageKind::Unavailable | CoreInternalPageKind::UnavailableOnLadybird => InternalPage::Html(
             200,
+            // The text names the engine: WebKit on the Mac, the system's web view on Windows and Linux.
             message_page_html(
-                t("browser.webkit_engine.internal_page.title"),
-                t("browser.webkit_engine.internal_page"),
+                t("browser.webkit_engine.internal_page.title").replace("WebKit", display_name()),
+                t("browser.webkit_engine.internal_page").replace("WebKit", display_name()),
                 None,
                 None,
             ),

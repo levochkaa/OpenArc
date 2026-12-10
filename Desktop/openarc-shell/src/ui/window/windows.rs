@@ -281,6 +281,21 @@ pub(crate) fn open_first(
         })
         .detach();
     }
+    // Windows and Linux: the system web view's tabs show the app's openarc:// pages as the Mac's WebKit tabs do; the
+    // passwords page's link opens Settings ▸ Passwords.
+    #[cfg(not(target_os = "macos"))]
+    {
+        let (opens, opened) = async_channel::unbounded::<()>();
+        crate::engine::webkit::install_internal_pages(move || {
+            opens.try_send(()).ok();
+        });
+        cx.spawn(async move |cx| {
+            while opened.recv().await.is_ok() {
+                cx.update(|cx| crate::ui::settings::open(Some(crate::ui::settings::Pane::Passwords), cx));
+            }
+        })
+        .detach();
+    }
     // Linux: Ladybird's process reports to the main thread; its tabs show the app's openarc:// pages, and the
     // passwords page's link opens Settings ▸ Passwords.
     #[cfg(target_os = "linux")]
