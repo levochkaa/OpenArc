@@ -101,6 +101,8 @@ import WebKit
     private var observations = [NSKeyValueObservation]()
     private var mediaVolume = 1.0
     private var isClosed = false
+    /// The `view-source:` address whose page this page shows now, loaded from the source the page fetched.
+    private var sourceAddress: String?
     private var boostsObservation: AnyCancellable?
     private var userScriptsObservation: AnyCancellable?
     private var contentRulesObservation: AnyCancellable?
@@ -584,11 +586,12 @@ import WebKit
         }
     }
 
-    /// `_WKFindDelegate`: the matches of `_findString:options:maxCount:`, with the selected one counted from 0.
+    /// `_WKFindDelegate`: the matches of `_findString:options:maxCount:`. WebKit's index is the selected match's,
+    /// counted from 0, less one (the first match reads as the last), whichever way the find went.
     @objc(_webView:didFindMatches:forString:withMatchIndex:)
     func webViewDidFindMatches(_: WKWebView, matches: UInt, for _: String, matchIndex: Int) {
         let count = Int(min(matches, Self.findMaxCount))
-        let ordinal = (0..<count).contains(matchIndex) ? matchIndex + 1 : 0
+        let ordinal = (0..<count).contains(matchIndex) ? (matchIndex + 1) % count + 1 : 0
         delegate?.webKitPage(self, didFindMatches: count, activeOrdinal: ordinal)
     }
 
@@ -803,6 +806,16 @@ extension BrowserWebKitPage: WKNavigationDelegate {
         let request = navigationAction.request
         guard let url = request.url else { return .cancel }
         let scheme = url.scheme?.lowercased() ?? ""
+        // View Source: WebKit has no source page of its own, so the page shows the source text itself.
+        if scheme == "view-source" {
+            if url.absoluteString == sourceAddress {
+                return .allow
+            }
+            if navigationAction.targetFrame?.isMainFrame != false {
+                showSource(of: url)
+            }
+            return .cancel
+        }
         let servesInternalPages = BrowserUsesWebKitEngine() != 0 && BrowserWebKitInternalPages.schemes.contains(scheme)
         if !["http", "https", "about", "blob", "data", "file", "javascript"].contains(scheme), !servesInternalPages {
             // Another app's link, such as mailto: or an app's own scheme.
@@ -833,6 +846,37 @@ extension BrowserWebKitPage: WKNavigationDelegate {
             }
         }
         return navigationAction.shouldPerformDownload ? .download : .allow
+    }
+
+    /// Fetches the source of the page `view-source:<address>` names and shows it as text at that address.
+    private func showSource(of url: URL) {
+        let address = url.absoluteString
+        guard let inner = URL(string: String(address.dropFirst("view-source:".count))),
+              ["http", "https"].contains(inner.scheme?.lowercased() ?? "")
+        else { return }
+        Task { @MainActor [weak self] in
+            let text: String
+            do {
+                let (data, _) = try await URLSession.shared.data(from: inner)
+                text = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
+            } catch {
+                text = error.localizedDescription
+            }
+            guard let self, !isClosed else { return }
+            let escape = { (value: String) in
+                value.replacingOccurrences(of: "&", with: "&amp;")
+                    .replacingOccurrences(of: "<", with: "&lt;")
+                    .replacingOccurrences(of: ">", with: "&gt;")
+            }
+            let html = """
+            <!doctype html><meta charset="utf-8"><title>\(escape(address))</title>\
+            <meta name="color-scheme" content="light dark">\
+            <pre style="white-space: pre-wrap; word-break: break-all; font: 12px ui-monospace, monospace; \
+            margin: 8px">\(escape(text))</pre>
+            """
+            sourceAddress = address
+            webView.loadSimulatedRequest(URLRequest(url: url), responseHTML: html)
+        }
     }
 
     func webView(_: WKWebView, navigationAction _: WKNavigationAction, didBecome download: WKDownload) {
