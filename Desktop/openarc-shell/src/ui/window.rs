@@ -3973,8 +3973,14 @@ impl Render for BrowserWindow {
                     let over_sidebar = sidebar_drag::last_sidebar_bounds(window)
                         .is_some_and(|sidebar| sidebar.contains(&event.event.position));
                     let wanted = if over_sidebar { tab.clone() } else { previous };
+                    // Only a page of the Space shown: once the held tab has switched Spaces at the sidebar's edge,
+                    // its page and the one before stay in the Space it left.
+                    let selected_space = this.session.selected_space().id.clone();
                     if this.session.shown_tab().is_some_and(|shown| shown.id() != wanted)
-                        && this.session.tab(&wanted).is_some()
+                        && this
+                            .session
+                            .tab(&wanted)
+                            .is_some_and(|wanted| wanted.is_favorite() || wanted.space_id() == selected_space)
                     {
                         this.select_tab(&wanted, window, cx);
                     }
