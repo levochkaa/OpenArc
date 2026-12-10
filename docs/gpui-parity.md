@@ -343,7 +343,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   `oa_native_window_backdrop`), the HUD window's material in the dark and the sidebar's in the light, behind the
   window and active, as `BrowserChromeBackgroundNSView` takes them; the switch applies at once. GPUI's own blurred
   background takes the material's tint and extra saturation away and showed lighter (`window-blurred` 20.2 %).
-  Windows and Linux keep the solid background. The run starts both copies again with it on, then off
+  Windows 11 shows the system's Mica backdrop in its place (`MicaBackdrop`, tinted light or dark with the window);
+  Linux keeps the solid background, as X11 offers no blur a window can ask for. The run starts both copies again
+  with it on, then off
   (`relaunch_defaults`): `window-blurred` 0.1 %, `window-solid` 0.1 % (2026-12-08). The other steps run with it off.
   Over the blur the page's corners show the blurred background around them: on the Mac the page's view rounds its
   own corners where they are its frame's (not beside docked tools) and GPUI's hole for it spares them
@@ -622,8 +624,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   strip's presses (`toolbar-item-moved` 2.5 %, `toolbar-item-removed` 7.4 % -> 2.5 %, the palette's glyphs, and
   `bookmark-moved` 0.4 %): an item let go over the page leaves the bar as anywhere else, a layer over the page taking
   the drop while the toolbar is customized. Escape closes the last folder panel while the page has the keys, a local
-  key monitor of the window as AppKit's `startDismissMonitors` (`bookmarks-folder-escape` 0.4 %, as closed). Left:
-  the panels and the palette show over the page on Windows and Linux only where the page leaves room.
+  key monitor of the window as AppKit's `startDismissMonitors` (`bookmarks-folder-escape` 0.4 %, as closed). On
+  Windows and Linux a page is a child window that covers the window's drawing, so each page holder leaves out what
+  the window draws over it (`platform::over_pages`: the panels, the palette, the tab switcher, the floating sidebar
+  and the link pill mark themselves, and the holder's window region or X shape cuts them out), and they show and
+  take clicks there.
 - Current-URL action visibility (0.15 s in, 0.12 s out), the trailing URL mask. GPUI: while the pointer is over the
   sidebar of the key window, Copy Link (⇧⌘C) and the site's controls (AppKit's drawn glyph) fade in at the address
   row's end and the address fades out before them. The address itself turns transparent over the 16 pt before them
@@ -755,8 +760,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   from Sidebar and Delete Easel… with the Mac app's question). Edit Pinned Page ▸ Edit Pinned URL… asks for the page
   in AppKit's alert, filled with the pinned page, and keeps it as the core normalizes it (`edit-pinned-url`, `-away`:
   the slash shows in both, 0.2 %; `-again`, `-back` 0.2 %); Add Split View on the tab shown and Open in Split View on
-  another are in the menu as AppKit has them (`window/split.rs` does the rest). Left: the menu on Windows and Linux,
-  and the alerts there (`openarc_native::prompt` answers nothing off the Mac).
+  another are in the menu as AppKit has them (`window/split.rs` does the rest). On Windows and Linux every menu
+  `MenuAnchor` shows is the shell's own (`ui/popup_menu.rs`, under **What GPUI gives and what it lacks**), and the
+  alerts and prompts its items ask in are the shell's dialogs (`ui/dialogs.rs`).
 
 ### Pinned section, Favorites, folders
 
@@ -1249,8 +1255,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   again off screen (`Window::render_to_image`, GPUI patch 0017, no screen capture) and cut to the view, at most 480
   pixels wide (`note-switcher` 0.8 %, `easel-switcher` 1.1 %; the GPUI copy takes Control-Tab's action through the
   control file there, as a background window's GPUI view never sees Control-Tab, which the system keeps for its key
-  view loop). Left: on Windows and Linux the pages cover the panel, and a page with the keyboard keeps Control-Tab and the release of
-  Control from the shell.
+  view loop). On Windows and Linux the panel shows over the page (the page holder leaves it out, `over_pages`),
+  Control-Tab is kept from pages with the window's other shortcuts, and as a page's own window keeps Control's
+  release from the shell, the switcher watches the keyboard's state while it is open (`openarc_native::control_down`:
+  the UI thread's key state on Windows, the X server's modifiers on Linux) and shows the chosen tab once Control is
+  up (`switcher-from-page`).
 - Floating menus (0.1 s in, 0.07 s out, scale 0.95 around the tail; `BrowserFloatingMenu`). GPUI
   (`ui/floating_menu.rs`, the + over the dock): on the Mac its window grows from 0.95 around the tail (30 pt in from
   its trailing edge, at its bottom) over 0.1 s while it fades in over 0.05 s, and shrinks back while fading out over
@@ -1905,8 +1914,12 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   0.4–0.8 s a background copy can take is the idle system's pacing of a background process (**Limits of the loop
   now**).
 - **Materials.** On the Mac the window blurs what lies behind it with the AppKit interface's material and tint
-  while the blurred background setting is on (**Window**); Windows and Linux draw it solid. On the Mac, popovers show `NSPopover`'s material behind their card (`oa_native_popover_material`); Windows and
-  Linux keep solid fills.
+  while the blurred background setting is on (**Window**); Windows 11 shows Mica there (`platform::set_window_blur`),
+  Linux draws it solid (X11 has no blur to ask for). On the Mac, popovers show `NSPopover`'s material behind their
+  card (`oa_native_popover_material`); Windows' context menus stand on the system's acrylic
+  (`DWMSBT_TRANSIENTWINDOW`, `openarc_native::set_acrylic_backdrop`) as its own menus do, and the other pop-ups keep
+  solid fills. Windows rounds every pop-up window of the shell with its own 8-point corners (`DWMWCP_ROUND`) and the
+  cards in them stay square (`platform::popup_card_corner`), so menus, dialogs, prompts and trays share one corner.
 - **Icons.** On the Mac the chrome's symbols are SF Symbols drawn by AppKit at the size and weight the AppKit
   interface asks for (`ui/symbols.rs`); elsewhere the shell's own icons (`Desktop/openarc-shell/assets/icons`) stand
   in.
@@ -1917,8 +1930,25 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 - **Text.** GPUI's text system with the system font (SF Pro on the Mac) matches metrics, not pixels; the parity
   check allows glyph-edge differences.
 - **Menus and pop-ups.** App menus are GPUI's; context menus are the system's on the Mac (`MenuAnchor`, an `NSMenu`)
-  and not shown yet on Windows and Linux. Anything over a page there (the command bar, find, prompts, tooltips) is a
-  pop-up window of its own, as a page is a child window that covers GPUI's drawing.
+  and the shell's own on Windows and Linux (`ui/popup_menu.rs`): a pop-up window per menu and submenu over the browser
+  window, drawn as the platform draws its menus (Windows 11: 32 pt rows, 4 pt rounded highlights in an 8 pt card,
+  Segoe UI 14, shortcuts as Ctrl+Shift+C; GNOME: 30 pt rows, 6 pt highlights in a 12 pt card, shortcuts as
+  Shift+Ctrl+C), nested items as submenus, the Mac's sharing services left out. The arrows, Home, End, Return,
+  Space, Escape and a row's first letter choose; a click elsewhere or the app going to the background closes it.
+  A page's menu comes from the Chrome engine there (`PageEvent::ContextMenu`, Chrome's own suppressed): Chrome's items
+  for a link, a picture, a selection, a field (spelling guesses, edit commands) or the page, run through
+  `PageEngine::context_command` (`window/page_menu.rs`). Alerts, prompts and confirmations (`ui/dialogs.rs`: what the
+  Mac asks in `openarc_native`'s alerts and sheets, the pages' JavaScript dialogs, and GPUI's `Window::prompt`, such as
+  the engine's Relaunch Now or Later) are a pop-up window over the window, as Windows 11's content dialog or GNOME's
+  alert dialog, the window under it taking no clicks until it answers. Anything else over a page there (the command
+  bar, find, prompts, tooltips) is a pop-up window of its own, or the page holder leaves it out (`over_pages`), as a
+  page is a child window that covers GPUI's drawing. Checked on Linux (`linux_check.py`, Xvfb, the Chrome engine,
+  2026-12-10): `page-menu` (Back, Forward, Reload, View Page Source, Inspect), `page-menu-chosen` (its first letter and
+  Return open the page's source), `row-menu`, `dialog-confirm`, `-prompt`, `-answered` (a page's confirm and prompt,
+  answered with Return), `app-dialog`, `-cancelled` (Clear Archive's question, Escape), `switcher-from-page` (Control
+  held over a focused page shows the switcher over it) and `switcher-chosen` (its release shows the chosen tab); the
+  system web view's pages pass the dialog steps on Linux and Windows too. Without a compositor (Xvfb) the pop-ups'
+  rounded corners show black.
 - **Accessibility.** AccessKit with identifiers, roles and labels; the AppKit interface's identifiers are the
   contract.
 

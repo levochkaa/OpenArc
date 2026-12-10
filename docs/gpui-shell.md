@@ -63,7 +63,11 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
   covers whatever GPUI draws under it, so anything over a page is a window of its own: the command bar is a pop-up
   the browser window owns (`WindowKind::PopUp`, its owner and place set from the message loop, corners rounded by
   DWM). GPUI's corner overlay is under the page's window there, so the page holder itself is rounded with a
-  window region; on Linux, with the X Shape extension (its corners unsmoothed).
+  window region; on Linux, with the X Shape extension (its corners unsmoothed). What the window itself draws over a
+  page (bookmark folder panels, the toolbar palette, the tab switcher, the floating sidebar, the link pill) marks
+  itself (`platform::over_pages::marker`), and the holder's region or shape leaves those parts out, so they show and
+  take clicks over the page. Context menus are pop-up windows the shell draws (`ui/popup_menu.rs`), and so are its
+  alerts and questions and the pages' JavaScript dialogs (`ui/dialogs.rs`).
 - **Linux (X11):** CEF's message loop runs the thread. Chromium's loop there is its own epoll pump, which never
   iterates GLib or reads GPUI's event loop, so GPUI exposes its calloop descriptor
   (`patches/0004-linux-attached.patch`) and the CEF layer watches it on a thread and posts a task to the UI thread
@@ -305,6 +309,7 @@ message hook, since CEF's loop has no call for GPUI. Nothing of Helium's or unde
 | Engine per site (`browser.settings.siteEngines`, streaming sites) | done | — | — |
 | Engines switched while running (WebKit, Ladybird beside a Chromium engine) | done | — | — |
 | Quit: pages close, the engine's loop ends, no helper left | done (both engines) | done (closing the window) | done |
+| Context menus, dialogs, panels over pages | the system's (`NSMenu`, `NSAlert`) | the shell's pop-ups (Windows 11 look, acrylic menus) | the shell's pop-ups (GNOME look) |
 
 Checked live on the Mac (cua-driver, isolated copy): the window opens with the saved session; ⌘T opens the command
 bar over the page; typed text resolves through the core; Return opens the page in a new tab; titles and loading
