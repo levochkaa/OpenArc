@@ -1990,7 +1990,7 @@ window (`page-dialogs.patch` keeps `BrowserView::Show`, `ShowInactive` and `Acti
 tab would show it); each page's contents sit in a views widget that is a child window of the shell's page holder
 (`hosted-pages.patch`), and Chrome's active tab follows the page shown or focused, as permission prompts need; a
 page added to the hidden browser leaves the page in use active, and an extension's popup the shell shows never
-becomes it. Embedding table version 7 (`openarc_embed.h`): version 6 added the download folder and the extension
+becomes it. Embedding table version 8 (`openarc_embed.h`): version 6 added the download folder and the extension
 calls (`embed_extensions.cc`); version 7 gives Windows and Linux what the Mac's layer reports and takes: the built-in
 blocker's request filter (`embed_content_blocking.cc`) and each new document's scripts, what a page plays with its
 media controls, the page's renderer process, element fullscreen (Escape in the page ends it), the link under the
@@ -1999,6 +1999,12 @@ and before a link opened elsewhere (a Shift-click opens Peek), the page's contex
 prompt for the shell to draw (`embed-pages.patch`: Chrome's own would anchor to the hidden window), a modifier's
 release, evaluate, Save Page, zoom, content settings and Reload past the cache. Pages count as OpenArc's to Chrome
 (`g_is_page`) there too, so a page's popup becomes a tab and Developer Tools open in a window of their own.
+Version 8 hands the shell a page's beforeunload question (Chrome's app-modal dialog, `tab_modal_dialog_manager.cc`)
+and its HTTP sign-in prompt (`login_handler_views.cc`, answered with `page_login_answer`; until the shell draws its
+form, the prompt is cancelled), and prints through the system's print dialog (`page_print`, Chrome's basic printing:
+Chrome's print preview is a dialog of the hidden window). In Chrome's process on Linux Chrome rewrites its process
+title over its arguments, so `std::env::args()` read one long string there (a copy's runtime suffix took the rest of
+the line with it); the shell reads the arguments Chrome hands it at attach (`launch::args`).
 
 Both platforms play the same scenario: `script/gpui_shell/checks.py`, the parity scenario's steps without the
 pointer's and then the engine's own, through `linux_check.py` and `windows_check.py`. The engine's steps:
@@ -2018,7 +2024,9 @@ keeps its key, each further one is kept under the key and its username, which th
 style hides an ad slot), `handover-sign-in` and `handover-app-link` (a sign-in callback and an app's link go to the
 shell; the page stays), `fullscreen-in` and `fullscreen-escape` (the Fullscreen API takes the window and Escape in
 the page gives it back), `media-playing`, `mini-player`, `mini-player-paused` (a tab playing off screen gets a mini
-player whose button pauses it through the Media Session), `renderer-names` (the task manager's names) and `sandbox`
+player whose button pauses it through the Media Session, its controls the shell's own icons), `renderer-names` (the task
+manager's names), `beforeunload-asked`, `-stayed`, `-asked-again`, `-reloaded` (a reload asks in the shell's dialog;
+Escape stays, Return reloads) and `sandbox`
 (the renderers run sandboxed).
 
 Checked live on Windows 11 (the laptop, `script/gpui_shell/windows_check.py`, 2026-12-08): 60 of 60 steps, the
