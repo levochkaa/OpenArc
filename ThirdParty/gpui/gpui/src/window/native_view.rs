@@ -359,12 +359,40 @@ impl Element for NativeViewElement {
             offset,
             scale,
             corner_radii: self.0.0.corner_radii.get().scale(window.scale_factor()),
+            erases_outside: false,
             background: self.0.0.background.get(),
         });
     }
 }
 
 impl Window {
+    /// Makes what was painted so far inside `bounds` but outside its rounded `corner_radii` transparent, within the
+    /// current clip, as a layer's corner radius cuts what it holds: what lies behind the window shows there, a
+    /// translucent window's background included. What is painted after it draws over it as usual. Only the macOS
+    /// renderer erases; elsewhere nothing changes.
+    pub fn erase_outside_corners(&mut self, bounds: Bounds<Pixels>, corner_radii: Corners<Pixels>) {
+        let scale_factor = self.scale_factor();
+        let bounds = self.snap_bounds(bounds);
+        let content_mask = self.snapped_content_mask();
+        if bounds.intersect(&content_mask.bounds).is_empty() {
+            return;
+        }
+        // An id no view has, a new one for each eraser, so the scene keeps them all.
+        let id = NativeViewId(u64::MAX / 2 + self.next_frame.scene.paint_operations.len() as u64);
+        self.next_frame.scene.insert_primitive(PaintNativeView {
+            order: 0,
+            id,
+            hitbox_id: HitboxId::none(),
+            bounds,
+            content_mask,
+            offset: Point::default(),
+            scale: 1.,
+            corner_radii: corner_radii.scale(scale_factor),
+            erases_outside: true,
+            background: Hsla::transparent_black(),
+        });
+    }
+
     /// Tells the platform which native view, if any, the focused handle belongs to.
     pub(super) fn sync_native_view_focus(&mut self) {
         self.native_views.retain(|view| view.strong_count() > 0);

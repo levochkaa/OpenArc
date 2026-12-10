@@ -1501,6 +1501,8 @@ fn write_instances(scene: &Scene, writer: &mut InstanceBufferWriter) -> Result<I
                     bottom_right: native_view.corner_radii.bottom_right * scale,
                     bottom_left: native_view.corner_radii.bottom_left * scale,
                 },
+                erases_outside: native_view.erases_outside as u32,
+                padding: [0; 3],
             }
         }))?,
     })
@@ -1703,6 +1705,9 @@ pub struct NativeViewBounds {
     pub bounds: Bounds<ScaledPixels>,
     pub content_mask: ContentMask<ScaledPixels>,
     pub corner_radii: Corners<ScaledPixels>,
+    /// Nonzero for an eraser, which erases only outside the rounded corners.
+    pub erases_outside: u32,
+    pub padding: [u32; 3],
 }
 
 #[cfg(any(test, feature = "bench-support", feature = "test-support"))]

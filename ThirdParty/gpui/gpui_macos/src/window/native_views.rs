@@ -528,7 +528,12 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
     // The scene's native views are sorted by draw order, so the ones painted
     // later, which belong in front, come last.
     let mut stacking = Vec::new();
-    for placement in &scene.native_views {
+    // Erasers are no views.
+    for placement in scene
+        .native_views
+        .iter()
+        .filter(|native_view| !native_view.erases_outside)
+    {
         if !stacking.contains(&placement.id) {
             stacking.push(placement.id);
         }

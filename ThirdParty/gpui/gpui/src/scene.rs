@@ -1211,6 +1211,9 @@ pub struct PaintNativeView {
     pub scale: f32,
     /// The radii of the view's corners on its bounds, before the scale.
     pub corner_radii: Corners<ScaledPixels>,
+    /// No view, but an eraser ([`crate::Window::erase_outside_corners`]): it erases only what lies inside its
+    /// bounds and outside their rounded corners.
+    pub erases_outside: bool,
     /// The color to show where the view has not caught up with these bounds,
     /// or a transparent color for none.
     pub background: Hsla,

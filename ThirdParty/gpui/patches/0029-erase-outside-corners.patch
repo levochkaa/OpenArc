@@ -1,0 +1,146 @@
+Erasers: Window::erase_outside_corners makes what was painted inside a rect but outside its rounded corners
+transparent, as a layer's corner radius cuts what it holds, so a translucent window's background shows there. It is
+the native view pass's primitive with no view (`PaintNativeView::erases_outside`): the Metal shader takes away what
+lies outside the rounded rect instead of inside it, the macOS window leaves erasers out of its views' stacking, and
+other platforms ignore them.
+
+diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
+index 7bbe681c..f92f75c8 100644
+--- a/gpui/src/scene.rs
++++ b/gpui/src/scene.rs
+@@ -1211,6 +1211,9 @@ pub struct PaintNativeView {
+     pub scale: f32,
+     /// The radii of the view's corners on its bounds, before the scale.
+     pub corner_radii: Corners<ScaledPixels>,
++    /// No view, but an eraser ([`crate::Window::erase_outside_corners`]): it erases only what lies inside its
++    /// bounds and outside their rounded corners.
++    pub erases_outside: bool,
+     /// The color to show where the view has not caught up with these bounds,
+     /// or a transparent color for none.
+     pub background: Hsla,
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index 71e7ef5f..4bfe8814 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -791,6 +791,11 @@ impl HitboxId {
+ }
+ 
+ impl HitboxId {
++    /// An id no hitbox has, for a primitive that takes no mouse input.
++    pub(crate) const fn none() -> Self {
++        Self(u64::MAX)
++    }
++
+     /// Checks if the hitbox with this ID is currently hovered. Returns `false` during keyboard
+     /// input modality so that keyboard navigation suppresses hover highlights. Except when handling
+     /// `ScrollEvent`, this is typically what you want when determining whether to handle mouse
+diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
+index 7839fe66..17a412b5 100644
+--- a/gpui/src/window/native_view.rs
++++ b/gpui/src/window/native_view.rs
+@@ -359,12 +359,40 @@ impl Element for NativeViewElement {
+             offset,
+             scale,
+             corner_radii: self.0.0.corner_radii.get().scale(window.scale_factor()),
++            erases_outside: false,
+             background: self.0.0.background.get(),
+         });
+     }
+ }
+ 
+ impl Window {
++    /// Makes what was painted so far inside `bounds` but outside its rounded `corner_radii` transparent, within the
++    /// current clip, as a layer's corner radius cuts what it holds: what lies behind the window shows there, a
++    /// translucent window's background included. What is painted after it draws over it as usual. Only the macOS
++    /// renderer erases; elsewhere nothing changes.
++    pub fn erase_outside_corners(&mut self, bounds: Bounds<Pixels>, corner_radii: Corners<Pixels>) {
++        let scale_factor = self.scale_factor();
++        let bounds = self.snap_bounds(bounds);
++        let content_mask = self.snapped_content_mask();
++        if bounds.intersect(&content_mask.bounds).is_empty() {
++            return;
++        }
++        // An id no view has, a new one for each eraser, so the scene keeps them all.
++        let id = NativeViewId(u64::MAX / 2 + self.next_frame.scene.paint_operations.len() as u64);
++        self.next_frame.scene.insert_primitive(PaintNativeView {
++            order: 0,
++            id,
++            hitbox_id: HitboxId::none(),
++            bounds,
++            content_mask,
++            offset: Point::default(),
++            scale: 1.,
++            corner_radii: corner_radii.scale(scale_factor),
++            erases_outside: true,
++            background: Hsla::transparent_black(),
++        });
++    }
++
+     /// Tells the platform which native view, if any, the focused handle belongs to.
+     pub(super) fn sync_native_view_focus(&mut self) {
+         self.native_views.retain(|view| view.strong_count() > 0);
+diff --git a/gpui_apple/src/metal_renderer.rs b/gpui_apple/src/metal_renderer.rs
+index 471397c6..10b974d0 100644
+--- a/gpui_apple/src/metal_renderer.rs
++++ b/gpui_apple/src/metal_renderer.rs
+@@ -1501,6 +1501,8 @@ fn write_instances(scene: &Scene, writer: &mut InstanceBufferWriter) -> Result<I
+                     bottom_right: native_view.corner_radii.bottom_right * scale,
+                     bottom_left: native_view.corner_radii.bottom_left * scale,
+                 },
++                erases_outside: native_view.erases_outside as u32,
++                padding: [0; 3],
+             }
+         }))?,
+     })
+@@ -1703,6 +1705,9 @@ pub struct NativeViewBounds {
+     pub bounds: Bounds<ScaledPixels>,
+     pub content_mask: ContentMask<ScaledPixels>,
+     pub corner_radii: Corners<ScaledPixels>,
++    /// Nonzero for an eraser, which erases only outside the rounded corners.
++    pub erases_outside: u32,
++    pub padding: [u32; 3],
+ }
+ 
+ #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
+diff --git a/gpui_apple/src/shaders.metal b/gpui_apple/src/shaders.metal
+index 35c943cf..d3666ccd 100644
+--- a/gpui_apple/src/shaders.metal
++++ b/gpui_apple/src/shaders.metal
+@@ -1026,12 +1026,14 @@ fragment float4 native_view_fragment(
+     NativeViewVertexOutput input [[stage_in]],
+     constant NativeViewBounds *native_views [[buffer(SurfaceInputIndex_Surfaces)]]) {
+   NativeViewBounds native_view = native_views[input.native_view_id];
+-  if (!has_rounded_corners(native_view.corner_radii)) {
+-    return float4(0., 0., 0., 1.);
++  float inside = 1.;
++  if (has_rounded_corners(native_view.corner_radii)) {
++    float distance = quad_sdf(input.position.xy, native_view.bounds,
++                              native_view.corner_radii);
++    inside = saturate(0.5 - distance);
+   }
+-  float distance = quad_sdf(input.position.xy, native_view.bounds,
+-                            native_view.corner_radii);
+-  return float4(0., 0., 0., saturate(0.5 - distance));
++  // An eraser takes away what lies outside the corners; a view's hole, what lies inside them.
++  return float4(0., 0., 0., native_view.erases_outside != 0 ? 1. - inside : inside);
+ }
+ 
+ float4 hsla_to_rgba(Hsla hsla) {
+diff --git a/gpui_macos/src/window/native_views.rs b/gpui_macos/src/window/native_views.rs
+index e7f8230a..0c77ac64 100644
+--- a/gpui_macos/src/window/native_views.rs
++++ b/gpui_macos/src/window/native_views.rs
+@@ -528,7 +528,12 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
+     // The scene's native views are sorted by draw order, so the ones painted
+     // later, which belong in front, come last.
+     let mut stacking = Vec::new();
+-    for placement in &scene.native_views {
++    // Erasers are no views.
++    for placement in scene
++        .native_views
++        .iter()
++        .filter(|native_view| !native_view.erases_outside)
++    {
+         if !stacking.contains(&placement.id) {
+             stacking.push(placement.id);
+         }

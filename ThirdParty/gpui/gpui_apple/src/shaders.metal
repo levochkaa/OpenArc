@@ -1026,12 +1026,14 @@ fragment float4 native_view_fragment(
     NativeViewVertexOutput input [[stage_in]],
     constant NativeViewBounds *native_views [[buffer(SurfaceInputIndex_Surfaces)]]) {
   NativeViewBounds native_view = native_views[input.native_view_id];
-  if (!has_rounded_corners(native_view.corner_radii)) {
-    return float4(0., 0., 0., 1.);
+  float inside = 1.;
+  if (has_rounded_corners(native_view.corner_radii)) {
+    float distance = quad_sdf(input.position.xy, native_view.bounds,
+                              native_view.corner_radii);
+    inside = saturate(0.5 - distance);
   }
-  float distance = quad_sdf(input.position.xy, native_view.bounds,
-                            native_view.corner_radii);
-  return float4(0., 0., 0., saturate(0.5 - distance));
+  // An eraser takes away what lies outside the corners; a view's hole, what lies inside them.
+  return float4(0., 0., 0., native_view.erases_outside != 0 ? 1. - inside : inside);
 }
 
 float4 hsla_to_rgba(Hsla hsla) {

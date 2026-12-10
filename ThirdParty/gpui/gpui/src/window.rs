@@ -791,6 +791,11 @@ impl HitboxId {
 }
 
 impl HitboxId {
+    /// An id no hitbox has, for a primitive that takes no mouse input.
+    pub(crate) const fn none() -> Self {
+        Self(u64::MAX)
+    }
+
     /// Checks if the hitbox with this ID is currently hovered. Returns `false` during keyboard
     /// input modality so that keyboard navigation suppresses hover highlights. Except when handling
     /// `ScrollEvent`, this is typically what you want when determining whether to handle mouse
