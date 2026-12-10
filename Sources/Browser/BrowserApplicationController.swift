@@ -1527,7 +1527,9 @@ NSMenuDelegate, NSUserInterfaceValidations {
     func addAddonToWebKitPages(_: Any?) {
         guard let model = activeChromeModel, let item = model.webKitAddonStoreItem,
               let profileKey = model.webKitExtensionProfileKey else { return }
-        let window = NSApp.keyWindow
+        // The prompt is a sheet on the browser window even while another app is in front, where an app-modal alert
+        // would only ask for attention.
+        let window = NSApp.keyWindow ?? activeBrowserWindow
         Task { await BrowserWebKitExtensionHost.host(forProfileKey: profileKey).installAddon(item, window: window) }
     }
 
