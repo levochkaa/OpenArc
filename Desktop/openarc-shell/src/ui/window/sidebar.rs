@@ -1984,8 +1984,9 @@ impl BrowserWindow {
             Self::render_sweep(progress, title_left, width - trailing)
         }))
         .children(peek_badge.map(|url| {
-            // The site's icon, or a globe in the secondary text's color, as AppKit's badge falls back.
-            let icon = match favicons::page_or_site_icon(&url) {
+            // The card page's own icon, or a globe in the secondary text's color, as AppKit's badge falls back: not
+            // another page's of its site.
+            let icon = match favicons::icon(&url) {
                 Some(image) => gpui::img(image).size_full().into_any_element(),
                 None => {
                     let side = f32::from(PEEK_BADGE_SIZE - px(6.));
