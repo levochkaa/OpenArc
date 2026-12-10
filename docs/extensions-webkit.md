@@ -110,9 +110,10 @@ The profile's key is its Chromium data folder: `<CEF-root>/Default` for the wind
 The shell's WebKit pages run the same extensions the same way, from the same files, so both interfaces share one library per profile:
 
 - The core's `extensions::webkit_pages` (`Core/openarc-core/src/extensions/webkit_pages.rs`) reads what a profile runs: the enabled records of `WebKit Extensions/extensions.json` (the add-ons) and Chromium's enabled extensions (`installed_extension_files`, granted the manifest's permissions), and stages, commits and removes add-ons in the Mac app's record format (Swift's `Codable` shapes, ISO 8601 dates).
-- `engine::webkit::sync_extensions` hands that list to the WebKit layer as a new page opens, at most every 5 seconds per profile, and at once after an install or removal; an extension Chromium installed or switched since reaches pages opened after that.
+- `engine::webkit::sync_extensions` hands that list to the WebKit layer as a new page opens, at most every 5 seconds per profile, and at once after an install or removal, or when a window sees Chromium's extensions change (`chromium_extensions_changed`, as the Mac app's `browserChromiumExtensionsDidChange`).
+- Once a launch, as a profile's pages first run its extensions, its add-ons whose daily check is due are looked up on AMO; a newer version is downloaded, checked against AMO's checksum, read by WebKit and takes the old one's place in a new `Installed` folder, its grants and settings kept (`webkit_addons::update_addons`, the core's `addons_due_for_update`, `stage_addon_update`, `commit_addon_update`). Checked live next to the Mac app (`webkit-addon-update`, `OPENARC_PARITY_ENGINE=webkit`): Dark Reader recorded at 4.0 and never checked went to 4.9.137 in both on their first WebKit page, 2026-12-10.
 - The layer's `OpenArcShellExtensionHost` (`Desktop/openarc-webkit/shim/openarc_webkit_mac.m`) is `BrowserWebKitExtensionHost` in Objective-C: one `WKWebExtensionController` per profile key with the Mac app's controller identifier (so extension storage is shared too), normal and private windows, pages as tabs, private access from Allow in Incognito, runtime permission requests declined, new tabs through the shell, closing a tab as a page closing itself. A private window's pages use the window profile's host.
-- View › Add Add-on to WebKit Pages (`ui/window/webkit_addons.rs`) downloads the add-on from AMO, checks AMO's checksum, unpacks it, has WebKit read it, then asks with the Mac app's words; View › Add-ons in WebKit Pages lists the profile's add-ons and removes one after asking, with its WebKit storage.
+- View › Add Add-on to WebKit Pages (`ui/window/webkit_addons.rs`) downloads the add-on from AMO, checks AMO's checksum, unpacks it, has WebKit read it, then asks with the Mac app's words and the add-on's icon (GPUI's `Window::prompt_with_icon`, patch 0028); View › Add-ons in WebKit Pages lists the profile's add-ons and removes one after asking, with its WebKit storage.
 - Both need macOS 15.4, as `WKWebExtension` does; earlier systems run none.
 
 ## Private browsing
@@ -147,7 +148,6 @@ On the Mac, the seven extensions of a real Chromium profile (uBlock Origin Lite,
 - **APIs WebKit lacks**: `notifications` (stubbed in adapted backgrounds), `idle` (stubbed), `contextMenus`/`menus` on iOS, `fontSettings`, `sidePanel`, `offscreen`, `userScripts`, `downloads`, `history`, `bookmarks`, `privacy`, `proxy`, `contextualIdentities`, `identity`, `management`, `webNavigation.onCreatedNavigationTarget`.
 - **Native messaging** has no app on the other end; Bitwarden's and 1Password's desktop integrations do not connect.
 - **Mac WebKit pages** have no action buttons or popups yet.
-- **The GPUI shell** checks no add-on for updates: the Mac app's interface does, for the library both share. Its install prompt shows no add-on icon (GPUI's prompts take none).
 - **Mozilla's signature** on add-ons is not verified (see above).
 
 ## App Store

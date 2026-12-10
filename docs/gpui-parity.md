@@ -519,7 +519,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   the rebuilt engine shows no zoom bubble of Chrome's in GPUI's card (`peek-front-zoomed` 0.5 %, `peek-card-zoomed`
   0.7 %, 2026-12-08). `peek-zoomed` in the background still reaches only AppKit's card: a background GPUI app
   has no active window. Open In's menu is unchecked live. Undo, or Restore Last Closed Tab, opens a closed card again on the
-  page it showed ("Undo Close Peek", checked in GPUI). Left: links from pinned tabs to other sites (link rules).
+  page it showed ("Undo Close Peek", checked in GPUI). With Settings' Peek for links from pinned tabs to other sites
+  on, a pinned tab's or a Favorite's clicked link to another site than the one it shows and its pinned one opens in
+  Peek and the tab keeps its page (`peeks_link`, the Chrome engine's `peeksLinkToURLString:`, the core's
+  `peeks_link_from_pinned_tab`); `pinned-peek` 0.3 % (the card over the page in both, 2026-12-10). Left: the shell's CEF
+  and WebKit pages do not ask yet, and the row shows no Peek badge where AppKit's does.
 - Incognito windows. GPUI: File ▸ New Incognito Window (⇧⌘N) opens a window of its own session beside the front
   one, which nothing saves and the profile's windows do not share; its pages keep no data (the engine's ephemeral
   pages, through the shim). It is a dark slate without Spaces: Incognito Tabs heads its tabs, the dock has no
@@ -1115,8 +1119,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   other apps (on by default) takes web links, and anything else opens as a new tab of the front window, which
   comes forward unless the app started with `--no-activate`. Handoff and Notify Me's notifications take the same
   way. Steps `link-small-window` 0.2 % and `link-new-tab` 0.2 % (each in a run of its own: `open -g -a` with each
-  copy, the setting written before launch). Left: a link that starts the app (opened before the first window sets
-  the hand-off up) is unchecked.
+  copy, the setting written before launch). A link that starts the app opens too: the shell takes `GetURL` and
+  `OpenDocuments` Apple events from `applicationWillFinishLaunching` on (before GPUI's delegate, and on the Chrome
+  engine before any delegate) and keeps links until its first window opens them (`page_tools::capture_launch_links`;
+  `link-starts-app` 0.3 %, both copies quit and started with the link, 2026-12-10; it was lost before).
 - Dragging the address out of the address row (`BrowserPageLinkDrag`). GPUI: past 4 pt the window starts an AppKit
   dragging session with the page's link, title and recorded icon in the same capsule; a click still opens the
   command bar.
@@ -1137,10 +1143,14 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   for the commands it does: `ui/shortcut_overrides.rs`), and `upload` into the field, its label or the field a
   click opens, through DevTools' `DOM.setFileInputFiles` (steps `agent-bookmarks`, `agent-bookmarks-query`,
   `agent-commands` alike, `agent-commandbar` 1.0 %, `agent-split` 0.6 %, `agent-command` 0.0 %, `agent-upload` and
-  `agent-upload-label` 0.5 %, the chosen files named on the page). Left: `commands` names as available what the
-  shell has an action for, so commands AppKit enables only for a page state (Stop Loading while loading, Go Back
-  with a page behind) answer available, and the 44 commands the shell does not do answer unavailable; a
-  `commandbar` row of a bookmark says `history`.
+  `agent-upload-label` 0.5 %, the chosen files named on the page). `commands` and `command` answer as the window's
+  state allows each command, by the Mac app's `isCommandBarActionAvailable` rules (`command_rows::can_do_command`,
+  which the command bar's rows use too): Stop Loading while a page loads, Go Forward with a page ahead, Reset Tab away
+  from its pinned page, Collapse and Expand All Folders, the zoom limits, Jump to Selection off. ⌘1 to ⌘8 show the
+  sidebar's tab at that place and ⌘9 the last, a Split View counted once, as the Mac app's hidden Tabs items do.
+  `agent-commands` and `agent-commands-loading` (slow.html held for 20 s) list the same availability in both,
+  Stop Loading on only while loading (2026-12-10); a bookmark's `commandbar` row says `bookmark`. Left: Translate
+  Page, Mute All Tabs, Show iPhone Tabs and the four Add Split View to … sides, which the shell does not do.
 - Plugins (`BrowserPlugins`, `BrowserPluginHost`; docs/plugins.md). GPUI: `crate::plugins` reads
   `<config>/plugins`, keeps the Mac app's `plugins.json` and storage beside the profiles (approvals carry between the
   interfaces), shows the consent panel (`openarc_native::plugins::consent`, the AppKit panel's title, lines and
@@ -1166,8 +1176,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   the theme's 40 pt rows), `plugin-off` 1.2 %. AppKit's fix from the comparison: in the background its toast showed
   nowhere and its view opened at the screen's corner, as both went to the active window; they now go over the
   frontmost browser window. `link.opening` is asked for each web link another app opens with the shell (below,
-  **Links from other apps**). Left: a theme's
-  metrics, type and hidden parts (as for the folder's themes); Linux and Windows have no sandbox for the host, so
+  **Links from other apps**). A plugin's theme takes its metrics, type and hidden parts as a folder's does (below,
+  **Theme**). Left: Linux and Windows have no sandbox for the host, so
   plugins there stay off with the core's reason.
 
 ### Over the page
@@ -1358,10 +1368,14 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
     0.2 %, `devtools-left` 0.3 %, `devtools-window` 0.1 %, each `-closed` 0.1–0.2 %, the tools' window frames the
     same in both (337 by 800 at the right and left, 1042 by 259 at the bottom, 640 by 640 undocked);
     `devtools-window-menus` 0.7 %: Dock Developer Tools to Right in both, only Enter Full Screen's shortcut reading
-    ⌃⌘F in AppKit and F in GPUI while the undocked tools are there (2026-12-08). Left: the tools stay hidden in a
-    Split View (AppKit lays them in the focused pane); a tab dropped on docked tools is not moved to their window;
-    CEF's and Ladybird's tools are not docked yet (WebKit's Web Inspector docks inside its page, as WebKit attaches
-    it), and Windows and Linux keep the engine's window.
+    ⌃⌘F in AppKit and F in GPUI while the undocked tools are there (2026-12-08). In a Split View each pane's tools
+    lie in its pane under its bar, off the focused pane's ring, as AppKit lays them (`devtools-split-open` 0.4 %,
+    run by name after `agent-consent`, 2026-12-10). The shell's CEF pages open their tools in a window of their own
+    (Console and Network panels, the element picker, as AppKit's CEF tabs), which docks as the Chrome engine's does
+    (`OPENARC_PARITY_ENGINE=cef` `devtools-right` 0.6 %, the panels' own state apart). A tab dropped on another
+    window's docked tools or Peek card goes to that window (`window_number_at` counts a child window as its parent,
+    as AppKit's `onMoveTabsToWindow` does). Ladybird's tools are Firefox's, outside both interfaces, and WebKit's Web
+    Inspector docks inside its page in both. Left: Windows and Linux keep the engine's window.
   - Extension side panel (`window/side_panel.rs`), as `BrowserExtensionSidePanelNSView`: an action that asks for
     the panel (`chrome.sidePanel`, or one that ran by itself or failed with a `side_panel.default_path`) opens the
     extension's page beside the page's frame, 360 pt wide, 8 pt past it and as tall, a 38 pt header with its icon,
@@ -1674,8 +1688,14 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   - **Theme**: `<config>/themes/<name>.json` read through the core (`ui/interface_theme.rs`), its colors over the
     chrome's for each appearance, role by role; Settings applies it at once, and the choice and the file are read
     again at most once a second as windows draw. Step `interface-theme` 0.4 % (run by name: it writes a theme into
-    both copies' config folders). Not applied yet: its metrics, type, hidden parts and icons (the shell's sizes are
-    constants), and themes from plugins.
+    both copies' config folders). Its metrics and type size the sidebar's rows, gaps, corners, titles and the
+    Space's title, its family sets the row titles where the system has it, its hidden parts take away the navigation
+    buttons, the Spaces and the Library's buttons (their places kept), and a theme put in effect while a window is
+    open sets that window's sidebar width and where the address shows (`ui/theme.rs` `row_height()` and the rest,
+    `interface_theme::generation`). `interface-theme-layout` (Avenir Next at 15 pt × 1.1, 30 pt rows 2 pt apart,
+    6 pt corners, three parts hidden) shows the same rows, gaps and titles in both (2026-12-10; AppKit's fix from the
+    comparison: its Library box stayed with the Library button hidden). Left: its icons (the shell draws its own
+    symbols).
   - **Boosts** on or off: every window's open pages restyle or reload at once, as an edit brings them along.
   - **Recorded shortcuts** (`ui/shortcut_overrides.rs`): the overrides bind over the shell's keys at launch and after
     each change, an overridden command losing its default keys, and the menus list the new ones; commands the shell
@@ -1718,9 +1738,15 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
     (`Backend`) with an empty PostgreSQL and a mail sink on the Linux build host, reached through ssh; both copies
     sign in to one account with emailed codes, the AppKit copy makes a Space with a pinned page through its agent
     interface, and both show Accounts with Last synced, then the Space after starting again. Checked by hand the same
-    way: a Space, a pinned tab and a Boost (Library switch) made in either copy show in the other. Left: automatic
-    archiving of expired tabs through sync (the host offers no expiry schedule yet, as the AppKit desktop keeps it
-    off until restoring from the archive syncs), the archive list does not refresh on a pull. On Windows and Linux the session goes to the system's credential store through GPUI
+    way: a Space, a pinned tab and a Boost (Library switch) made in either copy show in the other. Expired Today
+    tabs archive by themselves as in the Mac app (`ui/window/auto_archive.rs`): without an account the profile's
+    first window looks every hour and as it comes forward, and archives the selected Space's Today tabs last shown
+    longer ago than Settings' Temporary Tabs time, without an Undo step; with one the host gives the core's expiry
+    sweeps the synced setting's time and the tabs the windows show (`expiry_scheduling_state`), and Settings shows
+    the synced setting (Off or a time) in place of the local one. `auto-archive-ready`, `auto-archive` (with
+    `--pointer`: Violet last shown long ago at 12 hours, gone from both once each copy comes forward, 0.1 %,
+    2026-12-10). Left: the archive list does not refresh on a pull; sync's expiry sweep is not checked live
+    against a server. On Windows and Linux the session goes to the system's credential store through GPUI
     (`openarc-account://<bundle id>.sync/auth-session`), built there but not signed in live yet.
 
   Automatic updates reach the Mac app's updater at once (`ui/updates.rs`); the update channel and edition are read
@@ -1729,8 +1755,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   rules do move pages to WebKit, [engine-switching.md](engine-switching.md#the-gpui-shell)), the split focus ring, Battery Saver, small-window and Peek
   options besides the small window for links from other apps, sound effects besides the capture sound, theme
   sharing,
-  new-document app. Left: web sign-in works on the Mac's Chrome engine and Ladybird only (see **Accounts** below); Export Data is
-  unavailable (the recovery export is the AppKit session model's); a profile's Open is unavailable (profiles belong
+  new-document app. Export Data (Advanced) saves the front window's session where the person chooses as the Mac
+  app's recovery export does (`OpenArc-session.json`, its `BrowserTabSessionSnapshot` shape, pretty-printed with
+  sorted keys: the core's `session_recovery_json`, unit-tested against that shape). Left: web sign-in works on the
+  Mac's Chrome engine and Ladybird only (see **Accounts** below); a profile's Open is unavailable (profiles belong
   to Spaces in the shell); Update Now reloads the lists the AppKit interface downloaded instead of downloading;
   Max's banner and feature pictures are drawn by the shim from `BrowserMaxSettingsViewController`'s and
   `BrowserMaxFeaturePicture`'s code; light mode is unchecked against AppKit. A field's text too long for it ends with
