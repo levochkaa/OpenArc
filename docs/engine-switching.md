@@ -135,7 +135,10 @@ their address, a tab moving from a Chromium engine carries its site's cookies, a
   (the layer counts the selected match, which WebKitGTK does not report); a page clicked takes the X input focus
   itself, as no window manager focuses a window inside another app's; the window's shortcuts reach the shell before
   the page (`reserve_key`). On an X server without DRI3 (Xvfb, a remote display) pages draw without WebKit's DMA-BUF
-  renderer, which would show them blank there.
+  renderer, which would show them blank there. Chromium's fork handler in its browser process gives every child a
+  new stack canary, also the children GLib forks to start WebKit's processes, which then aborted ("stack smashing
+  detected") before running the new program and left pages unloaded; the layer's own fork handler gives such a
+  child the parent's canary back.
 
 What the system's web view lacks or does otherwise there, and why:
 

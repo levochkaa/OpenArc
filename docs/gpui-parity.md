@@ -2005,3 +2005,30 @@ a moment without the focus, only while the user is away), with the system's corn
 Also seen on Linux under Xvfb: Mesa's device-select Vulkan layer waits forever on WSLg's Wayland socket while GPUI
 picks its GPU (`linux-run` sets `NODEVICE_SELECT=1`); without a compositor, tooltips and rounded pop-ups show black
 corners.
+
+## The system's web view on Windows and Linux
+
+WebView2 (Windows) and WebKitGTK (Linux) take the WebKit engine's place there
+([engine-switching.md](engine-switching.md#windows-and-linux-the-systems-web-view) has its shape and what it lacks).
+`windows_check.py --engine=webkit` and `linux_check.py --engine=webkit` play `checks.webview_scenario` on it, beside
+the Chromium engine the shell launched on: every tab on the web view at launch, a page, find with its count, a page a
+page opens keeping its opener, the shell's location prompt answering the page, a download into the run's folder,
+the shell's dialogs (confirm, then prompt) and context menu, the built-in blocker, and a live switch to the
+Chromium engine and back.
+
+Checked live on Linux (WSL, Xvfb, 2026-12-10, launched on CEF): 20 of 21 steps; the blocker's step lost its typed
+address to the context menu closing before it, and the same page blocked the ad and the tracker and hid the slot
+on the step after the switch back. It found what kept WebKitGTK's pages from loading in that process: Chromium's
+fork handler gives every child of the browser process a new stack canary, also the ones GLib forks to start
+WebKit's processes, which aborted ("stack smashing detected") before running them; the layer restores the canary
+in such a child. Also that `MessagePumpGlib` runs GLib's context there, and the layer's own pump beside it held
+loads for a minute.
+
+Checked live on Windows 11 (the laptop, 2026-12-10, launched on CEF): 19 of 21 steps; the blocker's two failed
+because the built-in blocker's lists were only in `chrome-engine`, beside the program a Chrome launch loads, and a
+launch on CEF found none (`windows-build` and `linux-build` now copy them beside `openarc` too). WebView2 itself
+answered every step: InPrivate pages, live switches both ways, the location prompt through the shell's prompt (the
+answer reaches the page, "Location granted"), the download in the run's folder, the dialogs and the context menu.
+A download once went to the Downloads folder in the home folder when the run's folder in the preferences had lost
+its backslashes (a run's own mistake, not the shell's: Settings fall back there for a folder that does not
+exist).
