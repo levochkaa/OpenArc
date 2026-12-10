@@ -10,6 +10,8 @@
 
 #include <cstdint>
 #include <functional>
+#include <string>
+#include <vector>
 
 namespace OpenArcX11 {
 
@@ -25,6 +27,12 @@ struct Event {
         Focused,
         Unfocused,
         Exposed,
+        // Something dragged from another window (XDND): over the window with its addresses known, moving, gone,
+        // dropped.
+        DragEnter,
+        DragMove,
+        DragLeave,
+        Drop,
     };
     Type type { Type::MouseMove };
     std::uint64_t window { 0 };
@@ -47,6 +55,10 @@ struct Event {
     unsigned keycode { 0 };
     // The text the key types, as one code point (0 for none).
     std::uint32_t code_point { 0 };
+    // The text the key typed through the input method (UTF-8), which may be a whole composition committed at once.
+    std::string text;
+    // What is dragged: the addresses of its text/uri-list.
+    std::vector<std::string> uris;
     bool repeat { false };
 };
 

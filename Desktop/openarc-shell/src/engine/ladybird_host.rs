@@ -665,6 +665,55 @@ pub fn dispatch(message: Value, cx: &mut gpui::App) {
             });
         }
         "reserved_key" => host.event(PageEvent::ReservedKey(page, number("id") as u32)),
+        "context_menu" => host.event(PageEvent::ContextMenu(page, context_menu_params(&message))),
+        "select" => {
+            let rows = message
+                .get("items")
+                .and_then(Value::as_array)
+                .map(|items| items.iter().map(select_row).collect())
+                .unwrap_or_default();
+            crate::ui::window::page_select::show(
+                page,
+                number("x") as f32,
+                number("y") as f32,
+                rows,
+                Box::new(move |chosen| send(json!({ "c": "select_answer", "page": page, "id": chosen }))),
+                cx,
+            );
+        }
+        "file_picker" => choose_files(page, flag("multiple"), cx),
+        "color_picker" => choose_color(page, text("color"), cx),
+        "print" => print_page(page, cx),
+        "message" => crate::ui::dialogs::alert_then(cx, &text("title"), &text("text"), &["OK"], |_, _| {}),
+        "notification" => {
+            let id = message.get("id").and_then(Value::as_u64).unwrap_or_default();
+            if let Some(replaced) = message.get("replaces").and_then(Value::as_u64) {
+                cx.dismiss_system_notification(&format!("ladybird-{replaced}")).detach();
+            }
+            // The site under the title, as the Mac app's banners show it.
+            let site = text("site");
+            let body = if site.is_empty() { text("body") } else { format!("{site}\n{}", text("body")) };
+            cx.show_system_notification(gpui::SystemNotification {
+                tag: format!("ladybird-{id}").into(),
+                title: text("title").into(),
+                body: body.into(),
+                actions: Vec::new(),
+            });
+        }
+        "notification_closed" => {
+            let id = message.get("id").and_then(Value::as_u64).unwrap_or_default();
+            cx.dismiss_system_notification(&format!("ladybird-{id}")).detach();
+        }
+        "read_clipboard" => {
+            let text = cx.read_from_clipboard().and_then(|item| item.text()).unwrap_or_default();
+            send(json!({ "c": "clipboard_answer", "id": message.get("id"), "text": text }));
+        }
+        "clipboard_image" => {
+            if let Some(png) = message.get("png").and_then(Value::as_str).and_then(openarc_core::base64::decode) {
+                let image = gpui::Image::from_bytes(gpui::ImageFormat::Png, png);
+                cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image));
+            }
+        }
         "clipboard" => cx.write_to_clipboard(gpui::ClipboardItem::new_string(text("text"))),
         other => log::debug!("Ladybird reported {other}"),
     }
@@ -672,6 +721,197 @@ pub fn dispatch(message: Value, cx: &mut gpui::App) {
 
 fn host_page_idle(page: PageId) -> bool {
     host().is_some_and(|host| host.pages.borrow().get(&page).is_some_and(|state| !state.loading && !state.watching))
+}
+
+/// What the host reported a context menu was asked over, as the Chrome engine reports it.
+fn context_menu_params(message: &Value) -> super::ContextMenuParams {
+    let text = |key: &str| message.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
+    let flag = |key: &str| message.get(key).and_then(Value::as_bool).unwrap_or(false);
+    let number = |key: &str| message.get(key).and_then(Value::as_f64).unwrap_or_default() as i32;
+    super::ContextMenuParams {
+        x: number("x"),
+        y: number("y"),
+        link_url: text("link_url"),
+        src_url: text("src_url"),
+        has_image_contents: flag("has_image_contents"),
+        media_type: text("media_type"),
+        selection_text: text("selection_text"),
+        is_editable: flag("is_editable"),
+        can_undo: flag("can_undo"),
+        can_redo: flag("can_redo"),
+        can_cut: flag("can_cut"),
+        can_copy: flag("can_copy"),
+        can_paste: flag("can_paste"),
+        can_select_all: flag("can_select_all"),
+        misspelled_word: text("misspelled_word"),
+        dictionary_suggestions: message
+            .get("dictionary_suggestions")
+            .and_then(Value::as_array)
+            .map(|words| words.iter().filter_map(|word| word.as_str().map(str::to_owned)).collect())
+            .unwrap_or_default(),
+        page_url: text("page_url"),
+        frame_url: text("page_url"),
+        ..super::ContextMenuParams::default()
+    }
+}
+
+fn select_row(item: &Value) -> crate::ui::window::page_select::SelectRow {
+    let flag = |key: &str| item.get(key).and_then(Value::as_bool).unwrap_or(false);
+    crate::ui::window::page_select::SelectRow {
+        label: item
+            .get("label")
+            .or_else(|| item.get("header"))
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+        id: item.get("id").and_then(Value::as_u64).map(|id| id as u32),
+        selected: flag("selected"),
+        disabled: flag("disabled"),
+        indent: flag("indent"),
+        separator: flag("separator"),
+    }
+}
+
+/// Runs `then` with an async context of the window in front, where the shell's dialogs show.
+fn in_front_window(cx: &mut gpui::App, then: impl AsyncFnOnce(&mut gpui::AsyncWindowContext) + 'static) {
+    let Some(window) = cx.active_window().or_else(|| cx.windows().into_iter().next()) else { return };
+    window
+        .update(cx, |_, window, cx| {
+            window.spawn(cx, async move |cx| then(cx).await).detach();
+        })
+        .ok();
+}
+
+/// A file input's files: the system's file dialog, or where it has none (no portal), a path typed into the shell's
+/// prompt.
+fn choose_files(page: PageId, multiple: bool, cx: &mut gpui::App) {
+    let chosen = file_portal_available().then(|| {
+        cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple, prompt: None })
+    });
+    in_front_window(cx, async move |cx| {
+        let answer = match chosen {
+            Some(chosen) => chosen.await.ok().and_then(Result::ok),
+            None => None,
+        };
+        let paths: Vec<String> = match answer {
+            Some(Some(paths)) => paths.iter().map(|path| path.to_string_lossy().into_owned()).collect(),
+            Some(None) => Vec::new(),
+            None => crate::ui::dialogs::prompt(cx, "Choose a File", "")
+                .await
+                .map(|path| vec![path])
+                .unwrap_or_default(),
+        };
+        send(json!({ "c": "files", "page": page, "paths": paths }));
+    });
+}
+
+/// Whether the session bus offers the desktop portal's file chooser, which GPUI's file dialog asks; a session without
+/// one (a bare X server) would wait on it.
+fn file_portal_available() -> bool {
+    static AVAILABLE: OnceLock<bool> = OnceLock::new();
+    *AVAILABLE.get_or_init(|| {
+        let names = |method: &str| {
+            Command::new("dbus-send")
+                .args(["--session", "--print-reply", "--dest=org.freedesktop.DBus", "/org/freedesktop/DBus"])
+                .arg(format!("org.freedesktop.DBus.{method}"))
+                .output()
+                .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
+                .unwrap_or_default()
+        };
+        let portal = "org.freedesktop.portal.Desktop";
+        names("ListNames").contains(portal) || names("ListActivatableNames").contains(portal)
+    })
+}
+
+/// A colour input's colour, as `#rrggbb` in the shell's prompt, starting from the input's.
+fn choose_color(page: PageId, current: String, cx: &mut gpui::App) {
+    in_front_window(cx, async move |cx| {
+        let color = crate::ui::dialogs::prompt(cx, "Choose a Colour", &current).await;
+        send(json!({ "c": "color", "page": page, "color": color.unwrap_or_default() }));
+    });
+}
+
+/// Prints the page as Ladybird draws it whole, as the Mac app's Ladybird tabs do: a PDF of it in the download folder,
+/// which the system's viewer opens to print.
+fn print_page(page: PageId, cx: &mut gpui::App) {
+    let title = host()
+        .and_then(|host| host.pages.borrow().get(&page).map(|state| state.url.clone()))
+        .unwrap_or_default();
+    let (folder, _) = crate::ui::downloads::folder();
+    let (sender, receiver) = async_channel::bounded::<Option<Vec<u8>>>(1);
+    picture(page, true, [0., 0., 1., 1.], 0., Box::new(move |png| {
+        sender.try_send(png).ok();
+    }));
+    cx.spawn(async move |cx| {
+        let Ok(Some(png)) = receiver.recv().await else {
+            log::warn!("Ladybird drew no picture of the page to print");
+            return;
+        };
+        let name = print_file_name(&title);
+        let path = folder.join(name);
+        match pdf_of_png(&png).map(|pdf| std::fs::write(&path, pdf)) {
+            Some(Ok(())) => {
+                cx.update(|cx| cx.open_with_system(&path));
+            }
+            _ => log::warn!("cannot write {}", path.display()),
+        }
+    })
+    .detach();
+}
+
+/// The PDF's name: the page's host, else "Page", and the time, so prints never replace each other.
+fn print_file_name(url: &str) -> String {
+    let host = url.split("://").nth(1).and_then(|rest| rest.split(['/', '?', '#', ':']).next()).unwrap_or_default();
+    let host: String = host.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '-').collect();
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    format!("{} {stamp}.pdf", if host.is_empty() { "Page" } else { &host })
+}
+
+/// A one-page PDF of a PNG picture, its pixels at 96 per inch.
+fn pdf_of_png(png: &[u8]) -> Option<Vec<u8>> {
+    let image = image::load_from_memory_with_format(png, image::ImageFormat::Png).ok()?.to_rgb8();
+    let (width, height) = image.dimensions();
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 90).encode_image(&image).ok()?;
+    let (page_width, page_height) = (width as f64 * 0.75, height as f64 * 0.75);
+    let content = format!("q {page_width:.2} 0 0 {page_height:.2} 0 0 cm /Im0 Do Q");
+    let mut pdf: Vec<u8> = b"%PDF-1.4\n".to_vec();
+    let mut offsets = Vec::new();
+    let mut object = |pdf: &mut Vec<u8>, body: &[u8]| {
+        offsets.push(pdf.len());
+        pdf.extend_from_slice(format!("{} 0 obj\n", offsets.len()).as_bytes());
+        pdf.extend_from_slice(body);
+        pdf.extend_from_slice(b"\nendobj\n");
+    };
+    object(&mut pdf, b"<< /Type /Catalog /Pages 2 0 R >>");
+    object(&mut pdf, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+    object(
+        &mut pdf,
+        format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {page_width:.2} {page_height:.2}] \
+             /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>"
+        )
+        .as_bytes(),
+    );
+    let mut image_object = format!(
+        "<< /Type /XObject /Subtype /Image /Width {width} /Height {height} /ColorSpace /DeviceRGB \
+         /BitsPerComponent 8 /Filter /DCTDecode /Length {} >>\nstream\n",
+        jpeg.len()
+    )
+    .into_bytes();
+    image_object.extend_from_slice(&jpeg);
+    image_object.extend_from_slice(b"\nendstream");
+    object(&mut pdf, &image_object);
+    object(&mut pdf, format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()).as_bytes());
+    let xref = pdf.len();
+    pdf.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", offsets.len() + 1).as_bytes());
+    for offset in &offsets {
+        pdf.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+    }
+    pdf.extend_from_slice(
+        format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", offsets.len() + 1).as_bytes(),
+    );
+    Some(pdf)
 }
 
 /// Loads `url` in the page: the app's openarc:// pages come from the shell, Ladybird's settings from Ladybird.
@@ -980,6 +1220,23 @@ impl PageEngine for LadybirdHostEngine {
 
     fn reload_ignoring_cache(&self, page: PageId) {
         send(json!({ "c": "reload", "page": page, "nocache": true }));
+    }
+
+    /// What the shell's context menu chose over a Ladybird page.
+    fn context_command(&self, page: PageId, command: &str, argument: &str, _point: (i32, i32)) {
+        send(json!({ "c": "context", "page": page, "command": command, "argument": argument }));
+    }
+
+    /// Ladybird's own DevTools, which speak Firefox's protocol: Firefox opens on the page, or the shell says where to
+    /// connect from it.
+    fn show_devtools(&self, page: PageId, _panel: Option<&str>) {
+        send(json!({ "c": "devtools", "page": page }));
+    }
+
+    /// The page as Ladybird draws it whole, in a PDF the system's viewer prints.
+    fn print(&self, page: PageId) {
+        // The main thread's dispatcher has the app to write and open the file with.
+        replies().0.try_send(json!({ "e": "print", "page": page })).ok();
     }
 
     fn zoom_level(&self, page: PageId) -> f64 {

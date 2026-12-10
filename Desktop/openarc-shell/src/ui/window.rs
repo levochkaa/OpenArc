@@ -326,6 +326,8 @@ mod notes;
 pub(crate) mod page_extras;
 mod page_fullscreen;
 mod page_menu;
+#[cfg(target_os = "linux")]
+pub(crate) mod page_select;
 mod page_note;
 pub use page_extras::{
     BackToSearchResults, DescribeBoost, HideDistractingItems, HighlightSelection, ReopenClosedTab, WatchPage,

@@ -20,6 +20,7 @@
 #include <AK/NonnullOwnPtr.h>
 #include <AK/String.h>
 #include <AK/Utf16String.h>
+#include <AK/Utf8View.h>
 #include <LibCore/AnonymousBuffer.h>
 #include <LibCore/Directory.h>
 #include <LibCore/EventLoop.h>
@@ -47,7 +48,12 @@
 #include <LibWebView/FileDownloader.h>
 #include <LibWebView/Settings.h>
 #include <LibWebView/URL.h>
+#include <LibWebView/ContextMenuRequest.h>
+#include <LibWebView/NotificationBackend.h>
+#include <LibWebView/Utilities.h>
 #include <LibWebView/ViewImplementation.h>
+#include <LibWebCommon/HTML/SelectItem.h>
+#include <LibWebCommon/Clipboard/SystemClipboard.h>
 #include <LibWebView/WebContentPage.h>
 
 #include "host_keys.h"
@@ -359,6 +365,19 @@ struct Page {
     bool console_in_flight { false };
     u64 console_generation { 0 };
     Optional<Utf16String> last_find;
+    // What the page's last context menu was asked over, for the command the shell's menu sends back.
+    Optional<WebView::ContextMenuRequest> context_request;
+};
+
+// What a drop carries for the view once the page is done with it: its addresses, which the tab loads when the page
+// takes none of them (as the Mac app's view does).
+struct DragData : public Web::BrowserInputData {
+    explicit DragData(Vector<URL::URL> urls)
+        : urls(move(urls))
+    {
+    }
+
+    Vector<URL::URL> urls;
 };
 
 static HashMap<u64, NonnullOwnPtr<Page>> s_pages;
@@ -935,22 +954,125 @@ static void set_up_callbacks(Page& page)
         s_dialogs.remove_all_matching([id](auto, auto const& dialog) { return dialog.page == id; });
     };
 
-    // A select element's list: the shell has none to show over a Ladybird page yet, so the choice stays.
-    view.on_request_select_dropdown = [id](Gfx::IntPoint, i32, Vector<Web::HTML::SelectItem>) {
-        if (auto* page = page_with_id(id))
-            page->view->select_dropdown_closed({});
+    // A select element's list shows in the shell's menu, at the element, in points from the page's top left.
+    view.on_request_select_dropdown = [id](Gfx::IntPoint position, i32 minimum_width, Vector<Web::HTML::SelectItem> items) {
+        auto* page = page_with_id(id);
+        if (!page)
+            return;
+        auto scale = page->view->device_pixel_ratio();
+        JsonArray list;
+        auto add_option = [&](Web::HTML::SelectItemOption const& option, bool in_group) {
+            JsonObject item;
+            item.set("id"sv, static_cast<i64>(option.id));
+            item.set("label"sv, option.label.to_utf8_but_should_be_ported_to_utf16());
+            item.set("selected"sv, option.selected);
+            item.set("disabled"sv, option.disabled);
+            item.set("indent"sv, in_group);
+            list.must_append(move(item));
+        };
+        for (auto const& item : items) {
+            item.visit(
+                [&](Web::HTML::SelectItemOption const& option) { add_option(option, false); },
+                [&](Web::HTML::SelectItemOptionGroup const& group) {
+                    JsonObject header;
+                    header.set("header"sv, group.label.to_utf8_but_should_be_ported_to_utf16());
+                    list.must_append(move(header));
+                    for (auto const& option : group.items)
+                        add_option(option, true);
+                },
+                [&](Web::HTML::SelectItemSeparator const&) {
+                    JsonObject separator;
+                    separator.set("separator"sv, true);
+                    list.must_append(move(separator));
+                });
+        }
+        JsonObject object = page_object(*page);
+        object.set("x"sv, position.x() / scale);
+        object.set("y"sv, position.y() / scale);
+        object.set("width"sv, minimum_width / scale);
+        object.set("items"sv, move(list));
+        emit("select"sv, move(object));
     };
-    view.on_request_file_picker = [id](Web::HTML::FileFilter const&, Web::HTML::AllowMultipleFiles) {
-        if (auto* page = page_with_id(id))
-            page->view->file_picker_closed({});
+    // A file input asks the shell for files.
+    view.on_request_file_picker = [id](Web::HTML::FileFilter const&, Web::HTML::AllowMultipleFiles multiple) {
+        auto* page = page_with_id(id);
+        if (!page)
+            return;
+        JsonObject object = page_object(*page);
+        object.set("multiple"sv, multiple == Web::HTML::AllowMultipleFiles::Yes);
+        emit("file_picker"sv, move(object));
     };
-    view.on_request_color_picker = [id](Color) {
+    // A colour input asks the shell for a colour, starting from its own.
+    view.on_request_color_picker = [id](Color current) {
+        auto* page = page_with_id(id);
+        if (!page)
+            return;
+        JsonObject object = page_object(*page);
+        object.set("color"sv, text_value(current.to_byte_string_without_alpha()));
+        emit("color_picker"sv, move(object));
+    };
+    // window.print() prints as File ▸ Print does: the shell prints the whole page as Ladybird draws it.
+    view.on_request_print = [id] {
         if (auto* page = page_with_id(id))
-            page->view->color_picker_update({}, Web::HTML::ColorPickerUpdateState::Closed);
+            emit("print"sv, page_object(*page));
+    };
+    // The page's context menu is the shell's: what was under the pointer, as the Chrome engine reports it.
+    page.view->on_context_menu = [id](WebView::ContextMenuRequest request) {
+        auto* page = page_with_id(id);
+        if (!page)
+            return;
+        auto scale = page->view->device_pixel_ratio();
+        JsonObject object = page_object(*page);
+        object.set("x"sv, static_cast<i64>(request.widget_position.x() / scale));
+        object.set("y"sv, static_cast<i64>(request.widget_position.y() / scale));
+        if (request.link_navigation.has_value())
+            object.set("link_url"sv, request.link_navigation->url.serialize());
+        auto has_selection = request.selected_text.has_value() && !request.selected_text->is_empty();
+        object.set("selection_text"sv, has_selection ? *request.selected_text : String {});
+        object.set("is_editable"sv, request.is_editable);
+        object.set("can_cut"sv, request.is_editable && has_selection);
+        object.set("can_copy"sv, has_selection);
+        object.set("can_paste"sv, request.is_editable);
+        object.set("can_select_all"sv, request.is_editable);
+        object.set("can_undo"sv, request.is_editable);
+        object.set("can_redo"sv, request.is_editable);
+        StringView media_type = "none"sv;
+        if (request.kind == WebView::ContextMenuKind::Image) {
+            media_type = "image"sv;
+            if (request.navigation.has_value())
+                object.set("src_url"sv, request.navigation->url.serialize());
+            object.set("has_image_contents"sv, request.image_bitmap.has_value() && request.image_bitmap->is_valid());
+        } else if (request.kind == WebView::ContextMenuKind::Media && request.media.has_value()) {
+            media_type = request.media->is_video ? "video"sv : "audio"sv;
+        }
+        object.set("media_type"sv, media_type);
+        if (request.misspelled_word.has_value())
+            object.set("misspelled_word"sv, request.misspelled_word->to_utf8_but_should_be_ported_to_utf16());
+        JsonArray guesses;
+        for (auto const& guess : request.spelling_guesses)
+            guesses.must_append(guess.to_utf8_but_should_be_ported_to_utf16());
+        object.set("dictionary_suggestions"sv, move(guesses));
+        object.set("page_url"sv, text_value(display_url(*page)));
+        page->context_request = move(request);
+        emit("context_menu"sv, move(object));
     };
 
     // Keys the page left alone: the shell's shortcuts were kept from the page before it saw them.
     view.on_finish_handling_key_event = nullptr;
+
+    // A drop the page left alone opens what was dropped, the first in the tab and the rest in new tabs.
+    view.on_finish_handling_drag_event = [id](Web::DragEvent const& event) {
+        auto* page = page_with_id(id);
+        if (!page || event.type != Web::DragEvent::Type::Drop || !event.browser_data)
+            return;
+        auto urls = as<DragData const>(*event.browser_data).urls;
+        for (size_t i = 0; i < urls.size(); ++i) {
+            if (i == 0)
+                page->view->load_from_browser_ui(urls[i]);
+            else
+                page->view->open_url_in_new_tab(urls[i], Web::HTML::ActivateTab::No);
+        }
+    };
 
     view.on_state_change = [id] {
         auto* page = page_with_id(id);
@@ -1100,6 +1222,33 @@ static Web::MouseEvent mouse_event(Web::MouseEvent::Type type, int x, int y, int
     return event;
 }
 
+static Web::DragEvent drag_event(OpenArcX11::Event const& event)
+{
+    using Type = OpenArcX11::Event::Type;
+    auto type = event.type == Type::DragEnter ? Web::DragEvent::Type::DragStart
+        : event.type == Type::DragMove        ? Web::DragEvent::Type::DragMove
+        : event.type == Type::DragLeave       ? Web::DragEvent::Type::DragEnd
+                                              : Web::DragEvent::Type::Drop;
+    Vector<Web::HTML::SelectedFile> files;
+    OwnPtr<Web::BrowserInputData> browser_data;
+    Vector<URL::URL> urls;
+    for (auto const& uri : event.uris) {
+        auto url = URL::Parser::basic_parse(StringView { uri.data(), uri.size() });
+        if (!url.has_value())
+            continue;
+        if (type == Web::DragEvent::Type::DragStart && url->scheme() == "file"sv) {
+            auto path = URL::percent_decode(url->serialize_path());
+            if (auto file = WebView::create_selected_file(path); !file.is_error())
+                files.append(file.release_value());
+        }
+        urls.append(url.release_value());
+    }
+    if (type == Web::DragEvent::Type::Drop)
+        browser_data = make<DragData>(move(urls));
+    auto button = Web::UIEvents::MouseButton::Primary;
+    return { type, { event.x, event.y }, { event.root_x, event.root_y }, button, button, modifiers_from_state(event.state), move(files), move(browser_data) };
+}
+
 static void handle_window_event(OpenArcX11::Event const& event)
 {
     auto* page = page_with_window(event.window);
@@ -1161,9 +1310,31 @@ static void handle_window_event(OpenArcX11::Event const& event)
                 }
             }
         }
-        page->view->enqueue_input_event(key_event(down, event.keysym, event.base_keysym, event.keycode, event.state, event.code_point, event.repeat));
+        auto code_point = event.code_point;
+        if (down && !event.text.empty() && !(event.state & (OpenArcX11::ControlMask | OpenArcX11::SuperMask))) {
+            Vector<u32> typed;
+            for (auto typed_code_point : Utf8View { StringView { event.text.data(), event.text.size() } })
+                typed.append(typed_code_point);
+            // A composition the input method committed, or text it made of a key, goes in as typed characters.
+            if (event.keysym == 0 || typed.size() > 1) {
+                for (auto typed_code_point : typed) {
+                    page->view->enqueue_input_event(key_event(true, 0, 0, 0, 0, typed_code_point, false));
+                    page->view->enqueue_input_event(key_event(false, 0, 0, 0, 0, typed_code_point, false));
+                }
+                break;
+            }
+            if (typed.size() == 1)
+                code_point = typed[0];
+        }
+        page->view->enqueue_input_event(key_event(down, event.keysym, event.base_keysym, event.keycode, event.state, code_point, event.repeat));
         break;
     }
+    case Type::DragEnter:
+    case Type::DragMove:
+    case Type::DragLeave:
+    case Type::Drop:
+        page->view->enqueue_input_event(drag_event(event));
+        break;
     case Type::Focused:
         for (auto& entry : s_pages)
             entry.value->wants_focus = entry.value.ptr() == page;
@@ -1297,6 +1468,50 @@ private:
     }
 };
 
+// MARK: - Notifications and the clipboard
+
+// A site's notifications show as the shell's system notifications.
+class HostNotifications;
+static HostNotifications* s_notifications = nullptr;
+
+class HostNotifications final : public WebView::NotificationBackend {
+public:
+    AK_ALLOC_WITH_KMALLOC;
+
+    HostNotifications() { s_notifications = this; }
+    virtual ~HostNotifications() override
+    {
+        if (s_notifications == this)
+            s_notifications = nullptr;
+    }
+
+    virtual void show(WebView::PlatformNotification const& notification) override
+    {
+        JsonObject object;
+        object.set("id"sv, id_value(notification.id));
+        if (notification.replaces.has_value())
+            object.set("replaces"sv, id_value(*notification.replaces));
+        object.set("title"sv, notification.data.title.to_utf8_but_should_be_ported_to_utf16());
+        object.set("body"sv, notification.data.body.to_utf8_but_should_be_ported_to_utf16());
+        object.set("site"sv, notification.attribution);
+        emit("notification"sv, move(object));
+        if (on_shown)
+            on_shown(notification.id);
+    }
+
+    virtual void close(u64 id) override
+    {
+        JsonObject object;
+        object.set("id"sv, id_value(id));
+        emit("notification_closed"sv, move(object));
+        if (on_closed)
+            on_closed(id, ByUser::No);
+    }
+};
+
+static HashMap<u64, Function<void(ByteString const&)>> s_clipboard_reads;
+static u64 s_next_clipboard_read = 1;
+
 // MARK: - The application
 
 class Application final : public WebView::Application {
@@ -1400,6 +1615,40 @@ private:
     virtual void display_error_dialog(StringView error_message) const override
     {
         warnln("openarc-ladybird: {}", error_message);
+    }
+
+    // A paste reads the shell's clipboard, which the shell answers asynchronously.
+    virtual void read_clipboard_item(Function<void(Web::Clipboard::SystemClipboardItem)> on_read) const override
+    {
+        auto id = request_clipboard();
+        s_clipboard_reads.set(id, [on_read = move(on_read)](ByteString const& text) mutable {
+            Web::Clipboard::SystemClipboardItem item;
+            if (!text.is_empty())
+                item.system_clipboard_representations.empend("text/plain"_string, text);
+            on_read(move(item));
+        });
+    }
+
+    virtual void read_clipboard_text(ClipboardType, Function<void(Utf16String)> on_read) const override
+    {
+        auto id = request_clipboard();
+        s_clipboard_reads.set(id, [on_read = move(on_read)](ByteString const& text) mutable {
+            on_read(Utf16String::from_utf8(MUST(String::from_byte_string(text))));
+        });
+    }
+
+    static u64 request_clipboard()
+    {
+        auto id = s_next_clipboard_read++;
+        JsonObject object;
+        object.set("id"sv, id_value(id));
+        emit("read_clipboard"sv, move(object));
+        return id;
+    }
+
+    virtual NonnullOwnPtr<WebView::NotificationBackend> create_notification_backend() override
+    {
+        return make<HostNotifications>();
     }
 
     // The clipboard is the shell's: text a page copies goes there, and a paste reads what the shell last sent.
@@ -1530,6 +1779,79 @@ static void take_screenshot(Page& page, u64 request, bool full, Gfx::FloatRect f
     });
 }
 
+static void emit_clipboard_text(ByteString const& text)
+{
+    JsonObject object;
+    object.set("text"sv, text_value(text));
+    emit("clipboard"sv, move(object));
+}
+
+// Ladybird's DevTools speak Firefox's protocol: its server starts, and Firefox opens on the page where it is installed;
+// otherwise the shell says where to connect from Firefox's about:debugging, as the Mac app does.
+static void show_devtools()
+{
+    auto& application = WebView::Application::the();
+    auto message = [](String const& text) {
+        JsonObject object;
+        object.set("title"sv, "Developer Tools"sv);
+        object.set("text"sv, text);
+        emit("message"sv, move(object));
+    };
+    if (!application.devtools_enabled()) {
+        if (auto result = application.toggle_devtools_enabled(); result.is_error()) {
+            message(MUST(String::formatted("{}", result.error())));
+            return;
+        }
+    }
+    if (auto result = application.launch_devtools_client(); result.is_error()) {
+        auto port = WebView::Application::browser_options().devtools_port.value_or(6000);
+        message(MUST(String::formatted("Ladybird's DevTools server listens on localhost:{} ({}). Open about:debugging in Firefox, add localhost:{} as a network location, and inspect this page there.", port, result.error(), port)));
+    }
+}
+
+// What the shell's context menu chose (page_menu.rs's commands).
+static void context_command(Page& page, ByteString const& command, ByteString const& argument)
+{
+    auto& view = *page.view;
+    if (command == "copy"sv) {
+        view.selected_text()->when_resolved([](ByteString const& text) { emit_clipboard_text(text); });
+    } else if (command == "cut"sv) {
+        view.cut_selected_text()->when_resolved([](ByteString const& text) { emit_clipboard_text(text); });
+    } else if (command == "paste"sv) {
+        view.paste_from_clipboard(Web::Clipboard::PasteMode::AllMimeTypes);
+    } else if (command == "paste_plain"sv) {
+        view.paste_from_clipboard(Web::Clipboard::PasteMode::PlainTextOnly);
+    } else if (command == "select_all"sv) {
+        view.select_all();
+    } else if (command == "undo"sv || command == "redo"sv) {
+        unsigned state = OpenArcX11::ControlMask | (command == "redo"sv ? OpenArcX11::ShiftMask : 0);
+        view.enqueue_input_event(key_event(true, 'z', 'z', 0, state, 'z', false));
+        view.enqueue_input_event(key_event(false, 'z', 'z', 0, state, 'z', false));
+    } else if (command == "save_link"sv || command == "save_image"sv) {
+        if (auto url = URL::Parser::basic_parse(argument); url.has_value()) {
+            Optional<String> mime_type;
+            if (command == "save_image"sv && page.context_request.has_value())
+                mime_type = page.context_request->image_mime_type;
+            view.download_url(*url, WebView::ViewImplementation::PromptForPath::No, mime_type);
+        }
+    } else if (command == "copy_image"sv) {
+        if (!page.context_request.has_value() || !page.context_request->image_bitmap.has_value())
+            return;
+        auto bitmap = page.context_request->image_bitmap->bitmap();
+        if (!bitmap)
+            return;
+        if (auto png = png_base64(*bitmap); png.has_value()) {
+            JsonObject object;
+            object.set("png"sv, *png);
+            emit("clipboard_image"sv, move(object));
+        }
+    } else if (command == "inspect"sv) {
+        show_devtools();
+        if (WebView::Application::the().devtools_enabled())
+            view.inspect_context_menu_element();
+    }
+}
+
 static void handle_command(JsonObject const& command)
 {
     auto name = get_text(command, "c"sv);
@@ -1621,6 +1943,16 @@ static void handle_command(JsonObject const& command)
             if (!entry.value->closed)
                 entry.value->view->update_palette();
         }
+        return;
+    }
+    if (name == "clipboard_answer"sv) {
+        if (auto read = s_clipboard_reads.take(get_id(command, "id"sv)); read.has_value())
+            (*read)(get_text(command, "text"sv));
+        return;
+    }
+    if (name == "notification_clicked"sv) {
+        if (s_notifications && s_notifications->on_clicked)
+            s_notifications->on_clicked(get_id(command, "id"sv));
         return;
     }
     if (name == "clipboard"sv) {
@@ -1724,6 +2056,33 @@ static void handle_command(JsonObject const& command)
         page->view->exit_fullscreen();
     } else if (name == "input"sv) {
         agent_input(*page, command);
+    } else if (name == "select_answer"sv) {
+        Optional<u32> chosen;
+        if (auto value = command.get_double_with_precision_loss("id"sv); value.has_value())
+            chosen = static_cast<u32>(*value);
+        page->view->select_dropdown_closed(chosen);
+    } else if (name == "files"sv) {
+        Vector<Web::HTML::SelectedFile> files;
+        if (auto paths = command.get_array("paths"sv); paths.has_value()) {
+            paths->for_each([&](JsonValue const& path) {
+                if (!path.is_string())
+                    return;
+                if (auto file = WebView::create_selected_file(path.as_string().to_byte_string()); !file.is_error())
+                    files.append(file.release_value());
+            });
+        }
+        page->view->file_picker_closed(move(files));
+    } else if (name == "color"sv) {
+        auto color = Gfx::Color::from_string(get_text(command, "color"sv));
+        if (color.has_value())
+            page->view->color_picker_update(color, Web::HTML::ColorPickerUpdateState::Update);
+        page->view->color_picker_update(color, Web::HTML::ColorPickerUpdateState::Closed);
+    } else if (name == "context"sv) {
+        context_command(*page, get_text(command, "command"sv), get_text(command, "argument"sv));
+    } else if (name == "devtools"sv) {
+        // Ladybird's DevTools client opens on the active view: this page.
+        s_last_focused_page = page->id;
+        show_devtools();
     }
 }
 
