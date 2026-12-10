@@ -534,9 +534,14 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   (Orange shown, the card put away with Green), `pinned-peek-again` 0.2 % (2026-12-10). On CEF
   (`OPENARC_PARITY_ENGINE=cef`) the link taken from the keyboard (`pinned-peek-tab`, `pinned-peek-enter`) opens
   the card over the page with the row's badge in the shell (the agent can't click the shell's CEF pages: they have
-  no DevTools session; AppKit's copy took no keys there, its agent click opens its card). Left: WebKit is unchecked
-  live: its copies don't render the fixture's .localhost host, and from localhost both interfaces keep the link in
-  the tab.
+  no DevTools session; AppKit's copy took no keys there, its agent click opens its card). With WebKit the active
+  engine no card opens in either interface (Peek needs a Chromium engine, as AppKit's needs CEF): the link
+  stays in the tab in both (`pinned-peek-bgclick`, a background click into the window, 4.5 % for the address bar's
+  developer stripe AppKit shows). The shell's WebKit pages beside a Chromium engine (a site rule's) ask, under the
+  id the windows know them by (`switching::webkit_page_id`); unchecked live. The copies' WebKit pages had shown
+  nothing for the fixture's host: the Mac app lacked `NSAllowsArbitraryLoadsInWebContent`, so App Transport
+  Security failed every http page but localhost and IP addresses (-1022), in both interfaces' WebKit tabs; fixed in
+  the app's Info.plist (`pinned-peek-read` now reads the page in both, 2026-12-10).
 - Incognito windows. GPUI: File ▸ New Incognito Window (⇧⌘N) opens a window of its own session beside the front
   one, which nothing saves and the profile's windows do not share; its pages keep no data (the engine's ephemeral
   pages, through the shim). It is a dark slate without Spaces: Incognito Tabs heads its tabs, the dock has no

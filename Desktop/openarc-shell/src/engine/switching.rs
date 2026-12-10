@@ -630,6 +630,11 @@ pub fn opens_small_windows() -> bool {
     engines().is_none_or(|engines| engines.active().is_chromium())
 }
 
+/// The id the windows know a page of WebKit's layer by: tagged while WebKit runs beside the launch engine.
+pub fn webkit_page_id(page: PageId) -> PageId {
+    engines().map_or(page, |engines| engines.outer(EngineKind::WebKit, page))
+}
+
 /// At quit, from the launch engine's quit: Ladybird pauses its downloads.
 pub fn quit_side_engines() {
     if let Some(engines) = engines() {

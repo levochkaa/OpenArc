@@ -5105,6 +5105,9 @@ PINNED_PEEK_STEPS: list[dict] = [
     # The link clicked by the real pointer (run with --pointer), for pages the agent can't click (the shell's CEF
     # pages have no DevTools session).
     {"name": "pinned-peek-click", "click": "", "at": [700, 400, 90, 30], "pointer": True, "settle": 2.5},
+    # The link clicked in the background (cua-driver's click into the window, no pointer moved), for WebKit pages,
+    # which take no keys while their copy is in the background.
+    {"name": "pinned-peek-bgclick", "windows": "click_at", "from_right": [535, 415], "settle": 2.5},
     # The link from the keyboard, as a person's Tab and Return: no pointer, and no DevTools session asked.
     {"name": "pinned-peek-tab", "keys": ["tab"], "settle": 0.8},
     {"name": "pinned-peek-enter", "keys": ["return"], "settle": 2.5},

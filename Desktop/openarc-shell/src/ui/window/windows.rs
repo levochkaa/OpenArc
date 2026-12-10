@@ -243,8 +243,13 @@ pub(crate) fn open_first(
         openarc_chrome::set_peeks_link(super::peek::peeks_link);
         let webkit_links = links_for_engines.clone();
         openarc_webkit::set_peeks_link(move |page, from, url| {
-            let page = page | crate::engine::switching::WEBKIT_PAGE_TAG;
-            super::peek::peeks_link(page, from, url) && webkit_links.try_send((page, url.to_owned())).is_ok()
+            // The id the windows know the page by, tagged only where WebKit runs beside another engine; and only
+            // while a card can open (a Chromium engine active): otherwise the link stays in its tab, as the Mac
+            // app's WebKit tabs keep it.
+            let page = crate::engine::switching::webkit_page_id(page);
+            crate::engine::switching::opens_small_windows()
+                && super::peek::peeks_link(page, from, url)
+                && webkit_links.try_send((page, url.to_owned())).is_ok()
         });
         #[cfg(feature = "cef")]
         {
