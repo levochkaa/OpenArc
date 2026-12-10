@@ -594,7 +594,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   engine no card opens in either interface (Peek needs a Chromium engine, as AppKit's needs CEF): the link
   stays in the tab in both (`pinned-peek-bgclick`, a background click into the window, 4.5 % for the address bar's
   developer stripe AppKit shows). The shell's WebKit pages beside a Chromium engine (a site rule's) ask, under the
-  id the windows know them by (`switching::webkit_page_id`); unchecked live. The copies' WebKit pages had shown
+  id the windows know them by (`switching::webkit_page_id`), and so do AppKit's now (its WebKit tabs never asked:
+  `BrowserWebKitPage`'s link policy asks `webKitPage:peeksLinkToURLString:`): with the fixture's site sent to
+  WebKit by a site rule and the Chrome engine active, `webkit-peek-bgclick` opens the card over the pinned tab in
+  both, 0.2 % (2026-12-11). The copies' WebKit pages had shown
   nothing for the fixture's host: the Mac app lacked `NSAllowsArbitraryLoadsInWebContent`, so App Transport
   Security failed every http page but localhost and IP addresses (-1022), in both interfaces' WebKit tabs; fixed in
   the app's Info.plist (`pinned-peek-read` now reads the page in both, 2026-12-10).

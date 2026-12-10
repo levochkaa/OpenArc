@@ -5140,6 +5140,8 @@ PINNED_PEEK_WEBKIT_STEPS: list[dict] = [
      "settle": 2.5},
     {"name": "webkit-peek-click", "by_name": True, "click": "", "at": [700, 400, 90, 30], "pointer": True,
      "settle": 2.5},
+    # The same link clicked in the background (cua-driver's click into the window, no pointer moved).
+    {"name": "webkit-peek-bgclick", "by_name": True, "windows": "click_at", "from_right": [535, 415], "settle": 2.5},
     {"name": "webkit-peek-badge", "by_name": True, "press": "browser.sidebar.tab.", "label": "Orange", "settle": 1.5},
     {"name": "webkit-peek-again", "by_name": True, "press": "browser.sidebar.tab.", "label": "Other Site", "settle": 1.5},
 ]
