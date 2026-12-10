@@ -2176,7 +2176,13 @@ fullscreen step in a run of its own after its fix). What it found and fixed: Lad
 run time, so the package missed it and WebContent crashed at every page; Escape in a fullscreen page went to the
 shell's kept shortcuts first, and the page lost the keyboard when the shell laid its holder out for fullscreen.
 
-Left: select lists, file and colour pickers, the context menu over a Ladybird page, Developer Tools, printing, site
-notifications, IME into pages and drag and drop; frames come from memory (`--force-cpu-painting`), not the GPU.
+The steps after those check what the shell shows for a Ladybird page (`engine-controls.html`): `ladybird-select`
+(the select list in the shell's menu, an option chosen with the keyboard), `ladybird-colour` and `ladybird-file` (the
+shell's prompt for a colour and, with no desktop session on Xvfb, a file's path), `ladybird-context-menu`, `ladybird-print` (a
+PDF of the page in the run's download folder) and `ladybird-devtools` (where to connect Firefox). Input methods and
+drops were checked with `openarc-ladybird` alone on Xvfb: ibus's pinyin typed 你好 into a field through XIM, and a
+file dropped through XDND reached the page's `drop` handler.
+
+Left: frames come from memory (`--force-cpu-painting`), not the GPU.
 Windows offers no Ladybird: it builds there only natively with clang-cl, which the build machine lacks
 ([ladybird-engine.md](ladybird-engine.md#windows)).

@@ -221,9 +221,22 @@ loop in the host, with its helpers (WebContent, RequestServer, Compositor …) a
   a web sign-in's callback (`on_hand_over_url`), element fullscreen (Escape leaves it), the shell's crash page when
   WebContent goes, and private windows on Ladybird's private sessions. The window's shortcuts reach the shell from a
   page (`reserve`, as CEF keeps them).
-- **Not on Linux yet**, beyond **Not on Ladybird**: select lists, file and colour pickers (the page's choice stays),
-  Developer Tools, printing, notifications, IME into pages, drag and drop, the context menu over a page, and GPU
-  presentation (frames come from memory).
+- **What the shell shows for them**, where the Mac's web view shows its own: a select element's list in the shell's
+  menu at the element (`ui/window/page_select.rs`), the page's context menu in the shell's menu (`page_menu.rs`, from
+  what Ladybird reports was under the pointer; its copy, cut, paste, Select All, saving a link or a picture, Copy
+  Image and Inspect go back to the page), a file input's files from the system's file dialog in a desktop session (the
+  desktop portal's), else a path typed into the shell's prompt, a colour input's colour as `#rrggbb` in the shell's prompt, and the page's
+  JavaScript dialogs. Print and `window.print()` make a PDF of the whole page as Ladybird draws it in the download
+  folder and open it in the system's viewer, which prints it. A site's notifications are the shell's system
+  notifications, the site under the title. Developer Tools start Ladybird's DevTools server and open Firefox on the
+  page where it is installed, else say where to connect from Firefox's `about:debugging`, as on the Mac. The page
+  reads and writes the shell's clipboard.
+- **Input**: the input method in `$XMODIFIERS` (ibus, fcitx) types into pages through XIM, a composition going in
+  when it is committed (its marked text shows in the input method's own window); files dragged from other windows
+  drop on pages (XDND), and a drop the page leaves alone opens what was dropped.
+- **Not on Linux yet**, beyond **Not on Ladybird**: GPU presentation: frames come from memory
+  (`--force-cpu-painting`). Showing them from the GPU would need a Vulkan swapchain on each page's window importing the
+  Compositor's dmabufs, as Ladybird's Qt UI does, which the Linux build host, with no GPU, cannot check.
 
 | Step | Command | Notes |
 | --- | --- | --- |
