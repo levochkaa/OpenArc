@@ -451,10 +451,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   DevTools). A drop on the line the tab already holds shows it there too (AppKit showed it only after a move), and the
   window the page left shows its faded picture, which brings it back on a click, with the search prompt in its
   address row (`tab-move-to-window` 0.2 %, its first window 0.8 %, front run 2026-12-08). Two picked tabs
-  (Google with Command) go to the other window together, which shows them as AppKit's does (`tabs-move-to-window`,
-  its first window 0.3–0.9 %, pointer, 2026-12-10). Left: the window they left shows an empty frame where AppKit's
-  shows the faded picture of the page that went (80 %; with one tab both show it); ⌘` is the system's and stays
-  unchecked (it needs the copy in front).
+  (Orange shown, Google added with Command) go to the other window together (`tabs-move-to-window` 0.2 %,
+  its first window 0.4 %, pointer, 2026-12-10): let go in the other window's list they land at the drop and the first
+  of them in the list's order shows there, its page coming along, as AppKit's `acceptTabs` does (GPUI had dropped
+  them as tabs of its own list, showing none of them). ⌘` is the system's and stays unchecked (it needs the copy in
+  front).
 - Blank windows (`BrowserWindowMode.blank`). GPUI: File ▸ Blank Window (⌃⌘N), and a tab dragged out of every
   window, open a window of the profile outside its Spaces with a session of its own that nothing saves, its tabs
   under This Window, its title Blank Window; before anything is typed its command bar offers the profile window's
