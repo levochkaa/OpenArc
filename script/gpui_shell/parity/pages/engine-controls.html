@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Controls</title>
+<style>html,body{margin:0;height:100%;background:#eef3e8;color:#243;font:600 22px system-ui,sans-serif}
+body{display:grid;grid-template-rows:1fr 1fr 1fr;place-items:center}select,input{font:inherit;width:60%;height:60%}</style>
+<body>
+<!-- A select list (top third), a colour (middle) and a file (bottom third); each choice goes to the title. -->
+<select id="fruit"><option>Apple</option><optgroup label="Soft"><option>Pear</option><option>Plum</option></optgroup></select>
+<input id="colour" type="color" value="#336699">
+<input id="file" type="file">
+</body>
+<script>
+document.getElementById("fruit").addEventListener("change", (e) => (document.title = `Selected ${e.target.value}`));
+document.getElementById("colour").addEventListener("change", (e) => (document.title = `Colour ${e.target.value}`));
+document.getElementById("file").addEventListener("change", (e) => (document.title = `File ${e.target.files[0]?.name}`));
+</script>

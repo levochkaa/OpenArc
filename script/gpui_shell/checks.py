@@ -114,6 +114,14 @@ class Driver:
         """Whether the file is on disk in the run's download folder."""
         raise NotImplementedError
 
+    def upload_file(self) -> str:
+        """A small file on the machine the shell runs on, for file inputs: its path."""
+        raise NotImplementedError
+
+    def printed_pdf(self) -> bool:
+        """Whether a print of a page (a PDF) is in the run's download folder."""
+        raise NotImplementedError
+
     def chat_callback(self, target: str) -> None:
         """Sends OpenAI's redirect for `target` to the shell's sign-in listener, as the sign-in tab would."""
         raise NotImplementedError
@@ -562,6 +570,17 @@ def ladybird_steps(driver: Driver, open_location, find) -> list[Step]:
             problems.append(f"{path} is not on disk")
         return problems
 
+    def menu_items(*items: str):
+        def check(state: dict) -> list[str]:
+            menu = state.get("menu")
+            if menu is None:
+                return ["no menu shows"]
+            return [f"no {item!r} in the menu {menu!r}" for item in items if item not in menu]
+        return check
+
+    def printed(state: dict) -> list[str]:
+        return [] if driver.printed_pdf() else [f"no PDF of the page in {driver.downloads_folder}"]
+
     return [
         ("ladybird-switch", switch("ladybird"), all_on("ladybird")),
         ("ladybird-page", open_location(f"{site}/blue.html"), shown_on_ladybird("Blue")),
@@ -597,6 +616,25 @@ def ladybird_steps(driver: Driver, open_location, find) -> list[Step]:
          dict(shown="Fullscreen out", page_fullscreen=False)),
         ("ladybird-fullscreen-in", lambda: driver.click_page(0.6, 0.5), dict(shown="Fullscreen in", page_fullscreen=True)),
         ("ladybird-fullscreen-escape", lambda: driver.key("Escape"), dict(shown="Fullscreen out", page_fullscreen=False)),
+        # What the shell shows for a Ladybird page: its select lists, colour and file inputs, context menu, prints and
+        # Developer Tools.
+        ("ladybird-controls-page", open_location(f"{site}/engine-controls.html"), shown_on_ladybird("Controls")),
+        ("ladybird-select", lambda: driver.click_page(0.6, 0.17), menu_items("Apple", "    Pear")),
+        ("ladybird-select-chosen", lambda: (driver.key("Down"), driver.key("Down"), time.sleep(0.3), driver.key("Return")),
+         dict(menu=None, shown="Selected Pear")),
+        ("ladybird-colour", lambda: driver.click_page(0.6, 0.5), dict(dialog=lambda title: "Colour" in (title or ""))),
+        ("ladybird-colour-chosen", lambda: (driver.key("ctrl+a"), driver.type_text("#00ff00"), driver.key("Return")),
+         dict(dialog=None, shown="Colour #00ff00")),
+        # The file input's button, at its start: with no desktop session (Xvfb) the shell asks for the file's path.
+        ("ladybird-file", lambda: driver.click_page(0.39, 0.826), dict(dialog=lambda title: "File" in (title or ""))),
+        ("ladybird-file-chosen", lambda: (driver.type_text(driver.upload_file()), driver.key("Return")),
+         dict(dialog=None, shown="File parity-upload.txt")),
+        ("ladybird-context-menu", lambda: driver.right_click_page(0.9, 0.5), menu_items("Back", "Reload", "Inspect")),
+        ("ladybird-context-menu-closed", lambda: driver.key("Escape"), dict(menu=None)),
+        ("ladybird-print", lambda: driver.command("action openarc::PrintPage"), printed),
+        ("ladybird-devtools", lambda: driver.command("action openarc::ShowDeveloperTools"),
+         dict(dialog=lambda title: "Developer Tools" in (title or ""))),
+        ("ladybird-devtools-closed", lambda: driver.key("Return"), dict(dialog=None)),
         ("ladybird-back", switch("chrome"), all_on("chrome")),
     ]
 

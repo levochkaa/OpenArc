@@ -208,6 +208,14 @@ class Linux(Driver):
         return [f"renderer {pid}: seccomp {seccomp}, --no-sandbox {flag}" for pid, seccomp, flag in lines
                 if seccomp != "2" or flag != "0"]
 
+    def upload_file(self) -> str:
+        path = f"{self.home}/openarc-desktop/parity-upload.txt"
+        ssh(f"printf 'parity' > {shlex.quote(path)}")
+        return path
+
+    def printed_pdf(self) -> bool:
+        return ssh(f"ls {shlex.quote(self.downloads_folder)} | grep -c ' [0-9]*\\.pdf$'", check=False).strip() not in ("", "0")
+
     def downloaded(self, path: str) -> bool:
         return ssh(f"test -s {shlex.quote(path)} && echo yes", check=False).strip() == "yes"
 
