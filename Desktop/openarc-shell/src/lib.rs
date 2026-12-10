@@ -11,6 +11,7 @@ pub mod content_blocking;
 pub mod easels;
 pub mod engine;
 mod extensions;
+mod instance;
 pub mod instant_answers;
 pub mod intelligence;
 mod launch;

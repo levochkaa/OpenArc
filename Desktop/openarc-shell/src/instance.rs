@@ -1,0 +1,258 @@
+//! Linux: one shell per profile. A second `openarc` (a link another app opens, the desktop file's actions) hands what
+//! it was asked for to the shell already running on the profile, over a Unix socket in the profile's folder, and
+//! ends, as desktop browsers do. Links on the first launch's command line open once its first window is up. macOS
+//! has Launch Services for both; Windows has neither yet.
+
+// Off Linux the parts only `forward` and `listen` use stay unused; both do nothing there.
+#![cfg_attr(not(target_os = "linux"), allow(dead_code))]
+
+/// What a launch asks the shell for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Request {
+    /// A link or a file from the command line, through the link rules as other apps' links go.
+    Open(String),
+    NewWindow,
+    NewIncognitoWindow,
+}
+
+impl Request {
+    fn line(&self) -> String {
+        match self {
+            Request::Open(url) => format!("open {url}"),
+            Request::NewWindow => "new-window".into(),
+            Request::NewIncognitoWindow => "new-incognito-window".into(),
+        }
+    }
+
+    fn parse(line: &str) -> Option<Request> {
+        match line.trim_end() {
+            "new-window" => Some(Request::NewWindow),
+            "new-incognito-window" => Some(Request::NewIncognitoWindow),
+            line => line.strip_prefix("open ").filter(|url| !url.is_empty()).map(|url| Request::Open(url.into())),
+        }
+    }
+}
+
+/// The requests in a command line, the program first: links and files as given (a file as its `file://` address),
+/// `--openarc-shell-open=` (how the Chrome engine's process receives them), `--new-window`, `--incognito`.
+pub(crate) fn requests(args: &[String], current_dir: Option<&std::path::Path>) -> Vec<Request> {
+    let mut requests = Vec::new();
+    for arg in args.iter().skip(1) {
+        if arg == "--new-window" {
+            requests.push(Request::NewWindow);
+        } else if arg == "--incognito" {
+            requests.push(Request::NewIncognitoWindow);
+        } else if let Some(url) = arg.strip_prefix("--openarc-shell-open=") {
+            requests.push(Request::Open(url.into()));
+        } else if !arg.starts_with('-') && !arg.is_empty() {
+            requests.push(Request::Open(address(arg, current_dir)));
+        }
+    }
+    requests
+}
+
+/// A command line's argument as an address: an existing file's `file://` address, else the argument as it is.
+fn address(arg: &str, current_dir: Option<&std::path::Path>) -> String {
+    if arg.contains("://") || arg.starts_with("about:") || arg.starts_with("openarc:") {
+        return arg.into();
+    }
+    let path = std::path::Path::new(arg);
+    let path = match current_dir {
+        Some(dir) if path.is_relative() => dir.join(path),
+        _ => path.to_path_buf(),
+    };
+    if path.exists() {
+        let path = path.canonicalize().unwrap_or(path);
+        return format!("file://{}", encode_path(&path.to_string_lossy()));
+    }
+    arg.into()
+}
+
+/// A path's bytes that a `file://` address cannot carry as they are, percent-encoded.
+fn encode_path(path: &str) -> String {
+    let mut encoded = String::with_capacity(path.len());
+    for byte in path.bytes() {
+        if byte.is_ascii_alphanumeric() || b"/-_.~".contains(&byte) {
+            encoded.push(byte as char);
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    encoded
+}
+
+/// The Chrome engine's process gets the shell's switches only: the links of a first launch go along as these.
+pub(crate) fn chrome_switches(args: &[String]) -> Vec<String> {
+    let current_dir = std::env::current_dir().ok();
+    requests(args, current_dir.as_deref())
+        .into_iter()
+        .filter_map(|request| match request {
+            Request::Open(url) => Some(format!("--openarc-shell-open={url}")),
+            _ => None,
+        })
+        .collect()
+}
+
+#[cfg(target_os = "linux")]
+fn socket_path() -> std::path::PathBuf {
+    let suffix =
+        crate::session::runtime_suffix(crate::launch::args()).map(|suffix| format!("-{suffix}")).unwrap_or_default();
+    crate::launch::data_directory().join(format!("instance{suffix}.sock"))
+}
+
+/// Hands the launch's requests to the shell running on this profile, if one is: then the launch ends. A launch with
+/// nothing to open asks for a new window.
+pub fn forward(args: &[String]) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        use std::io::Write;
+        let Ok(mut stream) = std::os::unix::net::UnixStream::connect(socket_path()) else { return false };
+        let current_dir = std::env::current_dir().ok();
+        let mut requests = requests(args, current_dir.as_deref());
+        if requests.is_empty() {
+            requests.push(Request::NewWindow);
+        }
+        let text: String = requests.iter().map(|request| request.line() + "\n").collect();
+        match stream.write_all(text.as_bytes()) {
+            Ok(()) => {
+                log::info!("handed {} request(s) to the running shell", requests.len());
+                true
+            }
+            Err(error) => {
+                log::warn!("the running shell did not take the launch's requests: {error}");
+                false
+            }
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = args;
+        false
+    }
+}
+
+/// Once the first window is up: opens the launch's own requests and serves later launches' from now on (Linux).
+pub(crate) fn listen(cx: &mut gpui::App) {
+    #[cfg(target_os = "linux")]
+    {
+        let arguments = crate::launch::args();
+        // The updater relaunches with this launch's switches, which the Chrome engine's process no longer shows.
+        openarc_update::set_arguments(arguments.clone());
+        let current_dir = std::env::current_dir().ok();
+        let launch = requests(&arguments, current_dir.as_deref());
+        let (sender, receiver) = async_channel::unbounded::<Request>();
+        for request in launch {
+            sender.try_send(request).ok();
+        }
+        serve(sender);
+        cx.spawn(async move |cx| {
+            while let Ok(request) = receiver.recv().await {
+                cx.update(|cx| perform(request, cx));
+            }
+        })
+        .detach();
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = cx;
+}
+
+#[cfg(target_os = "linux")]
+fn perform(request: Request, cx: &mut gpui::App) {
+    use crate::ui::window::windows;
+    match request {
+        Request::Open(url) => crate::ui::window::page_extras::open_link_from_elsewhere(url, cx),
+        Request::NewWindow => windows::new_window(cx),
+        Request::NewIncognitoWindow => windows::new_incognito_window(cx),
+    }
+    // The window comes forward for the person who asked from another app.
+    let front =
+        cx.active_window().or_else(|| windows::handles(cx).last().map(|handle| gpui::AnyWindowHandle::from(*handle)));
+    if let Some(window) = front {
+        window.update(cx, |_, window, _| window.activate_window()).ok();
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn serve(sender: async_channel::Sender<Request>) {
+    use std::io::BufRead;
+    use std::os::unix::fs::PermissionsExt;
+    let path = socket_path();
+    // A socket left by a shell that crashed answers nobody: it goes.
+    if std::os::unix::net::UnixStream::connect(&path).is_err() {
+        std::fs::remove_file(&path).ok();
+    }
+    let listener = match std::os::unix::net::UnixListener::bind(&path) {
+        Ok(listener) => listener,
+        Err(error) => {
+            log::warn!("cannot listen for other launches at {}: {error}", path.display());
+            return;
+        }
+    };
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).ok();
+    std::thread::Builder::new()
+        .name("openarc-instance".into())
+        .spawn(move || {
+            for stream in listener.incoming().flatten() {
+                for line in std::io::BufReader::new(stream).lines().map_while(Result::ok) {
+                    if let Some(request) = Request::parse(&line) {
+                        sender.try_send(request).ok();
+                    }
+                }
+            }
+        })
+        .ok();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn strings(args: &[&str]) -> Vec<String> {
+        args.iter().map(|arg| (*arg).to_owned()).collect()
+    }
+
+    #[test]
+    fn a_command_line_asks_for_its_links_and_windows() {
+        let args = strings(&[
+            "openarc",
+            "--no-activate",
+            "https://example.com/a b",
+            "--new-window",
+            "--incognito",
+            "--openarc-shell-open=https://example.org",
+            "not-a-file-here",
+        ]);
+        assert_eq!(
+            requests(&args, Some(std::path::Path::new("/nonexistent"))),
+            vec![
+                Request::Open("https://example.com/a b".into()),
+                Request::NewWindow,
+                Request::NewIncognitoWindow,
+                Request::Open("https://example.org".into()),
+                Request::Open("not-a-file-here".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_file_opens_by_its_address() {
+        let dir = std::env::temp_dir().join(format!("openarc-instance-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a page.html"), "<p>").unwrap();
+        let found = requests(&strings(&["openarc", "a page.html"]), Some(&dir));
+        let canonical = dir.canonicalize().unwrap().join("a page.html");
+        assert_eq!(found, vec![Request::Open(format!("file://{}", canonical.to_string_lossy().replace(' ', "%20")))]);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn requests_survive_their_line() {
+        for request in
+            [Request::Open("https://example.com/?q=1".into()), Request::NewWindow, Request::NewIncognitoWindow]
+        {
+            assert_eq!(Request::parse(&request.line()), Some(request));
+        }
+        assert_eq!(Request::parse("open "), None);
+        assert_eq!(Request::parse("something else"), None);
+    }
+}

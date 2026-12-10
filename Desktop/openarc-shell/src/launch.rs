@@ -197,6 +197,10 @@ pub fn run(options: LaunchOptions) -> i32 {
         return code;
     }
     init_logging();
+    // Linux: a second launch on the profile hands its links to the shell already running and ends.
+    if crate::instance::forward(&options.args) {
+        return 0;
+    }
     // The link that starts the app comes as it finishes launching, before the shell's first window.
     openarc_native::page_tools::capture_launch_links();
     if options.args.iter().any(|arg| arg == "--openarc-shell-ui-only") {
@@ -333,7 +337,15 @@ fn run_on_chrome(options: LaunchOptions, framework_binary: &str, arguments: &[St
 fn chrome_feature_switches() -> Vec<String> {
     let bare_x_server = cfg!(target_os = "linux")
         && std::env::var_os("XDG_CURRENT_DESKTOP").is_none_or(|desktop| desktop.is_empty());
-    if bare_x_server { vec!["--disable-features=LinuxXdgPrintPortal".to_owned()] } else { Vec::new() }
+    let mut switches =
+        if bare_x_server { vec!["--disable-features=LinuxXdgPrintPortal".to_owned()] } else { Vec::new() };
+    // An AppImage cannot carry Chrome's setuid sandbox helper; its AppRun sets this where the system forbids the
+    // user namespaces Chrome's own sandbox needs, which would stop Chrome at start (script/release_linux/AppRun).
+    if cfg!(target_os = "linux") && std::env::var_os("OPENARC_CHROME_NO_SANDBOX").is_some_and(|value| value == "1") {
+        log::warn!("no user namespaces for Chrome's sandbox: its pages run unsandboxed");
+        switches.push("--no-sandbox".to_owned());
+    }
+    switches
 }
 
 /// Windows and Linux: Chrome owns the process, so the shell hands it over: Chrome's executable starts with the
@@ -349,6 +361,7 @@ fn run_on_chrome(options: LaunchOptions, executable: &str, arguments: &[String])
         .arg(format!("--user-data-dir={}", data.join("Chrome").display()))
         .args(["--no-startup-window", "--no-first-run", "--no-default-browser-check"])
         .args(chrome_feature_switches())
+        .args(crate::instance::chrome_switches(&options.args))
         .args(arguments)
         // The shell's own switches (logging, --no-activate, a copy's --runtime-suffix, which keeps its sign-ins
         // apart) reach it through Chrome's command line, and so do unpacked extensions to load and a check's silent
