@@ -2142,17 +2142,17 @@ canary, also the ones GLib forks to start WebKit's processes, which aborted ("st
 running them; the layer restores the canary in such a child. Also that `MessagePumpGlib` runs GLib's context
 there, and the layer's own pump beside it held loads for a minute.
 
-Checked live on Windows 11 (the laptop, 2026-12-10, launched on CEF): 19 of 21 steps. The blocker's two failed:
-first the built-in blocker's lists were only in `chrome-engine`, beside the program a Chrome launch loads, and a
-launch on CEF found none (`windows-build` and `linux-build` now copy them beside `openarc` too); then the ad and the
-tracker were blocked but the slot showed, as WebView2 had made the document before it had the hiding script added
-as the navigation started (the scripts now also run as the content starts loading; not yet run again on Windows,
-whose build of the shared tree broke on other work in progress). WebView2 itself
-answered every step: InPrivate pages, live switches both ways, the location prompt through the shell's prompt (the
-answer reaches the page, "Location granted"), the download in the run's folder, the dialogs and the context menu.
-A download once went to the Downloads folder in the home folder when the run's folder in the preferences had lost
-its backslashes (a run's own mistake, not the shell's: Settings fall back there for a folder that does not
-exist).
+Checked live on Windows 11 (the laptop, 2026-12-10, launched on CEF): 21 of 21 steps. Earlier runs found: the
+built-in blocker's lists were only in `chrome-engine`, beside the program a Chrome launch loads, and a launch on CEF
+found none (`windows-build` and `linux-build` now copy them beside `openarc` too); WebView2 made a document before
+it had the scripts added as its navigation started, so the hiding style missed it (they also run as the content
+starts loading now); and a navigation or focus started inside GPUI's update sent the window messages at once,
+which GPUI dispatched while it was borrowed and then closed the window (WebView2's calls for them now run from the
+message loop right after). WebView2 answered every step: InPrivate pages, live switches both ways, the location
+prompt through the shell's prompt (the answer reaches the page, "Location granted"), the download in the run's
+folder, the dialogs and the context menu. A download once went to the Downloads folder in the home folder when the
+run's folder in the preferences had lost its backslashes (a run's own mistake, not the shell's: Settings fall back
+there for a folder that does not exist).
 
 ## Ladybird on Windows and Linux
 
