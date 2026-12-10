@@ -174,6 +174,12 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
 
     private var showsPinnedSlash: Bool { kind == .tab && splitPinnedControls && !isRenaming }
 
+    /// The title's line: 17 pt, or the font's own line where a theme's type makes it taller, so no descender is cut.
+    private var titleLineHeight: CGFloat {
+        guard let font = titleLabel.font else { return 17 }
+        return max(17, ceil(NSLayoutManager().defaultLineHeight(for: font)))
+    }
+
     override init(frame: NSRect) {
         super.init(frame: frame)
         pressCurve = .rowPress
@@ -352,12 +358,13 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
         let titleWidth = max(trailing - titleX, 0)
         // Share the rename field's frame so the title glyphs stay centered and do not jump on rename.
         // The pinned URL caption lifts the title to keep the two-line stack centered.
-        let titleY = (height - 17) / 2 - 7.5 * captionProgress
+        let titleHeight = titleLineHeight
+        let titleY = (height - titleHeight) / 2 - 7.5 * captionProgress
         titleLabel.frame = NSRect(
             x: titleX,
             y: titleY,
             width: titleWidth,
-            height: 17,
+            height: titleHeight,
         )
         captionLabel.frame = NSRect(
             x: titleX,
@@ -895,9 +902,9 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
             let titleX = indent + BrowserChromeLayout.sidebarRowTitleX
             titleLabel.frame = NSRect(
                 x: titleX,
-                y: (bounds.height - 17) / 2,
+                y: (bounds.height - titleLineHeight) / 2,
                 width: max(chipsMinX - 6 - titleX, 0),
-                height: 17,
+                height: titleLineHeight,
             )
             return
         }
