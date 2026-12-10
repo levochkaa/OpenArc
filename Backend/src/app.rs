@@ -15,7 +15,8 @@ use crate::shares::{Kind, ShareService, page};
 use crate::signin::{SignInService, WebProvider};
 use crate::sync::{SyncService, parse_uuid};
 use crate::updates::{
-    Channel, Download, EDITION_ERROR, UpdatesService, content_disposition, parse_channel, parse_edition, without_deltas,
+    Channel, Download, EDITION_ERROR, UpdatesService, content_disposition, parse_channel, parse_desktop_platform,
+    parse_edition, without_deltas,
 };
 use axum::Router;
 use axum::body::Body;
@@ -80,6 +81,7 @@ pub fn router(state: AppState) -> Router {
         .route("/updates/appcast-beta.xml", get(beta_appcast))
         .route("/downloads/{asset_name}", get(sparkle_download))
         .route("/updates/downloads/{asset_name}", get(sparkle_download))
+        .route("/v1/desktop/{platform}/{feed}", get(desktop_feed))
         .route("/v1/releases", get(releases))
         .route("/v1/releases/assets/{asset_id}/{asset_name}", get(release_asset_download))
         .fallback(not_found)
@@ -400,6 +402,21 @@ async fn appcast_response(
     Ok(with_content_type(response, "application/xml; charset=utf-8"))
 }
 
+/// `/v1/desktop/<platform>/<channel>.json`: the Windows and Linux updater's
+/// feed, the newest release's `desktop-<platform>.json` in the channel.
+async fn desktop_feed(
+    State(state): State<AppState>,
+    path: Result<Path<(String, String)>, PathRejection>,
+) -> ApiResult<Response> {
+    let (platform, feed) = path_value(path)?;
+    let platform = parse_desktop_platform(&platform)?;
+    let channel = feed.strip_suffix(".json").ok_or_else(|| ApiError::status(404, "Not Found"))?;
+    let feed = state.updates.desktop_feed(parse_channel(channel)?, platform).await?;
+    let mut response = feed.into_response();
+    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=60"));
+    Ok(with_content_type(response, "application/json; charset=utf-8"))
+}
+
 /// An undecodable path parameter is a Bad Request, as in Nest.
 fn path_value<T>(path: Result<Path<T>, PathRejection>) -> ApiResult<T> {
     path.map(|Path(value)| value).map_err(|rejection| ApiError::BadRequest(rejection.body_text()))
@@ -505,8 +522,16 @@ const STATIC_ROUTES: &[&str] = &[
     "/v1/releases",
     "/v1/shares",
 ];
-const PARAMETER_ROUTE_PREFIXES: &[&str] =
-    &["/downloads/", "/updates/downloads/", "/v1/releases/assets/", "/v1/auth/web/", "/v1/shares/", "/s/", "/q/"];
+const PARAMETER_ROUTE_PREFIXES: &[&str] = &[
+    "/downloads/",
+    "/updates/downloads/",
+    "/v1/releases/assets/",
+    "/v1/desktop/",
+    "/v1/auth/web/",
+    "/v1/shares/",
+    "/s/",
+    "/q/",
+];
 
 /// Express routes match without regard to case and with one optional
 /// trailing slash; parameters keep their case.

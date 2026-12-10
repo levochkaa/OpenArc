@@ -430,6 +430,44 @@ async fn editions_read_the_newest_release_in_their_channel_with_their_appcast() 
 }
 
 #[tokio::test]
+async fn windows_and_linux_read_the_newest_feed_of_their_platform_in_their_channel() {
+    let github = fake_github_with_releases(json!([
+        release_json(1, false, "2026-12-01T00:00:00Z", &["appcast.xml", "desktop-windows.json", "desktop-linux.json"]),
+        release_json(2, false, "2026-12-02T00:00:00Z", &["appcast.xml", "desktop-linux.json"]),
+        release_json(3, true, "2026-12-03T00:00:00Z", &["appcast.xml", "desktop-windows.json"]),
+    ]))
+    .await;
+    let cases = [
+        ("/v1/desktop/windows/stable.json", "1/desktop-windows.json"),
+        ("/v1/desktop/windows/beta.json", "3/desktop-windows.json"),
+        ("/v1/desktop/linux/stable.json", "2/desktop-linux.json"),
+        // Beta follows the newest release of either kind that has the platform's feed.
+        ("/v1/desktop/linux/beta.json", "2/desktop-linux.json"),
+        ("/V1/Desktop/windows/stable.json/", "1/desktop-windows.json"),
+    ];
+    for (path, expected) in cases {
+        let (status, headers, body) =
+            send(app_with(&github, &[]), Request::get(path).body(Body::empty()).unwrap()).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {body}");
+        assert_eq!(headers["content-type"], "application/json; charset=utf-8");
+        assert_eq!(body, expected, "{path}");
+    }
+    for (path, expected) in [
+        ("/v1/desktop/macos/stable.json", StatusCode::BAD_REQUEST),
+        ("/v1/desktop/windows/nightly.json", StatusCode::BAD_REQUEST),
+        ("/v1/desktop/windows/stable.xml", StatusCode::NOT_FOUND),
+    ] {
+        let (status, _, body) = send(app_with(&github, &[]), Request::get(path).body(Body::empty()).unwrap()).await;
+        assert_eq!(status, expected, "{path}: {body}");
+    }
+    let none =
+        fake_github_with_releases(json!([release_json(1, false, "2026-12-01T00:00:00Z", &["appcast.xml"])])).await;
+    let (status, _, body) =
+        send(app_with(&none, &[]), Request::get("/v1/desktop/windows/beta.json").body(Body::empty()).unwrap()).await;
+    assert_eq!((status, body.as_str()), (StatusCode::OK, "null"));
+}
+
+#[tokio::test]
 async fn an_app_moving_to_another_edition_gets_its_appcast_without_deltas() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());

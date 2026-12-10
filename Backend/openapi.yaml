@@ -397,6 +397,37 @@ paths:
                 type: string
         default:
           $ref: "#/components/responses/Error"
+  /v1/desktop/{platform}/{channel}.json:
+    get:
+      operationId: getDesktopFeed
+      description: >-
+        The feed the Windows and Linux apps update from (`Desktop/openarc-update`): the `desktop-<platform>.json` of
+        the newest release in the channel that carries one, proxied from GitHub Releases. Stable reads releases that
+        are not pre-releases, beta the newest release of either kind. `null` when no release has the platform's feed
+        yet. Each file it lists is signed with the release key, as the Mac's archives are.
+      tags: [Updates]
+      parameters:
+        - name: platform
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [windows, linux]
+        - name: channel
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [stable, beta]
+      responses:
+        "200":
+          description: The release's feed, or `null`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DesktopFeed"
+        default:
+          $ref: "#/components/responses/Error"
   /v1/releases:
     get:
       operationId: listReleases
@@ -2553,6 +2584,57 @@ components:
             The edition an archive or disk image holds (cef, full, chrome, ladybird or webkit), from its name:
             `OpenArc-WebKit-<version>-<build>.dmg` is `webkit`, and `OpenArc-<version>-<build>.dmg`, from before
             editions, `full`. Null for other assets.
+        platform:
+          type: string
+          enum: [macos, windows, linux]
+          description: >-
+            The system a file is for, from its name: `OpenArc-Windows-…` and `.exe` or `.msi` files are Windows',
+            `.AppImage`, `.deb` and `.rpm` files Linux's, the rest the Mac's.
+    DesktopFeed:
+      type: object
+      nullable: true
+      required: [version, build, assets]
+      properties:
+        version:
+          type: string
+        build:
+          type: integer
+          minimum: 0
+        published:
+          type: string
+          format: date-time
+        notes:
+          type: string
+          description: Release notes, Markdown.
+        page:
+          type: string
+          format: uri
+          description: Where a person downloads the release by hand, when the app cannot install it itself.
+        assets:
+          type: array
+          items:
+            type: object
+            required: [kind, arch, name, url, size, sha256, signature]
+            properties:
+              kind:
+                type: string
+                description: "`exe` (the Windows installer), `appimage`, `deb` or `rpm`."
+              arch:
+                type: string
+                description: "`x86_64` or `aarch64`."
+              name:
+                type: string
+              url:
+                type: string
+                format: uri
+              size:
+                type: integer
+                minimum: 0
+              sha256:
+                type: string
+              signature:
+                type: string
+                description: Ed25519 over the file's bytes with the release key (Sparkle's EdDSA key), base64.
     Release:
       type: object
       required: [id, tagName, name, channel, isLatestStable, publishedAt, htmlURL, notes, assets]

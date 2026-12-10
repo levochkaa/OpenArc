@@ -94,6 +94,34 @@ pub fn parse_edition(value: Option<&str>) -> ApiResult<Option<&'static str>> {
     }
 }
 
+/// Platforms whose apps update from a feed of their own rather than Sparkle:
+/// each release carries `desktop-<platform>.json`, which the Windows and
+/// Linux updater (`Desktop/openarc-update`) reads.
+pub const DESKTOP_PLATFORMS: [&str; 2] = ["windows", "linux"];
+
+pub const DESKTOP_PLATFORM_ERROR: &str = "Desktop platform must be windows or linux";
+
+pub fn parse_desktop_platform(value: &str) -> ApiResult<&'static str> {
+    DESKTOP_PLATFORMS
+        .iter()
+        .find(|platform| **platform == value)
+        .copied()
+        .ok_or_else(|| ApiError::status(400, DESKTOP_PLATFORM_ERROR))
+}
+
+/// The platform a release file is for: `OpenArc-Windows-…` and the installer
+/// formats of Linux; the rest (disk images, archives) are the Mac's.
+fn asset_platform(asset_name: &str) -> &'static str {
+    let name = asset_name.to_lowercase();
+    if name.starts_with("openarc-windows-") || name.ends_with(".exe") || name.ends_with(".msi") {
+        "windows"
+    } else if name.ends_with(".appimage") || name.ends_with(".deb") || name.ends_with(".rpm") {
+        "linux"
+    } else {
+        "macos"
+    }
+}
+
 /// The appcast without its `<sparkle:deltas>` blocks, so Sparkle downloads
 /// the full archive.
 pub fn without_deltas(appcast: &str) -> String {
@@ -208,6 +236,22 @@ impl UpdatesService {
             ApiError::status(404, format!("Release asset '{name}' was not found in {}", release.tag_name))
         })?;
         self.appcast_text(asset).await
+    }
+
+    /// The newest release in the channel with a feed for `platform` answers
+    /// with that feed; none yet answers `null`, which the updater reads as up
+    /// to date. Beta reads the newest release of either kind, as for appcasts.
+    pub async fn desktop_feed(&self, channel: Channel, platform: &str) -> ApiResult<String> {
+        let name = format!("desktop-{platform}.json");
+        let releases = public_releases(self.fetch_releases().await?);
+        let asset = releases
+            .iter()
+            .filter(|release| channel == Channel::Beta || release_channel(release) == Channel::Stable)
+            .find_map(|release| release.assets.iter().find(|asset| asset.name == name));
+        match asset {
+            Some(asset) => self.appcast_text(asset).await,
+            None => Ok("null".to_string()),
+        }
     }
 
     pub async fn sparkle_download(&self, asset_name: &str) -> ApiResult<Download> {
@@ -446,7 +490,7 @@ fn serialize_release(release: &Release, base_url: &str, latest_stable: Option<i6
         .iter()
         .filter(|asset| {
             let name = asset.name.to_lowercase();
-            !name.ends_with(".xml") && !name.ends_with(".md") && !name.ends_with(".delta")
+            !name.ends_with(".xml") && !name.ends_with(".md") && !name.ends_with(".delta") && !name.ends_with(".json")
         })
         .map(|asset| {
             let path = format!("/v1/releases/assets/{}/{}", asset.id, encode_uri_component(&asset.name));
@@ -462,6 +506,7 @@ fn serialize_release(release: &Release, base_url: &str, latest_stable: Option<i6
                 "downloadCount": asset.download_count,
                 "downloadURL": download_url,
                 "edition": asset_edition(&asset.name),
+                "platform": asset_platform(&asset.name),
             })
         })
         .collect();
@@ -571,6 +616,17 @@ mod tests {
         assert_eq!(asset_edition("OpenArc-Nightly-0.5.8-21.dmg"), None);
         assert_eq!(asset_edition("OpenArc-WebKit.dmg"), None);
         assert_eq!(asset_edition("Notes.txt"), None);
+    }
+
+    #[test]
+    fn asset_names_tell_their_platform() {
+        assert_eq!(asset_platform("OpenArc-CEF-0.5.8-21.dmg"), "macos");
+        assert_eq!(asset_platform("OpenArc-0.5.7-20.zip"), "macos");
+        assert_eq!(asset_platform("OpenArc-Windows-0.5.10-27-x64-setup.exe"), "windows");
+        assert_eq!(asset_platform("OpenArc-0.5.10-27-x86_64.AppImage"), "linux");
+        assert_eq!(asset_platform("openarc_0.5.10-27_amd64.deb"), "linux");
+        assert!(parse_desktop_platform("windows").is_ok() && parse_desktop_platform("linux").is_ok());
+        assert!(parse_desktop_platform("macos").is_err() && parse_desktop_platform("Windows").is_err());
     }
 
     #[test]
