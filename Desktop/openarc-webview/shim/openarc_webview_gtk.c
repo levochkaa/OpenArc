@@ -28,6 +28,12 @@
 
 typedef uint64_t oa_page_id;
 
+// GTK's print dialog (gtk/gtkunixprint.h, which sits outside GTK's include folder).
+typedef struct _GtkPrintUnixDialog GtkPrintUnixDialog;
+GtkWidget* gtk_print_unix_dialog_new(const gchar* title, GtkWindow* parent);
+GtkPrintSettings* gtk_print_unix_dialog_get_settings(GtkPrintUnixDialog* dialog);
+GtkPageSetup* gtk_print_unix_dialog_get_page_setup(GtkPrintUnixDialog* dialog);
+
 // The functions the layer calls, resolved from the loaded libraries.
 #define OA_FUNCTIONS(X)                                \
   X(cairo_create)                                      \
@@ -151,7 +157,6 @@ typedef uint64_t oa_page_id;
   X(webkit_policy_decision_ignore)                     \
   X(webkit_policy_decision_use)                        \
   X(webkit_print_operation_new)                        \
-  X(webkit_print_operation_run_dialog)                 \
   X(webkit_response_policy_decision_get_request)       \
   X(webkit_response_policy_decision_is_main_frame_main_resource) \
   X(webkit_response_policy_decision_is_mime_type_supported) \
@@ -202,6 +207,9 @@ typedef uint64_t oa_page_id;
   X(webkit_web_context_register_uri_scheme)            \
   X(webkit_web_context_set_cache_model)                \
   X(webkit_web_inspector_show)                         \
+  X(webkit_web_inspector_detach)                       \
+  X(webkit_web_inspector_close)                        \
+  X(webkit_web_inspector_get_web_view)                 \
   X(webkit_web_resource_get_data)                      \
   X(webkit_web_resource_get_data_finish)               \
   X(webkit_web_view_call_async_javascript_function)    \
@@ -265,7 +273,28 @@ typedef uint64_t oa_page_id;
   X(webkit_hit_test_result_get_link_label)             \
   X(webkit_hit_test_result_get_image_uri)              \
   X(webkit_hit_test_result_get_media_uri)              \
-  X(webkit_web_view_download_uri)
+  X(webkit_web_view_download_uri)                      \
+  X(jsc_value_to_double)                               \
+  X(jsc_value_is_number)                               \
+  X(jsc_value_object_get_property)                     \
+  X(jsc_value_is_object)                               \
+  X(gtk_window_set_keep_above)                         \
+  X(gdk_x11_display_error_trap_push)                   \
+  X(gdk_x11_display_error_trap_pop_ignored)            \
+  X(g_timeout_add)                                     \
+  X(gtk_window_set_title)                              \
+  X(gtk_window_set_default_size)                       \
+  X(gtk_window_get_size)                               \
+  X(gdk_screen_get_default)                            \
+  X(gdk_screen_get_width)                              \
+  X(gdk_screen_get_height)                             \
+  X(gtk_print_unix_dialog_new)                         \
+  X(gtk_print_unix_dialog_get_settings)                \
+  X(gtk_print_unix_dialog_get_page_setup)              \
+  X(gtk_window_present)                                \
+  X(webkit_print_operation_set_print_settings)         \
+  X(webkit_print_operation_set_page_setup)             \
+  X(webkit_print_operation_print)
 
 #define OA_DECLARE(name) static __typeof__(&name) p_##name;
 OA_FUNCTIONS(OA_DECLARE)
@@ -309,6 +338,11 @@ typedef struct {
   int (*reserved_key)(void*, oa_page_id, int key_code, unsigned modifiers);
   // The page's download folder and a unique file name in it for `suggested`, through `add`.
   void (*download_path)(void*, const char* suggested, oa_add_text, void*);
+  // A navigation of the page, in its main frame or a child frame, to `url`: the layer adds the scripts for frames
+  // at that address (guarded to child frames), as the Mac's WebKit pages add them per frame.
+  void (*frame_navigation)(void*, oa_page_id, const char* url);
+  // The page's video went into Picture in Picture (its own window) or came back.
+  void (*picture_in_picture_changed)(void*, oa_page_id, bool);
   // The page shown at a `view-source:` address for the source `text`, through `add`.
   void (*source_page)(void*, const char* address, const char* text, oa_add_text, void*);
   // A JavaScript dialog: its id, kind (0 alert, 1 confirm, 2 prompt, 3 before unload), message, default text and
@@ -330,7 +364,24 @@ typedef struct Page {
   bool closed;
   bool hidden;
   bool attached;
+  // Picture in Picture: the window the page's video shows in, NULL while it shows in its holder.
+  GtkWidget* pip;
   unsigned long holder;
+  // The layer loads the page's source at its `view-source:` address: that one load goes through.
+  bool showing_source;
+  // Tries at putting the page into a holder the server does not know yet.
+  int reparent_tries;
+  bool watches_inspector;
+  // The page's scripts for its document at `script_url` and its frames, and its blocker lists, which the layer
+  // puts into its user content manager (shared with the pages its opener opened).
+  char* script_url;
+  char** scripts;
+  bool* script_main;
+  size_t script_count;
+  char** frame_scripts;
+  size_t frame_script_count;
+  char** filter_names;
+  size_t filter_count;
   char* find_text;
   int64_t find_count;
   int64_t find_active;
@@ -939,6 +990,7 @@ static void OnLoadChanged(WebKitWebView* view, WebKitLoadEvent event, gpointer d
     g_callbacks.navigation_started(g_callbacks.context, page->id, F(webkit_web_view_get_uri)(view));
   }
   if (event == WEBKIT_LOAD_COMMITTED) {
+    page->showing_source = false;
     // A new document: the old one's prompts go, as Chrome withdraws them.
     WithdrawPrompts(page->id);
     CloseDialogs(page->id);
@@ -995,6 +1047,9 @@ static gboolean OnDecidePolicy(WebKitWebView* view, WebKitPolicyDecision* decisi
     return FALSE;
   }
   if (!strncasecmp(uri, "view-source:", 12)) {
+    if (page->showing_source) {
+      return FALSE;
+    }
     F(webkit_policy_decision_ignore)(decision);
     if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION) {
       ShowSource(page, uri);
@@ -1009,6 +1064,9 @@ static gboolean OnDecidePolicy(WebKitWebView* view, WebKitPolicyDecision* decisi
   }
   if (type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) {
     return FALSE;  // `create` makes the page.
+  }
+  if (g_callbacks.frame_navigation && (!strncasecmp(uri, "http:", 5) || !strncasecmp(uri, "https:", 6))) {
+    g_callbacks.frame_navigation(g_callbacks.context, page->id, uri);
   }
   // A Control- or middle click opens a tab.
   const guint modifiers = F(webkit_navigation_action_get_modifiers)(action);
@@ -1025,6 +1083,7 @@ static gboolean OnDecidePolicy(WebKitWebView* view, WebKitPolicyDecision* decisi
 }
 
 static GtkWidget* OnCreate(WebKitWebView* view, WebKitNavigationAction* action, gpointer data);
+static gboolean OnPrintRequested(WebKitWebView* view, WebKitPrintOperation* operation, gpointer data);
 void oa_wv_page_close(oa_page_id id);
 
 static void OnReadyToShow(WebKitWebView* view, gpointer data) {
@@ -1123,6 +1182,8 @@ static void OnMouseTarget(WebKitWebView* view, WebKitHitTestResult* hit, guint m
   g_callbacks.status_changed(g_callbacks.context, page->id, link ? link : "");
 }
 
+static bool MessageIsFor(Page* page, JSCValue* value);
+
 static void OnScriptMessage(WebKitUserContentManager* manager, WebKitJavascriptResult* result, gpointer data) {
   (void)manager;
   Page* page = FindPage((oa_page_id)(uintptr_t)data);
@@ -1130,6 +1191,9 @@ static void OnScriptMessage(WebKitUserContentManager* manager, WebKitJavascriptR
     return;
   }
   JSCValue* value = F(webkit_javascript_result_get_js_value)(result);
+  if (!MessageIsFor(page, value)) {
+    return;
+  }
   char* json = value ? F(jsc_value_to_json)(value, 0) : NULL;
   if (json) {
     g_callbacks.script_message(g_callbacks.context, page->id, json);
@@ -1299,6 +1363,7 @@ static void SetUp(Page* page) {
   ConnectSignal(view, "web-process-terminated", G_CALLBACK(OnWebProcessTerminated), data);
   ConnectSignal(view, "script-dialog", G_CALLBACK(OnScriptDialog), data);
   ConnectSignal(view, "context-menu", G_CALLBACK(OnContextMenu), data);
+  ConnectSignal(view, "print", G_CALLBACK(OnPrintRequested), data);
   ConnectSignal(page->content, "script-message-received::openArc", G_CALLBACK(OnScriptMessage), data);
   F(webkit_user_content_manager_register_script_message_handler)(page->content, "openArc");
   page->window = F(gtk_window_new)(GTK_WINDOW_POPUP);
@@ -1308,17 +1373,47 @@ static void SetUp(Page* page) {
   F(gtk_widget_realize)(page->window);
 }
 
-// Puts the page's window into the X11 window `holder`.
+static void Reparent(Page* page, unsigned long holder);
+
+static gboolean RetryReparent(gpointer data) {
+  Page* page = FindPage((oa_page_id)(uintptr_t)data);
+  if (page && page->holder && !page->attached && !page->pip) {
+    Reparent(page, page->holder);
+  }
+  return G_SOURCE_REMOVE;
+}
+
+// Puts the page's window into the X11 window `holder`. The shell makes holders on an X connection of its own, and
+// the server may take this connection's request before that one's to make the holder: the page then stays out of
+// sight and tries again shortly, rather than showing on the screen's corner.
 static void Reparent(Page* page, unsigned long holder) {
   GdkWindow* window = F(gtk_widget_get_window)(page->window);
   if (!window || !holder) {
     return;
   }
-  Display* display = F(gdk_x11_display_get_xdisplay)(F(gdk_window_get_display)(window));
-  XReparentWindow(display, F(gdk_x11_window_get_xid)(window), (Window)holder, 0, 0);
+  GdkDisplay* gdk_display = F(gdk_window_get_display)(window);
+  Display* display = F(gdk_x11_display_get_xdisplay)(gdk_display);
+  const Window own = F(gdk_x11_window_get_xid)(window);
+  F(gdk_x11_display_error_trap_push)(gdk_display);
+  XReparentWindow(display, own, (Window)holder, 0, 0);
   XSync(display, False);
+  Window root = 0, parent = 0, *children = NULL;
+  unsigned int count = 0;
+  XQueryTree(display, own, &root, &parent, &children, &count);
+  if (children) {
+    XFree(children);
+  }
+  F(gdk_x11_display_error_trap_pop_ignored)(gdk_display);
   page->holder = holder;
-  page->attached = true;
+  page->attached = parent == (Window)holder;
+  if (!page->attached) {
+    LOG("page %llu waits for its holder %lx", (unsigned long long)page->id, holder);
+    if (page->reparent_tries++ < 80) {
+      F(g_timeout_add)(25, RetryReparent, (gpointer)(uintptr_t)page->id);
+    }
+    return;
+  }
+  page->reparent_tries = 0;
   if (!page->hidden) {
     F(gtk_widget_show_all)(page->window);
   }
@@ -1381,7 +1476,8 @@ static GtkWidget* OnCreate(WebKitWebView* view, WebKitNavigationAction* action, 
   if (!opener) {
     return NULL;
   }
-  WebKitUserContentManager* content = F(webkit_user_content_manager_new)();
+  // The view runs with its opener's user content manager (see InstallScripts), so the page keeps that one.
+  WebKitUserContentManager* content = F(g_object_ref)(opener->content);
   WebKitWebView* created = NewView(NULL, content, view);
   Page* page = NewPage(created, content, opener->folder, opener->ephemeral);
   page->hidden = true;
@@ -1441,9 +1537,18 @@ void oa_wv_page_command(oa_page_id id, int command) {
   }
 }
 
+void oa_wv_page_set_pip(oa_page_id id, bool active);
+
 void oa_wv_page_set_hidden(oa_page_id id, bool hidden) {
   Page* page = FindPage(id);
   if (!page) {
+    return;
+  }
+  // The page showing in its tab again brings its video back from Picture in Picture.
+  if (!hidden && page->pip) {
+    oa_wv_page_set_pip(id, false);
+  }
+  if (page->pip) {
     return;
   }
   page->hidden = hidden;
@@ -1476,10 +1581,19 @@ void oa_wv_page_set_bounds(oa_page_id id, int x, int y, int width, int height) {
   F(gtk_window_resize)((GtkWindow*)page->window, width, height);
 }
 
+static void FreeList(char** list, size_t count);
+static int PagesSharing(WebKitUserContentManager* manager);
+static void InstallScripts(WebKitUserContentManager* manager);
+
 void oa_wv_page_close(oa_page_id id) {
   Page* page = FindPage(id);
   if (!page) {
     return;
+  }
+  if (page->pip) {
+    GtkWidget* pip = page->pip;
+    page->pip = NULL;
+    F(gtk_widget_destroy)(pip);
   }
   page->closed = true;
   WithdrawPrompts(id);
@@ -1490,6 +1604,19 @@ void oa_wv_page_close(oa_page_id id) {
   F(g_signal_handlers_disconnect_matched)(page->content, G_SIGNAL_MATCH_DATA, 0, 0, NULL, NULL,
                                           (gpointer)(uintptr_t)page->id);
   F(gtk_widget_destroy)(page->window);
+  FreeList(page->scripts, page->script_count);
+  FreeList(page->frame_scripts, page->frame_script_count);
+  FreeList(page->filter_names, page->filter_count);
+  free(page->script_main);
+  free(page->script_url);
+  page->scripts = page->frame_scripts = page->filter_names = NULL;
+  page->script_main = NULL;
+  page->script_url = NULL;
+  page->script_count = page->frame_script_count = page->filter_count = 0;
+  // The pages sharing its manager keep theirs, now without its.
+  if (PagesSharing(page->content) > 0) {
+    InstallScripts(page->content);
+  }
   F(g_object_unref)(page->content);
   if (g_callbacks.page_closed) {
     g_callbacks.page_closed(g_callbacks.context, id);
@@ -1498,20 +1625,162 @@ void oa_wv_page_close(oa_page_id id) {
 
 // MARK: Scripts and content rules
 
-// Replaces the page's scripts: `sources` run at document start, `main_only` marks those for the main frame alone.
-void oa_wv_page_set_scripts(oa_page_id id, const char* const* sources, const bool* main_only, size_t count) {
+// A page opened by another (`window.open`, a link with a target) is a view related to its opener, which keeps
+// `window.opener`; WebKitGTK gives such a view its opener's user content manager whatever manager it is made with,
+// so the pages of one opener share one. Each page keeps its own scripts and lists here, and the shared manager
+// holds them all: a page's main-frame scripts guarded to its address, and a mark of the page that its messages
+// carry, so each message reaches the page that sent it.
+
+static void FreeList(char** list, size_t count) {
+  for (size_t index = 0; index < count; index++) {
+    free(list[index]);
+  }
+  free(list);
+}
+
+static char** CopyList(const char* const* list, size_t count) {
+  char** copy = calloc(count ? count : 1, sizeof *copy);
+  for (size_t index = 0; index < count; index++) {
+    copy[index] = Copy(list[index]);
+  }
+  return copy;
+}
+
+// How many open pages use `manager`.
+static int PagesSharing(WebKitUserContentManager* manager) {
+  int count = 0;
+  for (Page* page = g_pages; page; page = page->next) {
+    count += !page->closed && page->content == manager;
+  }
+  return count;
+}
+
+// `text` as a JavaScript string literal.
+static char* JSString(const char* text) {
+  size_t length = 2;
+  for (const char* c = text; *c; c++) {
+    length += (*c == '"' || *c == '\\' || (unsigned char)*c < 0x20) ? 6 : 1;
+  }
+  char* out = malloc(length + 1);
+  char* end = out;
+  *end++ = '"';
+  for (const char* c = text; *c; c++) {
+    if (*c == '"' || *c == '\\') {
+      *end++ = '\\';
+      *end++ = *c;
+    } else if ((unsigned char)*c < 0x20) {
+      end += sprintf(end, "\\u%04x", (unsigned char)*c);
+    } else {
+      *end++ = *c;
+    }
+  }
+  *end++ = '"';
+  *end = 0;
+  return out;
+}
+
+static void AddScript(WebKitUserContentManager* manager, const char* source, bool main_only) {
+  WebKitUserScript* script = F(webkit_user_script_new)(
+      source, main_only ? WEBKIT_USER_CONTENT_INJECT_TOP_FRAME : WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
+      WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, NULL, NULL);
+  F(webkit_user_content_manager_add_script)(manager, script);
+  F(webkit_user_script_unref)(script);
+}
+
+// Puts the scripts of every page using `manager` into it.
+static void InstallScripts(WebKitUserContentManager* manager) {
+  F(webkit_user_content_manager_remove_all_scripts)(manager);
+  const bool shared = PagesSharing(manager) > 1;
+  for (Page* page = g_pages; page; page = page->next) {
+    if (page->closed || page->content != manager) {
+      continue;
+    }
+    char* address = JSString(page->script_url ? page->script_url : "");
+    if (shared) {
+      char mark[8192];
+      snprintf(mark, sizeof mark, "if (location.href === %s) window.__openArcPage = %llu;", address,
+               (unsigned long long)page->id);
+      AddScript(manager, mark, true);
+    }
+    for (size_t index = 0; index < page->script_count; index++) {
+      if (shared && page->script_main[index]) {
+        const size_t length = strlen(page->scripts[index]) + strlen(address) + 64;
+        char* guarded = malloc(length);
+        snprintf(guarded, length, "if (location.href === %s) {\n%s\n}", address, page->scripts[index]);
+        AddScript(manager, guarded, true);
+        free(guarded);
+      } else {
+        AddScript(manager, page->scripts[index], page->script_main[index]);
+      }
+    }
+    for (size_t index = 0; index < page->frame_script_count; index++) {
+      AddScript(manager, page->frame_scripts[index], false);
+    }
+    free(address);
+  }
+}
+
+// Replaces the page's scripts for the document at `url`: `sources` run at document start, `main_only` marks those
+// for the main frame alone. The scripts added for its frames go with the old document.
+void oa_wv_page_set_scripts(oa_page_id id, const char* url, const char* const* sources, const bool* main_only,
+                            size_t count) {
   Page* page = FindPage(id);
   if (!page) {
     return;
   }
-  F(webkit_user_content_manager_remove_all_scripts)(page->content);
-  for (size_t index = 0; index < count; index++) {
-    WebKitUserScript* script = F(webkit_user_script_new)(
-        sources[index], main_only[index] ? WEBKIT_USER_CONTENT_INJECT_TOP_FRAME : WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
-        WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, NULL, NULL);
-    F(webkit_user_content_manager_add_script)(page->content, script);
-    F(webkit_user_script_unref)(script);
+  FreeList(page->scripts, page->script_count);
+  free(page->script_main);
+  FreeList(page->frame_scripts, page->frame_script_count);
+  free(page->script_url);
+  page->scripts = CopyList(sources, count);
+  page->script_main = calloc(count ? count : 1, sizeof *page->script_main);
+  memcpy(page->script_main, main_only, count * sizeof *main_only);
+  page->script_count = count;
+  page->frame_scripts = NULL;
+  page->frame_script_count = 0;
+  page->script_url = Copy(url);
+  InstallScripts(page->content);
+}
+
+// Adds scripts for every frame at document start, beside the page's (the next main-frame navigation replaces all).
+void oa_wv_page_add_frame_scripts(oa_page_id id, const char* const* sources, size_t count) {
+  Page* page = FindPage(id);
+  if (!page || !count) {
+    return;
   }
+  page->frame_scripts = realloc(page->frame_scripts, (page->frame_script_count + count) * sizeof *page->frame_scripts);
+  for (size_t index = 0; index < count; index++) {
+    page->frame_scripts[page->frame_script_count++] = Copy(sources[index]);
+    AddScript(page->content, sources[index], false);
+  }
+}
+
+// Whether a message from a page's scripts through `manager` is `page`'s: a shared manager tells every page using it,
+// and the message names the page its document belongs to.
+static bool MessageIsFor(Page* page, JSCValue* value) {
+  if (PagesSharing(page->content) < 2) {
+    return true;
+  }
+  uint64_t sender = 0;
+  if (value && F(jsc_value_is_object)(value)) {
+    JSCValue* mark = F(jsc_value_object_get_property)(value, "page");
+    if (mark && F(jsc_value_is_number)(mark)) {
+      sender = (uint64_t)F(jsc_value_to_double)(mark);
+    }
+    if (mark) {
+      F(g_object_unref)(mark);
+    }
+  }
+  if (sender) {
+    return sender == page->id;
+  }
+  // Unmarked: the oldest page using the manager takes it.
+  for (Page* other = g_pages; other; other = other->next) {
+    if (!other->closed && other->content == page->content && other->id < page->id) {
+      return false;
+    }
+  }
+  return true;
 }
 
 static WebKitUserContentFilterStore* FilterStore(void) {
@@ -1523,18 +1792,29 @@ static WebKitUserContentFilterStore* FilterStore(void) {
   return g_filter_store;
 }
 
-// The page uses the blocker's lists `names` (by the names oa_wv_set_content_rules installed).
+// The page uses the blocker's lists `names` (by the names oa_wv_set_content_rules installed); a manager several
+// pages share uses each of their lists.
 void oa_wv_page_set_filters(oa_page_id id, const char* const* names, size_t count) {
   Page* page = FindPage(id);
   if (!page) {
     return;
   }
+  FreeList(page->filter_names, page->filter_count);
+  page->filter_names = CopyList(names, count);
+  page->filter_count = count;
   F(webkit_user_content_manager_remove_all_filters)(page->content);
-  for (size_t index = 0; index < count; index++) {
-    for (Filter* filter = g_filters; filter; filter = filter->next) {
-      if (!strcmp(filter->name, names[index])) {
-        F(webkit_user_content_manager_add_filter)(page->content, filter->filter);
+  for (Filter* filter = g_filters; filter; filter = filter->next) {
+    bool used = false;
+    for (Page* other = g_pages; other && !used; other = other->next) {
+      if (other->closed || other->content != page->content) {
+        continue;
       }
+      for (size_t index = 0; index < other->filter_count && !used; index++) {
+        used = !strcmp(filter->name, other->filter_names[index]);
+      }
+    }
+    if (used) {
+      F(webkit_user_content_manager_add_filter)(page->content, filter->filter);
     }
   }
 }
@@ -1762,6 +2042,130 @@ void oa_wv_page_stop_finding(oa_page_id id) {
   page->find_count = 0;
 }
 
+// MARK: Picture in Picture
+
+// WebKitGTK has no Picture in Picture: the layer shows the page itself in a small window that stays above the
+// others, its playing video alone filling it (a style the page's script gave it), and puts it back in its holder
+// when the window closes or the tab shows again.
+static const char kPipEnter[] =
+    "(() => { const video = [...document.querySelectorAll('video')].find((v) => !v.paused) || "
+    "document.querySelector('video'); if (!video) return false; video.setAttribute('data-openarc-pip', ''); "
+    "const style = document.createElement('style'); style.id = '__openarc_pip'; style.textContent = "
+    "'video[data-openarc-pip]{position:fixed!important;inset:0!important;width:100vw!important;"
+    "height:100vh!important;max-width:none!important;max-height:none!important;margin:0!important;"
+    "transform:none!important;z-index:2147483647!important;background:#000!important;object-fit:contain!important}"
+    "html,body{overflow:hidden!important}'; document.documentElement.appendChild(style); return true; })()";
+static const char kPipLeave[] =
+    "(() => { const style = document.getElementById('__openarc_pip'); if (style) style.remove(); "
+    "for (const video of document.querySelectorAll('video[data-openarc-pip]')) "
+    "video.removeAttribute('data-openarc-pip'); })()";
+
+static Display* DisplayOf(GtkWidget* widget) {
+  GdkWindow* window = F(gtk_widget_get_window)(widget);
+  return window ? F(gdk_x11_display_get_xdisplay)(F(gdk_window_get_display)(window)) : NULL;
+}
+
+static void FitPip(Page* page) {
+  gint width = 0, height = 0;
+  F(gtk_window_get_size)((GtkWindow*)page->pip, &width, &height);
+  F(gtk_window_resize)((GtkWindow*)page->window, width, height);
+}
+
+static gboolean OnPipConfigure(GtkWidget* widget, GdkEvent* event, gpointer data) {
+  (void)widget;
+  (void)event;
+  Page* page = FindPage((oa_page_id)(uintptr_t)data);
+  if (page && page->pip) {
+    FitPip(page);
+  }
+  return FALSE;
+}
+
+static gboolean OnPipDelete(GtkWidget* widget, GdkEvent* event, gpointer data) {
+  (void)widget;
+  (void)event;
+  oa_wv_page_set_pip((oa_page_id)(uintptr_t)data, false);
+  return TRUE;
+}
+
+typedef struct {
+  oa_page_id page;
+} PipWork;
+
+static void OnPipStyled(GObject* source, GAsyncResult* result, gpointer data) {
+  PipWork* work = data;
+  JSCValue* value = F(webkit_web_view_evaluate_javascript_finish)((WebKitWebView*)source, result, NULL);
+  char* json = value ? F(jsc_value_to_json)(value, 0) : NULL;
+  const bool has_video = json && !strcmp(json, "true");
+  if (json) {
+    F(g_free)(json);
+  }
+  if (value) {
+    F(g_object_unref)(value);
+  }
+  Page* page = FindPage(work->page);
+  free(work);
+  if (!page || page->pip || !has_video) {
+    return;
+  }
+  GtkWidget* pip = F(gtk_window_new)(GTK_WINDOW_TOPLEVEL);
+  F(gtk_window_set_title)((GtkWindow*)pip, "Picture in Picture");
+  F(gtk_window_set_keep_above)((GtkWindow*)pip, TRUE);
+  F(gtk_window_set_default_size)((GtkWindow*)pip, 480, 270);
+  GdkScreen* screen = F(gdk_screen_get_default)();
+  if (screen) {
+    F(gtk_window_move)((GtkWindow*)pip, F(gdk_screen_get_width)(screen) - 480 - 24,
+                       F(gdk_screen_get_height)(screen) - 270 - 64);
+  }
+  F(gtk_widget_realize)(pip);
+  page->pip = pip;
+  gpointer data_id = (gpointer)(uintptr_t)page->id;
+  ConnectSignal(pip, "configure-event", G_CALLBACK(OnPipConfigure), data_id);
+  ConnectSignal(pip, "delete-event", G_CALLBACK(OnPipDelete), data_id);
+  Display* display = DisplayOf(page->window);
+  if (display) {
+    XReparentWindow(display, F(gdk_x11_window_get_xid)(F(gtk_widget_get_window)(page->window)),
+                    F(gdk_x11_window_get_xid)(F(gtk_widget_get_window)(pip)), 0, 0);
+    XSync(display, False);
+  }
+  F(gtk_widget_show_all)(pip);
+  F(gtk_widget_show_all)(page->window);
+  F(gtk_window_resize)((GtkWindow*)page->window, 480, 270);
+  if (g_callbacks.picture_in_picture_changed) {
+    g_callbacks.picture_in_picture_changed(g_callbacks.context, page->id, true);
+  }
+}
+
+void oa_wv_page_set_pip(oa_page_id id, bool active) {
+  Page* page = FindPage(id);
+  if (!page || active == (page->pip != NULL)) {
+    return;
+  }
+  if (active) {
+    PipWork* work = malloc(sizeof *work);
+    work->page = id;
+    F(webkit_web_view_evaluate_javascript)(page->view, kPipEnter, -1, NULL, NULL, NULL, OnPipStyled, work);
+    return;
+  }
+  GtkWidget* pip = page->pip;
+  page->pip = NULL;
+  F(g_signal_handlers_disconnect_matched)(pip, G_SIGNAL_MATCH_DATA, 0, 0, NULL, NULL, (gpointer)(uintptr_t)id);
+  F(webkit_web_view_evaluate_javascript)(page->view, kPipLeave, -1, NULL, NULL, NULL, NULL, NULL);
+  Display* display = DisplayOf(page->window);
+  if (display && page->holder) {
+    XReparentWindow(display, F(gdk_x11_window_get_xid)(F(gtk_widget_get_window)(page->window)), (Window)page->holder,
+                    0, 0);
+    XSync(display, False);
+  }
+  if (page->hidden) {
+    F(gtk_widget_hide)(page->window);
+  }
+  F(gtk_widget_destroy)(pip);
+  if (g_callbacks.picture_in_picture_changed) {
+    g_callbacks.picture_in_picture_changed(g_callbacks.context, page->id, false);
+  }
+}
+
 // MARK: Zoom, media, print, tools
 
 double oa_wv_page_zoom(oa_page_id id) {
@@ -1783,20 +2187,96 @@ void oa_wv_page_set_muted(oa_page_id id, bool muted) {
   }
 }
 
+// The print dialog of a page's print operation. WebKit's own (webkit_print_operation_run_dialog, also what
+// `window.print()` runs) is modal and runs a loop of its own, which would hold the shell's loop until it closes;
+// this one shows without waiting, and its answer prints with the settings chosen.
+static void OnPrintResponse(GtkDialog* dialog, gint response, gpointer data) {
+  WebKitPrintOperation* operation = data;
+  if (response == GTK_RESPONSE_OK) {
+    GtkPrintSettings* settings = F(gtk_print_unix_dialog_get_settings)((GtkPrintUnixDialog*)dialog);
+    F(webkit_print_operation_set_print_settings)(operation, settings);
+    F(webkit_print_operation_set_page_setup)(operation,
+                                             F(gtk_print_unix_dialog_get_page_setup)((GtkPrintUnixDialog*)dialog));
+    F(webkit_print_operation_print)(operation);
+    F(g_object_unref)(settings);
+  }
+  F(g_object_unref)(operation);
+  F(gtk_widget_destroy)((GtkWidget*)dialog);
+}
+
+// Where no window manager focuses it (a bare X server), the dialog takes the keyboard as it shows.
+static gboolean OnPrintDialogMapped(GtkWidget* dialog, GdkEvent* event, gpointer data) {
+  (void)event;
+  (void)data;
+  GdkWindow* window = F(gtk_widget_get_window)(dialog);
+  if (window) {
+    Display* display = F(gdk_x11_display_get_xdisplay)(F(gdk_window_get_display)(window));
+    XSetInputFocus(display, F(gdk_x11_window_get_xid)(window), RevertToParent, CurrentTime);
+  }
+  return FALSE;
+}
+
+// Takes a reference to `operation` until the dialog answers.
+static void ShowPrintDialog(WebKitPrintOperation* operation) {
+  GtkWidget* dialog = F(gtk_print_unix_dialog_new)(NULL, NULL);
+  F(gtk_window_set_keep_above)((GtkWindow*)dialog, TRUE);
+  ConnectSignal(dialog, "map-event", G_CALLBACK(OnPrintDialogMapped), NULL);
+  ConnectSignal(dialog, "response", G_CALLBACK(OnPrintResponse), F(g_object_ref)(operation));
+  F(gtk_window_present)((GtkWindow*)dialog);
+}
+
+// `window.print()`: the same dialog, in place of WebKit's modal one.
+static gboolean OnPrintRequested(WebKitWebView* view, WebKitPrintOperation* operation, gpointer data) {
+  (void)view;
+  (void)data;
+  ShowPrintDialog(operation);
+  return TRUE;
+}
+
 void oa_wv_page_print(oa_page_id id) {
   Page* page = FindPage(id);
   if (!page) {
     return;
   }
   WebKitPrintOperation* operation = F(webkit_print_operation_new)(page->view);
-  F(webkit_print_operation_run_dialog)(operation, NULL);
+  ShowPrintDialog(operation);
   F(g_object_unref)(operation);
 }
 
+// Web Inspector closed: where the keyboard went nowhere with its window (no window manager gives it on to a window
+// inside another app's), it goes back to the page.
+static gboolean OnInspectorClosed(WebKitWebInspector* inspector, gpointer data) {
+  (void)inspector;
+  Page* page = FindPage((oa_page_id)(uintptr_t)data);
+  GdkWindow* window = page ? F(gtk_widget_get_window)(page->window) : NULL;
+  if (window) {
+    Display* display = F(gdk_x11_display_get_xdisplay)(F(gdk_window_get_display)(window));
+    Window focus = 0;
+    int revert = 0;
+    XGetInputFocus(display, &focus, &revert);
+    if (focus == None || focus == PointerRoot || focus == DefaultRootWindow(display)) {
+      oa_wv_page_set_focus(page->id, true);
+    }
+  }
+  return FALSE;
+}
+
+// Web Inspector in a window of its own, which the shell docks beside the page as it docks Chromium's tools.
 void oa_wv_page_show_devtools(oa_page_id id) {
   Page* page = FindPage(id);
   if (page) {
-    F(webkit_web_inspector_show)(F(webkit_web_view_get_inspector)(page->view));
+    WebKitWebInspector* inspector = F(webkit_web_view_get_inspector)(page->view);
+    if (!page->watches_inspector) {
+      page->watches_inspector = true;
+      ConnectSignal(inspector, "closed", G_CALLBACK(OnInspectorClosed), (gpointer)(uintptr_t)page->id);
+    }
+    // The command toggles the tools, as Chrome's does.
+    if (F(webkit_web_inspector_get_web_view)(inspector)) {
+      F(webkit_web_inspector_close)(inspector);
+      return;
+    }
+    F(webkit_web_inspector_show)(inspector);
+    F(webkit_web_inspector_detach)(inspector);
   }
 }
 
@@ -2115,6 +2595,7 @@ static void OnSourceRead(GObject* source, GAsyncResult* result, gpointer data) {
     char* html = NULL;
     g_callbacks.source_page(g_callbacks.context, work->address, body, AddToString, &html);
     if (html) {
+      page->showing_source = true;
       F(webkit_web_view_load_alternate_html)(page->view, html, work->address, NULL);
     }
     free(html);
@@ -2134,6 +2615,12 @@ static void OnSourceRead(GObject* source, GAsyncResult* result, gpointer data) {
 // WebKitGTK has no source page of its own: the layer reads the page's source text and shows it at the address.
 static void ShowSource(Page* page, const char* address) {
   const char* inner = address + strlen("view-source:");
+  // An address typed without its scheme (`view-source:example.com/`) is the web's, as Chromium reads it.
+  char with_scheme[4096];
+  if (!strstr(inner, "://")) {
+    snprintf(with_scheme, sizeof with_scheme, "http://%s", inner);
+    inner = with_scheme;
+  }
   if (strncasecmp(inner, "http:", 5) && strncasecmp(inner, "https:", 6)) {
     return;
   }

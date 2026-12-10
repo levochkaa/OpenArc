@@ -494,6 +494,11 @@ pub fn exit_fullscreen(page: PageId) {
 
 /// Puts the page's playing video into Picture in Picture or takes it out.
 pub fn set_picture_in_picture(page: PageId, active: bool) {
+    #[cfg(openarc_webview_gtk)]
+    gtk::set_picture_in_picture(page, active);
+    #[cfg(windows)]
+    webview2::set_picture_in_picture(page, active);
+    #[cfg(all(not(windows), not(openarc_webview_gtk)))]
     evaluate(page, scripts::picture_in_picture(active), |_| {});
 }
 

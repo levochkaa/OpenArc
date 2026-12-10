@@ -1,7 +1,8 @@
 //! The scripts every page runs as its documents start, shared by both web views: they report media and Picture in
 //! Picture, as the Mac's WebKit layer's scripts do (`openarc_webkit_mac.m`); both web views handle `window.print()`
 //! themselves. Messages reach the
-//! layer as `{kind, value}` objects through the web view's own channel: `window.webkit.messageHandlers.openArc` on
+//! layer as `{kind, value, page}` objects (`page`: the page the layer marked the document with, where pages share
+//! one channel) through the web view's own channel: `window.webkit.messageHandlers.openArc` on
 //! WebKitGTK, `window.chrome.webview` on WebView2.
 
 use std::sync::OnceLock;
@@ -26,8 +27,8 @@ pub fn once_key() -> String {
 /// The JavaScript function that sends `{kind, value}` to the layer.
 const POST: &str = "(kind, value) => { try { const channel = window.webkit && window.webkit.messageHandlers && \
                     window.webkit.messageHandlers.openArc ? window.webkit.messageHandlers.openArc : \
-                    (window.chrome && window.chrome.webview); if (channel) channel.postMessage({ kind, value }); } \
-                    catch (e) {} }";
+                    (window.chrome && window.chrome.webview); if (channel) channel.postMessage({ kind, value, \
+                    page: window.__openArcPage || 0 }); } catch (e) {} }";
 
 /// Reports the page's media to the sidebar, as the Chromium pages' observer does, and answers the sidebar's controls
 /// through [`token`]; also reports Picture in Picture.
@@ -119,6 +120,7 @@ pub fn media_control(action: &str, argument: Option<f64>) -> String {
 }
 
 /// Puts the page's playing video into Picture in Picture, or takes it out.
+#[cfg_attr(openarc_webview_gtk, allow(dead_code))]
 pub fn picture_in_picture(active: bool) -> &'static str {
     if active {
         "(() => { const video = [...document.querySelectorAll('video')].find((v) => !v.paused) || \

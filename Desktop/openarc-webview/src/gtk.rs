@@ -38,6 +38,8 @@ struct Callbacks {
     load_finished: extern "C" fn(*mut c_void, PageId),
     reserved_key: extern "C" fn(*mut c_void, PageId, c_int, u32) -> c_int,
     download_path: extern "C" fn(*mut c_void, *const c_char, AddText, *mut c_void),
+    frame_navigation: extern "C" fn(*mut c_void, PageId, *const c_char),
+    picture_in_picture_changed: extern "C" fn(*mut c_void, PageId, bool),
     source_page: extern "C" fn(*mut c_void, *const c_char, *const c_char, AddText, *mut c_void),
     dialog_requested: extern "C" fn(*mut c_void, PageId, u64, c_int, *const c_char, *const c_char, *const c_char),
     dialog_closed: extern "C" fn(*mut c_void, PageId, u64),
@@ -71,8 +73,15 @@ unsafe extern "C" {
     fn oa_wv_page_set_focus(page: PageId, focus: bool);
     fn oa_wv_page_set_bounds(page: PageId, x: c_int, y: c_int, width: c_int, height: c_int);
     fn oa_wv_page_close(page: PageId);
-    fn oa_wv_page_set_scripts(page: PageId, sources: *const *const c_char, main_only: *const bool, count: usize);
+    fn oa_wv_page_set_scripts(
+        page: PageId,
+        url: *const c_char,
+        sources: *const *const c_char,
+        main_only: *const bool,
+        count: usize,
+    );
     fn oa_wv_page_set_filters(page: PageId, names: *const *const c_char, count: usize);
+    fn oa_wv_page_add_frame_scripts(page: PageId, sources: *const *const c_char, count: usize);
     fn oa_wv_set_content_rules(name: *const c_char, identifier: *const c_char, json: *const c_char);
     fn oa_wv_has_content_rules(identifier: *const c_char, done: extern "C" fn(*mut c_void, bool), context: *mut c_void);
     fn oa_wv_page_find(page: PageId, text: *const c_char, forward: bool);
@@ -80,6 +89,7 @@ unsafe extern "C" {
     fn oa_wv_page_zoom(page: PageId) -> f64;
     fn oa_wv_page_set_zoom(page: PageId, zoom: f64);
     fn oa_wv_page_set_muted(page: PageId, muted: bool);
+    fn oa_wv_page_set_pip(page: PageId, active: bool);
     fn oa_wv_page_print(page: PageId);
     fn oa_wv_page_show_devtools(page: PageId);
     fn oa_wv_page_editing_command(page: PageId, command: *const c_char) -> bool;
@@ -127,6 +137,8 @@ thread_local! {
     static STARTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The data folder of each page's profile, `None` for private pages.
     static FOLDERS: RefCell<HashMap<PageId, Option<String>>> = RefCell::default();
+    /// Each page's main frame's address as its last navigation started.
+    static MAIN_URLS: RefCell<HashMap<PageId, String>> = RefCell::default();
 }
 
 fn text(value: *const c_char) -> String {
@@ -225,6 +237,7 @@ extern "C" fn download_updated(
 /// userscripts) and the blocker's lists for that address.
 extern "C" fn navigation_started(_: *mut c_void, page: PageId, url: *const c_char) {
     let url = text(url);
+    MAIN_URLS.with(|urls| urls.borrow_mut().insert(page, url.clone()));
     let mut sources = vec![(scripts::media_observer(), false)];
     if !url.is_empty() {
         sources.extend(crate::document_scripts(page, &url, &url, true).into_iter().map(|script| (script, true)));
@@ -232,8 +245,9 @@ extern "C" fn navigation_started(_: *mut c_void, page: PageId, url: *const c_cha
     let owned: Vec<CString> = sources.iter().map(|(source, _)| c_string(source)).collect();
     let pointers: Vec<*const c_char> = owned.iter().map(|source| source.as_ptr()).collect();
     let main_only: Vec<bool> = sources.iter().map(|(_, main)| *main).collect();
-    // SAFETY: the arrays live through the call, which copies them.
-    unsafe { oa_wv_page_set_scripts(page, pointers.as_ptr(), main_only.as_ptr(), pointers.len()) };
+    let address = c_string(&url);
+    // SAFETY: the string and the arrays live through the call, which copies them.
+    unsafe { oa_wv_page_set_scripts(page, address.as_ptr(), pointers.as_ptr(), main_only.as_ptr(), pointers.len()) };
     let names: Vec<CString> = if url.is_empty() {
         Vec::new()
     } else {
@@ -242,6 +256,38 @@ extern "C" fn navigation_started(_: *mut c_void, page: PageId, url: *const c_cha
     let pointers: Vec<*const c_char> = names.iter().map(|name| name.as_ptr()).collect();
     // SAFETY: as above.
     unsafe { oa_wv_page_set_filters(page, pointers.as_ptr(), pointers.len()) };
+}
+
+/// A navigation in the page to `url` (its main frame's or a child frame's): the scripts for frames at that address,
+/// guarded to a child frame there, as the Mac's WebKit pages add them (`addScriptsForFrameURLString`).
+extern "C" fn frame_navigation(_: *mut c_void, page: PageId, url: *const c_char) {
+    let url = text(url);
+    let page_url = MAIN_URLS.with(|urls| urls.borrow().get(&page).cloned()).unwrap_or_default();
+    let sources: Vec<CString> = crate::document_scripts(page, &url, &page_url, false)
+        .into_iter()
+        .map(|source| {
+            c_string(&format!(
+                "if (window.top !== window && location.href === {}) {{\n{source}\n}}",
+                scripts::serde_json_string(&url)
+            ))
+        })
+        .collect();
+    if sources.is_empty() {
+        return;
+    }
+    let pointers: Vec<*const c_char> = sources.iter().map(|source| source.as_ptr()).collect();
+    // SAFETY: the array lives through the call, which copies it.
+    unsafe { oa_wv_page_add_frame_scripts(page, pointers.as_ptr(), pointers.len()) };
+}
+
+extern "C" fn picture_in_picture_changed(_: *mut c_void, page: PageId, active: bool) {
+    emit(PageEvent::PictureInPictureChanged { page, active });
+}
+
+/// WebKitGTK has no Picture in Picture: the page itself shows in a small window, its video alone filling it.
+pub fn set_picture_in_picture(page: PageId, active: bool) {
+    // SAFETY: plain values.
+    unsafe { oa_wv_page_set_pip(page, active) }
 }
 
 extern "C" fn script_message(_: *mut c_void, page: PageId, json: *const c_char) {
@@ -448,6 +494,8 @@ fn start() -> bool {
         load_finished,
         reserved_key,
         download_path,
+        picture_in_picture_changed,
+        frame_navigation,
         source_page,
         dialog_requested,
         dialog_closed,

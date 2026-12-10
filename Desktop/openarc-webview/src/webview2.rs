@@ -726,6 +726,15 @@ fn set_up(
             &mut token,
         );
         if let Ok(webview4) = webview.cast::<ICoreWebView2_4>() {
+            let _ = webview4.add_FrameCreated(
+                &FrameCreatedEventHandler::create(Box::new(move |_, args| {
+                    if let Some(frame) = args.and_then(|args| args.Frame().ok()) {
+                        watch_frame(id, frame);
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            );
             let _ = webview4.add_DownloadStarting(
                 &DownloadStartingEventHandler::create(Box::new(move |_, args| {
                     if let Some(args) = args {
@@ -817,9 +826,11 @@ fn install_scripts(id: PageId, webview: &ICoreWebView2, url: &str) {
         if url.is_empty() || !(url.starts_with("http:") || url.starts_with("https:") || url.starts_with("file:")) {
             return;
         }
-        for (index, source) in crate::document_scripts(id, url, url, true).into_iter().enumerate() {
-            // Runs once a document, from whichever comes first: WebView2's document start or the content's.
-            let key = scripts::serde_json_string(&format!("{}{index}", scripts::once_key()));
+        for source in crate::document_scripts(id, url, url, true) {
+            // Runs once a document, from whichever comes first: WebView2's document start or the content's. The
+            // mark names the script by its text: the last navigation's scripts, whose removal WebView2 may not
+            // have made yet, would otherwise mark a new one as run.
+            let key = scripts::serde_json_string(&format!("{}{}", scripts::once_key(), crate::digest(&source)));
             let guarded = format!(
                 "if (window.top === window && location.href === {} && !window[{key}]) {{\n\
                  Object.defineProperty(window, {key}, {{ value: true }});\n{source}\n}}",
@@ -842,6 +853,52 @@ fn install_scripts(id: PageId, webview: &ICoreWebView2, url: &str) {
                 })),
             );
         }
+    }
+}
+
+/// A child frame of the page: as each of its documents starts loading, it runs the scripts for frames at its address
+/// (a site's Boost, the userscripts that run in frames), as the Mac's WebKit pages add them per frame.
+fn watch_frame(id: PageId, frame: ICoreWebView2Frame) {
+    let Ok(frame) = frame.cast::<ICoreWebView2Frame2>() else { return };
+    let address = Rc::new(RefCell::new(String::new()));
+    let starting = address.clone();
+    let mut token = 0i64;
+    // SAFETY: COM calls on the live frame; the handlers run on this thread.
+    unsafe {
+        let _ = frame.add_NavigationStarting(
+            &FrameNavigationStartingEventHandler::create(Box::new(move |_, args| {
+                if let Some(args) = args {
+                    *starting.borrow_mut() = take(|value| args.Uri(value));
+                }
+                Ok(())
+            })),
+            &mut token,
+        );
+        let _ = frame.add_ContentLoading(
+            &FrameContentLoadingEventHandler::create(Box::new(move |sender, _| {
+                let url = address.borrow().clone();
+                let Some(frame) = sender.and_then(|sender| sender.cast::<ICoreWebView2Frame2>().ok()) else {
+                    return Ok(());
+                };
+                if !(url.starts_with("http:") || url.starts_with("https:")) {
+                    return Ok(());
+                }
+                let page_url =
+                    with_state(|state| state.pages.get(&id).map(|page| page.url.clone())).unwrap_or_default();
+                for source in crate::document_scripts(id, &url, &page_url, false) {
+                    let guarded = format!(
+                        "if (window.top !== window && location.href === {}) {{\n{source}\n}}",
+                        scripts::serde_json_string(&url)
+                    );
+                    let _ = frame.ExecuteScript(
+                        &HSTRING::from(guarded),
+                        &ExecuteScriptCompletedHandler::create(Box::new(|_, _| Ok(()))),
+                    );
+                }
+                Ok(())
+            })),
+            &mut token,
+        );
     }
 }
 
@@ -1639,6 +1696,18 @@ pub fn set_muted(page: PageId, muted: bool) {
     }
 }
 
+/// Picture in Picture through the page's own video API, with the user activation a click would give, which
+/// `requestPictureInPicture` needs (DevTools' `Runtime.evaluate` with `userGesture`).
+pub fn set_picture_in_picture(page: PageId, active: bool) {
+    let params = serde_json::json!({
+        "expression": scripts::picture_in_picture(active),
+        "userGesture": true,
+        "awaitPromise": true,
+    })
+    .to_string();
+    devtools(page, "Runtime.evaluate", &params, Box::new(|_| {}));
+}
+
 /// The browser's print preview, as File › Print and `window.print()` show it.
 pub fn print(page: PageId) {
     if let Some(webview) = webview(page).and_then(|webview| webview.cast::<ICoreWebView2_16>().ok()) {
@@ -1777,12 +1846,76 @@ fn apply_extensions(id: PageId, webview: &ICoreWebView2) {
     }
 }
 
-/// WebView2's own DevTools, in a window of their own.
+/// WebView2's own DevTools, in a window of their own (which the shell docks beside the page); the command closes
+/// them when they show, as Chrome's toggles. WebView2 has no call to close them, so the layer closes their window,
+/// found by its title among the windows of WebView2's processes.
 pub fn show_devtools(page: PageId, _panel: Option<&str>) {
+    let url = with_state(|state| state.pages.get(&page).map(|page| page.url.clone())).unwrap_or_default();
+    if let Some(tools) = devtools_window(&url) {
+        // SAFETY: a window handle the enumeration just gave.
+        let _ = unsafe { PostMessageW(Some(tools), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+        return;
+    }
     if let Some(webview) = webview(page) {
         // SAFETY: a live web view.
         let _ = unsafe { webview.OpenDevToolsWindow() };
     }
+}
+
+/// The DevTools window of WebView2's for the page at `url`: titled "DevTools - " and the address without its
+/// scheme, in another process than this one, at the top level or docked in one of this process's windows.
+fn devtools_window(url: &str) -> Option<HWND> {
+    let address = url.split_once("://").map_or(url, |(_, rest)| rest).trim_end_matches('/').to_owned();
+    if address.is_empty() {
+        return None;
+    }
+    struct Search {
+        address: String,
+        own: u32,
+        found: Option<HWND>,
+    }
+    /// Whether `window` is the tools' window; notes it in the search.
+    fn check(window: HWND, search: &mut Search) -> bool {
+        let mut process = 0u32;
+        // SAFETY: a window handle an enumeration gave, and a buffer of the size passed.
+        unsafe { GetWindowThreadProcessId(window, Some(&raw mut process)) };
+        let mut text = [0u16; 512];
+        // SAFETY: as above. The title as the system keeps it: GetWindowTextW would send WM_GETTEXT to this
+        // process's windows, which GPUI would take while it is borrowed.
+        let length = unsafe { InternalGetWindowText(window, &mut text) }.max(0) as usize;
+        let title = String::from_utf16_lossy(&text[..length]);
+        let found = process != search.own
+            && title.strip_prefix("DevTools - ").is_some_and(|rest| rest.trim_end_matches('/') == search.address);
+        if found {
+            search.found = Some(window);
+        }
+        found
+    }
+    unsafe extern "system" fn visit_child(window: HWND, data: LPARAM) -> BOOL {
+        // SAFETY: `data` is the search the enumeration was started with, alive through it.
+        let search = unsafe { &mut *(data.0 as *mut Search) };
+        BOOL(i32::from(!check(window, search)))
+    }
+    unsafe extern "system" fn visit(window: HWND, data: LPARAM) -> BOOL {
+        // SAFETY: as above.
+        let search = unsafe { &mut *(data.0 as *mut Search) };
+        if check(window, search) {
+            return BOOL(0);
+        }
+        // Docked: inside one of this process's windows.
+        let mut process = 0u32;
+        // SAFETY: a window handle the enumeration gave.
+        unsafe { GetWindowThreadProcessId(window, Some(&raw mut process)) };
+        if process == search.own {
+            // SAFETY: the search lives through the enumeration.
+            let _ = unsafe { EnumChildWindows(Some(window), Some(visit_child), data) };
+        }
+        BOOL(i32::from(search.found.is_none()))
+    }
+    let mut search = Search { address, own: std::process::id(), found: None };
+    // SAFETY: the search lives through the enumeration.
+    let _ = unsafe { EnumWindows(Some(visit), LPARAM(&mut search as *mut Search as isize)) };
+    search.found
 }
 
 /// AppKit's text actions as the page's own editing commands, through DevTools' key events.
