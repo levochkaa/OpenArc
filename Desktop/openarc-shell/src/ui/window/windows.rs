@@ -873,6 +873,10 @@ pub(crate) fn move_tab_out(source: EntityId, tabs: Vec<TabId>, point: gpui::Poin
     let from_handle = from.handle;
     // Each tab carried (tabs picked together go as one), with its address and whether it is a tab of Today.
     let Ok((incognito, own_session, carried, size)) = from_handle.update(cx, |view, window, _| {
+        // In the order the sidebar lists them, as AppKit's snapshot gives them: the first of them shows where they go.
+        let rows = view.pick_visible_rows();
+        let mut tabs = tabs.clone();
+        tabs.sort_by_key(|tab| rows.iter().position(|row| row == tab).unwrap_or(usize::MAX));
         let carried: Vec<(TabId, String, bool)> =
             tabs.iter()
                 .filter_map(|tab| {

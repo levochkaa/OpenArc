@@ -270,6 +270,8 @@ struct OpenCommandBar {
 struct DraggedTab {
     tab: TabId,
     tabs: Vec<TabId>,
+    /// The window the tab was picked up in: let go in another one's list, the first of them shows there.
+    source: gpui::EntityId,
     title: SharedString,
     url: String,
     width: Pixels,

@@ -594,6 +594,7 @@ impl BrowserWindow {
             let dragged = DraggedTab {
                 tab: tab_id.clone(),
                 tabs: vec![tab_id.clone()],
+                source: cx.entity_id(),
                 title: title.clone(),
                 url: tab.url().to_owned(),
                 width,
@@ -1913,6 +1914,7 @@ impl BrowserWindow {
         let dragged = DraggedTab {
             tab: tab_id.to_owned(),
             tabs: carried.tab_ids,
+            source: cx.entity_id(),
             title: title.clone(),
             url: tab.url().to_owned(),
             width,
@@ -3832,6 +3834,14 @@ impl BrowserWindow {
         }
         self.rows_follow_drop();
         if self.session.drop_tabs_into(&dragged.tab, &dragged.tabs, proposal.container, proposal.before) {
+            // Tabs from another window of the profile show their first here, in the order the list gives them, as
+            // the Mac app's `acceptTabs` shows it; the page comes along.
+            if dragged.source != cx.entity_id() {
+                let rows = self.pick_visible_rows();
+                if let Some(first) = rows.iter().find(|row| dragged.tabs.contains(row)).cloned() {
+                    self.select_tab(&first, window, cx);
+                }
+            }
             self.show_current_tab(window, cx);
             self.schedule_save(cx);
         }

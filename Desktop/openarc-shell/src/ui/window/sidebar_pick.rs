@@ -18,7 +18,7 @@ pub(super) const PICKED_FILL_SCALE: f32 = 0.82;
 impl BrowserWindow {
     /// The selected Space's tab rows as the list shows them: its pinned rows unless the section is closed (a tab in
     /// a closed folder has none), then its other tabs.
-    fn pick_visible_rows(&self) -> Vec<TabId> {
+    pub(super) fn pick_visible_rows(&self) -> Vec<TabId> {
         let space = self.session.selected_space();
         let rows = self.session.rows(&space.id);
         let mut ids: Vec<TabId> = if space.is_pinned_section_collapsed {
