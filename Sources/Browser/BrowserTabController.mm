@@ -6091,15 +6091,23 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   }
 }
 
-/// Ladybird has no way to run a script as a document starts: its page runs the userscripts once it has loaded,
-/// each at most once per document. A site sent to WebKit runs them as WebKit's own user scripts.
+/// Ladybird has no way to run a script as a document starts: its page runs the site's Boost and the userscripts
+/// once it has loaded, each at most once per document. A site sent to WebKit runs them as WebKit's own user scripts.
 - (void)runLoadedUserScriptsInPage:(id<BrowserPeerPage>)page {
   if (!BrowserUsesLadybirdEngine() || [(id)page isKindOfClass:BrowserWebKitPage.class] ||
-      _usesEphemeralRequestContext || BrowserPageScripts.userScriptsProvider == nil) {
+      _usesEphemeralRequestContext) {
     return;
   }
-  for (NSString *script in BrowserPageScripts.userScriptsProvider(YES, YES)) {
-    [page evaluate:script
+  NSMutableArray<NSString *> *scripts = [NSMutableArray array];
+  if (BrowserPageScripts.boostScriptsProvider != nil) {
+    [scripts addObjectsFromArray:BrowserPageScripts.boostScriptsProvider(page.urlString ?: @"")];
+  }
+  if (BrowserPageScripts.userScriptsProvider != nil) {
+    [scripts addObjectsFromArray:BrowserPageScripts.userScriptsProvider(YES, YES)];
+  }
+  for (NSString *script in scripts) {
+    // As an expression each runs as soon as the page takes it; Ladybird's page first tries a statement as one.
+    [page evaluate:[NSString stringWithFormat:@"(() => {\n%@\n})()", script]
         completion:^(NSString *_Nullable) {
         }];
   }
@@ -11571,7 +11579,7 @@ NSArray<NSString *> *DocumentStartScripts(BrowserTabController *controller,
     [scripts addObjectsFromArray:g_boost_scripts_provider(frameURL)];
   }
   // Only the Chrome engine asks: CEF runs the userscripts from their extension.
-  if (g_user_scripts_provider && !controller.usesEphemeralRequestContext) {
+  if (g_user_scripts_provider && !BrowserUsesCEF() && !controller.usesEphemeralRequestContext) {
     [scripts addObjectsFromArray:g_user_scripts_provider(isMainFrame, NO)];
   }
   return scripts;

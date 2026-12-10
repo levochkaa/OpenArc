@@ -5042,11 +5042,12 @@ NSMenuDelegate, NSUserInterfaceValidations {
                 status: { BrowserCopyUnpackedExtensionStatusJSON($0, $1) },
                 remove: { _ = BrowserRemoveExtension($0, $1) },
             )
-        } else {
-            BrowserPageScripts.userScriptsProvider = { mainFrame, documentLoaded in
-                MainActor.assumeIsolated {
-                    BrowserUserScripts.shared.pageScripts(mainFrame: mainFrame, documentLoaded: documentLoaded)
-                }
+        }
+        // The Chrome engine's pages ask as each document starts, and Ladybird's once loaded, also after a switch
+        // from CEF, whose pages run the scripts from their extension instead.
+        BrowserPageScripts.userScriptsProvider = { mainFrame, documentLoaded in
+            MainActor.assumeIsolated {
+                BrowserUserScripts.shared.pageScripts(mainFrame: mainFrame, documentLoaded: documentLoaded)
             }
         }
         // `Userscripts` beside `CEF`, `Userscripts-<suffix>` beside `CEF-<suffix>`.
