@@ -16,6 +16,21 @@ unsafe extern "C" {
     fn oa_native_x11_holder_yield_focus(holder: u64);
     fn oa_native_x11_holder_destroy(holder: u64);
     fn oa_native_x11_control_down() -> i32;
+    fn oa_native_x11_blur_available() -> i32;
+    fn oa_native_x11_set_blur_behind(window: u64, on: i32);
+}
+
+/// Whether the compositor can blur what lies behind a window: a compositing manager runs and announces KWin's blur
+/// (`_KDE_NET_WM_BLUR_BEHIND_REGION`). GNOME's offers none.
+pub fn blur_available() -> bool {
+    // SAFETY: X11 queries on the shim's own connection.
+    unsafe { oa_native_x11_blur_available() == 1 }
+}
+
+/// Asks the compositor to blur what lies behind all of the X11 window `window` ([`blur_available`]), or to stop.
+pub fn set_blur_behind(window: u64, on: bool) {
+    // SAFETY: an X11 call on a window id; a bad id only makes X report an error, which the shim ignores.
+    unsafe { oa_native_x11_set_blur_behind(window, i32::from(on)) };
 }
 
 /// Whether a Control key is down now, whichever window has the keyboard; `None` without a display.

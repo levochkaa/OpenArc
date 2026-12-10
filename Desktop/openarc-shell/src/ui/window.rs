@@ -3303,9 +3303,9 @@ impl BrowserWindow {
     }
 
     /// Whether the window shows Settings' blurred background (on by default as in the Mac app): an incognito window
-    /// keeps its slate, and Linux the solid background (Windows shows Mica).
+    /// keeps its slate, and Linux the solid background unless its compositor blurs (Windows shows Mica).
     fn blurred_background(&self) -> bool {
-        crate::platform::WINDOW_BLUR
+        crate::platform::window_blur()
             && !self.windows.incognito
             && crate::ui::settings::prefs::flag(crate::ui::settings::prefs::key::BLURRED_BACKGROUND, true)
     }
@@ -3728,8 +3728,8 @@ impl Render for BrowserWindow {
         let sidebar_theme = selected_theme.as_ref().map_or(theme, space_theme::sidebar_theme);
         let background = self.render_theme_background(&theme, window);
         // Settings' blurred background, on by default as in the Mac app: what lies behind the window shows blurred
-        // under the theme, as `BrowserChromeBackgroundNSView` draws it; an incognito window keeps its slate. Windows
-        // and Linux keep the solid background.
+        // under the theme, as `BrowserChromeBackgroundNSView` draws it; an incognito window keeps its slate. Linux
+        // keeps the solid background unless its compositor blurs.
         let blurred = self.blurred_background();
         // Over the blur on the Mac, what GPUI draws in the page's frame is cut to its corners (erased outside them)
         // and the theme alone is laid in them, over the blur.
@@ -3858,6 +3858,10 @@ impl Render for BrowserWindow {
             .relative()
             .overflow_hidden()
             .when(!blurred, |root| root.bg(theme.solid_background))
+            // The compositor's blur on Linux comes untinted, where the Mac's material and Windows' Mica bring theirs.
+            .when(blurred && cfg!(target_os = "linux"), |root| {
+                root.bg(gpui::Rgba { a: 0.75, ..theme.solid_background })
+            })
             .child(crate::platform::over_pages::frame_start())
             .child(background)
             // The window's margins around the page move it, and a double click there zooms it.

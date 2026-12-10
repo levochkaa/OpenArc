@@ -9,6 +9,7 @@
 #include <X11/extensions/shape.h>
 #include <math.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -378,6 +379,54 @@ void oa_native_x11_tools_undock(uint64_t tools, uint64_t holder) {
   XTranslateCoordinates(display, (Window)holder, DefaultRootWindow(display), 0, 0, &x, &y, &child);
   XReparentWindow(display, (Window)tools, DefaultRootWindow(display), x, y);
   XMapWindow(display, (Window)tools);
+  XSync(display, False);
+  XSetErrorHandler(previous);
+}
+
+// Settings' blurred background: the compositor blurs what lies behind the browser window, where it offers that
+// (KWin's `_KDE_NET_WM_BLUR_BEHIND_REGION`; an empty region is the whole window).
+
+/// Whether a compositing manager runs on the default screen and announces KWin's blur on the root window, as
+/// `KWindowEffects::isEffectAvailable` asks.
+int oa_native_x11_blur_available(void) {
+  Display* display = HolderDisplay();
+  if (!display) {
+    return 0;
+  }
+  char selection[32];
+  snprintf(selection, sizeof selection, "_NET_WM_CM_S%d", DefaultScreen(display));
+  if (XGetSelectionOwner(display, XInternAtom(display, selection, False)) == None) {
+    return 0;
+  }
+  Atom blur = XInternAtom(display, "_KDE_NET_WM_BLUR_BEHIND_REGION", True);
+  if (blur == None) {
+    return 0;
+  }
+  int count = 0;
+  Atom* properties = XListProperties(display, DefaultRootWindow(display), &count);
+  int found = 0;
+  for (int i = 0; i < count && !found; i++) {
+    found = properties[i] == blur;
+  }
+  if (properties) {
+    XFree(properties);
+  }
+  return found;
+}
+
+/// Asks the compositor to blur what lies behind all of `window`, or to stop.
+void oa_native_x11_set_blur_behind(uint64_t window, int on) {
+  Display* display = HolderDisplay();
+  if (!display || !window) {
+    return;
+  }
+  Atom blur = XInternAtom(display, "_KDE_NET_WM_BLUR_BEHIND_REGION", False);
+  int (*previous)(Display*, XErrorEvent*) = XSetErrorHandler(IgnoreErrors);
+  if (on) {
+    XChangeProperty(display, (Window)window, blur, XA_CARDINAL, 32, PropModeReplace, NULL, 0);
+  } else {
+    XDeleteProperty(display, (Window)window, blur);
+  }
   XSync(display, False);
   XSetErrorHandler(previous);
 }

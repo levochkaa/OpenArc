@@ -900,8 +900,9 @@ pub const POPOVER_DISAPPEAR_DURATION: std::time::Duration = std::time::Duration:
 /// The window's background blurring what lies behind it, as the AppKit interface's `BrowserChromeBackgroundNSView`
 /// in its blurred mode (Settings' blurred background), or its solid color: on macOS a transparent window over
 /// AppKit's material (the HUD window's in the dark, the sidebar's in the light, with their tint); on Windows 11 the
-/// system's Mica backdrop, tinted light or dark with the window. Linux keeps the solid color: X11 has no blur a
-/// window can ask for ([`WINDOW_BLUR`]).
+/// system's Mica backdrop, tinted light or dark with the window; on Linux a transparent window the compositor blurs
+/// behind (KWin's `_KDE_NET_WM_BLUR_BEHIND_REGION`) where it offers that, and the solid color elsewhere: GNOME's
+/// blurs nothing behind a window ([`window_blur`]).
 pub fn set_window_blur(window: &mut Window, blurred: bool, dark: bool) {
     #[cfg(target_os = "macos")]
     {
@@ -925,12 +926,32 @@ pub fn set_window_blur(window: &mut Window, blurred: bool, dark: bool) {
         });
     }
     #[cfg(target_os = "linux")]
-    let _ = (window, blurred, dark);
+    {
+        let _ = dark;
+        let blurred = blurred && window_blur();
+        window.set_background_appearance(if blurred {
+            gpui::WindowBackgroundAppearance::Transparent
+        } else {
+            gpui::WindowBackgroundAppearance::Opaque
+        });
+        let x_window = native_window(window) as u64;
+        if x_window != 0 {
+            openarc_native::set_blur_behind(x_window, blurred);
+        }
+    }
 }
 
-/// Whether the window can blur what lies behind it ([`set_window_blur`]); where it can't, the window draws its solid
-/// color whatever the setting says.
-pub const WINDOW_BLUR: bool = cfg!(any(target_os = "macos", target_os = "windows"));
+/// Whether the window can blur what lies behind it ([`set_window_blur`]): on Linux only under a compositor that
+/// offers it (KWin), asked once. Where it can't, the window draws its solid color whatever the setting says.
+pub fn window_blur() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        static BLUR: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *BLUR.get_or_init(openarc_native::blur_available)
+    }
+    #[cfg(not(target_os = "linux"))]
+    cfg!(any(target_os = "macos", target_os = "windows"))
+}
 
 /// Windows: gives a pop-up window (made with a transparent background) the system's acrylic backdrop, as Windows'
 /// own menus have; false where the system has none, so the pop-up fills itself instead.
