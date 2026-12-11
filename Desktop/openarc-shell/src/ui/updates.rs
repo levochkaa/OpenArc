@@ -263,7 +263,14 @@ mod desktop {
                     },
                     Err(error) => {
                         log::warn!("update check failed: {error:#}");
-                        State::Failed
+                        // As Sparkle: a check of its own fails quietly (offline, the server down) and keeps what
+                        // the app had; only Check for Updates… says it failed.
+                        match previous {
+                            State::Ready(staged) => State::Ready(staged),
+                            State::Notice(page) if !manual => State::Notice(page),
+                            _ if manual => State::Failed,
+                            _ => State::Idle,
+                        }
                     }
                 };
                 let up_to_date = matches!(desktop.state, State::Idle);
@@ -310,12 +317,13 @@ mod desktop {
         match &desktop.state {
             State::Ready(_) => {
                 desktop.relaunch = true;
-                // As ⌘Q: the windows save the session (and may ask about open tabs); the quit installs.
-                crate::ui::window::windows::quit_on_request(cx);
+                // As ⌘Q, after the click's own window update: the windows save the session (and may ask about open
+                // tabs); the quit installs.
+                cx.defer(crate::ui::window::windows::quit_on_request);
             }
             State::Notice(page) => {
                 let page = page.clone();
-                crate::ui::settings::open_url(&page, cx);
+                cx.defer(move |cx| crate::ui::settings::open_url(&page, cx));
             }
             State::Failed => check(true, cx),
             State::Idle | State::Checking => {}

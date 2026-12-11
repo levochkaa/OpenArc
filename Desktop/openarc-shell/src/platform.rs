@@ -4,7 +4,8 @@
 //!
 //! - [`PageSurface`]: the slot a page's native view sits in inside a GPUI window, and the handle its
 //!   engine embeds into.
-//! - [`Updater`]: checks for and installs new versions.
+//!
+//! Updates are `ui/updates.rs`'s: Sparkle in the Mac app, `openarc_update` on Windows and Linux.
 
 use std::ffi::c_void;
 
@@ -367,21 +368,6 @@ fn place_holder(holder: u64, bounds: (i32, i32, i32, i32), radius: i32, corners:
 impl Focusable for PageSurface {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus_handle.clone()
-    }
-}
-
-/// Finds and installs new versions of the shell.
-pub trait Updater {
-    fn check(&self) -> Result<Option<String>>;
-}
-
-/// The shell has no update channel of its own yet: the Mac app's copy updates through Sparkle, and
-/// the Windows and Linux builds are installed by hand.
-pub struct NoUpdates;
-
-impl Updater for NoUpdates {
-    fn check(&self) -> Result<Option<String>> {
-        Ok(None)
     }
 }
 

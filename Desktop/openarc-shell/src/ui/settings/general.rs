@@ -27,7 +27,12 @@ pub(super) fn render(
     general.extend(updates.then(|| toggle(
         "automatic-updates",
         "browser.settings.general.automatic_updates",
-        Some("browser.settings.general.automatic_updates.detail"),
+        // The Mac's updater waits for Wi-Fi; Windows and Linux download on any connection.
+        Some(if cfg!(target_os = "macos") {
+            "browser.settings.general.automatic_updates.detail"
+        } else {
+            "browser.settings.general.automatic_updates.detail_desktop"
+        }),
         key::AUTOMATIC_UPDATES,
         true,
         colors,

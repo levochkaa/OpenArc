@@ -601,6 +601,7 @@
 "browser.settings.general" = "General";
 "browser.settings.general.automatic_updates" = "Automatic Updates";
 "browser.settings.general.automatic_updates.detail" = "Download on Wi-Fi and install after quitting.";
+"browser.settings.general.automatic_updates.detail_desktop" = "Download in the background and install after quitting.";
 "browser.settings.general.update_channel" = "Update Channel";
 "browser.settings.general.update_channel.detail" = "Beta receives GitHub pre-releases.";
 "browser.settings.general.update_edition" = "Edition";
