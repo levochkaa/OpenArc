@@ -666,15 +666,31 @@ fn chat_label(id: &str, title: &str, detail: Option<&str>, colors: &Colors) -> g
         .child(controls::title_detail(t(title), detail.map(t), colors))
 }
 
-/// Where other browsers keep their data on this machine; `OPENARC_IMPORT_HOME` points a test copy at a home of
-/// fixtures instead, as `BrowserImportLocations.current` takes it.
+/// Where other browsers keep their data on this machine (the home, and macOS's Application Support, Windows'
+/// `%LOCALAPPDATA%` or Linux's `$XDG_CONFIG_HOME`); `OPENARC_IMPORT_HOME` points a test copy at a home of fixtures
+/// instead, as `BrowserImportLocations.current` takes it, with the system's folders inside it.
 pub(crate) fn import_locations() -> CoreImportLocations {
-    let home = std::env::var("OPENARC_IMPORT_HOME")
-        .ok()
-        .filter(|home| !home.is_empty())
-        .or_else(|| std::env::var("HOME").ok())
+    import_locations_in(None)
+}
+
+/// [`import_locations`], or the system's folders inside `fixtures`, a home of fixtures (an automated check's).
+pub(crate) fn import_locations_in(fixtures: Option<&str>) -> CoreImportLocations {
+    let variable = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
+    let fixtures = fixtures.map(str::to_owned).or_else(|| variable("OPENARC_IMPORT_HOME"));
+    let home = fixtures
+        .clone()
+        .or_else(|| variable(if cfg!(windows) { "USERPROFILE" } else { "HOME" }))
+        .or_else(|| variable("HOME"))
         .unwrap_or_default();
-    CoreImportLocations { application_support: format!("{home}/Library/Application Support"), home }
+    let in_home = |folder: &str| std::path::Path::new(&home).join(folder).to_string_lossy().into_owned();
+    let application_support = if cfg!(target_os = "macos") {
+        in_home("Library/Application Support")
+    } else if cfg!(windows) {
+        variable("LOCALAPPDATA").filter(|_| fixtures.is_none()).unwrap_or_else(|| in_home("AppData/Local"))
+    } else {
+        variable("XDG_CONFIG_HOME").filter(|_| fixtures.is_none()).unwrap_or_else(|| in_home(".config"))
+    };
+    CoreImportLocations { application_support, home }
 }
 
 /// Import Data: every browser with a profile here, and Safari, which imports an exported archive, each opening the

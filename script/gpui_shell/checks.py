@@ -173,6 +173,11 @@ class Driver:
         return subprocess.Popen(self.agent_command(arguments), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, errors="replace")
 
+    def import_fixture(self, files: dict[str, str]) -> str:
+        """Writes `files` (paths under a fresh home of fixtures, `/` between folders) and gives that home as the shell
+        names it, for the control file's `import`."""
+        raise NotImplementedError
+
     def command(self, line: str, timeout: float = 10) -> str:
         self.sent += 1
         number = self.sent
@@ -292,6 +297,7 @@ def scenario(driver: Driver) -> list[Step]:
         ("library-spaces", press("action openarc::ManageSpaces"), dict(library="Spaces")),
         *engine_steps(driver, open_location, find),
         *agent_steps(driver),
+        *import_steps(driver),
         *(ladybird_steps(driver, open_location, find) if getattr(driver, "ladybird", False) else []),
         *chat_steps(driver),
     ]
@@ -422,6 +428,67 @@ def chat_steps(driver: Driver) -> list[Step]:
         ("chat-question", ask, asked),
         ("chat-hide", press("action openarc::ToggleChat"), dict(chat_shown=False)),
     ]
+
+
+# Another browser's profile as the import reads it: the profile picker's list and one bookmark.
+IMPORT_LOCAL_STATE = json.dumps({"profile": {"info_cache": {"Default": {"name": "Parity Person",
+                                                                        "active_time": 1765500000}}}})
+IMPORT_BOOKMARKS = json.dumps({"version": 1, "roots": {
+    "bookmark_bar": {"type": "folder", "name": "Bookmarks bar", "children": [
+        {"type": "url", "name": "Parity Imported Page", "url": "http://openarc-parity.localhost:47731/teal.html"}]},
+    "other": {"type": "folder", "name": "Other", "children": []},
+    "synced": {"type": "folder", "name": "Mobile", "children": []}}})
+# Arc's sidebar file, its ordered dictionaries flat arrays of keys and values: a Space with a pinned tab in a folder,
+# and a Favorite.
+IMPORT_ARC_SIDEBAR = json.dumps({"sidebar": {"containers": [{"global": {}}, {
+    "spaces": ["S1", {"id": "S1", "title": "Parity Imported", "customInfo": {}, "containerIDs": ["pinned", "P1"]}],
+    "topAppsContainerIDs": [{"default": True}, "TOP"],
+    "items": [
+        "P1", {"id": "P1", "childrenIds": ["F1"], "data": {"itemContainer": {}}},
+        "F1", {"id": "F1", "title": "Docs", "childrenIds": ["T1"], "data": {"list": {}}},
+        "T1", {"id": "T1", "title": "Teal", "childrenIds": [],
+               "data": {"tab": {"savedURL": "http://openarc-parity.localhost:47731/teal.html", "savedTitle": "Teal"}}},
+        "TOP", {"id": "TOP", "childrenIds": ["T2"], "data": {"itemContainer": {}}},
+        "T2", {"id": "T2", "childrenIds": [],
+               "data": {"tab": {"savedURL": "http://openarc-parity.localhost:47731/gray.html", "savedTitle": "Gray"}}},
+    ]}]}})
+
+
+def import_steps(driver: Driver) -> list[Step]:
+    """Importing from another browser found where that system keeps it: Chrome's bookmarks (`~/.config/google-chrome`
+    on Linux, `%LOCALAPPDATA%\\Google\\Chrome\\User Data` on Windows), and on Windows Arc's Spaces from its Store
+    package's sidebar file."""
+    chrome = ".config/google-chrome" if driver.name == "linux" else "AppData/Local/Google/Chrome/User Data"
+    files = {f"{chrome}/Local State": IMPORT_LOCAL_STATE, f"{chrome}/Default/Bookmarks": IMPORT_BOOKMARKS}
+    arc = "AppData/Local/Packages/TheBrowserCompany.Arc_parity/LocalCache/Local/Arc"
+    if driver.name == "windows":
+        files.update({f"{arc}/StorableSidebar.json": IMPORT_ARC_SIDEBAR, f"{arc}/User Data/Local State": IMPORT_LOCAL_STATE,
+                      f"{arc}/User Data/Default/Preferences": "{}"})
+    home: dict[str, str] = {}
+
+    def start(source: str):
+        def run():
+            if "path" not in home:
+                home["path"] = driver.import_fixture(files)
+            answer = driver.command(f"import {source} {home['path']}")
+            if answer != "ok":
+                raise RuntimeError(f"import {source}: {answer}")
+        return run
+
+    def imported(*wanted: str):
+        def check(state: dict) -> list[str]:
+            result = "pending"
+            deadline = time.monotonic() + 20
+            while result == "pending" and time.monotonic() < deadline:
+                result = driver.command("import-result")
+                time.sleep(0.5)
+            return [] if all(part in result for part in wanted) else [f"the import said {result!r}"]
+        return check
+
+    steps: list[Step] = [("import-chrome", start("chrome"), imported("1 bookmarks"))]
+    if driver.name == "windows":
+        steps.append(("import-arc", start("arc"), imported("Imported 1 Spaces with 1 pinned tabs and 1 folders")))
+    return steps
 
 
 AGENT_ACCESS = "browser.settings.agentAccessEnabled"

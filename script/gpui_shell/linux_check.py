@@ -128,6 +128,14 @@ class Linux(Driver):
         return ["ssh", HOST, f"cd {REMOTE}/linux && OPENARC_AGENT_SOCKET={DATA}/agent-parity-check.sock "
                              f"OPENARC_SESSION=parity-check timeout 120 ./openarc {arguments}"]
 
+    def import_fixture(self, files: dict[str, str]) -> str:
+        home = f"{self.home}/openarc-desktop/parity-data/import-home"
+        ssh(f"rm -rf {home}")
+        for path, text in files.items():
+            target = f"{home}/{path}"
+            ssh(f"mkdir -p {shlex.quote(target.rsplit('/', 1)[0])} && printf '%s' {shlex.quote(text)} > {shlex.quote(target)}")
+        return home
+
     def append_control(self, line: str) -> None:
         ssh(f"printf '%s\\n' {shlex.quote(line)} >> {CONTROL}")
 

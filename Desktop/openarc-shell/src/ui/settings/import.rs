@@ -10,8 +10,8 @@ use gpui::{App, AsyncApp};
 use openarc_core::{
     bookmarks::CoreBookmarkStore,
     import::{
-        CoreBookmarkImportItem, CoreImportEngine, CoreImportItem, CoreImportProfile, CoreImportSource,
-        CoreImportedCookie, CoreImportedLogin, CoreSearchDocument,
+        CoreBookmarkImportItem, CoreImportEngine, CoreImportItem, CoreImportLocations, CoreImportProfile,
+        CoreImportSource, CoreImportedCookie, CoreImportedLogin, CoreSearchDocument,
         sidebar::{CoreImportSymbols, CoreSidebarImportError},
         sources::CoreDetectedImport,
     },
@@ -61,6 +61,37 @@ pub fn import_bookmarks_html(window: &mut gpui::Window, cx: &mut App) {
     .detach();
 }
 
+thread_local! {
+    /// The line the last [`import_for_check`] ended with.
+    static CHECK_RESULT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The control file's `import <browser> [home]`: imports everything the browser found in `home` (a home of
+/// fixtures; the person's when left out) hands over but passwords, with every profile, as the welcome's import
+/// does once the person confirms; [`check_result`] then tells what came.
+pub fn import_for_check(id: &str, home: Option<&str>, cx: &mut App) -> Result<(), String> {
+    let source = CoreImportSource::ALL.into_iter().find(|source| source.id() == id).ok_or("no such browser")?;
+    let locations = super::advanced::import_locations_in(home);
+    let found = openarc_core::import::sources::import_detect(locations.clone(), Vec::new())
+        .into_iter()
+        .find(|found| found.source == source)
+        .ok_or("the browser keeps no profile there")?;
+    let items = source.supported_items().into_iter().filter(|item| *item != CoreImportItem::Passwords).collect();
+    let request = Request { found, skipped: Vec::new(), items };
+    CHECK_RESULT.with(|result| *result.borrow_mut() = None);
+    cx.spawn(async move |cx| {
+        let line = run_in(request, locations, cx).await;
+        CHECK_RESULT.with(|result| *result.borrow_mut() = Some(line));
+    })
+    .detach();
+    Ok(())
+}
+
+/// What the last [`import_for_check`] brought, once it is done.
+pub fn check_result() -> Option<String> {
+    CHECK_RESULT.with(|result| result.borrow().clone())
+}
+
 /// What the person chose: a browser, the profiles left ticked, and the items to bring.
 pub struct Request {
     pub found: CoreDetectedImport,
@@ -101,6 +132,11 @@ struct Read {
 
 /// Runs the import and reports it in one line, as the welcome shows it.
 pub async fn run(request: Request, cx: &mut AsyncApp) -> String {
+    run_in(request, super::import_locations(), cx).await
+}
+
+/// [`run`], the browser's sidebar files read from `locations`.
+async fn run_in(request: Request, locations: CoreImportLocations, cx: &mut AsyncApp) -> String {
     let chosen = request.chosen();
     let Some(first) = chosen.first().cloned() else { return t("browser.onboarding.import_nothing_done") };
     let source = request.found.source;
@@ -127,7 +163,7 @@ pub async fn run(request: Request, cx: &mut AsyncApp) -> String {
             .filter(|name| !chosen.iter().any(|profile| folder(profile) == *name))
             .collect();
         let choice = ProfileChoice { skipped, targets: targets.clone() };
-        parts.push(cx.update(|cx| import_sidebar(source, &choice, cx)));
+        parts.push(cx.update(|cx| import_sidebar(source, &choice, &locations, cx)));
     }
     let profile_spaces: Vec<(String, String)> = chosen
         .iter()
@@ -305,12 +341,17 @@ fn read(
 }
 
 /// Spaces from the browser's own files, into the front window; says what came of it, including why nothing did.
-fn import_sidebar(source: CoreImportSource, choice: &ProfileChoice, cx: &mut App) -> String {
+fn import_sidebar(
+    source: CoreImportSource,
+    choice: &ProfileChoice,
+    locations: &CoreImportLocations,
+    cx: &mut App,
+) -> String {
     let name = source.browser_name();
     let Some(front) = crate::ui::window::windows::agent_windows(cx).first().copied() else {
         return t("browser.sidebar_import.unavailable");
     };
-    let sidebar = match openarc_core::import::sidebar::load_with(source, &super::import_locations(), &ShellSymbols) {
+    let sidebar = match openarc_core::import::sidebar::load_with(source, locations, &ShellSymbols) {
         Ok(sidebar) => sidebar,
         Err(CoreSidebarImportError::Missing) => return tf("browser.sidebar_import.missing", &[name]),
         Err(_) => return tf("browser.sidebar_import.unreadable", &[name]),

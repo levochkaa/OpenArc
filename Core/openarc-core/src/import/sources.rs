@@ -6,6 +6,35 @@ use std::path::{Path, PathBuf};
 use super::foundation::{self as f};
 use super::*;
 
+/// The systems whose browsers keep their data in different places.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImportPlatform {
+    Mac,
+    Windows,
+    Linux,
+}
+
+impl ImportPlatform {
+    /// The system this build runs on; every other one reads as the Mac's layout.
+    pub const CURRENT: Self = if cfg!(windows) {
+        Self::Windows
+    } else if cfg!(target_os = "linux") {
+        Self::Linux
+    } else {
+        Self::Mac
+    };
+}
+
+/// The Microsoft Store package of `family` (`Name_publisherhash`) under `local`'s `Packages`; the first found, or
+/// the bare prefix's path when none is installed.
+fn windows_package(local: &Path, family: &str) -> PathBuf {
+    let packages = local.join("Packages");
+    f::subdirectories(&packages)
+        .into_iter()
+        .find(|folder| folder.file_name().is_some_and(|name| name.to_string_lossy().starts_with(family)))
+        .unwrap_or_else(|| packages.join(family))
+}
+
 /// Chromium's placeholder names for an unnamed first profile, which read as its folder.
 const PLACEHOLDER_PROFILE_NAMES: [&str; 2] = ["Your Chromium", "Your OpenArc"];
 
@@ -215,8 +244,24 @@ impl CoreImportSource {
         items
     }
 
-    /// The browser's folder in Application Support; `None` for Safari.
+    /// The browser's data folder on this system; `None` where it keeps none (Safari, and browsers this system does
+    /// not run).
     pub fn data_directory(self, locations: &CoreImportLocations) -> Option<PathBuf> {
+        self.data_directory_on(ImportPlatform::CURRENT, locations)
+    }
+
+    /// The browser's data folder on `platform`, from that system's [`CoreImportLocations`]: on macOS under
+    /// Application Support; on Windows under `%LOCALAPPDATA%`, or `%APPDATA%` beside it for the browsers that roam;
+    /// on Linux under `$XDG_CONFIG_HOME`, or a hidden folder in the home for the Firefox family.
+    pub fn data_directory_on(self, platform: ImportPlatform, locations: &CoreImportLocations) -> Option<PathBuf> {
+        match platform {
+            ImportPlatform::Mac => self.mac_data_directory(locations),
+            ImportPlatform::Windows => self.windows_data_directory(locations),
+            ImportPlatform::Linux => self.linux_data_directory(locations),
+        }
+    }
+
+    fn mac_data_directory(self, locations: &CoreImportLocations) -> Option<PathBuf> {
         let path = match self {
             Self::Arc => "Arc/User Data",
             Self::Dia => "Dia/User Data",
@@ -244,6 +289,80 @@ impl CoreImportSource {
             Self::Safari => return None,
         };
         Some(Path::new(&locations.application_support).join(path))
+    }
+
+    fn windows_data_directory(self, locations: &CoreImportLocations) -> Option<PathBuf> {
+        let local = Path::new(&locations.application_support);
+        // `AppData\Local` and `AppData\Roaming` sit side by side.
+        let roaming = local.parent().map_or_else(|| local.join("..").join("Roaming"), |data| data.join("Roaming"));
+        let path = match self {
+            // The Microsoft Store package keeps its data in the package's own folder.
+            Self::Arc => {
+                return Some(windows_package(local, "TheBrowserCompany.Arc_").join("LocalCache/Local/Arc/User Data"));
+            }
+            Self::Chrome => local.join("Google/Chrome/User Data"),
+            Self::Brave => local.join("BraveSoftware/Brave-Browser/User Data"),
+            Self::Edge => local.join("Microsoft/Edge/User Data"),
+            Self::Opera => roaming.join("Opera Software/Opera Stable"),
+            Self::OperaGx => roaming.join("Opera Software/Opera GX Stable"),
+            Self::Vivaldi => local.join("Vivaldi/User Data"),
+            Self::Yandex => local.join("Yandex/YandexBrowser/User Data"),
+            Self::Helium => local.join("imput/Helium/User Data"),
+            Self::Comet => local.join("Perplexity/Comet/User Data"),
+            Self::Chromium => local.join("Chromium/User Data"),
+            Self::Firefox => roaming.join("Mozilla/Firefox"),
+            Self::Zen => roaming.join("zen"),
+            Self::Librewolf => roaming.join("librewolf"),
+            Self::Floorp => roaming.join("Floorp"),
+            Self::Waterfox => roaming.join("Waterfox"),
+            Self::Dia
+            | Self::Atlas
+            | Self::Ardia
+            | Self::Aside
+            | Self::Cra
+            | Self::Crest
+            | Self::Safari
+            | Self::Orion => return None,
+        };
+        Some(path)
+    }
+
+    fn linux_data_directory(self, locations: &CoreImportLocations) -> Option<PathBuf> {
+        let config = Path::new(&locations.application_support);
+        let home = Path::new(&locations.home);
+        let path = match self {
+            Self::Chrome => config.join("google-chrome"),
+            Self::Brave => config.join("BraveSoftware/Brave-Browser"),
+            Self::Edge => config.join("microsoft-edge"),
+            Self::Opera => config.join("opera"),
+            Self::Vivaldi => config.join("vivaldi"),
+            Self::Yandex => config.join("yandex-browser"),
+            Self::Helium => config.join("net.imput.helium"),
+            Self::Chromium => config.join("chromium"),
+            Self::Firefox => home.join(".mozilla/firefox"),
+            Self::Zen => home.join(".zen"),
+            Self::Librewolf => home.join(".librewolf"),
+            Self::Floorp => home.join(".floorp"),
+            Self::Waterfox => home.join(".waterfox"),
+            Self::Arc
+            | Self::Dia
+            | Self::OperaGx
+            | Self::Comet
+            | Self::Atlas
+            | Self::Ardia
+            | Self::Aside
+            | Self::Cra
+            | Self::Crest
+            | Self::Safari
+            | Self::Orion => return None,
+        };
+        Some(path)
+    }
+
+    /// The folder that holds the browser's sidebar files next to its Chromium data (Arc's `StorableSidebar.json`,
+    /// Cra's `sidebar.json`, Crest's `ControlPlane`): the data folder's parent.
+    pub fn sidebar_directory(self, locations: &CoreImportLocations) -> Option<PathBuf> {
+        self.data_directory(locations)?.parent().map(Path::to_path_buf)
     }
 
     /// Folders holding `Local State`. Most browsers keep one at their data folder; Atlas keeps them up to two
@@ -519,4 +638,99 @@ pub fn detect(locations: &CoreImportLocations, installed: &[CoreImportSource]) -
 #[uniffi::export(name = "core_import_detect")]
 pub fn import_detect(locations: CoreImportLocations, installed: Vec<CoreImportSource>) -> Vec<CoreDetectedImport> {
     detect(&locations, &installed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn locations(home: &Path, support: &Path) -> CoreImportLocations {
+        CoreImportLocations {
+            home: home.to_string_lossy().into_owned(),
+            application_support: support.to_string_lossy().into_owned(),
+        }
+    }
+
+    fn folder(name: &str) -> PathBuf {
+        let nanos =
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_nanos());
+        let folder = std::env::temp_dir().join(format!("openarc-import-{name}-{nanos}"));
+        std::fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    #[test]
+    fn windows_browsers_keep_their_data_under_local_or_roaming_app_data() {
+        let home = Path::new("C:/Users/me");
+        let at = locations(home, &home.join("AppData/Local"));
+        let on = |source: CoreImportSource| source.data_directory_on(ImportPlatform::Windows, &at);
+        assert_eq!(on(CoreImportSource::Chrome), Some(home.join("AppData/Local/Google/Chrome/User Data")));
+        assert_eq!(on(CoreImportSource::Edge), Some(home.join("AppData/Local/Microsoft/Edge/User Data")));
+        assert_eq!(on(CoreImportSource::Opera), Some(home.join("AppData/Roaming/Opera Software/Opera Stable")));
+        assert_eq!(on(CoreImportSource::Firefox), Some(home.join("AppData/Roaming/Mozilla/Firefox")));
+        assert_eq!(on(CoreImportSource::Safari), None);
+        assert_eq!(on(CoreImportSource::Dia), None);
+    }
+
+    #[test]
+    fn linux_browsers_keep_their_data_under_the_config_folder_or_the_home() {
+        let home = Path::new("/home/me");
+        let at = locations(home, &home.join(".config"));
+        let on = |source: CoreImportSource| source.data_directory_on(ImportPlatform::Linux, &at);
+        assert_eq!(on(CoreImportSource::Chrome), Some(home.join(".config/google-chrome")));
+        assert_eq!(on(CoreImportSource::Brave), Some(home.join(".config/BraveSoftware/Brave-Browser")));
+        assert_eq!(on(CoreImportSource::Firefox), Some(home.join(".mozilla/firefox")));
+        assert_eq!(on(CoreImportSource::Zen), Some(home.join(".zen")));
+        assert_eq!(on(CoreImportSource::Arc), None);
+    }
+
+    #[test]
+    fn the_mac_layout_stays_under_application_support() {
+        let home = Path::new("/Users/me");
+        let support = home.join("Library/Application Support");
+        let at = locations(home, &support);
+        assert_eq!(
+            CoreImportSource::Chrome.data_directory_on(ImportPlatform::Mac, &at),
+            Some(support.join("Google/Chrome"))
+        );
+        // Arc's sidebar file sits beside its `User Data`.
+        assert_eq!(
+            CoreImportSource::Arc.data_directory_on(ImportPlatform::Mac, &at),
+            Some(support.join("Arc/User Data"))
+        );
+    }
+
+    #[test]
+    fn arc_on_windows_is_found_in_its_store_package() {
+        let home = folder("arc-windows");
+        let local = home.join("AppData/Local");
+        let package = local.join("Packages/TheBrowserCompany.Arc_ttt1ap7aakyb4");
+        std::fs::create_dir_all(package.join("LocalCache/Local/Arc/User Data")).unwrap();
+        std::fs::create_dir_all(local.join("Packages/Other.App_123")).unwrap();
+        let at = locations(&home, &local);
+        assert_eq!(
+            CoreImportSource::Arc.data_directory_on(ImportPlatform::Windows, &at),
+            Some(package.join("LocalCache/Local/Arc/User Data"))
+        );
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    #[test]
+    fn a_chromium_profile_on_this_system_is_listed() {
+        let home = folder("profiles");
+        let support = match ImportPlatform::CURRENT {
+            ImportPlatform::Windows => home.join("AppData/Local"),
+            ImportPlatform::Linux => home.join(".config"),
+            ImportPlatform::Mac => home.join("Library/Application Support"),
+        };
+        let at = locations(&home, &support);
+        let root = CoreImportSource::Brave.data_directory(&at).unwrap();
+        std::fs::create_dir_all(root.join("Default")).unwrap();
+        std::fs::write(root.join("Default/Bookmarks"), "{}").unwrap();
+        std::fs::write(root.join("Local State"), "{}").unwrap();
+        let profiles = CoreImportSource::Brave.import_profiles(&at);
+        assert_eq!(profiles.len(), 1);
+        assert!(profiles[0].directory.ends_with("Default"));
+        std::fs::remove_dir_all(&home).ok();
+    }
 }

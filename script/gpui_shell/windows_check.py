@@ -165,6 +165,15 @@ class Windows(Driver):
         """The run's sign-ins leave the credential store, which only the desktop session can open."""
         windows("forget-credentials", f"openarc-password.runtime-{SUFFIX}:")
 
+    def import_fixture(self, files: dict[str, str]) -> str:
+        home = f"{MOUNT}/{DATA}/import-home"
+        ssh(WSL, f"rm -rf {home}")
+        for path, text in files.items():
+            target = f"{home}/{path}"
+            ssh(WSL, f"mkdir -p {shlex.quote(target.rsplit('/', 1)[0])} && "
+                     f"printf '%s' {shlex.quote(text)} > {shlex.quote(target)}")
+        return f"{FOLDER}\\{DATA}\\import-home"
+
     def agent_command(self, arguments: str) -> list[str]:
         return ["ssh", WIN, f"$env:OPENARC_AGENT_SOCKET = '{FOLDER}\\{DATA}\\agent-{SUFFIX}.sock'; "
                             "$env:OPENARC_SESSION = 'parity-check'; "

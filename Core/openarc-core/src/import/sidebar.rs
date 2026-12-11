@@ -361,12 +361,14 @@ pub fn load_with(
     locations: &CoreImportLocations,
     symbols: &dyn CoreImportSymbols,
 ) -> SidebarResult {
-    let support = Path::new(&locations.application_support);
+    if source == CoreImportSource::Zen {
+        return super::zen::sidebar(locations, symbols);
+    }
+    let Some(folder) = source.sidebar_directory(locations) else { return Err(CoreSidebarImportError::Missing) };
     match source {
-        CoreImportSource::Arc => super::arc::sidebar(&read(&support.join("Arc/StorableSidebar.json"))?, symbols),
-        CoreImportSource::Cra => super::cra::cra_sidebar(&read(&support.join("Cra/sidebar.json"))?),
-        CoreImportSource::Crest => super::cra::crest_session(&support.join("Crest/ControlPlane/session.sqlite")),
-        CoreImportSource::Zen => super::zen::sidebar(locations, symbols),
+        CoreImportSource::Arc => super::arc::sidebar(&read(&folder.join("StorableSidebar.json"))?, symbols),
+        CoreImportSource::Cra => super::cra::cra_sidebar(&read(&folder.join("sidebar.json"))?),
+        CoreImportSource::Crest => super::cra::crest_session(&folder.join("ControlPlane/session.sqlite")),
         _ => Err(CoreSidebarImportError::Missing),
     }
 }

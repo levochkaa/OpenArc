@@ -275,6 +275,15 @@ impl BrowserWindow {
                 }
                 _ => "error: pref-flag <key> <0|1>".to_owned(),
             },
+            // `import <browser> [home]`, then `import-result`: another browser's data, as the import brings it.
+            "import" => {
+                let (id, home) = argument.split_once(' ').map_or((argument, None), |(id, home)| (id, Some(home)));
+                match crate::ui::settings::import::import_for_check(id, home, cx) {
+                    Ok(()) => "ok".to_owned(),
+                    Err(error) => format!("error: {error}"),
+                }
+            }
+            "import-result" => crate::ui::settings::import::check_result().unwrap_or_else(|| "pending".to_owned()),
             "state" => self.control_state(cx),
             "update-action" => {
                 crate::ui::updates::perform_toast_action(cx);
