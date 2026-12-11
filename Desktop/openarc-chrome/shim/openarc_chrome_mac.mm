@@ -597,6 +597,48 @@ static NSString* LadybirdSchemePage(NSString* urlString, NSInteger* statusCode) 
          @"<body style=\"font:15px -apple-system;margin:48px;color:#555\">This page is not available in Ladybird.";
 }
 
+/// The shell's pages for the Chrome engine's `openarc://` addresses (oa_chrome_set_scheme_pages), by host: an Easel's or
+/// a note's empty page, which the window draws over, as the Mac app's `BrowserChromeEngineMain.mm` serves them.
+static void (*g_chrome_scheme_pages)(void* context, const char* host, oa_scheme_page_answer answer, void* slot);
+static void* g_chrome_scheme_pages_context;
+
+void oa_chrome_set_scheme_pages(void (*provider)(void* context,
+                                                 const char* host,
+                                                 oa_scheme_page_answer answer,
+                                                 void* slot),
+                                void* context) {
+  g_chrome_scheme_pages = provider;
+  g_chrome_scheme_pages_context = context;
+}
+
+/// Hands the shell's pages to the engine before it starts; an engine built before shows none. A shared page's Add to
+/// OpenArc link goes to the shell and the navigation stops, as on Ladybird.
+static void InstallSchemePages(void) {
+  Class<BrowserChromeEngine> engine = Engine();
+  if (!g_chrome_scheme_pages || ![(Class)engine respondsToSelector:@selector(setSchemePageProvider:)]) {
+    return;
+  }
+  [engine setSchemePageProvider:^NSString*(NSString* urlString, NSInteger* statusCode) {
+    NSString* host = [NSURLComponents componentsWithString:urlString].host.lowercaseString ?: @"";
+    if ([host isEqualToString:@"share"]) {
+      if (g_sign_in_callback) {
+        NSString* link = [urlString copy];
+        dispatch_async(dispatch_get_main_queue(), ^{
+          g_sign_in_callback(g_sign_in_callback_context, 0, Text(link));
+        });
+      }
+      return nil;
+    }
+    SchemePageSlot slot;
+    g_chrome_scheme_pages(g_chrome_scheme_pages_context, Text(host), AnswerSchemePage, &slot);
+    if (!slot.answered) {
+      return nil;
+    }
+    *statusCode = slot.status;
+    return slot.html;
+  }];
+}
+
 /// Starts Ladybird inside this process, beside the engine that runs it, sharing its run loop, as the Mac app's
 /// BrowserLoadLadybirdEngine does: loads `framework_binary` (`OpenArc Ladybird.framework`'s) and calls its
 /// OpenArcLadybirdEngineStart with `argv` (Ladybird's own switches) and its profile folder `data_path`. True when Ladybird
@@ -671,6 +713,7 @@ int oa_chrome_main(int argc,
                    void* ready_context) {
   g_callbacks = *callbacks;
   InstallRequestFilter();
+  InstallSchemePages();
   return g_main(argc, argv, ^{
     FollowDownloadDirectory(Engine());
     ready(ready_context);

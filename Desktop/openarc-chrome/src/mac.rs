@@ -99,6 +99,10 @@ unsafe extern "C" {
         provider: extern "C" fn(*mut c_void, *const c_char, SchemePageAnswer, *mut c_void),
         context: *mut c_void,
     );
+    fn oa_chrome_set_scheme_pages(
+        provider: extern "C" fn(*mut c_void, *const c_char, SchemePageAnswer, *mut c_void),
+        context: *mut c_void,
+    );
     fn oa_chrome_load(framework_binary: *const c_char) -> bool;
     fn oa_chrome_main(
         argc: c_int,
@@ -559,6 +563,23 @@ pub fn set_ladybird_scheme_pages(provider: impl Fn(&str) -> SchemePage + 'static
     let provider: Box<Box<dyn Fn(&str) -> SchemePage>> = Box::new(Box::new(provider));
     // SAFETY: the box lives for the process; the shim calls it on the main thread.
     unsafe { oa_chrome_set_ladybird_scheme_pages(trampoline, Box::into_raw(provider).cast()) }
+}
+
+/// Sets the pages the Chrome engine's tabs show at `openarc://` addresses, by host (an Easel's or a note's empty
+/// page), as the Mac app's `BrowserChromeEngineMain.mm` gives them; a shared page's address goes to
+/// [`set_sign_in_callback`]. Set before [`run`]; the engine may ask off the main thread.
+pub fn set_scheme_pages(provider: impl Fn(&str) -> SchemePage + Send + Sync + 'static) {
+    extern "C" fn trampoline(context: *mut c_void, host: *const c_char, answer: SchemePageAnswer, slot: *mut c_void) {
+        // SAFETY: the box `set_scheme_pages` leaked for the process.
+        let provider = unsafe { &*context.cast::<Box<dyn Fn(&str) -> SchemePage + Send + Sync>>() };
+        if let SchemePage::Html(status, html) = provider(&text(host)) {
+            let html = CString::new(html.replace('\0', "")).unwrap_or_default();
+            answer(slot, c_int::from(status), html.as_ptr());
+        }
+    }
+    let provider: Box<Box<dyn Fn(&str) -> SchemePage + Send + Sync>> = Box::new(Box::new(provider));
+    // SAFETY: the box lives for the process; the provider is safe to call from any thread.
+    unsafe { oa_chrome_set_scheme_pages(trampoline, Box::into_raw(provider).cast()) }
 }
 
 /// Makes a page for a tab inside `parent`, an NSView it fills.

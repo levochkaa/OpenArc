@@ -312,6 +312,11 @@ fn run_on_chrome(options: LaunchOptions, framework_binary: &str, arguments: &[St
     // The built-in blocker, which the engine takes before it starts.
     crate::content_blocking::reload_settings();
     openarc_chrome::set_request_filter(crate::content_blocking::should_block);
+    // The app's openarc:// pages: an Easel's or a note's empty page, which the window draws over.
+    openarc_chrome::set_scheme_pages(|host| {
+        use openarc_core::web::internal_pages::{app_scheme_page_html, app_scheme_page_status};
+        openarc_chrome::SchemePage::Html(app_scheme_page_status(host.to_owned()), app_scheme_page_html(host.to_owned()))
+    });
     openarc_chrome::run(
         arguments,
         move |event| {
