@@ -2363,14 +2363,22 @@ setuid, the window on Xvfb, removed cleanly), the NSIS installer per user and si
 (checked on the development layout). The taskbar knows them as OpenArc's: the process and its windows take the app
 id as their AppUserModelID, as the installer's Start menu shortcut does (gpui-shell.md). On a test install the
 running windows showed on the shortcut's button, a window pinned to the taskbar stayed one button, and after quitting
-a click on the pin started `openarc.exe`, which started the engine; Chrome's page notifications are posted under
-OpenArc's AppUserModelID too. A fresh installer (2026-12-11, test app id) installed silently, ran, and after its
+a click on the pin started `openarc.exe`, which started the engine. A fresh installer (2026-12-11, test app id) installed silently, ran, and after its
 crash handler was ended by force Chrome wrote `chrome-engine\debug.log` (crashpad's registration error, as after a
 start that follows a forced quit); the silent uninstall then removed the install folder whole, with its Start menu
 shortcut and registry keys. Ladybird's page notification, which GPUI posts as a toast under the app id, shows on screen
 as a banner named after the app (test install, from a Ladybird page that asked and was allowed) and stays in the
-notification center; an earlier capture had missed it. Its banner shows Windows' generic icon: GPUI registers the app
-id with a display name only.
+notification center; an earlier capture had missed it. The banner carries OpenArc's icon: the shell names the PNG the
+release puts beside the program (`share\icons\hicolor\256x256\apps\openarc.png`) in `GPUI_NOTIFICATION_ICON`, and
+GPUI registers the app id with it as `IconUri` (GPUI patch 0038; test install, 2026-12-12). Windows reads no icon from
+a path with forward slashes (the first try left the icon's place empty) and keeps the icon it first read for an app id
+until its notification settings for the app go, so the uninstaller removes those (`Notifications\Settings\<app id>`)
+with the registration. Left: the Chrome engine's page notifications are no Windows toasts. Chrome posts toasts only
+when its toast activator (`notification_helper.exe`, a COM server for Chromium's toast activator CLSID) is registered
+and the Start menu shortcut carries that CLSID; the installer does neither, so Chrome shows its own popup in the
+screen's corner with Chromium's product icon, under no app id, and `app-user-model-id.patch` changes nothing for it.
+Either the installer registers the activator (Chromium's CLSID, shared with any Chromium the person has; a click on a
+toast starts `chrome.exe`, not `openarc.exe`) or an engine patch gives Chrome's popup OpenArc's icon.
 
 Every platform now holds a profile's pages as tabs of one hidden Chrome `Browser`, so Chrome's tab helpers attach.
 On Windows and Linux `Chromium/engine/openarc/embed_page.cc` makes it with `CreateBrowserWindow` and never shows its
