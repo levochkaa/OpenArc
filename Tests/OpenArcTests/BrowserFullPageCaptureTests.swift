@@ -39,17 +39,24 @@ import Testing
         #expect(pasteboard.data(forType: .png) == png)
     }
 
-    @Test func aPageWithoutLayoutOrPictureCopiesNothing() {
-        var screenshots = 0
+    @Test func aPageWithoutLayoutIsAskedForItsWholeContent() throws {
+        var screenshots = [String]()
         var captured: Data? = Data([1])
         BrowserFullPageCapture.capture(
-            devTools: { method, _, completion in
-                if method == "Page.captureScreenshot" { screenshots += 1 }
+            devTools: { method, params, completion in
+                if method == "Page.captureScreenshot" { screenshots.append(params) }
                 completion(nil)
             },
             completion: { captured = $0 },
         )
-        #expect(screenshots == 0)
+        // Ladybird reports no layout: its page draws its whole content itself.
+        #expect(screenshots.count == 1)
+        let params = try #require(
+            JSONSerialization.jsonObject(with: Data(screenshots[0].utf8)) as? [String: Any],
+        )
+        #expect(params["captureBeyondViewport"] as? Bool == true)
+        #expect(params["clip"] == nil)
+        // No picture copies nothing.
         #expect(captured == nil)
         #expect(BrowserFullPageCapture.png(fromScreenshot: #"{"data":""}"#) == nil)
     }
