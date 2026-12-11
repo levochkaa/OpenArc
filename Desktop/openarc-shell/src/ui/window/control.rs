@@ -252,6 +252,11 @@ impl BrowserWindow {
             }
             "action" => match cx.build_action(argument, None) {
                 Ok(action) => {
+                    log::debug!(
+                        "control action {argument}: focused {:?}, available {}",
+                        window.focused(cx),
+                        window.is_action_available(action.as_ref(), cx)
+                    );
                     window.dispatch_action(action, cx);
                     "ok".to_owned()
                 }

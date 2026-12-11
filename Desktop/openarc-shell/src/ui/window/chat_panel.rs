@@ -229,6 +229,7 @@ impl BrowserWindow {
 
     /// View ▸ Show Chat (⌘B): shows the panel with the chat it had, or hides it, the page taking the keyboard.
     pub(super) fn toggle_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        log::debug!("toggling the chat panel: shown {}, incognito {}", self.chat_panel.shown, self.windows.incognito);
         if !self.supports_chats(cx) {
             return;
         }
@@ -253,6 +254,7 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) {
         if !self.supports_chats(cx) || !self.chat_hosted(window, cx) {
+            log::debug!("the chat panel cannot show in this window");
             return;
         }
         let unwritten = self.chat_panel.chat.as_deref().is_some_and(|chat| !crate::ui::chat::is_written(chat, cx));

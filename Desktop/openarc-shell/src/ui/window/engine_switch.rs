@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use gpui::{App, Context, Window};
+use gpui::{App, Context, Focusable as _, Window};
 use openarc_core::page_engine::CorePageEngine;
 
 use super::BrowserWindow;
@@ -41,6 +41,11 @@ impl BrowserWindow {
             return;
         }
         log::info!("moving {} tabs to the engines their sites open on", moving.len());
+        // A page that had the keyboard hands it to the page that replaces it: the old one's slot is gone, and the
+        // window's actions (its menu commands, their shortcuts) would find no way to the window from it.
+        let page_had_keyboard = window
+            .focused(cx)
+            .is_some_and(|focused| self.pages.values().any(|live| live.surface.focus_handle(cx) == focused));
         let (carrying, now): (Vec<String>, Vec<String>) =
             moving.into_iter().partition(|tab| self.carries_cookies_to_webkit(tab));
         for tab in &now {
@@ -50,6 +55,9 @@ impl BrowserWindow {
             self.load_page(tab, true, window, cx);
         }
         self.show_current_tab(window, cx);
+        if page_had_keyboard && self.command_bar.is_none() {
+            self.focus_page(window, cx);
+        }
         for tab in carrying {
             self.move_tab_after_cookies(tab, window, cx);
         }
