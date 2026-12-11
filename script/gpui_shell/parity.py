@@ -3376,7 +3376,7 @@ def web_app_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         if step["web_app"] == "open":
             arguments = [f"--web-app-bundle={bundle}", "--no-activate", "--parity-background", "--use-mock-keychain",
                          f"--openarc-engine={ENGINE}", f"--remote-debugging-port={WEB_APP_PORTS[copy.kind]}",
-                         f"--load-extension={ROOT / 'script' / 'cef_smoke_test' / 'fixtures' / 'extension'}",
+                         f"--load-extension={ROOT / 'script' / 'smoke_test' / 'fixtures' / 'extension'}",
                          # The web app's own socket: the default one is the person's OpenArc's.
                          f"--agent-socket=/tmp/oa-parity-{copy.kind}-web-app.sock"]
             if copy.gpui:
@@ -4230,7 +4230,7 @@ SCENARIO.append({"name": "interface-theme-icons", "settle": 1.0, "interface_them
 # The smoke test's plugin in both copies' config folders (run only when named): approved in the consent panel, then
 # its toast, its view's panel, its command bar rows, its toolbar button beside the address, its tab menu item and its
 # theme; turned off at the end, which takes all of it away.
-PLUGIN_FIXTURE = ROOT / "script" / "cef_smoke_test" / "fixtures" / "plugins" / "example"
+PLUGIN_FIXTURE = ROOT / "script" / "smoke_test" / "fixtures" / "plugins" / "example"
 PLUGIN_STEPS: list[dict] = [
     {"name": "plugin-consent", "plugin": "consent", "settle": 1.0},
     {"name": "plugin-toast", "plugin": "run", "args": ["hello"], "settle": 0.6},

@@ -17,7 +17,7 @@ Actions:
   stage APP    Build, copy the library into APP/Contents/Frameworks and sign it and APP again with
                APP's own identity.
   run APP      macOS: make an isolated copy of APP with the shell in it and start it in the background, as
-               the engine smoke test does (docs/cef-smoke-test.md): its own bundle id, name, defaults and
+               the engine smoke test does (docs/smoke-test.md): its own bundle id, name, defaults and
                profile (--runtime-suffix=gpui-shell), --no-activate, the mock keychain. Prints the copy's
                main process id. Arguments after -- go to the app. --fresh starts from an empty profile.
   stop         Stop the copy `run` started.

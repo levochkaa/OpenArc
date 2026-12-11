@@ -23,7 +23,7 @@ HERE = Path(__file__).resolve().parent
 WORK = Path.home() / "Library" / "Caches" / "OpenArcParity"
 FIXTURE = WORK / "fixture" / "Session"
 PAGES = HERE / "parity" / "pages"
-EXTENSION = HERE.parent / "cef_smoke_test" / "fixtures" / "extension"
+EXTENSION = HERE.parent / "smoke_test" / "fixtures" / "extension"
 EXTENSION_NAME = "OpenArc Smoke Test"
 # An extension whose toolbar action opens its side panel (`chrome.sidePanel`), loaded beside the first; its key
 # fixes its id.
