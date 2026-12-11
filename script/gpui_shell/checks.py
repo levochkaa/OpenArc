@@ -78,6 +78,9 @@ class Driver:
         time.sleep(0.8)
         self.key(name)
 
+    def release_front(self) -> None:
+        """Puts back the window that was in front before `page_shortcut` brought the shell's forward, where it did."""
+
     def click_page(self, x: float, y: float) -> None:
         """A click at that fraction of the window, over the page."""
         raise NotImplementedError
@@ -253,6 +256,9 @@ def scenario(driver: Driver) -> list[Step]:
         ("pinned-expand", press("press-space-header"), dict(pinned_collapsed=False)),
         ("select-article", press("press-tab A Long Article"), dict(shown=lambda title: title.startswith("A Long"))),
         ("reload", press("action openarc::Reload"), dict(shown=lambda title: title.startswith("A Long"))),
+        # The window's shortcuts reach the shell from a page that has the keyboard.
+        ("page-shortcut", lambda: driver.page_shortcut(0.6, 0.5, "ctrl+t"), dict(command_bar=True)),
+        ("page-shortcut-closed", lambda: (driver.key("Escape"), driver.release_front()), dict(command_bar=False)),
         ("slow-loading", open_location(f"{site}/slow.html"), dict(url=lambda url: url.endswith("/slow.html"))),
         ("find-typed", find("lorem"), dict(find_bar=True)),
         ("find-closed", lambda: driver.key("Escape"), dict(find_bar=False)),
@@ -754,6 +760,8 @@ def ladybird_steps(driver: Driver, open_location, find) -> list[Step]:
     return [
         ("ladybird-switch", switch("ladybird"), all_on("ladybird")),
         ("ladybird-page", open_location(f"{site}/blue.html"), shown_on_ladybird("Blue")),
+        ("ladybird-shortcut", lambda: driver.page_shortcut(0.6, 0.5, "ctrl+t"), dict(command_bar=True)),
+        ("ladybird-shortcut-closed", lambda: (driver.key("Escape"), driver.release_front()), dict(command_bar=False)),
         ("ladybird-internal-page", open_location("openarc://extensions"),
          shown_on_ladybird(lambda title: "Ladybird" in title)),
         ("ladybird-find-page", open_location(f"{site}/article.html"),
@@ -1028,7 +1036,7 @@ def webview_scenario(driver: Driver) -> list[Step]:
         ("boost-in-frame", open_location(f"{site}/engine-frame.html"), dict(shown="Frame rgb(1, 2, 3)")),
         # The window's shortcuts reach the shell from a page that has the keyboard.
         ("shortcut-from-page", shortcut_from_page, dict(command_bar=True)),
-        ("shortcut-closed", lambda: driver.key("Escape"), dict(command_bar=False)),
+        ("shortcut-closed", lambda: (driver.key("Escape"), driver.release_front()), dict(command_bar=False)),
         # The app's own pages, the page's source, zoom, and the agent's DevTools methods.
         ("openarc-page", open_location("openarc://history"),
          dict(shown=lambda title: "Not Available" in (title or ""))),

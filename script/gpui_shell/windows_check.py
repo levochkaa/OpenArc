@@ -88,7 +88,7 @@ class Windows(Driver):
         self.forget_sign_ins()
         ssh(WSL, f"rm -rf {MOUNT}/{DATA} {MOUNT}/{DOWNLOADS} {MOUNT}/check-extension; "
                  f"mkdir -p {MOUNT}/{DATA}/Session {MOUNT}/{DOWNLOADS} {MOUNT}/check-extension "
-                 f"openarc-desktop/windows-pages; : > {MOUNT}/{CONTROL}; rm -f {MOUNT}/check-control.out")
+                 f"openarc-desktop/windows-pages; : > {MOUNT}/{CONTROL}; rm -f {MOUNT}/check-control.out {MOUNT}/front-state.txt")
         subprocess.run(["rsync", "-rt", f"{FIXTURE}/", f"{WSL}:{MOUNT}/{DATA}/Session/"], check=True)
         # Chrome loads one unpacked extension from the command line: the side panel's when its step runs.
         extension = SIDE_PANEL_EXTENSION if self.side_panel else EXTENSION
@@ -135,8 +135,10 @@ class Windows(Driver):
         time.sleep(3)
 
     def stop(self) -> None:
-        # The keyboard as it was, if an input method's step left it switched.
+        # The keyboard as it was, if an input method's step left it switched, and the window in front before the
+        # first key pressed with the system's keyboard.
         windows("ime-restore")
+        windows("front-restore")
         windows("close")
         time.sleep(5)
         windows("stop")
@@ -234,7 +236,8 @@ class Windows(Driver):
 
     def page_shortcut(self, fx: float, fy: float, name: str) -> None:
         # The system's pointer and keyboard: a page's web view (WebView2) takes input in its own process, which
-        # posted messages miss.
+        # posted messages miss. The shell's window stays in front until `release_front` (or the run's end): the
+        # command bar's pop-up closes as the window leaves the front.
         if name.startswith("ctrl+") and len(name) == 6 and name[5].isalpha():
             key = (str(ord(name[5].upper())), "ctrl")
         else:
@@ -248,6 +251,11 @@ class Windows(Driver):
             time.sleep(10)
         if answer != "pressed":
             self.log(answer)
+
+    def release_front(self) -> None:
+        answer = windows("front-restore").strip()
+        if answer not in ("restored", "nothing to restore"):
+            self.log(f"front-restore: {answer}")
 
     def wheel_delta(self, fx: float, fy: float, delta: int, sideways: bool = False) -> None:
         width, height = self.window()

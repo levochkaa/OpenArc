@@ -26,9 +26,12 @@
 #                                                          click at window pixels with the system's pointer, then
 #                                                          press the key on the system's keyboard, with Ctrl when
 #                                                          asked, the shell's window in front for them (a page's
-#                                                          web view gets them as a person's), the window that was in
-#                                                          front and the pointer put back after; only while the user
-#                                                          has been away for two minutes
+#                                                          web view gets them as a person's), the pointer put back
+#                                                          after; the window stays in front, since what the key opened
+#                                                          (the command bar's pop-up) closes as the window leaves the
+#                                                          front, and front-restore puts back the window that was in
+#                                                          front; only while the user has been away for two minutes
+#   powershell -File windows_check.ps1 front-restore       put back the window that was in front before real-input
 #   powershell -File windows_check.ps1 wheel <x> <y> <n>   turn the wheel n notches at window pixels (negative: down)
 #   powershell -File windows_check.ps1 wheel-delta <x> <y> =<delta> [sideways]
 #                                                          turn it by delta 120ths of a notch, as a touchpad reports
@@ -84,6 +87,7 @@ public static class ShellWindow {
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT point);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+  [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
   [DllImport("user32.dll")] static extern IntPtr GetFocus();
   [DllImport("user32.dll")] static extern IntPtr GetActiveWindow();
   [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool attach);
@@ -348,15 +352,14 @@ public static class ShellWindow {
 
   // A click of the system's pointer and a key of its keyboard, as a person's: they go to the window under the pointer
   // and then to the window with the keyboard, a page's web view in its own process too, which posted input misses.
-  public static string RealInput(IntPtr hwnd, int x, int y, int vk, bool ctrl) {
+  public static string RealInput(IntPtr hwnd, int x, int y, int vk, bool ctrl, string state) {
     var input = new LASTINPUTINFO(); input.cbSize = 8; GetLastInputInfo(ref input);
     uint idle = ((uint)Environment.TickCount - input.dwTime) / 1000;
     if (idle < 120) return "the user is at the computer (" + idle + " s since input); not pressing";
     IntPtr before = GetForegroundWindow();
+    // The window that was in front before the first real-input since the last front-restore.
+    if (before != hwnd && !System.IO.File.Exists(state)) System.IO.File.WriteAllText(state, before.ToInt64().ToString());
     POINT cursor; GetCursorPos(out cursor);
-    uint pid;
-    uint front;
-    uint mine = GetCurrentThreadId();
     Front(hwnd);
     System.Threading.Thread.Sleep(300);
     if (GetForegroundWindow() != hwnd) return "the shell's window did not come to the front";
@@ -376,13 +379,22 @@ public static class ShellWindow {
     if (ctrl) { System.Threading.Thread.Sleep(300); keybd_event(0x11, 0, 2, UIntPtr.Zero); }
     System.Threading.Thread.Sleep(500);
     SetCursorPos(cursor.X, cursor.Y);
-    if (before != IntPtr.Zero && before != hwnd) {
-      front = GetWindowThreadProcessId(hwnd, out pid);
-      AttachThreadInput(mine, front, true);
-      SetForegroundWindow(before);
-      AttachThreadInput(mine, front, false);
-    }
     return "pressed";
+  }
+
+  // Puts back the window that was in front before real-input.
+  public static string FrontRestore(IntPtr hwnd, string state) {
+    if (!System.IO.File.Exists(state)) return "nothing to restore";
+    var before = (IntPtr)long.Parse(System.IO.File.ReadAllText(state).Trim());
+    System.IO.File.Delete(state);
+    if (before == IntPtr.Zero || before == hwnd || !IsWindow(before)) return "nothing to restore";
+    uint pid;
+    uint front = GetWindowThreadProcessId(hwnd, out pid);
+    uint mine = GetCurrentThreadId();
+    AttachThreadInput(mine, front, true);
+    SetForegroundWindow(before);
+    AttachThreadInput(mine, front, false);
+    return "restored";
   }
 
   // MARK: Input from other apps: drags through OLE and an input method's composition, with the system's pointer and
@@ -792,7 +804,7 @@ function Invoke-InDesktopSession {
   if (Test-Path $result) { Get-Content $result }
 }
 
-if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "real-input", "close", "wheel", "wheel-delta", "drag-in", "ime-compose", "ime-commit", "ime-restore", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-close", "desktop-windows", "window-info", "file-dialog", "file-dialog-choose") -and
+if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "real-input", "front-restore", "close", "wheel", "wheel-delta", "drag-in", "ime-compose", "ime-commit", "ime-restore", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-close", "desktop-windows", "window-info", "file-dialog", "file-dialog-choose") -and
     (Get-Process -Id $PID).SessionId -eq 0) {
   Invoke-InDesktopSession
   exit
@@ -856,7 +868,8 @@ switch ($Action) {
   "focused" { [ShellWindow]::FocusedWindows((Shell-Window)) }
   "text" { [ShellWindow]::Text((Shell-Window), $A1); "typed" }
   "key" { [ShellWindow]::Key((Shell-Window), [int]$A1, $A2 -eq "ctrl"); "pressed" }
-  "real-input" { [ShellWindow]::RealInput((Shell-Window), [int]$A1, [int]$A2, [int]$A3, $A4 -eq "ctrl") }
+  "real-input" { [ShellWindow]::RealInput((Shell-Window), [int]$A1, [int]$A2, [int]$A3, $A4 -eq "ctrl", (Join-Path (Split-Path $PSCommandPath) "front-state.txt")) }
+  "front-restore" { [ShellWindow]::FrontRestore((Shell-Window), (Join-Path (Split-Path $PSCommandPath) "front-state.txt")) }
   "wheel" { [ShellWindow]::Wheel((Shell-Window), [int]$A1, [int]$A2, [int]$A3); "scrolled" }
   # The delta comes as =<delta>: a bare negative number would read as a parameter's name.
   "wheel-delta" { [ShellWindow]::WheelDelta((Shell-Window), [int]$A1, [int]$A2, [int]$A3.TrimStart("="), $A4 -eq "sideways"); "scrolled" }
