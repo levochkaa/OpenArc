@@ -22,13 +22,13 @@ Actions:
                main process id. Arguments after -- go to the app. --fresh starts from an empty profile.
   stop         Stop the copy `run` started.
   windows-build  Cross-build the Windows shell on the Linux build host (OPENARC_DESKTOP_HOST, default wsl) with
-               cargo-xwin and lay it out with CEF's Windows files on the Windows disk (OPENARC_WINDOWS_DIR, default
-               /mnt/c/Users/lev/OpenArcGPUI as the build host sees it).
+               cargo-xwin and lay it out with the Chrome engine and Ladybird on the Windows disk (OPENARC_WINDOWS_DIR,
+               default /mnt/c/Users/lev/OpenArcGPUI as the build host sees it).
   windows-package DIR  The same, optimized, as a fresh layout in DIR on the build host, for
                script/release_windows.sh; OPENARC_MARKETING_VERSION, OPENARC_BUILD_NUMBER, OPENARC_UPDATE_PUBLIC_KEY
                and OPENARC_APP_ID reach the build there.
-  linux-build  Build the Linux shell on the Linux build host and lay it out with CEF's Linux files in
-               ~/openarc-desktop/linux there.
+  linux-build  Build the Linux shell on the Linux build host and lay it out with the Chrome engine and Ladybird
+               in ~/openarc-desktop/linux there.
   linux-run    Start it there on a virtual X display (Xvfb :91, or DISPLAY=:0 with --wslg for WSLg's real
                window), logging to openarc-shell.log beside it; linux-shot PNG and linux-stop follow.
   windows-run  Start that build in the Windows user's desktop session over `ssh win`, in the background
@@ -39,7 +39,7 @@ Actions:
   library      Print the path of the library the last macOS `build` made.
 
 On a Mac, build, stage, run, test and check compile on the Linux build host when it answers (cross to
-aarch64-apple-darwin with Chromium's clang and the Mac SDK of its CEF build root), in a tree at the same path as
+aarch64-apple-darwin with Chromium's clang and the Mac SDK of the Chrome engine's tree), in a tree at the same path as
 this checkout, so the Mac's cores stay free; the library comes back to Desktop/target/remote, the tests come back
 and run here. OPENARC_GPUI_BUILD_HOST=local builds on the Mac; OPENARC_GPUI_BUILD_HOST=HOST picks another host.
   credits      Rewrite the shell's Rust crates section of Sources/Browser/Resources/Credits.html (after a crate
@@ -121,12 +121,19 @@ remote_mac_cargo() {
     --rsync-path="mkdir -p '$ROOT_DIR' && rsync" "$MAC_BUILD_HOST:$ROOT_DIR/")
   # shellcheck disable=SC2029 # expanded here on purpose
   ssh "$MAC_BUILD_HOST" "set -e
-    export PATH=\$HOME/.cargo/bin:\$HOME/cef-mac/chromium/src/third_party/llvm-build/Release+Asserts/bin:\$PATH
-    sdk=\$HOME/cef-mac/xcode_binaries/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk
-    [ -d \$sdk ] || { echo 'no Mac SDK at '\$sdk' (script/cef_remote_build.sh sets it up)' >&2; exit 1; }
+    # Chromium's clang from the Chrome engine's Mac tree and the macOS SDK of its tools (script/chrome_engine.sh),
+    # else the older CEF tree's.
+    llvm=third_party/llvm-build/Release+Asserts/bin
+    clang=\$HOME/chrome-engine/chromium/src/\$llvm
+    [ -x \$clang/clang ] || clang=\$HOME/cef-mac/chromium/src/\$llvm
+    export PATH=\$HOME/.cargo/bin:\$clang:\$PATH
+    sdks=Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk
+    sdk=\$HOME/chrome-engine-tools/xcode_binaries/\$sdks
+    [ -d \$sdk ] || sdk=\$HOME/cef-mac/xcode_binaries/\$sdks
+    [ -d \$sdk ] || { echo 'no Mac SDK at '\$sdk' (script/chrome_engine.sh sets it up)' >&2; exit 1; }
     rustup target list --installed | grep -qx $MAC_TARGET || rustup target add $MAC_TARGET
     flags=\"--target=arm64-apple-macos14.0 -isysroot \$sdk\"
-    export SDKROOT=\$sdk MACOSX_DEPLOYMENT_TARGET=14.0 OPENARC_CEF_DIR=\$HOME/cef-mac/artifacts/dist
+    export SDKROOT=\$sdk MACOSX_DEPLOYMENT_TARGET=14.0
     export CC_aarch64_apple_darwin=clang CXX_aarch64_apple_darwin=clang++ AR_aarch64_apple_darwin=llvm-ar
     export CFLAGS_aarch64_apple_darwin=\"\$flags\" CXXFLAGS_aarch64_apple_darwin=\"\$flags\"
     export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=clang
@@ -303,7 +310,8 @@ PLIST
 }
 
 REMOTE_ROOT="openarc-desktop"
-CEF_DISTRIBUTION="cef_binary_158.0.7+g8900448+chromium-158.0.8127.108"
+# Chromium's clang (clang-cl, lld-link, llvm-lib) from the Linux Chrome engine's tree compiles the Windows C++ parts.
+WINDOWS_LLVM='$HOME/chrome-engine-linux/chromium/src/third_party/llvm-build/Release+Asserts/bin'
 WINDOWS_DIR="${OPENARC_WINDOWS_DIR:-/mnt/c/Users/lev/OpenArcGPUI}"
 WINDOWS_DIR_NATIVE='C:\Users\lev\OpenArcGPUI'
 
@@ -337,38 +345,31 @@ windows_build() {
     windows_check stop >/dev/null 2>&1 || true
   fi
   sync_sources
-  # Chromium's own clang (clang-cl, lld-link) from the CEF build root compiles the C++ parts.
-  ssh "$DESKTOP_HOST" "set -e; $(forwarded_build_env)export PATH=\$HOME/.cargo/bin:\$HOME/cef-mac/chromium/src/third_party/llvm-build/Release+Asserts/bin:\$PATH
-    # OpenArc's own Windows CEF (script/cef_remote_build.sh with OPENARC_CEF_TARGET=win) once it is built, CEF's
-    # prebuilt distribution of the same version before.
-    export OPENARC_CEF_DIR=\$HOME/cef-win/artifacts/dist
-    [ -f \$OPENARC_CEF_DIR/Release/libcef.dll ] ||
-      OPENARC_CEF_DIR=\$HOME/$REMOTE_ROOT/cef/${CEF_DISTRIBUTION}_windows64_minimal
-    echo \"CEF: \$OPENARC_CEF_DIR\"
+  ssh "$DESKTOP_HOST" "set -e; $(forwarded_build_env)export PATH=\$HOME/.cargo/bin:$WINDOWS_LLVM:\$PATH
     cd \$HOME/$REMOTE_ROOT/src/Desktop
     # A release's icon and version resource (openarc-desktop/build.rs): its build script runs again even where
     # rsync kept an older time on it than its last run.
     [ -z '$package' ] || touch openarc-desktop/build.rs
-    nice cargo xwin build -p openarc-desktop --bin openarc --target x86_64-pc-windows-msvc ${cargo_profile[*]:-}
+    # The program and the shell's library, which the Chrome engine loads.
+    nice cargo xwin build -p openarc-desktop --target x86_64-pc-windows-msvc ${cargo_profile[*]:-}
     mkdir -p '$WINDOWS_DIR'
-    cp -u \$OPENARC_CEF_DIR/Release/*.dll \$OPENARC_CEF_DIR/Release/*.bin '$WINDOWS_DIR/'
-    cp -ru \$OPENARC_CEF_DIR/Resources/* '$WINDOWS_DIR/'
+    # What builds that also carried CEF laid out beside the program.
+    (cd '$WINDOWS_DIR' && rm -rf libcef.dll chrome_elf.dll d3dcompiler_47.dll dxcompiler.dll dxil.dll libEGL.dll \
+      libGLESv2.dll vk_swiftshader.dll vulkan-1.dll vk_swiftshader_icd.json icudtl.dat ./*.pak ./*.bin locales)
     cp target/x86_64-pc-windows-msvc/$profile/openarc.exe '$WINDOWS_DIR/'
-    # The built-in blocker's lists, beside the program (content_blocking.rs): a launch on CEF and its system web
-    # view block with them.
+    # The built-in blocker's lists, beside the program (content_blocking.rs), for a launch on the system's web view.
     cp -u ../Sources/Browser/Resources/filter-list-*.txt '$WINDOWS_DIR/'
     # OpenArc's Chrome engine (script/chrome_engine.sh with OPENARC_CHROME_ENGINE_TARGET=win) and the shell library
-    # it loads, built without CEF, once the engine is built.
+    # it loads. Without it the program runs the shell on WebView2 alone.
     engine=\$HOME/chrome-engine-win/artifacts/dist
     if [ -f \$engine/chrome.dll ]; then
-      nice cargo xwin build -p openarc-desktop --lib --no-default-features --target x86_64-pc-windows-msvc \
-        --target-dir target/chrome-shell ${cargo_profile[*]:-}
       mkdir -p '$WINDOWS_DIR/chrome-engine'
-      cp -ru \$engine/* '$WINDOWS_DIR/chrome-engine/'
-      cp target/chrome-shell/x86_64-pc-windows-msvc/$profile/openarc_desktop.dll \
-        '$WINDOWS_DIR/chrome-engine/openarc_chrome_shell.dll'
+      cp -ru \$engine/. '$WINDOWS_DIR/chrome-engine/'
+      cp target/x86_64-pc-windows-msvc/$profile/openarc_desktop.dll '$WINDOWS_DIR/chrome-engine/openarc_chrome_shell.dll'
       # The built-in blocker's lists, beside the program that loads the shell (content_blocking.rs).
       cp -u ../Sources/Browser/Resources/filter-list-*.txt '$WINDOWS_DIR/chrome-engine/'
+    else
+      echo \"no Chrome engine in \$engine: the layout runs on WebView2 alone\" >&2
     fi
     # OpenArc's Ladybird engine (script/ladybird_windows.sh), once it is packaged: ladybird/ beside the program.
     if [ -f /mnt/c/lb/dist/bin/openarc-ladybird.exe ]; then
@@ -385,23 +386,18 @@ LINUX_DISPLAY="${OPENARC_LINUX_DISPLAY:-:91}"
 linux_build() {
   sync_sources
   ssh "$DESKTOP_HOST" "set -e; export PATH=\$HOME/.cargo/bin:\$PATH
-    # OpenArc's own Linux CEF (script/cef_remote_build.sh with OPENARC_CEF_TARGET=linux) once it is built,
-    # CEF's prebuilt distribution of the same version before.
-    export OPENARC_CEF_DIR=\$HOME/cef-linux/artifacts/dist
-    [ -f \$OPENARC_CEF_DIR/Release/libcef.so ] ||
-      OPENARC_CEF_DIR=\$HOME/$REMOTE_ROOT/cef/${CEF_DISTRIBUTION}_linux64_minimal
-    echo \"CEF: \$OPENARC_CEF_DIR\"
     cd \$HOME/$REMOTE_ROOT/src/Desktop
-    nice cargo build -p openarc-desktop --bin openarc ${cargo_profile[*]:-}
+    # The program and the shell's library, which the Chrome engine loads.
+    nice cargo build -p openarc-desktop ${cargo_profile[*]:-}
     pkill -x openarc || true
     # The Chrome engine's running files can't be replaced. Anchored, so pkill matches no shell running this.
     pkill -f \"^$LINUX_DIR/chrome-engine/\" || true
     mkdir -p $LINUX_DIR
-    cp -u \$OPENARC_CEF_DIR/Release/*.so \$OPENARC_CEF_DIR/Release/*.bin $LINUX_DIR/
-    cp -ru \$OPENARC_CEF_DIR/Resources/* $LINUX_DIR/
+    # What builds that also carried CEF laid out beside the program.
+    (cd $LINUX_DIR && rm -rf libcef.so libEGL.so libGLESv2.so libvk_swiftshader.so libvulkan.so.1 \
+      vk_swiftshader_icd.json icudtl.dat chrome-sandbox ./*.pak ./*.bin locales)
     cp --remove-destination target/$profile/openarc $LINUX_DIR/
-    # The built-in blocker's lists, beside the program (content_blocking.rs): a launch on CEF and its system web
-    # view block with them.
+    # The built-in blocker's lists, beside the program (content_blocking.rs), for a launch on the system's web view.
     cp -u ../Sources/Browser/Resources/filter-list-*.txt $LINUX_DIR/
     # OpenArc's Ladybird engine (script/ladybird_linux.sh), once it is packaged: ladybird/ beside the program.
     if [ -x \$HOME/ladybird-linux/dist/bin/openarc-ladybird ]; then
@@ -410,14 +406,12 @@ linux_build() {
       rsync -a --delete \$HOME/ladybird-linux/dist/ $LINUX_DIR/ladybird/
     fi
     # OpenArc's Chrome engine (script/chrome_engine.sh with OPENARC_CHROME_ENGINE_TARGET=linux) and the shell library
-    # it loads, built without CEF, once the engine is built.
+    # it loads. Without it the program runs the shell on WebKitGTK alone.
     engine=\$HOME/chrome-engine-linux/artifacts/dist
     if [ -f \$engine/chrome ]; then
-      nice cargo build -p openarc-desktop --lib --no-default-features --target-dir target/chrome-shell ${cargo_profile[*]:-}
       mkdir -p $LINUX_DIR/chrome-engine
-      cp -ru \$engine/* $LINUX_DIR/chrome-engine/
-      cp --remove-destination target/chrome-shell/$profile/libopenarc_desktop.so \
-        $LINUX_DIR/chrome-engine/libopenarc_chrome_shell.so
+      cp -ru \$engine/. $LINUX_DIR/chrome-engine/
+      cp --remove-destination target/$profile/libopenarc_desktop.so $LINUX_DIR/chrome-engine/libopenarc_chrome_shell.so
       # The built-in blocker's lists, beside the program that loads the shell (content_blocking.rs).
       cp -u ../Sources/Browser/Resources/filter-list-*.txt $LINUX_DIR/chrome-engine/
       # Chrome's sandbox: its own user-namespace one where the kernel allows unprivileged user namespaces, else
@@ -426,6 +420,8 @@ linux_build() {
       if [ -f \$helper ] && ! sudo -n sh -c \"chown root:root \$helper && chmod 4755 \$helper\" 2>/dev/null; then
         echo 'chrome-sandbox is not setuid root (no passwordless sudo): Chrome needs unprivileged user namespaces'
       fi
+    else
+      echo \"no Chrome engine in \$engine: the layout runs on WebKitGTK alone\" >&2
     fi"
 }
 

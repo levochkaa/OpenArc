@@ -104,7 +104,7 @@ class Linux(Driver):
             f"cd {REMOTE}/linux && env DISPLAY={DISPLAY} NODEVICE_SELECT=1 OPENARC_DATA_DIR={DATA} "
             # Every engine finds the build host's sound server (WSLg's, which plays on the laptop) through the runtime
             # folder: pointed at none, the run makes no sound. WebKitGTK's GStreamer plays into its stand-in sink, in
-            # time; Chrome and CEF fall back to a stand-in output stream, which still measures what the page plays.
+            # time; Chrome falls back to a stand-in output stream, which still measures what the page plays.
             "PULSE_SERVER=unix:/nonexistent "
             f"OPENARC_SHELL_CONTROL={CONTROL} DBUS_SESSION_BUS_ADDRESS=unix:path={BUS} XDG_DATA_HOME={DATA} "
             f"OPENARC_CHAT_TOKEN_URL={CHAT_TOKEN_URL} OPENARC_CHAT_ROOT={DATA}/chat "

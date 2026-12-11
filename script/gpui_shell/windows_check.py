@@ -95,14 +95,13 @@ class Windows(Driver):
         subprocess.run(["rsync", "-rt", f"{extension}/", f"{WSL}:{MOUNT}/check-extension/"], check=True)
         subprocess.run(["rsync", "-a", "--delete", f"{PAGES}/", f"{WSL}:openarc-desktop/windows-pages/"], check=True)
         if self.engine == "webkit":
-            # The launch on CEF records no extension of the command line's in its profile, so the profile's pages
-            # get the smoke test extension from the library of extensions for system web view pages instead
-            # (`webkit_pages::page_extensions`), which WebView2 loads from its folder as from Chromium's.
+            # The profile's web view pages get the smoke test extension from the library of extensions for system web
+            # view pages (`webkit_pages::page_extensions`), which WebView2 loads from its folder as from Chromium's.
             record = [{"id": "openarc-smoke-test@parity", "name": "OpenArc Smoke Test", "isEnabled": True,
                        "source": "firefoxAddons", "directory": f"{FOLDER}\\check-extension",
                        "allowsPrivateBrowsing": True, "grantedPermissions": ["tabs", "storage"],
                        "grantedMatchPatterns": ["http://127.0.0.1/*"]}]
-            library = f"{MOUNT}/{DATA}/CEF/Default/WebKit Extensions"
+            library = f"{MOUNT}/{DATA}/Chrome/Default/WebKit Extensions"
             ssh(WSL, f"mkdir -p '{library}' && printf '%s' {shlex.quote(json.dumps(record))} > '{library}/extensions.json'")
         # The chat starts signed out on the stand-in model, which answers on the shared loopback.
         chat = f"{MOUNT}/{CHAT}/Chat"
@@ -123,7 +122,7 @@ class Windows(Driver):
                  f"setsid -f python3 auth_server.py {AUTH_PORT} >/dev/null 2>&1); "
                  f"for i in $(seq 50); do timeout 2 curl -sf -o /dev/null http://127.0.0.1:{PORT}/blue.html && break; "
                  f"sleep 0.2; done")
-        # The run makes no sound: Chrome's and CEF's pages play into a stand-in output stream, which still measures
+        # The run makes no sound: Chrome's pages play into a stand-in output stream, which still measures
         # what they play (WebView2 gets the switch from the launcher's environment).
         arguments = (f"arg:--openarc-engine={self.engine} --runtime-suffix={SUFFIX} "
                      f"--load-extension={FOLDER}\\check-extension --disable-audio-output")

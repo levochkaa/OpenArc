@@ -983,10 +983,8 @@ def webview_scenario(driver: Driver) -> list[Step]:
         driver.page_shortcut(0.6, 0.5, "ctrl+t")
 
     def to_chromium():
-        for key in ("chrome", "cef"):
-            if driver.command(f"engine {key}").startswith("live"):
-                chromium[0] = key
-                return
+        if driver.command("engine chrome").startswith("live"):
+            chromium[0] = "chrome"
 
     def download_done(state: dict) -> list[str]:
         items = [item for item in state.get("download_items") or [] if item.startswith("paper.pdf ")]

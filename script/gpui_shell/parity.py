@@ -49,7 +49,7 @@ SUPPORT = Path.home() / "Library" / "Application Support" / "OpenArc"
 LIBRARY = "libopenarc_desktop.dylib"
 PORT = 47731
 HOST = "openarc-parity.localhost"
-# The engine both copies run: the Chrome engine, or `OPENARC_PARITY_ENGINE` (cef, webkit, ladybird) for a run of its own.
+# The engine both copies run: the Chrome engine, or `OPENARC_PARITY_ENGINE` (webkit, ladybird) for a run of its own.
 ENGINE = os.environ.get("OPENARC_PARITY_ENGINE", "chrome")
 SEED_SUFFIX = "parity-seed"
 SEED_SOCKET = "/tmp/oa-parity-seed.sock"
@@ -4263,10 +4263,6 @@ SETTINGS_STEPS: list[dict] = [
     {"name": f"settings-{pane.lower()}", "settings": pane, "settle": 1.5} for pane in SETTINGS_PANES
 ]
 SCENARIO.extend(SETTINGS_STEPS)
-# The copies run the Chrome engine from their arguments: General's Engine pop-up picks Chrome as the choice without
-# asking, then CEF asks to relaunch, as CEF loads only at launch; Later keeps the engine running.
-SCENARIO.append({"name": "settings-engine-relaunch", "settings": "General", "settings_press": "browser.settings.engine",
-                 "settings_choices": ["Chrome", "CEF"], "answer": "Later", "settle": 1.0})
 # About OpenArc: a window of its own, centered on the screen. The copies' names differ ("OpenArc Parity AppKit",
 # "… GPUI"), which the name line shows.
 SCENARIO.append({"name": "about", "about": True, "settle": 1.5})
@@ -5166,7 +5162,7 @@ AUTO_ARCHIVE_STEPS: list[dict] = [
 SCENARIO.extend(AUTO_ARCHIVE_STEPS)
 # Settings' Peek for links from pinned tabs to other sites (run by name): the pinned Green tab goes to a page of its
 # own site with a link to another one (127.0.0.1), and the link clicked opens in Peek, the tab keeping its page. With
-# OPENARC_PARITY_ENGINE=webkit or cef the shell's own pages ask too.
+# OPENARC_PARITY_ENGINE=webkit the shell's own pages ask too.
 PINNED_PEEK_STEPS: list[dict] = [
     {"name": "pinned-peek-ready", "relaunch_defaults": {"browser.settings.peeksLinksToOtherSites": True},
      "settle": 2.0},
@@ -5176,8 +5172,7 @@ PINNED_PEEK_STEPS: list[dict] = [
     {"name": "pinned-peek-read", "agent": "run", "keep_output": True, "settle": 0.5,
      "args": ["eval", "JSON.stringify([location.href, document.readyState, document.title])"]},
     {"name": "pinned-peek", "agent": "run", "args": ["click", "#away"], "settle": 2.5},
-    # The link clicked by the real pointer (run with --pointer), for pages the agent can't click (the shell's CEF
-    # pages have no DevTools session).
+    # The link clicked by the real pointer (run with --pointer), for pages the agent can't click.
     {"name": "pinned-peek-click", "click": "", "at": [700, 400, 90, 30], "pointer": True, "settle": 2.5},
     # The link clicked in the background (cua-driver's click into the window, no pointer moved), for WebKit pages,
     # which take no keys while their copy is in the background.
