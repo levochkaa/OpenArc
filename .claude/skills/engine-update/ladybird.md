@@ -59,18 +59,18 @@ A change to the contract (`Sources/Browser/LadybirdEngine/BrowserLadybirdEngine.
 OPENARC_LADYBIRD_ENGINE_EXPORT="$PWD/ThirdParty/ladybird-engine/export" ./script/ladybird_engine.sh pull
 ```
 
-The app build stages this worktree's `ThirdParty/ladybird-engine/export` before the main checkout's (`script/stage_cef_bundle.sh`), so other checkouts keep the old engine until the handover.
+The app build stages this worktree's `ThirdParty/ladybird-engine/export` before the main checkout's (`script/stage_engines.sh`), so other checkouts keep the old engine until the handover.
 
 Now go back to SKILL.md step 2.
 
 ## Smoke tests (SKILL.md step 3)
 
 ```bash
-script/cef_smoke_test.sh .build/xcode/Build/Products/Debug/OpenArc.app --engine ladybird
-script/cef_smoke_test.sh .build/xcode/Build/Products/Debug/OpenArc.app              # CEF still runs
+script/smoke_test.sh .build/xcode/Build/Products/Debug/OpenArc.app --engine ladybird
+script/smoke_test.sh .build/xcode/Build/Products/Debug/OpenArc.app              # the Chrome engine still runs
 ```
 
-Then check Ladybird live in an isolated copy on `--openarc-engine=ladybird` (`docs/cef-smoke-test.md`, driven in the background through cua-driver): a few real sites (a news page, a web app with a sign-in form, a video), typing and scrolling, a download, File › Print. Take a screenshot of each with the window in front (a covered window draws nothing). Note what looks worse than on the old release.
+Then check Ladybird live in an isolated copy on `--openarc-engine=ladybird` (`docs/smoke-test.md`, driven in the background through cua-driver): a few real sites (a news page, a web app with a sign-in form, a video), typing and scrolling, a download, File › Print. Take a screenshot of each with the window in front (a covered window draws nothing). Note what looks worse than on the old release.
 
 ## Version text (SKILL.md step 4)
 

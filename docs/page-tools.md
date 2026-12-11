@@ -47,4 +47,4 @@ Tools that work on the page in front: Reader, Summarize, Adaptive Dark Mode, the
 
 ## Checking
 
-Unit tests: `Tests/OpenArcTests/BrowserPageToolsTests.swift` and `BrowserInstantAnswerTests.swift`. Live checks run in an isolated copy as `script/cef_smoke_test.sh` does, driven with `openarc command <id>` (`toggleReader`, `summarizePage`, `toggleSiteDarkMode`, `watchPage`, `describeBoost`, …) and cua-driver in the background. Apple Intelligence features need it on in the Mac's System Settings.
+Unit tests: `Tests/OpenArcTests/BrowserPageToolsTests.swift` and `BrowserInstantAnswerTests.swift`. Live checks run in an isolated copy as `script/smoke_test.sh` does, driven with `openarc command <id>` (`toggleReader`, `summarizePage`, `toggleSiteDarkMode`, `watchPage`, `describeBoost`, …) and cua-driver in the background. Apple Intelligence features need it on in the Mac's System Settings.

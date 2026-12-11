@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runtime smoke test for OpenArc's engine. Run through script/cef_smoke_test.sh."""
+"""Runtime smoke test for OpenArc's engine. Run through script/smoke_test.sh."""
 
 from __future__ import annotations
 
@@ -27,8 +27,9 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-FIXTURES = ROOT / "script" / "cef_smoke_test" / "fixtures"
-CEF_VERSION_HEADER = ROOT / "ThirdParty" / "cef" / "export" / "include" / "cef_version.h"
+FIXTURES = ROOT / "script" / "smoke_test" / "fixtures"
+# The Chromium the repository pins (one line, e.g. 158.0.8127.108), which the Chrome engine builds.
+CHROMIUM_VERSION_FILE = ROOT / "Chromium" / "VERSION"
 SUPPORT = Path.home() / "Library" / "Application Support" / "OpenArc"
 CRASH_DIRS = [Path.home() / "Library" / "Logs" / "DiagnosticReports"]
 COPY_BUNDLE_ID = "com.levochkaa.OpenArc.smoketest"
@@ -40,7 +41,7 @@ CHROME_ENGINE_FRAMEWORK = "OpenArc Framework.framework"
 LADYBIRD_ENGINE_FRAMEWORK = "OpenArc Ladybird.framework"
 # Every check runs on every engine. ENGINE_GAPS lists, per engine, the features it does not have; a check, or the part
 # of one, that needs such a feature skips there with the reason, so a new check needs no entry here unless an engine
-# lacks what it tests (docs/cef-smoke-test.md).
+# lacks what it tests (docs/smoke-test.md).
 ENGINE_GAPS = {
     "chrome": {},
     "webkit": {
@@ -78,9 +79,10 @@ What it does:
   --use-mock-keychain and the test extension. Fixtures are served from
   127.0.0.1 on random ports. Checks run through the copy's own
   Contents/Resources/bin/openarc; window checks read and press the copy's
-  windows in the background with cua-driver. --engine chrome starts the copy on
-  the Chrome engine (OpenArc Framework.framework, docs/chrome-engine.md) with
-  --openarc-engine=chrome, and checks that its pages run there. --engine webkit
+  windows in the background with cua-driver. By default (--engine chrome) the
+  copy starts on the Chrome engine (OpenArc Framework.framework,
+  docs/chrome-engine.md) with --openarc-engine=chrome, and the checks see that
+  its pages run there. --engine webkit
   starts it on WebKit alone (docs/webkit-engine.md) and checks that no Chromium
   loads. --engine ladybird starts it on Ladybird (OpenArc Ladybird.framework,
   docs/ladybird-engine.md) and checks that its pages run in Ladybird's
@@ -97,7 +99,7 @@ Checks:
   notification-after-site-permission, translate-in-place, background-launch,
   stability.
 
-Set up once per Mac (docs/cef-smoke-test.md):
+Set up once per Mac (docs/smoke-test.md):
   - Screen Recording for {COPY_BUNDLE_ID}: the picker asks macOS for screens and
     windows, and macOS prompts while the copy has no decision. Until someone
     allows or denies it once (--allow-system-prompts lets the check open the
@@ -133,12 +135,21 @@ def random_token(length: int = 6) -> str:
     return "".join(random.choice(string.ascii_lowercase + string.digits) for _ in range(length))
 
 
-def expected_chrome_major() -> int | None:
+def expected_chrome_major(app: Path | None = None) -> int | None:
+    """The pinned Chromium's major version, else the one the app's Chrome engine framework names."""
     try:
-        match = re.search(r"#define CHROME_VERSION_MAJOR (\d+)", CEF_VERSION_HEADER.read_text())
+        match = re.match(r"\s*(\d+)\.", CHROMIUM_VERSION_FILE.read_text())
+        if match:
+            return int(match.group(1))
     except OSError:
-        return None
-    return int(match.group(1)) if match else None
+        pass
+    versions = app / "Contents" / "Frameworks" / CHROME_ENGINE_FRAMEWORK / "Versions" if app else None
+    if versions and versions.is_dir():
+        for entry in sorted(versions.iterdir(), reverse=True):
+            match = re.match(r"(\d+)\.", entry.name)
+            if match:
+                return int(match.group(1))
+    return None
 
 
 def pid_alive(pid: int) -> bool:
@@ -420,7 +431,7 @@ class Instance:
         self.out_dir = out_dir
         self.identity = identity
         self.extension = extension
-        self.suffix = f"cef-smoke-{random_token()}"
+        self.suffix = f"smoke-{random_token()}"
         # One fixed place: macOS's notification service ties the bundle id to the
         # app's path and refuses a client whose path moved since it last saw it.
         self.work_dir = COPY_DIR
@@ -924,7 +935,7 @@ class SmokeTest:
 
     def run(self) -> int:
         major = None if self.options.engine in ("webkit", "ladybird") else (self.options.expect_chrome_major
-                                                              or expected_chrome_major())
+                                                              or expected_chrome_major(self.options.app))
         self.facts.update(app=str(self.options.app), engine=self.options.engine, expected_chrome_major=major,
                           bundle_id=COPY_BUNDLE_ID,
                           fixture_port=self.server.port, webkit_port=self.webkit_server.port,
@@ -1089,7 +1100,7 @@ class SmokeTest:
                 **details}
 
     def check_chromium_engine(self) -> dict:
-        """Pages run where --engine says: renderers from the Chrome engine's framework, or CEF's helpers."""
+        """Pages run where --engine says: renderers from the Chrome engine's framework, WebKit, or Ladybird."""
         frameworks = self.instance.app / "Contents" / "Frameworks"
         if self.options.engine == "webkit":
             return self.check_no_chromium(frameworks)
@@ -1105,17 +1116,12 @@ class SmokeTest:
         found = wait_until(renderers, 20, 0.5) or []
         on_chrome = [line for line in found if engine_helpers in line]
         details = {"renderers": found, "method": "renderer processes of the copy by executable path"}
-        if self.options.engine == "chrome":
-            if not self.instance.engine_framework().exists():
-                raise CheckFailed(f"the app has no {CHROME_ENGINE_FRAMEWORK}", details)
-            if not on_chrome or len(on_chrome) != len(found):
-                raise CheckFailed(f"{len(on_chrome)} of {len(found)} renderers run from the Chrome engine's "
-                                  "framework", details)
-            return {"evidence": f"{len(found)} renderers run from {CHROME_ENGINE_FRAMEWORK}", **details}
-        if not found or on_chrome:
-            raise CheckFailed(f"{len(found)} renderers, {len(on_chrome)} from the Chrome engine's framework",
-                              details)
-        return {"evidence": f"{len(found)} renderers run from CEF's helpers", **details}
+        if not self.instance.engine_framework().exists():
+            raise CheckFailed(f"the app has no {CHROME_ENGINE_FRAMEWORK}", details)
+        if not on_chrome or len(on_chrome) != len(found):
+            raise CheckFailed(f"{len(on_chrome)} of {len(found)} renderers run from the Chrome engine's "
+                              "framework", details)
+        return {"evidence": f"{len(found)} renderers run from {CHROME_ENGINE_FRAMEWORK}", **details}
 
     def check_sandbox(self) -> dict:
         """Chromium's processes run inside the macOS sandbox, so a page that breaks the engine stays locked in."""
@@ -1185,11 +1191,11 @@ class SmokeTest:
                          if f"/{name}.framework/" in mapped})
         details = {"helper_processes": helpers, "loaded_frameworks": loaded,
                    "method": "processes started from the copy's Contents/Frameworks, and the main process's "
-                             "open files (lsof) for CEF's and the Chrome engine's frameworks"}
+                             "open files (lsof) for the Chrome engine's framework"}
         if helpers or loaded:
             raise CheckFailed(f"Chromium runs on WebKit: {len(helpers)} helper process(es), frameworks loaded: "
                               f"{loaded or 'none'}", details)
-        return {"evidence": "no helper process from the bundle; neither CEF nor the Chrome engine is loaded",
+        return {"evidence": "no helper process from the bundle; the Chrome engine is not loaded",
                 **details}
 
     def check_ladybird_processes(self, frameworks: Path) -> dict:
@@ -1285,12 +1291,12 @@ class SmokeTest:
         ua_major = re.search(r"Chrome/(\d+)", user_agent or "")
         chromium = next((b for b in brands or [] if b.get("brand") == "Chromium"), None)
         details = {"userAgent": user_agent, "fullVersionList": brands}
-        cef_plist = self.instance.app / "Contents" / "Frameworks" / "Chromium Embedded Framework.framework" / \
-            "Resources" / "Info.plist"
-        if cef_plist.exists():
-            details["cef_framework_version"] = Instance._read_plist(cef_plist).get("CFBundleShortVersionString")
+        engine_plist = self.instance.engine_framework() / "Resources" / "Info.plist"
+        if engine_plist.exists():
+            details["engine_framework_version"] = Instance._read_plist(engine_plist).get("CFBundleShortVersionString")
         if major is None:
-            raise CheckFailed(f"can't read CHROME_VERSION_MAJOR from {CEF_VERSION_HEADER}", details)
+            raise CheckFailed(f"can't read the Chromium version from {CHROMIUM_VERSION_FILE} or the engine framework",
+                              details)
         got = {int(ua_major.group(1)) if ua_major else None,
                int(chromium["version"].split(".")[0]) if chromium else None}
         if got != {major}:
@@ -1643,7 +1649,7 @@ class SmokeTest:
         answer = self.extension_answer(tab)
         tabs = self.instance.cli("tabs")
         details = {"extension_answer": answer, "openarc_tabs": tabs,
-                   "method": "--load-extension with script/cef_smoke_test/fixtures/extension; its content script "
+                   "method": "--load-extension with script/smoke_test/fixtures/extension; its content script "
                              "asks the service worker for chrome.tabs.query({}) and writes the answer into the page"}
         if answer is None:
             has_runtime = self.instance.eval("typeof chrome !== 'undefined' && !!chrome.runtime", tab)
@@ -1687,13 +1693,9 @@ class SmokeTest:
             listed = self.instance.cli("scripts", "list")
             return listed, set(listed.get("status", {}).values())
 
-        # Only CEF carries the scripts in an extension; the other engines' pages run them themselves.
-        if self.options.engine == "cef":
-            wait_until(lambda: "loaded" in status()[1] or any(v.startswith("error") for v in status()[1]), 20, 0.5)
-        listed, states = status()
+        # Every engine's pages run the scripts themselves.
+        listed, _ = status()
         details["list"] = listed
-        if self.options.engine == "cef" and states != {"loaded"}:
-            raise CheckFailed(f"the engine didn't load the userscripts extension: {listed.get('status')}", details)
         first = marker(self.server.url("two.html?run"))
         skipped = marker(self.server.url("two.html?skip"))
         elsewhere = marker(self.server.url("index.html"))
@@ -1710,8 +1712,6 @@ class SmokeTest:
             raise CheckFailed(f"scripts test didn't report the script's log: {tested}", details)
         installed_file.write_text(installed_file.read_text().replace('"first"', '"second"'))
         time.sleep(1.5)
-        if self.options.engine == "cef":
-            wait_until(lambda: "loaded" in status()[1], 20, 0.5)
         second = wait_until(lambda: (lambda v: v if v == "second" else None)(marker(self.server.url("two.html?again"))),
                             15, 1)
         details["after_edit"] = second
@@ -1804,7 +1804,7 @@ class SmokeTest:
 
         urls = wait_until(listed, 15, 1)
         details = {"method": "`openarc history` (OpenArc's history: this session's pages and the engine's History "
-                             "database) lists both fixture pages; on Chromium engines the copy's CEF profile History "
+                             "database) lists both fixture pages; on the Chrome engine the copy's profile History "
                              "database, which the history page reads, has them too"}
         if not urls:
             raise CheckFailed("`openarc history` does not list the visited fixture pages", details)
@@ -2744,12 +2744,12 @@ def find_identity() -> str | None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        prog="script/cef_smoke_test.sh",
+        prog="script/smoke_test.sh",
         description="Launch a background copy of an OpenArc build and check that its engine works.",
         epilog=HELP_EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("app", type=Path, help="OpenArc.app to test, e.g. .build/xcode/Build/Products/Debug/OpenArc.app")
     parser.add_argument("--out", type=Path, help="report directory (default: a new folder in $TMPDIR)")
-    parser.add_argument("--expect-chrome-major", type=int, help="override CHROME_VERSION_MAJOR from cef_version.h")
+    parser.add_argument("--expect-chrome-major", type=int, help="override the Chromium major version Chromium/VERSION pins")
     parser.add_argument("--identity", help="codesign identity for the copy (default: the first Apple Development one)")
     parser.add_argument("--no-gui", action="store_true", help="skip the checks that read windows with cua-driver")
     parser.add_argument("--allow-system-prompts", action="store_true",
@@ -2764,9 +2764,9 @@ def main() -> int:
                         help="run only this check (repeat for more), e.g. --only find-in-page")
     parser.add_argument("--wait", type=float, default=30, metavar="MINUTES",
                         help="how long to wait while a run from another checkout uses the copy (default 30)")
-    parser.add_argument("--engine", choices=("cef", "chrome", "webkit", "ladybird"), default="cef",
-                        help="the engine the copy runs pages on (default cef); chrome needs a build that "
-                             f"carries {CHROME_ENGINE_FRAMEWORK}; webkit loads no Chromium; ladybird needs a build "
+    parser.add_argument("--engine", choices=("chrome", "webkit", "ladybird"), default="chrome",
+                        help="the engine the copy runs pages on (default chrome, which needs a build that "
+                             f"carries {CHROME_ENGINE_FRAMEWORK}); webkit loads no Chromium; ladybird needs a build "
                              f"that carries {LADYBIRD_ENGINE_FRAMEWORK}")
     options = parser.parse_args()
     options.app = options.app.resolve()
@@ -2774,7 +2774,7 @@ def main() -> int:
         parser.error(f"{options.app} is not an OpenArc app bundle")
     if options.out is None:
         stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-        options.out = Path(tempfile.gettempdir()) / f"openarc-cef-smoke-{stamp}"
+        options.out = Path(tempfile.gettempdir()) / f"openarc-smoke-{stamp}"
     options.out = options.out.resolve()
     if options.engine == "chrome" and not (options.app / "Contents" / "Frameworks" / CHROME_ENGINE_FRAMEWORK).exists():
         parser.error(f"{options.app} carries no {CHROME_ENGINE_FRAMEWORK}; see docs/chrome-engine.md")

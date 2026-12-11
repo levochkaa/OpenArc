@@ -41,4 +41,4 @@ The shell (docs/gpui-shell.md) runs the same features from `Desktop/openarc-shel
 
 ## Checking
 
-Unit tests: `Tests/OpenArcTests/BrowserMaxTests.swift`. Live checks need Apple Intelligence on: run an isolated copy as `script/cef_smoke_test.sh` does, set `browser.settings.max` in its defaults domain, and drive it with the agent CLI (`openarc commandbar`, `openarc command tidyTodayTabs`, `openarc hover`) and cua-driver. The parity run's `max-*` steps (`script/gpui_shell/parity.py`) do this for both interfaces on the fixture's `max/` pages.
+Unit tests: `Tests/OpenArcTests/BrowserMaxTests.swift`. Live checks need Apple Intelligence on: run an isolated copy as `script/smoke_test.sh` does, set `browser.settings.max` in its defaults domain, and drive it with the agent CLI (`openarc commandbar`, `openarc command tidyTodayTabs`, `openarc hover`) and cua-driver. The parity run's `max-*` steps (`script/gpui_shell/parity.py`) do this for both interfaces on the fixture's `max/` pages.

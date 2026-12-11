@@ -21,7 +21,7 @@ Rust core; the Mac app draws and wires it in AppKit. The GPUI shell calls the sa
 - macOS and Linux: `$XDG_CONFIG_HOME/openarc`, else `~/.config/openarc`.
 - Windows: `%APPDATA%\OpenArc\config`.
 - A copy started with `--runtime-suffix=NAME` uses `openarc-NAME` (`config-NAME` on Windows), so checks never touch
-  the person's files. `script/cef_smoke_test.py` deletes the copy's folder afterwards.
+  the person's files. `script/smoke_test.py` deletes the copy's folder afterwards.
 
 What OpenArc makes from these files lives beside the engine's profiles, never in the config folder:
 `Application Support/OpenArc/Userscripts[-suffix]/extension` and `Application Support/OpenArc/Plugins[-suffix]/`
@@ -263,9 +263,9 @@ plugins add:
 - Rust: `script/rust_core.sh test` (the userscripts crate, `config_folder`, `userscripts`, `chrome_theme`, `plugins`,
   the CLI's `customize`).
 - Swift: `BrowserUserScriptsTests`, `BrowserChromeThemeTests`.
-- Live: `script/cef_smoke_test.sh <app> [--engine webkit|chrome|ladybird] --only userscripts --only theme --only plugins`; the
+- Live: `script/smoke_test.sh <app> [--engine webkit|chrome|ladybird] --only userscripts --only theme --only plugins`; the
   userscripts check also bundles a TypeScript fixture when esbuild is found. Fixtures:
-  `script/cef_smoke_test/fixtures/userscript/` and `script/cef_smoke_test/fixtures/plugins/example/`.
+  `script/smoke_test/fixtures/userscript/` and `script/smoke_test/fixtures/plugins/example/`.
 
 ## GPUI integration
 

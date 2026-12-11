@@ -1,19 +1,13 @@
 # Engine smoke test
 
-`script/cef_smoke_test.sh` checks that a build's engine works: it starts a copy of the app, drives real pages through the agent CLI and the copy's windows through cua-driver, and fails on anything broken. Unit tests (`./build.sh test`) use fake tab drivers and never start CEF, so run this after every CEF or Chromium update, before a Beta release. It runs in the background: the copy never activates and its windows stay behind other apps, so the Mac stays usable.
-
-    ./build.sh build
-    script/cef_smoke_test.sh .build/xcode/Build/Products/Debug/OpenArc.app
-
-`--engine chrome` runs the same checks on the Chrome engine ([chrome-engine.md](chrome-engine.md)) for a build that carries `OpenArc Framework.framework`: the copy starts with `--openarc-engine=chrome`. Every engine runs every check; see [One suite for every engine](#one-suite-for-every-engine) for what skips and why.
+`script/smoke_test.sh` checks that a build's engines work. It starts a copy of the app, drives real pages through the agent CLI and the copy's windows through cua-driver, and fails on anything broken. Unit tests (`./build.sh test`) use fake tab drivers and never start an engine, so run this after every Chromium or Ladybird update, before a Beta release. It runs in the background: the copy never activates and its windows stay behind other apps, so the Mac stays usable.
 
     ./script/chrome_engine.sh pull && ./build.sh build
-    script/cef_smoke_test.sh .build/xcode/Build/Products/Debug/OpenArc.app --engine chrome
+    script/smoke_test.sh .build/xcode/Build/Products/Debug/OpenArc.app
 
-`--engine webkit` starts the copy with `--openarc-engine=webkit` ([webkit-engine.md](webkit-engine.md)), on a full
-build or one made with `OPENARC_STAGE_CEF=0`. chromium-engine then checks that no Chromium runs: no helper process
-from the bundle, and neither CEF nor the Chrome engine among the main process's open files; sandbox checks WebKit's
-own processes. engine-version expects Safari's user agent and webkit-engine expects WebKit on both ports.
+By default, it runs the checks on the Chrome engine ([chrome-engine.md](chrome-engine.md)), starting the copy with `--openarc-engine=chrome` (`--engine chrome` is equivalent). This requires a build that includes `OpenArc Framework.framework` (fetched by `./script/chrome_engine.sh pull`). Every engine runs every check; see [One suite for every engine](#one-suite-for-every-engine) for what skips and why.
+
+`--engine webkit` starts the copy with `--openarc-engine=webkit` ([webkit-engine.md](webkit-engine.md)), on a full build or one built with `OPENARC_STAGE_CHROMIUM=0`. chromium-engine then checks that no Chromium runs (no helper process from the bundle, and the Chrome engine is not in the main process's open files), and sandbox checks WebKit's own processes. engine-version expects Safari's user agent, and webkit-engine expects WebKit on both ports.
 
 `--engine ladybird` starts the copy with `--openarc-engine=ladybird` ([ladybird-engine.md](ladybird-engine.md)) for a
 build that carries `OpenArc Ladybird.framework`. chromium-engine then checks that pages run in WebContent helpers
@@ -23,7 +17,7 @@ engine-version expects Ladybird's user agent, and webkit-engine expects WebKit f
 for the other.
 
     ./script/ladybird_engine.sh all && ./build.sh build
-    script/cef_smoke_test.sh .build/xcode/Build/Products/Debug/OpenArc.app --engine ladybird
+    script/smoke_test.sh .build/xcode/Build/Products/Debug/OpenArc.app --engine ladybird
 
 `--only CHECK` (repeatable) runs just that check, for example `--only find-in-page`.
 
@@ -35,7 +29,7 @@ Needs: an Apple Development signing identity, `cua-driver` with Accessibility an
 
 The script copies the app to `~/Library/Caches/OpenArcSmokeTest/OpenArcSmoke.app` and gives it the bundle id `com.levochkaa.OpenArc.smoketest` and the name "OpenArc Smoke", helpers included, so it has defaults, macOS permissions and notification settings of its own, and any prompt it causes names it. It removes `embedded.provisionprofile`, re-signs the helpers (the Chrome engine's inside its framework too, then the framework) and the app with only `get-task-allow`, and presets onboarding as done, agent access on with agents let in without asking, update checks off, and `ApplePersistenceIgnoreState` so AppKit restores no windows. Without it, if a copy crashes while reopening windows, macOS holds the next launch on its modal "unexpectedly quit while reopening windows" alert, blocking the main run loop and failing the window and extension checks.
 
-It starts the copy through LaunchServices with `open -g` and `--no-activate`, `--runtime-suffix=cef-smoke-<random>`, `--agent-socket=/tmp/oa-smoke-<random>.sock`, `--use-mock-keychain` (no keychain prompts) and `--load-extension` with the test extension. A copy started from a shell becomes the frontmost app even though it never activates itself; `open -g` keeps it in the background. Apps that LaunchServices starts get launchd's environment, so `OPENARC_SYNC_BASE_URL` never reaches the copy and it does not sync. Afterwards the script kills it with SIGKILL (SIGTERM shows the quit alert) and deletes the app copy, `CEF-<suffix>`, `Session-<suffix>` and the defaults domain.
+It starts the copy through LaunchServices with `open -g` and `--no-activate`, `--runtime-suffix=smoke-<random>`, `--agent-socket=/tmp/oa-smoke-<random>.sock`, `--use-mock-keychain` (no keychain prompts) and `--load-extension` with the test extension. A copy started from a shell becomes the frontmost app even though it never activates itself; `open -g` keeps it in the background. Apps that LaunchServices starts get launchd's environment, so `OPENARC_SYNC_BASE_URL` never reaches the copy and it does not sync. Afterwards the script kills it with SIGKILL (SIGTERM shows the quit alert) and deletes the app copy, `CEF-<suffix>` (Chromium's data folder), `Session-<suffix>` and the defaults domain.
 
 Only one run can execute at a time because every run shares the same copy path, bundle ID, and defaults domain. Each run first takes an exclusive lock on `~/Library/Caches/OpenArcSmokeTest/run.lock` and waits while a run from another checkout holds it (`--wait MINUTES`, 30 by default; exits with status 2 on timeout). The lock file records the holder's checkout, app, and engine, and the system releases the lock when that process exits, even on `SIGKILL`. A copy left by `--keep` is not covered; the next run kills it.
 
@@ -47,7 +41,7 @@ Every check runs on every engine and tests the feature as a person meets it, thr
 windows, so it needs no engine of its own. The agent CLI drives WebKit and Ladybird pages as it drives Chromium's
 ([agent-access.md](agent-access.md)), so the checks that click a page run there too.
 
-`ENGINE_GAPS` in `cef_smoke_test.py` lists, per engine, the features it lacks, each with the reason. A check names
+`ENGINE_GAPS` in `smoke_test.py` lists, per engine, the features it lacks, each with the reason. A check names
 the features it needs (`self.check(name, function, needs=(...))`), and skips on an engine that lacks one; a part of
 a check asks `self.lacks(feature)` and leaves that part out, saying so in the evidence (the History database on
 WebKit and Ladybird, `getDisplayMedia` on Ladybird). A new check needs no entry: it runs everywhere unless it tests
@@ -68,10 +62,10 @@ when esbuild is found (`OPENARC_ESBUILD` or `PATH`).
 
 | Check | How |
 | --- | --- |
-| chromium-engine | The copy's renderer processes run from the engine `--engine` names: CEF's helpers in `Contents/Frameworks`, or the helpers inside `OpenArc Framework.framework`. |
+| chromium-engine | The copy's renderer processes run from the helpers inside `OpenArc Framework.framework`. |
 | sandbox | `sandbox_check()` returns 1 for every renderer, GPU and utility process of the copy, and none has `--no-sandbox`: a page that breaks the engine stays inside the macOS sandbox. Chromium starts `VideoCaptureService` without a sandbox on macOS, so it is left out. On WebKit, every `com.apple.WebKit.*` process macOS counts as the copy's (`responsibility_get_pid_responsible_for_pid`); on Ladybird, its helpers. |
 | no-notification-request-at-launch | `Notification.permission` is `default` and `permissions.query` is `prompt` on a page; the system log, streamed from before launch, has no `Requesting authorization` from the copy and no `Sending request for permission` from `usernoted` for its bundle ids; no NotificationCenter banner names "OpenArc Smoke" in the first 10 s. |
-| engine-version | `navigator.userAgent` and `userAgentData` report the `CHROME_VERSION_MAJOR` of `ThirdParty/cef/export/include/cef_version.h`. |
+| engine-version | `navigator.userAgent` and `userAgentData` report the Chromium major version pinned in `Chromium/VERSION` (or, if that file is absent, the version named by the bundled engine framework). |
 | page-load-js-navigation | A fixture page runs its script; `navigate`, `back` and `forward` land on the right titles. |
 | webassembly | A page compiles a WebAssembly module and runs it, and no process of the copy wrote a crash report meanwhile. |
 | agent-actions | On `fixtures/agent.html`, `openarc snapshot -i` gives refs for a field, two buttons and a checkbox; `fill`, `type`, `press Enter`, `click` by ref and by selector act on them, one 3000 px down, and the page records each event as trusted. |
@@ -79,11 +73,11 @@ when esbuild is found (`OPENARC_ESBUILD` or `PATH`).
 | extension-sees-tabs | The test extension's service worker answers `chrome.tabs.query({})`; the count matches `openarc tabs`, including a tab that was never shown. |
 | passkeys | `isUserVerifyingPlatformAuthenticatorAvailable()` and `getClientCapabilities()` resolve. False is a WARN: the copy has no webauthn keychain group. |
 | media-devices | `navigator.mediaDevices` exists, `getUserMedia` and `getDisplayMedia` are functions, `enumerateDevices` resolves. |
-| history | `openarc history` lists the visited fixture pages on every engine. On Chromium engines they are also in the profile's `History` database, which the history page reads. |
+| history | `openarc history` lists the visited fixture pages on every engine. On the Chrome engine, they also appear in the profile's `History` database, which the history page reads. |
 | adaptive-dark-mode | With the Mac in Dark appearance, `openarc command toggleSiteDarkMode` turns `dark-mode.html` dark: in `openarc screenshot` the #f5f5f5 panel goes dark while the #202124 header keeps its colour; `dark-mode-light-only.html` (`color-scheme` `light only`) stays light; the command again turns the site off and the panel is light. Skips in Light appearance. Every engine answers it, each in its own way ([page-tools.md](page-tools.md)). |
 | built-in-blocker | `fixtures/blocking.html`, opened at `blocker.localhost` (EasyList hides nothing generic on 127.0.0.1 and localhost), loads `pagead/conversion.js`, which EasyList's `/pagead/conversion.js\|$script` stops on any site, and its twin `pagead/control.js`: the first fails, the second loads, and `#ad_banner` (EasyList's `###ad_banner`) is hidden. WebKit and Ladybird have no built-in blocker. |
 | webkit-engine | The copy's `browser.settings.siteEngines` sends a second fixture port to WebKit. The fixture writes the engine it sees into its title, which `openarc tabs` lists: `Engine webkit 42` there, `Engine chromium 42` on the other port. |
-| find-in-page | `fixtures/find.html` holds two matches 4000 px apart. Edit > Find > Find… (pressed through accessibility, with Command-F as a fallback), the query typed and Return pressed in the background: the typed query brings the first match into view and the bar reads 1/2, Return brings the second and 2/2, Escape closes the bar. On CEF, Chromium selects a match but never runs its scroll to it, so `RevealFindMatch` in `BrowserTabController.mm` scrolls the page from the match's rectangle; WebKit counts through its private `_findString:options:maxCount:`. |
+| find-in-page | `fixtures/find.html` holds two matches 4000 px apart. In the background, the test triggers Edit > Find > Find… (through accessibility, with Command-F as a fallback), types the query, and presses Return: typing brings the first match into view and the bar reads 1/2, Return brings the second and 2/2, and Escape closes the bar. WebKit counts matches through its private `_findString:options:maxCount:`. |
 | print-preview | `window.print()` opens Chromium's "Print" window, or macOS's print panel on WebKit and Ladybird, over the browser window; Escape, sent in the background, closes it and the page still runs scripts. |
 | screen-share-picker | `getDisplayMedia` from a click opens OpenArc's picker sheet. With Screen Recording allowed for the copy it shares the first source and checks the track, then stops it; otherwise it presses Cancel and expects `NotAllowedError`. |
 | extension-popup | Extensions > OpenArc Smoke Test, pressed through accessibility, opens the popup; its `chrome.tabs.query({active: true, currentWindow: true})` sees the selected tab. |

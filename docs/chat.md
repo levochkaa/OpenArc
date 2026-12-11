@@ -89,4 +89,4 @@ The shell (`Desktop/openarc-shell/src/chat`) runs them: the agent's process with
 
 ## Checking
 
-Unit tests: `Tests/OpenArcTests/BrowserChatTests.swift`, including a session against a stand-in agent that speaks the protocol. Live checks use an isolated copy (`script/cef_smoke_test.sh --keep`): show the panel with `openarc command toggleChat`, install, then sign in. The copy has no ChatGPT session, so open the authorize address from its history in a browser that has one; the callback reaches the copy's listener on the same Mac.
+Unit tests: `Tests/OpenArcTests/BrowserChatTests.swift`, including a session against a stand-in agent that speaks the protocol. Live checks use an isolated copy (`script/smoke_test.sh --keep`): show the panel with `openarc command toggleChat`, install, then sign in. The copy has no ChatGPT session, so open the authorize address from its history in a browser that has one; the callback reaches the copy's listener on the same Mac.

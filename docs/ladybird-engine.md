@@ -166,7 +166,7 @@ The Mac's framework builds on the Mac, so `script/ladybird_engine.sh` builds the
 `all` runs every step. Then `./build.sh build` stages the framework (`script/stage_cef_bundle.sh`; it also goes into
 a bundle without CEF, `OPENARC_STAGE_CEF=0`; `OPENARC_STAGE_LADYBIRD_ENGINE=0` leaves it out) and signs its
 libraries, helpers and the framework with the app's identity; `script/sign_release_app.sh` signs them for release.
-`script/cef_smoke_test.sh <app> --engine ladybird` checks a build on Ladybird ([cef-smoke-test.md](cef-smoke-test.md)).
+`script/smoke_test.sh <app> --engine ladybird` checks a build on Ladybird ([smoke-test.md](smoke-test.md)).
 
 Ladybird's own switches pass through with a `--ladybird-` prefix: `--ladybird-devtools=6000` starts its DevTools
 server on that port, `--ladybird-debug-process=WebContent` waits for a debugger.
