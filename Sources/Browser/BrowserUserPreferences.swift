@@ -518,7 +518,7 @@ final class BrowserUserPreferencesStore: ObservableObject {
         let rawUpdateChannel = userDefaults.string(forKey: Key.updateChannel)
         self.updateChannel = rawUpdateChannel.flatMap(BrowserUpdateChannel.init(rawValue:)) ?? .stable
         let rawUpdateEdition = userDefaults.string(forKey: Key.updateEdition)
-        self.updateEdition = rawUpdateEdition.flatMap(BrowserEdition.init(rawValue:)) ?? .current
+        self.updateEdition = rawUpdateEdition.flatMap(BrowserEdition.init(storedValue:)) ?? .current
         let rawAppearancePreference = userDefaults.string(forKey: Key.appearancePreference)
         self.appearancePreference = rawAppearancePreference
             .flatMap(BrowserAppearancePreference.init(rawValue:)) ?? .system

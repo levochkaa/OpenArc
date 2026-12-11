@@ -6,12 +6,11 @@ import Foundation
 
 /// The release edition this bundle is: which engines it carries besides WebKit (docs/releasing.md).
 /// `script/release_edition.sh` writes it into Info.plist; a bundle without the key, as every local build is, is `full`.
-/// `cef` is the standard one: the website's download, and what apps without an edition setting update to. Settings
-/// picks the edition updates install (`BrowserUserPreferencesStore.updateEdition`), this one by default.
+/// `chrome` is the default one: the website's download. Settings picks the edition updates install
+/// (`BrowserUserPreferencesStore.updateEdition`), this one by default.
 enum BrowserEdition: String, CaseIterable, Identifiable {
-    case cef
-    case full
     case chrome
+    case full
     case ladybird
     case webkit
 
@@ -27,9 +26,8 @@ enum BrowserEdition: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .cef: BrowserStrings.updateEditionCEF
-        case .full: BrowserStrings.updateEditionFull
         case .chrome: BrowserStrings.updateEditionChrome
+        case .full: BrowserStrings.updateEditionFull
         case .ladybird: BrowserStrings.updateEditionLadybird
         case .webkit: BrowserStrings.updateEditionWebKit
         }
@@ -42,14 +40,25 @@ enum BrowserEdition: String, CaseIterable, Identifiable {
             .lowercased()
         self = value.flatMap(BrowserEdition.init(rawValue:)) ?? .full
     }
+
+    /// The edition saved in Settings. `cef`, an edition of builds from before the Chrome engine replaced CEF, reads as
+    /// `chrome`, which took its place; an unknown value reads as nil.
+    init?(storedValue: String) {
+        if storedValue == "cef" {
+            self = .chrome
+        } else {
+            self.init(rawValue: storedValue)
+        }
+    }
 }
 
 // MARK: - BrowserUpdateFeed
 
-/// The Sparkle feed the app reads: `channel=beta` for the Beta channel, and `edition=<name>` for an edition other than
-/// cef, so the server serves that edition's appcast. A feed without an edition serves cef, which is what apps from
-/// before editions read too. While the chosen edition differs from the installed one, `from=<installed>` asks the
-/// server to leave out the appcast's deltas: they patch the chosen edition's earlier builds, not this bundle.
+/// The Sparkle feed the app reads: `channel=beta` for the Beta channel, and `edition=<name>`, so the server serves that
+/// edition's appcast. Every edition names itself: a feed without an edition is what builds from before the Chrome
+/// engine replaced CEF read, and the server serves them the default edition without deltas. While the chosen edition
+/// differs from the installed one, `from=<installed>` asks the server to leave out the appcast's deltas: they patch the
+/// chosen edition's earlier builds, not this bundle.
 enum BrowserUpdateFeed {
     static func url(
         configured: URL,
@@ -58,19 +67,13 @@ enum BrowserUpdateFeed {
         installed: BrowserEdition? = nil,
     ) -> URL? {
         let installed = installed ?? edition
-        guard channel == .beta || edition != .cef || installed != edition else {
-            return configured
-        }
-
         var components = URLComponents(url: configured, resolvingAgainstBaseURL: false)
         var queryItems = components?.queryItems ?? []
         queryItems.removeAll { ["channel", "edition", "from"].contains($0.name) }
         if channel == .beta {
             queryItems.append(URLQueryItem(name: "channel", value: "beta"))
         }
-        if edition != .cef {
-            queryItems.append(URLQueryItem(name: "edition", value: edition.rawValue))
-        }
+        queryItems.append(URLQueryItem(name: "edition", value: edition.rawValue))
         if installed != edition {
             queryItems.append(URLQueryItem(name: "from", value: installed.rawValue))
         }

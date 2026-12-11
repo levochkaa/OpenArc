@@ -3670,19 +3670,14 @@ enum BrowserStrings {
         comment: "Explains the edition setting.",
     )
 
-    static let updateEditionCEF = NSLocalizedString(
-        "browser.updates.edition.cef",
-        comment: "Edition option: the CEF edition of the app.",
+    static let updateEditionChrome = NSLocalizedString(
+        "browser.updates.edition.chrome",
+        comment: "Edition option: the Chrome edition of the app, the default one.",
     )
 
     static let updateEditionFull = NSLocalizedString(
         "browser.updates.edition.full",
-        comment: "Edition option: the Full edition of the app.",
-    )
-
-    static let updateEditionChrome = NSLocalizedString(
-        "browser.updates.edition.chrome",
-        comment: "Edition option: the Chrome edition of the app.",
+        comment: "Edition option: the Full edition of the app, with every engine.",
     )
 
     static let updateEditionLadybird = NSLocalizedString(

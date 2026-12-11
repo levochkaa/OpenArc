@@ -605,7 +605,7 @@
 "browser.settings.general.update_channel" = "Update Channel";
 "browser.settings.general.update_channel.detail" = "Beta receives GitHub pre-releases.";
 "browser.settings.general.update_edition" = "Edition";
-"browser.settings.general.update_edition.detail" = "CEF is the default. Change only if you know what you're doing. Another edition installs on the next update check.";
+"browser.settings.general.update_edition.detail" = "Chrome is the default. Change only if you know what you're doing. Another edition installs on the next update check.";
 "browser.settings.general.appearance" = "Appearance";
 "browser.settings.general.appearance.detail" = "Follow macOS or always use one theme.";
 "browser.settings.general.appearance.detail.windows" = "Follow Windows or always use one theme.";
@@ -623,9 +623,8 @@
 "browser.settings.general.appearance.dark" = "Dark";
 "browser.updates.channel.stable" = "Stable";
 "browser.updates.channel.beta" = "Beta";
-"browser.updates.edition.cef" = "CEF (Standard)";
+"browser.updates.edition.chrome" = "Chrome (Standard)";
 "browser.updates.edition.full" = "Full";
-"browser.updates.edition.chrome" = "Chrome";
 "browser.updates.edition.ladybird" = "Ladybird";
 "browser.updates.edition.webkit" = "WebKit";
 "browser.updates.ready.title" = "New OpenArc Version Available";
