@@ -301,8 +301,8 @@ impl PluginView {
                         .flex_row()
                         .items_center()
                         .gap(px(8.))
-                        // The stack keeps a row off its leading inset only: a long one runs to the panel's edge.
-                        .max_w(px(WIDTH - INSET))
+                        // A row keeps the stack's insets on both sides: a long title or subtitle is cut short.
+                        .max_w(px(WIDTH - INSET * 2.))
                         .children(icon)
                         .child(texts)
                         .children(buttons)
