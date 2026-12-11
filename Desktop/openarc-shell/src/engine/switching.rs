@@ -719,8 +719,9 @@ impl PageEngine for PageEngines {
             }
         }
         // Windows: GPUI's message hook sees the keys of the Chrome engine's pages first, so only the system web view's
-        // pages, whose keys go to WebView2's process, keep the shortcuts, now or when the web view starts.
-        if cfg!(target_os = "windows") {
+        // pages, whose keys go to WebView2's process, keep the shortcuts, now or when the web view starts. Without the
+        // Chrome engine the web view is the launch engine, which the loop above skips.
+        if cfg!(target_os = "windows") && self.launch_kind == EngineKind::Chrome {
             return true;
         }
         self.launch.reserve_key(keystroke, id)

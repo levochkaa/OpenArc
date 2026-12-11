@@ -853,8 +853,9 @@ fn set_up(
                 let mut key = 0u32;
                 let _ = args.VirtualKey(&mut key);
                 let held = modifiers();
-                log::debug!("web view page {id} key {key:#x} with modifiers {held}");
-                if let Some(reserved) = crate::reserved_key(key as i32, held) {
+                let reserved = crate::reserved_key(key as i32, held);
+                log::debug!("web view page {id} key {key:#x} with modifiers {held}: kept as {reserved:?}");
+                if let Some(reserved) = reserved {
                     let _ = args.SetHandled(true);
                     emit(PageEvent::ReservedKey(id, reserved));
                 }
