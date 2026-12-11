@@ -170,6 +170,34 @@ The whole scenario runs after each change to shared code, so a fix in one place 
 
 ## Where it stands
 
+**Settings' toolbar, the plugins and the toolbar palette (2026-12-11, 09:00–11:00, fresh builds, `--pointer` with the
+idle gate).** Every system symbol the shell drew on the Mac lost its size and weight: the monochrome configuration
+applied to the configured image replaced both, so each symbol drew at the regular weight and the default size,
+stretched over its picture; semibold and bold ones were a fifth lighter than AppKit's (the address row's Copy Link and
+a plugin's button, the toolbar palette's icons). Now the two configurations are combined. Settings' toolbar draws its
+symbols as `NSToolbarImageView` does, at the system font's 20 pt and the medium scale (`symbolFont`, `symbolScale`
+read from a live toolbar), not 15 pt at the large scale: rendered at 2 pixels a point, as SF Symbols sets a large
+glyph about a point narrower at 3 (a 20 pt gear 21 pt wide, 22 pt at 2), centered 16 pt under the item's top; its
+items take whole points, the title's width rounded up and 12 pt, 55 pt at least, 1 pt apart. The address row's
+tooltip names the page's whole address, as `BrowserNativeURLButton.tooltipTitle` does (the shell's row had none:
+`plugin-toolbar` caught AppKit's bubble only). The toolbar palette's names sit half a point higher. In AppKit: a
+plugin view's item rows ran past the panel's trailing edge, cutting off the last button ("Say hello"); a row keeps
+the stack's insets on both sides now and its texts give way, as the shell's rows do. In `settings-general` the
+toolbar's share of the differing pixels fell from 0.4 % of the window to 0.2 %; the 1.3 % left lies in the pane's
+text, glyph edges of lines that sit where AppKit's do, so 1 % is out of reach there for now.
+
+| Step | Before | After | Left |
+| --- | --- | --- | --- |
+| `settings-general`, `export-data-pane` | 1.8 %, 1.6 % | 1.5 %, 1.4 % | Glyph edges of the panes' text; Accounts to Profiles half a point left |
+| `settings-accounts` to `settings-advanced` | 0.8–1.8 % | 0.4–1.4 % | The same |
+| `export-data`, `-sheet` | 0.1 %, 0.1 % | 0.1 %, 0.1–3.0 % | The system's save sheet a point apart in one run |
+| `plugin-toolbar` (pointer, first played) | 2.7 % | 1.6 % | |
+| `plugin-tab-menu` (pointer, first played) | — | menus alike | |
+| `plugin-view` | 2.8 % | 2.7 % | Glyph edges; "Say hello" half a point wider, so both buttons sit half a point left |
+| `plugin-consent` to `plugin-off`, the rest | 0.0–1.0 % | 0.0–1.0 % | |
+| `toolbar-customize` and the palette's steps | 1.7 % | 1.3 % | Blue's favicon |
+| `window` to `command-bar-closed` (regression check) | 0.0–1.4 % | 0.0–1.4 % | `favorite-hover` 1.2 % to 0.5 %, `reload-tooltip` 1.4 % to 0.9 % |
+
 **The gaps left by the steps above 2 % (2026-12-11, 04:00–05:00, fresh builds, `--pointer` with the idle gate).**
 Closed in the shell: an Easel's or a note's tab sent to a page by its address now goes Back to the Easel, as AppKit's
 tab, which holds the engine's empty page under the canvas: the tab loads that page at its own address first and goes on
@@ -194,12 +222,12 @@ draw in one piece now, as a template does.
 | --- | --- | --- | --- |
 | `easel-page-back` (new) | 25.1 % | 1.3 % | |
 | `command-bar-completed`, `-completion-removed` (new) | — | 1.2 %, 0.9 % | A row's favicon (Blue's loaded only in GPUI) |
-| `export-data`, `-sheet`, `-pane` | 4.6 %, 3.0 %, 1.8 % | 0.1 %, 0.1 %, 1.6 % | Settings' toolbar symbols draw about 1.5 pt shorter and lighter than AppKit's at the same 15 pt large scale |
-| `settings-general` | 2.1 % | 1.8 % | The same symbols |
-| `toolbar-customize` and the palette's steps | 2.1 % | 1.7 % | Blue's favicon; the names half a point low |
+| `export-data`, `-sheet`, `-pane` | 4.6 %, 3.0 %, 1.8 % | 0.1 %, 0.1 %, 1.6 % | Settings' toolbar symbols (closed, above) |
+| `settings-general` | 2.1 % | 1.8 % | The same symbols (closed, above) |
+| `toolbar-customize` and the palette's steps | 2.1 % | 1.7 % | Blue's favicon; the names half a point low (closed, above) |
 | `onboarding-look`, `-import` | 2.2 %, 2.0 % | 0.8 %, 1.3 % | |
 | `easel-fixture`, `-all`, `-nudged`, `-cleared`, `-zoomed` | not played | 1.3 %, 2.1 %, 2.1 %, 1.3 %, 2.2 % | Selection outlines and glyph edges |
-| `plugin-consent` to `plugin-off` | not played | 0.0–1.0 %, `plugin-view` 2.8 % | `plugin-view`: glyph edges, its buttons half a point left; `plugin-toolbar` and `plugin-tab-menu` (pointer) skipped, someone used the Mac |
+| `plugin-consent` to `plugin-off` | not played | 0.0–1.0 %, `plugin-view` 2.8 % | `plugin-view`: glyph edges, its buttons half a point left; `plugin-toolbar` and `plugin-tab-menu` (pointer) skipped, someone used the Mac (played above) |
 | `blocked-page-open`, `blocked-page` | not played | 1.3 %, 0.2 % | |
 | `max-tidy-wave`, `max-tidy-done` | not played | 2.0 %, 2.3 % | The model grouped the tabs differently in each copy |
 
