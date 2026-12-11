@@ -339,8 +339,10 @@ Section "Uninstall"
   DeleteRegKey HKCU "${CLIENT_KEY}"
   DeleteRegValue HKCU "Software\RegisteredApplications" "${APP_ID}"
   DeleteRegKey HKCU "Software\Classes\${PROG_ID}"
-  ; The name notifications show, which the app registers under its AppUserModelID.
+  ; The name and icon notifications show, which the app registers under its AppUserModelID, and Windows' settings for
+  ; the app's notifications, which keep the name and icon Windows first read for it.
   DeleteRegKey HKCU "Software\Classes\AppUserModelId\${APP_ID}"
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\${APP_ID}"
   !macro UNASSOCIATE EXTENSION
     DeleteRegValue HKCU "Software\Classes\${EXTENSION}\OpenWithProgids" "${PROG_ID}"
   !macroend

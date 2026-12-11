@@ -77,9 +77,16 @@ pub(crate) const APP_ID: &str = "openarc";
 /// Binds the shell's keys and sets its menus.
 pub fn install(cx: &mut App) {
     // Windows: the process and its windows take OpenArc's AppUserModelID before any window opens, so the taskbar
-    // groups them with the installer's shortcuts and notifications carry the app's name.
+    // groups them with the installer's shortcuts and notifications carry the app's name and, from the release's
+    // PNG beside the program, its icon (GPUI registers the AppUserModelID with both).
     #[cfg(windows)]
-    cx.set_app_identity(openarc_native::app_id(), openarc_native::app_id());
+    {
+        if let Some(icon) = about::packaged_file(about::PACKAGED_ICON) {
+            // SAFETY: Windows' environment is safe to change while other threads run.
+            unsafe { std::env::set_var("GPUI_NOTIFICATION_ICON", icon) };
+        }
+        cx.set_app_identity(openarc_native::app_id(), openarc_native::app_id());
+    }
     theme::choose_ui_font(cx);
     // Settings ▸ Appearance, as the Mac app applies it; windows follow through their appearance.
     openarc_native::follow_appearance_preference();

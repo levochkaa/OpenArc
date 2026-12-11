@@ -66,10 +66,7 @@ impl Info {
             engine_version: tf("browser.about.chromium_version", &[&chromium]),
             copyright: info_string("NSHumanReadableCopyright").unwrap_or_else(|| t("browser.about.copyright")),
             icon: openarc_native::settings::application_icon_png(92., 2.)
-                .or_else(|| {
-                    packaged_file("share/icons/hicolor/256x256/apps/openarc.png")
-                        .and_then(|path| std::fs::read(path).ok())
-                })
+                .or_else(|| packaged_file(PACKAGED_ICON).and_then(|path| std::fs::read(path).ok()))
                 .map(|png| Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, png))),
         }
     }
@@ -156,9 +153,12 @@ fn credits() -> (String, Vec<(std::ops::Range<usize>, String)>) {
     (text, links)
 }
 
+/// Windows and Linux: the app's icon as a PNG, which the release puts beside the program.
+pub(crate) const PACKAGED_ICON: &str = "share/icons/hicolor/256x256/apps/openarc.png";
+
 /// Windows and Linux: a file the release put beside the program (`script/release_linux.sh`), which is one folder up
 /// from the Chrome engine's process in `chrome-engine`.
-fn packaged_file(name: &str) -> Option<std::path::PathBuf> {
+pub(crate) fn packaged_file(name: &str) -> Option<std::path::PathBuf> {
     let program = std::env::current_exe().ok()?;
     let folder = program.parent()?;
     let folder = if folder.file_name().is_some_and(|name| name == "chrome-engine") { folder.parent()? } else { folder };

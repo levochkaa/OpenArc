@@ -270,10 +270,27 @@ fn toast_document(notification: &SystemNotification) -> windows::core::Result<Xm
 }
 
 /// Registers the app's AUMID so toasts display correctly for an unpackaged app without a Start Menu shortcut.
+/// The app names its icon, a PNG file, in `GPUI_NOTIFICATION_ICON`, else the toasts show Windows' generic one.
+/// Windows keeps the icon it first read for the AUMID until its notification settings for the app are removed, and
+/// reads none from a path with forward slashes.
 fn register_app_user_model_id(app_identifier: &str, app_name: &str) {
+    let icon = std::env::var_os("GPUI_NOTIFICATION_ICON")
+        .map(|icon| {
+            std::path::Path::new(&icon)
+                .components()
+                .collect::<std::path::PathBuf>()
+        })
+        .filter(|icon| icon.is_absolute() && icon.is_file());
     let result = windows_registry::CURRENT_USER
         .create(format!(r"Software\Classes\AppUserModelId\{app_identifier}"))
-        .and_then(|key| key.set_string("DisplayName", app_name));
+        .and_then(|key| {
+            key.set_string("DisplayName", app_name)?;
+            match &icon {
+                Some(icon) => key.set_string("IconUri", icon.to_string_lossy()),
+                // An icon an earlier run named may be gone.
+                None => key.remove_value("IconUri").or(Ok(())),
+            }
+        });
     if let Err(error) = result {
         log::warn!("failed to register AppUserModelID; notifications may not display: {error}");
     }
