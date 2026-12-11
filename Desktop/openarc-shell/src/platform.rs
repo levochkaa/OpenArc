@@ -724,7 +724,10 @@ pub mod over_pages {
     pub fn marker() -> impl IntoElement {
         gpui::canvas(
             |bounds, window, _| {
-                if super::PAGES_COVER_THE_WINDOW && bounds.size.width > Pixels::ZERO && bounds.size.height > Pixels::ZERO {
+                if super::PAGES_COVER_THE_WINDOW
+                    && bounds.size.width > Pixels::ZERO
+                    && bounds.size.height > Pixels::ZERO
+                {
                     let id = window.window_handle().window_id();
                     DRAWN.with(|drawn| {
                         let mut drawn = drawn.borrow_mut();

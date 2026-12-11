@@ -3,10 +3,10 @@
 #[cfg(target_os = "macos")]
 pub mod agent;
 #[cfg(not(target_os = "macos"))]
-pub mod app_links;
-#[cfg(not(target_os = "macos"))]
 #[path = "agent_other.rs"]
 pub mod agent;
+#[cfg(not(target_os = "macos"))]
+pub mod app_links;
 pub mod bookmarks;
 #[cfg(target_os = "linux")]
 mod default_browser_linux;
