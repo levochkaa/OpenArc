@@ -448,6 +448,11 @@ impl LineLayout {
             let next_x = glyphs.peek().map_or(self.width, |(_, _, x)| *x);
             let width = next_x - last_boundary_x;
 
+            // A space hangs past the line's end, as Core Text lets it: the word after it wraps, not the one before.
+            if byte == b' ' {
+                continue;
+            }
+
             if width > wrap_width && boundary > last_boundary {
                 // When used line_clamp, we should limit the number of lines.
                 if let Some(max_lines) = max_lines
@@ -1246,6 +1251,28 @@ mod tests {
                 "{text:?}",
             );
         }
+    }
+
+    #[test]
+    fn test_wrap_lets_a_trailing_space_hang() {
+        // "ab cd ef" in 10 px glyphs, wrapped at 50 px: "ab cd" fits, the space after it hangs past the end.
+        let text = "ab cd ef";
+        let mut layout = make_layout(
+            (0..text.len())
+                .map(|index| glyph_at(index as f32 * 10., index))
+                .collect(),
+        );
+        layout.width = px(80.);
+        layout.len = text.len();
+        assert_eq!(
+            layout
+                .compute_wrap_boundaries(text, px(50.), None, &mut WrapScratch::default())
+                .as_slice(),
+            &[WrapBoundary {
+                run_ix: 0,
+                glyph_ix: 6
+            }],
+        );
     }
 
     #[test]
