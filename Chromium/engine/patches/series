@@ -30,5 +30,6 @@ download-bubble.patch
 zoom-bubble.patch
 embed-pages.patch
 dialogs-over-shell.patch
+mac-context-menu.patch
 # CEF's views_widget patch (BSD, see the patch): widgets with a native parent, the GPUI shell's page holder.
 native-parent-widget.patch linux win

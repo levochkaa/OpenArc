@@ -232,6 +232,14 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
     factory sees the permissions headers.
   - `context-menu-embedded-view.patch`: lets Chrome's native page context menu (extension items, Look Up, Speech,
     Services, Writing Tools, AutoFill) show in OpenArc's window, which is not a views widget.
+  - `mac-context-menu.patch`: lets OpenArc build a page's context menu on the Mac. Before Chrome's menu controller
+    shows the menu, `g_page_context_menu_model` passes Chrome's menu and what is under the pointer to
+    `openarc/context_menu.mm`, which asks the page's delegate for items
+    (`chromePage:contextMenuItemsForContext:chromeItems:`). Chrome's own items keep their Chrome command IDs so
+    Chrome runs and updates them while the menu is open (including spelling, extension, and AutoFill items).
+    OpenArc's own items (Open Link in Split View, Copy Link to Highlight, Highlight, Search, Save Page, View Source,
+    Import Passwords, Capture Image, Translate) route back to the delegate (`chromePage:performContextMenuCommand:`).
+    Pages whose delegate does not build the menu, such as the GPUI shell, get Chrome's menu unchanged.
   - `fedcm-dialog.patch`: parents the FedCM accounts dialog (sign in with Google and similar) to the tab's hidden
     Browser window instead of the page's widget-less window, avoiding a crash.
   - `browser-element-checks.patch`: skips in-product help events from Settings pages (such as Clear browsing data's
@@ -261,7 +269,8 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
     answered from the last result and refreshed in the background instead of a synchronous XPC per profile.
   - `embed-pages.patch`: on Windows and Linux a page's context menu (`HandleContextMenu`) and its alert, confirm and
     prompt (the tab-modal dialog manager's `CreateNewDialog`) go to the GPUI shell, which draws them: Chrome's own
-    would anchor to the hidden window. Both hooks stay null on the Mac, where Chrome's native menu and dialogs show.
+    would anchor to the hidden window. Both hooks stay null on the Mac, where the system menu
+    (`mac-context-menu.patch`) and Chrome's dialogs show.
   - `dialogs-over-shell.patch`: on Windows and Linux Chrome's own dialogs (the print dialog, file choosers) belong to
     the shell's window, not to the page's widget, a child window inside it. On X11 the dialog is transient for the
     top-level window (the window manager's client window, or the ancestor just below the root), and so is the
@@ -300,6 +309,5 @@ and `(Aperitif)` helpers—which run utility processes including the Widevine CD
 
 ## Not on the Chrome engine
 
-macOS uses Chrome's native page context menu (`context-menu-embedded-view.patch`), so OpenArc's custom page menu items
-are absent: Open Link in Split View, Copy Link to Highlight, Highlight, Search, Save Page, View Source, Import
-passwords, Capture Image, and Translate. View ▸ Cast is also absent.
+Cast is absent (View ▸ Cast and the player's Cast… menu item): Chrome's Cast dialog anchors to the tab's hidden
+Browser window.

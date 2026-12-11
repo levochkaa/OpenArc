@@ -48,6 +48,12 @@ void PageBridgeMessage(content::RenderFrameHost* frame, const std::string& chann
 // The page of `context` the user was last in, for what Chrome runs on the page in use (an extension's action).
 content::WebContents* LastPageContents(content::BrowserContext* context);
 
+// OpenArc's page of `contents`, nil for Chrome's own.
+OpenArcChromePage* PageForContents(const content::WebContents* contents);
+
+// Sets the hook that lays out the Mac context menu of OpenArc's pages (context_menu.mm).
+void StartContextMenus();
+
 }  // namespace openarc
 
 #endif  // OPENARC_CHROME_PAGE_H_

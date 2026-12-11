@@ -1280,10 +1280,15 @@ void StartPages() {
   g_password_form_found = &PasswordFormFound;
   g_form_history_off = true;
   g_addresses_and_cards_off = true;
+  StartContextMenus();
 }
 
 void StopPages() {
   g_quitting = true;
+}
+
+OpenArcChromePage* PageForContents(const content::WebContents* contents) {
+  return PageFor(contents);
 }
 
 content::WebContents* LastPageContents(content::BrowserContext* context) {
@@ -2085,6 +2090,30 @@ void CancelDownload(NSString* downloadID) {
              : u"(function(){if(document.pictureInPictureElement)"
                u"document.exitPictureInPicture().catch(function(){});})()",
       base::NullCallback(), content::ISOLATED_WORLD_ID_GLOBAL);
+}
+
+- (void)downloadImageAtURLString:(NSString*)urlString completion:(void (^)(NSData* _Nullable png))completion {
+  void (^done)(NSData*) = [completion copy];
+  const GURL url(UTF8(urlString));
+  if (!_contents || !url.is_valid()) {
+    done(nil);
+    return;
+  }
+  // At the image's own size, from the page's profile and cache, as the page shows it.
+  _contents->DownloadImage(
+      url, /*is_favicon=*/false, /*preferred_size=*/gfx::Size(), /*max_bitmap_size=*/0, /*bypass_cache=*/false,
+      base::BindOnce(
+          [](void (^done)(NSData*), int, int, const GURL&, const std::vector<SkBitmap>& bitmaps,
+             const std::vector<gfx::Size>&) {
+            if (bitmaps.empty()) {
+              done(nil);
+              return;
+            }
+            std::optional<std::vector<uint8_t>> png =
+                gfx::PNGCodec::EncodeBGRASkBitmap(bitmaps.front(), /*discard_transparency=*/false);
+            done(png ? [NSData dataWithBytes:png->data() length:png->size()] : nil);
+          },
+          done));
 }
 
 - (void)togglePictureInPicture {

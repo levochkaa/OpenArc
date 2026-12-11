@@ -1,0 +1,68 @@
+diff --git a/chrome/browser/ui/cocoa/renderer_context_menu/render_view_context_menu_mac_cocoa.h b/chrome/browser/ui/cocoa/renderer_context_menu/render_view_context_menu_mac_cocoa.h
+--- a/chrome/browser/ui/cocoa/renderer_context_menu/render_view_context_menu_mac_cocoa.h
++++ b/chrome/browser/ui/cocoa/renderer_context_menu/render_view_context_menu_mac_cocoa.h
+@@ -7,6 +7,8 @@
+ 
+ #import <Cocoa/Cocoa.h>
+ 
++#include <memory>
++
+ #include "chrome/browser/ui/cocoa/renderer_context_menu/render_view_context_menu_mac.h"
+ 
+ @class MenuControllerCocoa;
+@@ -40,6 +42,11 @@
+                              bool hidden,
+                              const std::u16string& title) override;
+ 
++  // OpenArc: the menu OpenArc's app built for one of its pages
++  // (openarc::g_page_context_menu_model), shown instead of `menu_model_`.
++  // Declared before the controller, which points at it, so it outlives it.
++  std::unique_ptr<ui::MenuModel> openarc_menu_model_;
++
+   // The Cocoa menu controller for this menu.
+   MenuControllerCocoa* __strong menu_controller_;
+   MenuControllerCocoaDelegateImpl* __strong menu_controller_delegate_;
+diff --git a/chrome/browser/ui/cocoa/renderer_context_menu/render_view_context_menu_mac_cocoa.mm b/chrome/browser/ui/cocoa/renderer_context_menu/render_view_context_menu_mac_cocoa.mm
+--- a/chrome/browser/ui/cocoa/renderer_context_menu/render_view_context_menu_mac_cocoa.mm
++++ b/chrome/browser/ui/cocoa/renderer_context_menu/render_view_context_menu_mac_cocoa.mm
+@@ -14,6 +14,7 @@
+ #include "base/strings/sys_string_conversions.h"
+ #include "base/task/current_thread.h"
+ #include "chrome/browser/headless/headless_mode_util.h"
++#include "chrome/browser/openarc_engine_hooks.h"
+ #import "components/remote_cocoa/app_shim/menu_controller_cocoa_delegate_impl.h"
+ #include "content/public/browser/web_contents.h"
+ #include "ui/base/cocoa/menu_utils.h"
+@@ -105,6 +106,20 @@
+       [[MenuControllerCocoa alloc] initWithModel:&menu_model_
+                                    isContextMenu:YES
+                                         delegate:menu_controller_delegate_];
++  // OpenArc: its app may lay the menu out itself, with Chrome's own items
++  // where it wants them, and the menu shows that instead. (Chrome's menu is
++  // built first all the same: the patch keeps clear of the lines
++  // context-menu-embedded-view.patch changes.)
++  if (openarc::g_page_context_menu_model) {
++    openarc_menu_model_ = openarc::g_page_context_menu_model(
++        source_web_contents_, params_, menu_model_, *this);
++    if (openarc_menu_model_) {
++      menu_controller_ = [[MenuControllerCocoa alloc]
++          initWithModel:openarc_menu_model_.get()
++          isContextMenu:YES
++               delegate:menu_controller_delegate_];
++    }
++  }
+ 
+   NSPoint position =
+       NSMakePoint(params_.x, NSHeight(parent_view_.bounds) - params_.y);
+@@ -129,8 +144,9 @@
+     bool enabled,
+     bool hidden,
+     const std::u16string& title) {
+-  NSMenuItem* item =
+-      GetMenuItemByID(&menu_model_, [menu_controller_ menu], command_id);
++  NSMenuItem* item = GetMenuItemByID(
++      openarc_menu_model_ ? openarc_menu_model_.get() : &menu_model_,
++      [menu_controller_ menu], command_id);
+   if (!item) {
+     return;
+   }

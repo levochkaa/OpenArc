@@ -22,6 +22,7 @@ class GURL;
 namespace blink {
 class AssociatedInterfaceRegistry;
 }
+class RenderViewContextMenuBase;
 namespace javascript_dialogs {
 class TabModalDialogView;
 }
@@ -33,6 +34,10 @@ class WebContents;
 }
 namespace network {
 class URLLoaderFactoryBuilder;
+}
+namespace ui {
+class MenuModel;
+class SimpleMenuModel;
 }
 namespace input {
 struct NativeWebKeyboardEvent;
@@ -144,6 +149,15 @@ inline FrameInterfacesHook g_frame_interfaces = nullptr;
 // (chrome/browser/ui/browser_web_contents_delegate).
 using PageContextMenuHook = bool (*)(content::RenderFrameHost& frame, const content::ContextMenuParams& params);
 inline PageContextMenuHook g_page_context_menu = nullptr;
+
+// The Mac context menu of one of OpenArc's pages, as OpenArc's app lays it out: a menu of its own items and of
+// Chrome's (whose commands still run in Chrome's menu, `chrome_delegate`), shown instead of Chrome's `chrome_menu`, or
+// null for Chrome's own (chrome/browser/ui/cocoa/renderer_context_menu/render_view_context_menu_mac_cocoa.mm).
+using PageContextMenuModelHook = std::unique_ptr<ui::MenuModel> (*)(content::WebContents* contents,
+                                                                   const content::ContextMenuParams& params,
+                                                                   ui::SimpleMenuModel& chrome_menu,
+                                                                   RenderViewContextMenuBase& chrome_delegate);
+inline PageContextMenuModelHook g_page_context_menu_model = nullptr;
 
 // A JavaScript dialog (alert, confirm, prompt) of one of OpenArc's pages: OpenArc's view of it, which takes the
 // callbacks, or null for Chrome's own (chrome/browser/ui/views/javascript_tab_modal_dialog_view_views.cc).

@@ -163,6 +163,30 @@ NS_ASSUME_NONNULL_BEGIN
     scriptsForDocumentInFrameWithURLString:(NSString *)frameURLString
                          documentURLString:(NSString *)documentURLString
                                  mainFrame:(BOOL)mainFrame;
+/// The page's context menu on the Mac, before Chrome shows it: the items the app wants, in order, or nil for
+/// Chrome's own menu. `context` describes what is under the pointer: `link`, `linkText`, `source` (an image's or a
+/// player's address), `mediaType` ("image", "video", "audio" or ""), `selection`, `frameURL`, `pageURL`, the
+/// numbers `x` and `y` (in the page's view), and the BOOLs `editable`, `misspelled`, `canUndo`, `canRedo`,
+/// `canCut`, `canCopy`, `canPaste`, `canDelete`, `canSelectAll`, `canLoop`, `loop`, `canToggleControls`,
+/// `controls`, `canGoBack` and `canGoForward`.
+/// `chromeItems` are the items of Chrome's own menu, in its order, each with `key`, `group`, `title`, `type`
+/// ("command", "check", "radio", "submenu", "separator", "title"), `enabled` and `checked`. A key is
+/// "chrome:<name>" for one of Chrome's commands the layer names (back, forward, reload, savePage, print, viewSource,
+/// inspect, openLinkNewTab, openLinkNewWindow, saveLinkAs, copyLinkLocation, openImageNewTab, openMediaNewTab,
+/// saveImageAs, saveMediaAs, copyImage, copyImageLocation, copyMediaLocation, saveVideoFrameAs, copyVideoFrame,
+/// pictureInPicture, loop, controls, undo, redo, cut, copy, paste, pasteAndMatchStyle, delete, selectAll,
+/// languageSettings, lookUp, emoji, exitFullscreen, and the Speech and Writing Direction submenus speech and
+/// writingDirection), else "chrome:<command id>". `group` is "spelling",
+/// "extension", "autofill", "services" (Speech, Writing Direction), "custom" or "".
+/// Each returned item is one of: {"key": a chrome key, "title"?: the app's words for it}, Chrome's item (a named
+/// command may be asked for even when Chrome's menu left it out); {"command": the app's id, "title", "enabled"?,
+/// "checked"?}, the app's own, which comes back in `chromePage:performContextMenuCommand:`; {"separator": YES};
+/// {"title", "items": [...]}, a submenu.
+- (nullable NSArray<NSDictionary<NSString *, id> *> *)chromePage:(id)page
+                                 contextMenuItemsForContext:(NSDictionary<NSString *, id> *)context
+                                                chromeItems:(NSArray<NSDictionary<NSString *, id> *> *)chromeItems;
+/// One of the app's own items of the page's context menu was chosen.
+- (void)chromePage:(id)page performContextMenuCommand:(NSString *)command;
 @end
 
 /// A Chrome engine page, as the layer makes it.
@@ -185,6 +209,9 @@ NS_ASSUME_NONNULL_BEGIN
 @optional
 /// Puts the page's playing video in Picture in Picture, or takes it out, as a tab switch does.
 - (void)setPictureInPicture:(BOOL)active;
+/// An image of the page at its own size, as PNG, fetched with the page's profile (Capture Image in the context
+/// menu); nil when it does not load. `completion` runs on the main thread.
+- (void)downloadImageAtURLString:(NSString *)urlString completion:(void (^)(NSData *_Nullable png))completion;
 /// Fills a saved sign-in into the frame `frameID` named (an empty one is the main frame), only while the frame's
 /// address still starts with `urlPrefix`, the saved sign-in's origin.
 - (void)fillPasswordInFrame:(NSString *)frameID
