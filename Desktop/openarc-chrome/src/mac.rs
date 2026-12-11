@@ -183,6 +183,7 @@ unsafe extern "C" {
     fn oa_chrome_page_zoom_level(page: PageId) -> f64;
     fn oa_chrome_page_set_zoom_level(page: PageId, level: f64);
     fn oa_chrome_page_print(page: PageId);
+    fn oa_chrome_page_cast(page: PageId);
     fn oa_chrome_page_show_devtools(page: PageId, panel: *const c_char);
     fn oa_chrome_page_send_action(page: PageId, selector: *const c_char) -> bool;
     fn oa_chrome_page_save(page: PageId, path: *const c_char, format: c_int) -> bool;
@@ -900,6 +901,12 @@ pub fn set_zoom_level(page: PageId, level: f64) {
 pub fn print(page: PageId) {
     // SAFETY: an unknown page is ignored.
     unsafe { oa_chrome_page_print(page) }
+}
+
+/// Shows the engine's Cast dialog over the page, which lists and searches for devices to play it on.
+pub fn cast(page: PageId) {
+    // SAFETY: an unknown page is ignored.
+    unsafe { oa_chrome_page_cast(page) }
 }
 
 /// Shows the page's Developer Tools on `panel` ("console", "network", "inspect"); `None` opens or closes them.

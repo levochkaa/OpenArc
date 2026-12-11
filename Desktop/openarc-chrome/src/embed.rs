@@ -638,6 +638,12 @@ pub fn print(page: PageId) {
     (api().page_print)(page);
 }
 
+/// Shows the engine's Cast dialog over the page, which lists and searches for devices to play it on. An engine
+/// without it ignores the command.
+pub fn cast(page: PageId) {
+    context_command(page, "cast", "", (0, 0));
+}
+
 /// The built-in blocker every page's requests go past: `filter(url, source_url, document_url, resource_type)`,
 /// true to block. Called on Chrome's UI thread.
 pub fn set_request_filter(filter: impl Fn(&str, Option<&str>, &str, i64) -> bool + Send + Sync + 'static) {

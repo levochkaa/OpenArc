@@ -548,8 +548,7 @@ pub trait PageEngine {
     fn print(&self, page: PageId) {
         let _ = page;
     }
-    /// Offers the page to a cast device through the engine's own dialog, where it has one: the Chrome engine's page
-    /// contract has none yet, as in the AppKit interface's tabs on it.
+    /// Offers the page to a cast device through the engine's own dialog, where it has one (the Chrome engine's).
     fn cast(&self, page: PageId) {
         let _ = page;
     }
@@ -867,6 +866,10 @@ impl PageEngine for ChromeEngine {
         openarc_chrome::print(page);
     }
 
+    fn cast(&self, page: PageId) {
+        openarc_chrome::cast(page);
+    }
+
     fn certificate_chain(&self, page: PageId) -> Vec<Vec<u8>> {
         openarc_chrome::certificate_chain(page)
     }
@@ -1107,6 +1110,10 @@ impl PageEngine for EmbeddedChromeEngine {
 
     fn print(&self, page: PageId) {
         openarc_chrome::embed::print(page);
+    }
+
+    fn cast(&self, page: PageId) {
+        openarc_chrome::embed::cast(page);
     }
 
     fn content_setting(&self, page: PageId, url: &str, kind: &str) -> Option<i32> {

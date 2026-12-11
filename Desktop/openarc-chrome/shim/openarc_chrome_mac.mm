@@ -1337,6 +1337,14 @@ void oa_chrome_page_print(oa_page_id page) {
   [Page(page) print];
 }
 
+/// Chrome's Cast dialog over the page; an engine without it does nothing.
+void oa_chrome_page_cast(oa_page_id page) {
+  id<BrowserChromePage> target = Page(page);
+  if ([target respondsToSelector:@selector(cast)]) {
+    [target cast];
+  }
+}
+
 /// The page's Developer Tools on `panel` ("console", "network", "inspect"), or opened and closed in turn with NULL.
 void oa_chrome_page_show_devtools(oa_page_id page, const char* panel) {
   id<BrowserChromePage> target = Page(page);

@@ -792,8 +792,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   the engine's print preview), Find… and Edit ▸ Find (⌘F, ⌘G, ⇧⌘G, the browser window's find bar over the page)
   and Cast…, with AppKit's titles and states: `webapp-zoomed` 0.1 % and `webapp-zoom-reset` 0.2 % (More's items
   listed alike in both, then Zoom In and Zoom to Actual Size), `webapp-find` 0.4 %, `webapp-find-typed` 0.5 %,
-  `webapp-find-closed` 0.2 %. Cast does nothing on the Chrome engine in either interface: its page contract has no
-  cast, so AppKit's `castActiveTab` reaches no browser there either. The AppKit title no longer cuts "Peek" to "Pe…"
+  `webapp-find-closed` 0.2 %. Cast opens the Chrome engine's Cast dialog over the page in both interfaces (the page
+  contract's `cast`, chrome-engine.md). The AppKit title no longer cuts "Peek" to "Pe…"
   (its width is the cell's, which counts the label's insets). Both interfaces mean the app to quit with its window
   (`applicationShouldTerminateAfterLastWindowClosed`, GPUI's last window): on the Chrome engine the engine's hidden
   host window stays on screen, so AppKit's rule never fired; both now quit explicitly when the window closes. A
@@ -2215,8 +2215,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Copy URL as Quote (the selection widened to words as a text fragment, published as a quote when signed in), Find
   Next and Previous (⌘G, ⇧⌘G, while the find bar has matches), Use Selection to Find (the page writes its selection to
   the find pasteboard), Jump to Selection, View ▸ Appearance (the app's own, ticked), Force Refresh, Clear Cookies
-  and Clear Cache and Refresh, Open or Close Picture in Picture (for a tab with video), Cast (the engine's own,
-  which the Chrome engine's contract lacks in both interfaces), View Source, Developer Tools, Inspect Elements,
+  and Clear Cache and Refresh, Open or Close Picture in Picture (for a tab with video), Cast (the engine's Cast
+  dialog over the page; on Windows and Linux also a player's Cast… in the page menu), View Source, Developer Tools, Inspect Elements,
   JavaScript Console and Network Inspector (the Chrome engine's own panels), Allow JavaScript from Apple Events
   (the setting, ticked), Turn on or off Developer Mode for this site, Pin and Unpin Tab (⌘D), Reset all tabs in this
   Space, View History, View Archive… and Clear Archive… (the Library's Archive and AppKit's question), the

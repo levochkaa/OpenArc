@@ -56,6 +56,11 @@ fn items(params: &ContextMenuParams, can_go_back: bool, can_go_forward: bool) ->
         items.push((MenuItem::new("Copy Image", params.has_image_contents), Choice::CopyImage));
         items.push((MenuItem::new("Copy Image Address", true), Choice::Copy(source)));
     }
+    if params.media_type == "video" || params.media_type == "audio" {
+        // A player offers it to a cast device: the engine's Cast dialog over the page.
+        section(&mut items);
+        items.push((MenuItem::new("Cast…", true), Choice::Command("cast")));
+    }
     if params.is_editable {
         if !params.misspelled_word.is_empty() {
             section(&mut items);
@@ -260,6 +265,12 @@ mod tests {
         assert_eq!(titles.first().map(String::as_str), Some("Open Link in New Tab"));
         assert!(titles.contains(&"Copy Link Address".to_owned()));
         assert!(!titles.contains(&"Back".to_owned()));
+    }
+
+    #[test]
+    fn a_player_offers_cast() {
+        let params = ContextMenuParams { media_type: "video".to_owned(), ..ContextMenuParams::default() };
+        assert_eq!(titles(&items(&params, false, false)), ["Cast…", "-", "Inspect"]);
     }
 
     #[test]
