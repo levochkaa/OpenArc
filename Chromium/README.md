@@ -1,18 +1,13 @@
-# Chromium fork overrides
+# Chromium
 
-`Chromium/chromium_src` contains Brave-style upstream WebUI overrides for the
-project-local Chromium checkout.
+OpenArc's Chrome engine: Chrome's own framework (macOS) or executable (Windows, Linux) built from a plain Chromium
+checkout with OpenArc's changes. [docs/chrome-engine.md](../docs/chrome-engine.md) describes the engine,
+[docs/chromium-build.md](../docs/chromium-build.md) how it is built.
 
-Each file is a full copy of a CEF 158.0.7+g8900448 / Chromium 158.0.8127.108
-source with OpenArc's changes. `cef/patch/patches` holds CEF's own patches with
-OpenArc's changes folded in, applied before CEF's project generation.
-
-`./script/cef_remote_build.sh build` applies them on the Linux build host
-([docs/cef-build.md](../docs/cef-build.md)). On a Mac checkout, run
-`./script/chromium_source.sh apply-overrides`, or `package` to apply them before
-GN project generation and the CEF build. Override the Chromium checkout with
-`OPENARC_CHROMIUM_CHECKOUT` when intentionally moving the Chromium base.
-
-For an override at `Chromium/chromium_src/path/to/file.ts`, the script copies the
-upstream file to `path/to/file-chromium.ts` before replacing `path/to/file.ts`.
-That lets the override import upstream code with `./file-chromium.js`.
+- `VERSION`: the Chromium tag every target builds, one line (`158.0.8127.108`). The update automation moves it
+  ([docs/chromium-updates.md](../docs/chromium-updates.md)).
+- `engine/`: the layer (`openarc/`, linked into Chrome as `//openarc:core`), its hooks, branding, and the patches to
+  Chrome's own code (`patches/series` lists them in order, with the targets a patch is for when it is not for all).
+  `engine/apply.sh <src>` puts all of it into a checkout.
+- `chromium_src/`: full copies of Chromium files with OpenArc's changes, at the tag of `VERSION`, copied over the
+  tree by `apply.sh`. A file of OpenArc's own (`openarc_boost_colors.*`) sits beside them.
