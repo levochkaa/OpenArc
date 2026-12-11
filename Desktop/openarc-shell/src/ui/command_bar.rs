@@ -179,6 +179,12 @@ pub struct CommandBar {
     /// the typed text, which `typed` keeps meanwhile, as the AppKit interface's `previewDisplayText` does.
     chosen: bool,
     typed: Option<String>,
+    /// The field shows the selected row's text completing the typed text, the part it adds selected
+    /// (`inlineCompletionSuffix`).
+    completing: bool,
+    /// Delete took the completion off this typed text: it stays as typed, and the search comes first
+    /// (`removeInlineCompletion`).
+    completion_removed: Option<String>,
     _subscription: Subscription,
 }
 
@@ -223,6 +229,22 @@ fn field_text(suggestion: &Suggestion) -> Option<String> {
     }
 }
 
+/// What the field adds after the typed text when a row's field text starts with it, ignoring case and accents, as
+/// the Rust core's `inline_completion_suffix` finds it.
+fn inline_completion_suffix(text: &str, typed: &str) -> Option<String> {
+    use openarc_core::command_bar::{CoreCommandSuggestion, CoreCommandSuggestionKind};
+    let row = CoreCommandSuggestion {
+        kind: CoreCommandSuggestionKind::Url,
+        display_text: text.to_owned(),
+        resolved_url: String::new(),
+        command_id: None,
+        tab_ids: Vec::new(),
+        is_action: false,
+        completion_text: Some(text.to_owned()),
+    };
+    openarc_core::command_bar::inline_completion_suffix(&row, typed)
+}
+
 /// The chat page that asks `prompt`, as `BrowserChatURL.askURLString` writes it.
 fn ask_url(prompt: &str) -> String {
     let mut url = String::from("openarc://chat/?ask=");
@@ -250,9 +272,16 @@ impl CommandBar {
         let subscription = cx.subscribe(&input, |this, input, event: &TextInputEvent, cx| match event {
             // Typing over a row's address shown in the field goes on from it, as the AppKit field editor holds it.
             TextInputEvent::Changed => {
+                let text = input.read(cx).text().to_owned();
+                // Delete over the completed part leaves the typed text, now without a completion.
+                this.completion_removed =
+                    (this.completing && this.typed.as_deref() == Some(text.as_str())).then(|| text.clone());
+                this.completing = false;
                 this.typed = None;
                 this.chosen = false;
-                let query = input.read(cx).text().trim().to_owned();
+                // The new list starts at its top row, as AppKit's `handleQueryChange` selects it.
+                this.selected = 0;
+                let query = text.trim().to_owned();
                 cx.emit(CommandBarEvent::QueryChanged(query));
             }
             TextInputEvent::Confirmed => this.confirm(cx),
@@ -278,6 +307,8 @@ impl CommandBar {
             list_scroll: gpui::ScrollHandle::new(),
             chosen: false,
             typed: None,
+            completing: false,
+            completion_removed: None,
             _subscription: subscription,
         }
     }
@@ -343,20 +374,37 @@ impl CommandBar {
         self.typed.as_deref().unwrap_or_else(|| self.input.read(cx).text()).trim().to_owned()
     }
 
-    /// The field shows the row chosen with the keys, by its address or its search, once something is typed and it
-    /// differs from the typed text; commands and Ask in Chat leave the typed text.
+    /// Whether Delete just took the completion off the typed text, so the list puts the search first.
+    pub fn completion_removed(&self, cx: &App) -> bool {
+        self.completion_removed.as_deref().is_some_and(|removed| removed.trim() == self.query(cx))
+    }
+
+    /// The field shows the selected row by its address or its search once something is typed and it differs from
+    /// the typed text, when the row was chosen with the keys or its text starts with the typed text, which it then
+    /// completes, the added part selected (`previewDisplayText`, `inlineCompletionSuffix`); commands and Ask in
+    /// Chat leave the typed text.
     fn show_chosen(&mut self, cx: &mut Context<Self>) {
         let typed = self.typed.clone().unwrap_or_else(|| self.input.read(cx).text().to_owned());
-        let shown = self
-            .suggestions
-            .get(self.selected)
-            .filter(|_| self.chosen && !typed.is_empty())
-            .and_then(field_text)
+        let row_text = self.suggestions.get(self.selected).filter(|_| !typed.is_empty()).and_then(field_text);
+        let suffix = row_text
+            .as_ref()
+            .filter(|_| self.completion_removed.as_deref() != Some(typed.as_str()))
+            .and_then(|text| inline_completion_suffix(text, &typed));
+        let shown = row_text
+            .filter(|_| self.chosen || suffix.is_some())
             .filter(|shown| *shown != typed && !(*shown == typed.trim() && typed.trim() != typed));
+        self.completing = false;
         match shown {
             Some(shown) => {
                 self.typed.get_or_insert(typed);
-                self.input.update(cx, |input, cx| input.show_text(shown, cx));
+                match suffix {
+                    Some(suffix) => {
+                        self.completing = true;
+                        let from = shown.len().saturating_sub(suffix.len());
+                        self.input.update(cx, |input, cx| input.show_completion(shown, from, cx));
+                    }
+                    None => self.input.update(cx, |input, cx| input.show_text(shown, cx)),
+                }
             }
             None => {
                 if let Some(typed) = self.typed.take() {

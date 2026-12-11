@@ -86,6 +86,17 @@ impl TextInput {
         cx.notify();
     }
 
+    /// Shows `text` with what follows its first `from` bytes selected, without telling the field's owner: the
+    /// address a field completes the typed text to, the part it adds selected so the next key replaces it.
+    pub fn show_completion(&mut self, text: impl Into<SharedString>, from: usize, cx: &mut Context<Self>) {
+        self.content = text.into();
+        self.marked_range = None;
+        self.selection_reversed = false;
+        let from = if self.content.is_char_boundary(from) { from.min(self.content.len()) } else { self.content.len() };
+        self.selected_range = from..self.content.len();
+        cx.notify();
+    }
+
     /// Replaces the text; `select_all` selects it, as the address bar does with the current address.
     pub fn set_text(&mut self, text: impl Into<SharedString>, select_all: bool, cx: &mut Context<Self>) {
         self.content = text.into();

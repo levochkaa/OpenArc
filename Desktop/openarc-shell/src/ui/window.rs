@@ -422,6 +422,8 @@ pub struct BrowserWindow {
     tabs_by_page: HashMap<PageId, TabId>,
     /// Surfaces of closed tabs, kept until their pages finish closing.
     closing: HashMap<PageId, PageSurface>,
+    /// Delete took the command bar's completion off the typed text: its search comes first.
+    command_bar_completion_removed: bool,
     /// The window profile's extensions and the ones pinned beside Copy Link, read again as the window comes forward.
     extensions: Vec<crate::extensions::Extension>,
     pinned_extensions: Vec<crate::extensions::Extension>,
@@ -727,6 +729,7 @@ impl BrowserWindow {
             pages: HashMap::new(),
             tabs_by_page: HashMap::new(),
             closing: HashMap::new(),
+            command_bar_completion_removed: false,
             extensions: Vec::new(),
             pinned_extensions: Vec::new(),
             extension_popup: None,
@@ -2515,6 +2518,7 @@ impl BrowserWindow {
         let events = cx.subscribe_in(&bar, window, |this, bar, event: &CommandBarEvent, window, cx| match event {
             CommandBarEvent::QueryChanged(query) => {
                 let mode = bar.read(cx).mode.clone();
+                this.command_bar_completion_removed = bar.read(cx).completion_removed(cx);
                 let suggestions = this.suggestions_here(&mode, query, cx);
                 bar.update(cx, |bar, cx| bar.set_suggestions(suggestions, cx));
                 this.update_instant_answer(bar, query, cx);
@@ -2537,6 +2541,7 @@ impl BrowserWindow {
         };
         let query = bar.read(cx).query(cx);
         let mode = bar.read(cx).mode.clone();
+        self.command_bar_completion_removed = false;
         let suggestions = self.suggestions_here(&mode, &query, cx);
         bar.update(cx, |bar, cx| bar.set_suggestions(suggestions, cx));
         self.command_bar = Some(OpenCommandBar { bar, mode, focus_before, popup, _subscriptions: vec![events] });
@@ -2854,7 +2859,7 @@ impl BrowserWindow {
         let rows = command_bar_assemble(CoreCommandBarInput {
             query: query.to_owned(),
             field: query.to_owned(),
-            completion_removed: false,
+            completion_removed: self.command_bar_completion_removed,
             local: local.clone(),
             primary: primary.clone(),
             ai_search: self.asks_chat(query).then(|| CoreCommandSuggestion {
@@ -2969,6 +2974,7 @@ impl BrowserWindow {
         let bar = open.bar.clone();
         let mode = bar.read(cx).mode.clone();
         let query = bar.read(cx).query(cx);
+        self.command_bar_completion_removed = bar.read(cx).completion_removed(cx);
         let suggestions = self.suggestions_here(&mode, &query, cx);
         bar.update(cx, |bar, cx| bar.set_suggestions(suggestions, cx));
         self.fit_command_bar_popup(cx);

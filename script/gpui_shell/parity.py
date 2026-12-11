@@ -1174,6 +1174,12 @@ SCENARIO: list[dict] = [
     {"name": "command-bar", "keys": ["cmd", "t"], "settle": 0.8},
     {"name": "command-bar-typed", "type": "47731", "settle": 1.0},
     {"name": "command-bar-closed", "keys": ["escape"], "settle": 0.6},
+    # Typed text an open page's address starts with completes to that address, the added part selected; Delete
+    # takes the completion off and leaves the text as typed.
+    {"name": "command-bar-completed-open", "keys": ["cmd", "t"], "settle": 0.8},
+    {"name": "command-bar-completed", "type": "openarc-p", "settle": 1.2},
+    {"name": "command-bar-completion-removed", "keys": ["delete"], "settle": 1.0},
+    {"name": "command-bar-completed-closed", "keys": ["escape"], "settle": 0.6},
     # Typed text lists bookmarks and history after the open tabs; Command-Down and Command-Up move between pages,
     # searches and commands; the magnifier's menu lists the search engines and the latest searches.
     {"name": "command-bar-pages-open", "keys": ["cmd", "t"], "settle": 0.8},
