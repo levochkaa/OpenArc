@@ -170,6 +170,39 @@ The whole scenario runs after each change to shared code, so a fix in one place 
 
 ## Where it stands
 
+**The gaps left by the steps above 2 % (2026-12-11, 04:00–05:00, fresh builds, `--pointer` with the idle gate).**
+Closed in the shell: an Easel's or a note's tab sent to a page by its address now goes Back to the Easel, as AppKit's
+tab, which holds the engine's empty page under the canvas: the tab loads that page at its own address first and goes on
+to the address asked for once it has loaded; the editor takes the page's place while the tab is at its address, and the
+tab keeps its own title (`easel-page-back`, a new step, 25.1 % to 1.3 %). It needed the app's `openarc://` pages in the
+shell's Chrome engine on the Mac, which had none (an Easel's address ended on `about:blank`): `openarc-chrome` now
+hands the engine the pages `BrowserChromeEngineMain` serves, by host from the Rust core. The command bar completes typed
+text inline as AppKit's `inlineCompletionSuffix` does, the added part selected; Delete takes the completion off and
+puts the search first (`removeInlineCompletion`), and typing selects the top row again (`command-bar-completed` 1.2 %,
+`-completion-removed` 0.9 %, new steps). GPUI counted the space after a wrapped line's last word toward the width, so a
+line that just fits wrapped a word early, where Core Text lets the space hang (GPUI patch 0034; the Interface row's
+detail in `settings-general`). Settings' toolbar titles sit a point higher. The onboarding's selected tile strokes its
+edge half outside, moving nothing in it (its picture and title sat 2 pt down), and its checkboxes are 16 pt, gray
+without an outline when off in a background window. A disabled `NSButton` draws its tinted symbol at half its opacity
+again: Back and Forward without history were twice as bright as AppKit's, in the sidebar and the toolbar; while the
+toolbar is customized each item keeps that look. The toolbar palette's names keep a label's inset and line padding
+(80 pt, "Open Extensi…") and its hint sits 2 pt in at its frame's top. In AppKit: Settings' badges drew a filled
+symbol's inner mark white over its shape (a plain disc for Automatic Updates, a plain triangle, a plain shield); they
+draw in one piece now, as a template does.
+
+| Step | Before | After | Left |
+| --- | --- | --- | --- |
+| `easel-page-back` (new) | 25.1 % | 1.3 % | |
+| `command-bar-completed`, `-completion-removed` (new) | — | 1.2 %, 0.9 % | A row's favicon (Blue's loaded only in GPUI) |
+| `export-data`, `-sheet`, `-pane` | 4.6 %, 3.0 %, 1.8 % | 0.1 %, 0.1 %, 1.6 % | Settings' toolbar symbols draw about 1.5 pt shorter and lighter than AppKit's at the same 15 pt large scale |
+| `settings-general` | 2.1 % | 1.8 % | The same symbols |
+| `toolbar-customize` and the palette's steps | 2.1 % | 1.7 % | Blue's favicon; the names half a point low |
+| `onboarding-look`, `-import` | 2.2 %, 2.0 % | 0.8 %, 1.3 % | |
+| `easel-fixture`, `-all`, `-nudged`, `-cleared`, `-zoomed` | not played | 1.3 %, 2.1 %, 2.1 %, 1.3 %, 2.2 % | Selection outlines and glyph edges |
+| `plugin-consent` to `plugin-off` | not played | 0.0–1.0 %, `plugin-view` 2.8 % | `plugin-view`: glyph edges, its buttons half a point left; `plugin-toolbar` and `plugin-tab-menu` (pointer) skipped, someone used the Mac |
+| `blocked-page-open`, `blocked-page` | not played | 1.3 %, 0.2 % | |
+| `max-tidy-wave`, `max-tidy-done` | not played | 2.0 %, 2.3 % | The model grouped the tabs differently in each copy |
+
 **The steps above 2 %, played again (2026-12-11, 02:00–04:00, fresh builds).** With nobody at the Mac, `--pointer`
 and the idle gate, each in a group from the fixture with the steps it builds on. Found and fixed in the shell: Up,
 Down and ⌘↑/⌘↓ put the chosen row's address or search in the command bar's field, as AppKit's
@@ -206,14 +239,11 @@ links are read.
 | `settings-engine-relaunch` | 100 % | 0.1 % | |
 | `crash-peek-reloaded`, `devtools-split-open` | 70 %, 26.6 % | 0.2 %, 0.4 % | |
 | `webkit-addon-prompt` | 9.8 % | 0.1 % | |
-| `export-data` | 93 % | 4.6 % | Both save sheets alike, GPUI's a point higher on Settings, whose toolbar items sit a point lower than AppKit's |
-| `settings-general` | 2.1 % | 2.1 % | The Interface row's detail wraps a word earlier |
+| `export-data` | 93 % | 4.6 % | Both save sheets alike, GPUI's a point higher on Settings, whose toolbar items sit a point lower than AppKit's (closed, above) |
+| `settings-general` | 2.1 % | 2.1 % | The Interface row's detail wraps a word earlier (closed, above) |
 
-Not played again: `plugin-toolbar`, `plugin-view`, `easel-fixture-*`, `onboarding-look` (2.2 % in this run),
-`max-tidy-done`, `blocked-page-open` (2.0–2.9 %: glyph edges, a hover under a resting pointer that the parked
-pointer now avoids). Also found: an Easel tab sent to a page by its address goes Back to the Easel in AppKit and
-stays on the page in GPUI (the Easel is no page of the engine's history); GPUI's command bar completes no typed
-text inline (AppKit's `inlineCompletionSuffix`).
+Not played again in this run: `plugin-toolbar`, `plugin-view`, `easel-fixture-*`, `onboarding-look`, `max-tidy-done`,
+`blocked-page-open`; played in the run above.
 
 **The background run (2026-12-10, Debug build, `./build.sh build` and `parity.py prepare` fresh).** The whole
 scenario again after the night's changes, 606 steps in 31 groups of 20 in its order, each from the fixture, in the
