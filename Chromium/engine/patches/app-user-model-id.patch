@@ -1,0 +1,20 @@
+diff --git a/chrome/installer/util/shell_util.cc b/chrome/installer/util/shell_util.cc
+--- a/chrome/installer/util/shell_util.cc
++++ b/chrome/installer/util/shell_util.cc
+@@ -1783,6 +1783,16 @@
+ }
+ 
+ std::wstring ShellUtil::GetBrowserModelId(bool is_per_user_install) {
++  // OpenArc: the shell in Chrome's process gives the process OpenArc's
++  // AppUserModelID before it opens a window, and the installer gives its
++  // shortcuts the same one. Chrome's own windows (undocked DevTools) and its
++  // notifications take it too, so the taskbar and the notification center
++  // show them as OpenArc's.
++  base::win::ScopedCoMem<wchar_t> explicit_app_id;
++  if (SUCCEEDED(::GetCurrentProcessExplicitAppUserModelID(&explicit_app_id)) &&
++      explicit_app_id && *explicit_app_id) {
++    return std::wstring(explicit_app_id.get());
++  }
+   std::wstring app_id(install_static::GetBaseAppId());
+   std::wstring suffix;
+ 
