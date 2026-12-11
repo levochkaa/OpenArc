@@ -412,6 +412,67 @@ import UIKit
     #expect(bar.background.effect != nil)
 }
 
+/// Scrolls `scrolling` through `offsets` the way the phone shell does, with
+/// a bar of `travel` points whose every move makes WebKit report the page's
+/// offset again from inside the move, and returns the bar's share hidden.
+private func barHidden(
+    scrolling: inout BrowserMobileBarScrolling, through offsets: [CGFloat], travel: CGFloat = 44,
+    startingAt start: CGFloat = 0,
+) -> CGFloat {
+    var hidden = start
+    func scrolled(to offset: CGFloat) {
+        let delta = scrolling.offsetChanged(to: offset)
+        let movement = scrolling.barMovement(forPageDelta: delta)
+        guard movement != 0 else { return }
+        let next = min(max(hidden + movement / travel, 0), 1)
+        guard next != hidden else { return }
+        hidden = next
+        scrolled(to: offset)
+    }
+    for offset in offsets {
+        scrolled(to: offset)
+    }
+    return hidden
+}
+
+@Test func mobileBarSlidesPointForPointWhileThePageReportsItsOffsetAgain() {
+    var scrolling = BrowserMobileBarScrolling()
+    scrolling.reset(offset: 300)
+    let down = barHidden(scrolling: &scrolling, through: [301, 302, 303, 304])
+    #expect(abs(down - 4.0 / 44) < 0.0001, "Four points of page move the bar four points, not all the way")
+    #expect(scrolling.lastOffset == 304)
+
+    let half = barHidden(
+        scrolling: &scrolling,
+        through: Array(stride(from: 305, through: 322, by: 1)),
+        startingAt: down,
+    )
+    #expect(abs(half - 0.5) < 0.0001)
+}
+
+@Test func mobileBarComesBackOnlyAfterThePageMovesBackSevenPoints() {
+    var scrolling = BrowserMobileBarScrolling()
+    scrolling.reset(offset: 500)
+    let start: CGFloat = 0.5
+    let settling = barHidden(scrolling: &scrolling, through: [499, 498, 497, 496, 495, 494, 493], startingAt: start)
+    #expect(settling == start, "Seven points back leave the bar where it is")
+    let back = barHidden(scrolling: &scrolling, through: [492, 491], startingAt: settling)
+    #expect(abs(back - (start - 2.0 / 44)) < 0.0001, "Past seven points it follows the page again")
+}
+
+@Test func mobileBarScrollingKeepsItsSlackThroughRepeatedOffsets() {
+    var scrolling = BrowserMobileBarScrolling()
+    scrolling.reset(offset: 100)
+    for offset: CGFloat in [97, 97, 94, 94, 94] {
+        #expect(scrolling.barMovement(forPageDelta: scrolling.offsetChanged(to: offset)) == 0)
+    }
+    #expect(
+        scrolling.barMovement(forPageDelta: scrolling.offsetChanged(to: 92)) == -2,
+        "An offset reported twice does not start the count over",
+    )
+    #expect(scrolling.barMovement(forPageDelta: scrolling.offsetChanged(to: 93)) == 1, "Down moves it at once")
+}
+
 @MainActor @Test func mobileSearchPanelMovesOnlyWhenTheSuggestionsAreAtTheTop() {
     let panel = BrowserMobileSearchPanel(frame: CGRect(x: 0, y: 0, width: 402, height: 400))
     panel.prepare(text: "")

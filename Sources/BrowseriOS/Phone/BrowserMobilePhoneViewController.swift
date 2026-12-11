@@ -40,9 +40,6 @@ final class BrowserMobilePhoneViewController: UIViewController {
         controlPoint1: CGPoint(x: 0.25, y: 1), controlPoint2: CGPoint(x: 0.2, y: 1),
     )
 
-    /// How far the page scrolls back before a part-hidden bar starts back up.
-    private static let barReturnSlack: CGFloat = 7
-
     override var canBecomeFirstResponder: Bool { true }
 
     override var keyCommands: [UIKeyCommand]? {
@@ -206,8 +203,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     // Bar collapse while scrolling.
     private var scrollObservation: NSKeyValueObservation?
-    private var lastScrollY: CGFloat = 0
-    private var scrollTravel: CGFloat = 0
+    private var barScrolling = BrowserMobileBarScrolling()
     /// How far the bar has slid down with the page's scrolling, 0 to 1.
     private var barHidden: CGFloat = 0
     private var barSnap: DispatchWorkItem?
@@ -1083,8 +1079,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             }
             return
         }
-        lastScrollY = scrollView.contentOffset.y
-        scrollTravel = 0
+        barScrolling.reset(offset: scrollView.contentOffset.y + scrollView.adjustedContentInset.top)
         observedScrollView?.panGestureRecognizer.removeTarget(self, action: #selector(pagePanned(_:)))
         observedScrollView = scrollView
         scrollView.panGestureRecognizer.addTarget(self, action: #selector(pagePanned(_:)))
@@ -1095,7 +1090,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     private func scrolled(_ scrollView: UIScrollView) {
         let y = scrollView.contentOffset.y + scrollView.adjustedContentInset.top
-        defer { lastScrollY = y }
+        // Taken before the bar moves: moving it sets the page's obscured
+        // insets, and WebKit reports the same offset again from inside that.
+        let delta = barScrolling.offsetChanged(to: y)
         sampleBackdrop()
         guard mode == .browsing, scrollView.isTracking || scrollView.isDecelerating else { return }
         guard BrowserMobileSiteSettings.collapsesBar(onPage: workspace.selectedTab?.urlString) else {
@@ -1106,15 +1103,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
             setBarCollapsed(false, animated: true)
             return
         }
-        // The bar rides the scrolling point for point: down as the page moves
-        // up, back up as it moves down, the latter only after 7 points, so a
-        // finger settling does not bring it back.
-        let delta = y - lastScrollY
-        if delta.sign != scrollTravel.sign { scrollTravel = 0 }
-        scrollTravel += delta
-        if delta > 0 || scrollTravel < -Self.barReturnSlack {
+        // The bar rides the scrolling point for point.
+        let movement = barScrolling.barMovement(forPageDelta: delta)
+        if movement != 0 {
             let travel = expandedBarHeight - BrowserMobilePhoneBarView.height(safeBottom: safeBottom, collapsed: true)
-            setBarHidden(barHidden + delta / max(travel, 1))
+            setBarHidden(barHidden + movement / max(travel, 1))
         }
         scheduleBarSnap(scrollView)
     }
