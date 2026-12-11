@@ -2483,6 +2483,26 @@ output stream that still measures the page's sound (the audio, media and mini pl
 Open: Linux's `certificate-page`, `certificates` and `page-menu-closed` failed again (the keyboard back with the page
 after the inspector closed; see the third round), and Windows' `certificates` gave no chain once (example.com).
 
+Fifth round, 2026-12-11 night. Linux's `certificate-page`, `certificates` and `page-menu-closed` were the check's own
+Escape, not the inspector: the print step closed GTK's print dialog with `xdotool key --window`, which presses the key
+through the X server's keyboard while the window has the focus and sends the release to the window as an event once
+the press closed the dialog. The server then held Escape down and repeated it, about 450 times a run, into whichever
+window had the keyboard: the location bar the next step opened closed at once (the shell gave the page the keyboard
+back, so the typed address went into the page), and a later Escape came as a repeat that left the page's menu open. A
+focus trace (every change of the X input focus, 2 ms apart) showed the location bar's window getting the keyboard and
+the shell's and the page's windows taking it back 20 and 40 ms later; the docked inspector never had it. The check now
+gives the dialog the keyboard and presses Escape through the server's keyboard: the three steps passed in 3 of 3 full
+runs since. `location-allowed` failed in 1 of those runs and every run after WSL restarted: the page's answer comes
+from GeoClue, which WebKit starts on the system bus and which gives up (error 2) only after about 27 s, so the step
+now waits up to 40 s for it (2 of 2). Seen twice, under load, not understood yet: `dialog-answered` (the Return for the
+prompt reached no window; the prompt showed with its text selected), then `page-menu` behind it. Windows'
+`certificates` failed in 2 of 2 full runs: the certificate step navigates the tab a page opened (`opener-child`), and
+that page's receiver for the security domain's events was added before `SetNewWindow` gave the request its web view,
+after which it heard nothing (one event at creation, none for any later navigation). The receiver is added after it
+now: the steps up to the opened page and its navigation to example.com failed 2 of 2 before, passed 5 of 5 after (4
+certificates). The full Windows run could not be repeated after that: Windows Update restarted the laptop at 05:29
+and it stays at the lock screen, so the steps that need the foreground fail (`shortcut-from-page`).
+
 Checked live on Linux (WSL, Xvfb, 2026-12-10, launched on CEF): 21 of 21 steps. It found what kept WebKitGTK's
 pages from loading in that process: Chromium's fork handler gives every child of the browser process a new stack
 canary, also the ones GLib forks to start WebKit's processes, which aborted ("stack smashing detected") before
