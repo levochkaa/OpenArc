@@ -8,7 +8,7 @@ The page fills the screen, under the status bar and the bottom bar. The engine r
 
 The bottom bar (`BrowserMobilePhoneBarView`) is a blurred material over the page (`BrowserMobileBarMaterial`): `systemThinMaterialLight` on light pages, `systemThinMaterialDark` on dark ones, which keeps a red page's red where the ultra-thin one grays it. On light pages a wash over the material is strongest along the bar's top edge and thins toward the bottom of the screen, so a colored page shows more of its color low in the bar: white at 0.973 from 38% to 20% opacity. Dark pages get no wash. The page's own background color (WebKit's `underPageBackgroundColor`) decides: relative luminance under 0.179, where white and black text contrast the same, is dark. Until a page reports its background, a 32-pixel picture of the page under the bar decides. Over the app's own views (a page that could not load, a blank tab) the system appearance decides. Glyphs are white on dark and 21% gray on light.
 
-Under the status bar an opaque band takes the page's `theme-color`, or its background, so scrolled content never shows there; the status bar's text turns light over a dark band.
+Under the status bar an opaque band takes the color of a header the page pins to its top edge, else the page's `theme-color`, or its background, so scrolled content never shows there; the status bar's text turns light over a dark band. Pulled down for pull to refresh, the band keeps the pinned header's color while WebKit's rubber band makes the header read as unpinned, and the same page loaded again keeps it until its script reports, as Safari does.
 
 The bar holds three controls:
 

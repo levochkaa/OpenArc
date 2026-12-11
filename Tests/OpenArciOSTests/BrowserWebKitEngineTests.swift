@@ -350,6 +350,53 @@ import WebKit
         #expect(unpinned.statusColor.map(rgb) == [64, 64, 64])
     }
 
+    /// Pulled down past its top for pull to refresh, and loaded again, a
+    /// page keeps its pinned header's color in the bar above it, as Safari
+    /// does, instead of falling back to its theme-color meanwhile.
+    @Test func pullToRefreshKeepsThePinnedHeaderColor() async throws {
+        let fixture = try LocalBrowserHTTPFixture()
+        try await fixture.start()
+        defer { fixture.stop() }
+        let engine = BrowserWebKitEngine(dataStore: .nonPersistent())
+        defer { engine.shutdown() }
+        let window = try UIWindow(windowScene: #require(BrowserMobileTestScene.windowScene))
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 800)
+        engine.hostView.frame = window.bounds
+        window.addSubview(engine.hostView)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let recorder = MobileWebKitRecorder(engine: engine)
+        try engine.createTab(id: "one", url: fixture.url(path: "pinned"))
+        engine.selectTab(id: "one")
+        #expect(await eventually {
+            recorder.finished("one", title: "Pinned") && recorder.states["one"]?.topColor != nil
+        })
+        let view = try #require(engine.webView(for: "one"))
+        let scrollView = view.scrollView
+        // While WebKit rubber-bands the page, its pinned header no longer reads as pinned.
+        let reportNoHeader = "window.webkit.messageHandlers.openArcPageTools.postMessage({ topColor: null }); 0"
+        scrollView.contentOffset.y = -scrollView.adjustedContentInset.top - 120
+        #expect(BrowserWebKitEngine.isPulledPastTop(scrollView))
+        _ = try await view.evaluateJavaScript(reportNoHeader, in: nil, contentWorld: BrowserWebKitEngine.pageToolsWorld)
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(recorder.states["one"]?.statusColor.map(rgb) == [0, 0, 0], "Pulled, the bar keeps the header's black")
+        scrollView.contentOffset.y = -scrollView.adjustedContentInset.top
+        #expect(!BrowserWebKitEngine.isPulledPastTop(scrollView))
+
+        let before = recorder.history["one"]?.count ?? 0
+        engine.reload(id: "one")
+        #expect(await eventually {
+            (recorder.history["one"]?.count ?? 0) > before && recorder.finished("one", title: "Pinned")
+        })
+        try? await Task.sleep(for: .milliseconds(400))
+        let reloading = recorder.history["one"]?.dropFirst(before) ?? []
+        #expect(
+            reloading.allSatisfy { $0.statusColor.map(rgb) == [0, 0, 0] },
+            "Loading the same page again keeps the header's black",
+        )
+        #expect(recorder.states["one"]?.statusColor.map(rgb) == [0, 0, 0])
+    }
+
     /// Adaptive Dark Mode, the Mac's script, turns a light page dark from the
     /// start of the document, theme-color and pinned header included, so the
     /// status bar's band turns with it; a site turned off goes back at once.
@@ -703,6 +750,8 @@ import WebKit
     // MARK: Internal
 
     var states = [String: BrowserMobilePageState]()
+    /// Every state each page reported, in order.
+    var history = [String: [BrowserMobilePageState]]()
     var closedIDs = [String]()
     var eventCount = 0
 
@@ -711,7 +760,9 @@ import WebKit
             guard let self else { return }
             eventCount += 1
             switch event {
-            case .state(let id, let state): states[id] = state
+            case .state(let id, let state):
+                states[id] = state
+                history[id, default: []].append(state)
             case .closed(let id): closedIDs.append(id)
             case .activateRequested,
                  .httpAuthenticationFinished,

@@ -126,6 +126,8 @@ import WebKit
         var isRestoringDownloadedDocument = false
         var generation = 0
         var currentNavigation: WKNavigation?
+        /// The address of the document the page last committed.
+        var committedURL: URL?
         /// The page's frames whose Adaptive Dark Mode started, so a change reaches each of them.
         var adaptiveDarkModeFrames = [WKFrameInfo]()
         // Weak keys retain generation information while WebKit can deliver that
@@ -306,6 +308,11 @@ import WebKit
         }
         guard action.responds(to: NSSelectorFromString("_isUserInitiated")) else { return false }
         return action.value(forKey: "_isUserInitiated") as? Bool == true
+    }
+
+    /// The page is pulled down past its top, as for pull to refresh.
+    static func isPulledPastTop(_ scrollView: UIScrollView) -> Bool {
+        scrollView.contentOffset.y < -scrollView.adjustedContentInset.top - 0.5
     }
 
     private static func authenticationOrigin(_ space: URLProtectionSpace) -> String? {
@@ -966,7 +973,13 @@ import WebKit
         if body.keys.contains("topColor") {
             // Only the page now shown reports; an earlier document's color went with its commit.
             guard message.frameInfo.isMainFrame, record.allowsPageMetadata else { return }
-            record.state.topColor = Self.color(rgb: body["topColor"])
+            let color = Self.color(rgb: body["topColor"])
+            // Pulled down past its top, the page's pinned header no longer reads as
+            // pinned; the bar above keeps its color, as Safari's does, until the
+            // page is back and reports again.
+            if color != nil || !Self.isPulledPastTop(webView.scrollView) {
+                record.state.topColor = color
+            }
         }
         emit(record)
     }
@@ -1682,8 +1695,13 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
         record.hasAppliedTextZoom = false
         applyTextZoom(record)
         // A new document starts as itself: no reader, no translation, no
-        // header pinned until its script finds one.
-        record.state.topColor = nil
+        // header pinned until its script finds one. The same page loaded
+        // again (pull to refresh, Reload) keeps its header's color until its
+        // script reports, so the bar above does not flash the theme color.
+        if webView.url == nil || webView.url != record.committedURL {
+            record.state.topColor = nil
+        }
+        record.committedURL = webView.url
         record.state.canRead = false
         record.state.isReading = false
         record.state.isTranslated = false
