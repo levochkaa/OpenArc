@@ -26,7 +26,7 @@ target_compile_definitions(openarc_ladybird_host PRIVATE
 target_link_libraries(openarc_ladybird_host PRIVATE
     AK LibCore LibFileSystem LibGfx LibIPC LibMain LibThreading LibURL LibUnicode LibWebCommon LibWebView
     OpenSSL::Crypto OpenSSL::SSL
-    user32 gdi32 shell32 ws2_32
+    user32 gdi32 shell32 ws2_32 imm32 ole32
 )
 set_target_properties(openarc_ladybird_host PROPERTIES OUTPUT_NAME "openarc-ladybird")
 # No console window of its own; the shell keeps what it prints in a log.

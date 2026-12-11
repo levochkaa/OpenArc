@@ -541,6 +541,11 @@ void process_events(std::function<void(Event const&)> const& handler)
     }
 }
 
+void set_text_caret(std::uint64_t, bool, int, int, int, int)
+{
+    // XIM's input method shows its composition and candidates in a window of its own (XIMPreeditNothing).
+}
+
 void flush()
 {
     if (s_display)

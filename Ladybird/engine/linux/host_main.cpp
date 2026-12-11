@@ -407,14 +407,17 @@ struct Page {
 };
 
 // What a drop carries for the view once the page is done with it: its addresses, which the tab loads when the page
-// takes none of them (as the Mac app's view does).
+// takes none of them (as the Mac app's view does), and the plain text dragged from another app (Windows), which goes
+// into the text field it was dropped on.
 struct DragData : public Web::BrowserInputData {
-    explicit DragData(Vector<URL::URL> urls)
+    DragData(Vector<URL::URL> urls, String text)
         : urls(move(urls))
+        , text(move(text))
     {
     }
 
     Vector<URL::URL> urls;
+    String text;
 };
 
 static HashMap<u64, NonnullOwnPtr<Page>> s_pages;
@@ -724,6 +727,47 @@ static String const& open_child_page(Page& opener, Web::HTML::ActivateTab activa
     object.set("background"sv, activate_tab == Web::HTML::ActivateTab::No);
     emit("opened"sv, move(object));
     return page.view->handle();
+}
+
+// Text dragged from another app and dropped where the page left it alone: into the text field under the drop, at its
+// caret (a rich text field's at the drop), as the person typed it; a dragged link dropped anywhere else opens in the
+// tab. LibWeb's drag data takes only files from outside the page, so the page's own drop handler sees no text.
+static void drop_text(Page& page, Web::DevicePixelPoint position, String const& text, Optional<URL::URL> const& link)
+{
+    auto scale = page.view->device_pixel_ratio() * page.view->zoom_level();
+    auto x = position.x().value() / scale;
+    auto y = position.y().value() / scale;
+    auto link_text = link.has_value() && (link->scheme() == "http"sv || link->scheme() == "https"sv) ? link->serialize() : String {};
+    auto script = MUST(String::formatted(R"~~~((function (x, y, text, link) {{
+    let target = document.elementFromPoint(x, y);
+    while (target && target.shadowRoot) {{
+        const inner = target.shadowRoot.elementFromPoint(x, y);
+        if (!inner || inner === target)
+            break;
+        target = inner;
+    }}
+    const field = target instanceof HTMLTextAreaElement
+        || (target instanceof HTMLInputElement && /^(text|search|url|tel|password)$/.test(target.type));
+    if (field && !target.disabled && !target.readOnly) {{
+        target.focus();
+        const end = target.value.length;
+        target.setRangeText(text, target.selectionStart ?? end, target.selectionEnd ?? end, "end");
+        target.dispatchEvent(new InputEvent("input", {{ bubbles: true, inputType: "insertFromDrop", data: text }}));
+        return;
+    }}
+    if (target && target.isContentEditable) {{
+        target.focus();
+        const caret = document.caretPositionFromPoint ? document.caretPositionFromPoint(x, y) : null;
+        if (caret)
+            getSelection().collapse(caret.offsetNode, caret.offset);
+        document.execCommand("insertText", false, text);
+        return;
+    }}
+    if (link)
+        location.assign(link);
+}})({}, {}, {}, {}))~~~",
+        x, y, JsonValue { text }.serialized(), JsonValue { link_text }.serialized()));
+    page.view->run_javascript(script);
 }
 
 static void set_up_callbacks(Page& page)
@@ -1097,17 +1141,37 @@ static void set_up_callbacks(Page& page)
     // Keys the page left alone: the shell's shortcuts were kept from the page before it saw them.
     view.on_finish_handling_key_event = nullptr;
 
-    // A drop the page left alone opens what was dropped, the first in the tab and the rest in new tabs.
+    // A drop the page left alone opens what was dropped, the first in the tab and the rest in new tabs. Text goes into
+    // the text field it was dropped on instead, and a link's text too; a link dropped elsewhere opens.
     view.on_finish_handling_drag_event = [id](Web::DragEvent const& event) {
         auto* page = page_with_id(id);
         if (!page || event.type != Web::DragEvent::Type::Drop || !event.browser_data)
             return;
-        auto urls = as<DragData const>(*event.browser_data).urls;
+        auto const& data = as<DragData const>(*event.browser_data);
+        auto urls = data.urls;
+        if (!data.text.is_empty()) {
+            drop_text(*page, event.position, data.text, urls.is_empty() ? Optional<URL::URL> {} : urls.first());
+            return;
+        }
         for (size_t i = 0; i < urls.size(); ++i) {
             if (i == 0)
                 page->view->load_from_browser_ui(urls[i]);
             else
                 page->view->open_url_in_new_tab(urls[i], Web::HTML::ActivateTab::No);
+        }
+    };
+
+    // The input method shows its candidates beside the focused text field's caret.
+    view.on_input_method_state_change = [id] {
+        auto* page = page_with_id(id);
+        if (!page || !page->window)
+            return;
+        auto const& state = page->view->input_method_state();
+        if (state.is_enabled && state.caret_rect.has_value()) {
+            auto const& caret = *state.caret_rect;
+            OpenArcX11::set_text_caret(page->window, true, caret.x().value(), caret.y().value(), caret.width().value(), caret.height().value());
+        } else {
+            OpenArcX11::set_text_caret(page->window, false, 0, 0, 0, 0);
         }
     };
 
@@ -1281,7 +1345,7 @@ static Web::DragEvent drag_event(OpenArcX11::Event const& event)
         urls.append(url.release_value());
     }
     if (type == Web::DragEvent::Type::Drop)
-        browser_data = make<DragData>(move(urls));
+        browser_data = make<DragData>(move(urls), String::from_utf8_with_replacement_character(StringView { event.text.data(), event.text.size() }));
     auto button = Web::UIEvents::MouseButton::Primary;
     return { type, { event.x, event.y }, { event.root_x, event.root_y }, button, button, modifiers_from_state(event.state), move(files), move(browser_data) };
 }
@@ -1309,14 +1373,28 @@ static void handle_window_event(OpenArcX11::Event const& event)
         page->view->enqueue_input_event(mouse_event(Web::MouseEvent::Type::MouseUp, event.x, event.y, event.root_x, event.root_y, event.state, button_from_number(event.button), event.click_count));
         break;
     case Type::Wheel: {
-        // One notch scrolls three lines of 40 pixels, as the Qt UI's discrete wheel does.
-        static constexpr double notch = 120;
         auto mouse = mouse_event(Web::MouseEvent::Type::MouseWheel, event.x, event.y, event.root_x, event.root_y, event.state, Web::UIEvents::MouseButton::None, 0);
-        mouse.wheel_delta_x = event.wheel_x * notch;
-        mouse.wheel_delta_y = event.wheel_y * notch;
-        mouse.wheel_delta_precision = Web::WheelDeltaPrecision::Discrete;
-        mouse.wheel_tick_120ths_x = Web::wheel_tick_120ths_from_pixel_delta(mouse.wheel_delta_x, mouse.wheel_delta_precision);
-        mouse.wheel_tick_120ths_y = Web::wheel_tick_120ths_from_pixel_delta(mouse.wheel_delta_y, mouse.wheel_delta_precision);
+        if (event.wheel_pixels_x != 0 || event.wheel_pixels_y != 0) {
+            // Windows' distances: a wheel's steps (each 120ths of a notch) or a touchpad's continuous scrolling.
+            mouse.wheel_delta_x = event.wheel_pixels_x;
+            mouse.wheel_delta_y = event.wheel_pixels_y;
+            mouse.wheel_delta_precision = event.wheel_precise ? Web::WheelDeltaPrecision::Precise : Web::WheelDeltaPrecision::Discrete;
+            if (event.wheel_precise) {
+                mouse.wheel_tick_120ths_x = Web::wheel_tick_120ths_from_pixel_delta(mouse.wheel_delta_x, mouse.wheel_delta_precision);
+                mouse.wheel_tick_120ths_y = Web::wheel_tick_120ths_from_pixel_delta(mouse.wheel_delta_y, mouse.wheel_delta_precision);
+            } else {
+                mouse.wheel_tick_120ths_x = event.wheel_ticks_x;
+                mouse.wheel_tick_120ths_y = event.wheel_ticks_y;
+            }
+        } else {
+            // One notch scrolls three lines of 40 pixels, as the Qt UI's discrete wheel does.
+            static constexpr double notch = 120;
+            mouse.wheel_delta_x = event.wheel_x * notch;
+            mouse.wheel_delta_y = event.wheel_y * notch;
+            mouse.wheel_delta_precision = Web::WheelDeltaPrecision::Discrete;
+            mouse.wheel_tick_120ths_x = Web::wheel_tick_120ths_from_pixel_delta(mouse.wheel_delta_x, mouse.wheel_delta_precision);
+            mouse.wheel_tick_120ths_y = Web::wheel_tick_120ths_from_pixel_delta(mouse.wheel_delta_y, mouse.wheel_delta_precision);
+        }
         page->view->enqueue_input_event(move(mouse));
         break;
     }
@@ -1371,6 +1449,13 @@ static void handle_window_event(OpenArcX11::Event const& event)
     case Type::DragLeave:
     case Type::Drop:
         page->view->enqueue_input_event(drag_event(event));
+        break;
+    case Type::InputMethod:
+        // As Ladybird's Qt UI takes an input method's event: what it committed, then what it is still composing, shown
+        // in the page as marked text.
+        if (!event.text.empty())
+            page->view->commit_text_from_input_method(Utf16String::from_utf8_with_replacement_character(StringView { event.text.data(), event.text.size() }));
+        page->view->set_marked_text_from_input_method(Utf16String::from_utf8_with_replacement_character(StringView { event.preedit.data(), event.preedit.size() }));
         break;
     case Type::Resized:
         if (event.width > 0 && event.height > 0 && page->size != Gfx::IntSize { event.width, event.height }) {

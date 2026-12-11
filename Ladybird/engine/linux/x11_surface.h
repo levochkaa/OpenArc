@@ -37,6 +37,9 @@ struct Event {
         // The window took another size (`width` × `height`) from its parent (Windows: the shell's holder fits its
         // children to itself).
         Resized,
+        // The input method's composition (Windows): `text` committed, then `preedit` shown in the page as the marked
+        // text (empty: none).
+        InputMethod,
     };
     Type type { Type::MouseMove };
     std::uint64_t window { 0 };
@@ -54,6 +57,14 @@ struct Event {
     // Wheel notches: down and right are positive.
     int wheel_x { 0 };
     int wheel_y { 0 };
+    // Where the platform reports less than whole notches (Windows): the distance in pixels and in 120ths of a notch,
+    // down and right positive, and whether it is a touchpad's continuous scrolling rather than a wheel's steps. Used in
+    // place of the notches when not zero.
+    double wheel_pixels_x { 0 };
+    double wheel_pixels_y { 0 };
+    double wheel_ticks_x { 0 };
+    double wheel_ticks_y { 0 };
+    bool wheel_precise { false };
     // The key's symbol with the modifiers applied, and the one without them (a letter's lower case).
     unsigned keysym { 0 };
     unsigned base_keysym { 0 };
@@ -61,9 +72,12 @@ struct Event {
     unsigned keycode { 0 };
     // The text the key types, as one code point (0 for none).
     std::uint32_t code_point { 0 };
-    // The text the key typed through the input method (UTF-8), which may be a whole composition committed at once.
+    // The text the key typed through the input method (UTF-8), which may be a whole composition committed at once;
+    // for InputMethod the committed text, for a drag the plain text dragged (Windows).
     std::string text;
-    // What is dragged: the addresses of its text/uri-list.
+    // The input method's composition still being typed (UTF-8).
+    std::string preedit;
+    // What is dragged: the addresses of its text/uri-list (files, and on Windows a dragged link).
     std::vector<std::string> uris;
     bool repeat { false };
 };
@@ -109,6 +123,9 @@ enum class Cursor {
     Hidden,
 };
 void set_cursor(std::uint64_t window, Cursor);
+// Where the focused text field's caret is in the window (`editing` false: no text field has the focus), so the input
+// method shows its candidates beside it. Windows only; X's input method shows its own window.
+void set_text_caret(std::uint64_t window, bool editing, int x, int y, int width, int height);
 
 // Hands every pending event to `handler`.
 void process_events(std::function<void(Event const&)> const& handler);

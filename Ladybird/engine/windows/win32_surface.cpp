@@ -5,7 +5,9 @@
  * does nothing but pump their messages: a child window of another process shares its input queue with the shell's
  * window, so a host busy in Ladybird's event loop must never keep the shell waiting. The thread hands its events to
  * Ladybird's loop through a queue and a socket the loop watches, and reports each key as the X keysym, X keycode and
- * modifier state X would, so the host's key handling (linux/host_keys.cpp) serves both platforms.
+ * modifier state X would, so the host's key handling (linux/host_keys.cpp) serves both platforms. An input method's
+ * composition goes to the page as its marked text (IMM32), a touchpad's scrolling as pixels, and what other apps drag
+ * over a page (files, links, text) comes through OLE.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -21,7 +23,10 @@
 #endif
 #include <winsock2.h>
 #include <windows.h>
+#include <imm.h>
+#include <ole2.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <windowsx.h>
 
 #include <algorithm>
@@ -48,6 +53,12 @@ constexpr wchar_t page_class_name[] = L"OpenArcLadybirdPage";
 constexpr wchar_t control_class_name[] = L"OpenArcLadybirdControl";
 // A call the main thread runs on the windows' thread: lParam points at a std::function<void()>.
 constexpr UINT call_message = WM_APP + 1;
+// The focused text field's caret moved: the input method's candidates follow it.
+constexpr UINT caret_message = WM_APP + 2;
+// Ladybird's Qt UI scrolls 40 pixels a line.
+constexpr double pixels_per_line = 40;
+// How long after a touchpad's fraction of a notch a whole notch still counts as its continuous scrolling.
+constexpr auto precise_wheel_lasts = std::chrono::milliseconds(300);
 
 // The system cursors' ids, which the headers declare as narrow strings unless UNICODE is defined.
 template<typename Id>
@@ -65,9 +76,12 @@ struct WindowState {
     HCURSOR cursor { nullptr };
     bool hide_cursor { false };
     bool tracking_leave { false };
-    // Wheel turns short of a notch (touchpads report a fraction at a time).
-    int wheel_x_rest { 0 };
-    int wheel_y_rest { 0 };
+    // When the wheel last turned less than a notch (a touchpad's continuous scrolling).
+    std::chrono::steady_clock::time_point precise_wheel_at {};
+    // The input method's composition, and the focused text field's caret in the window.
+    bool composing { false };
+    bool editing { false };
+    RECT caret {};
 };
 
 // The page windows; the frame parts are written by the main thread and read by the windows' thread.
@@ -430,40 +444,273 @@ void post_text(HWND window, std::wstring const& typed)
     post(std::move(event));
 }
 
-void post_drop(HWND window, HDROP drop)
+std::string utf8_of(std::wstring const& text)
 {
-    POINT point {};
-    DragQueryPoint(drop, &point);
-    Event event;
-    fill_position(event, window, point.x, point.y);
-    auto count = DragQueryFileW(drop, 0xffffffff, nullptr, 0);
-    for (UINT i = 0; i < count; ++i) {
-        auto length = DragQueryFileW(drop, i, nullptr, 0);
-        std::wstring path(length + 1, L'\0');
-        DragQueryFileW(drop, i, path.data(), length + 1);
-        path.resize(length);
-        // file:///C:/folder/name, the separators turned and what URLs may not hold escaped.
-        std::string uri = "file:///";
-        std::string utf8;
-        for (auto code_point : printable_code_points(path))
-            append_utf8(utf8, code_point == '\\' ? '/' : code_point);
-        static constexpr char hex[] = "0123456789ABCDEF";
-        for (unsigned char c : utf8) {
-            if (std::isalnum(c) || std::strchr("/:-._~", c)) {
-                uri += static_cast<char>(c);
-            } else {
-                uri += '%';
-                uri += hex[c >> 4];
-                uri += hex[c & 15];
-            }
+    std::string utf8;
+    for (auto code_point : printable_code_points(text))
+        append_utf8(utf8, code_point);
+    return utf8;
+}
+
+// A file's path as its address: file:///C:/folder/name, the separators turned and what URLs may not hold escaped.
+std::string file_uri(std::wstring const& path)
+{
+    std::string uri = "file:///";
+    std::string utf8;
+    for (auto code_point : printable_code_points(path))
+        append_utf8(utf8, code_point == '\\' ? '/' : code_point);
+    static constexpr char hex[] = "0123456789ABCDEF";
+    for (unsigned char c : utf8) {
+        if (std::isalnum(c) || std::strchr("/:-._~", c)) {
+            uri += static_cast<char>(c);
+        } else {
+            uri += '%';
+            uri += hex[c >> 4];
+            uri += hex[c & 15];
         }
-        event.uris.push_back(uri);
     }
-    DragFinish(drop);
-    event.type = Event::Type::DragEnter;
-    post(event);
-    event.type = Event::Type::Drop;
+    return uri;
+}
+
+// What another app drags over a page: its files' and link's addresses, and its plain text.
+struct Dragged {
+    std::vector<std::string> uris;
+    std::string text;
+
+    bool empty() const { return uris.empty() && text.empty(); }
+};
+
+// The UTF-16 text an HGLOBAL of the data object holds, up to its end or its first NUL.
+std::wstring global_text(IDataObject* data, CLIPFORMAT format)
+{
+    FORMATETC request { format, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
+    STGMEDIUM medium {};
+    if (FAILED(data->GetData(&request, &medium)))
+        return {};
+    std::wstring text;
+    if (auto* units = static_cast<wchar_t const*>(GlobalLock(medium.hGlobal))) {
+        auto capacity = GlobalSize(medium.hGlobal) / sizeof(wchar_t);
+        text.assign(units, std::find(units, units + capacity, L'\0'));
+        GlobalUnlock(medium.hGlobal);
+    }
+    ReleaseStgMedium(&medium);
+    return text;
+}
+
+std::wstring trimmed(std::wstring const& text)
+{
+    auto first = text.find_first_not_of(L" \t\r\n");
+    if (first == std::wstring::npos)
+        return {};
+    return text.substr(first, text.find_last_not_of(L" \t\r\n") - first + 1);
+}
+
+Dragged read_dragged(IDataObject* data)
+{
+    Dragged dragged;
+    FORMATETC files { CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
+    STGMEDIUM medium {};
+    if (SUCCEEDED(data->GetData(&files, &medium))) {
+        auto drop = static_cast<HDROP>(medium.hGlobal);
+        auto count = DragQueryFileW(drop, 0xffffffff, nullptr, 0);
+        for (UINT i = 0; i < count; ++i) {
+            auto length = DragQueryFileW(drop, i, nullptr, 0);
+            std::wstring path(length + 1, L'\0');
+            DragQueryFileW(drop, i, path.data(), length + 1);
+            path.resize(length);
+            dragged.uris.push_back(file_uri(path));
+        }
+        ReleaseStgMedium(&medium);
+    }
+    // A link: a browser's (its address in the shell's format, CFSTR_INETURLW) or text that is one web address.
+    static auto const link_format = static_cast<CLIPFORMAT>(RegisterClipboardFormatW(L"UniformResourceLocatorW"));
+    auto text = global_text(data, CF_UNICODETEXT);
+    auto link = trimmed(global_text(data, link_format));
+    if (link.empty()) {
+        auto candidate = trimmed(text);
+        bool web = candidate.rfind(L"http://", 0) == 0 || candidate.rfind(L"https://", 0) == 0;
+        if (web && candidate.find_first_of(L" \t\r\n") == std::wstring::npos)
+            link = candidate;
+    }
+    if (!link.empty())
+        dragged.uris.push_back(utf8_of(link));
+    if (text.empty())
+        text = link;
+    // The text keeps its lines.
+    for (size_t i = 0; i < text.size(); ++i) {
+        std::uint32_t unit = text[i];
+        if (unit >= 0xd800 && unit <= 0xdbff && i + 1 < text.size() && text[i + 1] >= 0xdc00 && text[i + 1] <= 0xdfff) {
+            unit = 0x10000 + ((unit - 0xd800) << 10) + (text[i + 1] - 0xdc00);
+            ++i;
+        }
+        if (unit == '\r')
+            continue;
+        if (unit < 0x20 && unit != '\n' && unit != '\t')
+            continue;
+        append_utf8(dragged.text, unit);
+    }
+    return dragged;
+}
+
+// Pages take what other apps drag over them through OLE: files, links and text.
+class DropTarget final : public IDropTarget {
+public:
+    explicit DropTarget(HWND window)
+        : m_window(window)
+    {
+    }
+
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID interface_id, void** object) override
+    {
+        if (interface_id == IID_IUnknown || interface_id == IID_IDropTarget) {
+            *object = static_cast<IDropTarget*>(this);
+            AddRef();
+            return S_OK;
+        }
+        *object = nullptr;
+        return E_NOINTERFACE;
+    }
+
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++m_references; }
+
+    ULONG STDMETHODCALLTYPE Release() override
+    {
+        auto references = --m_references;
+        if (!references)
+            delete this;
+        return references;
+    }
+
+    HRESULT STDMETHODCALLTYPE DragEnter(IDataObject* data, DWORD keys, POINTL point, DWORD* effect) override
+    {
+        m_dragged = read_dragged(data);
+        m_last = point;
+        if (!m_dragged.empty())
+            post_drag(Event::Type::DragEnter, keys, point, m_dragged);
+        *effect = effect_for(*effect);
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE DragOver(DWORD keys, POINTL point, DWORD* effect) override
+    {
+        if (!m_dragged.empty() && (point.x != m_last.x || point.y != m_last.y))
+            post_drag(Event::Type::DragMove, keys, point, {});
+        m_last = point;
+        *effect = effect_for(*effect);
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE DragLeave() override
+    {
+        if (!m_dragged.empty())
+            post_drag(Event::Type::DragLeave, 0, m_last, {});
+        m_dragged = {};
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE Drop(IDataObject* data, DWORD keys, POINTL point, DWORD* effect) override
+    {
+        // Some apps put their data on the object only for the drop.
+        auto dragged = read_dragged(data);
+        if (dragged.empty())
+            dragged = std::move(m_dragged);
+        m_dragged = {};
+        *effect = dragged.empty() ? DROPEFFECT_NONE : effect_for(*effect, false);
+        if (!dragged.empty())
+            post_drag(Event::Type::Drop, keys, point, std::move(dragged));
+        return S_OK;
+    }
+
+private:
+    DWORD effect_for(DWORD allowed, bool check_dragged = true) const
+    {
+        if (check_dragged && m_dragged.empty())
+            return DROPEFFECT_NONE;
+        if (allowed & DROPEFFECT_COPY)
+            return DROPEFFECT_COPY;
+        if (allowed & DROPEFFECT_LINK)
+            return DROPEFFECT_LINK;
+        return DROPEFFECT_NONE;
+    }
+
+    void post_drag(Event::Type type, DWORD keys, POINTL point, Dragged dragged)
+    {
+        POINT client { point.x, point.y };
+        ScreenToClient(m_window, &client);
+        Event event;
+        event.type = type;
+        fill_position(event, m_window, client.x, client.y);
+        event.state = modifier_state(keys, true);
+        event.uris = std::move(dragged.uris);
+        event.text = std::move(dragged.text);
+        post(std::move(event));
+    }
+
+    HWND m_window;
+    std::atomic<ULONG> m_references { 1 };
+    Dragged m_dragged;
+    POINTL m_last {};
+};
+
+std::wstring composition_text(HIMC context, DWORD which)
+{
+    auto bytes = ImmGetCompositionStringW(context, which, nullptr, 0);
+    if (bytes <= 0)
+        return {};
+    std::wstring text(static_cast<size_t>(bytes) / sizeof(wchar_t), L'\0');
+    ImmGetCompositionStringW(context, which, text.data(), static_cast<DWORD>(bytes));
+    return text;
+}
+
+// The input method's composition and candidate windows beside the focused text field's caret.
+void place_candidates(HWND window)
+{
+    RECT caret {};
+    {
+        std::lock_guard lock { s_windows_lock };
+        auto* state = state_for(window);
+        if (!state || !state->editing)
+            return;
+        caret = state->caret;
+    }
+    auto context = ImmGetContext(window);
+    if (!context)
+        return;
+    COMPOSITIONFORM composition {};
+    composition.dwStyle = CFS_POINT;
+    composition.ptCurrentPos = { caret.left, caret.top };
+    ImmSetCompositionWindow(context, &composition);
+    CANDIDATEFORM candidates {};
+    candidates.dwIndex = 0;
+    candidates.dwStyle = CFS_EXCLUDE;
+    candidates.ptCurrentPos = { caret.left, caret.bottom };
+    candidates.rcArea = caret;
+    ImmSetCandidateWindow(context, &candidates);
+    ImmReleaseContext(window, context);
+}
+
+void post_input_method(HWND window, std::wstring const& committed, std::wstring const& preedit)
+{
+    Event event;
+    event.type = Event::Type::InputMethod;
+    event.window = reinterpret_cast<std::uint64_t>(window);
+    event.text = utf8_of(committed);
+    event.preedit = utf8_of(preedit);
     post(std::move(event));
+}
+
+// Pixels a wheel's 120th of a notch scrolls: the system's lines a notch (characters, sideways) of 40 pixels each, or
+// the window's height for a page a notch.
+double wheel_pixels_per_tick(HWND window, bool sideways)
+{
+    UINT lines = 3;
+    SystemParametersInfoW(sideways ? SPI_GETWHEELSCROLLCHARS : SPI_GETWHEELSCROLLLINES, 0, &lines, 0);
+    if (lines == WHEEL_PAGESCROLL) {
+        RECT client {};
+        GetClientRect(window, &client);
+        return static_cast<double>(sideways ? client.right : client.bottom) / WHEEL_DELTA;
+    }
+    return lines * pixels_per_line / WHEEL_DELTA;
 }
 
 void post_mouse(HWND window, Event::Type type, int button, WPARAM wparam, LPARAM lparam)
@@ -621,24 +868,32 @@ LRESULT CALLBACK page_procedure(HWND window, UINT message, WPARAM wparam, LPARAM
         fill_position(event, window, point.x, point.y);
         event.state = modifier_state(GET_KEYSTATE_WPARAM(wparam), true);
         auto delta = GET_WHEEL_DELTA_WPARAM(wparam);
+        if (!delta)
+            return 0;
         {
+            // A touchpad (and a free-spinning wheel) turns less than a notch at a time: that scrolls as far,
+            // continuously, as a touchpad does in other apps; whole notches scroll in steps.
             std::lock_guard lock { s_windows_lock };
             auto* state = state_for(window);
             if (!state)
                 return 0;
-            // Up and left turn positive on Windows; X's notches count down and right.
-            if (message == WM_MOUSEWHEEL) {
-                state->wheel_y_rest -= delta;
-                event.wheel_y = state->wheel_y_rest / WHEEL_DELTA;
-                state->wheel_y_rest %= WHEEL_DELTA;
-            } else {
-                state->wheel_x_rest += delta;
-                event.wheel_x = state->wheel_x_rest / WHEEL_DELTA;
-                state->wheel_x_rest %= WHEEL_DELTA;
-            }
+            auto now = std::chrono::steady_clock::now();
+            if (delta % WHEEL_DELTA != 0)
+                state->precise_wheel_at = now;
+            event.wheel_precise = now - state->precise_wheel_at < precise_wheel_lasts;
         }
-        if (event.wheel_x || event.wheel_y)
-            post(std::move(event));
+        // Up turns positive on Windows, and right; Ladybird's distances count down and right.
+        bool sideways = message == WM_MOUSEHWHEEL;
+        double ticks = sideways ? delta : -delta;
+        auto pixels = ticks * wheel_pixels_per_tick(window, sideways);
+        if (sideways) {
+            event.wheel_ticks_x = ticks;
+            event.wheel_pixels_x = pixels;
+        } else {
+            event.wheel_ticks_y = ticks;
+            event.wheel_pixels_y = pixels;
+        }
+        post(std::move(event));
         return 0;
     }
     case WM_KEYUP:
@@ -681,9 +936,58 @@ LRESULT CALLBACK page_procedure(HWND window, UINT message, WPARAM wparam, LPARAM
         post(std::move(event));
         return 0;
     }
-    case WM_DROPFILES:
-        post_drop(window, reinterpret_cast<HDROP>(wparam));
+    case WM_IME_SETCONTEXT:
+        // The page shows the composition as its marked text; the input method shows only its candidates.
+        lparam &= ~ISC_SHOWUICOMPOSITIONWINDOW;
+        break;
+    case WM_IME_STARTCOMPOSITION: {
+        {
+            std::lock_guard lock { s_windows_lock };
+            if (auto* state = state_for(window))
+                state->composing = true;
+        }
+        place_candidates(window);
         return 0;
+    }
+    case WM_IME_COMPOSITION: {
+        // What the input method committed and what it is still composing; left to DefWindowProcW, the commit would come
+        // back as characters too.
+        std::wstring committed;
+        std::wstring preedit;
+        if (auto context = ImmGetContext(window)) {
+            if (lparam & GCS_RESULTSTR)
+                committed = composition_text(context, GCS_RESULTSTR);
+            if (lparam & GCS_COMPSTR)
+                preedit = composition_text(context, GCS_COMPSTR);
+            ImmReleaseContext(window, context);
+        }
+        post_input_method(window, committed, preedit);
+        place_candidates(window);
+        return 0;
+    }
+    case WM_IME_ENDCOMPOSITION: {
+        // A composition dropped without a commit (Escape) leaves no marked text behind.
+        bool composing = false;
+        {
+            std::lock_guard lock { s_windows_lock };
+            if (auto* state = state_for(window)) {
+                composing = state->composing;
+                state->composing = false;
+            }
+        }
+        if (composing)
+            post_input_method(window, {}, {});
+        return 0;
+    }
+    case WM_IME_CHAR:
+        // Committed text came in WM_IME_COMPOSITION already.
+        return 0;
+    case caret_message:
+        place_candidates(window);
+        return 0;
+    case WM_DESTROY:
+        RevokeDragDrop(window);
+        break;
     case WM_SIZE: {
         // The shell's holder fits its children to itself; the page lays out at the new size.
         Event event;
@@ -743,6 +1047,8 @@ void handle_key_down(MSG const& message)
 void thread_main(std::promise<void>* ready)
 {
     SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    // Drops from other apps (RegisterDragDrop) need OLE in this thread's apartment.
+    OleInitialize(nullptr);
     auto instance = GetModuleHandleW(nullptr);
     WNDCLASSEXW page_class {};
     page_class.cbSize = sizeof(page_class);
@@ -845,7 +1151,7 @@ std::uint64_t create_window(std::uint64_t parent, int width, int height)
         }
         // Layered, so the window has a surface of its own: the shell's window draws with DirectComposition and
         // has no redirection surface, where a child window's GDI drawing would not show.
-        window = CreateWindowExW(WS_EX_NOPARENTNOTIFY | WS_EX_ACCEPTFILES | WS_EX_LAYERED, page_class_name, L"",
+        window = CreateWindowExW(WS_EX_NOPARENTNOTIFY | WS_EX_LAYERED, page_class_name, L"",
             WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN, 0, 0, width > 0 ? width : 1, height > 0 ? height : 1,
             reinterpret_cast<HWND>(parent), nullptr, GetModuleHandleW(nullptr), nullptr);
         if (window)
@@ -855,6 +1161,11 @@ std::uint64_t create_window(std::uint64_t parent, int width, int height)
             auto state = std::make_unique<WindowState>();
             state->cursor = LoadCursorW(nullptr, cursor_resource(IDC_ARROW));
             s_windows[window] = std::move(state);
+        }
+        if (window) {
+            auto* target = new DropTarget(window);
+            RegisterDragDrop(window, target);
+            target->Release();
         }
     });
     return reinterpret_cast<std::uint64_t>(window);
@@ -983,6 +1294,23 @@ void set_cursor(std::uint64_t window, Cursor cursor)
         if (WindowFromPoint(point) == handle)
             SetCursor(cursor == Cursor::Hidden ? nullptr : system_cursor);
     });
+}
+
+void set_text_caret(std::uint64_t window, bool editing, int x, int y, int width, int height)
+{
+    if (!window)
+        return;
+    auto handle = reinterpret_cast<HWND>(window);
+    {
+        std::lock_guard lock { s_windows_lock };
+        auto* state = state_for(handle);
+        if (!state)
+            return;
+        state->editing = editing;
+        state->caret = { x, y, x + std::max(width, 1), y + std::max(height, 1) };
+    }
+    if (editing)
+        PostMessageW(handle, caret_message, 0, 0);
 }
 
 void process_events(std::function<void(Event const&)> const& handler)
