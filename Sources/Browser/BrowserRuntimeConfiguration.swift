@@ -5,20 +5,17 @@ import Foundation
 @objcMembers public final class BrowserRuntimeConfiguration: NSObject {
     // MARK: Public
 
-    public let frameworkPath: String
     public let mainBundlePath: String
     public let rootCachePath: String
     public let cachePath: String
     public let sessionStoragePath: String
 
     private init(
-        frameworkPath: String,
         mainBundlePath: String,
         rootCachePath: String,
         cachePath: String,
         sessionStoragePath: String,
     ) {
-        self.frameworkPath = frameworkPath
         self.mainBundlePath = mainBundlePath
         self.rootCachePath = rootCachePath
         self.cachePath = cachePath
@@ -30,10 +27,6 @@ import Foundation
         let fileManager = FileManager.default
         let webAppConfiguration = BrowserWebAppConfiguration.current()
         let bundlePath = webAppConfiguration?.hostBundleURL.path ?? Bundle.main.bundlePath
-        let frameworksPath = URL(fileURLWithPath: bundlePath, isDirectory: true)
-            .appendingPathComponent("Contents/Frameworks", isDirectory: true)
-        let frameworkPath = frameworksPath
-            .appendingPathComponent("Chromium Embedded Framework.framework", isDirectory: true)
         guard let applicationSupportPath = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)
             .first
         else {
@@ -65,7 +58,6 @@ import Foundation
         BrowserNativeMessagingHostInstaller.removeApplePasswordManagerHost(in: rootCachePath, fileManager: fileManager)
 
         return BrowserRuntimeConfiguration(
-            frameworkPath: frameworkPath.path,
             mainBundlePath: bundlePath,
             rootCachePath: rootCachePath.path,
             cachePath: cachePath.path,

@@ -194,7 +194,7 @@ import Testing
         f.model.setUserTitleOverride("Unsaved", forTabID: f.id("a"))
         #expect(!f.model.prepareSessionForClosure())
         #expect(!f.model.isShuttingDown)
-        #expect(f.driver.prepareForCefShutdownCount == 0)
+        #expect(f.driver.prepareForEngineShutdownCount == 0)
         let attempts = f.store.attemptedSessionWriteBatches.count
         f.model.discardUnsavedSessionForClosure()
         #expect(f.model.prepareSessionForClosure())
@@ -231,7 +231,7 @@ import Testing
         f.model.prepareForTermination()
         #expect(!f.model.isShuttingDown)
         #expect(f.model.hasUncommittedSessionWrites)
-        #expect(f.driver.prepareForCefShutdownCount == 0)
+        #expect(f.driver.prepareForEngineShutdownCount == 0)
         f.store.sessionWriteError = nil
         f.model.setUserTitleOverride("Still editable", forTabID: f.id("a"))
         #expect(f.store.savedSnapshots.last?.tabs.first?.userTitleOverride == "Still editable")
@@ -253,8 +253,8 @@ import Testing
         #expect(!allowed)
         #expect(!healthy.model.isShuttingDown)
         #expect(!failed.model.isShuttingDown)
-        #expect(healthy.driver.prepareForCefShutdownCount == 0)
-        #expect(failed.driver.prepareForCefShutdownCount == 0)
+        #expect(healthy.driver.prepareForEngineShutdownCount == 0)
+        #expect(failed.driver.prepareForEngineShutdownCount == 0)
         healthy.model.setUserTitleOverride("Healthy still editable", forTabID: healthy.id("a"))
         #expect(healthy.store.savedSnapshots.last?.tabs.first?.userTitleOverride == "Healthy still editable")
         failed.store.sessionWriteError = nil

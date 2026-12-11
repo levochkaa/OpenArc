@@ -6,7 +6,6 @@ source "$ROOT_DIR/script/sparkle_tools.sh"
 PROJECT_NAME="OpenArc"
 SCHEME="OpenArc"
 APP_NAME="OpenArc"
-HELPER_NAME="OpenArc Helper"
 CONFIGURATION="${CONFIGURATION:-Debug}"
 DERIVED_DATA_PATH="$ROOT_DIR/.build/xcode"
 IOS_SCHEME="OpenArciOS"
@@ -47,7 +46,7 @@ Actions:
   logs, run-logs        Run this worktree and stream its main-process logs.
   telemetry             Run this worktree and stream its main-process telemetry.
   verify                Run this worktree and verify that its process starts.
-  prepare-worktree      Link reusable Chromium, CEF, and Sparkle artifacts from the main checkout.
+  prepare-worktree      Link reusable Sparkle tools from the main checkout.
   status                Show this worktree's build, runtime, and Chromium artifact state.
 
 Options:
@@ -59,22 +58,23 @@ Options:
   --all                 For test, also run the tests that need the active app (key windows, focus),
                         marked OpenArcTestEnvironment.focusTrait; none exist yet. The test process may
                         then become active and take the keyboard. Without it, it never can.
-  --runtime-suffix ID   Override the stable per-worktree CEF/session identity.
+  --runtime-suffix ID   Override the stable per-worktree Chromium data/session identity.
                         Such an instance syncs only when OPENARC_SYNC_BASE_URL is set.
   --ios-destination DEST
                         Simulator destination, e.g. 'platform=iOS Simulator,id=UUID'.
                         Required for ios-test; ios-build defaults to a generic simulator.
   --chromium-artifact-source PATH
-                        Link Chromium/CEF artifacts from PATH instead of the main checkout.
-  --refresh             For prepare-worktree, replace existing local artifacts or links.
+                        Stage the Chrome engine exported in the checkout at PATH
+                        (PATH/ThirdParty/chrome-engine/export) instead of this or the main checkout's.
+  --refresh             For prepare-worktree, replace existing local Sparkle tools or links.
   --no-code-signing     Disable code signing for build or test.
   -h, --help            Show this help.
 
 Worktree behavior:
   Build and test automatically prepare reusable worktree artifacts when needed.
   Codex worktree setup also runs prepare-worktree. Linked worktrees reuse the primary
-  checkout's Chromium source/out, CEF export, CEF wrapper, and Sparkle tools while keeping app
-  output local. All checkouts share resolved Swift package graphs and one compilation cache under
+  checkout's Sparkle tools, and stage the Chrome engine exported in this checkout or else the
+  primary one (script/stage_engines.sh), while keeping app output local. All checkouts share resolved Swift package graphs and one compilation cache under
   ~/Library/Caches/OpenArcBuild, so a new worktree skips package resolution and reuses compiled
   modules.
   Each worktree uses its own .build directory, runtime cache, session storage, and scoped
@@ -212,143 +212,27 @@ primary_checkout_root() {
   printf '%s\n' "$ROOT_DIR"
 }
 
-resolved_chromium_artifact_source() {
+# The Chrome engine's export the build stages (script/stage_engines.sh): the one --chromium-artifact-source names,
+# else this checkout's, else the primary checkout's.
+chrome_engine_export_dir() {
   if [[ -n "$chromium_artifact_source" ]]; then
-    (cd "$chromium_artifact_source" && pwd -P)
+    printf '%s\n' "$(cd "$chromium_artifact_source" && pwd -P)/ThirdParty/chrome-engine/export"
     return
   fi
-
-  primary_checkout_root
-}
-
-chromium_artifacts_ready() {
-  local checkout_root="$1"
-  local required_path
-  local required_paths=(
-    "ThirdParty/cef/export/.openarc-chromium-fork"
-    "ThirdParty/cef/export/include/cef_app.h"
-    "ThirdParty/cef/export/Debug/Chromium Embedded Framework.framework"
-    "ThirdParty/cef/export/Release/Chromium Embedded Framework.framework"
-  )
-
-  for required_path in "${required_paths[@]}"; do
-    if [[ ! -e "$checkout_root/$required_path" ]]; then
-      return 1
-    fi
-  done
-}
-
-chromium_artifact_directory_ready() {
-  local checkout_root="$1"
-  local relative_path="$2"
-
-  case "$relative_path" in
-    ThirdParty/cef/source)
-      [[ -f "$checkout_root/$relative_path/chromium/src/base/time/time.h" ]] &&
-        [[ -d "$checkout_root/$relative_path/chromium/src/out/Debug_GN_arm64/gen" ]] &&
-        [[ -d "$checkout_root/$relative_path/chromium/src/out/Release_GN_arm64/gen" ]]
-      ;;
-    ThirdParty/cef/export)
-      [[ -f "$checkout_root/$relative_path/.openarc-chromium-fork" ]] &&
-        [[ -f "$checkout_root/$relative_path/include/cef_app.h" ]] &&
-        [[ -d "$checkout_root/$relative_path/Debug/Chromium Embedded Framework.framework" ]] &&
-        [[ -d "$checkout_root/$relative_path/Release/Chromium Embedded Framework.framework" ]]
-      ;;
-    *)
-      return 1
-      ;;
-  esac
-}
-
-link_chromium_directory() {
-  local source_root="$1"
-  local relative_path="$2"
-  local source_path="$source_root/$relative_path"
-  local destination_path="$ROOT_DIR/$relative_path"
-
-  if [[ -e "$destination_path" || -L "$destination_path" ]]; then
-    if [[ "$refresh_chromium_artifacts" != "1" ]] && chromium_artifact_directory_ready "$ROOT_DIR" "$relative_path"; then
-      echo "$relative_path is already ready"
-      return
-    fi
-
-    if [[ "$refresh_chromium_artifacts" != "1" ]]; then
-      echo "error: incomplete Chromium artifacts already exist at $destination_path" >&2
-      echo "Run ./build.sh prepare-worktree --refresh to replace them explicitly." >&2
-      exit 1
-    fi
-
-    if [[ -L "$destination_path" ]]; then
-      rm -f "$destination_path"
-    else
-      rm -rf "$destination_path"
-    fi
+  if [[ -n "${OPENARC_CHROME_ENGINE_EXPORT:-}" ]]; then
+    printf '%s\n' "$OPENARC_CHROME_ENGINE_EXPORT"
+    return
   fi
-
-  mkdir -p "$(dirname "$destination_path")"
-  echo "Linking $relative_path to $source_path"
-  ln -s "$source_path" "$destination_path"
+  local candidate="$ROOT_DIR/ThirdParty/chrome-engine/export"
+  if [[ ! -d "$candidate/OpenArc Framework.framework" ]]; then
+    candidate="$(primary_checkout_root)/ThirdParty/chrome-engine/export"
+  fi
+  printf '%s\n' "$candidate"
 }
 
-# The CEF wrapper depends only on the shared CEF export, so a new worktree clones the source
-# checkout's libraries instead of configuring and compiling its own copy.
-copy_cef_wrapper_from_source() {
-  local source_root="$1"
-  local current_link="ThirdParty/cef/current"
-  local export_root
-  local configuration
-  local wrapper_path
-
-  [[ "$source_root" != "$ROOT_DIR" ]] || return 0
-  [[ ! -e "$ROOT_DIR/$current_link" && ! -L "$ROOT_DIR/$current_link" ]] || return 0
-  export_root="$(cd "$ROOT_DIR/ThirdParty/cef/export" && pwd -P)"
-  [[ "$(readlink "$source_root/$current_link" 2>/dev/null || true)" == "$export_root" ]] || return 0
-
-  for configuration in Debug Release; do
-    wrapper_path=".build/cef-wrapper/libcef_dll_wrapper/$configuration/libcef_dll_wrapper.a"
-    [[ -f "$source_root/$wrapper_path" ]] || continue
-    mkdir -p "$(dirname "$ROOT_DIR/$wrapper_path")"
-    cp -c "$source_root/$wrapper_path" "$ROOT_DIR/$wrapper_path" 2>/dev/null ||
-      cp "$source_root/$wrapper_path" "$ROOT_DIR/$wrapper_path"
-    echo "Copied $configuration libcef_dll_wrapper from $source_root"
-  done
-  ln -s "$export_root" "$ROOT_DIR/$current_link"
-}
-
+# The app builds without any Chromium checkout: the Chrome engine comes as a finished framework
+# (./script/chrome_engine.sh pull, docs/chromium-build.md), and a build without it runs on WebKit or Ladybird.
 prepare_worktree() {
-  local source_root
-  source_root="$(resolved_chromium_artifact_source)"
-
-  if [[ "$refresh_chromium_artifacts" != "1" ]] && chromium_artifacts_ready "$ROOT_DIR"; then
-    echo "Chromium/CEF artifacts are ready in $ROOT_DIR"
-  else
-    if [[ "$source_root" == "$ROOT_DIR" ]]; then
-      echo "error: Chromium/CEF artifacts are incomplete in the primary checkout: $ROOT_DIR" >&2
-      echo "Build CEF and bring it here with ./script/cef_remote_build.sh (docs/cef-build.md)." >&2
-      exit 1
-    fi
-
-    if ! chromium_artifacts_ready "$source_root"; then
-      echo "error: Chromium/CEF artifact source is incomplete: $source_root" >&2
-      exit 1
-    fi
-
-    # The app builds from the export alone. A Chromium checkout, when the primary
-    # checkout has one, is linked for ./script/chromium_source.sh.
-    if chromium_artifact_directory_ready "$source_root" "ThirdParty/cef/source"; then
-      link_chromium_directory "$source_root" "ThirdParty/cef/source"
-    fi
-    link_chromium_directory "$source_root" "ThirdParty/cef/export"
-
-    if ! chromium_artifacts_ready "$ROOT_DIR"; then
-      echo "error: linked Chromium/CEF artifacts failed validation" >&2
-      exit 1
-    fi
-
-    echo "Chromium/CEF worktree links prepared successfully"
-  fi
-  copy_cef_wrapper_from_source "$source_root"
-
   if sparkle_tools_ready && [[ "$refresh_chromium_artifacts" != "1" ]]; then
     echo "Sparkle tools are ready in $SPARKLE_TOOLS_DIR"
   elif prepare_sparkle_tools_from_primary "$refresh_chromium_artifacts"; then
@@ -451,7 +335,8 @@ prepare_build_environment() {
   run_with_xcode_output ensure_sparkle_tools
   run_with_xcode_output "$ROOT_DIR/script/generate_xcodeproj.sh"
   resolve_swift_packages "$SCHEME" "$DERIVED_DATA_PATH"
-  run_with_xcode_output "$ROOT_DIR/script/chromium.sh" ensure "$CONFIGURATION"
+  export OPENARC_CHROME_ENGINE_EXPORT
+  OPENARC_CHROME_ENGINE_EXPORT="$(chrome_engine_export_dir)"
 }
 
 clear_staged_runtime_artifacts() {
@@ -459,13 +344,9 @@ clear_staged_runtime_artifacts() {
   local resources_dir="$APP_BUNDLE/Contents/Resources"
 
   rm -rf \
-    "$frameworks_dir/Chromium Embedded Framework.framework" \
-    "$frameworks_dir/$HELPER_NAME.app" \
-    "$frameworks_dir/${HELPER_NAME} (Alerts).app" \
-    "$frameworks_dir/${HELPER_NAME} (GPU).app" \
-    "$frameworks_dir/${HELPER_NAME} (Plugin).app" \
-    "$frameworks_dir/${HELPER_NAME} (Renderer).app" \
-    "$resources_dir/$HELPER_NAME.app"
+    "$frameworks_dir/OpenArc Framework.framework" \
+    "$frameworks_dir/OpenArc Ladybird.framework" \
+    "$resources_dir/ChromiumCredits.html"
 }
 
 xcodebuild_arguments() {
@@ -508,7 +389,7 @@ xcodebuild_arguments() {
 }
 
 # The GPUI shell's library (docs/gpui-shell.md), which the app's build then stages into Contents/Frameworks
-# (script/stage_cef_bundle.sh), so Settings ▸ Advanced ▸ Interface can pick it. Cargo builds it, on the Linux build
+# (script/stage_engines.sh), so Settings ▸ Advanced ▸ Interface can pick it. Cargo builds it, on the Linux build
 # host when it answers (OPENARC_GPUI_BUILD_HOST=local builds here). A failed build stops the app's;
 # OPENARC_BUILD_GPUI_SHELL=0 skips it, and the app then stages the library built last, if any.
 build_gpui_shell() {
@@ -711,10 +592,10 @@ run_and_stream_logs() {
 }
 
 show_status() {
-  local source_root
+  local engine_export
   local pids
   local process_status_available=1
-  source_root="$(resolved_chromium_artifact_source)"
+  engine_export="$(chrome_engine_export_dir)"
   if ! pids="$(bundle_process_ids)"; then
     pids=""
     process_status_available=0
@@ -722,11 +603,10 @@ show_status() {
 
   echo "Checkout: $ROOT_DIR"
   echo "Primary checkout: $(primary_checkout_root)"
-  echo "Chromium artifact source: $source_root"
-  if chromium_artifacts_ready "$ROOT_DIR"; then
-    echo "Chromium/CEF artifacts: ready"
+  if [[ -d "$engine_export/OpenArc Framework.framework" ]]; then
+    echo "Chrome engine: Chromium $(cat "$engine_export/.chromium-version" 2>/dev/null || echo unknown) at $engine_export"
   else
-    echo "Chromium/CEF artifacts: missing or incomplete"
+    echo "Chrome engine: missing at $engine_export (./script/chrome_engine.sh pull); builds run on WebKit or Ladybird"
   fi
   if sparkle_tools_ready; then
     if [[ -L "$SPARKLE_TOOLS_DIR" ]]; then

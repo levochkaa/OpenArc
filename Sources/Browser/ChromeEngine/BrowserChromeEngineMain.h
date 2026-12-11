@@ -11,7 +11,7 @@ extern "C" {
 
 @protocol BrowserChromeEngine;
 
-/// The engine's class methods; nil on CEF.
+/// The engine's class methods; nil when Chromium is not loaded.
 Class<BrowserChromeEngine> _Nullable BrowserChromeEngineClass(void);
 /// 1 when this launch should run on the Chrome engine: chosen, and the bundle carries its framework.
 int BrowserShouldRunChromeEngine(void);

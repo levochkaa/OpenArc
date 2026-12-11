@@ -358,10 +358,11 @@ NSMenuDelegate, NSUserInterfaceValidations {
         NSApp.changeWindowsItem(window, title: title, filename: false)
     }
 
-    /// The engine's own windows are Developer Tools; docked ones are children of
-    /// a browser window.
+    /// The Chrome engine's Developer Tools windows, titled `DevTools - ` and the page's address; docked ones are
+    /// children of a browser window.
     private static func isSeparateDeveloperToolsWindow(_ window: NSWindow) -> Bool {
-        window.parent == nil && NSStringFromClass(type(of: window)) == "CefNSWindow"
+        window.parent == nil && NSStringFromClass(type(of: window)).contains("NativeWidgetMacNSWindow")
+            && window.title.hasPrefix("DevTools")
     }
 
     // MARK: Public
@@ -369,7 +370,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
     public func createApplication() {
         BrowserTelemetry.startIfConfigured()
         BrowserEngineChoice.activeEngineProvider = {
-            BrowserEngine(rawValue: Int(BrowserActivePageEngine())) ?? .cef
+            BrowserEngine(rawValue: Int(BrowserActivePageEngine())) ?? .chrome
         }
         BrowserEngineChoice.pageEngineActivator = { BrowserActivatePageEngine(Int32($0.rawValue)) != 0 }
         NotificationCenter.default.addObserver(
@@ -609,13 +610,6 @@ NSMenuDelegate, NSUserInterfaceValidations {
         hasReceivedBrowserContext = true
         startAgentAccessObservation()
         presentOnboardingIfNeeded()
-        BrowserSetExtensionTabActionHandler { [weak self] browserIdentifier, action in
-            MainActor.assumeIsolated {
-                _ = self?.allChromeModels.first {
-                    $0.handleExtensionTabAction(browserIdentifier: browserIdentifier, closes: action == 1)
-                }
-            }
-        }
         for chromeModel in allChromeModels {
             chromeModel.handleContextReady()
         }
@@ -636,11 +630,11 @@ NSMenuDelegate, NSUserInterfaceValidations {
         }
     }
 
-    public func prepareForCefShutdown() {
+    public func prepareForEngineShutdown() {
         let chromeModels = allChromeModels
         handleApplicationWillTerminate()
         for chromeModel in chromeModels {
-            chromeModel.prepareForCefShutdown()
+            chromeModel.prepareForEngineShutdown()
         }
         NSApp.delegate = nil
         removeLayoutIndependentKeyMonitor()
@@ -814,10 +808,6 @@ NSMenuDelegate, NSUserInterfaceValidations {
 
     public func togglePinnedTabsCollapsed(_: Any?) {
         activeChromeModel?.toggleActiveSpacePinnedSectionCollapsed()
-    }
-
-    public func castCurrentPage(_: Any?) {
-        activeChromeModel?.castCurrentPage()
     }
 
     public func showNetworkInspector(_: Any?) {
@@ -1443,8 +1433,6 @@ NSMenuDelegate, NSUserInterfaceValidations {
             return activeChromeModel?.supportsSpaces == true
         case #selector(editSpaceTheme(_:)), #selector(manageSpaces(_:)), #selector(renameSpace(_:)):
             return activeChromeModel.map { !$0.isWebApp && $0.supportsSpaces } ?? false
-        case #selector(castCurrentPage(_:)):
-            return activeChromeModel?.canCastPage ?? false
         case #selector(showNetworkInspector(_:)):
             return activeChromeModel?.canShowDeveloperTools ?? false
         case #selector(shareCurrentTab(_:)):
@@ -1990,11 +1978,6 @@ NSMenuDelegate, NSUserInterfaceValidations {
         }
         webAppWindowSession?.window.orderOut(nil)
         DispatchQueue.main.async {
-            if BrowserHasOpenBrowsers() != 0 {
-                BrowserCloseAllBrowsers()
-                return
-            }
-
             BrowserStopApplicationLoop()
         }
     }
@@ -2497,13 +2480,6 @@ NSMenuDelegate, NSUserInterfaceValidations {
             descriptor: shortcutStore.descriptor(for: .togglePictureInPicture),
             action: #selector(togglePictureInPicture(_:)),
         ))
-        let castItem = NSMenuItem(
-            title: BrowserStrings.menuCast,
-            action: #selector(castCurrentPage(_:)),
-            keyEquivalent: "",
-        )
-        castItem.target = self
-        viewMenu.addItem(castItem)
         let engineItem = NSMenuItem(
             title: BrowserStrings.menuOpenPageInWebKit,
             action: #selector(openPageInOtherEngine(_:)),
@@ -4791,7 +4767,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         let mayWelcome = profileWindowSessions.isEmpty && webAppConfiguration == nil
             && (!userPreferencesStore.onboardingCompleted || Self.isOnboardingForced)
         profileWindowSessions.append(session)
-        BrowserUserScripts.shared.applyToEngine()
+        BrowserUserScripts.shared.removeLeftoverExtension()
         window.contentView = contentView
         if mayWelcome || isHoldingWindowsForOnboarding {
             // Shown once the engine says whether this is someone new.
@@ -5035,7 +5011,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         }
         plugins.refreshView = { plugin, view in BrowserPluginViewPanel.refresh(plugin: plugin, view: view) }
         plugins.closeViews = { BrowserPluginViewPanel.close(plugin: $0) }
-        // `Plugins` beside `CEF`, `Plugins-<suffix>` beside `CEF-<suffix>`.
+        // `Plugins` beside `CEF` (Chromium's data folder), `Plugins-<suffix>` beside `CEF-<suffix>`.
         let root = BrowserRuntimeConfiguration.currentConfiguration().map {
             URL(fileURLWithPath: $0.rootCachePath, isDirectory: true)
         }
@@ -5078,21 +5054,16 @@ NSMenuDelegate, NSUserInterfaceValidations {
                 return (profile.displayName, path)
             }
         }
-        if BrowserUsesCEF() != 0 {
-            BrowserUserScripts.shared.engine = BrowserUserScripts.Engine(
-                load: { BrowserLoadUnpackedExtension($0, $1) != nil },
-                status: { BrowserCopyUnpackedExtensionStatusJSON($0, $1) },
-                remove: { _ = BrowserRemoveExtension($0, $1) },
-            )
+        if BrowserUsesChromium() != 0 {
+            BrowserUserScripts.shared.removeExtension = { BrowserRemoveExtension($0, $1) }
         }
-        // The Chrome engine's pages ask as each document starts, and Ladybird's once loaded, also after a switch
-        // from CEF, whose pages run the scripts from their extension instead.
+        // The Chrome engine's pages ask as each document starts, and Ladybird's once loaded.
         BrowserPageScripts.userScriptsProvider = { mainFrame, documentLoaded in
             MainActor.assumeIsolated {
                 BrowserUserScripts.shared.pageScripts(mainFrame: mainFrame, documentLoaded: documentLoaded)
             }
         }
-        // `Userscripts` beside `CEF`, `Userscripts-<suffix>` beside `CEF-<suffix>`.
+        // `Userscripts` beside `CEF` (Chromium's data folder), `Userscripts-<suffix>` beside `CEF-<suffix>`.
         guard let rootCachePath = BrowserRuntimeConfiguration.currentConfiguration()?.rootCachePath else { return }
         let root = URL(fileURLWithPath: rootCachePath, isDirectory: true)
         let folder = root.lastPathComponent.replacingOccurrences(of: "CEF", with: "Userscripts")

@@ -2149,8 +2149,8 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         ])
     }
 
-    /// The engine for the pages, among those this build carries: CEF, Chrome's engine, WebKit or Ladybird. Dimmed in
-    /// a build with one engine. WebKit and Ladybird keep the Chromium choice for when CEF or Chrome is picked again.
+    /// The engine for the pages, among those this build carries: Chrome's engine, WebKit or Ladybird. Dimmed in a
+    /// build with one engine.
     private func engineRow() -> NSView {
         let options = BrowserEngineChoice.availableEngines
         return picker(
@@ -2160,7 +2160,6 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             options: options,
             title: { engine in
                 switch engine {
-                case .cef: BrowserStrings.settingsEngineCEF
                 case .chrome: BrowserStrings.settingsEngineChrome
                 case .webKit: BrowserStrings.settingsEngineWebKit
                 case .ladybird: BrowserStrings.settingsEngineLadybird
@@ -2213,8 +2212,8 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         }
     }
 
-    /// The pages move to the chosen engine at once. CEF and Chrome's engine load only at launch, so a switch to the
-    /// one this process did not start with offers to relaunch now.
+    /// The pages move to the chosen engine at once. Chrome's engine loads only at launch, so a switch to it from a
+    /// process that started without it offers to relaunch now.
     private func applyEngineChange() {
         if !BrowserEngineChoice.applyPreferredEngine() {
             offerRelaunchForEngineChange()

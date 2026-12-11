@@ -6,148 +6,84 @@ import Testing
 // MARK: - BrowserEngineChoiceTests
 
 struct BrowserEngineChoiceTests {
-    @Test func cefIsTheDefaultAndChromeIsRemembered() throws {
+    @Test func theChromeEngineIsTheDefault() throws {
         let defaults = try scratchDefaults()
-        #expect(BrowserEngineChoice.preferredEngine(defaults: defaults) == .cef)
-        BrowserEngineChoice.setPreferredChromiumEngine(.chrome, defaults: defaults)
         #expect(BrowserEngineChoice.preferredEngine(defaults: defaults) == .chrome)
-        BrowserEngineChoice.setPreferredChromiumEngine(.cef, defaults: defaults)
-        #expect(BrowserEngineChoice.preferredEngine(defaults: defaults) == .cef)
-        #expect(defaults.object(forKey: BrowserEngineChoice.defaultsKey) == nil)
+        BrowserEngineChoice.setPreferredEngine(.chrome, defaults: defaults)
+        #expect(defaults.string(forKey: BrowserEngineChoice.defaultsKey) == "chrome")
     }
 
-    @Test func theWebKitToggleKeepsTheChromiumChoiceForWhenItIsOff() throws {
+    @Test func theSettingOfEarlierVersionsMovesToTheChromeEngine() throws {
+        // The default of earlier versions stored nothing; a chosen first engine stored `cef`.
+        let unset = try scratchDefaults()
+        #expect(BrowserEngineChoice.migrateStoredChromiumEngine(defaults: unset))
+        #expect(unset.string(forKey: BrowserEngineChoice.defaultsKey) == "chrome")
+        let cef = try scratchDefaults()
+        cef.set("cef", forKey: BrowserEngineChoice.defaultsKey)
+        cef.set(true, forKey: BrowserEngineChoice.webKitDefaultsKey)
+        #expect(BrowserEngineChoice.migrateStoredChromiumEngine(defaults: cef))
+        #expect(cef.string(forKey: BrowserEngineChoice.defaultsKey) == "chrome")
+        // WebKit's toggle stays.
+        #expect(BrowserEngineChoice.preferredEngine(defaults: cef) == .webKit)
+        #expect(!BrowserEngineChoice.migrateStoredChromiumEngine(defaults: cef))
+    }
+
+    @Test func theFirstEnginesKeyReadsAsTheChromeEngine() {
+        #expect(BrowserEngine(key: "cef") == .chrome)
+        #expect(BrowserEngine(key: "chrome") == .chrome)
+        #expect(BrowserEngine(key: "webkit") == .webKit)
+        #expect(BrowserEngine(key: "gecko") == nil)
+        // The raw values stay those of earlier versions.
+        #expect(BrowserEngine.chrome.rawValue == 1 && BrowserEngine.webKit.rawValue == 2)
+        #expect(BrowserEngine.ladybird.rawValue == 3)
+    }
+
+    @Test func theWebKitToggleGoesBackToTheChromeEngineWhenItIsOff() throws {
         let defaults = try scratchDefaults()
-        BrowserEngineChoice.setPreferredChromiumEngine(.chrome, defaults: defaults)
         BrowserEngineChoice.setWebKitPreferred(true, defaults: defaults)
         #expect(BrowserEngineChoice.preferredEngine(defaults: defaults) == .webKit)
-        #expect(BrowserEngineChoice.preferredChromiumEngine(defaults: defaults) == .chrome)
         BrowserEngineChoice.setWebKitPreferred(false, defaults: defaults)
         #expect(BrowserEngineChoice.preferredEngine(defaults: defaults) == .chrome)
         #expect(defaults.object(forKey: BrowserEngineChoice.webKitDefaultsKey) == nil)
     }
 
-    @Test func aLaunchRunsOnWebKitWhenChosenOrWithoutCEF() {
+    @Test func aLaunchRunsOnWebKitWhenChosenOrWithoutAnotherEngine() {
         #expect(BrowserEngineChoice.launchEngine(arguments: [], preferred: .webKit, chromeEngineAvailable: true)
             == .webKit)
-        #expect(BrowserEngineChoice.launchEngine(
-            arguments: [],
-            preferred: .cef,
-            chromeEngineAvailable: false,
-            cefAvailable: false,
-        ) == .webKit)
-        // Chrome's choice without its framework falls to CEF, and without CEF on to WebKit.
-        #expect(BrowserEngineChoice.launchEngine(
-            arguments: [],
-            preferred: .chrome,
-            chromeEngineAvailable: false,
-            cefAvailable: false,
-        ) == .webKit)
-        #expect(BrowserEngineChoice.launchEngine(
-            arguments: [],
-            preferred: .chrome,
-            chromeEngineAvailable: true,
-            cefAvailable: false,
-        ) == .chrome)
-    }
-
-    @Test func aBundleWithoutCEFRunsTheCEFChoiceOnLadybirdWhenItCarriesIt() {
-        // A Ladybird-only build: the default setting (CEF) runs on Ladybird, and the WebKit toggle still wins.
-        #expect(BrowserEngineChoice.launchEngine(
-            arguments: [],
-            preferred: .cef,
-            chromeEngineAvailable: false,
-            cefAvailable: false,
-            ladybirdAvailable: true,
-        ) == .ladybird)
-        #expect(BrowserEngineChoice.launchEngine(
-            arguments: [],
-            preferred: .chrome,
-            chromeEngineAvailable: false,
-            cefAvailable: false,
-            ladybirdAvailable: true,
-        ) == .ladybird)
-        #expect(BrowserEngineChoice.launchEngine(
-            arguments: [],
-            preferred: .webKit,
-            chromeEngineAvailable: false,
-            cefAvailable: false,
-            ladybirdAvailable: true,
-        ) == .webKit)
-    }
-
-    @Test func aBundleWithoutCEFRunsTheCEFChoiceOnTheChromeEngineWhenItCarriesIt() {
-        // The chrome edition: the default setting (CEF) runs on Chrome's engine, ahead of Ladybird, and the WebKit
-        // and Ladybird toggles still win.
-        #expect(BrowserEngineChoice.launchEngine(
-            arguments: [],
-            preferred: .cef,
-            chromeEngineAvailable: true,
-            cefAvailable: false,
-        ) == .chrome)
-        #expect(BrowserEngineChoice.launchEngine(
-            arguments: [],
-            preferred: .cef,
-            chromeEngineAvailable: true,
-            cefAvailable: false,
-            ladybirdAvailable: true,
-        ) == .chrome)
-        #expect(BrowserEngineChoice.launchEngine(
-            arguments: ["OpenArc", "--openarc-engine=cef"],
-            preferred: .webKit,
-            chromeEngineAvailable: true,
-            cefAvailable: false,
-        ) == .chrome)
-        #expect(BrowserEngineChoice.launchEngine(
-            arguments: [],
-            preferred: .webKit,
-            chromeEngineAvailable: true,
-            cefAvailable: false,
-        ) == .webKit)
-        #expect(BrowserEngineChoice.launchEngine(
-            arguments: [],
-            preferred: .ladybird,
-            chromeEngineAvailable: true,
-            cefAvailable: false,
-            ladybirdAvailable: true,
-        ) == .ladybird)
-    }
-
-    @Test func theCEFFrameworkIsFoundByItsBinary() throws {
-        let fileManager = FileManager.default
-        let bundle = fileManager.temporaryDirectory.appendingPathComponent("EngineChoice-\(UUID().uuidString).app")
-        defer { try? fileManager.removeItem(at: bundle) }
-        #expect(!BrowserEngineChoice.cefFrameworkAvailable(bundlePath: bundle.path))
-        let framework = bundle.appendingPathComponent("Contents/Frameworks/Chromium Embedded Framework.framework")
-        try fileManager.createDirectory(at: framework, withIntermediateDirectories: true)
-        #expect(!BrowserEngineChoice.cefFrameworkAvailable(bundlePath: bundle.path))
-        try Data().write(to: framework.appendingPathComponent("Chromium Embedded Framework"))
-        #expect(BrowserEngineChoice.cefFrameworkAvailable(bundlePath: bundle.path))
-    }
-
-    @Test func aLaunchRunsOnChromeOnlyWhenChosenAndCarried() {
+        #expect(BrowserEngineChoice.launchEngine(arguments: [], preferred: .chrome, chromeEngineAvailable: false)
+            == .webKit)
         #expect(BrowserEngineChoice.launchEngine(arguments: [], preferred: .chrome, chromeEngineAvailable: true)
             == .chrome)
-        #expect(BrowserEngineChoice.launchEngine(arguments: [], preferred: .chrome, chromeEngineAvailable: false)
-            == .cef)
-        #expect(BrowserEngineChoice.launchEngine(arguments: [], preferred: .cef, chromeEngineAvailable: true)
-            == .cef)
+    }
+
+    @Test func aBundleWithoutTheChromeEngineRunsItsChoiceOnLadybirdWhenItCarriesIt() {
+        #expect(BrowserEngineChoice.launchEngine(
+            arguments: [],
+            preferred: .chrome,
+            chromeEngineAvailable: false,
+            ladybirdAvailable: true,
+        ) == .ladybird)
+        #expect(BrowserEngineChoice.launchEngine(
+            arguments: [],
+            preferred: .webKit,
+            chromeEngineAvailable: false,
+            ladybirdAvailable: true,
+        ) == .webKit)
     }
 
     @Test func theLaunchArgumentOverridesTheSetting() {
         let chrome = ["OpenArc", "--openarc-engine=chrome"]
         let cef = ["OpenArc", "--openarc-engine=cef"]
-        #expect(BrowserEngineChoice.launchEngine(arguments: chrome, preferred: .cef, chromeEngineAvailable: true)
+        #expect(BrowserEngineChoice.launchEngine(arguments: chrome, preferred: .webKit, chromeEngineAvailable: true)
             == .chrome)
-        #expect(BrowserEngineChoice.launchEngine(arguments: cef, preferred: .chrome, chromeEngineAvailable: true)
-            == .cef)
-        #expect(BrowserEngineChoice.launchEngine(arguments: chrome, preferred: .cef, chromeEngineAvailable: false)
-            == .cef)
+        // `cef` launches the Chrome engine.
+        #expect(BrowserEngineChoice.launchEngine(arguments: cef, preferred: .webKit, chromeEngineAvailable: true)
+            == .chrome)
+        #expect(BrowserEngineChoice.launchEngine(arguments: chrome, preferred: .chrome, chromeEngineAvailable: false)
+            == .webKit)
         let webKit = ["OpenArc", "--openarc-engine=webkit"]
         #expect(BrowserEngineChoice.launchEngine(arguments: webKit, preferred: .chrome, chromeEngineAvailable: true)
             == .webKit)
-        #expect(BrowserEngineChoice.launchEngine(arguments: cef, preferred: .webKit, chromeEngineAvailable: true)
-            == .cef)
         let unknown = ["OpenArc", "--openarc-engine=gecko"]
         #expect(BrowserEngineChoice.launchEngine(arguments: unknown, preferred: .chrome, chromeEngineAvailable: true)
             == .chrome)
@@ -218,9 +154,8 @@ struct BrowserEngineChoiceTests {
             .path)
     }
 
-    @Test func theLadybirdToggleTurnsWebKitOffAndKeepsTheChromiumChoice() throws {
+    @Test func theLadybirdToggleTurnsWebKitOff() throws {
         let defaults = try scratchDefaults()
-        BrowserEngineChoice.setPreferredChromiumEngine(.chrome, defaults: defaults)
         BrowserEngineChoice.setWebKitPreferred(true, defaults: defaults)
         BrowserEngineChoice.setLadybirdPreferred(true, defaults: defaults)
         #expect(BrowserEngineChoice.preferredEngine(defaults: defaults) == .ladybird)
@@ -241,33 +176,29 @@ struct BrowserEngineChoiceTests {
             chromeEngineAvailable: true,
             ladybirdAvailable: true,
         ) == .ladybird)
-        // Without its framework, Ladybird's choice runs on the Chromium engine chosen before.
+        // Without its framework, Ladybird's choice runs on the Chrome engine.
         #expect(BrowserEngineChoice.launchEngine(
             arguments: [],
             preferred: .ladybird,
             chromeEngineAvailable: true,
             ladybirdAvailable: false,
-            preferredChromium: .chrome,
         ) == .chrome)
         #expect(BrowserEngineChoice.launchEngine(
             arguments: [],
             preferred: .ladybird,
             chromeEngineAvailable: false,
-            cefAvailable: false,
             ladybirdAvailable: false,
         ) == .webKit)
-        // Ladybird needs no CEF.
+        // Ladybird needs no Chromium.
         #expect(BrowserEngineChoice.launchEngine(
             arguments: [],
             preferred: .ladybird,
             chromeEngineAvailable: false,
-            cefAvailable: false,
             ladybirdAvailable: true,
         ) == .ladybird)
-        let ladybird = ["OpenArc", "--openarc-engine=ladybird"]
         #expect(BrowserEngineChoice.launchEngine(
-            arguments: ladybird,
-            preferred: .cef,
+            arguments: ["OpenArc", "--openarc-engine=ladybird"],
+            preferred: .chrome,
             chromeEngineAvailable: true,
             ladybirdAvailable: true,
         ) == .ladybird)
@@ -276,7 +207,7 @@ struct BrowserEngineChoiceTests {
             preferred: .ladybird,
             chromeEngineAvailable: true,
             ladybirdAvailable: true,
-        ) == .cef)
+        ) == .chrome)
     }
 
     @Test func theLadybirdFrameworkIsFoundByItsBinary() throws {
@@ -310,38 +241,42 @@ struct BrowserEngineChoiceTests {
 
     @Test func theEnginePickerWritesTheTogglesKeys() throws {
         let defaults = try scratchDefaults()
-        BrowserEngineChoice.setPreferredEngine(.chrome, defaults: defaults)
-        #expect(BrowserEngineChoice.preferredEngine(defaults: defaults) == .chrome)
-        // WebKit and Ladybird keep the Chromium choice underneath.
         BrowserEngineChoice.setPreferredEngine(.webKit, defaults: defaults)
         #expect(BrowserEngineChoice.preferredEngine(defaults: defaults) == .webKit)
-        #expect(BrowserEngineChoice.preferredChromiumEngine(defaults: defaults) == .chrome)
         BrowserEngineChoice.setPreferredEngine(.ladybird, defaults: defaults)
         #expect(BrowserEngineChoice.preferredEngine(defaults: defaults) == .ladybird)
         #expect(!BrowserEngineChoice.isWebKitPreferred(defaults: defaults))
-        BrowserEngineChoice.setPreferredEngine(.cef, defaults: defaults)
-        #expect(BrowserEngineChoice.preferredEngine(defaults: defaults) == .cef)
-        #expect(defaults.object(forKey: BrowserEngineChoice.defaultsKey) == nil)
+        BrowserEngineChoice.setPreferredEngine(.chrome, defaults: defaults)
+        #expect(BrowserEngineChoice.preferredEngine(defaults: defaults) == .chrome)
+        #expect(defaults.string(forKey: BrowserEngineChoice.defaultsKey) == "chrome")
         #expect(defaults.object(forKey: BrowserEngineChoice.webKitDefaultsKey) == nil)
         #expect(defaults.object(forKey: BrowserEngineChoice.ladybirdDefaultsKey) == nil)
     }
 
     @Test func thePickerOffersTheEnginesTheBundleCarries() {
-        #expect(BrowserEngineChoice.availableEngines(
-            cefAvailable: true,
-            chromeEngineAvailable: true,
-            ladybirdAvailable: true,
-        ) == [.cef, .chrome, .webKit, .ladybird])
-        #expect(BrowserEngineChoice.availableEngines(
-            cefAvailable: true,
-            chromeEngineAvailable: false,
-            ladybirdAvailable: false,
-        ) == [.cef, .webKit])
-        #expect(BrowserEngineChoice.availableEngines(
-            cefAvailable: false,
-            chromeEngineAvailable: false,
-            ladybirdAvailable: false,
-        ) == [.webKit])
+        #expect(BrowserEngineChoice.availableEngines(chromeEngineAvailable: true, ladybirdAvailable: true)
+            == [.chrome, .webKit, .ladybird])
+        #expect(BrowserEngineChoice.availableEngines(chromeEngineAvailable: true, ladybirdAvailable: false)
+            == [.chrome, .webKit])
+        #expect(BrowserEngineChoice.availableEngines(chromeEngineAvailable: false, ladybirdAvailable: false)
+            == [.webKit])
+    }
+
+    @Test func theChromiumVersionIsTheFrameworksVersionFolder() throws {
+        let fileManager = FileManager.default
+        let bundle = fileManager.temporaryDirectory.appendingPathComponent("EngineChoice-\(UUID().uuidString).app")
+        defer { try? fileManager.removeItem(at: bundle) }
+        #expect(BrowserEngineChoice.chromiumVersion(bundlePath: bundle.path) == nil)
+        let versions = bundle.appendingPathComponent("Contents/Frameworks/OpenArc Framework.framework/Versions")
+        try fileManager.createDirectory(
+            at: versions.appendingPathComponent("158.0.8127.108"),
+            withIntermediateDirectories: true,
+        )
+        try fileManager.createSymbolicLink(
+            atPath: versions.appendingPathComponent("Current").path,
+            withDestinationPath: "158.0.8127.108",
+        )
+        #expect(BrowserEngineChoice.chromiumVersion(bundlePath: bundle.path) == "158.0.8127.108")
     }
 
     private func scratchDefaults() throws -> UserDefaults {

@@ -114,7 +114,8 @@ targetTemplates:
       - path: Sources/Browser/BrowserWebExtensionStore.swift
     dependencies:
       - package: ZIPFoundation
-  ChromiumTarget:
+  # The app's Objective-C++ parts: the engine bridges and the tab controller.
+  NativeCodeTarget:
     settings:
       base:
         CLANG_CXX_LANGUAGE_STANDARD: gnu++20
@@ -128,10 +129,8 @@ targetTemplates:
         HEADER_SEARCH_PATHS:
           - $(inherited)
           - $(SRCROOT)/Sources
-          - $(SRCROOT)/ThirdParty/cef/current
         OTHER_LDFLAGS:
           - $(inherited)
-          - $(SRCROOT)/.build/cef-wrapper/libcef_dll_wrapper/$(CONFIGURATION)/libcef_dll_wrapper.a
           - -lpthread
           - -framework
           - AppKit
@@ -220,24 +219,9 @@ targets:
         INFOPLIST_FILE: Support/OpenArcDockTile-Info.plist
         WRAPPER_EXTENSION: docktileplugin
         SWIFT_EMIT_LOC_STRINGS: NO
-  OpenArcHelper:
-    templates:
-      - ChromiumTarget
-    type: application
-    platform: macOS
-    productName: "OpenArc Helper"
-    sources:
-      - path: Sources/Helper
-      - path: Sources/Shared
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.levochkaa.OpenArc.helper
-        PRODUCT_NAME: "OpenArc Helper"
-        INFOPLIST_FILE: Support/OpenArcHelper-Info.plist
-        SWIFT_EMIT_LOC_STRINGS: NO
   OpenArc:
     templates:
-      - ChromiumTarget
+      - NativeCodeTarget
       - OpenArcCore
     type: application
     platform: macOS
@@ -258,7 +242,6 @@ targets:
       - path: Backend/openapi.yaml
         group: Sources/Browser/OpenAPI
     dependencies:
-      - target: OpenArcHelper
       - target: OpenArcWebAppLauncher
       - target: OpenArcDockTile
         embed: true
@@ -340,24 +323,21 @@ targets:
         script: |
           "$SRCROOT/script/stage_sparkle_framework.sh" \
             "$TARGET_BUILD_DIR/$FULL_PRODUCT_NAME"
-      - name: Stage CEF Runtime
+      - name: Stage Engines
         shell: /bin/bash
         basedOnDependencyAnalysis: false
         # The script signs the app, so it must run after Xcode writes Info.plist.
         inputFiles:
           - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
         script: |
-          "$SRCROOT/script/stage_cef_bundle.sh" \
-            "${CEF_RUNTIME_CONFIGURATION:-Release}" \
-            "$TARGET_BUILD_DIR/$FULL_PRODUCT_NAME" \
-            "$BUILT_PRODUCTS_DIR/OpenArc Helper.app"
+          "$SRCROOT/script/stage_engines.sh" "$TARGET_BUILD_DIR/$FULL_PRODUCT_NAME"
     scheme:
       gatherCoverageData: false
       testTargets:
         - OpenArcTests
   OpenArcTests:
     templates:
-      - ChromiumTarget
+      - NativeCodeTarget
       - OpenArcCore
     type: bundle.unit-test
     platform: macOS

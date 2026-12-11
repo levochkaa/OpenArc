@@ -90,20 +90,20 @@ sign() {
   /usr/bin/codesign --force --timestamp --options runtime --sign "$identity" "$@"
 }
 
-# An edition without CEF (script/release_edition.sh) carries neither it nor its helpers, and may carry the Chrome
-# engine without it.
-cef="$frameworks/Chromium Embedded Framework.framework"
-if [[ -d "$cef" ]]; then
-  for library in "$cef/Versions/A/Libraries/"*.dylib; do
-    sign "$library"
-  done
-  sign "$cef"
-fi
+# Fails the signing when a helper lacks an entitlement it runs on.
+require_entitlement() {
+  if ! codesign -d --entitlements - --xml "$1" 2>/dev/null | grep -q "$2"; then
+    echo "error: $(basename "$1") is signed without $2" >&2
+    exit 1
+  fi
+}
 
 # The Chrome engine (script/chrome_engine.sh), when the build carries it: its libraries and helpers
-# first, the renderer and GPU helpers with the same entitlements as CEF's, then the framework. Utility
+# first, then the framework. V8 and SwiftShader in the renderer and GPU helpers need JIT memory: without
+# allow-jit every page fails at start with "Failed to reserve virtual memory for CodeRange". Utility
 # processes, the Widevine CDM's among them, run in "OpenArc Helper (Aperitif).app", or in the base helper
-# without Chromium's Aperitif helpers; both may load libraries another team signed.
+# without Chromium's Aperitif helpers; both may load libraries another team signed, and without
+# disable-library-validation every key system request fails with "CreateCdmFunc not available".
 engine="$frameworks/OpenArc Framework.framework"
 if [[ -d "$engine" ]]; then
   engine_version="$engine/Versions/Current"
@@ -112,10 +112,17 @@ if [[ -d "$engine" ]]; then
   done
   for helper in "$engine_version/Helpers/"*.app; do
     case "$(basename "$helper")" in
-      *" Renderer).app" | *"(Renderer).app") sign --entitlements "$ROOT_DIR/Support/OpenArcHelper-Renderer.entitlements" "$helper" ;;
-      *" GPU).app" | *"(GPU).app") sign --entitlements "$ROOT_DIR/Support/OpenArcHelper-GPU.entitlements" "$helper" ;;
+      *" Renderer).app" | *"(Renderer).app")
+        sign --entitlements "$ROOT_DIR/Support/OpenArcHelper-Renderer.entitlements" "$helper"
+        require_entitlement "$helper" com.apple.security.cs.allow-jit
+        ;;
+      *" GPU).app" | *"(GPU).app")
+        sign --entitlements "$ROOT_DIR/Support/OpenArcHelper-GPU.entitlements" "$helper"
+        require_entitlement "$helper" com.apple.security.cs.allow-jit
+        ;;
       "OpenArc Helper.app" | "OpenArc Helper (Aperitif).app")
         sign --entitlements "$ROOT_DIR/Support/OpenArcHelper-Utility.entitlements" "$helper"
+        require_entitlement "$helper" com.apple.security.cs.disable-library-validation
         ;;
       *) sign "$helper" ;;
     esac
@@ -140,7 +147,7 @@ if [[ -d "$ladybird" ]]; then
   sign "$ladybird"
 fi
 
-# The GPUI shell's library (script/stage_cef_bundle.sh), which the app loads into its own process when Settings pick
+# The GPUI shell's library (script/stage_engines.sh), which the app loads into its own process when Settings pick
 # that interface: it runs under the app's entitlements and needs none of its own.
 if [[ -f "$frameworks/libopenarc_desktop.dylib" ]]; then
   sign "$frameworks/libopenarc_desktop.dylib"
@@ -159,30 +166,6 @@ if [[ -d "$frameworks/Sentry.framework" ]]; then
   sign "$frameworks/Sentry.framework"
 fi
 
-# CEF runs GPU and utility processes in the base helper and renderers in the Renderer variant. The base
-# helper needs allow-jit for SwiftShader and disable-library-validation for the Widevine CDM, which Google's
-# team signed: without it the hardened runtime refuses the CDM and every key system request fails with
-# "CreateCdmFunc not available". Renderers keep library validation.
-if [[ -d "$cef" ]]; then
-  sign --entitlements "$ROOT_DIR/Support/OpenArcHelper.entitlements" "$frameworks/OpenArc Helper.app"
-  sign "$frameworks/OpenArc Helper (Alerts).app"
-  sign "$frameworks/OpenArc Helper (Plugin).app"
-  sign --entitlements "$ROOT_DIR/Support/OpenArcHelper-GPU.entitlements" "$frameworks/OpenArc Helper (GPU).app"
-  # V8 in renderers needs JIT memory: without allow-jit every page fails at start with "Failed to reserve
-  # virtual memory for CodeRange".
-  sign --entitlements "$ROOT_DIR/Support/OpenArcHelper-Renderer.entitlements" \
-    "$frameworks/OpenArc Helper (Renderer).app"
-  # Fails the signing when a helper lacks an entitlement it runs on.
-  require_entitlement() {
-    if ! codesign -d --entitlements - --xml "$1" 2>/dev/null | grep -q "$2"; then
-      echo "error: $(basename "$1") is signed without $2" >&2
-      exit 1
-    fi
-  }
-  require_entitlement "$frameworks/OpenArc Helper.app" com.apple.security.cs.allow-jit
-  require_entitlement "$frameworks/OpenArc Helper.app" com.apple.security.cs.disable-library-validation
-  require_entitlement "$frameworks/OpenArc Helper (Renderer).app" com.apple.security.cs.allow-jit
-fi
 sign "$app/Contents/Resources/OpenArc Web App Launcher"
 sign "$app/Contents/Resources/bin/openarc"
 if [[ -e "$app/Contents/Resources/bin/openarc-plugin-host" ]]; then

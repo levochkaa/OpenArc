@@ -29,7 +29,7 @@ bool gUsesChromeEngine = false;
 // Settings › Protected Video › Play protected media in Chromium with FairPlay, read on the main thread.
 std::atomic<bool> gProtectedVideoBridgeOn{false};
 
-/// What the engine's renderers install the page scripts by, as CEF's renderer reads it for each page.
+/// What the engine's renderers install the page scripts by.
 void SendPageBridgeSettings(Class<BrowserChromeEngine> engine) {
   NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
   const BOOL on = [defaults boolForKey:@(shared::kProtectedMediaPreference)];
@@ -41,8 +41,7 @@ void SendPageBridgeSettings(Class<BrowserChromeEngine> engine) {
 void* gChromeEngineHandle = nullptr;
 
 /// The Chrome engine's openarc:// pages (setSchemePageProvider:): a shared page's Add to OpenArc button goes to
-/// the app and stops the navigation, as CEF's tabs hand it over before loading; other addresses get the HTML CEF's
-/// scheme handler serves.
+/// the app and stops the navigation; other addresses get the app's own page for the host.
 NSString* SchemePage(NSString* urlString, NSInteger* statusCode) {
   NSString* host = [NSURLComponents componentsWithString:urlString].host.lowercaseString ?: @"";
   if ([host isEqualToString:@"share"]) {
@@ -61,7 +60,7 @@ NSString* SchemePage(NSString* urlString, NSInteger* statusCode) {
 
 }  // namespace
 
-int BrowserUsesChromeEngine(void) {
+int BrowserUsesChromium(void) {
   return gUsesChromeEngine ? 1 : 0;
 }
 
@@ -108,8 +107,7 @@ int BrowserRunChromeEngine(int argc, char* argv[], NSString* cache_root) {
       return SchemePage(urlString, statusCode);
     }];
   }
-  // The page scripts' settings, and Safari's user agent for the sites whose protected video the bridge plays, as
-  // CEF's tabs send their requests.
+  // The page scripts' settings, and Safari's user agent for the sites whose protected video the bridge plays.
   if ([(Class)engine respondsToSelector:@selector(setProtectedVideoBridge:testOrigins:safariUserAgent:)]) {
     SendPageBridgeSettings(engine);
     [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification
@@ -128,7 +126,7 @@ int BrowserRunChromeEngine(int argc, char* argv[], NSString* cache_root) {
       return @(shared::SafariUserAgent().c_str());
     }];
   }
-  // Downloads go to the folder chosen in Settings, as on CEF, also after it changes.
+  // Downloads go to the folder chosen in Settings, also after it changes.
   if ([(Class)engine respondsToSelector:@selector(setDownloadDirectory:)]) {
     __block NSString* directory = [BrowserDownloadLocation directoryPath];
     [engine setDownloadDirectory:directory];
@@ -143,7 +141,7 @@ int BrowserRunChromeEngine(int argc, char* argv[], NSString* cache_root) {
                                                   }
                                                 }];
   }
-  // The built-in blocker, as CEF's tabs ask it for every request; an engine built before it blocks nothing.
+  // The built-in blocker, asked for every request; an engine built before it blocks nothing.
   if ([(Class)engine respondsToSelector:@selector(setRequestFilter:)]) {
     [engine setRequestFilter:^BOOL(NSString* urlString, NSString* sourceURLString, NSString* documentURLString,
                                    NSInteger resourceType) {
@@ -174,22 +172,16 @@ int BrowserRunChromeEngine(int argc, char* argv[], NSString* cache_root) {
 }
 
 void BrowserStopApplicationLoop(void) {
-  const BOOL ladybird_runs_loop = BrowserLadybirdEngineLoaded() && !BrowserUsesCEF() && !gUsesChromeEngine &&
+  const BOOL ladybird_runs_loop = BrowserLadybirdEngineLoaded() && !gUsesChromeEngine &&
                                   [NSApp isKindOfClass:NSClassFromString(@"OpenArcLadybirdApplication")];
   if (ladybird_runs_loop) {
     // The app's windows and pages are put away by now; Ladybird stops its helpers and ends the loop.
-    BrowserPrepareApplicationForCefShutdown();
+    BrowserPrepareApplicationForEngineShutdown();
     [BrowserLadybirdEngineClass() quit];
     return;
   }
   // Ladybird started beside the launch engine pauses its downloads; the launch engine ends the loop.
   [BrowserLadybirdEngineClass() quit];
-  if (BrowserUsesCEF()) {
-    // CefRunMessageLoop keeps Chromium alive until CefQuitMessageLoop lets go; a loop ended by -stop: left
-    // that for CefShutdown, after Chromium's exit callbacks ran, and quitting crashed there.
-    BrowserQuitCefMessageLoop();
-    return;
-  }
   if (!gUsesChromeEngine) {
     [NSApp stop:nil];
     // -stop: ends the loop after the next event; outside one, this event is it.
@@ -206,6 +198,6 @@ void BrowserStopApplicationLoop(void) {
     return;
   }
   // The app's windows and pages are put away by now; Chrome closes its own and quits in order.
-  BrowserPrepareApplicationForCefShutdown();
+  BrowserPrepareApplicationForEngineShutdown();
   [BrowserChromeEngineClass() quit];
 }

@@ -84,25 +84,21 @@ extension BrowserAgentService {
                 "folder": scripts.folderURL.path,
                 "scripts": scripts.scripts.map(Self.describe),
                 "problems": scripts.problems.map { ["file": $0.fileName, "message": $0.message] },
-                "status": scripts.status,
             ]
         case "scripts.install":
             let (install, url) = try scripts.install(
                 source: requiredString(params, "source"),
                 name: params["name"] as? String,
             )
-            // The engine reports its load a moment later.
-            try? await Task.sleep(for: .milliseconds(800))
             return [
                 "name": install.name,
                 "slug": install.slug,
                 "path": url.path,
                 "warnings": install.warnings,
-                "status": scripts.status,
             ]
         case "scripts.uninstall":
             let url = try scripts.uninstall(name: requiredString(params, "name"))
-            return ["path": url.path, "status": scripts.status]
+            return ["path": url.path]
         case "scripts.test":
             return try await testScript(params)
         default:

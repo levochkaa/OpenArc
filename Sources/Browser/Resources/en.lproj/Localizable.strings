@@ -779,10 +779,6 @@
 "browser.settings.automatic_archival.30d" = "30 Days";
 "browser.settings.automatic_archival.sync_description" = "Archive inactive temporary tabs using the latest synced activity. Pinned tabs and Favorites stay. Automatic archiving waits while sync is paused or offline. Restore archived tabs from File → Archive.";
 
-"browser.before_unload.title" = "Close this tab?";
-"browser.before_unload.message" = "Changes you made may not be saved.";
-"browser.before_unload.keep" = "Keep Tab";
-"browser.before_unload.close" = "Close Tab";
 "browser.space.edit_theme_action" = "Edit Theme Color…";
 "browser.space.theme.empty" = "Tap to pick a color for this space";
 "browser.space.theme.mode_automatic" = "Match System Appearance";
@@ -954,7 +950,6 @@
 "browser.menu.appearance" = "Appearance";
 "browser.menu.collapse_pinned" = "Collapse Pinned Tabs";
 "browser.menu.expand_pinned" = "Expand Pinned Tabs";
-"browser.menu.cast" = "Cast";
 "browser.menu.developer" = "Developer";
 "browser.menu.network_inspector" = "Network Inspector";
 "browser.menu.rename_space" = "Rename Space";
@@ -1050,8 +1045,6 @@
 "browser.pinned_tab_folder.new_nested" = "New Nested Folder…";
 "browser.pinned_tab_folder.copy_all_links" = "Copy All Links";
 "browser.pinned_tab_folder.turn_into_space" = "Turn “%@” into Space";
-"browser.js_dialog.says" = "%@ says";
-"browser.js_dialog.page_says" = "This page says";
 "browser.js_dialog.ok" = "OK";
 "browser.js_dialog.cancel" = "Cancel";
 "browser.menu.getting_started" = "Getting Started";
@@ -1081,12 +1074,6 @@
 "browser.mail_preview.loading" = "Checking your mail…";
 "browser.mail_preview.sign_in" = "Sign in to Gmail to see your mail";
 "browser.mail_preview.empty" = "No unread mail";
-"browser.auth.title" = "Sign in to %@";
-"browser.auth.private" = "Your connection to this site is private.";
-"browser.auth.not_private" = "Your connection to this site is not private.";
-"browser.auth.username" = "Username";
-"browser.auth.password" = "Password";
-"browser.auth.sign_in" = "Sign in";
 "browser.window.full_screen_button" = "Full Screen";
 "browser.color.red" = "Red";
 "browser.color.orange" = "Orange";
@@ -1140,11 +1127,10 @@
 "browser.menu.open_page_in_webkit" = "Open Page in WebKit";
 "browser.menu.open_page_in_chromium" = "Open Page in Chromium";
 "browser.settings.engine" = "Engine";
-"browser.settings.engine.cef" = "CEF";
 "browser.settings.engine.chrome_option" = "Chrome";
 "browser.settings.engine.webkit_option" = "WebKit";
 "browser.settings.engine.ladybird_option" = "Ladybird";
-"browser.settings.engine.detail" = "CEF is the default. WebKit and Ladybird use separate cookies, so you'll need to sign in again. Switching between CEF and Chrome requires a relaunch.";
+"browser.settings.engine.detail" = "Chrome is the default. WebKit and Ladybird use separate cookies, so sites may ask you to sign in again. Switching back to Chrome after starting OpenArc with WebKit or Ladybird requires a relaunch.";
 "browser.settings.interface" = "Interface";
 "browser.settings.interface.appkit" = "AppKit";
 "browser.settings.interface.gpui" = "GPUI";
@@ -1160,7 +1146,7 @@
 "browser.ladybird_engine.internal_page" = "This page belongs to Chromium and isn't available while OpenArc runs on Ladybird.";
 "browser.about.ladybird_version" = "Ladybird %@";
 "browser.settings.engine.relaunch.title" = "Relaunch to change the engine?";
-"browser.settings.engine.relaunch.message" = "OpenArc loads CEF or Chrome's engine only at startup, so this switch needs a relaunch. Your windows and tabs reopen afterward.";
+"browser.settings.engine.relaunch.message" = "OpenArc loads Chrome's engine only at startup, so this change requires a relaunch. Your windows and tabs will reopen.";
 "browser.settings.engine.relaunch" = "Relaunch Now";
 "browser.settings.engine.later" = "Later";
 "browser.settings.protected_video.section" = "Protected Video";

@@ -17,11 +17,6 @@
 
 #import "OpenArc-Swift.h"
 #import "Browser/SwiftBridge.h"
-#include "Shared/BrowserMediaMessages.h"
-#include "Shared/BrowserProtectedMedia.h"
-#include "Shared/BrowserSchemes.h"
-#include "Shared/ClientManager.h"
-#include "Shared/ClientUtil.h"
 
 #include <atomic>
 #include <cctype>
@@ -30,41 +25,12 @@
 #include <map>
 #include <set>
 #include <string>
-#include <string_view>
 #include <vector>
 
-#include "include/base/cef_callback.h"
-#include "include/cef_client.h"
 #include <memory>
 #include <mutex>
 #include <string>
 #include <unordered_set>
-
-#include "include/cef_browser.h"
-#include "include/cef_command_ids.h"
-#include "include/cef_context_menu_handler.h"
-#include "include/cef_image.h"
-#include "include/cef_urlrequest.h"
-#include "include/cef_cookie.h"
-#include "include/cef_devtools_message_observer.h"
-#include "include/cef_download_handler.h"
-#include "include/cef_download_item.h"
-#include "include/cef_find_handler.h"
-#include "include/cef_focus_handler.h"
-#include "include/cef_frame.h"
-#include "include/cef_keyboard_handler.h"
-#include "include/cef_jsdialog_handler.h"
-#include "include/cef_life_span_handler.h"
-#include "include/cef_load_handler.h"
-#include "include/cef_parser.h"
-#include "include/cef_permission_handler.h"
-#include "include/cef_request_context.h"
-#include "include/cef_resource_request_handler.h"
-#include "include/cef_request_handler.h"
-#include "include/cef_values.h"
-#include "include/internal/cef_mac.h"
-#include "include/wrapper/cef_closure_task.h"
-#include "include/wrapper/cef_helpers.h"
 
 @interface SavePageFormatAccessoryController : NSObject
 
@@ -74,53 +40,6 @@
 @end
 
 namespace {
-
-constexpr char kSavePageResourceTreeMethod[] = "Page.getResourceTree";
-constexpr char kSavePageResourceContentMethod[] = "Page.getResourceContent";
-constexpr char kSavePageSingleFileMethod[] = "Page.captureSnapshot";
-constexpr char kSavePageSerializeDocumentMethod[] = "Runtime.evaluate";
-constexpr char kPageLayoutMetricsMethod[] = "Page.getLayoutMetrics";
-constexpr char kPageCaptureScreenshotMethod[] = "Page.captureScreenshot";
-// CEF creates a page in well under a second; a page missing this long is lost.
-constexpr double kBrowserCreationTimeoutSeconds = 30;
-constexpr char kRuntimeEvaluateMethod[] = "Runtime.evaluate";
-// The selected text, widened to whole words at its ends as a text fragment
-// needs (Chromium's own link to highlight does the same). The widened range
-// is selected for one synchronous step to read it with line breaks between
-// blocks, and the user's selection is put back before anything paints.
-constexpr char kSelectedTextExpression[] = R"JS((() => {
-  const selection = window.getSelection();
-  if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
-    return '';
-  }
-  const original = selection.getRangeAt(0);
-  const range = original.cloneRange();
-  if (typeof Intl.Segmenter === 'function') {
-    const words = new Intl.Segmenter(undefined, { granularity: 'word' });
-    const snap = (node, offset, toStart) => {
-      if (node.nodeType !== Node.TEXT_NODE) {
-        return offset;
-      }
-      for (const part of words.segment(node.data)) {
-        const end = part.index + part.segment.length;
-        if (part.isWordLike && part.index < offset && offset < end) {
-          return toStart ? part.index : end;
-        }
-      }
-      return offset;
-    };
-    range.setStart(range.startContainer, snap(range.startContainer, range.startOffset, true));
-    range.setEnd(range.endContainer, snap(range.endContainer, range.endOffset, false));
-  }
-  selection.removeAllRanges();
-  selection.addRange(range);
-  const text = String(selection);
-  selection.removeAllRanges();
-  selection.addRange(original);
-  return text;
-})())JS";
-// A page that never answers gives up after this long.
-constexpr int64_t kRuntimeEvaluateTimeoutMs = 2000;
 
 /// A page made blank and then loaded keeps the blank page as its first entry when the blank one committed before the
 /// load: Back from the first real page would show about:blank.
@@ -132,8 +51,6 @@ BOOL PeerPageCanGoBack(id<BrowserPeerPage> page) {
   return !(page.currentNavigationIndex == 1 && entries.count > 1 &&
            [entries.firstObject[@"url"] isEqualToString:@"about:blank"]);
 }
-
-
 
 enum class SavePageFormat : NSInteger {
   Complete = 0,
@@ -174,117 +91,6 @@ NSString *DefaultTitleForURLString(NSString *urlString) {
   return LocalizedBrowserString(@"browser.tab.new");
 }
 
-NSString *SanitizedDownloadFileName(NSString *value) {
-  NSString *fallback =
-      LocalizedBrowserString(@"browser.downloads.default_file_name");
-  NSString *candidate = value.length > 0 ? value.lastPathComponent : fallback;
-  if (candidate.length == 0) {
-    candidate = fallback;
-  }
-
-  NSCharacterSet *invalidCharacters =
-      [NSCharacterSet characterSetWithCharactersInString:@"/:\\?%*|\"<>"];
-  candidate = [[candidate componentsSeparatedByCharactersInSet:invalidCharacters]
-      componentsJoinedByString:@"-"];
-  candidate = [candidate stringByTrimmingCharactersInSet:
-                             NSCharacterSet.whitespaceAndNewlineCharacterSet];
-
-  return candidate.length > 0 ? candidate : fallback;
-}
-
-NSString *SuggestedDownloadFileName(CefRefPtr<CefDownloadItem> download_item,
-                                    const CefString &suggested_name) {
-  NSString *suggestedName = ToNSString(suggested_name.ToString());
-  if (suggestedName.length > 0) {
-    return SanitizedDownloadFileName(suggestedName);
-  }
-
-  if (download_item && download_item->IsValid()) {
-    NSString *downloadSuggestedName =
-        ToNSString(download_item->GetSuggestedFileName().ToString());
-    if (downloadSuggestedName.length > 0) {
-      return SanitizedDownloadFileName(downloadSuggestedName);
-    }
-
-    NSString *urlString = ToNSString(download_item->GetURL().ToString());
-    NSURL *url = [NSURL URLWithString:urlString];
-    if (url.lastPathComponent.length > 0) {
-      return SanitizedDownloadFileName(url.lastPathComponent);
-    }
-  }
-
-  return SanitizedDownloadFileName(nil);
-}
-
-NSString *DownloadsDirectoryPath() {
-  // The folder chosen in Settings, or the user's Downloads folder.
-  NSString *path = [BrowserDownloadLocation directoryPath];
-  return path.length > 0 ? path : NSTemporaryDirectory();
-}
-
-NSString *UniqueDownloadPathForFileName(NSString *fileName) {
-  NSString *downloadsDirectory = DownloadsDirectoryPath();
-  NSError *directoryError = nil;
-  [NSFileManager.defaultManager createDirectoryAtPath:downloadsDirectory
-                         withIntermediateDirectories:YES
-                                          attributes:nil
-                                               error:&directoryError];
-
-  NSString *sanitizedFileName = SanitizedDownloadFileName(fileName);
-  NSString *baseName = sanitizedFileName.stringByDeletingPathExtension;
-  NSString *pathExtension = sanitizedFileName.pathExtension;
-  if (baseName.length == 0) {
-    baseName = LocalizedBrowserString(@"browser.downloads.default_file_name");
-  }
-
-  for (NSInteger index = 0; index < 1000; index += 1) {
-    NSString *candidateName = sanitizedFileName;
-    if (index > 0) {
-      candidateName = pathExtension.length > 0
-                          ? [NSString stringWithFormat:@"%@ %ld.%@", baseName,
-                                                       static_cast<long>(index + 1),
-                                                       pathExtension]
-                          : [NSString stringWithFormat:@"%@ %ld", baseName,
-                                                       static_cast<long>(index + 1)];
-    }
-
-    NSString *candidatePath =
-        [downloadsDirectory stringByAppendingPathComponent:candidateName];
-    if (![NSFileManager.defaultManager fileExistsAtPath:candidatePath]) {
-      return candidatePath;
-    }
-  }
-
-  NSString *fallbackName =
-      [NSString stringWithFormat:@"%@-%@", NSUUID.UUID.UUIDString,
-                                 sanitizedFileName];
-  return [downloadsDirectory stringByAppendingPathComponent:fallbackName];
-}
-
-NSString *DownloadStateRawValue(CefRefPtr<CefDownloadItem> download_item) {
-  if (!download_item || !download_item->IsValid()) {
-    return @"interrupted";
-  }
-
-  if (download_item->IsComplete()) {
-    return @"completed";
-  }
-  if (download_item->IsCanceled()) {
-    return @"canceled";
-  }
-  if (download_item->IsInterrupted()) {
-    return @"interrupted";
-  }
-
-  return @"inProgress";
-}
-
-CefRect CefRectFromBounds(NSRect bounds) {
-  return CefRect(0, 0, static_cast<int>(NSWidth(bounds)),
-                 static_cast<int>(NSHeight(bounds)));
-}
-
-NSView *BrowserViewForBrowser(CefRefPtr<CefBrowser> browser);
 void SetBrowserViewCornerRadius(NSView *browserView, CGFloat radius,
                                 CACornerMask corners);
 
@@ -297,36 +103,6 @@ void PresentSavePageError(NSString *message) {
         message ?: LocalizedBrowserString(@"browser.save_page.error.default");
     [alert runModal];
   });
-}
-
-bool WriteStringToPath(NSString *contents, NSString *destination_path) {
-  NSError *error = nil;
-  BOOL didWriteFile =
-      [contents writeToFile:destination_path
-                 atomically:YES
-                   encoding:NSUTF8StringEncoding
-                      error:&error];
-  if (didWriteFile) {
-    return true;
-  }
-
-  PresentSavePageError(
-      error.localizedDescription ?: LocalizedBrowserString(@"browser.save_page.error.default"));
-  return false;
-}
-
-bool WriteDataToPath(NSData *contents, NSString *destination_path) {
-  NSError *error = nil;
-  BOOL didWriteFile = [contents writeToFile:destination_path
-                                    options:NSDataWritingAtomic
-                                      error:&error];
-  if (didWriteFile) {
-    return true;
-  }
-
-  PresentSavePageError(
-      error.localizedDescription ?: LocalizedBrowserString(@"browser.save_page.error.default"));
-  return false;
 }
 
 NSString *SanitizedSavePageBaseName(NSString *value) {
@@ -408,331 +184,6 @@ SavePageFormat SavePageFormatForTag(NSInteger tag) {
   }
 }
 
-int NextDevToolsMessageID() {
-  static std::atomic<int> next_message_id{1};
-  return next_message_id.fetch_add(1);
-}
-
-bool EnsureDirectoryAtPath(NSString *directory_path) {
-  NSError *error = nil;
-  BOOL didCreate = [[NSFileManager defaultManager] createDirectoryAtPath:directory_path
-                                             withIntermediateDirectories:YES
-                                                              attributes:nil
-                                                                   error:&error];
-  if (didCreate) {
-    return true;
-  }
-
-  PresentSavePageError(
-      error.localizedDescription ?: LocalizedBrowserString(@"browser.save_page.error.default"));
-  return false;
-}
-
-bool RemoveItemIfExistsAtPath(NSString *path) {
-  NSFileManager *fileManager = [NSFileManager defaultManager];
-  if (![fileManager fileExistsAtPath:path]) {
-    return true;
-  }
-
-  NSError *error = nil;
-  BOOL didRemove = [fileManager removeItemAtPath:path error:&error];
-  if (didRemove) {
-    return true;
-  }
-
-  PresentSavePageError(
-      error.localizedDescription ?: LocalizedBrowserString(@"browser.save_page.error.default"));
-  return false;
-}
-
-NSString *CompleteSaveDirectoryName(NSString *base_name) {
-  return [SanitizedSavePageBaseName(base_name) stringByAppendingString:@"_files"];
-}
-
-NSString *PreferredExtensionForSaveResource(NSString *mime_type,
-                                            NSString *resource_type) {
-  NSString *normalizedMIMEType = mime_type.lowercaseString;
-  NSString *normalizedResourceType = resource_type.lowercaseString;
-
-  if ([normalizedResourceType isEqualToString:@"document"]) {
-    return @"html";
-  }
-  if ([normalizedResourceType isEqualToString:@"stylesheet"]) {
-    return @"css";
-  }
-  if ([normalizedResourceType isEqualToString:@"script"]) {
-    return @"js";
-  }
-  if ([normalizedMIMEType containsString:@"javascript"]) {
-    return @"js";
-  }
-  if ([normalizedMIMEType containsString:@"json"]) {
-    return @"json";
-  }
-  if ([normalizedMIMEType containsString:@"xml"]) {
-    return @"xml";
-  }
-  if ([normalizedMIMEType hasPrefix:@"text/html"]) {
-    return @"html";
-  }
-  if ([normalizedMIMEType hasPrefix:@"text/css"]) {
-    return @"css";
-  }
-
-  UTType *type = [UTType typeWithMIMEType:mime_type];
-  NSString *preferredExtension = type.preferredFilenameExtension;
-  if (preferredExtension.length > 0) {
-    return preferredExtension;
-  }
-
-  return normalizedMIMEType.length > 0 ? @"dat" : @"";
-}
-
-bool ShouldSkipSaveResourceURL(NSString *url_string) {
-  NSURL *url = [NSURL URLWithString:url_string];
-  NSString *scheme = url.scheme.lowercaseString;
-  if (scheme.length == 0) {
-    return true;
-  }
-
-  return [scheme isEqualToString:@"data"] || [scheme isEqualToString:@"javascript"] ||
-         [scheme isEqualToString:@"mailto"] || [scheme isEqualToString:@"tel"] ||
-         [scheme isEqualToString:@"about"];
-}
-
-NSString *ResolvedSavePageURLString(NSString *raw_value, NSString *base_url_string) {
-  NSString *trimmedValue =
-      [raw_value stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-  if (trimmedValue.length == 0 || [trimmedValue hasPrefix:@"#"]) {
-    return nil;
-  }
-
-  NSString *unescapedValue =
-      [trimmedValue stringByReplacingOccurrencesOfString:@"&amp;" withString:@"&"];
-  NSURL *baseURL = [NSURL URLWithString:base_url_string];
-  NSURL *resolvedURL =
-      [NSURL URLWithString:unescapedValue relativeToURL:baseURL].absoluteURL;
-  return resolvedURL.absoluteString;
-}
-
-NSRange FirstCapturedRange(NSTextCheckingResult *match,
-                           std::initializer_list<NSUInteger> group_indexes) {
-  for (NSUInteger groupIndex : group_indexes) {
-    NSRange range = [match rangeAtIndex:groupIndex];
-    if (range.location != NSNotFound) {
-      return range;
-    }
-  }
-
-  return NSMakeRange(NSNotFound, 0);
-}
-
-NSString *RewriteSrcsetValue(NSString *value,
-                             NSString *base_url_string,
-                             NSDictionary<NSString *, NSString *> *mapping) {
-  NSArray<NSString *> *components = [value componentsSeparatedByString:@","];
-  NSMutableArray<NSString *> *rewrittenComponents =
-      [NSMutableArray arrayWithCapacity:components.count];
-
-  for (NSString *component in components) {
-    NSString *trimmedComponent =
-        [component stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    if (trimmedComponent.length == 0) {
-      continue;
-    }
-
-    NSRange separatorRange =
-        [trimmedComponent rangeOfCharacterFromSet:[NSCharacterSet whitespaceCharacterSet]];
-    NSString *urlPart = separatorRange.location == NSNotFound
-                            ? trimmedComponent
-                            : [trimmedComponent substringToIndex:separatorRange.location];
-    NSString *descriptor = separatorRange.location == NSNotFound
-                               ? @""
-                               : [trimmedComponent substringFromIndex:separatorRange.location];
-
-    NSString *resolvedURL = ResolvedSavePageURLString(urlPart, base_url_string);
-    NSString *mappedValue = resolvedURL.length > 0 ? mapping[resolvedURL] : nil;
-    NSString *finalURL = mappedValue.length > 0 ? mappedValue : urlPart;
-    [rewrittenComponents addObject:[finalURL stringByAppendingString:descriptor]];
-  }
-
-  return [rewrittenComponents componentsJoinedByString:@", "];
-}
-
-NSString *RewriteCSSText(NSString *css_text,
-                         NSString *base_url_string,
-                         NSDictionary<NSString *, NSString *> *mapping) {
-  if (css_text.length == 0) {
-    return css_text ?: @"";
-  }
-
-  NSError *error = nil;
-  NSRegularExpression *urlRegex =
-      [NSRegularExpression regularExpressionWithPattern:@"(?i)url\\(\\s*(['\"]?)([^'\"\\)]+)\\1\\s*\\)"
-                                                options:0
-                                                  error:&error];
-  if (urlRegex == nil) {
-    return css_text;
-  }
-
-  NSMutableString *rewrittenText = [css_text mutableCopy];
-  NSArray<NSTextCheckingResult *> *urlMatches =
-      [urlRegex matchesInString:rewrittenText options:0 range:NSMakeRange(0, rewrittenText.length)];
-  for (NSTextCheckingResult *match in urlMatches.reverseObjectEnumerator) {
-    NSRange urlRange = [match rangeAtIndex:2];
-    if (urlRange.location == NSNotFound) {
-      continue;
-    }
-
-    NSString *candidateURL = [rewrittenText substringWithRange:urlRange];
-    NSString *resolvedURL = ResolvedSavePageURLString(candidateURL, base_url_string);
-    NSString *mappedValue = resolvedURL.length > 0 ? mapping[resolvedURL] : nil;
-    if (mappedValue.length == 0) {
-      continue;
-    }
-
-    [rewrittenText replaceCharactersInRange:urlRange withString:mappedValue];
-  }
-
-  NSRegularExpression *importRegex =
-      [NSRegularExpression regularExpressionWithPattern:@"(?i)@import\\s+['\"]([^'\"]+)['\"]"
-                                                options:0
-                                                  error:&error];
-  if (importRegex == nil) {
-    return rewrittenText;
-  }
-
-  NSArray<NSTextCheckingResult *> *importMatches =
-      [importRegex matchesInString:rewrittenText options:0 range:NSMakeRange(0, rewrittenText.length)];
-  for (NSTextCheckingResult *match in importMatches.reverseObjectEnumerator) {
-    NSRange urlRange = [match rangeAtIndex:1];
-    if (urlRange.location == NSNotFound) {
-      continue;
-    }
-
-    NSString *candidateURL = [rewrittenText substringWithRange:urlRange];
-    NSString *resolvedURL = ResolvedSavePageURLString(candidateURL, base_url_string);
-    NSString *mappedValue = resolvedURL.length > 0 ? mapping[resolvedURL] : nil;
-    if (mappedValue.length == 0) {
-      continue;
-    }
-
-    [rewrittenText replaceCharactersInRange:urlRange withString:mappedValue];
-  }
-
-  return rewrittenText;
-}
-
-NSString *RewriteHTMLText(NSString *html_text,
-                          NSString *base_url_string,
-                          NSDictionary<NSString *, NSString *> *mapping) {
-  if (html_text.length == 0) {
-    return html_text ?: @"";
-  }
-
-  NSError *error = nil;
-  NSMutableString *rewrittenHTML = [html_text mutableCopy];
-
-  NSRegularExpression *styleBlockRegex =
-      [NSRegularExpression regularExpressionWithPattern:@"(?is)<style\\b[^>]*>(.*?)</style>"
-                                                options:0
-                                                  error:&error];
-  NSArray<NSTextCheckingResult *> *styleBlockMatches =
-      [styleBlockRegex matchesInString:rewrittenHTML
-                               options:0
-                                 range:NSMakeRange(0, rewrittenHTML.length)];
-  for (NSTextCheckingResult *match in styleBlockMatches.reverseObjectEnumerator) {
-    NSRange contentRange = [match rangeAtIndex:1];
-    if (contentRange.location == NSNotFound) {
-      continue;
-    }
-
-    NSString *styleText = [rewrittenHTML substringWithRange:contentRange];
-    NSString *rewrittenStyle = RewriteCSSText(styleText, base_url_string, mapping);
-    if (![rewrittenStyle isEqualToString:styleText]) {
-      [rewrittenHTML replaceCharactersInRange:contentRange withString:rewrittenStyle];
-    }
-  }
-
-  NSRegularExpression *styleAttributeRegex =
-      [NSRegularExpression regularExpressionWithPattern:@"(?i)\\bstyle\\s*=\\s*(\"([^\"]*)\"|'([^']*)')"
-                                                options:0
-                                                  error:&error];
-  NSArray<NSTextCheckingResult *> *styleAttributeMatches =
-      [styleAttributeRegex matchesInString:rewrittenHTML
-                                   options:0
-                                     range:NSMakeRange(0, rewrittenHTML.length)];
-  for (NSTextCheckingResult *match in styleAttributeMatches.reverseObjectEnumerator) {
-    NSRange valueRange = FirstCapturedRange(match, {2, 3});
-    if (valueRange.location == NSNotFound) {
-      continue;
-    }
-
-    NSString *styleText = [rewrittenHTML substringWithRange:valueRange];
-    NSString *rewrittenStyle = RewriteCSSText(styleText, base_url_string, mapping);
-    if (![rewrittenStyle isEqualToString:styleText]) {
-      [rewrittenHTML replaceCharactersInRange:valueRange withString:rewrittenStyle];
-    }
-  }
-
-  NSRegularExpression *srcsetRegex =
-      [NSRegularExpression regularExpressionWithPattern:@"(?i)\\bsrcset\\s*=\\s*(\"([^\"]*)\"|'([^']*)')"
-                                                options:0
-                                                  error:&error];
-  NSArray<NSTextCheckingResult *> *srcsetMatches =
-      [srcsetRegex matchesInString:rewrittenHTML
-                           options:0
-                             range:NSMakeRange(0, rewrittenHTML.length)];
-  for (NSTextCheckingResult *match in srcsetMatches.reverseObjectEnumerator) {
-    NSRange valueRange = FirstCapturedRange(match, {2, 3});
-    if (valueRange.location == NSNotFound) {
-      continue;
-    }
-
-    NSString *srcsetText = [rewrittenHTML substringWithRange:valueRange];
-    NSString *rewrittenSrcset =
-        RewriteSrcsetValue(srcsetText, base_url_string, mapping);
-    if (![rewrittenSrcset isEqualToString:srcsetText]) {
-      [rewrittenHTML replaceCharactersInRange:valueRange withString:rewrittenSrcset];
-    }
-  }
-
-  NSRegularExpression *attributeRegex =
-      [NSRegularExpression regularExpressionWithPattern:@"(?i)\\b(src|href|poster|data|action)\\s*=\\s*(\"([^\"]*)\"|'([^']*)'|([^\\s>]+))"
-                                                options:0
-                                                  error:&error];
-  NSArray<NSTextCheckingResult *> *attributeMatches =
-      [attributeRegex matchesInString:rewrittenHTML
-                              options:0
-                                range:NSMakeRange(0, rewrittenHTML.length)];
-  for (NSTextCheckingResult *match in attributeMatches.reverseObjectEnumerator) {
-    NSRange valueRange = FirstCapturedRange(match, {3, 4, 5});
-    if (valueRange.location == NSNotFound) {
-      continue;
-    }
-
-    NSString *attributeValue = [rewrittenHTML substringWithRange:valueRange];
-    NSString *resolvedURL =
-        ResolvedSavePageURLString(attributeValue, base_url_string);
-    NSString *mappedValue = resolvedURL.length > 0 ? mapping[resolvedURL] : nil;
-    if (mappedValue.length == 0 || [mappedValue isEqualToString:attributeValue]) {
-      continue;
-    }
-
-    [rewrittenHTML replaceCharactersInRange:valueRange withString:mappedValue];
-  }
-
-  return rewrittenHTML;
-}
-
-NSData *DecodedSaveResourceData(NSString *content, bool base64_encoded) {
-  if (base64_encoded) {
-    return [[NSData alloc] initWithBase64EncodedString:content options:0];
-  }
-
-  return [content dataUsingEncoding:NSUTF8StringEncoding];
-}
-
 void UpdateSavePanelSelection(NSSavePanel *panel,
                               NSString *base_name,
                               SavePageFormat format) {
@@ -742,55 +193,6 @@ void UpdateSavePanelSelection(NSSavePanel *panel,
 
   panel.nameFieldStringValue = SuggestedFileName(base_name, format);
   panel.allowedContentTypes = @[ ContentTypeForSavePageFormat(format) ];
-}
-
-/// Chromium's page view inside a CEF browser view, which implements the page's
-/// Cocoa editing actions.
-NSView *PageViewHandlingAction(NSView *view, SEL action) {
-  if (view == nil) {
-    return nil;
-  }
-  if ([NSStringFromClass(view.class) containsString:@"RenderWidgetHostViewCocoa"] &&
-      [view respondsToSelector:action]) {
-    return view;
-  }
-  for (NSView *subview in view.subviews) {
-    if (NSView *found = PageViewHandlingAction(subview, action)) {
-      return found;
-    }
-  }
-  return nil;
-}
-
-/// DevTools JSON writes whole numbers as integers, which CEF parses as ints;
-/// `GetDouble` reads those as 0.
-double DevToolsNumber(CefRefPtr<CefDictionaryValue> dictionary, const char *key, double fallback = 0) {
-  if (!dictionary || !dictionary->HasKey(key)) {
-    return fallback;
-  }
-  switch (dictionary->GetType(key)) {
-    case VTYPE_INT:
-      return dictionary->GetInt(key);
-    case VTYPE_DOUBLE:
-      return dictionary->GetDouble(key);
-    default:
-      return fallback;
-  }
-}
-
-CefRefPtr<CefDictionaryValue> ParseDevToolsResultDictionary(const void *result,
-                                                            size_t result_size) {
-  if (result == nullptr || result_size == 0) {
-    return nullptr;
-  }
-
-  CefRefPtr<CefValue> value =
-      CefParseJSON(result, result_size, JSON_PARSER_RFC);
-  if (!value || value->GetType() != VTYPE_DICTIONARY) {
-    return nullptr;
-  }
-
-  return value->GetDictionary();
 }
 
 }  // namespace
@@ -826,1052 +228,6 @@ CefRefPtr<CefDictionaryValue> ParseDevToolsResultDictionary(const void *result,
 
 namespace {
 
-class SavePageSourceVisitor final : public CefStringVisitor {
- public:
-  explicit SavePageSourceVisitor(NSString *destination_path)
-      : destination_path_([destination_path copy]) {}
-
-  void Visit(const CefString &string) override {
-    @autoreleasepool {
-      NSString *html = ToNSString(string.ToString());
-      if (html == nil) {
-        html = @"";
-      }
-
-      WriteStringToPath(html, destination_path_);
-    }
-  }
-
- private:
-  NSString *destination_path_;
-
-  IMPLEMENT_REFCOUNTING(SavePageSourceVisitor);
-};
-
-struct SavePageResourceRecord {
-  std::string frame_id;
-  std::string url;
-  std::string mime_type;
-  std::string resource_type;
-  std::string file_name;
-  std::string destination_path;
-  std::string content;
-  bool is_document = false;
-  bool is_main_document = false;
-  bool fetched = false;
-  bool base64_encoded = false;
-};
-
-class SavePageCompleteObserver final : public CefDevToolsMessageObserver {
- public:
-  explicit SavePageCompleteObserver(NSString *destination_path)
-      : destination_path_(ToStdString(destination_path)),
-        destination_file_name_(ToStdString(destination_path.lastPathComponent)) {
-    NSString *baseName = destination_path.lastPathComponent.stringByDeletingPathExtension;
-    NSString *resourcesDirectoryName = CompleteSaveDirectoryName(baseName);
-    resources_directory_name_ = ToStdString(resourcesDirectoryName);
-    resources_directory_path_ = ToStdString(
-        [destination_path.stringByDeletingLastPathComponent
-            stringByAppendingPathComponent:resourcesDirectoryName]);
-  }
-
-  void Start(CefRefPtr<CefBrowserHost> host) {
-    if (!host) {
-      PresentSavePageError(
-          LocalizedBrowserString(@"browser.save_page.error.browser_save_failed"));
-      return;
-    }
-
-    registration_ = host->AddDevToolsMessageObserver(this);
-    RequestResourceTree(host);
-  }
-
-  void OnDevToolsMethodResult(CefRefPtr<CefBrowser> browser,
-                              int message_id,
-                              bool success,
-                              const void *result,
-                              size_t result_size) override {
-    if (message_id != message_id_) {
-      return;
-    }
-
-    CefRefPtr<CefBrowserHost> host = browser ? browser->GetHost() : nullptr;
-    if (!host) {
-      registration_ = nullptr;
-      PresentSavePageError(
-          LocalizedBrowserString(@"browser.save_page.error.browser_save_failed"));
-      return;
-    }
-
-    switch (stage_) {
-      case Stage::FetchResourceTree:
-        HandleResourceTreeResult(host, success, result, result_size);
-        return;
-      case Stage::FetchResourceContent:
-        HandleResourceContentResult(host, success, result, result_size);
-        return;
-      case Stage::SerializeMainDocument:
-        HandleSerializeMainDocumentResult(success, result, result_size);
-        return;
-      case Stage::Idle:
-        return;
-    }
-  }
-
-  void OnDevToolsAgentDetached(CefRefPtr<CefBrowser> browser) override {
-    if (registration_ == nullptr) {
-      return;
-    }
-
-    registration_ = nullptr;
-    PresentSavePageError(
-        LocalizedBrowserString(@"browser.save_page.error.devtools_detached"));
-  }
-
- private:
-  enum class Stage {
-    Idle,
-    FetchResourceTree,
-    FetchResourceContent,
-    SerializeMainDocument,
-  };
-
-  std::string MakeUniqueFileName(const std::string &url,
-                                 const std::string &mime_type,
-                                 const std::string &resource_type) {
-    @autoreleasepool {
-      NSString *urlString = ToNSString(url);
-      NSURL *resourceURL = [NSURL URLWithString:urlString];
-      NSString *candidateName =
-          resourceURL.lastPathComponent.stringByRemovingPercentEncoding
-              ?: resourceURL.lastPathComponent;
-      NSString *baseName = candidateName.stringByDeletingPathExtension;
-      NSString *extension = candidateName.pathExtension.lowercaseString;
-
-      if (baseName.length == 0) {
-        baseName = resourceURL.host;
-      }
-      if (baseName.length == 0) {
-        baseName = resource_type.length() > 0 ? ToNSString(resource_type).lowercaseString
-                                            : @"resource";
-      }
-
-      baseName = SanitizedSavePageBaseName(baseName);
-      if (extension.length == 0) {
-        extension = PreferredExtensionForSaveResource(ToNSString(mime_type),
-                                                      ToNSString(resource_type));
-      }
-
-      NSString *fileName =
-          extension.length > 0 ? [baseName stringByAppendingPathExtension:extension]
-                               : baseName;
-      std::string uniqueName = ToStdString(fileName);
-      NSUInteger suffix = 2;
-      while (used_file_names_.find(uniqueName) != used_file_names_.end()) {
-        NSString *suffixedName =
-            extension.length > 0
-                ? [[NSString stringWithFormat:@"%@-%lu", baseName,
-                                                 static_cast<unsigned long>(suffix)]
-                      stringByAppendingPathExtension:extension]
-                : [NSString stringWithFormat:@"%@-%lu", baseName,
-                                                 static_cast<unsigned long>(suffix)];
-        uniqueName = ToStdString(suffixedName);
-        suffix += 1;
-      }
-
-      used_file_names_.insert(uniqueName);
-      return uniqueName;
-    }
-  }
-
-  void AddResource(const std::string &frame_id,
-                   const std::string &url,
-                   const std::string &mime_type,
-                   const std::string &resource_type,
-                   bool is_main_document) {
-    if (url.empty() || seen_urls_.find(url) != seen_urls_.end()) {
-      return;
-    }
-
-    NSString *urlString = ToNSString(url);
-    if (ShouldSkipSaveResourceURL(urlString)) {
-      return;
-    }
-
-    SavePageResourceRecord resource;
-    resource.frame_id = frame_id;
-    resource.url = url;
-    resource.mime_type = mime_type;
-    resource.resource_type = resource_type;
-    resource.is_document =
-        [ToNSString(resource_type).lowercaseString isEqualToString:@"document"];
-    resource.is_main_document = is_main_document;
-
-    if (!is_main_document) {
-      resource.file_name = MakeUniqueFileName(url, mime_type, resource_type);
-      NSString *destinationPath =
-          [ToNSString(resources_directory_path_)
-              stringByAppendingPathComponent:ToNSString(resource.file_name)];
-      resource.destination_path = ToStdString(destinationPath);
-    }
-
-    seen_urls_.insert(url);
-    resources_.push_back(resource);
-  }
-
-  void CollectFrameTreeResources(CefRefPtr<CefDictionaryValue> frame_tree,
-                                 bool is_main_frame) {
-    if (!frame_tree) {
-      return;
-    }
-
-    CefRefPtr<CefDictionaryValue> frame = frame_tree->GetDictionary("frame");
-    if (!frame) {
-      return;
-    }
-
-    std::string frame_id = frame->GetString("id").ToString();
-    std::string frame_url = frame->GetString("url").ToString();
-    std::string frame_mime_type = frame->GetString("mimeType").ToString();
-
-    if (is_main_frame) {
-      main_frame_url_ = frame_url;
-    }
-
-    if (!frame_url.empty()) {
-      AddResource(frame_id, frame_url, frame_mime_type, "Document", is_main_frame);
-    }
-
-    CefRefPtr<CefListValue> frame_resources = frame_tree->GetList("resources");
-    if (frame_resources) {
-      for (size_t index = 0; index < frame_resources->GetSize(); ++index) {
-        CefRefPtr<CefDictionaryValue> resource = frame_resources->GetDictionary(index);
-        if (!resource || resource->GetBool("failed") || resource->GetBool("canceled")) {
-          continue;
-        }
-
-        AddResource(frame_id, resource->GetString("url").ToString(),
-                    resource->GetString("mimeType").ToString(),
-                    resource->GetString("type").ToString(), false);
-      }
-    }
-
-    CefRefPtr<CefListValue> child_frames = frame_tree->GetList("childFrames");
-    if (!child_frames) {
-      return;
-    }
-
-    for (size_t index = 0; index < child_frames->GetSize(); ++index) {
-      CollectFrameTreeResources(child_frames->GetDictionary(index), false);
-    }
-  }
-
-  void RequestResourceTree(CefRefPtr<CefBrowserHost> host) {
-    stage_ = Stage::FetchResourceTree;
-    message_id_ = NextDevToolsMessageID();
-    if (host->ExecuteDevToolsMethod(message_id_, kSavePageResourceTreeMethod,
-                                    nullptr) == 0) {
-      registration_ = nullptr;
-      PresentSavePageError(
-          LocalizedBrowserString(@"browser.save_page.error.inspect_resources"));
-    }
-  }
-
-  void RequestCurrentResourceContent(CefRefPtr<CefBrowserHost> host) {
-    if (current_resource_index_ >= resources_.size()) {
-      RequestMainDocumentSerialization(host);
-      return;
-    }
-
-    const SavePageResourceRecord &resource = resources_[current_resource_index_];
-    CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
-    params->SetString("frameId", resource.frame_id);
-    params->SetString("url", resource.url);
-
-    stage_ = Stage::FetchResourceContent;
-    message_id_ = NextDevToolsMessageID();
-    if (host->ExecuteDevToolsMethod(message_id_, kSavePageResourceContentMethod,
-                                    params) == 0) {
-      current_resource_index_ += 1;
-      RequestCurrentResourceContent(host);
-    }
-  }
-
-  void RequestMainDocumentSerialization(CefRefPtr<CefBrowserHost> host) {
-    stage_ = Stage::SerializeMainDocument;
-
-    CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
-    params->SetString(
-        "expression",
-        "(function(){const doc=document;const doctype=doc.doctype?"
-        "new XMLSerializer().serializeToString(doc.doctype)+'\\n':'';"
-        "const root=doc.documentElement?doc.documentElement.outerHTML:'';"
-        "return doctype+root;})()");
-    params->SetBool("returnByValue", true);
-    params->SetBool("awaitPromise", true);
-
-    message_id_ = NextDevToolsMessageID();
-    if (host->ExecuteDevToolsMethod(message_id_, kSavePageSerializeDocumentMethod,
-                                    params) == 0) {
-      WriteCompletePackage(std::string());
-    }
-  }
-
-  SavePageResourceRecord *MainDocumentResource() {
-    for (SavePageResourceRecord &resource : resources_) {
-      if (resource.is_main_document) {
-        return &resource;
-      }
-    }
-
-    return nullptr;
-  }
-
-  NSDictionary<NSString *, NSString *> *BuildRootContextMapping() const {
-    NSMutableDictionary<NSString *, NSString *> *mapping = [NSMutableDictionary dictionary];
-    if (!main_frame_url_.empty()) {
-      mapping[ToNSString(main_frame_url_)] = ToNSString(destination_file_name_);
-    }
-
-    NSString *resourcesDirectoryName = ToNSString(resources_directory_name_);
-    for (const SavePageResourceRecord &resource : resources_) {
-      if (resource.is_main_document || !resource.fetched || resource.file_name.empty()) {
-        continue;
-      }
-
-      mapping[ToNSString(resource.url)] =
-          [resourcesDirectoryName stringByAppendingPathComponent:ToNSString(resource.file_name)];
-    }
-
-    return mapping;
-  }
-
-  NSDictionary<NSString *, NSString *> *BuildResourceContextMapping() const {
-    NSMutableDictionary<NSString *, NSString *> *mapping = [NSMutableDictionary dictionary];
-    if (!main_frame_url_.empty()) {
-      mapping[ToNSString(main_frame_url_)] =
-          [@".." stringByAppendingPathComponent:ToNSString(destination_file_name_)];
-    }
-
-    for (const SavePageResourceRecord &resource : resources_) {
-      if (resource.is_main_document || !resource.fetched || resource.file_name.empty()) {
-        continue;
-      }
-
-      mapping[ToNSString(resource.url)] = ToNSString(resource.file_name);
-    }
-
-    return mapping;
-  }
-
-  bool WriteFetchedResource(const SavePageResourceRecord &resource,
-                            NSDictionary<NSString *, NSString *> *resource_mapping) const {
-    NSString *destinationPath = ToNSString(resource.destination_path);
-    NSString *content = ToNSString(resource.content);
-
-    if (resource.is_document) {
-      NSString *rewrittenHTML =
-          RewriteHTMLText(content, ToNSString(resource.url), resource_mapping);
-      return WriteStringToPath(rewrittenHTML, destinationPath);
-    }
-
-    if ([ToNSString(resource.resource_type).lowercaseString isEqualToString:@"stylesheet"]) {
-      NSString *rewrittenCSS =
-          RewriteCSSText(content, ToNSString(resource.url), resource_mapping);
-      return WriteStringToPath(rewrittenCSS, destinationPath);
-    }
-
-    NSData *data = DecodedSaveResourceData(content, resource.base64_encoded);
-    if (data == nil) {
-      PresentSavePageError(
-          LocalizedBrowserString(@"browser.save_page.error.invalid_resource_payload"));
-      return false;
-    }
-
-    return WriteDataToPath(data, destinationPath);
-  }
-
-  void WriteCompletePackage(const std::string &serialized_main_document) {
-    registration_ = nullptr;
-
-    NSString *resourcesDirectoryPath = ToNSString(resources_directory_path_);
-    if (!RemoveItemIfExistsAtPath(resourcesDirectoryPath)) {
-      return;
-    }
-
-    bool hasFetchedAuxiliaryResources = false;
-    for (const SavePageResourceRecord &resource : resources_) {
-      if (!resource.is_main_document && resource.fetched) {
-        hasFetchedAuxiliaryResources = true;
-        break;
-      }
-    }
-
-    if (hasFetchedAuxiliaryResources && !EnsureDirectoryAtPath(resourcesDirectoryPath)) {
-      return;
-    }
-
-    NSDictionary<NSString *, NSString *> *rootMapping = BuildRootContextMapping();
-    NSDictionary<NSString *, NSString *> *resourceMapping = BuildResourceContextMapping();
-
-    for (const SavePageResourceRecord &resource : resources_) {
-      if (resource.is_main_document || !resource.fetched || resource.destination_path.empty()) {
-        continue;
-      }
-
-      if (!WriteFetchedResource(resource, resourceMapping)) {
-        return;
-      }
-    }
-
-    SavePageResourceRecord *mainDocument = MainDocumentResource();
-    NSString *mainDocumentContent = serialized_main_document.empty()
-                                        ? (mainDocument != nullptr ? ToNSString(mainDocument->content) : @"")
-                                        : ToNSString(serialized_main_document);
-    if (mainDocumentContent.length == 0) {
-      PresentSavePageError(
-          LocalizedBrowserString(@"browser.save_page.error.serialize_document"));
-      return;
-    }
-
-    NSString *rewrittenMainHTML =
-        RewriteHTMLText(mainDocumentContent, ToNSString(main_frame_url_), rootMapping);
-    WriteStringToPath(rewrittenMainHTML, ToNSString(destination_path_));
-  }
-
-  void HandleResourceTreeResult(CefRefPtr<CefBrowserHost> host,
-                                bool success,
-                                const void *result,
-                                size_t result_size) {
-    if (!success) {
-      registration_ = nullptr;
-      PresentSavePageError(
-          LocalizedBrowserString(@"browser.save_page.error.inspect_resources"));
-      return;
-    }
-
-    CefRefPtr<CefDictionaryValue> dictionary =
-        ParseDevToolsResultDictionary(result, result_size);
-    CefRefPtr<CefDictionaryValue> frameTree =
-        dictionary ? dictionary->GetDictionary("frameTree") : nullptr;
-    if (!frameTree) {
-      registration_ = nullptr;
-      PresentSavePageError(
-          LocalizedBrowserString(@"browser.save_page.error.invalid_resource_tree"));
-      return;
-    }
-
-    CollectFrameTreeResources(frameTree, true);
-    current_resource_index_ = 0;
-    RequestCurrentResourceContent(host);
-  }
-
-  void HandleResourceContentResult(CefRefPtr<CefBrowserHost> host,
-                                   bool success,
-                                   const void *result,
-                                   size_t result_size) {
-    if (current_resource_index_ >= resources_.size()) {
-      RequestMainDocumentSerialization(host);
-      return;
-    }
-
-    SavePageResourceRecord &resource = resources_[current_resource_index_];
-    if (success) {
-      CefRefPtr<CefDictionaryValue> dictionary =
-          ParseDevToolsResultDictionary(result, result_size);
-      if (dictionary) {
-        resource.content = dictionary->GetString("content").ToString();
-        resource.base64_encoded = dictionary->GetBool("base64Encoded");
-        resource.fetched = true;
-      }
-    }
-
-    current_resource_index_ += 1;
-    RequestCurrentResourceContent(host);
-  }
-
-  void HandleSerializeMainDocumentResult(bool success,
-                                         const void *result,
-                                         size_t result_size) {
-    std::string serializedDocument;
-    if (success) {
-      CefRefPtr<CefDictionaryValue> dictionary =
-          ParseDevToolsResultDictionary(result, result_size);
-      CefRefPtr<CefDictionaryValue> resultDictionary =
-          dictionary ? dictionary->GetDictionary("result") : nullptr;
-      serializedDocument = resultDictionary ? resultDictionary->GetString("value").ToString()
-                                            : std::string();
-    }
-
-    WriteCompletePackage(serializedDocument);
-  }
-
-  Stage stage_ = Stage::Idle;
-  int message_id_ = 0;
-  size_t current_resource_index_ = 0;
-  std::string destination_path_;
-  std::string destination_file_name_;
-  std::string resources_directory_name_;
-  std::string resources_directory_path_;
-  std::string main_frame_url_;
-  std::set<std::string> seen_urls_;
-  std::set<std::string> used_file_names_;
-  std::vector<SavePageResourceRecord> resources_;
-  CefRefPtr<CefRegistration> registration_;
-
-  IMPLEMENT_REFCOUNTING(SavePageCompleteObserver);
-};
-
-class SavePageSnapshotObserver final : public CefDevToolsMessageObserver {
- public:
-  explicit SavePageSnapshotObserver(NSString *destination_path)
-      : destination_path_([destination_path copy]) {}
-
-  void SetMessageID(int message_id) { message_id_ = message_id; }
-
-  void SetRegistration(CefRefPtr<CefRegistration> registration) {
-    registration_ = registration;
-  }
-
-  void OnDevToolsMethodResult(CefRefPtr<CefBrowser> browser,
-                              int message_id,
-                              bool success,
-                              const void *result,
-                              size_t result_size) override {
-    if (message_id != message_id_) {
-      return;
-    }
-
-    registration_ = nullptr;
-
-    if (!browser || !success || result == nullptr || result_size == 0) {
-      PresentSavePageError(
-          LocalizedBrowserString(@"browser.save_page.error.create_snapshot"));
-      return;
-    }
-
-    CefRefPtr<CefDictionaryValue> dictionary =
-        ParseDevToolsResultDictionary(result, result_size);
-    if (!dictionary) {
-      PresentSavePageError(
-          LocalizedBrowserString(@"browser.save_page.error.invalid_snapshot_payload"));
-      return;
-    }
-
-    NSString *snapshot = ToNSString(dictionary->GetString("data").ToString());
-    if (snapshot.length == 0) {
-      PresentSavePageError(
-          LocalizedBrowserString(@"browser.save_page.error.empty_snapshot"));
-      return;
-    }
-
-    WriteStringToPath(snapshot, destination_path_);
-  }
-
-  void OnDevToolsAgentDetached(CefRefPtr<CefBrowser> browser) override {
-    if (!browser || registration_ == nullptr) {
-      return;
-    }
-
-    registration_ = nullptr;
-    PresentSavePageError(
-        LocalizedBrowserString(@"browser.save_page.error.snapshot_detached"));
-  }
-
- private:
-  int message_id_ = 0;
-  NSString *destination_path_;
-  CefRefPtr<CefRegistration> registration_;
-
-  IMPLEMENT_REFCOUNTING(SavePageSnapshotObserver);
-};
-
-void CopyBase64PNGToPasteboardOnMain(const std::string &base64_png) {
-  NSString *base64String = ToNSString(base64_png);
-  dispatch_async(dispatch_get_main_queue(), ^{
-    NSData *pngData =
-        [[NSData alloc] initWithBase64EncodedString:base64String options:0];
-    if (pngData.length == 0) {
-      return;
-    }
-
-    NSPasteboard *pasteboard = [NSPasteboard generalPasteboard];
-    [pasteboard clearContents];
-    [pasteboard setData:pngData forType:NSPasteboardTypePNG];
-    [NSNotificationCenter.defaultCenter postNotificationName:@"BrowserCaptureDidCopy" object:pngData];
-  });
-}
-
-class FullPageScreenshotObserver final : public CefDevToolsMessageObserver {
- public:
-  void Start(CefRefPtr<CefBrowserHost> host) {
-    if (!host) {
-      return;
-    }
-
-    registration_ = host->AddDevToolsMessageObserver(this);
-    message_id_ = NextDevToolsMessageID();
-    if (host->ExecuteDevToolsMethod(message_id_, kPageLayoutMetricsMethod,
-                                    nullptr) == 0) {
-      registration_ = nullptr;
-    }
-  }
-
-  void OnDevToolsMethodResult(CefRefPtr<CefBrowser> browser,
-                              int message_id,
-                              bool success,
-                              const void *result,
-                              size_t result_size) override {
-    if (message_id != message_id_) {
-      return;
-    }
-
-    CefRefPtr<CefDictionaryValue> dictionary =
-        success ? ParseDevToolsResultDictionary(result, result_size) : nullptr;
-    if (!dictionary) {
-      registration_ = nullptr;
-      return;
-    }
-
-    if (stage_ == Stage::LayoutMetrics) {
-      CaptureScreenshot(browser, dictionary);
-      return;
-    }
-
-    registration_ = nullptr;
-    std::string pngData = dictionary->GetString("data").ToString();
-    if (!pngData.empty()) {
-      CopyBase64PNGToPasteboardOnMain(pngData);
-    }
-  }
-
-  void OnDevToolsAgentDetached(CefRefPtr<CefBrowser>) override {
-    registration_ = nullptr;
-  }
-
- private:
-  enum class Stage {
-    LayoutMetrics,
-    Screenshot,
-  };
-
-  void CaptureScreenshot(CefRefPtr<CefBrowser> browser,
-                         CefRefPtr<CefDictionaryValue> metrics) {
-    CefRefPtr<CefBrowserHost> host = browser ? browser->GetHost() : nullptr;
-    CefRefPtr<CefDictionaryValue> contentSize =
-        metrics->GetDictionary("cssContentSize");
-    if (!host || !contentSize) {
-      registration_ = nullptr;
-      return;
-    }
-
-    // The clip is in device-independent pixels: CSS pixels times page zoom.
-    const double zoom =
-        DevToolsNumber(metrics->GetDictionary("cssVisualViewport"), "zoom", 1);
-    const double width = DevToolsNumber(contentSize, "width") * zoom;
-    const double height = DevToolsNumber(contentSize, "height") * zoom;
-    if (width <= 0 || height <= 0) {
-      registration_ = nullptr;
-      return;
-    }
-
-    CefRefPtr<CefDictionaryValue> clip = CefDictionaryValue::Create();
-    clip->SetDouble("x", 0);
-    clip->SetDouble("y", 0);
-    clip->SetDouble("width", width);
-    clip->SetDouble("height", height);
-    clip->SetDouble("scale", 1);
-
-    CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
-    params->SetString("format", "png");
-    params->SetBool("fromSurface", true);
-    params->SetBool("captureBeyondViewport", true);
-    params->SetDictionary("clip", clip);
-
-    stage_ = Stage::Screenshot;
-    message_id_ = NextDevToolsMessageID();
-    if (host->ExecuteDevToolsMethod(message_id_, kPageCaptureScreenshotMethod,
-                                    params) == 0) {
-      registration_ = nullptr;
-    }
-  }
-
-  Stage stage_ = Stage::LayoutMetrics;
-  int message_id_ = 0;
-  CefRefPtr<CefRegistration> registration_;
-
-  IMPLEMENT_REFCOUNTING(FullPageScreenshotObserver);
-};
-
-/// Capture: the part of the visible page the user outlined, as a PNG on
-/// the pasteboard. The outline arrives as fractions of the page view, which
-/// the visual viewport turns into page CSS pixels.
-class RegionScreenshotObserver final : public CefDevToolsMessageObserver {
- public:
-  explicit RegionScreenshotObserver(CGRect fraction) : fraction_(fraction) {}
-  /// The whole page at most `pixel_width` pixels wide, scaled while it is captured.
-  RegionScreenshotObserver(double pixel_width, double backing_scale)
-      : fraction_(CGRectMake(0, 0, 1, 1)), pixel_width_(pixel_width), backing_scale_(backing_scale) {}
-
-  void Start(CefRefPtr<CefBrowserHost> host) {
-    if (!host) {
-      return;
-    }
-
-    registration_ = host->AddDevToolsMessageObserver(this);
-    message_id_ = NextDevToolsMessageID();
-    if (host->ExecuteDevToolsMethod(message_id_, kPageLayoutMetricsMethod,
-                                    nullptr) == 0) {
-      registration_ = nullptr;
-    }
-  }
-
-  void OnDevToolsMethodResult(CefRefPtr<CefBrowser> browser,
-                              int message_id,
-                              bool success,
-                              const void *result,
-                              size_t result_size) override {
-    if (message_id != message_id_) {
-      return;
-    }
-
-    CefRefPtr<CefDictionaryValue> dictionary =
-        success ? ParseDevToolsResultDictionary(result, result_size) : nullptr;
-    if (!dictionary) {
-      registration_ = nullptr;
-      return;
-    }
-
-    if (!captured_) {
-      captured_ = true;
-      CaptureRegion(browser, dictionary);
-      return;
-    }
-
-    registration_ = nullptr;
-    std::string pngData = dictionary->GetString("data").ToString();
-    if (!pngData.empty()) {
-      if (completion_ != nil) {
-        NSString *base64 = ToNSString(pngData);
-        void (^completion)(NSData *) = completion_;
-        dispatch_async(dispatch_get_main_queue(), ^{
-          completion([[NSData alloc] initWithBase64EncodedString:base64 options:0]);
-        });
-      } else {
-        CopyBase64PNGToPasteboardOnMain(pngData);
-      }
-    }
-  }
-
-  void OnDevToolsAgentDetached(CefRefPtr<CefBrowser>) override {
-    registration_ = nullptr;
-  }
-
-  /// With a completion the picture goes there instead of the clipboard.
-  void (^completion_)(NSData *) = nil;
-
- private:
-  void CaptureRegion(CefRefPtr<CefBrowser> browser,
-                     CefRefPtr<CefDictionaryValue> metrics) {
-    CefRefPtr<CefBrowserHost> host = browser ? browser->GetHost() : nullptr;
-    CefRefPtr<CefDictionaryValue> viewport =
-        metrics->GetDictionary("cssVisualViewport");
-    if (!host || !viewport) {
-      registration_ = nullptr;
-      return;
-    }
-
-    const double width = DevToolsNumber(viewport, "clientWidth");
-    const double height = DevToolsNumber(viewport, "clientHeight");
-    if (width <= 0 || height <= 0) {
-      registration_ = nullptr;
-      return;
-    }
-
-    // The clip is in device-independent pixels: CSS pixels times page zoom.
-    const double zoom = DevToolsNumber(viewport, "zoom", 1);
-    CefRefPtr<CefDictionaryValue> clip = CefDictionaryValue::Create();
-    clip->SetDouble("x", (DevToolsNumber(viewport, "pageX") + fraction_.origin.x * width) * zoom);
-    clip->SetDouble("y", (DevToolsNumber(viewport, "pageY") + fraction_.origin.y * height) * zoom);
-    clip->SetDouble("width", std::max(fraction_.size.width * width * zoom, 1.0));
-    clip->SetDouble("height", std::max(fraction_.size.height * height * zoom, 1.0));
-    // Output pixels are the clip's width times its scale times the backing scale.
-    const double pixels = clip->GetDouble("width") * backing_scale_;
-    clip->SetDouble("scale", pixel_width_ > 0 && pixels > pixel_width_ ? pixel_width_ / pixels : 1);
-
-    CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
-    params->SetString("format", "png");
-    params->SetBool("fromSurface", true);
-    params->SetDictionary("clip", clip);
-
-    message_id_ = NextDevToolsMessageID();
-    if (host->ExecuteDevToolsMethod(message_id_, kPageCaptureScreenshotMethod,
-                                    params) == 0) {
-      registration_ = nullptr;
-    }
-  }
-
-  const CGRect fraction_;
-  const double pixel_width_ = 0;
-  const double backing_scale_ = 1;
-  bool captured_ = false;
-  int message_id_ = 0;
-  CefRefPtr<CefRegistration> registration_;
-
-  IMPLEMENT_REFCOUNTING(RegionScreenshotObserver);
-};
-
-/// Evaluates an expression in the page and returns its string value.
-// Runs one DevTools method and hands back its result as JSON, or nil.
-class DevToolsMethodObserver final : public CefDevToolsMessageObserver {
- public:
-  DevToolsMethodObserver(const char *method, const char *params_json, void (^completion)(NSString *))
-      : method_(method), params_json_(params_json), completion_([completion copy]) {}
-
-  void Start(CefRefPtr<CefBrowserHost> host) {
-    CefRefPtr<CefValue> parsed = CefParseJSON(params_json_, JSON_PARSER_RFC);
-    CefRefPtr<CefDictionaryValue> params =
-        parsed && parsed->GetType() == VTYPE_DICTIONARY ? parsed->GetDictionary() : CefDictionaryValue::Create();
-    if (!host) {
-      Finish(nil);
-      return;
-    }
-    registration_ = host->AddDevToolsMessageObserver(this);
-    message_id_ = NextDevToolsMessageID();
-    if (host->ExecuteDevToolsMethod(message_id_, method_, params) == 0) {
-      Finish(nil);
-      return;
-    }
-    CefRefPtr<DevToolsMethodObserver> observer(this);
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 30 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-      observer->Finish(nil);
-    });
-  }
-
-  void OnDevToolsMethodResult(CefRefPtr<CefBrowser>,
-                              int message_id,
-                              bool success,
-                              const void *result,
-                              size_t result_size) override {
-    if (message_id != message_id_) {
-      return;
-    }
-    NSString *payload = nil;
-    if (result && result_size > 0) {
-      payload = [[NSString alloc] initWithBytes:result length:result_size encoding:NSUTF8StringEncoding];
-    }
-    Finish(success ? payload : nil);
-  }
-
- private:
-  void Finish(NSString *payload) {
-    registration_ = nullptr;
-    void (^completion)(NSString *) = completion_;
-    completion_ = nil;
-    if (completion) {
-      completion(payload);
-    }
-  }
-
-  std::string method_;
-  std::string params_json_;
-  void (^completion_)(NSString *);
-  CefRefPtr<CefRegistration> registration_;
-  int message_id_ = 0;
-
-  IMPLEMENT_REFCOUNTING(DevToolsMethodObserver);
-};
-
-// Chromium keeps media emulation in each renderer, so a cross-site frame in a process of its own never sees what
-// the page's session set: Apple's sign-in frame stayed white on a page Adaptive Dark Mode had turned dark. This
-// observer attaches to each such frame as it starts and sets the page's media emulation there too. The tab record holds its registration, so the observer lives as long as the page.
-class FrameEmulationMirror final : public CefDevToolsMessageObserver {
- public:
-  static bool Mirrors(const std::string &method) {
-    return method == "Emulation.setEmulatedMedia" || method == "Emulation.setAutoDarkModeOverride";
-  }
-
-  explicit FrameEmulationMirror(int browser_id) : browser_id_(browser_id) {}
-
-  int browser_id() const { return browser_id_; }
-
-  // Called with each mirrored method the page's session runs.
-  void Set(CefRefPtr<CefBrowserHost> host, const std::string &method, const std::string &params_json) {
-    if (!host) {
-      return;
-    }
-    CefRefPtr<CefValue> parsed = CefParseJSON(params_json, JSON_PARSER_RFC);
-    emulation_[method] = parsed && parsed->GetType() == VTYPE_DICTIONARY ? parsed->GetDictionary()->Copy(false)
-                                                                         : CefDictionaryValue::Create();
-    if (!auto_attaching_) {
-      auto_attaching_ = true;
-      AutoAttach(host, std::string());
-    }
-    for (const std::string &session : frame_sessions_) {
-      Send(host, method, emulation_[method], session);
-    }
-  }
-
-  bool OnDevToolsMessage(CefRefPtr<CefBrowser> browser, const void *message, size_t message_size) override {
-    const std::string_view text(static_cast<const char *>(message), message_size);
-    const bool attached = text.find("\"Target.attachedToTarget\"") != std::string_view::npos;
-    if (!attached && text.find("\"Target.detachedFromTarget\"") == std::string_view::npos) {
-      return false;
-    }
-    CefRefPtr<CefValue> parsed = CefParseJSON(message, message_size, JSON_PARSER_RFC);
-    CefRefPtr<CefDictionaryValue> event =
-        parsed && parsed->GetType() == VTYPE_DICTIONARY ? parsed->GetDictionary() : nullptr;
-    CefRefPtr<CefDictionaryValue> params = event ? event->GetDictionary("params") : nullptr;
-    if (!params) {
-      return false;
-    }
-    const std::string session = params->GetString("sessionId");
-    if (event->GetString("method") == "Target.detachedFromTarget") {
-      frame_sessions_.erase(session);
-      return false;
-    }
-    if (event->GetString("method") != "Target.attachedToTarget" || session.empty()) {
-      return false;
-    }
-    CefRefPtr<CefBrowserHost> host = browser ? browser->GetHost() : nullptr;
-    if (!host) {
-      return false;
-    }
-    CefRefPtr<CefDictionaryValue> target = params->GetDictionary("targetInfo");
-    if (target && target->GetString("type") == "iframe") {
-      frame_sessions_.insert(session);
-      for (const auto &[method, method_params] : emulation_) {
-        Send(host, method, method_params, session);
-      }
-      // A frame inside this one may run in a process of its own again.
-      AutoAttach(host, session);
-    }
-    return false;
-  }
-
-  void OnDevToolsAgentDetached(CefRefPtr<CefBrowser>) override {
-    auto_attaching_ = false;
-    frame_sessions_.clear();
-  }
-
- private:
-  void AutoAttach(CefRefPtr<CefBrowserHost> host, const std::string &session) {
-    CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
-    params->SetBool("autoAttach", true);
-    // Frames that wait for a debugger never finished loading Apple's sign-in under CEF, so they start at once:
-    // the emulation reaches the frame while it commits, before it draws.
-    params->SetBool("waitForDebuggerOnStart", false);
-    params->SetBool("flatten", true);
-    Send(host, "Target.setAutoAttach", params, session);
-  }
-
-  void Send(CefRefPtr<CefBrowserHost> host,
-            const std::string &method,
-            CefRefPtr<CefDictionaryValue> params,
-            const std::string &session) {
-    CefRefPtr<CefDictionaryValue> message = CefDictionaryValue::Create();
-    message->SetInt("id", NextDevToolsMessageID());
-    message->SetString("method", method);
-    message->SetDictionary("params", params->Copy(false));
-    if (!session.empty()) {
-      message->SetString("sessionId", session);
-    }
-    CefRefPtr<CefValue> value = CefValue::Create();
-    value->SetDictionary(message);
-    const std::string json = CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString();
-    host->SendDevToolsMessage(json.data(), json.size());
-  }
-
-  const int browser_id_;
-  bool auto_attaching_ = false;
-  std::map<std::string, CefRefPtr<CefDictionaryValue>> emulation_;
-  std::set<std::string> frame_sessions_;
-
-  IMPLEMENT_REFCOUNTING(FrameEmulationMirror);
-};
-
-class RuntimeEvaluateObserver final : public CefDevToolsMessageObserver {
- public:
-  RuntimeEvaluateObserver(const char *expression, void (^completion)(NSString *))
-      : expression_(expression), completion_([completion copy]) {}
-
-  void Start(CefRefPtr<CefBrowserHost> host) {
-    if (!host) {
-      Finish(nil);
-      return;
-    }
-
-    registration_ = host->AddDevToolsMessageObserver(this);
-    CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
-    params->SetString("expression", expression_);
-    params->SetBool("returnByValue", true);
-    params->SetBool("awaitPromise", true);
-
-    message_id_ = NextDevToolsMessageID();
-    if (host->ExecuteDevToolsMethod(message_id_, kRuntimeEvaluateMethod,
-                                    params) == 0) {
-      Finish(nil);
-      return;
-    }
-    // A busy or hung page, or one whose answer never resolves, gives nil.
-    CefRefPtr<RuntimeEvaluateObserver> observer(this);
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, kRuntimeEvaluateTimeoutMs * NSEC_PER_MSEC),
-                   dispatch_get_main_queue(), ^{
-                     observer->Finish(nil);
-                   });
-  }
-
-  void OnDevToolsMethodResult(CefRefPtr<CefBrowser>,
-                              int message_id,
-                              bool success,
-                              const void *result,
-                              size_t result_size) override {
-    if (message_id != message_id_) {
-      return;
-    }
-
-    CefRefPtr<CefDictionaryValue> dictionary =
-        success ? ParseDevToolsResultDictionary(result, result_size) : nullptr;
-    CefRefPtr<CefDictionaryValue> resultDictionary =
-        dictionary ? dictionary->GetDictionary("result") : nullptr;
-    NSString *payload = nil;
-    if (resultDictionary) {
-      CefRefPtr<CefValue> value = resultDictionary->GetValue("value");
-      if (value && value->GetType() == VTYPE_STRING) {
-        payload = ToNSString(value->GetString().ToString());
-      } else if (value && value->GetType() != VTYPE_NULL && value->GetType() != VTYPE_INVALID) {
-        payload = ToNSString(CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString());
-      }
-    }
-    Finish(payload.length > 0 ? payload : nil);
-  }
-
-  void OnDevToolsAgentDetached(CefRefPtr<CefBrowser>) override {
-    Finish(nil);
-  }
-
- private:
-  void Finish(NSString *payload) {
-    if (completion_ == nil) {
-      return;
-    }
-
-    void (^completion)(NSString *) = [completion_ copy];
-    completion_ = nil;
-    registration_ = nullptr;
-    dispatch_async(dispatch_get_main_queue(), ^{
-      completion(payload);
-    });
-  }
-
-  int message_id_ = 0;
-  std::string expression_;
-  CefRefPtr<CefRegistration> registration_;
-  void (^completion_)(NSString *);
-
-  IMPLEMENT_REFCOUNTING(RuntimeEvaluateObserver);
-};
-
 void SyncPageViewFrame(BrowserTabHostView *hostView, NSView *browserView) {
   if (hostView == nil || browserView == nil) {
     return;
@@ -1884,13 +240,6 @@ void SyncPageViewFrame(BrowserTabHostView *hostView, NSView *browserView) {
   browserView.frame = targetFrame;
   // The viewport rounds the outer corners of a single page.
   SetBrowserViewCornerRadius(browserView, 0, 0);
-}
-
-void SyncBrowserViewFrame(BrowserTabHostView *hostView,
-                          CefRefPtr<CefBrowser> browser) {
-  if (browser) {
-    SyncPageViewFrame(hostView, BrowserViewForBrowser(browser));
-  }
 }
 
 // A Split View pane's page rounds its bottom corners; the pane bar above it
@@ -1974,12 +323,12 @@ NSHashTable<NSWindow *> *ClosedDevToolsWindows() {
   return windows;
 }
 
-// A shown window the engine opened Developer Tools in, not docked: CEF's, or
-// the Chrome engine's views window of the tools, titled, unlike its bubbles.
+// A shown window the engine opened Developer Tools in, not docked: the Chrome
+// engine's views window of the tools, titled, unlike its bubbles.
 BOOL IsUndockedEngineToolsWindow(NSWindow *window) {
-  Class engineWindowClass = NSClassFromString(BrowserUsesCEF() ? @"CefNSWindow" : @"NativeWidgetMacNSWindow");
+  Class engineWindowClass = NSClassFromString(@"NativeWidgetMacNSWindow");
   return window != nil && engineWindowClass != Nil && [window isKindOfClass:engineWindowClass] && window.isVisible &&
-         (BrowserUsesCEF() || (window.styleMask & NSWindowStyleMaskTitled)) &&
+         (window.styleMask & NSWindowStyleMaskTitled) &&
          ![DockedDevToolsWindows() containsObject:window] && ![ClosedDevToolsWindows() containsObject:window];
 }
 
@@ -2027,308 +376,6 @@ CACornerMask LayerCornerAt(CALayer *layer, BOOL top, BOOL right) {
     return right ? kCALayerMaxXMaxYCorner : kCALayerMinXMaxYCorner;
   }
   return right ? kCALayerMaxXMinYCorner : kCALayerMinXMinYCorner;
-}
-
-NSView *BrowserViewForBrowser(CefRefPtr<CefBrowser> browser) {
-  if (!browser) {
-    return nil;
-  }
-  return CAST_CEF_WINDOW_HANDLE_TO_NSVIEW(browser->GetHost()->GetWindowHandle());
-}
-
-/// Chromium's web-modal dialogs over a page, such as print preview, are
-/// windows over its window. Closing the page under one crashes a turn later, when
-/// the dialog's window finishes closing, so they are cancelled first.
-BOOL CancelPageModalWindows(NSWindow *window) {
-  BOOL found = NO;
-  if (window == nil) {
-    return NO;
-  }
-  // They are windows of their own, not child windows, placed over the page.
-  for (NSWindow *child in NSApp.windows) {
-    if (child == window || ![NSStringFromClass(child.class) containsString:@"NativeWidgetMacNSWindow"] ||
-        [child.title hasPrefix:@"DevTools"] || !child.isVisible ||
-        !NSContainsRect(window.frame, child.frame)) {
-      continue;
-    }
-    found = YES;
-    for (NSEventType type : {NSEventTypeKeyDown, NSEventTypeKeyUp}) {
-      NSEvent *escape = [NSEvent keyEventWithType:type
-                                         location:NSZeroPoint
-                                    modifierFlags:0
-                                        timestamp:NSProcessInfo.processInfo.systemUptime
-                                     windowNumber:child.windowNumber
-                                          context:nil
-                                       characters:@"\e"
-                      charactersIgnoringModifiers:@"\e"
-                                        isARepeat:NO
-                                          keyCode:53];
-      [child sendEvent:escape];
-    }
-  }
-  return found;
-}
-
-/// Closes a page once any dialog over it has gone.
-void CloseBrowserAfterPageModalWindows(CefRefPtr<CefBrowser> browser, bool force) {
-  if (!CancelPageModalWindows(BrowserViewForBrowser(browser).window)) {
-    browser->GetHost()->CloseBrowser(force);
-    return;
-  }
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 200 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
-    if (browser->IsValid()) browser->GetHost()->CloseBrowser(force);
-  });
-}
-
-void ContinuePermissionRequest(
-    CefRefPtr<CefPermissionPromptCallback> callback,
-    cef_permission_request_result_t result) {
-  callback->Continue(result);
-}
-
-void ReloadBrowser(CefRefPtr<CefBrowser> browser, bool ignore_cache) {
-  if (!browser) {
-    return;
-  }
-
-  if (ignore_cache) {
-    browser->ReloadIgnoreCache();
-  } else {
-    browser->Reload();
-  }
-}
-
-void ReloadBrowserOnUI(CefRefPtr<CefBrowser> browser, bool ignore_cache) {
-  if (!browser) {
-    return;
-  }
-
-  if (CefCurrentlyOn(TID_UI)) {
-    ReloadBrowser(browser, ignore_cache);
-    return;
-  }
-
-  CefPostTask(
-      TID_UI,
-      CefCreateClosureTask(
-          base::BindOnce(&ReloadBrowser, browser, ignore_cache)));
-}
-
-void SetBrowserAudioMuted(CefRefPtr<CefBrowser> browser, bool muted) {
-  if (!browser) {
-    return;
-  }
-
-  CefRefPtr<CefBrowserHost> host = browser->GetHost();
-  if (host) {
-    host->SetAudioMuted(muted);
-  }
-}
-
-void SetBrowserAudioMutedOnUI(CefRefPtr<CefBrowser> browser, bool muted) {
-  if (!browser) {
-    return;
-  }
-
-  if (CefCurrentlyOn(TID_UI)) {
-    SetBrowserAudioMuted(browser, muted);
-    return;
-  }
-
-  CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&SetBrowserAudioMuted, browser, muted)));
-}
-
-void SetBrowserZoomLevel(CefRefPtr<CefBrowser> browser, double zoom_level) {
-  if (!browser) {
-    return;
-  }
-
-  CefRefPtr<CefBrowserHost> host = browser->GetHost();
-  if (host) {
-    host->SetZoomLevel(zoom_level);
-  }
-}
-
-void SetBrowserZoomLevelOnUI(CefRefPtr<CefBrowser> browser,
-                             double zoom_level) {
-  if (!browser) {
-    return;
-  }
-
-  if (CefCurrentlyOn(TID_UI)) {
-    SetBrowserZoomLevel(browser, zoom_level);
-    return;
-  }
-
-  CefPostTask(
-      TID_UI,
-      CefCreateClosureTask(
-          base::BindOnce(&SetBrowserZoomLevel, browser, zoom_level)));
-}
-
-class ReloadBrowserCompletionCallback : public CefCompletionCallback {
- public:
-  explicit ReloadBrowserCompletionCallback(CefRefPtr<CefBrowser> browser)
-      : browser_(browser) {}
-
-  void OnComplete() override { ReloadBrowser(browser_, false); }
-
- private:
-  CefRefPtr<CefBrowser> browser_;
-
-  IMPLEMENT_REFCOUNTING(ReloadBrowserCompletionCallback);
-};
-
-class ReloadBrowserDeleteCookiesCallback : public CefDeleteCookiesCallback {
- public:
-  explicit ReloadBrowserDeleteCookiesCallback(CefRefPtr<CefBrowser> browser)
-      : browser_(browser) {}
-
-  void OnComplete(int num_deleted) override {
-    (void)num_deleted;
-    ReloadBrowser(browser_, false);
-  }
-
- private:
-  CefRefPtr<CefBrowser> browser_;
-
-  IMPLEMENT_REFCOUNTING(ReloadBrowserDeleteCookiesCallback);
-};
-
-void ClearHttpCacheAndReloadBrowser(
-    CefRefPtr<CefBrowser> browser,
-    CefRefPtr<CefRequestContext> request_context) {
-  if (!browser) {
-    return;
-  }
-
-  if (!request_context) {
-    ReloadBrowser(browser, false);
-    return;
-  }
-
-#if CEF_API_ADDED(14400)
-  request_context->ClearHttpCache(new ReloadBrowserCompletionCallback(browser));
-#else
-  ReloadBrowser(browser, true);
-#endif
-}
-
-void ClearHttpCacheAndReloadBrowserOnUI(
-    CefRefPtr<CefBrowser> browser,
-    CefRefPtr<CefRequestContext> request_context) {
-  if (!browser) {
-    return;
-  }
-
-  if (CefCurrentlyOn(TID_UI)) {
-    ClearHttpCacheAndReloadBrowser(browser, request_context);
-    return;
-  }
-
-  CefPostTask(
-      TID_UI,
-      CefCreateClosureTask(
-          base::BindOnce(
-              &ClearHttpCacheAndReloadBrowser, browser, request_context)));
-}
-
-void ClearCookiesAndReloadBrowser(
-    CefRefPtr<CefBrowser> browser,
-    CefRefPtr<CefRequestContext> request_context) {
-  if (!browser) {
-    return;
-  }
-
-  if (!request_context) {
-    ReloadBrowser(browser, false);
-    return;
-  }
-
-  // Only this site's cookies: an empty URL would delete every cookie in the
-  // profile and sign the user out everywhere.
-  CefRefPtr<CefFrame> frame = browser->GetMainFrame();
-  const std::string url = frame ? frame->GetURL().ToString() : std::string();
-  const bool is_web = url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0;
-  CefRefPtr<CefCookieManager> cookie_manager =
-      request_context->GetCookieManager(nullptr);
-  if (!is_web || !cookie_manager ||
-      !cookie_manager->DeleteCookies(
-          url, CefString(),
-          new ReloadBrowserDeleteCookiesCallback(browser))) {
-    ReloadBrowser(browser, false);
-  }
-}
-
-void ClearCookiesAndReloadBrowserOnUI(
-    CefRefPtr<CefBrowser> browser,
-    CefRefPtr<CefRequestContext> request_context) {
-  if (!browser) {
-    return;
-  }
-
-  if (CefCurrentlyOn(TID_UI)) {
-    ClearCookiesAndReloadBrowser(browser, request_context);
-    return;
-  }
-
-  CefPostTask(
-      TID_UI,
-      CefCreateClosureTask(
-          base::BindOnce(
-              &ClearCookiesAndReloadBrowser, browser, request_context)));
-}
-
-void NavigateBrowser(CefRefPtr<CefBrowser> browser, std::string url) {
-  if (!browser || url.empty()) {
-    return;
-  }
-
-  CefRefPtr<CefFrame> frame = browser->GetMainFrame();
-  if (!frame) {
-    return;
-  }
-
-  frame->LoadURL(url);
-}
-
-void NavigateBrowserOnUI(CefRefPtr<CefBrowser> browser,
-                         std::string url) {
-  if (!browser || url.empty()) {
-    return;
-  }
-
-  if (CefCurrentlyOn(TID_UI)) {
-    NavigateBrowser(browser, url);
-    return;
-  }
-
-  CefPostTask(TID_UI,
-              CefCreateClosureTask(
-                  base::BindOnce(&NavigateBrowser, browser, url)));
-}
-
-void StopLoadingBrowser(CefRefPtr<CefBrowser> browser) {
-  if (!browser) {
-    return;
-  }
-
-  browser->StopLoad();
-}
-
-void StopLoadingBrowserOnUI(CefRefPtr<CefBrowser> browser) {
-  if (!browser) {
-    return;
-  }
-
-  if (CefCurrentlyOn(TID_UI)) {
-    StopLoadingBrowser(browser);
-    return;
-  }
-
-  CefPostTask(
-      TID_UI,
-      CefCreateClosureTask(base::BindOnce(&StopLoadingBrowser, browser)));
 }
 
 /// Save Page As: the panel with its format menu, then `save` with the chosen file and format. Both Chromium
@@ -2433,519 +480,9 @@ void SaveChromePage(id<BrowserChromePage> page, NSString *suggested_name, NSWind
                        });
 }
 
-void SavePageBrowser(CefRefPtr<CefBrowser> browser, NSString *suggested_name) {
-  if (!browser) {
-    return;
-  }
-
-  CefRefPtr<CefBrowserHost> host = browser->GetHost();
-  CefRefPtr<CefFrame> mainFrame = browser->GetMainFrame();
-  NSString *urlString =
-      mainFrame && mainFrame->IsValid() ? ToNSString(mainFrame->GetURL().ToString()) : nil;
-  NSString *suggestedBaseName = SavePageSuggestedBaseName(suggested_name, urlString);
-
-  PresentSavePagePanel(suggestedBaseName, BrowserViewForBrowser(browser).window,
-                       ^(NSURL *destinationURL, SavePageFormat selectedFormat) {
-      CefRefPtr<CefFrame> selectedFrame = browser->GetMainFrame();
-      if (!selectedFrame || !selectedFrame->IsValid()) {
-        return;
-      }
-
-      switch (selectedFormat) {
-        case SavePageFormat::Complete:
-          if (!host) {
-            PresentSavePageError(
-                LocalizedBrowserString(@"browser.save_page.error.browser_save_failed"));
-            return;
-          }
-
-          {
-            CefRefPtr<SavePageCompleteObserver> observer =
-                new SavePageCompleteObserver(destinationURL.path);
-            observer->Start(host);
-          }
-          return;
-        case SavePageFormat::HTMLOnly:
-          selectedFrame->GetSource(
-              new SavePageSourceVisitor(destinationURL.path));
-          return;
-        case SavePageFormat::SingleFile: {
-          if (!host) {
-            PresentSavePageError(
-                LocalizedBrowserString(@"browser.save_page.error.browser_save_failed"));
-            return;
-          }
-
-          CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
-          params->SetString("format", "mhtml");
-
-          CefRefPtr<SavePageSnapshotObserver> observer =
-              new SavePageSnapshotObserver(destinationURL.path);
-          observer->SetRegistration(
-              host->AddDevToolsMessageObserver(observer));
-          int messageID = NextDevToolsMessageID();
-          observer->SetMessageID(messageID);
-          if (host->ExecuteDevToolsMethod(
-                  messageID,
-                  kSavePageSingleFileMethod,
-                  params) == 0) {
-            observer->SetRegistration(nullptr);
-            PresentSavePageError(
-                LocalizedBrowserString(@"browser.save_page.error.start_snapshot"));
-          }
-          return;
-        }
-      }
-  });
-}
-
-void SavePageBrowserOnUI(CefRefPtr<CefBrowser> browser, NSString *suggested_name) {
-  if (!browser) {
-    return;
-  }
-
-  if (CefCurrentlyOn(TID_UI)) {
-    SavePageBrowser(browser, suggested_name);
-    return;
-  }
-
-  CefPostTask(
-      TID_UI,
-      CefCreateClosureTask(
-          base::BindOnce(&SavePageBrowser, browser, suggested_name)));
-}
-
-void PrintBrowser(CefRefPtr<CefBrowser> browser) {
-  if (!browser) {
-    return;
-  }
-
-  CefRefPtr<CefBrowserHost> host = browser->GetHost();
-  if (host) {
-    host->Print();
-  }
-}
-
-// Picture in Picture needs user activation, which Runtime.evaluate grants with
-// userGesture. The gesture is only sent after a probe without one finds a
-// playing video, so other pages never gain activation from a tab switch. Only
-// the top document's videos are considered.
-constexpr char kHasPlayingVideoScript[] =
-    "!document.pictureInPictureElement && Array.from(document.querySelectorAll('video')).some("
-    "v => !v.paused && !v.ended && v.readyState > 2 && !v.disablePictureInPicture)";
-constexpr char kEnterPictureInPictureScript[] =
-    "(() => { const video = Array.from(document.querySelectorAll('video')).find("
-    "v => !v.paused && !v.ended && v.readyState > 2 && !v.disablePictureInPicture); "
-    "if (video && !document.pictureInPictureElement) "
-    "return video.requestPictureInPicture().catch(() => {}); })()";
-constexpr char kTogglePictureInPictureScript[] =
-    "(() => { if (document.pictureInPictureElement) return document.exitPictureInPicture().catch(() => {}); "
-    "const videos = Array.from(document.querySelectorAll('video')).filter("
-    "v => !v.disablePictureInPicture && v.readyState > 0); "
-    "const video = videos.find(v => !v.paused) || videos[0]; "
-    "if (video) return video.requestPictureInPicture().catch(() => {}); })()";
-constexpr char kExitPictureInPictureScript[] =
-    "document.pictureInPictureElement && document.exitPictureInPicture().catch(() => {})";
-
-void EvaluateInPage(CefRefPtr<CefBrowser> browser, std::string expression, bool userGesture) {
-  CefRefPtr<CefBrowserHost> host = browser ? browser->GetHost() : nullptr;
-  if (!host) {
-    return;
-  }
-
-  CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
-  params->SetString("expression", expression);
-  params->SetBool("userGesture", userGesture);
-  host->ExecuteDevToolsMethod(NextDevToolsMessageID(), "Runtime.evaluate", params);
-}
-
-/// Asks the page, without a gesture, whether a video is playing, and only then
-/// requests Picture in Picture with one.
-class PictureInPictureProbe final : public CefDevToolsMessageObserver {
- public:
-  explicit PictureInPictureProbe(void (^done)(void)) : done_(done) {}
-
-  void Start(CefRefPtr<CefBrowserHost> host) {
-    registration_ = host->AddDevToolsMessageObserver(this);
-    CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
-    params->SetString("expression", kHasPlayingVideoScript);
-    params->SetBool("returnByValue", true);
-    probe_id_ = NextDevToolsMessageID();
-    if (host->ExecuteDevToolsMethod(probe_id_, "Runtime.evaluate", params) == 0) {
-      Finish();
-    }
-  }
-
-  void OnDevToolsMethodResult(CefRefPtr<CefBrowser> browser,
-                              int message_id,
-                              bool success,
-                              const void *result,
-                              size_t result_size) override {
-    if (message_id == enter_id_) {
-      Finish();
-      return;
-    }
-    if (message_id != probe_id_) {
-      return;
-    }
-
-    CefRefPtr<CefDictionaryValue> dictionary =
-        success ? ParseDevToolsResultDictionary(result, result_size) : nullptr;
-    CefRefPtr<CefDictionaryValue> value = dictionary ? dictionary->GetDictionary("result") : nullptr;
-    CefRefPtr<CefBrowserHost> host = browser ? browser->GetHost() : nullptr;
-    if (!(value && value->GetBool("value")) || !host) {
-      Finish();
-      return;
-    }
-    // Waits for the request to settle, since the page must stay visible until then.
-    CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
-    params->SetString("expression", kEnterPictureInPictureScript);
-    params->SetBool("userGesture", true);
-    params->SetBool("awaitPromise", true);
-    enter_id_ = NextDevToolsMessageID();
-    if (host->ExecuteDevToolsMethod(enter_id_, "Runtime.evaluate", params) == 0) {
-      Finish();
-    }
-  }
-
-  void OnDevToolsAgentDetached(CefRefPtr<CefBrowser>) override {
-    Finish();
-  }
-
- private:
-  void Finish() {
-    registration_ = nullptr;
-    if (done_) {
-      done_();
-      done_ = nil;
-    }
-  }
-
-  int probe_id_ = 0;
-  int enter_id_ = -1;
-  void (^done_)(void);
-  CefRefPtr<CefRegistration> registration_;
-
-  IMPLEMENT_REFCOUNTING(PictureInPictureProbe);
-};
-
-void SetPictureInPicture(CefRefPtr<CefBrowser> browser, bool active, void (^done)(void)) {
-  CefRefPtr<CefBrowserHost> host = browser ? browser->GetHost() : nullptr;
-  if (!host) {
-    done();
-    return;
-  }
-
-  if (active) {
-    CefRefPtr<PictureInPictureProbe> probe = new PictureInPictureProbe(done);
-    probe->Start(host);
-  } else {
-    EvaluateInPage(browser, kExitPictureInPictureScript, false);
-    done();
-  }
-}
-
-// DevTools open in their own CEF window without a client, so none of the
-// tab callbacks see that browser. Chrome-style pages (internal pages) are left
-// alone: their DevTools would open a Chrome window.
-void ShowBrowserDevTools(CefRefPtr<CefBrowser> browser) {
-  if (!browser) {
-    return;
-  }
-
-  CefRefPtr<CefBrowserHost> host = browser->GetHost();
-  if (!host || host->GetRuntimeStyle() == CEF_RUNTIME_STYLE_CHROME) {
-    return;
-  }
-
-  CefWindowInfo windowInfo;
-  windowInfo.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
-  host->ShowDevTools(windowInfo, nullptr, CefBrowserSettings(), CefPoint());
-}
-
-void ShowBrowserDevToolsOnUI(CefRefPtr<CefBrowser> browser) {
-  if (!browser) {
-    return;
-  }
-
-  if (CefCurrentlyOn(TID_UI)) {
-    ShowBrowserDevTools(browser);
-    return;
-  }
-
-  CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&ShowBrowserDevTools, browser)));
-}
-
-void PrintBrowserOnUI(CefRefPtr<CefBrowser> browser) {
-  if (!browser) {
-    return;
-  }
-
-  if (CefCurrentlyOn(TID_UI)) {
-    PrintBrowser(browser);
-    return;
-  }
-
-  CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&PrintBrowser, browser)));
-}
-
-void CastBrowser(CefRefPtr<CefBrowser> browser) {
-  if (!browser) {
-    return;
-  }
-
-  CefRefPtr<CefBrowserHost> host = browser->GetHost();
-  if (host && host->CanExecuteChromeCommand(IDC_ROUTE_MEDIA)) {
-    host->ExecuteChromeCommand(IDC_ROUTE_MEDIA, CEF_WOD_CURRENT_TAB);
-  }
-}
-
-void CastBrowserOnUI(CefRefPtr<CefBrowser> browser) {
-  if (!browser) {
-    return;
-  }
-
-  if (CefCurrentlyOn(TID_UI)) {
-    CastBrowser(browser);
-    return;
-  }
-
-  CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&CastBrowser, browser)));
-}
-
-void PasteAndMatchStyleBrowser(CefRefPtr<CefBrowser> browser) {
-  if (!browser) {
-    return;
-  }
-
-  CefRefPtr<CefFrame> frame = browser->GetFocusedFrame();
-  if (frame) {
-    frame->PasteAndMatchStyle();
-  }
-}
-
-void PasteAndMatchStyleBrowserOnUI(CefRefPtr<CefBrowser> browser) {
-  if (!browser) {
-    return;
-  }
-
-  if (CefCurrentlyOn(TID_UI)) {
-    PasteAndMatchStyleBrowser(browser);
-    return;
-  }
-
-  CefPostTask(
-      TID_UI,
-      CefCreateClosureTask(base::BindOnce(&PasteAndMatchStyleBrowser, browser)));
-}
-
-// Chromium selects a find match in a CEF page but never runs its scroll to it, so the
-// page is scrolled here from the match's rectangle in the view: each scroller around
-// the match, then the window, centers it when it is out of view, as Chrome does.
-constexpr char kRevealFindMatchScript[] = R"JS((function (r) {
-  var z = r.z > 0 ? r.z : 1;
-  var m = { left: r.x / z, top: r.y / z, right: (r.x + r.w) / z, bottom: (r.y + r.h) / z };
-  var cx = (m.left + m.right) / 2, cy = (m.top + m.bottom) / 2;
-  var root = document.documentElement;
-  if (!root) return;
-  var within = function (b) {
-    return cx >= b.left - 1 && cx <= b.right + 1 && cy >= b.top - 1 && cy <= b.bottom + 1;
-  };
-  var target = null;
-  var range = document.createRange();
-  var walker = document.createTreeWalker(document.body || root, NodeFilter.SHOW_TEXT);
-  for (var n = walker.nextNode(); n && !target; n = walker.nextNode()) {
-    if (!/\S/.test(n.data)) continue;
-    range.selectNodeContents(n);
-    if (!within(range.getBoundingClientRect())) continue;
-    var rects = range.getClientRects();
-    for (var i = 0; i < rects.length; i++) {
-      if (within(rects[i])) { target = n.parentElement; break; }
-    }
-  }
-  var offset = function (lo, hi, start, size) {
-    return lo < start || hi > start + size ? (lo + hi) / 2 - (start + size / 2) : 0;
-  };
-  for (var a = target; a && a !== root; a = a.parentElement) {
-    var style = getComputedStyle(a);
-    var sx = /(auto|scroll|overlay)/.test(style.overflowX) && a.scrollWidth > a.clientWidth;
-    var sy = /(auto|scroll|overlay)/.test(style.overflowY) && a.scrollHeight > a.clientHeight;
-    if (!sx && !sy) continue;
-    var b = a.getBoundingClientRect();
-    var dx = sx ? offset(m.left, m.right, b.left + a.clientLeft, a.clientWidth) : 0;
-    var dy = sy ? offset(m.top, m.bottom, b.top + a.clientTop, a.clientHeight) : 0;
-    if (!dx && !dy) continue;
-    var x0 = a.scrollLeft, y0 = a.scrollTop;
-    a.scrollBy({ left: dx, top: dy, behavior: 'instant' });
-    dx = a.scrollLeft - x0;
-    dy = a.scrollTop - y0;
-    m.left -= dx; m.right -= dx; m.top -= dy; m.bottom -= dy;
-  }
-  var wx = offset(m.left, m.right, 0, root.clientWidth || innerWidth);
-  var wy = offset(m.top, m.bottom, 0, root.clientHeight || innerHeight);
-  if (wx || wy) window.scrollBy({ left: wx, top: wy, behavior: 'instant' });
-}))JS";
-
-// `rect` is the active match in the view, in points at the page's zoom.
-void RevealFindMatch(CefRefPtr<CefBrowser> browser, const CefRect &rect) {
-  if (!browser || rect.width <= 0 || rect.height <= 0) {
-    return;
-  }
-  CefRefPtr<CefFrame> frame = browser->GetMainFrame();
-  if (!frame) {
-    return;
-  }
-  const double zoom = std::pow(1.2, browser->GetHost()->GetZoomLevel());
-  char match[160];
-  snprintf(match, sizeof(match), "({\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d,\"z\":%.6f});", rect.x, rect.y,
-           rect.width, rect.height, zoom);
-  frame->ExecuteJavaScript(std::string(kRevealFindMatchScript) + match, frame->GetURL(), 0);
-}
-
-// Each result of a find reports its match twice (and again on a final update); the page
-// scrolls once per selected match.
-struct RevealedFindMatch {
-  int identifier = -1;
-  int ordinal = 0;
-
-  bool Take(int new_identifier, int new_ordinal) {
-    if (new_ordinal <= 0 || (new_identifier == identifier && new_ordinal == ordinal)) {
-      return false;
-    }
-    identifier = new_identifier;
-    ordinal = new_ordinal;
-    return true;
-  }
-};
-
-void FindBrowser(CefRefPtr<CefBrowser> browser,
-                 NSString *text,
-                 bool forward,
-                 bool match_case,
-                 bool find_next) {
-  if (!browser) {
-    return;
-  }
-
-  if (text.length == 0) {
-    CefRefPtr<CefBrowserHost> host = browser->GetHost();
-    if (host) {
-      host->StopFinding(true);
-    }
-    return;
-  }
-
-  CefRefPtr<CefBrowserHost> host = browser->GetHost();
-  if (host) {
-    host->Find(ToStdString(text), forward, match_case, find_next);
-  }
-}
-
-void FindBrowserOnUI(CefRefPtr<CefBrowser> browser,
-                     NSString *text,
-                     bool forward,
-                     bool match_case,
-                     bool find_next) {
-  if (!browser) {
-    return;
-  }
-
-  if (CefCurrentlyOn(TID_UI)) {
-    FindBrowser(browser, text, forward, match_case, find_next);
-    return;
-  }
-
-  CefPostTask(TID_UI,
-              CefCreateClosureTask(base::BindOnce(
-                  &FindBrowser, browser, text, forward, match_case, find_next)));
-}
-
-void StopFindingBrowser(CefRefPtr<CefBrowser> browser, bool clear_selection) {
-  if (!browser) {
-    return;
-  }
-
-  CefRefPtr<CefBrowserHost> host = browser->GetHost();
-  if (host) {
-    host->StopFinding(clear_selection);
-  }
-}
-
-void StopFindingBrowserOnUI(CefRefPtr<CefBrowser> browser, bool clear_selection) {
-  if (!browser) {
-    return;
-  }
-
-  if (CefCurrentlyOn(TID_UI)) {
-    StopFindingBrowser(browser, clear_selection);
-    return;
-  }
-
-  CefPostTask(TID_UI,
-              CefCreateClosureTask(
-                  base::BindOnce(&StopFindingBrowser, browser, clear_selection)));
-}
-
-void GoBackBrowser(CefRefPtr<CefBrowser> browser) {
-  if (browser && browser->CanGoBack()) {
-    browser->GoBack();
-  }
-}
-
-void GoBackBrowserOnUI(CefRefPtr<CefBrowser> browser) {
-  if (!browser) {
-    return;
-  }
-
-  if (CefCurrentlyOn(TID_UI)) {
-    GoBackBrowser(browser);
-    return;
-  }
-
-  CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(&GoBackBrowser, browser)));
-}
-
-void GoForwardBrowser(CefRefPtr<CefBrowser> browser) {
-  if (browser && browser->CanGoForward()) {
-    browser->GoForward();
-  }
-}
-
-void GoForwardBrowserOnUI(CefRefPtr<CefBrowser> browser) {
-  if (!browser) {
-    return;
-  }
-
-  if (CefCurrentlyOn(TID_UI)) {
-    GoForwardBrowser(browser);
-    return;
-  }
-
-  CefPostTask(TID_UI,
-              CefCreateClosureTask(base::BindOnce(&GoForwardBrowser, browser)));
-}
-
-void ContinuePermissionRequestOnUI(
-    CefRefPtr<CefPermissionPromptCallback> callback,
-    cef_permission_request_result_t result) {
-  if (CefCurrentlyOn(TID_UI)) {
-    callback->Continue(result);
-    return;
-  }
-
-  CefPostTask(
-      TID_UI,
-      CefCreateClosureTask(
-          base::BindOnce(&ContinuePermissionRequest, callback, result)));
-}
-
-constexpr uint32_t kDeviceMediaPermissions =
-    CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE | CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE;
-
-/// Peek cards and small windows show CEF's pages and the Chrome engine's; WebKit and Ladybird open tabs instead.
+/// Peek cards and small windows show the Chrome engine's pages; WebKit and Ladybird open tabs instead.
 BOOL BrowserPeekShowsEngine() {
-  const int engine = BrowserActivePageEngine();
-  return engine == BrowserEngineCef || (engine == BrowserEngineChrome && !BrowserUsesCEF());
+  return BrowserActivePageEngine() == BrowserEngineChrome && BrowserUsesChromium();
 }
 
 /// The tab ID a Peek card's or small window's requests use.
@@ -2953,273 +490,50 @@ NSString *PeekSitePermissionTabID(int sessionID) {
   return [NSString stringWithFormat:@"peek:%d", sessionID];
 }
 
-/// A site permission request waiting for the user: a camera and microphone
-/// request from getUserMedia, or one of Chromium's permission prompts (CEF's
-/// callback, or the Chrome engine's decision block).
+/// A site permission request waiting for the user: one of the Chrome engine's permission prompts, answered
+/// through its decision block.
 struct PendingSitePermission {
   std::string tabID;
-  CefRefPtr<CefMediaAccessCallback> mediaCallback;
-  uint32_t mediaPermissions = 0;
-  CefRefPtr<CefPermissionPromptCallback> promptCallback;
   void (^chromeDecision)(NSNumber *allowed) = nil;
   uint64_t promptID = 0;
 };
 
-/// Chromium content settings the site control center lists, by
-/// BrowserSiteSettingKind raw value.
-const std::vector<std::pair<NSString *, cef_content_setting_types_t>> &SiteSettingTypes() {
-  static const std::vector<std::pair<NSString *, cef_content_setting_types_t>> types = {
-      {@"location", CEF_CONTENT_SETTING_TYPE_GEOLOCATION},
-      {@"notifications", CEF_CONTENT_SETTING_TYPE_NOTIFICATIONS},
-      {@"clipboard", CEF_CONTENT_SETTING_TYPE_CLIPBOARD_READ_WRITE},
-      {@"popups", CEF_CONTENT_SETTING_TYPE_POPUPS},
-      {@"sound", CEF_CONTENT_SETTING_TYPE_SOUND},
-      {@"automaticDownloads", CEF_CONTENT_SETTING_TYPE_AUTOMATIC_DOWNLOADS},
-      {@"midi", CEF_CONTENT_SETTING_TYPE_MIDI_SYSEX},
-      {@"windowManagement", CEF_CONTENT_SETTING_TYPE_WINDOW_MANAGEMENT},
-      {@"localFonts", CEF_CONTENT_SETTING_TYPE_LOCAL_FONTS},
-      {@"idleDetection", CEF_CONTENT_SETTING_TYPE_IDLE_DETECTION},
-      {@"autoPictureInPicture", CEF_CONTENT_SETTING_TYPE_AUTO_PICTURE_IN_PICTURE},
-  };
-  return types;
+/// Chromium's ContentSetting values, as the Chrome engine reports and takes them.
+constexpr NSInteger kContentSettingDefault = 0;
+constexpr NSInteger kContentSettingAllow = 1;
+constexpr NSInteger kContentSettingBlock = 2;
+constexpr NSInteger kContentSettingAsk = 3;
+
+/// Chromium content settings the site control center lists, by BrowserSiteSettingKind raw value.
+NSArray<NSString *> *SiteSettingKinds() {
+  return @[
+    @"location", @"notifications", @"clipboard", @"popups", @"sound", @"automaticDownloads", @"midi",
+    @"windowManagement", @"localFonts", @"idleDetection", @"autoPictureInPicture"
+  ];
 }
 
-NSString *SiteSettingValueName(cef_content_setting_values_t value) {
+NSString *SiteSettingValueName(NSInteger value) {
   switch (value) {
-    case CEF_CONTENT_SETTING_VALUE_ALLOW:
+    case kContentSettingAllow:
       return @"allow";
-    case CEF_CONTENT_SETTING_VALUE_BLOCK:
+    case kContentSettingBlock:
       return @"block";
-    case CEF_CONTENT_SETTING_VALUE_ASK:
+    case kContentSettingAsk:
       return @"ask";
     default:
       return nil;
   }
 }
 
-cef_content_setting_values_t SiteSettingValue(NSString *name) {
-  if ([name isEqualToString:@"allow"]) return CEF_CONTENT_SETTING_VALUE_ALLOW;
-  if ([name isEqualToString:@"block"]) return CEF_CONTENT_SETTING_VALUE_BLOCK;
-  if ([name isEqualToString:@"ask"]) return CEF_CONTENT_SETTING_VALUE_ASK;
-  return CEF_CONTENT_SETTING_VALUE_DEFAULT;
+NSInteger SiteSettingValue(NSString *name) {
+  if ([name isEqualToString:@"allow"]) return kContentSettingAllow;
+  if ([name isEqualToString:@"block"]) return kContentSettingBlock;
+  if ([name isEqualToString:@"ask"]) return kContentSettingAsk;
+  return kContentSettingDefault;
 }
 
-/// BrowserSitePermissionKind raw values for getUserMedia devices.
-NSArray<NSString *> *SitePermissionKindsForMedia(uint32_t permissions) {
-  NSMutableArray<NSString *> *kinds = [NSMutableArray array];
-  if (permissions & CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE) {
-    [kinds addObject:@"camera"];
-  }
-  if (permissions & CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE) {
-    [kinds addObject:@"microphone"];
-  }
-  return kinds;
-}
-
-/// BrowserSitePermissionKind raw values for a Chromium permission prompt, in
-/// prompt order; types without a name of their own share "other".
-NSArray<NSString *> *SitePermissionKindsForPrompt(uint32_t permissions) {
-  static const std::pair<uint32_t, NSString *> kKinds[] = {
-      {CEF_PERMISSION_TYPE_CAMERA_STREAM | CEF_PERMISSION_TYPE_CAMERA_PAN_TILT_ZOOM, @"camera"},
-      {CEF_PERMISSION_TYPE_MIC_STREAM, @"microphone"},
-      {CEF_PERMISSION_TYPE_GEOLOCATION, @"location"},
-      {CEF_PERMISSION_TYPE_NOTIFICATIONS, @"notifications"},
-      {CEF_PERMISSION_TYPE_CLIPBOARD, @"clipboard"},
-      {CEF_PERMISSION_TYPE_MIDI_SYSEX, @"midi"},
-      {CEF_PERMISSION_TYPE_WINDOW_MANAGEMENT, @"windowManagement"},
-      {CEF_PERMISSION_TYPE_LOCAL_FONTS, @"localFonts"},
-      {CEF_PERMISSION_TYPE_IDLE_DETECTION, @"idleDetection"},
-      {CEF_PERMISSION_TYPE_STORAGE_ACCESS | CEF_PERMISSION_TYPE_TOP_LEVEL_STORAGE_ACCESS, @"storageAccess"},
-      {CEF_PERMISSION_TYPE_MULTIPLE_DOWNLOADS, @"multipleDownloads"},
-  };
-  NSMutableArray<NSString *> *kinds = [NSMutableArray array];
-  uint32_t named = 0;
-  for (const auto &kind : kKinds) {
-    named |= kind.first;
-    if (permissions & kind.first) {
-      [kinds addObject:kind.second];
-    }
-  }
-  if (permissions & ~named) {
-    [kinds addObject:@"other"];
-  }
-  return kinds;
-}
-
-std::string URLPartToString(const cef_string_t &value) {
-  return CefString(&value).ToString();
-}
-
-std::string LowercaseASCII(std::string value) {
-  std::transform(value.begin(), value.end(), value.begin(),
-                 [](unsigned char character) {
-                   return static_cast<char>(std::tolower(character));
-                 });
-  return value;
-}
-
-bool URLHasSchemeAndInternalHost(const CefString &url,
-                                 const std::string &scheme) {
-  CefURLParts parts;
-  if (!CefParseURL(url, parts)) {
-    return false;
-  }
-
-  std::string host = LowercaseASCII(URLPartToString(parts.host));
-  if (host.empty() || host == shared::kOpenArcCreditsHost ||
-      host == shared::kOpenArcEaselHost ||
-      host == shared::kOpenArcNotesHost) {
-    return false;
-  }
-
-  return LowercaseASCII(URLPartToString(parts.scheme)) == scheme;
-}
-
-std::string OpenArcURLForChromiumInternalURL(const CefString &url) {
-  std::string urlString = LowercaseASCII(url.ToString());
-  if (urlString == "about:credits") {
-    return shared::kOpenArcCreditsURL;
-  }
-  if (urlString == "about:settings") {
-    return shared::kOpenArcSettingsURL;
-  }
-
-  CefURLParts parts;
-  if (!CefParseURL(url, parts)) {
-    return std::string();
-  }
-
-  if (LowercaseASCII(URLPartToString(parts.scheme)) != "chrome") {
-    return std::string();
-  }
-
-  std::string host = LowercaseASCII(URLPartToString(parts.host));
-  if (host.empty()) {
-    return std::string();
-  }
-
-  std::string path = URLPartToString(parts.path);
-  if (path.empty()) {
-    path = "/";
-  }
-
-  std::string redirectURL = std::string(shared::kOpenArcScheme) + "://" +
-                            host + path;
-  std::string query = URLPartToString(parts.query);
-  if (!query.empty()) {
-    redirectURL += "?" + query;
-  }
-  std::string fragment = URLPartToString(parts.fragment);
-  if (!fragment.empty()) {
-    redirectURL += "#" + fragment;
-  }
-  return redirectURL;
-}
-
-bool IsChromiumInternalWindowURL(const CefString &url) {
-  return URLHasSchemeAndInternalHost(url, "chrome");
-}
-
-bool IsOpenArcExtensionsURL(const CefString &url) {
-  CefURLParts parts;
-  if (!CefParseURL(url, parts)) {
-    return false;
-  }
-
-  return LowercaseASCII(URLPartToString(parts.scheme)) ==
-             shared::kOpenArcScheme &&
-         LowercaseASCII(URLPartToString(parts.host)) ==
-             shared::kOpenArcExtensionsHost;
-}
-
-bool IsOpenArcHistoryURL(const CefString &url) {
-  CefURLParts parts;
-  if (!CefParseURL(url, parts)) {
-    return false;
-  }
-
-  return LowercaseASCII(URLPartToString(parts.scheme)) ==
-             shared::kOpenArcScheme &&
-         LowercaseASCII(URLPartToString(parts.host)) ==
-             shared::kOpenArcHistoryHost;
-}
-
-bool IsOpenArcPasswordManagerURL(const CefString &url) {
-  CefURLParts parts;
-  if (!CefParseURL(url, parts)) {
-    return false;
-  }
-
-  return LowercaseASCII(URLPartToString(parts.scheme)) ==
-             shared::kOpenArcScheme &&
-         LowercaseASCII(URLPartToString(parts.host)) ==
-             shared::kOpenArcPasswordManagerHost;
-}
-
-bool IsOpenArcBookmarksURL(const CefString &url) {
-  CefURLParts parts;
-  if (!CefParseURL(url, parts)) {
-    return false;
-  }
-
-  return LowercaseASCII(URLPartToString(parts.scheme)) ==
-             shared::kOpenArcScheme &&
-         LowercaseASCII(URLPartToString(parts.host)) ==
-             shared::kOpenArcBookmarksHost;
-}
-
-/// Where a web sign-in ends: `openarc-auth://callback?…`. The app takes it
-/// instead of the page.
-/// A link to an app, such as slack://, opens the app instead of an error page. Returns
-/// whether the navigation is the app's.
-bool HandOverExternalAppURL(CefRefPtr<CefRequest> request, NSWindow *window) {
-  NSString *targetURLString = ToNSString(request->GetURL().ToString());
-  if (![BrowserExternalAppLauncher.shared handles:targetURLString]) {
-    return false;
-  }
-  __weak NSWindow *weakWindow = window;
-  dispatch_async(dispatch_get_main_queue(), ^{
-    [BrowserExternalAppLauncher.shared open:targetURLString in:weakWindow];
-  });
-  return true;
-}
-
-/// A shared page's Add to OpenArc button: `openarc://share/<id>`. The app
-/// takes it instead of the page.
-bool IsShareLinkURL(const CefString &url) {
-  CefURLParts parts;
-  return CefParseURL(url, parts) &&
-         LowercaseASCII(URLPartToString(parts.scheme)) == shared::kOpenArcScheme &&
-         LowercaseASCII(URLPartToString(parts.host)) == "share";
-}
-
-void PostShareLink(const CefString &url) {
-  NSString *urlString = ToNSString(url.ToString());
-  dispatch_async(dispatch_get_main_queue(), ^{
-    [NSNotificationCenter.defaultCenter postNotificationName:BrowserShareLinkEvents.open
-                                                      object:nil
-                                                    userInfo:@{BrowserShareLinkEvents.urlKey : urlString}];
-  });
-}
-
-bool IsSignInCallbackURL(const CefString &url) {
-  CefURLParts parts;
-  return CefParseURL(url, parts) && CefString(&parts.scheme).ToString() == "openarc-auth";
-}
-
-/// Hands a sign-in callback to the app on the main thread, after the engine has
-/// cancelled the navigation to it.
-void PostSignInCallback(const CefString &url) {
-  NSString *urlString = ToNSString(url.ToString());
-  dispatch_async(dispatch_get_main_queue(), ^{
-    [NSNotificationCenter.defaultCenter postNotificationName:BrowserSignInEvents.callback
-                                                      object:nil
-                                                    userInfo:@{BrowserSignInEvents.urlKey : urlString}];
-  });
-}
-
-/// The Chrome engine's side of the hand-overs above, which has no CEF to parse addresses: the sign-in callback, a
-/// shared page's Add to OpenArc button and an app's link, in that order. YES when the app took the address.
+/// Addresses the app takes from a Chrome engine page: the sign-in callback, a shared page's Add to OpenArc button and
+/// an app's link, in that order. YES when the app took the address.
 BOOL HandOverChromeEngineURL(NSString *urlString, BOOL mainFrame, NSWindow *window, BOOL *signInCallback) {
   NSURLComponents *components = [NSURLComponents componentsWithString:urlString];
   NSString *scheme = components.scheme.lowercaseString;
@@ -3234,7 +548,7 @@ BOOL HandOverChromeEngineURL(NSString *urlString, BOOL mainFrame, NSWindow *wind
     });
     return YES;
   }
-  if (mainFrame && [scheme isEqualToString:@(shared::kOpenArcScheme)] &&
+  if (mainFrame && [scheme isEqualToString:@"openarc"] &&
       [components.host.lowercaseString isEqualToString:@"share"]) {
     dispatch_async(dispatch_get_main_queue(), ^{
       [NSNotificationCenter.defaultCenter postNotificationName:BrowserShareLinkEvents.open
@@ -3251,427 +565,6 @@ BOOL HandOverChromeEngineURL(NSString *urlString, BOOL mainFrame, NSWindow *wind
     return YES;
   }
   return NO;
-}
-
-bool IsOpenArcInternalWindowURL(const CefString &url) {
-  return URLHasSchemeAndInternalHost(url, shared::kOpenArcScheme);
-}
-
-std::string ChromiumInternalWindowURLForOpenArcURL(const CefString &url) {
-  CefURLParts parts;
-  if (!CefParseURL(url, parts) || !IsOpenArcInternalWindowURL(url)) {
-    return std::string();
-  }
-
-  std::string host = LowercaseASCII(URLPartToString(parts.host));
-  std::string path = URLPartToString(parts.path);
-  if (path.empty()) {
-    path = "/";
-  }
-
-  std::string chromiumURL = "chrome://" + host + path;
-  std::string query = URLPartToString(parts.query);
-  if (!query.empty()) {
-    chromiumURL += "?" + query;
-  }
-  std::string fragment = URLPartToString(parts.fragment);
-  if (!fragment.empty()) {
-    chromiumURL += "#" + fragment;
-  }
-  return chromiumURL;
-}
-
-std::string DisplayURLStringForCommittedURL(const CefString &url) {
-  if (IsChromiumInternalWindowURL(url)) {
-    std::string displayURL = OpenArcURLForChromiumInternalURL(url);
-    if (!displayURL.empty()) {
-      return displayURL;
-    }
-  }
-
-  return url.ToString();
-}
-
-bool ShouldUseEmbeddedChromeRuntimeForURL(const std::string &) {
-  return false;
-}
-
-/// Menu commands the page's context menu adds to CEF's own.
-enum PageContextMenuCommand {
-  kContextOpenLinkInNewTab = MENU_ID_USER_FIRST,
-  kContextOpenLinkInSplitView,
-  kContextOpenLinkInLittleWindow,
-  kContextOpenLinkInIncognito,
-  kContextSaveLink,
-  kContextCopyLinkAddress,
-  kContextOpenMediaInNewTab,
-  kContextSaveMedia,
-  kContextPictureInPicture,
-  kContextCopyImage,
-  kContextCopyMediaAddress,
-  kContextCopyLinkToHighlight,
-  kContextHighlightSelection,
-  kContextSearchForSelection,
-  kContextSavePage,
-  kContextPrint,
-  kContextViewSource,
-  kContextInspect,
-  kContextOpenLinkInNewWindow,
-  kContextCast,
-  kContextTranslate,
-  kContextStartSpeaking,
-  kContextStopSpeaking,
-  kContextSearchImage,
-  kContextLookUp,
-  kContextEmojiAndSymbols,
-  kContextMediaLoop,
-  kContextMediaControls,
-  kContextSaveVideoFrame,
-  kContextCopyVideoFrame,
-  kContextImportPasswords,
-  kContextLanguageSettings,
-  kContextDirectionDefault,
-  kContextDirectionLeftToRight,
-  kContextDirectionRightToLeft,
-  kContextWritingDirection,
-  kContextCaptureImage,
-};
-
-/// Speech › Start Speaking reads the selection aloud, as macOS apps do.
-AVSpeechSynthesizer *SharedSpeechSynthesizer() {
-  static AVSpeechSynthesizer *synthesizer = [[AVSpeechSynthesizer alloc] init];
-  return synthesizer;
-}
-
-/// The menu's "Translate to …" names the person's first language in that language.
-NSString *TranslateMenuTitle() {
-  NSString *identifier = NSLocale.preferredLanguages.firstObject ?: @"en";
-  NSString *code = [NSLocale localeWithLocaleIdentifier:identifier].languageCode ?: @"en";
-  NSString *name = [[NSLocale localeWithLocaleIdentifier:code] localizedStringForLanguageCode:code] ?: code;
-  return [NSString stringWithFormat:NSLocalizedString(@"browser.context.translate_to", nil), name];
-}
-
-// Context menus read "&" as a mnemonic mark; "&&" shows one.
-CefString LocalizedMenuTitle(NSString *key) {
-  return CefString([NSLocalizedString(key, nil) stringByReplacingOccurrencesOfString:@"&" withString:@"&&"].UTF8String);
-}
-
-/// Copies a page's image as a picture once it has downloaded.
-class CopyImageCallback final : public CefDownloadImageCallback {
- public:
-  void OnDownloadImageFinished(const CefString &, int, CefRefPtr<CefImage> image) override {
-    if (!image) {
-      return;
-    }
-    int width = 0;
-    int height = 0;
-    CefRefPtr<CefBinaryValue> png = image->GetAsPNG(1.0, true, width, height);
-    if (!png) {
-      return;
-    }
-    NSMutableData *data = [NSMutableData dataWithLength:png->GetSize()];
-    png->GetData(data.mutableBytes, data.length, 0);
-    NSPasteboard *pasteboard = NSPasteboard.generalPasteboard;
-    [pasteboard clearContents];
-    [pasteboard setData:data forType:NSPasteboardTypePNG];
-  }
-
- private:
-  IMPLEMENT_REFCOUNTING(CopyImageCallback);
-};
-
-/// Hands a page's image, once downloaded at its own size, to the capture card.
-class CaptureImageCallback final : public CefDownloadImageCallback {
- public:
-  explicit CaptureImageCallback(void (^done)(NSData *)) : done_([done copy]) {}
-
-  void OnDownloadImageFinished(const CefString &, int, CefRefPtr<CefImage> image) override {
-    if (!image) {
-      return;
-    }
-    int width = 0;
-    int height = 0;
-    CefRefPtr<CefBinaryValue> png = image->GetAsPNG(1.0, true, width, height);
-    if (!png || png->GetSize() == 0) {
-      return;
-    }
-    NSMutableData *data = [NSMutableData dataWithLength:png->GetSize()];
-    png->GetData(data.mutableBytes, data.length, 0);
-    done_(data);
-  }
-
- private:
-  void (^done_)(NSData *);
-  IMPLEMENT_REFCOUNTING(CaptureImageCallback);
-};
-
-/// Builds the menu from what lies under the pointer: a link, an image or video,
-/// selected text, an editable field, or the page itself.
-void BuildPageContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefContextMenuParams> params,
-                          CefRefPtr<CefMenuModel> model, bool allowsLinkTargets, NSString *searchEngineName = nil) {
-  model->Clear();
-  const auto flags = params->GetTypeFlags();
-  const bool hasLink = (flags & CM_TYPEFLAG_LINK) != 0;
-  const bool hasSelection = (flags & CM_TYPEFLAG_SELECTION) != 0;
-  const bool isEditable = (flags & CM_TYPEFLAG_EDITABLE) != 0;
-  const auto mediaType = params->GetMediaType();
-  const bool hasImage = mediaType == CM_MEDIATYPE_IMAGE;
-  const bool hasPlayer = mediaType == CM_MEDIATYPE_VIDEO || mediaType == CM_MEDIATYPE_AUDIO;
-  const auto separate = [&model]() {
-    if (model->GetCount() > 0) {
-      model->AddSeparator();
-    }
-  };
-  if (hasLink) {
-    model->AddItem(kContextOpenLinkInNewTab, LocalizedMenuTitle(@"browser.context.open_link_new_tab"));
-    if (allowsLinkTargets) {
-      model->AddItem(kContextOpenLinkInNewWindow, LocalizedMenuTitle(@"browser.context.open_link_new_window"));
-      model->AddItem(kContextOpenLinkInSplitView, LocalizedMenuTitle(@"browser.context.open_link_split_view"));
-      model->AddItem(kContextOpenLinkInLittleWindow, LocalizedMenuTitle(@"browser.context.open_link_little_window"));
-      model->AddItem(kContextOpenLinkInIncognito, LocalizedMenuTitle(@"browser.context.open_link_incognito"));
-    }
-    separate();
-    model->AddItem(kContextSaveLink, LocalizedMenuTitle(@"browser.context.save_link"));
-    model->AddItem(kContextCopyLinkAddress, LocalizedMenuTitle(@"browser.context.copy_link"));
-  }
-  if (hasPlayer) {
-    // Player menu: Loop and Show All Controls first, Picture in Picture and
-    // Cast… after the address items.
-    const auto media = params->GetMediaStateFlags();
-    separate();
-    if ((media & CM_MEDIAFLAG_CAN_LOOP) != 0) {
-      model->AddCheckItem(kContextMediaLoop, LocalizedMenuTitle(@"browser.context.media_loop"));
-      model->SetChecked(kContextMediaLoop, (media & CM_MEDIAFLAG_LOOP) != 0);
-    }
-    if ((media & CM_MEDIAFLAG_CAN_TOGGLE_CONTROLS) != 0) {
-      model->AddCheckItem(kContextMediaControls, LocalizedMenuTitle(@"browser.context.media_controls"));
-      model->SetChecked(kContextMediaControls, (media & CM_MEDIAFLAG_CONTROLS) != 0);
-    }
-  }
-  if (hasImage || hasPlayer) {
-    separate();
-    model->AddItem(kContextOpenMediaInNewTab,
-                   LocalizedMenuTitle(hasImage ? @"browser.context.open_image_new_tab" : @"browser.context.open_media_new_tab"));
-    if (mediaType == CM_MEDIATYPE_VIDEO && allowsLinkTargets) {
-      model->AddItem(kContextSaveVideoFrame, LocalizedMenuTitle(@"browser.context.save_video_frame"));
-    }
-    model->AddItem(kContextSaveMedia,
-                   LocalizedMenuTitle(hasImage ? @"browser.context.save_image" : @"browser.context.save_media"));
-    if (hasImage && allowsLinkTargets) {
-      model->AddItem(kContextCaptureImage, LocalizedMenuTitle(@"browser.context.capture_image"));
-    }
-    if (mediaType == CM_MEDIATYPE_VIDEO && allowsLinkTargets) {
-      model->AddItem(kContextCopyVideoFrame, LocalizedMenuTitle(@"browser.context.copy_video_frame"));
-    }
-    if (hasImage) {
-      model->AddItem(kContextCopyImage, LocalizedMenuTitle(@"browser.context.copy_image"));
-    }
-    model->AddItem(kContextCopyMediaAddress,
-                   LocalizedMenuTitle(hasImage ? @"browser.context.copy_image_address" : @"browser.context.copy_media_address"));
-    if (mediaType == CM_MEDIATYPE_VIDEO) {
-      model->AddItem(kContextPictureInPicture, LocalizedMenuTitle(@"browser.context.picture_in_picture"));
-    }
-    if (hasPlayer && allowsLinkTargets) {
-      model->AddItem(kContextCast, LocalizedMenuTitle(@"browser.context.cast"));
-    }
-    // Google finds an image by its address, offered when Google is the engine.
-    if (hasImage && allowsLinkTargets && [searchEngineName isEqualToString:NSLocalizedString(@"browser.settings.search_engine.google", nil)] &&
-        [ToNSString(params->GetSourceUrl().ToString()) hasPrefix:@"http"]) {
-      model->AddItem(kContextSearchImage, LocalizedMenuTitle(@"browser.context.search_google_for_image"));
-    }
-  }
-  // The selection, shortened for menu titles, and the engine search for it.
-  NSString *selection = ToNSString(params->GetSelectionText().ToString());
-  selection = [selection stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-  NSString *fullSelection = selection;
-  if (selection.length > 40) {
-    selection = [[selection substringToIndex:40] stringByAppendingString:@"…"];
-  }
-  const auto addSearch = [&]() {
-    NSString *title = searchEngineName.length > 0
-        ? [NSString stringWithFormat:NSLocalizedString(@"browser.context.search_engine_for_selection", nil),
-                                     searchEngineName, selection]
-        : [NSString stringWithFormat:NSLocalizedString(@"browser.context.search_for_selection", nil), selection];
-    model->AddItem(kContextSearchForSelection,
-                   CefString([title stringByReplacingOccurrencesOfString:@"&" withString:@"&&"].UTF8String));
-  };
-  // Look Up shows the system's definition, for text outside links.
-  const bool looksUp = hasSelection && !hasLink && allowsLinkTargets && fullSelection.length > 0;
-  if (looksUp) {
-    separate();
-    NSString *lookUp = [NSString stringWithFormat:NSLocalizedString(@"browser.context.look_up", nil), selection];
-    model->AddItem(kContextLookUp,
-                   CefString([lookUp stringByReplacingOccurrencesOfString:@"&" withString:@"&&"].UTF8String));
-    model->AddSeparator();
-  }
-  if (isEditable) {
-    if (looksUp) {
-      addSearch();
-    }
-    model->AddItem(kContextEmojiAndSymbols, LocalizedMenuTitle(@"browser.context.emoji_symbols"));
-    model->AddSeparator();
-    std::vector<CefString> suggestions;
-    if (params->GetDictionarySuggestions(suggestions) && !suggestions.empty()) {
-      int index = 0;
-      for (const auto &suggestion : suggestions) {
-        if (MENU_ID_SPELLCHECK_SUGGESTION_0 + index > MENU_ID_SPELLCHECK_SUGGESTION_LAST) {
-          break;
-        }
-        model->AddItem(MENU_ID_SPELLCHECK_SUGGESTION_0 + index, suggestion);
-        ++index;
-      }
-      model->AddSeparator();
-    }
-    const auto edit = params->GetEditStateFlags();
-    const auto addEdit = [&](int command, NSString *key, cef_context_menu_edit_state_flags_t flag) {
-      model->AddItem(command, LocalizedMenuTitle(key));
-      model->SetEnabled(command, (edit & flag) != 0);
-    };
-    addEdit(MENU_ID_UNDO, @"browser.context.undo", CM_EDITFLAG_CAN_UNDO);
-    addEdit(MENU_ID_REDO, @"browser.context.redo", CM_EDITFLAG_CAN_REDO);
-    model->AddSeparator();
-    addEdit(MENU_ID_CUT, @"browser.context.cut", CM_EDITFLAG_CAN_CUT);
-    addEdit(MENU_ID_COPY, @"browser.context.copy", CM_EDITFLAG_CAN_COPY);
-    addEdit(MENU_ID_PASTE, @"browser.context.paste", CM_EDITFLAG_CAN_PASTE);
-    addEdit(MENU_ID_PASTE_MATCH_STYLE, @"browser.context.paste_match_style", CM_EDITFLAG_CAN_PASTE);
-    addEdit(MENU_ID_SELECT_ALL, @"browser.context.select_all", CM_EDITFLAG_CAN_SELECT_ALL);
-    if (hasSelection) {
-      model->AddSeparator();
-      model->AddItem(kContextPrint, LocalizedMenuTitle(@"browser.context.print"));
-    }
-    if (allowsLinkTargets) {
-      model->AddSeparator();
-      model->AddItem(kContextImportPasswords, LocalizedMenuTitle(@"browser.context.import_passwords"));
-      model->AddItem(kContextLanguageSettings, LocalizedMenuTitle(@"browser.context.language_settings"));
-      CefRefPtr<CefMenuModel> direction =
-          model->AddSubMenu(kContextWritingDirection, LocalizedMenuTitle(@"browser.context.writing_direction"));
-      direction->AddItem(kContextDirectionDefault, LocalizedMenuTitle(@"browser.context.direction_default"));
-      direction->AddItem(kContextDirectionLeftToRight, LocalizedMenuTitle(@"browser.context.direction_ltr"));
-      direction->AddItem(kContextDirectionRightToLeft, LocalizedMenuTitle(@"browser.context.direction_rtl"));
-    }
-  } else if (hasSelection) {
-    // Outside links the search comes first; on a link it follows Copy.
-    if (looksUp) {
-      addSearch();
-    } else {
-      separate();
-    }
-    model->AddItem(MENU_ID_COPY, LocalizedMenuTitle(@"browser.context.copy"));
-    if (allowsLinkTargets) {
-      model->AddItem(kContextCopyLinkToHighlight, LocalizedMenuTitle(@"browser.context.copy_link_to_highlight"));
-      model->AddItem(kContextHighlightSelection, LocalizedMenuTitle(@"browser.context.highlight"));
-    }
-    if (!looksUp) {
-      addSearch();
-    }
-  }
-  if (!hasLink && !hasImage && !hasPlayer && !hasSelection && !isEditable) {
-    model->AddItem(MENU_ID_BACK, LocalizedMenuTitle(@"browser.context.back"));
-    model->AddItem(MENU_ID_FORWARD, LocalizedMenuTitle(@"browser.context.forward"));
-    model->AddItem(MENU_ID_RELOAD, LocalizedMenuTitle(@"browser.context.reload"));
-    // Back and Forward stay dimmed where the page has nowhere to go.
-    model->SetEnabled(MENU_ID_BACK, browser && browser->CanGoBack());
-    model->SetEnabled(MENU_ID_FORWARD, browser && browser->CanGoForward());
-    model->AddSeparator();
-    if (allowsLinkTargets) {
-      model->AddItem(kContextSavePage, LocalizedMenuTitle(@"browser.context.save_page"));
-    }
-    model->AddItem(kContextPrint, LocalizedMenuTitle(@"browser.context.print"));
-    if (allowsLinkTargets) {
-      model->AddItem(kContextCast, LocalizedMenuTitle(@"browser.context.cast"));
-      model->AddItem(kContextTranslate, CefString(TranslateMenuTitle().UTF8String));
-    }
-    model->AddSeparator();
-    if (allowsLinkTargets) {
-      // Page Source and Inspect sit together.
-      model->AddItem(kContextViewSource, LocalizedMenuTitle(@"browser.context.view_source"));
-      model->AddItem(kContextInspect, LocalizedMenuTitle(@"browser.context.inspect"));
-      return;
-    }
-  } else if (hasSelection && !isEditable) {
-    model->AddItem(kContextPrint, LocalizedMenuTitle(@"browser.context.print"));
-  }
-  separate();
-  model->AddItem(kContextInspect, LocalizedMenuTitle(@"browser.context.inspect"));
-  if (hasSelection) {
-    model->AddSeparator();
-    CefRefPtr<CefMenuModel> speech =
-        model->AddSubMenu(kContextStartSpeaking + 1000, LocalizedMenuTitle(@"browser.context.speech"));
-    speech->AddItem(kContextStartSpeaking, LocalizedMenuTitle(@"browser.context.start_speaking"));
-    speech->AddItem(kContextStopSpeaking, LocalizedMenuTitle(@"browser.context.stop_speaking"));
-    speech->SetEnabled(kContextStopSpeaking, SharedSpeechSynthesizer().isSpeaking);
-  }
-}
-
-/// Runs a command that does not need the window; false hands it to the caller.
-bool RunBasicPageContextCommand(CefRefPtr<CefBrowser> browser,
-                                CefRefPtr<CefContextMenuParams> params,
-                                int command) {
-  CefRefPtr<CefBrowserHost> host = browser->GetHost();
-  if (!host) {
-    return false;
-  }
-  const auto copyToPasteboard = [](const CefString &value) {
-    NSPasteboard *pasteboard = NSPasteboard.generalPasteboard;
-    [pasteboard clearContents];
-    [pasteboard setString:ToNSString(value.ToString()) forType:NSPasteboardTypeString];
-  };
-  switch (command) {
-    case kContextPictureInPicture:
-      EvaluateInPage(browser, kTogglePictureInPictureScript, true);
-      return true;
-    case kContextSaveLink:
-      host->StartDownload(params->GetLinkUrl());
-      return true;
-    case kContextCopyLinkAddress:
-      copyToPasteboard(params->GetLinkUrl());
-      return true;
-    case kContextSaveMedia:
-      host->StartDownload(params->GetSourceUrl());
-      return true;
-    case kContextCopyImage:
-      host->DownloadImage(params->GetSourceUrl(), false, 0, false, new CopyImageCallback());
-      return true;
-    case kContextCopyMediaAddress:
-      copyToPasteboard(params->GetSourceUrl());
-      return true;
-    case kContextPrint:
-      host->Print();
-      return true;
-    case kContextStartSpeaking: {
-      NSString *text = ToNSString(params->GetSelectionText().ToString());
-      if (text.length > 0) {
-        [SharedSpeechSynthesizer() stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
-        [SharedSpeechSynthesizer() speakUtterance:[AVSpeechUtterance speechUtteranceWithString:text]];
-      }
-      return true;
-    }
-    case kContextStopSpeaking:
-      [SharedSpeechSynthesizer() stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
-      return true;
-    case kContextEmojiAndSymbols:
-      [NSApp orderFrontCharacterPalette:nil];
-      return true;
-    case kContextLookUp: {
-      NSView *view = CAST_CEF_WINDOW_HANDLE_TO_NSVIEW(host->GetWindowHandle());
-      NSString *text = ToNSString(params->GetSelectionText().ToString());
-      if (view != nil && text.length > 0) {
-        // The click point is from the view's top left; the definition sits at the text's baseline.
-        const NSPoint point = NSMakePoint(params->GetXCoord(),
-                                          view.isFlipped ? params->GetYCoord() : NSHeight(view.bounds) - params->GetYCoord());
-        [view showDefinitionForAttributedString:[[NSAttributedString alloc] initWithString:text] atPoint:point];
-      }
-      return true;
-    }
-    case kContextInspect: {
-      CefWindowInfo windowInfo;
-      windowInfo.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
-      host->ShowDevTools(windowInfo, nullptr, CefBrowserSettings(), CefPoint(params->GetXCoord(), params->GetYCoord()));
-      return true;
-    }
-    default:
-      return false;
-  }
 }
 
 /// A cookie as the Chrome engine's cookie visitor reports it, for the URL loading system: a domain with a leading dot
@@ -3700,552 +593,6 @@ NSHTTPCookie *ChromiumHTTPCookie(NSDictionary<NSString *, id> *cookie) {
   }
   return [NSHTTPCookie cookieWithProperties:properties];
 }
-
-/// One GET, read to the end. A 401 fails it here instead of opening Chromium's password window.
-class BrowserTextRequestClient final : public CefURLRequestClient {
- public:
-  explicit BrowserTextRequestClient(void (^completion)(NSString *)) : completion_([completion copy]) {}
-
-  void Start(CefRefPtr<CefRequest> request, CefRefPtr<CefRequestContext> context) {
-    request_ = CefURLRequest::Create(request, this, context);
-  }
-
-  void OnRequestComplete(CefRefPtr<CefURLRequest> request) override {
-    CefRefPtr<CefResponse> response = request->GetResponse();
-    const bool succeeded = request->GetRequestStatus() == UR_SUCCESS && response && response->GetStatus() == 200;
-    NSString *text = succeeded ? ToNSString(body_) : nil;
-    void (^completion)(NSString *) = completion_;
-    dispatch_async(dispatch_get_main_queue(), ^{
-      completion(text);
-    });
-    request_ = nullptr;
-  }
-  void OnUploadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
-  void OnDownloadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
-  void OnDownloadData(CefRefPtr<CefURLRequest>, const void *data, size_t data_length) override {
-    body_.append(static_cast<const char *>(data), data_length);
-  }
-  bool GetAuthCredentials(bool,
-                          const CefString &,
-                          int,
-                          const CefString &,
-                          const CefString &,
-                          CefRefPtr<CefAuthCallback>) override {
-    return false;
-  }
-
- private:
-  void (^completion_)(NSString *);
-  CefRefPtr<CefURLRequest> request_;
-  std::string body_;
-  IMPLEMENT_REFCOUNTING(BrowserTextRequestClient);
-};
-
-/// Requests to a video site whose protected video the bridge plays: they go out
-/// with Safari's user agent and without Chrome's client hints, as Safari's do.
-class SafariUserAgentRequestHandler final : public CefResourceRequestHandler {
- public:
-  cef_return_value_t OnBeforeResourceLoad(CefRefPtr<CefBrowser>,
-                                          CefRefPtr<CefFrame>,
-                                          CefRefPtr<CefRequest> request,
-                                          CefRefPtr<CefCallback>) override {
-    CefRequest::HeaderMap headers;
-    request->GetHeaderMap(headers);
-    for (auto it = headers.begin(); it != headers.end();) {
-      std::string name = it->first.ToString();
-      std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return std::tolower(c); });
-      it = name == "user-agent" || name.rfind("sec-ch-ua", 0) == 0 ? headers.erase(it) : std::next(it);
-    }
-    headers.insert(std::make_pair(CefString("User-Agent"), CefString(shared::SafariUserAgent())));
-    request->SetHeaderMap(headers);
-    return RV_CONTINUE;
-  }
-
- private:
-  IMPLEMENT_REFCOUNTING(SafariUserAgentRequestHandler);
-};
-
-/// A request the built-in blocker stops: it never leaves the browser.
-class BlockedRequestHandler final : public CefResourceRequestHandler {
- public:
-  cef_return_value_t OnBeforeResourceLoad(CefRefPtr<CefBrowser>,
-                                          CefRefPtr<CefFrame>,
-                                          CefRefPtr<CefRequest>,
-                                          CefRefPtr<CefCallback>) override {
-    return RV_CANCEL;
-  }
-
- private:
-  IMPLEMENT_REFCOUNTING(BlockedRequestHandler);
-};
-
-/// The origin of a URL, as a request's initiator names it: `https://host:port`.
-static std::string OriginOfURL(const std::string &url) {
-  const size_t scheme_end = url.find("://");
-  if (scheme_end == std::string::npos) {
-    return std::string();
-  }
-  const size_t host_end = url.find_first_of("/?#", scheme_end + 3);
-  return host_end == std::string::npos ? url : url.substr(0, host_end);
-}
-
-/// Asks the blocker about a page's request, on the network thread. The tab's page decides
-/// whether its site is allowed; the document that made the request is the site it comes from.
-/// The engine updates a frame's URL on its main thread after the page commits, while the new
-/// page's first requests may already be here, so the request's initiator, which the page
-/// itself names, wins over a frame URL of another origin.
-static CefRefPtr<CefResourceRequestHandler> ContentBlockingHandler(CefRefPtr<CefBrowser> browser,
-                                                                   CefRefPtr<CefFrame> frame,
-                                                                   CefRefPtr<CefRequest> request,
-                                                                   bool is_navigation,
-                                                                   const CefString &request_initiator) {
-  const cef_resource_type_t type = request->GetResourceType();
-  if (type == RT_MAIN_FRAME || type == RT_NAVIGATION_PRELOAD_MAIN_FRAME) {
-    return nullptr;
-  }
-  const std::string url = request->GetURL().ToString();
-  if (url.rfind("http", 0) != 0 && url.rfind("ws", 0) != 0) {
-    return nullptr;
-  }
-  const std::string initiator = request_initiator.ToString();
-  const bool initiator_is_web = initiator.rfind("http", 0) == 0;
-  std::string source;
-  if (frame) {
-    CefRefPtr<CefFrame> parent = is_navigation && !frame->IsMain() ? frame->GetParent() : nullptr;
-    source = (parent ? parent : frame)->GetURL().ToString();
-  }
-  if (initiator_is_web && OriginOfURL(source) != initiator) {
-    source = initiator;
-  }
-  CefRefPtr<CefFrame> main = browser ? browser->GetMainFrame() : nullptr;
-  std::string document = main ? main->GetURL().ToString() : std::string();
-  // A request of the page itself: its initiator is the page's origin.
-  const bool from_main_frame = !frame || (frame->IsMain() && !is_navigation);
-  if (from_main_frame && initiator_is_web && OriginOfURL(document) != initiator) {
-    document = initiator;
-  }
-  if (document.rfind("http", 0) != 0) {
-    return nullptr;
-  }
-  bool blocked = false;
-  @autoreleasepool {
-    blocked = [BrowserContentBlockingBridge shouldBlockRequest:ToNSString(url)
-                                               sourceURLString:source.rfind("http", 0) == 0 ? ToNSString(source) : nil
-                                             documentURLString:ToNSString(document)
-                                                  resourceType:type];
-  }
-  if (!blocked) {
-    return nullptr;
-  }
-  static CefRefPtr<BlockedRequestHandler> handler = new BlockedRequestHandler();
-  return handler;
-}
-
-class BrowserTabClient final : public CefClient,
-                               public CefContextMenuHandler,
-                               public CefDisplayHandler,
-                               public CefDownloadHandler,
-                               public CefFocusHandler,
-                               public CefFrameHandler,
-                               public CefKeyboardHandler,
-                               public CefJSDialogHandler,
-                               public CefLifeSpanHandler,
-                               public CefLoadHandler,
-                               public CefRequestHandler,
-                               public CefPermissionHandler,
-                               public CefFindHandler {
- public:
-  BrowserTabClient(BrowserTabController *controller, const std::string &tabID)
-      : controller_(controller), tab_id_(tabID) {}
-
-  // The page moved to another window: its events go there, under a new tab ID.
-  void Retarget(BrowserTabController *controller, const std::string &tabID) {
-    controller_ = controller;
-    tab_id_ = tabID;
-  }
-  // Tells the window the page is in whether it captures, after a move.
-  void ReportCapture();
-
-  CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return this; }
-  CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
-  CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
-  CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
-  CefRefPtr<CefFrameHandler> GetFrameHandler() override { return this; }
-  CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
-  CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
-  CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
-  CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
-  CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
-  CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(CefRefPtr<CefBrowser> browser,
-                                                                 CefRefPtr<CefFrame> frame,
-                                                                 CefRefPtr<CefRequest> request,
-                                                                 bool is_navigation,
-                                                                 bool,
-                                                                 const CefString &request_initiator,
-                                                                 bool &) override {
-    if (CefRefPtr<CefResourceRequestHandler> blocked =
-            ContentBlockingHandler(browser, frame, request, is_navigation, request_initiator)) {
-      return blocked;
-    }
-    // The site's own requests, and those of its pages: the top document decides.
-    const std::string url = request->GetURL().ToString();
-    const std::string top = frame ? frame->GetURL().ToString() : std::string();
-    if (!shared::NeedsSafariUserAgent(url) && !shared::NeedsSafariUserAgent(top)) {
-      return nullptr;
-    }
-    if (!shared::ProtectedMediaBridgeOn()) {
-      return nullptr;
-    }
-    static CefRefPtr<SafariUserAgentRequestHandler> handler = new SafariUserAgentRequestHandler();
-    return handler;
-  }
-  CefRefPtr<CefPermissionHandler> GetPermissionHandler() override {
-    return this;
-  }
-  CefRefPtr<CefFindHandler> GetFindHandler() override { return this; }
-
-  void OnAddressChange(CefRefPtr<CefBrowser> browser,
-                       CefRefPtr<CefFrame> frame,
-                       const CefString &url) override;
-
-  bool OnAutoResize(CefRefPtr<CefBrowser> browser,
-                    const CefSize& new_size) override;
-  void OnTitleChange(CefRefPtr<CefBrowser> browser,
-                     const CefString &title) override;
-
-  void OnStatusMessage(CefRefPtr<CefBrowser> browser,
-                       const CefString &value) override;
-
-  void OnMediaAccessChange(CefRefPtr<CefBrowser> browser,
-                           bool has_video_access,
-                           bool has_audio_access) override;
-
-  void OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool fullscreen) override;
-
-  void OnFaviconURLChange(CefRefPtr<CefBrowser> browser,
-                          const std::vector<CefString> &icon_urls) override;
-  bool OnBeforeDownload(
-      CefRefPtr<CefBrowser> browser,
-      CefRefPtr<CefDownloadItem> download_item,
-      const CefString &suggested_name,
-      CefRefPtr<CefBeforeDownloadCallback> callback) override;
-  void OnDownloadUpdated(
-      CefRefPtr<CefBrowser> browser,
-      CefRefPtr<CefDownloadItem> download_item,
-      CefRefPtr<CefDownloadItemCallback> callback) override;
-  void OnLoadingStateChange(CefRefPtr<CefBrowser> browser,
-                            bool /*isLoading*/,
-                            bool canGoBack,
-                            bool canGoForward) override;
-  void OnBeforeContextMenu(CefRefPtr<CefBrowser> browser,
-                           CefRefPtr<CefFrame>,
-                           CefRefPtr<CefContextMenuParams> params,
-                           CefRefPtr<CefMenuModel> model) override {
-    BrowserTabController *controller = controller_;
-    NSString *engine = controller.searchEngineNameProvider != nil ? controller.searchEngineNameProvider() : nil;
-    BuildPageContextMenu(browser, params, model, true, engine);
-  }
-  bool OnContextMenuCommand(CefRefPtr<CefBrowser> browser,
-                            CefRefPtr<CefFrame> frame,
-                            CefRefPtr<CefContextMenuParams> params,
-                            int command_id,
-                            EventFlags event_flags) override;
-  void OnLoadStart(CefRefPtr<CefBrowser> browser,
-                   CefRefPtr<CefFrame> frame,
-                   TransitionType transition_type) override;
-  bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser,
-                      CefRefPtr<CefFrame> frame,
-                      CefRefPtr<CefRequest> request,
-                      bool user_gesture,
-                      bool is_redirect) override;
-  void OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser,
-                                 TerminationStatus status,
-                                 int error_code,
-                                 const CefString &error_string) override;
-  bool OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
-                                CefRefPtr<CefFrame> frame,
-                                CefProcessId source_process,
-                                CefRefPtr<CefProcessMessage> message) override;
-  void OnFrameDetached(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame) override;
-  bool OnOpenURLFromTab(CefRefPtr<CefBrowser> browser,
-                        CefRefPtr<CefFrame> frame,
-                        const CefString &target_url,
-                        WindowOpenDisposition target_disposition,
-                        bool user_gesture) override;
-  void OnFindResult(CefRefPtr<CefBrowser> browser,
-                    int identifier,
-                    int count,
-                    const CefRect &selectionRect,
-                    int activeMatchOrdinal,
-                    bool finalUpdate) override;
-  bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser,
-                     const CefKeyEvent &event,
-                     CefEventHandle os_event,
-                     bool *is_keyboard_shortcut) override;
-  bool OnKeyEvent(CefRefPtr<CefBrowser> browser,
-                  const CefKeyEvent &event,
-                  CefEventHandle os_event) override;
-
-  bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser,
-                            const CefString &message_text,
-                            bool is_reload,
-                            CefRefPtr<CefJSDialogCallback> callback) override;
-  bool OnJSDialog(CefRefPtr<CefBrowser> browser,
-                  const CefString &origin_url,
-                  JSDialogType dialog_type,
-                  const CefString &message_text,
-                  const CefString &default_prompt_text,
-                  CefRefPtr<CefJSDialogCallback> callback,
-                  bool &suppress_message) override;
-  bool GetAuthCredentials(CefRefPtr<CefBrowser> browser,
-                          const CefString &origin_url,
-                          bool isProxy,
-                          const CefString &host,
-                          int port,
-                          const CefString &realm,
-                          const CefString &scheme,
-                          CefRefPtr<CefAuthCallback> callback) override;
-  void OnResetDialogState(CefRefPtr<CefBrowser> browser) override;
-  void OnAfterCreated(CefRefPtr<CefBrowser> browser) override;
-  bool OnSetFocus(CefRefPtr<CefBrowser> browser, FocusSource source) override;
-  void OnGotFocus(CefRefPtr<CefBrowser> browser) override;
-  bool DoClose(CefRefPtr<CefBrowser> browser) override;
-  void OnBeforeClose(CefRefPtr<CefBrowser> browser) override;
-
-  bool OnBeforePopup(CefRefPtr<CefBrowser> browser,
-                     CefRefPtr<CefFrame> frame,
-                     int popup_id,
-                     const CefString &target_url,
-                     const CefString &target_frame_name,
-                     WindowOpenDisposition target_disposition,
-                     bool user_gesture,
-                     const CefPopupFeatures &popupFeatures,
-                     CefWindowInfo &windowInfo,
-                     CefRefPtr<CefClient> &client,
-                     CefBrowserSettings &settings,
-                     CefRefPtr<CefDictionaryValue> &extra_info,
-                     bool *no_javascript_access) override;
-  void OnBeforePopupAborted(CefRefPtr<CefBrowser> browser, int popup_id) override;
-
-  bool OnShowPermissionPrompt(
-      CefRefPtr<CefBrowser> browser,
-      uint64_t prompt_id,
-      const CefString &requesting_origin,
-      uint32_t requested_permissions,
-      CefRefPtr<CefPermissionPromptCallback> callback) override;
-  void OnDismissPermissionPrompt(CefRefPtr<CefBrowser> browser,
-                                 uint64_t prompt_id,
-                                 cef_permission_request_result_t result) override;
-  bool OnRequestMediaAccessPermission(
-      CefRefPtr<CefBrowser> browser,
-      CefRefPtr<CefFrame> frame,
-      const CefString &requesting_origin,
-      uint32_t requested_permissions,
-      CefRefPtr<CefMediaAccessCallback> callback) override;
-
- private:
-  __weak BrowserTabController *controller_;
-  std::string tab_id_;
-  RevealedFindMatch revealed_find_match_;
-  bool allow_next_chromium_internal_navigation_ = false;
-  bool captures_video_ = false;
-  bool captures_audio_ = false;
-
-  IMPLEMENT_REFCOUNTING(BrowserTabClient);
-};
-
-/// Peek and the small window: the page in a floating card or small window.
-/// It reports its address, lifetime and downloads to the controller, routes
-/// new windows to tabs and closes cards on Escape. The client manager tracks
-/// it, so quitting waits for it like a tab.
-class BrowserPeekClient final : public CefClient,
-                                public CefContextMenuHandler,
-                                public CefDisplayHandler,
-                                public CefDownloadHandler,
-                                public CefFocusHandler,
-                                public CefKeyboardHandler,
-                                public CefLifeSpanHandler,
-                                public CefLoadHandler,
-                                public CefRequestHandler,
-                                public CefJSDialogHandler,
-                                public CefPermissionHandler,
-                                public CefFindHandler {
- public:
-  BrowserPeekClient(BrowserTabController *controller, int sessionID)
-      : controller_(controller), session_id_(sessionID) {}
-
-  CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return this; }
-  CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
-  CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
-  CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
-  CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
-  CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
-  CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
-  CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
-  CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(CefRefPtr<CefBrowser> browser,
-                                                                 CefRefPtr<CefFrame> frame,
-                                                                 CefRefPtr<CefRequest> request,
-                                                                 bool is_navigation,
-                                                                 bool,
-                                                                 const CefString &request_initiator,
-                                                                 bool &) override {
-    return ContentBlockingHandler(browser, frame, request, is_navigation, request_initiator);
-  }
-  CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return this; }
-  CefRefPtr<CefFindHandler> GetFindHandler() override { return this; }
-
-  // Back and Forward in the menu follow the card's history.
-  void OnLoadingStateChange(CefRefPtr<CefBrowser>, bool, bool canGoBack, bool canGoForward) override {
-    CEF_REQUIRE_UI_THREAD();
-    BrowserPeekPanel *panel = [controller_ peekPanelForSessionID:session_id_];
-    panel.canGoBack = canGoBack;
-    panel.canGoForward = canGoForward;
-  }
-
-  // Find in the card's own page reports to its find bar.
-  void OnFindResult(CefRefPtr<CefBrowser> browser,
-                    int identifier,
-                    int count,
-                    const CefRect &selectionRect,
-                    int activeMatchOrdinal,
-                    bool finalUpdate) override {
-    CEF_REQUIRE_UI_THREAD();
-    if (revealed_find_match_.Take(identifier, activeMatchOrdinal)) {
-      RevealFindMatch(browser, selectionRect);
-    }
-    [[controller_ peekPanelForSessionID:session_id_] updateFindResultWithCount:count
-                                                                 activeOrdinal:activeMatchOrdinal
-                                                                   finalUpdate:finalUpdate];
-  }
-
-  bool OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
-                                CefRefPtr<CefFrame> frame,
-                                CefProcessId source_process,
-                                CefRefPtr<CefProcessMessage> message) override;
-  CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
-  bool OnJSDialog(CefRefPtr<CefBrowser> browser,
-                  const CefString &origin_url,
-                  JSDialogType dialog_type,
-                  const CefString &message_text,
-                  const CefString &default_prompt_text,
-                  CefRefPtr<CefJSDialogCallback> callback,
-                  bool &suppress_message) override;
-  bool GetAuthCredentials(CefRefPtr<CefBrowser> browser,
-                          const CefString &origin_url,
-                          bool isProxy,
-                          const CefString &host,
-                          int port,
-                          const CefString &realm,
-                          const CefString &scheme,
-                          CefRefPtr<CefAuthCallback> callback) override;
-  void OnResetDialogState(CefRefPtr<CefBrowser> browser) override;
-
-  void OnBeforeContextMenu(CefRefPtr<CefBrowser> browser,
-                           CefRefPtr<CefFrame>,
-                           CefRefPtr<CefContextMenuParams> params,
-                           CefRefPtr<CefMenuModel> model) override {
-    BuildPageContextMenu(browser, params, model, false);
-  }
-  bool OnContextMenuCommand(CefRefPtr<CefBrowser> browser,
-                            CefRefPtr<CefFrame>,
-                            CefRefPtr<CefContextMenuParams> params,
-                            int command_id,
-                            EventFlags) override {
-    if (RunBasicPageContextCommand(browser, params, command_id)) {
-      return true;
-    }
-    if (command_id == kContextOpenLinkInNewTab) {
-      [controller_ showPeekWithURLString:ToNSString(params->GetLinkUrl().ToString())];
-      return true;
-    }
-    return false;
-  }
-  void OnLoadStart(CefRefPtr<CefBrowser> browser,
-                   CefRefPtr<CefFrame> frame,
-                   TransitionType transition_type) override;
-  bool OnShowPermissionPrompt(
-      CefRefPtr<CefBrowser> browser,
-      uint64_t prompt_id,
-      const CefString &requesting_origin,
-      uint32_t requested_permissions,
-      CefRefPtr<CefPermissionPromptCallback> callback) override;
-  void OnDismissPermissionPrompt(CefRefPtr<CefBrowser> browser,
-                                 uint64_t prompt_id,
-                                 cef_permission_request_result_t result) override;
-  bool OnRequestMediaAccessPermission(
-      CefRefPtr<CefBrowser> browser,
-      CefRefPtr<CefFrame> frame,
-      const CefString &requesting_origin,
-      uint32_t requested_permissions,
-      CefRefPtr<CefMediaAccessCallback> callback) override;
-  bool OnSetFocus(CefRefPtr<CefBrowser> browser, FocusSource source) override;
-  void OnAddressChange(CefRefPtr<CefBrowser> browser,
-                       CefRefPtr<CefFrame> frame,
-                       const CefString &url) override;
-  // The small window takes the page's title, for the Window menu and Mission Control.
-  void OnTitleChange(CefRefPtr<CefBrowser>, const CefString &title) override {
-    CEF_REQUIRE_UI_THREAD();
-    BrowserPeekPanel *panel = [controller_ peekPanelForSessionID:session_id_];
-    if (panel.isStandalone) {
-      panel.title = ToNSString(title.ToString());
-    }
-  }
-  // The address of the link under the pointer, at the page's bottom left.
-  void OnStatusMessage(CefRefPtr<CefBrowser>, const CefString &value) override {
-    CEF_REQUIRE_UI_THREAD();
-    [[controller_ peekPanelForSessionID:session_id_] updateLinkStatus:ToNSString(value.ToString())];
-  }
-  bool OnBeforeDownload(CefRefPtr<CefBrowser> browser,
-                        CefRefPtr<CefDownloadItem> download_item,
-                        const CefString &suggested_name,
-                        CefRefPtr<CefBeforeDownloadCallback> callback) override;
-  void OnDownloadUpdated(CefRefPtr<CefBrowser> browser,
-                         CefRefPtr<CefDownloadItem> download_item,
-                         CefRefPtr<CefDownloadItemCallback> callback) override;
-  bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser,
-                     const CefKeyEvent &event,
-                     CefEventHandle os_event,
-                     bool *is_keyboard_shortcut) override;
-  void OnAfterCreated(CefRefPtr<CefBrowser> browser) override;
-  bool DoClose(CefRefPtr<CefBrowser> browser) override;
-  void OnBeforeClose(CefRefPtr<CefBrowser> browser) override;
-  bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser,
-                      CefRefPtr<CefFrame> frame,
-                      CefRefPtr<CefRequest> request,
-                      bool user_gesture,
-                      bool is_redirect) override;
-  bool OnOpenURLFromTab(CefRefPtr<CefBrowser> browser,
-                        CefRefPtr<CefFrame> frame,
-                        const CefString &target_url,
-                        WindowOpenDisposition target_disposition,
-                        bool user_gesture) override;
-  bool OnBeforePopup(CefRefPtr<CefBrowser> browser,
-                     CefRefPtr<CefFrame> frame,
-                     int popup_id,
-                     const CefString &target_url,
-                     const CefString &target_frame_name,
-                     WindowOpenDisposition target_disposition,
-                     bool user_gesture,
-                     const CefPopupFeatures &popupFeatures,
-                     CefWindowInfo &windowInfo,
-                     CefRefPtr<CefClient> &client,
-                     CefBrowserSettings &settings,
-                     CefRefPtr<CefDictionaryValue> &extra_info,
-                     bool *no_javascript_access) override;
-  void OnBeforePopupAborted(CefRefPtr<CefBrowser> browser, int popup_id) override;
-  void OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser,
-                                 TerminationStatus status,
-                                 int error_code,
-                                 const CefString &error_string) override;
-
- private:
-  __weak BrowserTabController *controller_;
-  // The controller looks the session up; callbacks of a finished one are dropped.
-  const int session_id_;
-  RevealedFindMatch revealed_find_match_;
-
-  IMPLEMENT_REFCOUNTING(BrowserPeekClient);
-};
 
 /// One frame's media, as its renderer last reported it.
 struct MediaFrameState {
@@ -4281,16 +628,8 @@ struct TabRecord {
   // The page's background as last seen on screen, which fills its area after a
   // switch until the page draws again.
   NSColor *pageBackgroundColor = nil;
-  // The data store of the tab's profile, fixed while the page lives.
-  CefRefPtr<CefRequestContext> requestContext;
-  CefRefPtr<CefClient> client;
-  CefRefPtr<CefBrowser> browser;
   BrowserTabEngineCreationState creationState =
       BrowserTabEngineCreationStateCreating;
-  // Counts accepted creation attempts, so a watchdog only fails its own.
-  int creationAttempt = 0;
-  // Failed by the watchdog rather than refused: a late page still attaches.
-  bool creationTimedOut = false;
   std::string latestURL;
   // The page's icon, told again to a window the page moves to.
   std::string faviconURL;
@@ -4311,11 +650,9 @@ struct TabRecord {
   std::string lastAudibleMediaFrameID;
   MediaFrameState reportedMedia;
   std::string closeRequestID;
-  CefRefPtr<CefJSDialogCallback> closeDialogCallback;
   int rendererProcessID = 0;
-  __strong BrowserBeforeUnloadConfirmation *closeConfirmation = nil;
-  // The page when WebKit shows it instead of Chromium (for protected video), or the page on the Chrome
-  // engine: either is a BrowserPeerPage, which CEF's browser field leaves empty.
+  // The page: the Chrome engine's, Ladybird's, or WebKit's (also when WebKit shows a Chromium site for its
+  // protected video).
   __strong id<BrowserPeerPage> peerPage = nil;
   // The profile's data path the tab was made with, nil for the window's own.
   __strong NSString *profileCachePath = nil;
@@ -4330,20 +667,14 @@ struct TabRecord {
   __strong BrowserFairPlayAudioBridge *fairPlayBridge = nil;
   // Plays the Chromium page's protected video over it, once the page asks.
   __strong BrowserProtectedVideoBridge *protectedVideo = nil;
-  // Sets the page's media emulation, such as Adaptive Dark Mode, in its cross-site frames too.
-  CefRefPtr<FrameEmulationMirror> frameEmulation;
-  CefRefPtr<CefRegistration> frameEmulationRegistration;
 };
 
 NSView *PageViewForRecord(const TabRecord &record) {
-  if (record.peerPage != nil) {
-    return record.peerPage.view;
-  }
-  return BrowserViewForBrowser(record.browser);
+  return record.peerPage.view;
 }
 
 bool RecordHasPage(const TabRecord &record) {
-  return record.browser || record.peerPage != nil;
+  return record.peerPage != nil;
 }
 
 bool IsWebKitRecord(const TabRecord &record) {
@@ -4356,9 +687,6 @@ bool IsLadybirdRecord(const TabRecord &record) {
 
 /// The engine that draws the record's page; the active engine when it has none yet.
 BrowserEngine EngineOfRecordPage(const TabRecord &record) {
-  if (record.browser) {
-    return BrowserEngineCef;
-  }
   if (record.peerPage == nil) {
     return static_cast<BrowserEngine>(BrowserActivePageEngine());
   }
@@ -4368,18 +696,12 @@ BrowserEngine EngineOfRecordPage(const TabRecord &record) {
   return IsLadybirdRecord(record) ? BrowserEngineLadybird : BrowserEngineChrome;
 }
 
-/// The active engine draws its pages as peer pages (Chrome's or Ladybird's) rather than CEF browsers.
-bool ActiveEngineUsesChromePages() {
-  const BrowserEngine engine = static_cast<BrowserEngine>(BrowserActivePageEngine());
-  return engine == BrowserEngineChrome || engine == BrowserEngineLadybird;
-}
-
-// The Chrome engine's page of the record, nil for CEF and WebKit pages.
+// The Chrome engine's (or Ladybird's) page of the record, nil for WebKit pages.
 id<BrowserChromePage> ChromePageOfRecord(const TabRecord &record) {
   return record.peerPage != nil && !IsWebKitRecord(record) ? (id<BrowserChromePage>)record.peerPage : nil;
 }
 
-// A Chrome engine page whose beforeunload, pagehide or unload handlers run before it closes, as CEF's do.
+// A Chrome engine page whose beforeunload, pagehide or unload handlers run before it closes.
 BOOL ChromePageRunsUnloadHandlers(const TabRecord &record) {
   id<BrowserChromePage> page = ChromePageOfRecord(record);
   return [page respondsToSelector:@selector(runsUnloadHandlersOnClose)] && page.runsUnloadHandlersOnClose;
@@ -4413,32 +735,23 @@ BOOL CloseChromePageRunningUnloadHandlers(const TabRecord &record) {
 }
 
 - (BOOL)canGoBack {
-  if (_record.peerPage != nil) return PeerPageCanGoBack(_record.peerPage) || !_record.engineBackURL.empty();
-  return _record.browser && _record.browser->CanGoBack();
+  return _record.peerPage != nil && (PeerPageCanGoBack(_record.peerPage) || !_record.engineBackURL.empty());
 }
 
 - (BOOL)canGoForward {
-  if (_record.peerPage != nil) return _record.peerPage.canGoForward;
-  return _record.browser && _record.browser->CanGoForward();
+  return _record.peerPage.canGoForward;
 }
 
 - (BOOL)isLoading {
-  if (_record.peerPage != nil) return _record.peerPage.isLoading;
-  return _record.browser && _record.browser->IsLoading();
+  return _record.peerPage.isLoading;
 }
 
 - (void)capturePictureWithCompletion:(void (^)(NSData *))completion {
-  if (_record.peerPage != nil) {
-    [_record.peerPage capturePictureWithCompletion:completion];
-    return;
-  }
-  if (!_record.browser || !_record.browser->IsValid()) {
+  if (_record.peerPage == nil) {
     completion(nil);
     return;
   }
-  CefRefPtr<RegionScreenshotObserver> observer = new RegionScreenshotObserver(CGRectMake(0, 0, 1, 1));
-  observer->completion_ = [completion copy];
-  observer->Start(_record.browser->GetHost());
+  [_record.peerPage capturePictureWithCompletion:completion];
 }
 
 - (void)dealloc {
@@ -4448,12 +761,6 @@ BOOL CloseChromePageRunningUnloadHandlers(const TabRecord &record) {
     dispatch_async(dispatch_get_main_queue(), ^{
       [page close];
     });
-  }
-  if (!_adopted && _record.browser && _record.browser->IsValid()) {
-    NSView *browserView = CAST_CEF_WINDOW_HANDLE_TO_NSVIEW(_record.browser->GetHost()->GetWindowHandle());
-    if (browserView.superview == nil) {
-      _record.browser->GetHost()->CloseBrowser(true);
-    }
   }
 }
 
@@ -4479,45 +786,12 @@ BOOL CloseChromePageRunningUnloadHandlers(const TabRecord &record) {
                                domains:(NSArray<NSString *> *)domains
                    toWebKitPageOfTabID:(NSString *)tabID;
 
-- (void)startBrowserCreationForTabID:(NSString *)tabID
-                         URLString:(NSString *)urlString;
-- (void)watchBrowserCreationForTabID:(NSString *)tabID;
-- (void)failStalledBrowserCreationForTabID:(NSString *)tabID attempt:(int)attempt;
+- (void)startBrowserCreationForTabID:(NSString *)tabID;
 - (void)scheduleNavigationForTabID:(NSString *)tabID;
 - (void)drainNavigationForTabID:(NSString *)tabID;
 - (BOOL)shouldBlockNavigationFocusForTabID:(NSString *)tabID;
-- (void)handleBrowserCreated:(CefRefPtr<CefBrowser>)browser
-                     forTabID:(NSString *)tabID;
-- (void)handleBrowserClosed:(CefRefPtr<CefBrowser>)browser forTabID:(NSString *)tabID;
-- (BOOL)handleBeforeUnloadForTabID:(NSString *)tabID
-                         browser:(CefRefPtr<CefBrowser>)browser
-                        callback:(CefRefPtr<CefJSDialogCallback>)callback;
-- (void)resetCloseDialogForTabID:(NSString *)tabID browser:(CefRefPtr<CefBrowser>)browser;
-- (void)presentPageDialogForTabID:(NSString *)tabID
-                             kind:(NSInteger)kind
-                           origin:(NSString *)origin
-                          message:(NSString *)message
-                      defaultText:(NSString *)defaultText
-                         callback:(CefRefPtr<CefJSDialogCallback>)callback;
-- (void)cancelPageDialogForTabID:(NSString *)tabID;
-- (void)presentAuthDialogForTabID:(NSString *)tabID
-                             host:(NSString *)host
-                           origin:(NSString *)origin
-                         callback:(CefRefPtr<CefAuthCallback>)callback;
 - (void)cancelDialogsForTabID:(NSString *)tabID;
-- (void)presentScreenSharePickerForTabID:(NSString *)tabID
-                                  origin:(NSString *)origin
-                                callback:(CefRefPtr<CefMediaAccessCallback>)callback;
-- (BOOL)isDialogTabVisible:(NSString *)tabID;
-- (void)presentWaitingDialogs;
-- (void)noteRendererProcessID:(int)processID forTabID:(NSString *)tabID;
-- (void)finishCloseDialogForTabID:(NSString *)tabID
-                      requestID:(NSString *)requestID
-                        browser:(CefRefPtr<CefBrowser>)browser
-                      confirmed:(BOOL)confirmed;
 - (void)invalidateCloseRequestForTabID:(NSString *)tabID;
-- (void)handlePeekCreated:(CefRefPtr<CefBrowser>)browser session:(int)sessionID;
-- (void)handlePeekClosed:(CefRefPtr<CefBrowser>)browser session:(int)sessionID;
 - (void)handlePeekAddressChange:(NSString *)urlString session:(int)sessionID;
 - (void)finishPeekSession:(int)sessionID;
 - (void)handleBridgeMessage:(NSString *)json
@@ -4537,7 +811,6 @@ BOOL CloseChromePageRunningUnloadHandlers(const TabRecord &record) {
              profileCachePath:(nullable NSString *)profileCachePath
                  inBackground:(BOOL)inBackground;
 - (void)closePeekSession:(int)sessionID;
-- (void)reportSmallWindowExtensionTabForSession:(int)sessionID focused:(BOOL)focused;
 - (void)closePeekSessionByUser:(int)sessionID;
 - (void)closePeekBrowserForSession:(BrowserPeekSession *)session;
 - (BOOL)isPeekSessionStandalone:(int)sessionID;
@@ -4552,14 +825,6 @@ BOOL CloseChromePageRunningUnloadHandlers(const TabRecord &record) {
 - (void)handlePageFullscreen:(BOOL)fullscreen forTabID:(NSString *)tabID;
 - (void)captureVideoFrameForTabID:(NSString *)tabID sourceURL:(NSString *)sourceURL save:(BOOL)save;
 - (NSString *)openTabWithURLString:(NSString *)urlString fromTabID:(NSString *)openerTabID makeActive:(BOOL)makeActive;
-- (BOOL)adoptPopupWithURLString:(NSString *)urlString
-                         opener:(CefRefPtr<CefBrowser>)opener
-                    openerTabID:(nullable NSString *)openerTabID
-                        popupID:(int)popupID
-                     windowInfo:(CefWindowInfo &)windowInfo
-                         client:(CefRefPtr<CefClient> &)client;
-- (void)handlePopupAbortedForOpener:(CefRefPtr<CefBrowser>)opener popupID:(int)popupID;
-- (void)applyMediaVolumeForTabID:(NSString *)tabID toFrame:(CefRefPtr<CefFrame>)frame;
 - (void)handleAddressChange:(NSString *)urlString forTabID:(NSString *)tabID;
 - (void)handleFaviconURLChange:(nullable NSString *)faviconURLString
                       forTabID:(NSString *)tabID;
@@ -4580,16 +845,12 @@ BOOL CloseChromePageRunningUnloadHandlers(const TabRecord &record) {
                         totalBytes:(int64_t)totalBytes
         currentSpeedBytesPerSecond:(int64_t)currentSpeedBytesPerSecond
                      stateRawValue:(NSString *)stateRawValue;
-- (BOOL)openURLFromTabWithURLString:(NSString *)urlString
-                         sourceTabID:(NSString *)sourceTabID
-                   targetDisposition:(cef_window_open_disposition_t)targetDisposition;
 - (void)syncBrowserFrames;
 - (void)expectDevToolsForTabID:(NSString *)tabID;
 - (void)updateBrowserVisibility;
 - (void)updateBrowserVisibilityFocusingActiveTab:(BOOL)focusActive;
 - (void)showSuccessorOfClosedActiveTabWithID:(NSString *)tabID;
 - (BOOL)showSuccessorBeforeClosingTabWithID:(NSString *)tabID;
-- (void)removeClosingPageView:(NSView *)view forTabID:(NSString *)tabID;
 - (void)runAfterPageCoverOfTabID:(NSString *)tabID block:(dispatch_block_t)block;
 - (NSWindow *)tabWindow;
 - (void)handleFocusForTabID:(NSString *)tabID;
@@ -4598,10 +859,7 @@ BOOL CloseChromePageRunningUnloadHandlers(const TabRecord &record) {
                                 kinds:(NSArray<NSString *> *)kinds
                               pending:(PendingSitePermission)pending;
 - (void)dismissSitePermissionPromptWithID:(uint64_t)promptID;
-- (CefRefPtr<CefRequestContext>)siteSettingsContext;
-- (CefRefPtr<CefRequestContext>)activeTabRequestContext;
 - (void)cancelSitePermissionsForTabID:(NSString *)tabID;
-- (void)cancelMediaSitePermissionsForTabID:(NSString *)tabID;
 - (void)handleMediaState:(const MediaFrameState &)state
                  frameID:(const std::string &)frameID
                 forTabID:(NSString *)tabID;
@@ -4611,22 +869,10 @@ BOOL CloseChromePageRunningUnloadHandlers(const TabRecord &record) {
 - (void)reportMedia:(const MediaFrameState &)state forTabID:(NSString *)tabID record:(TabRecord &)record;
 - (void)combineMediaForTabID:(NSString *)tabID record:(TabRecord &)record;
 - (void)notifySitePermissionDismissed:(NSInteger)requestID;
-- (void)handlePasswordFormInFrame:(CefRefPtr<CefFrame>)frame forTabID:(NSString *)tabID;
-- (void)handleAddressFormInFrame:(CefRefPtr<CefFrame>)frame forTabID:(NSString *)tabID;
-- (void)handleCardFormInFrame:(CefRefPtr<CefFrame>)frame forTabID:(NSString *)tabID;
-- (void)handleAddressSubmittedInFrame:(CefRefPtr<CefFrame>)frame
-                                 json:(NSString *)json
-                             forTabID:(NSString *)tabID;
-- (void)handlePasswordSubmittedInFrame:(CefRefPtr<CefFrame>)frame
-                              username:(NSString *)username
-                              password:(NSString *)password
-                              forTabID:(NSString *)tabID;
 
 @end
 
-/// One Peek card or small window. The session owns its panel until the
-/// page has closed, because CEF keeps a pointer to the panel's host view while
-/// the page is created or torn down.
+/// One Peek card or small window. The session owns its panel until the page has closed.
 @interface BrowserPeekSession : NSObject
 @property(nonatomic, strong) BrowserPeekPanel *panel;
 @property(nonatomic, copy) NSString *urlString;
@@ -4643,8 +889,6 @@ BOOL CloseChromePageRunningUnloadHandlers(const TabRecord &record) {
 @property(nonatomic, copy, nullable) NSString *ownerTabID;
 /// A card put away because its tab is not the one shown.
 @property(nonatomic) BOOL hiddenWithTab;
-/// Tells extensions the small window is a window whose one tab is its page.
-@property(nonatomic, strong, nullable) NSArray *extensionWindowObservers;
 /// A small window running a web sign-in: it ends at the app's callback, and
 /// closing it cancels the sign-in.
 @property(nonatomic) BOOL signIn;
@@ -4655,64 +899,8 @@ BOOL CloseChromePageRunningUnloadHandlers(const TabRecord &record) {
 @property(nonatomic, copy, nullable) NSString *profileCachePath;
 @end
 
-@implementation BrowserPeekSession {
- @public
-  CefRefPtr<CefBrowser> _browser;
-}
+@implementation BrowserPeekSession
 @end
-
-namespace {
-
-class BrowserTabCloseReplyTask final : public CefTask {
- public:
-  BrowserTabCloseReplyTask(BrowserTabController *controller,
-                          const std::string &tabID,
-                          const std::string &requestID,
-                          CefRefPtr<CefBrowser> browser,
-                          bool confirmed)
-      : controller_(controller), tab_id_(tabID), request_id_(requestID),
-        browser_(browser), confirmed_(confirmed) {}
-
-  void Execute() override {
-    CEF_REQUIRE_UI_THREAD();
-    BrowserTabController *controller = controller_;
-    [controller finishCloseDialogForTabID:ToNSString(tab_id_)
-                               requestID:ToNSString(request_id_)
-                                 browser:browser_
-                               confirmed:confirmed_];
-  }
-
- private:
-  __weak BrowserTabController *controller_;
-  const std::string tab_id_;
-  const std::string request_id_;
-  CefRefPtr<CefBrowser> browser_;
-  const bool confirmed_;
-  IMPLEMENT_REFCOUNTING(BrowserTabCloseReplyTask);
-};
-
-// Resolve the record and latest target when the task runs. Holding a browser or
-// URL here would load obsolete work after another navigation or a tab close.
-class BrowserTabNavigationTask final : public CefTask {
- public:
-  BrowserTabNavigationTask(BrowserTabController *controller,
-                           const std::string &tabID)
-      : controller_(controller), tab_id_(tabID) {}
-
-  void Execute() override {
-    CEF_REQUIRE_UI_THREAD();
-    BrowserTabController *controller = controller_;
-    [controller drainNavigationForTabID:ToNSString(tab_id_)];
-  }
-
- private:
-  __weak BrowserTabController *controller_;
-  const std::string tab_id_;
-
-  IMPLEMENT_REFCOUNTING(BrowserTabNavigationTask);
-};
-
-}  // namespace
 
 @implementation BrowserTabHostView
 
@@ -4798,132 +986,26 @@ void CenterPageModalWindowsOver(NSView *pageView);
 }  // namespace
 
 namespace {
-
-class BrowserNavigationEntryCollector : public CefNavigationEntryVisitor {
- public:
-  explicit BrowserNavigationEntryCollector(
-      void (^completion)(NSArray<NSDictionary<NSString *, NSString *> *> *, NSInteger))
-      : completion_([completion copy]), entries_([NSMutableArray array]) {}
-
-  ~BrowserNavigationEntryCollector() override { completion_(entries_, current_); }
-
-  bool Visit(CefRefPtr<CefNavigationEntry> entry, bool current, int index, int) override {
-    if (current) {
-      current_ = index;
-    }
-    [entries_ addObject:@{
-      @"url" : ToNSString(entry->GetDisplayURL().ToString()),
-      @"title" : ToNSString(entry->GetTitle().ToString()),
-    }];
-    return true;
-  }
-
- private:
-  void (^completion_)(NSArray<NSDictionary<NSString *, NSString *> *> *, NSInteger);
-  NSMutableArray<NSDictionary<NSString *, NSString *> *> *entries_;
-  NSInteger current_ = 0;
-  IMPLEMENT_REFCOUNTING(BrowserNavigationEntryCollector);
-};
-
-/// The addresses of a tab's pages, read at once on the UI thread.
-class BrowserNavigationURLCollector : public CefNavigationEntryVisitor {
- public:
-  BrowserNavigationURLCollector() : urls_([NSMutableArray array]) {}
-
-  bool Visit(CefRefPtr<CefNavigationEntry> entry, bool, int, int) override {
-    [urls_ addObject:ToNSString(entry->GetURL().ToString())];
-    return true;
-  }
-
-  NSArray<NSString *> *urls() const { return urls_; }
-
- private:
-  NSMutableArray<NSString *> *urls_;
-  IMPLEMENT_REFCOUNTING(BrowserNavigationURLCollector);
-};
-
-/// A profile's cookies on some domains and their subdomains, as dictionaries
-/// for `BrowserWebKitPage`; calls back on the main thread once all were seen.
-class BrowserCookieCollector : public CefCookieVisitor {
- public:
-  BrowserCookieCollector(NSArray<NSString *> *domains, void (^completion)(NSArray<NSDictionary<NSString *, id> *> *))
-      : domains_([domains copy]), completion_([completion copy]) {}
-
-  // The profile's cookies are read first and matched to the domains in one call when the visit ends.
-  ~BrowserCookieCollector() override {
-    NSMutableArray<NSString *> *cookieDomains = [NSMutableArray arrayWithCapacity:visited_.size()];
-    for (const CefCookie &cookie : visited_) {
-      [cookieDomains addObject:ToNSString(CefString(&cookie.domain).ToString())];
-    }
-    NSIndexSet *matching = [BrowserEngineCookieTransfer cookieDomains:cookieDomains matchingDomains:domains_];
-    NSMutableArray<NSDictionary<NSString *, id> *> *cookies = [NSMutableArray arrayWithCapacity:matching.count];
-    [matching enumerateIndexesUsingBlock:^(NSUInteger index, BOOL *) {
-      const CefCookie &cookie = visited_[index];
-      [cookies addObject:@{
-        @"name" : ToNSString(CefString(&cookie.name).ToString()),
-        @"value" : ToNSString(CefString(&cookie.value).ToString()),
-        @"domain" : cookieDomains[index],
-        @"path" : ToNSString(CefString(&cookie.path).ToString()),
-        @"secure" : @(cookie.secure != 0),
-        @"httpOnly" : @(cookie.httponly != 0),
-        @"hasExpires" : @(cookie.has_expires != 0),
-        @"expires" : @(cookie.expires.val),
-        @"sameSite" : @(static_cast<int>(cookie.same_site)),
-      }];
-    }];
-    void (^completion)(NSArray<NSDictionary<NSString *, id> *> *) = completion_;
-    NSArray<NSDictionary<NSString *, id> *> *result = [cookies copy];
-    dispatch_async(dispatch_get_main_queue(), ^{
-      completion(result);
-    });
-  }
-
-  bool Visit(const CefCookie &cookie, int, int, bool &) override {
-    visited_.push_back(cookie);
-    return true;
-  }
-
- private:
-  NSArray<NSString *> *domains_;
-  void (^completion_)(NSArray<NSDictionary<NSString *, id> *> *);
-  std::vector<CefCookie> visited_;
-  IMPLEMENT_REFCOUNTING(BrowserCookieCollector);
-};
-
-}  // namespace
-
-namespace {
-
-// The engine has no per-tab level, so a page's own elements carry it. A later
-// element or one the page resets gets it again when it starts to play.
-std::string BrowserMediaVolumeScript(double volume) {
-  const std::string level = std::to_string(volume);
-  return "(()=>{globalThis.__openarcMediaVolume=" + level +
-         ";for(const m of document.querySelectorAll('audio,video'))m.volume=" + level +
-         ";if(!globalThis.__openarcMediaVolumeListens){globalThis.__openarcMediaVolumeListens=true;"
-         "document.addEventListener('play',e=>{if(e.target&&'volume' in e.target)"
-         "e.target.volume=globalThis.__openarcMediaVolume},true);"
-         "document.addEventListener('volumechange',e=>{const t=e.target;"
-         "if(t&&t.volume>globalThis.__openarcMediaVolume)t.volume=globalThis.__openarcMediaVolume},true)}})();";
-}
-
-}  // namespace
-
-namespace {
-std::map<uint32_t, CefRefPtr<CefDownloadItemCallback>> &RunningDownloadCallbacks();
-}  // namespace
-
-namespace {
 NSArray<NSString *> *DocumentStartScripts(BrowserTabController *controller,
                                           NSString *_Nullable loadStart,
                                           NSString *frameURL,
                                           NSString *documentURL,
                                           BOOL isMainFrame);
-bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_gesture);
+
+/// How a link opens, numbered as Chromium's WindowOpenDisposition, which the Chrome engine reports.
+enum WindowOpenDisposition : NSInteger {
+  kDispositionUnknown = 0,
+  kDispositionCurrentTab = 1,
+  kDispositionSingletonTab = 2,
+  kDispositionNewForegroundTab = 3,
+  kDispositionNewBackgroundTab = 4,
+  kDispositionNewPopup = 5,
+  kDispositionNewWindow = 6,
+};
+bool IsOptionCommandClick(NSInteger disposition, bool user_gesture);
 }  // namespace
 
-/// A Peek card's or small window's page on the Chrome engine reports to its card, as BrowserPeekClient does for
-/// CEF's: its address, title, history, status line and find results go to the panel, links and popups it opens
+/// A Peek card's or small window's page on the Chrome engine reports to its card: its address, title, history, status line and find results go to the panel, links and popups it opens
 /// become tabs, and its prompts ask as the tab "peek:<session>".
 @interface BrowserPeekChromePageDelegate : NSObject <BrowserChromePageDelegate>
 - (instancetype)initWithController:(BrowserTabController *)controller sessionID:(int)sessionID;
@@ -5077,7 +1159,7 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
   [_controller dismissSitePermissionPromptWithID:promptID];
 }
 
-// Passwords ask as the tab "peek-<session>", as CEF's Peek pages report them.
+// Passwords ask as the tab "peek-<session>".
 - (void)chromePage:(id)page didFindPasswordFormInFrame:(NSString *)frameID urlString:(NSString *)urlString {
   BrowserTabController *controller = _controller;
   id<BrowserTabControllerDelegate> delegate = controller.delegate;
@@ -5104,7 +1186,7 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
   }
 }
 
-// Address and card forms ask as the tab "peek-<session>", as CEF's Peek pages report them; the bridges play in tabs.
+// Address and card forms ask as the tab "peek-<session>"; the bridges play in tabs.
 - (void)chromePage:(id)page
     didReceiveBridgeMessage:(NSString *)json
                     channel:(NSString *)channel
@@ -5156,10 +1238,6 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
   NSMutableDictionary<NSString *, NSNumber *> *_mediaVolumes;
   __weak BrowserTabHostView *_hostView;
   std::map<std::string, TabRecord> _tabRecords;
-  // Tabs waiting for the popup CEF creates for them, by opener browser and popup id.
-  std::map<std::pair<int, int>, std::string> _pendingPopupTabs;
-  CefRefPtr<CefRequestContext> _requestContext;
-  std::map<std::string, CefRefPtr<CefRequestContext>> _spaceProfileContexts;
   NSTimer *_smallWindowSweepTimer;
   NSString *_activeTabID;
   // The tab whose page is in fullscreen through the Fullscreen API.
@@ -5187,10 +1265,7 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
   NSArray<NSString *> *_reportedSplitPaneTabIDs;
   NSArray<NSValue *> *_reportedSplitPaneFrames;
   NSMutableDictionary<NSNumber *, BrowserPeekSession *> *_peekSessions;
-  NSMutableDictionary<NSString *, BrowserJavaScriptDialog *> *_pageDialogs;
-  NSMutableDictionary<NSString *, BrowserAuthDialog *> *_authDialogs;
   NSMutableDictionary<NSString *, BrowserScreenSharePicker *> *_screenSharePickers;
-  NSString *_lastExtensionTabsJSON;
   NSSet<NSString *> *_warmTabIDs;
   NSSet<NSString *> *_agentTabIDs;
   // The shown tab closed and the model has not picked the next one yet: the other Spaces' pages kept drawn
@@ -5210,7 +1285,6 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
   std::string _shownPageKey;
   // The cover while it goes transparent before it is hidden.
   __weak NSView *_fadingPageCover;
-  BOOL _lastExtensionTabsFocused;
   int _nextPeekSessionID;
   int _peekCardSessionID;
   NSDictionary<NSString *, NSString *> *_reportedPeekPages;
@@ -5273,16 +1347,6 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
               }];
   CenterPageModalWindowsOver(hostView);
   [self watchUnrequestedDevTools];
-  if (!BrowserUsesCEF()) {
-    // Chrome engine and WebKit pages take their profile from profileCachePath themselves.
-  } else if (usesEphemeralRequestContext) {
-    CefRequestContextSettings settings;
-    _requestContext = CefRequestContext::CreateContext(settings, nullptr);
-  } else if (profileCachePath.length > 0) {
-    CefRequestContextSettings settings;
-    CefString(&settings.cache_path) = ToStdString(profileCachePath);
-    _requestContext = CefRequestContext::CreateContext(settings, nullptr);
-  }
   return self;
 }
 
@@ -5293,10 +1357,6 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
   std::string tabKey = ToStdString(tabID);
 
   TabRecord record;
-  if (BrowserUsesCEF()) {
-    record.client = new BrowserTabClient(self, tabKey);
-    record.requestContext = [self requestContextForNewTab];
-  }
   record.profileCachePath = [self.profileCachePathForNewTabs copy];
   record.latestURL = ToStdString(resolvedURLString);
   record.navigationPending = true;
@@ -5315,10 +1375,8 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
 
   if ([self engineForURLString:resolvedURLString] == BrowserPageEngineWebKit) {
     [self startWebKitPageForTabID:tabID page:nil];
-  } else if (ActiveEngineUsesChromePages()) {
-    [self startChromePageForTabID:tabID page:nil];
   } else {
-    [self startBrowserCreationForTabID:tabID URLString:resolvedURLString];
+    [self startChromePageForTabID:tabID page:nil];
   }
   return tabID;
 }
@@ -5347,8 +1405,7 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
         !record.hasIssuedNavigation) {
       continue;
     }
-    NSString *urlString = record.peerPage != nil ? record.peerPage.urlString
-                                                   : ToNSString(record.browser->GetMainFrame()->GetURL().ToString());
+    NSString *urlString = record.peerPage.urlString;
     if (!([urlString hasPrefix:@"https://"] || [urlString hasPrefix:@"http://"])) {
       continue;
     }
@@ -5372,9 +1429,7 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
     if (record.isClosing || !RecordHasPage(record)) {
       continue;
     }
-    NSString *urlString = record.peerPage != nil ? record.peerPage.urlString
-                          : record.browser->GetMainFrame() ? ToNSString(record.browser->GetMainFrame()->GetURL().ToString())
-                                                           : @"";
+    NSString *urlString = record.peerPage.urlString ?: @"";
     if (urlString.length == 0 || [urlString isEqualToString:@"about:blank"]) {
       urlString = ToNSString(record.latestURL);
     }
@@ -5455,15 +1510,15 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
     return;
   }
   page.delegate = self;
-  // A popup's page sizes itself to its content, as CEF's auto resize does (OnAfterCreated).
+  // A popup's page sizes itself to its content.
   if (_autoResizesPages && [page respondsToSelector:@selector(setAutoResizeMinSize:maxSize:)]) {
     [page setAutoResizeMinSize:NSMakeSize(25, 25) maxSize:NSMakeSize(800, 600)];
   }
   [self startPeerPage:page forTabID:tabID];
 }
 
-/// A page that isn't a CEF browser joins the tab: it becomes ready a turn later, like a CEF page, and
-/// the first app navigation waits for the model to acknowledge that.
+/// A page joins the tab: it becomes ready a turn later, and the first app navigation waits for the model to
+/// acknowledge that.
 - (void)startPeerPage:(id<BrowserPeerPage>)page forTabID:(NSString *)tabID {
   auto it = _tabRecords.find(ToStdString(tabID));
   if (it == _tabRecords.end() || it->second.isClosing) {
@@ -5471,7 +1526,6 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
   }
   it->second.peerPage = page;
   it->second.creationState = BrowserTabEngineCreationStateCreating;
-  it->second.creationTimedOut = false;
   [self.delegate browserTabController:self
        didChangeCreationStateForTabWithID:tabID
                                    state:BrowserTabEngineCreationStateCreating];
@@ -5537,23 +1591,6 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
     // their clicks.
     [page.view removeFromSuperview];
     [page close];
-    return;
-  }
-  CefRefPtr<CefBrowser> browser = record.browser;
-  record.browser = nullptr;
-  if (record.client) {
-    static_cast<BrowserTabClient *>(record.client.get())->Retarget(nil, std::string());
-  }
-  if (!browser) {
-    return;
-  }
-  if (_dockedDevTools[tabID] != nil) {
-    browser->GetHost()->CloseDevTools();
-    [self forgetDockedDevToolsForTabID:tabID];
-  }
-  BrowserViewForBrowser(browser).hidden = YES;
-  if (browser->IsValid()) {
-    CloseBrowserAfterPageModalWindows(browser, true);
   }
 }
 
@@ -5566,26 +1603,16 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
     return;
   }
   TabRecord &record = it->second;
-  NSString *leaving = record.peerPage != nil ? record.peerPage.urlString
-                      : record.browser       ? ToNSString(record.browser->GetMainFrame()->GetURL().ToString())
-                                             : @"";
+  NSString *leaving = record.peerPage.urlString ?: @"";
   record.engineBackURL = ([leaving hasPrefix:@"https://"] || [leaving hasPrefix:@"http://"]) ? ToStdString(leaving)
                                                                                            : std::string();
   // Chromium and WebKit keep separate cookies: the site's sign-in comes along
-  // from the profile the Chromium page used. A private window's context and
+  // from the profile the Chromium page used. A private window's profile and
   // WebKit store are both ephemeral, so nothing reaches disk.
-  CefRefPtr<CefRequestContext> cookieContext;
   NSArray<NSString *> *cookieDomains = nil;
   NSString *chromeCookieProfile = nil;
-  BOOL copiesChromeCookies = NO;
-  if (engine == BrowserPageEngineWebKit && record.peerPage == nil && record.browser) {
-    cookieContext = record.browser->GetHost()->GetRequestContext();
-    CefRefPtr<BrowserNavigationURLCollector> history = new BrowserNavigationURLCollector();
-    record.browser->GetHost()->GetNavigationEntries(history, false);
-    cookieDomains = [BrowserEngineCookieTransfer domainsForPageURLString:ToNSString(record.latestURL)
-                                                       historyURLStrings:history->urls()];
-  } else if (id<BrowserChromePage> page = engine == BrowserPageEngineWebKit ? ChromePageOfRecord(record) : nil;
-             page != nil && !BrowserUsesLadybirdEngine()) {
+  if (id<BrowserChromePage> page = engine == BrowserPageEngineWebKit ? ChromePageOfRecord(record) : nil;
+      page != nil && !BrowserUsesLadybirdEngine()) {
     NSMutableArray<NSString *> *history = [NSMutableArray array];
     for (NSDictionary<NSString *, NSString *> *entry in page.navigationEntries) {
       if (entry[@"url"].length > 0) {
@@ -5595,7 +1622,6 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
     cookieDomains = [BrowserEngineCookieTransfer domainsForPageURLString:ToNSString(record.latestURL)
                                                        historyURLStrings:history];
     chromeCookieProfile = record.profileCachePath ?: _profileCachePath;
-    copiesChromeCookies = YES;
   }
   [self retirePageForTabID:tabID record:record];
   it = _tabRecords.find(ToStdString(tabID));
@@ -5610,52 +1636,17 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
   next.openedByPage = false;
   if (engine == BrowserPageEngineWebKit) {
     [self startWebKitPageForTabID:tabID page:nil];
-    if (cookieDomains.count > 0 && copiesChromeCookies) {
+    if (cookieDomains.count > 0) {
       [self copyChromeCookiesOfProfilePath:chromeCookieProfile domains:cookieDomains toWebKitPageOfTabID:tabID];
-    } else if (cookieDomains.count > 0) {
-      [self copyCookiesFromContext:cookieContext domains:cookieDomains toWebKitPageOfTabID:tabID];
     }
     return;
   }
   next.creationState = BrowserTabEngineCreationStateCreating;
-  if (ActiveEngineUsesChromePages()) {
-    [self startChromePageForTabID:tabID page:nil];
-    return;
-  }
-  next.client = new BrowserTabClient(self, ToStdString(tabID));
-  [self startBrowserCreationForTabID:tabID URLString:ToNSString(next.latestURL)];
+  [self startChromePageForTabID:tabID page:nil];
 }
 
-/// Copies the profile's cookies on the domains into the tab's new WebKit page,
-/// which loads once they are there, or after 3 seconds at most.
-- (void)copyCookiesFromContext:(CefRefPtr<CefRequestContext>)context
-                       domains:(NSArray<NSString *> *)domains
-           toWebKitPageOfTabID:(NSString *)tabID {
-  auto it = _tabRecords.find(ToStdString(tabID));
-  CefRefPtr<CefCookieManager> manager = context ? context->GetCookieManager(nullptr) : nullptr;
-  if (it == _tabRecords.end() || !IsWebKitRecord(it->second) || !manager) {
-    return;
-  }
-  BrowserWebKitPage *page = (BrowserWebKitPage *)it->second.peerPage;
-  it->second.webKitCookiesPending = true;
-  __weak BrowserTabController *weakSelf = self;
-  __block BOOL finished = NO;
-  void (^finish)(void) = ^{
-    if (finished) return;
-    finished = YES;
-    [weakSelf finishCopyingCookiesToWebKitPage:page tabID:tabID];
-  };
-  CefRefPtr<BrowserCookieCollector> collector =
-      new BrowserCookieCollector(domains, ^(NSArray<NSDictionary<NSString *, id> *> *cookies) {
-        if (!finished) {
-          [page addChromiumCookies:cookies completion:finish];
-        }
-      });
-  manager->VisitAllCookies(collector);
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), finish);
-}
-
-/// The Chrome engine's side of copyCookiesFromContext:: the same cookies from the profile the Chrome page used.
+/// Copies the cookies on the domains from the profile the Chrome page used into the tab's new WebKit page, which
+/// loads once they are there, or after 3 seconds at most.
 - (void)copyChromeCookiesOfProfilePath:(nullable NSString *)profilePath
                                domains:(NSArray<NSString *> *)domains
                    toWebKitPageOfTabID:(NSString *)tabID {
@@ -5706,7 +1697,7 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
 - (BOOL)shouldMoveNavigationToWebKitFromTabID:(NSString *)tabID toURLString:(NSString *)urlString {
   auto it = _tabRecords.find(ToStdString(tabID));
   return it != _tabRecords.end() && !it->second.isClosing &&
-         (it->second.browser || ChromePageOfRecord(it->second) != nil) && it->second.hasIssuedNavigation &&
+         ChromePageOfRecord(it->second) != nil && it->second.hasIssuedNavigation &&
          [self engineForURLString:urlString] == BrowserPageEngineWebKit;
 }
 
@@ -5727,9 +1718,8 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
   if (it == _tabRecords.end() || it->second.isClosing || [self record:it->second showsEngine:engine]) {
     return;
   }
-  NSString *urlString = it->second.peerPage != nil ? it->second.peerPage.urlString
-                        : it->second.browser ? ToNSString(it->second.browser->GetMainFrame()->GetURL().ToString())
-                                             : ToNSString(it->second.latestURL);
+  NSString *urlString =
+      it->second.peerPage != nil ? it->second.peerPage.urlString : ToNSString(it->second.latestURL);
   if (!([urlString hasPrefix:@"https://"] || [urlString hasPrefix:@"http://"])) {
     return;
   }
@@ -5750,9 +1740,7 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
       BrowserUsesWebKitEngine()) {
     return NO;
   }
-  NSString *urlString = it->second.peerPage != nil ? it->second.peerPage.urlString
-                        : it->second.browser ? ToNSString(it->second.browser->GetMainFrame()->GetURL().ToString())
-                                             : @"";
+  NSString *urlString = it->second.peerPage.urlString ?: @"";
   return [urlString hasPrefix:@"https://"] || [urlString hasPrefix:@"http://"];
 }
 
@@ -5765,10 +1753,6 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
     [self handleNavigationStateChangeForTabID:tabID
                                     canGoBack:PeerPageCanGoBack(it->second.peerPage)
                                  canGoForward:it->second.peerPage.canGoForward];
-  } else if (it->second.browser) {
-    [self handleNavigationStateChangeForTabID:tabID
-                                    canGoBack:it->second.browser->CanGoBack()
-                                 canGoForward:it->second.browser->CanGoForward()];
   }
 }
 
@@ -5791,7 +1775,7 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
 - (void)handleFairPlayMessage:(NSString *)json forTabID:(NSString *)tabID {
   auto it = _tabRecords.find(ToStdString(tabID));
   if (it == _tabRecords.end() || it->second.isClosing ||
-      (!it->second.browser && ChromePageOfRecord(it->second) == nil)) {
+      ChromePageOfRecord(it->second) == nil) {
     return;
   }
   TabRecord &record = it->second;
@@ -5802,8 +1786,7 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
     return;
   }
   NSString *operation = message[@"op"];
-  NSString *urlString = record.browser ? ToNSString(record.browser->GetMainFrame()->GetURL().ToString())
-                                       : ChromePageOfRecord(record).urlString;
+  NSString *urlString = ChromePageOfRecord(record).urlString;
   const BOOL on = [BrowserPageEnginePolicy bridgesFairPlayForURLString:urlString];
   if ([operation isEqualToString:@"hello"]) {
     [self sendFairPlayEvent:on ? @"{\"event\":\"config\",\"on\":true}" : @"{\"event\":\"config\",\"on\":false}"
@@ -5837,18 +1820,7 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
   id<BrowserChromePage> chromePage = ChromePageOfRecord(it->second);
   if ([chromePage respondsToSelector:@selector(deliverBridgeMessage:channel:frameID:urlPrefix:)]) {
     [chromePage deliverBridgeMessage:json channel:@"fairPlay" frameID:nil urlPrefix:nil];
-    return;
   }
-  if (!it->second.browser) {
-    return;
-  }
-  CefRefPtr<CefFrame> frame = it->second.browser->GetMainFrame();
-  if (!frame || !frame->IsValid()) {
-    return;
-  }
-  CefRefPtr<CefProcessMessage> message = CefProcessMessage::Create(shared::kFairPlayEventMessage);
-  message->GetArgumentList()->SetString(0, ToStdString(json));
-  frame->SendProcessMessage(PID_RENDERER, message);
 }
 
 - (void)stopFairPlayForRecord:(TabRecord &)record {
@@ -5863,7 +1835,7 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
 - (void)handleProtectedVideoMessage:(NSString *)json data:(NSData *)data forTabID:(NSString *)tabID {
   auto it = _tabRecords.find(ToStdString(tabID));
   if (it == _tabRecords.end() || it->second.isClosing ||
-      (!it->second.browser && ChromePageOfRecord(it->second) == nil)) {
+      ChromePageOfRecord(it->second) == nil) {
     return;
   }
   TabRecord &record = it->second;
@@ -5890,18 +1862,7 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
   id<BrowserChromePage> chromePage = ChromePageOfRecord(it->second);
   if ([chromePage respondsToSelector:@selector(deliverBridgeMessage:channel:frameID:urlPrefix:)]) {
     [chromePage deliverBridgeMessage:json channel:@"protectedVideo" frameID:nil urlPrefix:nil];
-    return;
   }
-  if (!it->second.browser) {
-    return;
-  }
-  CefRefPtr<CefFrame> frame = it->second.browser->GetMainFrame();
-  if (!frame || !frame->IsValid()) {
-    return;
-  }
-  CefRefPtr<CefProcessMessage> message = CefProcessMessage::Create(shared::kProtectedVideoEventMessage);
-  message->GetArgumentList()->SetString(0, ToStdString(json));
-  frame->SendProcessMessage(PID_RENDERER, message);
 }
 
 /// Videos the bridge draws follow their pages' place and visibility.
@@ -5928,12 +1889,11 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   auto it = _tabRecords.find(ToStdString(tabID));
   id<BrowserChromePage> chromePage =
       it != _tabRecords.end() && !BrowserUsesLadybirdEngine() ? ChromePageOfRecord(it->second) : nil;
-  if (it == _tabRecords.end() || it->second.isClosing || (!it->second.browser && chromePage == nil) ||
+  if (it == _tabRecords.end() || it->second.isClosing || chromePage == nil ||
       !self.webKitPagesEnabled || _autoResizesPages) {
     return;
   }
-  NSString *urlString = chromePage != nil ? chromePage.urlString
-                                          : ToNSString(it->second.browser->GetMainFrame()->GetURL().ToString());
+  NSString *urlString = chromePage.urlString;
   NSString *site = [BrowserPageEnginePolicy siteForURLString:urlString];
   const BrowserProtectedMediaAction action =
       [BrowserPageEnginePolicy protectedMediaActionForURLString:urlString
@@ -6000,7 +1960,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     return;
   }
   auto it = _tabRecords.find(ToStdString(_protectedVideoPromptTabID));
-  if (it == _tabRecords.end() || !it->second.browser) {
+  if (it == _tabRecords.end() || !RecordHasPage(it->second)) {
     [self dismissProtectedVideoPrompt];
     return;
   }
@@ -6099,7 +2059,6 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   NSString *tabID = NSUUID.UUID.UUIDString;
   TabRecord record;
   record.profileCachePath = opener->second.profileCachePath;
-  record.requestContext = opener->second.requestContext;
   record.latestURL = ToStdString(urlString.length > 0 ? urlString : @"about:blank");
   // WebKit loads the opened page itself.
   record.navigationPending = false;
@@ -6267,7 +2226,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   return YES;
 }
 
-// Shift-click opens Peek and Option-Command-click a small window, as on CEF (BrowserTabClient::OnOpenURLFromTab).
+// Shift-click opens Peek and Option-Command-click a small window.
 - (BOOL)chromePage:(id)page
      openURLString:(NSString *)urlString
        disposition:(NSInteger)disposition
@@ -6275,12 +2234,11 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   if ([self tabIDForWebKitPage:page] == nil) {
     return NO;
   }
-  const auto target = static_cast<cef_window_open_disposition_t>(disposition);
-  if (target == CEF_WOD_NEW_WINDOW && userGesture && BrowserPeekSettings.isEnabled) {
+  if (disposition == kDispositionNewWindow && userGesture && BrowserPeekSettings.isEnabled) {
     [self showPeekWithURLString:urlString];
     return YES;
   }
-  if (IsOptionCommandClick(target, userGesture)) {
+  if (IsOptionCommandClick(disposition, userGesture)) {
     [self showLittleWindowWithURLString:urlString];
     return YES;
   }
@@ -6297,8 +2255,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   return DocumentStartScripts(self, self.pageLoadStartScript, frameURLString, documentURLString, mainFrame);
 }
 
-// What the app's scripts in a Chrome page's frame post, as CEF's renderer sends them in process messages
-// (BrowserTabClient::OnProcessMessageReceived).
+// What the app's scripts in a Chrome page's frame post over the page bridge.
 - (void)chromePage:(id)page
     didReceiveBridgeMessage:(NSString *)json
                     channel:(NSString *)channel
@@ -6362,7 +2319,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     return;
   }
   // Chrome's own password manager finds password forms and sign-ins on this engine (password-prompts.patch);
-  // addresses and cards are OpenArc's, as on CEF.
+  // addresses and cards are OpenArc's.
   NSString *type = message[@"type"];
   id<BrowserTabControllerDelegate> delegate = self.delegate;
   if ([type isEqualToString:@"addressForm"] &&
@@ -6569,7 +2526,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 }
 
 // Escape takes a page out of fullscreen before the page sees it, as Chrome does; Command-Left and
-// Command-Right go back and forward when the page leaves them alone, as on CEF.
+// Command-Right go back and forward when the page leaves them alone.
 - (BOOL)chromePage:(id)page handleKeyEvent:(NSEvent *)event unhandled:(BOOL)unhandled {
   constexpr unsigned short kEscapeKeyCode = 53;
   constexpr unsigned short kLeftArrowKeyCode = 123;
@@ -6599,8 +2556,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   return NO;
 }
 
-/// Chrome's permission prompts go to the page's prompt, as CEF's do; Chrome
-/// remembers the answer.
+/// Chrome's permission prompts go to the page's prompt; Chrome remembers the answer.
 - (BOOL)chromePage:(id)page
     requestSitePermissionPrompt:(uint64_t)promptID
                          origin:(NSString *)origin
@@ -6646,114 +2602,22 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   // A synchronous refusal never created a browser. Retain the logical ID and
   // selection, and admit exactly one new attempt from that terminal state.
   it->second.creationState = BrowserTabEngineCreationStateCreating;
-  it->second.creationTimedOut = false;
-  if (BrowserUsesCEF()) {
-    it->second.client = new BrowserTabClient(self, ToStdString(tabID));
-    it->second.requestContext = [self requestContextForNewTab];
-  }
   NSString *resolvedURLString =
       urlString.length > 0 ? [urlString copy] : @"about:blank";
   it->second.latestURL = ToStdString(resolvedURLString);
   it->second.navigationPending = true;
   it->second.initialNavigationEnabled = false;
   it->second.hasIssuedNavigation = false;
-  [self startBrowserCreationForTabID:tabID URLString:resolvedURLString];
+  [self startBrowserCreationForTabID:tabID];
   return YES;
 }
 
-- (void)startBrowserCreationForTabID:(NSString *)tabID
-                         URLString:(NSString *)urlString {
+- (void)startBrowserCreationForTabID:(NSString *)tabID {
   if (BrowserUsesWebKitEngine()) {
     [self startWebKitPageForTabID:tabID page:nil];
-    return;
-  }
-  if (ActiveEngineUsesChromePages()) {
-    [self startChromePageForTabID:tabID page:nil];
-    return;
-  }
-  std::string tabKey = ToStdString(tabID);
-  auto it = _tabRecords.find(tabKey);
-  if (it == _tabRecords.end() || it->second.isClosing ||
-      it->second.creationState != BrowserTabEngineCreationStateCreating) {
-    return;
-  }
-  CefRefPtr<CefClient> client = it->second.client;
-  CefRefPtr<CefRequestContext> requestContext = it->second.requestContext;
-  [self.delegate browserTabController:self
-       didChangeCreationStateForTabWithID:tabID
-                                   state:BrowserTabEngineCreationStateCreating];
-
-  std::string resolvedURL = ToStdString(urlString);
-  CefWindowInfo windowInfo;
-  windowInfo.SetAsChild((__bridge CefWindowHandle)_hostView,
-                        CefRectFromBounds(_hostView.bounds));
-  // A tab that is not on screen starts hidden, as every tab but the shown one
-  // at launch: Chromium otherwise counts a page as on screen until it has been
-  // shown once, and its videos would start playing in the background. The
-  // page counts as shown when its view is. See the override of
-  // cef/libcef/browser/alloy/browser_platform_delegate_alloy.cc.
-  const std::vector<std::string> visibleKeys = [self visiblePaneKeys];
-  windowInfo.hidden = std::find(visibleKeys.begin(), visibleKeys.end(), tabKey) == visibleKeys.end();
-  if (ShouldUseEmbeddedChromeRuntimeForURL(resolvedURL)) {
-    windowInfo.runtime_style = CEF_RUNTIME_STYLE_CHROME;
-  } else if (shared::IsAlloyStyleEnabled()) {
-    windowInfo.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
-  }
-
-  CefBrowserSettings browserSettings;
-  if (_autoResizesPages) {
-    // A popup's page has no window behind it to show through.
-    browserSettings.background_color = CefColorSetARGB(255, 255, 255, 255);
-  }
-
-  // CEF's initial URL is loaded after OnAfterCreated. Bootstrap without one so
-  // that a newer queued target cannot be overwritten by that original load.
-  const bool accepted = CefBrowserHost::CreateBrowser(
-      windowInfo, client, CefString(), browserSettings, nullptr,
-      requestContext);
-  if (accepted) {
-    [self watchBrowserCreationForTabID:tabID];
   } else {
-    auto failed = _tabRecords.find(tabKey);
-    if (failed != _tabRecords.end() &&
-        failed->second.creationState == BrowserTabEngineCreationStateCreating) {
-      failed->second.creationState = BrowserTabEngineCreationStateFailed;
-      [self.delegate browserTabController:self
-           didChangeCreationStateForTabWithID:tabID
-                                       state:BrowserTabEngineCreationStateFailed];
-    }
+    [self startChromePageForTabID:tabID page:nil];
   }
-  [self updateBrowserVisibilityFocusingActiveTab:[_activeTabID isEqualToString:tabID]];
-}
-
-/// CEF may accept a creation and never report the page. After a generous wait
-/// the tab shows the failure with Retry; a page that still arrives attaches.
-- (void)watchBrowserCreationForTabID:(NSString *)tabID {
-  auto it = _tabRecords.find(ToStdString(tabID));
-  if (it == _tabRecords.end()) {
-    return;
-  }
-  const int attempt = ++it->second.creationAttempt;
-  it->second.creationTimedOut = false;
-  __weak BrowserTabController *weakSelf = self;
-  NSString *watchedTabID = [tabID copy];
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kBrowserCreationTimeoutSeconds * NSEC_PER_SEC)),
-                 dispatch_get_main_queue(), ^{
-                   [weakSelf failStalledBrowserCreationForTabID:watchedTabID attempt:attempt];
-                 });
-}
-
-- (void)failStalledBrowserCreationForTabID:(NSString *)tabID attempt:(int)attempt {
-  auto it = _tabRecords.find(ToStdString(tabID));
-  if (it == _tabRecords.end() || it->second.isClosing || it->second.creationAttempt != attempt ||
-      it->second.creationState != BrowserTabEngineCreationStateCreating) {
-    return;
-  }
-  it->second.creationState = BrowserTabEngineCreationStateFailed;
-  it->second.creationTimedOut = true;
-  [self.delegate browserTabController:self
-       didChangeCreationStateForTabWithID:tabID
-                                   state:BrowserTabEngineCreationStateFailed];
 }
 
 - (void)acknowledgeTabReadyWithID:(NSString *)tabID {
@@ -6947,7 +2811,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 
 #pragma mark - Docked Developer Tools
 
-// CEF shows Developer Tools in a window of their own. The window that appears
+// The Chrome engine shows Developer Tools in a window of their own. The window that appears
 // after a request becomes a borderless child laid out beside the tab's page.
 - (void)expectDevToolsForTabID:(NSString *)tabID {
   // Undocked tools keep the window the engine opens.
@@ -7259,7 +3123,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   // The pane runs from the page's left edge to the tools' right edge.
   const std::vector<std::string> keys = [self visiblePaneKeys];
   auto it = _tabRecords.find(ToStdString(tabID));
-  NSView *pageView = it == _tabRecords.end() ? nil : BrowserViewForBrowser(it->second.browser);
+  NSView *pageView = it == _tabRecords.end() ? nil : PageViewForRecord(it->second);
   if (pageView == nil) {
     return;
   }
@@ -7463,8 +3327,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   NSInteger topPaneIndex = -1;
   for (const auto &key : keys) {
     auto it = _tabRecords.find(key);
-    NSView *paneView =
-        it == _tabRecords.end() ? nil : BrowserViewForBrowser(it->second.browser);
+    NSView *paneView = it == _tabRecords.end() ? nil : PageViewForRecord(it->second);
     NSUInteger index = paneView == nil ? NSNotFound
                                        : [hostView.subviews indexOfObjectIdenticalTo:paneView];
     if (index != NSNotFound) {
@@ -7637,17 +3500,11 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   }
 
   it->second.navigationDrainScheduled = true;
-  if (!BrowserUsesCEF()) {
-    __weak BrowserTabController *weakSelf = self;
-    NSString *drainTabID = [tabID copy];
-    dispatch_async(dispatch_get_main_queue(), ^{
-      [weakSelf drainNavigationForTabID:drainTabID];
-    });
-    return;
-  }
-  if (!CefPostTask(TID_UI, new BrowserTabNavigationTask(self, it->first))) {
-    it->second.navigationDrainScheduled = false;
-  }
+  __weak BrowserTabController *weakSelf = self;
+  NSString *drainTabID = [tabID copy];
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [weakSelf drainNavigationForTabID:drainTabID];
+  });
 }
 
 - (void)drainNavigationForTabID:(NSString *)tabID {
@@ -7675,16 +3532,12 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   }
   it->second.navigationPending = false;
   it->second.hasIssuedNavigation = true;
-  if (it->second.peerPage != nil) {
-    NSString *urlString = ToNSString(target);
-    // Ladybird's page maps openarc:// to its own pages itself.
-    if (ChromePageOfRecord(it->second) != nil && !IsLadybirdRecord(it->second)) {
-      urlString = [BrowserChromeEngineInternalURLs loadURLStringFor:urlString];
-    }
-    [it->second.peerPage loadWithUrlString:urlString];
-    return;
+  NSString *urlString = ToNSString(target);
+  // Ladybird's page maps openarc:// to its own pages itself.
+  if (ChromePageOfRecord(it->second) != nil && !IsLadybirdRecord(it->second)) {
+    urlString = [BrowserChromeEngineInternalURLs loadURLStringFor:urlString];
   }
-  NavigateBrowserOnUI(it->second.browser, target);
+  [it->second.peerPage loadWithUrlString:urlString];
 }
 
 - (BOOL)shouldBlockNavigationFocusForTabID:(NSString *)tabID {
@@ -7696,16 +3549,11 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 - (void)visitNavigationEntriesForActiveTab:(void (^)(NSArray<NSDictionary<NSString *, NSString *> *> *,
                                                      NSInteger))completion {
   auto it = _tabRecords.find(ToStdString(_activeTabID));
-  if (it != _tabRecords.end() && it->second.peerPage != nil) {
-    completion(it->second.peerPage.navigationEntries, it->second.peerPage.currentNavigationIndex);
-    return;
-  }
-  if (it == _tabRecords.end() || !it->second.browser) {
+  if (it == _tabRecords.end() || it->second.peerPage == nil) {
     completion(@[], 0);
     return;
   }
-  CefRefPtr<CefNavigationEntryVisitor> visitor = new BrowserNavigationEntryCollector(completion);
-  it->second.browser->GetHost()->GetNavigationEntries(visitor, false);
+  completion(it->second.peerPage.navigationEntries, it->second.peerPage.currentNavigationIndex);
 }
 
 - (void)setMediaVolume:(double)volume forTabWithID:(NSString *)tabID {
@@ -7716,92 +3564,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   auto it = _tabRecords.find(ToStdString(tabID));
   if (it != _tabRecords.end() && it->second.peerPage != nil) {
     [it->second.peerPage setMediaVolume:volume];
-    return;
   }
-  if (it == _tabRecords.end() || !it->second.browser) {
-    return;
-  }
-  std::vector<CefString> identifiers;
-  it->second.browser->GetFrameIdentifiers(identifiers);
-  const std::string script = BrowserMediaVolumeScript(volume);
-  for (const CefString &identifier : identifiers) {
-    CefRefPtr<CefFrame> frame = it->second.browser->GetFrameByIdentifier(identifier);
-    if (frame) {
-      frame->ExecuteJavaScript(script, frame->GetURL(), 0);
-    }
-  }
-}
-
-- (void)applyMediaVolumeForTabID:(NSString *)tabID toFrame:(CefRefPtr<CefFrame>)frame {
-  NSNumber *volume = _mediaVolumes[tabID];
-  if (volume != nil && frame) {
-    frame->ExecuteJavaScript(BrowserMediaVolumeScript(volume.doubleValue), frame->GetURL(), 0);
-  }
-}
-
-- (void)handlePasswordFormInFrame:(CefRefPtr<CefFrame>)frame forTabID:(NSString *)tabID {
-  id<BrowserTabControllerDelegate> delegate = self.delegate;
-  if ([delegate respondsToSelector:@selector(browserTabController:didFindPasswordFormInTabWithID:frameID:urlString:)]) {
-    [delegate browserTabController:self
-        didFindPasswordFormInTabWithID:tabID
-                               frameID:ToNSString(frame->GetIdentifier().ToString())
-                             urlString:ToNSString(frame->GetURL().ToString())];
-  }
-}
-
-- (void)handlePasswordSubmittedInFrame:(CefRefPtr<CefFrame>)frame
-                              username:(NSString *)username
-                              password:(NSString *)password
-                              forTabID:(NSString *)tabID {
-  id<BrowserTabControllerDelegate> delegate = self.delegate;
-  if ([delegate respondsToSelector:@selector(browserTabController:didSubmitPasswordInTabWithID:urlString:username:password:)]) {
-    [delegate browserTabController:self
-        didSubmitPasswordInTabWithID:tabID
-                           urlString:ToNSString(frame->GetURL().ToString())
-                            username:username
-                            password:password];
-  }
-}
-
-- (void)handleAddressFormInFrame:(CefRefPtr<CefFrame>)frame forTabID:(NSString *)tabID {
-  id<BrowserTabControllerDelegate> delegate = self.delegate;
-  if ([delegate respondsToSelector:@selector(browserTabController:didFindAddressFormInTabWithID:frameID:urlString:)]) {
-    [delegate browserTabController:self
-        didFindAddressFormInTabWithID:tabID
-                              frameID:ToNSString(frame->GetIdentifier().ToString())
-                            urlString:ToNSString(frame->GetURL().ToString())];
-  }
-}
-
-- (void)handleCardFormInFrame:(CefRefPtr<CefFrame>)frame forTabID:(NSString *)tabID {
-  id<BrowserTabControllerDelegate> delegate = self.delegate;
-  if ([delegate respondsToSelector:@selector(browserTabController:didFindCardFormInTabWithID:frameID:urlString:)]) {
-    [delegate browserTabController:self
-        didFindCardFormInTabWithID:tabID
-                           frameID:ToNSString(frame->GetIdentifier().ToString())
-                         urlString:ToNSString(frame->GetURL().ToString())];
-  }
-}
-
-- (void)handleAddressSubmittedInFrame:(CefRefPtr<CefFrame>)frame
-                                 json:(NSString *)json
-                             forTabID:(NSString *)tabID {
-  id<BrowserTabControllerDelegate> delegate = self.delegate;
-  if ([delegate respondsToSelector:@selector(browserTabController:didSubmitAddressInTabWithID:urlString:json:)]) {
-    [delegate browserTabController:self
-        didSubmitAddressInTabWithID:tabID
-                          urlString:ToNSString(frame->GetURL().ToString())
-                               json:json];
-  }
-}
-
-- (CefRefPtr<CefBrowser>)browserForCredentialTabID:(NSString *)tabID {
-  if ([tabID hasPrefix:@"peek-"]) {
-    BrowserPeekSession *session = _peekSessions[@([tabID substringFromIndex:5].intValue)];
-    return session.closing ? nullptr : session->_browser;
-  }
-  auto it = _tabRecords.find(ToStdString(tabID));
-  return it == _tabRecords.end() ? nullptr : it->second.browser;
 }
 
 /// The Chrome engine's page of a tab or a Peek ("peek-<session>"), for the forms its frames report.
@@ -7821,19 +3584,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   id<BrowserChromePage> chromePage = [self chromePageForCredentialTabID:tabID];
   if ([chromePage respondsToSelector:@selector(deliverBridgeMessage:channel:frameID:urlPrefix:)]) {
     [chromePage deliverBridgeMessage:json channel:@"forms" frameID:frameID urlPrefix:urlPrefix];
-    return;
   }
-  CefRefPtr<CefBrowser> browser = [self browserForCredentialTabID:tabID];
-  CefRefPtr<CefFrame> frame = browser ? browser->GetFrameByIdentifier(ToStdString(frameID)) : nullptr;
-  const std::string url = frame ? frame->GetURL().ToString() : std::string();
-  const std::string prefix = ToStdString(urlPrefix);
-  if (!frame || url.rfind(prefix, 0) != 0 ||
-      (url.size() > prefix.size() && url[prefix.size()] != '/' && url[prefix.size()] != ':')) {
-    return;
-  }
-  CefRefPtr<CefProcessMessage> message = CefProcessMessage::Create(shared::kAddressFillMessage);
-  message->GetArgumentList()->SetString(0, ToStdString(json));
-  frame->SendProcessMessage(PID_RENDERER, message);
 }
 
 - (void)fillPasswordWithUsername:(NSString *)username
@@ -7843,25 +3594,10 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
                     forTabWithID:(NSString *)tabID {
   auto record = _tabRecords.find(ToStdString(tabID));
   id page = record != _tabRecords.end() ? record->second.peerPage : [self chromePageForCredentialTabID:tabID];
-  if (page != nil) {
-    if ([page respondsToSelector:@selector(fillPasswordInFrame:urlPrefix:username:password:)]) {
-      [page fillPasswordInFrame:frameID ?: @"" urlPrefix:urlPrefix username:username password:password];
-    }
-    return;
+  // The page fills only a frame still at the address asked about.
+  if ([page respondsToSelector:@selector(fillPasswordInFrame:urlPrefix:username:password:)]) {
+    [page fillPasswordInFrame:frameID ?: @"" urlPrefix:urlPrefix username:username password:password];
   }
-  CefRefPtr<CefBrowser> browser = [self browserForCredentialTabID:tabID];
-  CefRefPtr<CefFrame> frame = browser ? browser->GetFrameByIdentifier(ToStdString(frameID)) : nullptr;
-  // The frame may have gone somewhere else since the question: it gets nothing then.
-  const std::string url = frame ? frame->GetURL().ToString() : std::string();
-  const std::string prefix = ToStdString(urlPrefix);
-  if (!frame || url.rfind(prefix, 0) != 0 ||
-      (url.size() > prefix.size() && url[prefix.size()] != '/' && url[prefix.size()] != ':')) {
-    return;
-  }
-  CefRefPtr<CefProcessMessage> message = CefProcessMessage::Create(shared::kPasswordFillMessage);
-  message->GetArgumentList()->SetString(0, ToStdString(username));
-  message->GetArgumentList()->SetString(1, ToStdString(password));
-  frame->SendProcessMessage(PID_RENDERER, message);
 }
 
 - (void)goToHistoryOffsetInActiveTab:(NSInteger)offset {
@@ -7869,16 +3605,6 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   if (it != _tabRecords.end() && it->second.closeRequestID.empty() && it->second.peerPage != nil) {
     it->second.navigationPending = false;
     [it->second.peerPage goToHistoryOffset:offset];
-    return;
-  }
-  if (it == _tabRecords.end() || !it->second.closeRequestID.empty() || !it->second.browser) {
-    return;
-  }
-  it->second.navigationPending = false;
-  CefRefPtr<CefFrame> frame = it->second.browser->GetMainFrame();
-  if (frame) {
-    std::string script = "history.go(" + std::to_string(offset) + ");";
-    frame->ExecuteJavaScript(script, frame->GetURL(), 0);
   }
 }
 
@@ -7887,24 +3613,14 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
             inTabWithID:(NSString *)tabID
              completion:(void (^)(NSString *))completion {
   auto it = _tabRecords.find(ToStdString(tabID));
-  if (it != _tabRecords.end() && !it->second.browser && ChromePageOfRecord(it->second) != nil) {
-    [self fetchChromeText:urlString
-        firstPartyURLString:firstPartyURLString
-                profilePath:it->second.profileCachePath ?: _profileCachePath
-                 completion:completion];
-    return;
-  }
-  if (it == _tabRecords.end() || !it->second.browser) {
+  if (it == _tabRecords.end() || ChromePageOfRecord(it->second) == nil) {
     completion(nil);
     return;
   }
-  CefRefPtr<CefRequest> request = CefRequest::Create();
-  request->SetURL(ToStdString(urlString));
-  request->SetMethod("GET");
-  request->SetFirstPartyForCookies(ToStdString(firstPartyURLString));
-  request->SetFlags(UR_FLAG_ALLOW_STORED_CREDENTIALS | UR_FLAG_SKIP_CACHE);
-  CefRefPtr<BrowserTextRequestClient> client = new BrowserTextRequestClient(completion);
-  client->Start(request, it->second.browser->GetHost()->GetRequestContext());
+  [self fetchChromeText:urlString
+      firstPartyURLString:firstPartyURLString
+              profilePath:it->second.profileCachePath ?: _profileCachePath
+               completion:completion];
 }
 
 /// The Chrome engine's side of fetchText: Chrome makes no requests for the app, so the request goes out from here
@@ -7957,54 +3673,13 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 
 - (NSInteger)importCookies:(NSArray<NSDictionary<NSString *, id> *> *)cookies
           profileCachePath:(NSString *)profileCachePath {
-  if (!BrowserUsesCEF()) {
-    Class<BrowserChromeEngine> engine = BrowserChromeEngineClass();
-    if (![(Class)engine respondsToSelector:@selector(importCookies:profilePath:ephemeral:)]) {
-      return 0;
-    }
-    return [engine importCookies:cookies
-                     profilePath:profileCachePath.length > 0 ? profileCachePath : _profileCachePath
-                       ephemeral:_usesEphemeralRequestContext];
-  }
-  // The window's own context, not a tab's: a tab may belong to a Space on another profile.
-  CefRefPtr<CefRequestContext> context =
-      profileCachePath.length > 0 ? [self requestContextForProfileCachePath:profileCachePath] : _requestContext;
-  CefRefPtr<CefCookieManager> manager =
-      context ? context->GetCookieManager(nullptr) : CefCookieManager::GetGlobalManager(nullptr);
-  if (!manager) {
+  Class<BrowserChromeEngine> engine = BrowserChromeEngineClass();
+  if (![(Class)engine respondsToSelector:@selector(importCookies:profilePath:ephemeral:)]) {
     return 0;
   }
-  NSInteger count = 0;
-  for (NSDictionary<NSString *, id> *item in cookies) {
-    CefCookie cookie;
-    CefString(&cookie.name) = ToStdString(item[@"name"]);
-    CefString(&cookie.value) = ToStdString(item[@"value"]);
-    // Empty for a host-only cookie: see BrowserImportedCookie.domainAttribute.
-    CefString(&cookie.domain) = ToStdString(item[@"domain"]);
-    CefString(&cookie.path) = ToStdString(item[@"path"]);
-    cookie.secure = [item[@"secure"] boolValue] ? 1 : 0;
-    cookie.httponly = [item[@"httpOnly"] boolValue] ? 1 : 0;
-    cookie.has_expires = 1;
-    cookie.expires.val = [item[@"expires"] longLongValue];
-    switch ([item[@"sameSite"] integerValue]) {
-      case 0:
-        cookie.same_site = CEF_COOKIE_SAME_SITE_NO_RESTRICTION;
-        break;
-      case 1:
-        cookie.same_site = CEF_COOKIE_SAME_SITE_LAX_MODE;
-        break;
-      case 2:
-        cookie.same_site = CEF_COOKIE_SAME_SITE_STRICT_MODE;
-        break;
-      default:
-        cookie.same_site = CEF_COOKIE_SAME_SITE_UNSPECIFIED;
-        break;
-    }
-    if (manager->SetCookie(ToStdString(item[@"url"]), cookie, nullptr)) {
-      count += 1;
-    }
-  }
-  return count;
+  return [engine importCookies:cookies
+                   profilePath:profileCachePath.length > 0 ? profileCachePath : _profileCachePath
+                     ephemeral:_usesEphemeralRequestContext];
 }
 
 - (void)executeDevToolsMethod:(NSString *)method
@@ -8036,22 +3711,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     });
     return;
   }
-  if (it == _tabRecords.end() || !it->second.browser) {
-    completion(nil);
-    return;
-  }
-  TabRecord &record = it->second;
-  if (FrameEmulationMirror::Mirrors(ToStdString(method))) {
-    const int browserID = record.browser->GetIdentifier();
-    if (!record.frameEmulation || record.frameEmulation->browser_id() != browserID) {
-      record.frameEmulation = new FrameEmulationMirror(browserID);
-      record.frameEmulationRegistration = record.browser->GetHost()->AddDevToolsMessageObserver(record.frameEmulation);
-    }
-    record.frameEmulation->Set(record.browser->GetHost(), ToStdString(method), ToStdString(paramsJSON));
-  }
-  CefRefPtr<DevToolsMethodObserver> observer =
-      new DevToolsMethodObserver(method.UTF8String, paramsJSON.UTF8String, completion);
-  observer->Start(it->second.browser->GetHost());
+  completion(nil);
 }
 
 - (BOOL)fillPasswordInMainFrameWithUsername:(NSString *)username
@@ -8059,23 +3719,11 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
                                   urlPrefix:(NSString *)urlPrefix
                                forTabWithID:(NSString *)tabID {
   auto it = _tabRecords.find(ToStdString(tabID));
-  if (it != _tabRecords.end() && it->second.peerPage != nil) {
-    if (![it->second.peerPage respondsToSelector:@selector(fillPasswordInFrame:urlPrefix:username:password:)]) {
-      return NO;
-    }
-    [self fillPasswordWithUsername:username password:password frameID:@"" urlPrefix:urlPrefix forTabWithID:tabID];
-    return YES;
-  }
-  CefRefPtr<CefFrame> frame =
-      it != _tabRecords.end() && it->second.browser ? it->second.browser->GetMainFrame() : nullptr;
-  if (!frame) {
+  if (it == _tabRecords.end() ||
+      ![it->second.peerPage respondsToSelector:@selector(fillPasswordInFrame:urlPrefix:username:password:)]) {
     return NO;
   }
-  [self fillPasswordWithUsername:username
-                        password:password
-                         frameID:ToNSString(frame->GetIdentifier().ToString())
-                       urlPrefix:urlPrefix
-                    forTabWithID:tabID];
+  [self fillPasswordWithUsername:username password:password frameID:@"" urlPrefix:urlPrefix forTabWithID:tabID];
   return YES;
 }
 
@@ -8087,13 +3735,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     [it->second.peerPage evaluate:code completion:completion];
     return;
   }
-  if (it == _tabRecords.end() || !it->second.browser) {
-    completion(nil);
-    return;
-  }
-  CefRefPtr<RuntimeEvaluateObserver> observer =
-      new RuntimeEvaluateObserver(code.UTF8String, completion);
-  observer->Start(it->second.browser->GetHost());
+  completion(nil);
 }
 
 - (void)goBackActiveTab {
@@ -8110,13 +3752,6 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     } else {
       [self goBackAcrossEnginesForRecord:it->second tabID:_activeTabID];
     }
-    return;
-  }
-  if (it->second.browser && it->second.browser->CanGoBack()) {
-    it->second.navigationPending = false;
-    GoBackBrowserOnUI(it->second.browser);
-  } else if (it->second.browser) {
-    [self goBackAcrossEnginesForRecord:it->second tabID:_activeTabID];
   }
 }
 
@@ -8130,11 +3765,6 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   if (it->second.peerPage != nil && it->second.peerPage.canGoForward) {
     it->second.navigationPending = false;
     [it->second.peerPage goForward];
-    return;
-  }
-  if (it->second.browser && it->second.browser->CanGoForward()) {
-    it->second.navigationPending = false;
-    GoForwardBrowserOnUI(it->second.browser);
   }
 }
 
@@ -8145,11 +3775,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     return;
   }
 
-  if (it->second.peerPage != nil) {
-    [it->second.peerPage reloadWithIgnoringCache:NO];
-    return;
-  }
-  ReloadBrowserOnUI(it->second.browser, false);
+  [it->second.peerPage reloadWithIgnoringCache:NO];
 }
 
 - (void)reloadActiveTabIgnoringCache {
@@ -8159,11 +3785,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     return;
   }
 
-  if (it->second.peerPage != nil) {
-    [it->second.peerPage reloadWithIgnoringCache:YES];
-    return;
-  }
-  ReloadBrowserOnUI(it->second.browser, true);
+  [it->second.peerPage reloadWithIgnoringCache:YES];
 }
 
 - (void)clearCacheAndReloadActiveTab {
@@ -8173,12 +3795,18 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     return;
   }
 
-  if (it->second.peerPage != nil) {
-    [it->second.peerPage reloadWithIgnoringCache:YES];
+  id<BrowserPeerPage> page = it->second.peerPage;
+  id<BrowserChromePage> chromePage = ChromePageOfRecord(it->second);
+  if (![chromePage respondsToSelector:@selector(executeDevToolsMethod:params:completion:)]) {
+    [page reloadWithIgnoringCache:YES];
     return;
   }
-  CefRefPtr<CefRequestContext> requestContext = [self activeTabRequestContext];
-  ClearHttpCacheAndReloadBrowserOnUI(it->second.browser, requestContext);
+  // The profile's HTTP cache, then the page loads again from the network.
+  [chromePage executeDevToolsMethod:@"Network.clearBrowserCache"
+                             params:@"{}"
+                         completion:^(NSString *) {
+                           [page reloadWithIgnoringCache:YES];
+                         }];
 }
 
 - (void)clearCookiesAndReloadActiveTab {
@@ -8188,12 +3816,52 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     return;
   }
 
-  if (it->second.peerPage != nil) {
-    [it->second.peerPage reloadWithIgnoringCache:YES];
+  id<BrowserPeerPage> page = it->second.peerPage;
+  id<BrowserChromePage> chromePage = ChromePageOfRecord(it->second);
+  NSString *urlString = page.urlString ?: @"";
+  if (![chromePage respondsToSelector:@selector(executeDevToolsMethod:params:completion:)] ||
+      !([urlString hasPrefix:@"https://"] || [urlString hasPrefix:@"http://"])) {
+    [page reloadWithIgnoringCache:YES];
     return;
   }
-  CefRefPtr<CefRequestContext> requestContext = [self activeTabRequestContext];
-  ClearCookiesAndReloadBrowserOnUI(it->second.browser, requestContext);
+  // Only the cookies this site's page would send: the whole profile's would sign the person out everywhere.
+  NSData *query = [NSJSONSerialization dataWithJSONObject:@{@"urls" : @[ urlString ]} options:0 error:nil];
+  [chromePage
+      executeDevToolsMethod:@"Network.getCookies"
+                     params:[[NSString alloc] initWithData:query encoding:NSUTF8StringEncoding]
+                 completion:^(NSString *answer) {
+                   NSData *answerData = [answer dataUsingEncoding:NSUTF8StringEncoding];
+                   NSDictionary *result =
+                       answerData ? [NSJSONSerialization JSONObjectWithData:answerData options:0 error:nil] : nil;
+                   NSArray *cookies = [result isKindOfClass:NSDictionary.class] ? result[@"cookies"] : nil;
+                   if (![cookies isKindOfClass:NSArray.class]) {
+                     cookies = @[];
+                   }
+                   dispatch_group_t group = dispatch_group_create();
+                   for (NSDictionary *cookie in cookies) {
+                     if (![cookie isKindOfClass:NSDictionary.class] || ![cookie[@"name"] isKindOfClass:NSString.class]) {
+                       continue;
+                     }
+                     NSMutableDictionary *target = [NSMutableDictionary dictionaryWithObject:cookie[@"name"]
+                                                                                       forKey:@"name"];
+                     for (NSString *key in @[ @"domain", @"path" ]) {
+                       if ([cookie[key] isKindOfClass:NSString.class]) {
+                         target[key] = cookie[key];
+                       }
+                     }
+                     NSData *body = [NSJSONSerialization dataWithJSONObject:target options:0 error:nil];
+                     dispatch_group_enter(group);
+                     [chromePage executeDevToolsMethod:@"Network.deleteCookies"
+                                                params:[[NSString alloc] initWithData:body
+                                                                             encoding:NSUTF8StringEncoding]
+                                            completion:^(NSString *) {
+                                              dispatch_group_leave(group);
+                                            }];
+                   }
+                   dispatch_group_notify(group, dispatch_get_main_queue(), ^{
+                     [page reloadWithIgnoringCache:NO];
+                   });
+                 }];
 }
 
 - (void)stopLoadingActiveTab {
@@ -8206,9 +3874,6 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   if (it->second.peerPage != nil) {
     it->second.navigationPending = false;
     [it->second.peerPage stopLoading];
-  } else if (it->second.browser) {
-    it->second.navigationPending = false;
-    StopLoadingBrowserOnUI(it->second.browser);
   }
 }
 
@@ -8221,9 +3886,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 
   if (id<BrowserChromePage> page = ChromePageOfRecord(it->second)) {
     SaveChromePage(page, suggestedName, _hostView.window);
-    return;
   }
-  SavePageBrowserOnUI(it->second.browser, suggestedName);
 }
 
 - (void)captureFullPageActiveTabToPasteboard {
@@ -8232,7 +3895,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   if (it == _tabRecords.end()) {
     return;
   }
-  // A Chrome engine page has no CEF browser: its own DevTools session takes the same two methods.
+  // The page's own DevTools session measures and captures it.
   if (id<BrowserChromePage> page = ChromePageOfRecord(it->second)) {
     [BrowserFullPageCapture
         captureWithDevTools:^(NSString *method, NSString *params, void (^done)(NSString *)) {
@@ -8243,20 +3906,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
                      [BrowserFullPageCapture copyPNG:png toPasteboard:NSPasteboard.generalPasteboard];
                    }
                  }];
-    return;
   }
-  if (!it->second.browser) {
-    return;
-  }
-
-  CefRefPtr<CefBrowserHost> host = it->second.browser->GetHost();
-  CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(
-                          [](CefRefPtr<CefBrowserHost> host) {
-                            CefRefPtr<FullPageScreenshotObserver> observer =
-                                new FullPageScreenshotObserver();
-                            observer->Start(host);
-                          },
-                          host)));
 }
 
 - (BOOL)sendActionToActivePage:(SEL)action {
@@ -8271,19 +3921,13 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     NSView *page = it->second.peerPage.view;
     return [page respondsToSelector:action] && [NSApp sendAction:action to:page from:nil];
   }
-  if (it == _tabRecords.end() || !it->second.browser) {
-    return NO;
-  }
-  NSView *page = PageViewHandlingAction(BrowserViewForBrowser(it->second.browser), action);
-  return page != nil && [NSApp sendAction:action to:page from:nil];
+  return NO;
 }
 
 - (void)focusActivePage {
   auto it = _tabRecords.find(ToStdString(_activeTabID));
   if (it != _tabRecords.end() && it->second.peerPage != nil) {
     [it->second.peerPage focus];
-  } else if (it != _tabRecords.end() && it->second.browser) {
-    it->second.browser->GetHost()->SetFocus(true);
   }
 }
 
@@ -8298,49 +3942,22 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
                                              [pasteboard clearContents];
                                              [pasteboard setData:png forType:NSPasteboardTypePNG];
                                            }];
-    return;
   }
-  if (it == _tabRecords.end() || !it->second.browser) {
-    return;
-  }
-
-  CefRefPtr<CefBrowserHost> host = it->second.browser->GetHost();
-  CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(
-                          [](CefRefPtr<CefBrowserHost> host, CGRect fraction) {
-                            CefRefPtr<RegionScreenshotObserver> observer =
-                                new RegionScreenshotObserver(fraction);
-                            observer->Start(host);
-                          },
-                          host, fraction)));
 }
 
 - (void)cancelDownloadWithID:(NSString *)downloadID {
-  // WebKit pages' downloads, in every mode: their IDs never collide with CEF's numbers or Chrome's.
+  // WebKit pages' downloads, in every mode: their IDs never collide with Chrome's.
   if ([BrowserWebKitDownloads.shared cancelWithID:downloadID]) {
     return;
   }
-  // Ladybird's IDs start with "ladybird-"; it may run beside CEF or Chrome after an engine switch.
+  // Ladybird's IDs start with "ladybird-"; it may run beside Chrome after an engine switch.
   if ([downloadID hasPrefix:@"ladybird-"]) {
     [BrowserLadybirdEngineClass() cancelDownloadWithID:downloadID];
     return;
   }
-  if (BrowserUsesChromeEngine()) {
+  if (BrowserUsesChromium()) {
     [BrowserChromeEngineClass() cancelDownloadWithID:downloadID];
-    return;
   }
-  if (!BrowserUsesCEF()) {
-    return;
-  }
-  const uint32_t identifier = static_cast<uint32_t>(downloadID.longLongValue);
-  CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(
-                          [](uint32_t identifier) {
-                            auto &callbacks = RunningDownloadCallbacks();
-                            auto it = callbacks.find(identifier);
-                            if (it != callbacks.end()) {
-                              it->second->Cancel();
-                            }
-                          },
-                          identifier)));
 }
 
 - (void)captureTabWithID:(NSString *)tabID
@@ -8351,15 +3968,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     [it->second.peerPage capturePictureWithFraction:fraction completion:completion];
     return;
   }
-  if (it == _tabRecords.end() || !it->second.browser ||
-      !it->second.closeRequestID.empty()) {
-    completion(nil);
-    return;
-  }
-  CefRefPtr<RegionScreenshotObserver> observer =
-      new RegionScreenshotObserver(fraction);
-  observer->completion_ = [completion copy];
-  observer->Start(it->second.browser->GetHost());
+  completion(nil);
 }
 
 - (void)captureTabPreviewWithID:(NSString *)tabID
@@ -8375,17 +3984,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     }
     return;
   }
-  if (it == _tabRecords.end() || !it->second.browser ||
-      !it->second.closeRequestID.empty()) {
-    completion(nil);
-    return;
-  }
-  NSView *browserView = BrowserViewForBrowser(it->second.browser);
-  const CGFloat backingScale = browserView.window.backingScaleFactor ?: NSScreen.mainScreen.backingScaleFactor ?: 2;
-  CefRefPtr<RegionScreenshotObserver> observer =
-      new RegionScreenshotObserver(pixelWidth, backingScale);
-  observer->completion_ = [completion copy];
-  observer->Start(it->second.browser->GetHost());
+  completion(nil);
 }
 
 - (void)captureActiveTabPictureWithCompletion:(void (^)(NSData *))completion {
@@ -8394,14 +3993,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     [it->second.peerPage capturePictureWithCompletion:completion];
     return;
   }
-  if (it == _tabRecords.end() || !it->second.browser) {
-    completion(nil);
-    return;
-  }
-  CefRefPtr<RegionScreenshotObserver> observer =
-      new RegionScreenshotObserver(CGRectMake(0, 0, 1, 1));
-  observer->completion_ = [completion copy];
-  observer->Start(it->second.browser->GetHost());
+  completion(nil);
 }
 
 - (void)pasteAndMatchStyleActiveTab {
@@ -8411,7 +4003,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     return;
   }
   // Chrome's page view takes pasteAndMatchStyle:, and a WebKit or Ladybird page's view pasteAsPlainText:, which
-  // the responder chain only reaches while the page has the keyboard; CEF's frame pastes itself.
+  // the responder chain only reaches while the page has the keyboard.
   if (id<BrowserChromePage> page = ChromePageOfRecord(it->second)) {
     [page sendAction:NSSelectorFromString(@"pasteAndMatchStyle:")];
     return;
@@ -8421,10 +4013,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     if ([view respondsToSelector:@selector(pasteAsPlainText:)]) {
       [NSApp sendAction:@selector(pasteAsPlainText:) to:view from:nil];
     }
-    return;
   }
-
-  PasteAndMatchStyleBrowserOnUI(it->second.browser);
 }
 
 - (void)printActiveTab {
@@ -8434,11 +4023,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     return;
   }
 
-  if (it->second.peerPage != nil) {
-    [it->second.peerPage print];
-    return;
-  }
-  PrintBrowserOnUI(it->second.browser);
+  [it->second.peerPage print];
 }
 
 - (void)setPictureInPicture:(BOOL)active forTabWithID:(NSString *)tabID {
@@ -8460,31 +4045,18 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     finished = YES;
     [weakSelf finishPictureInPictureAttemptForTabKey:tabKey];
   };
-  CefRefPtr<CefBrowser> browser = it->second.browser;
   // A Chrome engine page asks Chrome itself; its pages stay drawn when hidden.
   id<BrowserPeerPage> peer = it->second.peerPage;
-  if (!browser && [peer respondsToSelector:@selector(setPictureInPicture:)]) {
+  if ([peer respondsToSelector:@selector(setPictureInPicture:)]) {
     [(id<BrowserChromePage>)peer setPictureInPicture:active];
-    done();
-    return;
   }
-  // WebKit's pages have no CEF browser, and CEF may not be loaded.
-  if (!browser) {
-    done();
-    return;
-  }
-  CefPostTask(TID_UI, CefCreateClosureTask(base::BindOnce(^(CefRefPtr<CefBrowser> target) {
-    SetPictureInPicture(target, active, done);
-  }, browser)));
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), done);
+  done();
 }
 
 - (void)togglePictureInPictureInActiveTab {
   auto it = _tabRecords.find(ToStdString(_activeTabID));
   if (it != _tabRecords.end() && it->second.peerPage != nil) {
     [it->second.peerPage togglePictureInPicture];
-  } else if (it != _tabRecords.end() && it->second.browser) {
-    EvaluateInPage(it->second.browser, kTogglePictureInPictureScript, true);
   }
 }
 
@@ -8497,7 +4069,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   [self updateBrowserVisibilityFocusingActiveTab:NO];
 }
 
-// Peek cards and small windows are CEF pages of their own; on the other engines the page opens as a tab.
+// Peek cards and small windows show Chrome engine pages of their own; on the other engines the page opens as a tab.
 - (void)showPeekWithURLString:(NSString *)urlString {
   if (!BrowserPeekShowsEngine()) {
     [self createTabWithURLString:urlString makeActive:YES];
@@ -8575,11 +4147,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   session.urlString = urlString;
   [self reportPeekPages];
   [session.panel updateWithURLString:urlString];
-  if (session.chromePage != nil) {
-    [session.chromePage loadWithUrlString:urlString];
-  } else if (session->_browser && session->_browser->GetMainFrame()) {
-    session->_browser->GetMainFrame()->LoadURL(ToStdString(urlString));
-  }
+  [session.chromePage loadWithUrlString:urlString];
 }
 
 - (BOOL)shouldPeekNavigationFromTabID:(NSString *)tabID toURLString:(NSString *)urlString {
@@ -8602,16 +4170,11 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
       return;
     }
     BrowserPeekSession *card = _peekSessions[@(_peekCardSessionID)];
-    if (card != nil && !card.closing &&
-        (card.chromePage != nil || (card->_browser && card->_browser->GetMainFrame()))) {
+    if (card != nil && !card.closing && card.chromePage != nil) {
       // Another Shift-click replaces the page in the open card.
       card.urlString = resolved;
       [card.panel updateWithURLString:resolved];
-      if (card.chromePage != nil) {
-        [card.chromePage loadWithUrlString:resolved];
-      } else {
-        card->_browser->GetMainFrame()->LoadURL(ToStdString(resolved));
-      }
+      [card.chromePage loadWithUrlString:resolved];
       return;
     }
     if (card != nil) {
@@ -8650,22 +4213,6 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   session.panel.onNavigate = ^(NSString *target) {
     [weakSelf navigatePeekSession:sessionID toURLString:target];
   };
-  // While a small window has the keyboard, extensions see it as the focused
-  // window and its page as the active tab.
-  if (standalone) {
-    NSMutableArray *observers = [NSMutableArray array];
-    for (NSNotificationName name in @[ NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification ]) {
-      [observers addObject:[NSNotificationCenter.defaultCenter
-                               addObserverForName:name
-                                           object:session.panel
-                                            queue:NSOperationQueue.mainQueue
-                                       usingBlock:^(NSNotification *note) {
-        [weakSelf reportSmallWindowExtensionTabForSession:sessionID
-                                                 focused:note.name == NSWindowDidBecomeKeyNotification];
-      }]];
-    }
-    session.extensionWindowObservers = observers;
-  }
   session.panel.spacesProvider = ^NSArray<BrowserPeekSpace *> * {
     BrowserTabController *strongSelf = weakSelf;
     id<BrowserTabControllerDelegate> delegate = strongSelf.delegate;
@@ -8706,38 +4253,24 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   session.panel.onFocusPage = ^{
     BrowserTabController *strongSelf = weakSelf;
     BrowserPeekSession *focused = strongSelf != nil ? strongSelf->_peekSessions[@(sessionID)] : nil;
-    if (focused.chromePage != nil) {
-      [focused.chromePage focus];
-    } else if (focused != nil && focused->_browser) {
-      focused->_browser->GetHost()->SetFocus(true);
-    }
+    [focused.chromePage focus];
   };
   session.panel.onFind = ^(NSString *text, BOOL forward, BOOL findNext) {
     BrowserTabController *strongSelf = weakSelf;
     BrowserPeekSession *shown = strongSelf != nil ? strongSelf->_peekSessions[@(sessionID)] : nil;
-    if (shown.chromePage != nil) {
-      [shown.chromePage findText:text forward:forward matchCase:NO findNext:findNext];
-    } else if (shown != nil && shown->_browser) {
-      shown->_browser->GetHost()->Find(ToStdString(text), forward, false, findNext);
-    }
+    [shown.chromePage findText:text forward:forward matchCase:NO findNext:findNext];
   };
   session.panel.onSavePage = ^{
     BrowserTabController *strongSelf = weakSelf;
     BrowserPeekSession *shown = strongSelf != nil ? strongSelf->_peekSessions[@(sessionID)] : nil;
     if (shown.chromePage != nil) {
       SaveChromePage(shown.chromePage, shown.panel.title, shown.panel);
-    } else if (shown != nil && shown->_browser) {
-      SavePageBrowserOnUI(shown->_browser, shown.panel.title);
     }
   };
   session.panel.onPrint = ^{
     BrowserTabController *strongSelf = weakSelf;
     BrowserPeekSession *shown = strongSelf != nil ? strongSelf->_peekSessions[@(sessionID)] : nil;
-    if (shown.chromePage != nil) {
-      [shown.chromePage print];
-    } else if (shown != nil && shown->_browser) {
-      shown->_browser->GetHost()->Print();
-    }
+    [shown.chromePage print];
   };
   // Back, Forward, Reload and Reload Ignoring Cache, as BrowserPeekPanel numbers them.
   session.panel.onNavigationCommand = ^(NSInteger command) {
@@ -8758,63 +4291,23 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
         default:
           break;
       }
-      return;
-    }
-    if (shown == nil || !shown->_browser) {
-      return;
-    }
-    switch (command) {
-      case 0:
-        shown->_browser->GoBack();
-        break;
-      case 1:
-        shown->_browser->GoForward();
-        break;
-      case 2:
-        shown->_browser->Reload();
-        break;
-      case 3:
-        shown->_browser->ReloadIgnoreCache();
-        break;
-      default:
-        break;
     }
   };
   session.panel.onSetZoomLevel = ^(double level) {
     BrowserTabController *strongSelf = weakSelf;
     BrowserPeekSession *shown = strongSelf != nil ? strongSelf->_peekSessions[@(sessionID)] : nil;
-    if (shown.chromePage != nil) {
-      shown.chromePage.zoomLevel = level;
-    } else if (shown != nil && shown->_browser) {
-      shown->_browser->GetHost()->SetZoomLevel(level);
-    }
+    shown.chromePage.zoomLevel = level;
   };
   session.panel.onStopFinding = ^{
     BrowserTabController *strongSelf = weakSelf;
     BrowserPeekSession *shown = strongSelf != nil ? strongSelf->_peekSessions[@(sessionID)] : nil;
-    if (shown.chromePage != nil) {
-      [shown.chromePage stopFindingClearingSelection:YES];
-    } else if (shown != nil && shown->_browser) {
-      shown->_browser->GetHost()->StopFinding(true);
-    }
+    [shown.chromePage stopFindingClearingSelection:YES];
   };
   // Developer Tools of a card or small window open in their own window.
   session.panel.onToggleDeveloperTools = ^{
     BrowserTabController *strongSelf = weakSelf;
     BrowserPeekSession *shown = strongSelf != nil ? strongSelf->_peekSessions[@(sessionID)] : nil;
-    if (shown.chromePage != nil) {
-      [shown.chromePage showDevToolsPanel:nil];
-      return;
-    }
-    CefRefPtr<CefBrowserHost> host = shown != nil && shown->_browser ? shown->_browser->GetHost() : nullptr;
-    if (!host) {
-      return;
-    }
-    if (host->HasDevTools()) {
-      host->CloseDevTools();
-    } else {
-      ShowBrowserDevToolsOnUI(shown->_browser);
-    }
+    [shown.chromePage showDevToolsPanel:nil];
   };
   session.panel.onOpenInTab = ^{
     BrowserTabController *strongSelf = weakSelf;
@@ -8829,43 +4322,11 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     }
   };
 
-  NSView *hostView = session.panel.hostView;
-  if (!BrowserUsesCEF()) {
-    [self startChromePeekPageForSession:session sessionID:sessionID urlString:resolved];
-    return;
-  }
-  CefWindowInfo windowInfo;
-  windowInfo.SetAsChild((__bridge CefWindowHandle)hostView, CefRectFromBounds(hostView.bounds));
-  if (shared::IsAlloyStyleEnabled()) {
-    windowInfo.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
-  }
-  const bool accepted = CefBrowserHost::CreateBrowser(
-      windowInfo, new BrowserPeekClient(self, sessionID), ToStdString(resolved), CefBrowserSettings(), nullptr,
-      [self activeTabRequestContext]);
-  if (!accepted) {
-    [session.panel dismiss];
-    [_peekSessions removeObjectForKey:@(sessionID)];
-    if (_peekCardSessionID == sessionID) {
-      _peekCardSessionID = 0;
-    }
-    [self createTabWithURLString:resolved makeActive:YES];
-  }
+  [self startChromePeekPageForSession:session sessionID:sessionID urlString:resolved];
 }
 
 /// Hides the card or window at once and closes its page without a
-/// beforeunload prompt; a page still being created closes when it arrives.
-/// The session, and with it the panel, goes away in OnBeforeClose.
-- (void)reportSmallWindowExtensionTabForSession:(int)sessionID focused:(BOOL)focused {
-  BrowserPeekSession *session = _peekSessions[@(sessionID)];
-  NSString *key = [NSString stringWithFormat:@"small-window-%d", sessionID];
-  NSString *json = @"[]";
-  if (session != nil && !session.closing && session->_browser) {
-    json = [NSString stringWithFormat:@"[{\"active\":true,\"browserId\":%d,\"index\":0,\"pinned\":false}]",
-                                      session->_browser->GetIdentifier()];
-  }
-  BrowserSetExtensionTabs(key, focused && session != nil && !session.closing, json);
-}
-
+/// beforeunload prompt. The session, and with it the panel, goes away once the page has closed.
 - (void)closePeekSession:(int)sessionID {
   BrowserPeekSession *session = _peekSessions[@(sessionID)];
   if (session == nil || session.closing) {
@@ -8874,13 +4335,6 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   session.closing = YES;
   if (session.signIn) {
     [NSNotificationCenter.defaultCenter postNotificationName:BrowserSignInEvents.windowDidClose object:nil];
-  }
-  for (id observer in session.extensionWindowObservers) {
-    [NSNotificationCenter.defaultCenter removeObserver:observer];
-  }
-  session.extensionWindowObservers = nil;
-  if (session.standalone) {
-    [self reportSmallWindowExtensionTabForSession:sessionID focused:NO];
   }
   if (_peekCardSessionID == sessionID) {
     _peekCardSessionID = 0;
@@ -8894,23 +4348,17 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 }
 
 - (void)closePeekBrowserForSession:(BrowserPeekSession *)session {
-  if (session.chromePage != nil) {
-    // A Chrome page closes at once, without beforeunload, as CEF's forced close; the session ends with it.
-    id<BrowserChromePage> page = session.chromePage;
-    session.chromePage = nil;
-    [page.view removeFromSuperview];
-    [page close];
-    for (NSNumber *sessionID in [_peekSessions allKeysForObject:session]) {
-      [self finishPeekSession:sessionID.intValue];
-    }
-    return;
-  }
-  if (session->_browser) {
-    session->_browser->GetHost()->CloseBrowser(true);
+  // The page closes at once, without beforeunload; the session ends with it.
+  id<BrowserChromePage> page = session.chromePage;
+  session.chromePage = nil;
+  [page.view removeFromSuperview];
+  [page close];
+  for (NSNumber *sessionID in [_peekSessions allKeysForObject:session]) {
+    [self finishPeekSession:sessionID.intValue];
   }
 }
 
-/// A Chrome engine page in the card's host view, as CEF's browser is made there.
+/// A Chrome engine page in the card's host view.
 - (void)startChromePeekPageForSession:(BrowserPeekSession *)session
                             sessionID:(int)sessionID
                             urlString:(NSString *)urlString {
@@ -8942,9 +4390,6 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   [hostView addSubview:view];
   [page setPageVisible:YES];
-  if (session.standalone && session.panel.isKeyWindow) {
-    [self reportSmallWindowExtensionTabForSession:sessionID focused:YES];
-  }
 }
 
 - (nullable NSString *)peekProfileCachePathForSessionID:(int)sessionID {
@@ -8987,34 +4432,6 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   }
 }
 
-- (void)handlePeekCreated:(CefRefPtr<CefBrowser>)browser session:(int)sessionID {
-  BrowserPeekSession *session = _peekSessions[@(sessionID)];
-  if (session == nil || session.closing) {
-    browser->GetHost()->CloseBrowser(true);
-    return;
-  }
-  session->_browser = browser;
-  // The small window resizes; the page follows its host view.
-  NSView *browserView = BrowserViewForBrowser(browser);
-  browserView.frame = session.panel.hostView.bounds;
-  browserView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-  if (![session.urlString isEqualToString:session.initialURLString] && browser->GetMainFrame()) {
-    browser->GetMainFrame()->LoadURL(ToStdString(session.urlString));
-  }
-  if (session.standalone && session.panel.isKeyWindow) {
-    [self reportSmallWindowExtensionTabForSession:sessionID focused:YES];
-  }
-}
-
-/// Also reached when the page closes itself or its renderer is gone.
-- (void)handlePeekClosed:(CefRefPtr<CefBrowser>)browser session:(int)sessionID {
-  BrowserPeekSession *session = _peekSessions[@(sessionID)];
-  if (session != nil) {
-    session->_browser = nullptr;
-  }
-  [self finishPeekSession:sessionID];
-}
-
 - (void)finishPeekSession:(int)sessionID {
   BrowserPeekSession *session = _peekSessions[@(sessionID)];
   if (session == nil) {
@@ -9022,13 +4439,6 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   }
   [self cancelSitePermissionsForTabID:PeekSitePermissionTabID(sessionID)];
   [session.panel dismiss];
-  if (session.standalone) {
-    for (id observer in session.extensionWindowObservers) {
-      [NSNotificationCenter.defaultCenter removeObserver:observer];
-    }
-    session.extensionWindowObservers = nil;
-    BrowserSetExtensionTabs([NSString stringWithFormat:@"small-window-%d", sessionID], NO, @"[]");
-  }
   [_peekSessions removeObjectForKey:@(sessionID)];
   if (_peekCardSessionID == sessionID) {
     _peekCardSessionID = 0;
@@ -9065,47 +4475,11 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   if (it == _tabRecords.end() || !it->second.closeRequestID.empty()) {
     return;
   }
-  if (!BrowserUsesCEF() || it->second.peerPage != nil) {
-    [self showChromeDevToolsPanel:nil ofRecord:it->second];
-    return;
-  }
-  CefRefPtr<CefBrowserHost> host = it->second.browser ? it->second.browser->GetHost() : nullptr;
-  if (host && host->HasDevTools()) {
-    host->CloseDevTools();
-    return;
-  }
-
-  [self expectDevToolsForTabID:_activeTabID];
-  ShowBrowserDevToolsOnUI(it->second.browser);
-}
-
-/// The next page's data store: its Space's profile, or the window's own.
-- (CefRefPtr<CefRequestContext>)requestContextForNewTab {
-  if (!BrowserUsesCEF()) {
-    return nullptr;
-  }
-  if (self.profileCachePathForNewTabs.length == 0) {
-    return _requestContext;
-  }
-  return [self requestContextForProfileCachePath:self.profileCachePathForNewTabs];
-}
-
-/// The data store of a Space's profile, made once per window.
-- (CefRefPtr<CefRequestContext>)requestContextForProfileCachePath:(NSString *)profileCachePath {
-  const std::string path = ToStdString(profileCachePath);
-  auto found = _spaceProfileContexts.find(path);
-  if (found != _spaceProfileContexts.end()) {
-    return found->second;
-  }
-  CefRequestContextSettings settings;
-  CefString(&settings.cache_path) = path;
-  CefRefPtr<CefRequestContext> context = CefRequestContext::CreateContext(settings, nullptr);
-  _spaceProfileContexts[path] = context;
-  return context;
+  [self showChromeDevToolsPanel:nil ofRecord:it->second];
 }
 
 /// A Chrome engine page's Developer Tools, on `panel` (nil toggles them). They open in a window of their own,
-/// docked beside the page as CEF's are.
+/// docked beside the page.
 - (void)showChromeDevToolsPanel:(nullable NSString *)panel ofRecord:(const TabRecord &)record {
   id<BrowserChromePage> page = ChromePageOfRecord(record);
   if (page == nil) {
@@ -9123,32 +4497,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   if (it == _tabRecords.end() || !it->second.closeRequestID.empty()) {
     return;
   }
-  if (!BrowserUsesCEF() || it->second.peerPage != nil) {
-    [self showChromeDevToolsPanel:@"inspect" ofRecord:it->second];
-    return;
-  }
-  CefRefPtr<CefBrowser> browser = it->second.browser;
-  [self expectDevToolsForTabID:_activeTabID];
-  ShowBrowserDevToolsOnUI(browser);
-  CefRefPtr<CefBrowserHost> host = browser ? browser->GetHost() : nullptr;
-  if (!host) {
-    return;
-  }
-  // Turns on the picker that the Elements panel's own button starts.
-  host->ExecuteDevToolsMethod(0, "DOM.enable", nullptr);
-  host->ExecuteDevToolsMethod(0, "Overlay.enable", nullptr);
-  CefRefPtr<CefDictionaryValue> highlight = CefDictionaryValue::Create();
-  highlight->SetBool("showInfo", true);
-  CefRefPtr<CefDictionaryValue> content = CefDictionaryValue::Create();
-  content->SetInt("r", 111);
-  content->SetInt("g", 168);
-  content->SetInt("b", 220);
-  content->SetDouble("a", 0.66);
-  highlight->SetDictionary("contentColor", content);
-  CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
-  params->SetString("mode", "searchForNode");
-  params->SetDictionary("highlightConfig", highlight);
-  host->ExecuteDevToolsMethod(0, "Overlay.setInspectMode", params);
+  [self showChromeDevToolsPanel:@"inspect" ofRecord:it->second];
 }
 
 - (void)showJavaScriptConsoleForActiveTab {
@@ -9164,59 +4513,9 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   if (it == _tabRecords.end() || !it->second.closeRequestID.empty()) {
     return;
   }
-  if (!BrowserUsesCEF() || it->second.peerPage != nil) {
-    // `panel` is a JSON string, as CEF's preference takes it: "\"console\"".
-    NSString *name = [@(panel) stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"\""]];
-    [self showChromeDevToolsPanel:name ofRecord:it->second];
-    return;
-  }
-  CefRefPtr<CefBrowser> browser = it->second.browser;
-  CefRefPtr<CefBrowserHost> host = browser ? browser->GetHost() : nullptr;
-  if (!host) {
-    return;
-  }
-  // Developer Tools open on the panel saved in this preference.
-  CefRefPtr<CefRequestContext> context = host->GetRequestContext();
-  const std::string wanted = panel;
-  CefRefPtr<CefDictionaryValue> preferences = CefDictionaryValue::Create();
-  if (context) {
-    CefRefPtr<CefValue> saved = context->GetPreference("devtools.preferences");
-    if (saved && saved->GetType() == VTYPE_DICTIONARY) {
-      preferences = saved->GetDictionary()->Copy(false);
-    }
-  }
-  // The command toggles its panel: open tools showing it close, tools on
-  // another panel reopen on this one, since the panel can't be switched from here.
-  if (host->HasDevTools()) {
-    const std::string shown =
-        preferences->HasKey("panel-selected-tab") ? preferences->GetString("panel-selected-tab").ToString() : "";
-    host->CloseDevTools();
-    if (shown == wanted) {
-      return;
-    }
-  }
-  if (context) {
-    preferences->SetString("panel-selected-tab", wanted);
-    CefRefPtr<CefValue> value = CefValue::Create();
-    value->SetDictionary(preferences);
-    CefString error;
-    context->SetPreference("devtools.preferences", value, error);
-  }
-  NSString *tabID = _activeTabID;
-  __weak BrowserTabController *weakSelf = self;
-  // A closing window takes a moment; the new one waits for it.
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-    BrowserTabController *strongSelf = weakSelf;
-    if (strongSelf == nil || ![strongSelf->_activeTabID isEqualToString:tabID]) {
-      return;
-    }
-    CefRefPtr<CefBrowserHost> current = browser->GetHost();
-    if (current && current->HasDevTools()) {
-      return;
-    }
-    [strongSelf expectDevToolsForTabID:tabID];
-    ShowBrowserDevToolsOnUI(browser);
-  });
+  // `panel` is a JSON string, as Developer Tools' preference holds it: "\"console\"".
+  NSString *name = [@(panel) stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"\""]];
+  [self showChromeDevToolsPanel:name ofRecord:it->second];
 }
 
 - (NSArray<NSData *> *)activeTabCertificateChain {
@@ -9224,41 +4523,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   if (it != _tabRecords.end() && it->second.peerPage != nil) {
     return it->second.peerPage.certificateChain;
   }
-  if (it == _tabRecords.end() || !it->second.browser) {
-    return @[];
-  }
-  CefRefPtr<CefNavigationEntry> entry = it->second.browser->GetHost()->GetVisibleNavigationEntry();
-  CefRefPtr<CefSSLStatus> status = entry ? entry->GetSSLStatus() : nullptr;
-  CefRefPtr<CefX509Certificate> certificate = status ? status->GetX509Certificate() : nullptr;
-  if (!certificate) {
-    return @[];
-  }
-  NSMutableArray<NSData *> *chain = [NSMutableArray array];
-  const auto append = [chain](CefRefPtr<CefBinaryValue> value) {
-    if (!value || value->GetSize() == 0) {
-      return;
-    }
-    NSMutableData *data = [NSMutableData dataWithLength:value->GetSize()];
-    value->GetData(data.mutableBytes, data.length, 0);
-    [chain addObject:data];
-  };
-  append(certificate->GetDEREncoded());
-  CefX509Certificate::IssuerChainBinaryList issuers;
-  certificate->GetDEREncodedIssuerChain(issuers);
-  for (const auto &issuer : issuers) {
-    append(issuer);
-  }
-  return chain;
-}
-
-- (void)castActiveTab {
-  std::string activeKey = ToStdString(_activeTabID);
-  auto it = _tabRecords.find(activeKey);
-  if (it == _tabRecords.end()) {
-    return;
-  }
-
-  CastBrowserOnUI(it->second.browser);
+  return @[];
 }
 
 - (void)requestActiveTabWebAppManifestWithScript:(NSString *)script
@@ -9266,8 +4531,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   std::string activeKey = ToStdString(_activeTabID);
   auto it = _tabRecords.find(activeKey);
   if (it != _tabRecords.end() && it->second.peerPage != nil) {
-    // A page of the Chrome engine, WebKit or Ladybird has no CEF browser: the script runs through its DevTools
-    // methods, awaiting the manifest as CEF's observer does.
+    // The script runs through the page's DevTools methods, awaiting the manifest.
     NSDictionary *params = @{@"expression" : script ?: @"", @"awaitPromise" : @YES, @"returnByValue" : @YES};
     NSData *paramsData = [NSJSONSerialization dataWithJSONObject:params options:0 error:nil];
     NSString *paramsJSON = [[NSString alloc] initWithData:paramsData encoding:NSUTF8StringEncoding];
@@ -9285,15 +4549,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
                      }];
     return;
   }
-  if (it == _tabRecords.end() || !it->second.browser) {
-    completion(nil);
-    return;
-  }
-
-  CefRefPtr<CefBrowserHost> host = it->second.browser->GetHost();
-  CefRefPtr<RuntimeEvaluateObserver> observer =
-      new RuntimeEvaluateObserver(script.UTF8String ?: "", completion);
-  observer->Start(host);
+  completion(nil);
 }
 
 - (void)requestActiveTabSelectedTextWithCompletion:(void (^)(NSString *))completion {
@@ -9302,13 +4558,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     [it->second.peerPage selectedTextWithCompletion:completion];
     return;
   }
-  if (it == _tabRecords.end() || !it->second.browser) {
-    completion(nil);
-    return;
-  }
-  CefRefPtr<RuntimeEvaluateObserver> observer =
-      new RuntimeEvaluateObserver(kSelectedTextExpression, completion);
-  observer->Start(it->second.browser->GetHost());
+  completion(nil);
 }
 
 /// Combines the frames' reports: the tab plays when a frame does and is
@@ -9342,13 +4592,6 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 }
 
 - (void)combineMediaForTabID:(NSString *)tabID record:(TabRecord &)record {
-  // Frames that are gone without a word, such as crashed embeds, drop out.
-  if (record.browser) {
-    for (auto entry = record.mediaFrames.begin(); entry != record.mediaFrames.end();) {
-      CefRefPtr<CefFrame> frame = record.browser->GetFrameByIdentifier(entry->first);
-      entry = frame && frame->IsValid() ? std::next(entry) : record.mediaFrames.erase(entry);
-    }
-  }
   auto rank = [&record](const std::string &id, const MediaFrameState &state) {
     return state.audible && state.playing ? 3 : state.playing ? 2 : id == record.lastAudibleMediaFrameID ? 1 : 0;
   };
@@ -9436,24 +4679,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   auto it = _tabRecords.find(ToStdString(tabID));
   if (it != _tabRecords.end() && it->second.peerPage != nil) {
     [it->second.peerPage controlMedia:action];
-    return;
   }
-  // The microphone and camera belong to the call's frame, the rest to the media's.
-  const bool callAction = [action isEqualToString:@"togglemicrophone"] || [action isEqualToString:@"togglecamera"];
-  const std::string frameID =
-      it == _tabRecords.end() ? std::string()
-      : callAction && !it->second.callControlFrameID.empty() ? it->second.callControlFrameID
-                                                              : it->second.mediaControlFrameID;
-  if (it == _tabRecords.end() || !it->second.browser || frameID.empty() || !CefCurrentlyOn(TID_UI)) {
-    return;
-  }
-  CefRefPtr<CefFrame> frame = it->second.browser->GetFrameByIdentifier(frameID);
-  if (!frame) {
-    return;
-  }
-  CefRefPtr<CefProcessMessage> message = CefProcessMessage::Create(shared::kMediaControlMessage);
-  message->GetArgumentList()->SetString(0, ToStdString(action));
-  frame->SendProcessMessage(PID_RENDERER, message);
 }
 
 - (void)setAudioMuted:(BOOL)muted forTabWithID:(NSString *)tabID {
@@ -9465,11 +4691,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   it->second.audioMuted = muted;
   it->second.fairPlayBridge.tabMuted = muted;
   it->second.protectedVideo.tabMuted = muted;
-  if (it->second.peerPage != nil) {
-    [it->second.peerPage setAudioMuted:muted];
-    return;
-  }
-  SetBrowserAudioMutedOnUI(it->second.browser, muted);
+  [it->second.peerPage setAudioMuted:muted];
 }
 
 - (void)requestSitePermissionForTabID:(NSString *)tabID
@@ -9477,7 +4699,6 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
                                 kinds:(NSArray<NSString *> *)kinds
                               pending:(PendingSitePermission)pending {
   const int requestID = ++_nextSitePermissionID;
-  const BOOL mediaAccess = pending.mediaCallback != nullptr;
   pending.tabID = ToStdString(tabID);
   _sitePermissions[requestID] = pending;
   id<BrowserTabControllerDelegate> delegate = self.delegate;
@@ -9491,7 +4712,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
                     forTabWithID:tabID
                           origin:origin
                            kinds:kinds
-                     mediaAccess:mediaAccess];
+                     mediaAccess:NO];
 }
 
 - (void)resolveSitePermissionRequest:(NSInteger)requestID allowed:(NSNumber *)allowed {
@@ -9501,106 +4722,52 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   }
   PendingSitePermission pending = it->second;
   _sitePermissions.erase(it);
-  if (pending.mediaCallback) {
-    // getUserMedia takes the devices it asked for or nothing.
-    if (allowed.boolValue) {
-      pending.mediaCallback->Continue(pending.mediaPermissions);
-    } else {
-      pending.mediaCallback->Cancel();
-    }
-  } else if (pending.promptCallback) {
-    ContinuePermissionRequestOnUI(pending.promptCallback,
-                                  allowed == nil      ? CEF_PERMISSION_RESULT_IGNORE
-                                  : allowed.boolValue ? CEF_PERMISSION_RESULT_ACCEPT
-                                                      : CEF_PERMISSION_RESULT_DENY);
-  } else if (pending.chromeDecision != nil) {
+  if (pending.chromeDecision != nil) {
     pending.chromeDecision(allowed);
   }
 }
 
-- (CefRefPtr<CefRequestContext>)siteSettingsContext {
-  return [self activeTabRequestContext];
-}
-
-/// The data store of the page on screen, which its Space's profile decides.
-- (CefRefPtr<CefRequestContext>)activeTabRequestContext {
-  if (!BrowserUsesCEF()) {
-    return nullptr;
-  }
-  auto it = _tabRecords.find(ToStdString(_activeTabID));
-  if (it != _tabRecords.end() && it->second.requestContext) {
-    return it->second.requestContext;
-  }
-  return _requestContext ? _requestContext : CefRequestContext::GetGlobalContext();
-}
-
 /// The Chrome engine page on screen, whose profile keeps the site settings, when it can read them.
 - (nullable id<BrowserChromePage>)siteSettingsChromePage {
-  if (BrowserUsesCEF()) {
-    return nil;
-  }
   auto it = _tabRecords.find(ToStdString(_activeTabID));
   id<BrowserChromePage> page = it == _tabRecords.end() ? nil : ChromePageOfRecord(it->second);
   return [page respondsToSelector:@selector(contentSettingForURLString:kind:)] ? page : nil;
 }
 
 - (NSDictionary<NSString *, NSString *> *)siteSettingsForURLString:(NSString *)urlString {
-  CefRefPtr<CefRequestContext> context = [self siteSettingsContext];
   id<BrowserChromePage> chromePage = [self siteSettingsChromePage];
-  if (urlString.length == 0 || (chromePage == nil && (!context || !CefCurrentlyOn(TID_UI)))) {
+  if (urlString.length == 0 || chromePage == nil) {
     return @{};
   }
-  const std::string url = ToStdString(urlString);
   NSMutableDictionary<NSString *, NSString *> *settings = [NSMutableDictionary dictionary];
-  for (const auto &entry : SiteSettingTypes()) {
-    const cef_content_setting_values_t value =
-        chromePage ? static_cast<cef_content_setting_values_t>([chromePage contentSettingForURLString:urlString
-                                                                                                 kind:entry.first])
-                   : context->GetContentSetting(url, url, entry.second);
-    const cef_content_setting_values_t fallback =
-        chromePage
-            ? static_cast<cef_content_setting_values_t>([chromePage contentSettingForURLString:@"" kind:entry.first])
-            : context->GetContentSetting(CefString(), CefString(), entry.second);
+  for (NSString *kind in SiteSettingKinds()) {
+    const NSInteger value = [chromePage contentSettingForURLString:urlString kind:kind];
+    const NSInteger fallback = [chromePage contentSettingForURLString:@"" kind:kind];
     NSString *name = SiteSettingValueName(value);
     if (value != fallback && name != nil) {
-      settings[entry.first] = name;
+      settings[kind] = name;
     }
   }
   return settings;
 }
 
 - (void)setSiteSetting:(NSString *)kind value:(NSString *)value forURLString:(NSString *)urlString {
-  CefRefPtr<CefRequestContext> context = [self siteSettingsContext];
   id<BrowserChromePage> chromePage = [self siteSettingsChromePage];
-  if (urlString.length == 0 || (chromePage == nil && (!context || !CefCurrentlyOn(TID_UI)))) {
+  if (urlString.length == 0 || chromePage == nil || ![SiteSettingKinds() containsObject:kind]) {
     return;
   }
-  for (const auto &entry : SiteSettingTypes()) {
-    if ([entry.first isEqualToString:kind]) {
-      const std::string url = ToStdString(urlString);
-      // The profile default's own value is stored as the default, so the site
-      // follows later changes to it instead of keeping a hidden copy.
-      cef_content_setting_values_t setting = SiteSettingValue(value);
-      const cef_content_setting_values_t fallback =
-          chromePage
-              ? static_cast<cef_content_setting_values_t>([chromePage contentSettingForURLString:@"" kind:entry.first])
-              : context->GetContentSetting(CefString(), CefString(), entry.second);
-      if (setting == fallback) {
-        setting = CEF_CONTENT_SETTING_VALUE_DEFAULT;
-      }
-      if (chromePage) {
-        [chromePage setContentSetting:setting forURLString:urlString kind:entry.first];
-      } else {
-        context->SetContentSetting(url, url, entry.second, setting);
-      }
-      return;
-    }
+  // The profile default's own value is stored as the default, so the site
+  // follows later changes to it instead of keeping a hidden copy.
+  NSInteger setting = SiteSettingValue(value);
+  if (setting == [chromePage contentSettingForURLString:@"" kind:kind]) {
+    setting = kContentSettingDefault;
   }
+  [chromePage setContentSetting:setting forURLString:urlString kind:kind];
 }
 
 - (void)dismissSitePermissionPromptWithID:(uint64_t)promptID {
   for (auto it = _sitePermissions.begin(); it != _sitePermissions.end(); ++it) {
-    if ((it->second.promptCallback || it->second.chromeDecision != nil) && it->second.promptID == promptID) {
+    if (it->second.chromeDecision != nil && it->second.promptID == promptID) {
       const NSInteger requestID = it->first;
       _sitePermissions.erase(it);
       [self notifySitePermissionDismissed:requestID];
@@ -9609,23 +4776,12 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   }
 }
 
-/// A closing page withdraws its requests.
+/// A closing page withdraws its requests. Chromium withdraws its own prompts when a page navigates.
 - (void)cancelSitePermissionsForTabID:(NSString *)tabID {
-  [self cancelSitePermissionsForTabID:tabID mediaOnly:NO];
-}
-
-/// A new document or a crashed renderer leaves the old page's camera and
-/// microphone requests without a page to answer. Chromium withdraws its own
-/// prompts; same-document navigations keep both.
-- (void)cancelMediaSitePermissionsForTabID:(NSString *)tabID {
-  [self cancelSitePermissionsForTabID:tabID mediaOnly:YES];
-}
-
-- (void)cancelSitePermissionsForTabID:(NSString *)tabID mediaOnly:(BOOL)mediaOnly {
   const std::string tabKey = ToStdString(tabID);
   std::vector<int> requestIDs;
   for (const auto &entry : _sitePermissions) {
-    if (entry.second.tabID == tabKey && (!mediaOnly || entry.second.mediaCallback)) {
+    if (entry.second.tabID == tabKey) {
       requestIDs.push_back(entry.first);
     }
   }
@@ -9647,12 +4803,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   if (it != _tabRecords.end() && it->second.peerPage != nil) {
     return it->second.peerPage.zoomLevel;
   }
-  if (it == _tabRecords.end() || !it->second.browser || !CefCurrentlyOn(TID_UI)) {
-    return NAN;
-  }
-
-  CefRefPtr<CefBrowserHost> host = it->second.browser->GetHost();
-  return host ? host->GetZoomLevel() : NAN;
+  return NAN;
 }
 
 - (void)setActiveTabZoomLevel:(double)zoomLevel {
@@ -9662,11 +4813,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     return;
   }
 
-  if (it->second.peerPage != nil) {
-    it->second.peerPage.zoomLevel = zoomLevel;
-    return;
-  }
-  SetBrowserZoomLevelOnUI(it->second.browser, zoomLevel);
+  it->second.peerPage.zoomLevel = zoomLevel;
 }
 
 - (void)findInActiveTabWithText:(NSString *)text
@@ -9679,11 +4826,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     return;
   }
 
-  if (it->second.peerPage != nil) {
-    [it->second.peerPage find:text forward:forward matchCase:matchCase];
-    return;
-  }
-  FindBrowserOnUI(it->second.browser, text, forward, matchCase, findNext);
+  [it->second.peerPage find:text forward:forward matchCase:matchCase];
 }
 
 - (void)stopFindingInActiveTabWithClearSelection:(BOOL)clearSelection {
@@ -9693,11 +4836,9 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     return;
   }
 
-  if (it->second.peerPage != nil) {
-    if (clearSelection) [it->second.peerPage stopFinding];
-    return;
+  if (clearSelection) {
+    [it->second.peerPage stopFinding];
   }
-  StopFindingBrowserOnUI(it->second.browser, clearSelection);
 }
 
 - (BOOL)requestCloseTabWithID:(NSString *)tabID requestID:(NSString *)requestID {
@@ -9708,9 +4849,9 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   }
 
   it->second.closeRequestID = ToStdString(requestID);
-  // The next tab shows first, under this page, as a switch does; the page closes once that tab has drawn. A CEF
-  // page may still ask before closing, so it does this only once the close goes through (DoClose).
-  const BOOL showsSuccessor = !it->second.browser && !ChromePageRunsUnloadHandlers(it->second) &&
+  // The next tab shows first, under this page, as a switch does; the page closes once that tab has drawn. A page
+  // whose unload handlers run may still ask before closing, so it does this only once the close goes through.
+  const BOOL showsSuccessor = !ChromePageRunsUnloadHandlers(it->second) &&
                               [self showSuccessorBeforeClosingTabWithID:tabID];
   it = _tabRecords.find(ToStdString(tabID));
   if (it == _tabRecords.end()) return YES;
@@ -9739,10 +4880,6 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   }
   // Retain the latest pending navigation. Cancel must not drop an address
   // accepted before this close, including the initial deferred engine load.
-  if (it->second.browser) {
-    CloseBrowserAfterPageModalWindows(it->second.browser, false);
-    return;
-  }
   // The Chrome engine page goes once its handlers ran (webKitPageDidRequestClose:), or stays
   // (chromePageDidCancelClose:).
   if (CloseChromePageRunningUnloadHandlers(it->second)) {
@@ -9794,20 +4931,6 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   return YES;
 }
 
-// CEF is about to destroy a tab's page (after any question the page asked): the next tab shows first, and the
-// page's view leaves once that tab has drawn, which lets CEF finish the close.
-- (void)removeClosingPageView:(NSView *)view forTabID:(NSString *)tabID {
-  auto it = _tabRecords.find(ToStdString(tabID));
-  if (it == _tabRecords.end() || it->second.closeRequestID.empty() ||
-      ![self showSuccessorBeforeClosingTabWithID:tabID]) {
-    [view removeFromSuperview];
-    return;
-  }
-  [self runAfterPageCoverOfTabID:tabID block:^{
-    [view removeFromSuperview];
-  }];
-}
-
 // Runs `block` once `tabID`'s page no longer covers the page shown in its place: that page drew, or the cover gave
 // up. Right away when it covers nothing.
 - (void)runAfterPageCoverOfTabID:(NSString *)tabID block:(dispatch_block_t)block {
@@ -9845,88 +4968,6 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   }
 }
 
-- (BOOL)handleBeforeUnloadForTabID:(NSString *)tabID
-                         browser:(CefRefPtr<CefBrowser>)browser
-                        callback:(CefRefPtr<CefJSDialogCallback>)callback {
-  auto it = _tabRecords.find(ToStdString(tabID));
-  if (it == _tabRecords.end() || !it->second.browser ||
-      !it->second.browser->IsSame(browser) || it->second.closeRequestID.empty()) {
-    return NO;
-  }
-  // CEF admits one beforeunload continuation. Do not replace its owner.
-  if (it->second.closeDialogCallback) {
-    callback->Continue(false, CefString());
-    return YES;
-  }
-  it->second.closeDialogCallback = callback;
-  NSString *requestID = ToNSString(it->second.closeRequestID);
-  __weak BrowserTabController *weakSelf = self;
-  dispatch_async(dispatch_get_main_queue(), ^{
-    BrowserTabController *controller = weakSelf;
-    if (!controller) return;
-    auto current = controller->_tabRecords.find(ToStdString(tabID));
-    if (current == controller->_tabRecords.end() ||
-        current->second.closeRequestID != ToStdString(requestID) ||
-        !current->second.closeDialogCallback || !current->second.browser ||
-        !current->second.browser->IsSame(browser)) return;
-
-    BrowserBeforeUnloadConfirmation *confirmation =
-        [[BrowserBeforeUnloadConfirmation alloc]
-            initWithWindow:controller->_hostView.window
-                completion:^(BOOL confirmed) {
-                  BrowserTabController *owner = weakSelf;
-                  if (!owner) return;
-                  CefPostTask(TID_UI, new BrowserTabCloseReplyTask(
-                      owner, ToStdString(tabID), ToStdString(requestID),
-                      browser, confirmed));
-                }];
-    current->second.closeConfirmation = confirmation;
-    id<BrowserTabControllerDelegate> delegate = controller.delegate;
-    if ([delegate respondsToSelector:@selector(browserTabController:willConfirmCloseForTabWithID:)]) {
-      [delegate browserTabController:controller willConfirmCloseForTabWithID:tabID];
-    }
-    [confirmation present];
-  });
-  return YES;
-}
-
-- (void)finishCloseDialogForTabID:(NSString *)tabID
-                      requestID:(NSString *)requestID
-                        browser:(CefRefPtr<CefBrowser>)browser
-                      confirmed:(BOOL)confirmed {
-  auto it = _tabRecords.find(ToStdString(tabID));
-  if (it == _tabRecords.end() ||
-      it->second.closeRequestID != ToStdString(requestID) ||
-      !it->second.browser || !it->second.browser->IsSame(browser) ||
-      !it->second.closeDialogCallback) return;
-
-  CefRefPtr<CefJSDialogCallback> callback = it->second.closeDialogCallback;
-  BrowserBeforeUnloadConfirmation *confirmation = it->second.closeConfirmation;
-  it->second.closeDialogCallback = nullptr;
-  it->second.closeConfirmation = nil;
-  // Continue can synchronously reset dialog state or close the browser. Clear
-  // the continuation first and never retain an iterator across this call.
-  callback->Continue(confirmed, CefString());
-  [confirmation cancel];
-  if (confirmed) return;  // Confirmation is not OnBeforeClose.
-
-  auto current = _tabRecords.find(ToStdString(tabID));
-  if (current == _tabRecords.end() ||
-      current->second.closeRequestID != ToStdString(requestID)) return;
-  current->second.closeRequestID.clear();
-  current->second.isClosing = false;
-  // The page stays: it shows again in place of the tab shown before its close went through.
-  NSString *shownInstead = _successorsShownBeforeClose[tabID];
-  [_successorsShownBeforeClose removeObjectForKey:tabID];
-  if (shownInstead != nil && [_activeTabID isEqualToString:shownInstead]) {
-    _activeTabID = [tabID copy];
-    [self updateBrowserVisibility];
-  }
-  [self notifyCloseRequestForTabID:tabID requestID:requestID
-                          outcome:BrowserTabCloseRequestOutcomeCancelled];
-  [self scheduleNavigationForTabID:tabID];
-}
-
 /// A tab's window, or a Peek's own panel for its `peek-N` id.
 - (NSWindow *)dialogWindowForTabID:(NSString *)tabID {
   if ([tabID hasPrefix:@"peek-"]) {
@@ -9934,65 +4975,6 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     return session.closing ? nil : session.panel;
   }
   return _hostView.window;
-}
-
-- (void)presentPageDialogForTabID:(NSString *)tabID
-                             kind:(NSInteger)kind
-                           origin:(NSString *)origin
-                          message:(NSString *)message
-                      defaultText:(NSString *)defaultText
-                         callback:(CefRefPtr<CefJSDialogCallback>)callback {
-  if (_pageDialogs == nil) {
-    _pageDialogs = [NSMutableDictionary dictionary];
-  }
-  if (_pageDialogs[tabID] != nil) {
-    callback->Continue(false, CefString());
-    return;
-  }
-  __weak BrowserTabController *weakSelf = self;
-  BrowserJavaScriptDialog *dialog = [[BrowserJavaScriptDialog alloc]
-      initWithWindow:[self dialogWindowForTabID:tabID]
-                kind:kind
-              origin:origin
-             message:message
-         defaultText:defaultText
-          completion:^(BOOL accepted, NSString *text) {
-            BrowserTabController *owner = weakSelf;
-            if (owner) {
-              [owner->_pageDialogs removeObjectForKey:tabID];
-            }
-            callback->Continue(accepted, ToStdString(text));
-          }];
-  _pageDialogs[tabID] = dialog;
-  if ([self isDialogTabVisible:tabID]) {
-    dispatch_async(dispatch_get_main_queue(), ^{
-      [dialog present];
-    });
-  }
-}
-
-// A sheet covers the whole window, so a background page's dialog waits until
-// its tab is on screen. The page itself stays blocked meanwhile, as in Chrome.
-- (BOOL)isDialogTabVisible:(NSString *)tabID {
-  return [tabID hasPrefix:@"peek-"] || [_activeTabID isEqualToString:tabID] ||
-         [_visibleLayoutTabIDs containsObject:tabID];
-}
-
-- (void)presentWaitingDialogs {
-  for (NSString *tabID in _pageDialogs.allKeys) {
-    if ([self isDialogTabVisible:tabID] && [self dialogWindowForTabID:tabID].attachedSheet == nil) {
-      [_pageDialogs[tabID] present];
-    }
-  }
-  for (NSString *tabID in _authDialogs.allKeys) {
-    if ([self isDialogTabVisible:tabID] && [self dialogWindowForTabID:tabID].attachedSheet == nil) {
-      [_authDialogs[tabID] present];
-    }
-  }
-}
-
-- (void)cancelPageDialogForTabID:(NSString *)tabID {
-  [_pageDialogs[tabID] cancel];
 }
 
 - (void)setWarmTabIDs:(NSArray<NSString *> *)tabIDs {
@@ -10013,46 +4995,6 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   [self updateBrowserVisibilityFocusingActiveTab:NO];
 }
 
-- (void)reportExtensionTabsForWindowKey:(NSString *)windowKey
-                                focused:(BOOL)focused
-                                   tabs:(NSArray<NSDictionary<NSString *, id> *> *)tabs {
-  NSMutableArray<NSDictionary<NSString *, id> *> *entries = [NSMutableArray array];
-  for (NSDictionary<NSString *, id> *tab in tabs) {
-    auto it = _tabRecords.find(ToStdString(tab[@"tabID"]));
-    if (it == _tabRecords.end() || !it->second.browser) {
-      continue;
-    }
-    [entries addObject:@{
-      @"browserId" : @(it->second.browser->GetIdentifier()),
-      @"index" : tab[@"index"],
-      @"active" : tab[@"active"],
-      @"pinned" : tab[@"pinned"],
-    }];
-  }
-  NSData *data = [NSJSONSerialization dataWithJSONObject:entries
-                                                 options:NSJSONWritingSortedKeys
-                                                   error:nil];
-  NSString *json = data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
-  if (!json) {
-    return;
-  }
-  if (_lastExtensionTabsFocused == focused && [_lastExtensionTabsJSON isEqualToString:json]) {
-    return;
-  }
-  _lastExtensionTabsFocused = focused;
-  _lastExtensionTabsJSON = json;
-  BrowserSetExtensionTabs(windowKey, focused, json);
-}
-
-- (nullable NSString *)tabIDForBrowserIdentifier:(int)browserIdentifier {
-  for (const auto &entry : _tabRecords) {
-    if (entry.second.browser && entry.second.browser->GetIdentifier() == browserIdentifier) {
-      return ToNSString(entry.first);
-    }
-  }
-  return nil;
-}
-
 - (NSInteger)translateTabWithID:(NSString *)tabID toLanguage:(NSString *)language {
   auto it = _tabRecords.find(ToStdString(tabID));
   if (it == _tabRecords.end()) {
@@ -10062,10 +5004,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   if ([chromePage respondsToSelector:@selector(translateToLanguage:)]) {
     return [chromePage translateToLanguage:language];
   }
-  if (!it->second.browser) {
-    return 0;
-  }
-  return BrowserTranslatePage(it->second.browser->GetIdentifier(), language);
+  return 0;
 }
 
 - (void)revertTranslationForTabWithID:(NSString *)tabID {
@@ -10073,10 +5012,6 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   id<BrowserChromePage> chromePage = it != _tabRecords.end() ? ChromePageOfRecord(it->second) : nil;
   if ([chromePage respondsToSelector:@selector(revertTranslation)]) {
     [chromePage revertTranslation];
-    return;
-  }
-  if (it != _tabRecords.end() && it->second.browser) {
-    BrowserRevertTranslation(it->second.browser->GetIdentifier());
   }
 }
 
@@ -10089,10 +5024,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   if ([chromePage respondsToSelector:@selector(translationState)]) {
     return chromePage.translationState;
   }
-  if (!it->second.browser) {
-    return 0;
-  }
-  return BrowserTranslationState(it->second.browser->GetIdentifier());
+  return 0;
 }
 
 - (NSDictionary<NSString *, NSNumber *> *)rendererProcessIDsByTabID {
@@ -10102,112 +5034,21 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
       if (page.rendererProcessID > 0) {
         result[ToNSString(entry.first)] = @(page.rendererProcessID);
       }
-      continue;
-    }
-    if (entry.second.rendererProcessID > 0) {
-      result[ToNSString(entry.first)] = @(entry.second.rendererProcessID);
     }
   }
   return result;
 }
 
-- (void)noteRendererProcessID:(int)processID forTabID:(NSString *)tabID {
-  auto it = _tabRecords.find(ToStdString(tabID));
-  if (it != _tabRecords.end()) {
-    it->second.rendererProcessID = processID;
-  }
-}
-
-- (void)presentAuthDialogForTabID:(NSString *)tabID
-                             host:(NSString *)host
-                           origin:(NSString *)origin
-                         callback:(CefRefPtr<CefAuthCallback>)callback {
-  if (_authDialogs == nil) {
-    _authDialogs = [NSMutableDictionary dictionary];
-  }
-  if (_authDialogs[tabID] != nil) {
-    callback->Cancel();
-    return;
-  }
-  __weak BrowserTabController *weakSelf = self;
-  BrowserAuthDialog *dialog = [[BrowserAuthDialog alloc]
-      initWithWindow:[self dialogWindowForTabID:tabID]
-                host:host
-              origin:origin
-          completion:^(BOOL accepted, NSString *username, NSString *password) {
-            BrowserTabController *owner = weakSelf;
-            if (owner) {
-              [owner->_authDialogs removeObjectForKey:tabID];
-            }
-            if (accepted) {
-              callback->Continue(ToStdString(username), ToStdString(password));
-            } else {
-              callback->Cancel();
-            }
-          }];
-  _authDialogs[tabID] = dialog;
-  if ([self isDialogTabVisible:tabID]) {
-    [dialog present];
-  }
-}
-
 - (void)cancelDialogsForTabID:(NSString *)tabID {
-  [_pageDialogs[tabID] cancel];
-  [_authDialogs[tabID] cancel];
   [_screenSharePickers[tabID] cancel];
-}
-
-- (void)presentScreenSharePickerForTabID:(NSString *)tabID
-                                  origin:(NSString *)origin
-                                callback:(CefRefPtr<CefMediaAccessCallback>)callback {
-  if (_screenSharePickers == nil) {
-    _screenSharePickers = [NSMutableDictionary dictionary];
-  }
-  if (_screenSharePickers[tabID] != nil) {
-    callback->Cancel();
-    return;
-  }
-  __weak BrowserTabController *weakSelf = self;
-  BrowserScreenSharePicker *picker = [[BrowserScreenSharePicker alloc]
-      initWithWindow:[self dialogWindowForTabID:tabID]
-              origin:origin
-          completion:^(NSString *mediaID) {
-            BrowserTabController *owner = weakSelf;
-            if (owner) {
-              [owner->_screenSharePickers removeObjectForKey:tabID];
-            }
-            if (mediaID) {
-              BrowserSetNextDesktopMediaID(mediaID);
-              callback->Continue(CEF_MEDIA_PERMISSION_DESKTOP_VIDEO_CAPTURE);
-            } else {
-              callback->Cancel();
-            }
-          }];
-  _screenSharePickers[tabID] = picker;
-  [picker present];
-}
-
-- (void)resetCloseDialogForTabID:(NSString *)tabID browser:(CefRefPtr<CefBrowser>)browser {
-  auto it = _tabRecords.find(ToStdString(tabID));
-  if (it == _tabRecords.end() || !it->second.closeDialogCallback ||
-      !it->second.browser || !it->second.browser->IsSame(browser)) return;
-  [self finishCloseDialogForTabID:tabID
-                       requestID:ToNSString(it->second.closeRequestID)
-                         browser:browser confirmed:NO];
 }
 
 - (void)invalidateCloseRequestForTabID:(NSString *)tabID {
   auto it = _tabRecords.find(ToStdString(tabID));
   if (it == _tabRecords.end()) return;
-  CefRefPtr<CefJSDialogCallback> callback = it->second.closeDialogCallback;
-  BrowserBeforeUnloadConfirmation *confirmation = it->second.closeConfirmation;
-  it->second.closeRequestID.clear();
-  it->second.closeDialogCallback = nullptr;
-  it->second.closeConfirmation = nil;
-  // Structural/forced closure supersedes the manual request. Late UI replies
+  // Structural/forced closure supersedes the manual request. Late replies
   // carry its old nonce and cannot create a manual-close outcome.
-  [confirmation cancel];
-  if (callback) callback->Continue(true, CefString());
+  it->second.closeRequestID.clear();
 }
 
 - (void)closeTabWithID:(NSString *)tabID {
@@ -10223,13 +5064,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 
   it->second.isClosing = true;
   it->second.navigationPending = false;
-  CefRefPtr<CefBrowser> browser = it->second.browser;
   [self invalidateCloseRequestForTabID:tabID];
-  if (browser) {
-    if (browser->IsValid()) CloseBrowserAfterPageModalWindows(browser, forceClose);
-    return;
-  }
-
   if (!forceClose && CloseChromePageRunningUnloadHandlers(it->second)) {
     return;
   }
@@ -10251,61 +5086,14 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   auto it = _tabRecords.find(tabKey);
   if (it == _tabRecords.end()) return nil;
   TabRecord &record = it->second;
-  if (record.peerPage != nil && record.creationState == BrowserTabEngineCreationStateReady &&
-      !record.isClosing && record.closeRequestID.empty()) {
-    return [self detachWebKitTabWithID:tabID record:record];
-  }
-  if (record.creationState != BrowserTabEngineCreationStateReady || record.isClosing ||
-      !record.browser || !record.browser->IsValid() || !record.closeRequestID.empty() ||
-      record.closeDialogCallback || record.closeConfirmation != nil || _pageDialogs[tabID] != nil ||
-      _authDialogs[tabID] != nil || _screenSharePickers[tabID] != nil) {
+  if (record.peerPage == nil || record.creationState != BrowserTabEngineCreationStateReady || record.isClosing ||
+      !record.closeRequestID.empty() || _screenSharePickers[tabID] != nil) {
     return nil;
   }
-  NSView *browserView = BrowserViewForBrowser(record.browser);
-  if (browserView == nil) return nil;
-
-  [self cancelSitePermissionsForTabID:tabID];
-  [self closePeekSessionsOwnedByTabID:tabID];
-  // This window stops showing the page's sound and capture under the old ID.
-  const MediaFrameState media = record.reportedMedia;
-  [self reportMedia:MediaFrameState() forTabID:tabID record:record];
-  record.reportedMedia = media;
-  id<BrowserTabControllerDelegate> delegate = self.delegate;
-  if ([delegate respondsToSelector:@selector(browserTabController:didChangeCaptureForTabWithID:video:audio:)]) {
-    [delegate browserTabController:self didChangeCaptureForTabWithID:tabID video:NO audio:NO];
-  }
-
-  record.keptVisibleForPictureInPicture = false;
-  [self stopFairPlayForRecord:record];
-  // Docked tools belong to this window; the page leaves without them.
-  if (_dockedDevTools[tabID] != nil) {
-    record.browser->GetHost()->CloseDevTools();
-    [self forgetDockedDevToolsForTabID:tabID];
-  }
-  if ([_pageFullscreenTabID isEqualToString:tabID]) {
-    record.browser->GetHost()->ExitFullscreen(true);
-    [self forgetPageFullscreenForTabID:tabID];
-  }
-  BrowserTabPageTransfer *transfer = [[BrowserTabPageTransfer alloc] initWithRecord:record
-                                                                       mediaVolume:_mediaVolumes[tabID]];
-  [_mediaVolumes removeObjectForKey:tabID];
-  _tabRecords.erase(it);
-  [browserView removeFromSuperview];
-  const BOOL wasActive = [_activeTabID isEqualToString:tabID];
-  if (wasActive) {
-    _activeTabID = nil;
-  }
-  if ([_visibleLayoutTabIDs containsObject:tabID]) {
-    NSMutableArray<NSString *> *remaining = [_visibleLayoutTabIDs mutableCopy];
-    [remaining removeObject:tabID];
-    _visibleLayoutTabIDs = remaining.count > 1 ? remaining : nil;
-    _visibleLayoutFractions = nil;
-  }
-  [self updateBrowserVisibilityFocusingActiveTab:NO];
-  return transfer;
+  return [self detachPeerTabWithID:tabID record:record];
 }
 
-- (BrowserTabPageTransfer *)detachWebKitTabWithID:(NSString *)tabID record:(TabRecord &)record {
+- (BrowserTabPageTransfer *)detachPeerTabWithID:(NSString *)tabID record:(TabRecord &)record {
   [self closePeekSessionsOwnedByTabID:tabID];
   const MediaFrameState media = record.reportedMedia;
   [self reportMedia:MediaFrameState() forTabID:tabID record:record];
@@ -10330,7 +5118,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   return transfer;
 }
 
-- (NSString *)adoptWebKitTabPage:(BrowserTabPageTransfer *)transfer makeActive:(BOOL)makeActive {
+- (NSString *)adoptTabPage:(BrowserTabPageTransfer *)transfer makeActive:(BOOL)makeActive {
   NSString *tabID = NSUUID.UUID.UUIDString;
   TabRecord record = transfer->_record;
   transfer->_adopted = YES;
@@ -10373,70 +5161,13 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   return tabID;
 }
 
-- (NSString *)adoptTabPage:(BrowserTabPageTransfer *)transfer makeActive:(BOOL)makeActive {
-  if (transfer->_record.peerPage != nil) {
-    return [self adoptWebKitTabPage:transfer makeActive:makeActive];
-  }
-  NSString *tabID = NSUUID.UUID.UUIDString;
-  std::string tabKey = ToStdString(tabID);
-  TabRecord record = transfer->_record;
-  transfer->_adopted = YES;
-  static_cast<BrowserTabClient *>(record.client.get())->Retarget(self, tabKey);
-  const MediaFrameState media = record.reportedMedia;
-  record.reportedMedia = MediaFrameState();
-  _tabRecords[tabKey] = record;
-  if (transfer->_mediaVolume != nil) {
-    if (_mediaVolumes == nil) _mediaVolumes = [NSMutableDictionary dictionary];
-    _mediaVolumes[tabID] = transfer->_mediaVolume;
-  }
-  if (makeActive || _activeTabID == nil) {
-    _activeTabID = [tabID copy];
-  }
-
-  CefRefPtr<CefBrowser> browser = record.browser;
-  NSView *browserView = BrowserViewForBrowser(browser);
-  BrowserTabHostView *hostView = _hostView;
-  if (browserView != nil && hostView != nil) {
-    browserView.hidden = YES;
-    // Pages sit under the host's own views, such as split dividers.
-    [hostView addSubview:browserView positioned:NSWindowBelow relativeTo:nil];
-    SyncBrowserViewFrame(hostView, browser);
-  }
-  browser->GetHost()->NotifyScreenInfoChanged();
-  browser->GetHost()->WasResized();
-
-  [self updateBrowserVisibilityFocusingActiveTab:[_activeTabID isEqualToString:tabID]];
-  // The window learns the page's sound and capture once its model knows the new ID.
-  CefRefPtr<CefClient> client = record.client;
-  __weak BrowserTabController *weakSelf = self;
-  dispatch_async(dispatch_get_main_queue(), ^{
-    BrowserTabController *controller = weakSelf;
-    if (controller == nil) return;
-    auto it = controller->_tabRecords.find(tabKey);
-    if (it == controller->_tabRecords.end() || it->second.client != client) return;
-    [controller reportMedia:media forTabID:tabID record:it->second];
-    static_cast<BrowserTabClient *>(client.get())->ReportCapture();
-    // Titles and icons the page had before the move reached the other window only.
-    CefRefPtr<CefNavigationEntry> entry = browser->GetHost()->GetVisibleNavigationEntry();
-    NSString *title = entry ? ToNSString(entry->GetTitle().ToString()) : @"";
-    NSString *urlString = ToNSString(browser->GetMainFrame()->GetURL().ToString());
-    NSString *favicon = ToNSString(it->second.faviconURL);
-    [controller.delegate browserTabController:controller
-                           didUpdateTabWithID:tabID
-                                        title:title.length > 0 ? title : nil
-                                    urlString:urlString.length > 0 ? urlString : nil
-                             faviconURLString:favicon.length > 0 ? favicon : nil];
-  });
-  return tabID;
-}
-
 /// Save Video Frame As… and Copy Video Frame: a picture of the player as shown,
 /// with its controls hidden for the moment. A frame of another site's video cannot
 /// be read through a canvas, so the page's own pixels are taken.
 - (void)captureVideoFrameForTabID:(NSString *)tabID sourceURL:(NSString *)sourceURL save:(BOOL)save {
   auto it = _tabRecords.find(ToStdString(tabID));
-  if (it == _tabRecords.end() || !it->second.browser) return;
-  CefRefPtr<CefBrowser> browser = it->second.browser;
+  if (it == _tabRecords.end() || it->second.peerPage == nil) return;
+  id<BrowserPeerPage> page = it->second.peerPage;
   NSData *json = [NSJSONSerialization dataWithJSONObject:@[ sourceURL ] options:0 error:nil];
   NSString *source = [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding];
   NSString *find = [NSString stringWithFormat:
@@ -10464,9 +5195,10 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
                                                      rect[2].doubleValue, rect[3].doubleValue);
                   // One frame for the controls to go before the picture.
                   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
-                    CefRefPtr<RegionScreenshotObserver> observer = new RegionScreenshotObserver(fraction);
-                    observer->completion_ = ^(NSData *png) {
-                      browser->GetMainFrame()->ExecuteJavaScript(ToStdString(restore), "", 0);
+                    [page capturePictureWithFraction:fraction completion:^(NSData *png) {
+                      [page evaluate:restore
+                          completion:^(NSString *) {
+                          }];
                       if (png == nil) return;
                       if (!save) {
                         [NSPasteboard.generalPasteboard clearContents];
@@ -10485,8 +5217,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
                       } else {
                         write([panel runModal]);
                       }
-                    };
-                    observer->Start(browser->GetHost());
+                    }];
                   });
                 }];
 }
@@ -10531,9 +5262,6 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
       [entry.second.peerPage exitFullscreen];
     }
   }
-  auto it = _tabRecords.find(ToStdString(_pageFullscreenTabID));
-  if (it == _tabRecords.end() || !it->second.browser) return;
-  it->second.browser->GetHost()->ExitFullscreen(true);
 }
 
 - (void)closeAllTabs {
@@ -10548,7 +5276,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   }
 }
 
-- (void)prepareForCefShutdown {
+- (void)prepareForEngineShutdown {
   self.delegate = nil;
   if (_activeEngineObserver != nil) {
     [NSNotificationCenter.defaultCenter removeObserver:_activeEngineObserver];
@@ -10591,10 +5319,6 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     [entry.second.peerPage close];
     [entry.second.fairPlayBridge stop];
     [entry.second.protectedVideo reset];
-    // DevTools browsers have no client of ours; close them before CEF shuts down.
-    if (entry.second.browser && entry.second.browser->GetHost()) {
-      entry.second.browser->GetHost()->CloseDevTools();
-    }
   }
   for (const auto &tabID : tabIDs) {
     [self invalidateCloseRequestForTabID:ToNSString(tabID)];
@@ -10602,8 +5326,6 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   _tabRecords.clear();
   [_smallWindowSweepTimer invalidate];
   _smallWindowSweepTimer = nil;
-  _requestContext = nullptr;
-  _spaceProfileContexts.clear();
 }
 
 - (void)hostViewDidLayout {
@@ -10614,79 +5336,6 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   [self layoutVisiblePanes:[self visiblePaneKeys]];
   [self layoutProtectedVideoPrompt];
   [self layoutProtectedVideos];
-}
-
-- (void)handleBrowserCreated:(CefRefPtr<CefBrowser>)browser
-                     forTabID:(NSString *)tabID {
-  std::string tabKey = ToStdString(tabID);
-  auto it = _tabRecords.find(tabKey);
-  // A page the watchdog gave up on still attaches if nothing replaced it.
-  const bool lateAfterTimeout = it != _tabRecords.end() &&
-                                it->second.creationState == BrowserTabEngineCreationStateFailed &&
-                                it->second.creationTimedOut;
-  if (it == _tabRecords.end() || it->second.isClosing ||
-      (it->second.creationState != BrowserTabEngineCreationStateCreating && !lateAfterTimeout)) {
-    browser->GetHost()->CloseBrowser(false);
-    return;
-  }
-
-  if (lateAfterTimeout) {
-    // Like a Retry that succeeded: the model only leaves Failed through Creating.
-    [self.delegate browserTabController:self
-         didChangeCreationStateForTabWithID:tabID
-                                     state:BrowserTabEngineCreationStateCreating];
-  }
-  it->second.browser = browser;
-  it->second.creationState = BrowserTabEngineCreationStateReady;
-  it->second.creationTimedOut = false;
-  std::erase_if(_pendingPopupTabs, [&tabKey](const auto &entry) { return entry.second == tabKey; });
-  if (it->second.audioMuted) {
-    SetBrowserAudioMutedOnUI(browser, true);
-  }
-  SyncBrowserViewFrame(_hostView, browser);
-  [self.delegate browserTabController:self
-       didChangeCreationStateForTabWithID:tabID
-                                   state:BrowserTabEngineCreationStateReady];
-  [self handleNavigationStateChangeForTabID:tabID
-                                  canGoBack:browser->CanGoBack()
-                               canGoForward:browser->CanGoForward()];
-
-  [self updateBrowserVisibilityFocusingActiveTab:[_activeTabID isEqualToString:tabID]];
-  // A page created hidden (see startBrowserCreationForTabID:) gets a hidden
-  // view from Chromium, which only a tab strip's WasShown would unhide. Shown,
-  // it follows the tab's view: the page counts as shown with it.
-  for (NSView *pageView in BrowserViewForBrowser(browser).subviews) {
-    pageView.hidden = NO;
-  }
-  // The Swift delegate enables the first posted navigation only after its
-  // model has processed ready. CEF and DispatchQueue.main use separate queues.
-}
-
-- (void)handleBrowserClosed:(CefRefPtr<CefBrowser>)browser forTabID:(NSString *)tabID {
-  std::string tabKey = ToStdString(tabID);
-  auto it = _tabRecords.find(tabKey);
-  // A cancelled allocation or an obsolete browser cannot close a new record.
-  if (it == _tabRecords.end() || !it->second.browser ||
-      !it->second.browser->IsSame(browser)) return;
-  NSString *requestID = ToNSString(it->second.closeRequestID);
-  BrowserBeforeUnloadConfirmation *confirmation = it->second.closeConfirmation;
-  [_successorsShownBeforeClose removeObjectForKey:tabID];
-  [self stopFairPlayForRecord:it->second];
-  const BOOL wasActive = [_activeTabID isEqualToString:tabID];
-  _tabRecords.erase(it);
-  [confirmation cancel];
-  [self cancelSitePermissionsForTabID:tabID];
-  [self closePeekSessionsOwnedByTabID:tabID];
-  [self forgetPageFullscreenForTabID:tabID];
-
-  if (wasActive) {
-    [self showSuccessorOfClosedActiveTabWithID:tabID];
-  }
-
-  [self notifyCloseRequestForTabID:tabID requestID:requestID
-                          outcome:BrowserTabCloseRequestOutcomeClosed];
-  [self.delegate browserTabController:self didCloseTabWithID:tabID];
-  [self updateBrowserVisibilityFocusingActiveTab:wasActive];
 }
 
 - (void)handleTitleChange:(NSString *)title forTabID:(NSString *)tabID {
@@ -10717,7 +5366,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
       ![_protectedVideoPromptSite isEqualToString:[BrowserPageEnginePolicy siteForURLString:urlString]]) {
     [self dismissProtectedVideoPrompt];
   }
-  // Before the first app load, CEF may report its empty bootstrap document.
+  // Before the first app load, the engine may report its empty bootstrap document.
   // After that load starts, forward every address, including redirects/back.
   [self.delegate browserTabController:self
                       didUpdateTabWithID:tabID
@@ -10789,48 +5438,6 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
                         stateRawValue:stateRawValue];
 }
 
-- (BOOL)openURLFromTabWithURLString:(NSString *)urlString
-                         sourceTabID:(NSString *)sourceTabID
-                   targetDisposition:(cef_window_open_disposition_t)targetDisposition {
-  NSString *resolvedURLString =
-      urlString.length > 0 ? urlString : @"about:blank";
-
-  switch (targetDisposition) {
-    case CEF_WOD_CURRENT_TAB:
-    case CEF_WOD_SINGLETON_TAB:
-    case CEF_WOD_SWITCH_TO_TAB:
-    case CEF_WOD_UNKNOWN: {
-      std::string tabKey = ToStdString(sourceTabID);
-      auto it = _tabRecords.find(tabKey);
-      if (it == _tabRecords.end()) {
-        [self createTabWithURLString:resolvedURLString makeActive:YES];
-        return YES;
-      }
-
-      [self navigateTabWithID:sourceTabID toURLString:resolvedURLString];
-      return YES;
-    }
-    case CEF_WOD_NEW_BACKGROUND_TAB:
-      [self openTabWithURLString:resolvedURLString fromTabID:sourceTabID makeActive:NO];
-      return YES;
-    case CEF_WOD_IGNORE_ACTION:
-      return YES;
-    case CEF_WOD_NEW_FOREGROUND_TAB:
-    case CEF_WOD_NEW_SPLIT_VIEW:
-    case CEF_WOD_NEW_POPUP:
-    case CEF_WOD_NEW_WINDOW:
-    case CEF_WOD_OFF_THE_RECORD:
-      [self openTabWithURLString:resolvedURLString fromTabID:sourceTabID makeActive:YES];
-      return YES;
-    case CEF_WOD_SAVE_TO_DISK:
-    case CEF_WOD_NEW_PICTURE_IN_PICTURE:
-    case CEF_WOD_NUM_VALUES:
-      return NO;
-  }
-
-  return NO;
-}
-
 /// A tab a page opens; the window learns which tab it came from, to place it there.
 - (NSString *)openTabWithURLString:(NSString *)urlString fromTabID:(NSString *)openerTabID makeActive:(BOOL)makeActive {
   NSString *tabID = [self createTabWithURLString:urlString makeActive:makeActive];
@@ -10840,75 +5447,6 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     [delegate browserTabController:self didOpenTabWithID:tabID fromTabWithID:openerTabID];
   }
   return tabID;
-}
-
-/// A window a page opens with a script (a sign-in window, say) becomes a tab whose page CEF creates from the
-/// opener, so the opener keeps `window.opener` and hears back from it, as sign-in with Google, Apple or Microsoft
-/// needs. NO leaves the popup to the caller, which opens its address in a plain tab.
-- (BOOL)adoptPopupWithURLString:(NSString *)urlString
-                         opener:(CefRefPtr<CefBrowser>)opener
-                    openerTabID:(nullable NSString *)openerTabID
-                        popupID:(int)popupID
-                     windowInfo:(CefWindowInfo &)windowInfo
-                         client:(CefRefPtr<CefClient> &)client {
-  NSString *resolvedURLString = urlString.length > 0 ? [urlString copy] : @"about:blank";
-  if (!BrowserUsesCEF() || _autoResizesPages || _hostView == nil || !opener || !opener->IsValid() ||
-      [self engineForURLString:resolvedURLString] != BrowserPageEngineChromium) {
-    return NO;
-  }
-  CefRefPtr<CefBrowserHost> openerHost = opener->GetHost();
-  NSString *tabID = NSUUID.UUID.UUIDString;
-  std::string tabKey = ToStdString(tabID);
-
-  TabRecord record;
-  record.client = new BrowserTabClient(self, tabKey);
-  // A popup shares its opener's data store whatever CEF is given.
-  record.requestContext = openerHost->GetRequestContext();
-  auto openerRecord = openerTabID.length > 0 ? _tabRecords.find(ToStdString(openerTabID)) : _tabRecords.end();
-  record.profileCachePath = openerRecord != _tabRecords.end() ? [openerRecord->second.profileCachePath copy]
-                                                              : [self.profileCachePathForNewTabs copy];
-  record.latestURL = ToStdString(resolvedURLString);
-  // CEF loads the address into the popup itself, with the opener's request.
-  record.hasIssuedNavigation = true;
-  _tabRecords[tabKey] = record;
-  _pendingPopupTabs[{opener->GetIdentifier(), popupID}] = tabKey;
-  _activeTabID = [tabID copy];
-
-  id<BrowserTabControllerDelegate> delegate = self.delegate;
-  [delegate browserTabController:self
-              didCreateTabWithID:tabID
-                           title:DefaultTitleForURLString(resolvedURLString)
-                       urlString:resolvedURLString
-                        isActive:YES];
-  if (openerTabID.length > 0 &&
-      [delegate respondsToSelector:@selector(browserTabController:didOpenTabWithID:fromTabWithID:)]) {
-    [delegate browserTabController:self didOpenTabWithID:tabID fromTabWithID:openerTabID];
-  }
-  [delegate browserTabController:self
-      didChangeCreationStateForTabWithID:tabID
-                                   state:BrowserTabEngineCreationStateCreating];
-
-  windowInfo.SetAsChild((__bridge CefWindowHandle)_hostView, CefRectFromBounds(_hostView.bounds));
-  // CEF gives a popup its opener's runtime style.
-  windowInfo.runtime_style = openerHost->GetRuntimeStyle();
-  client = record.client;
-  [self watchBrowserCreationForTabID:tabID];
-  [self updateBrowserVisibilityFocusingActiveTab:YES];
-  return YES;
-}
-
-/// CEF did not create the popup after all (a blocked or cancelled window); its tab goes.
-- (void)handlePopupAbortedForOpener:(CefRefPtr<CefBrowser>)opener popupID:(int)popupID {
-  auto pending = _pendingPopupTabs.find({opener->GetIdentifier(), popupID});
-  if (pending == _pendingPopupTabs.end()) {
-    return;
-  }
-  NSString *tabID = ToNSString(pending->second);
-  _pendingPopupTabs.erase(pending);
-  auto it = _tabRecords.find(ToStdString(tabID));
-  if (it != _tabRecords.end() && !it->second.browser) {
-    [self closeTabWithID:tabID];
-  }
 }
 
 - (void)updateBrowserVisibility {
@@ -11105,7 +5643,6 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 
 - (void)updateBrowserVisibilityFocusingActiveTab:(BOOL)focusActive {
   dispatch_async(dispatch_get_main_queue(), ^{
-    [self presentWaitingDialogs];
     // The Chrome engine makes the shown tab Chrome's active one, for extensions (an action's popup,
     // chrome.tabs.query) and Chrome's own idea of the page in use.
     auto active = self->_tabRecords.find(ToStdString(self->_activeTabID));
@@ -11180,103 +5717,12 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 
   if (focusActive && activeIt->second.peerPage != nil) {
     [activeIt->second.peerPage focus];
-  } else if (focusActive && activeIt->second.browser) {
-    activeIt->second.browser->GetHost()->SetFocus(true);
   }
 }
 
 @end
 
 namespace {
-
-void BrowserTabClient::OnAddressChange(CefRefPtr<CefBrowser> browser,
-                                       CefRefPtr<CefFrame> frame,
-                                       const CefString &url) {
-  CEF_REQUIRE_UI_THREAD();
-
-  if (!frame->IsMain()) {
-    return;
-  }
-
-  BrowserTabController *controller = controller_;
-  if (controller == nil) {
-    return;
-  }
-
-  [controller handleAddressChange:ToNSString(DisplayURLStringForCommittedURL(url))
-                         forTabID:ToNSString(tab_id_)];
-}
-
-void BrowserTabClient::OnTitleChange(CefRefPtr<CefBrowser> browser,
-                                     const CefString &title) {
-  CEF_REQUIRE_UI_THREAD();
-
-  BrowserTabController *controller = controller_;
-  if (controller == nil) {
-    return;
-  }
-
-  [controller handleTitleChange:ToNSString(title.ToString())
-                       forTabID:ToNSString(tab_id_)];
-}
-
-void BrowserTabClient::OnStatusMessage(CefRefPtr<CefBrowser>,
-                                       const CefString &value) {
-  CEF_REQUIRE_UI_THREAD();
-  BrowserTabController *controller = controller_;
-  id<BrowserTabControllerDelegate> delegate = controller.delegate;
-  if ([delegate respondsToSelector:@selector(browserTabController:didChangeStatus:forTabWithID:)]) {
-    [delegate browserTabController:controller
-                   didChangeStatus:ToNSString(value.ToString())
-                      forTabWithID:ToNSString(tab_id_)];
-  }
-}
-
-// Camera, microphone or screen capture started or stopped; screen and
-// window capture count as video.
-void BrowserTabClient::OnMediaAccessChange(CefRefPtr<CefBrowser>,
-                                           bool has_video_access,
-                                           bool has_audio_access) {
-  CEF_REQUIRE_UI_THREAD();
-  captures_video_ = has_video_access;
-  captures_audio_ = has_audio_access;
-  ReportCapture();
-}
-
-void BrowserTabClient::OnFullscreenModeChange(CefRefPtr<CefBrowser>, bool fullscreen) {
-  CEF_REQUIRE_UI_THREAD();
-  [controller_ handlePageFullscreen:fullscreen forTabID:ToNSString(tab_id_)];
-}
-
-void BrowserTabClient::ReportCapture() {
-  BrowserTabController *controller = controller_;
-  id<BrowserTabControllerDelegate> delegate = controller.delegate;
-  if ([delegate respondsToSelector:@selector(browserTabController:didChangeCaptureForTabWithID:video:audio:)]) {
-    [delegate browserTabController:controller
-        didChangeCaptureForTabWithID:ToNSString(tab_id_)
-                               video:captures_video_
-                               audio:captures_audio_];
-  }
-}
-
-void BrowserTabClient::OnFaviconURLChange(
-    CefRefPtr<CefBrowser> browser,
-    const std::vector<CefString> &icon_urls) {
-  CEF_REQUIRE_UI_THREAD();
-
-  BrowserTabController *controller = controller_;
-  if (controller == nil) {
-    return;
-  }
-
-  NSString *faviconURLString = nil;
-  if (!icon_urls.empty()) {
-    faviconURLString = ToNSString(icon_urls.front().ToString());
-  }
-
-  [controller handleFaviconURLChange:faviconURLString
-                            forTabID:ToNSString(tab_id_)];
-}
 
 NSEventModifierFlags gLastClickModifierFlags = 0;
 NSTimeInterval gLastClickUptime = -1;
@@ -11333,11 +5779,10 @@ void CenterPageModalWindowsOver(NSView *pageView) {
   });
 }
 
-/// Option-Command-click into the small window, when turned on. Chromium reports
-/// the click as a Command-click, so the held keys decide.
-bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_gesture) {
+/// An Option-Command-click on a link, which opens it in a small window when Settings says so.
+bool IsOptionCommandClick(NSInteger disposition, bool user_gesture) {
   if (!user_gesture ||
-      (disposition != CEF_WOD_NEW_BACKGROUND_TAB && disposition != CEF_WOD_NEW_FOREGROUND_TAB) ||
+      (disposition != kDispositionNewBackgroundTab && disposition != kDispositionNewForegroundTab) ||
       !BrowserPeekSettings.opensOptionCommandClicksInLittleWindow) {
     return false;
   }
@@ -11349,267 +5794,9 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
   return (flags & NSEventModifierFlagOption) != 0 && (flags & NSEventModifierFlagCommand) != 0;
 }
 
-/// Shared by tabs and Peek: saves into the download folder and reports to the
-/// window's download list.
-bool HandleBeforeDownload(BrowserTabController *controller,
-                          CefRefPtr<CefDownloadItem> download_item,
-                          const CefString &suggested_name,
-                          CefRefPtr<CefBeforeDownloadCallback> callback) {
-  if (!download_item || !download_item->IsValid() || !callback) {
-    return false;
-  }
-
-  NSString *fileName = SuggestedDownloadFileName(download_item, suggested_name);
-  NSString *downloadPath = UniqueDownloadPathForFileName(fileName);
-  callback->Continue(ToStdString(downloadPath), false);
-
-  if (controller == nil) {
-    return true;
-  }
-
-  [controller handleDownloadUpdateWithID:ToNSString(std::to_string(download_item->GetId()))
-                                fileName:fileName
-                               urlString:ToNSString(download_item->GetURL().ToString())
-                                fullPath:downloadPath
-                           receivedBytes:download_item->GetReceivedBytes()
-                              totalBytes:download_item->GetTotalBytes()
-              currentSpeedBytesPerSecond:download_item->GetCurrentSpeed()
-                           stateRawValue:DownloadStateRawValue(download_item)];
-  return true;
-}
-
-// The engine's handles for running downloads, by ID, so that a download can be canceled.
-std::map<uint32_t, CefRefPtr<CefDownloadItemCallback>> &RunningDownloadCallbacks() {
-  static std::map<uint32_t, CefRefPtr<CefDownloadItemCallback>> callbacks;
-  return callbacks;
-}
-
-// Tabs that only started a download, by the download's ID.
-std::map<uint32_t, std::string> &DownloadOnlyTabIDs() {
-  static std::map<uint32_t, std::string> tabs;
-  return tabs;
-}
-
-void RememberDownloadCallback(CefRefPtr<CefDownloadItem> download_item,
-                              CefRefPtr<CefDownloadItemCallback> callback) {
-  if (!download_item || !download_item->IsValid()) {
-    return;
-  }
-  if (callback && download_item->IsInProgress()) {
-    RunningDownloadCallbacks()[download_item->GetId()] = callback;
-  } else {
-    RunningDownloadCallbacks().erase(download_item->GetId());
-  }
-}
-
-void HandleDownloadUpdated(BrowserTabController *controller, CefRefPtr<CefDownloadItem> download_item) {
-  if (!download_item || !download_item->IsValid() || controller == nil) {
-    return;
-  }
-  auto download_only = DownloadOnlyTabIDs().find(download_item->GetId());
-  if (download_only != DownloadOnlyTabIDs().end() && !download_item->IsInProgress()) {
-    NSString *tabID = ToNSString(download_only->second);
-    DownloadOnlyTabIDs().erase(download_only);
-    dispatch_async(dispatch_get_main_queue(), ^{
-      id<BrowserTabControllerDelegate> delegate = controller.delegate;
-      if ([delegate respondsToSelector:@selector(browserTabController:didDownloadWithoutPageInTabWithID:)]) {
-        [delegate browserTabController:controller didDownloadWithoutPageInTabWithID:tabID];
-      }
-    });
-  }
-
-  NSString *fullPath = ToNSString(download_item->GetFullPath().ToString());
-  if (fullPath.length == 0) {
-    fullPath = nil;
-  }
-
-  [controller handleDownloadUpdateWithID:ToNSString(std::to_string(download_item->GetId()))
-                                fileName:SuggestedDownloadFileName(download_item, CefString())
-                               urlString:ToNSString(download_item->GetURL().ToString())
-                                fullPath:fullPath
-                           receivedBytes:download_item->GetReceivedBytes()
-                              totalBytes:download_item->GetTotalBytes()
-              currentSpeedBytesPerSecond:download_item->GetCurrentSpeed()
-                           stateRawValue:DownloadStateRawValue(download_item)];
-}
-
-bool BrowserTabClient::OnBeforeDownload(
-    CefRefPtr<CefBrowser> browser,
-    CefRefPtr<CefDownloadItem> download_item,
-    const CefString &suggested_name,
-    CefRefPtr<CefBeforeDownloadCallback> callback) {
-  CEF_REQUIRE_UI_THREAD();
-
-  // A new tab whose first address is a download has no page to keep. It closes
-  // once the download ends: the engine cancels a closed browser's downloads.
-  const std::string frame_url = browser->GetMainFrame() ? browser->GetMainFrame()->GetURL().ToString() : "";
-  if (!browser->CanGoBack() && (frame_url.empty() || frame_url == "about:blank") && download_item) {
-    DownloadOnlyTabIDs()[download_item->GetId()] = tab_id_;
-  }
-  return HandleBeforeDownload(controller_, download_item, suggested_name, callback);
-}
-
-void BrowserTabClient::OnDownloadUpdated(
-    CefRefPtr<CefBrowser> browser,
-    CefRefPtr<CefDownloadItem> download_item,
-    CefRefPtr<CefDownloadItemCallback> callback) {
-  CEF_REQUIRE_UI_THREAD();
-
-  RememberDownloadCallback(download_item, callback);
-  HandleDownloadUpdated(controller_, download_item);
-}
-
-void BrowserTabClient::OnLoadingStateChange(CefRefPtr<CefBrowser> browser,
-                                            bool isLoading,
-                                            bool canGoBack,
-                                            bool canGoForward) {
-  CEF_REQUIRE_UI_THREAD();
-
-  BrowserTabController *controller = controller_;
-  if (controller == nil) {
-    return;
-  }
-
-  [controller handleLoadingStateChangeForTabID:ToNSString(tab_id_)
-                                     isLoading:isLoading];
-  [controller handleNavigationStateChangeForTabID:ToNSString(tab_id_)
-                                        canGoBack:canGoBack
-                                     canGoForward:canGoForward];
-}
-
-bool BrowserTabClient::OnContextMenuCommand(CefRefPtr<CefBrowser> browser,
-                                            CefRefPtr<CefFrame> frame,
-                                            CefRefPtr<CefContextMenuParams> params,
-                                            int command_id,
-                                            EventFlags) {
-  CEF_REQUIRE_UI_THREAD();
-  if (command_id == kContextLanguageSettings) {
-    [controller_ createTabWithURLString:@"openarc://settings/languages" makeActive:YES];
-    return true;
-  }
-  if ((command_id == kContextDirectionDefault || command_id == kContextDirectionLeftToRight ||
-       command_id == kContextDirectionRightToLeft) && frame) {
-    // The field being edited takes the direction, as Chrome's Writing Direction does.
-    const char *script = command_id == kContextDirectionDefault
-        ? "document.activeElement && document.activeElement.removeAttribute('dir');"
-        : command_id == kContextDirectionLeftToRight
-            ? "document.activeElement && (document.activeElement.dir = 'ltr');"
-            : "document.activeElement && (document.activeElement.dir = 'rtl');";
-    frame->ExecuteJavaScript(script, frame->GetURL(), 0);
-    return true;
-  }
-  if (command_id == kContextSaveVideoFrame || command_id == kContextCopyVideoFrame) {
-    [controller_ captureVideoFrameForTabID:ToNSString(tab_id_)
-                                 sourceURL:ToNSString(params->GetSourceUrl().ToString())
-                                      save:command_id == kContextSaveVideoFrame];
-    return true;
-  }
-  if ((command_id == kContextMediaLoop || command_id == kContextMediaControls) && frame) {
-    // The player under the menu, found by its address in the frame that showed it.
-    NSData *json = [NSJSONSerialization dataWithJSONObject:@[ ToNSString(params->GetSourceUrl().ToString()) ]
-                                                   options:0
-                                                     error:nil];
-    NSString *source = [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding];
-    NSString *property = command_id == kContextMediaLoop ? @"loop" : @"controls";
-    NSString *script = [NSString stringWithFormat:
-        @"(() => { const [src] = %@; const media = [...document.querySelectorAll('video, audio')]"
-         ".find(m => m.currentSrc === src || m.src === src); if (media) media.%@ = !media.%@; })();",
-        source, property, property];
-    frame->ExecuteJavaScript(ToStdString(script), frame->GetURL(), 0);
-    return true;
-  }
-  if (command_id == kContextInspect) {
-    [controller_ expectDevToolsForTabID:ToNSString(tab_id_)];
-  }
-  if (RunBasicPageContextCommand(browser, params, command_id)) {
-    return true;
-  }
-  BrowserTabController *controller = controller_;
-  if (controller == nil) {
-    return false;
-  }
-  id<BrowserTabControllerDelegate> delegate = controller.delegate;
-  if (![delegate respondsToSelector:@selector(browserTabController:performPageContextCommand:argument:)]) {
-    delegate = nil;
-  }
-  NSString *link = ToNSString(params->GetLinkUrl().ToString());
-  switch (command_id) {
-    case kContextOpenLinkInNewTab:
-      [controller openTabWithURLString:link fromTabID:ToNSString(tab_id_) makeActive:NO];
-      return true;
-    case kContextOpenLinkInSplitView:
-      [delegate browserTabController:controller performPageContextCommand:@"openInSplitView" argument:link];
-      return true;
-    case kContextOpenLinkInLittleWindow:
-      [controller showLittleWindowWithURLString:link];
-      return true;
-    case kContextOpenLinkInIncognito:
-      [delegate browserTabController:controller performPageContextCommand:@"openInIncognito" argument:link];
-      return true;
-    case kContextOpenLinkInNewWindow:
-      [delegate browserTabController:controller performPageContextCommand:@"openInNewWindow" argument:link];
-      return true;
-    case kContextCaptureImage: {
-      __weak BrowserTabController *weakController = controller;
-      browser->GetHost()->DownloadImage(
-          params->GetSourceUrl(), false, 0, false, new CaptureImageCallback(^(NSData *png) {
-            BrowserTabController *strongController = weakController;
-            id<BrowserTabControllerDelegate> target = strongController.delegate;
-            if ([target respondsToSelector:@selector(browserTabController:performPageContextCommand:argument:)]) {
-              [target browserTabController:strongController
-                  performPageContextCommand:@"captureImage"
-                                   argument:[png base64EncodedStringWithOptions:0]];
-            }
-          }));
-      return true;
-    }
-    case kContextSearchImage: {
-      NSURLComponents *lens = [NSURLComponents componentsWithString:@"https://lens.google.com/uploadbyurl"];
-      lens.queryItems = @[ [NSURLQueryItem queryItemWithName:@"url"
-                                                        value:ToNSString(params->GetSourceUrl().ToString())] ];
-      if (lens.URL != nil) {
-        [controller createTabWithURLString:lens.URL.absoluteString makeActive:YES];
-      }
-      return true;
-    }
-    case kContextImportPasswords:
-      [delegate browserTabController:controller performPageContextCommand:@"importPasswords" argument:@""];
-      return true;
-    case kContextCast:
-      [delegate browserTabController:controller performPageContextCommand:@"cast" argument:@""];
-      return true;
-    case kContextTranslate:
-      [delegate browserTabController:controller performPageContextCommand:@"translatePage" argument:@""];
-      return true;
-    case kContextOpenMediaInNewTab:
-      [controller createTabWithURLString:ToNSString(params->GetSourceUrl().ToString()) makeActive:NO];
-      return true;
-    case kContextCopyLinkToHighlight:
-      [delegate browserTabController:controller performPageContextCommand:@"copyLinkToHighlight" argument:@""];
-      return true;
-    case kContextHighlightSelection:
-      [delegate browserTabController:controller performPageContextCommand:@"highlightSelection" argument:@""];
-      return true;
-    case kContextSearchForSelection:
-      [delegate browserTabController:controller
-           performPageContextCommand:@"searchForSelection"
-                            argument:ToNSString(params->GetSelectionText().ToString())];
-      return true;
-    case kContextSavePage:
-      [delegate browserTabController:controller performPageContextCommand:@"savePage" argument:@""];
-      return true;
-    case kContextViewSource:
-      [delegate browserTabController:controller performPageContextCommand:@"viewSource" argument:@""];
-      return true;
-    default:
-      return false;
-  }
-}
-
 static NSString *g_page_start_script = nil;
 static NSArray<NSString *> *_Nonnull (^g_boost_scripts_provider)(NSString *) = nil;
 static NSArray<NSString *> *_Nonnull (^g_user_scripts_provider)(BOOL, BOOL) = nil;
-
 
 /// The Web Store names Chrome on its buttons and asks every other browser to switch to it.
 static const char kWebStoreScript[] = R"JS((function(){
@@ -11645,8 +5832,7 @@ function start(){
 if(document.documentElement)start();else document.addEventListener('readystatechange',start,{once:true});
 })();)JS";
 
-/// Runs the shared start script in a new document.
-/// The scripts a new document runs as it starts, in order, on both Chromium engines. The page itself also runs
+/// The scripts a new document runs as it starts, in order, on the Chrome engine. The page itself also runs
 /// `loadStart` (a tab's, nil for Peek), the shared theme, the Web Store's renaming and, on the engine's own pages,
 /// OpenArc's icon; every frame runs the filter lists' hiding styles and the site's Boost. Incognito pages run no
 /// Boost.
@@ -11682,902 +5868,10 @@ NSArray<NSString *> *DocumentStartScripts(BrowserTabController *controller,
   if (g_boost_scripts_provider && !controller.usesEphemeralRequestContext) {
     [scripts addObjectsFromArray:g_boost_scripts_provider(frameURL)];
   }
-  // Only the Chrome engine asks: CEF runs the userscripts from their extension.
-  if (g_user_scripts_provider && !BrowserUsesCEF() && !controller.usesEphemeralRequestContext) {
+  if (g_user_scripts_provider && !controller.usesEphemeralRequestContext) {
     [scripts addObjectsFromArray:g_user_scripts_provider(isMainFrame, NO)];
   }
   return scripts;
-}
-
-static void RunDocumentStartScripts(BrowserTabController *controller,
-                                    NSString *_Nullable loadStart,
-                                    CefRefPtr<CefBrowser> browser,
-                                    CefRefPtr<CefFrame> frame) {
-  CefRefPtr<CefFrame> main = browser ? browser->GetMainFrame() : nullptr;
-  NSString *frameURL = ToNSString(frame->GetURL().ToString());
-  NSString *documentURL = ToNSString((main ? main : frame)->GetURL().ToString());
-  for (NSString *script in DocumentStartScripts(controller, loadStart, frameURL, documentURL, frame->IsMain())) {
-    frame->ExecuteJavaScript(script.UTF8String, frame->GetURL(), 0);
-  }
-}
-
-void BrowserTabClient::OnLoadStart(CefRefPtr<CefBrowser> browser,
-                                   CefRefPtr<CefFrame> frame,
-                                   TransitionType) {
-  CEF_REQUIRE_UI_THREAD();
-  if (!frame) {
-    return;
-  }
-  if (frame->IsMain()) {
-    [controller_ applyMediaVolumeForTabID:ToNSString(tab_id_) toFrame:frame];
-    [controller_ cancelMediaSitePermissionsForTabID:ToNSString(tab_id_)];
-    [controller_ resetMediaForTabID:ToNSString(tab_id_)];
-  }
-  RunDocumentStartScripts(controller_, controller_.pageLoadStartScript, browser, frame);
-}
-
-void BrowserTabClient::OnRenderProcessTerminated(CefRefPtr<CefBrowser>,
-                                                 TerminationStatus,
-                                                 int error_code,
-                                                 const CefString &) {
-  CEF_REQUIRE_UI_THREAD();
-  [controller_ cancelMediaSitePermissionsForTabID:ToNSString(tab_id_)];
-  [controller_ resetMediaForTabID:ToNSString(tab_id_)];
-  [controller_ handleRenderProcessTerminatedForTabID:ToNSString(tab_id_) errorCode:error_code];
-}
-
-/// A detached frame, such as an embed whose own process crashed, stops playing.
-void BrowserTabClient::OnFrameDetached(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame) {
-  CEF_REQUIRE_UI_THREAD();
-  if (frame) {
-    [controller_ forgetMediaFrame:frame->GetIdentifier().ToString() forTabID:ToNSString(tab_id_)];
-  }
-}
-
-namespace {
-
-/// Passwords, addresses and cards reported by a page in a tab or a Peek.
-bool HandleCredentialMessage(BrowserTabController *controller,
-                             NSString *tabID,
-                             CefRefPtr<CefFrame> frame,
-                             CefProcessId source_process,
-                             CefRefPtr<CefProcessMessage> message) {
-  if (source_process != PID_RENDERER || !frame) {
-    return false;
-  }
-  const std::string name = message->GetName().ToString();
-  if (name == shared::kPasswordFormMessage) {
-    [controller handlePasswordFormInFrame:frame forTabID:tabID];
-    return true;
-  }
-  if (name == shared::kAddressFormMessage) {
-    [controller handleAddressFormInFrame:frame forTabID:tabID];
-    return true;
-  }
-  if (name == shared::kCardFormMessage) {
-    [controller handleCardFormInFrame:frame forTabID:tabID];
-    return true;
-  }
-  if (name == shared::kAddressSubmittedMessage) {
-    [controller handleAddressSubmittedInFrame:frame
-                                         json:ToNSString(message->GetArgumentList()->GetString(0).ToString())
-                                     forTabID:tabID];
-    return true;
-  }
-  if (name == shared::kPasswordSubmittedMessage) {
-    CefRefPtr<CefListValue> values = message->GetArgumentList();
-    // The frame's own address decides whose password this is, never the page's word.
-    [controller handlePasswordSubmittedInFrame:frame
-                                      username:ToNSString(values->GetString(0).ToString())
-                                      password:ToNSString(values->GetString(1).ToString())
-                                      forTabID:tabID];
-    return true;
-  }
-  return false;
-}
-
-}  // namespace
-
-bool BrowserPeekClient::OnProcessMessageReceived(CefRefPtr<CefBrowser>,
-                                                 CefRefPtr<CefFrame> frame,
-                                                 CefProcessId source_process,
-                                                 CefRefPtr<CefProcessMessage> message) {
-  CEF_REQUIRE_UI_THREAD();
-  // A Peek has no tab for the model to compare a frame with, so only its page counts.
-  if (!frame || !frame->IsMain()) {
-    return false;
-  }
-  return HandleCredentialMessage(controller_,
-                                 [NSString stringWithFormat:@"peek-%d", session_id_],
-                                 frame,
-                                 source_process,
-                                 message);
-}
-
-bool BrowserTabClient::OnProcessMessageReceived(CefRefPtr<CefBrowser>,
-                                                CefRefPtr<CefFrame> frame,
-                                                CefProcessId source_process,
-                                                CefRefPtr<CefProcessMessage> message) {
-  CEF_REQUIRE_UI_THREAD();
-  if (HandleCredentialMessage(controller_, ToNSString(tab_id_), frame, source_process, message)) {
-    return true;
-  }
-  if (source_process == PID_RENDERER && frame && frame->IsMain() &&
-      message->GetName() == shared::kRendererProcessMessage) {
-    [controller_ noteRendererProcessID:message->GetArgumentList()->GetInt(0) forTabID:ToNSString(tab_id_)];
-    return true;
-  }
-  if (source_process == PID_RENDERER && frame && frame->IsMain() &&
-      message->GetName() == shared::kProtectedVideoMessage) {
-    CefRefPtr<CefListValue> values = message->GetArgumentList();
-    NSData *data = nil;
-    if (values->GetSize() > 1 && values->GetType(1) == VTYPE_BINARY) {
-      CefRefPtr<CefBinaryValue> binary = values->GetBinary(1);
-      NSMutableData *bytes = [NSMutableData dataWithLength:binary->GetSize()];
-      binary->GetData(bytes.mutableBytes, bytes.length, 0);
-      data = bytes;
-    }
-    [controller_ handleProtectedVideoMessage:ToNSString(values->GetString(0).ToString()) data:data forTabID:ToNSString(tab_id_)];
-    return true;
-  }
-  if (source_process == PID_RENDERER && frame && frame->IsMain() &&
-      message->GetName() == shared::kFairPlayMessage) {
-    [controller_ handleFairPlayMessage:ToNSString(message->GetArgumentList()->GetString(0).ToString())
-                              forTabID:ToNSString(tab_id_)];
-    return true;
-  }
-  if (source_process == PID_RENDERER && frame &&
-      message->GetName() == shared::kProtectedMediaFailedMessage) {
-    CefRefPtr<CefListValue> values = message->GetArgumentList();
-    [controller_ handleProtectedMediaFailureForTabID:ToNSString(tab_id_)
-                                           keySystem:ToNSString(values->GetString(0).ToString())
-                                              reason:ToNSString(values->GetString(1).ToString())];
-    return true;
-  }
-  if (source_process != PID_RENDERER || !frame || message->GetName() != shared::kMediaStateMessage) {
-    return false;
-  }
-  CefRefPtr<CefListValue> values = message->GetArgumentList();
-  if (values->GetSize() != static_cast<size_t>(shared::kMediaStateArgumentCount)) {
-    return true;
-  }
-  MediaFrameState state;
-  state.audible = values->GetBool(0);
-  state.playing = values->GetBool(1);
-  state.paused = values->GetBool(2);
-  state.video = values->GetBool(3);
-  state.hasPreviousTrack = values->GetBool(4);
-  state.hasNextTrack = values->GetBool(5);
-  state.pictureInPicture = values->GetBool(6);
-  state.canToggleMicrophone = values->GetBool(7);
-  state.canToggleCamera = values->GetBool(8);
-  state.microphoneActive = values->GetBool(9);
-  state.cameraActive = values->GetBool(10);
-  state.title = values->GetString(11).ToString();
-  [controller_ handleMediaState:state frameID:frame->GetIdentifier().ToString() forTabID:ToNSString(tab_id_)];
-  return true;
-}
-
-bool BrowserTabClient::OnBeforeBrowse(CefRefPtr<CefBrowser> browser,
-                                      CefRefPtr<CefFrame> frame,
-                                      CefRefPtr<CefRequest> request,
-                                      bool user_gesture,
-                                      bool is_redirect) {
-  CEF_REQUIRE_UI_THREAD();
-
-  if (!frame || !request) {
-    return false;
-  }
-
-  if (IsSignInCallbackURL(request->GetURL())) {
-    PostSignInCallback(request->GetURL());
-    return true;
-  }
-
-  if (frame->IsMain() && IsShareLinkURL(request->GetURL())) {
-    PostShareLink(request->GetURL());
-    return true;
-  }
-
-  // In any frame: sites hand an app link over from a redirect or a hidden frame.
-  if (HandOverExternalAppURL(request, [controller_ tabWindow])) {
-    return true;
-  }
-
-  if (!frame->IsMain()) {
-    return false;
-  }
-
-  if (allow_next_chromium_internal_navigation_ &&
-      IsChromiumInternalWindowURL(request->GetURL())) {
-    allow_next_chromium_internal_navigation_ = false;
-    return false;
-  }
-  allow_next_chromium_internal_navigation_ = false;
-
-  std::string redirectURL =
-      OpenArcURLForChromiumInternalURL(request->GetURL());
-  if (!redirectURL.empty()) {
-    frame->LoadURL(redirectURL);
-    return true;
-  }
-
-  if (IsOpenArcInternalWindowURL(request->GetURL())) {
-    std::string chromiumInternalURL =
-        ChromiumInternalWindowURLForOpenArcURL(request->GetURL());
-    if (chromiumInternalURL.empty()) {
-      if (IsOpenArcExtensionsURL(request->GetURL())) {
-        chromiumInternalURL = shared::kChromiumExtensionsURL;
-      } else if (IsOpenArcHistoryURL(request->GetURL())) {
-        chromiumInternalURL = shared::kChromiumHistoryURL;
-      } else if (IsOpenArcPasswordManagerURL(request->GetURL())) {
-        chromiumInternalURL = shared::kChromiumPasswordManagerURL;
-      } else if (IsOpenArcBookmarksURL(request->GetURL())) {
-        chromiumInternalURL = shared::kChromiumBookmarksURL;
-      } else {
-        chromiumInternalURL = shared::kChromiumSettingsURL;
-      }
-    }
-    allow_next_chromium_internal_navigation_ = true;
-    frame->LoadURL(chromiumInternalURL);
-    return true;
-  }
-
-  const int transition = request->GetTransitionType();
-  // A site that plays its video in WebKit: the page moves there. Back and
-  // Forward stay in Chromium, where the user went before.
-  if ((transition & TT_FORWARD_BACK_FLAG) == 0 && request->GetMethod() == "GET") {
-    BrowserTabController *controller = controller_;
-    NSString *tabID = ToNSString(tab_id_);
-    NSString *urlString = ToNSString(request->GetURL().ToString());
-    if (controller != nil && [controller shouldMoveNavigationToWebKitFromTabID:tabID toURLString:urlString]) {
-      __weak BrowserTabController *weakController = controller;
-      dispatch_async(dispatch_get_main_queue(), ^{
-        [weakController moveTabWithID:tabID toWebKitWithURLString:urlString];
-      });
-      return true;
-    }
-  }
-
-  // A clicked link or its server redirect, such as a site's outbound link
-  // page; not typed, restored, scripted or a form post.
-  const int qualifiers = TT_FORWARD_BACK_FLAG | TT_DIRECT_LOAD_FLAG | TT_CLIENT_REDIRECT_FLAG;
-  if (user_gesture && (transition & TT_SOURCE_MASK) == TT_LINK && (transition & qualifiers) == 0 &&
-      request->GetMethod() == "GET") {
-    BrowserTabController *controller = controller_;
-    NSString *urlString = ToNSString(request->GetURL().ToString());
-    if (controller != nil && [controller shouldPeekNavigationFromTabID:ToNSString(tab_id_) toURLString:urlString]) {
-      // After the engine has cancelled this navigation.
-      __weak BrowserTabController *weakController = controller;
-      dispatch_async(dispatch_get_main_queue(), ^{
-        [weakController showPeekWithURLString:urlString];
-      });
-      return true;
-    }
-  }
-
-  return false;
-}
-
-bool BrowserTabClient::OnOpenURLFromTab(
-    CefRefPtr<CefBrowser> browser,
-    CefRefPtr<CefFrame> frame,
-    const CefString &target_url,
-    WindowOpenDisposition target_disposition,
-    bool user_gesture) {
-  CEF_REQUIRE_UI_THREAD();
-
-  BrowserTabController *controller = controller_;
-  if (controller == nil) {
-    return false;
-  }
-
-  NSString *urlString = ToNSString(target_url.ToString());
-  // Shift-click asks for a new window; it opens in Peek.
-  if (target_disposition == CEF_WOD_NEW_WINDOW && user_gesture && BrowserPeekSettings.isEnabled) {
-    [controller showPeekWithURLString:urlString];
-    return true;
-  }
-  if (IsOptionCommandClick(target_disposition, user_gesture)) {
-    [controller showLittleWindowWithURLString:urlString];
-    return true;
-  }
-  return [controller openURLFromTabWithURLString:urlString
-                                     sourceTabID:ToNSString(tab_id_)
-                               targetDisposition:target_disposition];
-}
-
-void BrowserTabClient::OnFindResult(CefRefPtr<CefBrowser> browser,
-                                    int identifier,
-                                    int count,
-                                    const CefRect &selectionRect,
-                                    int activeMatchOrdinal,
-                                    bool finalUpdate) {
-  CEF_REQUIRE_UI_THREAD();
-  if (revealed_find_match_.Take(identifier, activeMatchOrdinal)) {
-    RevealFindMatch(browser, selectionRect);
-  }
-
-  BrowserTabController *controller = controller_;
-  if (controller == nil) {
-    return;
-  }
-
-  [controller handleFindResultForTabID:ToNSString(tab_id_)
-                            matchCount:count
-                    activeMatchOrdinal:activeMatchOrdinal
-                           finalUpdate:finalUpdate];
-}
-
-// Escape takes a page out of fullscreen before the page sees the key, as Chrome does.
-bool BrowserTabClient::OnPreKeyEvent(CefRefPtr<CefBrowser> browser,
-                                     const CefKeyEvent &event,
-                                     CefEventHandle,
-                                     bool *) {
-  CEF_REQUIRE_UI_THREAD();
-  constexpr int kEscapeKeyCode = 53;
-  if (browser && event.type == KEYEVENT_RAWKEYDOWN && event.native_key_code == kEscapeKeyCode &&
-      browser->GetHost()->IsFullscreen()) {
-    browser->GetHost()->ExitFullscreen(true);
-    return true;
-  }
-  return false;
-}
-
-// Command-Left and Command-Right go back and forward when the page leaves them
-// alone; a text field keeps them for moving the caret, since it handles them first.
-bool BrowserTabClient::OnKeyEvent(CefRefPtr<CefBrowser> browser,
-                                  const CefKeyEvent &event,
-                                  CefEventHandle) {
-  CEF_REQUIRE_UI_THREAD();
-  constexpr int kLeftArrowKeyCode = 123;
-  constexpr int kRightArrowKeyCode = 124;
-  const uint32_t modifiers =
-      event.modifiers & (EVENTFLAG_COMMAND_DOWN | EVENTFLAG_SHIFT_DOWN |
-                         EVENTFLAG_CONTROL_DOWN | EVENTFLAG_ALT_DOWN);
-  if (!browser || event.type != KEYEVENT_RAWKEYDOWN ||
-      modifiers != EVENTFLAG_COMMAND_DOWN) {
-    return false;
-  }
-  if (event.native_key_code == kLeftArrowKeyCode && browser->CanGoBack()) {
-    browser->GoBack();
-    return true;
-  }
-  if (event.native_key_code == kRightArrowKeyCode && browser->CanGoForward()) {
-    browser->GoForward();
-    return true;
-  }
-  return false;
-}
-
-bool BrowserTabClient::OnSetFocus(CefRefPtr<CefBrowser>, FocusSource source) {
-  CEF_REQUIRE_UI_THREAD();
-  if (source != FOCUS_SOURCE_NAVIGATION) {
-    return false;
-  }
-
-  BrowserTabController *controller = controller_;
-  return controller == nil ||
-         [controller shouldBlockNavigationFocusForTabID:ToNSString(tab_id_)];
-}
-
-void BrowserTabClient::OnGotFocus(CefRefPtr<CefBrowser>) {
-  CEF_REQUIRE_UI_THREAD();
-  // A click into another visible Split View pane makes it the active tab.
-  BrowserTabController *controller = controller_;
-  [controller handleFocusForTabID:ToNSString(tab_id_)];
-}
-
-bool BrowserTabClient::OnBeforeUnloadDialog(
-    CefRefPtr<CefBrowser> browser, const CefString &, bool is_reload,
-    CefRefPtr<CefJSDialogCallback> callback) {
-  CEF_REQUIRE_UI_THREAD();
-  // Navigation/reload and clients without a manual request keep CEF's default
-  // behavior. Only a tokenized manual close receives our native confirmation.
-  if (is_reload) return false;
-  BrowserTabController *controller = controller_;
-  return controller && [controller handleBeforeUnloadForTabID:ToNSString(tab_id_)
-                                                     browser:browser callback:callback];
-}
-
-namespace {
-
-/// Called off the main thread: the sheet waits for the main one.
-bool RequestAuthDialog(BrowserTabController *controller,
-                       NSString *tabID,
-                       const CefString &origin_url,
-                       const CefString &host,
-                       CefRefPtr<CefAuthCallback> callback) {
-  if (!controller) return false;
-  NSString *origin = ToNSString(origin_url.ToString());
-  NSString *hostName = ToNSString(host.ToString());
-  dispatch_async(dispatch_get_main_queue(), ^{
-    [controller presentAuthDialogForTabID:tabID host:hostName origin:origin callback:callback];
-  });
-  return true;
-}
-
-}  // namespace
-
-bool BrowserTabClient::GetAuthCredentials(CefRefPtr<CefBrowser>,
-                                          const CefString &origin_url,
-                                          bool,
-                                          const CefString &host,
-                                          int,
-                                          const CefString &,
-                                          const CefString &,
-                                          CefRefPtr<CefAuthCallback> callback) {
-  return RequestAuthDialog(controller_, ToNSString(tab_id_), origin_url, host, callback);
-}
-
-bool BrowserPeekClient::GetAuthCredentials(CefRefPtr<CefBrowser>,
-                                           const CefString &origin_url,
-                                           bool,
-                                           const CefString &host,
-                                           int,
-                                           const CefString &,
-                                           const CefString &,
-                                           CefRefPtr<CefAuthCallback> callback) {
-  return RequestAuthDialog(controller_, [NSString stringWithFormat:@"peek-%d", session_id_], origin_url, host, callback);
-}
-
-bool BrowserPeekClient::OnJSDialog(CefRefPtr<CefBrowser>,
-                                   const CefString &origin_url,
-                                   JSDialogType dialog_type,
-                                   const CefString &message_text,
-                                   const CefString &default_prompt_text,
-                                   CefRefPtr<CefJSDialogCallback> callback,
-                                   bool &) {
-  CEF_REQUIRE_UI_THREAD();
-  BrowserTabController *controller = controller_;
-  if (!controller) return false;
-  [controller presentPageDialogForTabID:[NSString stringWithFormat:@"peek-%d", session_id_]
-                                   kind:static_cast<NSInteger>(dialog_type)
-                                 origin:ToNSString(origin_url.ToString())
-                                message:ToNSString(message_text.ToString())
-                            defaultText:ToNSString(default_prompt_text.ToString())
-                               callback:callback];
-  return true;
-}
-
-void BrowserPeekClient::OnResetDialogState(CefRefPtr<CefBrowser>) {
-  CEF_REQUIRE_UI_THREAD();
-  [controller_ cancelPageDialogForTabID:[NSString stringWithFormat:@"peek-%d", session_id_]];
-}
-
-bool BrowserTabClient::OnJSDialog(CefRefPtr<CefBrowser>,
-                                  const CefString &origin_url,
-                                  JSDialogType dialog_type,
-                                  const CefString &message_text,
-                                  const CefString &default_prompt_text,
-                                  CefRefPtr<CefJSDialogCallback> callback,
-                                  bool &) {
-  CEF_REQUIRE_UI_THREAD();
-  BrowserTabController *controller = controller_;
-  if (!controller) return false;
-  [controller presentPageDialogForTabID:ToNSString(tab_id_)
-                                   kind:static_cast<NSInteger>(dialog_type)
-                                 origin:ToNSString(origin_url.ToString())
-                                message:ToNSString(message_text.ToString())
-                            defaultText:ToNSString(default_prompt_text.ToString())
-                               callback:callback];
-  return true;
-}
-
-void BrowserTabClient::OnResetDialogState(CefRefPtr<CefBrowser> browser) {
-  CEF_REQUIRE_UI_THREAD();
-  BrowserTabController *controller = controller_;
-  [controller cancelPageDialogForTabID:ToNSString(tab_id_)];
-  [controller resetCloseDialogForTabID:ToNSString(tab_id_) browser:browser];
-}
-
-void BrowserTabClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
-  CEF_REQUIRE_UI_THREAD();
-
-  shared::ClientManager::GetInstance()->OnAfterCreated(browser);
-
-  BrowserTabController *controller = controller_;
-  if (controller == nil) {
-    browser->GetHost()->CloseBrowser(false);
-    return;
-  }
-
-  if (controller.autoResizesPages) {
-    browser->GetHost()->SetAutoResizeEnabled(true, CefSize(25, 25), CefSize(800, 600));
-  }
-  [controller handleBrowserCreated:browser forTabID:ToNSString(tab_id_)];
-}
-
-bool BrowserTabClient::OnAutoResize(CefRefPtr<CefBrowser> browser,
-                                    const CefSize& new_size) {
-  CEF_REQUIRE_UI_THREAD();
-  BrowserTabController *controller = controller_;
-  if (controller.onPageContentSizeChange != nil) {
-    controller.onPageContentSizeChange(NSMakeSize(new_size.width, new_size.height));
-  }
-  return true;
-}
-
-bool BrowserTabClient::DoClose(CefRefPtr<CefBrowser> browser) {
-  CEF_REQUIRE_UI_THREAD();
-  shared::ClientManager::GetInstance()->DoClose(browser);
-
-  NSView *browserView = BrowserViewForBrowser(browser);
-  if (browserView != nil) {
-    // Embedded child browsers must tear down their host NSView here. Returning
-    // false asks CEF to close the top-level NSWindow instead, which blocks our
-    // tab-level shutdown flow and can deadlock app quit.
-    BrowserTabController *controller = controller_;
-    if (controller != nil) {
-      [controller removeClosingPageView:browserView forTabID:ToNSString(tab_id_)];
-    } else {
-      [browserView removeFromSuperview];
-    }
-    return true;
-  }
-
-  return false;
-}
-
-void BrowserTabClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
-  CEF_REQUIRE_UI_THREAD();
-
-  shared::ClientManager::GetInstance()->OnBeforeClose(browser);
-
-  BrowserTabController *controller = controller_;
-  if (controller == nil) {
-    return;
-  }
-
-  [controller cancelDialogsForTabID:ToNSString(tab_id_)];
-  [controller handleBrowserClosed:browser forTabID:ToNSString(tab_id_)];
-}
-
-bool BrowserTabClient::OnBeforePopup(
-    CefRefPtr<CefBrowser> browser,
-    CefRefPtr<CefFrame> frame,
-    int popup_id,
-    const CefString &target_url,
-    const CefString &target_frame_name,
-    WindowOpenDisposition target_disposition,
-    bool user_gesture,
-    const CefPopupFeatures &popupFeatures,
-    CefWindowInfo &windowInfo,
-    CefRefPtr<CefClient> &client,
-    CefBrowserSettings &settings,
-    CefRefPtr<CefDictionaryValue> &extra_info,
-    bool *no_javascript_access) {
-  CEF_REQUIRE_UI_THREAD();
-
-  BrowserTabController *controller = controller_;
-  if (controller == nil) {
-    return false;
-  }
-
-  NSString *urlString = ToNSString(target_url.ToString());
-  if (target_disposition == CEF_WOD_NEW_WINDOW && user_gesture && BrowserPeekSettings.isEnabled) {
-    [controller showPeekWithURLString:urlString];
-    return true;
-  }
-  if (IsOptionCommandClick(target_disposition, user_gesture)) {
-    [controller showLittleWindowWithURLString:urlString];
-    return true;
-  }
-  if ((target_disposition == CEF_WOD_NEW_POPUP || target_disposition == CEF_WOD_NEW_FOREGROUND_TAB) &&
-      [controller adoptPopupWithURLString:urlString
-                                   opener:browser
-                              openerTabID:ToNSString(tab_id_)
-                                  popupID:popup_id
-                               windowInfo:windowInfo
-                                   client:client]) {
-    return false;
-  }
-  return [controller openURLFromTabWithURLString:urlString
-                                    sourceTabID:ToNSString(tab_id_)
-                              targetDisposition:target_disposition];
-}
-
-void BrowserTabClient::OnBeforePopupAborted(CefRefPtr<CefBrowser> browser, int popup_id) {
-  CEF_REQUIRE_UI_THREAD();
-  [controller_ handlePopupAbortedForOpener:browser popupID:popup_id];
-}
-
-/// Chromium's permission prompts (location, notifications, clipboard and
-/// others) go to the page's prompt; Chromium remembers the answer.
-bool RequestSitePermissionPrompt(BrowserTabController *controller,
-                                 NSString *tabID,
-                                 uint64_t prompt_id,
-                                 const CefString &requesting_origin,
-                                 uint32_t requested_permissions,
-                                 CefRefPtr<CefPermissionPromptCallback> callback) {
-  NSArray<NSString *> *kinds = SitePermissionKindsForPrompt(requested_permissions);
-  if (controller == nil || kinds.count == 0) {
-    return false;
-  }
-  PendingSitePermission pending;
-  pending.promptCallback = callback;
-  pending.promptID = prompt_id;
-  [controller requestSitePermissionForTabID:tabID
-                                     origin:ToNSString(requesting_origin.ToString())
-                                      kinds:kinds
-                                    pending:pending];
-  return true;
-}
-
-/// Camera and microphone from getUserMedia. Alloy-style CEF denies them by
-/// default, so they go to the page's prompt. Screen sharing needs a source
-/// picker OpenArc does not have and keeps the default denial.
-bool RequestSiteMediaAccess(BrowserTabController *controller,
-                            NSString *tabID,
-                            const CefString &requesting_origin,
-                            uint32_t requested_permissions,
-                            CefRefPtr<CefMediaAccessCallback> callback) {
-  if (controller != nil && (requested_permissions & CEF_MEDIA_PERMISSION_DESKTOP_VIDEO_CAPTURE)) {
-    [controller presentScreenSharePickerForTabID:tabID
-                                          origin:ToNSString(requesting_origin.ToString())
-                                        callback:callback];
-    return true;
-  }
-  if (controller == nil || requested_permissions == 0 ||
-      (requested_permissions & ~kDeviceMediaPermissions) != 0) {
-    return false;
-  }
-  PendingSitePermission pending;
-  pending.mediaCallback = callback;
-  pending.mediaPermissions = requested_permissions;
-  [controller requestSitePermissionForTabID:tabID
-                                     origin:ToNSString(requesting_origin.ToString())
-                                      kinds:SitePermissionKindsForMedia(requested_permissions)
-                                    pending:pending];
-  return true;
-}
-
-bool BrowserTabClient::OnShowPermissionPrompt(
-    CefRefPtr<CefBrowser>,
-    uint64_t prompt_id,
-    const CefString &requesting_origin,
-    uint32_t requested_permissions,
-    CefRefPtr<CefPermissionPromptCallback> callback) {
-  CEF_REQUIRE_UI_THREAD();
-  return RequestSitePermissionPrompt(controller_, ToNSString(tab_id_), prompt_id, requesting_origin,
-                                     requested_permissions, callback);
-}
-
-void BrowserTabClient::OnDismissPermissionPrompt(CefRefPtr<CefBrowser>,
-                                                 uint64_t prompt_id,
-                                                 cef_permission_request_result_t) {
-  CEF_REQUIRE_UI_THREAD();
-  [controller_ dismissSitePermissionPromptWithID:prompt_id];
-}
-
-bool BrowserTabClient::OnRequestMediaAccessPermission(
-    CefRefPtr<CefBrowser>,
-    CefRefPtr<CefFrame>,
-    const CefString &requesting_origin,
-    uint32_t requested_permissions,
-    CefRefPtr<CefMediaAccessCallback> callback) {
-  CEF_REQUIRE_UI_THREAD();
-  return RequestSiteMediaAccess(controller_, ToNSString(tab_id_), requesting_origin, requested_permissions,
-                                callback);
-}
-
-/// Peek cards and small windows ask like tabs; their prompt shows in
-/// the card.
-void BrowserPeekClient::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, TransitionType) {
-  CEF_REQUIRE_UI_THREAD();
-  if (!frame) {
-    return;
-  }
-  if (frame->IsMain()) {
-    [controller_ cancelMediaSitePermissionsForTabID:PeekSitePermissionTabID(session_id_)];
-  }
-  RunDocumentStartScripts(controller_, nil, browser, frame);
-  if (frame->IsMain()) {
-    [[controller_ peekPanelForSessionID:session_id_] revealPage];
-  }
-}
-
-bool BrowserPeekClient::OnShowPermissionPrompt(
-    CefRefPtr<CefBrowser>,
-    uint64_t prompt_id,
-    const CefString &requesting_origin,
-    uint32_t requested_permissions,
-    CefRefPtr<CefPermissionPromptCallback> callback) {
-  CEF_REQUIRE_UI_THREAD();
-  return RequestSitePermissionPrompt(controller_, PeekSitePermissionTabID(session_id_), prompt_id,
-                                     requesting_origin, requested_permissions, callback);
-}
-
-void BrowserPeekClient::OnDismissPermissionPrompt(CefRefPtr<CefBrowser>,
-                                                  uint64_t prompt_id,
-                                                  cef_permission_request_result_t) {
-  CEF_REQUIRE_UI_THREAD();
-  [controller_ dismissSitePermissionPromptWithID:prompt_id];
-}
-
-bool BrowserPeekClient::OnRequestMediaAccessPermission(
-    CefRefPtr<CefBrowser>,
-    CefRefPtr<CefFrame>,
-    const CefString &requesting_origin,
-    uint32_t requested_permissions,
-    CefRefPtr<CefMediaAccessCallback> callback) {
-  CEF_REQUIRE_UI_THREAD();
-  return RequestSiteMediaAccess(controller_, PeekSitePermissionTabID(session_id_), requesting_origin,
-                                requested_permissions, callback);
-}
-
-bool BrowserPeekClient::OnSetFocus(CefRefPtr<CefBrowser>, FocusSource source) {
-  CEF_REQUIRE_UI_THREAD();
-  // A loading page must not take the keys from the small window's address field.
-  return source == FOCUS_SOURCE_NAVIGATION && [controller_ isPeekSessionEditingAddress:session_id_];
-}
-
-void BrowserPeekClient::OnAddressChange(CefRefPtr<CefBrowser>,
-                                        CefRefPtr<CefFrame> frame,
-                                        const CefString &url) {
-  CEF_REQUIRE_UI_THREAD();
-  if (frame && frame->IsMain()) {
-    [controller_ handlePeekAddressChange:ToNSString(url.ToString()) session:session_id_];
-  }
-}
-
-bool BrowserPeekClient::OnBeforeDownload(CefRefPtr<CefBrowser> browser,
-                                         CefRefPtr<CefDownloadItem> download_item,
-                                         const CefString &suggested_name,
-                                         CefRefPtr<CefBeforeDownloadCallback> callback) {
-  CEF_REQUIRE_UI_THREAD();
-  return HandleBeforeDownload(controller_, download_item, suggested_name, callback);
-}
-
-void BrowserPeekClient::OnDownloadUpdated(CefRefPtr<CefBrowser>,
-                                          CefRefPtr<CefDownloadItem> download_item,
-                                          CefRefPtr<CefDownloadItemCallback> callback) {
-  CEF_REQUIRE_UI_THREAD();
-  RememberDownloadCallback(download_item, callback);
-  HandleDownloadUpdated(controller_, download_item);
-}
-
-bool BrowserPeekClient::OnPreKeyEvent(CefRefPtr<CefBrowser>,
-                                      const CefKeyEvent &event,
-                                      CefEventHandle,
-                                      bool *) {
-  CEF_REQUIRE_UI_THREAD();
-  // Escape closes a Peek card; the small window leaves it to the page.
-  BrowserTabController *controller = controller_;
-  if (event.type == KEYEVENT_RAWKEYDOWN && event.windows_key_code == 0x1B && controller != nil &&
-      ![controller isPeekSessionStandalone:session_id_]) {
-    // Close after this key event returns, not inside the engine callback.
-    __weak BrowserTabController *weakController = controller;
-    const int sessionID = session_id_;
-    dispatch_async(dispatch_get_main_queue(), ^{
-      [weakController closePeekSessionByUser:sessionID];
-    });
-    return true;
-  }
-  return false;
-}
-
-void BrowserPeekClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
-  CEF_REQUIRE_UI_THREAD();
-  shared::ClientManager::GetInstance()->OnAfterCreated(browser);
-  BrowserTabController *controller = controller_;
-  if (controller == nil) {
-    browser->GetHost()->CloseBrowser(true);
-    return;
-  }
-  [controller handlePeekCreated:browser session:session_id_];
-}
-
-bool BrowserPeekClient::DoClose(CefRefPtr<CefBrowser> browser) {
-  CEF_REQUIRE_UI_THREAD();
-  shared::ClientManager::GetInstance()->DoClose(browser);
-  // The page is an embedded child view, like a tab: tear the view down here
-  // instead of letting CEF close the parent window.
-  NSView *browserView = BrowserViewForBrowser(browser);
-  if (browserView != nil) {
-    [browserView removeFromSuperview];
-    return true;
-  }
-  return false;
-}
-
-void BrowserPeekClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
-  CEF_REQUIRE_UI_THREAD();
-  shared::ClientManager::GetInstance()->OnBeforeClose(browser);
-  [controller_ cancelDialogsForTabID:[NSString stringWithFormat:@"peek-%d", session_id_]];
-  [controller_ handlePeekClosed:browser session:session_id_];
-}
-
-void BrowserPeekClient::OnRenderProcessTerminated(CefRefPtr<CefBrowser>,
-                                                  TerminationStatus,
-                                                  int,
-                                                  const CefString &) {
-  CEF_REQUIRE_UI_THREAD();
-  // A crashed page would leave an empty card.
-  __weak BrowserTabController *controller = controller_;
-  const int sessionID = session_id_;
-  dispatch_async(dispatch_get_main_queue(), ^{
-    [controller closePeekSession:sessionID];
-  });
-}
-
-// A sign-in in a small window ends at the app's callback, which closes it.
-bool BrowserPeekClient::OnBeforeBrowse(CefRefPtr<CefBrowser>,
-                                       CefRefPtr<CefFrame> frame,
-                                       CefRefPtr<CefRequest> request,
-                                       bool,
-                                       bool) {
-  CEF_REQUIRE_UI_THREAD();
-  if (frame && request && HandOverExternalAppURL(request, NSApp.keyWindow)) {
-    return true;
-  }
-  if (frame && frame->IsMain() && request && IsShareLinkURL(request->GetURL())) {
-    PostShareLink(request->GetURL());
-    return true;
-  }
-  if (!frame || !frame->IsMain() || !request || !IsSignInCallbackURL(request->GetURL())) {
-    return false;
-  }
-  PostSignInCallback(request->GetURL());
-  __weak BrowserTabController *controller = controller_;
-  const int sessionID = session_id_;
-  dispatch_async(dispatch_get_main_queue(), ^{
-    [controller closePeekSession:sessionID];
-  });
-  return true;
-}
-
-bool BrowserPeekClient::OnOpenURLFromTab(CefRefPtr<CefBrowser>,
-                                         CefRefPtr<CefFrame>,
-                                         const CefString &target_url,
-                                         WindowOpenDisposition target_disposition,
-                                         bool) {
-  CEF_REQUIRE_UI_THREAD();
-  if (target_disposition == CEF_WOD_CURRENT_TAB) {
-    return false;
-  }
-  BrowserTabController *controller = controller_;
-  [controller openURLFromTabWithURLString:ToNSString(target_url.ToString())
-                              sourceTabID:@""
-                        targetDisposition:CEF_WOD_NEW_FOREGROUND_TAB];
-  return true;
-}
-
-bool BrowserPeekClient::OnBeforePopup(CefRefPtr<CefBrowser> browser,
-                                      CefRefPtr<CefFrame>,
-                                      int popup_id,
-                                      const CefString &target_url,
-                                      const CefString &,
-                                      WindowOpenDisposition target_disposition,
-                                      bool,
-                                      const CefPopupFeatures &,
-                                      CefWindowInfo &windowInfo,
-                                      CefRefPtr<CefClient> &client,
-                                      CefBrowserSettings &,
-                                      CefRefPtr<CefDictionaryValue> &,
-                                      bool *) {
-  CEF_REQUIRE_UI_THREAD();
-  // A link or script that opens a new window from the card becomes a tab; a script's keeps its opener.
-  BrowserTabController *controller = controller_;
-  NSString *urlString = ToNSString(target_url.ToString());
-  if ((target_disposition == CEF_WOD_NEW_POPUP || target_disposition == CEF_WOD_NEW_FOREGROUND_TAB) &&
-      [controller adoptPopupWithURLString:urlString
-                                   opener:browser
-                              openerTabID:nil
-                                  popupID:popup_id
-                               windowInfo:windowInfo
-                                   client:client]) {
-    return false;
-  }
-  [controller openURLFromTabWithURLString:urlString
-                              sourceTabID:@""
-                        targetDisposition:CEF_WOD_NEW_FOREGROUND_TAB];
-  return true;
-}
-
-void BrowserPeekClient::OnBeforePopupAborted(CefRefPtr<CefBrowser> browser, int popup_id) {
-  CEF_REQUIRE_UI_THREAD();
-  [controller_ handlePopupAbortedForOpener:browser popupID:popup_id];
 }
 
 }  // namespace

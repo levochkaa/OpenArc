@@ -318,10 +318,6 @@ import Foundation
         controller.printActiveTab()
     }
 
-    func castActiveTab() {
-        controller.castActiveTab()
-    }
-
     func activeTabCertificateChain() -> [Data] {
         controller.activeTabCertificateChain()
     }
@@ -427,20 +423,6 @@ import Foundation
         controller.setAgentTabIDs(tabIDs)
     }
 
-    func reportExtensionTabs(windowKey: String, focused: Bool, tabs: [BrowserExtensionTabReport]) {
-        controller.reportExtensionTabs(
-            forWindowKey: windowKey,
-            focused: focused,
-            tabs: tabs.map {
-                ["tabID": $0.tabID, "index": $0.index, "active": $0.isActive, "pinned": $0.isPinned]
-            },
-        )
-    }
-
-    func tabID(forBrowserIdentifier browserIdentifier: Int32) -> String? {
-        controller.tabID(forBrowserIdentifier: browserIdentifier)
-    }
-
     func translateTab(withID tabID: String, toLanguage language: String) -> BrowserPageTranslationStart {
         BrowserPageTranslationStart(rawValue: controller.translateTab(withID: tabID, toLanguage: language)) ??
             .unavailable
@@ -543,7 +525,7 @@ import Foundation
         }
     }
 
-    func prepareForCefShutdown() {
+    func prepareForEngineShutdown() {
         onTabCreated = nil
         onTabCreationStateChanged = nil
         onTabUpdated = nil
@@ -560,7 +542,7 @@ import Foundation
         onTabActivationRequested = nil
         onSplitResized = nil
         onSplitPaneLayout = nil
-        controller.prepareForCefShutdown()
+        controller.prepareForEngineShutdown()
     }
 }
 

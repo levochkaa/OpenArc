@@ -57,13 +57,9 @@ enum BrowserStrings {
         "browser.settings.engine",
         comment: "Settings pop-up: the engine that draws pages.",
     )
-    static let settingsEngineCEF = NSLocalizedString(
-        "browser.settings.engine.cef",
-        comment: "Engine pop-up item: CEF, the standard engine.",
-    )
     static let settingsEngineChrome = NSLocalizedString(
         "browser.settings.engine.chrome_option",
-        comment: "Engine pop-up item: Chrome's own engine.",
+        comment: "Engine pop-up item: Chrome's own engine, the standard one.",
     )
     static let settingsEngineWebKit = NSLocalizedString(
         "browser.settings.engine.webkit_option",
@@ -201,19 +197,6 @@ enum BrowserStrings {
     static let webKitDialogTitle = NSLocalizedString(
         "browser.webkit.dialog.title",
         comment: "Title of a page's alert without a host.",
-    )
-    static let beforeUnloadTitle = NSLocalizedString(
-        "browser.before_unload.title",
-        comment: "Manual tab close confirmation.",
-    )
-    static let beforeUnloadMessage = NSLocalizedString(
-        "browser.before_unload.message",
-        comment: "Unsaved webpage warning.",
-    )
-    static let beforeUnloadKeepTab = NSLocalizedString("browser.before_unload.keep", comment: "Cancel closing the tab.")
-    static let beforeUnloadCloseTab = NSLocalizedString(
-        "browser.before_unload.close",
-        comment: "Confirm closing the tab.",
     )
 
     static let archiveTitle = NSLocalizedString(
@@ -2473,14 +2456,6 @@ enum BrowserStrings {
         "browser.pinned_tab_folder.turn_into_space",
         comment: "Folder menu. The folder's name.",
     )
-    nonisolated static let javaScriptDialogSays = NSLocalizedString(
-        "browser.js_dialog.says",
-        comment: "A page's alert. The site's name.",
-    )
-    nonisolated static let javaScriptDialogPageSays = NSLocalizedString(
-        "browser.js_dialog.page_says",
-        comment: "A page's alert with no site name.",
-    )
     static let menuGettingStarted = NSLocalizedString("browser.menu.getting_started", comment: "Help menu.")
     static let menuTroubleshooting = NSLocalizedString("browser.menu.troubleshooting", comment: "Help menu.")
     static let menuRecordTrace = NSLocalizedString("browser.menu.record_trace", comment: "Help menu.")
@@ -2511,13 +2486,6 @@ enum BrowserStrings {
     static let traceRecording = NSLocalizedString("browser.trace.recording", comment: "Record Trace window.")
     static let traceNote = NSLocalizedString("browser.trace.note", comment: "Record Trace window.")
     static let traceSeconds = NSLocalizedString("browser.trace.seconds", comment: "Record Trace window: 15 seconds.")
-    static let authDialogTitle = NSLocalizedString("browser.auth.title", comment: "Sign-in sheet. The site's name.")
-    static let authDialogPrivate = NSLocalizedString("browser.auth.private", comment: "Sign-in sheet.")
-    static let authDialogNotPrivate = NSLocalizedString("browser.auth.not_private", comment: "Sign-in sheet.")
-    static let authDialogUsername = NSLocalizedString("browser.auth.username", comment: "Sign-in sheet.")
-    static let authDialogPassword = NSLocalizedString("browser.auth.password", comment: "Sign-in sheet.")
-    static let authDialogSignIn = NSLocalizedString("browser.auth.sign_in", comment: "Sign-in sheet.")
-    static let javaScriptDialogOK = NSLocalizedString("browser.js_dialog.ok", comment: "A page's alert.")
     static let javaScriptDialogCancel = NSLocalizedString("browser.js_dialog.cancel", comment: "A page's alert.")
     static let addressSaveTitle = NSLocalizedString("browser.address.save_title", comment: "Prompt.")
     static let addressFillTitle = NSLocalizedString("browser.address.fill_title", comment: "Prompt.")
@@ -2622,7 +2590,6 @@ enum BrowserStrings {
     static let menuAppearance = NSLocalizedString("browser.menu.appearance", comment: "View submenu.")
     static let menuCollapsePinnedTabs = NSLocalizedString("browser.menu.collapse_pinned", comment: "View menu item.")
     static let menuExpandPinnedTabs = NSLocalizedString("browser.menu.expand_pinned", comment: "View menu item.")
-    static let menuCast = NSLocalizedString("browser.menu.cast", comment: "View menu item.")
     static let menuDeveloper = NSLocalizedString("browser.menu.developer", comment: "View submenu.")
     static let devToolsDockRight = NSLocalizedString(
         "browser.devtools.dock_right", comment: "Docked Developer Tools edge menu: put them at the page's right.",
@@ -2944,11 +2911,6 @@ enum BrowserStrings {
     static let webAppEditMenu = NSLocalizedString(
         "browser.web_app.edit_menu",
         comment: "Edit submenu title in a web app's More menu.",
-    )
-
-    static let webAppCastAction = NSLocalizedString(
-        "browser.web_app.cast_action",
-        comment: "Cast menu item in a web app.",
     )
 
     static let webAppMoreAction = NSLocalizedString(

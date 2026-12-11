@@ -13,15 +13,13 @@
 
 namespace {
 
-bool gCEFLoaded = false;
 // The engine new pages open on: the launch engine, until the engine setting moves the app to another one.
-BrowserEngine gActivePageEngine = BrowserEngineCef;
+BrowserEngine gActivePageEngine = BrowserEngineChrome;
 
 }  // namespace
 
 void BrowserMarkLaunchEngine(int raw_engine) {
   gActivePageEngine = static_cast<BrowserEngine>(raw_engine);
-  gCEFLoaded = gActivePageEngine == BrowserEngineCef;
 }
 
 int BrowserUsesWebKitEngine(void) {
@@ -32,10 +30,6 @@ int BrowserUsesLadybirdEngine(void) {
   return gActivePageEngine == BrowserEngineLadybird ? 1 : 0;
 }
 
-int BrowserUsesCEF(void) {
-  return gCEFLoaded ? 1 : 0;
-}
-
 int BrowserActivePageEngine(void) {
   return static_cast<int>(gActivePageEngine);
 }
@@ -44,10 +38,8 @@ int BrowserCanActivatePageEngine(int raw_engine) {
   switch (static_cast<BrowserEngine>(raw_engine)) {
     case BrowserEngineWebKit:
       return 1;
-    case BrowserEngineCef:
-      return gCEFLoaded ? 1 : 0;
     case BrowserEngineChrome:
-      return BrowserUsesChromeEngine();
+      return BrowserUsesChromium();
     case BrowserEngineLadybird:
       return BrowserLadybirdEngineLoaded() || BrowserEngineChoice.isLadybirdEngineAvailable ? 1 : 0;
   }
@@ -85,7 +77,7 @@ int BrowserRunWebKitEngine(int argc, char* argv[]) {
     BrowserCreateApplication();
     BrowserContextInitialized();
     [NSApp run];
-    BrowserPrepareApplicationForCefShutdown();
+    BrowserPrepareApplicationForEngineShutdown();
   }
   return 0;
 }

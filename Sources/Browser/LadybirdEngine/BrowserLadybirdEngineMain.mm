@@ -146,7 +146,7 @@ int BrowserLoadLadybirdEngine(void) {
     return 1;
   }
   NSString* cache_root = nil;
-  if (!BrowserLoadRuntimeConfiguration(nullptr, nullptr, &cache_root, nullptr)) {
+  if (!BrowserLoadRuntimeConfiguration(nullptr, &cache_root, nullptr)) {
     return 0;
   }
   void* handle = OpenLadybirdFramework();

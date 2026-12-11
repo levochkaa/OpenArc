@@ -150,8 +150,8 @@ typedef NS_ENUM(NSInteger, BrowserTabCloseRequestOutcome) {
     didResizeSplitWithTabIDs:(NSArray<NSString *> *)tabIDs
                    fractions:(NSArray<NSNumber *> *)fractions;
 // A tab's page asks for permissions: `kinds` are BrowserSitePermissionKind raw
-// values. `mediaAccess` marks camera and microphone, which CEF leaves to the
-// app; Chromium remembers the answers to the others. Answer with
+// values; Chromium remembers the answers. `mediaAccess` marks a camera and microphone request whose answer
+// the app keeps itself; the Chrome engine's prompts never set it. Answer with
 // resolveSitePermissionRequest:allowed:.
 - (void)browserTabController:(BrowserTabController *)controller
     didRequestSitePermission:(NSInteger)requestID
@@ -167,8 +167,8 @@ typedef NS_ENUM(NSInteger, BrowserTabCloseRequestOutcome) {
 - (void)browserTabController:(BrowserTabController *)controller
     renderProcessTerminatedForTabWithID:(NSString *)tabID
                               errorCode:(NSInteger)errorCode;
-// The tab's pages started, paused or stopped playing media. The renderer
-// reports it, since CEF has no audible signal: audible media has sound,
+// The tab's pages started, paused or stopped playing media, as the page
+// reports it: audible media has sound,
 // paused media can resume, video is visible; the tracks and title come
 // from the page's Media Session.
 - (void)browserTabController:(BrowserTabController *)controller
@@ -258,7 +258,7 @@ typedef NS_ENUM(NSInteger, BrowserTabCloseRequestOutcome) {
 + (instancetype)new NS_UNAVAILABLE;
 
 - (NSString *)createTabWithURLString:(NSString *)urlString makeActive:(BOOL)makeActive;
-// YES means a failed record admitted a retry, even if CEF refuses it again.
+// YES means a failed record admitted a retry, even if the engine refuses it again.
 // Creating, ready, removed and unknown records are not eligible.
 - (BOOL)retryTabCreationWithID:(NSString *)tabID urlString:(NSString *)urlString
     NS_SWIFT_NAME(retryTabCreation(withID:urlString:));
@@ -292,12 +292,6 @@ typedef NS_ENUM(NSInteger, BrowserTabCloseRequestOutcome) {
 /// Tabs an agent drives, kept drawn below the shown page like warm tabs, so the page
 /// counts as visible and takes the engine's own input.
 - (void)setAgentTabIDs:(NSArray<NSString *> *)tabIDs;
-/// `tabs` holds tabID, index, active and pinned. Pages without a live browser
-/// are left out. Repeating the same report does nothing.
-- (void)reportExtensionTabsForWindowKey:(NSString *)windowKey
-                                focused:(BOOL)focused
-                                   tabs:(NSArray<NSDictionary<NSString *, id> *> *)tabs;
-- (nullable NSString *)tabIDForBrowserIdentifier:(int)browserIdentifier;
 /// 0: cannot translate, 1: started, 2: already in that language.
 - (NSInteger)translateTabWithID:(NSString *)tabID toLanguage:(NSString *)language;
 - (void)revertTranslationForTabWithID:(NSString *)tabID;
@@ -415,7 +409,6 @@ typedef NS_ENUM(NSInteger, BrowserTabCloseRequestOutcome) {
     NS_SWIFT_NAME(captureActiveTabRegionToPasteboard(fraction:));
 - (void)pasteAndMatchStyleActiveTab;
 - (void)printActiveTab;
-- (void)castActiveTab;
 /// The certificate of the active page's connection, then its issuers, as DER;
 /// empty without a secure connection.
 - (NSArray<NSData *> *)activeTabCertificateChain;
@@ -452,7 +445,7 @@ typedef NS_ENUM(NSInteger, BrowserTabCloseRequestOutcome) {
 - (NSString *)adoptTabPage:(BrowserTabPageTransfer *)transfer makeActive:(BOOL)makeActive
     NS_SWIFT_NAME(adoptTabPage(_:makeActive:));
 - (void)closeAllTabs;
-- (void)prepareForCefShutdown;
+- (void)prepareForEngineShutdown;
 - (void)hostViewDidLayout;
 
 @end

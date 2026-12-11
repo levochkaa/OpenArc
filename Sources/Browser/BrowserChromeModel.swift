@@ -699,8 +699,7 @@ enum BrowserWindowMode: Equatable {
     /// Answers this window's waiting requests that another window's answer covers.
     private var sitePermissionDecisionsObservation: AnyCancellable?
     private var boostsObservation: AnyCancellable?
-    private var extensionTabsObservation: AnyCancellable?
-    private let extensionWindowKey = UUID().uuidString
+    private var warmTabsObservation: AnyCancellable?
 
     /// Spaces colored in this session; a stored projection never overrides them.
     private var locallyColoredSpaceIDs = Set<String>()
@@ -829,10 +828,6 @@ enum BrowserWindowMode: Equatable {
     }
 
     var canPrintPage: Bool {
-        canCreateTab && selectedTabID != nil
-    }
-
-    var canCastPage: Bool {
         canCreateTab && selectedTabID != nil
     }
 
@@ -1365,17 +1360,14 @@ enum BrowserWindowMode: Equatable {
         self.boostsObservation = BrowserBoostCatalog.shared.changes.sink { [weak self] change in
             MainActor.assumeIsolated { self?.applyBoostChange(from: change.old, to: change.new) }
         }
-        let center = NotificationCenter.default
-        self.extensionTabsObservation = $tabs.map { _ in () }
+        self.warmTabsObservation = $tabs.map { _ in () }
             .merge(
                 with: $selectedTabID.map { _ in () },
                 $spaces.map { _ in () },
-                center.publisher(for: NSWindow.didBecomeKeyNotification).map { _ in () },
-                center.publisher(for: NSWindow.didResignKeyNotification).map { _ in () },
             )
             .debounce(for: .milliseconds(100), scheduler: RunLoop.main)
             .sink { [weak self] _ in
-                MainActor.assumeIsolated { self?.reportExtensionTabs() }
+                MainActor.assumeIsolated { self?.reportWarmTabs() }
             }
         tabDriver.onOpenPeekInSpace = { [weak self] urlString, spaceID in
             guard let self, let url = URL(string: urlString), !openURL(url, inSpaceWithID: spaceID) else { return }
@@ -1424,12 +1416,6 @@ enum BrowserWindowMode: Equatable {
         coreTranslationLanguage(preferred: language)
     }
 
-    /// Finished pages of this window, in sidebar order. Pages still being
-    /// created have nothing for an extension to reach.
-    nonisolated static func extensionTabReports(tabs: [Tab], selectedTabID: String?) -> [BrowserExtensionTabReport] {
-        extensionTabReports(in: CoreTabList(tabs), tabs: tabs, selectedTabID: selectedTabID)
-    }
-
     /// The shown tab of each other Space, most recently used first, up to four.
     nonisolated static func warmTabIDs(
         spaces: [Space],
@@ -1450,22 +1436,6 @@ enum BrowserWindowMode: Equatable {
         )
         page.faviconURL = suggestion.faviconURL
         return page
-    }
-
-    /// `list` holds `tabs`.
-    private nonisolated static func extensionTabReports(
-        in list: CoreTabList,
-        tabs: [Tab],
-        selectedTabID: String?,
-    ) -> [BrowserExtensionTabReport] {
-        list.extensionTabReports(selectedTabId: selectedTabID).enumerated().map { index, report in
-            BrowserExtensionTabReport(
-                tabID: tabs[Int(report.position)].id,
-                index: index,
-                isActive: report.isActive,
-                isPinned: report.isPinned,
-            )
-        }
     }
 
     private nonisolated static func warmTabIDs(
@@ -1666,9 +1636,9 @@ enum BrowserWindowMode: Equatable {
         syncCoordinator?.setExpiryScheduler(nil)
     }
 
-    func prepareForCefShutdown() {
+    func prepareForEngineShutdown() {
         prepareForTermination()
-        tabDriver.prepareForCefShutdown()
+        tabDriver.prepareForEngineShutdown()
     }
 
     func createNewTab() {
@@ -1743,8 +1713,6 @@ enum BrowserWindowMode: Equatable {
             if onOpenLinkInNewWindow?(url) != true {
                 openURLInNewTab(url)
             }
-        case .cast:
-            castCurrentPage()
         case .translatePage:
             _ = translateCurrentPage()
         case .copyLinkToHighlight:
@@ -4048,19 +4016,6 @@ enum BrowserWindowMode: Equatable {
         }
     }
 
-    /// An extension asked to select or close a tab. False when it is not in this window.
-    @discardableResult func handleExtensionTabAction(browserIdentifier: Int32, closes: Bool) -> Bool {
-        guard let tabID = tabDriver.tabID(forBrowserIdentifier: browserIdentifier),
-              tabs.contains(where: { $0.id == tabID })
-        else { return false }
-        if closes {
-            closeTab(id: tabID)
-        } else {
-            selectTab(id: tabID)
-        }
-        return true
-    }
-
     /// Goes back to the latest earlier page `matches` picks in the shown
     /// tab's history; false through `found` when there is none.
     func goBackToLatestPage(where matches: @escaping (String) -> Bool, found: @escaping (Bool) -> Void) {
@@ -4226,14 +4181,6 @@ enum BrowserWindowMode: Equatable {
     func certificateChainOfSelectedTab() -> [Data] {
         guard selectedTab.flatMap({ URL(string: $0.urlString)?.scheme?.lowercased() }) == "https" else { return [] }
         return tabDriver.activeTabCertificateChain()
-    }
-
-    func castCurrentPage() {
-        guard canCastPage else {
-            return
-        }
-
-        tabDriver.castActiveTab()
     }
 
     func closeAllTabs() {
@@ -5579,14 +5526,9 @@ enum BrowserWindowMode: Equatable {
         return true
     }
 
-    private func reportExtensionTabs() {
+    private func reportWarmTabs() {
         let list = syncedCoreTabs()
         tabDriver.setWarmTabs(Self.warmTabIDs(in: list, spaces: spaces, selectedSpaceID: selectedSpaceID))
-        tabDriver.reportExtensionTabs(
-            windowKey: extensionWindowKey,
-            focused: tabDriver.hostView.window?.isKeyWindow ?? false,
-            tabs: Self.extensionTabReports(in: list, tabs: tabs, selectedTabID: selectedTabID),
-        )
     }
 
     private func copyFolder(_ source: PinnedTabFolder) -> String? {

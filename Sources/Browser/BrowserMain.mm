@@ -1,7 +1,3 @@
-#include "Shared/AppFactory.h"
-#include "Shared/ClientManager.h"
-#include "Shared/Main.h"
-
 #import "Browser/ChromeEngine/BrowserChromeEngineMain.h"
 #import "Browser/GPUIShell/BrowserGPUIShellMain.h"
 #import "Browser/LadybirdEngine/BrowserLadybirdEngineMain.h"
@@ -12,35 +8,6 @@
 #include <objc/runtime.h>
 #include <string.h>
 #include <unistd.h>
-
-#include "include/cef_application_mac.h"
-#include "include/wrapper/cef_helpers.h"
-#include "include/wrapper/cef_library_loader.h"
-
-@interface BrowserApplication : NSApplication <CefAppProtocol> {
- @private
-  BOOL handlingSendEvent_;
-}
-@end
-
-@implementation BrowserApplication
-- (BOOL)isHandlingSendEvent {
-  return handlingSendEvent_;
-}
-
-- (void)setHandlingSendEvent:(BOOL)handlingSendEvent {
-  handlingSendEvent_ = handlingSendEvent;
-}
-
-- (void)sendEvent:(NSEvent*)event {
-  CefScopedSendingEvent sending_event_scoper;
-  [super sendEvent:event];
-}
-
-- (void)terminate:(id)sender {
-  [super terminate:sender];
-}
-@end
 
 /// A parity copy's clipboard: what the process copies or pastes (AppKit, the GPUI shell and the engine, which all ask
 /// `NSPasteboard` for the general pasteboard by `generalPasteboard` or `pasteboardWithName:`) goes to the pasteboard
@@ -391,11 +358,11 @@ static void BrowserNameDefaultProfile(NSString* cache_root) {
   [output writeToFile:path atomically:YES];
 }
 
-/// The Chrome engine runs the whole process on Chrome's framework; CEF is never loaded then.
+/// The Chrome engine runs the whole process on Chrome's framework.
 static int BrowserRunOnChromeEngine(int argc, char* argv[]) {
   @autoreleasepool {
     NSString* cache_root = nil;
-    if (!BrowserLoadRuntimeConfiguration(nullptr, nullptr, &cache_root, nullptr)) {
+    if (!BrowserLoadRuntimeConfiguration(nullptr, &cache_root, nullptr)) {
       return 1;
     }
     BrowserRemoveDefaultExtensionManifests(cache_root);
@@ -408,7 +375,7 @@ static int BrowserRunOnChromeEngine(int argc, char* argv[]) {
 static int BrowserRunOnLadybirdEngine(int argc, char* argv[]) {
   @autoreleasepool {
     NSString* cache_root = nil;
-    if (!BrowserLoadRuntimeConfiguration(nullptr, nullptr, &cache_root, nullptr)) {
+    if (!BrowserLoadRuntimeConfiguration(nullptr, &cache_root, nullptr)) {
       return 1;
     }
     return BrowserRunLadybirdEngine(argc, argv, cache_root);
@@ -431,63 +398,8 @@ int main(int argc, char* argv[]) {
   if (BrowserShouldRunWebKitEngine()) {
     return BrowserRunWebKitEngine(argc, argv);
   }
-  if (BrowserShouldRunChromeEngine()) {
-    return BrowserRunOnChromeEngine(argc, argv);
-  }
-  CefScopedLibraryLoader library_loader;
-  if (!library_loader.LoadInMain()) {
-    return 1;
-  }
-  BrowserMarkLaunchEngine(0);  // BrowserEngine.cef
-
-  @autoreleasepool {
-    CefMainArgs main_args(argc, argv);
-    CefRefPtr<CefApp> app = CreateBrowserProcessApp();
-
-    [BrowserApplication sharedApplication];
-
-    ClientManager manager;
-    CefSettings settings;
-    settings.log_severity = LOGSEVERITY_INFO;
-
-    NSString* framework_path = nil;
-    NSString* bundle_path = nil;
-    NSString* cache_root = nil;
-    NSString* cache_path = nil;
-    if (!BrowserLoadRuntimeConfiguration(&framework_path, &bundle_path,
-                                         &cache_root, &cache_path)) {
-      return 1;
-    }
-
-    // No browser_subprocess_path: with it Chromium starts every child process, renderers too, from that one
-    // helper. Without it CEF picks "OpenArc Helper (Renderer).app" for renderers and the base helper, found
-    // from main_bundle_path, for GPU and utility processes, so only the base helper needs the
-    // disable-library-validation entitlement that loads the Widevine CDM, signed by another team
-    // (script/sign_release_app.sh).
-    CefString(&settings.framework_dir_path) =
-        std::string(framework_path.UTF8String);
-    CefString(&settings.main_bundle_path) =
-        std::string(bundle_path.UTF8String);
-    CefString(&settings.root_cache_path) =
-        std::string(cache_root.UTF8String);
-    CefString(&settings.cache_path) =
-        std::string(cache_path.UTF8String);
-
-    BrowserRemoveDefaultExtensionManifests(cache_root);
-    BrowserNameDefaultProfile(cache_root);
-
-    if (!CefInitialize(main_args, settings, app, nullptr)) {
-      return 1;
-    }
-
-    BrowserCreateApplication();
-
-    CefRunMessageLoop();
-    BrowserPrepareApplicationForCefShutdown();
-    CefShutdown();
-  }
-
-  return 0;
+  // The Chrome engine, the launch engine wherever the bundle carries it (BrowserEngineChoice.launchEngine).
+  return BrowserRunOnChromeEngine(argc, argv);
 }
 
 }  // namespace shared

@@ -228,12 +228,6 @@ final class BrowserWebAppToolbarNSView: NSView {
         ] {
             BrowserNativeMenus.add(title, to: edit) { NSApp.sendAction(selector, to: nil, from: nil) }
         }
-        BrowserNativeMenus.add(
-            BrowserStrings.webAppCastAction,
-            to: menu,
-            enabled: model.canCastPage,
-            action: model.castCurrentPage,
-        )
         return menu
     }
 }

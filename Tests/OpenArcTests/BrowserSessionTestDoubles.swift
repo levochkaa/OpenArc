@@ -109,7 +109,6 @@ import Foundation
     private(set) var printCount = 0
     private(set) var devToolsCount = 0
     private(set) var pictureInPictureRequests = [(tabID: String, active: Bool)]()
-    private(set) var castCount = 0
     var webAppManifestPayloadJSON: String?
     var selectedText: String?
     private(set) var webAppManifestRequestCount = 0
@@ -117,7 +116,7 @@ import Foundation
     private(set) var audioMuteRequests = [(tabID: String, muted: Bool)]()
     private(set) var goBackCount = 0
     private(set) var goForwardCount = 0
-    private(set) var prepareForCefShutdownCount = 0
+    private(set) var prepareForEngineShutdownCount = 0
 
     private(set) var littleWindowURLs = [String]()
     private(set) var signInWindowURLs = [String]()
@@ -152,11 +151,8 @@ import Foundation
 
     // MARK: Private
 
-    var reportedExtensionTabs = [BrowserExtensionTabReport]()
     var warmTabIDs = [String]()
     var agentTabIDs = [String]()
-    var reportedExtensionWindowFocus = false
-    var tabIDsByBrowserIdentifier = [Int32: String]()
     var translationRequests = [(tabID: String, language: String)]()
     var nextTranslationStart = BrowserPageTranslationStart.unavailable
     var revertedTranslations = [String]()
@@ -242,14 +238,6 @@ import Foundation
 
     func setAgentTabs(_ tabIDs: [String]) {
         agentTabIDs = tabIDs
-    }
-
-    func reportExtensionTabs(windowKey _: String, focused: Bool, tabs: [BrowserExtensionTabReport]) {
-        reportedExtensionTabs = tabs
-        reportedExtensionWindowFocus = focused
-    }
-
-    func tabID(forBrowserIdentifier browserIdentifier: Int32) -> String? { tabIDsByBrowserIdentifier[browserIdentifier]
     }
 
     func translateTab(withID tabID: String, toLanguage language: String) -> BrowserPageTranslationStart {
@@ -479,10 +467,6 @@ import Foundation
         pictureInPictureRequests.append((tabID, active))
     }
 
-    func castActiveTab() {
-        castCount += 1
-    }
-
     func activeTabCertificateChain() -> [Data] {
         certificateChain
     }
@@ -599,8 +583,8 @@ import Foundation
         }
     }
 
-    func prepareForCefShutdown() {
-        prepareForCefShutdownCount += 1
+    func prepareForEngineShutdown() {
+        prepareForEngineShutdownCount += 1
     }
 
     func emitUpdate(

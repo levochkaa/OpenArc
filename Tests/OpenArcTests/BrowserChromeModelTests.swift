@@ -2430,9 +2430,9 @@ import Testing
     )
 
     model.prepareForTermination()
-    model.prepareForCefShutdown()
+    model.prepareForEngineShutdown()
 
-    #expect(driver.prepareForCefShutdownCount == 1)
+    #expect(driver.prepareForEngineShutdownCount == 1)
 }
 
 @Test
@@ -2716,27 +2716,6 @@ import Testing
     #expect(model.canPrintPage)
     model.printCurrentPage()
     #expect(driver.printCount == 1)
-}
-
-@Test
-@MainActor func castCurrentPageRequiresReadySelectedTab() {
-    let driver = FakeBrowserTabDriver()
-    let model = makeModel(
-        driver: driver,
-        snapshotStore: InMemorySessionSnapshotStore(),
-        preferencesStore: InMemorySessionPreferencesStore(),
-    )
-
-    #expect(!model.canCastPage)
-    model.castCurrentPage()
-    #expect(driver.castCount == 0)
-
-    model.handleContextReady()
-    driver.flushPendingCreateEvents()
-
-    #expect(model.canCastPage)
-    model.castCurrentPage()
-    #expect(driver.castCount == 1)
 }
 
 @Test

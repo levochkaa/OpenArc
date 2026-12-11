@@ -290,7 +290,7 @@ import Testing
         #expect(f.lifecycle.allClosed == 0)
         #expect(!f.model.prepareSessionForClosure())
         f.model.prepareForTermination()
-        #expect(!f.model.isShuttingDown && f.driver.prepareForCefShutdownCount == 0)
+        #expect(!f.model.isShuttingDown && f.driver.prepareForEngineShutdownCount == 0)
         #expect(try f.evidence() == before)
         let frozen = try #require(f.recording.attempts.last)
         f.finish(request, .closed)

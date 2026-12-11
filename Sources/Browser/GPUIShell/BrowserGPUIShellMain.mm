@@ -48,15 +48,14 @@ int BrowserRunGPUIShell(int argc, char* argv[]) {
       NSLog(@"%@ has no openarc_desktop_main, starting AppKit", library);
       return BROWSER_GPUI_SHELL_NOT_LOADED;
     }
-    NSString* framework_path = nil;
     NSString* bundle_path = nil;
     NSString* root_cache = nil;
     NSString* cache = nil;
-    if (!BrowserLoadRuntimeConfiguration(&framework_path, &bundle_path, &root_cache, &cache)) {
+    if (!BrowserLoadRuntimeConfiguration(&bundle_path, &root_cache, &cache)) {
       return 1;
     }
-    // The shell launches on CEF or the Chrome engine, or on WebKit for --openarc-engine=webkit
-    // (BrowserInterfaceChoice.gpuiShellEngine); it starts a WebKit or Ladybird choice itself.
+    // The shell launches on the Chrome engine, or on WebKit for --openarc-engine=webkit or a bundle without
+    // Chromium (BrowserInterfaceChoice.gpuiShellEngine); it starts a WebKit or Ladybird choice itself.
     BrowserEngine engine = [BrowserInterfaceChoice currentGPUIShellEngine];
     std::vector<char*> shell_argv(argv, argv + argc);
     static char webkit_argument[] = "--openarc-engine=webkit";
@@ -80,8 +79,9 @@ int BrowserRunGPUIShell(int argc, char* argv[]) {
     for (NSString* argument in chrome_arguments) {
       chrome_argv.push_back(argument.UTF8String);
     }
+    // framework_dir is no longer used; the shell leaves it unread.
     OpenArcDesktopPaths paths = {
-        framework_path.fileSystemRepresentation,
+        nullptr,
         bundle_path.fileSystemRepresentation,
         root_cache.fileSystemRepresentation,
         cache.fileSystemRepresentation,

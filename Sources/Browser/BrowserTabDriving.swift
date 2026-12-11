@@ -34,7 +34,6 @@ enum BrowserPageContextCommand: String {
     case openInSplitView
     case openInIncognito
     case openInNewWindow
-    case cast
     case translatePage
     case copyLinkToHighlight
     case highlightSelection
@@ -44,16 +43,6 @@ enum BrowserPageContextCommand: String {
     case importPasswords
     /// The argument is the image's PNG, base64-encoded.
     case captureImage
-}
-
-// MARK: - BrowserExtensionTabReport
-
-/// One tab as extensions see it through `chrome.tabs`.
-struct BrowserExtensionTabReport: Equatable {
-    let tabID: String
-    let index: Int
-    let isActive: Bool
-    let isPinned: Bool
 }
 
 // MARK: - BrowserPageTranslationStart
@@ -215,7 +204,6 @@ enum BrowserPageTranslationState: Int {
     /// Moves the page's playing video into Picture in Picture, or back.
     func setPictureInPicture(_ active: Bool, forTabWithID tabID: String)
     func togglePictureInPictureInActiveTab()
-    func castActiveTab()
     /// The active page's certificate and its issuers, as DER; empty without one.
     func activeTabCertificateChain() -> [Data]
     func requestActiveTabWebAppManifest() async -> String?
@@ -249,9 +237,6 @@ enum BrowserPageTranslationState: Int {
     /// Pages an agent drives, kept drawn below the shown one so its clicks and keys go through the engine's own
     /// input as a person's do.
     func setAgentTabs(_ tabIDs: [String])
-    /// Tells extensions which pages are this window's tabs.
-    func reportExtensionTabs(windowKey: String, focused: Bool, tabs: [BrowserExtensionTabReport])
-    func tabID(forBrowserIdentifier browserIdentifier: Int32) -> String?
     func translateTab(withID tabID: String, toLanguage language: String) -> BrowserPageTranslationStart
     func revertTranslation(ofTabWithID tabID: String)
     func translationState(ofTabWithID tabID: String) -> BrowserPageTranslationState
@@ -275,7 +260,7 @@ enum BrowserPageTranslationState: Int {
     func adoptPage(_ handoff: BrowserTabPageHandoff, makeActive: Bool) -> String?
     /// A picture of a page on its way to another window, as PNG.
     func capturePicture(of handoff: BrowserTabPageHandoff, completion: @escaping @MainActor (Data?) -> Void)
-    func prepareForCefShutdown()
+    func prepareForEngineShutdown()
     /// The engine that shows the active tab's page.
     var activeTabEngine: BrowserPageEngine { get }
     /// The active tab shows a website, which either engine can show.

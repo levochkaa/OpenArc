@@ -1,11 +1,11 @@
-// BrowserExtensionTabReportTests.swift
+// BrowserPageTranslationTests.swift
 
 import Foundation
 import Testing
 
 @MainActor private func makeModel() -> (BrowserChromeModel, FakeBrowserTabDriver) {
     let driver = FakeBrowserTabDriver()
-    let defaults = UserDefaults(suiteName: BrowserTestDefaults.suiteName("OpenArcExtensionTabTests"))!
+    let defaults = UserDefaults(suiteName: BrowserTestDefaults.suiteName("OpenArcPageTranslationTests"))!
     let model = BrowserChromeModel(
         tabDriver: driver,
         sessionSnapshotStore: InMemorySessionSnapshotStore(loadedSnapshot: BrowserTabSessionSnapshot(tabs: [
@@ -27,37 +27,6 @@ import Testing
         driver.emitTabCreationState(id: tab.id, state: .ready)
     }
     return (model, driver)
-}
-
-@Test @MainActor func extensionsSeeFinishedTabsInOrderWithPinAndSelection() throws {
-    let (model, driver) = makeModel()
-    let unopenedPin = try #require(model.tabs.first { $0.placement == .spacePinned }?.id)
-    let selected = try #require(model.selectedTabID)
-    var reports = BrowserChromeModel.extensionTabReports(tabs: model.tabs, selectedTabID: selected)
-    #expect(!reports.contains { $0.tabID == unopenedPin }, "A pin with no page yet has nothing to reach")
-    #expect(reports.map(\.index) == Array(reports.indices))
-    #expect(reports.filter(\.isActive).map(\.tabID) == [selected])
-
-    model.selectTab(id: unopenedPin)
-    driver.flushPendingCreateEvents()
-    let pinned = try #require(model.tabs.first { $0.placement == .spacePinned }?.id)
-    driver.emitTabCreationState(id: pinned, state: .ready)
-    reports = BrowserChromeModel.extensionTabReports(tabs: model.tabs, selectedTabID: model.selectedTabID)
-    #expect(reports.filter(\.isPinned).map(\.tabID) == [pinned])
-    #expect(reports.filter(\.isActive).map(\.tabID) == [pinned])
-}
-
-@Test @MainActor func anExtensionSelectsAndClosesTabsOfItsWindowOnly() throws {
-    let (model, driver) = makeModel()
-    let other = try #require(model.tabs.first { $0.id != model.selectedTabID && $0.placement == .temporary }?.id)
-    driver.tabIDsByBrowserIdentifier[7] = other
-    #expect(model.handleExtensionTabAction(browserIdentifier: 7, closes: false))
-    #expect(model.selectedTabID == other)
-    #expect(!model.handleExtensionTabAction(browserIdentifier: 8, closes: false))
-    driver.tabIDsByBrowserIdentifier[9] = "another-window"
-    #expect(!model.handleExtensionTabAction(browserIdentifier: 9, closes: true))
-    #expect(model.handleExtensionTabAction(browserIdentifier: 7, closes: true))
-    #expect(driver.closedTabRequests.contains { $0.id == other })
 }
 
 @Test @MainActor func translationStaysInThePageWhenTheEngineCanDoIt() throws {

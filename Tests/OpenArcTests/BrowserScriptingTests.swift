@@ -504,30 +504,6 @@ private let testCardJSON = #"{"cc-name":"Test Person","cc-number":"4242 4242 424
     #expect(BrowserPasswordPrompt.saveAddress(tabID: "t", address: .init(fields: [:])).peekSessionID == nil)
 }
 
-@Test func aPageDialogNamesTheSiteLikeArc() {
-    #expect(BrowserJavaScriptDialog.siteName(forOrigin: "https://example.com/a?b=c") == "example.com")
-    #expect(BrowserJavaScriptDialog.siteName(forOrigin: "http://127.0.0.1:8765/") == "127.0.0.1:8765")
-    #expect(BrowserJavaScriptDialog.siteName(forOrigin: "") == nil)
-    #expect(BrowserJavaScriptDialog.siteName(forOrigin: "file:///tmp/a.html") == nil)
-}
-
-@Test @MainActor func aPageDialogWithoutAWindowDeclinesOnce() {
-    var answers = [(Bool, String)]()
-    let dialog = BrowserJavaScriptDialog(
-        window: nil,
-        kind: 2,
-        origin: "https://a.example",
-        message: "m",
-        defaultText: "d",
-    ) {
-        answers.append(($0, $1))
-    }
-    dialog.present()
-    dialog.cancel()
-    #expect(answers.count == 1)
-    #expect(answers.first?.0 == false && answers.first?.1 == "")
-}
-
 @Test func aDownloadFliesLikeAProjectileAndShrinks() {
     let path = BrowserDownloadProjectile(source: CGPoint(x: 276, y: 131), destination: CGPoint(x: 36, y: 1023))
     #expect(abs(path.duration - 1.05) < 0.01)
@@ -600,26 +576,4 @@ private let testCardJSON = #"{"cc-name":"Test Person","cc-number":"4242 4242 424
     #expect(BrowserTaskManagerSampler.cpuPercent(from: old, to: new, elapsed: 1.5) == 50)
     #expect(BrowserTaskManagerSampler.cpuPercent(from: nil, to: new, elapsed: 1.5) == 0)
     #expect(BrowserTaskManagerSampler.usage(of: getpid()) != nil, "The kernel answers for this process")
-}
-
-@Test func aSignInSaysWhetherItsPasswordIsSafe() {
-    #expect(BrowserAuthDialog.isConnectionPrivate(origin: "https://a.example/"))
-    #expect(BrowserAuthDialog.isConnectionPrivate(origin: "http://127.0.0.1:8765/"))
-    #expect(BrowserAuthDialog.isConnectionPrivate(origin: "http://localhost/"))
-    #expect(!BrowserAuthDialog.isConnectionPrivate(origin: "http://a.example/"))
-}
-
-@Test @MainActor func aSignInWithoutAWindowDeclinesOnce() {
-    var answers = 0
-    let dialog = BrowserAuthDialog(
-        window: nil,
-        host: "a.example",
-        origin: "https://a.example",
-    ) { accepted, user, password in
-        answers += 1
-        #expect(!accepted && user.isEmpty && password.isEmpty)
-    }
-    dialog.present()
-    dialog.cancel()
-    #expect(answers == 1)
 }

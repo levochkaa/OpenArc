@@ -107,39 +107,21 @@ import Foundation
         arguments.filter { !$0.hasPrefix(argumentPrefix) }
     }
 
-    /// The engine the GPUI shell launches on: CEF or the Chrome engine as the launch picks them, and WebKit only for
-    /// `--openarc-engine=webkit`, on GPUI's own loop. A WebKit or Ladybird choice launches it on the Chromium engine
-    /// chosen underneath, else on what the bundle carries; the shell then starts that engine inside the process and
-    /// keeps Chromium to switch back to.
-    static func gpuiShellEngine(
-        launchEngine: BrowserEngine,
-        arguments: [String],
-        preferredChromium: BrowserEngine,
-        chromeEngineAvailable: Bool,
-        cefAvailable: Bool,
-    ) -> BrowserEngine {
+    /// The engine the GPUI shell launches on: the Chrome engine, and WebKit only for `--openarc-engine=webkit` or a
+    /// bundle without the Chrome engine, on GPUI's own loop. A WebKit or Ladybird choice launches it on the Chrome
+    /// engine too; the shell then starts that engine inside the process and keeps Chromium to switch back to.
+    static func gpuiShellEngine(arguments: [String], chromeEngineAvailable: Bool) -> BrowserEngine {
         if arguments.contains(BrowserEngineChoice.argumentPrefix + BrowserEngine.webKit.key) {
             return .webKit
-        }
-        if launchEngine == .cef || launchEngine == .chrome {
-            return launchEngine
-        }
-        if preferredChromium == .chrome, chromeEngineAvailable {
-            return .chrome
-        }
-        if cefAvailable {
-            return .cef
         }
         return chromeEngineAvailable ? .chrome : .webKit
     }
 
     @objc(currentGPUIShellEngine) static func currentGPUIShellEngine() -> BrowserEngine {
-        gpuiShellEngine(
-            launchEngine: BrowserEngineChoice.currentLaunchEngine(),
+        BrowserEngineChoice.migrateStoredChromiumEngine()
+        return gpuiShellEngine(
             arguments: ProcessInfo.processInfo.arguments,
-            preferredChromium: BrowserEngineChoice.preferredChromiumEngine(),
             chromeEngineAvailable: BrowserEngineChoice.isChromeEngineAvailable,
-            cefAvailable: BrowserEngineChoice.isCEFAvailable,
         )
     }
 }

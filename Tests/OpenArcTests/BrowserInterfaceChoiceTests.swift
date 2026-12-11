@@ -66,32 +66,15 @@ struct BrowserInterfaceChoiceTests {
         ]) == ["--runtime-suffix=copy", "--openarc-engine=chrome", "--no-activate"])
     }
 
-    @Test func theShellLaunchesOnChromiumAndOnWebKitOnlyByArgument() {
-        func engine(
-            _ launch: BrowserEngine,
-            _ arguments: [String] = [],
-            chromium: BrowserEngine = .cef,
-            chrome: Bool = true,
-            cef: Bool = true,
-        ) -> BrowserEngine {
-            BrowserInterfaceChoice.gpuiShellEngine(
-                launchEngine: launch,
-                arguments: arguments,
-                preferredChromium: chromium,
-                chromeEngineAvailable: chrome,
-                cefAvailable: cef,
-            )
+    @Test func theShellLaunchesOnTheChromeEngineAndOnWebKitOnlyByArgumentOrWithoutIt() {
+        func engine(_ arguments: [String] = [], chrome: Bool = true) -> BrowserEngine {
+            BrowserInterfaceChoice.gpuiShellEngine(arguments: arguments, chromeEngineAvailable: chrome)
         }
-        #expect(engine(.cef) == .cef)
-        #expect(engine(.chrome) == .chrome)
-        #expect(engine(.webKit, ["OpenArc", "--openarc-engine=webkit"]) == .webKit)
-        // A WebKit or Ladybird choice launches on the Chromium engine underneath, which the shell switches from.
-        #expect(engine(.webKit) == .cef)
-        #expect(engine(.ladybird) == .cef)
-        #expect(engine(.webKit, chromium: .chrome) == .chrome)
-        #expect(engine(.ladybird, chromium: .chrome, chrome: false) == .cef)
-        #expect(engine(.ladybird, cef: false) == .chrome)
-        #expect(engine(.webKit, chrome: false, cef: false) == .webKit)
+        #expect(engine() == .chrome)
+        #expect(engine(["OpenArc", "--openarc-engine=webkit"]) == .webKit)
+        // A Ladybird choice launches on the Chrome engine too, which the shell switches from.
+        #expect(engine(["OpenArc", "--openarc-engine=ladybird"]) == .chrome)
+        #expect(engine(chrome: false) == .webKit)
     }
 
     private func scratchDefaults() throws -> UserDefaults {
