@@ -339,13 +339,17 @@ impl SettingsWindow {
 
     fn toolbar(&self, colors: &Colors, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let panes = Pane::available();
-        let mut items = div().flex().flex_row().justify_center().gap(px(1.5));
+        let mut items = div().flex().flex_row().justify_center().gap(px(1.));
         for pane in panes {
             let title = pane.title();
             let label_width = f32::from(controls::text_width(&title, 11., FontWeight::NORMAL, window));
-            let width = (label_width + 11.5).max(54.5);
             let selected = pane == self.pane;
-            let glyph = symbols::symbol(&format!("large:{}", pane.symbol()), 15., Weight::Regular);
+            // A toolbar item draws its symbol at the system font's 20 pt and the medium scale, its picture centered
+            // 16 pt under the item's top.
+            let glyph = symbols::symbol(&format!("toolbar:{}", pane.symbol()), 20., Weight::Regular);
+            // The item takes whole points: its title's width rounded up and 12 pt, 55 pt at least.
+            let width = (label_width.ceil() + 12.).max(55.);
+            let glyph_top = px(16.) - glyph.size.height / 2.;
             // A window in the background dims its toolbar: the symbols to the secondary color, the titles a step
             // further.
             let (symbol_tint, title_tint) = match (selected, colors.active) {
@@ -354,27 +358,34 @@ impl SettingsWindow {
                 (true, false) => (colors.secondary, colors.secondary),
                 (false, false) => (colors.secondary, colors.tertiary),
             };
-            items =
-                items.child(
-                    div()
-                        .id(SharedString::from(format!("browser.settings.pane.{}", pane.id())))
-                        .role(Role::Button)
-                        .accessibility_id(SharedString::from(format!("browser.settings.pane.{}", pane.id())))
-                        .aria_label(SharedString::from(title.clone()))
-                        .w(px(width))
-                        .h(px(48.))
-                        .rounded(px(8.))
-                        .when(selected, |item| item.bg(colors.toolbar_selection))
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .child(div().h(px(30.)).flex().items_center().justify_center().child(
-                            svg().path(glyph.path).w(glyph.size.width).h(glyph.size.height).text_color(symbol_tint),
-                        ))
-                        // The title sits right under the symbol's 29 pt slot, as the toolbar item's label does.
-                        .child(div().mt(px(-1.)).child(controls::text(title, 11., FontWeight::NORMAL, title_tint)))
-                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| this.show(pane, window, cx))),
-                );
+            items = items.child(
+                div()
+                    .id(SharedString::from(format!("browser.settings.pane.{}", pane.id())))
+                    .role(Role::Button)
+                    .accessibility_id(SharedString::from(format!("browser.settings.pane.{}", pane.id())))
+                    .aria_label(SharedString::from(title.clone()))
+                    .w(px(width))
+                    .h(px(48.))
+                    .rounded(px(8.))
+                    .when(selected, |item| item.bg(colors.toolbar_selection))
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .child(
+                        div().h(px(30.)).flex().items_start().justify_center().child(
+                            svg()
+                                .path(glyph.path)
+                                .mt(glyph_top)
+                                .w(glyph.size.width)
+                                .h(glyph.size.height)
+                                .flex_none()
+                                .text_color(symbol_tint),
+                        ),
+                    )
+                    // The title sits right under the symbol's 29 pt slot, as the toolbar item's label does.
+                    .child(div().mt(px(-1.)).child(controls::text(title, 11., FontWeight::NORMAL, title_tint)))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| this.show(pane, window, cx))),
+            );
         }
         div()
             .absolute()

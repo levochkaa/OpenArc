@@ -116,7 +116,7 @@ pub fn symbol(name: &str, point_size: f32, weight: Weight) -> Symbol {
     match entry {
         Some(entry) => Symbol { path: format!("symbols/{key}.svg").into(), size: entry.size },
         None => Symbol {
-            path: crate::ui::assets::icon(fallback(name.trim_start_matches("large:"))),
+            path: crate::ui::assets::icon(fallback(name.trim_start_matches("toolbar:"))),
             size: size(px(point_size + 2.), px(point_size + 2.)),
         },
     }
@@ -142,11 +142,13 @@ pub fn load(path: &str) -> Option<Vec<u8>> {
 
 #[cfg(target_os = "macos")]
 fn draw(name: &str, point_size: f32, weight: Weight) -> Option<Entry> {
-    // `large:<name>`: the symbol at the large symbol scale, as a toolbar item draws its image.
-    let (width, height, png) = match name.strip_prefix("large:") {
+    // `toolbar:<name>`: the symbol as a toolbar item draws its image, at the medium symbol scale, and at 2 pixels a
+    // point, as on the Retina screens AppKit draws it for: SF Symbols sets a large symbol's glyph narrower at 3 (a
+    // 20 pt gear 21 pt wide, 22 pt at 2).
+    let (width, height, png) = match name.strip_prefix("toolbar:") {
         Some(name) => {
             let (png, width, height) =
-                openarc_native::settings::scaled_symbol_image(name, point_size as f64, weight.raw(), 3, SCALE)?;
+                openarc_native::settings::scaled_symbol_image(name, point_size as f64, weight.raw(), 2, 2.)?;
             (width, height, png)
         }
         None => {
