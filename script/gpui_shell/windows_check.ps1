@@ -355,12 +355,9 @@ public static class ShellWindow {
     IntPtr before = GetForegroundWindow();
     POINT cursor; GetCursorPos(out cursor);
     uint pid;
-    uint front = GetWindowThreadProcessId(before, out pid);
+    uint front;
     uint mine = GetCurrentThreadId();
-    // Joined to the front window's input, this thread may hand the front to another window.
-    AttachThreadInput(mine, front, true);
-    SetForegroundWindow(hwnd);
-    AttachThreadInput(mine, front, false);
+    Front(hwnd);
     System.Threading.Thread.Sleep(300);
     if (GetForegroundWindow() != hwnd) return "the shell's window did not come to the front";
     POINT point = new POINT { X = x, Y = y };
@@ -427,6 +424,12 @@ public static class ShellWindow {
     AttachThreadInput(mine, front, true);
     SetForegroundWindow(hwnd);
     AttachThreadInput(mine, front, false);
+    if (GetForegroundWindow() == hwnd) return;
+    // Windows refuses the front to a process that had no input since another app took it (an app of the person's
+    // came forward meanwhile): a press of Alt counts as this one's, as GPUI's own activation does.
+    keybd_event(0x12, 0, 0, UIntPtr.Zero);
+    keybd_event(0x12, 0, 2, UIntPtr.Zero);  // KEYEVENTF_KEYUP
+    SetForegroundWindow(hwnd);
   }
 
   // Text, and a link as a browser drags one, pressed on a small window of this script's and dropped at window pixels
@@ -519,6 +522,9 @@ public static class ShellWindow {
   public static string ImeCompose(IntPtr hwnd, int x, int y, string keys, string state) {
     string busy = Busy();
     if (busy != null) return busy + "; not typing";
+    // The Korean keyboard alone types plain letters: the input method comes with the language added in Settings.
+    if (Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\International\User Profile\ko") == null)
+      return "the Korean input method is not installed (Settings, Time & language, Language & region: add Korean)";
     IntPtr before = GetForegroundWindow();
     POINT cursor; GetCursorPos(out cursor);
     uint pid;
@@ -766,8 +772,16 @@ function Invoke-InDesktopSession {
   Remove-Item $result -ErrorAction SilentlyContinue
   $arguments = (@($Action, $A1, $A2, $A3, $A4) | Where-Object { $_ } | ForEach-Object { '"' + $_ + '"' }) -join ' '
   # A headless console host: no console window comes up on the user's desktop or takes its focus.
-  $command = 'conhost.exe --headless cmd /c powershell -NoProfile -ExecutionPolicy Bypass -File "' + $PSCommandPath +
-    '" ' + $arguments + ' > "' + $result + '" 2>&1'
+  $line = 'powershell -NoProfile -ExecutionPolicy Bypass -File "' + $PSCommandPath + '" ' + $arguments + ' > "' + $result +
+    '" 2>&1'
+  $command = 'conhost.exe --headless cmd /c ' + $line
+  if ($command.Length -gt 250) {
+    # A task's command holds 261 characters at most (a link dragged in is longer): a batch file runs it instead. Its
+    # first line takes the byte order mark Set-Content writes.
+    $batch = Join-Path (Split-Path $PSCommandPath) "check-action.cmd"
+    Set-Content -Path $batch -Encoding UTF8 -Value @("rem", "@chcp 65001 >nul", "@" + $line)
+    $command = 'conhost.exe --headless cmd /c "' + $batch + '"'
+  }
   schtasks.exe /Create /TN OpenArcGPUIShellCheckAction /TR $command /SC ONCE /ST 23:59 /IT /RL LIMITED /F /RU $env:USERNAME | Out-Null
   schtasks.exe /Run /TN OpenArcGPUIShellCheckAction | Out-Null
   for ($i = 0; $i -lt 60; $i++) {
