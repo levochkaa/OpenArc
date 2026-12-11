@@ -862,26 +862,6 @@ fn set_up(
             })),
             &mut token,
         );
-        // The page's certificate chain, as DevTools' security domain reports the page's visible security state at
-        // each change (the network domain's `getCertificate` answers WebView2 with no chain).
-        if let Ok(receiver) = webview.GetDevToolsProtocolEventReceiver(w!("Security.visibleSecurityStateChanged")) {
-            let _ = receiver.add_DevToolsProtocolEventReceived(
-                &DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, args| {
-                    if let Some(args) = args {
-                        let json = take(|value| args.ParameterObjectAsJson(value));
-                        let chain = certificates_of(&json);
-                        with_state(|state| state.certificates.insert(id, chain));
-                    }
-                    Ok(())
-                })),
-                &mut token,
-            );
-            let _ = webview.CallDevToolsProtocolMethod(
-                w!("Security.enable"),
-                w!("{}"),
-                &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(()))),
-            );
-        }
         apply_extensions(id, &webview);
         let profile = with_state(|state| state.pages.get(&id).map(|page| page.profile.clone())).unwrap_or_default();
         let cookies = with_state(|state| state.cookies.remove(&profile)).unwrap_or_default();
@@ -901,6 +881,29 @@ fn set_up(
             let _ = args.SetNewWindow(&webview);
             let _ = args.SetHandled(true);
             let _ = deferral.Complete();
+        }
+        // The page's certificate chain, as DevTools' security domain reports the page's visible security state at
+        // each change (the network domain's `getCertificate` answers WebView2 with no chain). Watched once a page
+        // another page opened is that page's: a receiver added before `SetNewWindow` heard nothing after it, so such
+        // a page never had a chain.
+        if let Ok(receiver) = webview.GetDevToolsProtocolEventReceiver(w!("Security.visibleSecurityStateChanged")) {
+            let _ = receiver.add_DevToolsProtocolEventReceived(
+                &DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, args| {
+                    if let Some(args) = args {
+                        let json = take(|value| args.ParameterObjectAsJson(value));
+                        let chain = certificates_of(&json);
+                        log::debug!("web view page {id} security state: {} certificates", chain.len());
+                        with_state(|state| state.certificates.insert(id, chain));
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            );
+            let _ = webview.CallDevToolsProtocolMethod(
+                w!("Security.enable"),
+                w!("{}"),
+                &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(()))),
+            );
         }
         for work in pending.unwrap_or_default() {
             work(&webview);
