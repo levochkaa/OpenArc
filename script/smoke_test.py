@@ -53,6 +53,7 @@ ENGINE_GAPS = {
         "translation": "translation is Chromium's",
         "built-in-blocker": "the built-in blocker filters Chromium's requests; WebKit uses the system's content "
                             "blockers",
+        "cast": "Cast is Chromium's Media Router",
     },
     "ladybird": {
         "chromium-extensions": "--load-extension loads a Chromium extension",
@@ -60,6 +61,7 @@ ENGINE_GAPS = {
         "display-capture": "Ladybird has no getDisplayMedia",
         "translation": "translation is Chromium's",
         "built-in-blocker": "the built-in blocker filters Chromium's requests",
+        "cast": "Cast is Chromium's Media Router",
     },
 }
 ENGINE_GAP_PREFIX = {"chrome": "not on the Chrome engine yet", "webkit": "not on WebKit", "ladybird": "not on Ladybird"}
@@ -95,7 +97,7 @@ What it does:
 Checks:
   chromium-engine, sandbox, no-notification-request-at-launch, engine-version, page-load-js-navigation,
   webassembly, proprietary-codecs, agent-actions, extension-sees-tabs, passkeys, media-devices, history,
-  adaptive-dark-mode, webkit-engine, print-preview, screen-share-picker, extension-popup,
+  adaptive-dark-mode, webkit-engine, print-preview, cast-dialog, screen-share-picker, extension-popup,
   notification-after-site-permission, translate-in-place, background-launch,
   stability.
 
@@ -985,6 +987,7 @@ class SmokeTest:
         gui_checks = [
             ("find-in-page", self.check_find, ()),
             ("print-preview", self.check_print_preview, ()),
+            ("cast-dialog", self.check_cast, ("cast",)),
             ("screen-share-picker", lambda: self.check_screen_share(screen_capture_before),
              ("display-capture", "screen-share-picker")),
             ("extension-popup", self.check_extension_popup, ("chromium-extensions", "extension-toolbar")),
@@ -2450,6 +2453,62 @@ class SmokeTest:
         return {"evidence": f"a {preview['bounds']['width']:.0f}x{preview['bounds']['height']:.0f} {kind} "
                             f"opened {'over' if inside else 'beside'} the browser window; Escape closed it and the "
                             f"page still runs scripts", **details}
+
+    def check_cast(self) -> dict:
+        """View > Cast on a page with a video: the engine's Cast dialog opens over the page, not over its hidden
+        window's toolbar, without bringing the copy forward, and searches for devices (none needed)."""
+        window = self.require_window()
+        pid = self.instance.pid
+        tab = self.open_tab("cast", self.server.url("media.html"))
+        self.select(tab)
+        shown = wait_until(lambda: next((w for w in self.copy_windows().values()
+                                         if w.get("title") == "Smoke Media" and w.get("is_on_screen")), None), 10, 0.5)
+        if shown:
+            window = shown
+        others = {w["window_id"] for w in self.cua.call("list_windows", {}).get("windows", [])}
+        before = set(self.copy_windows())
+        details: dict = {"method": "View > Cast through accessibility in the background (cua-driver invoke_menu) on "
+                                   "media.html; the dialog is the copy's new window, read through accessibility"}
+        try:
+            self.cua.call("invoke_menu", {"pid": pid, "window_id": window["window_id"], "path": ["View", "Cast"]})
+        except RuntimeError as error:
+            details["menu_error"] = str(error)[:300]
+        dialog = self.wait_new_window(before, 10)
+        if not dialog:
+            details["screenshots"] = [self.shot("cast-missing", window["window_id"])]
+            self.instance.cli("close", tab)
+            raise CheckFailed("View > Cast showed no Cast dialog within 10 s", details)
+        # The dialog searches for devices a moment after it shows.
+        time.sleep(3)
+        state = self.cua.state(pid, dialog["window_id"], max_elements=200)
+        texts = [text for _, text in tree_rows(state)]
+        details.update(window=window["bounds"], dialog=dialog["bounds"], dialog_texts=texts[:40],
+                       screenshots=[self.shot("cast-dialog", dialog["window_id"]),
+                                    self.shot("cast-page", window["window_id"])])
+        # Prompts macOS shows for the copy (Local Network) come up as other processes' windows.
+        prompts = [w for w in self.cua.call("list_windows", {}).get("windows", [])
+                   if w["window_id"] not in others and w.get("pid") != pid and w.get("is_on_screen")]
+        details["other_new_windows"] = [{k: w.get(k) for k in ("app_name", "title", "pid")} for w in prompts]
+        page_x, page_w = window["bounds"]["x"], window["bounds"]["width"]
+        box = dialog["bounds"]
+        over_page = page_x <= box["x"] and box["x"] + box["width"] <= page_x + page_w and \
+            window["bounds"]["y"] <= box["y"] < window["bounds"]["y"] + window["bounds"]["height"]
+        self.cua.call("press_key", {"pid": pid, "window_id": dialog["window_id"], "key": "escape"})
+        closed = wait_until(lambda: dialog["window_id"] not in self.copy_windows(), 5, 0.5)
+        if not closed:
+            self.instance.cli("close", tab)
+            closed = wait_until(lambda: dialog["window_id"] not in self.copy_windows(), 5, 0.5)
+        else:
+            self.instance.cli("close", tab)
+        details["closed"] = bool(closed)
+        if not over_page:
+            raise CheckFailed(f"the Cast dialog at {box} is not over the page's window {window['bounds']}", details)
+        if not any("Cast" in text for text in texts):
+            raise CheckFailed(f"the new window is no Cast dialog: {texts[:12]}", details)
+        if not closed:
+            raise CheckFailed("the Cast dialog did not close on Escape or with its tab", details)
+        return {"evidence": f"a {box['width']:.0f}x{box['height']:.0f} Cast dialog opened over the page; "
+                            f"it read {texts[:6]}; it closed", **details}
 
     def check_screen_share(self, state: str) -> dict:
         window = self.require_window()

@@ -51,8 +51,8 @@ is built (chromium-engine, sandbox, engine-version, webkit-engine) expect what e
 | Engine | Lacks |
 | --- | --- |
 | chrome | nothing |
-| webkit | Chromium extensions, Chromium's History database, OpenArc's screen share picker, site notifications (WKWebView answers `denied` without a private call), translation, the built-in blocker |
-| ladybird | Chromium extensions, Chromium's History database, WebAuthn, `getDisplayMedia`, translation, the built-in blocker |
+| webkit | Chromium extensions, Chromium's History database, OpenArc's screen share picker, site notifications (WKWebView answers `denied` without a private call), translation, the built-in blocker, Cast |
+| ladybird | Chromium extensions, Chromium's History database, WebAuthn, `getDisplayMedia`, translation, the built-in blocker, Cast |
 
 `userscripts`, `theme` and `plugins` check the config folder's features ([plugins.md](plugins.md)) in the copy's own
 config folder, `~/.config/openarc-<suffix>`, which the run deletes. `userscripts` also installs a TypeScript fixture
@@ -79,6 +79,7 @@ when esbuild is found (`OPENARC_ESBUILD` or `PATH`).
 | webkit-engine | The copy's `browser.settings.siteEngines` sends a second fixture port to WebKit. The fixture writes the engine it sees into its title, which `openarc tabs` lists: `Engine webkit 42` there, `Engine chromium 42` on the other port. |
 | find-in-page | `fixtures/find.html` holds two matches 4000 px apart. In the background, the test triggers Edit > Find > Find… (through accessibility, with Command-F as a fallback), types the query, and presses Return: typing brings the first match into view and the bar reads 1/2, Return brings the second and 2/2, and Escape closes the bar. WebKit counts matches through its private `_findString:options:maxCount:`. |
 | print-preview | `window.print()` opens Chromium's "Print" window, or macOS's print panel on WebKit and Ladybird, over the browser window; Escape, sent in the background, closes it and the page still runs scripts. |
+| cast-dialog | View ▸ Cast, invoked through accessibility on `fixtures/media.html`, opens the engine's Cast dialog as a new window over the page (not over the page's hidden window), without bringing the copy forward; its accessibility tree names Cast; Escape or closing the tab closes it. Any window another process shows meanwhile (the Local Network prompt) is listed. Not on WebKit or Ladybird. |
 | screen-share-picker | `getDisplayMedia` from a click opens OpenArc's picker sheet. With Screen Recording allowed for the copy it shares the first source and checks the track, then stops it; otherwise it presses Cancel and expects `NotAllowedError`. |
 | extension-popup | Extensions > OpenArc Smoke Test, pressed through accessibility, opens the popup; its `chrome.tabs.query({active: true, currentWindow: true})` sees the selected tab. |
 | notification-after-site-permission | A click calls `Notification.requestPermission()`; the script presses Allow on OpenArc's prompt. The copy must turn to macOS only after that. The page gets `granted` whatever macOS answers, and the notification fires `onshow`; whether macOS shows it depends on the copy's notification settings and Focus. |
