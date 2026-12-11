@@ -371,7 +371,8 @@ impl SettingsWindow {
                         .child(div().h(px(30.)).flex().items_center().justify_center().child(
                             svg().path(glyph.path).w(glyph.size.width).h(glyph.size.height).text_color(symbol_tint),
                         ))
-                        .child(controls::text(title, 11., FontWeight::NORMAL, title_tint))
+                        // The title sits right under the symbol's 29 pt slot, as the toolbar item's label does.
+                        .child(div().mt(px(-1.)).child(controls::text(title, 11., FontWeight::NORMAL, title_tint)))
                         .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| this.show(pane, window, cx))),
                 );
         }
