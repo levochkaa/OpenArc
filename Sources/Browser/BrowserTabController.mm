@@ -1094,6 +1094,9 @@ NSArray<NSDictionary<NSString *, id> *> *PageContextMenuItems(NSDictionary<NSStr
     if (hasVideo) {
       chrome(@"pictureInPicture", @"browser.context.picture_in_picture");
     }
+    if (hasPlayer && allowsLinkTargets) {
+      chrome(@"cast", @"browser.context.cast");
+    }
     // Google finds an image by its address, offered when Google is the search engine.
     NSString *source = [context[@"source"] isKindOfClass:NSString.class] ? context[@"source"] : @"";
     if (hasImage && allowsLinkTargets && [source hasPrefix:@"http"] &&
@@ -4318,6 +4321,22 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   }
 
   [it->second.peerPage print];
+}
+
+- (BOOL)canCastActiveTab {
+  auto it = _tabRecords.find(ToStdString(_activeTabID));
+  return it != _tabRecords.end() && [ChromePageOfRecord(it->second) respondsToSelector:@selector(cast)];
+}
+
+- (void)castActiveTab {
+  auto it = _tabRecords.find(ToStdString(_activeTabID));
+  if (it == _tabRecords.end()) {
+    return;
+  }
+  id<BrowserChromePage> page = ChromePageOfRecord(it->second);
+  if ([page respondsToSelector:@selector(cast)]) {
+    [page cast];
+  }
 }
 
 - (void)setPictureInPicture:(BOOL)active forTabWithID:(NSString *)tabID {

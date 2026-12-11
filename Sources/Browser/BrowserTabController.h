@@ -409,6 +409,10 @@ typedef NS_ENUM(NSInteger, BrowserTabCloseRequestOutcome) {
     NS_SWIFT_NAME(captureActiveTabRegionToPasteboard(fraction:));
 - (void)pasteAndMatchStyleActiveTab;
 - (void)printActiveTab;
+/// The active page can show its engine's Cast dialog (a Chrome engine page).
+- (BOOL)canCastActiveTab;
+/// The engine's Cast dialog over the active page, which lists and searches for devices to play it on.
+- (void)castActiveTab;
 /// The certificate of the active page's connection, then its issuers, as DER;
 /// empty without a secure connection.
 - (NSArray<NSData *> *)activeTabCertificateChain;

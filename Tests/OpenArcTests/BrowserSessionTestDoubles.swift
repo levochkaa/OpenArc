@@ -107,6 +107,9 @@ import Foundation
     private(set) var clearCookiesAndReloadCount = 0
     private(set) var stopLoadingCount = 0
     private(set) var printCount = 0
+    private(set) var castCount = 0
+    /// What canCastActiveTab answers: the active page's engine shows a Cast dialog.
+    var canCast = true
     private(set) var devToolsCount = 0
     private(set) var pictureInPictureRequests = [(tabID: String, active: Bool)]()
     var webAppManifestPayloadJSON: String?
@@ -418,6 +421,14 @@ import Foundation
 
     func printActiveTab() {
         printCount += 1
+    }
+
+    func canCastActiveTab() -> Bool {
+        canCast
+    }
+
+    func castActiveTab() {
+        castCount += 1
     }
 
     func inspectElementsInActiveTab() {}

@@ -2719,6 +2719,33 @@ import Testing
 }
 
 @Test
+@MainActor func castCurrentPageRequiresReadySelectedTabOnAnEngineThatCasts() {
+    let driver = FakeBrowserTabDriver()
+    let model = makeModel(
+        driver: driver,
+        snapshotStore: InMemorySessionSnapshotStore(),
+        preferencesStore: InMemorySessionPreferencesStore(),
+    )
+
+    #expect(!model.canCastPage)
+    model.castCurrentPage()
+    #expect(driver.castCount == 0)
+
+    model.handleContextReady()
+    driver.flushPendingCreateEvents()
+
+    #expect(model.canCastPage)
+    model.castCurrentPage()
+    #expect(driver.castCount == 1)
+
+    // WebKit and Ladybird pages have no Cast dialog.
+    driver.canCast = false
+    #expect(!model.canCastPage)
+    model.castCurrentPage()
+    #expect(driver.castCount == 1)
+}
+
+@Test
 @MainActor func pasteAndMatchStyleRequiresReadySelectedTab() {
     let driver = FakeBrowserTabDriver()
     let model = makeModel(

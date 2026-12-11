@@ -318,6 +318,14 @@ import Foundation
         controller.printActiveTab()
     }
 
+    func canCastActiveTab() -> Bool {
+        controller.canCastActiveTab()
+    }
+
+    func castActiveTab() {
+        controller.castActiveTab()
+    }
+
     func activeTabCertificateChain() -> [Data] {
         controller.activeTabCertificateChain()
     }

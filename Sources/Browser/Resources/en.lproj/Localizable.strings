@@ -949,6 +949,7 @@
 "browser.menu.appearance" = "Appearance";
 "browser.menu.collapse_pinned" = "Collapse Pinned Tabs";
 "browser.menu.expand_pinned" = "Expand Pinned Tabs";
+"browser.menu.cast" = "Cast";
 "browser.menu.developer" = "Developer";
 "browser.menu.network_inspector" = "Network Inspector";
 "browser.menu.rename_space" = "Rename Space";

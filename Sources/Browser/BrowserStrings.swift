@@ -2590,6 +2590,7 @@ enum BrowserStrings {
     static let menuAppearance = NSLocalizedString("browser.menu.appearance", comment: "View submenu.")
     static let menuCollapsePinnedTabs = NSLocalizedString("browser.menu.collapse_pinned", comment: "View menu item.")
     static let menuExpandPinnedTabs = NSLocalizedString("browser.menu.expand_pinned", comment: "View menu item.")
+    static let menuCast = NSLocalizedString("browser.menu.cast", comment: "View menu item.")
     static let menuDeveloper = NSLocalizedString("browser.menu.developer", comment: "View submenu.")
     static let devToolsDockRight = NSLocalizedString(
         "browser.devtools.dock_right", comment: "Docked Developer Tools edge menu: put them at the page's right.",
@@ -2911,6 +2912,11 @@ enum BrowserStrings {
     static let webAppEditMenu = NSLocalizedString(
         "browser.web_app.edit_menu",
         comment: "Edit submenu title in a web app's More menu.",
+    )
+
+    static let webAppCastAction = NSLocalizedString(
+        "browser.web_app.cast_action",
+        comment: "Cast menu item in a web app.",
     )
 
     static let webAppMoreAction = NSLocalizedString(

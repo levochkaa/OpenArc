@@ -810,6 +810,10 @@ NSMenuDelegate, NSUserInterfaceValidations {
         activeChromeModel?.toggleActiveSpacePinnedSectionCollapsed()
     }
 
+    public func castCurrentPage(_: Any?) {
+        activeChromeModel?.castCurrentPage()
+    }
+
     public func showNetworkInspector(_: Any?) {
         activeChromeModel?.showNetworkInspector()
     }
@@ -1433,6 +1437,8 @@ NSMenuDelegate, NSUserInterfaceValidations {
             return activeChromeModel?.supportsSpaces == true
         case #selector(editSpaceTheme(_:)), #selector(manageSpaces(_:)), #selector(renameSpace(_:)):
             return activeChromeModel.map { !$0.isWebApp && $0.supportsSpaces } ?? false
+        case #selector(castCurrentPage(_:)):
+            return activeChromeModel?.canCastPage ?? false
         case #selector(showNetworkInspector(_:)):
             return activeChromeModel?.canShowDeveloperTools ?? false
         case #selector(shareCurrentTab(_:)):
@@ -2480,6 +2486,13 @@ NSMenuDelegate, NSUserInterfaceValidations {
             descriptor: shortcutStore.descriptor(for: .togglePictureInPicture),
             action: #selector(togglePictureInPicture(_:)),
         ))
+        let castItem = NSMenuItem(
+            title: BrowserStrings.menuCast,
+            action: #selector(castCurrentPage(_:)),
+            keyEquivalent: "",
+        )
+        castItem.target = self
+        viewMenu.addItem(castItem)
         let engineItem = NSMenuItem(
             title: BrowserStrings.menuOpenPageInWebKit,
             action: #selector(openPageInOtherEngine(_:)),

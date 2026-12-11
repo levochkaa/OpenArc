@@ -184,6 +184,10 @@ enum BrowserPageTranslationState: Int {
     func captureActiveTabRegionToPasteboard(fraction: CGRect)
     func pasteAndMatchStyleActiveTab()
     func printActiveTab()
+    /// The active page can show its engine's Cast dialog.
+    func canCastActiveTab() -> Bool
+    /// The engine's Cast dialog over the active page.
+    func castActiveTab()
     /// Opens the page's Developer Tools in their own window.
     func showDevToolsForActiveTab()
     /// Developer Tools with the element picker on.

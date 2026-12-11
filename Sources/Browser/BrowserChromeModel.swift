@@ -831,6 +831,11 @@ enum BrowserWindowMode: Equatable {
         canCreateTab && selectedTabID != nil
     }
 
+    /// The selected tab's engine shows a Cast dialog for it (the Chrome engine).
+    var canCastPage: Bool {
+        canCreateTab && selectedTabID != nil && tabDriver.canCastActiveTab()
+    }
+
     var canCopySelectedTabLink: Bool {
         selectedTab != nil
     }
@@ -3480,6 +3485,14 @@ enum BrowserWindowMode: Equatable {
         }
 
         tabDriver.printActiveTab()
+    }
+
+    func castCurrentPage() {
+        guard canCastPage else {
+            return
+        }
+
+        tabDriver.castActiveTab()
     }
 
     @discardableResult func copySelectedTabLink() -> Bool {

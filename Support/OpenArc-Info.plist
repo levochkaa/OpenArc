@@ -37,6 +37,12 @@
   <string>Websites you allow can use your camera.</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>Websites you allow can use your microphone, and dictation in Chat listens to it while you dictate.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Cast looks for TVs and speakers on your network to play a page or a video on.</string>
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_googlecast._tcp</string>
+  </array>
   <key>NSLocationUsageDescription</key>
   <string>Websites you allow can know your location.</string>
   <key>NSLocationWhenInUseUsageDescription</key>
