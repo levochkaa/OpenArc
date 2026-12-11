@@ -47,7 +47,8 @@ Name "${APP_NAME}"
 OutFile "${OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\${APP_ID}"
 InstallDirRegKey HKCU "${UNINSTALL_KEY}" "InstallLocation"
-BrandingText "${APP_NAME} ${VERSION} (${BUILD})"
+; No branding line over the buttons: Windows draws it gray on gray.
+BrandingText " "
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
 
