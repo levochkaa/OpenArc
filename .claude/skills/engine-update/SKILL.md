@@ -1,6 +1,6 @@
 ---
 name: engine-update
-description: Move OpenArc to a new release of an engine it builds itself - CEF/Chromium (the automation builds it on the Linux build host) or Ladybird (built on the Mac) - port OpenArc's changes, fix pipeline, build and API breaks, verify, publish a Beta and report to the owner. Use when a thread says a Chromium or Ladybird update started or is ready, or when asked to update Chromium, CEF or Ladybird.
+description: Move OpenArc to a new release of an engine it builds itself - Chromium (the Chrome engine; the automation builds it for mac, linux and win on the Linux build host) or Ladybird (built on the Mac) - port OpenArc's changes, fix pipeline, build and API breaks, verify, publish a Beta and report to the owner. Use when a thread says a Chromium or Ladybird update started or is ready, or when asked to update Chromium, Chrome or Ladybird.
 ---
 
 # Engine update
@@ -9,14 +9,14 @@ The automation found a new upstream release and opened this thread in a worktree
 
 | Engine | Automation | Engine part |
 | --- | --- | --- |
-| CEF/Chromium | `docs/chromium-updates.md`: a watcher on the Linux build host builds CEF; the Mac's `mac-tick` opened this thread and sends the pipeline's milestones as `[chromium-watch]` messages. | [chromium.md](chromium.md) |
+| Chromium | `docs/chromium-updates.md`: a watcher on the Linux build host builds the Chrome engine for a new Chrome stable; the Mac's `mac-tick` opened this thread and sends the pipeline's milestones as `[chromium-watch]` messages. | [chromium.md](chromium.md) |
 | Ladybird | `docs/ladybird-updates.md`: the Mac's `script/ladybird_watch.py tick` saw a new Ladybird release tag and opened this thread; you build it on the Mac. | [ladybird.md](ladybird.md) |
 
 Read the engine part now. Its steps bring the new engine to this worktree; this file has the steps every engine shares.
 
 Rules:
 
-- Read first: the engine's automation doc, `docs/releasing.md`, `docs/cef-smoke-test.md`, `AGENTS.md`, and `LOCAL.md` in the main checkout when it exists (`$(git rev-parse --git-common-dir)/../LOCAL.md`); its rules apply to every file, commit and release text you write.
+- Read first: the engine's automation doc, `docs/releasing.md`, `docs/smoke-test.md`, `AGENTS.md`, and `LOCAL.md` in the main checkout when it exists (`$(git rev-parse --git-common-dir)/../LOCAL.md`); its rules apply to every file, commit and release text you write.
 - Run every command from this worktree.
 - Wait for long builds inside the turn (a background command, then `t3_background_wait` or an `until` loop), not by ending the turn.
 - Keep every OpenArc behavior. Port each OpenArc change to the new upstream code, not to the old lines. Drop one only when upstream now does the same thing, and say so in the commit message.
@@ -38,7 +38,7 @@ Fix every error and every warning in OpenArc's code; a warning-free build is the
 
 ## 3. Smoke test
 
-Run the engine part's smoke tests. Every FAIL is yours to fix before a release. Keep each WARN and SKIP with its reason for the message in step 7. Never launch or touch the owner's running OpenArc; live checks use an isolated copy (`docs/cef-smoke-test.md`).
+Run the engine part's smoke tests. Every FAIL is yours to fix before a release. Keep each WARN and SKIP with its reason for the message in step 7. Never launch or touch the owner's running OpenArc; live checks use an isolated copy (`docs/smoke-test.md`).
 
 ## 4. Version, credits and docs
 
@@ -47,7 +47,7 @@ Run the engine part's smoke tests. Every FAIL is yours to fix before a release. 
 
 ## 5. Commit and publish the Beta
 
-Focused commits, for example `tech(cef): move the base to cef 156.0.33` or `tech(ladybird): move to ladybird 2026.48.1`, and `fix(<engine>): ...` for each API fix that needs its own explanation. Follow AGENTS.md's commit rules and attribution, and check the staged diff and message against LOCAL.md's grep before each commit.
+Focused commits, for example `tech(chromium): move to chromium 160.0.8195.19` or `tech(ladybird): move to ladybird 2026.48.1`, and `fix(<engine>): ...` for each API fix that needs its own explanation. Follow AGENTS.md's commit rules and attribution, and check the staged diff and message against LOCAL.md's grep before each commit.
 
 Write release notes for people who use the app: which engine version OpenArc now runs, what it brings (Chromium's security fixes; Ladybird's notable fixes from its release notes), and any visible change. Then, from this worktree:
 

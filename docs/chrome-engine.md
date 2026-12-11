@@ -23,11 +23,11 @@ carries the Chrome engine without CEF and uses it by default ([releasing.md](rel
   app never links either: `main()` (`Sources/Browser/BrowserMain.mm`) asks `BrowserEngineChoice` which engine
   this launch runs on, then loads CEF as before or `dlopen`s Chrome's framework and hands the process to
   `OpenArcChromeEngineMain`, which runs `ChromeMain` start to quit. CEF is never loaded on the Chrome engine.
-- **Same Chromium, same profile.** The engine builds from the Chromium tag of the exported CEF (158.0.8127.108
-  now), and Chrome gets OpenArc's data folder (`~/Library/Application Support/OpenArc/CEF`, profile `Default`)
-  as its user data. Cookies, passwords, history and extensions open on either engine, and switching back is safe:
-  neither engine meets a profile written by a newer Chromium. Both use the "Chromium Safe Storage" Keychain item.
-  Moving the engine to a newer Chromium than CEF's would make switching back a downgrade; move both together.
+- **One Chromium for every platform.** The engine builds from the Chromium tag in `Chromium/VERSION`
+  (158.0.8127.108 now), a plain Chromium checkout with no CEF, so a Chrome stable builds the day it ships
+  ([chromium-build.md](chromium-build.md), [chromium-updates.md](chromium-updates.md)). Chrome gets OpenArc's data
+  folder (`~/Library/Application Support/OpenArc/CEF`, profile `Default`) as its user data, so profiles CEF wrote
+  open on it, and uses the "Chromium Safe Storage" Keychain item as CEF did.
 - **The contract** is `Sources/Browser/ChromeEngine/BrowserChromeEngine.h`, which `Chromium/engine/apply.sh`
   copies into the Chromium tree. A page on the Chrome engine is a `BrowserPeerPage`, the same members
   `BrowserWebKitPage` has, so `BrowserTabController` keeps it in `TabRecord.peerPage` beside WebKit pages and
@@ -47,9 +47,10 @@ carries the Chrome engine without CEF and uses it by default ([releasing.md](rel
   `openarc` as a standard, secure, CORS-enabled scheme, as CEF does, and `openarc/scheme.mm` loads its pages with
   the HTML of `BrowserChromeEngineSchemePage`, the same HTML CEF's scheme handler serves. A shared page's Add to
   OpenArc button (`openarc://share/<id>`) goes to the app and the navigation stops.
-- **OpenArc's changes to Chromium itself** that are not CEF's (notification permission, the history database,
-  the passkey keychain group, the About page's update status) come along: `Chromium/engine/overrides` lists the
-  files of `Chromium/chromium_src` the engine takes too. A new override that is pure Chromium belongs there.
+- **OpenArc's changes to Chromium itself** (notification permission, the history database, the passkey keychain
+  group, the About page's update status) are full copies of Chromium files in `Chromium/chromium_src`, which
+  `apply.sh` copies over the tree. Objective-C zombies stay off (`chrome/app/chrome_main_delegate.cc`): they route
+  every dealloc through a hook and keep the last 10000 freed objects alive, about 1.5 ms per tab switch.
   Based on Cra's engine, Secure Input (`ui/base/cocoa/secure_password_input.mm` and
   `content/browser/renderer_host/render_widget_host_view_mac.mm`) stays on only while a password field in the
   active app's key window holds it on both engines, because leaving it on in the background blocked other apps'
@@ -266,6 +267,9 @@ carries the Chrome engine without CEF and uses it by default ([releasing.md](rel
     desktop portal's parent handle; on Windows the print and file dialogs are owned by the root window
     (`GetAncestor(GA_ROOT)`), which they also disable while they show. A browser window of Chrome's own is its own
     top level, so nothing changes there, nor on the Mac, which builds none of these files.
+  - `native-parent-widget.patch` (linux and win only): a views widget can be a child window of a native parent, the
+    GPUI shell's page holder, which the embedding layer hosts each page in. It is CEF's `views_widget.patch` (BSD,
+    its licence in the patch and in `Credits.html`).
 - The hooks (`Chromium/engine/hooks`) are null until `OpenArcChromeEngineMain` sets them,
   so the patched code behaves as Chrome's own otherwise.
 - The layer is based on Cra's engine bridge (github.com/VictorKildahl/cra, MIT License), credited in
@@ -273,40 +277,24 @@ carries the Chrome engine without CEF and uses it by default ([releasing.md](rel
 
 ## Building
 
-The engine builds on the Linux build host, beside CEF ([cef-build.md](cef-build.md)), and comes to the Mac as a
-finished framework. `script/chrome_engine.sh` drives it over ssh from the Mac; the host side is
-`script/cef_cross/chrome_engine_cross.sh`.
-
-| Step | Command | Notes |
-| --- | --- | --- |
-| Configure | `./script/chrome_engine.sh prepare` | Copies the CEF build root's Chromium checkout without `src/cef` and `src/out` (once per base), reverts CEF's patches and OpenArc's CEF overrides in every repository, applies the cross-build fixes and OpenArc's layer, runs `gn gen out/OpenArc_arm64`. |
-| Build | `./script/chrome_engine.sh build` | Applies the layer again and builds `chrome_framework`. Incremental. |
-| Package | `./script/chrome_engine.sh package` | Puts `OpenArc Framework.framework` in the host's `artifacts/dist`. |
-| Copy | `./script/chrome_engine.sh pull` | rsyncs the framework to `ThirdParty/chrome-engine/export` in the primary checkout (in this checkout while it uses a CEF export other than the shared one, `cef_remote_build.sh use`) and strips local symbols with Xcode 26.6's `strip -x`. Refuses a framework whose Chromium differs from the exported CEF's. |
-
-`all` runs prepare, build and package. As with CEF, remote steps run in a tmux session on the host (`status`,
-`wait`, `WAIT=1`). After a layer change:
+The engine builds on the Linux build host from a plain Chromium checkout and comes to the Mac as a finished
+framework; [chromium-build.md](chromium-build.md) has the steps, the host layout and the Windows and Linux targets.
+After a layer change:
 
 ```sh
 WAIT=1 ./script/chrome_engine.sh build
 WAIT=1 ./script/chrome_engine.sh package
-./script/chrome_engine.sh pull
-./build.sh build                    # stages the exported framework next to CEF and signs it
+./script/chrome_engine.sh pull      # ThirdParty/chrome-engine/export in this checkout
+./build.sh build                    # stages the framework and signs it
 ```
 
-`OPENARC_CEF_REMOTE_HOST` (default `wsl`) picks the host, `OPENARC_CHROME_ENGINE_REMOTE_ROOT` (default
-`~/chrome-engine`) the engine's build root, and `OPENARC_CEF_REMOTE_ROOT` (default `~/cef-mac`) the CEF build root
-whose checkout, depot_tools and hermetic Xcode the engine uses. The build runs at idle CPU and disk priority;
-`NINJA_JOBS` caps its jobs, so the host stays usable for other work. The engine builds the Chromium version of
-`ThirdParty/cef/export/include/cef_version.h`; when CEF moves to a new base, run CEF's `fetch` first, then
-`prepare` copies the new checkout. The GN arguments match CEF's (official, PGO, ThinLTO, Chrome's codecs) with
-`target_os="mac" use_system_xcode=false`; like the cross-built CEF, the framework ships `snapshot_blob.bin`
-instead of the V8 context snapshot.
+The GN arguments are a shipped Chrome's (official, PGO, ThinLTO, Chrome's codecs) with `target_os="mac"
+use_system_xcode=false`; the cross-built framework ships `snapshot_blob.bin` instead of the V8 context snapshot.
+`pull` also brings `.chromium-version` and Chrome's credits page (`about_credits.html`, what `chrome://credits`
+shows).
 
-`script/stage_cef_bundle.sh` stages the framework when the export exists and its Chromium is CEF's
-(`OPENARC_STAGE_CHROME_ENGINE=0` leaves it out; after CEF moves, the build runs on CEF only until the engine is
-rebuilt), and `script/sign_release_app.sh` signs the engine's renderer and GPU helpers with the CEF helpers' entitlements,
-and its base and `(Aperitif)` helpers—which run utility processes including the Widevine CDM—with
+`script/sign_release_app.sh` signs the engine's renderer and GPU helpers with the renderer entitlements, and its base
+and `(Aperitif)` helpers—which run utility processes including the Widevine CDM—with
 `Support/OpenArcHelper-Utility.entitlements` (disable-library-validation; see [protected-video.md](protected-video.md)).
 
 ## Not yet on the Chrome engine

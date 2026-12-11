@@ -48,19 +48,22 @@ OpenArc is an open-source browser for macOS, with an app for iPhone and iPad. It
 | `Sources/Browser` | macOS app: Swift and AppKit, Objective-C++ where it talks to CEF |
 | `Sources/Helper`, `Sources/Shared` | CEF helper processes and code shared with them |
 | `Sources/BrowseriOS` | iPhone and iPad app, on the App Store |
-| `Chromium/chromium_src` | Overrides applied to the Chromium and CEF checkout |
+| `Chromium` | The Chrome engine: OpenArc's layer, patches and overrides for a plain Chromium checkout, and its version (`VERSION`) |
 | `Backend` | Rust server for accounts, sync, and shared links at `api.openarc.su` ([README](Backend/README.md)) |
 | `Website` | The openarc.su site: landing page, privacy policy, terms, and support |
 | `docs` | Design notes for individual features |
 
 ## Building
 
-You need an Apple Silicon Mac with macOS 26, Xcode 27.2 at `/Applications/Xcode-27.2.0.app` for the apps, Xcode 26.6 at `/Applications/Xcode-26.6.0.app` for CEF, and [XcodeGen](https://github.com/yonaskolb/XcodeGen) and [SwiftFormat](https://github.com/nicklockwood/SwiftFormat) (`brew install xcodegen swiftformat`).
+You need an Apple Silicon Mac with macOS 26, Xcode 27.2 at `/Applications/Xcode-27.2.0.app` for the apps, Xcode 26.6 at `/Applications/Xcode-26.6.0.app` for the Chrome engine's macOS SDK, and [XcodeGen](https://github.com/yonaskolb/XcodeGen) and [SwiftFormat](https://github.com/nicklockwood/SwiftFormat) (`brew install xcodegen swiftformat`).
 
-The Mac app needs OpenArc's own CEF build because full Chrome extension support depends on its Chromium overrides. Build it once. It checks out about 70 GB of Chromium and takes several hours on either a Linux build host or a Mac. Both use the macOS 26.5 SDK from Xcode 26.6, which Chromium 158 expects. [docs/cef-build.md](docs/cef-build.md) covers the Linux host; on a Mac:
+The Mac app needs OpenArc's Chrome engine, Chrome's own framework built from Chromium with OpenArc's layer. It builds on a Linux x64 build host, from a plain Chromium checkout of about 70 GB; the first build takes a few hours. It uses the macOS 26.5 SDK from Xcode 26.6, which its Chromium expects. [docs/chromium-build.md](docs/chromium-build.md) covers the host; from the Mac:
 
 ```bash
-./script/chromium_source.sh package Debug Release
+./script/chrome_engine.sh xcode           # the macOS SDK to the host, once
+WAIT=1 ./script/chrome_engine.sh fetch    # Chromium at the tag in Chromium/VERSION
+WAIT=1 ./script/chrome_engine.sh all      # prepare, build, package
+./script/chrome_engine.sh pull            # the framework into ThirdParty/chrome-engine/export
 ```
 
 Then:
