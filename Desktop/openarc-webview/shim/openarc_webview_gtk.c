@@ -1327,6 +1327,7 @@ static gboolean OnButtonPress(GtkWidget* widget, GdkEvent* event, gpointer data)
   if (window) {
     Display* display = F(gdk_x11_display_get_xdisplay)(F(gdk_window_get_display)(window));
     XSetInputFocus(display, F(gdk_x11_window_get_xid)(window), RevertToParent, CurrentTime);
+    XFlush(display);
   }
   F(gtk_widget_grab_focus)(widget);
   return FALSE;
@@ -1572,6 +1573,9 @@ void oa_wv_page_set_focus(oa_page_id id, bool focus) {
   if (window && page->attached && !page->hidden) {
     Display* display = F(gdk_x11_display_get_xdisplay)(F(gdk_window_get_display)(window));
     XSetInputFocus(display, F(gdk_x11_window_get_xid)(window), RevertToParent, CurrentTime);
+    // Sent now, not when GTK's loop next flushes: a pop-up of the shell's that takes the keyboard meanwhile (a
+    // page's prompt right after its confirm) would lose it to this older request.
+    XFlush(display);
   }
   F(gtk_widget_grab_focus)((GtkWidget*)page->view);
 }
@@ -2248,6 +2252,7 @@ static gboolean OnPrintDialogMapped(GtkWidget* dialog, GdkEvent* event, gpointer
   if (window) {
     Display* display = F(gdk_x11_display_get_xdisplay)(F(gdk_window_get_display)(window));
     XSetInputFocus(display, F(gdk_x11_window_get_xid)(window), RevertToParent, CurrentTime);
+    XFlush(display);
   }
   return FALSE;
 }
