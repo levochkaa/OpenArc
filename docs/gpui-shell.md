@@ -348,8 +348,7 @@ slot.
 
 ## Not done yet
 
-- Windows: the system's web view alone on GPUI's own loop (a bundle without the Chrome engine): its pages load, but
-  their windows do not show in the page's slot, and DevTools calls get no answer. IME into pages. (Windows sends a window its activation and focus messages at once,
+- Windows: IME into pages. (Windows sends a window its activation and focus messages at once,
   which GPUI dropped while one of its updates ran, "RefCell already borrowed": the shell's own activation and focus
   calls run from the message loop, `openarc_native::on_message_loop`, and GPUI patch 0031 sends an activated window's
   modifiers from the executor; a click run logs none.)

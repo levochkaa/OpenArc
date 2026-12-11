@@ -2331,18 +2331,27 @@ engine rebuilt from plain Chromium 158.0.8127.108, `linux_check.py` passed 154 o
 162; `--engine=webkit` (the system's web view beside the Chrome engine) passed 49 of 49 on Linux and 50 of 50 on
 Windows. The failures were `chat-show` on both, which the full runs' engine switches caused (the keyboard stayed on
 the old page's slot, so the window's actions reached nothing; fixed, `chat-show` and the chat steps after an engine
-switch pass), the Korean IME steps (no Korean input method on the laptop), and `ladybird-handover-sign-in` on Windows:
-the fill offer Ladybird's login page left over every later page is fixed, but a click on the hand-over page's link
-still only hovers it there (the page reports the link, no hand-over comes), when the steps before it run. Windows'
+switch pass), the Korean IME steps (no Korean input method on the laptop), and `ladybird-handover-sign-in` on Windows
+(fixed, below). A later full Windows run, with the taskbar identity and the hand-over fix, passed 160 of 162; only the
+two Korean IME steps failed. The hand-over click: the check sends the press to Ladybird's page window, the press takes
+the mouse capture, and Windows then sends the window a move to the real pointer's position without the button held,
+which the page took for a drag of the pressed link (`dragstart`), so no click came. The Win32 host now drops a move
+that lacks a button the window saw pressed and not released (`Ladybird/engine/windows/win32_surface.cpp`); a real
+click, made where the real pointer is, never had it. Windows'
 chat sign-in once got no answer from the run's stand-in (`chat-signed-in`); it passed on its own, and `chat-html`
 once showed no page in the conversation there. A bundle without the Chrome engine runs the system's web view alone on
-GPUI's own loop: WebKitGTK shows and switches to Ladybird on Linux; WebView2 loads its pages on Windows but does not
-show them yet. The release scripts' local packages install and start: the .deb in a Debian container (the sandbox
+GPUI's own loop: WebKitGTK shows and switches to Ladybird on Linux; on Windows the development layout without its
+`chrome-engine` folder now shows WebView2's pages in their slots and answers DevTools calls: `--engine=webkit` passed 47
+of 50 there, with `switch-to-chromium` (no Chrome engine to switch to), `download` (the run looked in the development
+layout's download folder; it passes pointed at the copy's) and `shortcut-from-page` failing, the last one the same way
+beside the Chrome engine that evening. The release scripts' local packages install and start: the .deb in a Debian container (the sandbox
 setuid, the window on Xvfb, removed cleanly), the NSIS installer per user and silently on the laptop as a test app id
 (the program has no console window now; uninstalled cleanly), and the windows in Chrome's process take OpenArc's icon
-(checked on the development layout). Left on Windows: the
-taskbar knows the windows as chrome.exe's, so a pinned window would start the bare engine and a pinned shortcut
-groups apart from the running app (the process needs OpenArc's AppUserModelID and the windows a relaunch command).
+(checked on the development layout). The taskbar knows them as OpenArc's: the process and its windows take the app
+id as their AppUserModelID, as the installer's Start menu shortcut does (gpui-shell.md). On a test install the
+running windows showed on the shortcut's button, a window pinned to the taskbar stayed one button, and after quitting
+a click on the pin started `openarc.exe`, which started the engine; Chrome's page notifications are posted under
+OpenArc's AppUserModelID too.
 
 Every platform now holds a profile's pages as tabs of one hidden Chrome `Browser`, so Chrome's tab helpers attach.
 On Windows and Linux `Chromium/engine/openarc/embed_page.cc` makes it with `CreateBrowserWindow` and never shows its
