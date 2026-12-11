@@ -82,8 +82,12 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
   and dispatched as the window's actions). At quit, and when the window closes, the page holders leave the window
   first: X destroys a window's children with it, and CEF could not finish closing its pages. Wayland sessions run
   it through XWayland. Where Mesa's software
-  renderer is the only device (Xvfb, WSLg), GPUI draws with its GL device: the software Vulkan device presents
-  nothing to an X11 window (`patches/0005-software-gl-first.patch`).
+  renderer is the only device (Xvfb, WSLg), GPUI draws with its GL device: Mesa 23's software Vulkan device
+  presents nothing to an X11 window (`patches/0005-software-gl-first.patch`). From Mesa 24.2 the software GL hands
+  every frame to the X server through MIT-SHM and shows nothing when the server cannot attach the program's
+  shared memory (a root Xvfb in a container, which lacks `CAP_IPC_OWNER`, with the program run as another user):
+  the X11 client checks that at start and then draws with the software Vulkan device, which presents there
+  (`patches/0035-x11-shared-memory-refused.patch`; the .deb and .rpm recommend Mesa's Vulkan drivers).
 - **Chrome engine on Windows and Linux:** there Chrome owns the process the other way round. `openarc
   --openarc-engine=chrome` starts `chrome-engine/chrome(.exe)` beside it with `--openarc-shell=<library>`;
   OpenArc's layer in Chrome (`Chromium/engine/openarc/embed_*.cc`, hooked into `ChromeMain` by
@@ -352,9 +356,6 @@ slot.
   calls run from the message loop, `openarc_native::on_message_loop`, and GPUI patch 0031 sends an activated window's
   modifiers from the executor; a click run logs none.)
 - Linux: the CEF sandbox, native Wayland, IME into pages, and fonts beyond the first installed of a short list of desktop faces (`theme::choose_ui_font`).
-- Linux on Mesa 25's software renderer (llvmpipe without DRI3, as Ubuntu 24.04 in a VM or container without a GPU
-  has): the windows open and lay out but show nothing, black, with GL and with Vulkan left out; Mesa 23 (Ubuntu
-  22.04) shows them. A desktop with a GPU driver is not affected.
 - What of the AppKit interface the shell still lacks or draws differently is listed feature by feature in
   [gpui-parity.md](gpui-parity.md) (its inventory, and **Where it stands** for the measured differences).
 - Sync: the shell runs the core's sync service with the account ([gpui-parity.md](gpui-parity.md), **Sync**); on

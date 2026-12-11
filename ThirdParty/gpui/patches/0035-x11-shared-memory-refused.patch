@@ -1,0 +1,161 @@
+Linux (X11): from Mesa 24.2 the software GL hands each frame to an X11 window through MIT-SHM, with no
+fallback when the X server cannot attach the process's segment (a root Xvfb in a container without
+CAP_IPC_OWNER, the program as another user): the windows stay black. The X11 client checks whether the
+server attaches a segment of its own and, when it refuses, the software Vulkan device (which puts images
+on a server without DRI3) ranks above the software GL device of such a Mesa.
+
+diff --git a/gpui_linux/Cargo.toml b/gpui_linux/Cargo.toml
+index b8e9b779..40340709 100644
+--- a/gpui_linux/Cargo.toml
++++ b/gpui_linux/Cargo.toml
+@@ -237,6 +237,7 @@ features = [
+     "resource_manager",
+     "sync",
+     "dri3",
++    "shm",
+ ]
+ optional = true
+ 
+diff --git a/gpui_linux/src/linux/x11/client.rs b/gpui_linux/src/linux/x11/client.rs
+index d2098fa9..db821bf3 100644
+--- a/gpui_linux/src/linux/x11/client.rs
++++ b/gpui_linux/src/linux/x11/client.rs
+@@ -489,6 +489,10 @@ impl X11Connection {
+ 
+         let screen = &xcb_connection.setup().roots[x_root_index];
+         let compositor_gpu = detect_compositor_gpu(&xcb_connection, screen);
++        if x11_refuses_shared_memory(&xcb_connection) {
++            log::info!("x11: the server refuses this process's shared memory (MIT-SHM)");
++            gpui_wgpu::note_x11_shared_memory_refused();
++        }
+ 
+         let xcb_connection = Rc::new(xcb_connection);
+ 
+@@ -2303,6 +2307,46 @@ fn detect_compositor_gpu(
+     crate::linux::compositor_gpu_hint_from_dev_t(metadata.rdev())
+ }
+ 
++/// Whether the X server refuses to attach shared memory this process makes, as Mesa's software
++/// renderers do to hand it frames (MIT-SHM): a root X server without CAP_IPC_OWNER (Xvfb in a
++/// container, the program as another user) cannot attach a segment only its owner may use. A
++/// remote client (BadRequest) gets no MIT-SHM from Mesa, so it counts as not refused.
++fn x11_refuses_shared_memory(xcb_connection: &XCBConnection) -> bool {
++    use x11rb::protocol::shm::{self, ConnectionExt as _};
++
++    if xcb_connection
++        .extension_information(shm::X11_EXTENSION_NAME)
++        .ok()
++        .flatten()
++        .is_none()
++    {
++        return false;
++    }
++    // SAFETY: a private segment of one page, made, attached by the server, and removed here.
++    let segment = unsafe { libc::shmget(libc::IPC_PRIVATE, 4096, libc::IPC_CREAT | 0o600) };
++    if segment < 0 {
++        return false;
++    }
++    let refused = xcb_connection.generate_id().ok().is_some_and(|server_segment| {
++        match xcb_connection
++            .shm_attach(server_segment, segment as u32, false)
++            .map(|cookie| cookie.check())
++        {
++            Ok(Ok(())) => {
++                xcb_connection.shm_detach(server_segment).ok();
++                false
++            }
++            Ok(Err(x11rb::errors::ReplyError::X11Error(error))) => {
++                error.error_kind != x11rb::protocol::ErrorKind::Request
++            }
++            _ => false,
++        }
++    });
++    // SAFETY: the segment made above, which this process never attached.
++    unsafe { libc::shmctl(segment, libc::IPC_RMID, std::ptr::null_mut()) };
++    refused
++}
++
+ fn check_compositor_present(xcb_connection: &XCBConnection, root: xproto::Window) -> bool {
+     // Method 1: Check for _NET_WM_CM_S{root}
+     let atom_name = format!("_NET_WM_CM_S{}", root);
+diff --git a/gpui_wgpu/src/wgpu_context.rs b/gpui_wgpu/src/wgpu_context.rs
+index 21af4d66..b1094cc1 100644
+--- a/gpui_wgpu/src/wgpu_context.rs
++++ b/gpui_wgpu/src/wgpu_context.rs
+@@ -122,6 +122,38 @@ impl raw_window_handle::HasDisplayHandle for WebDisplaySource {
+     }
+ }
+ 
++/// Set when the X server refuses this process's shared memory (MIT-SHM), as a root X server without
++/// CAP_IPC_OWNER does (Xvfb in a container, the program as another user).
++static X11_SHARED_MEMORY_REFUSED: AtomicBool = AtomicBool::new(false);
++
++/// Notes that the X server cannot attach shared memory this process makes. From Mesa 24.2 its
++/// software GL hands every frame to an X11 window through MIT-SHM, with no fallback when the
++/// server refuses it, so its windows stay black; the software Vulkan device puts images instead.
++pub fn note_x11_shared_memory_refused() {
++    X11_SHARED_MEMORY_REFUSED.store(true, Ordering::Relaxed);
++}
++
++/// Whether Mesa's software GL can show what it draws: not when the X server refuses this
++/// process's shared memory and Mesa (24.2 or later) presents only through it.
++fn software_gl_presents(driver_info: &str) -> bool {
++    !X11_SHARED_MEMORY_REFUSED.load(Ordering::Relaxed)
++        || !mesa_presents_through_shared_memory(driver_info)
++}
++
++/// Mesa's X11 EGL software path presents through MIT-SHM from 24.2. `driver_info` is the GL
++/// version string, such as "4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5".
++fn mesa_presents_through_shared_memory(driver_info: &str) -> bool {
++    let Some(version) = driver_info.split("Mesa ").nth(1) else {
++        return false;
++    };
++    let mut numbers = version
++        .split(|character: char| !character.is_ascii_digit())
++        .map(|number| number.parse::<u32>().unwrap_or(0));
++    let major = numbers.next().unwrap_or(0);
++    let minor = numbers.next().unwrap_or(0);
++    (major, minor) >= (24, 2)
++}
++
+ #[derive(Clone, Copy)]
+ pub struct CompositorGpuHint {
+     pub vendor_id: u32,
+@@ -637,10 +669,17 @@ impl WgpuContext {
+                 wgpu::DeviceType::VirtualGpu => 3,
+                 wgpu::DeviceType::Cpu => 4,
+             };
+-            // A software Vulkan device presents nothing to an X11 window (Xvfb, XWayland under WSLg),
+-            // while the software GL device draws, so among CPU renderers GL comes first.
++            // Mesa 23's software Vulkan device presents nothing to an X11 window (Xvfb, XWayland under
++            // WSLg), while the software GL device draws, so among CPU renderers GL comes first, unless
++            // the X server refuses the shared memory the software GL presents through.
+             let backend_priority: u8 = match (info.device_type, info.backend) {
+-                (wgpu::DeviceType::Cpu, wgpu::Backend::Gl) => 0,
++                (wgpu::DeviceType::Cpu, wgpu::Backend::Gl) => {
++                    if software_gl_presents(&info.driver_info) {
++                        0
++                    } else {
++                        2
++                    }
++                }
+                 (wgpu::DeviceType::Cpu, _) => 1,
+                 (_, wgpu::Backend::Vulkan | wgpu::Backend::Metal | wgpu::Backend::Dx12) => 0,
+                 _ => 1,
+@@ -791,6 +830,16 @@ fn parse_pci_id(id: &str) -> anyhow::Result<u32> {
+ 
+ #[cfg(test)]
+ mod tests {
++    #[test]
++    fn mesa_presents_through_shared_memory_from_24_2() {
++        use super::mesa_presents_through_shared_memory as shm;
++        assert!(shm("4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5"));
++        assert!(shm("4.5 (Core Profile) Mesa 24.2.0"));
++        assert!(!shm("4.5 (Core Profile) Mesa 24.1.7"));
++        assert!(!shm("4.5 (Core Profile) Mesa 23.2.1-1ubuntu3.1~22.04.4"));
++        assert!(!shm("OpenGL ES 3.2 NVIDIA 550.54"));
++    }
++
+     use super::{DeviceErrorState, parse_pci_id};
+ 
+     #[test]

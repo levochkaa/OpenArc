@@ -489,6 +489,10 @@ impl X11Connection {
 
         let screen = &xcb_connection.setup().roots[x_root_index];
         let compositor_gpu = detect_compositor_gpu(&xcb_connection, screen);
+        if x11_refuses_shared_memory(&xcb_connection) {
+            log::info!("x11: the server refuses this process's shared memory (MIT-SHM)");
+            gpui_wgpu::note_x11_shared_memory_refused();
+        }
 
         let xcb_connection = Rc::new(xcb_connection);
 
@@ -2301,6 +2305,46 @@ fn detect_compositor_gpu(
     let metadata = std::fs::metadata(&path).ok()?;
 
     crate::linux::compositor_gpu_hint_from_dev_t(metadata.rdev())
+}
+
+/// Whether the X server refuses to attach shared memory this process makes, as Mesa's software
+/// renderers do to hand it frames (MIT-SHM): a root X server without CAP_IPC_OWNER (Xvfb in a
+/// container, the program as another user) cannot attach a segment only its owner may use. A
+/// remote client (BadRequest) gets no MIT-SHM from Mesa, so it counts as not refused.
+fn x11_refuses_shared_memory(xcb_connection: &XCBConnection) -> bool {
+    use x11rb::protocol::shm::{self, ConnectionExt as _};
+
+    if xcb_connection
+        .extension_information(shm::X11_EXTENSION_NAME)
+        .ok()
+        .flatten()
+        .is_none()
+    {
+        return false;
+    }
+    // SAFETY: a private segment of one page, made, attached by the server, and removed here.
+    let segment = unsafe { libc::shmget(libc::IPC_PRIVATE, 4096, libc::IPC_CREAT | 0o600) };
+    if segment < 0 {
+        return false;
+    }
+    let refused = xcb_connection.generate_id().ok().is_some_and(|server_segment| {
+        match xcb_connection
+            .shm_attach(server_segment, segment as u32, false)
+            .map(|cookie| cookie.check())
+        {
+            Ok(Ok(())) => {
+                xcb_connection.shm_detach(server_segment).ok();
+                false
+            }
+            Ok(Err(x11rb::errors::ReplyError::X11Error(error))) => {
+                error.error_kind != x11rb::protocol::ErrorKind::Request
+            }
+            _ => false,
+        }
+    });
+    // SAFETY: the segment made above, which this process never attached.
+    unsafe { libc::shmctl(segment, libc::IPC_RMID, std::ptr::null_mut()) };
+    refused
 }
 
 fn check_compositor_present(xcb_connection: &XCBConnection, root: xproto::Window) -> bool {
