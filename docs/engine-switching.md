@@ -83,13 +83,13 @@ Chromium without a relaunch. Only `--openarc-engine=webkit` launches it on WebKi
   lists turned on and the sites where nothing blocks at Ladybird's start and after each change
   (`engine::ladybird::content_blocker_changed`); their downloads go to the download folder, and a web sign-in opens
   in a tab whose page hands the callback over ([ladybird-engine.md](ladybird-engine.md)).
-- On Linux the shell starts Ladybird the same way, beside the Chrome engine or CEF, at launch or at the switch, but as
-  a process of its own (`openarc-ladybird`, `engine/ladybird_host.rs`) whose X11 windows sit in the pages' holders
-  ([ladybird-engine.md](ladybird-engine.md#linux)); Settings ▸ General ▸ Engine offers it where the build carries the
-  host (`ladybird/` beside the shell) and a display runs. Its pages are tagged and routed as the Mac's (bit 41 on
+- On Linux and Windows the shell starts Ladybird the same way, beside the Chrome engine or CEF, at launch or at the
+  switch, but as a process of its own (`openarc-ladybird`, `engine/ladybird_host.rs`) whose X11 or Win32 child
+  windows sit in the pages' holders ([ladybird-engine.md](ladybird-engine.md#linux),
+  [Windows](ladybird-engine.md#windows)); Settings ▸ General ▸ Engine offers it where the build carries the host
+  (`ladybird/` beside the shell) and, on Linux, a display runs. Its pages are tagged and routed as the Mac's (bit 41 on
   pages, prompts and dialogs, `0x8000_0000` on downloads), and they get the window's shortcuts, which `PageEngines`
-  keeps for every engine that starts later. Windows offers no Ladybird
-  ([ladybird-engine.md](ladybird-engine.md#windows)).
+  keeps for every engine that starts later.
 - Site rules pick the engine per site as the Mac app's `engineForURLString` does, for every engine
   (`engine/site_engines.rs`, through the core's `CorePageEnginePolicy`): the person's rule in
   `browser.settings.siteEngines` ("webkit" or "chromium"), else WebKit for streaming sites and sites whose protected

@@ -112,7 +112,9 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
 - **Ladybird on Linux:** a process of its own, `openarc-ladybird` (`Ladybird/engine/linux`, built and packaged on the
   Linux build host by `script/ladybird_linux.sh`), beside the Chrome engine or CEF; each page is an X11 window it
   makes inside the page's holder, showing the frames Ladybird paints in memory. `engine/ladybird_host.rs` starts it
-  and speaks its line protocol ([ladybird-engine.md](ladybird-engine.md#linux)). Not on Windows
+  and speaks its line protocol ([ladybird-engine.md](ladybird-engine.md#linux)).
+- **Ladybird on Windows:** the same process with Win32 child windows (`Ladybird/engine/windows`), built natively on
+  the Windows machine by `script/ladybird_windows.sh` and laid out as `ladybird\` by `windows-build`
   ([ladybird-engine.md](ladybird-engine.md#windows)).
 - **A page is the engine's own view in a slot of GPUI's layout.** On macOS that is GPUI's `NativeView`: an `NSView`
   composited beneath GPUI's content, which GPUI cuts a hole in, so anything GPUI paints after the page (the command
@@ -317,7 +319,7 @@ message hook, since CEF's loop has no call for GPUI. Nothing of Helium's or unde
 | WebKit (`--openarc-engine=webkit`, GPUI's own loop) | done (WKWebView, as the Mac app's WebKit tabs) | — | — |
 | Engine per site (`browser.settings.siteEngines`, streaming sites) | done | — | — |
 | Engines switched while running (WebKit, Ladybird beside a Chromium engine) | done | — | — |
-| Ladybird beside the Chromium engine, switched while running | done (in the app's process) | not offered (no Windows build of Ladybird to embed) | done (its own process, `linux_check.py`'s `ladybird-*` steps) |
+| Ladybird beside the Chromium engine, switched while running | done (in the app's process) | done (its own process, built natively; `windows_check.py`'s `ladybird-*` steps) | done (its own process, `linux_check.py`'s `ladybird-*` steps) |
 | Quit: pages close, the engine's loop ends, no helper left | done (both engines) | done (closing the window) | done |
 | Context menus, dialogs, panels over pages | the system's (`NSMenu`, `NSAlert`) | the shell's pop-ups (Windows 11 look, acrylic menus) | the shell's pop-ups (GNOME look) |
 

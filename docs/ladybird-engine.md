@@ -268,8 +268,10 @@ program). The host is Linux's (`Ladybird/engine/linux/host_main.cpp`, the same c
   the host's own that only pumps their messages, as a child window of another process shares its input queue with
   the shell's window and a host busy in Ladybird's loop must never keep the shell waiting; the thread hands its events
   to Ladybird's loop through a queue and a loopback socket the loop watches. Frames come from memory
-  (`--force-cpu-painting`) and are drawn with `SetDIBitsToDevice`. The host is per-monitor DPI aware and draws pages at
-  the screen's scale.
+  (`--force-cpu-painting`) and are drawn with `SetDIBitsToDevice` into layered windows: the shell's window draws with
+  DirectComposition and has no redirection surface, where a child window's GDI drawing would not show (a layered child
+  window needs the host's manifest, `openarc-ladybird.manifest`, to declare Windows 10). A page window fills its holder
+  and follows the sizes the holder gives it. The host is per-monitor DPI aware and draws pages at the screen's scale.
 - **Input**: the pointer, wheel (whole notches; a touchpad's fractions add up), keys and focus of the page's window.
   Each key goes in as the X keysym and evdev keycode X would report, so `host_keys.cpp` maps keys for both
   (`windows/keysyms.h` holds the keysyms it names); a key and the characters `TranslateMessage` makes of it go in as

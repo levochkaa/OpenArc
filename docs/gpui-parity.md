@@ -2528,5 +2528,18 @@ drops were checked with `openarc-ladybird` alone on Xvfb: ibus's pinyin typed ä½
 file dropped through XDND reached the page's `drop` handler.
 
 Left: frames come from memory (`--force-cpu-painting`), not the GPU.
-Windows offers no Ladybird: it builds there only natively with clang-cl, which the build machine lacks
-([ladybird-engine.md](ladybird-engine.md#windows)).
+Windows runs the same process, built natively on the laptop (`script/ladybird_windows.sh`;
+[ladybird-engine.md](ladybird-engine.md#windows)), and `windows_check.py` plays the same steps where `windows-build`
+laid it out (`ladybird\` beside the shell). Checked live on Windows (the laptop, 2026-12-11), the `ladybird-*` steps
+alone: 30 of 35 pass. `ladybird-password-fill-asked` and `-filled` need the sign-in the Chrome steps keep first, which
+a run of the Ladybird steps alone does not have. What it found and fixed: the pages showed nothing, as the shell's window
+draws with DirectComposition and has no redirection surface for a child window's GDI drawing (the page windows are
+layered now, with a manifest declaring Windows 10), and a page window made after its holder was laid out kept the size it
+was made with; on a fresh Windows, sites whose root the system's store had not fetched yet failed TLS
+(`windows-root-trust.patch`).
+
+`ladybird-file` failed only in the check: the system's file dialog showed (its picture is in the report), but the
+check looked for it from the SSH session, which sees no window of the desktop; it looks from the desktop session now,
+not yet played again. Left on Windows: `ladybird-handover-sign-in` (a click on the page's `openarc-auth://` link hands
+nothing over, while a script's navigation to it does), the renderer sandbox, the camera and the audio device list
+(Ladybird has none on Windows yet), and GPU presentation, as on Linux.
