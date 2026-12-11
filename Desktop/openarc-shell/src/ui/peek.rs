@@ -148,7 +148,12 @@ impl PeekPanel {
     ) -> Self {
         let events = cx.spawn_in(window, async move |this, cx| {
             while let Ok(event) = events.recv().await {
-                if this.update_in(cx, |this, window, cx| this.page_event(event, window, cx)).is_err() {
+                // In its own window, as `BrowserWindow::new`'s events.
+                if cx
+                    .update(|window, cx| this.update(cx, |this, cx| this.page_event(event, window, cx)))
+                    .flatten()
+                    .is_err()
+                {
                     break;
                 }
             }

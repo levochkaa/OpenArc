@@ -162,7 +162,12 @@ impl BrowserWindow {
                 let (sender, receiver) = async_channel::unbounded();
                 self.chat_panel._listen = Some(cx.spawn_in(window, async move |this, cx| {
                     while let Ok(event) = receiver.recv().await {
-                        if this.update_in(cx, |this, window, cx| this.chat_panel_event(event, window, cx)).is_err() {
+                        // In its own window, as `BrowserWindow::new`'s events.
+                        if cx
+                            .update(|window, cx| this.update(cx, |this, cx| this.chat_panel_event(event, window, cx)))
+                            .flatten()
+                            .is_err()
+                        {
                             break;
                         }
                     }

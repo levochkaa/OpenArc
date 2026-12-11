@@ -6,8 +6,8 @@
 use std::collections::{HashMap, HashSet};
 
 use gpui::{
-    AnyElement, Context, HighlightStyle, InteractiveText, SharedString, StyledText, UnderlineStyle, div, prelude::*,
-    px, svg,
+    AnyElement, Context, Focusable as _, HighlightStyle, InteractiveText, SharedString, StyledText, UnderlineStyle,
+    div, prelude::*, px, svg,
 };
 
 use super::BrowserWindow;
@@ -68,6 +68,23 @@ impl BrowserWindow {
             self.crashes.reload_when_shown.insert(tab);
         }
         cx.notify();
+    }
+
+    /// Each frame: a crashed page's view that has the keyboard gives it to the window. The crash page stands in the
+    /// view's place, so the view is not in the frame and the window's shortcuts and menu actions would find no
+    /// element to start from; the platform hands the view the keyboard again as its window becomes key, as when a
+    /// small window over it closes.
+    pub(super) fn keep_keyboard_from_crashed_pages(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
+        if self.crashes.codes.is_empty() {
+            return;
+        }
+        let focused = self.visible_tabs().into_iter().any(|tab| {
+            self.crashes.codes.contains_key(&tab)
+                && self.pages.get(&tab).is_some_and(|live| live.surface.focus_handle(cx).is_focused(window))
+        });
+        if focused {
+            cx.defer_in(window, |this, window, cx| window.focus(&this.focus_handle, cx));
+        }
     }
 
     /// A tab that crashed out of sight loads again as it is selected; a pane shown beside it shows the crash page.

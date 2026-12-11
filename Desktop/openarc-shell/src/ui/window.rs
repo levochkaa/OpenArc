@@ -705,7 +705,13 @@ impl BrowserWindow {
     ) -> Self {
         let events = cx.spawn_in(window, async move |this, cx| {
             while let Ok(event) = events.recv().await {
-                if this.update_in(cx, |this, window, cx| this.handle_page_event(event, window, cx)).is_err() {
+                // In the window the task started in: an entity's own window in `update_in` is the last one that
+                // drew it, which a small window reading this one becomes, and none once that window closes.
+                if cx
+                    .update(|window, cx| this.update(cx, |this, cx| this.handle_page_event(event, window, cx)))
+                    .flatten()
+                    .is_err()
+                {
                     break;
                 }
             }
@@ -3668,6 +3674,7 @@ impl Render for BrowserWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.track_open_notes(cx);
         self.track_peek(window, cx);
+        self.keep_keyboard_from_crashed_pages(window, cx);
         self.watch_capture_drag(window, cx);
         // A drag let go or given up leaves the hover where it was until the pointer moves.
         let dragging = cx.has_active_drag();
