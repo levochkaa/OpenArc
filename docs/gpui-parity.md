@@ -9,8 +9,9 @@ The order:
 2. **Then Windows and Linux.** The same window there, with platform conventions where the Mac's do not apply.
 3. **Then the switch.** GPUI becomes the Mac app's interface, if steps 1 and 2 hold.
 
-**The engine is the Chrome engine** ([chrome-engine.md](chrome-engine.md)) on every system. CEF, WebKit and
-Ladybird under the shell stay as they are: they keep building, nothing new is done for them.
+**The engine is the Chrome engine** ([chrome-engine.md](chrome-engine.md)) on every system, and the only Chromium
+engine: CEF is gone from the shell and its builds (2026-12-11). WebKit (the system's web view on Windows and Linux)
+and Ladybird under the shell stay as they are: they keep building, nothing new is done for them.
 
 ## The loop
 
@@ -25,7 +26,7 @@ script/gpui_shell/parity.py stop
 - **Two isolated copies of one built app**, each with its own bundle id, defaults and profile suffix
   (`OpenArcParityAppKit.app`, `parity-appkit`; `OpenArcParityGPUI.app`, `parity-gpui`, with the shell's library
   inside). Both run the Chrome engine and start in the background with `--no-activate` through LaunchServices,
-  as the smoke test's copy does ([cef-smoke-test.md](cef-smoke-test.md)), with the solid chrome background: the blurred
+  as the smoke test's copy does ([smoke-test.md](smoke-test.md)), with the solid chrome background: the blurred
   one shows whatever lies behind the window (`window-blurred` starts both again with it on). Lev's OpenArc is never touched.
 - **One profile fixture.** `prepare` writes it with the AppKit copy's agent interface (`openarc open`, `pin`,
   `space new`): two Spaces, two pinned and four temporary tabs on local pages
@@ -751,16 +752,13 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   page it showed ("Undo Close Peek", checked in GPUI). With Settings' Peek for links from pinned tabs to other sites
   on, a pinned tab's or a Favorite's clicked link to another site than the one it shows and its pinned one opens in
   Peek and the tab keeps its page (`peeks_link`, the Chrome engine's `peeksLinkToURLString:`, the core's
-  `peeks_link_from_pinned_tab`); `pinned-peek` 0.3 % (the card over the page in both, 2026-12-10). The shell's CEF
-  pages ask too, before a link a person clicked leaves the main frame (`OnBeforeBrowse`), and its WebKit pages for a
-  link activated in the main frame (`decidePolicyForNavigationAction`; `set_peeks_link` in both). A tab with a
+  `peeks_link_from_pinned_tab`); `pinned-peek` 0.3 % (the card over the page in both, 2026-12-10). The shell's
+  WebKit pages ask too, for a link activated in the main frame (`decidePolicyForNavigationAction`,
+  `set_peeks_link`). A tab with a
   card, shown or put away, shows the card's site in a badge 20 pt across centered where its close button goes (a
   globe without the site's icon), while the close button does not show, as AppKit's row: `pinned-peek-badge` 0.2 %
-  (Orange shown, the card put away with Green), `pinned-peek-again` 0.2 % (2026-12-10). On CEF
-  (`OPENARC_PARITY_ENGINE=cef`) the link taken from the keyboard (`pinned-peek-tab`, `pinned-peek-enter`) opens
-  the card over the page with the row's badge in the shell (the agent can't click the shell's CEF pages: they have
-  no DevTools session; AppKit's copy took no keys there, its agent click opens its card). With WebKit the active
-  engine no card opens in either interface (Peek needs a Chromium engine, as AppKit's needs CEF): the link
+  (Orange shown, the card put away with Green), `pinned-peek-again` 0.2 % (2026-12-10). With WebKit the active
+  engine no card opens in either interface (Peek needs the Chrome engine): the link
   stays in the tab in both (`pinned-peek-bgclick`, a background click into the window, 4.5 % for the address bar's
   developer stripe AppKit shows). The shell's WebKit pages beside a Chromium engine (a site rule's) ask, under the
   id the windows know them by (`switching::webkit_page_id`), and so do AppKit's now (its WebKit tabs never asked:
@@ -1999,8 +1997,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   - **Engine and Interface** (Settings ▸ General, `engines.rs`): the Engine pop-up offers the engines the bundle
     carries and writes AppKit's keys; a choice the running process cannot switch to (`engine::apply_preferred_engine`)
     asks to relaunch in a sheet with AppKit's text and buttons, and Relaunch Now starts the app again with the same
-    arguments (`settings-engine-relaunch`: Chrome, then CEF, Later; Relaunch Now is not tinted as the default button
-    in the GPUI copy in the background, 11.5 % with the old toggles). The Interface pop-up's
+    arguments. With the Chrome engine the only Chromium engine, only a process launched on WebKit alone asks; the
+    parity step that chose Chrome, then CEF (`settings-engine-relaunch`) is gone with CEF. The Interface pop-up's
     AppKit asks to relaunch into the AppKit interface ([gpui-shell.md](gpui-shell.md)).
   - **Userscripts** (`userscripts.rs`): Chrome engine pages run `<config>/scripts/*.user.js` as each document
     starts, with the Boosts, as the Mac app's Chrome engine tabs do (`@noframes` in the main frame only, none in
@@ -2123,7 +2121,7 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   keychain item, which hung parity copies on a keychain prompt; the item is now per runtime suffix
   (`BrowserDictation.service`), and `settings-advanced` compares Advanced with Advanced again. Passwords on the
   WebKit and Ladybird engines: AppKit shows a page linking to Settings ▸ Passwords there
-  (`openarc://password-manager/open-settings`); the GPUI shell runs on CEF or the Chrome engine only
+  (`openarc://password-manager/open-settings`); the GPUI shell runs on the Chrome engine
   (`BrowserGPUIShellMain`), where the
   engine's own password manager answers as in AppKit; its WebKit pages show the same page linking to Settings ▸
   Passwords. Left: Edit and Delete, which
@@ -2242,9 +2240,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Edit menu by itself, moves right after Find each time the menus are set or AppKit adds it again
   (`openarc_native::place_writing_tools`), with no separator left doubled, so both Edit menus list the same items in
   the same order (`app-menus` 0.0 %). Check for Updates… is Sparkle's, through the Mac app the shell runs in
-  (`ui/updates.rs`), and unavailable elsewhere. Left unavailable: Record Trace… (the CEF trace recorder; the Chrome
-  engine's contract has
-  no trace), Find and Replace (unavailable in the Mac app's browser windows too), and Add Add-on to WebKit Pages and
+  (`ui/updates.rs`), and unavailable elsewhere. Left unavailable: Record Trace… (the Chrome engine's contract has no
+  trace), Find and Replace (unavailable in the Mac app's browser windows too), and Add Add-on to WebKit Pages and
   its submenu (the shell's WebKit pages run no WebKit extensions). Open Page in WebKit (or in Chromium) keeps the
   other engine for the shown site and moves the tab. A copy in the
   background shows its items unavailable in GPUI, as GPUI enables an item only for its active window, so the
@@ -2532,7 +2529,7 @@ call to detach it took, and the layer now detaches it once attached (Linux `devt
 WebKitGTK's GStreamer at no sound server: it had played into WSLg's server on the laptop, late, so `media-playing`
 missed it; into GStreamer's stand-in sink the tone starts in time and silently. The profile's extensions run on
 WebView2's pages: the smoke test extension, given through the library of extensions for system web view pages (a
-launch on CEF records no command-line extension), answers from its content script with the tabs its service worker
+the Chrome engine's profile folder), answers from its content script with the tabs its service worker
 sees ("Extension tabs 8 self"). Open on Windows: navigating from the Boost's page (127.0.0.1) to the frame page
 sometimes takes longer than the step waits (`boost-in-frame`; it commits, then its document shows only seconds
 later, in 3 of 5 runs); once it shows, the Boost reaches the frame ("Frame rgb(1, 2, 3)"). Linux's earlier
@@ -2553,7 +2550,7 @@ page opened kept its opener's controller there, so the opener's next documents r
 messages went to the new page; it gets a controller of its own now. After WSL restarted, WebKitGTK's inspector opened
 on WSLg's Wayland compositor, whose first round trip never returned (no tools window, Linux `devtools`): the layer
 points WebKit's processes at the X server. The checks make no sound: the Linux check points every engine at no
-sound server, and on Windows Chrome, CEF and WebView2 get `--disable-audio-output`, which plays into a stand-in
+sound server, and on Windows Chrome and WebView2 get `--disable-audio-output`, which plays into a stand-in
 output stream that still measures the page's sound (the audio, media and mini player steps pass on both engines).
 Open: Linux's `certificate-page`, `certificates` and `page-menu-closed` failed again (the keyboard back with the page
 after the inspector closed; see the third round), and Windows' `certificates` gave no chain once (example.com).

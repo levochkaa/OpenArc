@@ -29,11 +29,10 @@ launch's arguments and environment, so the new launch takes the setting, and kee
 Both interfaces read the same profile: the session (`BrowserSessionStoragePath`, the core's `CoreSessionStore`), the
 defaults, the engine's data folder. A relaunch into the other interface reopens the same windows, Spaces and tabs.
 
-The shell launches on CEF or the Chrome engine as Settings ▸ General ▸ Engine picks them; a WebKit or Ladybird choice
-launches it on the CEF or Chrome choice underneath (else on what the bundle carries), and the shell starts that
-engine itself (`BrowserInterfaceChoice.gpuiShellEngine`). `--openarc-engine=webkit` launches it on WebKit alone, on
-GPUI's own loop. Its own Engine pop-up (`engines::engine_row`) writes the same keys as AppKit's, then
-`engine::apply_preferred_engine` moves the pages where the process can; otherwise it offers a relaunch. WebKit and
+The shell launches on the Chrome engine, also under a WebKit or Ladybird choice, and starts that engine itself
+(`BrowserInterfaceChoice.gpuiShellEngine`). `--openarc-engine=webkit`, or a bundle without the Chrome engine, launches
+it on WebKit alone, on GPUI's own loop. Its own Engine pop-up (`engines::engine_row`) writes the same keys as AppKit's,
+then `engine::apply_preferred_engine` moves the pages where the process can; otherwise it offers a relaunch. WebKit and
 Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `engine/switching.rs`);
 [engine-switching.md](engine-switching.md) has what switches live and what each engine's pages lack in the shell.
 
@@ -42,10 +41,7 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
 - **The engine owns the process.** The engine starts, runs the UI message loop and quits the process. GPUI is a
   Rust library attached to that loop (`ThirdParty/gpui/patches`): GPUI sets its application delegate and draws its
   windows on the engine's loop, and its quit asks the engine to close every page and end the loop.
-  - CEF: `NSApp` is GPUI's application class with CEF's `CefAppProtocol` methods added; `CefRunMessageLoop` runs
-    it, and AppKit tells GPUI's delegate when launching finished. A closing page's view leaves the window in
-    `DoClose`; leaving that to CEF would close the whole window and stall quitting.
-  - Chrome engine (`--openarc-engine=chrome`): `ChromeMain` runs the process with its own `NSApp` class
+  - The Chrome engine: `ChromeMain` runs the process with its own `NSApp` class
     (`OpenArcChromeApplication`). GPUI attaches in the engine's `ready` callback, keeps its platform on its delegate
     only and finishes launching at once, since the loop already runs. Pages come from the same contract the AppKit
     interface uses (`Sources/Browser/ChromeEngine/BrowserChromeEngine.h`): made blank, then loaded, as the AppKit
@@ -53,34 +49,36 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
     (`PageEvent::Opened`) and get a tab.
   - A quit the system asks for (the Dock's Quit, logout, an AppleScript `quit`) is the `quit` Apple event, which
     AppKit turns into `-terminate:` on `NSApp`: Chrome's class then closed its windows but kept the process (and an
-    automated copy's DevTools server) running, and GPUI's class ended the process without closing CEF. The shell
+    automated copy's DevTools server) running. The shell
     takes that event itself (`openarc_native::on_quit_event`) and quits as ⌘Q does: the browser window in front asks
     about open tabs when Settings say so, saves the session and asks the engine to quit.
-- **Windows:** CEF's message loop (`CefRunMessageLoop`) runs the thread; GPUI attaches to it with a
-  `WH_GETMESSAGE` hook, so it sees each message first (its own key presses, input over pages) without anything
-  from the host (`patches/0003-windows-attached-native-views.patch`). A page is a CEF child window inside a page
-  holder (`openarc-native`), which GPUI hosts as a child window where the page's element is laid out. A child window
-  covers whatever GPUI draws under it, so anything over a page is a window of its own: the command bar is a pop-up
-  the browser window owns (`WindowKind::PopUp`, its owner and place set from the message loop, corners rounded by
-  DWM). GPUI's corner overlay is under the page's window there, so the page holder itself is rounded with a
-  window region; on Linux, with the X Shape extension (its corners unsmoothed). What the window itself draws over a
-  page (bookmark folder panels, the toolbar palette, the tab switcher, the floating sidebar, the link pill) marks
-  itself (`platform::over_pages::marker`), and the holder's region or shape leaves those parts out, so they show and
-  take clicks over the page. Context menus are pop-up windows the shell draws (`ui/popup_menu.rs`), and so are its
-  alerts and questions and the pages' JavaScript dialogs (`ui/dialogs.rs`).
-- **Linux (X11):** CEF's message loop runs the thread. Chromium's loop there is its own epoll pump, which never
-  iterates GLib or reads GPUI's event loop, so GPUI exposes its calloop descriptor
-  (`patches/0004-linux-attached.patch`) and the CEF layer watches it on a thread and posts a task to the UI thread
-  whenever it turns readable, plus a 16 ms tick for work GPUI queued without one (`oa_cef_linux_watch_fd`). GPUI's
+- **Windows:** the Chrome engine's message loop runs the thread (in `chrome.exe`, which loaded the shell's library,
+  below); GPUI attaches to it with a `WH_GETMESSAGE` hook, so it sees each message first (its own key presses, input
+  over pages) without anything from the host (`patches/0003-windows-attached-native-views.patch`). A page is the child
+  window of a Chrome views widget inside a page holder (`openarc-native`), which GPUI hosts as a child window where the
+  page's element is laid out. A child window covers whatever GPUI draws under it, so anything over a page is a window of
+  its own: the command bar is a pop-up the browser window owns (`WindowKind::PopUp`, its owner and place set from the
+  message loop, corners rounded by DWM). GPUI's corner overlay is under the page's window there, so the page holder
+  itself is rounded with a window region; on Linux, with the X Shape extension (its corners unsmoothed). What the window
+  itself draws over a page (bookmark folder panels, the toolbar palette, the tab switcher, the floating sidebar, the
+  link pill) marks itself (`platform::over_pages::marker`), and the holder's region or shape leaves those parts out, so
+  they show and take clicks over the page. Context menus are pop-up windows the shell draws (`ui/popup_menu.rs`), and so
+  are its alerts and questions and the pages' JavaScript dialogs (`ui/dialogs.rs`).
+- **Linux (X11):** the Chrome engine's message loop runs the thread. Chromium's loop there is its own epoll pump,
+  which never iterates GLib or reads GPUI's event loop, so GPUI exposes its calloop descriptor
+  (`patches/0004-linux-attached.patch`) and the Chrome engine's layer watches it on a thread and posts a task to the
+  UI thread whenever it turns readable, plus a 16 ms tick for work GPUI queued without one
+  (`openarc_chrome::embed::watch_fd`). GPUI's
   window has a 32-bit ARGB visual, and X refuses a window of the screen's default depth as its direct child, so each
   page sits in a holder window with the default visual and its own colormap (`openarc-native`, `x11.rs`), placed
-  where the page's element is laid out; CEF's page window goes inside it. As on Windows, the command bar is a pop-up
+  where the page's element is laid out; Chrome's page window goes inside it. As on Windows, the command bar is a pop-up
   window over the page; it takes X input focus itself, since no window manager focuses an override-redirect window
   (`patches/0006-x11-pop-up-focus.patch`). A page's X11 window takes the keyboard itself, so the window stays
   active while it has it and a click in the window takes it back (`patches/0007-x11-child-window-focus.patch`);
-  the window's shortcuts are kept from pages by CEF (`oa_cef_reserve_key`, reported as `PageEvent::ReservedKey`
-  and dispatched as the window's actions). At quit, and when the window closes, the page holders leave the window
-  first: X destroys a window's children with it, and CEF could not finish closing its pages. Wayland sessions run
+  the window's shortcuts are kept from pages by the Chrome engine's layer (`openarc_chrome::embed::reserve_key`,
+  reported as `PageEvent::ReservedKey` and dispatched as the window's actions). At quit, and when the window closes,
+  the page holders leave the window first: X destroys a window's children with it, and the engine could not finish
+  closing its pages. Wayland sessions run
   it through XWayland. Where Mesa's software
   renderer is the only device (Xvfb, WSLg), GPUI draws with its GL device: Mesa 23's software Vulkan device
   presents nothing to an X11 window (`patches/0005-software-gl-first.patch`). From Mesa 24.2 the software GL hands
@@ -88,16 +86,19 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
   shared memory (a root Xvfb in a container, which lacks `CAP_IPC_OWNER`, with the program run as another user):
   the X11 client checks that at start and then draws with the software Vulkan device, which presents there
   (`patches/0035-x11-shared-memory-refused.patch`; the .deb and .rpm recommend Mesa's Vulkan drivers).
-- **Chrome engine on Windows and Linux:** there Chrome owns the process the other way round. `openarc
-  --openarc-engine=chrome` starts `chrome-engine/chrome(.exe)` beside it with `--openarc-shell=<library>`;
-  OpenArc's layer in Chrome (`Chromium/engine/openarc/embed_*.cc`, hooked into `ChromeMain` by
-  `patches/embed-hooks.patch`) loads the shell's library (`openarc_chrome_shell`, built without CEF) once the browser
-  has started and calls its `openarc_shell_attach` with a page table (`openarc_embed.h`). Each page is a
-  `WebContents` in a views widget that is a child window of the shell's page holder, as CEF hosts a windowed browser;
-  CEF's own `views_widget` patch (BSD) gives widgets that native parent. Calls into the shell's library are exempt
-  from control-flow integrity's indirect-call check, which Linux's official build enables. The pages are tabs of a
-  hidden Chrome `Browser` per profile, so Chrome's tab helpers attach; see the Chrome engine section of
-  [gpui-parity.md](gpui-parity.md) for what is checked live.
+- **Chrome engine on Windows and Linux:** there Chrome owns the process the other way round. The program, `openarc`
+  (`openarc.exe`), is a launcher: it answers `--version` and the command line agents' commands (`openarc mcp`, `openarc
+  tabs`), on Linux hands a second launch's links to the running app, moves a profile of builds that also carried CEF to
+  the Chrome engine (`launch::migrate_from_cef`), then starts `chrome-engine/chrome(.exe)` beside it with
+  `--openarc-shell=<library>` and the shell's own switches (Linux: `exec`, so Chrome takes the process; Windows: it
+  waits for Chrome and returns its exit code). OpenArc's layer in Chrome (`Chromium/engine/openarc/embed_*.cc`, hooked
+  into `ChromeMain` by `patches/embed-hooks.patch`) loads the shell's library (`openarc_chrome_shell`, the same build's
+  `openarc-desktop` library) once the browser has started and calls its `openarc_shell_attach` with a page table
+  (`openarc_embed.h`). Each page is a `WebContents` in a views widget that is a child window of the shell's page holder;
+  a patch taken from CEF's `views_widget` patch (BSD; `Chromium/engine/patches/native-parent-widget.patch`) gives
+  widgets that native parent. Calls into the shell's library are exempt from control-flow integrity's indirect-call
+  check, which Linux's official build enables. The pages are tabs of a hidden Chrome `Browser` per profile, so Chrome's
+  tab helpers attach; see the Chrome engine section of [gpui-parity.md](gpui-parity.md) for what is checked live.
 - **WebKit on macOS** (`Desktop/openarc-webkit`, `engine/webkit.rs`): a `WKWebView` in each page's container, beside
   the Chromium engine's pages once WebKit is chosen or a site's rule sends a page there, set up and driven as the Mac
   app's `BrowserWebKitPage` (find, zoom, scripts, the agent socket, downloads, permission prompts, private pages,
@@ -105,18 +106,18 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
   add-ons, Picture in Picture; [engine-switching.md](engine-switching.md#the-gpui-shell)
   lists what it does and lacks). With `--openarc-engine=webkit` it runs alone: with no engine loop to attach to, GPUI
   runs its own, and no Chromium is loaded.
-- **The system's web view on Windows and Linux** (`Desktop/openarc-webview`, `engine/webkit.rs`): WebView2 on
-  Windows, WebKitGTK 4.1 on Linux, in the page holder as the Chromium engines' pages are, the WebKit engine's
-  counterpart beside CEF or the Chrome engine ([engine-switching.md](engine-switching.md#windows-and-linux-the-systems-web-view)
-  lists what it does and lacks).
+- **The system's web view on Windows and Linux** (`Desktop/openarc-webview`, `engine/webkit.rs`): WebView2 on Windows,
+  WebKitGTK 4.1 on Linux, in the page holder as the Chrome engine's pages are, the WebKit engine's counterpart beside
+  the Chrome engine, or alone on GPUI's own loop in a bundle without it (`launch::run_on_webkit`)
+  ([engine-switching.md](engine-switching.md#windows-and-linux-the-systems-web-view) lists what it does and lacks).
 - **Ladybird on macOS:** started inside the running process on its run loop (`oa_ladybird_start` in the Chrome
-  engine's layer, which makes and drives its pages as `BrowserChromePage`s), beside CEF, the Chrome engine or WebKit.
+  engine's layer, which makes and drives its pages as `BrowserChromePage`s), beside the Chrome engine or WebKit.
   `engine/ladybird.rs` gives its tabs the app's `openarc://` pages and runs the site's Boost and the userscripts once
   a page has loaded, as the Mac app's Ladybird tabs do ([ladybird-engine.md](ladybird-engine.md)).
 - **Ladybird on Linux:** a process of its own, `openarc-ladybird` (`Ladybird/engine/linux`, built and packaged on the
-  Linux build host by `script/ladybird_linux.sh`), beside the Chrome engine or CEF; each page is an X11 window it
-  makes inside the page's holder, showing the frames Ladybird paints in memory. `engine/ladybird_host.rs` starts it
-  and speaks its line protocol ([ladybird-engine.md](ladybird-engine.md#linux)).
+  Linux build host by `script/ladybird_linux.sh`), beside the Chrome engine or the system's web view; each page is an
+  X11 window it makes inside the page's holder, showing the frames Ladybird paints in memory. `engine/ladybird_host.rs`
+  starts it and speaks its line protocol ([ladybird-engine.md](ladybird-engine.md#linux)).
 - **Ladybird on Windows:** the same process with Win32 child windows (`Ladybird/engine/windows`), built natively on
   the Windows machine by `script/ladybird_windows.sh` and laid out as `ladybird\` by `windows-build`
   ([ladybird-engine.md](ladybird-engine.md#windows)).
@@ -126,15 +127,14 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
   that hands keyboard focus to the page's own view when GPUI focuses the slot, for any engine. GPUI composites the
   view as a plain rectangle, so the window paints the page area's rounded corners over it. A click on the page focuses it; the
   window's shortcuts are reserved on the slot (`NativeView::reserve_action`), so a page cannot swallow ⌘T, ⌘L, ⌘W.
-- **Element fullscreen** (`ui/window/page_fullscreen.rs`): a page's Fullscreen API request on CEF, the Chrome engine
-  (every platform; on Windows and Linux the embedding table's `fullscreen_changed`) or Ladybird
-  (`PageEvent::FullscreenChanged`) takes the window into full screen with the page alone in it, as the
-  Mac app's `followPageFullscreen` does: no sidebar, Library, bars, panels or docked tools, and no insets or corners.
-  Escape (the engines' layers take it before the page: CEF's `OnPreKeyEvent`, the Chrome engine's layer for Chrome's
-  and Ladybird's pages), the page's `exitFullscreen()`, leaving the window's full screen and another tab showing end
-  it (`PageEngine::exit_fullscreen`), and the window leaves full screen if the page took it there. WebKit shows its
-  own fullscreen window, as in the Mac app. The browser and site windows ask for full screen themselves
-  (`openarc_native::allow_full_screen`): with their zoom button hidden AppKit offers none.
+- **Element fullscreen** (`ui/window/page_fullscreen.rs`): a page's Fullscreen API request on the Chrome engine (every
+  platform; on Windows and Linux the embedding table's `fullscreen_changed`) or Ladybird
+  (`PageEvent::FullscreenChanged`) takes the window into full screen with the page alone in it, as the Mac app's
+  `followPageFullscreen` does: no sidebar, Library, bars, panels or docked tools, and no insets or corners. Escape (the
+  Chrome engine's layer takes it before Chrome's and Ladybird's pages), the page's `exitFullscreen()`, leaving the
+  window's full screen and another tab showing end it (`PageEngine::exit_fullscreen`), and the window leaves full screen
+  if the page took it there. WebKit shows its own fullscreen window, as in the Mac app. The browser and site windows ask
+  for full screen themselves (`openarc_native::allow_full_screen`): with their zoom button hidden AppKit offers none.
 - **Logic stays in the Rust core.** The window's Spaces, folders and tabs are the profile's session read and
   written through `CoreSessionStore`; sidebar order and drops through `CoreSidebarTree` and
   `core_sidebar_move_plan`; the tab shown after a close through `CoreTabList`; typed text through
@@ -154,10 +154,9 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
 | `Desktop/openarc-webview` | The system's web view as a page engine on Windows (WebView2) and Linux (WebKitGTK, loaded with `dlopen`), with the calls of `openarc-webkit`. |
 | `Desktop/openarc-update` | Updates for Windows and Linux: the release feed, the download's signature check, the install; `openarc-update-tool` signs releases and writes the feed ([releasing.md](releasing.md#windows)). |
 | `Desktop/openarc-native` | The platform views pages sit in (macOS: the page container, background windows; Windows: the page holder and owned pop-ups; Linux: the X11 page holder), for every engine. |
-| `Desktop/openarc-chrome` | OpenArc's Chrome engine for the shell (macOS): loads `OpenArc Framework.framework`, runs `ChromeMain`, makes and drives pages through the contract. |
-| `Desktop/openarc-cef` | CEF for the shell: a small C++ layer (`shim/`) with a C interface, and its Rust side. The build script compiles CEF's `libcef_dll_wrapper` with CMake from the CEF export. |
+| `Desktop/openarc-chrome` | OpenArc's Chrome engine for the shell. macOS: loads `OpenArc Framework.framework`, runs `ChromeMain`, makes and drives pages through the contract. Windows and Linux: the page table Chrome's process hands the shell's library (`embed.rs`). |
 | `Desktop/openarc-shell` | The shell: `session.rs` (the session over the core), `engine.rs`, `platform.rs`, `launch.rs` (process start), `ui/` (window, sidebar, command bar, text field, theme, icons). |
-| `Desktop/openarc-desktop` | Entry points: `libopenarc_desktop.dylib`, which the Mac app loads, and the `openarc` executable for Windows and Linux. |
+| `Desktop/openarc-desktop` | Entry points: `libopenarc_desktop.dylib`, which the Mac app loads; on Windows and Linux the `openarc` program, which starts the Chrome engine (or runs the shell on the system's web view without it), and the library the Chrome engine loads (`openarc_chrome_shell`). |
 | `Sources/Browser/GPUIShell`, `Sources/Browser/BrowserInterfaceChoice.swift` | The Mac app's side: the interface choice, then `main()` loads the library from `Contents/Frameworks` and hands it the process with the runtime paths (`BrowserRuntimeConfiguration`). |
 | `script/gpui_shell.sh` | Builds, stages, runs and tests the shell; `windows-build`, `windows-run`, `windows-shot`, `windows-stop` drive the Windows build, `windows-package` lays out a release, and `linux-build`, `linux-run`, `linux-shot`, `linux-stop` the Linux one. |
 | `script/release_windows.sh`, `script/windows/` | The Windows release: the installer (NSIS), Authenticode, the update feed ([releasing.md](releasing.md#windows)). |
@@ -178,7 +177,7 @@ script/gpui_shell.sh run .build/xcode/Build/Products/Debug/OpenArc.app
 `run` copies the app to `~/Library/Caches/OpenArcGPUIShell/OpenArcGPUI.app` with its own bundle id
 (`com.levochkaa.OpenArc.gpuishell`), name and defaults, puts the library in it, signs it, and starts it in the
 background with `--openarc-ui=gpui --runtime-suffix=gpui-shell --no-activate --use-mock-keychain`, as the engine
-smoke test does ([cef-smoke-test.md](cef-smoke-test.md)). The copy keeps its profile in `CEF-gpui-shell` and
+smoke test does ([smoke-test.md](smoke-test.md)). The copy keeps its profile in `CEF-gpui-shell` and
 `Session-gpui-shell`; `--fresh` starts from empty ones. Its log is `~/Library/Caches/OpenArcGPUIShell/app.log`;
 `-- --openarc-shell-log=debug` adds input and page events. With `--no-activate` the window opens behind other apps'
 windows and keeps drawing as if shown, so cua-driver captures and drives it without taking the front.
@@ -190,21 +189,21 @@ crate update or a new GPUI.
 
 `./build.sh build` builds the library first with `script/gpui_shell.sh build` (`--release` for `--release`), on the
 Linux build host or here as below, and stops if it fails; `OPENARC_BUILD_GPUI_SHELL=0` skips that step and stages the
-library built last. Xcode's build then stages it (`script/stage_cef_bundle.sh`): the debug profile's library in a
+library built last. Xcode's build then stages it (`script/stage_engines.sh`): the debug profile's library in a
 Debug app (about 58 MB), the release profile's stripped of local symbols and debug information in a Release one
 (about 33 MB, 13 MB zipped), with `@rpath/libopenarc_desktop.dylib` as its id and signed with the app's identity.
-`OPENARC_GPUI_SHELL_LIBRARY=PATH` stages another library, `OPENARC_STAGE_GPUI_SHELL=0` none; `OPENARC_STAGE_CEF=0`
+`OPENARC_GPUI_SHELL_LIBRARY=PATH` stages another library, `OPENARC_STAGE_GPUI_SHELL=0` none; `OPENARC_STAGE_CHROMIUM=0`
 (the Mac App Store's WebKit-only build) leaves it out too. A release signs it with the Developer ID and the hardened
 runtime like the rest of the app and stops without it ([releasing.md](releasing.md)). The library runs inside the
 app's process under the app's entitlements and needs none of its own.
 
 ## Building and checking on Windows
 
-The shell cross-builds on the Linux build host (`wsl`) with `cargo-xwin` (`x86_64-pc-windows-msvc`), Chromium's own
-`clang-cl` and `lld-link` from the CEF build root, and CEF's prebuilt Windows distribution of the same version
-(`~/openarc-desktop/cef/cef_binary_158.0.7+…_windows64_minimal` on the host; the build compiles
-`libcef_dll_wrapper` from its sources with the same compiler). It lands with CEF's files in `C:\Users\lev\OpenArcGPUI`
-on the Windows laptop, which is the same machine:
+The shell cross-builds on the Linux build host (`wsl`) with `cargo-xwin` (`x86_64-pc-windows-msvc`) and Chromium's
+own `clang-cl` and `lld-link` from the Linux Chrome engine's tree. One build makes `openarc.exe` and the library the
+Chrome engine loads. It lands in `C:\Users\lev\OpenArcGPUI` on the Windows laptop, which is the same machine: the
+program, the Chrome engine in `chrome-engine\` (from `~/chrome-engine-win/artifacts/dist`, with the library as
+`openarc_chrome_shell.dll`) and Ladybird in `ladybird\`. No CEF release or distribution takes part:
 
 ```sh
 script/gpui_shell.sh windows-build      # also stops a running copy, which would keep the executable locked
@@ -226,25 +225,27 @@ to the desktop: after a restart, at the sign-in screen, `start` says so instead 
 work, and a shortcut holds Ctrl down in the shell's thread's keyboard state while its keys are handled. The wheel
 (`wheel`) does not scroll a page there: Chromium sends a wheel message on to the window under its screen point,
 and the shell's window is behind the user's windows. The profile is
-`%LOCALAPPDATA%\OpenArc` (`OPENARC_DATA_DIR` replaces it); CEF's log is `CEF\cef.log` in it.
+`%LOCALAPPDATA%\OpenArc` (`OPENARC_DATA_DIR` replaces it); the Chrome engine's profile is `Chrome` in it.
 
 ## Building the Mac shell on the Linux build host
 
-On a Mac, `build`, `stage`, `run`, `test` and `check` compile on the Linux build host (`wsl`) when it answers, so
-the Mac's cores stay free for its own work: the sources go to a tree at the checkout's own path there
-(`/Users/lev/…`, so the paths compiled in stay the Mac's), Cargo cross-compiles for `aarch64-apple-darwin` with
-Chromium's clang and `ld64.lld` and the macOS SDK of the CEF build root (`~/cef-mac`), CEF's wrapper builds with
-`cc` against `~/cef-mac/artifacts/dist`, and GPUI's shaders, which need Apple's Metal compiler, compile when the
-app starts (`gpui_runtime_shaders`). The library comes back to `Desktop/target/remote/<profile>`
-(`script/gpui_shell.sh library` prints the one the last build made, as `parity.py` takes it); the test
-executables come back and run on the Mac. Warnings fail every build there. `OPENARC_GPUI_BUILD_HOST=local` builds on
-the Mac, `OPENARC_GPUI_BUILD_HOST=<host>` on another host with the same layout.
+On a Mac, `build`, `stage`, `run`, `test` and `check` compile on the Linux build host (`wsl`) when it answers, so the
+Mac's cores stay free for its own work: the sources go to a tree at the checkout's own path there (`/Users/lev/…`, so
+the paths compiled in stay the Mac's), Cargo cross-compiles for `aarch64-apple-darwin` with Chromium's clang and
+`ld64.lld` from the Chrome engine's Mac tree (`~/chrome-engine`) and the macOS SDK of its tools
+(`~/chrome-engine-tools`; the older `~/cef-mac` tree's where those are missing), and GPUI's shaders, which need Apple's
+Metal compiler, compile when the app starts (`gpui_runtime_shaders`). The library comes back to
+`Desktop/target/remote/<profile>` (`script/gpui_shell.sh library` prints the one the last build made, as `parity.py`
+takes it); the test executables come back and run on the Mac. Warnings fail every build there.
+`OPENARC_GPUI_BUILD_HOST=local` builds on the Mac, `OPENARC_GPUI_BUILD_HOST=<host>` on another host with the same
+layout.
 
 ## Building and checking on Linux
 
-The shell builds on the Linux build host (`wsl`, Ubuntu 22.04) against CEF's prebuilt Linux distribution of the same
-version (`~/openarc-desktop/cef/cef_binary_158.0.7+…_linux64_minimal`), and lands with CEF's files in
-`~/openarc-desktop/linux`; the executable finds `libcef.so` beside itself (`$ORIGIN` rpath):
+The shell builds on the Linux build host (`wsl`, Ubuntu 22.04), the program and the library the Chrome engine loads in
+one build, and lands in `~/openarc-desktop/linux`: `openarc`, the Chrome engine in `chrome-engine/` (from
+`~/chrome-engine-linux/artifacts/dist`, with the library as `libopenarc_chrome_shell.so`) and Ladybird in
+`ladybird/`:
 
 ```sh
 script/gpui_shell.sh linux-build
@@ -257,45 +258,35 @@ script/gpui_shell.sh linux-stop
 
 This is the development layout; `script/release_linux.sh` builds the AppImage, .deb and .rpm that ship
 ([releasing.md](releasing.md#linux)). `xdotool` drives it on either display. The profile is `$XDG_DATA_HOME/OpenArc` (`OPENARC_DATA_DIR` replaces it;
-the scripts use `~/openarc-desktop/data`); CEF's log is `CEF/cef.log` in it. WSL mounts `/tmp/.X11-unix` read-only,
+the scripts use `~/openarc-desktop/data`); the Chrome engine's profile is `Chrome` in it. WSL mounts `/tmp/.X11-unix` read-only,
 and Xvfb still listens on its abstract socket. Under WSLg, `xdotool type` follows the Windows keyboard layout, which
 can turn punctuation into other characters; words type as they are. For an input method, start ibus with its XIM
 bridge on the display (`ibus-daemon --daemonize --xim --panel=disable`, then `ibus engine libpinyin`) and the
 shell with `XMODIFIERS=@im=ibus`: typed pinyin shows marked in the command bar and Space commits it.
 
-## OpenArc's own CEF and Chrome engine for Windows and Linux
+## OpenArc's Chrome engine for Windows and Linux
 
-Both build on the Linux build host beside the Mac's, each in a tree of its own, so the Mac builds and their
-automation are untouched ([cef-build.md](cef-build.md), [chrome-engine.md](chrome-engine.md)):
+It builds on the Linux build host beside the Mac's, from a plain Chromium checkout, so the Mac builds and their
+automation are untouched ([chromium-build.md](chromium-build.md), [chrome-engine.md](chrome-engine.md)):
 
 ```sh
-OPENARC_CEF_TARGET=linux script/cef_remote_build.sh fetch   # ~/cef-linux; then all
-OPENARC_CEF_TARGET=win script/cef_remote_build.sh fetch     # ~/cef-win, with Microsoft's toolchain; then all
-OPENARC_CHROME_ENGINE_TARGET=linux script/chrome_engine.sh all   # ~/chrome-engine-linux, from ~/cef-linux
-OPENARC_CHROME_ENGINE_TARGET=win script/chrome_engine.sh all     # ~/chrome-engine-win, from ~/cef-win
+OPENARC_CHROME_ENGINE_TARGET=linux script/chrome_engine.sh fetch   # then all: ~/chrome-engine-linux
+OPENARC_CHROME_ENGINE_TARGET=win script/chrome_engine.sh all       # ~/chrome-engine-win, with Microsoft's toolchain
 ```
 
-The distributions stay on the host (`artifacts/dist`), where `linux-build` and `windows-build` take them (CEF's
-prebuilt distribution of the same version before). Linux builds natively; Windows cross-builds with Visual Studio's
-C++ tools and the Windows SDK that `script/cef_cross/win_toolchain.sh` downloads from Microsoft and packs for
-depot_tools (the owner accepted Microsoft's licence for it; Ardia's recipe, Apache-2.0). The Chrome engine for
-Windows carries chrome.exe's side-by-side `<version>.manifest`.
+The Windows engine shares the Linux engine's checkout (`~/chrome-engine-linux/chromium`, `target_os` linux and win;
+`~/chrome-engine-win/chromium` links to it) and builds in an out dir of its own. depot_tools, the hermetic Xcode and
+the Windows toolchain, which `script/chromium_host/win_toolchain.sh` downloads from Microsoft and packs for depot_tools
+(the owner accepted Microsoft's licence for it; Ardia's recipe, Apache-2.0), live in `~/chrome-engine-tools`. The
+distributions stay on the host (`artifacts/dist`, with the Chromium version they were built from in
+`.chromium-version`), where `linux-build`, `windows-build` and the release scripts take them; the checkout's pin is
+`Chromium/VERSION`. Neither the shell nor its packages need a CEF release, so a new Chrome stable builds the day it
+ships. The Chrome engine for Windows carries chrome.exe's side-by-side `<version>.manifest`.
 
-The Windows engine can share the Linux engine's checkout instead of a tree of its own, as Chromium's own
-cross-build does: `target_os = ['linux', 'win']` in `~/chrome-engine-linux/chromium/.gclient` (then `gclient sync
---nohooks --no-history` and, with the toolchain's `env.sh` sourced, `gclient runhooks`), `~/chrome-engine-win/chromium`
-a link to that checkout, and `~/cef-win` holding the Windows toolchain (`win_toolchain.sh ~/cef-win`, about 11 GB) with
-links to `~/cef-linux`'s `depot_tools` and `cef` and to the shared checkout. The two engines build in their own out
-dirs (`out/OpenArc_x64`, `out/OpenArc_win_x64`) from the same layer, and Windows' Chromium deps add only a few GB.
-`apply.sh` keeps each patch as applied (`.openarc-applied` in the tree), so a changed patch replaces its previous
-version in a tree that outlives it.
-
-The trees are large: each target's CEF tree and engine tree take 50–80 GB, and the host's disk is a VHDX on the
-laptop's C: drive, which grows with them. When C: filled, WSL's disk returned I/O errors and the host stopped. Keep
-only `artifacts/dist` of a tree no longer built (delete the rest), and give the space back to Windows: shut WSL down
-and run `diskpart`'s `compact vdisk` on the distribution's `ext4.vhdx` (`fstrim` first; a sparse VHDX cannot be
-compacted). CEF's tools run as if on
-Windows (`run_as_mac.py --platform win`), with processes still started the Linux way. Chromium's toolchain is read
+The trees are large (50–80 GB), and the host's disk is a VHDX on the laptop's C: drive, which grows with them. When
+C: filled, WSL's disk returned I/O errors and the host stopped. Keep only `artifacts/dist` of a tree no longer built
+(delete the rest), and give the space back to Windows: shut WSL down and run `diskpart`'s `compact vdisk` on the
+distribution's `ext4.vhdx` (`fstrim` first; a sparse VHDX cannot be compacted). Chromium's Windows toolchain is read
 through its case-insensitive `ciopfs` mount, which needs `libfuse2` and `/dev/fuse` on the host.
 
 ## What was taken from Ardia
@@ -306,34 +297,33 @@ GPUI's layout on macOS, and for the next platforms a child window per page on Wi
 anything over a page, and the page's X11 window reparented into GPUI's on Linux. Upstream GPUI now composites native
 views on macOS itself, so the macOS patches are only attached mode. On Windows, `gpui_windows/src/native_views.rs`
 is Ardia's (Apache-2.0, credited in `Credits.html`), adapted to this GPUI; attached mode there is written anew around a
-message hook, since CEF's loop has no call for GPUI. Nothing of Helium's or under the GPL was taken.
+message hook, since Chrome's loop has no call for GPUI. Nothing of Helium's or under the GPL was taken.
 
 ## Status
 
 | | macOS | Windows | Linux |
 | --- | --- | --- | --- |
-| GPUI attached to CEF's loop | done | done (message hook) | done (descriptor watched from CEF's loop) |
+| GPUI attached to the Chrome engine's loop | done | done (message hook) | done (descriptor watched from Chrome's loop) |
 | Page in a GPUI slot, UI over it | done (`NativeView`) | done (child HWND, owned pop-up) | done (X11 holder, pop-up) |
 | Window: sidebar, Spaces, tabs, folders, address row, command bar | done | done | done |
 | Session from and to the profile database | done | done | done |
 | Keyboard between page and UI, scrolling, resizing | done | done (scrolling not checked) | done |
-| CEF | OpenArc's own build | OpenArc's own build (cross-built on the Linux host) | OpenArc's own build |
 | IME in GPUI fields | marked text checked (a dead key); a full composition needs the app active | — | done (XIM; ibus pinyin checked) |
 | Chrome engine (`ChromeMain`) under the shell | done | done (hidden browser; extensions, passwords, permissions, downloads, find, `window.opener`, sandbox, the built-in blocker, sign-in and app-link hand-over, element fullscreen, mini players checked) | done (the same, `linux_check.py`) |
-| WebKit (`--openarc-engine=webkit`, GPUI's own loop) | done (WKWebView, as the Mac app's WebKit tabs) | — | — |
+| WebKit or the system's web view alone, on GPUI's own loop | done (WKWebView, as the Mac app's WebKit tabs; `--openarc-engine=webkit`) | started (a bundle without the Chrome engine): pages load but do not show | done (WebKitGTK, Ladybird beside it; a bundle without the Chrome engine) |
 | Engine per site (`browser.settings.siteEngines`, streaming sites) | done | — | — |
 | Engines switched while running (WebKit, Ladybird beside a Chromium engine) | done | — | — |
 | Ladybird beside the Chromium engine, switched while running | done (in the app's process) | done (its own process, built natively; `windows_check.py`'s `ladybird-*` steps) | done (its own process, `linux_check.py`'s `ladybird-*` steps) |
-| Quit: pages close, the engine's loop ends, no helper left | done (both engines) | done (closing the window) | done |
+| Quit: pages close, the engine's loop ends, no helper left | done | done (closing the window) | done |
 | Context menus, dialogs, panels over pages | the system's (`NSMenu`, `NSAlert`) | the shell's pop-ups (Windows 11 look, acrylic menus) | the shell's pop-ups (GNOME look) |
 
 Checked live on the Mac (cua-driver, isolated copy): the window opens with the saved session; ⌘T opens the command
 bar over the page; typed text resolves through the core; Return opens the page in a new tab; titles and loading
 state reach the sidebar; clicking a row switches tabs and pages; typing into a page's field reaches the page; the
 wheel scrolls the page; resizing the window keeps the page in its slot with rounded corners; a tab dragged in the
-sidebar lands where the core's drop plan puts it; the sidebar's edge drags across the page. The same on the Chrome
-engine (`-- --openarc-engine=chrome`): its renderers run from `OpenArc Framework.framework` and CEF is not loaded;
-the command bar shows over its page; ⌘Q closes the pages and every process exits.
+sidebar lands where the core's drop plan puts it; the sidebar's edge drags across the page. The Chrome engine's
+renderers run from `OpenArc Framework.framework`; the command bar shows over its page; ⌘Q closes the pages and every
+process exits.
 
 Checked live on Windows 11 (the laptop, 150% scale): the window opens with the system title bar; the page sits in its
 slot at device pixels; text typed into the command bar resolves through the core; Return opens the page in a new tab;
@@ -351,11 +341,12 @@ slot.
 
 ## Not done yet
 
-- Windows: the CEF sandbox and IME into pages. (Windows sends a window its activation and focus messages at once,
+- Windows: the system's web view alone on GPUI's own loop (a bundle without the Chrome engine): its pages load, but
+  their windows do not show in the page's slot, and DevTools calls get no answer. IME into pages. (Windows sends a window its activation and focus messages at once,
   which GPUI dropped while one of its updates ran, "RefCell already borrowed": the shell's own activation and focus
   calls run from the message loop, `openarc_native::on_message_loop`, and GPUI patch 0031 sends an activated window's
   modifiers from the executor; a click run logs none.)
-- Linux: the CEF sandbox, native Wayland, IME into pages, and fonts beyond the first installed of a short list of desktop faces (`theme::choose_ui_font`).
+- Linux: native Wayland, IME into pages, and fonts beyond the first installed of a short list of desktop faces (`theme::choose_ui_font`).
 - What of the AppKit interface the shell still lacks or draws differently is listed feature by feature in
   [gpui-parity.md](gpui-parity.md) (its inventory, and **Where it stands** for the measured differences).
 - Sync: the shell runs the core's sync service with the account ([gpui-parity.md](gpui-parity.md), **Sync**); on

@@ -91,10 +91,11 @@ RELEASE_OUTPUT_DIR=/tmp/openarc-release SPARKLE_ED_KEY_FILE=/tmp/ed_private.txt 
 
 ## Windows
 
-The Windows app is the GPUI shell ([gpui-shell.md](gpui-shell.md)) with CEF and the Chrome engine, shipped as a
-per-user installer: `OpenArc-Windows-<version>-<build>-x64-setup.exe`, uploaded to the same GitHub release as the
-Mac's archives, with the update feed `desktop-windows.json` beside it. Version and build number are the Mac's
-(`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`).
+The Windows app is the GPUI shell ([gpui-shell.md](gpui-shell.md)) on the Chrome engine, with Ladybird
+([ladybird-engine.md](ladybird-engine.md#windows)), shipped as a per-user installer:
+`OpenArc-Windows-<version>-<build>-x64-setup.exe`, uploaded to the same GitHub release as the Mac's archives, with the
+update feed `desktop-windows.json` beside it. Version and build number are the Mac's (`MARKETING_VERSION`,
+`CURRENT_PROJECT_VERSION`).
 
 ```bash
 ./script/release_windows.sh --notes notes.md --upload v0.5.10-27 --repo levochkaa/OpenArc
@@ -106,9 +107,13 @@ Without `--upload` the installer and feed stay in `.build/releases/windows/<vers
    so `script/windows/gpui_shaders.ps1` runs on a Windows machine with the Windows SDK (`OPENARC_WINDOWS_HOST`,
    default `win`) once per version of the shaders; the result stays on the build host (`GPUI_SHADERS_BYTES` gives
    one instead).
-2. Builds the optimized shell, its Chrome engine library, and lays them out with CEF and the Chrome engine on the
-   Linux build host (`script/gpui_shell.sh windows-package`). The executable carries the app icon
-   (`Desktop/openarc-desktop/windows/openarc.ico`) and its version; `openarc --version` prints it.
+2. Builds the optimized program and the shell's library and lays them out on the Linux build host
+   (`script/gpui_shell.sh windows-package`): `openarc.exe`, the Chrome engine in `chrome-engine\`
+   (`~/chrome-engine-win/artifacts/dist`, with the library as `openarc_chrome_shell.dll`) and Ladybird in `ladybird\`;
+   it stops without the Chrome engine. No CEF release takes part, so a Chrome stable ships the day it is built. The
+   executable carries the app icon (`Desktop/openarc-desktop/windows/openarc.ico`) and its version; `openarc --version`
+   prints it. `chromium-version` beside it, which About reads, is the engine's `.chromium-version` (else the
+   checkout's `Chromium/VERSION`).
 3. Signs every program and library without a signature with Authenticode, when a certificate is given (below).
 4. Writes the installer with NSIS (`script/windows/installer.nsi`; `makensis` from Debian's package, unpacked into
    `~/openarc-desktop/tools` on the build host without root), signs it and its uninstaller, and deletes the layout.
@@ -175,7 +180,7 @@ grows with downloads; Trusted Signing and EV certificates start with more.
 
 ## Linux
 
-The Linux app is the GPUI shell ([gpui-shell.md](gpui-shell.md)) with CEF, the Chrome engine and Ladybird
+The Linux app is the GPUI shell ([gpui-shell.md](gpui-shell.md)) on the Chrome engine, with Ladybird
 ([ladybird-engine.md](ladybird-engine.md#linux)), built on the Linux build host (Ubuntu 22.04, so glibc 2.35 or newer)
 and shipped three ways, uploaded to the same GitHub release as the Mac's archives with the update feed
 `desktop-linux.json` beside them:
@@ -197,14 +202,16 @@ On a Mac the script copies the checkout's files to the build host (`OPENARC_DESK
 `~/openarc-release`) and runs there; it also runs on Linux directly. Its steps, each callable alone
 (`build`, `stage`, `package`, `feed`):
 
-1. **build**: the shell (`openarc`) and the library the Chrome engine loads, release profile without debug
-   information, in `script/gpui_shell.sh`'s Cargo target folder.
-2. **stage**: `stage/openarc` with CEF's files beside the program (OpenArc's own Linux CEF, `~/cef-linux`), the Chrome
-   engine in `chrome-engine/` (`~/chrome-engine-linux`), Ladybird in `ladybird/` (`~/ladybird-linux/dist`), the
-   blocker's lists, `Credits.html`, `LICENSE`, `version` and `chromium-version` (About reads them), icons in the
+1. **build**: the program (`openarc`) and the shell's library the Chrome engine loads, in one release build without
+   debug information, in `script/gpui_shell.sh`'s Cargo target folder. No CEF release takes part.
+2. **stage**: `stage/openarc` with the program, the Chrome engine in `chrome-engine/`
+   (`~/chrome-engine-linux/artifacts/dist`, with the library as `libopenarc_chrome_shell.so`), Ladybird in `ladybird/`
+   (`~/ladybird-linux/dist`), the blocker's lists, `Credits.html`, `LICENSE`, `version` and `chromium-version` (About
+   reads them; the engine's `.chromium-version`, else the checkout's `Chromium/VERSION`), icons in the
    hicolor sizes 16–512, `openarc.desktop` (Web Browser, `MimeType` for http, https, `openarc:`, `text/html` and
    XHTML, `StartupWMClass=openarc`, New Window and New Incognito Window actions) and AppStream metadata. Every ELF
-   file is stripped. `--without-chrome-engine` and `--without-ladybird` leave an engine out.
+   file is stripped. `--without-chrome-engine` (the app then runs on WebKitGTK alone) and `--without-ladybird` leave
+   an engine out.
 3. **package** (`--formats appimage,deb,rpm`): the AppImage from AppImage's type 2 runtime (the pinned `20251108`
    release) and a zstd SquashFS written by `script/release_linux/pack_appimage.py`, with update information
    `zsync|https://api.openarc.su/v1/desktop/linux/<channel>/OpenArc-x86_64.AppImage.zsync` (`--channel`, stable by
@@ -223,8 +230,8 @@ Output goes to `~/openarc-release/out/<version>-<build>` on the build host; `--p
 
 ### Sandboxes
 
-CEF runs unsandboxed on Linux (`openarc_cef_linux.cc`). The Chrome engine sandboxes its renderers with unprivileged
-user namespaces, or with its setuid helper where the kernel does not allow them:
+The Chrome engine sandboxes its renderers with unprivileged user namespaces, or with its setuid helper where the kernel
+does not allow them:
 
 - The .deb and .rpm install `chrome-engine/chrome-sandbox` setuid root, and on AppArmor 4 (Ubuntu 23.10 and later,
   which allows user namespaces only to programs with a profile) the postinst installs and loads

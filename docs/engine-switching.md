@@ -24,16 +24,18 @@ Settings ▸ General ▸ Engine (Chrome, WebKit, Ladybird — whichever the bund
 
 ## The GPUI shell
 
-The GPUI shell ([gpui-shell.md](gpui-shell.md)) switches the same way on the Mac, and to Ladybird and back on Linux.
-It always launches on a Chromium engine where the bundle carries one, the CEF or Chrome choice under a WebKit or
-Ladybird choice, and starts WebKit or Ladybird beside it at launch or at the switch, so it can always go back to its
-Chromium without a relaunch. Only `--openarc-engine=webkit` launches it on WebKit alone, on GPUI's own loop.
+The GPUI shell ([gpui-shell.md](gpui-shell.md)) switches the same way on macOS, Windows and Linux. It always
+launches on the Chrome engine where the bundle carries it, also under a WebKit or Ladybird choice, and starts WebKit
+(the system's web view on Windows and Linux) or Ladybird beside it at launch or at the switch, so it can always go
+back to Chrome without a relaunch. A bundle without the Chrome engine, or `--openarc-engine=webkit` on the Mac,
+launches it on WebKit alone, on GPUI's own loop. A stored choice of CEF, the engine of earlier builds, is the Chrome
+engine (`EngineKind::from_key`); on Windows and Linux the launch rewrites it and moves CEF's profile folder to the
+Chrome engine's (`launch::migrate_from_cef`).
 
 | Shell launched on | Switches without a relaunch to | Needs a relaunch |
 | --- | --- | --- |
-| CEF | WebKit, Ladybird, back to CEF | the Chrome engine |
-| Chrome engine | WebKit, Ladybird, back to the Chrome engine | CEF |
-| WebKit (`--openarc-engine=webkit`) | Ladybird, back to WebKit | CEF, the Chrome engine |
+| Chrome engine | WebKit, Ladybird, back to the Chrome engine | — |
+| WebKit (no Chrome engine, or `--openarc-engine=webkit` on the Mac) | Ladybird, back to WebKit | the Chrome engine |
 
 - `PageEngines` (`Desktop/openarc-shell/src/engine/switching.rs`) is the one `PageEngine` the windows hold. Each page
   belongs to the engine that made it, and every call about a page goes to that engine; new pages open on the active
@@ -48,8 +50,8 @@ Chromium without a relaunch. Only `--openarc-engine=webkit` launches it on WebKi
   engine's layer (`Desktop/openarc-chrome/shim`) makes and drives them as it drives Chrome's: `oa_ladybird_start` loads
   `OpenArc Ladybird.framework` and calls `OpenArcLadybirdEngineStart`, as `BrowserLoadLadybirdEngine` does, with its
   profile in `Ladybird-<suffix>` beside Chromium's data. Ladybird's permission prompts and downloads carry tags of
-  their own there. On CEF or WebKit the layer gets its own event sink (`openarc_chrome::set_events`).
-- Peek cards and small windows open only while a Chromium engine is the active one; on WebKit and Ladybird their links
+  their own there. On WebKit the layer gets its own event sink (`openarc_chrome::set_events`).
+- Peek cards and small windows open only while the Chrome engine is the active one; on WebKit and Ladybird their links
   open as tabs, as the Mac app's do: a link sent to a small window (from another app, a link rule, a bookmark's menu,
   the small window launcher's address) becomes a shown tab at the end of the front window's list, and New Small Window
   still shows its launcher first. A Shift- or Option-Command-click on a Ladybird page is Ladybird's own new window,
@@ -82,9 +84,9 @@ Chromium without a relaunch. Only `--openarc-engine=webkit` launches it on WebKi
   lists turned on and the sites where nothing blocks at Ladybird's start and after each change
   (`engine::ladybird::content_blocker_changed`); their downloads go to the download folder, and a web sign-in opens
   in a tab whose page hands the callback over ([ladybird-engine.md](ladybird-engine.md)).
-- On Linux and Windows the shell starts Ladybird the same way, beside the Chrome engine or CEF, at launch or at the
-  switch, but as a process of its own (`openarc-ladybird`, `engine/ladybird_host.rs`) whose X11 or Win32 child
-  windows sit in the pages' holders ([ladybird-engine.md](ladybird-engine.md#linux),
+- On Linux and Windows the shell starts Ladybird the same way, beside the Chrome engine or the system's web view, at
+  launch or at the switch, but as a process of its own (`openarc-ladybird`, `engine/ladybird_host.rs`) whose X11 or
+  Win32 child windows sit in the pages' holders ([ladybird-engine.md](ladybird-engine.md#linux),
   [Windows](ladybird-engine.md#windows)); Settings ▸ General ▸ Engine offers it where the build carries the host
   (`ladybird/` beside the shell) and, on Linux, a display runs. Its pages are tagged and routed as the Mac's (bit 41 on
   pages, prompts and dialogs, `0x8000_0000` on downloads), and they get the window's shortcuts, which `PageEngines`
@@ -99,9 +101,8 @@ Chromium without a relaunch. Only `--openarc-engine=webkit` launches it on WebKi
   WebKit. A tab moving from a Chromium engine to WebKit takes its site's cookies along first, waiting 3 s at most,
   as the Mac app's `switchTabWithID:toEngine:` does: the profile's cookies on the registrable domains the core's
   `engine_cookies::transfer_domains` picks from the page and its history (`PageEngines::copy_cookies_to_webkit`). The
-  Chrome engine gives them through DevTools (`Page.getNavigationHistory`, `Network.getAllCookies`); the shell's CEF
-  pages answer those two methods from CEF's history and cookie manager (`oa_cef_page_navigation_urls`,
-  `oa_cef_page_cookies`). View ▸ Open Page in WebKit (or in Chromium) keeps the other
+  Chrome engine gives them through DevTools (`Page.getNavigationHistory`, `Network.getAllCookies`). View ▸ Open Page
+  in WebKit (or in Chromium) keeps the other
   engine for the shown site, and the streaming settings move open tabs when they change.
 - The control file's `engine <key>` writes the setting and switches, `engines` lists each tab's engine
   (`ui/window/control.rs`).
@@ -111,17 +112,20 @@ Chromium without a relaunch. Only `--openarc-engine=webkit` launches it on WebKi
 On Windows and Linux the WebKit engine's place is the system's web view (`Desktop/openarc-webview`, which has the
 calls of `Desktop/openarc-webkit`, so `engine/webkit.rs` drives both): WebView2, Edge's runtime, on Windows, and
 WebKitGTK 4.1 on Linux. Settings ▸ General ▸ Engine shows it as Edge WebView2 or WebKitGTK where it is installed
-(`EngineSetup::beside_program`: CEF's library and the Chrome engine are files beside the program there); it keeps the
-`webkit` key in the settings, the site rules and the control file. It starts beside CEF or the Chrome engine at
-launch or at the switch, in the same process and on its UI thread, and switches live both ways: tabs move to it at
-their address, a tab moving from a Chromium engine carries its site's cookies, a private window's pages keep no data
-(WebView2's InPrivate profile, WebKitGTK's ephemeral context), and every other profile keeps a store of its own
-(WebView2 profiles in `<data>/WebView2`, WebKitGTK data in `<data>/WebKitGTK/Profiles`).
+(`EngineSetup::beside_program`: the Chrome engine is a folder beside the program there); it keeps the `webkit` key in
+the settings, the site rules and the control file. It starts beside the Chrome engine at launch or at the switch, in
+the same process and on its UI thread, and switches live both ways: tabs move to it at their address, a tab moving
+from a Chromium engine carries its site's cookies, a private window's pages keep no data (WebView2's InPrivate
+profile, WebKitGTK's ephemeral context), and every other profile keeps a store of its own (WebView2 profiles in
+`<data>/WebView2`, WebKitGTK data in `<data>/WebKitGTK/Profiles`). In a bundle without the Chrome engine the program
+runs it alone, on GPUI's own loop (`launch::run_on_webkit`), with Ladybird beside it: on Linux GTK opens the X server
+before anything else can take a Wayland compositor, and GLib's context runs every 8 ms
+(`engine::webkit::pump_on_gpui_loop`); on Windows the pages load there but do not show yet.
 
 - **Windows:** each page is a WebView2 controller in a host window of the layer's inside the shell's page holder, which
   follows the holder's size. The loader is linked statically (`WebView2LoaderStatic.lib` from `webview2-com-sys`), so
-  the shell starts without the runtime. CEF's and Chrome's message loops run it. Find is WebView2's own
-  (`ICoreWebView2Find`, which counts matches and the selected one); DevTools methods go to the page as they are
+  the shell starts without the runtime. Chrome's message loop runs it, or GPUI's own without Chromium. Find is
+  WebView2's own (`ICoreWebView2Find`, which counts matches and the selected one); DevTools methods go to the page as they are
   (`CallDevToolsProtocolMethod`), which also gives the agent socket real input, screenshots and cookies; downloads
   go to the folder Settings chose (`DownloadStarting`), with no bubble of WebView2's; permission prompts, dialogs and
   the context menu are the shell's (`PermissionRequested`, `ScriptDialogOpening`, `ContextMenuRequested`, whose
@@ -129,7 +133,7 @@ their address, a tab moving from a Chromium engine carries its site's cookies, a
   (`WebResourceRequested`, the core's blocker by resource type) and hides with its script; `openarc://` is a custom
   scheme the shell answers; element fullscreen takes the window as the Chromium engines' does; `window.print()` and
   File › Print show WebView2's print preview. The window's shortcuts reach the shell before the page: a page's
-  keys go to WebView2's process, where GPUI's message hook (which sees CEF's and Chrome's pages' keys) never sees
+  keys go to WebView2's process, where GPUI's message hook (which sees the Chrome engine's pages' keys) never sees
   them, so the window keeps its shortcuts for WebView2's pages as for Linux's pages (`reserve_key`), which the layer
   answers from `AcceleratorKeyPressed`; the modifiers held are read from the keyboard too (`GetAsyncKeyState`), since
   those keys never change the shell's thread's key state. WebView2 shows a
@@ -167,10 +171,9 @@ What the system's web view lacks or does otherwise there, and why:
 - Extensions: WebView2 pages run the profile's Chromium extensions, added to the page's WebView2 profile from their
   folders as its first page starts (those allowed in private browsing in a private window's), without toolbar
   buttons or pop-ups, as the Mac's WebKit pages run them; WebKitGTK runs none. The extensions of the profile's
-  library for these pages (`WebKit Extensions`) load the same way; a launch on CEF records no `--load-extension`
-  extension in its profile, so `windows_check.py` puts the smoke test extension there and its content script answers
-  from a WebView2 page (`webview-extension`). The shell's extension buttons and
-  pages stay Chromium's.
+  library for these pages (`WebKit Extensions` in the Chrome engine's profile folder); `windows_check.py` puts the
+  smoke test extension there and its content script answers from a WebView2 page (`webview-extension`). The shell's
+  extension buttons and pages stay Chromium's.
 - Boosts and userscripts run in frames too, as on the Mac's WebKit pages: the scripts for a frame's address, guarded
   to that frame, are added as its navigation starts (WebKitGTK's navigation policy decision for the frame; WebView2's
   `FrameCreated`, then the frame's `NavigationStarting` and `ContentLoading`, which runs them with `ExecuteScript`).
