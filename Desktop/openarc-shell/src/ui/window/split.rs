@@ -623,7 +623,7 @@ impl BrowserWindow {
             let is_focused = focused.as_deref() == Some(tab_id.as_str());
             // A pane whose renderer went away shows the crash page under its bar.
             let crashed = self.sad_tab_element(tab_id, theme, cx);
-            let page = self.pages.get(tab_id).filter(|_| crashed.is_none()).map(|live| {
+            let page = self.pages.get(tab_id).filter(|_| crashed.is_none() && !self.shows_editor(tab_id)).map(|live| {
                 live.surface.set_offset(point(px(0.), px(0.)), cx);
                 live.surface.element()
             });

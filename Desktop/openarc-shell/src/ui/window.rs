@@ -131,6 +131,8 @@ pub struct GoToSidebarItem(pub Option<usize>);
 pub struct ChangeSpaceProfile(pub String);
 
 const SAVE_DELAY: Duration = Duration::from_millis(800);
+/// How long a page made under a note or an Easel waits for its empty page before it goes on to the address asked for.
+const EDITOR_EXIT_TIMEOUT: Duration = Duration::from_secs(3);
 /// The Mac app's setting that asks before a Space or tabs change profile (`confirmsProfileMoves`).
 const CONFIRMS_PROFILE_MOVES: &str = "browser.settings.confirmsProfileMoves";
 const MAX_TAB_SUGGESTIONS: usize = 6;
@@ -422,6 +424,10 @@ pub struct BrowserWindow {
     tabs_by_page: HashMap<PageId, TabId>,
     /// Surfaces of closed tabs, kept until their pages finish closing.
     closing: HashMap<PageId, PageSurface>,
+    /// Pages made under a note or an Easel, by the address each goes to once that empty page has loaded, so Back
+    /// comes to the note or the Easel again, as the Mac app's empty page under them gives it; and whether the page
+    /// is at the note's or the Easel's address yet (a new page reports its first empty document before it).
+    editor_exits: HashMap<PageId, (String, bool)>,
     /// Delete took the command bar's completion off the typed text: its search comes first.
     command_bar_completion_removed: bool,
     /// The window profile's extensions and the ones pinned beside Copy Link, read again as the window comes forward.
@@ -729,6 +735,7 @@ impl BrowserWindow {
             pages: HashMap::new(),
             tabs_by_page: HashMap::new(),
             closing: HashMap::new(),
+            editor_exits: HashMap::new(),
             command_bar_completion_removed: false,
             extensions: Vec::new(),
             pinned_extensions: Vec::new(),
@@ -1440,20 +1447,61 @@ impl BrowserWindow {
         if self.pages.contains_key(tab_id) {
             return;
         }
-        let Some(tab) = self.session.tab(tab_id).cloned() else { return };
         // A note or an Easel shows its editor in the page's place: no page loads for it.
-        if crate::notes::note_id(tab.url()).is_some() || self.easel_of_tab(tab_id).is_some() {
+        if self.shows_editor(tab_id) {
             return;
         }
         // Another window's page for the tab comes here.
         if self.adopt_page(tab_id, hidden, window, cx) {
             return;
         }
+        let Some(url) = self.session.tab(tab_id).map(|tab| tab.url().to_owned()) else { return };
+        self.create_tab_page(tab_id, &url, hidden, window, cx);
+    }
+
+    /// Whether the tab shows a note's or an Easel's editor in its page's place, by its address now.
+    fn shows_editor(&self, tab_id: &str) -> bool {
+        self.session.tab(tab_id).is_some_and(|tab| crate::notes::note_id(tab.url()).is_some())
+            || self.easel_of_tab(tab_id).is_some()
+    }
+
+    /// Takes a tab to `url`. A note or an Easel without a page first gets the empty page the engine shows at its
+    /// address, and goes on to `url` once that has loaded, so Back comes to the note or the Easel again.
+    fn navigate_tab(&mut self, tab_id: &str, url: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let leaving = (!self.pages.contains_key(tab_id) && self.shows_editor(tab_id))
+            .then(|| self.session.tab(tab_id).map(|tab| tab.url().to_owned()))
+            .flatten();
+        self.session.set_url(tab_id, url);
+        if let Some(live) = self.pages.get(tab_id) {
+            self.engine.load(live.page, url);
+        } else if let Some(editor_url) = leaving {
+            let shown = self.session.shown_tab().is_some_and(|tab| tab.id() == tab_id);
+            self.create_tab_page(tab_id, &editor_url, !shown, window, cx);
+            if let Some(page) = self.pages.get(tab_id).map(|live| live.page) {
+                self.editor_exits.insert(page, (url.to_owned(), false));
+                // An engine that never shows the empty page still goes on.
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(EDITOR_EXIT_TIMEOUT).await;
+                    this.update(cx, |this, _| {
+                        if let Some((url, _)) = this.editor_exits.remove(&page) {
+                            this.engine.load(page, &url);
+                        }
+                    })
+                    .ok();
+                })
+                .detach();
+            }
+        }
+    }
+
+    /// Makes the tab's page at `url`, shown or hidden.
+    fn create_tab_page(&mut self, tab_id: &str, url: &str, hidden: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.session.tab(tab_id).cloned() else { return };
         match PageSurface::new(window, cx, reserve_shortcuts) {
             Ok(surface) => {
                 surface.set_background(gpui::Hsla::from(Theme::for_window(window).content_background), cx);
                 let size = window.viewport_size();
-                let url = if tab.url().is_empty() { "about:blank" } else { tab.url() };
+                let url = if url.is_empty() { "about:blank" } else { url };
                 // A Space's pages keep the data of its profile; Favorites belong to every Space and keep the
                 // window's, as the Mac app's `createEngineTab` opens them.
                 let profile = if tab.is_favorite() { None } else { self.session.space_profile(tab.space_id()) };
@@ -1593,8 +1641,24 @@ impl BrowserWindow {
         let tab_of = |page: &PageId| self.tabs_by_page.get(page).cloned();
         match event {
             PageEvent::AddressChanged(page, url) => {
+                // The empty page under a note or an Easel, on its way to the address asked for: the tab shows that.
+                if let Some((_, at_editor)) = self.editor_exits.get_mut(&page) {
+                    *at_editor = crate::notes::note_id(&url).is_some() || crate::easels::easel_id(&url).is_some();
+                    return;
+                }
                 if let Some(tab) = tab_of(&page) {
+                    let showed_editor = self.shows_editor(&tab);
                     self.session.set_url(&tab, &url);
+                    // Back to a note or an Easel, or on from one: its editor takes the page's place, or leaves it.
+                    if showed_editor != self.shows_editor(&tab) {
+                        let visible = self.shown_page == Some(page) || self.pane_pages.contains(&page);
+                        self.engine.set_hidden(page, !showed_editor || !visible);
+                        self.sync_note_editors(window, cx);
+                        self.sync_easel_editors(window, cx);
+                        if self.session.shown_tab().is_some_and(|shown| shown.id() == tab) {
+                            self.focus_page(window, cx);
+                        }
+                    }
                     self.schedule_save(cx);
                     // A site of another engine takes the tab there.
                     if self.follow_site_engine(&tab, page, &url, window, cx) {
@@ -1609,12 +1673,22 @@ impl BrowserWindow {
                 }
             }
             PageEvent::TitleChanged(page, title) => {
-                if let Some(tab) = tab_of(&page) {
+                // A note's or an Easel's tab keeps its own title over its empty page's.
+                if let Some(tab) =
+                    tab_of(&page).filter(|tab| !self.editor_exits.contains_key(&page) && !self.shows_editor(tab))
+                {
                     self.session.set_title(&tab, &title);
                     self.schedule_save(cx);
                 }
             }
             PageEvent::LoadingChanged { page, loading, can_go_back, can_go_forward } => {
+                // The empty page under a note or an Easel has loaded: on to the address asked for.
+                if let Some(at_editor) = self.editor_exits.get(&page).map(|(_, at_editor)| *at_editor) {
+                    if let Some((url, _)) = (!loading && at_editor).then(|| self.editor_exits.remove(&page)).flatten() {
+                        self.engine.load(page, &url);
+                    }
+                    return;
+                }
                 if let Some(tab) = tab_of(&page) {
                     // A crashed page that loads again is back, with the keyboard if it is shown.
                     if loading
@@ -1706,6 +1780,7 @@ impl BrowserWindow {
                 self.permission_requests.retain(|request| request.page != page);
                 self.sync_permission_prompt(window, cx);
                 self.closing.remove(&page);
+                self.editor_exits.remove(&page);
                 self.easel_page_event(page, true, cx);
                 self.chat_page_event(page, true, cx);
                 if let Some(tab) = self.tabs_by_page.remove(&page) {
@@ -3016,10 +3091,7 @@ impl BrowserWindow {
         match suggestion {
             Suggestion::Open { url, .. } => match mode {
                 CommandBarMode::Location(tab) => {
-                    self.session.set_url(&tab, &url);
-                    if let Some(live) = self.pages.get(&tab) {
-                        self.engine.load(live.page, &url);
-                    }
+                    self.navigate_tab(&tab, &url, window, cx);
                     self.show_current_tab(window, cx);
                 }
                 CommandBarMode::NewTab => {
@@ -3175,7 +3247,12 @@ impl BrowserWindow {
         let aside = self.page_aside.clip(width, height);
         // A page whose renderer went away shows the crash page in its place; GPUI hides the view it does not paint.
         let crashed = self.session.shown_tab().and_then(|tab| self.sad_tab_element(tab.id(), theme, cx));
-        let live = self.session.shown_tab().filter(|_| crashed.is_none()).and_then(|tab| self.pages.get(tab.id()));
+        // A note or an Easel shows its editor over its empty page.
+        let live = self
+            .session
+            .shown_tab()
+            .filter(|tab| crashed.is_none() && !self.shows_editor(tab.id()))
+            .and_then(|tab| self.pages.get(tab.id()));
         let fills = self.windows.fills_screen;
         // The page's view (its holder on Windows and Linux) rounds its own corners where they are the frame's (not
         // beside docked tools, nor moved aside into a clip of its own), so the window's background shows around

@@ -1542,6 +1542,12 @@ SCENARIO: list[dict] = [
     {"name": "easel-live-menu", "menu": "browser.easel.canvas", "at": [874, 390, 40, 16], "right_click": True,
      "easel_fixture": True, "pointer": True},
     {"name": "easel-menus-done", "keys": ["escape"], "settle": 1.0, "easel_fixture": True},
+    # The Easel's tab sent to a page by its address, then Back: the Easel again, its empty page first in the tab's
+    # history.
+    {"name": "easel-page-open", "keys": ["cmd", "l"], "settle": 0.8, "easel_fixture": True},
+    {"name": "easel-page", "type": "openarc-parity.localhost:47731/green.html\n", "settle": 2.5,
+     "easel_fixture": True},
+    {"name": "easel-page-back", "keys": ["cmd", "["], "settle": 2.5, "easel_fixture": True},
     {"name": "easel-fixture-zoomed", "pinch": [600, 420, 10, 0.06], "settle": 1.5, "easel_fixture": True,
      "pointer": True},
     # A page of the fixture's own site for Boosts in Violet's tab: a heading, two paragraphs and a box. The steps
