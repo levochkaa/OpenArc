@@ -13,7 +13,7 @@ import sys
 GLIBC = {"libc.so.6", "libm.so.6", "libdl.so.2", "libpthread.so.0", "librt.so.1", "ld-linux-x86-64.so.2",
          "libresolv.so.2", "libutil.so.1", "libanl.so.1"}
 # Loaded with dlopen, so no DT_NEEDED names them: EGL, which GPUI's GL renderer opens (Vulkan's loader comes with
-# CEF's files).
+# the Chrome engine's files).
 DLOPENED = {"libEGL.so.1"}
 LIBRARY_DIRS = ["/lib/x86_64-linux-gnu", "/usr/lib/x86_64-linux-gnu", "/lib64", "/usr/lib64", "/lib", "/usr/lib"]
 

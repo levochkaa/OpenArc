@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Builds OpenArc for Windows as a release: the optimized shell with CEF and the Chrome engine, the per-user installer
-# (script/windows/installer.nsi, NSIS on the Linux build host), Authenticode signatures when a certificate is given,
-# and the update feed `desktop-windows.json` signed with the release key (docs/releasing.md).
+# Builds OpenArc for Windows as a release: the optimized shell with the Chrome engine and Ladybird, the per-user
+# installer (script/windows/installer.nsi, NSIS on the Linux build host), Authenticode signatures when a certificate is
+# given, and the update feed `desktop-windows.json` signed with the release key (docs/releasing.md).
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -107,12 +107,14 @@ if [[ -z "${GPUI_SHADERS_BYTES:-}" ]]; then
   export GPUI_SHADERS_BYTES="$host_home/$cached"
 fi
 
-# 1. The optimized shell, CEF, the Chrome engine and its shell library, laid out on the build host.
+# 1. The optimized program, the Chrome engine with the shell's library, and Ladybird, laid out on the build host.
 export OPENARC_MARKETING_VERSION="$version" OPENARC_BUILD_NUMBER="$build" CARGO_PROFILE_RELEASE_DEBUG=0
 if [[ "$app_id" != "OpenArc" ]]; then
   export OPENARC_APP_ID="$app_id"
 fi
 "$ROOT_DIR/script/gpui_shell.sh" windows-package "$host_home/$HOST_ROOT/$app_id"
+ssh "$HOST" "test -f $LAYOUT/chrome-engine/chrome.exe" ||
+  { echo "error: no Chrome engine in the layout (script/chrome_engine.sh with OPENARC_CHROME_ENGINE_TARGET=win)" >&2; exit 1; }
 
 # 2. Authenticode signatures on every program and library without one (Microsoft's redistributables keep theirs),
 # then the installer and its uninstaller as NSIS writes them.
@@ -144,11 +146,13 @@ chmod +x $sign_script"
   sign_setup="$sign_script"
 fi
 
-# About's version, Chromium version and icon read files beside the program, as on Linux (ui/about.rs).
-chromium="$(sed -nE 's/^#define CHROME_VERSION_(MAJOR|MINOR|BUILD|PATCH) //p' \
-  "$ROOT_DIR/ThirdParty/cef/export/include/cef_version.h" | paste -sd. -)"
+# About's version, Chromium version and icon read files beside the program, as on Linux (ui/about.rs): the Chromium
+# the engine was built from, else the checkout's pin.
+chromium="$(tr -d '[:space:]' < "$ROOT_DIR/Chromium/VERSION")"
 ssh "$HOST" "set -e; cd $LAYOUT; mkdir -p share/icons/hicolor/256x256/apps
-  printf '%s\\n%s\\n' '$version' '$build' > version; printf '%s\\n' '$chromium' > chromium-version"
+  chromium='$chromium'
+  [ ! -f chrome-engine/.chromium-version ] || chromium=\$(tr -d '[:space:]' < chrome-engine/.chromium-version)
+  printf '%s\\n%s\\n' '$version' '$build' > version; printf '%s\\n' \"\$chromium\" > chromium-version"
 scp -q "$ROOT_DIR/Sources/Browser/Assets.xcassets/AppIcon.appiconset/icon_256.png" \
   "$HOST:$HOST_ROOT/$app_id/share/icons/hicolor/256x256/apps/openarc.png"
 

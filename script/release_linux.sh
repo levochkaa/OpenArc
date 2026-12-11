@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds OpenArc for Linux as shipped (docs/releasing.md, "Linux"): the GPUI shell with CEF, the Chrome engine and
+# Builds OpenArc for Linux as shipped (docs/releasing.md, "Linux"): the GPUI shell with the Chrome engine and
 # Ladybird, packed as an AppImage (with its update information and .zsync), a .deb and an .rpm, plus the update
 # feed `desktop-linux.json`. On a Mac it copies the checkout's files to the Linux build host and runs there.
 set -euo pipefail
@@ -11,9 +11,9 @@ usage() {
 Usage: script/release_linux.sh [STEP ...] [options]
 
 Steps (default: all of them, in this order):
-  build      Build the shell (release profile) and the library the Chrome engine loads.
-  stage      Lay out the app in stage/openarc: the shell, CEF, the Chrome engine, Ladybird, icons, the desktop
-             file, stripped.
+  build      Build the program and the shell's library the Chrome engine loads (release profile).
+  stage      Lay out the app in stage/openarc: the program, the Chrome engine with the shell's library, Ladybird,
+             icons, the desktop file, stripped.
   package    Pack the staged app as an AppImage (+ .zsync), a .deb and an .rpm.
   feed       Sign the packages and write desktop-linux.json, the update feed (openarc-update-tool).
 
@@ -21,7 +21,7 @@ Options:
   --channel stable|beta      The channel the AppImage's update information follows (stable).
   --version VERSION          Override MARKETING_VERSION from project.yml (test builds).
   --build NUMBER             Override CURRENT_PROJECT_VERSION from project.yml (test builds).
-  --without-chrome-engine    Leave the Chrome engine out.
+  --without-chrome-engine    Leave the Chrome engine out: the app then runs on WebKitGTK alone.
   --without-ladybird         Leave Ladybird out.
   --formats LIST             Packages to make, comma-separated: appimage,deb,rpm (all).
   --notes FILE               Release notes (Markdown) for the feed.
@@ -96,7 +96,8 @@ SYNC_PATHS=(Desktop ThirdParty/gpui Core Sources/Shared Sources/Browser/ChromeEn
   Sources/BrowseriOS/Resources/Reader/Readability.js Sources/BrowseriOS/Resources/Reader/Readability-readerable.js
   Sources/Browser/Resources/filter-list-easylist.txt Sources/Browser/Resources/filter-list-easyprivacy.txt
   Sources/Browser/Resources/filter-list-easylist-cookie.txt Sources/Browser/Resources/Credits.html
-  Sources/Browser/Assets.xcassets/AppIcon.appiconset project.yml LICENSE script/release_linux.sh script/release_linux)
+  Sources/Browser/Assets.xcassets/AppIcon.appiconset project.yml LICENSE Chromium/VERSION script/release_linux.sh
+  script/release_linux)
 
 if [[ "$(uname)" == Darwin ]]; then
   host="${OPENARC_DESKTOP_HOST:-wsl}"
@@ -141,7 +142,6 @@ APP="$STAGE/openarc"
 TOOLS="$RELEASE_ROOT/tools"
 OUT="$RELEASE_ROOT/out/$version-$build"
 ASSETS="$SRC/script/release_linux"
-CEF_DIR="${OPENARC_CEF_DIR:-$HOME/cef-linux/artifacts/dist}"
 CHROME_DIR="${OPENARC_CHROME_ENGINE_DIR:-$HOME/chrome-engine-linux/artifacts/dist}"
 LADYBIRD_DIR="${OPENARC_LADYBIRD_DIR:-$HOME/ladybird-linux/dist}"
 # AppImage's runtime (the 20251108 release of AppImage/type2-runtime) and nfpm, pinned.
@@ -179,33 +179,30 @@ tools() {
 
 do_build() {
   log "build $version ($build)"
-  [[ -f "$CEF_DIR/Release/libcef.so" ]] || { echo "error: no CEF distribution in $CEF_DIR" >&2; exit 1; }
+  if [[ "$with_chrome" == 1 ]]; then
+    [[ -x "$CHROME_DIR/chrome" ]] || { echo "error: no Chrome engine in $CHROME_DIR (--without-chrome-engine)" >&2; exit 1; }
+  fi
   cd "$SRC/Desktop"
-  export OPENARC_CEF_DIR="$CEF_DIR" OPENARC_MARKETING_VERSION="$version" OPENARC_BUILD_NUMBER="$build"
+  export OPENARC_MARKETING_VERSION="$version" OPENARC_BUILD_NUMBER="$build"
   export OPENARC_UPDATE_PUBLIC_KEY="$public_key"
   # No debug information: the stage strips it anyway, and the target folder stays small.
   export CARGO_PROFILE_RELEASE_DEBUG=0
-  nice cargo build --release --locked -p openarc-desktop --bin openarc --target-dir "$TARGET"
-  if [[ "$with_chrome" == 1 ]]; then
-    [[ -x "$CHROME_DIR/chrome" ]] || { echo "error: no Chrome engine in $CHROME_DIR (--without-chrome-engine)" >&2; exit 1; }
-    nice cargo build --release --locked -p openarc-desktop --lib --no-default-features --target-dir "$TARGET/chrome-shell"
-  fi
+  # The program and the shell's library, which the Chrome engine loads.
+  nice cargo build --release --locked -p openarc-desktop --target-dir "$TARGET"
 }
 
 do_stage() {
   log "stage $APP"
   rm -rf "$STAGE"
   mkdir -p "$APP"
-  # The shell and CEF's files beside it; the executable finds libcef.so through its $ORIGIN run path. CEF runs
-  # unsandboxed on Linux (openarc_cef_linux.cc), so its chrome-sandbox stays out.
+  # The program, which starts the Chrome engine (or runs the shell on WebKitGTK without it), and the blocker's lists
+  # and the credits beside it.
   install -m 755 "$TARGET/release/openarc" "$APP/openarc"
-  cp -a "$CEF_DIR"/Release/*.so* "$CEF_DIR"/Release/*.bin "$CEF_DIR"/Release/*.json "$APP/"
-  cp -a "$CEF_DIR"/Resources/* "$APP/"
   cp "$SRC"/Sources/Browser/Resources/filter-list-*.txt "$SRC/Sources/Browser/Resources/Credits.html" "$APP/"
   if [[ "$with_chrome" == 1 ]]; then
     mkdir -p "$APP/chrome-engine"
     cp -a "$CHROME_DIR"/. "$APP/chrome-engine/"
-    install -m 755 "$TARGET/chrome-shell/release/libopenarc_desktop.so" "$APP/chrome-engine/libopenarc_chrome_shell.so"
+    install -m 755 "$TARGET/release/libopenarc_desktop.so" "$APP/chrome-engine/libopenarc_chrome_shell.so"
     # The blocker's lists and the credits, beside the program that loads the shell there.
     cp "$SRC"/Sources/Browser/Resources/filter-list-*.txt "$SRC/Sources/Browser/Resources/Credits.html" \
       "$APP/chrome-engine/"
@@ -240,9 +237,14 @@ do_stage() {
     > "$APP/share/metainfo/su.openarc.OpenArc.metainfo.xml"
   cp "$SRC/LICENSE" "$APP/LICENSE"
   printf '%s\n%s\n' "$version" "$build" > "$APP/version"
-  # Chromium's version, which About names (the Mac reads it from its framework).
-  sed -n 's/^#define CHROME_VERSION_\(MAJOR\|MINOR\|BUILD\|PATCH\) //p' "$CEF_DIR/include/cef_version.h" | paste -sd. \
-    > "$APP/chromium-version"
+  # Chromium's version, which About names (the Mac reads it from its framework): the one the engine was built from,
+  # else the checkout's pin.
+  if [[ -f "$APP/chrome-engine/.chromium-version" ]]; then
+    tr -d '[:space:]' < "$APP/chrome-engine/.chromium-version" > "$APP/chromium-version"
+  else
+    tr -d '[:space:]' < "$SRC/Chromium/VERSION" > "$APP/chromium-version"
+  fi
+  echo >> "$APP/chromium-version"
   # Packages take the files' modes as they are: nothing writable but by the owner.
   chmod -R go-w "$APP"
   du -sh "$APP"
