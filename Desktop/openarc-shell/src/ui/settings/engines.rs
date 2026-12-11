@@ -9,7 +9,6 @@ use super::{advanced::relaunch_with, controls, controls::Colors, prefs, prefs::k
 /// Windows and Linux the system's web view (WebView2, WebKitGTK), where it is installed.
 struct Engines {
     chrome: bool,
-    cef: bool,
     ladybird: bool,
     webkit: bool,
 }
@@ -18,7 +17,7 @@ struct Engines {
 #[cfg(not(target_os = "macos"))]
 fn bundled_engines() -> Engines {
     let available = crate::engine::engines().map(|engines| engines.available()).unwrap_or_default();
-    Engines { chrome: available.chrome, cef: available.cef, ladybird: available.ladybird, webkit: available.webkit }
+    Engines { chrome: available.chrome, ladybird: available.ladybird, webkit: available.webkit }
 }
 
 #[cfg(target_os = "macos")]
@@ -33,47 +32,18 @@ fn bundled_engines() -> Engines {
         })
         .unwrap_or_default();
     let has = |name: &str| frameworks.join(format!("{name}.framework")).exists();
-    Engines {
-        chrome: has("OpenArc Framework"),
-        cef: has("Chromium Embedded Framework"),
-        ladybird: has("OpenArc Ladybird"),
-        webkit: true,
-    }
+    Engines { chrome: has("OpenArc Framework"), ladybird: has("OpenArc Ladybird"), webkit: true }
 }
 
 /// `BrowserEngineChoice.preferredAvailableEngine`: the chosen engine, or the one this bundle runs the choice on.
 fn preferred_engine(engines: &Engines) -> &'static str {
-    let chromium = if prefs::text(key::CHROMIUM_ENGINE).as_deref() == Some("chrome") { "chrome" } else { "cef" };
-    let mut engine = if prefs::flag(key::LADYBIRD_ENGINE, false) {
-        "ladybird"
-    } else if prefs::flag(key::WEBKIT_ENGINE, false) {
-        "webkit"
-    } else {
-        chromium
-    };
-    if engine == "ladybird" && !engines.ladybird {
-        engine = chromium;
-    }
-    if engine == "webkit" && !engines.webkit {
-        engine = chromium;
-    }
-    if engine == "chrome" && !engines.chrome {
-        engine = "cef";
-    }
-    if engine == "cef" && !engines.cef {
-        engine = if engines.chrome {
-            "chrome"
-        } else if engines.ladybird {
-            "ladybird"
-        } else {
-            "webkit"
-        };
-    }
-    engine
+    use crate::engine::switching::{self, Availability, EnginePrefs};
+    let available = Availability { chrome: engines.chrome, webkit: engines.webkit, ladybird: engines.ladybird };
+    switching::preferred_engine(&EnginePrefs::read(), available).key()
 }
 
-/// `BrowserEngineChoice.setPreferredEngine`: CEF or Chrome turns WebKit and Ladybird off; WebKit or Ladybird keeps the
-/// Chromium choice for when it is picked again.
+/// `BrowserEngineChoice.setPreferredEngine`: Chrome turns WebKit and Ladybird off; WebKit or Ladybird turns the other
+/// off.
 fn set_preferred_engine(engine: &str) {
     use openarc_native::settings::remove_default;
     match engine {
@@ -85,8 +55,8 @@ fn set_preferred_engine(engine: &str) {
             prefs::set_flag(key::LADYBIRD_ENGINE, true);
             remove_default(key::WEBKIT_ENGINE);
         }
-        chromium => {
-            prefs::set_text(key::CHROMIUM_ENGINE, (chromium == "chrome").then_some("chrome"));
+        _ => {
+            prefs::set_text(key::CHROMIUM_ENGINE, Some("chrome"));
             remove_default(key::WEBKIT_ENGINE);
             remove_default(key::LADYBIRD_ENGINE);
         }
@@ -94,12 +64,11 @@ fn set_preferred_engine(engine: &str) {
 }
 
 /// Engine: the engines this bundle carries, dimmed when it carries one. The pages move to the choice at once where the
-/// running process can (`engine::apply_preferred_engine`, as AppKit's `applyPreferredEngine`); a Chromium engine it
-/// did not launch with asks to relaunch.
+/// running process can (`engine::apply_preferred_engine`, as AppKit's `applyPreferredEngine`); the Chrome engine,
+/// when the process did not launch with it, asks to relaunch.
 pub(super) fn engine_row(colors: &Colors, window: &Window) -> AnyElement {
     let engines = bundled_engines();
     let options: Vec<(&'static str, &'static str)> = [
-        (engines.cef, "cef", "browser.settings.engine.cef"),
         (engines.chrome, "chrome", "browser.settings.engine.chrome_option"),
         (engines.webkit, "webkit", "browser.settings.engine.webkit_option"),
         (engines.ladybird, "ladybird", "browser.settings.engine.ladybird_option"),

@@ -239,7 +239,7 @@ pub(crate) fn open_first(
             links.try_send((page, url.to_owned())).ok();
         });
         // A pinned tab's link to another site, when Settings say so: on the Chrome engine, whose layer opens the card
-        // itself, and on WebKit and CEF pages, which hand it here.
+        // itself, and on WebKit pages, which hand it here.
         openarc_chrome::set_peeks_link(super::peek::peeks_link);
         let webkit_links = links_for_engines.clone();
         openarc_webkit::set_peeks_link(move |page, from, url| {
@@ -251,13 +251,6 @@ pub(crate) fn open_first(
                 && super::peek::peeks_link(page, from, url)
                 && webkit_links.try_send((page, url.to_owned())).is_ok()
         });
-        #[cfg(feature = "cef")]
-        {
-            let cef_links = links_for_engines.clone();
-            openarc_cef::set_peeks_link(move |page, from, url| {
-                super::peek::peeks_link(page, from, url) && cef_links.try_send((page, url.to_owned())).is_ok()
-            });
-        }
         cx.spawn(async move |cx| {
             while let Ok((page, url)) = clicked.recv().await {
                 cx.update(|cx| open_peek(page, url, cx));

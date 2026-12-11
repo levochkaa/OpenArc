@@ -1,6 +1,6 @@
 //! Several engines in one process, and switching the engine pages open on while the app runs
-//! (docs/engine-switching.md). The process keeps the engine it launched on (CEF or the Chrome engine, or WebKit on
-//! GPUI's own loop) for its whole life; WebKit (the system's web view on Windows and Linux) and Ladybird start beside
+//! (docs/engine-switching.md). The process keeps the engine it launched on (the Chrome engine, or WebKit on GPUI's own
+//! loop) for its whole life; WebKit (the system's web view on Windows and Linux) and Ladybird start beside
 //! it when pages first need them.
 //! [`PageEngines`] is the one [`PageEngine`] the windows hold: each page belongs to the engine that made it, and every
 //! call about a page goes to that engine. New pages open on the active engine.
@@ -27,7 +27,6 @@ const PAGE_TAGS: PageId = WEBKIT_PAGE_TAG | LADYBIRD_PAGE_TAG;
 /// An engine pages can open on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EngineKind {
-    Cef,
     Chrome,
     WebKit,
     Ladybird,
@@ -39,7 +38,6 @@ impl EngineKind {
     /// `BrowserEngine.key`, and the engine's [`PageEngine::name`].
     pub fn key(self) -> &'static str {
         match self {
-            Self::Cef => "cef",
             Self::Chrome => "chrome",
             Self::WebKit => "webkit",
             Self::Ladybird => "ladybird",
@@ -47,10 +45,10 @@ impl EngineKind {
         }
     }
 
+    /// "cef", the engine of earlier builds, is the Chrome engine now.
     pub fn from_key(key: &str) -> Option<Self> {
         Some(match key {
-            "cef" => Self::Cef,
-            "chrome" => Self::Chrome,
+            "chrome" | "cef" => Self::Chrome,
             "webkit" => Self::WebKit,
             "ladybird" => Self::Ladybird,
             _ => return None,
@@ -58,7 +56,7 @@ impl EngineKind {
     }
 
     pub fn is_chromium(self) -> bool {
-        matches!(self, Self::Cef | Self::Chrome)
+        self == Self::Chrome
     }
 }
 
@@ -71,17 +69,15 @@ fn ladybird_host_available() -> bool {
 /// The engines this build of the app carries.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Availability {
-    pub cef: bool,
     pub chrome: bool,
     pub webkit: bool,
     pub ladybird: bool,
 }
 
-/// The engine settings, as `BrowserEngineChoice` keeps them: `BrowserChromiumEngine` ("chrome", else CEF) and the
-/// WebKit and Ladybird toggles.
+/// The engine settings, as `BrowserEngineChoice` keeps them: the WebKit and Ladybird toggles; with both off, pages
+/// open on the Chrome engine.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EnginePrefs {
-    pub chromium: Option<String>,
     pub webkit: bool,
     pub ladybird: bool,
 }
@@ -89,48 +85,40 @@ pub struct EnginePrefs {
 impl EnginePrefs {
     pub fn read() -> Self {
         use crate::ui::settings::prefs::{self, key};
-        Self {
-            chromium: prefs::text(key::CHROMIUM_ENGINE),
-            webkit: prefs::flag(key::WEBKIT_ENGINE, false),
-            ladybird: prefs::flag(key::LADYBIRD_ENGINE, false),
-        }
+        Self { webkit: prefs::flag(key::WEBKIT_ENGINE, false), ladybird: prefs::flag(key::LADYBIRD_ENGINE, false) }
     }
 }
 
 /// The engine the settings pick in this build, as `BrowserEngineChoice.preferredAvailableEngine`: Ladybird or WebKit
-/// while its toggle is on, else the Chromium engine; one the build lacks falls back as `launchEngine` does.
+/// while its toggle is on, else the Chrome engine; one the build lacks falls back as `launchEngine` does.
 pub fn preferred_engine(prefs: &EnginePrefs, available: Availability) -> EngineKind {
-    let chromium = if prefs.chromium.as_deref() == Some("chrome") { EngineKind::Chrome } else { EngineKind::Cef };
     let mut engine = if prefs.ladybird {
         EngineKind::Ladybird
     } else if prefs.webkit {
         EngineKind::WebKit
     } else {
-        chromium
+        EngineKind::Chrome
     };
     if engine == EngineKind::Ladybird && !available.ladybird {
-        engine = chromium;
+        engine = EngineKind::Chrome;
     }
     if engine == EngineKind::WebKit && !available.webkit {
-        engine = chromium;
+        engine = EngineKind::Chrome;
     }
     if engine == EngineKind::Chrome && !available.chrome {
-        engine = EngineKind::Cef;
-    }
-    if engine == EngineKind::Cef && !available.cef {
-        engine = if available.chrome {
-            EngineKind::Chrome
+        engine = if available.webkit {
+            EngineKind::WebKit
         } else if available.ladybird {
             EngineKind::Ladybird
         } else {
-            EngineKind::WebKit
+            EngineKind::Chrome
         };
     }
     engine
 }
 
 /// Whether a process launched on `launch` opens pages on `target` without a relaunch: WebKit and Ladybird start in
-/// any process on macOS; CEF and the Chrome engine only at launch, and never together.
+/// any process; the Chrome engine only at launch.
 pub fn runs_live(launch: EngineKind, target: EngineKind, available: Availability) -> bool {
     match target {
         _ if target == launch => true,
@@ -141,16 +129,17 @@ pub fn runs_live(launch: EngineKind, target: EngineKind, available: Availability
 }
 
 /// The engine `--openarc-engine=` asks this launch to open pages on, the last one counting: WebKit or Ladybird
-/// beside the launch's Chromium. CEF and Chrome pick the launch engine itself, before the shell starts.
+/// beside the launch's Chromium. The Chrome engine is the launch engine, picked before the shell starts.
 fn argument_engine(args: &[String]) -> Option<EngineKind> {
     args.iter().rev().find_map(|arg| arg.strip_prefix("--openarc-engine=")).and_then(EngineKind::from_key)
 }
 
-/// Where Ladybird's profile is kept beside Chromium's data folder `cache_root` (`…/CEF` or `…/CEF-<suffix>`):
-/// `…/Ladybird` or `…/Ladybird-<suffix>`, as `BrowserEngineChoice.ladybirdDataPath`.
+/// Where Ladybird's profile is kept beside Chromium's data folder `cache_root` (the Mac's `…/CEF` or
+/// `…/CEF-<suffix>`, `…/Chrome` on Windows and Linux): `…/Ladybird` or `…/Ladybird-<suffix>`, as
+/// `BrowserEngineChoice.ladybirdDataPath`.
 pub fn ladybird_data_path(cache_root: &Path) -> std::path::PathBuf {
     let name = cache_root.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-    let suffix = match name.strip_prefix("CEF") {
+    let suffix = match name.strip_prefix("CEF").or_else(|| (name == "Chrome").then_some("")) {
         Some(suffix) => suffix.to_owned(),
         None => format!("-{name}"),
     };
@@ -190,23 +179,21 @@ impl EngineSetup {
         Self::in_bundle(bundle, cache_root, args)
     }
 
-    /// Windows and Linux: CEF's library beside the program, the Chrome engine in `chrome-engine` beside it (or the
-    /// program itself, when the shell runs in Chrome's process, with CEF's library a folder up), and the system's
-    /// web view where it is installed.
+    /// Windows and Linux: the Chrome engine in `chrome-engine` beside the program (or the program itself, when the
+    /// shell runs in Chrome's process), and the system's web view where it is installed.
     #[cfg(not(target_os = "macos"))]
     fn beside_program(cache_root: &str, args: &[String]) -> Self {
         let program = std::env::current_exe().unwrap_or_default();
         // The program's folder, and the one above it for Chrome's process.
         let folders: Vec<&Path> = program.ancestors().skip(1).take(2).collect();
         let has = |relative: &str| folders.iter().any(|folder| folder.join(relative).exists());
-        let (cef, chrome) = if cfg!(windows) {
-            (has("libcef.dll"), has("chrome-engine/chrome.exe") || has("chrome.exe"))
+        let chrome = if cfg!(windows) {
+            has("chrome-engine/chrome.exe") || has("chrome.exe")
         } else {
-            (has("libcef.so"), has("chrome-engine/chrome") || has("chrome"))
+            has("chrome-engine/chrome") || has("chrome")
         };
         Self {
             available: Availability {
-                cef,
                 chrome,
                 webkit: openarc_webkit::installed(),
                 ladybird: ladybird_host_available(),
@@ -231,7 +218,6 @@ impl EngineSetup {
         });
         Self {
             available: Availability {
-                cef: binary("Chromium Embedded Framework.framework", "Chromium Embedded Framework").is_some(),
                 chrome,
                 webkit: cfg!(target_os = "macos"),
                 ladybird: cfg!(target_os = "macos") && ladybird.is_some(),
@@ -599,13 +585,13 @@ impl PageEngines {
     }
 }
 
-/// Writes `kind` as the engine setting, as `BrowserEngineChoice`'s setters do: Chrome or CEF for Chromium pages with
-/// both toggles off, or the WebKit or Ladybird toggle on and the other off, keeping the Chromium choice.
+/// Writes `kind` as the engine setting, as `BrowserEngineChoice`'s setters do: the Chrome engine with both toggles
+/// off, or the WebKit or Ladybird toggle on and the other off.
 pub fn set_preferred_engine(kind: EngineKind) {
     use crate::ui::settings::prefs::{self, key};
     match kind {
-        EngineKind::Cef | EngineKind::Chrome => {
-            prefs::set_text(key::CHROMIUM_ENGINE, (kind == EngineKind::Chrome).then_some("chrome"));
+        EngineKind::Chrome => {
+            prefs::set_text(key::CHROMIUM_ENGINE, Some("chrome"));
             prefs::set_flag(key::WEBKIT_ENGINE, false);
             prefs::set_flag(key::LADYBIRD_ENGINE, false);
         }
@@ -621,8 +607,8 @@ pub fn set_preferred_engine(kind: EngineKind) {
     }
 }
 
-/// Whether Peek cards and small windows open now: they need a Chromium engine as the active one, as the Mac app's need
-/// CEF; on WebKit and Ladybird their links open as tabs.
+/// Whether Peek cards and small windows open now: they need the Chrome engine as the active one, as the Mac app's do;
+/// on WebKit and Ladybird their links open as tabs.
 pub fn opens_small_windows() -> bool {
     engines().is_none_or(|engines| engines.active().is_chromium())
 }
@@ -732,7 +718,7 @@ impl PageEngine for PageEngines {
                 side.reserve_key(keystroke, id);
             }
         }
-        // Windows: GPUI's message hook sees the keys of CEF's and Chrome's pages first, so only the system web view's
+        // Windows: GPUI's message hook sees the keys of the Chrome engine's pages first, so only the system web view's
         // pages, whose keys go to WebView2's process, keep the shortcuts, now or when the web view starts.
         if cfg!(target_os = "windows") {
             return true;
@@ -1025,10 +1011,10 @@ fn site_cookies(answer: Option<&str>, domains: &[String]) -> Vec<serde_json::Val
 mod tests {
     use super::*;
 
-    const ALL: Availability = Availability { cef: true, chrome: true, webkit: true, ladybird: true };
+    const ALL: Availability = Availability { chrome: true, webkit: true, ladybird: true };
 
-    fn prefs(chromium: Option<&str>, webkit: bool, ladybird: bool) -> EnginePrefs {
-        EnginePrefs { chromium: chromium.map(str::to_owned), webkit, ladybird }
+    fn prefs(webkit: bool, ladybird: bool) -> EnginePrefs {
+        EnginePrefs { webkit, ladybird }
     }
 
     #[test]
@@ -1052,34 +1038,35 @@ mod tests {
 
     #[test]
     fn toggles_pick_the_engine_as_the_mac_app_does() {
-        assert_eq!(preferred_engine(&prefs(None, false, false), ALL), EngineKind::Cef);
-        assert_eq!(preferred_engine(&prefs(Some("chrome"), false, false), ALL), EngineKind::Chrome);
-        assert_eq!(preferred_engine(&prefs(Some("chrome"), true, false), ALL), EngineKind::WebKit);
-        assert_eq!(preferred_engine(&prefs(None, true, true), ALL), EngineKind::Ladybird);
+        assert_eq!(preferred_engine(&prefs(false, false), ALL), EngineKind::Chrome);
+        assert_eq!(preferred_engine(&prefs(true, false), ALL), EngineKind::WebKit);
+        assert_eq!(preferred_engine(&prefs(true, true), ALL), EngineKind::Ladybird);
+    }
+
+    #[test]
+    fn a_stored_cef_is_the_chrome_engine() {
+        assert_eq!(EngineKind::from_key("cef"), Some(EngineKind::Chrome));
+        assert_eq!(EngineKind::from_key("chrome"), Some(EngineKind::Chrome));
     }
 
     #[test]
     fn a_missing_engine_falls_back() {
         let no_ladybird = Availability { ladybird: false, ..ALL };
-        assert_eq!(preferred_engine(&prefs(Some("chrome"), false, true), no_ladybird), EngineKind::Chrome);
+        assert_eq!(preferred_engine(&prefs(false, true), no_ladybird), EngineKind::Chrome);
         let no_chrome = Availability { chrome: false, ..ALL };
-        assert_eq!(preferred_engine(&prefs(Some("chrome"), false, false), no_chrome), EngineKind::Cef);
-        let chrome_only = Availability { cef: false, ladybird: false, ..ALL };
-        assert_eq!(preferred_engine(&prefs(None, false, false), chrome_only), EngineKind::Chrome);
-        let elsewhere = Availability { cef: true, chrome: true, webkit: false, ladybird: false };
-        assert_eq!(preferred_engine(&prefs(Some("chrome"), true, false), elsewhere), EngineKind::Chrome);
+        assert_eq!(preferred_engine(&prefs(false, false), no_chrome), EngineKind::WebKit);
+        let ladybird_only = Availability { chrome: false, webkit: false, ladybird: true };
+        assert_eq!(preferred_engine(&prefs(false, false), ladybird_only), EngineKind::Ladybird);
+        let elsewhere = Availability { chrome: true, webkit: false, ladybird: false };
+        assert_eq!(preferred_engine(&prefs(true, false), elsewhere), EngineKind::Chrome);
     }
 
     #[test]
-    fn only_another_chromium_needs_a_relaunch() {
+    fn only_the_chrome_engine_needs_a_relaunch() {
         use EngineKind::*;
-        for launch in [Cef, Chrome] {
-            assert!(runs_live(launch, launch, ALL));
-            assert!(runs_live(launch, WebKit, ALL));
-            assert!(runs_live(launch, Ladybird, ALL));
-        }
-        assert!(!runs_live(Cef, Chrome, ALL));
-        assert!(!runs_live(Chrome, Cef, ALL));
+        assert!(runs_live(Chrome, Chrome, ALL));
+        assert!(runs_live(Chrome, WebKit, ALL));
+        assert!(runs_live(Chrome, Ladybird, ALL));
         assert!(runs_live(WebKit, Ladybird, ALL));
         assert!(!runs_live(WebKit, Chrome, ALL));
         assert!(!runs_live(Chrome, Ladybird, Availability { ladybird: false, ..ALL }));
@@ -1090,7 +1077,8 @@ mod tests {
         let path = |root: &str| ladybird_data_path(Path::new(root)).to_string_lossy().into_owned();
         assert_eq!(path("/data/OpenArc/CEF"), "/data/OpenArc/Ladybird");
         assert_eq!(path("/data/OpenArc/CEF-gpui-shell"), "/data/OpenArc/Ladybird-gpui-shell");
-        assert_eq!(path("/data/OpenArc/Chrome"), "/data/OpenArc/Ladybird-Chrome");
+        assert_eq!(path("/data/openarc/Chrome"), "/data/openarc/Ladybird");
+        assert_eq!(path("/data/OpenArc/Other"), "/data/OpenArc/Ladybird-Other");
     }
 
     #[test]
@@ -1115,15 +1103,15 @@ mod tests {
         let (sender, _receiver) = async_channel::unbounded();
         let engines = PageEngines::install(
             Rc::new(crate::engine::NoEngine),
-            EngineKind::Cef,
+            EngineKind::Chrome,
             EngineSetup { available: ALL, ..EngineSetup::default() },
             sender,
         );
-        assert_eq!(engines.kind_of(7), EngineKind::Cef);
+        assert_eq!(engines.kind_of(7), EngineKind::Chrome);
         assert_eq!(engines.kind_of(7 | WEBKIT_PAGE_TAG), EngineKind::WebKit);
         assert_eq!(engines.kind_of(7 | LADYBIRD_PAGE_TAG), EngineKind::Ladybird);
         assert_eq!(engines.outer(EngineKind::WebKit, 7), 7 | WEBKIT_PAGE_TAG);
-        assert_eq!(engines.outer(EngineKind::Cef, 7), 7);
+        assert_eq!(engines.outer(EngineKind::Chrome, 7), 7);
         let moved = PageEvent::Opened { opener: 3, page: 4, url: String::new(), foreground: true }
             .map_pages(|page| page | WEBKIT_PAGE_TAG);
         assert_eq!(

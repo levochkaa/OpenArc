@@ -1181,7 +1181,7 @@ impl PageEngine for LadybirdHostEngine {
         true
     }
 
-    /// The window's shortcuts reach the shell before the page, as CEF keeps them.
+    /// The window's shortcuts reach the shell before the page, as the Chrome engine keeps them.
     fn reserve_key(&self, keystroke: &gpui::Keystroke, id: u32) -> bool {
         let modifiers = &keystroke.modifiers;
         let bits = u32::from(modifiers.control)

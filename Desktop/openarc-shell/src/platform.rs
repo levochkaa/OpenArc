@@ -54,7 +54,7 @@ impl PageSurface {
     }
 
     /// Puts an engine's page view in the surface, for engines that make their view first (the Chrome engine);
-    /// CEF puts its view into [`Self::parent`] itself.
+    /// The engine puts its view into [`Self::parent`] itself.
     ///
     /// # Safety
     ///

@@ -414,7 +414,7 @@ pub fn run(args: &[String], sink: impl Fn(PageEvent) + 'static, ready: impl FnOn
 pub const LADYBIRD_PAGE_TAG: PageId = 2 << 40;
 pub const LADYBIRD_DOWNLOAD_TAG: u32 = 0x8000_0000;
 
-/// Where Chrome's framework does not run the process (CEF or WebKit does): `sink` receives the events of the pages
+/// Where Chrome's framework does not run the process (WebKit does): `sink` receives the events of the pages
 /// this layer drives, Ladybird's. Call once; on Chrome's framework [`run`] set it already.
 pub fn set_events(sink: impl Fn(PageEvent) + 'static) {
     let callbacks = callbacks(sink);

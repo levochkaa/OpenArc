@@ -57,13 +57,12 @@ pub(super) fn render(
             Some("browser.settings.general.update_edition.detail"),
             key::UPDATE_EDITION,
             &[
-                ("cef", "browser.updates.edition.cef"),
-                ("full", "browser.updates.edition.full"),
                 ("chrome", "browser.updates.edition.chrome"),
+                ("full", "browser.updates.edition.full"),
                 ("ladybird", "browser.updates.edition.ladybird"),
                 ("webkit", "browser.updates.edition.webkit"),
             ],
-            &installed_edition(),
+            &chosen_edition(),
             colors,
             window,
         ));
@@ -185,13 +184,23 @@ pub(super) fn render(
     ]
 }
 
+#[cfg(target_os = "macos")]
+const EDITIONS: [&str; 4] = ["chrome", "full", "ladybird", "webkit"];
+
 /// The edition this bundle is (`BrowserEdition.current`), which updates install unless another is chosen.
 #[cfg(target_os = "macos")]
 fn installed_edition() -> String {
     openarc_native::settings::info_string("OpenArcEdition")
         .map(|edition| edition.trim().to_lowercase())
-        .filter(|edition| ["cef", "full", "chrome", "ladybird", "webkit"].contains(&edition.as_str()))
+        .filter(|edition| EDITIONS.contains(&edition.as_str()))
         .unwrap_or_else(|| "full".to_owned())
+}
+
+/// The edition the picker shows when the stored choice names none of [`EDITIONS`]: a stored "cef" (the edition of
+/// earlier builds) is the Chrome engine's edition now; anything else stands for the installed edition.
+#[cfg(target_os = "macos")]
+fn chosen_edition() -> String {
+    if prefs::text(key::UPDATE_EDITION).as_deref() == Some("cef") { "chrome".to_owned() } else { installed_edition() }
 }
 
 fn appearance_row(colors: &Colors, window: &Window) -> AnyElement {

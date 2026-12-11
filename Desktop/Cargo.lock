@@ -3568,13 +3568,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "openarc-cef"
-version = "0.1.0"
-dependencies = [
- "cc",
-]
-
-[[package]]
 name = "openarc-chrome"
 version = "0.1.0"
 dependencies = [
@@ -3646,7 +3639,6 @@ dependencies = [
  "image",
  "log",
  "openarc-agent-cli",
- "openarc-cef",
  "openarc-chrome",
  "openarc-core",
  "openarc-native",

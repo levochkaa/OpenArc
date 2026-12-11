@@ -3,8 +3,6 @@
 
 use std::{path::PathBuf, rc::Rc};
 
-#[cfg(feature = "cef")]
-use crate::engine::CefEngine;
 use crate::{
     engine::{EngineKind, PageEngine, PageEngines, PageEvent, switching::EngineSetup},
     session::{ProfileStorage, Session, SessionStorage},
@@ -14,50 +12,44 @@ use crate::{
 /// The engine a launch runs on.
 #[derive(Clone, Debug, Default)]
 pub enum EngineChoice {
-    #[default]
-    Cef,
     /// OpenArc's Chrome engine. macOS: Chrome's framework binary and the arguments `ChromeMain` gets. Windows and
     /// Linux: Chrome's executable, which then loads the shell's library (`arguments` go to it too).
     Chrome { framework_binary: String, arguments: Vec<String> },
+    /// No Chromium: WebKit on the Mac, the system's web view (WebView2, WebKitGTK) on Windows and Linux, on GPUI's own
+    /// loop. A bundle without the Chrome engine, or `--openarc-engine=webkit` on the Mac.
+    #[default]
+    WebKit,
 }
 
-/// Where CEF finds itself and keeps the profile.
+/// Where the app's bundle is and where the Chromium engine keeps its profile.
 #[derive(Clone, Debug, Default)]
-pub struct CefSettings {
-    /// macOS: Chromium Embedded Framework.framework.
-    pub framework_dir: Option<String>,
-    /// macOS: the app bundle whose Frameworks folder holds the helpers.
+pub struct ProfilePaths {
+    /// macOS: the app bundle whose Frameworks folder holds the engines.
     pub main_bundle: Option<String>,
-    /// Windows and Linux: the executable that runs CEF's other processes.
-    pub browser_subprocess: Option<String>,
+    /// macOS: the Chrome engine's data folder (`…/OpenArc/CEF` or `CEF-<suffix>`, a name kept from earlier builds so
+    /// profiles stay in place). Empty on Windows and Linux, where it is `Chrome` in [`data_directory`].
     pub root_cache: String,
-    pub cache: String,
-    pub locale: Option<String>,
 }
 
-#[cfg(feature = "cef")]
-impl From<&CefSettings> for openarc_cef::Settings {
-    fn from(settings: &CefSettings) -> Self {
-        Self {
-            framework_dir: settings.framework_dir.clone(),
-            main_bundle: settings.main_bundle.clone(),
-            browser_subprocess: settings.browser_subprocess.clone(),
-            root_cache: settings.root_cache.clone(),
-            cache: settings.cache.clone(),
-            locale: settings.locale.clone(),
+/// Windows and Linux, before anything starts: profiles of builds that also carried CEF move to the Chrome engine,
+/// the only Chromium engine now. The Chromium engine setting (`BrowserChromiumEngine`) becomes "chrome", and CEF's
+/// profile folder (`CEF` in `data`) becomes the Chrome engine's (`Chrome`) where the Chrome engine has none yet: one
+/// Chromium opens the other's profile, so sign-ins, history and extensions stay. (The Mac app migrates its own
+/// defaults; its Chrome engine already keeps its profile in `CEF`.)
+#[cfg(not(target_os = "macos"))]
+fn migrate_from_cef(data: &std::path::Path) {
+    use crate::ui::settings::prefs::{self, key};
+    openarc_native::settings::set_preferences_file(data.join("Preferences"));
+    if prefs::text(key::CHROMIUM_ENGINE).as_deref() != Some("chrome") {
+        prefs::set_text(key::CHROMIUM_ENGINE, Some("chrome"));
+    }
+    let (cef, chrome) = (data.join("CEF"), data.join("Chrome"));
+    if cef.is_dir() && !chrome.exists() {
+        match std::fs::rename(&cef, &chrome) {
+            Ok(()) => log::info!("moved CEF's profile to the Chrome engine's, {}", chrome.display()),
+            Err(error) => log::error!("cannot move CEF's profile to {}: {error}", chrome.display()),
         }
     }
-}
-
-/// OpenArc's data folder on Windows and Linux: `%LOCALAPPDATA%\OpenArc` on Windows, `$XDG_DATA_HOME/openarc`
-/// elsewhere. `OPENARC_DATA_DIR` replaces it, as an isolated copy for checks does; a Windows build compiled with
-/// `OPENARC_APP_ID` (a test install beside a real one) uses that name instead of `OpenArc`.
-/// Windows and Linux: the Chromium engine Settings ▸ General ▸ Engine picked (`BrowserChromiumEngine`, "chrome" for
-/// the Chrome engine), read from the preferences in `data` before anything starts, so `openarc-desktop` launches on
-/// it without `--openarc-engine=`. (macOS reads its own defaults.)
-pub fn saved_chromium_engine(data: &std::path::Path) -> Option<String> {
-    openarc_native::settings::set_preferences_file(data.join("Preferences"));
-    crate::ui::settings::prefs::text(crate::ui::settings::prefs::key::CHROMIUM_ENGINE)
 }
 
 /// The process's command line, as `std::env::args()` would give it: in Chrome's process on Windows and Linux the one
@@ -66,6 +58,9 @@ pub fn args() -> Vec<String> {
     openarc_chrome::process_args()
 }
 
+/// OpenArc's data folder on Windows and Linux: `%LOCALAPPDATA%\OpenArc` on Windows, `$XDG_DATA_HOME/openarc`
+/// elsewhere. `OPENARC_DATA_DIR` replaces it, as an isolated copy for checks does; a Windows build compiled with
+/// `OPENARC_APP_ID` (a test install beside a real one) uses that name instead of `OpenArc`.
 pub fn data_directory() -> PathBuf {
     if let Some(directory) = std::env::var_os("OPENARC_DATA_DIR") {
         return PathBuf::from(directory);
@@ -88,7 +83,7 @@ pub struct LaunchOptions {
     /// The process's arguments, the program's path first.
     pub args: Vec<String>,
     pub engine: EngineChoice,
-    pub cef: CefSettings,
+    pub profile: ProfilePaths,
     /// The folder of the profile's session database; `None` keeps the session in memory.
     pub session_directory: Option<PathBuf>,
 }
@@ -106,11 +101,11 @@ struct Startup {
 
 impl Startup {
     fn new(options: &LaunchOptions) -> Self {
-        // The engine's profile: CEF's root cache, or the Chrome engine's own folder elsewhere.
-        let user_data = if options.cef.root_cache.is_empty() {
+        // The Chromium engine's profile: the Mac app's folder for it, or the Chrome engine's own elsewhere.
+        let user_data = if options.profile.root_cache.is_empty() {
             data_directory().join("Chrome")
         } else {
-            PathBuf::from(&options.cef.root_cache)
+            PathBuf::from(&options.profile.root_cache)
         };
         ui::favicons::set_profile(user_data.join("Default"));
         crate::profiles::set_root(user_data.clone());
@@ -142,8 +137,12 @@ impl Startup {
             // SAFETY: read only by GPUI on this thread when it opens a window; nothing else reads it.
             unsafe { std::env::set_var("GPUI_MACOS_DISPLAY_LINK", "cv") };
         }
-        let engines =
-            EngineSetup::for_bundle(options.cef.main_bundle.as_deref(), &options.cef.root_cache, &options.args);
+        // Ladybird's profile and WebKit's store sit beside the Chromium engine's.
+        let engines = EngineSetup::for_bundle(
+            options.profile.main_bundle.as_deref(),
+            &user_data.to_string_lossy(),
+            &options.args,
+        );
         Self { web_app, storage, snapshot, activate, engines }
     }
 
@@ -189,18 +188,13 @@ impl Startup {
 pub fn run(options: LaunchOptions) -> i32 {
     // Pages move between holder views and pop-ups close while AppKit's Touch Bar finder watches them.
     openarc_native::guard_touch_bar_finder();
-    // Windows and Linux start CEF's other processes from this executable.
-    #[cfg(feature = "cef")]
-    if matches!(options.engine, EngineChoice::Cef)
-        && let Some(code) = openarc_cef::execute_process(&options.args)
-    {
-        return code;
-    }
     init_logging();
     // Linux: a second launch on the profile hands its links to the shell already running and ends.
     if crate::instance::forward(&options.args) {
         return 0;
     }
+    #[cfg(not(target_os = "macos"))]
+    migrate_from_cef(&data_directory());
     // The link that starts the app comes as it finishes launching, before the shell's first window.
     openarc_native::page_tools::capture_launch_links();
     if options.args.iter().any(|arg| arg == "--openarc-shell-ui-only") {
@@ -229,73 +223,9 @@ pub fn run(options: LaunchOptions) -> i32 {
     }
     log::info!("starting the GPUI shell on {:?}", options.engine);
     match options.engine.clone() {
-        #[cfg(feature = "cef")]
-        EngineChoice::Cef => run_on_cef(options),
-        #[cfg(not(feature = "cef"))]
-        EngineChoice::Cef => {
-            log::error!("this build of the shell has no CEF");
-            1
-        }
         EngineChoice::Chrome { framework_binary, arguments } => run_on_chrome(options, &framework_binary, &arguments),
+        EngineChoice::WebKit => run_on_webkit(options),
     }
-}
-
-#[cfg(feature = "cef")]
-fn run_on_cef(options: LaunchOptions) -> i32 {
-    if !openarc_cef::load_library() {
-        log::error!("cannot load the Chromium Embedded Framework");
-        return 1;
-    }
-    #[cfg(target_os = "macos")]
-    let application = gpui_platform::attached_macos_application(|| {
-        crate::engine::switching::quit_side_engines();
-        openarc_cef::quit();
-    });
-    #[cfg(target_os = "windows")]
-    let application = match gpui_platform::attached_windows_application(openarc_cef::quit) {
-        Ok(application) => application,
-        Err(error) => {
-            log::error!("GPUI did not start: {error:#}");
-            return 1;
-        }
-    };
-    #[cfg(target_os = "linux")]
-    let application = gpui_platform::attached_linux_application(|| {
-        log::debug!("closing CEF's pages to quit");
-        openarc_cef::quit();
-    });
-    #[cfg(target_os = "macos")]
-    if !openarc_cef::prepare_application() {
-        log::error!("cannot make NSApp GPUI's application class");
-        return 1;
-    }
-
-    let (sender, receiver) = async_channel::unbounded();
-    let engine_sender = sender.clone();
-    let initialized = openarc_cef::initialize(&options.args, &(&options.cef).into(), move |event| {
-        // The window reads the channel on the main thread, outside CEF's callback.
-        sender.try_send(CefEngine::event(event)).ok();
-    });
-    if !initialized {
-        log::error!("CEF did not start");
-        return 1;
-    }
-    let handle =
-        Startup::new(&options).open(application, (Rc::new(CefEngine), EngineKind::Cef), engine_sender, receiver);
-    // GPUI's event loop runs on CEF's: a task when its descriptor turns readable, and a short tick for work it
-    // queued without one.
-    #[cfg(target_os = "linux")]
-    match gpui_platform::attached_event_loop_fd() {
-        Some(fd) => openarc_cef::watch_fd(fd, 16, || {
-            gpui_platform::dispatch_attached();
-        }),
-        None => log::error!("GPUI's event loop is not running"),
-    }
-    openarc_cef::run_message_loop();
-    openarc_cef::shutdown();
-    // GPUI's windows are gone with the process; tearing the app down after CEF adds nothing.
-    std::mem::forget(handle);
-    0
 }
 
 #[cfg(target_os = "macos")]
@@ -369,10 +299,12 @@ fn run_on_chrome(options: LaunchOptions, executable: &str, arguments: &[String])
         .args(crate::instance::chrome_switches(&options.args))
         .args(arguments)
         // The shell's own switches (logging, --no-activate, a copy's --runtime-suffix, which keeps its sign-ins
-        // apart) reach it through Chrome's command line, and so do unpacked extensions to load and a check's silent
-        // output (pages play into a stand-in stream, which still measures their sound).
+        // apart, the engine pages open on) reach it through Chrome's command line, and so do unpacked extensions to
+        // load and a check's silent output (pages play into a stand-in stream, which still measures their sound).
         .args(options.args.iter().skip(1).filter(|arg| {
             arg.starts_with("--openarc-shell-")
+                || arg.starts_with("--openarc-engine=")
+                || arg.starts_with("--ladybird-")
                 || *arg == "--no-activate"
                 || arg.starts_with("--runtime-suffix=")
                 || arg.starts_with("--load-extension=")
@@ -408,7 +340,7 @@ pub fn attach_to_chrome(args: Vec<String>) -> i32 {
     let options = LaunchOptions {
         args,
         engine: EngineChoice::Chrome { framework_binary: String::new(), arguments: Vec::new() },
-        cef: CefSettings::default(),
+        profile: ProfilePaths::default(),
         session_directory: Some(data.join("Session")),
     };
     log::info!("starting the GPUI shell in Chrome's process");
@@ -463,26 +395,37 @@ fn follow_download_folder() {
     openarc_native::settings::observe_defaults(apply);
 }
 
-/// macOS: WebKit pages on GPUI's own loop; no Chromium is loaded.
-#[cfg(target_os = "macos")]
+/// WebKit pages on GPUI's own loop, with no Chromium loaded: the Mac's WebKit, or the system's web view on Windows and
+/// Linux (WebView2, WebKitGTK) in a bundle without the Chrome engine.
 fn run_on_webkit(options: LaunchOptions) -> i32 {
     use crate::engine::WebKitEngine;
 
-    log::info!("starting the GPUI shell on WebKit");
+    log::info!("starting the GPUI shell on {}", crate::engine::webkit::display_name());
     let startup = Startup::new(&options);
     let (sender, receiver) = async_channel::unbounded();
+    let exit = Rc::new(std::cell::Cell::new(0));
+    let exit_code = exit.clone();
     gpui_platform::application().with_assets(ui::assets::Assets).run(move |cx| {
         ui::install(cx);
-        let webkit = WebKitEngine::start(0, startup.engines.cache_root.clone(), sender.clone());
+        let Some(webkit) = WebKitEngine::try_start(0, startup.engines.cache_root.clone(), sender.clone()) else {
+            log::error!("no engine runs here: neither the Chrome engine nor {}", crate::engine::webkit::display_name());
+            exit_code.set(1);
+            cx.quit();
+            return;
+        };
+        // WebKitGTK's GLib context runs on GPUI's loop, as the Chrome engine's loop runs it beside Chrome.
+        #[cfg(target_os = "linux")]
+        crate::engine::webkit::pump_on_gpui_loop(cx);
         // Ladybird starts beside WebKit on GPUI's loop when the settings pick it; Chromium needs a relaunch.
         let engine = startup.engines(Rc::new(webkit), EngineKind::WebKit, sender);
+        ui::updates::start(cx);
         let session = Session::new(startup.snapshot);
         if let Err(error) = ui::open_window(session, startup.storage, engine, receiver, startup.activate, cx) {
             log::error!("cannot open a window: {error:#}");
             cx.quit();
         }
     });
-    0
+    exit.get()
 }
 
 /// Writes the shell's log to stderr, or to the file `--openarc-shell-log-file=PATH` names (Windows and Linux

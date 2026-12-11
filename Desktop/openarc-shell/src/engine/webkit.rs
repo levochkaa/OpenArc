@@ -89,16 +89,29 @@ pub fn display_name() -> &'static str {
 }
 
 /// Linux: WebKitGTK shares the launch engine's UI thread, and its GLib context runs when its descriptor turns
-/// readable, watched by the launch engine's loop as GPUI's is. (On Windows the thread's message loop runs WebView2.)
+/// readable, watched by the Chrome engine's loop as GPUI's is. (On Windows the thread's message loop runs WebView2.)
+/// On GPUI's own loop, without Chromium, [`pump_on_gpui_loop`] runs it.
 #[cfg(target_os = "linux")]
 pub fn attach_loop(launch: super::EngineKind) {
     let Some(descriptor) = openarc_webkit::loop_descriptor() else { return };
     match launch {
-        #[cfg(feature = "cef")]
-        super::EngineKind::Cef => openarc_cef::watch_fd(descriptor, 16, openarc_webkit::pump),
         super::EngineKind::Chrome => openarc_chrome::embed::watch_fd(descriptor, 16, openarc_webkit::pump),
+        super::EngineKind::WebKit => {}
         _ => log::error!("no loop runs {}'s main context", display_name()),
     }
+}
+
+/// Linux, WebKitGTK as the launch engine on GPUI's own loop: GLib's main context runs every few milliseconds there,
+/// since GPUI's loop does not watch its descriptor.
+#[cfg(target_os = "linux")]
+pub fn pump_on_gpui_loop(cx: &mut gpui::App) {
+    cx.spawn(async move |cx| {
+        loop {
+            cx.background_executor().timer(std::time::Duration::from_millis(8)).await;
+            openarc_webkit::pump();
+        }
+    })
+    .detach();
 }
 
 /// Raised when the content rules the core writes change, so stored lists compile again.
@@ -135,8 +148,8 @@ impl WebKitEngine {
             };
             follow();
             openarc_native::settings::observe_defaults(follow);
-            // The built-in blocker's settings and lists, which a launch on CEF has not read yet; WebView2 has no
-            // content rules, so the blocker filters its requests.
+            // The built-in blocker's settings and lists, which a launch on GPUI's own loop has not read yet; WebView2
+            // has no content rules, so the blocker filters its requests.
             crate::content_blocking::reload_settings();
             openarc_webkit::set_request_filter(|url, page_url, kind| {
                 crate::content_blocking::should_block(url, None, page_url, kind)
@@ -282,7 +295,7 @@ fn internal_page_for(url: &str, resources: &std::path::Path) -> InternalPage {
     use crate::ui::settings::strings::t;
     let not_found = || InternalPage::Html(404, internal_page_html(CoreInternalPageKind::NotFound).unwrap_or_default());
     match internal_page(url.to_owned(), CoreInternalPageEngine::WebKit) {
-        CoreInternalPageKind::Credits => ["CEFCredits.html", "Credits.html"]
+        CoreInternalPageKind::Credits => ["ChromiumCredits.html", "Credits.html"]
             .iter()
             .find_map(|name| std::fs::read_to_string(resources.join(name)).ok())
             .map_or_else(not_found, |html| InternalPage::Html(200, html)),
@@ -438,8 +451,8 @@ impl PageEngine for WebKitEngine {
         openarc_webkit::set_bounds(_page, _bounds);
     }
 
-    /// Windows and Linux: the window's shortcuts reach the shell before the page, as CEF keeps them; the Mac keeps
-    /// them on the page's slot.
+    /// Windows and Linux: the window's shortcuts reach the shell before the page, as the Chrome engine keeps them; the
+    /// Mac keeps them on the page's slot.
     fn reserve_key(&self, _keystroke: &gpui::Keystroke, _id: u32) -> bool {
         #[cfg(not(target_os = "macos"))]
         if let Some((code, modifiers)) = super::reserved_key(_keystroke) {

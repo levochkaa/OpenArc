@@ -6,17 +6,18 @@
 
 use std::ffi::{CStr, c_char, c_int};
 
-use openarc_shell::{CefSettings, EngineChoice, LaunchOptions};
+use openarc_shell::{EngineChoice, LaunchOptions, ProfilePaths};
 
-/// Where the Mac app keeps CEF and the profile, as `BrowserRuntimeConfiguration` decides.
+/// Where the Mac app keeps its engines and the profile, as `BrowserRuntimeConfiguration` decides.
 #[repr(C)]
 pub struct OpenArcDesktopPaths {
+    /// Unused: the framework of an engine earlier builds carried. Kept so the layout stays the app's.
     pub framework_dir: *const c_char,
     pub main_bundle: *const c_char,
     pub root_cache: *const c_char,
     pub cache: *const c_char,
     pub session_directory: *const c_char,
-    /// The Chrome engine's framework binary when the launch runs on it, null for CEF.
+    /// The Chrome engine's framework binary when the launch runs on it, null for WebKit on GPUI's own loop.
     pub chrome_framework: *const c_char,
     /// The arguments `ChromeMain` gets.
     pub chrome_argc: c_int,
@@ -79,18 +80,14 @@ pub unsafe extern "C" fn openarc_desktop_main(
                 .filter_map(|index| text(unsafe { *paths.chrome_argv.add(index) }))
                 .collect(),
         },
-        None => EngineChoice::Cef,
+        None => EngineChoice::WebKit,
     };
     let options = LaunchOptions {
         args,
         engine,
-        cef: CefSettings {
-            framework_dir: text(paths.framework_dir),
+        profile: ProfilePaths {
             main_bundle: text(paths.main_bundle),
-            browser_subprocess: None,
             root_cache: text(paths.root_cache).unwrap_or_default(),
-            cache: text(paths.cache).unwrap_or_default(),
-            locale: None,
         },
         session_directory: text(paths.session_directory).map(Into::into),
     };

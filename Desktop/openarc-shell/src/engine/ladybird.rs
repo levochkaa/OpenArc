@@ -164,7 +164,7 @@ pub fn app_page(url: &str) -> SchemePage {
 pub fn scheme_page(url: &str, resources: &Path) -> SchemePage {
     let not_found = || SchemePage::Html(404, internal_page_html(CoreInternalPageKind::NotFound).unwrap_or_default());
     match internal_page(url.to_owned(), CoreInternalPageEngine::Ladybird) {
-        CoreInternalPageKind::Credits => ["CEFCredits.html", "Credits.html"]
+        CoreInternalPageKind::Credits => ["ChromiumCredits.html", "Credits.html"]
             .iter()
             .find_map(|name| std::fs::read_to_string(resources.join(name)).ok())
             .map_or_else(not_found, |html| SchemePage::Html(200, html)),

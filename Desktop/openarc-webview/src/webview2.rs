@@ -1,8 +1,8 @@
 //! Windows: WebView2, Edge's runtime, which Windows 11 carries. Each page is a controller in a host window of the
 //! layer's own inside the shell's page holder; the host follows the holder's size and gives it to the controller.
-//! WebView2 runs on the UI thread's message loop (CEF's or Chrome's), so nothing else drives it. The loader is linked
-//! statically (WebView2LoaderStatic.lib), so the shell starts where the runtime is missing, and [`installed`] says
-//! whether it is there.
+//! WebView2 runs on the UI thread's message loop (Chrome's, or GPUI's own without Chromium), so nothing else drives
+//! it. The loader is linked statically (WebView2LoaderStatic.lib), so the shell starts where the runtime is missing,
+//! and [`installed`] says whether it is there.
 
 use std::{
     cell::{Cell, RefCell},

@@ -254,7 +254,7 @@ impl PageContainer {
         unsafe { ffi::oa_native_page_container_embed(self.0.as_ptr(), page_view) }
     }
 
-    /// Fits what an engine put into the container (CEF adds its view itself) to it.
+    /// Fits what an engine put into the container (the engine adds its view itself) to it.
     pub fn fit(&self) {
         // SAFETY: the view is alive while `self` is.
         unsafe { ffi::oa_native_page_container_fit(self.0.as_ptr()) }

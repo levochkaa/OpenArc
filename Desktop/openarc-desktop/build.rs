@@ -1,14 +1,12 @@
-//! The executable finds CEF's library beside itself on Linux. On Windows it carries the app's icon (the window's
-//! too: GPUI loads icon 1) and its version, from `project.yml` unless `OPENARC_MARKETING_VERSION` and
-//! `OPENARC_BUILD_NUMBER` replace them, compiled with `llvm-rc` (`RC` names another).
+//! On Windows the executable carries the app's icon (the window's too: GPUI loads icon 1) and its version, from
+//! `project.yml` unless `OPENARC_MARKETING_VERSION` and `OPENARC_BUILD_NUMBER` replace them, compiled with `llvm-rc`
+//! (`RC` names another).
 
 use std::path::Path;
 
 fn main() {
-    match std::env::var("CARGO_CFG_TARGET_OS").as_deref() {
-        Ok("linux") => println!("cargo:rustc-link-arg-bins=-Wl,-rpath,$ORIGIN"),
-        Ok("windows") => windows_resources(),
-        _ => {}
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        windows_resources();
     }
 }
 

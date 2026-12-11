@@ -29,4 +29,4 @@ pub mod userscripts;
 
 #[cfg(not(target_os = "macos"))]
 pub use launch::attach_to_chrome;
-pub use launch::{CefSettings, EngineChoice, LaunchOptions, data_directory, run, saved_chromium_engine};
+pub use launch::{EngineChoice, LaunchOptions, ProfilePaths, data_directory, run};

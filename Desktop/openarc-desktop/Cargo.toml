@@ -6,7 +6,8 @@ license.workspace = true
 publish.workspace = true
 description = "Entry points of the GPUI desktop shell: a library the Mac app loads, an executable on Windows and Linux."
 
-# The Mac app loads the library when it starts with --openarc-ui=gpui; Windows and Linux run the executable.
+# The Mac app loads the library when it starts with --openarc-ui=gpui. On Windows and Linux the executable starts
+# the Chrome engine, which loads the library (as openarc_chrome_shell), or runs the shell on the system's web view.
 [lib]
 crate-type = ["cdylib", "rlib"]
 
@@ -15,15 +16,9 @@ name = "openarc"
 path = "src/main.rs"
 
 [dependencies]
-openarc-shell = { workspace = true, default-features = false }
+openarc-shell.workspace = true
 # `openarc --version`.
 openarc-update.workspace = true
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 openarc-chrome.workspace = true
-
-[features]
-# CEF, the default engine. Windows and Linux build the library Chrome's engine loads without it
-# (`--no-default-features`, script/gpui_shell.sh), as openarc_chrome_shell.
-default = ["cef"]
-cef = ["openarc-shell/cef"]

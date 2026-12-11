@@ -32,7 +32,7 @@
 //!   pin-extension <id>         Pin on the extension's menu
 //!   anchor <id>                where an element with a tooltip is: `x y width height scale`, in the window's
 //!                              points from its top left, and its pixels per point
-//!   engine <key>               the engine setting as Settings' picker writes it (cef, chrome, webkit, ladybird), then
+//!   engine <key>               the engine setting as Settings' picker writes it (chrome, webkit, ladybird), then
 //!                              its switch: `live` when the tabs move to it, `relaunch` when only a relaunch can
 //!   engines                    the active engine, then each tab with a page and the engine drawing it
 //!                              (`active=webkit; Title=webkit; …`)
@@ -342,7 +342,7 @@ impl BrowserWindow {
             "engine" => {
                 use crate::engine::switching::{self, EngineKind};
                 let Some(kind) = EngineKind::from_key(argument) else {
-                    return format!("error: cef, chrome, webkit or ladybird, not {argument}");
+                    return format!("error: chrome, webkit or ladybird, not {argument}");
                 };
                 let Some(engines) = crate::engine::engines() else { return "error: no engines".to_owned() };
                 switching::set_preferred_engine(kind);

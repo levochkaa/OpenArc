@@ -1,6 +1,6 @@
-//! The page engine behind the shell. CEF is the first; Chrome's engine and others implement the same
-//! trait. An engine reports what its pages do as [`PageEvent`]s on a channel the window reads, so its
-//! callbacks never run inside a GPUI update.
+//! The page engines behind the shell: OpenArc's Chrome engine, WebKit (the system's web view on Windows and Linux)
+//! and Ladybird implement the same trait. An engine reports what its pages do as [`PageEvent`]s on a channel the
+//! window reads, so its callbacks never run inside a GPUI update.
 
 use std::ffi::c_void;
 
@@ -337,7 +337,7 @@ pub enum PageCommand {
 pub trait PageEngine {
     fn name(&self) -> &'static str;
 
-    /// The name of the engine that draws `page` ("cef", "chrome", "webkit", "ladybird"): [`PageEngines`] runs
+    /// The name of the engine that draws `page` ("chrome", "webkit", "ladybird"): [`PageEngines`] runs
     /// several in one process.
     fn page_engine_name(&self, page: PageId) -> &'static str {
         let _ = page;
@@ -590,59 +590,9 @@ fn chrome_display_url(url: String) -> String {
     openarc_core::web::internal_urls::chrome_engine_display_url(url)
 }
 
-/// Chromium Embedded Framework.
-#[cfg(feature = "cef")]
-pub struct CefEngine;
-
-#[cfg(feature = "cef")]
-impl CefEngine {
-    pub fn event(event: openarc_cef::PageEvent) -> PageEvent {
-        use openarc_cef::PageEvent as Cef;
-        match event {
-            Cef::Created(page) => PageEvent::Created(page),
-            Cef::AddressChanged(page, url) => PageEvent::AddressChanged(page, url),
-            Cef::TitleChanged(page, title) => PageEvent::TitleChanged(page, title),
-            Cef::FaviconChanged(page, url) => PageEvent::FaviconChanged(page, url),
-            Cef::LoadingChanged { page, loading, can_go_back, can_go_forward } => {
-                PageEvent::LoadingChanged { page, loading, can_go_back, can_go_forward }
-            }
-            Cef::OpenRequested { opener, url, foreground } => PageEvent::OpenRequested { opener, url, foreground },
-            Cef::Focused(page) => PageEvent::Focused(page),
-            Cef::Closed(page) => PageEvent::Closed(page),
-            Cef::AllClosed => PageEvent::AllClosed,
-            Cef::ReservedKey(page, id) => PageEvent::ReservedKey(page, id),
-            Cef::FullscreenChanged { page, fullscreen } => PageEvent::FullscreenChanged { page, fullscreen },
-        }
-    }
-}
-
-/// A CEF cookie as DevTools' `Network.Cookie`.
-#[cfg(feature = "cef")]
-fn cef_cookie_json(cookie: &openarc_cef::Cookie) -> serde_json::Value {
-    let mut json = serde_json::json!({
-        "name": cookie.name,
-        "value": cookie.value,
-        "domain": cookie.domain,
-        "path": cookie.path,
-        "expires": cookie.expires.unwrap_or(-1.0),
-        "httpOnly": cookie.http_only,
-        "secure": cookie.secure,
-        "session": cookie.expires.is_none(),
-    });
-    if let Some(same_site) = match cookie.same_site {
-        1 => Some("None"),
-        2 => Some("Lax"),
-        3 => Some("Strict"),
-        _ => None,
-    } {
-        json["sameSite"] = same_site.into();
-    }
-    json
-}
-
-/// The Windows virtual-key code and modifier flags (shift 1, control 2, alt 4, command 8, as CEF's and OpenArc's
-/// Chrome layer number them) engines report a GPUI keystroke with, on every platform.
-#[cfg_attr(not(any(feature = "cef", not(target_os = "macos"))), allow(dead_code))]
+/// The Windows virtual-key code and modifier flags (shift 1, control 2, alt 4, command 8, as OpenArc's Chrome layer
+/// numbers them) engines report a GPUI keystroke with, on every platform.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 fn reserved_key(keystroke: &gpui::Keystroke) -> Option<(i32, u32)> {
     let code = windows_key_code(&keystroke.key)?;
     let modifiers = &keystroke.modifiers;
@@ -685,91 +635,6 @@ fn windows_key_code(key: &str) -> Option<i32> {
         }
     };
     Some(code)
-}
-
-#[cfg(feature = "cef")]
-impl PageEngine for CefEngine {
-    fn name(&self) -> &'static str {
-        "cef"
-    }
-
-    unsafe fn create_page(&self, parent: *mut c_void, size: (i32, i32), url: &str, hidden: bool) -> Option<PageId> {
-        // SAFETY: the caller vouches for `parent`.
-        unsafe { openarc_cef::create_page(parent, size, url, hidden) }
-    }
-
-    fn load(&self, page: PageId, url: &str) {
-        openarc_cef::load(page, url);
-    }
-
-    fn command(&self, page: PageId, command: PageCommand) {
-        openarc_cef::command(
-            page,
-            match command {
-                PageCommand::Back => openarc_cef::PageCommand::Back,
-                PageCommand::Forward => openarc_cef::PageCommand::Forward,
-                PageCommand::Reload => openarc_cef::PageCommand::Reload,
-                PageCommand::Stop => openarc_cef::PageCommand::Stop,
-            },
-        );
-    }
-
-    fn set_hidden(&self, page: PageId, hidden: bool) {
-        openarc_cef::set_hidden(page, hidden);
-    }
-
-    fn set_focus(&self, page: PageId, focus: bool) {
-        openarc_cef::set_focus(page, focus);
-    }
-
-    /// The two DevTools methods a tab moving to WebKit asks for its site's cookies (`Page.getNavigationHistory`,
-    /// `Network.getAllCookies`), answered from CEF's history and cookie manager as Chromium answers them; others
-    /// answer `None`, as the shell's CEF pages have no DevTools session.
-    fn devtools(&self, page: PageId, method: &str, _params: &str, done: Box<dyn FnOnce(Option<String>)>) {
-        match method {
-            "Page.getNavigationHistory" => {
-                let urls = openarc_cef::navigation_urls(page);
-                let entries: Vec<_> = urls.iter().map(|url| serde_json::json!({ "url": url })).collect();
-                let current = urls.len().saturating_sub(1);
-                done(Some(serde_json::json!({ "currentIndex": current, "entries": entries }).to_string()));
-            }
-            "Network.getAllCookies" => openarc_cef::cookies(page, move |cookies| {
-                done(cookies.map(|cookies| {
-                    let cookies: Vec<_> = cookies.iter().map(cef_cookie_json).collect();
-                    serde_json::json!({ "cookies": cookies }).to_string()
-                }));
-            }),
-            _ => done(None),
-        }
-    }
-
-    fn set_bounds(&self, page: PageId, (x, y, width, height): (i32, i32, i32, i32)) {
-        openarc_cef::set_bounds(page, x, y, width, height);
-    }
-
-    fn close(&self, page: PageId) {
-        openarc_cef::close(page);
-    }
-
-    fn show_devtools(&self, page: PageId, panel: Option<&str>) {
-        openarc_cef::show_devtools(page, panel);
-    }
-
-    fn exit_fullscreen(&self, page: PageId) {
-        openarc_cef::exit_fullscreen(page);
-    }
-
-    fn reserve_key(&self, keystroke: &gpui::Keystroke, id: u32) -> bool {
-        let Some((code, flags)) = reserved_key(keystroke) else {
-            return false;
-        };
-        openarc_cef::reserve_key(code, flags, id);
-        true
-    }
-
-    fn quit(&self) {
-        openarc_cef::quit();
-    }
 }
 
 /// OpenArc's Chrome engine: Chrome's own framework with OpenArc's layer (docs/chrome-engine.md).

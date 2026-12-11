@@ -11,7 +11,7 @@
 
 typedef uint64_t oa_page_id;
 
-/// Mirrors openarc_cef.h's callbacks, plus pages Chrome opened with their contents.
+/// The shell's page callbacks, plus pages Chrome opened with their contents.
 typedef struct oa_chrome_callbacks {
   void* context;
   void (*page_created)(void* context, oa_page_id page);
@@ -531,7 +531,7 @@ static void InstallRequestFilter(void) {
   }];
 }
 
-/// Reports pages to the shell where Chrome's framework does not run the process (CEF or WebKit did), for Ladybird's
+/// Reports pages to the shell where Chrome's framework does not run the process (WebKit does), for Ladybird's
 /// pages, which this layer drives.
 void oa_chrome_set_callbacks(const oa_chrome_callbacks* callbacks) {
   g_callbacks = *callbacks;
