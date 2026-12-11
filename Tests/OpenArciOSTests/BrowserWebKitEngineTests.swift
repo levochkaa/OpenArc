@@ -350,6 +350,69 @@ import WebKit
         #expect(unpinned.statusColor.map(rgb) == [64, 64, 64])
     }
 
+    /// Adaptive Dark Mode, the Mac's script, turns a light page dark from the
+    /// start of the document, theme-color and pinned header included, so the
+    /// status bar's band turns with it; a site turned off goes back at once.
+    @Test func adaptiveDarkModeTurnsALightPageAndItsChromeColorsDark() async throws {
+        let darkMode = BrowserSiteDarkMode.shared
+        let wasEnabled = darkMode.isEnabled
+        let appearance = darkMode.isAppearanceDark
+        darkMode.isAppearanceDark = { true }
+        darkMode.isEnabled = true
+        let fixture = try LocalBrowserHTTPFixture()
+        try await fixture.start()
+        let url = try fixture.url(path: "light")
+        let engine = BrowserWebKitEngine(dataStore: .nonPersistent())
+        defer {
+            if !darkMode.isOn(forURLString: url.absoluteString) { darkMode.toggle(forURLString: url.absoluteString) }
+            darkMode.isEnabled = wasEnabled
+            darkMode.isAppearanceDark = appearance
+            engine.shutdown()
+            fixture.stop()
+        }
+        #expect(!BrowserWebKitEngine.adaptiveDarkModeSource.isEmpty, "The app carries the script")
+        let window = try UIWindow(windowScene: #require(BrowserMobileTestScene.windowScene))
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 800)
+        window.overrideUserInterfaceStyle = .dark
+        engine.hostView.frame = window.bounds
+        window.addSubview(engine.hostView)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let recorder = MobileWebKitRecorder(engine: engine)
+        engine.createTab(id: "one", url: url)
+        engine.selectTab(id: "one")
+        let view = try #require(engine.webView(for: "one"))
+        let luminance = { (color: UIColor?) -> Double in
+            guard let color else { return -1 }
+            let channels = rgb(color).map { Double($0) / 255 }
+            return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+        }
+        #expect(await eventually {
+            guard let state = recorder.states["one"], recorder.finished("one", title: "Light") else { return false }
+            return (0..<0.2).contains(luminance(state.themeColor)) && (0..<0.2).contains(luminance(state.topColor))
+        }, "theme-color and the pinned header turn dark")
+        let verdict = try await view.evaluateJavaScript(
+            "window.__openArcAdaptiveDarkMode.state()", in: nil,
+            contentWorld: BrowserWebKitEngine.adaptiveDarkModeWorld,
+        ) as? String
+        #expect(verdict == "on")
+        let page = try await view.evaluateJavaScript(
+            "getComputedStyle(document.body).backgroundColor",
+        ) as? String
+        #expect(page != "rgb(255, 255, 255)", "The page's script sees the moved colors, as the CSS does")
+
+        // Turned off for the site: the page, its theme-color and the band go back.
+        darkMode.toggle(forURLString: url.absoluteString)
+        #expect(await eventually {
+            luminance(recorder.states["one"]?.themeColor) > 0.9 && luminance(recorder.states["one"]?.topColor) > 0.9
+        })
+        let off = try await view.evaluateJavaScript(
+            "window.__openArcAdaptiveDarkMode.state()", in: nil,
+            contentWorld: BrowserWebKitEngine.adaptiveDarkModeWorld,
+        ) as? String
+        #expect(off == "off")
+    }
+
     /// Full screen moves the page into its own window by frame and
     /// autoresizing mask; a page held by constraints sizes to nothing there.
     @Test func theShownPageFillsItsHostByFrameSoFullScreenCanResizeIt() throws {
@@ -712,6 +775,15 @@ private func headerPageHTML(title: String, position: String) -> String {
     """
 }
 
+/// A light page with a light theme-color and a light header pinned to its top edge.
+private let lightPageHTML = """
+<html><head><title>Light</title><meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#f8f8f8"><style>
+body { margin: 55px 0 0; background: #fff; color: #222; }
+header { position: fixed; top: 0; left: 0; right: 0; height: 55px; background: #fafafa; }
+</style></head><body><header>Header</header><p>Page</p></body></html>
+"""
+
 /// An article long enough to read in Reader Mode, with code and an untranslatable name.
 private let mobileArticleHTML = """
 <html lang="de"><head><title>Linden</title><meta name="viewport" content="width=device-width"></head>
@@ -770,11 +842,13 @@ private let mobileArticleHTML = """
                     let title = request.hasPrefix("GET /second ") ? "Second" : "First"
                     let body = request.hasPrefix("GET /article ")
                         ? mobileArticleHTML
-                        : request.hasPrefix("GET /pinned ")
-                            ? headerPageHTML(title: "Pinned", position: "fixed")
-                            : request.hasPrefix("GET /unpinned ")
-                                ? headerPageHTML(title: "Unpinned", position: "absolute")
-                                : "<html><head><title>\(title)</title></head><body>\(title)<a id='next' href='/second'>Next</a></body></html>"
+                        : request.hasPrefix("GET /light ")
+                            ? lightPageHTML
+                            : request.hasPrefix("GET /pinned ")
+                                ? headerPageHTML(title: "Pinned", position: "fixed")
+                                : request.hasPrefix("GET /unpinned ")
+                                    ? headerPageHTML(title: "Unpinned", position: "absolute")
+                                    : "<html><head><title>\(title)</title></head><body>\(title)<a id='next' href='/second'>Next</a></body></html>"
                     let response = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
                     connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in
                         connection.cancel()

@@ -1128,7 +1128,10 @@ private final class BrowserWebKitMessageProxy: NSObject, WKScriptMessageHandler 
     func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
         MainActor.assumeIsolated {
             if message.name == BrowserWebKitPage.adaptiveDarkModeMessageName {
-                page?.adaptiveDarkModeStarted(in: message.frameInfo)
+                // "settled" says a change reached the page's elements; the Mac reads nothing back.
+                if message.body as? String == "ready" {
+                    page?.adaptiveDarkModeStarted(in: message.frameInfo)
+                }
                 return
             }
             guard message.frameInfo.isMainFrame else { return }

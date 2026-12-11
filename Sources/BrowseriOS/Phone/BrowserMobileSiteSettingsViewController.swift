@@ -66,6 +66,7 @@ final class BrowserMobileSiteSettingsViewController: UITableViewController {
 
     private let host: String
     private let collapseSwitch = UISwitch()
+    private let darkModeSwitch = UISwitch()
     private var blockingSwitches = [BrowserFilterListKind: UISwitch]()
 
     private var pageURLString: String { "https://\(host)/" }
@@ -91,6 +92,16 @@ final class BrowserMobileSiteSettingsViewController: UITableViewController {
             guard let self else { return }
             BrowserMobileSiteSettings.setCollapsesBar(collapseSwitch.isOn, host: host)
         }, for: .valueChanged)
+        // On for this site; turned on here while Adaptive Dark Mode is off, it turns on everywhere.
+        darkModeSwitch.isOn = BrowserSiteDarkMode.shared.isOn(forURLString: pageURLString)
+        darkModeSwitch.accessibilityIdentifier = "browser.siteSettings.adaptiveDarkMode"
+        darkModeSwitch.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            let darkMode = BrowserSiteDarkMode.shared
+            if darkModeSwitch.isOn != darkMode.isOn(forURLString: pageURLString) {
+                darkMode.toggle(forURLString: pageURLString)
+            }
+        }, for: .valueChanged)
         let settings = BrowserMobileContentBlocking.settings()
         for kind in BrowserFilterListKind.mobileOrder {
             let toggle = UISwitch()
@@ -110,7 +121,11 @@ final class BrowserMobileSiteSettingsViewController: UITableViewController {
     override func numberOfSections(in _: UITableView) -> Int { 3 }
 
     override func tableView(_: UITableView, numberOfRowsInSection section: Int) -> Int {
-        section == 0 ? BrowserFilterListKind.mobileOrder.count : 1
+        switch section {
+        case 0: BrowserFilterListKind.mobileOrder.count
+        case 1: 2
+        default: 1
+        }
     }
 
     override func tableView(_: UITableView, titleForHeaderInSection section: Int) -> String? {
@@ -125,6 +140,12 @@ final class BrowserMobileSiteSettingsViewController: UITableViewController {
             content.text = kind.mobileTitle
             content.image = kind.mobileTile
             cell.accessoryView = blockingSwitches[kind]
+            cell.accessoryType = .none
+            cell.selectionStyle = .none
+        } else if indexPath.section == 1, indexPath.row == 0 {
+            content.text = String(localized: "Adaptive Dark Mode", table: "Mobile")
+            content.image = Self.tile("moon.fill", color: .systemIndigo)
+            cell.accessoryView = darkModeSwitch
             cell.accessoryType = .none
             cell.selectionStyle = .none
         } else if indexPath.section == 1 {

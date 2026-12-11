@@ -98,6 +98,17 @@ import WebKit
         }
     }
 
+    /// Hands Adaptive Dark Mode's messages to the engine without WebKit retaining it.
+    private final class AdaptiveDarkModeMessageProxy: NSObject, WKScriptMessageHandler {
+        weak var engine: BrowserWebKitEngine?
+
+        init(engine: BrowserWebKitEngine) { self.engine = engine }
+
+        func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
+            engine?.receiveAdaptiveDarkModeMessage(message)
+        }
+    }
+
     private final class Record {
         // MARK: Internal
 
@@ -115,6 +126,8 @@ import WebKit
         var isRestoringDownloadedDocument = false
         var generation = 0
         var currentNavigation: WKNavigation?
+        /// The page's frames whose Adaptive Dark Mode started, so a change reaches each of them.
+        var adaptiveDarkModeFrames = [WKFrameInfo]()
         // Weak keys retain generation information while WebKit can deliver that
         // navigation, without an ever-growing set of canceled navigation IDs.
         let navigationGenerations = NSMapTable<WKNavigation, NSNumber>.weakToStrongObjects()
@@ -155,6 +168,17 @@ import WebKit
     static let frameLoadInterruptedByPolicyChange = 102
     static let pageToolsWorld = WKContentWorld.world(name: "OpenArcPageTools")
     static let pageToolsMessageName = "openArcPageTools"
+    /// Adaptive Dark Mode's world: the page sees its styles, not its globals.
+    static let adaptiveDarkModeWorld = WKContentWorld.world(name: "OpenArcAdaptiveDarkMode")
+    /// Each frame's Adaptive Dark Mode posts "ready" as it starts and "settled" once a change reached the page.
+    static let adaptiveDarkModeMessageName = "openArcAdaptiveDarkMode"
+
+    /// `OpenArcAdaptiveDarkMode.js`, the Mac's WebKit and Ladybird script, read once from the app.
+    static let adaptiveDarkModeSource: String = {
+        let bundle = Bundle(for: BrowserWebKitEngine.self)
+        return bundle.url(forResource: "OpenArcAdaptiveDarkMode", withExtension: "js")
+            .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+    }()
 
     /// Readability and the page tools, read once from the app.
     static let pageToolsSource: String = {
@@ -211,6 +235,7 @@ import WebKit
     private let actionDownloads = NSMapTable<WKNavigationAction, DownloadHandoff>.weakToStrongObjects()
     private let responseDownloads = NSMapTable<WKNavigationResponse, DownloadHandoff>.weakToStrongObjects()
     private var contentRulesObservation: AnyCancellable?
+    private var darkModeObservation: NSObjectProtocol?
     private let extensions: BrowserMobileExtensions?
     /// Pages in the order they opened, the window's tab order for extensions.
     private var recordOrder = [String]()
@@ -250,7 +275,16 @@ import WebKit
         self.sceneActivationObservation = NotificationCenter.default.addObserver(
             forName: UIScene.didActivateNotification, object: nil, queue: .main,
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.reloadShownPageAfterTermination() }
+            MainActor.assumeIsolated {
+                self?.reloadShownPageAfterTermination()
+                BrowserSiteDarkMode.shared.appearanceChanged()
+            }
+        }
+        // Adaptive Dark Mode, a site's exception or the appearance changed.
+        self.darkModeObservation = NotificationCenter.default.addObserver(
+            forName: BrowserSiteDarkMode.didChange, object: nil, queue: .main,
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.followAdaptiveDarkMode() }
         }
         // The blocker's lists for each tab's site; the next load picks them up.
         self.contentRulesObservation = BrowserWebKitContentRules.shared.changes.sink { [weak self] in
@@ -502,6 +536,10 @@ import WebKit
         if let sceneActivationObservation {
             NotificationCenter.default.removeObserver(sceneActivationObservation)
             self.sceneActivationObservation = nil
+        }
+        if let darkModeObservation {
+            NotificationCenter.default.removeObserver(darkModeObservation)
+            self.darkModeObservation = nil
         }
         if extensions != nil {
             extensions?.unregister(self)
@@ -871,6 +909,53 @@ import WebKit
         }
     }
 
+    /// Adaptive Dark Mode, a site's exception or the appearance changed:
+    /// later documents start with the new state, and open pages and their
+    /// frames turn dark or back now.
+    func followAdaptiveDarkMode() {
+        var controllers = Set<ObjectIdentifier>()
+        let darkMode = BrowserSiteDarkMode.shared
+        for record in records.values {
+            guard let webView = record.webView else { continue }
+            let controller = webView.configuration.userContentController
+            if controllers.insert(ObjectIdentifier(controller)).inserted {
+                controller.removeAllUserScripts()
+                installUserScripts(in: controller)
+            }
+            let on = webView.url.map { darkMode.showsDark(forURLString: $0.absoluteString) } ?? false
+            let call = "window.__openArcAdaptiveDarkMode && window.__openArcAdaptiveDarkMode.set(\(on))"
+            // A page that started while the mode was off has no script yet.
+            let main = on && !Self.adaptiveDarkModeSource.isEmpty ? Self.adaptiveDarkModeSource + "\n;\n" + call : call
+            webView.evaluateJavaScript(main, in: nil, in: Self.adaptiveDarkModeWorld) { _ in }
+            for frame in record.adaptiveDarkModeFrames {
+                webView.evaluateJavaScript(call, in: frame, in: Self.adaptiveDarkModeWorld) { _ in }
+            }
+        }
+    }
+
+    fileprivate func receiveAdaptiveDarkModeMessage(_ message: WKScriptMessage) {
+        guard let webView = message.webView, let record = record(for: webView) else { return }
+        switch message.body as? String {
+        case "ready":
+            // A new main document forgets the old one's frames.
+            if message.frameInfo.isMainFrame {
+                record.adaptiveDarkModeFrames.removeAll()
+            } else if record.adaptiveDarkModeFrames.count < 64 {
+                record.adaptiveDarkModeFrames.append(message.frameInfo)
+            }
+        case "settled":
+            // The page's colors changed: the color under the status bar is read again.
+            guard message.frameInfo.isMainFrame else { return }
+            webView.evaluateJavaScript(
+                "window.__openArcPageTools && window.__openArcPageTools.refreshTopColor && "
+                    + "window.__openArcPageTools.refreshTopColor()",
+                in: nil, in: Self.pageToolsWorld,
+            ) { _ in }
+        default:
+            break
+        }
+    }
+
     fileprivate func receivePageToolsMessage(_ message: WKScriptMessage) {
         guard let webView = message.webView, let record = record(for: webView),
               let body = message.body as? [String: Any] else { return }
@@ -884,6 +969,26 @@ import WebKit
             record.state.topColor = Self.color(rgb: body["topColor"])
         }
         emit(record)
+    }
+
+    /// The page tools at the end of each main document and, while Adaptive
+    /// Dark Mode is on, its script at the start of every frame, told whether
+    /// to start; a change installs them again for later documents.
+    private func installUserScripts(in controller: WKUserContentController) {
+        if !Self.pageToolsSource.isEmpty {
+            controller.addUserScript(WKUserScript(
+                source: Self.pageToolsSource, injectionTime: .atDocumentEnd, forMainFrameOnly: true,
+                in: Self.pageToolsWorld,
+            ))
+        }
+        let darkMode = BrowserSiteDarkMode.shared
+        if darkMode.isEnabled, !Self.adaptiveDarkModeSource.isEmpty {
+            controller.addUserScript(WKUserScript(
+                source: Self.adaptiveDarkModeSource
+                    + "\n;\nwindow.__openArcAdaptiveDarkMode.boot(\(darkMode.bootConfiguration()));",
+                injectionTime: .atDocumentStart, forMainFrameOnly: false, in: Self.adaptiveDarkModeWorld,
+            ))
+        }
     }
 
     /// Fills the host with the page by its autoresizing mask, not by
@@ -1078,15 +1183,16 @@ import WebKit
             configuration.webExtensionController = record.isPrivate ? nil : extensions?.controller
             // A popup shares its opener's controller, which has these already.
             if !Self.pageToolsSource.isEmpty {
-                configuration.userContentController.addUserScript(WKUserScript(
-                    source: Self.pageToolsSource, injectionTime: .atDocumentEnd, forMainFrameOnly: true,
-                    in: Self.pageToolsWorld,
-                ))
                 configuration.userContentController.add(
                     PageToolsMessageProxy(engine: self), contentWorld: Self.pageToolsWorld,
                     name: Self.pageToolsMessageName,
                 )
             }
+            configuration.userContentController.add(
+                AdaptiveDarkModeMessageProxy(engine: self), contentWorld: Self.adaptiveDarkModeWorld,
+                name: Self.adaptiveDarkModeMessageName,
+            )
+            installUserScripts(in: configuration.userContentController)
         }
         BrowserWebKitContentRules.shared.apply(to: configuration.userContentController, urlString: nil)
         let webView = takeLinkPreview(for: record, configuration: configuration)

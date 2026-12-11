@@ -258,6 +258,12 @@
     settle = setTimeout(sendTopColor, 250);
   }
 
+  /// Adaptive Dark Mode changed the page's colors.
+  tools.refreshTopColor = () => {
+    lastTop = undefined;
+    scheduleTopColor();
+  };
+
   window.addEventListener("scroll", scheduleTopColor, { passive: true });
   window.addEventListener("resize", scheduleTopColor);
   window.addEventListener("load", scheduleTopColor);

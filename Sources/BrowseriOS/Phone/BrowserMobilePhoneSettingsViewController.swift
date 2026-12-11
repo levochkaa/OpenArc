@@ -303,6 +303,16 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
                     opensPage: false,
                     toggle: systemPlayerSwitch(),
                 ) {},
+                .init(
+                    title: String(localized: "Adaptive Dark Mode", table: "Mobile"),
+                    subtitle: String(localized: "Light websites turn dark in Dark Mode", table: "Mobile"),
+                    symbol: "moon.fill",
+                    color: .systemPurple,
+                    id: "browser.settings.adaptiveDarkMode",
+                    isEnabled: true,
+                    opensPage: false,
+                    toggle: adaptiveDarkModeSwitch(),
+                ) {},
                 whisperRow(),
             ] + archivalRows() + [
                 appLinksRow(),
@@ -721,6 +731,18 @@ final class BrowserMobilePhoneSettingsViewController: UITableViewController {
             controller.didChange = { [weak self] in self?.updateValue(Self.whisperValue, ofRow: Self.whisperRowID) }
             self?.navigationController?.pushViewController(controller, animated: true)
         }
+    }
+
+    /// Adaptive Dark Mode, the Mac's setting: open pages follow it at once.
+    private func adaptiveDarkModeSwitch() -> UISwitch {
+        let toggle = UISwitch()
+        toggle.isOn = BrowserSiteDarkMode.shared.isEnabled
+        toggle.accessibilityIdentifier = "browser.settings.adaptiveDarkMode.switch"
+        toggle.addAction(UIAction { [weak toggle] _ in
+            guard let toggle else { return }
+            BrowserSiteDarkMode.shared.isEnabled = toggle.isOn
+        }, for: .valueChanged)
+        return toggle
     }
 
     private func systemPlayerSwitch() -> UISwitch {

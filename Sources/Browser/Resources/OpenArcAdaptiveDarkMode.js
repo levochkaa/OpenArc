@@ -19,9 +19,12 @@
 //   WebKit's own mode. Neutral SVG paint turns light. Blend modes, which go wrong on a
 //   dark page, turn off; masked icons color like text. Canvas and video are not touched.
 // - All of it is for the screen: a printed page keeps its own colors.
+// - The page's `theme-color` turns dark with its background, so a browser's chrome that takes it matches.
 //
 // `__openArcAdaptiveDarkMode.set(true|false)` turns it on or off and answers "on", "off", "supports-dark",
-// "light-only", "dark-already" or "media-document". On WebKit, `boot(configuration)` runs it from the start of each document.
+// "light-only", "dark-already" or "media-document". On WebKit, `boot(configuration)` runs it from the start of each document,
+// and each frame posts "ready" to the `openArcAdaptiveDarkMode` handler as it starts and "settled" once a change has
+// reached every element, so the app can read the page's colors again.
 (function () {
   "use strict";
   const VERSION = 2;
@@ -469,7 +472,17 @@
     scoped: false,
     checkedLoad: false,
     picturesPending: 0,
+    /// Each theme-color meta changed: the page's own value and the one written in its place.
+    themeColors: new Map(),
+    /// "settled" went out since the last change.
+    notified: true,
   };
+
+  function post(message) {
+    try {
+      window.webkit.messageHandlers.openArcAdaptiveDarkMode.postMessage(message);
+    } catch (e) {}
+  }
 
   const ownSheets = () => [state.base, state.fixes, ...state.copies.values()].filter(Boolean);
 
@@ -613,9 +626,7 @@
     const host = topHost();
     const on =
       !!configuration.enabled && !!configuration.dark && !!host && !(configuration.excludedHosts || []).includes(host);
-    try {
-      window.webkit.messageHandlers.openArcAdaptiveDarkMode.postMessage("ready");
-    } catch (e) {}
+    post("ready");
     if (!on) return;
     if (document.body) {
       api.set(true);
@@ -682,6 +693,8 @@
     state.fixes.attach();
     buildRules();
     observe(document);
+    state.notified = false;
+    for (const meta of document.querySelectorAll('meta[name="theme-color" i]')) adaptThemeColor(meta);
     enqueue(document.documentElement);
     if (document.readyState === "complete") setTimeout(recheckAfterLoad, 300);
     else window.addEventListener("load", () => setTimeout(recheckAfterLoad, 300), { once: true });
@@ -689,6 +702,7 @@
   }
 
   function stop() {
+    const wasOn = !!state.fixes;
     state.observers.forEach((observer) => observer.disconnect());
     state.observers = [];
     clearInterval(state.timer);
@@ -716,6 +730,25 @@
       element.removeAttribute("data-oa-adm-own");
     }
     state.fixedElements = new Set();
+    for (const [meta, colors] of state.themeColors) {
+      if (meta.getAttribute("content") === colors.written) meta.setAttribute("content", colors.original);
+    }
+    state.themeColors = new Map();
+    if (wasOn) post("settled");
+  }
+
+  /// The browser's chrome takes `theme-color`: it turns dark as the page's background does. A value the page sets
+  /// later is adapted again; turning off puts back the page's own unless the page changed it meanwhile.
+  function adaptThemeColor(meta) {
+    if (!/^theme-color$/i.test(meta.getAttribute("name") || "")) return;
+    const content = meta.getAttribute("content") || "";
+    const known = state.themeColors.get(meta);
+    if (known && known.written === content) return;
+    const color = parseColor(content.trim());
+    if (!color) return;
+    const written = serialize(transform(color, "background"));
+    state.themeColors.set(meta, { original: content, written });
+    if (written !== content) meta.setAttribute("content", written);
   }
 
   // MARK: Rules
@@ -828,7 +861,19 @@
       subtree: true,
       characterData: true,
       attributes: true,
-      attributeFilter: ["style", "class", "src", "srcset", "fill", "stroke", "bgcolor", "color", "media", "disabled"],
+      attributeFilter: [
+        "style",
+        "class",
+        "src",
+        "srcset",
+        "fill",
+        "stroke",
+        "bgcolor",
+        "color",
+        "media",
+        "disabled",
+        "content",
+      ],
     });
     state.observers.push(observer);
     if (root === document) {
@@ -871,6 +916,10 @@
     } else {
       state.queue = [];
       state.head = 0;
+      if (!state.notified) {
+        state.notified = true;
+        post("settled");
+      }
     }
   }
 
@@ -938,6 +987,10 @@
 
   /// Corrects what the copied rules did not reach. Answers true when the element keeps its own colors.
   function fix(element, backgrounds) {
+    if (element.nodeName === "META") {
+      adaptThemeColor(element);
+      return false;
+    }
     if (element.hasAttribute("data-oa-adm-own")) return true;
     // The element is read as the page and the copies style it, without this pass's earlier fix.
     if (element.hasAttribute("data-oa-adm")) element.removeAttribute("data-oa-adm");

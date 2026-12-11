@@ -385,6 +385,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
         translator.install(in: self)
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
             if self.contentView.isHidden { self.setBackdropDark(self.traitCollection.userInterfaceStyle == .dark) }
+            // iOS turns a window in the background light and dark for its app switcher pictures; pages
+            // follow only a change seen in front, or the one found when the window comes back.
+            if self.view.window?.windowScene?.activationState != .background {
+                BrowserSiteDarkMode.shared.appearanceChanged()
+            }
         }
         updateElementFullscreen()
         registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (self: Self, _) in
