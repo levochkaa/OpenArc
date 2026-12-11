@@ -194,8 +194,11 @@ uint8_t* oa_native_symbol_png(const char* name, double point_size, double weight
     // Only the symbol's coverage, in black, which GPUI colors. Monochrome, as a button's template symbol shows: every
     // layer in the one color (a hierarchical color dims the secondary layers, a crossed-out speaker's body), and the
     // layers that cut out of others stay cut out (a palette color fills the smiling face's eyes and mouth).
-    NSImage* monochrome =
-        [image imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationPreferringMonochrome]];
+    // Applied to the configured image, the monochrome configuration alone would replace its size and weight: the
+    // regular weight at the default size, stretched over the picture.
+    NSImage* monochrome = [image
+        imageWithSymbolConfiguration:[configuration configurationByApplyingConfiguration:
+                                                        [NSImageSymbolConfiguration configurationPreferringMonochrome]]];
     const NSRect bounds = NSMakeRect(0, 0, size.width, size.height);
     [(monochrome ?: image) drawInRect:bounds fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1];
     [NSColor.blackColor set];
