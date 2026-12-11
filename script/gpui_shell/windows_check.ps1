@@ -103,9 +103,23 @@ public static class ShellWindow {
       return true;
     }, IntPtr.Zero);
     others.Reverse();  // bottom first
+    // Ladybird's pages are layered windows of its own process inside the shell's holders, which the shell's
+    // picture leaves out: each goes over it where it is.
+    var pages = new System.Collections.Generic.List<IntPtr>();
+    EnumChildWindows(hwnd, (window, data) => {
+      var name = new System.Text.StringBuilder(64); GetClassName(window, name, 64);
+      if (name.ToString() == "OpenArcLadybirdPage" && IsWindowVisible(window)) pages.Add(window);
+      return true;
+    }, IntPtr.Zero);
     RECT main;
     using (var bitmap = Print(hwnd, out main)) {
       using (var g = Graphics.FromImage(bitmap)) {
+        foreach (var page in pages) {
+          RECT r;
+          using (var picture = Print(page, out r)) {
+            g.DrawImage(picture, r.Left - main.Left, r.Top - main.Top);
+          }
+        }
         foreach (var window in others) {
           RECT r;
           using (var popup = Print(window, out r)) {

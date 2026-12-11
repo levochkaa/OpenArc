@@ -489,18 +489,15 @@ void post_mouse(HWND window, Event::Type type, int button, WPARAM wparam, LPARAM
     post(std::move(event));
 }
 
-void paint_window(HWND window)
+// Draws the latest frame into `dc`, and the page's background where it does not reach yet.
+void draw_frame(HWND window, HDC dc)
 {
-    PAINTSTRUCT paint {};
-    auto dc = BeginPaint(window, &paint);
     RECT client {};
     GetClientRect(window, &client);
     std::lock_guard lock { s_windows_lock };
     auto* state = state_for(window);
-    if (!state) {
-        EndPaint(window, &paint);
+    if (!state)
         return;
-    }
     int width = 0;
     int height = 0;
     if (!state->pixels.empty() && state->frame_width > 0 && state->frame_height > 0) {
@@ -528,6 +525,13 @@ void paint_window(HWND window)
         FillRect(dc, &bottom, brush);
     }
     DeleteObject(brush);
+}
+
+void paint_window(HWND window)
+{
+    PAINTSTRUCT paint {};
+    auto dc = BeginPaint(window, &paint);
+    draw_frame(window, dc);
     EndPaint(window, &paint);
 }
 
@@ -539,6 +543,10 @@ LRESULT CALLBACK page_procedure(HWND window, UINT message, WPARAM wparam, LPARAM
         return 1;
     case WM_PAINT:
         paint_window(window);
+        return 0;
+    case WM_PRINTCLIENT:
+        // PrintWindow's picture of the window (the checks' captures of the shell).
+        draw_frame(window, reinterpret_cast<HDC>(wparam));
         return 0;
     case WM_SETCURSOR:
         if (LOWORD(lparam) == HTCLIENT) {
