@@ -14,7 +14,7 @@ Runs on the Mac only, where Ladybird builds; see docs/ladybird-updates.md.
   retry     forget an attempt, so the next tick starts it again in a new thread
   notify    send a Telegram message (KODYA_BOT_TOKEN, KODYA_CHAT_ID)
 
-Shares notify, locks and the thread start with script/cef_cross/chromium_watch.py.
+Shares notify, locks and the thread start with script/chromium_host/chromium_watch.py.
 Standard library only; run with python3 -I.
 """
 
@@ -29,7 +29,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "cef_cross"))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "chromium_host"))
 import chromium_watch as common  # noqa: E402 - shares notify, locks, state and the thread start
 
 LADYBIRD_GIT_URL = "https://github.com/LadybirdBrowser/ladybird.git"

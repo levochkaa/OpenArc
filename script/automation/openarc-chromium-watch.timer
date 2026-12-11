@@ -1,6 +1,6 @@
 # Rendered by script/automation_install.sh; see docs/chromium-updates.md.
 [Unit]
-Description=OpenArc: look for a new stable Chromium every 30 minutes
+Description=OpenArc: look for a new Chrome stable every 30 minutes
 
 [Timer]
 OnCalendar=*:0/30

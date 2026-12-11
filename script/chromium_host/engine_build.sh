@@ -1,0 +1,371 @@
+#!/usr/bin/env bash
+# Builds OpenArc's Chrome engine from a plain Chromium checkout on the Linux x64 build host: Chrome's framework with
+# Chromium/engine for macOS arm64 (CHROME_ENGINE_TARGET=mac, the default), or for the GPUI shell the chrome executable
+# (Linux x64) or chrome.exe and chrome.dll (Windows x64) with OpenArc's embedding layer
+# (Chromium/engine/openarc/openarc_embed.h).
+#
+# Runs on the build host. script/chrome_engine.sh on the Mac copies this directory, Chromium/ and the headers
+# apply.sh takes to the host and calls these commands in tmux; chromium_watch.py calls them for a new stable. See
+# docs/chromium-build.md.
+#
+# Layout:
+#   ENGINE_TOOLS_ROOT (~/chrome-engine-tools): depot_tools/, xcode_binaries/ (the macOS SDK, from the Mac's
+#     `chrome_engine.sh xcode`), win-toolchain/ (Microsoft's toolchain packed for depot_tools, win_toolchain.sh)
+#   CHROME_ENGINE_ROOT (one per target: ~/chrome-engine, ~/chrome-engine-linux, ~/chrome-engine-win):
+#     chromium/        the gclient checkout (.gclient, src/). Linux and Windows share one checkout
+#                      (target_os linux and win): the Windows root's chromium/ links to the Linux root's.
+#     openarc/tools/   this directory; openarc/repo/ Chromium/ and the headers apply.sh copies, at their
+#                      repository paths
+#     artifacts/dist/  the last packaged engine; logs/ one log per step
+#
+# Commands: tools | fetch | win-toolchain | prepare | apply | gen | build | package | all
+set -euo pipefail
+
+COMMAND="${1:-help}"
+[[ $# -gt 0 ]] && shift
+
+TOOLS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="${CHROME_ENGINE_ROOT:-$(cd "$TOOLS_DIR/../.." && pwd)}"
+ENGINE_TOOLS="${ENGINE_TOOLS_ROOT:-$HOME/chrome-engine-tools}"
+DEPOT_TOOLS="$ENGINE_TOOLS/depot_tools"
+XCODE_DIR="$ENGINE_TOOLS/xcode_binaries"
+WIN_TOOLCHAIN_DIR="$ENGINE_TOOLS/win-toolchain"
+# Linux and Windows build in one checkout, the Linux root's.
+LINUX_ROOT="${CHROME_ENGINE_LINUX_ROOT:-$HOME/chrome-engine-linux}"
+REPO="${OPENARC_ENGINE_REPO:-$ROOT/openarc/repo}"
+ARTIFACTS="$ROOT/artifacts"
+TARGET="${CHROME_ENGINE_TARGET:-mac}"
+case "$TARGET" in
+  mac) OUT="out/OpenArc_arm64" TARGET_OS="'mac'" ;;
+  linux) OUT="out/OpenArc_x64" TARGET_OS="'linux', 'win'" ;;
+  win) OUT="out/OpenArc_win_x64" TARGET_OS="'linux', 'win'" ;;
+  *) echo "error: CHROME_ENGINE_TARGET is mac, linux or win, not $TARGET" >&2; exit 1 ;;
+esac
+CHECKOUT="$ROOT/chromium"
+SRC="$CHECKOUT/src"
+FRAMEWORK="OpenArc Framework.framework"
+BASE_MARKER="$SRC/.openarc-engine-base"
+CHROMIUM_TAG="${CHROMIUM_TAG:-}"
+# chromium.googlesource.com answers 429 (anonymous short-term quota) when many DEPS repositories fetch at once; fewer
+# jobs and a retry with a pause get past it.
+GCLIENT_JOBS="${GCLIENT_JOBS:-8}"
+GCLIENT_ATTEMPTS="${GCLIENT_ATTEMPTS:-6}"
+
+step() { echo; echo "=== $(date '+%F %T') $*"; }
+die() { echo "=== $(date '+%F %T') FAILED: $*" >&2; exit 1; }
+
+export PATH="$DEPOT_TOOLS:$PATH" DEPOT_TOOLS_UPDATE=0
+
+require_tag() {
+  [[ -n "$CHROMIUM_TAG" ]] || die "set CHROMIUM_TAG (Chromium/VERSION)"
+}
+
+# The Windows root has no checkout of its own.
+link_shared_checkout() {
+  [[ "$TARGET" == win ]] || return 0
+  [[ "$ROOT" != "$LINUX_ROOT" ]] || return 0
+  mkdir -p "$LINUX_ROOT/chromium" "$ROOT"
+  if [[ ! -e "$CHECKOUT" ]]; then
+    ln -s "$LINUX_ROOT/chromium" "$CHECKOUT"
+  fi
+  [[ "$(readlink -f "$CHECKOUT")" == "$(readlink -f "$LINUX_ROOT/chromium")" ]] ||
+    die "$CHECKOUT is not the Linux root's checkout $LINUX_ROOT/chromium"
+}
+
+# One command at a time per checkout: Linux and Windows share theirs, and apply.sh, fetch and gn write into it.
+lock_checkout() {
+  mkdir -p "$CHECKOUT"
+  exec 9>"$CHECKOUT/.openarc-engine.lock"
+  if ! flock -n 9; then
+    echo "=== $(date '+%F %T') waiting for another engine command in $CHECKOUT"
+    flock 9
+  fi
+}
+
+ensure_tools() {
+  mkdir -p "$ENGINE_TOOLS"
+  if [[ ! -d "$DEPOT_TOOLS/.git" ]]; then
+    step "depot_tools"
+    git clone -q https://chromium.googlesource.com/chromium/tools/depot_tools.git "$DEPOT_TOOLS"
+  fi
+  (cd "$DEPOT_TOOLS" && ./ensure_bootstrap >/dev/null)
+}
+
+# Windows: Microsoft's toolchain (win_toolchain.sh) for depot_tools, read through Chromium's case-insensitive ciopfs
+# mount, which a reboot loses (after Ardia's toolchain-mount.sh, Apache-2.0).
+win_env() {
+  [[ -f "$WIN_TOOLCHAIN_DIR/env.sh" ]] || die "no Windows toolchain in $WIN_TOOLCHAIN_DIR; run win-toolchain"
+  # shellcheck disable=SC1091
+  source "$WIN_TOOLCHAIN_DIR/env.sh"
+  export DEPOT_TOOLS_WIN_TOOLCHAIN=1
+  ulimit -n "$(ulimit -Hn)"
+  local toolchain="$SRC/third_party/depot_tools/win_toolchain"
+  if [[ -d "$toolchain/vs_files.ciopfs" ]] && ! mountpoint -q "$toolchain/vs_files"; then
+    mkdir -p "$toolchain/vs_files"
+    "$SRC/build/ciopfs" -o use_ino "$toolchain/vs_files.ciopfs" "$toolchain/vs_files" || die "cannot mount the toolchain"
+  fi
+}
+
+# Chromium's toolchain hash (build/vs_toolchain.py), which env.sh must map to a package of ours.
+win_toolchain_current() {
+  local hash
+  hash="$(sed -n "s/^TOOLCHAIN_HASH = '\([0-9a-f]*\)'.*/\1/p" "$SRC/build/vs_toolchain.py")"
+  [[ -n "$hash" ]] && grep -q "GYP_MSVS_HASH_$hash=" "$WIN_TOOLCHAIN_DIR/env.sh" 2>/dev/null
+}
+
+win_toolchain() {
+  [[ -f "$SRC/build/vs_toolchain.py" ]] || die "no checkout at $SRC; run fetch"
+  step "Windows toolchain"
+  bash "$TOOLS_DIR/win_toolchain.sh" "$ENGINE_TOOLS" "$SRC"
+}
+
+# Every git repository of the tree: src and the dependencies DEPS checks out.
+tree_repositories() {
+  find "$SRC" -path "$SRC/out" -prune -o -name .git -print | sed 's|/\.git$||' | sort
+}
+
+# Undoes OpenArc's layer, overrides, patches and the cross-build fixes in every repository of the tree. Ignored files
+# (hook downloads, toolchains, out/) and nested repositories stay.
+revert_tree() {
+  local repo reverted=0
+  while IFS= read -r repo; do
+    if [[ -n "$(git -C "$repo" status --porcelain 2>/dev/null)" ]]; then
+      git -C "$repo" checkout -q -- .
+      # CIPD installs packages (gperf, toolchains) into some dependencies' folders, untracked there.
+      git -C "$repo" clean -fdq -e cipd/
+      reverted=$((reverted + 1))
+    fi
+  done < <(tree_repositories)
+  echo "reverted $reverted repositories"
+}
+
+# gclient sync resumes where it stopped, so a failed run is retried with a growing pause (1, 2, 4, 8, 15 min) and half
+# the jobs each time, down to 2.
+gclient_sync() {
+  local attempt=1 jobs="$GCLIENT_JOBS" pause=60
+  until (cd "$CHECKOUT" && gclient sync --reset --nohooks --no-history --jobs="$jobs"); do
+    ((attempt < GCLIENT_ATTEMPTS)) || die "gclient sync failed $attempt times"
+    echo "=== $(date '+%F %T') gclient sync failed (attempt $attempt of $GCLIENT_ATTEMPTS); retrying in ${pause}s"
+    sleep "$pause"
+    attempt=$((attempt + 1))
+    jobs=$((jobs > 3 ? jobs / 2 : 2))
+    pause=$((pause * 2 > 900 ? 900 : pause * 2))
+  done
+}
+
+# The checkout at CHROMIUM_TAG, straight from Chromium's repository: a first checkout takes about an hour, a moved
+# tag syncs only what changed and keeps out/, so the next build is incremental where it can be. A checkout already at
+# the tag is left alone (FORCE_FETCH=1 syncs it again).
+fetch() {
+  require_tag
+  ensure_tools
+  if [[ -f "$BASE_MARKER" && "$(cat "$BASE_MARKER")" == "$CHROMIUM_TAG" && "${FORCE_FETCH:-0}" != 1 ]]; then
+    echo "the checkout is at Chromium $CHROMIUM_TAG"
+    echo "fetch exit 0"
+    return
+  fi
+  step "Chromium $CHROMIUM_TAG in $CHECKOUT (target_os $TARGET_OS)"
+  cat > "$CHECKOUT/.gclient" <<GCLIENT
+solutions = [{'managed': False, 'name': 'src', 'url': 'https://chromium.googlesource.com/chromium/src.git@$CHROMIUM_TAG', 'custom_vars': {'checkout_pgo_profiles': True, 'source_tarball': False, 'siso_version': 'latest', }, 'custom_deps': {}, 'deps_file': 'DEPS', 'safesync_url': ''}]
+target_os = [$TARGET_OS]
+GCLIENT
+  if [[ -d "$SRC/.git" ]]; then
+    step "revert OpenArc's changes"
+    revert_tree
+    rm -rf "$SRC/.openarc-applied" "$BASE_MARKER"
+    git -C "$SRC" fetch -q --depth=1 --no-tags origin "+refs/tags/$CHROMIUM_TAG:refs/tags/$CHROMIUM_TAG"
+    git -C "$SRC" checkout -q --force "refs/tags/$CHROMIUM_TAG"
+  fi
+  step "gclient sync"
+  gclient_sync
+  if [[ "$TARGET" != mac ]]; then
+    win_toolchain_current || win_toolchain
+    win_env
+  fi
+  step "gclient runhooks"
+  (cd "$CHECKOUT" && gclient runhooks)
+  printf '%s\n' "$CHROMIUM_TAG" > "$BASE_MARKER"
+  echo "fetch exit 0"
+}
+
+require_checkout() {
+  require_tag
+  [[ -f "$BASE_MARKER" ]] || die "no engine checkout at $SRC; run fetch"
+  local base
+  base="$(cat "$BASE_MARKER")"
+  [[ "$base" == "$CHROMIUM_TAG" ]] || die "the checkout is at Chromium $base, not $CHROMIUM_TAG; run fetch"
+}
+
+link_xcode() {
+  [[ -f "$XCODE_DIR/Contents/version.plist" ]] ||
+    die "no hermetic Xcode at $XCODE_DIR; run script/chrome_engine.sh xcode on the Mac"
+  mkdir -p "$SRC/build/mac_files"
+  ln -sfn "$XCODE_DIR" "$SRC/build/mac_files/xcode_binaries"
+}
+
+apply_layer() {
+  require_checkout
+  step "OpenArc's engine layer"
+  CHROME_ENGINE_TARGET="$TARGET" bash "$REPO/Chromium/engine/apply.sh" "$SRC"
+}
+
+# The shape of a shipped Chrome (official, PGO, ThinLTO, Chrome's codecs), cross-compiled for mac and win.
+gen() {
+  local args="$SRC/$OUT/args.gn"
+  local platform
+  case "$TARGET" in
+    mac) platform=$'target_os = "mac"\ntarget_cpu = "arm64"\nuse_system_xcode = false' ;;
+    linux) platform=$'target_os = "linux"\ntarget_cpu = "x64"\nuse_sysroot = true' ;;
+    win) platform=$'target_os = "win"\ntarget_cpu = "x64"' ;;
+  esac
+  [[ "$TARGET" == win ]] && win_env
+  local wanted
+  wanted="$(cat <<EOF
+$platform
+is_official_build = true
+is_debug = false
+is_component_build = false
+symbol_level = 0
+blink_symbol_level = 0
+v8_symbol_level = 0
+$([[ "$TARGET" == mac ]] && echo "enable_dsyms = false" || true)
+dcheck_always_on = false
+enable_expensive_dchecks = false
+proprietary_codecs = true
+ffmpeg_branding = "Chrome"
+enable_widevine = true
+disable_fieldtrial_testing_config = true
+clang_use_chrome_plugins = false
+enable_precompiled_headers = false
+enable_resource_allowlist_generation = false
+${EXTRA_GN_ARGS:-}
+EOF
+)"
+  mkdir -p "$SRC/$OUT"
+  # Rewritten only when different: a new args.gn reruns gn for the whole tree.
+  if [[ ! -f "$args" || "$(cat "$args")" != "$wanted" ]]; then
+    printf '%s\n' "$wanted" > "$args"
+  fi
+  step "gn gen $OUT"
+  (cd "$SRC" && gn gen "$OUT")
+  (cd "$SRC" && gn args "$OUT" --list --short) |
+    grep -E '^(target_os|target_cpu|host_os|use_system_xcode|is_official_build|use_thin_lto|chrome_pgo_phase|proprietary_codecs|use_lld) =' || true
+}
+
+prepare() {
+  require_checkout
+  if [[ "$TARGET" == mac ]]; then
+    link_xcode
+  fi
+  if [[ "$TARGET" != linux ]]; then
+    step "cross-build fixes"
+    python3 "$TOOLS_DIR/crossfix.py" "$SRC"
+  fi
+  apply_layer
+  gen
+  echo "prepare exit 0"
+}
+
+build() {
+  [[ -f "$SRC/$OUT/args.gn" ]] || die "no $OUT; run prepare"
+  apply_layer
+  [[ "$TARGET" == win ]] && win_env
+  [[ "$TARGET" == mac ]] && link_xcode
+  local -a targets=(chrome_framework)
+  [[ "$TARGET" == mac ]] || targets=(chrome)
+  # Linux: Chrome's setuid sandbox helper, for systems that keep unprivileged user namespaces from Chrome's own
+  # sandbox (docs/gpui-shell.md).
+  [[ "$TARGET" == linux ]] && targets+=(chrome_sandbox)
+  step "build ${targets[*]}"
+  # -k 0 builds everything it can past a failure, so a layer error shows up at the end of a first build together
+  # with the rest, and the next run only rebuilds what failed. The build yields the host to everything else: idle
+  # CPU and disk priority, and NINJA_JOBS, when set, caps the jobs autoninja would run.
+  local idle=(nice -n 19) jobs=()
+  command -v ionice >/dev/null && idle=(ionice -c3 nice -n 19)
+  [[ -n "${NINJA_JOBS:-}" ]] && jobs=(-j "$NINJA_JOBS")
+  (cd "$SRC" && "${idle[@]}" autoninja -C "$OUT" -k 0 "${jobs[@]}" "${targets[@]}") || die "build"
+  echo "build exit 0"
+}
+
+# Chrome's credits page (chrome://credits), which the app shows for the engine's open-source licences.
+package_credits() {
+  local credits="$SRC/$OUT/gen/components/resources/about_credits.html"
+  [[ -f "$credits" ]] || die "no $credits"
+  cp "$credits" "$ARTIFACTS/dist/about_credits.html"
+}
+
+# Windows and Linux: the files Chrome runs from, flat in artifacts/dist, where the GPUI shell's builds take them.
+package_files() {
+  local out="$SRC/$OUT"
+  local -a files
+  if [[ "$TARGET" == linux ]]; then
+    [[ -f "$out/chrome" ]] || die "no built chrome in $out"
+    files=(chrome chrome_crashpad_handler chrome_sandbox icudtl.dat snapshot_blob.bin v8_context_snapshot.bin
+      libEGL.so libGLESv2.so libvk_swiftshader.so libvulkan.so.1 vk_swiftshader_icd.json)
+  else
+    [[ -f "$out/chrome.dll" ]] || die "no built chrome.dll in $out"
+    files=(chrome.exe chrome.dll chrome_elf.dll chrome_proxy.exe chrome_pwa_launcher.exe elevation_service.exe
+      notification_helper.exe icudtl.dat snapshot_blob.bin v8_context_snapshot.bin d3dcompiler_47.dll
+      dxcompiler.dll dxil.dll libEGL.dll libGLESv2.dll vk_swiftshader.dll vulkan-1.dll vk_swiftshader_icd.json
+      chrome.VisualElementsManifest.xml)
+  fi
+  step "package the engine's files"
+  rm -rf "$ARTIFACTS/dist"
+  mkdir -p "$ARTIFACTS/dist"
+  local file
+  for file in "${files[@]}"; do
+    [[ -e "$out/$file" ]] && cp -L "$out/$file" "$ARTIFACTS/dist/"
+  done
+  # Chrome looks for its sandbox helper as chrome-sandbox beside its executable.
+  [[ -f "$ARTIFACTS/dist/chrome_sandbox" ]] && mv "$ARTIFACTS/dist/chrome_sandbox" "$ARTIFACTS/dist/chrome-sandbox"
+  cp -L "$out"/*.pak "$ARTIFACTS/dist/"
+  # Windows: chrome.exe's side-by-side manifest names the version's assembly (<version>.manifest).
+  [[ "$TARGET" == win ]] && cp -L "$out"/*.manifest "$ARTIFACTS/dist/"
+  rsync -a --copy-links "$out/locales" "$ARTIFACTS/dist/"
+  [[ -d "$out/MEIPreload" ]] && rsync -a --copy-links "$out/MEIPreload" "$ARTIFACTS/dist/"
+  package_credits
+  printf '%s\n' "$CHROMIUM_TAG" > "$ARTIFACTS/dist/.chromium-version"
+  du -sh "$ARTIFACTS/dist"
+  echo "package exit 0"
+}
+
+package() {
+  require_checkout
+  if [[ "$TARGET" != mac ]]; then
+    package_files
+    return
+  fi
+  local framework="$SRC/$OUT/$FRAMEWORK"
+  [[ -d "$framework" ]] || die "no built framework at $framework"
+  step "package $FRAMEWORK"
+  rm -rf "$ARTIFACTS/dist"
+  mkdir -p "$ARTIFACTS/dist"
+  # The framework's own Versions links stay; links out of it are copied.
+  rsync -a --copy-unsafe-links "$framework" "$ARTIFACTS/dist/"
+  package_credits
+  printf '%s\n' "$CHROMIUM_TAG" > "$ARTIFACTS/dist/.chromium-version"
+  du -sh "$ARTIFACTS/dist/$FRAMEWORK"
+  echo "package exit 0"
+}
+
+case "$COMMAND" in
+  tools) ensure_tools ;;
+  fetch | win-toolchain | prepare | apply | gen | build | package | all)
+    link_shared_checkout
+    lock_checkout
+    case "$COMMAND" in
+      fetch) fetch ;;
+      win-toolchain) win_toolchain ;;
+      prepare) prepare ;;
+      apply) apply_layer ;;
+      gen) require_checkout; gen ;;
+      build) build ;;
+      package) package ;;
+      all) prepare; build; package ;;
+    esac
+    ;;
+  help | -h | --help)
+    sed -n '2,22p' "$0"
+    ;;
+  *) die "unknown command $COMMAND" ;;
+esac

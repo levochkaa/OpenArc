@@ -53,8 +53,8 @@ LADYBIRD_LABEL="com.levochkaa.OpenArc.ladybird-update"
 LOG_DIR="$HOME/Library/Logs/OpenArc-Automation"
 INTERVAL="${OPENARC_AUTOMATION_INTERVAL:-300}"
 LADYBIRD_INTERVAL="${OPENARC_LADYBIRD_INTERVAL:-1800}"
-REMOTE_HOST="${OPENARC_CEF_REMOTE_HOST:-wsl}"
-REMOTE_ROOT="${OPENARC_CEF_REMOTE_ROOT:-cef-mac}"
+REMOTE_HOST="${OPENARC_BUILD_HOST:-wsl}"
+REMOTE_ROOT="${OPENARC_ENGINE_UPDATE_ROOT:-chrome-engine}"
 UNIT="openarc-chromium-watch"
 
 say() { printf '%s\n' "$*"; }
@@ -163,8 +163,8 @@ install_mac() {
   command -v t3 >/dev/null || say "warning: no t3 on PATH; the LaunchAgents cannot start agent threads"
   act mkdir -p "$LOG_DIR"
   if [[ "$DO_CHROMIUM" == 1 ]]; then
-    require_on_main script/cef_cross/chromium_watch.py
-    render_plist "$LABEL" script/cef_cross/chromium_watch.py mac-tick "$INTERVAL" chromium-update.log |
+    require_on_main script/chromium_host/chromium_watch.py
+    render_plist "$LABEL" script/chromium_host/chromium_watch.py mac-tick "$INTERVAL" chromium-update.log |
       write_file "$(plist_path "$LABEL")"
     load_agent "$LABEL"
     say "Mac: $LABEL runs every ${INTERVAL}s, log $LOG_DIR/chromium-update.log"
@@ -181,7 +181,7 @@ install_mac() {
 install_host() {
   local sync_args=(sync)
   [[ "$DRY_RUN" == 1 ]] && sync_args+=(--dry-run)
-  python3 -I "$ROOT_DIR/script/cef_cross/chromium_watch.py" "${sync_args[@]}"
+  python3 -I "$ROOT_DIR/script/chromium_host/chromium_watch.py" "${sync_args[@]}"
   render_unit "$UNIT.service" | write_remote_file ".config/systemd/user/$UNIT.service"
   render_unit "$UNIT.timer" | write_remote_file ".config/systemd/user/$UNIT.timer"
   act ssh "$REMOTE_HOST" "systemctl --user daemon-reload && systemctl --user enable --now $UNIT.timer"
@@ -189,6 +189,8 @@ install_host() {
     say "warning: lingering is off on $REMOTE_HOST; the timer runs only while someone is logged in (loginctl enable-linger)"
   fi
   say "Host: $UNIT.timer on $REMOTE_HOST checks every 30 minutes"
+  # The CEF build's watcher ran from ~/cef-mac and kept its state in openarc-automation; neither is used any more.
+  say "Host: the old CEF watcher's ~/cef-mac and ~/.local/state/openarc-automation stay; delete them by hand when no checkout builds CEF"
 }
 
 uninstall_mac() {

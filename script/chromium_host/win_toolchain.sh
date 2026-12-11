@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
-# The Windows toolchain for the cross build of OpenArc's Windows CEF, with no Windows machine. Downloads Visual
+# The Windows toolchain for the cross build of OpenArc's Windows Chrome engine, with no Windows machine. Downloads Visual
 # Studio 2026's C++ build tools and the Windows SDK this Chromium asks for from Microsoft (msvc-wine's vsdownload.py,
 # accepting Microsoft's licence, as the owner decided), packs them as depot_tools' package_from_installed.py would
 # (win_package_toolchain.py) into $ROOT/win-toolchain/zips/<hash>.zip, and writes $ROOT/win-toolchain/env.sh with
-# DEPOT_TOOLS_WIN_TOOLCHAIN_BASE_URL and GYP_MSVS_HASH_<Chromium's toolchain hash>=<ours>, which cef_cross.sh sources
-# for every Windows step. The SDK inside Visual Studio's packages has no Debuggers: Microsoft's debugger engine
+# DEPOT_TOOLS_WIN_TOOLCHAIN_BASE_URL and GYP_MSVS_HASH_<Chromium's toolchain hash>=<ours>, which engine_build.sh
+# sources for every Windows step and for the Windows checkout's hooks. The SDK inside Visual Studio's packages has no Debuggers: Microsoft's debugger engine
 # package (NuGet Microsoft.Debugging.Platform.DbgEng) gives Debuggers/<cpu>/dbghelp.dll and dbgcore.dll.
 #
 # The recipe is Ardia's (https://github.com/ardia-browser/ardia, scripts/windows/engine/toolchain.sh, Apache-2.0).
 #
-# Usage: win_toolchain.sh ROOT, where ROOT holds depot_tools/ and chromium/src/.
+# Usage: win_toolchain.sh TOOLS_ROOT SRC: TOOLS_ROOT holds depot_tools/ and gets win-toolchain/; SRC is the Chromium
+# checkout whose build/vs_toolchain.py names the toolchain and SDK.
 set -euo pipefail
-ROOT="${1:?usage: win_toolchain.sh ROOT}"
+ROOT="${1:?usage: win_toolchain.sh TOOLS_ROOT SRC}"
+SRC="${2:?usage: win_toolchain.sh TOOLS_ROOT SRC}"
 TOOLS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SRC="$ROOT/chromium/src"
 WIN_TOOLCHAIN_DIR="$ROOT/win-toolchain"
 VS_MAJOR=18
 VS_YEAR=2026

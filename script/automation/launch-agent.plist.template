@@ -18,9 +18,9 @@
   <dict>
     <key>PATH</key>
     <string>@PATH@</string>
-    <key>OPENARC_CEF_REMOTE_HOST</key>
+    <key>OPENARC_BUILD_HOST</key>
     <string>@REMOTE_HOST@</string>
-    <key>OPENARC_CEF_REMOTE_ROOT</key>
+    <key>OPENARC_ENGINE_UPDATE_ROOT</key>
     <string>@REMOTE_ROOT@</string>
   </dict>
   <key>StartInterval</key>
