@@ -805,7 +805,7 @@ def cmd_status(args) -> int:
     status["tmux_running"] = tmux_busy()
     state = read_json(state_dir() / "state.json", {})
     status["last_check"] = state.get("last_check")
-    status["chrome_stable"] = state.get("chrome_stable")
+    status["chrome_stable"] = state.get("chrome_stable") or status.get("chrome_stable")
     if args.json:
         print(json.dumps(status, indent=2, sort_keys=True))
         return 0
