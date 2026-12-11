@@ -8,7 +8,7 @@ import Foundation
 /// cookie store. Chromium and WebKit keep separate stores, so a page that moves
 /// to WebKit would otherwise lose the site's sign-in.
 struct BrowserChromiumCookie: Equatable {
-    /// `cef_cookie_same_site_t`'s values.
+    /// Chromium's CookieSameSite values, as the Chrome engine reports them.
     enum SameSite: Int {
         case unspecified = 0
         case none = 1
@@ -74,7 +74,7 @@ struct BrowserChromiumCookie: Equatable {
 }
 
 extension BrowserChromiumCookie {
-    /// Reads the dictionary `BrowserTabController` builds from a `CefCookie`.
+    /// Reads a cookie dictionary as the Chrome engine reports it (`copyCookiesOfProfilePath:ephemeral:completion:`).
     init?(dictionary: [String: Any]) {
         guard let name = dictionary["name"] as? String,
               let domain = dictionary["domain"] as? String else { return nil }

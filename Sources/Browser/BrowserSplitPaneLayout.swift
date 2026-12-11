@@ -4,7 +4,7 @@ import AppKit
 
 // MARK: - BrowserSplitPaneLayout
 
-/// Pane frames for a Split View inside the tab host view. The CEF controller
+/// Pane frames for a Split View inside the tab host view. The tab controller
 /// calls the Objective-C entry point on every host layout; Swift tests use the
 /// typed one. Horizontal panes run left to right and vertical panes top to
 /// bottom, whatever the host view's flipping.

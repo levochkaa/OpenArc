@@ -25,8 +25,8 @@ enum BrowserSitePermissionKind: String, Codable, CaseIterable {
 
     // MARK: Internal
 
-    /// Camera and microphone: Alloy-style CEF leaves them to the app, so
-    /// OpenArc remembers the answer. Chromium remembers the others.
+    /// Camera and microphone: OpenArc remembers the answer when a request comes as media access, which the Chrome
+    /// engine never sends; Chromium remembers the answers to its own prompts.
     var isMediaCapture: Bool {
         self == .camera || self == .microphone
     }
@@ -76,8 +76,8 @@ struct BrowserSitePermissionRequest: Identifiable, Equatable {
     let tabID: String
     let origin: String
     let kinds: [BrowserSitePermissionKind]
-    /// Camera or microphone through CEF's media access callback, which
-    /// OpenArc answers from its remembered decisions.
+    /// Camera or microphone as a media access request, which OpenArc answers from its remembered decisions. The
+    /// Chrome engine asks through its permission prompts instead.
     let isMediaAccess: Bool
 
     /// The Peek card or small window that asks, whose tab ID is
@@ -107,8 +107,8 @@ struct BrowserSitePermissionDecision: Codable, Equatable {
     let allowed: Bool
 
     /// The remembered answer: false when a requested kind is blocked, true
-    /// when every one is allowed, nil while one has no answer. CEF grants a
-    /// camera and microphone request whole or not at all.
+    /// when every one is allowed, nil while one has no answer. A camera and
+    /// microphone request is granted whole or not at all.
     static func remembered(
         for request: BrowserSitePermissionRequest,
         profileID: String,
@@ -241,7 +241,7 @@ private let notificationLog = Logger(subsystem: "com.levochkaa.OpenArc", categor
 
 /// macOS's own permission for OpenArc to use the camera and microphone, asked
 /// when a site is first allowed one. Chrome asks from its permission bubble,
-/// which CEF does not run, so a page would otherwise race the system prompt.
+/// which OpenArc's own prompt replaces, so a page would otherwise race the system prompt.
 enum BrowserMediaCaptureAuthorization {
     // MARK: Internal
 
@@ -292,7 +292,7 @@ enum BrowserMediaCaptureAuthorization {
 
 /// macOS's own permission for OpenArc to use the location, asked when a site
 /// is first allowed it. Chrome asks from its permission prompt,
-/// which CEF does not run, so a page would otherwise never get a position.
+/// which OpenArc's own prompt replaces, so a page would otherwise never get a position.
 enum BrowserLocationAuthorization {
     @MainActor static func request(completion: @escaping @MainActor (Bool) -> Void) {
         LocationAuthorizationRequester.shared.request(completion: completion)

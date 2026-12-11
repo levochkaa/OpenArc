@@ -194,7 +194,7 @@ final class BrowserChromeBackgroundNSView: NSView {
 
 // MARK: - BrowserNativeWindowMargins
 
-/// The transparent portions pass pointer events to CEF; only the visible window margins drag.
+/// The transparent portions pass pointer events to the page; only the visible window margins drag.
 final class BrowserNativeWindowMargins: NSView {
     override var isFlipped: Bool { true }
 

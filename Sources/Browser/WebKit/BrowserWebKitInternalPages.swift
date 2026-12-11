@@ -6,7 +6,8 @@ import WebKit
 // MARK: - BrowserWebKitInternalPages
 
 /// Serves `openarc://` and `chrome://` addresses to WebKit pages when the app runs on WebKit alone, as
-/// `BrowserSchemeHandlers.mm` does for CEF: an empty page under an Easel or a note, which the window draws
+/// `BrowserSchemeHandlers.mm` does for the Chrome engine: an empty page under an Easel or a note, which the window
+/// draws
 /// over, and the credits. Chromium's own pages (settings, history, extensions, bookmarks) have no WebKit
 /// counterpart; a short page says so. The passwords page points at OpenArc's own, in Settings, which it opens.
 @MainActor final class BrowserWebKitInternalPages: NSObject, WKURLSchemeHandler {
@@ -65,7 +66,8 @@ import WebKit
     private static func response(for page: CoreInternalPageKind, bundle: Bundle) -> Response {
         switch page {
         case .credits:
-            for name in ["CEFCredits", "Credits"] {
+            // Chromium's credits (script/stage_engines.sh copies them in with the Chrome engine), else OpenArc's.
+            for name in ["ChromiumCredits", "Credits"] {
                 if let file = bundle.url(forResource: name, withExtension: "html"),
                    let data = try? Data(contentsOf: file)
                 {

@@ -45,14 +45,18 @@
   </p>
   <p>OpenArc uses the following open-source projects.</p>
 
+  <h2>Chromium</h2>
+  <p>
+    OpenArc's Chrome engine on Mac, Windows, and Linux is Chromium 158.0.8127.108, built from Chromium source with
+    OpenArc changes. Homepage: <a href="https://www.chromium.org">chromium.org</a>. Credits for Chromium and its
+    third-party code are at <a href="openarc://credits/">openarc://credits/</a>.
+  </p>
+
   <h2>Chromium Embedded Framework</h2>
   <p>
-    Version: 158.0.7+g8900448+chromium-158.0.8127.108.
+    OpenArc's Chrome engine on Windows and Linux includes CEF's patch that lets a views widget have a native parent
+    window (<code>Chromium/engine/patches/native-parent-widget.patch</code>).
     Homepage: <a href="https://github.com/chromiumembedded/cef">github.com/chromiumembedded/cef</a>.
-  </p>
-  <p>
-    Chromium and Chromium third-party credits are available in OpenArc at
-    <a href="openarc://credits/">openarc://credits/</a>.
   </p>
   <pre>// Copyright (c) 2008-2020 Marshall A. Greenblatt. Portions Copyright (c)
 // 2006-2009 Google Inc. All rights reserved.
@@ -141,7 +145,7 @@ limitations under the License.</pre>
     The GPUI desktop interface follows Ardia's design: the engine owns the process and its message loop, GPUI is
     attached to that loop, and each page is the engine's own view placed in a slot of GPUI's layout. GPUI's
     Windows native views (<code>native_views.rs</code>) and the scripts that pack Microsoft's Windows toolchain for
-    a cross build of Chromium on Linux (<code>script/cef_cross/win_toolchain.sh</code>,
+    a cross build of Chromium on Linux (<code>script/chromium_host/win_toolchain.sh</code>,
     <code>win_package_toolchain.py</code>) are Ardia's own code.
     Homepage: <a href="https://github.com/ardia-browser/ardia">github.com/ardia-browser/ardia</a>.
   </p>

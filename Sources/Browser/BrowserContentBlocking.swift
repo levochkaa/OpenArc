@@ -316,7 +316,7 @@ final class BrowserContentBlocker: Sendable {
 
 /// The blocker for the Chromium engine's Objective-C++ side.
 @objc final class BrowserContentBlockingBridge: NSObject {
-    /// Chromium's resource types, as `cef_resource_type_t` numbers them.
+    /// Chromium's resource types, as the Chrome engine numbers them (Chromium's ResourceType).
     static func resourceType(forEngineType type: Int) -> BrowserFilterResourceTypes? {
         coreFilterResourceType(engineType: Int32(clamping: type)).map(BrowserFilterResourceTypes.init(rawValue:))
     }

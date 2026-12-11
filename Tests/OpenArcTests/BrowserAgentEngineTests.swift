@@ -6,7 +6,7 @@ import Testing
 
 // MARK: - AgentPage
 
-/// The two kinds of page the agent CLI drives: a Chromium page (CEF, the Chrome engine) answers DevTools' DOM and
+/// The two kinds of page the agent CLI drives: a Chromium page (the Chrome engine's) answers DevTools' DOM and
 /// accessibility methods; a WebKit or Ladybird page answers only scripts, screenshots and input. Every test here runs
 /// on both, so an action works alike on every engine.
 enum AgentPage: String, CaseIterable, CustomTestStringConvertible {

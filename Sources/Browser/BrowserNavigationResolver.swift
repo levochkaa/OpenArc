@@ -86,7 +86,7 @@ enum BrowserInternalURLNormalizer {
 // MARK: - BrowserChromeEngineInternalURLs
 
 /// On Chrome's engine, `openarc://` addresses of Chromium's pages load Chromium's own page and show under
-/// `openarc://` again, as CEF's tabs do. openarc://credits is the engine's own chrome://credits there; the engine
+/// `openarc://` again. openarc://credits is the engine's own chrome://credits there; the engine
 /// serves OpenArc's other addresses (Easels, notes) itself.
 @objc final class BrowserChromeEngineInternalURLs: NSObject {
     /// The address a Chrome engine page loads for `urlString`.

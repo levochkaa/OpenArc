@@ -267,8 +267,8 @@ import WebKit
         ))
     }
 
-    /// Sets cookies another browser's profile gave into the profile's WebKit store, as the CEF import does into
-    /// Chromium's. Returns how many cookies were valid; the store takes them a moment later.
+    /// Sets cookies another browser's profile gave into the profile's WebKit store, as the Chrome engine's import does
+    /// into Chromium's. Returns how many cookies were valid; the store takes them a moment later.
     static func importCookies(_ cookies: [BrowserImportedCookie], profileKey: String?, ephemeral: Bool) -> Int {
         let incoming = cookies.compactMap { cookie -> HTTPCookie? in
             let sameSite: BrowserChromiumCookie.SameSite =
@@ -379,7 +379,7 @@ import WebKit
         if configuration.preferences.responds(to: NSSelectorFromString("_setAllowsPictureInPictureMediaPlayback:")) {
             configuration.preferences.setValue(true, forKey: "allowsPictureInPictureMediaPlayback")
         }
-        // Without CEF, WebKit serves the app's own pages too. A popup's configuration is a copy of its opener's,
+        // Without Chromium, WebKit serves the app's own pages too. A popup's configuration is a copy of its opener's,
         // handlers included.
         if BrowserUsesWebKitEngine() != 0 {
             for scheme in BrowserWebKitInternalPages.schemes {

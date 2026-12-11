@@ -4,8 +4,7 @@ import Foundation
 
 // MARK: - BrowserTabMediaState
 
-/// What a tab's pages are playing, as their renderer reports it: CEF has no
-/// audible signal. Present while media plays or can resume.
+/// What a tab's pages are playing, as their page reports it. Present while media plays or can resume.
 struct BrowserTabMediaState: Equatable {
     var isPlaying: Bool
     /// The playing media has sound: unmuted, with volume and an audio track.

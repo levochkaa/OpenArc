@@ -17,7 +17,7 @@ Class<BrowserLadybirdEngine> _Nullable BrowserLadybirdEngineClass(void);
 int BrowserShouldRunLadybirdEngine(void);
 /// 1 once Ladybird's framework is loaded and its application runs, at launch or inside another engine's process.
 int BrowserLadybirdEngineLoaded(void);
-/// Starts Ladybird inside the running process, beside the launch engine (CEF, Chrome or WebKit), whose run loop it
+/// Starts Ladybird inside the running process, beside the launch engine (Chrome or WebKit), whose run loop it
 /// shares. Returns 1 when Ladybird runs, already or now.
 int BrowserLoadLadybirdEngine(void);
 /// Runs the process on Ladybird, start to quit, with its profile beside Chromium's data in `cache_root`'s parent.

@@ -381,7 +381,7 @@ enum BrowserBoostScript {
     /// Puts the stylesheet last in the document, replacing an earlier one, and
     /// moves it last again once the page is parsed, so its rules win ties. The
     /// top document also takes the page rules and the colors: a meta element
-    /// that an engine painting them marks (CEF and the Chrome engine), else the
+    /// that an engine painting them marks (the Chrome engine), else the
     /// CSS filters and the tint's SVG filter, which color the frames inside it
     /// too. An empty style removes them all.
     static func styleScript(_ style: Style) -> String {

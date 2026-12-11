@@ -6,7 +6,7 @@ import QuartzCore
 // MARK: - BrowserNativeAnimation
 
 /// The timing contracts of the original chrome, expressed independently of SwiftUI.
-/// Frames are advanced together on the main run loop: nested AppKit/CEF views see the
+/// Frames are advanced together on the main run loop: nested AppKit and page views see the
 /// current geometry, rather than a final model frame with an animated backing layer.
 @MainActor final class BrowserNativeAnimation {
     // MARK: Internal

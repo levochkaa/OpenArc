@@ -5,7 +5,7 @@ import AppKit
 // MARK: - BrowserFullPageCapture
 
 /// Capture Full Page on a page that answers DevTools methods, as the Chrome engine's do: the page's layout, then
-/// its whole content in one PNG, which goes on the pasteboard as CEF's pages put theirs.
+/// its whole content in one PNG, which goes on the pasteboard.
 @MainActor @objc final class BrowserFullPageCapture: NSObject {
     typealias DevTools = (
         _ method: String,

@@ -6342,7 +6342,7 @@ enum BrowserWindowMode: Equatable {
             ))
         }
         // The driver returns the logical identity immediately. Its later created
-        // callback is a placeholder notification, not CEF readiness. Restored
+        // callback is a placeholder notification, not engine readiness. Restored
         // state must be complete before user actions or remote snapshots arrive.
         finishSessionRestoreIfNeeded()
         return true
@@ -8934,8 +8934,8 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
 
     func captureSelectedTabPreviewIfNeeded() {
         guard let selectedTabID else { return }
-        // A drawn snapshot misses what an engine composites itself (CEF draws black, Chrome
-        // only its background), so the engine's picture comes first; the drawn one is for
+        // A drawn snapshot misses what an engine composites itself (Chrome draws only its
+        // background), so the engine's picture comes first; the drawn one is for
         // views without a page, such as an Easel. Every pane of a Split View is shown, so
         // each gets its picture.
         let pixelWidth = BrowserTabPreviewCapture.maximumPreviewPixelWidth
