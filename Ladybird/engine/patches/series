@@ -6,3 +6,4 @@ content-blocking-subdomains.patch
 openarc-linux.patch
 openarc-windows.patch
 windows-root-trust.patch
+drop-from-other-apps.patch

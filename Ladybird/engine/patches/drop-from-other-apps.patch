@@ -1,0 +1,16 @@
+diff --git a/Libraries/LibWebView/ViewImplementation.cpp b/Libraries/LibWebView/ViewImplementation.cpp
+--- a/Libraries/LibWebView/ViewImplementation.cpp
++++ b/Libraries/LibWebView/ViewImplementation.cpp
+@@ -1765,7 +1765,11 @@
+         return;
+     }
+ 
+-    if (event_result == Web::EventResult::Handled || event_result == Web::EventResult::Cancelled)
++    // NB: A drop the page did not take ends canceled ("the drag was canceled"), as does text or a link dragged from
++    //     another app, which the drag data store doesn't hold: the view drops it itself.
++    auto const* drag_event = event.get_pointer<Web::DragEvent>();
++    auto drop_left_alone = drag_event && drag_event->type == Web::DragEvent::Type::Drop && event_result == Web::EventResult::Cancelled;
++    if ((event_result == Web::EventResult::Handled || event_result == Web::EventResult::Cancelled) && !drop_left_alone)
+         return;
+ 
+     if (auto const* key_event = event.get_pointer<Web::KeyEvent>(); key_event && is_history_traversal_key_event(*key_event)) {

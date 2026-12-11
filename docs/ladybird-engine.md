@@ -137,7 +137,10 @@ carries no CEF either.
     Windows keeps only the roots something has asked for and fetches the others as it builds a chain, so curl's copy
     of the store missed them and such sites failed (Amazon Root CA 1, GTS Root R1 on a fresh laptop). When OpenSSL
     finds no trusted root, Windows builds the chain from the server's certificates (`CertGetCertificateChain`, SSL
-    policy); if it trusts it, its root joins the connection's store and OpenSSL verifies the chain again.
+    policy); if it trusts it, its root joins the connection's store and OpenSSL verifies the chain again;
+  - `drop-from-other-apps.patch` hands the view a drop the page ended canceled: text and links dragged from another
+    app never reach the drag data store (only files do), so Ladybird cancels their drop and the view never heard of
+    it; the hosts put the text into the field under it or open the link.
 
   The layer's event loop keeps a notifier alive until its activation returns, as Ladybird's own loops do: a request
   or a helper that lets its notifier go from that activation crashed the process otherwise.
