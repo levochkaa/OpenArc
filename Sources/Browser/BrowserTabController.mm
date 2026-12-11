@@ -594,7 +594,7 @@ NSHTTPCookie *ChromiumHTTPCookie(NSDictionary<NSString *, id> *cookie) {
   return [NSHTTPCookie cookieWithProperties:properties];
 }
 
-/// One frame's media, as its renderer last reported it.
+/// A page's media, as it last reported it.
 struct MediaFrameState {
   bool audible = false;
   bool playing = false;
@@ -640,17 +640,9 @@ struct TabRecord {
   bool isClosing = false;
   // Applied again when the engine attaches, so a mute set early survives.
   bool audioMuted = false;
-  // Playing frames by identifier, the frame the controls reach, and the
-  // state last sent to the delegate.
-  std::map<std::string, MediaFrameState> mediaFrames;
-  std::string mediaControlFrameID;
-  // The frame whose Media Session handles the call's microphone and camera.
-  std::string callControlFrameID;
-  // The frame that last had sound keeps the controls while all are paused.
-  std::string lastAudibleMediaFrameID;
+  // The media state last sent to the delegate.
   MediaFrameState reportedMedia;
   std::string closeRequestID;
-  int rendererProcessID = 0;
   // The page: the Chrome engine's, Ladybird's, or WebKit's (also when WebKit shows a Chromium site for its
   // protected video).
   __strong id<BrowserPeerPage> peerPage = nil;
@@ -860,14 +852,8 @@ BOOL CloseChromePageRunningUnloadHandlers(const TabRecord &record) {
                               pending:(PendingSitePermission)pending;
 - (void)dismissSitePermissionPromptWithID:(uint64_t)promptID;
 - (void)cancelSitePermissionsForTabID:(NSString *)tabID;
-- (void)handleMediaState:(const MediaFrameState &)state
-                 frameID:(const std::string &)frameID
-                forTabID:(NSString *)tabID;
-- (void)resetMediaForTabID:(NSString *)tabID;
-- (void)forgetMediaFrame:(const std::string &)frameID forTabID:(NSString *)tabID;
 - (void)handleRenderProcessTerminatedForTabID:(NSString *)tabID errorCode:(int)errorCode;
 - (void)reportMedia:(const MediaFrameState &)state forTabID:(NSString *)tabID record:(TabRecord &)record;
-- (void)combineMediaForTabID:(NSString *)tabID record:(TabRecord &)record;
 - (void)notifySitePermissionDismissed:(NSInteger)requestID;
 
 @end
@@ -1573,9 +1559,6 @@ bool IsOptionCommandClick(NSInteger disposition, bool user_gesture);
   [self cancelSitePermissionsForTabID:tabID];
   [self closePeekSessionsOwnedByTabID:tabID];
   [self forgetPageFullscreenForTabID:tabID];
-  record.mediaFrames.clear();
-  record.mediaControlFrameID.clear();
-  record.lastAudibleMediaFrameID.clear();
   [self reportMedia:MediaFrameState() forTabID:tabID record:record];
   id<BrowserTabControllerDelegate> delegate = self.delegate;
   if ([delegate respondsToSelector:@selector(browserTabController:didChangeCaptureForTabWithID:video:audio:)]) {
@@ -4559,82 +4542,6 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     return;
   }
   completion(nil);
-}
-
-/// Combines the frames' reports: the tab plays when a frame does and is
-/// paused when one can resume. The controls reach the frame with sound, else
-/// a playing one, else the frame that last had sound, else any.
-- (void)handleMediaState:(const MediaFrameState &)state
-                 frameID:(const std::string &)frameID
-                forTabID:(NSString *)tabID {
-  auto it = _tabRecords.find(ToStdString(tabID));
-  if (it == _tabRecords.end()) {
-    return;
-  }
-  TabRecord &record = it->second;
-  if (state.playing || state.paused) {
-    record.mediaFrames[frameID] = state;
-  } else {
-    record.mediaFrames.erase(frameID);
-  }
-  if (state.audible && state.playing) {
-    record.lastAudibleMediaFrameID = frameID;
-  }
-  [self combineMediaForTabID:tabID record:record];
-}
-
-- (void)forgetMediaFrame:(const std::string &)frameID forTabID:(NSString *)tabID {
-  auto it = _tabRecords.find(ToStdString(tabID));
-  if (it == _tabRecords.end() || it->second.mediaFrames.erase(frameID) == 0) {
-    return;
-  }
-  [self combineMediaForTabID:tabID record:it->second];
-}
-
-- (void)combineMediaForTabID:(NSString *)tabID record:(TabRecord &)record {
-  auto rank = [&record](const std::string &id, const MediaFrameState &state) {
-    return state.audible && state.playing ? 3 : state.playing ? 2 : id == record.lastAudibleMediaFrameID ? 1 : 0;
-  };
-  MediaFrameState combined;
-  int best = -1;
-  record.mediaControlFrameID.clear();
-  record.callControlFrameID.clear();
-  for (const auto &entry : record.mediaFrames) {
-    const int score = rank(entry.first, entry.second);
-    if (score > best) {
-      best = score;
-      record.mediaControlFrameID = entry.first;
-      combined.hasPreviousTrack = entry.second.hasPreviousTrack;
-      combined.hasNextTrack = entry.second.hasNextTrack;
-      combined.title = entry.second.title;
-    }
-    combined.audible = combined.audible || entry.second.audible;
-    combined.playing = combined.playing || entry.second.playing;
-    combined.video = combined.video || entry.second.video;
-    combined.pictureInPicture = combined.pictureInPicture || entry.second.pictureInPicture;
-    // The frame that runs the call's controls answers for them.
-    if (entry.second.canToggleMicrophone || entry.second.canToggleCamera) {
-      combined.canToggleMicrophone = entry.second.canToggleMicrophone;
-      combined.canToggleCamera = entry.second.canToggleCamera;
-      combined.microphoneActive = entry.second.microphoneActive;
-      combined.cameraActive = entry.second.cameraActive;
-      record.callControlFrameID = entry.first;
-    }
-  }
-  combined.paused = !combined.playing && !record.mediaFrames.empty();
-  [self reportMedia:combined forTabID:tabID record:record];
-}
-
-- (void)resetMediaForTabID:(NSString *)tabID {
-  auto it = _tabRecords.find(ToStdString(tabID));
-  if (it == _tabRecords.end()) {
-    return;
-  }
-  it->second.mediaFrames.clear();
-  it->second.mediaControlFrameID.clear();
-  it->second.callControlFrameID.clear();
-  it->second.lastAudibleMediaFrameID.clear();
-  [self reportMedia:MediaFrameState() forTabID:tabID record:it->second];
 }
 
 - (void)reportMedia:(const MediaFrameState &)state forTabID:(NSString *)tabID record:(TabRecord &)record {
