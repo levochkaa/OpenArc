@@ -717,6 +717,40 @@ def ladybird_steps(driver: Driver, open_location, find) -> list[Step]:
             ("ladybird-file-chosen", lambda: (driver.type_text(driver.upload_file()), driver.key("Return")), chosen),
         ]
 
+    def input_steps() -> list[Step]:
+        """Windows: a touchpad's fractions of a notch scroll the page continuously, both ways; text and links dragged
+        from another app drop on the page through OLE; an input method's composition shows in the text field as its
+        marked text (the Korean input method, built into Windows: G K S compose 한, Space commits it)."""
+        if driver.name != "windows":
+            return []
+
+        def scrolled(axis: int):
+            def check(state: dict) -> list[str]:
+                shown = state.get("shown") or ""
+                head = shown.split(" [", 1)[0]
+                try:
+                    position = [int(part) for part in head.removeprefix("Input ").split(",")]
+                except ValueError:
+                    return [f"shown is {shown!r}"]
+                return [] if 0 < position[axis] < 120 else [f"scrolled to {position} by a third of a notch ({shown!r})"]
+            return check
+
+        def field(text: str):
+            return dict(shown=lambda title: (title or "").startswith("Input ") and (title or "").endswith(f"[{text}]"))
+
+        link = f"http://{site}/blue.html"
+        return [
+            ("ladybird-input-page", open_location(f"{site}/engine-input.html"),
+             shown_on_ladybird(lambda title: title.startswith("Input 0,0"))),
+            ("ladybird-wheel-fraction", lambda: driver.wheel_delta(0.6, 0.75, -40), scrolled(1)),
+            ("ladybird-wheel-sideways", lambda: driver.wheel_delta(0.6, 0.75, 40, sideways=True), scrolled(0)),
+            # One word: a space does not survive the hop into the desktop session's task.
+            ("ladybird-drop-text", lambda: driver.drag_in(0.45, 0.25, "dropped"), field("dropped")),
+            ("ladybird-ime-composing", lambda: driver.ime_compose(0.45, 0.25, "71,75,83"), field("dropped한")),
+            ("ladybird-ime-committed", lambda: driver.ime_commit("space"), field("dropped한 ")),
+            ("ladybird-drop-link", lambda: driver.drag_in(0.6, 0.75, link, link), shown_on_ladybird("Blue")),
+        ]
+
     return [
         ("ladybird-switch", switch("ladybird"), all_on("ladybird")),
         ("ladybird-page", open_location(f"{site}/blue.html"), shown_on_ladybird("Blue")),
@@ -752,6 +786,7 @@ def ladybird_steps(driver: Driver, open_location, find) -> list[Step]:
          dict(shown="Fullscreen out", page_fullscreen=False)),
         ("ladybird-fullscreen-in", lambda: driver.click_page(0.6, 0.5), dict(shown="Fullscreen in", page_fullscreen=True)),
         ("ladybird-fullscreen-escape", lambda: driver.key("Escape"), dict(shown="Fullscreen out", page_fullscreen=False)),
+        *input_steps(),
         # What the shell shows for a Ladybird page: its select lists, colour and file inputs, context menu, prints and
         # Developer Tools.
         ("ladybird-controls-page", open_location(f"{site}/engine-controls.html"), shown_on_ladybird("Controls")),

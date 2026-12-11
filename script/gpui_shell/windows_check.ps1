@@ -30,6 +30,22 @@
 #                                                          front and the pointer put back after; only while the user
 #                                                          has been away for two minutes
 #   powershell -File windows_check.ps1 wheel <x> <y> <n>   turn the wheel n notches at window pixels (negative: down)
+#   powershell -File windows_check.ps1 wheel-delta <x> <y> =<delta> [sideways]
+#                                                          turn it by delta 120ths of a notch, as a touchpad reports
+#                                                          its scrolling (sideways: WM_MOUSEHWHEEL, positive right)
+#   powershell -File windows_check.ps1 drag-in <x> <y> <text> [<link>]
+#                                                          drag text (and a link, as a browser drags one) from a
+#                                                          window of the script's onto window pixels with the system's
+#                                                          pointer, through OLE; only while the user has been away
+#                                                          for two minutes
+#   powershell -File windows_check.ps1 ime-compose <x> <y> <vk,vk,...>
+#                                                          click there with the system's pointer, switch the keyboard
+#                                                          to the Korean input method in Hangul mode and type the
+#                                                          keys, leaving the composition open; only while the user
+#                                                          has been away for two minutes
+#   powershell -File windows_check.ps1 ime-commit <vk>     press the key that ends the composition, then put the
+#                                                          keyboard, the window in front and the pointer back
+#   powershell -File windows_check.ps1 ime-restore         put them back if ime-compose left them changed
 #   powershell -File windows_check.ps1 close               close the shell's window, as its close button does
 #   powershell -File windows_check.ps1 all-windows         every top-level window of the shell's processes, shown
 #                                                          or not: handle, visible, class, title
@@ -50,7 +66,7 @@ function Shell-Processes {
     Where-Object { $_.Path -and $_.Path.StartsWith("$folder\ladybird\", [StringComparison]::OrdinalIgnoreCase) }
 }
 
-Add-Type -ReferencedAssemblies System.Drawing @"
+Add-Type -ReferencedAssemblies System.Drawing, System.Windows.Forms @"
 using System;
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -174,6 +190,16 @@ public static class ShellWindow {
       PostMessage(target, 0x020A, (IntPtr)(step << 16), l);  // WM_MOUSEWHEEL
       System.Threading.Thread.Sleep(30);
     }
+  }
+
+  // A touchpad's turn: delta 120ths of a notch at window pixels (negative scrolls down; sideways, positive scrolls
+  // right).
+  public static void WheelDelta(IntPtr hwnd, int x, int y, int delta, bool sideways) {
+    POINT point = new POINT { X = x, Y = y };
+    POINT screen = point; ClientToScreen(hwnd, ref screen);
+    IntPtr target = Target(hwnd, ref point);
+    IntPtr l = (IntPtr)((screen.Y << 16) | (screen.X & 0xffff));
+    PostMessage(target, sideways ? 0x020Eu : 0x020Au, (IntPtr)(delta << 16), l);  // WM_MOUSEHWHEEL, WM_MOUSEWHEEL
   }
 
   public static void Click(IntPtr hwnd, int x, int y) {
@@ -360,6 +386,195 @@ public static class ShellWindow {
       AttachThreadInput(mine, front, false);
     }
     return "pressed";
+  }
+
+  // MARK: Input from other apps: drags through OLE and an input method's composition, with the system's pointer and
+  // keyboard as a person's.
+
+  [DllImport("user32.dll")] static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
+  [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr desktop);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetUserObjectInformation(IntPtr handle, int index,
+    System.Text.StringBuilder info, int length, out int needed);
+
+  // Why the system's pointer and keyboard are not the check's to use now: the person is at the computer, or the
+  // screen is locked (input goes to the lock screen); null when they are.
+  static string Busy() {
+    IntPtr desktop = OpenInputDesktop(0, false, 0x0001);  // DESKTOP_READOBJECTS
+    var name = new System.Text.StringBuilder(64);
+    int needed;
+    bool named = desktop != IntPtr.Zero && GetUserObjectInformation(desktop, 2, name, 128, out needed);  // UOI_NAME
+    if (desktop != IntPtr.Zero) CloseDesktop(desktop);
+    if (!named || name.ToString() != "Default") return "the screen is locked";
+    var input = new LASTINPUTINFO(); input.cbSize = 8; GetLastInputInfo(ref input);
+    uint idle = ((uint)Environment.TickCount - input.dwTime) / 1000;
+    return idle < 120 ? "the user is at the computer (" + idle + " s since input)" : null;
+  }
+
+  static void MoveTo(int x, int y) {
+    // Absolute moves, so the drag's loop sees the pointer move as a mouse moves it.
+    int width = GetSystemMetrics(0), height = GetSystemMetrics(1);
+    mouse_event(0x8001, (int)((x * 65535L) / Math.Max(1, width - 1)), (int)((y * 65535L) / Math.Max(1, height - 1)), 0,
+      UIntPtr.Zero);  // MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE
+  }
+
+  [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+
+  static void Front(IntPtr hwnd) {
+    IntPtr before = GetForegroundWindow();
+    uint pid;
+    uint front = GetWindowThreadProcessId(before, out pid);
+    uint mine = GetCurrentThreadId();
+    AttachThreadInput(mine, front, true);
+    SetForegroundWindow(hwnd);
+    AttachThreadInput(mine, front, false);
+  }
+
+  // Text, and a link as a browser drags one, pressed on a small window of this script's and dropped at window pixels
+  // of the shell.
+  public static string DragIn(IntPtr hwnd, int x, int y, string text, string link) {
+    string busy = Busy();
+    if (busy != null) return busy + "; not dragging";
+    IntPtr before = GetForegroundWindow();
+    POINT cursor; GetCursorPos(out cursor);
+    POINT target = new POINT { X = x, Y = y };
+    ClientToScreen(hwnd, ref target);
+    const uint keep = 0x0001 | 0x0002 | 0x0010;  // SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
+    // The shell's window over the others where the drop lands, without the focus.
+    SetWindowPos(hwnd, (IntPtr)(-1), 0, 0, 0, 0, keep);
+    var data = new System.Windows.Forms.DataObject();
+    data.SetData(System.Windows.Forms.DataFormats.UnicodeText, text);
+    if (!string.IsNullOrEmpty(link)) {
+      var bytes = System.Text.Encoding.Unicode.GetBytes(link + "\0");
+      data.SetData("UniformResourceLocatorW", new System.IO.MemoryStream(bytes));
+    }
+    string result = "nothing dragged";
+    var source = new System.Windows.Forms.Form();
+    source.FormBorderStyle = System.Windows.Forms.FormBorderStyle.None;
+    source.ShowInTaskbar = false;
+    source.TopMost = true;
+    source.StartPosition = System.Windows.Forms.FormStartPosition.Manual;
+    source.Bounds = new Rectangle(Math.Max(0, target.X - 260), Math.Max(0, target.Y - 60), 80, 80);
+    source.BackColor = Color.SteelBlue;
+    var start = new POINT { X = source.Bounds.X + 40, Y = source.Bounds.Y + 40 };
+    var watchdog = new System.Windows.Forms.Timer { Interval = 15000 };
+    source.MouseDown += (sender, e) => {
+      var mover = new System.Threading.Thread(() => {
+        try {
+          System.Threading.Thread.Sleep(250);
+          for (int i = 1; i <= 16; i++) {
+            MoveTo(start.X + (target.X - start.X) * i / 16, start.Y + (target.Y - start.Y) * i / 16);
+            System.Threading.Thread.Sleep(40);
+          }
+          System.Threading.Thread.Sleep(400);
+        } finally {
+          mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);  // MOUSEEVENTF_LEFTUP
+        }
+      });
+      mover.Start();
+      watchdog.Stop();
+      var effect = source.DoDragDrop(data, System.Windows.Forms.DragDropEffects.Copy | System.Windows.Forms.DragDropEffects.Link);
+      mover.Join();
+      result = "dropped " + effect;
+      source.Close();
+    };
+    source.Shown += (sender, e) => {
+      MoveTo(start.X, start.Y);
+      System.Threading.Thread.Sleep(150);
+      mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);  // MOUSEEVENTF_LEFTDOWN
+    };
+    // A drag that never starts lets the button go and ends.
+    watchdog.Tick += (sender, e) => {
+      watchdog.Stop();
+      result = "the drag did not start";
+      mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);  // MOUSEEVENTF_LEFTUP
+      source.Close();
+    };
+    watchdog.Start();
+    try {
+      System.Windows.Forms.Application.Run(source);
+    } finally {
+      watchdog.Stop();
+    }
+    SetWindowPos(hwnd, (IntPtr)(-2), 0, 0, 0, 0, keep);
+    SetWindowPos(hwnd, (IntPtr)1, 0, 0, 0, 0, keep);
+    SetCursorPos(cursor.X, cursor.Y);
+    if (before != IntPtr.Zero && before != hwnd) Front(before);
+    return result;
+  }
+
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr LoadKeyboardLayout(string id, uint flags);
+  [DllImport("user32.dll")] static extern bool UnloadKeyboardLayout(IntPtr hkl);
+  [DllImport("user32.dll")] static extern IntPtr GetKeyboardLayout(uint thread);
+  [DllImport("user32.dll")] static extern int GetKeyboardLayoutList(int count, IntPtr[] list);
+
+  static void Key(byte vk) {
+    keybd_event(vk, 0, 0, UIntPtr.Zero);
+    System.Threading.Thread.Sleep(60);
+    keybd_event(vk, 0, 2, UIntPtr.Zero);  // KEYEVENTF_KEYUP
+    System.Threading.Thread.Sleep(120);
+  }
+
+  // Clicks at window pixels, switches the keyboard of the window clicked to the Korean input method in Hangul mode and
+  // types the keys: the composition stays open. What it changed goes to `state` for ImeCommit and ImeRestore.
+  public static string ImeCompose(IntPtr hwnd, int x, int y, string keys, string state) {
+    string busy = Busy();
+    if (busy != null) return busy + "; not typing";
+    IntPtr before = GetForegroundWindow();
+    POINT cursor; GetCursorPos(out cursor);
+    uint pid;
+    IntPtr layout = GetKeyboardLayout(GetWindowThreadProcessId(before, out pid));
+    var loaded = new IntPtr[64];
+    int count = GetKeyboardLayoutList(64, loaded);
+    IntPtr korean = LoadKeyboardLayout("00000412", 0);
+    bool had = false;
+    for (int i = 0; i < count; i++) had |= loaded[i] == korean;
+    System.IO.File.WriteAllText(state, string.Join(" ", new string[] { layout.ToInt64().ToString(), korean.ToInt64().ToString(),
+      had ? "1" : "0", before.ToInt64().ToString(), cursor.X.ToString(), cursor.Y.ToString() }));
+    Front(hwnd);
+    System.Threading.Thread.Sleep(300);
+    if (GetForegroundWindow() != hwnd) return "the shell's window did not come to the front; " + ImeRestore(hwnd, state);
+    POINT point = new POINT { X = x, Y = y };
+    ClientToScreen(hwnd, ref point);
+    SetCursorPos(point.X, point.Y);
+    System.Threading.Thread.Sleep(100);
+    mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);  // MOUSEEVENTF_LEFTDOWN
+    System.Threading.Thread.Sleep(60);
+    mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);  // MOUSEEVENTF_LEFTUP
+    System.Threading.Thread.Sleep(600);
+    IntPtr focus = Focused(hwnd);
+    PostMessage(focus, 0x0050, IntPtr.Zero, korean);  // WM_INPUTLANGCHANGEREQUEST
+    System.Threading.Thread.Sleep(600);
+    uint thread = GetWindowThreadProcessId(focus, out pid);
+    if (GetKeyboardLayout(thread) != korean)
+      return "the Korean input method did not come on (" + GetKeyboardLayout(thread) + "); " + ImeRestore(hwnd, state);
+    Key(0x15);  // VK_HANGUL
+    foreach (var key in keys.Split(',')) Key((byte)int.Parse(key));
+    return "composing";
+  }
+
+  public static string ImeCommit(IntPtr hwnd, int vk, string state) {
+    // Only into the composition ImeCompose opened: the key goes to whatever window is in front.
+    if (!System.IO.File.Exists(state)) return "no composition open";
+    Key((byte)vk);
+    System.Threading.Thread.Sleep(300);
+    return ImeRestore(hwnd, state);
+  }
+
+  public static string ImeRestore(IntPtr hwnd, string state) {
+    if (!System.IO.File.Exists(state)) return "nothing to restore";
+    var parts = System.IO.File.ReadAllText(state).Split(' ');
+    System.IO.File.Delete(state);
+    var layout = (IntPtr)long.Parse(parts[0]);
+    var korean = (IntPtr)long.Parse(parts[1]);
+    IntPtr focus = Focused(hwnd);
+    PostMessage(focus, 0x0050, IntPtr.Zero, layout);  // WM_INPUTLANGCHANGEREQUEST
+    System.Threading.Thread.Sleep(500);
+    if (parts[2] == "0") UnloadKeyboardLayout(korean);
+    SetCursorPos(int.Parse(parts[4]), int.Parse(parts[5]));
+    var before = (IntPtr)long.Parse(parts[3]);
+    if (before != IntPtr.Zero && before != hwnd) Front(before);
+    uint pid;
+    return "restored " + GetKeyboardLayout(GetWindowThreadProcessId(focus, out pid));
   }
 
   [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
@@ -563,7 +778,7 @@ function Invoke-InDesktopSession {
   if (Test-Path $result) { Get-Content $result }
 }
 
-if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "real-input", "close", "wheel", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-close", "desktop-windows", "window-info", "file-dialog", "file-dialog-choose") -and
+if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "real-input", "close", "wheel", "wheel-delta", "drag-in", "ime-compose", "ime-commit", "ime-restore", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-close", "desktop-windows", "window-info", "file-dialog", "file-dialog-choose") -and
     (Get-Process -Id $PID).SessionId -eq 0) {
   Invoke-InDesktopSession
   exit
@@ -629,6 +844,12 @@ switch ($Action) {
   "key" { [ShellWindow]::Key((Shell-Window), [int]$A1, $A2 -eq "ctrl"); "pressed" }
   "real-input" { [ShellWindow]::RealInput((Shell-Window), [int]$A1, [int]$A2, [int]$A3, $A4 -eq "ctrl") }
   "wheel" { [ShellWindow]::Wheel((Shell-Window), [int]$A1, [int]$A2, [int]$A3); "scrolled" }
+  # The delta comes as =<delta>: a bare negative number would read as a parameter's name.
+  "wheel-delta" { [ShellWindow]::WheelDelta((Shell-Window), [int]$A1, [int]$A2, [int]$A3.TrimStart("="), $A4 -eq "sideways"); "scrolled" }
+  "drag-in" { [ShellWindow]::DragIn((Shell-Window), [int]$A1, [int]$A2, $A3, $A4) }
+  "ime-compose" { [ShellWindow]::ImeCompose((Shell-Window), [int]$A1, [int]$A2, $A3, (Join-Path (Split-Path $PSCommandPath) "ime-state.txt")) }
+  "ime-commit" { [ShellWindow]::ImeCommit((Shell-Window), [int]$A1, (Join-Path (Split-Path $PSCommandPath) "ime-state.txt")) }
+  "ime-restore" { [ShellWindow]::ImeRestore((Shell-Window), (Join-Path (Split-Path $PSCommandPath) "ime-state.txt")) }
   "close" { [ShellWindow]::Close((Shell-Window)); "closing" }
   # A system dialog of the shell's processes by its title (the print dialog): whether it shows, its picture, closing it.
   "titled" {

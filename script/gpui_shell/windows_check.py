@@ -136,6 +136,8 @@ class Windows(Driver):
         time.sleep(3)
 
     def stop(self) -> None:
+        # The keyboard as it was, if an input method's step left it switched.
+        windows("ime-restore")
         windows("close")
         time.sleep(5)
         windows("stop")
@@ -247,6 +249,35 @@ class Windows(Driver):
             time.sleep(10)
         if answer != "pressed":
             self.log(answer)
+
+    def wheel_delta(self, fx: float, fy: float, delta: int, sideways: bool = False) -> None:
+        width, height = self.window()
+        # The pointer arrives over the page first, as before a person's scrolling.
+        windows("move", str(int(width * fx)), str(int(height * fy)))
+        windows("wheel-delta", str(int(width * fx)), str(int(height * fy)), f"={delta}", "sideways" if sideways else "")
+
+    def person_input(self, action: str, *arguments: str) -> None:
+        """An action with the system's pointer or keyboard, which waits for the person at the laptop to leave it alone
+        for two minutes (the check's own input counts too)."""
+        for _ in range(40):
+            answer = windows(action, *arguments, timeout=120).strip()
+            if not answer.startswith("the user is at the computer"):
+                break
+            time.sleep(10)
+        self.log(f"{action}: {answer}")
+        if answer.startswith("the screen is locked"):
+            raise RuntimeError("the screen is locked: the system's pointer and keyboard reach only the lock screen")
+
+    def drag_in(self, fx: float, fy: float, text: str, link: str = "") -> None:
+        width, height = self.window()
+        self.person_input("drag-in", str(int(width * fx)), str(int(height * fy)), text, link)
+
+    def ime_compose(self, fx: float, fy: float, keys: str) -> None:
+        width, height = self.window()
+        self.person_input("ime-compose", str(int(width * fx)), str(int(height * fy)), keys)
+
+    def ime_commit(self, key: str) -> None:
+        self.log(f"ime-commit: {windows('ime-commit', KEYS[key]).strip()}")
 
     def type_text(self, text: str) -> None:
         # A space does not survive the hop into the desktop session's task: it goes as its key.

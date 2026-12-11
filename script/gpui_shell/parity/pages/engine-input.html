@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Input 0,0 []</title>
+<style>html,body{margin:0;background:#e8eef5;color:#234;font:600 22px system-ui,sans-serif}
+body{width:400vw;height:400vh;background:repeating-linear-gradient(#e8eef5 0 40px,#dbe4ee 40px 80px)}
+#field{position:fixed;left:10%;top:8%;width:50%;height:30%;font:inherit;box-sizing:border-box}</style>
+<body>
+<!-- A text field (top left) over a page larger than the window both ways. The title names the page's scroll position
+     and the field's text, the input method's marked text included: `Input <x>,<y> [<text>]`. -->
+<textarea id="field"></textarea>
+</body>
+<script>
+const field = document.getElementById("field");
+const show = () => (document.title = `Input ${Math.round(scrollX)},${Math.round(scrollY)} [${field.value}]`);
+addEventListener("scroll", show);
+field.addEventListener("input", show);
+setInterval(show, 100);
+</script>
