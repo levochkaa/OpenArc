@@ -3,10 +3,42 @@
 //! Chrome engine it runs the shell itself on the system's web view, on GPUI's own loop. It also answers the command
 //! line agents run (`openarc mcp`, `openarc tabs`).
 
+// Windows: a desktop program, so starting it from Start or a shortcut shows no console window for its whole life.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 use openarc_shell::{EngineChoice, LaunchOptions, ProfilePaths, data_directory};
+
+/// Windows: the command line's answers go to the console the program was started from, as a console program's would;
+/// a caller that hands it pipes (an agent running `openarc mcp`) keeps them.
+#[cfg(windows)]
+fn attach_console() {
+    const ATTACH_PARENT_PROCESS: u32 = u32::MAX;
+    const STD_OUTPUT_HANDLE: u32 = -11i32 as u32;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn AttachConsole(process: u32) -> i32;
+        fn GetStdHandle(kind: u32) -> *mut std::ffi::c_void;
+    }
+    // SAFETY: plain calls without pointers to this process's memory.
+    unsafe {
+        if GetStdHandle(STD_OUTPUT_HANDLE).is_null() {
+            AttachConsole(ATTACH_PARENT_PROCESS);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn attach_console() {}
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    // The command line's own words (`--version`, the agents' commands and their help) answer in the console.
+    if args
+        .get(1)
+        .is_some_and(|arg| !arg.starts_with('-') || ["--version", "--help", "-h", "--json"].contains(&arg.as_str()))
+    {
+        attach_console();
+    }
     if args.get(1).is_some_and(|arg| arg == "--version") {
         println!("OpenArc {} ({})", openarc_update::VERSION, openarc_update::BUILD);
         return;
