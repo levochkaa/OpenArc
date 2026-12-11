@@ -102,9 +102,12 @@ pub fn attach_loop(launch: super::EngineKind) {
 }
 
 /// Linux, WebKitGTK as the launch engine on GPUI's own loop: GLib's main context runs every few milliseconds there,
-/// since GPUI's loop does not watch its descriptor.
+/// since GPUI's loop does not watch its descriptor (which the layer still makes: its pump runs only once it has one).
 #[cfg(target_os = "linux")]
 pub fn pump_on_gpui_loop(cx: &mut gpui::App) {
+    if openarc_webkit::loop_descriptor().is_none() {
+        return;
+    }
     cx.spawn(async move |cx| {
         loop {
             cx.background_executor().timer(std::time::Duration::from_millis(8)).await;

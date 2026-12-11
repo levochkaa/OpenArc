@@ -539,14 +539,15 @@ static bool Load(void) {
 #if defined(__x86_64__)
   pthread_atfork(SaveCanary, NULL, RestoreCanary);
 #endif
+  // GTK and WebKit's processes (the Web Inspector's runs GTK) open this X server, where the pages' windows live in the
+  // shell's holders and the shell docks the inspector, not a Wayland compositor the session may also offer (WSLg's,
+  // which can leave them waiting forever, and whose windows cannot go into an X11 holder). Chrome's process opens GTK
+  // on X11 before this runs; on GPUI's own loop GTK would otherwise take the compositor.
+  setenv("GDK_BACKEND", "x11", 1);
   if (!F(gtk_init_check)(NULL, NULL)) {
     fprintf(stderr, "openarc webview: GTK cannot open the display\n");
     return false;
   }
-  // WebKit's processes open the display themselves (the Web Inspector's runs GTK): on this X server, where the pages'
-  // windows live and the shell docks the inspector, not on a Wayland compositor the session may also offer (WSLg's,
-  // which can leave it waiting forever).
-  setenv("GDK_BACKEND", "x11", 0);
   // WebKitGTK's DMA-BUF renderer shares buffers with the X server through DRI3; a server without it (Xvfb, a remote
   // display) would show the pages blank, so they draw through shared memory there.
   Display* display = XOpenDisplay(NULL);
