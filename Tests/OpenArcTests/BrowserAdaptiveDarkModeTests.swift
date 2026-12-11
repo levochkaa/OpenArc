@@ -173,6 +173,104 @@ import WebKit
         #expect(values[5] == 0, "Canvas is left alone")
     }
 
+    // The cases below come from WebKit's own tests for its mode.
+
+    @Test func quirksModeTablesTakeTheLightText() async throws {
+        let webView = try await page(
+            ##"<table><tr><td id="cell">Cell</td><td id="shaded" bgcolor="#eeeeee">Shaded</td></tr></table>"##,
+            head: "<style>body { background: #fff; color: #222; }</style>",
+            doctype: false,
+        )
+        #expect(try await read("document.compatMode", in: webView) == #""BackCompat""#)
+        #expect(try await set(true, in: webView) == "on")
+        let values = try await numbers(
+            """
+            [luminance(style("#cell").color), luminance(style("#shaded").backgroundColor),
+             contrast(style("#shaded").color, style("#shaded").backgroundColor)]
+            """,
+            in: webView,
+        )
+        #expect(values[0] > 0.4, "Text in a quirks-mode table turns light with the body's")
+        #expect(values[1] < 0.05, "A bgcolor attribute turns dark")
+        #expect(values[2] >= 4.5)
+    }
+
+    @Test func formControlsStayReadable() async throws {
+        let webView = try await page(
+            """
+            <input id="text" value="Text"><button id="button">Button</button>
+            <input id="bare" value="Bare" style="appearance: none">
+            <button id="styled" class="styled">Styled</button>
+            """,
+            head: "<style>body { background: #fff; color: #111; } .styled { background: #eee; color: #222; }</style>",
+        )
+        #expect(try await set(true, in: webView) == "on")
+        let values = try await numbers(
+            """
+            ["#text", "#button", "#bare", "#styled"].map((id) => {
+              const background = style(id).backgroundColor;
+              return contrast(style(id).color, parse(background).a ? background : style("body").backgroundColor);
+            })
+            """,
+            in: webView,
+        )
+        #expect(values.allSatisfy { $0 >= 4.5 }, "\(values)")
+    }
+
+    @Test func tiledBackgroundsAreNeverInverted() async throws {
+        let webView = try await page(
+            """
+            <div id="tiled"></div><div id="sprite"></div><div id="covering"></div>
+            <script>
+            const picture = (size, paint) => { const c = document.createElement("canvas"); c.width = c.height = size;
+              paint(c.getContext("2d")); return `url(${c.toDataURL()})`; };
+            const ring = picture(32, (x) => { x.strokeStyle = "#141414"; x.lineWidth = 5; x.strokeRect(6, 6, 20, 20); });
+            const dot = picture(8, (x) => { x.fillStyle = "#fff"; x.fillRect(0, 0, 8, 8); x.fillStyle = "#000";
+              x.fillRect(0, 0, 2, 2); });
+            tiled.style.background = dot;
+            sprite.style.background = `${ring} no-repeat center`;
+            covering.style.background = ring;
+            covering.style.backgroundSize = "64px 64px";
+            </script>
+            """,
+            head: "<style>body { background: #fff; } div { width: 64px; height: 64px; display: inline-block; }</style>",
+        )
+        #expect(try await set(true, in: webView) == "on")
+        let inverted = try await read(
+            #"["tiled", "sprite", "covering"].map((id) => document.getElementById(id).hasAttribute("data-oa-adm-img"))"#,
+            in: webView,
+        )
+        #expect(inverted == "[false,true,true]", "Only a picture drawn once is classified")
+    }
+
+    @Test func aPictureOpenedByItselfStays() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "adaptive-dark-mode-\(UUID().uuidString).png")
+        let picture = NSImage(size: NSSize(width: 32, height: 32), flipped: false) { rect in
+            NSColor.black.setFill()
+            rect.insetBy(dx: 8, dy: 8).fill()
+            return true
+        }
+        let bitmap = try #require(picture.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)))
+        try #require(bitmap.representation(using: .png, properties: [:])).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+        webView.appearance = NSAppearance(named: .darkAqua)
+        webView.loadFileURL(file, allowingReadAccessTo: file.deletingLastPathComponent())
+        try await waitUntil("document.contentType === 'image/png' && document.readyState === 'complete'", in: webView)
+        #expect(try await set(true, in: webView) == "media-document")
+        #expect(try await read("document.adoptedStyleSheets.length", in: webView) == "0")
+    }
+
+    @Test func printingKeepsThePageColors() async throws {
+        let webView = try await page("<p>Text</p>", head: "<style>body { background: #fff; color: #222; }</style>")
+        #expect(try await set(true, in: webView) == "on")
+        let media = try await read(
+            "[...new Set(document.adoptedStyleSheets.map((sheet) => sheet.media.mediaText))]",
+            in: webView,
+        )
+        #expect(media == #"["screen"]"#, "Every sheet of the mode is for the screen only")
+    }
+
     @Test func bootStartsOnlyForSitesItIsOnFor() throws {
         let defaults = UserDefaults(suiteName: "BrowserAdaptiveDarkModeTests.\(UUID().uuidString)") ?? .standard
         let darkMode = BrowserSiteDarkMode(defaults: defaults)
@@ -187,11 +285,11 @@ import WebKit
         #expect(configuration["excludedHosts"] as? [String] == ["example.com"])
     }
 
-    private func page(_ body: String, head: String = "") async throws -> WKWebView {
+    private func page(_ body: String, head: String = "", doctype: Bool = true) async throws -> WKWebView {
         let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
         webView.appearance = NSAppearance(named: .darkAqua)
         webView.loadHTMLString(
-            "<!doctype html><html><head><meta charset=utf-8>\(head)</head><body>\(body)</body></html>",
+            "\(doctype ? "<!doctype html>" : "")<html><head><meta charset=utf-8>\(head)</head><body>\(body)</body></html>",
             baseURL: URL(string: "https://dark.example/page"),
         )
         // The initial empty document reads complete too: wait for this one.

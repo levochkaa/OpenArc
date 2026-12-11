@@ -5,6 +5,7 @@
 //
 // - A page that declares a dark theme (`color-scheme: light dark`, in CSS or a meta tag), opts out with
 //   `light only`, or looks dark already stays as it is. An element that declares either keeps its own colors.
+//   A picture, video or sound opened as its own document stays too.
 // - Each color moves in OKLCH by its role and keeps its hue: light backgrounds turn dark, dark text and icons turn
 //   light, borders swap, gradients follow their backgrounds. The functions are monotonic and leave their own
 //   results alone, so a page dark in places keeps those places, and a second pass changes nothing.
@@ -14,14 +15,16 @@
 //   read, presentation attributes, the browser's defaults) are found by reading each element's computed colors
 //   and fixed on the element. Text gets at least WCAG's 4.5:1 contrast with what is behind it.
 // - Pictures stay as they are, except small images that a histogram shows to be a dark glyph on transparency or a
-//   black-and-white logo, which are inverted. Neutral SVG paint turns light. Blend modes, which go wrong on a
+//   black-and-white logo, which are inverted. A background picture that repeats as tiles is never inverted, as in
+//   WebKit's own mode. Neutral SVG paint turns light. Blend modes, which go wrong on a
 //   dark page, turn off; masked icons color like text. Canvas and video are not touched.
+// - All of it is for the screen: a printed page keeps its own colors.
 //
 // `__openArcAdaptiveDarkMode.set(true|false)` turns it on or off and answers "on", "off", "supports-dark",
-// "light-only" or "dark-already". On WebKit, `boot(configuration)` runs it from the start of each document.
+// "light-only", "dark-already" or "media-document". On WebKit, `boot(configuration)` runs it from the start of each document.
 (function () {
   "use strict";
-  const VERSION = 1;
+  const VERSION = 2;
   if (window.__openArcAdaptiveDarkMode && window.__openArcAdaptiveDarkMode.version === VERSION) return;
   const api = (window.__openArcAdaptiveDarkMode = { version: VERSION });
 
@@ -397,10 +400,11 @@
 
   // MARK: Sheets of our own
 
-  /// A style sheet in `root` (the document or a shadow root), adopted when the engine can, else a <style>.
+  /// A style sheet in `root` (the document or a shadow root), adopted when the engine can, else a <style>. It
+  /// applies to the screen only, so printing shows the page's own colors.
   function makeSheet(root, css) {
     try {
-      const sheet = new CSSStyleSheet();
+      const sheet = new CSSStyleSheet({ media: "screen" });
       sheet.replaceSync(css);
       root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
       return {
@@ -418,6 +422,7 @@
       };
     } catch (e) {
       const style = document.createElement("style");
+      style.media = "screen";
       style.textContent = css;
       const parent = root === document ? document.head || document.documentElement : root;
       parent.appendChild(style);
@@ -561,8 +566,11 @@
     return false;
   }
 
-  /// "supports-dark", "light-only", "dark-already" or "on".
+  /// "media-document", "supports-dark", "light-only", "dark-already" or "on".
   function decide() {
+    // A picture or a video opened by itself: the engine draws it on its own backdrop.
+    const type = (document.contentType || "").toLowerCase();
+    if (/^(?:image|video|audio)\//.test(type) && type !== "image/svg+xml") return "media-document";
     const schemes = declaredSchemes();
     if (schemes.has("dark")) return "supports-dark";
     if (schemes.has("only") && schemes.has("light")) return "light-only";
@@ -1020,6 +1028,8 @@
   // MARK: Pictures
 
   const verdicts = new Map();
+  /// Each picture's size in CSS pixels, by URL, once it has been read.
+  const pictureSizes = new Map();
   const PICTURE_LIMIT = 360 * 360;
 
   function checkImage(image) {
@@ -1052,8 +1062,41 @@
     state.picturesPending++;
     verdict(url, null).then((invert) => {
       state.picturesPending--;
-      if (state.fixes && invert && element.isConnected) mark(element, "data-oa-adm-img", "");
+      if (state.fixes && invert && element.isConnected && !tiles(element, url)) mark(element, "data-oa-adm-img", "");
     });
+  }
+
+  /// Whether the element's background picture repeats as tiles across its box. WebKit's own mode never inverts
+  /// tiles: they are patterns and textures, not glyphs.
+  function tiles(element, url) {
+    const size = pictureSizes.get(url);
+    const style = getComputedStyle(element);
+    if (!size || style.backgroundSize.includes(",")) return false;
+    const box = element.getBoundingClientRect();
+    const width = box.width - (parseFloat(style.borderLeftWidth) || 0) - (parseFloat(style.borderRightWidth) || 0);
+    const height = box.height - (parseFloat(style.borderTopWidth) || 0) - (parseFloat(style.borderBottomWidth) || 0);
+    const parts = style.backgroundSize.trim().split(/\s+/);
+    if (parts[0] === "cover" || parts[0] === "contain") return false;
+    const length = (part, whole) =>
+      !part || part === "auto" ? null : part.endsWith("%") ? (parseFloat(part) / 100) * whole : parseFloat(part);
+    let tileWidth = length(parts[0], width);
+    let tileHeight = length(parts[1], height);
+    if (tileWidth === null && tileHeight === null) {
+      tileWidth = size.width;
+      tileHeight = size.height;
+    } else if (tileWidth === null) {
+      tileWidth = (tileHeight * size.width) / size.height;
+    } else if (tileHeight === null) {
+      tileHeight = (tileWidth * size.height) / size.width;
+    }
+    const repeat = style.backgroundRepeat.trim().split(/\s+/);
+    const repeatX = repeat[0] === "repeat-y" ? "no-repeat" : repeat[0] === "repeat-x" ? "repeat" : repeat[0];
+    const repeatY =
+      repeat[0] === "repeat-x" ? "no-repeat" : repeat[0] === "repeat-y" ? "repeat" : repeat[1] || repeat[0];
+    return (
+      (repeatX !== "no-repeat" && tileWidth > 0 && tileWidth < width - 1) ||
+      (repeatY !== "no-repeat" && tileHeight > 0 && tileHeight < height - 1)
+    );
   }
 
   /// Whether a picture is a glyph or a logo that would vanish on a dark page: read from its pixels, through the
@@ -1061,6 +1104,9 @@
   function verdict(url, element) {
     if (verdicts.has(url)) return verdicts.get(url);
     const read = (source) => {
+      const width = source.naturalWidth || source.width;
+      const height = source.naturalHeight || source.height;
+      if (width && height) pictureSizes.set(url, { width, height });
       try {
         return classify(source);
       } catch (e) {
