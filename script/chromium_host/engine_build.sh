@@ -102,7 +102,9 @@ win_env() {
   local toolchain="$SRC/third_party/depot_tools/win_toolchain"
   if [[ -d "$toolchain/vs_files.ciopfs" ]] && ! mountpoint -q "$toolchain/vs_files"; then
     mkdir -p "$toolchain/vs_files"
-    "$SRC/build/ciopfs" -o use_ino "$toolchain/vs_files.ciopfs" "$toolchain/vs_files" || die "cannot mount the toolchain"
+    # The mount's daemon outlives this step: it must not inherit the checkout's lock.
+    "$SRC/build/ciopfs" -o use_ino "$toolchain/vs_files.ciopfs" "$toolchain/vs_files" 9>&- ||
+      die "cannot mount the toolchain"
   fi
 }
 
