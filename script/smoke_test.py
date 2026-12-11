@@ -481,6 +481,9 @@ class Instance:
         # "unexpectedly quit while reopening windows" alert, which stalls the main run loop; with this AppKit skips
         # window restoration and that alert.
         self._write_default("ApplePersistenceIgnoreState", "-bool", "YES")
+        # Downloads go to the report folder, never the person's Downloads folder.
+        (self.out_dir / "downloads").mkdir(parents=True, exist_ok=True)
+        self._write_default("browser.settings.downloadDirectoryPath", "-string", str(self.out_dir / "downloads"))
         if site_engines:
             args = []
             for site, engine in site_engines.items():
