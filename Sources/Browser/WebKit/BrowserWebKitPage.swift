@@ -85,6 +85,8 @@ import WebKit
     private static let findDetermineMatchIndex: UInt = 1 << 9
     /// WebKit counts up to this many matches; past it, the bar shows this many.
     private static let findMaxCount: UInt = 1000
+    /// Where find keeps the match it selected, out of the page's sight.
+    private static let findWorld = WKContentWorld.world(name: "OpenArcFind")
 
     private static var dataStores = [UUID: WKWebsiteDataStore]()
 
@@ -109,6 +111,15 @@ import WebKit
     private var observations = [NSKeyValueObservation]()
     private var mediaVolume = 1.0
     private var isClosed = false
+    /// The query find steps through, its case, and the number that tells it from earlier ones.
+    private var findSession: (text: String, matchCase: Bool, id: Int)?
+    private var lastFindSessionID = 0
+    /// The selected match, counted from 1, or 0.
+    private var findOrdinal = 0
+    /// Finds sent to WebKit whose result has not come back, oldest first.
+    private var pendingFinds = [(text: String, step: BrowserWebKitFindStep, session: Int)]()
+    /// Changes when find stops, so a find still waiting for its script is dropped.
+    private var findGeneration = 0
     /// The `view-source:` address whose page this page shows now, loaded from the source the page fetched.
     private var sourceAddress: String?
     private var boostsObservation: AnyCancellable?
@@ -485,6 +496,45 @@ import WebKit
         }
     }
 
+    /// Before a find: a step selects the match the previous find of `session` selected again and answers true
+    /// (true with nothing to select when that match kept no range); a new query, or a step whose match is gone,
+    /// as after a navigation, clears the selection so WebKit starts at the top, and answers false.
+    private static func findSelectionScript(session: Int, starts: Bool) -> String {
+        """
+        (() => {
+          const kept = window.__openArcFindMatch, selection = getSelection();
+          if (!\(starts) && kept && kept.session === \(session)) {
+            if (!kept.range) return true;
+            if (kept.range.startContainer.isConnected && !kept.range.collapsed) {
+              selection.removeAllRanges();
+              selection.addRange(kept.range);
+              return true;
+            }
+          }
+          window.__openArcFindMatch = { session: \(session), range: null };
+          selection.removeAllRanges();
+          return false;
+        })()
+        """
+    }
+
+    /// After a find of `session` selected a match: keeps it, unless a later query already took the place. A
+    /// match this document's selection does not show as text, in another frame, a shadow tree or a field, keeps
+    /// no range: WebKit's selection stays on it.
+    private static func findKeepScript(session: Int) -> String {
+        """
+        (() => {
+          const kept = window.__openArcFindMatch;
+          if (kept && kept.session > \(session)) return;
+          const selection = getSelection();
+          const range = selection.rangeCount ? selection.getRangeAt(0) : null;
+          const text = range && !range.collapsed && range.startContainer.nodeType === Node.TEXT_NODE
+            && range.endContainer.nodeType === Node.TEXT_NODE;
+          window.__openArcFindMatch = { session: \(session), range: text ? range.cloneRange() : null };
+        })()
+        """
+    }
+
     /// An extension asked for a link in a new tab.
     func openInNewTab(url: URL, inBackground: Bool) {
         delegate?.webKitPage(self, openURLStringInNewTab: url.absoluteString, inBackground: inBackground)
@@ -598,25 +648,38 @@ import WebKit
         }
     }
 
+    /// WebKit's private find also counts the matches; the public call only says whether one was found. The
+    /// index WebKit reports with the count is a counter it moves by one per find and resets only when nothing
+    /// matches or its find UI hides, not when the query changes; while the selection is out of view or a caret,
+    /// it takes the index of the first match after a selected range, or 0 for a caret. So it drifts from the
+    /// selected match as a query is typed, after the bar reopens, and from a selection made before the find.
+    /// The page counts the steps itself instead: a new query starts from no selection, so WebKit selects the
+    /// first match (the last going back), and a step first selects the match the previous find selected.
     @objc func find(_ text: String, forward: Bool, matchCase: Bool) {
         guard !text.isEmpty else { return }
-        // WebKit's private find also counts the matches and says which one is selected; the
-        // public call only says whether one was found.
-        let select = Self.findSelector
         let setDelegate = Self.setFindDelegateSelector
-        if webView.responds(to: select), webView.responds(to: setDelegate),
-           let method = webView.method(for: select)
-        {
+        if webView.responds(to: Self.findSelector), webView.responds(to: setDelegate) {
             _ = webView.perform(setDelegate, with: self)
-            var options = Self.findWrapAround | Self.findDetermineMatchIndex
-            if !forward {
-                options |= Self.findBackwards
+            let starts = findSession.map { $0.text != text || $0.matchCase != matchCase } ?? true
+            if starts {
+                lastFindSessionID += 1
+                findSession = (text, matchCase, lastFindSessionID)
             }
-            if !matchCase {
-                options |= Self.findCaseInsensitive
+            let session = lastFindSessionID
+            let generation = findGeneration
+            // Every find waits for its script, so finds reach WebKit in the order they were asked for.
+            webView.evaluateJavaScript(
+                Self.findSelectionScript(session: session, starts: starts),
+                in: nil,
+                in: Self.findWorld,
+            ) { [weak self] result in
+                guard let self, !isClosed, generation == findGeneration else { return }
+                // The script answers whether the previous match is selected again; without an answer a step trusts
+                // the selection WebKit left.
+                let steps = (try? result.get()) as? Bool ?? !starts
+                pendingFinds.append((text, steps ? .step(forward: forward) : .start(forward: forward), session))
+                sendFind(text, forward: forward, matchCase: matchCase)
             }
-            typealias Find = @convention(c) (AnyObject, Selector, NSString, UInt, UInt) -> Void
-            unsafeBitCast(method, to: Find.self)(webView, select, text as NSString, options, Self.findMaxCount)
             return
         }
         let configuration = WKFindConfiguration()
@@ -630,20 +693,33 @@ import WebKit
         }
     }
 
-    /// `_WKFindDelegate`: the matches of `_findString:options:maxCount:`. WebKit's index is the selected match's,
-    /// counted from 0, less one (the first match reads as the last), whichever way the find went.
+    /// `_WKFindDelegate`: the matches of `_findString:options:maxCount:`. The index is WebKit's counter, which
+    /// `find` explains; the page's own count of steps names the selected match.
     @objc(_webView:didFindMatches:forString:withMatchIndex:)
-    func webViewDidFindMatches(_: WKWebView, matches: UInt, for _: String, matchIndex: Int) {
+    func webViewDidFindMatches(_: WKWebView, matches: UInt, for string: String, matchIndex _: Int) {
+        guard let find = takePendingFind(for: string) else { return }
         let count = Int(min(matches, Self.findMaxCount))
-        let ordinal = (0..<count).contains(matchIndex) ? (matchIndex + 1) % count + 1 : 0
-        delegate?.webKitPage(self, didFindMatches: count, activeOrdinal: ordinal)
+        findOrdinal = find.step.ordinal(after: findOrdinal, count: count)
+        webView.evaluateJavaScript(Self.findKeepScript(session: find.session), in: nil, in: Self.findWorld) { _ in }
+        // Past the most WebKit counts, a step can land on a match the bar does not count.
+        delegate?.webKitPage(self, didFindMatches: count, activeOrdinal: matches > Self.findMaxCount ? 0 : findOrdinal)
     }
 
-    @objc(_webView:didFailToFindString:) func webViewDidFailToFind(_: WKWebView, string _: String) {
+    @objc(_webView:didFailToFindString:) func webViewDidFailToFind(_: WKWebView, string: String) {
+        guard let find = takePendingFind(for: string) else { return }
+        // WebKit clears the selection when nothing matches, so the next find of this query starts over.
+        if findSession?.id == find.session {
+            findSession = nil
+        }
+        findOrdinal = 0
         delegate?.webKitPage(self, didFindMatches: 0, activeOrdinal: 0)
     }
 
     @objc func stopFinding() {
+        findGeneration += 1
+        findSession = nil
+        pendingFinds.removeAll()
+        findOrdinal = 0
         webView.evaluateJavaScript("getSelection().removeAllRanges()", completionHandler: nil)
     }
 
@@ -772,6 +848,28 @@ import WebKit
     fileprivate func webViewDidBecomeFirstResponder() {
         extensionHost?.focus(self)
         delegate?.webKitPageDidBecomeFocused(self)
+    }
+
+    private func sendFind(_ text: String, forward: Bool, matchCase: Bool) {
+        guard let method = webView.method(for: Self.findSelector) else { return }
+        var options = Self.findWrapAround | Self.findDetermineMatchIndex
+        if !forward {
+            options |= Self.findBackwards
+        }
+        if !matchCase {
+            options |= Self.findCaseInsensitive
+        }
+        typealias Find = @convention(c) (AnyObject, Selector, NSString, UInt, UInt) -> Void
+        unsafeBitCast(method, to: Find.self)(webView, Self.findSelector, text as NSString, options, Self.findMaxCount)
+    }
+
+    /// The oldest find still waiting whose query is `text`, with the ones before it, whose results WebKit
+    /// never sent.
+    private func takePendingFind(for text: String) -> (text: String, step: BrowserWebKitFindStep, session: Int)? {
+        guard let index = pendingFinds.firstIndex(where: { $0.text == text }) else { return nil }
+        let find = pendingFinds[index]
+        pendingFinds.removeFirst(index + 1)
+        return find
     }
 
     /// The scripts for the next documents, with the Boosts and userscripts given or the current ones.

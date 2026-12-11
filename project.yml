@@ -369,6 +369,7 @@ targets:
           - NativeUI/*.swift
           - ChromeEngine/*.swift
           - WebKit/BrowserWebKitInternalPages.swift
+          - WebKit/BrowserWebKitFindStep.swift
           - Chrome/BrowserChromeColors.swift
           - Chrome/BrowserChromeLayout.swift
           - BrowserWindowGeometry.swift
