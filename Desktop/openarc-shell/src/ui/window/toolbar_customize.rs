@@ -210,7 +210,7 @@ impl BrowserWindow {
                     div()
                         .absolute()
                         .left(px(4. + 4.))
-                        .top(px(36.))
+                        .top(px(35.5))
                         .w(px(88. - 8.))
                         .h(px(16.))
                         .text_center()
@@ -218,7 +218,7 @@ impl BrowserWindow {
                         .whitespace_nowrap()
                         .text_ellipsis()
                         .text_size(px(10.5))
-                        // The label's text sits at its frame's top.
+                        // The label's text sits half a point over its frame's top (36 pt).
                         .line_height(px(13.))
                         .text_color(theme.secondary_text)
                         .child(title),
