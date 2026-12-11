@@ -109,6 +109,9 @@ struct OpenDownloadsTray {
 
 struct OpenPasswordPrompt {
     page: PageId,
+    /// The address of the form an offer to fill is for: the offer goes once the page leaves it. (An offer to keep a
+    /// sign-in outlives the navigation the form's sending starts.)
+    form_url: Option<String>,
     view: Entity<password_prompt::PasswordPrompt>,
     popup: Option<WindowHandle<password_prompt::PasswordPrompt>>,
     _subscription: Subscription,
@@ -1196,6 +1199,9 @@ impl BrowserWindow {
     }
 
     fn close_password_prompt(&mut self, cx: &mut Context<Self>) {
+        if let Some(open) = &self.password_prompt {
+            log::debug!("closing the password prompt of page {}", open.page);
+        }
         if let Some(open) = self.password_prompt.take()
             && let Some(popup) = open.popup
         {
@@ -1214,9 +1220,11 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) {
         if self.shown_page != Some(page) {
+            log::debug!("no password prompt for page {page}, which does not show");
             return;
         }
         self.close_password_prompt(cx);
+        log::debug!("showing a password prompt for page {page}");
         let theme = Theme::for_window(window);
         let view = cx.new(|_| password_prompt::PasswordPrompt::new(ask, theme));
         let subscription = cx.subscribe(&view, move |this, _, choice: &password_prompt::PasswordChoice, cx| {
@@ -1256,7 +1264,8 @@ impl BrowserWindow {
         } else {
             None
         };
-        self.password_prompt = Some(OpenPasswordPrompt { page, view, popup, _subscription: subscription });
+        self.password_prompt =
+            Some(OpenPasswordPrompt { page, form_url: None, view, popup, _subscription: subscription });
         cx.notify();
     }
 
@@ -1361,6 +1370,7 @@ impl BrowserWindow {
         cx.spawn_in(window, async move |this, cx| {
             let kept = kept.await;
             if kept.is_empty() {
+                log::debug!("no kept sign-in for {origin}");
                 return;
             }
             this.update_in(cx, |this, window, cx| {
@@ -1382,6 +1392,9 @@ impl BrowserWindow {
                     window,
                     cx,
                 );
+                if let Some(open) = this.password_prompt.as_mut().filter(|open| open.page == page) {
+                    open.form_url = Some(url);
+                }
             })
             .ok();
         })
@@ -1651,6 +1664,16 @@ impl BrowserWindow {
         let tab_of = |page: &PageId| self.tabs_by_page.get(page).cloned();
         match event {
             PageEvent::AddressChanged(page, url) => {
+                // An offer to fill a form the page has left (an engine that reports the form again as its sending
+                // starts would leave it over the next pages).
+                if self
+                    .password_prompt
+                    .as_ref()
+                    .is_some_and(|open| open.page == page && open.form_url.as_ref().is_some_and(|form| *form != url))
+                    && let Some(popup) = self.password_prompt.take().and_then(|open| open.popup)
+                {
+                    popup.update(cx, |_, popup, _| popup.remove_window()).ok();
+                }
                 // The empty page under a note or an Easel, on its way to the address asked for: the tab shows that.
                 if let Some((_, at_editor)) = self.editor_exits.get_mut(&page) {
                     *at_editor = crate::notes::note_id(&url).is_some() || crate::easels::easel_id(&url).is_some();
