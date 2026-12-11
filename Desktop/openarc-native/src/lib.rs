@@ -57,7 +57,7 @@ pub fn control_down() -> Option<bool> {
 mod http;
 pub use http::download;
 #[cfg(windows)]
-pub use windows::reclaim_activation;
+pub use windows::{reclaim_activation, take_keyboard};
 
 #[cfg(target_os = "macos")]
 mod ffi {

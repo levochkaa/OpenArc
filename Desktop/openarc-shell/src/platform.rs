@@ -420,6 +420,18 @@ pub fn reclaim_activation(window: &Window) {
     let _ = window;
 }
 
+/// Gives the keyboard to the window `native` ([`native_window`]) from the message loop (Windows), as a click in it
+/// would.
+pub fn take_keyboard(native: usize) {
+    #[cfg(target_os = "windows")]
+    openarc_native::on_message_loop(move || {
+        // SAFETY: a window of this thread; a window gone meanwhile only makes the call fail.
+        unsafe { openarc_native::take_keyboard(native as *mut std::ffi::c_void) };
+    });
+    #[cfg(not(target_os = "windows"))]
+    let _ = native;
+}
+
 /// The AppKit view of a GPUI window (macOS).
 #[cfg(target_os = "macos")]
 fn ns_view(window: &Window) -> Option<*mut c_void> {

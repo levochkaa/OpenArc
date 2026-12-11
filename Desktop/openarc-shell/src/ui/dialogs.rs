@@ -809,6 +809,9 @@ mod imp {
         let request = Rc::new(request);
         cx.open_window(options, move |popup, cx| {
             crate::platform::own_popup(popup, owner, relative.x, relative.y);
+            // The keyboard, also when the app is not in front (Windows shows the window without it then): a
+            // page's beforeunload question that a reload asked takes its Escape and Return.
+            crate::platform::take_keyboard(crate::platform::native_window(popup) as usize);
             let make = |value: String, placeholder: String, secure: bool, cx: &mut App| {
                 cx.new(|cx| {
                     let mut field = TextInput::new(placeholder, cx);

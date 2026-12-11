@@ -331,6 +331,16 @@ pub unsafe fn place_owned_popup(popup: *mut c_void, owner: *mut c_void, x: f32, 
     unsafe { SetTimer(std::ptr::null_mut(), 0, 0, Some(place_pending_popups)) };
 }
 
+/// Gives the keyboard to `window`, a window of this thread, as a click in it would: a shell dialog shown while the
+/// app is not in front.
+///
+/// # Safety
+///
+/// `window` must be a live HWND of this thread.
+pub unsafe fn take_keyboard(window: *mut c_void) {
+    unsafe { SetFocus(window) };
+}
+
 /// Takes the activation back for the top-level window holding `view` when one of this process's windows nobody sees
 /// took it, as Chrome's hidden browser window does while a page loads in the background: whether it did. Another
 /// app's window, or one of ours on screen, keeps it.
