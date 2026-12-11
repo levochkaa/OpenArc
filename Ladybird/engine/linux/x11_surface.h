@@ -34,6 +34,9 @@ struct Event {
         DragMove,
         DragLeave,
         Drop,
+        // The window took another size (`width` × `height`) from its parent (Windows: the shell's holder fits its
+        // children to itself).
+        Resized,
     };
     Type type { Type::MouseMove };
     std::uint64_t window { 0 };
@@ -41,6 +44,8 @@ struct Event {
     int y { 0 };
     int root_x { 0 };
     int root_y { 0 };
+    int width { 0 };
+    int height { 0 };
     // 1 left, 2 middle, 3 right, 8 back, 9 forward.
     int button { 0 };
     // X's modifier and button state (ShiftMask, ControlMask, Mod1Mask, Mod4Mask, Button1Mask …).

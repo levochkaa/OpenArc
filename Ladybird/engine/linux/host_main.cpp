@@ -1372,6 +1372,13 @@ static void handle_window_event(OpenArcX11::Event const& event)
     case Type::Drop:
         page->view->enqueue_input_event(drag_event(event));
         break;
+    case Type::Resized:
+        if (event.width > 0 && event.height > 0 && page->size != Gfx::IntSize { event.width, event.height }) {
+            page->size = { event.width, event.height };
+            page->view->set_viewport(page->size);
+            paint_page(*page);
+        }
+        break;
     case Type::Focused:
         for (auto& entry : s_pages)
             entry.value->wants_focus = entry.value.ptr() == page;

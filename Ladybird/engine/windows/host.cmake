@@ -7,6 +7,8 @@ add_executable(openarc_ladybird_host
     linux/host_main.cpp
     linux/host_keys.cpp
     windows/win32_surface.cpp
+    # Declares Windows 10 and 11, without which a child window cannot be layered.
+    windows/openarc-ladybird.manifest
 )
 
 target_include_directories(openarc_ladybird_host PRIVATE

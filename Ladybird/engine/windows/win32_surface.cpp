@@ -676,6 +676,16 @@ LRESULT CALLBACK page_procedure(HWND window, UINT message, WPARAM wparam, LPARAM
     case WM_DROPFILES:
         post_drop(window, reinterpret_cast<HDROP>(wparam));
         return 0;
+    case WM_SIZE: {
+        // The shell's holder fits its children to itself; the page lays out at the new size.
+        Event event;
+        event.type = Event::Type::Resized;
+        event.window = reinterpret_cast<std::uint64_t>(window);
+        event.width = LOWORD(lparam);
+        event.height = HIWORD(lparam);
+        post(std::move(event));
+        return 0;
+    }
     case WM_NCDESTROY: {
         std::lock_guard lock { s_windows_lock };
         s_windows.erase(window);
@@ -819,9 +829,19 @@ std::uint64_t create_window(std::uint64_t parent, int width, int height)
         return 0;
     HWND window = nullptr;
     run_on_thread([&] {
-        window = CreateWindowExW(WS_EX_NOPARENTNOTIFY | WS_EX_ACCEPTFILES, page_class_name, L"",
+        // It fills the holder, as the holder fits the children it has when it changes size.
+        RECT holder {};
+        if (GetClientRect(reinterpret_cast<HWND>(parent), &holder) && holder.right > 0 && holder.bottom > 0) {
+            width = holder.right;
+            height = holder.bottom;
+        }
+        // Layered, so the window has a surface of its own: the shell's window draws with DirectComposition and
+        // has no redirection surface, where a child window's GDI drawing would not show.
+        window = CreateWindowExW(WS_EX_NOPARENTNOTIFY | WS_EX_ACCEPTFILES | WS_EX_LAYERED, page_class_name, L"",
             WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN, 0, 0, width > 0 ? width : 1, height > 0 ? height : 1,
             reinterpret_cast<HWND>(parent), nullptr, GetModuleHandleW(nullptr), nullptr);
+        if (window)
+            SetLayeredWindowAttributes(window, 0, 255, LWA_ALPHA);
         if (window) {
             std::lock_guard lock { s_windows_lock };
             auto state = std::make_unique<WindowState>();
