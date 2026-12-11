@@ -55,9 +55,12 @@ def main() -> None:
         "provides": ["www-browser"] if args.format == "deb" else ["webclient"],
         "depends": depends,
         # GTK draws Chrome's print and file dialogs; WebKitGTK is the system web view engine, loaded when present.
-        # and Mesa's EGL and drivers give GPUI's window a renderer where the GPU's own driver has none.
-        "recommends": (["xdg-utils", "libgtk-3-0 | libgtk-3-0t64", "libegl-mesa0", "libgl1-mesa-dri"]
-                       if args.format == "deb" else ["xdg-utils", "gtk3", "mesa-libEGL", "mesa-dri-drivers"]),
+        # and Mesa's EGL and drivers give GPUI's window a renderer where the GPU's own driver has none. Mesa's
+        # software Vulkan device draws where its software GL cannot hand frames to the X server (MIT-SHM refused).
+        "recommends": (["xdg-utils", "libgtk-3-0 | libgtk-3-0t64", "libegl-mesa0", "libgl1-mesa-dri",
+                        "mesa-vulkan-drivers"]
+                       if args.format == "deb" else ["xdg-utils", "gtk3", "mesa-libEGL", "mesa-dri-drivers",
+                                                     "mesa-vulkan-drivers"]),
         "suggests": ["libwebkit2gtk-4.1-0"] if args.format == "deb" else ["webkit2gtk4.1"],
         "contents": contents,
         "scripts": {

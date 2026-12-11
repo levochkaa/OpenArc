@@ -205,7 +205,7 @@ On a Mac the script copies the checkout's files to the build host (`OPENARC_DESK
    default), and the `.zsync` from `zsyncmake`; the .deb and .rpm with nfpm (pinned, downloaded into
    `~/openarc-release/tools`). Their dependencies come from the libraries the ELF files load and do not carry
    (`depends.py`: the build host's packages for the .deb, sonames for the .rpm), plus EGL, which GPUI opens itself;
-   Mesa's EGL and drivers, GTK (Chrome's dialogs) and `xdg-utils` are recommended and WebKitGTK suggested.
+   Mesa's EGL, GL and Vulkan drivers, GTK (Chrome's dialogs) and `xdg-utils` are recommended and WebKitGTK suggested.
 4. **feed**: `desktop-linux.json` with `openarc-update-tool`, listing every package with its size, SHA-256 and
    Ed25519 signature by the release key (the Sparkle key; export it with Sparkle's `generate_keys -x FILE` for
    `--key-file`, or set `OPENARC_UPDATE_KEY_FILE` or `OPENARC_UPDATE_PRIVATE_KEY`), linked through the server's
