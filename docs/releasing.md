@@ -19,7 +19,7 @@ Every stable and beta release publishes four app editions, each bundling a diffe
 | `ladybird` | Ladybird | `OpenArc-Ladybird-<version>-<build>` | `appcast-ladybird.xml` |
 | `webkit` | none | `OpenArc-WebKit-<version>-<build>` | `appcast-webkit.xml` |
 
-In a zip, the Chrome engine takes about 163 MB, Ladybird 74 MB, and the rest of the app about 15 MB, so `chrome` is about 178 MB, `full` about 250 MB, `ladybird` 88 MB and `webkit` 14 MB. Every edition also carries the GPUI shell (`Contents/Frameworks/libopenarc_desktop.dylib`, [gpui-shell.md](gpui-shell.md)), which Settings ▸ General ▸ Interface switches to; it adds about 13 MB to each zip. The shell runs on the Chrome engine, and on WebKit in an edition without it.
+Zipped without the GPUI shell, a dry run in December 2026 gave `chrome` 176 MB, `full` 256 MB, `ladybird` 112 MB and `webkit` 20 MB. Every edition also carries the GPUI shell (`Contents/Frameworks/libopenarc_desktop.dylib`, [gpui-shell.md](gpui-shell.md)), which Settings ▸ General ▸ Interface switches to; it adds about 13 MB to each zip. The shell runs on the Chrome engine, and on WebKit in an edition without it.
 
 `chrome` is the default edition: the website's download button uses its disk image, and its appcast also goes up as the release's main `appcast.xml`. The other editions are published on the GitHub release page. The release index (`/v1/releases`) derives each asset's `edition` from its name: pre-edition releases published one full bundle as `OpenArc-<version>-<build>`, labeled `full`, and releases from before the Chrome engine replaced CEF also carry `OpenArc-CEF-…`, labeled `cef`.
 
