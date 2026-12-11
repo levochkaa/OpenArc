@@ -2,7 +2,7 @@
 
 Manual Close for a Today tab waits for the engine outcome. `BrowserChromeModel` installs a request nonce before `requestCloseTab`, including when an engine-less tab can finish immediately. Admission leaves the logical tab intact. Repeated requests for the same pending tab are ignored.
 
-The CEF bridge handles a manual close's `beforeunload` dialog with a native confirmation. Return and sheet-scoped Escape keep the tab. Missing presentation context or an existing sheet cancels safely. Browser identity and request nonce reject stale replies. Accepting the dialog is not completion: only `OnBeforeClose` reports `.closed`. `DoClose` tears down the embedded view and is not the model's deletion boundary.
+Manually closing a Chrome engine page runs `beforeunload` (showing Chrome's own dialog over the page), pagehide, and unload before closing (`runsUnloadHandlersOnClose`). Stay on Page keeps the tab and reports `.cancelled` (`chromePageDidCancelClose:`). Browser identity and a request nonce reject stale replies. Leaving the page does not count as completion; only the page's close (`webKitPageDidRequestClose:`) reports `.closed`. Pages without unload handlers close immediately.
 
 Cancellation clears the request without deleting the tab or registering a close action. Independent URL, metadata, readiness and selection changes remain current. Navigation accepted before the request resumes after cancellation. Pin/Favorite promotion during a pending Today Close retains the persistent identity and makes its closed engine dormant. Remote or structural removal supersedes local confirmation without a second local action.
 
@@ -66,4 +66,4 @@ Structural deletion, remote force-close and window/quit approval retain separate
 
 Model tests use real SQLite with controlled engine outcomes. They cover atomic Archive/deletion, rollback/FIFO Retry, fresh-ID consumption, multiple Undo/Redo, cancellation, new actions during pending transitions, original creation references, missing entries, dormant engines, closure Retry, cross-Space folders and live-URL projection with pending creation. Store tests cover exact Archive replay after later edits. The HTTP scenario uses two production sync clients and PostgreSQL for SQL failure, immutable lost-ACK replay, restoration, Redo, reopen and tombstone dominance.
 
-Native confirmation tests inject presentation and key events. These seams do not demonstrate a real page's CEF `beforeunload`, native sheet interaction or live callback sequence. The product browser and Helper remain unlaunched.
+These seams do not exercise a real page's `beforeunload` on the Chrome engine, Chrome's dialog, or the live callback sequence. The product browser remains unlaunched.

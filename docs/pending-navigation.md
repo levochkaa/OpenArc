@@ -14,18 +14,18 @@ Before a remote tab is ready, newer snapshots update its queued target by runtim
 
 ## Engine ordering
 
-The app-owned bridge creates CEF with an empty initial URL while retaining the requested logical URL for runtime selection. Pinned CEF supports this: Alloy skips its initial load for an empty URL (`alloy_browser_host_impl.cc:146–154`); Chrome maps it to `chrome://ignore` to suppress navigation (`chrome_browser_host_impl.cc:31–42`). This avoids CEF scheduling the original URL after `OnAfterCreated` over a newer address.
+The tab controller creates each tab's page with an empty address (`pageWithURLString:@""` on the Chrome engine and Ladybird; WebKit pages start blank) and keeps the requested logical URL for runtime selection. That way, the engine never loads the original URL over a newer address once the page joins the tab.
 
 Each runtime record retains one latest URL and at most one posted drain. The task holds a weak controller and runtime ID, then reads the current record when it executes. Creating/failed records retain their target. The first load waits for the Swift driver's readiness acknowledgement: model `ready` is delivered before any app navigation begins. Close/shutdown invalidates the record or marks it closing, so a posted task cannot load a canceled tab. A ready callback arriving after model termination force-closes that record before the driver's ACK, including remote records not yet represented by a model tab. Retry keeps the same runtime identity and resets the initial gate.
 
 Only bootstrap address reports before the first app navigation are suppressed. There is no URL blacklist or requirement for an exact target callback, which would discard redirects and break Back. Ready navigation retains committed-address semantics; Reload keeps a queued address and valid Back/Forward or Stop can cancel it.
 
-Background targets never select another tab. The app CEF focus handler rejects navigation focus for a background/removed record. Creation, attachment and closure visibility updates also avoid focusing the active page on behalf of a background tab. This is distinct from the still-unverified foreground focus behavior described in `tab-creation-lifecycle.md`.
+Background targets never select another tab. A focused page selects its tab only if it is a visible pane (`handleFocusForTabID:`); background and removed records are ignored. Visibility updates on creation, attachment, and closure also avoid focusing the active page for a background tab. This is separate from the still-unverified foreground focus behavior in `tab-creation-lifecycle.md`.
 
 ## Evidence boundaries
 
 SQLite/model tests cover local FIFO writes and reopen, ordinary creation before callbacks, canceled creation, pinned/Favorite reopen, remote supersession before and after allocation, explicit local precedence, live-page preservation and redirects. A localhost scenario uses both real coordinators, session stores, server and PostgreSQL for remote A→B, local C and pending-child deletion.
 
-The actual Objective-C++ queue, CEF bootstrap and focus hooks are compiled and reviewed against the pinned sources. Fake-driver tests do not prove physical CEF navigation, load timing or native focus. No OpenArc/Helper launch or vendor CEF/Chromium change is part of this slice.
+The Objective-C++ queue and focus hooks are compiled and reviewed. Fake-driver tests do not prove physical navigation on the Chrome engine, load timing, or native focus. This slice includes no OpenArc launch or Chromium changes.
 
-Cancelable page close remains a separate defect: CEF can cancel `CloseBrowser(false)` after `beforeunload`, while the model and extension controllers already abandon that runtime identity. The bridge also keeps its closing gate set. This slice does not establish a functioning “stay on page” flow; that needs coordinated close approval before removing the logical tab.
+Manually closing a Chrome engine page runs its `beforeunload`; Stay on Page keeps the tab and reports `.cancelled` (`chromePageDidCancelClose:`, [confirmed-tab-close.md](confirmed-tab-close.md)). Other close sources do not wait for page approval.

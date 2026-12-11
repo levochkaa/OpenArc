@@ -103,9 +103,9 @@ The desktop delegate requires an active app, complete logical restoration/projec
 
 Never-bound profiles keep the hourly local timer, 30-day default and current-Space scope. Local sweeps now confirm one candidate at a time, recheck eligibility/ownership on final closure and atomically insert durable Archive with the deletion. A tab used or otherwise disqualified during closure retains its stable identity with a replacement engine. First sync adoption waits for failed local persistence to recover. See `confirmed-tab-close.md` for the transaction and lifecycle policy.
 
-The desktop model records outgoing/incoming ready-tab viewing, a final app-resign instant and monotonic whole-second activity. It carries already-merged remote activity into live-engine projections, protects selected stable sync IDs, blocks scheduling during pending creation/restoration/projection or failed writes, and stops sync runtime on closure/background. Foreground activity is app-level across open profile windows; key-window focus is not inferred. These are model/console-test seams, not evidence of a launched CEF runtime.
+The desktop model records outgoing/incoming ready-tab viewing, a final app-resign instant and monotonic whole-second activity. It carries already-merged remote activity into live-engine projections, protects selected stable sync IDs, blocks scheduling during pending creation/restoration/projection or failed writes, and stops sync runtime on closure/background. Foreground activity is app-level across open profile windows; key-window focus is not inferred. These are model/console-test seams, not evidence of a launched Chrome engine.
 
-Controlled clocks, scene callbacks and hosted native menu actions do not establish physical gestures, actual OS background execution or completely offline cross-device protection. Physical desktop Archive interaction, CEF restoration and large-profile import/replay profiling remain unverified.
+Controlled clocks, scene callbacks and hosted native menu actions do not establish physical gestures, actual OS background execution or completely offline cross-device protection. Physical desktop Archive interaction, Chrome engine restoration and large-profile import/replay profiling remain unverified.
 
 
 ## Native desktop Archive
@@ -120,4 +120,4 @@ Pending session writes or incomplete logical projection block Restore. Storage f
 
 Recovery imports notify the Archive window even when the active tab snapshot does not change. Cmd+W closes that auxiliary window; Cmd+F focuses its search. Closing the owner closes its Archive, and closing Archive cancels actions that have not started. Already admitted database operations may finish.
 
-This surface exposes stored local/server recovery, including confirmed manual Close and never-bound automatic archival. Bound automatic expiry remains explicit opt-in through the native controls above. Broader persistent-tab and window/quit beforeunload policy remains separate work. Offscreen AppKit tests and fake-driver restoration do not establish a launched CEF page or physical keyboard/pointer behavior.
+This surface exposes stored local/server recovery, including confirmed manual Close and never-bound automatic archival. Bound automatic expiry remains explicit opt-in through the native controls above. Broader persistent-tab and window/quit beforeunload policy remains separate work. Offscreen AppKit tests and fake-driver restoration do not establish a launched Chrome engine page or physical keyboard/pointer behavior.

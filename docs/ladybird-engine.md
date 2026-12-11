@@ -2,11 +2,12 @@
 
 OpenArc can run every page on [Ladybird](https://ladybird.org), an independent engine with its own HTML, CSS and
 JavaScript, with no Chromium loaded. Settings ▸ General ▸ Engine ▸ Ladybird turns it on. It is stored as a flag of its
-own (`BrowserLadybirdEngine`), as WebKit's is ([webkit-engine.md](webkit-engine.md)), and choosing one clears the other;
-picking CEF or Chrome again clears both and goes back to that engine ([chrome-engine.md](chrome-engine.md)). The
-pop-up offers Ladybird only in a bundle that carries it. Open pages switch to Ladybird immediately without a relaunch: Ladybird starts inside a process running CEF, the Chrome engine, or WebKit ([engine-switching.md](engine-switching.md)). `--openarc-engine=ladybird` (or `cef`, `chrome`, `webkit`) overrides the setting
-for one launch. A bundle without the framework runs Ladybird's choice on the Chromium engine, or on WebKit when it
-carries no CEF either.
+own (`BrowserLadybirdEngine`), as WebKit's is ([webkit-engine.md](webkit-engine.md)), and choosing one clears the
+other; picking Chrome again clears both and returns to the Chrome engine ([chrome-engine.md](chrome-engine.md)). The
+pop-up offers Ladybird only when the bundle includes it. Open pages switch to Ladybird immediately without a relaunch:
+Ladybird starts inside a Chrome-engine or WebKit process ([engine-switching.md](engine-switching.md)).
+`--openarc-engine=ladybird` (or `chrome`, `webkit`) overrides the setting for one launch. Without the framework,
+selecting Ladybird falls back to the Chrome engine, or to WebKit if the bundle has no Chrome engine.
 
 ## Why
 
@@ -17,11 +18,12 @@ carries no CEF either.
 
 ## Shape
 
-- **One bundle, several engines.** The app bundle carries `OpenArc Ladybird.framework` beside CEF and the Chrome
-  engine; the `ladybird` release edition carries it without either ([releasing.md](releasing.md#editions)). The app never links it: `main()` (`Sources/Browser/BrowserMain.mm`) asks `BrowserEngineChoice` which engine
-  this launch runs on and, for Ladybird, `BrowserRunLadybirdEngine`
-  (`Sources/Browser/LadybirdEngine/BrowserLadybirdEngineMain.mm`) `dlopen`s the framework and hands the process to
-  `OpenArcLadybirdEngineMain`, which runs start to quit. Neither CEF nor Chrome's framework loads.
+- **One bundle, several engines.** The app bundle carries `OpenArc Ladybird.framework` alongside the Chrome engine;
+  the `ladybird` release edition omits the Chrome engine ([releasing.md](releasing.md#editions)). The app never links
+  the framework: `main()` (`Sources/Browser/BrowserMain.mm`) queries `BrowserEngineChoice` for the launch engine. For
+  Ladybird, `BrowserRunLadybirdEngine` (`Sources/Browser/LadybirdEngine/BrowserLadybirdEngineMain.mm`) `dlopen`s the
+  framework and hands the process to `OpenArcLadybirdEngineMain`, which runs until quit. Chrome's framework does not
+  load.
 - **The framework.** `Versions/A/OpenArc Ladybird` is OpenArc's layer linked with Ladybird's libraries;
   `Versions/A/Libraries` holds those libraries and the vcpkg ones they load (Skia, ICU, HarfBuzz, curl, FFmpeg …);
   `Versions/A/Helpers` holds Ladybird's helper processes (WebContent, RequestServer, Compositor, ImageDecoder,
@@ -34,8 +36,8 @@ carries no CEF either.
   copies into the Ladybird tree with `BrowserChromeEngine.h`. A Ladybird page is a `BrowserChromePage`, so
   `BrowserTabController` keeps it in `TabRecord.peerPage` and shows, navigates, finds, mutes, captures, prints and
   moves it between windows, and takes its popups, keys, link status, downloads and crashes, through the code Chrome
-  engine pages already use. `BrowserUsesLadybirdEngine()` marks what differs; `BrowserUsesCEF()` is 0, so no call
-  into CEF runs.
+  engine pages already use. `BrowserUsesLadybirdEngine()` marks what differs; `BrowserUsesChromium()` is 0, so no
+  call into Chromium runs.
 - **The layer** (`Ladybird/engine/openarc` and `Ladybird/engine/appkit`, built as the CMake target
   `openarc_ladybird`). It takes the place of Ladybird's Hub process, which runs the browser for Ladybird's own Qt UI:
   OpenArc's process runs `WebView::Application` and a `ViewImplementation` for each page itself, so Ladybird's Qt UI
@@ -163,8 +165,8 @@ The Mac's framework builds on the Mac, so `script/ladybird_engine.sh` builds the
 | Package | `./script/ladybird_engine.sh package` | Puts `OpenArc Ladybird.framework` together in `~/ladybird-engine/dist`: the layer, helpers, libraries, resources and licenses, with their load paths set for the framework, signed ad hoc. |
 | Copy | `./script/ladybird_engine.sh pull` | Copies it to `ThirdParty/ladybird-engine/export` of the primary checkout. |
 
-`all` runs every step. Then `./build.sh build` stages the framework (`script/stage_cef_bundle.sh`; it also goes into
-a bundle without CEF, `OPENARC_STAGE_CEF=0`; `OPENARC_STAGE_LADYBIRD_ENGINE=0` leaves it out) and signs its
+`all` runs every step. Then `./build.sh build` stages the framework (`script/stage_engines.sh`; it also goes into
+a bundle without Chromium, `OPENARC_STAGE_CHROMIUM=0`; `OPENARC_STAGE_LADYBIRD_ENGINE=0` leaves it out) and signs its
 libraries, helpers and the framework with the app's identity; `script/sign_release_app.sh` signs them for release.
 `script/smoke_test.sh <app> --engine ladybird` checks a build on Ladybird ([smoke-test.md](smoke-test.md)).
 

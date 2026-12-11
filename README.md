@@ -45,8 +45,8 @@ OpenArc is an open-source browser for macOS, with an app for iPhone and iPad. It
 
 | Path | Contents |
 | --- | --- |
-| `Sources/Browser` | macOS app: Swift and AppKit, Objective-C++ where it talks to CEF |
-| `Sources/Helper`, `Sources/Shared` | CEF helper processes and code shared with them |
+| `Sources/Browser` | macOS app: Swift and AppKit, Objective-C++ where it talks to Chromium |
+| `Sources/Shared` | Page scripts and protected media code the app shares with the Chrome engine's renderer |
 | `Sources/BrowseriOS` | iPhone and iPad app, on the App Store |
 | `Chromium` | The Chrome engine: OpenArc's layer, patches and overrides for a plain Chromium checkout, and its version (`VERSION`) |
 | `Backend` | Rust server for accounts, sync, and shared links at `api.openarc.su` ([README](Backend/README.md)) |

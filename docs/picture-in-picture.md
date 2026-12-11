@@ -1,8 +1,8 @@
 # Picture in Picture
 
 A video moved to Picture in Picture plays in Chromium's own window, which draws the video, and OpenArc draws the
-controls over it in a clear panel of its own. CEF and the Chrome engine share this: both take the same override of
-Chromium's window. WebKit pages use the system's Picture in Picture and keep its controls.
+controls over it in a clear panel of its own, through an override of Chromium's window
+(`Chromium/chromium_src/chrome/browser/ui/views/overlay`). WebKit pages use the system's Picture in Picture and keep its controls.
 
 ## The window
 

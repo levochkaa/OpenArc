@@ -69,7 +69,7 @@ The GPUI shell ([gpui-shell.md](gpui-shell.md)) serves the same socket and proto
 
 ## Engines
 
-The commands work alike on every engine. Chromium pages (CEF, the Chrome engine) answer DevTools' DOM, accessibility
+The commands work alike on every engine. Chrome engine pages answer DevTools' DOM, accessibility
 and input methods. WebKit and Ladybird pages answer scripts and screenshots; the tab controller turns DevTools' input
 methods into AppKit events in their web view (`BrowserPeerPageInput`), so clicks count as the person's own and open
 what needs a gesture, and `snapshot`, refs and selectors come from a script that reads the page's DOM and keeps its

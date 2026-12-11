@@ -26,7 +26,7 @@ Median milliseconds (three samples per completed cell):
 
 The baseline and first optimized run completed 25/26 applicable cells; the unchanged optimized repeat completed 26/26. Draining 100 rows at 1,000 tabs was incomplete in the first two runs, so no comparable median exists. The repeat measured 8,300.2 ms for that drain. Incomplete samples are retained in the raw reports, not treated as completed results.
 
-Capture improved consistently for 1,000/5,000 tabs across both optimized runs. Pull/ACK varied substantially on unchanged code; these runs do not establish a stable speedup for those paths or identify the source of variance. All measurements include synchronous SQLite work on MainActor. Even the improved capture remains above a frame interval for large sessions. This is not live drag/CEF proof or a Release performance guarantee.
+Capture improved consistently for 1,000/5,000 tabs across both optimized runs. Pull/ACK varied substantially on unchanged code; these runs do not establish a stable speedup for those paths or identify the source of variance. All measurements include synchronous SQLite work on MainActor. Even the improved capture remains above a frame interval for large sessions. This is not live drag/Chrome engine proof or a Release performance guarantee.
 
 Remaining costs include full snapshot writes and baseline coding, sorting/scanning entities per pending semantic operation, and replaying the queue tail after each ACK. No queue/receipt compaction or background persistence was introduced. Preserve FIFO ordering, account isolation, failed-write recovery and immutable payloads in the next architectural step.
 

@@ -1,27 +1,26 @@
 # Switching engines while the app runs
 
-Settings ▸ General ▸ Engine (CEF, Chrome, WebKit, Ladybird: the engines the bundle carries) moves open pages to the chosen engine without a relaunch whenever the running process supports it:
+Settings ▸ General ▸ Engine (Chrome, WebKit, Ladybird — whichever the bundle carries) moves open pages to the chosen engine without a relaunch when the running process supports it:
 
 - WebKit is the system framework and loads into any process.
-- Ladybird starts inside a process launched on CEF, the Chrome engine, or WebKit. `BrowserLoadLadybirdEngine` (`Sources/Browser/LadybirdEngine/BrowserLadybirdEngineMain.mm`) loads its framework and calls `OpenArcLadybirdEngineStart` (`Ladybird/engine/openarc/engine_main.mm`), which creates Ladybird's application without running its own loop. Ladybird shares the host run loop: a run loop observer processes its event queue on each turn, and Ladybird never stops the loop. At exit, the app keeps the Ladybird application instead of destroying it—static destructors run after its event queue is gone, and destroying it there crashed. Its helper processes exit when their connections close.
-- CEF and the Chrome engine load only at launch, and never together: each is a full Chromium instance with its own allocator and process setup. Switching to the one this process did not launch with—or to either after launching on WebKit or Ladybird—offers a relaunch, as every engine change did before.
+- Ladybird starts inside a process launched on the Chrome engine or WebKit. `BrowserLoadLadybirdEngine` (`Sources/Browser/LadybirdEngine/BrowserLadybirdEngineMain.mm`) loads its framework and calls `OpenArcLadybirdEngineStart` (`Ladybird/engine/openarc/engine_main.mm`), which creates Ladybird's application without running its own loop. Ladybird shares the host run loop: a run loop observer processes its event queue on each turn, and Ladybird never stops the loop. At exit, the app keeps the Ladybird application instead of destroying it—static destructors run after its event queue is gone, and destroying it there crashed. Its helper processes exit when their connections close.
+- The Chrome engine loads only at launch (a full Chromium instance with its own allocator and process setup). Switching to it after launching on WebKit or Ladybird offers a relaunch.
 
 | Launched on | Switches without a relaunch to | Needs a relaunch |
 | --- | --- | --- |
-| CEF | WebKit, Ladybird, back to CEF | the Chrome engine |
-| Chrome engine | WebKit, Ladybird, back to the Chrome engine | CEF |
-| WebKit | Ladybird, back to WebKit | CEF, the Chrome engine |
-| Ladybird | WebKit, back to Ladybird | CEF, the Chrome engine |
+| Chrome engine | WebKit, Ladybird, back to the Chrome engine | nothing |
+| WebKit | Ladybird, back to WebKit | the Chrome engine |
+| Ladybird | WebKit, back to Ladybird | the Chrome engine |
 
-`--openarc-engine=` still picks the launch engine for one launch.
+`--openarc-engine=` sets the launch engine for one launch; `cef` (the Chromium engine in earlier versions) maps to `chrome`.
 
 ## Shape
 
-- `BrowserActivePageEngine()` returns the engine new pages open on (the launch engine at first). `BrowserActivatePageEngine()` changes it, loads Ladybird first when needed, and posts `BrowserEngineChoice.activeEngineDidChangeNotification`. `BrowserUsesWebKitEngine()` and `BrowserUsesLadybirdEngine()` follow the active engine; `BrowserUsesCEF()` and `BrowserUsesChromeEngine()` report which Chromium loaded at launch and guard every call into it.
-- The pop-up writes the same keys the engine toggles did (`BrowserEngineChoice.setPreferredEngine`: `BrowserChromiumEngine` for CEF or Chrome, and the `BrowserWebKitEngine` and `BrowserLadybirdEngine` flags), then `BrowserEngineChoice.applyPreferredEngine()` runs; when it returns false, Settings offers the relaunch.
+- `BrowserActivePageEngine()` returns the engine for new pages (initially the launch engine). `BrowserActivatePageEngine()` changes it, loads Ladybird first if needed, and posts `BrowserEngineChoice.activeEngineDidChangeNotification`. `BrowserUsesWebKitEngine()` and `BrowserUsesLadybirdEngine()` track the active engine; `BrowserUsesChromium()` reports whether the Chrome engine loaded at launch and guards every Chromium call.
+- The pop-up writes the same keys as the old engine toggles (`BrowserEngineChoice.setPreferredEngine`: `BrowserChromiumEngine` for Chrome, plus the `BrowserWebKitEngine` and `BrowserLadybirdEngine` flags), then calls `BrowserEngineChoice.applyPreferredEngine()`; if it returns false, Settings offers a relaunch. At launch, `migrateStoredChromiumEngine` converts a missing or `cef` `BrowserChromiumEngine` value to `chrome`.
 - The GPUI shell's pop-up writes the same keys, then calls `engine::apply_preferred_engine`; when it returns false, the shell offers the relaunch ([gpui-shell.md](gpui-shell.md)).
 - Each `BrowserTabController` moves every page drawn by another engine to the new engine at its displayed address (`moveTabsToActiveEngine`), using the same `switchTabWithID:toEngine:` path as site rules. A tab without a page gets one on the new engine when it wakes. Pages reload: scroll position, typed form input, and back/forward history stay with the old page.
-- Peek cards and small windows require CEF as the active engine; on other engines they open as tabs. Developer Tools and downloads follow their page's engine.
+- Peek cards and small windows require the Chrome engine as the active engine; on WebKit and Ladybird their links open as tabs. Developer Tools and downloads use their page's engine.
 
 ## The GPUI shell
 

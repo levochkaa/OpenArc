@@ -16,7 +16,7 @@ Installs start only from the user: a tap on Add to OpenArc over an extension's s
 ### Chrome Web Store
 
 1. `BrowserWebExtensionStoreItem(pageURL:)` takes the 32-letter ID (`a`–`p`) from `chromewebstore.google.com/detail/<slug>/<id>` or the older `chrome.google.com/webstore/detail/…`.
-2. The package comes from Google's update service: `https://clients2.google.com/service/update2/crx?response=redirect&prodversion=158.0.8127.108&acceptformat=crx2,crx3&x=id%3D<id>%26uc`. `prodversion` is the Chromium version of the exported CEF, so the store serves packages that run there. The version lives in `CHROMIUM_VERSION` in `Core/openarc-core/src/extensions/store.rs`; update it with the exported CEF.
+2. The package comes from Google's update service: `https://clients2.google.com/service/update2/crx?response=redirect&prodversion=158.0.8127.108&acceptformat=crx2,crx3&x=id%3D<id>%26uc`. `prodversion` matches the Chrome engine's Chromium version (`Chromium/VERSION`) so the store serves compatible packages. Set it via `CHROMIUM_VERSION` in `Core/openarc-core/src/extensions/store.rs` whenever `Chromium/VERSION` changes.
 3. `BrowserCRXPackage.verify` checks the CRX3:
    - magic `Cr24`, version 3, and a protobuf header that fits the file;
    - the signed header data's 16-byte ID equals the page's ID;
@@ -103,7 +103,7 @@ The action list: the page menu's Extensions row on iPhone, the Extensions button
 
 AMO add-ons install for the selected Space's profile from View › Add Add-on to WebKit Pages on an AMO add-on page (in either engine), with an alert as the prompt; View › Add-ons in WebKit Pages lists them and removes one after asking.
 
-The profile's key is its Chromium data folder: `<CEF-root>/Default` for the window's own profile, `<CEF-root>/<folder>` for a Space's.
+A profile's key is its Chromium data folder: `<chromium-root>/Default` for the window's own profile, `<chromium-root>/<folder>` for a Space's. `<chromium-root>` is `~/Library/Application Support/OpenArc/CEF` (`CEF-<suffix>` for an isolated copy), kept from earlier versions so existing user data stays in place.
 
 ### The GPUI shell's WebKit pages
 

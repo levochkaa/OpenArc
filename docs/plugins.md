@@ -24,8 +24,8 @@ Rust core; the Mac app draws and wires it in AppKit. The GPUI shell calls the sa
   the person's files. `script/smoke_test.py` deletes the copy's folder afterwards.
 
 What OpenArc makes from these files lives beside the engine's profiles, never in the config folder:
-`Application Support/OpenArc/Userscripts[-suffix]/extension` and `Application Support/OpenArc/Plugins[-suffix]/`
-(`plugins.json` with what is on and approved, each plugin's `storage.json`).
+`Application Support/OpenArc/Plugins[-suffix]/` (`plugins.json` with what is on and approved, each plugin's
+`storage.json`).
 
 Swift: `BrowserConfigFolder` and `BrowserFolderWatcher` (FSEvents, file-level, on the main queue).
 
@@ -62,22 +62,16 @@ document.documentElement.dataset.promos = "hidden";
 `Core/openarc-userscripts` (shared by the core and the `openarc` tool) reads the header and makes the files;
 `Core/openarc-core/src/userscripts.rs` exports `core_userscripts_read_folder`.
 
-- **Chromium pages (CEF):** one Manifest V3 extension with content scripts only, `manifest.json` and
-  `scripts/<slug>.js`, whose version follows a generation counter. `BrowserUserScripts` writes it in place (its path,
-  and so its id, never changes) and loads it into the Chromium profile of every open window with
-  `OpenArcLoadUnpackedExtension`, a new export of the CEF fork
-  (`Chromium/chromium_src/cef/libcef/browser/chrome/extensions/chrome_extension_util.cc`). The load is marked as
-  DevTools makes one (`set_installed_via_cdp`), so it needs no Developer Mode and the profile forgets it at the next
-  start, when OpenArc loads the current scripts again. Incognito profiles never get it. OpenArc's extension lists
-  leave it out by id (`BrowserUserScripts.chromiumExtensionID`).
 - **WebKit pages:** the same code as `WKUserScript`s, at document start or end as the header asks, in the page's
   world or `WKContentWorld.world(name: "OpenArcUserScripts")`; `document-idle` waits for `load`.
 - Each script's code is wrapped in a guard that checks the address with the script's rules, so a broader engine match
   (`<all_urls>` for `@include` globs) never runs it where it shouldn't.
-- **Chrome engine pages:** the engine runs no extension of OpenArc's, so its pages ask
-  `BrowserPageScripts.userScriptsProvider` as each document starts, with the Boosts (`DocumentStartScripts`), and run
-  each script's `document_start_source`, which waits for its `@run-at` itself. They run in the page's world, whatever
-  `@inject-into` asks.
+- **Chrome engine pages:** The engine loads no OpenArc extension. At document start, each page queries
+  `BrowserPageScripts.userScriptsProvider` alongside Boosts (`DocumentStartScripts`) and runs each script's
+  `document_start_source`, which handles its own `@run-at` timing. Scripts run in the page's world regardless of
+  `@inject-into`. Earlier versions loaded these scripts into Chromium profiles as a generated extension;
+  `BrowserUserScripts` deletes that folder and removes it from each profile (`removeLeftoverExtension`) so scripts do
+  not run twice.
 - **Ladybird pages:** Ladybird has no way to run a script as a document starts, so the tab runs each script's
   `loaded_source` once the page has loaded: at most once per document, in the main frame, in the page's world.
   `document-start` scripts therefore run late there.
@@ -274,11 +268,10 @@ these modules directly instead of through UniFFI. Nothing in the core depends on
 
 1. **Config folder.** `config_folder::config_directory(CoreConfigEnvironment { platform, home, xdg_config_home,
    app_data, override_directory, runtime_suffix })`, and a file watcher of its own (`notify` or GPUI's).
-2. **Userscripts.** `userscripts::read_folder(files, generation)` gives the scripts and the extension's files; write
-   them to the profile's sibling folder and load it with the same CEF export the Mac app uses
-   (`OpenArcLoadUnpackedExtension`, `OpenArcCopyUnpackedExtensionStatusJSON`, `OpenArcRemoveExtension`), which
-   `Desktop/openarc-cef`'s shim can declare as it declares CEF's C API. On Windows and Linux the CEF fork needs the
-   same override built for those targets. A WebKit-less shell ignores `webkit_source`.
+2. **Userscripts.** `userscripts::read_folder(files, generation)` returns the scripts. Chrome engine pages run
+   `document_start_source` at document start alongside Boosts; WebKit pages run `webkit_source`; Ladybird pages run
+   `loaded_source` after document load (matching `Desktop/openarc-shell/src/userscripts.rs`). No engine uses
+   `extension_files` anymore. A WebKit-less shell ignores `webkit_source`.
 3. **Themes.** `chrome_theme::parse` and `config_theme_name`/`config_with_theme`; map each role in
    `chrome_theme::COLOR_ROLES` onto `ui/theme` (the names are the AppKit interface's; a role the shell doesn't draw
    can be skipped), the metrics onto its sidebar row height, spacing, radius and width, `type` onto its fonts,
