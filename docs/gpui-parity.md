@@ -2583,8 +2583,8 @@ Windows'
 that page's receiver for the security domain's events was added before `SetNewWindow` gave the request its web view,
 after which it heard nothing (one event at creation, none for any later navigation). The receiver is added after it
 now: the steps up to the opened page and its navigation to example.com failed 2 of 2 before, passed 5 of 5 after (4
-certificates). The full Windows run could not be repeated after that: Windows Update restarted the laptop at 05:29
-and it stays at the lock screen, so the steps that need the foreground fail (`shortcut-from-page`).
+certificates). The full Windows run, repeated once the laptop was unlocked (2026-12-11, midday): 50 of 50 steps,
+`certificates` and `shortcut-from-page` included.
 
 Checked live on Linux (WSL, Xvfb, 2026-12-10, launched on CEF): 21 of 21 steps. It found what kept WebKitGTK's
 pages from loading in that process: Chromium's fork handler gives every child of the browser process a new stack
@@ -2647,8 +2647,26 @@ Chrome engine's sign-in steps; `ladybird-handover-sign-in` passes, run alone and
 failure did not come back). Windows' pages now take an input method's composition as marked text, text and links
 dragged from other apps (OLE) and a touchpad's fractions of a notch as pixels; `windows_check.py` has their steps
 (`checks.ladybird_steps`' `input_steps`, `engine-input.html`). `ladybird-wheel-fraction` and `-sideways` pass (a
-third of a notch scrolls 40 pixels down, and sideways). `ladybird-drop-text`, `-drop-link` and `ladybird-ime-*`
-need the system's pointer and keyboard (a drag from a window of the check's own, the Korean input method built into
-Windows) and were not played: Windows Update restarted the laptop to its lock screen, and the check's actions refuse
-while the screen is locked. Left on Windows: those steps, the renderer sandbox, the camera and the audio device list
-(Ladybird has none on Windows yet), and GPU presentation, as on Linux.
+third of a notch scrolls 40 pixels down, and sideways). Played on the unlocked laptop (2026-12-11, midday):
+`ladybird-drop-text` and `-drop-link` pass. Neither had ever worked: Ladybird keeps only files of a drag from
+another app in its drag data store, so it ended the drop of text or a link canceled and the view never heard of it
+(`drop-from-other-apps.patch` hands the view such a drop, [ladybird-engine.md](ladybird-engine.md)); and the check's
+action that runs in the desktop session dropped the link's drag, its command past the 261 characters a scheduled
+task holds (a batch file runs a longer one now). `ladybird-ime-*` stay unplayed: the laptop has only the Russian and
+English keyboards, and the Korean keyboard alone types plain letters (the input method comes with Korean added in
+Settings); the step says so now instead of typing "gks". The check's actions that need the front window press Alt
+first when Windows refuses it (an app of the person's came forward since). Left on Windows: the input method steps,
+the renderer sandbox, the camera and the audio device list (Ladybird has none on Windows yet), and GPU presentation,
+as on Linux.
+
+The whole Windows scenario on the Chrome engine with Ladybird, on the unlocked laptop (2026-12-11, midday): 158 of
+162 steps (141 of 155 on the locked desktop before). A page's beforeunload question that a reload asked took no
+Escape or Return: Windows shows a dialog without the keyboard while another app is in front, so the page kept it;
+the shell's dialogs take the keyboard of their thread as they open, and `beforeunload-*`, the HTTP sign-in, print
+and Developer Tools steps after them pass. `link-status` passes with the real pointer. Restart and Update on the
+update toast, clicked with the real pointer over the opened toast (it opens only while the window is active), quits
+the app and starts the installer (a dev build has no release key, so the installer's check stops it there).
+Checkboxes off the Mac showed a dot for the checkmark symbol; the shell draws its own now. Still failing:
+`ladybird-handover-sign-in` in the whole scenario (it hands over the previous step's app link; it passed alone
+earlier), `chat-show` in the whole scenario (the chat opens with the next steps, which pass), and the input method
+steps above.
