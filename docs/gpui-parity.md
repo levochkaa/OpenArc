@@ -2434,6 +2434,17 @@ Also seen on Linux under Xvfb: Mesa's device-select Vulkan layer waits forever o
 picks its GPU (`linux-run` sets `NODEVICE_SELECT=1`); without a compositor, tooltips and rounded pop-ups show black
 corners.
 
+Ubuntu 24.04 (Mesa 25.2) in a container without a GPU, with Xvfb run as root and the program as another user (as a
+test of the .deb did it): the windows opened, laid out and drew, and the screen stayed black. From Mesa 24.2 the
+software GL hands each frame to an X11 window through MIT-SHM, and Docker gives root no `CAP_IPC_OWNER`, so the X
+server could not attach the program's segment ("Failed to attach to x11 shm"); Mesa 23 (Ubuntu 22.04) puts images
+instead and was not affected, nor were Xvfb run as the same user or one with the capability. Mesa 25's software
+Vulkan device presents there (Mesa 23's still shows nothing). The X11 client now checks at start whether the server
+attaches a segment of the program's, and where it refuses, the software Vulkan device ranks above such a Mesa's
+software GL (GPUI patch 0035); the .deb and .rpm recommend Mesa's Vulkan drivers. Checked in `ubuntu:24.04`
+(root Xvfb: black before, drawn after, on Vulkan; same user: GL as before) and `ubuntu:22.04` (root Xvfb: GL, drawn).
+Without Mesa's Vulkan drivers installed it stays black there.
+
 ## The system's web view on Windows and Linux
 
 WebView2 (Windows) and WebKitGTK (Linux) take the WebKit engine's place there
@@ -2522,8 +2533,16 @@ the shell's and the page's windows taking it back 20 and 40 ms later; the docked
 gives the dialog the keyboard and presses Escape through the server's keyboard: the three steps passed in 3 of 3 full
 runs since. `location-allowed` failed in 1 of those runs and every run after WSL restarted: the page's answer comes
 from GeoClue, which WebKit starts on the system bus and which gives up (error 2) only after about 27 s, so the step
-now waits up to 40 s for it (2 of 2). Seen twice, under load, not understood yet: `dialog-answered` (the Return for the
-prompt reached no window; the prompt showed with its text selected), then `page-menu` behind it. Windows'
+now waits up to 40 s for it (2 of 2). Seen twice, under load: `dialog-answered` (the Return for the prompt reached no
+window; the prompt showed with its text selected), then `page-menu` behind it. A loop of the dialog steps under CPU
+load with the focus trace failed 4 of 10 rounds: the confirm's pop-up closed and gave the page's window the keyboard
+back, the window took that as its page slot focused again and gave the page the keyboard after its next frame, and
+under load that frame came after the page's prompt had opened and taken the keyboard (32 ms later). The page's slot
+no longer takes the keyboard while one of the shell's dialogs shows (1 of 20 rounds still failed, 12 ms after the
+prompt): the WebKitGTK layer's request for the keyboard also waited in Xlib's buffer until GTK's loop next flushed
+it, and so reached the X server after the prompt's own; the layer sends it at once now. 0 of 10 rounds failed under
+load with both. The Chrome engine, whose answer reaches the page later, failed 0 of 30 rounds before and after.
+Windows'
 `certificates` failed in 2 of 2 full runs: the certificate step navigates the tab a page opened (`opener-child`), and
 that page's receiver for the security domain's events was added before `SetNewWindow` gave the request its web view,
 after which it heard nothing (one event at creation, none for any later navigation). The receiver is added after it
