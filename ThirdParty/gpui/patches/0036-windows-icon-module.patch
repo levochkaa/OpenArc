@@ -1,0 +1,27 @@
+Windows: a window's icon is icon 1 of the process's executable. A host whose executable carries another app's
+icon (OpenArc's shell inside the Chrome engine's chrome.exe) names, in GPUI_ICON_MODULE, the program or library
+whose icon 1 the windows take, loaded as data.
+
+diff --git a/gpui_windows/src/platform.rs b/gpui_windows/src/platform.rs
+index 34b6eb1..aabd8c9 100644
+--- a/gpui_windows/src/platform.rs
++++ b/gpui_windows/src/platform.rs
+@@ -1808,7 +1808,17 @@ fn file_save_dialog(
+ }
+ 
+ fn load_icon() -> Result<HICON> {
+-    let module = unsafe { GetModuleHandleW(None).context("unable to get module handle")? };
++    // A host whose executable carries another app's icon (OpenArc's shell in Chrome's process) names the program
++    // or library whose icon 1 the windows take.
++    let named = std::env::var_os("GPUI_ICON_MODULE").and_then(|path| {
++        let path = windows::core::HSTRING::from(path.as_os_str());
++        // SAFETY: a path that outlives the call; the module stays loaded, as data, for the process.
++        unsafe { LoadLibraryExW(&path, None, LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE) }.ok()
++    });
++    let module = match named {
++        Some(module) => module,
++        None => unsafe { GetModuleHandleW(None).context("unable to get module handle")? },
++    };
+     let handle = unsafe {
+         LoadImageW(
+             Some(module.into()),

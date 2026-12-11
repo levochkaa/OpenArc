@@ -1808,7 +1808,17 @@ fn file_save_dialog(
 }
 
 fn load_icon() -> Result<HICON> {
-    let module = unsafe { GetModuleHandleW(None).context("unable to get module handle")? };
+    // A host whose executable carries another app's icon (OpenArc's shell in Chrome's process) names the program
+    // or library whose icon 1 the windows take.
+    let named = std::env::var_os("GPUI_ICON_MODULE").and_then(|path| {
+        let path = windows::core::HSTRING::from(path.as_os_str());
+        // SAFETY: a path that outlives the call; the module stays loaded, as data, for the process.
+        unsafe { LoadLibraryExW(&path, None, LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE) }.ok()
+    });
+    let module = match named {
+        Some(module) => module,
+        None => unsafe { GetModuleHandleW(None).context("unable to get module handle")? },
+    };
     let handle = unsafe {
         LoadImageW(
             Some(module.into()),
