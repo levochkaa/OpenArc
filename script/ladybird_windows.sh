@@ -66,6 +66,8 @@ prepare() {
 build() {
   prepare
   log "building Ladybird and OpenArc's host on $HOST ($JOBS jobs); log in $WIN_ROOT\\build.log"
+  # A previous build's log would read as this one's end.
+  ssh "$HOST" "powershell -NoProfile -Command \"Remove-Item '$WIN_ROOT\\build.log' -ErrorAction SilentlyContinue\""
   ps launch.ps1 -Script build.ps1 -Log "'$WIN_ROOT\\build.log'" -Arguments "'-Root $WIN_ROOT -Jobs $JOBS'"
   local shown=0
   while :; do
