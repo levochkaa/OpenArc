@@ -247,10 +247,14 @@ impl LivePage {
         let focus = cfg!(target_os = "linux").then(|| {
             cx.on_focus(&surface.focus_handle(cx), window, move |this, window, _| {
                 // After the frame that shows the page's window, which takes no focus before; and only while the
-                // window is active, since a page taking focus can activate its window.
+                // window is active, since a page taking focus can activate its window. Not while one of the
+                // shell's dialogs shows: that frame can come late, after a page's next dialog (a prompt right
+                // after its confirm) opened and took the keyboard, which the page would then take from it.
                 let engine = this.engine.clone();
                 window.on_next_frame(move |window, _| {
-                    if window.is_window_active() {
+                    if let Some(dialog) = crate::ui::dialogs::shown_title() {
+                        log::debug!("the keyboard stays with the dialog {dialog:?}, not page {page}");
+                    } else if window.is_window_active() {
                         engine.set_focus(page, true);
                     }
                 });
