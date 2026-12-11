@@ -2343,15 +2343,34 @@ once showed no page in the conversation there. A bundle without the Chrome engin
 GPUI's own loop: WebKitGTK shows and switches to Ladybird on Linux; on Windows the development layout without its
 `chrome-engine` folder now shows WebView2's pages in their slots and answers DevTools calls: `--engine=webkit` passed 47
 of 50 there, with `switch-to-chromium` (no Chrome engine to switch to), `download` (the run looked in the development
-layout's download folder; it passes pointed at the copy's) and `shortcut-from-page` failing, the last one the same way
-beside the Chrome engine that evening. The release scripts' local packages install and start: the .deb in a Debian container (the sandbox
+layout's download folder; it passes pointed at the copy's) and `shortcut-from-page` failing. `shortcut-from-page` had
+two causes. Without the Chrome engine WebView2 is the launch engine, and the window kept its shortcuts only from the
+side engines and, on Windows, never from the launch engine, so WebView2's pages kept none; they do now (5 of 5 shortcut
+steps there). Beside the Chrome engine the key was kept and the command bar opened, but the check's `real-input` gave
+the front back to the window that had it (the person's browser) right after the key, and the command bar's pop-up
+closes as its window leaves the front, as a click elsewhere closes it; `real-input` now leaves the shell in front until
+the next step's `release_front` (`front-restore`). The main scenario presses Control-T from a Chrome engine page
+(`page-shortcut`) and a Ladybird page (`ladybird-shortcut`) the same way: both open the command bar on Windows (GPUI's
+message hook for the Chrome engine, the kept keys for Ladybird) and on Linux. Where Windows refuses the shell the front
+even after the Alt press, `real-input` raises the window over the others without the focus and lets the click take
+it, only where the point is the shell's own window; the hover (`link-status`) now waits, as the other real-pointer
+steps do, for two minutes without input, the check's own included. Ladybird's printed PDF no longer opens in the
+system's PDF viewer while the control file drives the shell: each full run had opened one in the person's browser on
+the laptop, which took the front. The full run then passed 164 of 166 (only the two Korean IME steps fail) and
+`--engine=webkit` 50 of 50 (2026-12-12). The release scripts' local packages install and start: the .deb in a Debian container (the sandbox
 setuid, the window on Xvfb, removed cleanly), the NSIS installer per user and silently on the laptop as a test app id
 (the program has no console window now; uninstalled cleanly), and the windows in Chrome's process take OpenArc's icon
 (checked on the development layout). The taskbar knows them as OpenArc's: the process and its windows take the app
 id as their AppUserModelID, as the installer's Start menu shortcut does (gpui-shell.md). On a test install the
 running windows showed on the shortcut's button, a window pinned to the taskbar stayed one button, and after quitting
 a click on the pin started `openarc.exe`, which started the engine; Chrome's page notifications are posted under
-OpenArc's AppUserModelID too.
+OpenArc's AppUserModelID too. A fresh installer (2026-12-11, test app id) installed silently, ran, and after its
+crash handler was ended by force Chrome wrote `chrome-engine\debug.log` (crashpad's registration error, as after a
+start that follows a forced quit); the silent uninstall then removed the install folder whole, with its Start menu
+shortcut and registry keys. Ladybird's page notification, which GPUI posts as a toast under the app id, shows on screen
+as a banner named after the app (test install, from a Ladybird page that asked and was allowed) and stays in the
+notification center; an earlier capture had missed it. Its banner shows Windows' generic icon: GPUI registers the app
+id with a display name only.
 
 Every platform now holds a profile's pages as tabs of one hidden Chrome `Browser`, so Chrome's tab helpers attach.
 On Windows and Linux `Chromium/engine/openarc/embed_page.cc` makes it with `CreateBrowserWindow` and never shows its
