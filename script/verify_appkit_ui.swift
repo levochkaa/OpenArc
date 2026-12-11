@@ -206,11 +206,11 @@ func elementFrame(_ element: AXUIElement) -> CGRect? {
     try waitFor("find field focus") { field().flatMap { attribute($0, kAXFocusedAttribute) as? Bool } == true }
     try runAppleScript("keystroke \"needle\"", pid: pid)
     try waitFor("query updates without losing focus") { value(field()) == "needle" }
-    try waitFor("CEF reports matches") { enabled("browser.find.next") && enabled("browser.find.previous") }
+    try waitFor("the engine reports matches") { enabled("browser.find.next") && enabled("browser.find.previous") }
     try press("browser.find.next")
     try press("browser.find.previous")
     try require(value(field()) == "needle", "Stepping changed the query")
-    print("PASS find: text input, CEF matches, next/previous")
+    print("PASS find: text input, engine matches, next/previous")
 
     try openFind()
     try runAppleScript("keystroke \"absent-native-ui-token\"", pid: pid)

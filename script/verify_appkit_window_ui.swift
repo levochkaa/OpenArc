@@ -148,7 +148,7 @@ func elementFrame(_ element: AXUIElement) -> CGRect? {
     try waitFor("page receives mouse") { titleIs(clicked) }
     try runAppleScript("key code 0", pid: pid)
     try waitFor("page receives keyboard") { titleIs(typed) }
-    print("PASS window: native chrome passes mouse and keyboard into CEF")
+    print("PASS window: native chrome passes mouse and keyboard into the page")
     try runAppleScript("key code 3 using command down", pid: pid)
     try waitFor("find within page") { frame("browser.find.query") != nil }
     for _ in 0..<2 {
@@ -206,7 +206,7 @@ func elementFrame(_ element: AXUIElement) -> CGRect? {
     mouse(.mouseMoved, CGPoint(x: root.minX + 2, y: root.midY))
     try waitFor("hover sidebar revealed") { (frame("browser.sidebar")?.minX ?? -9999) > root.minX }
     RunLoop.current.run(until: Date().addingTimeInterval(0.3))
-    try require(frame("browser.content") == hiddenContent, "Hover reveal must leave CEF geometry unchanged")
+    try require(frame("browser.content") == hiddenContent, "Hover reveal must leave the page geometry unchanged")
     mouse(.mouseMoved, CGPoint(x: hiddenContent.maxX - 40, y: hiddenContent.midY))
     try waitFor("hover sidebar dismissed") { (frame("browser.sidebar")?.maxX ?? 9999) <= root.minX + 1 }
     mouse(.mouseMoved, CGPoint(x: root.minX + 2, y: root.midY))
@@ -214,7 +214,7 @@ func elementFrame(_ element: AXUIElement) -> CGRect? {
     RunLoop.current.run(until: Date().addingTimeInterval(0.3))
     try press(element("browser.sidebar.toggle")!)
     try waitFor("hover sidebar pinned") { abs((frame("browser.content")?.minX ?? 0) - initialContent.minX) < 1 }
-    print("PASS sidebar: resize, restore, delayed hover, dismissal and pinning without moving CEF under overlay")
+    print("PASS sidebar: resize, restore, delayed hover, dismissal and pinning without moving the page under the overlay")
     try runAppleScript(
         "click menu item \"Enter Full Screen\" of menu 1 of menu bar item \"View\" of menu bar 1",
         pid: pid,
@@ -226,7 +226,7 @@ func elementFrame(_ element: AXUIElement) -> CGRect? {
 
     try waitFor("fullscreen entered") { fullscreen() }
     RunLoop.current.run(until: Date().addingTimeInterval(1))
-    try require(frame("browser.content") != nil, "CEF viewport must survive fullscreen")
+    try require(frame("browser.content") != nil, "Page viewport must survive fullscreen")
     try runAppleScript(
         "click menu item \"Exit Full Screen\" of menu 1 of menu bar item \"View\" of menu bar 1",
         pid: pid,
