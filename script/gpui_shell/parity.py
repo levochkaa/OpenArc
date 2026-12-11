@@ -3544,6 +3544,10 @@ PEEK_STEPS: list[dict] = [
     # Escape then closes the card, which peek-closed does in GPUI.
     {"name": "peek-find", "peek": "keys", "keys": ["cmd", "f"], "record": 0.6, "settle": 0.5},
     {"name": "peek-find-closed", "peek": "keys", "keys": ["escape"], "record": 0.6, "settle": 0.5},
+    # The card again where the Escape above closed it (AppKit's always; both in a front run, whose click into the card
+    # takes the keyboard from its find bar), for the steps in front below.
+    {"name": "peek-reopened", "peek": "shift_click", "page": "peek.html", "at": [400, 300], "record": 1.0,
+     "settle": 1.5},
     # The same with each copy in front, as a person zooms and finds there.
     {"name": "peek-front-zoomed", "peek": "keys", "keys": ["cmd", "="], "front": True, "record": 0.6, "settle": 0.5,
      "pointer": True},
