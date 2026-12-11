@@ -5,6 +5,8 @@
 
 use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW};
 
+/// The app id: the installer's registrations, the data folder's name and the AppUserModelID the taskbar, the Start
+/// menu's shortcut and notifications group the app under.
 pub fn app_id() -> &'static str {
     option_env!("OPENARC_APP_ID").unwrap_or("OpenArc")
 }

@@ -345,15 +345,19 @@ pub fn attach_to_chrome(args: Vec<String>) -> i32 {
     };
     log::info!("starting the GPUI shell in Chrome's process");
     let quit = || openarc_chrome::embed::quit();
-    // The windows take OpenArc's icon from the program beside the engine's folder, not Chrome's from its executable.
+    // The windows take OpenArc's icon from the program beside the engine's folder, not Chrome's from its executable,
+    // and a window pinned to the taskbar starts that program rather than the bare engine.
     #[cfg(target_os = "windows")]
     if let Some(program) = std::env::current_exe()
         .ok()
         .and_then(|chrome| Some(chrome.parent()?.parent()?.join("openarc.exe")))
         .filter(|program| program.exists())
     {
-        // SAFETY: read only by GPUI on this thread as it starts, before any window opens.
-        unsafe { std::env::set_var("GPUI_ICON_MODULE", program) };
+        // SAFETY: read only by GPUI on this thread, as it starts and as it opens windows.
+        unsafe {
+            std::env::set_var("GPUI_RELAUNCH_COMMAND", format!("\"{}\"", program.display()));
+            std::env::set_var("GPUI_ICON_MODULE", program);
+        }
     }
     #[cfg(target_os = "windows")]
     let application = match gpui_platform::attached_windows_application(quit) {

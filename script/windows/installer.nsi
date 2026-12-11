@@ -174,6 +174,53 @@ FunctionEnd
 !insertmacro REMOVE_INSTALLED ""
 !insertmacro REMOVE_INSTALLED "un."
 
+; Gives the shortcut $R0 the app's AppUserModelID, the one its process and windows take (the app id), so the taskbar
+; groups the running app with the shortcut and a pin of either stays one button. NSIS has no command for it: the
+; shell's link, its file and its property store through the System plugin.
+!define CLSID_SHELL_LINK "{00021401-0000-0000-C000-000000000046}"
+!define IID_SHELL_LINK "{000214F9-0000-0000-C000-000000000046}"
+!define IID_PERSIST_FILE "{0000010B-0000-0000-C000-000000000046}"
+!define IID_PROPERTY_STORE "{886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99}"
+!define PKEY_APP_USER_MODEL "{9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3}"
+Function SetShortcutAppId
+  System::Call 'ole32::CoCreateInstance(g "${CLSID_SHELL_LINK}", p 0, i 1, g "${IID_SHELL_LINK}", *p .r1) i .r0'
+  ${If} $0 != 0
+    DetailPrint "No shell link for $R0: $0"
+    Return
+  ${EndIf}
+  System::Call '$1->0(g "${IID_PERSIST_FILE}", *p .r2) i .r0'
+  ${If} $0 == 0
+    ; IPersistFile::Load, read and write.
+    System::Call '$2->5(w R0, i 2) i .r0'
+    ${If} $0 == 0
+      System::Call '$1->0(g "${IID_PROPERTY_STORE}", *p .r3) i .r0'
+      ${If} $0 == 0
+        ; PKEY_AppUserModel_ID (pid 5) as a VT_LPWSTR (31) PROPVARIANT; IPropertyStore::SetValue, then Commit.
+        System::Call '*(&w128 "${APP_ID}") p .r5'
+        System::Call '*(&i2 31, &i2 0, &i4 0, p r5, p 0) p .r4'
+        System::Call '*(g "${PKEY_APP_USER_MODEL}", i 5) p .r6'
+        System::Call '$3->6(p r6, p r4) i .r0'
+        ${If} $0 == 0
+          System::Call '$3->7() i .r0'
+        ${EndIf}
+        ; IPersistFile::Save into the file it loaded.
+        ${If} $0 == 0
+          System::Call '$2->6(p 0, i 1) i .r0'
+        ${EndIf}
+        ${If} $0 != 0
+          DetailPrint "Cannot give $R0 the app's AppUserModelID: $0"
+        ${EndIf}
+        System::Free $6
+        System::Free $4
+        System::Free $5
+        System::Call '$3->2()'
+      ${EndIf}
+    ${EndIf}
+    System::Call '$2->2()'
+  ${EndIf}
+  System::Call '$1->2()'
+FunctionEnd
+
 Function .onInit
   SetShellVarContext current
   ${GetParameters} $R0
@@ -254,9 +301,14 @@ Section "Install"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\${EXE}" "Path" "$INSTDIR"
   !endif
 
-  ; Start. An update keeps the shortcut the person may have moved or removed.
+  ; Start. An update keeps the shortcut the person may have moved or removed, and gives one from an earlier version
+  ; the app's AppUserModelID.
   ${If} $Update != 1
     CreateShortCut "$SMPROGRAMS\${APP_NAME}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\${EXE}" 0
+  ${EndIf}
+  ${If} ${FileExists} "$SMPROGRAMS\${APP_NAME}.lnk"
+    StrCpy $R0 "$SMPROGRAMS\${APP_NAME}.lnk"
+    Call SetShortcutAppId
   ${EndIf}
   ; Explorer and Default Apps read the new registration.
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
@@ -276,6 +328,8 @@ SectionEnd
 
 Section "Uninstall"
   Call un.WaitForApp
+  ; The log Chrome writes beside its program after an error (a process ended by force), which the layout lacks.
+  Delete "$INSTDIR\chrome-engine\debug.log"
   Call un.RemoveInstalled
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
@@ -285,6 +339,8 @@ Section "Uninstall"
   DeleteRegKey HKCU "${CLIENT_KEY}"
   DeleteRegValue HKCU "Software\RegisteredApplications" "${APP_ID}"
   DeleteRegKey HKCU "Software\Classes\${PROG_ID}"
+  ; The name notifications show, which the app registers under its AppUserModelID.
+  DeleteRegKey HKCU "Software\Classes\AppUserModelId\${APP_ID}"
   !macro UNASSOCIATE EXTENSION
     DeleteRegValue HKCU "Software\Classes\${EXTENSION}\OpenWithProgids" "${PROG_ID}"
   !macroend

@@ -340,6 +340,7 @@ impl WindowsWindowInner {
 
     fn handle_destroy_msg(&self) -> Option<isize> {
         self.native_views.detach_all(self.hwnd());
+        clear_window_app_identity(self.hwnd());
         self.destroyed.set(true);
         // Windows also destroys owned windows when their owner is destroyed.
         self.unregister();

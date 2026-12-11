@@ -19,6 +19,7 @@ mod system_settings;
 mod util;
 mod vsync;
 mod window;
+mod window_identity;
 mod wrapper;
 
 pub(crate) use clipboard::*;
@@ -38,6 +39,7 @@ pub(crate) use system_settings::*;
 pub(crate) use util::*;
 pub(crate) use vsync::*;
 pub(crate) use window::*;
+pub(crate) use window_identity::*;
 pub(crate) use wrapper::*;
 
 pub use platform::{WindowsPlatform, pre_translate_message};

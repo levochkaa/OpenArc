@@ -99,6 +99,13 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
   widgets that native parent. Calls into the shell's library are exempt from control-flow integrity's indirect-call
   check, which Linux's official build enables. The pages are tabs of a hidden Chrome `Browser` per profile, so Chrome's
   tab helpers attach; see the Chrome engine section of [gpui-parity.md](gpui-parity.md) for what is checked live.
+  On Windows the windows are chrome.exe's, so the shell gives them OpenArc's identity: the process and every window
+  take the app id (`OpenArc`, or a test install's `OPENARC_APP_ID`) as their AppUserModelID, the one the installer
+  gives its Start menu shortcut, so the taskbar shows the running app on that shortcut's button and a pin of either
+  starts `openarc.exe`. The windows also carry `openarc.exe` as their relaunch command and its icon
+  (`GPUI_RELAUNCH_COMMAND`, `GPUI_ICON_MODULE`; GPUI patches 0036 and 0037), for a layout without the shortcut.
+  Chrome's own windows (undocked DevTools) and its page notifications take the process's AppUserModelID too
+  (`patches/app-user-model-id.patch`).
 - **WebKit on macOS** (`Desktop/openarc-webkit`, `engine/webkit.rs`): a `WKWebView` in each page's container, beside
   the Chromium engine's pages once WebKit is chosen or a site's rule sends a page there, set up and driven as the Mac
   app's `BrowserWebKitPage` (find, zoom, scripts, the agent socket, downloads, permission prompts, private pages,
@@ -341,9 +348,6 @@ slot.
 
 ## Not done yet
 
-- Windows: the taskbar's identity. The windows are chrome.exe's, so a window pinned to the taskbar would start the bare
-  engine and the Start menu's shortcut groups apart from the running app: the process needs OpenArc's AppUserModelID
-  (on the installer's shortcuts too) and the windows a relaunch command naming `openarc.exe`.
 - Windows: the system's web view alone on GPUI's own loop (a bundle without the Chrome engine): its pages load, but
   their windows do not show in the page's slot, and DevTools calls get no answer. IME into pages. (Windows sends a window its activation and focus messages at once,
   which GPUI dropped while one of its updates ran, "RefCell already borrowed": the shell's own activation and focus

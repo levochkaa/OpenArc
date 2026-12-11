@@ -76,6 +76,10 @@ pub(crate) const APP_ID: &str = "openarc";
 
 /// Binds the shell's keys and sets its menus.
 pub fn install(cx: &mut App) {
+    // Windows: the process and its windows take OpenArc's AppUserModelID before any window opens, so the taskbar
+    // groups them with the installer's shortcuts and notifications carry the app's name.
+    #[cfg(windows)]
+    cx.set_app_identity(openarc_native::app_id(), openarc_native::app_id());
     theme::choose_ui_font(cx);
     // Settings ▸ Appearance, as the Mac app applies it; windows follow through their appearance.
     openarc_native::follow_appearance_preference();

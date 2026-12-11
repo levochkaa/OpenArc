@@ -835,6 +835,12 @@ impl Platform for WindowsPlatform {
         }
         let window = WindowsWindow::new(handle, options, self.generate_creation_info())?;
         let handle = window.get_raw_handle();
+        // A packaged app's windows take its package's identity.
+        if !self.has_package_identity
+            && let Some((identifier, name)) = self.app_identity.borrow().as_ref()
+        {
+            set_window_app_identity(handle, identifier, name);
+        }
         self.raw_window_handles.write().push(TrackedWindow {
             handle: handle.into(),
             frame_signal: window.state.frame_signal.clone(),

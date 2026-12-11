@@ -12,6 +12,8 @@ pub mod bookmarks;
 mod default_browser_linux;
 #[cfg(windows)]
 mod default_browser_windows;
+#[cfg(windows)]
+pub use default_browser_windows::app_id;
 #[cfg(target_os = "macos")]
 pub mod chat;
 pub mod commands;
