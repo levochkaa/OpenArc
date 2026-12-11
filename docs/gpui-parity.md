@@ -2532,6 +2532,50 @@ software GL (GPUI patch 0035); the .deb and .rpm recommend Mesa's Vulkan drivers
 (root Xvfb: black before, drawn after, on Vulkan; same user: GL as before) and `ubuntu:22.04` (root Xvfb: GL, drawn).
 Without Mesa's Vulkan drivers installed it stays black there.
 
+## Agents, importing and downloads on Windows and Linux
+
+What the Mac app does and the shell on Windows and Linux had left out or stubbed, now closed, and what is left.
+
+- **Agents** ([agent-access.md](agent-access.md)): the shell serves the agent socket on every platform, not only on
+  the Mac: Settings ▸ Advanced ▸ Let agents control OpenArc opens it in the data folder (`agent.sock`, or
+  `agent-<suffix>.sock` for a copy with `--runtime-suffix`), where the `openarc` program looks, through AF_UNIX on
+  Windows too (`uds_windows`). The first request of a program asks in the shell's own dialog over the front browser
+  window ("Let “…” use OpenArc?", Allow, Allow Once, Don't Allow; Escape is Don't Allow; unanswered for two minutes it
+  is refused for now). The caller is named from the processes between the socket's client and the first process
+  without a parent: Linux's `/proc`, Windows' process snapshot and image paths (`SIO_AF_UNIX_GETPEERPID` gives the
+  client's process); the core reads Windows paths and their `.exe`, and Windows' shells and consoles count as runners.
+  The agent's pill shows over the page (its place left out of the page holder). `linux_check.py` and
+  `windows_check.py` play `agent-off` (nothing answers while the switch is off), `agent-asked`, `agent-allowed`
+  (Return allows; `openarc tabs` then lists the window's tabs), `agent-opened` (`openarc open`, then an action that
+  shows the pill) and `agent-off-again`; the control file's `pref-flag` turns the switch.
+- **Importing from another browser**: the import looked for every browser under `~/Library/Application Support` on
+  every system, so on Windows and Linux Settings ▸ Advanced ▸ Import Data and the welcome found nothing. The core now
+  knows each system's folders (`CoreImportSource::data_directory_on`): Windows' `%LOCALAPPDATA%` (Chrome, Edge,
+  Brave, Vivaldi, Yandex, Chromium, Helium, Comet under `…\User Data`) and `%APPDATA%` beside it (Opera, Opera GX,
+  Firefox, Zen, LibreWolf, Floorp, Waterfox), Linux's `$XDG_CONFIG_HOME` (`google-chrome`, `microsoft-edge`,
+  `BraveSoftware/Brave-Browser`, `opera`, `vivaldi`, `chromium`, …) and the Firefox family's hidden folders in the
+  home; Arc for Windows is read from its Store package (`Packages\TheBrowserCompany.Arc_*\LocalCache\Local\Arc`),
+  its Spaces from the `StorableSidebar.json` beside its `User Data`. The control file's `import <browser> [home]` and
+  `import-result` run the welcome's import on a home of fixtures: `import-chrome` (a Chrome profile's bookmark, both
+  systems) and `import-arc` (an Arc Space with a pinned tab in a folder and a Favorite, Windows).
+- **Downloads**: Copy File, Copy Image and Move to Trash of a download (the Library's rows and the tray's) work on
+  Windows and Linux: a picture goes on the clipboard as a PNG image, another file on Windows as Explorer's Copy puts
+  it (`CF_HDROP`); Windows' Delete sends the file to the Recycle Bin (`SHFileOperationW` with undo), Linux's Move to
+  Trash puts it in the home's trash of the freedesktop.org specification with its `.trashinfo` (unit tests).
+  Copy File of a file that is no picture stays unavailable on Linux, whose clipboard here takes text and images only.
+- **Account sign-in on Windows**: with Ladybird or the system's web view as the active engine the provider's page
+  opens in a tab, as on the Mac and Linux, instead of a small window those engines do not open.
+
+Left on Windows and Linux, most valuable first: installing a site as a web app (a launcher: a Start menu shortcut
+with its own app id, a `.desktop` file; the web-app window itself already runs there); incognito pages and a profile
+per page on the Chrome engine (the embedding table has neither); imported passwords and Chromium's sealed cookies
+(Windows' DPAPI key and `v10`, Linux's `v10`/`v11` keys, and a password store the import writes into); Share (Windows'
+share sheet); the Easel's Save and Copy as Image (GPUI renders a scene to a picture only with Metal); Capture of part
+of a page (its overlay must be a pop-up over the page); Open Page in WebKit and the engine per site (the preferences
+file has no dictionaries off the Mac); plugins (no sandbox for the host); the Chrome engine's site settings in the
+control center; Picture in Picture's own controls window; IME into pages; Wayland; the calling app's icon in the
+agent's pill; sound effects; file-type icons, Quick Look and "Open in <app>" in the downloads tray.
+
 ## The system's web view on Windows and Linux
 
 WebView2 (Windows) and WebKitGTK (Linux) take the WebKit engine's place there
