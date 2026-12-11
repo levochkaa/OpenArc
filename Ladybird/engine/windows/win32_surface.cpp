@@ -76,6 +76,8 @@ struct WindowState {
     HCURSOR cursor { nullptr };
     bool hide_cursor { false };
     bool tracking_leave { false };
+    // The buttons (MK_ flags) pressed in the window and not yet released, as its own messages tell.
+    WPARAM pressed { 0 };
     // When the wheel last turned less than a notch (a touchpad's continuous scrolling).
     std::chrono::steady_clock::time_point precise_wheel_at {};
     // The input method's composition, and the focused text field's caret in the window.
@@ -713,8 +715,36 @@ double wheel_pixels_per_tick(HWND window, bool sideways)
     return lines * pixels_per_line / WHEEL_DELTA;
 }
 
+// The MK_ flag of a button number (X's: 1 left, 2 middle, 3 right; 8 and 9 the side buttons).
+WPARAM mouse_key(int button)
+{
+    switch (button) {
+    case 1:
+        return MK_LBUTTON;
+    case 2:
+        return MK_MBUTTON;
+    case 3:
+        return MK_RBUTTON;
+    case 8:
+        return MK_XBUTTON1;
+    case 9:
+        return MK_XBUTTON2;
+    default:
+        return 0;
+    }
+}
+
 void post_mouse(HWND window, Event::Type type, int button, WPARAM wparam, LPARAM lparam)
 {
+    if (type == Event::Type::MouseDown || type == Event::Type::MouseUp) {
+        std::lock_guard lock { s_windows_lock };
+        if (auto* state = state_for(window)) {
+            if (type == Event::Type::MouseDown)
+                state->pressed |= mouse_key(button);
+            else
+                state->pressed &= ~mouse_key(button);
+        }
+    }
     Event event;
     event.type = type;
     fill_position(event, window, GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam));
@@ -810,6 +840,12 @@ LRESULT CALLBACK page_procedure(HWND window, UINT message, WPARAM wparam, LPARAM
     case WM_MOUSEMOVE: {
         {
             std::lock_guard lock { s_windows_lock };
+            // A move without a button the window saw pressed and not released is the system reading the real
+            // pointer again (as it does when the press takes the capture) while another program sent the press,
+            // not the press moving: the page would take the distance to the real pointer for a drag of what was
+            // pressed (a link) and never get the click.
+            if (auto* state = state_for(window); state && (state->pressed & ~GET_KEYSTATE_WPARAM(wparam)) != 0)
+                return 0;
             if (auto* state = state_for(window); state && !state->tracking_leave) {
                 TRACKMOUSEEVENT track { sizeof(track), TME_LEAVE, window, 0 };
                 if (TrackMouseEvent(&track))
@@ -819,6 +855,14 @@ LRESULT CALLBACK page_procedure(HWND window, UINT message, WPARAM wparam, LPARAM
         post_mouse(window, Event::Type::MouseMove, 0, wparam, lparam);
         return 0;
     }
+    case WM_CAPTURECHANGED:
+        // A press whose release went elsewhere (the capture taken away) is over.
+        if (reinterpret_cast<HWND>(lparam) != window) {
+            std::lock_guard lock { s_windows_lock };
+            if (auto* state = state_for(window))
+                state->pressed = 0;
+        }
+        break;
     case WM_MOUSELEAVE: {
         {
             std::lock_guard lock { s_windows_lock };
