@@ -177,6 +177,14 @@ import AppKit
             row.setAccessibilityRole(.row)
             row.setAccessibilityLabel(node.title)
             container.addArrangedSubview(row)
+            // The row keeps the stack's trailing inset too: a long title or subtitle is cut short, its buttons stay
+            // in the panel.
+            row.widthAnchor
+                .constraint(
+                    lessThanOrEqualTo: container.widthAnchor,
+                    constant: -(container.edgeInsets.left + container.edgeInsets.right),
+                )
+                .isActive = true
         case "Detail":
             let text = NSTextField(wrappingLabelWithString: "")
             text.attributedStringValue = (try? NSAttributedString(
