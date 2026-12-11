@@ -70,19 +70,25 @@ impl Channel {
     }
 }
 
-/// Release editions, each a bundle with its own engines (docs/releasing.md).
-/// Both channels ship `cef`, whose appcast is the release's main one; every
-/// other edition has an appcast of its own.
-pub const EDITIONS: [&str; 5] = ["cef", "full", "chrome", "ladybird", "webkit"];
+/// Release editions, each a bundle with its own engines (docs/releasing.md),
+/// and each with an appcast of its own, `appcast-<edition>.xml`, which apps
+/// name with `edition=<edition>`. `chrome` is the default one.
+pub const EDITIONS: [&str; 4] = ["chrome", "full", "ladybird", "webkit"];
 
 /// The edition names that file names carry: `OpenArc-<title>-<version>-<build>.dmg`.
+/// `cef` names the archives of releases from before the Chrome engine
+/// replaced CEF.
 const EDITION_TITLES: [(&str, &str); 5] =
-    [("cef", "CEF"), ("full", "Full"), ("chrome", "Chrome"), ("ladybird", "Ladybird"), ("webkit", "WebKit")];
+    [("chrome", "Chrome"), ("full", "Full"), ("ladybird", "Ladybird"), ("webkit", "WebKit"), ("cef", "CEF")];
 
-pub const EDITION_ERROR: &str = "Release edition must be cef, full, chrome, ladybird or webkit";
+pub const EDITION_ERROR: &str = "Release edition must be chrome, full, ladybird or webkit";
 
-/// An edition with an appcast of its own; `cef` and no edition, as apps from
-/// before editions send, read the release's main appcast.
+/// An edition with an appcast of its own. No edition, and `cef`, are what
+/// apps from before the Chrome engine replaced CEF send (the cef edition,
+/// and builds from before editions): they read the release's main appcast,
+/// which a release with the cef edition filled with its appcast, and a later
+/// one fills with the default edition's, without deltas, so those apps move
+/// to it with a full download.
 pub fn parse_edition(value: Option<&str>) -> ApiResult<Option<&'static str>> {
     match value {
         None | Some("cef") => Ok(None),
@@ -220,32 +226,23 @@ impl UpdatesService {
         Self { http, redirects, config, api_url: api_url.trim_end_matches('/').to_string(), cache: Arc::default() }
     }
 
-    /// A channel without releases yet serves an empty appcast, which Sparkle
-    /// reads as up to date rather than as a failed check.
-    ///
-    /// An edition other than cef reads the newest release in the channel
-    /// that carries its appcast, so it keeps updating within its edition.
+    /// The newest release in the channel that carries the edition's appcast
+    /// answers with it, so each edition keeps updating within itself; no
+    /// edition reads the main appcast the same way. A channel without such a
+    /// release yet serves an empty appcast, which Sparkle reads as up to date
+    /// rather than as a failed check.
     pub async fn sparkle_appcast(&self, channel: Channel, edition: Option<&str>) -> ApiResult<String> {
         let releases = public_releases(self.fetch_releases().await?);
-        if let Some(edition) = edition {
-            let name = edition_appcast_asset(&self.config.update_appcast_asset, edition);
-            let asset = releases
-                .iter()
-                .filter(|release| channel == Channel::Beta || release_channel(release) == Channel::Stable)
-                .find_map(|release| release.assets.iter().find(|asset| asset.name == name));
-            return match asset {
-                Some(asset) => self.appcast_text(asset).await,
-                None => Ok(EMPTY_APPCAST.to_string()),
-            };
+        let main = &self.config.update_appcast_asset;
+        let name = edition.map_or_else(|| main.clone(), |edition| edition_appcast_asset(main, edition));
+        let asset = releases
+            .iter()
+            .filter(|release| in_channel(release, channel))
+            .find_map(|release| release.assets.iter().find(|asset| asset.name == name));
+        match asset {
+            Some(asset) => self.appcast_text(asset).await,
+            None => Ok(EMPTY_APPCAST.to_string()),
         }
-        let Some(release) = newest_release(releases, channel) else {
-            return Ok(EMPTY_APPCAST.to_string());
-        };
-        let name = &self.config.update_appcast_asset;
-        let asset = release.assets.iter().find(|asset| &asset.name == name).ok_or_else(|| {
-            ApiError::status(404, format!("Release asset '{name}' was not found in {}", release.tag_name))
-        })?;
-        self.appcast_text(asset).await
     }
 
     /// The newest release in the channel with a feed for `platform` answers
@@ -256,7 +253,7 @@ impl UpdatesService {
         let releases = public_releases(self.fetch_releases().await?);
         let asset = releases
             .iter()
-            .filter(|release| channel == Channel::Beta || release_channel(release) == Channel::Stable)
+            .filter(|release| in_channel(release, channel))
             .find_map(|release| release.assets.iter().find(|asset| asset.name == name));
         match asset {
             Some(asset) => self.appcast_text(asset).await,
@@ -272,7 +269,7 @@ impl UpdatesService {
         let releases = public_releases(self.fetch_releases().await?);
         Ok(releases
             .iter()
-            .filter(|release| channel == Channel::Beta || release_channel(release) == Channel::Stable)
+            .filter(|release| in_channel(release, channel))
             .find_map(|release| release.assets.iter().find(|asset| is_appimage_zsync(&asset.name)))
             .map(|asset| asset.name.clone()))
     }
@@ -487,11 +484,10 @@ fn release_channel(release: &Release) -> Channel {
     if release.prerelease { Channel::Beta } else { Channel::Stable }
 }
 
-/// The release whose appcast a channel serves. Beta follows the newest
-/// release of either kind, so a stable release newer than the last
-/// pre-release reaches beta users too.
-fn newest_release(releases: Vec<Release>, channel: Channel) -> Option<Release> {
-    releases.into_iter().find(|release| channel == Channel::Beta || release_channel(release) == Channel::Stable)
+/// Whether a channel serves a release. Beta serves releases of either kind,
+/// so a stable release newer than the last pre-release reaches beta users too.
+fn in_channel(release: &Release, channel: Channel) -> bool {
+    channel == Channel::Beta || release_channel(release) == Channel::Stable
 }
 
 /// Published releases, newest first.
@@ -596,7 +592,9 @@ mod tests {
         let beta = release(2, true, "2026-10-02T00:00:00Z");
         let newer_stable = release(3, false, "2026-10-03T00:00:00Z");
         let newest = |releases: &[&Release], channel| {
-            newest_release(public_releases(releases.iter().map(|release| (*release).clone()).collect()), channel)
+            public_releases(releases.iter().map(|release| (*release).clone()).collect())
+                .into_iter()
+                .find(|release| in_channel(release, channel))
                 .map(|release| release.id)
         };
 
@@ -611,6 +609,7 @@ mod tests {
         assert_eq!(parse_edition(None).unwrap(), None);
         assert_eq!(parse_edition(Some("cef")).unwrap(), None);
         assert_eq!(parse_edition(Some("full")).unwrap(), Some("full"));
+        assert_eq!(parse_edition(Some("ladybird")).unwrap(), Some("ladybird"));
         assert_eq!(parse_edition(Some("chrome")).unwrap(), Some("chrome"));
         assert_eq!(parse_edition(Some("webkit")).unwrap(), Some("webkit"));
         assert!(parse_edition(Some("chromium")).is_err());

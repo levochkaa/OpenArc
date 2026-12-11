@@ -401,16 +401,22 @@ fn release_json(id: i64, prerelease: bool, published_at: &str, assets: &[&str]) 
 async fn editions_read_the_newest_release_in_their_channel_with_their_appcast() {
     let github = fake_github_with_releases(json!([
         release_json(1, false, "2026-11-01T00:00:00Z", &["appcast.xml", "appcast-webkit.xml", "appcast-full.xml"]),
-        release_json(2, false, "2026-11-02T00:00:00Z", &["appcast.xml", "appcast-full.xml"]),
-        release_json(3, true, "2026-11-03T00:00:00Z", &["appcast.xml", "appcast-webkit.xml"]),
+        release_json(2, false, "2026-11-02T00:00:00Z", &["appcast.xml", "appcast-full.xml", "appcast-chrome.xml"]),
+        release_json(3, true, "2026-11-03T00:00:00Z", &["appcast.xml", "appcast-webkit.xml", "appcast-chrome.xml"]),
+        // A Windows-only release has no Mac appcast; every feed passes it over.
+        release_json(4, true, "2026-11-04T00:00:00Z", &["desktop-windows.json"]),
     ]))
     .await;
     let cases = [
-        // The main appcast is cef's, which both channels ship and apps from before editions read.
+        // The main appcast, which apps from before the Chrome engine replaced CEF read: the cef edition's in a
+        // release with it, the default edition's without deltas in a later one.
         ("/appcast.xml", "2/appcast.xml"),
         ("/appcast.xml?edition=cef", "2/appcast.xml"),
         ("/appcast.xml?channel=beta", "3/appcast.xml"),
         ("/appcast.xml?channel=beta&edition=cef", "3/appcast.xml"),
+        // The default edition names itself, like every other, and gets its appcast with deltas.
+        ("/appcast.xml?edition=chrome", "2/appcast-chrome.xml"),
+        ("/appcast.xml?channel=beta&edition=chrome", "3/appcast-chrome.xml"),
         ("/appcast.xml?edition=full", "2/appcast-full.xml"),
         // The newest stable release has no WebKit edition; the beta's appcast is not for stable users.
         ("/appcast.xml?edition=webkit", "1/appcast-webkit.xml"),
@@ -529,6 +535,8 @@ async fn an_app_moving_to_another_edition_gets_its_appcast_without_deltas() {
         ("/appcast.xml?edition=webkit&from=cef", false),
         ("/appcast.xml?from=full", false),
         ("/appcast.xml?from=cef", true),
+        // An app from before the Chrome engine replaced CEF that picked the chrome edition.
+        ("/appcast.xml?edition=webkit&from=chrome", false),
         ("/appcast-beta.xml?edition=webkit&from=full", false),
     ];
     for (path, keeps_deltas) in cases {

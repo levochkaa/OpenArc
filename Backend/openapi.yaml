@@ -362,10 +362,12 @@ paths:
       description: >-
         The Sparkle appcast the Mac app reads, proxied from GitHub Releases; also at `/updates/appcast.xml`, and for
         the Beta channel at `/appcast-beta.xml`. Stable serves the newest release that is not a pre-release, beta the
-        newest release of either kind. Both channels ship the `cef` edition, whose appcast is the release's main
-        `appcast.xml`, which a request without an edition reads too. Another edition reads the newest release in the
-        channel that carries `appcast-<edition>.xml`, so each edition keeps updating within itself. A channel or
-        edition without a release yet gets an appcast without items.
+        newest release of either kind. An edition reads the newest release in the channel that carries
+        `appcast-<edition>.xml`, so each edition keeps updating within itself; `chrome` is the default edition. A
+        request without an edition, or with `cef`, is what apps from before the Chrome engine replaced CEF send: it
+        reads the newest release in the channel with the main `appcast.xml`, the cef edition's in releases that had
+        one and the default edition's, without deltas, in later ones. A channel or edition without a release yet gets
+        an appcast without items.
       tags: [Updates]
       parameters:
         - name: channel
@@ -378,8 +380,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [cef, full, chrome, ladybird, webkit]
-            default: cef
+            enum: [chrome, full, ladybird, webkit, cef]
         - name: from
           in: query
           description: >-
@@ -387,7 +388,7 @@ paths:
             only that edition's earlier builds.
           schema:
             type: string
-            enum: [cef, full, chrome, ladybird, webkit]
+            enum: [chrome, full, ladybird, webkit, cef]
       responses:
         "200":
           description: Sparkle appcast.
@@ -2606,9 +2607,9 @@ components:
           type: string
           nullable: true
           description: >-
-            The edition an archive or disk image holds (cef, full, chrome, ladybird or webkit), from its name:
-            `OpenArc-WebKit-<version>-<build>.dmg` is `webkit`, and `OpenArc-<version>-<build>.dmg`, from before
-            editions, `full`. Null for other assets.
+            The edition an archive or disk image holds (chrome, full, ladybird or webkit, and cef in releases from
+            before the Chrome engine replaced CEF), from its name: `OpenArc-WebKit-<version>-<build>.dmg` is
+            `webkit`, and `OpenArc-<version>-<build>.dmg`, from before editions, `full`. Null for other assets.
         platform:
           type: string
           enum: [macos, windows, linux]
