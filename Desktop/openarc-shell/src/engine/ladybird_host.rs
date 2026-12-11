@@ -971,6 +971,11 @@ fn print_page(page: PageId, cx: &mut gpui::App) {
         let name = print_file_name(&title);
         let path = folder.join(name);
         match pdf_of_png(&png).map(|pdf| std::fs::write(&path, pdf)) {
+            // Under the control file (a check driving the shell) the PDF stays in the download folder: opened, it
+            // would go to the person's own PDF viewer and take the front from the window under test.
+            Some(Ok(())) if std::env::var_os("OPENARC_SHELL_CONTROL").is_some() => {
+                log::info!("printed {}", path.display());
+            }
             Some(Ok(())) => {
                 cx.update(|cx| cx.open_with_system(&path));
             }

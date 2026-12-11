@@ -240,7 +240,8 @@ loop in the host, with its helpers (WebContent, RequestServer, Compositor …) a
   Image and Inspect go back to the page), a file input's files from the system's file dialog in a desktop session (the
   desktop portal's), else a path typed into the shell's prompt, a colour input's colour as `#rrggbb` in the shell's prompt, and the page's
   JavaScript dialogs. Print and `window.print()` make a PDF of the whole page as Ladybird draws it in the download
-  folder and open it in the system's viewer, which prints it. A site's notifications are the shell's system
+  folder and open it in the system's viewer, which prints it (not while a check drives the shell through
+  `OPENARC_SHELL_CONTROL`: the PDF only lands in the folder). A site's notifications are the shell's system
   notifications, the site under the title. Developer Tools start Ladybird's DevTools server and open Firefox on the
   page where it is installed, else say where to connect from Firefox's `about:debugging`, as on the Mac. The page
   reads and writes the shell's clipboard.
