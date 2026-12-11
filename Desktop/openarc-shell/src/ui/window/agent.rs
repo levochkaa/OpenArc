@@ -402,7 +402,11 @@ impl BrowserWindow {
                     .on_hover(move |hovered, _, cx| crate::agent::set_stop_hovered(entity, *hovered, cx))
                     .on_click(|_, _, cx| crate::agent::stop_from_pill(cx))
                     .child(stop_title),
-            );
+            )
+            // On Windows and Linux the page is a window of its own over the browser window's drawing: its holder
+            // leaves the pill's place out.
+            .relative()
+            .child(crate::platform::over_pages::marker());
         // Over the page, which GPUI draws under whatever it paints later.
         Some(gpui::deferred(gpui::anchored().position(point(x, y)).child(pill)).with_priority(1).into_any_element())
     }

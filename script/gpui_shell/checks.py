@@ -14,6 +14,7 @@ its tabs, and the renderers run sandboxed.
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -157,6 +158,21 @@ class Driver:
     # The control file: one command a line, each answer numbered as its line.
     sent = 0
 
+    def agent_command(self, arguments: str) -> list[str]:
+        """The command that runs the shell's `openarc` command line with `arguments` against the run's agent socket."""
+        raise NotImplementedError
+
+    def agent_cli(self, arguments: str, timeout: float = 60) -> str:
+        """`openarc <arguments>`: what it printed, its errors after."""
+        result = subprocess.run(self.agent_command(arguments), capture_output=True, text=True, errors="replace",
+                                timeout=timeout)
+        return result.stdout + result.stderr
+
+    def agent_cli_start(self, arguments: str) -> subprocess.Popen:
+        """`openarc <arguments>` left running, as a request that waits for the person's answer does."""
+        return subprocess.Popen(self.agent_command(arguments), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                text=True, errors="replace")
+
     def command(self, line: str, timeout: float = 10) -> str:
         self.sent += 1
         number = self.sent
@@ -275,6 +291,7 @@ def scenario(driver: Driver) -> list[Step]:
         ("library-open", press("action openarc::ViewLibrary"), dict(library="Downloads")),
         ("library-spaces", press("action openarc::ManageSpaces"), dict(library="Spaces")),
         *engine_steps(driver, open_location, find),
+        *agent_steps(driver),
         *(ladybird_steps(driver, open_location, find) if getattr(driver, "ladybird", False) else []),
         *chat_steps(driver),
     ]
@@ -407,6 +424,59 @@ def chat_steps(driver: Driver) -> list[Step]:
     ]
 
 
+AGENT_ACCESS = "browser.settings.agentAccessEnabled"
+
+
+def agent_steps(driver: Driver) -> list[Step]:
+    """Agents driving the browser through the `openarc` command line (docs/agent-access.md): nothing answers while
+    Settings' switch is off; once on, the first request asks the person in the shell's dialog, Allow lets it in, the
+    window shows the agent's pill while it acts, and the switch off closes the socket again."""
+    site = driver.site
+    asked: dict[str, object] = {}
+
+    def unreachable(state: dict) -> list[str]:
+        output = driver.agent_cli("tabs")
+        return [] if "isn't reachable" in output else [f"openarc tabs answered {output.strip()[:200]!r}"]
+
+    def ask():
+        driver.command(f"pref-flag {AGENT_ACCESS} 1")
+        time.sleep(1.5)
+        asked["request"] = driver.agent_cli_start("tabs")
+
+    def allowed(state: dict) -> list[str]:
+        problems = expect(state, dialog=None)
+        request = asked.get("request")
+        if isinstance(request, subprocess.Popen):
+            try:
+                asked["output"], _ = request.communicate(timeout=30)
+            except subprocess.TimeoutExpired:
+                request.kill()
+                asked["output"] = "(no answer)"
+            asked.pop("request")
+        output = str(asked.get("output", ""))
+        shown = state.get("shown") or ""
+        if not shown or shown not in output:
+            problems.append(f"openarc tabs listed {output.strip()[:300]!r}, not {shown!r}")
+        return problems
+
+    def opened(state: dict) -> list[str]:
+        problems = expect(state, agent=lambda label: bool(label))
+        output = driver.agent_cli("tabs")
+        if "violet.html?agent=1" not in output:
+            problems.append(f"no tab of the agent's among {output.strip()[:300]!r}")
+        return problems
+
+    return [
+        ("agent-off", lambda: driver.command(f"pref-flag {AGENT_ACCESS} 0"), unreachable),
+        ("agent-asked", ask, dict(dialog=lambda title: "OpenArc" in (title or ""))),
+        ("agent-allowed", lambda: driver.key("Return"), allowed),
+        # An action in its tab shows the agent's pill (reading and opening show none).
+        ("agent-opened", lambda: (driver.agent_cli(f"open http://{site}/violet.html?agent=1"),
+                                  driver.agent_cli("scroll 300")), opened),
+        ("agent-off-again", lambda: (driver.command(f"pref-flag {AGENT_ACCESS} 0"), time.sleep(1)), unreachable),
+    ]
+
+
 def engine_steps(driver: Driver, open_location, find) -> list[Step]:
     """The Chrome engine's own: what Chrome's tab helpers do for pages in its hidden browser."""
     site, local = driver.site, driver.local_site
@@ -468,6 +538,13 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         if not wait(lambda: driver.system_dialog("Print"), 15):
             return ["no print dialog"]
         driver.system_dialog_shot("Print", "print-dialog-system")
+        return []
+
+    def cast_dialog_shown(state: dict) -> list[str]:
+        if not wait(lambda: driver.system_dialog("Cast tab"), 10):
+            return ["no Cast dialog"]
+        time.sleep(2)
+        driver.system_dialog_shot("Cast tab", "cast-dialog-system")
         return []
 
     def handle() -> tuple[float, ...] | None:
@@ -627,6 +704,12 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         ("print-dialog", lambda: driver.command("action openarc::PrintPage"), print_dialog_shown),
         ("print-cancelled", lambda: driver.close_system_dialog("Print"),
          lambda state: ["the print dialog still shows"] if driver.system_dialog("Print") else []),
+        # View ▸ Cast: Chrome's Cast dialog ("Cast tab") over the page, searching for devices (none on the host), and
+        # Escape closes it.
+        ("cast-page", open_location(f"{site}/video.html"), dict(shown=lambda title: bool(title))),
+        ("cast-dialog", lambda: driver.command("action openarc::CastPage"), cast_dialog_shown),
+        ("cast-closed", lambda: driver.close_system_dialog("Cast tab"),
+         lambda state: ["the Cast dialog still shows"] if driver.system_dialog("Cast tab") else []),
         # Developer Tools dock beside the page, in Chrome's own window made a child of the shell's; the same command
         # closes them.
         ("devtools-page", open_location(f"{site}/article.html"),

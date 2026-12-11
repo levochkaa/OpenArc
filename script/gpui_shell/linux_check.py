@@ -124,6 +124,10 @@ class Linux(Driver):
             f"pkill -f '^dbus-daemon --config-file=/usr/share/dbus-1/session.conf --address=unix:path={BUS}'",
             check=False)
 
+    def agent_command(self, arguments: str) -> list[str]:
+        return ["ssh", HOST, f"cd {REMOTE}/linux && OPENARC_AGENT_SOCKET={DATA}/agent-parity-check.sock "
+                             f"OPENARC_SESSION=parity-check timeout 120 ./openarc {arguments}"]
+
     def append_control(self, line: str) -> None:
         ssh(f"printf '%s\\n' {shlex.quote(line)} >> {CONTROL}")
 

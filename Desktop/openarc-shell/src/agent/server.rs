@@ -135,7 +135,7 @@ fn accept(stream: UnixStream, requests: &async_channel::Sender<Incoming>, client
         openarc_native::agent::peer_pid(descriptor)
     };
     #[cfg(windows)]
-    let peer = 0;
+    let peer = openarc_native::agent::socket_peer_pid(std::os::windows::io::AsRawSocket::as_raw_socket(&stream));
     let Ok(registered) = stream.try_clone() else { return };
     // The list's own copy, closed with the connection.
     let key = handle_of(&registered);

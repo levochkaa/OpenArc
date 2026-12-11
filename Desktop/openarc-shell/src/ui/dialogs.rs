@@ -136,6 +136,26 @@ pub async fn alert(cx: &mut AsyncWindowContext, title: &str, message: &str, butt
     }
 }
 
+/// Windows and Linux: a question with `buttons`, the first the default and the one at `cancel` what Escape
+/// chooses; the index chosen, `None` when the dialog went without a choice.
+#[cfg(not(target_os = "macos"))]
+pub async fn choose(
+    cx: &mut AsyncWindowContext,
+    title: &str,
+    message: &str,
+    buttons: &[&str],
+    cancel: usize,
+) -> Option<usize> {
+    let request = imp::Request {
+        title: title.to_owned(),
+        message: message.to_owned(),
+        buttons: buttons.iter().map(|&button| button.to_owned()).collect(),
+        cancel: Some(cancel),
+        ..Default::default()
+    };
+    imp::ask(cx, request).await.button
+}
+
 /// [`alert`] from outside a window's task (Settings' panes): over the window in front, then `done` with the button
 /// chosen. On macOS the alert is modal and `done` runs at once.
 pub fn alert_then(

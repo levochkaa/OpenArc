@@ -17,9 +17,40 @@ const AGENTS: [(&str, &str); 12] = [
     ("copilot", "GitHub Copilot"),
 ];
 
-/// Programs that run other programs, never the agent itself.
-const RUNNERS: [&str; 12] =
-    ["openarc", "zsh", "bash", "sh", "fish", "login", "node", "bun", "python3", "python", "env", "tmux"];
+/// Programs that run other programs, never the agent itself (Windows' shells and consoles among them).
+const RUNNERS: [&str; 18] = [
+    "openarc",
+    "zsh",
+    "bash",
+    "sh",
+    "fish",
+    "login",
+    "node",
+    "bun",
+    "python3",
+    "python",
+    "env",
+    "tmux",
+    "cmd",
+    "powershell",
+    "pwsh",
+    "conhost",
+    "openconsole",
+    "explorer",
+];
+
+/// A program's name from its path, Unix or Windows: the last part, without Windows' `.exe`.
+fn program_name(path: &str) -> &str {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    match name.len().checked_sub(4) {
+        Some(end) if name.is_char_boundary(end) && name[end..].eq_ignore_ascii_case(".exe") => &name[..end],
+        _ => name,
+    }
+}
+
+fn is_runner(name: &str) -> bool {
+    RUNNERS.iter().any(|runner| runner.eq_ignore_ascii_case(name))
+}
 
 /// What the person reads: the agent, the app it runs in, or both.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -41,11 +72,11 @@ pub fn caller(executables: Vec<String>) -> CoreAgentCaller {
     let mut program = None;
     for path in &executables {
         // The `openarc` tool itself sits in the browser's own bundle, so it never names the app.
-        let name = path.rsplit('/').next().unwrap_or(path);
-        if name == "openarc" {
+        let name = program_name(path);
+        if name.eq_ignore_ascii_case("openarc") {
             continue;
         }
-        if program.is_none() && !RUNNERS.contains(&name) {
+        if program.is_none() && !is_runner(name) {
             program = Some(path.clone());
         }
         if let Some(bundle) = app_bundle(path) {
@@ -63,9 +94,10 @@ pub fn caller(executables: Vec<String>) -> CoreAgentCaller {
 /// The agent a program is: by its name, or for a program kept by version (`…/claude/versions/2.1.3`), by the
 /// folder that holds the versions.
 fn agent_name(path: &str) -> Option<String> {
-    let mut parts = path.rsplit('/');
-    let name = parts.next().unwrap_or(path).to_lowercase();
-    if RUNNERS.contains(&name.as_str()) {
+    let mut parts = path.rsplit(['/', '\\']);
+    parts.next();
+    let name = program_name(path).to_lowercase();
+    if is_runner(&name) {
         return None;
     }
     let named = |name: &str| {
@@ -141,6 +173,29 @@ mod tests {
         ]);
         assert_eq!(found.agent.as_deref(), Some("Claude Code"));
         assert_eq!(found.app_path.as_deref(), Some("/System/Applications/Utilities/Terminal.app"));
+    }
+
+    #[test]
+    fn an_agent_in_a_windows_terminal() {
+        let found = call(&[
+            "C:\\Users\\me\\AppData\\Local\\OpenArc\\openarc.exe",
+            "C:\\Program Files\\PowerShell\\7\\pwsh.exe",
+            "C:\\Users\\me\\.local\\share\\claude\\versions\\2.3.1",
+            "C:\\Users\\me\\.local\\bin\\claude.exe",
+            "C:\\Windows\\System32\\cmd.exe",
+            "C:\\Windows\\explorer.exe",
+        ]);
+        assert_eq!(found.agent.as_deref(), Some("Claude Code"));
+        assert_eq!(found.app_path, None);
+        assert_eq!(found.program.as_deref(), Some("C:\\Users\\me\\.local\\share\\claude\\versions\\2.3.1"));
+    }
+
+    #[test]
+    fn an_agent_on_linux() {
+        let found =
+            call(&["/opt/openarc/openarc", "/usr/bin/bash", "/home/me/.local/bin/codex", "/usr/bin/gnome-terminal"]);
+        assert_eq!(found.agent.as_deref(), Some("Codex"));
+        assert_eq!(found.program.as_deref(), Some("/home/me/.local/bin/codex"));
     }
 
     #[test]

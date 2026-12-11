@@ -191,8 +191,18 @@ pub(super) fn refresh_access(cx: &mut App) {
 /// `--agent-socket=<path>`, else one of its own for a copy started with `--runtime-suffix`, so an isolated copy
 /// never goes near the person's, else the browser's own socket; whether the path was chosen.
 fn socket_path() -> (PathBuf, bool) {
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-    socket_path_for(crate::launch::args(), &home.join("Library/Application Support/OpenArc"))
+    socket_path_for(crate::launch::args(), &socket_directory())
+}
+
+/// Where the browser's socket lives: the Mac app's Application Support folder, else the data folder the `openarc`
+/// command line looks in (`client::socket_path`).
+fn socket_directory() -> PathBuf {
+    if cfg!(target_os = "macos") {
+        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+        home.join("Library/Application Support/OpenArc")
+    } else {
+        crate::launch::data_directory()
+    }
 }
 
 fn socket_path_for(arguments: Vec<String>, directory: &std::path::Path) -> (PathBuf, bool) {
@@ -205,8 +215,12 @@ fn socket_path_for(arguments: Vec<String>, directory: &std::path::Path) -> (Path
     (directory.join("agent.sock"), false)
 }
 
-/// Links `openarc` where shells look. Never replaces a file it didn't make.
+/// Links `openarc` where shells look. Never replaces a file it didn't make. Only the Mac app carries the tool in its
+/// bundle; on Windows and Linux the installed program is `openarc` itself.
 fn install_command_line_tool() {
+    if !cfg!(target_os = "macos") {
+        return;
+    }
     let Some(tool) = std::env::current_exe()
         .ok()
         .and_then(|executable| Some(executable.parent()?.parent()?.join("Resources/bin/openarc")))
@@ -294,6 +308,24 @@ async fn admit(caller: &Caller, pid: i32, cx: &AsyncApp) -> bool {
             let (answered, answer) = async_channel::bounded(1);
             // A copy an automated check runs stays behind the person's apps.
             let activate = cx.update(|cx| windows::engine(cx).is_some_and(|(_, activate)| activate));
+            #[cfg(not(target_os = "macos"))]
+            let _ = activate;
+            #[cfg(not(target_os = "macos"))]
+            ask_in_front_window(
+                &tf("browser.agent.consent_title", &[&caller.title]),
+                &t("browser.agent.consent_detail"),
+                [
+                    &t("browser.agent.consent_allow"),
+                    &t("browser.agent.consent_allow_once"),
+                    &t("browser.agent.consent_deny"),
+                ],
+                ANSWER_TIMEOUT,
+                cx,
+                move |choice| {
+                    answered.try_send(choice).ok();
+                },
+            );
+            #[cfg(target_os = "macos")]
             openarc_native::agent::ask(
                 &tf("browser.agent.consent_title", &[&caller.title]),
                 &t("browser.agent.consent_detail"),
@@ -347,6 +379,64 @@ async fn admit(caller: &Caller, pid: i32, cx: &AsyncApp) -> bool {
         }
     };
     receiver.recv().await.unwrap_or(false)
+}
+
+/// Windows and Linux: the consent question in the shell's own dialog over the front browser window (Allow, Allow
+/// Once, Don't Allow; Escape is Don't Allow). Unanswered after `timeout_seconds`, or with no window to ask over, the
+/// request is refused for now, as the Mac's alert times out; the question then stays up for the next request.
+#[cfg(not(target_os = "macos"))]
+fn ask_in_front_window(
+    title: &str,
+    detail: &str,
+    buttons: [&str; 3],
+    timeout_seconds: f64,
+    cx: &AsyncApp,
+    done: impl FnOnce(openarc_native::agent::Answer) + 'static,
+) {
+    use openarc_native::agent::Answer;
+    let done = std::rc::Rc::new(std::cell::RefCell::new(Some(done)));
+    let finish = {
+        let done = done.clone();
+        move |answer: Answer| {
+            if let Some(done) = done.borrow_mut().take() {
+                done(answer);
+            }
+        }
+    };
+    let window = cx.update(|cx| windows::agent_windows(cx).first().copied());
+    let Some(window) = window else {
+        finish(Answer::Unanswered);
+        return;
+    };
+    let (title, detail) = (title.to_owned(), detail.to_owned());
+    let buttons = buttons.map(str::to_owned);
+    let ask = {
+        let finish = finish.clone();
+        move |_: &mut BrowserWindow, window: &mut gpui::Window, cx: &mut gpui::Context<BrowserWindow>| {
+            window
+                .spawn(cx, async move |cx| {
+                    let labels: Vec<&str> = buttons.iter().map(String::as_str).collect();
+                    let choice = crate::ui::dialogs::choose(cx, &title, &detail, &labels, 2).await;
+                    finish(match choice {
+                        Some(0) => Answer::Always,
+                        Some(1) => Answer::Once,
+                        Some(_) => Answer::Deny,
+                        None => Answer::Unanswered,
+                    });
+                })
+                .detach();
+        }
+    };
+    let asked = cx.update(|cx| window.update(cx, ask));
+    if asked.is_err() {
+        finish(Answer::Unanswered);
+        return;
+    }
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(Duration::from_secs_f64(timeout_seconds)).await;
+        finish(Answer::Unanswered);
+    })
+    .detach();
 }
 
 /// Opens the chats' socket at `path` once, and answers it; its requests need no consent and the pill names "Chat",

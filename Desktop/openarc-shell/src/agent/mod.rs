@@ -1,11 +1,8 @@
 //! Agents driving the shell: the `openarc` command line and its MCP server talk to the browser over a local socket,
 //! the same socket and protocol the AppKit interface serves (docs/agent-access.md). It is open while Settings ▸
 //! Advanced ▸ Let agents control OpenArc is on; the first time a program connects, the person is asked; while an
-//! agent acts in a page, its window shows who it is, with Stop. Only macOS serves it yet; Windows and Linux serve
-//! the chat's own socket (docs/chat.md), which asks nobody.
-
-// Only macOS serves agents yet; elsewhere what serves only them is unused.
-#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+//! agent acts in a page, its window shows who it is, with Stop. Every platform serves it (on Windows through AF_UNIX);
+//! the chat's own socket beside it (docs/chat.md) asks nobody.
 
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
@@ -71,7 +68,6 @@ fn agents_mut(cx: &mut App) -> Option<&mut Agents> {
 /// Serves the agent socket while the setting is on, from now until the app quits.
 pub fn install(cx: &mut App) {
     cx.set_global(Agents::default());
-    #[cfg(target_os = "macos")]
     service::start(cx);
 }
 
@@ -122,7 +118,6 @@ pub(crate) fn stop_from_pill(cx: &mut App) {
     for window in windows {
         hide_presence(window, cx);
     }
-    #[cfg(target_os = "macos")]
     service::refresh_access(cx);
 }
 

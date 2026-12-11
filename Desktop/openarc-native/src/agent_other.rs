@@ -32,6 +32,31 @@ pub fn peer_pid(socket: i32) -> i32 {
     }
 }
 
+/// Windows: the process on the other end of the connected AF_UNIX socket `socket` (`SIO_AF_UNIX_GETPEERPID`), or 0.
+#[cfg(windows)]
+pub fn socket_peer_pid(socket: u64) -> i32 {
+    use windows_sys::Win32::Networking::WinSock::{SOCKET, WSAIoctl};
+    /// `_WSAIOR(IOC_VENDOR, 256)`.
+    const SIO_AF_UNIX_GETPEERPID: u32 = 0x5800_0100;
+    let mut pid: u32 = 0;
+    let mut returned: u32 = 0;
+    // SAFETY: an ioctl that writes the peer's process id into a value of its size; a bad socket answers an error.
+    let result = unsafe {
+        WSAIoctl(
+            socket as SOCKET,
+            SIO_AF_UNIX_GETPEERPID,
+            std::ptr::null(),
+            0,
+            (&mut pid as *mut u32).cast(),
+            std::mem::size_of::<u32>() as u32,
+            &mut returned,
+            std::ptr::null_mut(),
+            None,
+        )
+    };
+    if result == 0 { pid as i32 } else { 0 }
+}
+
 /// Rust programs ignore SIGPIPE already; nothing to do.
 pub fn no_sigpipe(_socket: i32) {}
 
@@ -53,7 +78,71 @@ pub fn umask(mask: u32) -> u32 {
     }
 }
 
+/// The executables from `pid` outward to the first process without a parent (Linux, from `/proc`; Windows, from a
+/// snapshot of the processes and each one's image path).
+#[cfg(windows)]
+pub fn process_chain(pid: i32) -> Vec<String> {
+    use windows_sys::Win32::{
+        Foundation::{CloseHandle, INVALID_HANDLE_VALUE},
+        System::{
+            Diagnostics::ToolHelp::{
+                CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
+            },
+            Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW},
+        },
+    };
+    // SAFETY: a snapshot of the processes, closed below.
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if snapshot == INVALID_HANDLE_VALUE {
+        return Vec::new();
+    }
+    let mut parents = std::collections::HashMap::new();
+    let mut names = std::collections::HashMap::new();
+    // SAFETY: a zeroed entry with its size set, as the walk asks.
+    let mut entry: PROCESSENTRY32W = unsafe { std::mem::zeroed() };
+    entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+    // SAFETY: the snapshot is open and the entry sized.
+    let mut more = unsafe { Process32FirstW(snapshot, &mut entry) } != 0;
+    while more {
+        parents.insert(entry.th32ProcessID, entry.th32ParentProcessID);
+        let length = entry.szExeFile.iter().position(|unit| *unit == 0).unwrap_or(entry.szExeFile.len());
+        names.insert(entry.th32ProcessID, String::from_utf16_lossy(&entry.szExeFile[..length]));
+        // SAFETY: as above.
+        more = unsafe { Process32NextW(snapshot, &mut entry) } != 0;
+    }
+    // SAFETY: the snapshot's own handle.
+    unsafe { CloseHandle(snapshot) };
+    let image = |pid: u32| -> Option<String> {
+        // SAFETY: a query-only handle, closed below; a process that is gone or protected answers null.
+        let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+        if process.is_null() {
+            return None;
+        }
+        let mut buffer = vec![0u16; 1024];
+        let mut length = buffer.len() as u32;
+        // SAFETY: the buffer holds `length` units; the call writes the path's length back.
+        let read = unsafe { QueryFullProcessImageNameW(process, 0, buffer.as_mut_ptr(), &mut length) };
+        // SAFETY: the handle opened above.
+        unsafe { CloseHandle(process) };
+        (read != 0).then(|| String::from_utf16_lossy(&buffer[..length as usize]))
+    };
+    let mut chain = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut current = pid as u32;
+    // A parent id may have been reused by a younger process; the walk ends at a loop, a gap or 32 steps.
+    while current > 4 && chain.len() < 32 && seen.insert(current) {
+        let Some(path) = image(current).or_else(|| names.get(&current).cloned()) else { break };
+        chain.push(path);
+        match parents.get(&current) {
+            Some(&parent) if parent != current => current = parent,
+            _ => break,
+        }
+    }
+    chain
+}
+
 /// The executables from `pid` outward to the first process without a parent (Linux, from `/proc`).
+#[cfg(not(windows))]
 pub fn process_chain(pid: i32) -> Vec<String> {
     let mut chain = Vec::new();
     let mut current = pid;

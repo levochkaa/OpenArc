@@ -47,7 +47,7 @@
 use super::boosts::BoostsHost as _;
 use std::{fmt::Write as _, path::PathBuf, time::Duration};
 
-use gpui::{App, Context, Window};
+use gpui::{Context, Window};
 
 use super::BrowserWindow;
 
@@ -267,6 +267,14 @@ impl BrowserWindow {
                 crate::ui::window::windows::redraw_all(cx);
                 "ok".to_owned()
             }
+            // `pref-flag <key> <0|1>`: a switch as Settings would turn it (agent access, for one).
+            "pref-flag" => match argument.rsplit_once(' ') {
+                Some((key, value @ ("0" | "1"))) => {
+                    crate::ui::settings::prefs::set_flag(key, value == "1");
+                    "ok".to_owned()
+                }
+                _ => "error: pref-flag <key> <0|1>".to_owned(),
+            },
             "state" => self.control_state(cx),
             "update-action" => {
                 crate::ui::updates::perform_toast_action(cx);
@@ -405,7 +413,7 @@ impl BrowserWindow {
     }
 
     /// What the window shows, as JSON.
-    fn control_state(&self, cx: &App) -> String {
+    fn control_state(&self, cx: &Context<Self>) -> String {
         let text = |value: &str| {
             let mut quoted = String::from("\"");
             for character in value.chars() {
@@ -490,6 +498,11 @@ impl BrowserWindow {
         );
         // How many tabs of the window have their Developer Tools docked beside the page.
         let extras = format!("{extras},\"devtools_docked\":{}", self.docked_devtools_count());
+        // The agent's pill while an agent acts in the window: who it names.
+        let extras = format!(
+            "{extras},\"agent\":{}",
+            optional(crate::agent::presence(cx.entity_id(), cx).map(|presence| presence.label))
+        );
         format!(
             "{{\"space\":{},\"shown\":{},\"url\":{},\"sidebar\":{},\"pinned_collapsed\":{},\"command_bar\":{},\"find_bar\":{},\"favorites\":{},\"pinned\":[{}],\"tabs\":{},\"downloads\":{},\"theme\":{},\"library\":{}{extras}}}",
             text(&space.title),

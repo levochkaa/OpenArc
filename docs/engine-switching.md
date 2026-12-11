@@ -196,8 +196,9 @@ What the system's web view lacks or does otherwise there, and why:
   page as Chrome's do (`openarc_native::devtools` finds their window by its title), and the same command closes
   them; WebView2 has no call to close them, so the layer closes the DevTools window it finds by title. The Web
   Inspector's window keeps GTK's own title bar.
-- The agent socket is served on the Mac only; on Windows and Linux the control file's `page-devtools` sends the
-  same DevTools methods to a page (`linux_check.py` and `windows_check.py` check them so).
+- The agent socket is served on every platform (gpui-parity.md, **Agents, importing and downloads on Windows and
+  Linux**); the control file's `page-devtools` also sends the agent's DevTools methods to a page (`linux_check.py`
+  and `windows_check.py` check them so).
 - Linux runs on X11 (XWayland under Wayland), as the rest of the shell.
 
 ## Limits
