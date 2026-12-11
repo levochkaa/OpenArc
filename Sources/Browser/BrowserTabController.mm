@@ -989,6 +989,213 @@ enum WindowOpenDisposition : NSInteger {
   kDispositionNewWindow = 6,
 };
 bool IsOptionCommandClick(NSInteger disposition, bool user_gesture);
+
+/// The menu's "Translate to …" names the person's first language in that language.
+NSString *TranslateMenuTitle() {
+  NSString *identifier = NSLocale.preferredLanguages.firstObject ?: @"en";
+  NSString *code = [NSLocale localeWithLocaleIdentifier:identifier].languageCode ?: @"en";
+  NSString *name = [[NSLocale localeWithLocaleIdentifier:code] localizedStringForLanguageCode:code] ?: code;
+  return [NSString stringWithFormat:LocalizedBrowserString(@"browser.context.translate_to"), name];
+}
+
+/// A Chrome engine page's context menu, as OpenArc lays it out (`chromePage:contextMenuItemsForContext:…`): what is
+/// under the pointer (a link, an image or a player, selected text, an editable field, or the page itself) picks the
+/// items. Chrome runs the items it has a command for; OpenArc's own come back as commands. Chrome's spelling,
+/// extension, AutoFill and page-defined items keep their places. A Peek card (`allowsLinkTargets` NO) opens links
+/// in the card and leaves out what needs a tab.
+NSArray<NSDictionary<NSString *, id> *> *PageContextMenuItems(NSDictionary<NSString *, id> *context,
+                                                               NSArray<NSDictionary<NSString *, id> *> *chromeItems,
+                                                               BOOL allowsLinkTargets,
+                                                               NSString *_Nullable searchEngineName) {
+  NSMutableArray<NSDictionary<NSString *, id> *> *items = [NSMutableArray array];
+  void (^chrome)(NSString *, NSString *) = ^(NSString *name, NSString *titleKey) {
+    [items addObject:@{@"key" : [@"chrome:" stringByAppendingString:name], @"title" : LocalizedBrowserString(titleKey)}];
+  };
+  void (^chromeTitled)(NSString *, NSString *) = ^(NSString *name, NSString *title) {
+    [items addObject:@{@"key" : [@"chrome:" stringByAppendingString:name], @"title" : title}];
+  };
+  void (^app)(NSString *, NSString *) = ^(NSString *command, NSString *title) {
+    [items addObject:@{@"command" : command, @"title" : title}];
+  };
+  void (^separate)(void) = ^{
+    if (items.count > 0 && ![items.lastObject[@"separator"] boolValue]) {
+      [items addObject:@{@"separator" : @YES}];
+    }
+  };
+  // Chrome's own items of a group, where OpenArc's layout puts them.
+  void (^group)(NSString *) = ^(NSString *name) {
+    for (NSDictionary<NSString *, id> *item in chromeItems) {
+      if ([item[@"group"] isEqual:name] && ![item[@"type"] isEqual:@"separator"]) {
+        [items addObject:@{@"key" : item[@"key"]}];
+      }
+    }
+  };
+  BOOL (^flag)(NSString *) = ^BOOL(NSString *key) {
+    return [context[key] boolValue];
+  };
+  NSString *link = [context[@"link"] isKindOfClass:NSString.class] ? context[@"link"] : @"";
+  NSString *mediaType = [context[@"mediaType"] isKindOfClass:NSString.class] ? context[@"mediaType"] : @"";
+  const BOOL hasLink = link.length > 0;
+  const BOOL hasImage = [mediaType isEqualToString:@"image"];
+  const BOOL hasVideo = [mediaType isEqualToString:@"video"];
+  const BOOL hasPlayer = hasVideo || [mediaType isEqualToString:@"audio"];
+  const BOOL isEditable = flag(@"editable");
+  NSString *fullSelection = [context[@"selection"] isKindOfClass:NSString.class] ? context[@"selection"] : @"";
+  fullSelection = [fullSelection stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+  const BOOL hasSelection = fullSelection.length > 0;
+  // The selection, shortened for menu titles.
+  NSString *selection =
+      fullSelection.length > 40 ? [[fullSelection substringToIndex:40] stringByAppendingString:@"…"] : fullSelection;
+
+  if (hasLink) {
+    if (allowsLinkTargets) {
+      chrome(@"openLinkNewTab", @"browser.context.open_link_new_tab");
+      app(@"openLinkInNewWindow", LocalizedBrowserString(@"browser.context.open_link_new_window"));
+      app(@"openLinkInSplitView", LocalizedBrowserString(@"browser.context.open_link_split_view"));
+      app(@"openLinkInLittleWindow", LocalizedBrowserString(@"browser.context.open_link_little_window"));
+      app(@"openLinkInIncognito", LocalizedBrowserString(@"browser.context.open_link_incognito"));
+    } else {
+      app(@"openLinkInPeek", LocalizedBrowserString(@"browser.context.open_link_new_tab"));
+    }
+    separate();
+    chrome(@"saveLinkAs", @"browser.context.save_link");
+    chrome(@"copyLinkLocation", @"browser.context.copy_link");
+  }
+  if (hasPlayer) {
+    // Loop and Show All Controls first, Picture in Picture after the address items.
+    separate();
+    if (flag(@"canLoop")) {
+      chrome(@"loop", @"browser.context.media_loop");
+    }
+    if (flag(@"canToggleControls")) {
+      chrome(@"controls", @"browser.context.media_controls");
+    }
+  }
+  if (hasImage || hasPlayer) {
+    separate();
+    chrome(hasImage ? @"openImageNewTab" : @"openMediaNewTab",
+           hasImage ? @"browser.context.open_image_new_tab" : @"browser.context.open_media_new_tab");
+    if (hasVideo && allowsLinkTargets) {
+      chrome(@"saveVideoFrameAs", @"browser.context.save_video_frame");
+    }
+    chrome(hasImage ? @"saveImageAs" : @"saveMediaAs",
+           hasImage ? @"browser.context.save_image" : @"browser.context.save_media");
+    if (hasImage && allowsLinkTargets) {
+      app(@"captureImage", LocalizedBrowserString(@"browser.context.capture_image"));
+    }
+    if (hasVideo && allowsLinkTargets) {
+      chrome(@"copyVideoFrame", @"browser.context.copy_video_frame");
+    }
+    if (hasImage) {
+      chrome(@"copyImage", @"browser.context.copy_image");
+    }
+    chrome(hasImage ? @"copyImageLocation" : @"copyMediaLocation",
+           hasImage ? @"browser.context.copy_image_address" : @"browser.context.copy_media_address");
+    if (hasVideo) {
+      chrome(@"pictureInPicture", @"browser.context.picture_in_picture");
+    }
+    // Google finds an image by its address, offered when Google is the search engine.
+    NSString *source = [context[@"source"] isKindOfClass:NSString.class] ? context[@"source"] : @"";
+    if (hasImage && allowsLinkTargets && [source hasPrefix:@"http"] &&
+        [searchEngineName isEqualToString:LocalizedBrowserString(@"browser.settings.search_engine.google")]) {
+      app(@"searchImage", LocalizedBrowserString(@"browser.context.search_google_for_image"));
+    }
+  }
+  void (^addSearch)(void) = ^{
+    if (!allowsLinkTargets) {
+      return;
+    }
+    NSString *title = searchEngineName.length > 0
+                          ? [NSString stringWithFormat:LocalizedBrowserString(@"browser.context.search_engine_for_selection"),
+                                                       searchEngineName, selection]
+                          : [NSString stringWithFormat:LocalizedBrowserString(@"browser.context.search_for_selection"),
+                                                       selection];
+    app(@"searchForSelection", title);
+  };
+  // Look Up shows the system's definition, for text outside links.
+  const BOOL looksUp = hasSelection && !hasLink && allowsLinkTargets;
+  if (looksUp) {
+    separate();
+    chromeTitled(@"lookUp", [NSString stringWithFormat:LocalizedBrowserString(@"browser.context.look_up"), selection]);
+    separate();
+  }
+  if (isEditable) {
+    if (looksUp) {
+      addSearch();
+    }
+    chrome(@"emoji", @"browser.context.emoji_symbols");
+    separate();
+    group(@"spelling");
+    separate();
+    chrome(@"undo", @"browser.context.undo");
+    chrome(@"redo", @"browser.context.redo");
+    separate();
+    chrome(@"cut", @"browser.context.cut");
+    chrome(@"copy", @"browser.context.copy");
+    chrome(@"paste", @"browser.context.paste");
+    chrome(@"pasteAndMatchStyle", @"browser.context.paste_match_style");
+    chrome(@"selectAll", @"browser.context.select_all");
+    separate();
+    group(@"autofill");
+    if (hasSelection) {
+      separate();
+      chrome(@"print", @"browser.context.print");
+    }
+    if (allowsLinkTargets) {
+      separate();
+      app(@"importPasswords", LocalizedBrowserString(@"browser.context.import_passwords"));
+      app(@"languageSettings", LocalizedBrowserString(@"browser.context.language_settings"));
+      chrome(@"writingDirection", @"browser.context.writing_direction");
+    }
+  } else if (hasSelection) {
+    // Outside links the search comes first; on a link it follows Copy.
+    if (looksUp) {
+      addSearch();
+    } else {
+      separate();
+    }
+    chrome(@"copy", @"browser.context.copy");
+    if (allowsLinkTargets) {
+      app(@"copyLinkToHighlight", LocalizedBrowserString(@"browser.context.copy_link_to_highlight"));
+      app(@"highlightSelection", LocalizedBrowserString(@"browser.context.highlight"));
+    }
+    if (!looksUp) {
+      addSearch();
+    }
+  }
+  if (!hasLink && !hasImage && !hasPlayer && !hasSelection && !isEditable) {
+    // Back and Forward stay dimmed where the page has nowhere to go.
+    chrome(@"back", @"browser.context.back");
+    chrome(@"forward", @"browser.context.forward");
+    chrome(@"reload", @"browser.context.reload");
+    separate();
+    if (allowsLinkTargets) {
+      app(@"savePage", LocalizedBrowserString(@"browser.context.save_page"));
+    }
+    chrome(@"print", @"browser.context.print");
+    if (allowsLinkTargets) {
+      app(@"translatePage", TranslateMenuTitle());
+    }
+  } else if (hasSelection && !isEditable) {
+    chrome(@"print", @"browser.context.print");
+  }
+  // What the page and extensions add.
+  separate();
+  group(@"custom");
+  separate();
+  group(@"extension");
+  separate();
+  if (!hasLink && !hasImage && !hasPlayer && !hasSelection && !isEditable && allowsLinkTargets) {
+    // Page Source and Inspect sit together.
+    app(@"viewSource", LocalizedBrowserString(@"browser.context.view_source"));
+  }
+  chrome(@"inspect", @"browser.context.inspect");
+  if (hasSelection) {
+    separate();
+    chrome(@"speech", @"browser.context.speech");
+  }
+  return items;
+}
 }  // namespace
 
 /// A Peek card's or small window's page on the Chrome engine reports to its card: its address, title, history, status line and find results go to the panel, links and popups it opens
@@ -1000,6 +1207,7 @@ bool IsOptionCommandClick(NSInteger disposition, bool user_gesture);
 @implementation BrowserPeekChromePageDelegate {
   __weak BrowserTabController *_controller;
   int _sessionID;
+  NSString *_contextMenuLink;
 }
 
 - (instancetype)initWithController:(BrowserTabController *)controller sessionID:(int)sessionID {
@@ -1218,9 +1426,25 @@ bool IsOptionCommandClick(NSInteger disposition, bool user_gesture);
   return DocumentStartScripts(controller, nil, frameURLString, documentURLString, mainFrame);
 }
 
+- (NSArray<NSDictionary<NSString *, id> *> *)chromePage:(id)page
+                            contextMenuItemsForContext:(NSDictionary<NSString *, id> *)context
+                                           chromeItems:(NSArray<NSDictionary<NSString *, id> *> *)chromeItems {
+  _contextMenuLink = [context[@"link"] isKindOfClass:NSString.class] ? context[@"link"] : @"";
+  return PageContextMenuItems(context, chromeItems, NO, nil);
+}
+
+// A link opened from a card's menu opens in a card of its own.
+- (void)chromePage:(id)page performContextMenuCommand:(NSString *)command {
+  if ([command isEqualToString:@"openLinkInPeek"] && _contextMenuLink.length > 0) {
+    [_controller showPeekWithURLString:_contextMenuLink];
+  }
+}
+
 @end
 
 @implementation BrowserTabController {
+  // What was under the pointer when a page's context menu last opened, for the menu's own commands.
+  NSDictionary<NSString *, id> *_contextMenuContext;
   NSMutableDictionary<NSString *, NSNumber *> *_mediaVolumes;
   __weak BrowserTabHostView *_hostView;
   std::map<std::string, TabRecord> _tabRecords;
@@ -2236,6 +2460,93 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     return @[];
   }
   return DocumentStartScripts(self, self.pageLoadStartScript, frameURLString, documentURLString, mainFrame);
+}
+
+- (NSArray<NSDictionary<NSString *, id> *> *)chromePage:(id)page
+                            contextMenuItemsForContext:(NSDictionary<NSString *, id> *)context
+                                           chromeItems:(NSArray<NSDictionary<NSString *, id> *> *)chromeItems {
+  if ([self tabIDForWebKitPage:page] == nil) {
+    return nil;
+  }
+  _contextMenuContext = [context copy];
+  NSString *searchEngineName = self.searchEngineNameProvider ? self.searchEngineNameProvider() : nil;
+  return PageContextMenuItems(context, chromeItems, YES, searchEngineName);
+}
+
+// OpenArc's own items of a page's context menu (`PageContextMenuItems`); the window runs what needs it.
+- (void)chromePage:(id)page performContextMenuCommand:(NSString *)command {
+  NSString *tabID = [self tabIDForWebKitPage:page];
+  NSDictionary<NSString *, id> *context = _contextMenuContext;
+  if (tabID == nil || context == nil) {
+    return;
+  }
+  NSString *(^value)(NSString *) = ^NSString *(NSString *key) {
+    return [context[key] isKindOfClass:NSString.class] ? context[key] : @"";
+  };
+  NSString *link = value(@"link");
+  NSString *source = value(@"source");
+  if ([command isEqualToString:@"openLinkInLittleWindow"]) {
+    if (link.length > 0) {
+      [self showLittleWindowWithURLString:link];
+    }
+    return;
+  }
+  if ([command isEqualToString:@"languageSettings"]) {
+    [self createTabWithURLString:@"openarc://settings/languages" makeActive:YES];
+    return;
+  }
+  if ([command isEqualToString:@"searchImage"]) {
+    NSURLComponents *lens = [NSURLComponents componentsWithString:@"https://lens.google.com/uploadbyurl"];
+    lens.queryItems = @[ [NSURLQueryItem queryItemWithName:@"url" value:source] ];
+    if (lens.URL != nil) {
+      [self createTabWithURLString:lens.URL.absoluteString makeActive:YES];
+    }
+    return;
+  }
+  id<BrowserTabControllerDelegate> delegate = self.delegate;
+  if (![delegate respondsToSelector:@selector(browserTabController:performPageContextCommand:argument:)]) {
+    return;
+  }
+  if ([command isEqualToString:@"captureImage"]) {
+    if (source.length == 0 || ![page respondsToSelector:@selector(downloadImageAtURLString:completion:)]) {
+      return;
+    }
+    __weak BrowserTabController *weakSelf = self;
+    [(id<BrowserChromePage>)page downloadImageAtURLString:source
+                                               completion:^(NSData *png) {
+                                                 BrowserTabController *strongSelf = weakSelf;
+                                                 if (strongSelf == nil || png.length == 0) {
+                                                   return;
+                                                 }
+                                                 [strongSelf.delegate
+                                                     browserTabController:strongSelf
+                                                performPageContextCommand:@"captureImage"
+                                                                 argument:[png base64EncodedStringWithOptions:0]];
+                                               }];
+    return;
+  }
+  // The window's commands for a link take its address, Search the selection.
+  static NSDictionary<NSString *, NSString *> *const linkCommands = @{
+    @"openLinkInNewWindow" : @"openInNewWindow",
+    @"openLinkInSplitView" : @"openInSplitView",
+    @"openLinkInIncognito" : @"openInIncognito",
+  };
+  if (NSString *windowCommand = linkCommands[command]) {
+    if (link.length > 0) {
+      [delegate browserTabController:self performPageContextCommand:windowCommand argument:link];
+    }
+    return;
+  }
+  if ([command isEqualToString:@"searchForSelection"]) {
+    [delegate browserTabController:self performPageContextCommand:command argument:value(@"selection")];
+    return;
+  }
+  static NSSet<NSString *> *const windowCommands = [NSSet setWithArray:@[
+    @"copyLinkToHighlight", @"highlightSelection", @"savePage", @"viewSource", @"translatePage", @"importPasswords"
+  ]];
+  if ([windowCommands containsObject:command]) {
+    [delegate browserTabController:self performPageContextCommand:command argument:@""];
+  }
 }
 
 // What the app's scripts in a Chrome page's frame post over the page bridge.
