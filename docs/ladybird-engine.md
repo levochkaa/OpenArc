@@ -272,11 +272,16 @@ program). The host is Linux's (`Ladybird/engine/linux/host_main.cpp`, the same c
   DirectComposition and has no redirection surface, where a child window's GDI drawing would not show (a layered child
   window needs the host's manifest, `openarc-ladybird.manifest`, to declare Windows 10). A page window fills its holder
   and follows the sizes the holder gives it. The host is per-monitor DPI aware and draws pages at the screen's scale.
-- **Input**: the pointer, wheel (whole notches; a touchpad's fractions add up), keys and focus of the page's window.
-  Each key goes in as the X keysym and evdev keycode X would report, so `host_keys.cpp` maps keys for both
-  (`windows/keysyms.h` holds the keysyms it names); a key and the characters `TranslateMessage` makes of it go in as
-  one key event, AltGr's text as text, and an input method's committed text as typed characters. Files dropped on a
-  page arrive through `WM_DROPFILES`. Alt+F4 in a page closes the shell's window.
+- **Input**: the pointer, wheel, keys and focus of the page's window. A wheel's whole notches scroll in steps of the
+  system's lines a notch (40 pixels a line); a touchpad's fractions of a notch, both ways (`WM_MOUSEHWHEEL` too),
+  scroll as far in pixels, continuously, as Ladybird's precise wheel input. Each key goes in as the X keysym and evdev
+  keycode X would report, so `host_keys.cpp` maps keys for both (`windows/keysyms.h` holds the keysyms it names); a
+  key and the characters `TranslateMessage` makes of it go in as one key event, and AltGr's text as text. An input
+  method's composition shows in the page as its marked text (IMM32's `WM_IME_COMPOSITION`, handed to Ladybird's
+  input-method calls as its Qt UI does); the input method shows only its candidates, beside the text field's caret.
+  What other apps drag over a page comes through OLE (`RegisterDragDrop`): files, a link (a browser's
+  `CFSTR_INETURLW`, or text that is one web address) and plain text. Dropped text the page leaves alone goes into the
+  text field under the drop; a link dropped elsewhere opens in the tab. Alt+F4 in a page closes the shell's window.
 - **The channel** is a TCP connection on the loopback interface, as Windows hands a process no socket at a descriptor
   number: the shell listens, starts the host with `--openarc-port=` and `--openarc-token=`, and takes the connection
   that first sends the token (`ladybird_host.rs`'s `Channel`).
@@ -298,8 +303,8 @@ once vcpkg's build trees and Rust's intermediate files are gone.
 
 Not on Windows, beyond **Not on Ladybird** and Linux's GPU presentation: Ladybird's renderer sandbox
 (`RendererSandboxUnimplemented.cpp`: WebContent runs with the user's rights), a camera backend and the audio device
-list (FIXMEs in CameraServer and AudioServer), an input method's composition shown in the page (it shows in the input
-method's own window, committed text goes in), and drags of text or links from other apps (only files).
+list (FIXMEs in CameraServer and AudioServer), and a page's own `drop` handler seeing the text or link dragged from
+another app: LibWeb's drag data takes only files from outside the page, so the host puts dropped text in for the page.
 
 ## First launch
 

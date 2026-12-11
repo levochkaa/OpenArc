@@ -2558,8 +2558,14 @@ layered now, with a manifest declaring Windows 10), and a page window made after
 was made with; on a fresh Windows, sites whose root the system's store had not fetched yet failed TLS
 (`windows-root-trust.patch`).
 
-`ladybird-file` failed only in the check: the system's file dialog showed (its picture is in the report), but the
-check looked for it from the SSH session, which sees no window of the desktop; it looks from the desktop session now,
-not yet played again. Left on Windows: `ladybird-handover-sign-in` (a click on the page's `openarc-auth://` link hands
-nothing over, while a script's navigation to it does), the renderer sandbox, the camera and the audio device list
+Played again on the laptop (2026-12-11, morning): `ladybird-file` finds the system's file dialog from the desktop
+session and `ladybird-file-chosen` names the chosen file; `ladybird-password-fill-asked` and `-filled` pass after the
+Chrome engine's sign-in steps; `ladybird-handover-sign-in` passes, run alone and in the whole scenario (the earlier
+failure did not come back). Windows' pages now take an input method's composition as marked text, text and links
+dragged from other apps (OLE) and a touchpad's fractions of a notch as pixels; `windows_check.py` has their steps
+(`checks.ladybird_steps`' `input_steps`, `engine-input.html`). `ladybird-wheel-fraction` and `-sideways` pass (a
+third of a notch scrolls 40 pixels down, and sideways). `ladybird-drop-text`, `-drop-link` and `ladybird-ime-*`
+need the system's pointer and keyboard (a drag from a window of the check's own, the Korean input method built into
+Windows) and were not played: Windows Update restarted the laptop to its lock screen, and the check's actions refuse
+while the screen is locked. Left on Windows: those steps, the renderer sandbox, the camera and the audio device list
 (Ladybird has none on Windows yet), and GPU presentation, as on Linux.
