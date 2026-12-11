@@ -63,6 +63,7 @@ constexpr NamedCommand kNamedCommands[] = {
     {"saveVideoFrameAs", IDC_CONTENT_CONTEXT_SAVEVIDEOFRAMEAS},
     {"copyVideoFrame", IDC_CONTENT_CONTEXT_COPYVIDEOFRAME},
     {"pictureInPicture", IDC_CONTENT_CONTEXT_PICTUREINPICTURE},
+    {"cast", IDC_ROUTE_MEDIA},
     {"loop", IDC_CONTENT_CONTEXT_LOOP},
     {"controls", IDC_CONTENT_CONTEXT_CONTROLS},
     {"undo", IDC_CONTENT_CONTEXT_UNDO},

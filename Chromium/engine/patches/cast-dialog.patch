@@ -1,0 +1,124 @@
+diff --git a/chrome/browser/ui/views/media_router/cast_dialog_coordinator.cc b/chrome/browser/ui/views/media_router/cast_dialog_coordinator.cc
+index 7a32b99..0790eaa 100644
+--- a/chrome/browser/ui/views/media_router/cast_dialog_coordinator.cc
++++ b/chrome/browser/ui/views/media_router/cast_dialog_coordinator.cc
+@@ -138,7 +138,12 @@ void CastDialogCoordinator::Show(
+   cast_dialog_view_tracker_.SetView(cast_dialog_view.get());
+   views::Widget* widget = views::BubbleDialogDelegateView::CreateBubble(
+       std::move(cast_dialog_view));
+-  widget->Show();
++  if (openarc_show_inactive_) {
++    openarc_show_inactive_ = false;
++    widget->ShowInactive();
++  } else {
++    widget->Show();
++  }
+   std::move(after_shown_callback).Run(ShowCastDialogStatus::kSuccess);
+ }
+ 
+diff --git a/chrome/browser/ui/views/media_router/cast_dialog_coordinator.h b/chrome/browser/ui/views/media_router/cast_dialog_coordinator.h
+index d9930a5..0025dad 100644
+--- a/chrome/browser/ui/views/media_router/cast_dialog_coordinator.h
++++ b/chrome/browser/ui/views/media_router/cast_dialog_coordinator.h
+@@ -98,6 +98,11 @@ class CastDialogCoordinator {
+ 
+   views::Widget* GetCastDialogWidget();
+ 
++  // OpenArc: the next dialog shows without activating its window.
++  void set_openarc_show_inactive(bool show_inactive) {
++    openarc_show_inactive_ = show_inactive;
++  }
++
+  private:
+   // TODO(crbug.com/1346127): Remove friend class.
+   friend class CastDialogViewTest;
+@@ -128,6 +133,7 @@ class CastDialogCoordinator {
+       BubbleAnchorResult anchor);
+ 
+   views::ViewTracker cast_dialog_view_tracker_;
++  bool openarc_show_inactive_ = false;
+ 
+   base::WeakPtrFactory<CastDialogCoordinator> weak_ptr_factory_{this};
+ };
+diff --git a/chrome/browser/ui/views/media_router/media_router_dialog_controller_views.cc b/chrome/browser/ui/views/media_router/media_router_dialog_controller_views.cc
+index 56ff5ed..32f4ae2 100644
+--- a/chrome/browser/ui/views/media_router/media_router_dialog_controller_views.cc
++++ b/chrome/browser/ui/views/media_router/media_router_dialog_controller_views.cc
+@@ -29,6 +29,11 @@
+ #include "content/public/browser/web_contents_delegate.h"
+ #include "ui/display/types/display_constants.h"
+ #include "ui/views/bubble/bubble_anchor.h"
++#include "ui/views/controls/webview/openarc_hosted_page.h"
++
++#if BUILDFLAG(IS_MAC)
++#include "ui/base/cocoa/appkit_utils.h"
++#endif
+ 
+ using content::WebContents;
+ 
+@@ -42,6 +47,24 @@ MediaRouterUIService* GetMediaRouterUIService(WebContents* web_contents) {
+   return MediaRouterUIService::Get(profile);
+ }
+ 
++// OpenArc: a page OpenArc shows in its own window (openarc_hosted_page.h) is a background tab of a Browser whose
++// window is never shown. Its Cast dialogs go over the page, their top at the page's top, not over that window's
++// toolbar.
++bool IsOpenArcPage(WebContents* web_contents) {
++  return web_contents &&
++         web_contents->GetUserData(views::OpenArcHostedPageKey()) != nullptr;
++}
++
++// OpenArc: a Cast command that comes while OpenArc is in the background (a script, the agent) shows the dialog
++// without bringing OpenArc forward.
++bool OpenArcShowsInactive(WebContents* web_contents) {
++#if BUILDFLAG(IS_MAC)
++  return IsOpenArcPage(web_contents) && !ui::IsActiveApplication();
++#else
++  return false;
++#endif
++}
++
+ }  // namespace
+ 
+ MediaRouterDialogControllerViews::~MediaRouterDialogControllerViews() {
+@@ -118,8 +141,9 @@ void MediaRouterDialogControllerViews::CreateMediaRouterDialog(
+   browser = browser_after_drop;
+   fullscreen_blocker_ = std::move(*blocker);
+ 
+-  BrowserView* browser_view =
+-      browser ? BrowserView::GetBrowserViewForBrowser(browser) : nullptr;
++  BrowserView* browser_view = browser && !IsOpenArcPage(initiator())
++                                   ? BrowserView::GetBrowserViewForBrowser(browser)
++                                   : nullptr;
+   if (browser_view) {
+     // Show the Cast dialog anchored to the Cast toolbar button.
+     if (browser_view->toolbar_button_provider()
+@@ -139,6 +163,8 @@ void MediaRouterDialogControllerViews::CreateMediaRouterDialog(
+     // Set the height to 0 so that the dialog gets anchored to the top of the
+     // window.
+     anchor_bounds.set_height(0);
++    cast_dialog_coordinator_.set_openarc_show_inactive(
++        OpenArcShowsInactive(initiator()));
+     cast_dialog_coordinator_.ShowDialogCentered(
+         anchor_bounds, ui_.get(), profile, dialog_creation_time,
+         activation_location, std::move(callback));
+@@ -292,7 +318,9 @@ void MediaRouterDialogControllerViews::ShowGlobalMediaControlsDialog() {
+   BrowserWindowInterface* const browser =
+       GlobalBrowserCollection::GetInstance()->FindBrowserWithTab(initiator());
+   BrowserView* const browser_view =
+-      browser ? BrowserView::GetBrowserViewForBrowser(browser) : nullptr;
++      browser && !IsOpenArcPage(initiator())
++          ? BrowserView::GetBrowserViewForBrowser(browser)
++          : nullptr;
+   // If there exists a browser_view, anchor the dialog to the top center of the
+   // browser_view. This is necessary only for Mac, but works for other
+   // platforms.
+@@ -315,7 +343,7 @@ void MediaRouterDialogControllerViews::ShowGlobalMediaControlsDialog() {
+ #endif  // BUILDFLAG(IS_CHROMEOS)
+ 
+ MediaToolbarButton* MediaRouterDialogControllerViews::GetMediaButton() {
+-  if (hide_media_button_for_testing_) {
++  if (hide_media_button_for_testing_ || IsOpenArcPage(initiator())) {
+     return nullptr;
+   }
+   BrowserWindowInterface* const browser =

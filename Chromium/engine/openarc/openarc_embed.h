@@ -243,7 +243,8 @@ typedef struct oa_chrome_api {
   /// Acts on the page's last context_menu: inspect, copy_image (at x, y), save_image and save_link (`argument` the
   /// address; into the download folder, with the page as referrer), undo, redo, cut, copy, paste, paste_plain,
   /// delete, select_all, replace_misspelling and add_to_dictionary (`argument` the word), devtools (opens or closes
-  /// the page's Developer Tools, in a window of their own).
+  /// the page's Developer Tools, in a window of their own), cast (Chrome's Cast dialog over the page; an engine
+  /// without it ignores the command).
   void (*page_context_command)(oa_chrome_page_id page, const char* command, const char* argument, int x, int y);
   /// Saves the page to `path`: `format` 0 the complete page with its files, 1 one MHTML file, 2 the HTML alone.
   bool (*page_save)(oa_chrome_page_id page, const char* path, int format);

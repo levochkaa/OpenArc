@@ -55,6 +55,8 @@
 #include "components/download/public/common/download_source.h"
 #include "components/download/public/common/download_url_parameters.h"
 #include "components/javascript_dialogs/tab_modal_dialog_view.h"
+#include "components/media_router/browser/media_router_dialog_controller.h"
+#include "components/media_router/browser/media_router_metrics.h"
 #include "components/find_in_page/find_result_observer.h"
 #include "components/find_in_page/find_tab_helper.h"
 #include "components/find_in_page/find_types.h"
@@ -1751,6 +1753,11 @@ void ContextCommand(oa_chrome_page_id page, const char* command, const char* arg
   if (name == "inspect") {
     if (frame) {
       DevToolsWindow::InspectElement(frame, x, y);
+    }
+  } else if (name == "cast") {
+    // Chrome's Cast dialog, over the page (patches/cast-dialog.patch).
+    if (auto* cast = media_router::MediaRouterDialogController::GetOrCreateForWebContents(contents)) {
+      cast->ShowMediaRouterDialog(media_router::MediaRouterDialogActivationLocation::OVERFLOW_MENU);
     }
   } else if (name == "copy_image") {
     if (frame) {

@@ -134,6 +134,15 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
   - Chrome's zoom bubble never shows for OpenArc's pages (`patches/zoom-bubble.patch`): OpenArc shows a page's zoom
     in a note of its own. The bubble anchors to the hidden window's toolbar, so zooming a small window's or a Peek
     card's page brought it up over the card;
+  - Cast (View ▸ Cast, a web app's Cast…, a player's Cast… in the context menu) opens Chrome's Cast dialog, which
+    lists and searches for TVs and speakers to play the page on. The page contract's `cast` (the GPUI shell's
+    `page_context_command` "cast" on Windows and Linux, `-[BrowserChromePage cast]` on the Mac) and the context menu's
+    `chrome:cast` (`IDC_ROUTE_MEDIA`) reach `MediaRouterDialogController`; `patches/cast-dialog.patch` shows the
+    dialog over the page, centred under the page's top edge, instead of over the hidden window's toolbar, and for a
+    site's own `PresentationRequest` the same. On the Mac a Cast command that comes while OpenArc is in the
+    background (a script, the agent) shows the dialog without bringing OpenArc forward. Devices are found over the
+    local network, so macOS asks once for Local Network access (`NSLocalNetworkUsageDescription`, `NSBonjourServices`
+    `_googlecast._tcp` in `Support/OpenArc-Info.plist`, as Chrome declares);
   - camera and microphone use reach the tab's capture indicator (`MediaStreamCaptureIndicator`);
   - a page's `getDisplayMedia()` shows OpenArc's screen share picker over the page, and the page gets
     the screen or window picked there (`requestScreenShareForOrigin:`);
@@ -262,7 +271,7 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
     stopped the browser.
   - `no-page-discards.patch`, `extension-tabs-placeholder.patch`, `translate-bubble.patch`, `download-bubble.patch`,
     `zoom-bubble.patch`, `content-blocking.patch`, `devtools-undocked.patch`, `page-bridge.patch`,
-    `autofill-off.patch`: see above.
+    `autofill-off.patch`, `cast-dialog.patch`: see above.
   - `tpm-metrics-off.patch`: no TPM benchmark on the Mac. It made and deleted Secure Enclave keys in the login
     keychain 45 s after every launch for a histogram nobody receives.
   - `passkey-configured-cached.patch`: while the layer loads a profile, whether iCloud Keychain holds passkeys is
@@ -310,8 +319,3 @@ shows).
 `script/sign_release_app.sh` signs the engine's renderer and GPU helpers with the renderer entitlements, and its base
 and `(Aperitif)` helpers—which run utility processes including the Widevine CDM—with
 `Support/OpenArcHelper-Utility.entitlements` (disable-library-validation; see [protected-video.md](protected-video.md)).
-
-## Not on the Chrome engine
-
-Cast is absent (View ▸ Cast and the player's Cast… menu item): Chrome's Cast dialog anchors to the tab's hidden
-Browser window.

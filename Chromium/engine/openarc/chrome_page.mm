@@ -37,6 +37,8 @@
 #include "chrome/browser/openarc_engine_hooks.h"
 #include "chrome/browser/openarc_permission_hooks.h"
 #include "chrome/browser/printing/print_view_manager_common.h"
+#include "components/media_router/browser/media_router_dialog_controller.h"
+#include "components/media_router/browser/media_router_metrics.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/profiles/profile_manager.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
@@ -2189,6 +2191,16 @@ void CancelDownload(NSString* downloadID) {
 - (void)print {
   if (_contents) {
     printing::StartPrint(_contents, /*print_preview_disabled=*/false, /*has_selection=*/false);
+  }
+}
+
+// Chrome's Cast dialog, over the page (patches/cast-dialog.patch).
+- (void)cast {
+  if (!_contents) {
+    return;
+  }
+  if (auto* cast = media_router::MediaRouterDialogController::GetOrCreateForWebContents(_contents)) {
+    cast->ShowMediaRouterDialog(media_router::MediaRouterDialogActivationLocation::OVERFLOW_MENU);
   }
 }
 

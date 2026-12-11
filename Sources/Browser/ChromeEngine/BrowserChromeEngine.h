@@ -73,6 +73,8 @@ NS_ASSUME_NONNULL_BEGIN
 /// The whole page at most `pixelWidth` pixels wide, scaled while it is captured: the tab switcher's
 /// picture. Without it the controller captures the page at full size.
 - (void)capturePreviewWithMaximumPixelWidth:(CGFloat)pixelWidth completion:(void (^)(NSData *_Nullable))completion;
+/// Chrome's Cast dialog over the page, which lists and searches for devices to play it on.
+- (void)cast;
 @end
 
 /// The tab controller's side of a Chrome engine page, beyond what a WebKit page reports.
@@ -174,7 +176,7 @@ NS_ASSUME_NONNULL_BEGIN
 /// "chrome:<name>" for one of Chrome's commands the layer names (back, forward, reload, savePage, print, viewSource,
 /// inspect, openLinkNewTab, openLinkNewWindow, saveLinkAs, copyLinkLocation, openImageNewTab, openMediaNewTab,
 /// saveImageAs, saveMediaAs, copyImage, copyImageLocation, copyMediaLocation, saveVideoFrameAs, copyVideoFrame,
-/// pictureInPicture, loop, controls, undo, redo, cut, copy, paste, pasteAndMatchStyle, delete, selectAll,
+/// pictureInPicture, cast, loop, controls, undo, redo, cut, copy, paste, pasteAndMatchStyle, delete, selectAll,
 /// languageSettings, lookUp, emoji, exitFullscreen, and the Speech and Writing Direction submenus speech and
 /// writingDirection), else "chrome:<command id>". `group` is "spelling",
 /// "extension", "autofill", "services" (Speech, Writing Direction), "custom" or "".
