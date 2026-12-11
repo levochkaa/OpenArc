@@ -341,6 +341,9 @@ slot.
 
 ## Not done yet
 
+- Windows: the taskbar's identity. The windows are chrome.exe's, so a window pinned to the taskbar would start the bare
+  engine and the Start menu's shortcut groups apart from the running app: the process needs OpenArc's AppUserModelID
+  (on the installer's shortcuts too) and the windows a relaunch command naming `openarc.exe`.
 - Windows: the system's web view alone on GPUI's own loop (a bundle without the Chrome engine): its pages load, but
   their windows do not show in the page's slot, and DevTools calls get no answer. IME into pages. (Windows sends a window its activation and focus messages at once,
   which GPUI dropped while one of its updates ran, "RefCell already borrowed": the shell's own activation and focus

@@ -2326,6 +2326,24 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 
 ## Chrome engine on Windows and Linux
 
+Without CEF, 2026-12-11: the Chrome engine is the only Chromium engine and `openarc` starts it (gpui-shell.md). On the
+engine rebuilt from plain Chromium 158.0.8127.108, `linux_check.py` passed 154 of 155 and `windows_check.py` 153 of
+162; `--engine=webkit` (the system's web view beside the Chrome engine) passed 49 of 49 on Linux and 50 of 50 on
+Windows. The failures were `chat-show` on both, which the full runs' engine switches caused (the keyboard stayed on
+the old page's slot, so the window's actions reached nothing; fixed, `chat-show` and the chat steps after an engine
+switch pass), the Korean IME steps (no Korean input method on the laptop), and `ladybird-handover-sign-in` on Windows:
+the fill offer Ladybird's login page left over every later page is fixed, but a click on the hand-over page's link
+still only hovers it there (the page reports the link, no hand-over comes), when the steps before it run. Windows'
+chat sign-in once got no answer from the run's stand-in (`chat-signed-in`); it passed on its own, and `chat-html`
+once showed no page in the conversation there. A bundle without the Chrome engine runs the system's web view alone on
+GPUI's own loop: WebKitGTK shows and switches to Ladybird on Linux; WebView2 loads its pages on Windows but does not
+show them yet. The release scripts' local packages install and start: the .deb in a Debian container (the sandbox
+setuid, the window on Xvfb, removed cleanly), the NSIS installer per user and silently on the laptop as a test app id
+(the program has no console window now; uninstalled cleanly), and the windows in Chrome's process take OpenArc's icon
+(checked on the development layout). Left on Windows: the
+taskbar knows the windows as chrome.exe's, so a pinned window would start the bare engine and a pinned shortcut
+groups apart from the running app (the process needs OpenArc's AppUserModelID and the windows a relaunch command).
+
 Every platform now holds a profile's pages as tabs of one hidden Chrome `Browser`, so Chrome's tab helpers attach.
 On Windows and Linux `Chromium/engine/openarc/embed_page.cc` makes it with `CreateBrowserWindow` and never shows its
 window (`page-dialogs.patch` keeps `BrowserView::Show`, `ShowInactive` and `Activate` from it, as a link opening a
