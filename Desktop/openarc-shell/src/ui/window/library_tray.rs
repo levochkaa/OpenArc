@@ -736,7 +736,13 @@ impl BrowserWindow {
         let items: Vec<(MenuItem, u8)> = if entry.is_file() {
             let file = entry.path.to_string_lossy();
             let mut items = vec![
-                (MenuItem::new(if picture { "Copy Image" } else { "Copy File" }, mac), 1),
+                (
+                    MenuItem::new(
+                        if picture { "Copy Image" } else { "Copy File" },
+                        crate::platform::can_copy_file(picture),
+                    ),
+                    1,
+                ),
                 (MenuItem::separator(), 0),
             ];
             // A service chosen sends the file there and then.
@@ -756,7 +762,7 @@ impl BrowserWindow {
                 (MenuItem::new(if mac { "Show in Finder" } else { "Show in Folder" }, true), 3),
                 (MenuItem::separator(), 0),
                 (MenuItem::new("Remove from List", true), 6),
-                (MenuItem::new("Move to Trash", mac), 4),
+                (MenuItem::new(super::library::TRASH_TITLE, true), 4),
             ]);
             items
         } else if entry.cancel.is_some() {
@@ -782,7 +788,7 @@ impl BrowserWindow {
             let path = entry.path.clone();
             this.update(cx, |this, cx| match items[chosen].1 {
                 1 => {
-                    openarc_native::copy_file(&path.to_string_lossy());
+                    crate::platform::copy_file(&path, picture, cx);
                 }
                 2 => cx.open_with_system(&path),
                 3 => cx.reveal_path(&path),

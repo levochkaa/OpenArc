@@ -29,6 +29,9 @@ use crate::{
 };
 
 pub const WIDTH: f32 = 417.;
+/// A download's way to the Trash, as the platform's file manager names it (Explorer's Delete sends a file to the
+/// Recycle Bin).
+pub(super) const TRASH_TITLE: &str = if cfg!(windows) { "Delete" } else { "Move to Trash" };
 const COLUMN_WIDTH: f32 = 112.;
 const SECTION_X: f32 = 8.;
 /// The list beside the column sits a little darker than the window.
@@ -1550,13 +1553,16 @@ impl BrowserWindow {
             DownloadState::Complete if exists => vec![
                 (MenuItem::new(if image { "Open Image" } else { "Open" }, true), Choice::Open),
                 (
-                    MenuItem::new(if image { "Copy Image" } else { "Copy File" }, cfg!(target_os = "macos")),
+                    MenuItem::new(
+                        if image { "Copy Image" } else { "Copy File" },
+                        crate::platform::can_copy_file(image),
+                    ),
                     Choice::Copy,
                 ),
                 (MenuItem::new(reveal, true), Choice::Reveal),
                 (MenuItem::separator(), Choice::None),
                 (MenuItem::new("Remove from List", true), Choice::Remove),
-                (MenuItem::new("Move to Trash", cfg!(target_os = "macos")), Choice::Trash),
+                (MenuItem::new(TRASH_TITLE, true), Choice::Trash),
             ],
             DownloadState::InProgress => {
                 let mut items = vec![(MenuItem::new("Cancel Download", true), Choice::Cancel)];
@@ -1577,7 +1583,7 @@ impl BrowserWindow {
                 match choice {
                     Choice::Open => cx.open_with_system(file),
                     Choice::Copy => {
-                        openarc_native::copy_file(&path);
+                        crate::platform::copy_file(file, image, cx);
                     }
                     Choice::Reveal => cx.reveal_path(file),
                     Choice::Remove => this.downloads.retain(|download| download.id != id),

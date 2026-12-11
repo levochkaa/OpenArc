@@ -868,6 +868,30 @@ pub fn own_popup(popup: &Window, owner: *mut c_void, x: gpui::Pixels, y: gpui::P
     let _ = (popup, owner, x, y);
 }
 
+/// Copy File, or Copy Image for a picture, of a download: the pasteboard takes the file (and a picture's image) on
+/// macOS; elsewhere a picture goes on the clipboard as a PNG image, and Windows takes any other file as Explorer's
+/// Copy puts it. Whether it went.
+pub fn copy_file(path: &std::path::Path, picture: bool, cx: &mut App) -> bool {
+    if !cfg!(target_os = "macos") && picture {
+        let png = image::open(path).ok().and_then(|picture| {
+            let mut png = std::io::Cursor::new(Vec::new());
+            picture.write_to(&mut png, image::ImageFormat::Png).ok().map(|()| png.into_inner())
+        });
+        if let Some(png) = png {
+            cx.write_to_clipboard(gpui::ClipboardItem {
+                entries: vec![gpui::ClipboardEntry::Image(gpui::Image::from_bytes(gpui::ImageFormat::Png, png))],
+            });
+            return true;
+        }
+    }
+    openarc_native::copy_file(&path.to_string_lossy())
+}
+
+/// Whether [`copy_file`] can put this kind of file on the clipboard here.
+pub fn can_copy_file(picture: bool) -> bool {
+    picture || openarc_native::COPIES_FILES
+}
+
 /// The system's share picker for `url` below `bounds` (points from the window's top left), where the platform has one.
 pub fn share(window: &Window, bounds: gpui::Bounds<gpui::Pixels>, url: &str) {
     #[cfg(target_os = "macos")]

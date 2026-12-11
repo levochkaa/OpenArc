@@ -11,6 +11,10 @@ pub mod bookmarks;
 #[cfg(target_os = "linux")]
 mod default_browser_linux;
 #[cfg(windows)]
+mod files_windows;
+#[cfg(any(target_os = "linux", test))]
+mod trash_linux;
+#[cfg(windows)]
 mod default_browser_windows;
 #[cfg(windows)]
 pub use default_browser_windows::app_id;
@@ -1086,17 +1090,29 @@ pub fn space_creation_hero_png(scale: f64) -> Option<Vec<u8>> {
     }
 }
 
-/// macOS: puts the file at `path` on the pasteboard, with its image for a picture. Returns whether it could.
+/// Puts the file at `path` on the clipboard as a file, as the file manager's Copy does: macOS with its image for a
+/// picture, Windows as a dropped file (`CF_HDROP`); Linux has no such clipboard entry here. Returns whether it could.
 pub fn copy_file(path: &str) -> bool {
     #[cfg(target_os = "macos")]
-    if let Ok(path) = std::ffi::CString::new(path) {
+    {
+        let Ok(path) = std::ffi::CString::new(path) else { return false };
         // SAFETY: a valid C string, on the main thread.
         unsafe { ffi::oa_native_copy_file(path.as_ptr()) };
-        return true;
+        true
     }
-    let _ = path;
-    false
+    #[cfg(windows)]
+    {
+        files_windows::copy_file(path)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let _ = path;
+        false
+    }
 }
+
+/// Whether [`copy_file`] puts a file on this system's clipboard.
+pub const COPIES_FILES: bool = cfg!(any(target_os = "macos", windows));
 
 /// macOS: plays the sound file at `path`, as `NSSound` does, without waiting for it.
 pub fn play_sound(path: &str) {
@@ -1109,16 +1125,24 @@ pub fn play_sound(path: &str) {
     let _ = path;
 }
 
-/// macOS: moves the file at `path` to the Trash. Returns whether the system can.
+/// Moves the file at `path` to the Trash (macOS), the Recycle Bin (Windows) or the home's trash of the freedesktop
+/// specification (Linux). Returns whether the system can (macOS) or did (Windows, Linux).
 pub fn move_to_trash(path: &str) -> bool {
     #[cfg(target_os = "macos")]
-    if let Ok(path) = std::ffi::CString::new(path) {
+    {
+        let Ok(path) = std::ffi::CString::new(path) else { return false };
         // SAFETY: a valid C string; the workspace recycles it on its own queue.
         unsafe { ffi::oa_native_move_to_trash(path.as_ptr()) };
-        return true;
+        true
     }
-    let _ = path;
-    false
+    #[cfg(windows)]
+    {
+        files_windows::recycle(path)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        trash_linux::trash(std::path::Path::new(path)).is_ok()
+    }
 }
 
 /// macOS: the ways to send the file at `path` from the downloads tray, Messages and AirDrop where they can take it: each
