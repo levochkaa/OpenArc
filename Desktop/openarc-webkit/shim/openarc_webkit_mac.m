@@ -1026,13 +1026,13 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
 #pragma mark Find
 
 /// `_WKFindDelegate`: the matches of `_findString:options:maxCount:`. WebKit's index is the selected match's, counted
-/// from 0, less one (the first match reads as the last), whichever way the find went.
+/// from 0, whichever way the find went.
 - (void)_webView:(WKWebView*)webView
     didFindMatches:(NSUInteger)matches
          forString:(NSString*)string
     withMatchIndex:(NSInteger)matchIndex {
   const NSInteger count = (NSInteger)MIN(matches, kFindMaxCount);
-  const NSInteger ordinal = matchIndex >= 0 && matchIndex < count ? (matchIndex + 1) % count + 1 : 0;
+  const NSInteger ordinal = matchIndex >= 0 && matchIndex < count ? matchIndex + 1 : 0;
   if (g_callbacks.find_result) {
     g_callbacks.find_result(g_callbacks.context, self.pageID, count, ordinal);
   }
