@@ -81,8 +81,8 @@ if [[ -n "${SPARKLE_ED_KEY_FILE:-}" && -n "${SPARKLE_ED_PRIVATE_KEY:-}" ]]; then
   exit 2
 fi
 
-# Every release publishes every edition: both channels ship cef, and each other edition updates within itself on
-# either channel.
+# Every release publishes every edition: each updates within itself on either channel, and the default one also feeds
+# the apps that name no edition.
 if [[ -z "$editions_list" ]]; then
   editions_list="${OPENARC_EDITIONS[*]}"
 fi
@@ -96,6 +96,12 @@ for edition in $(printf '%s' "$editions_list" | tr ',' ' '); do
 done
 if [[ ${#editions[@]} -eq 0 ]]; then
   usage
+fi
+# The server answers a feed without an edition from the newest release's appcast.xml, which only the default edition
+# writes, and the notes go up with it.
+if [[ "$publish" == true && " ${editions[*]} " != *" $OPENARC_DEFAULT_EDITION "* ]]; then
+  echo "error: a published release carries the $OPENARC_DEFAULT_EDITION edition; add it to --editions" >&2
+  exit 2
 fi
 
 ensure_sparkle_tools
@@ -125,6 +131,7 @@ build_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$info_plis
 tag="${tag:-v$short_version-$build_version}"
 
 release_root="${RELEASE_OUTPUT_DIR:-$ROOT_DIR/.build/releases}"
+# Each edition's Sparkle directory is this path with -<edition> appended.
 sparkle_updates_dir="${SPARKLE_UPDATES_DIR:-$release_root/sparkle-updates}"
 work_dir="$release_root/work/$tag"
 # The server proxies downloads, so they work while the repository is private.
@@ -182,22 +189,20 @@ generate_appcast() {
 assets=()
 summary=()
 
-# Each edition has its own Sparkle directory, so its appcast and deltas come from its own earlier archives, and its
-# users keep updating within it. cef, which both channels ship, keeps .build/releases/sparkle-updates, where the
-# archives from before editions are, so they get deltas to it, and the appcast.xml asset, which a feed without an
-# edition reads, as every app from before editions does. Another edition's are sparkle-updates-<edition> and
-# appcast-<edition>.xml. Every edition's archive is OpenArc-<Title>-<version>-<build>.zip.
+# Each edition has its own Sparkle directory, sparkle-updates-<edition>, so its appcast and deltas come from its own
+# earlier archives and its users keep updating within it; its appcast goes up as appcast-<edition>.xml, which the
+# app's feed names with edition=<edition>. Every edition's archive is OpenArc-<Title>-<version>-<build>.zip.
+#
+# The default edition's appcast also goes up as the main appcast.xml, without deltas: a feed without an edition is
+# what apps from before the Chrome engine replaced CEF read (the cef edition and builds from before editions), and the
+# chrome edition's deltas patch chrome builds, not theirs. The cef edition's old directory, sparkle-updates, is no
+# longer read.
 build_edition() {
   local edition="$1" title updates_dir archive_base appcast_asset
   title="$(openarc_edition_title "$edition")"
   archive_base="OpenArc-$title-$short_version-$build_version"
-  if [[ "$edition" == cef ]]; then
-    updates_dir="$sparkle_updates_dir"
-    appcast_asset="appcast.xml"
-  else
-    updates_dir="$sparkle_updates_dir-$edition"
-    appcast_asset="appcast-$edition.xml"
-  fi
+  updates_dir="$sparkle_updates_dir-$edition"
+  appcast_asset="appcast-$edition.xml"
   local archive_path="$updates_dir/$archive_base.zip"
   # generate_appcast pairs release notes by the archive's name without .zip.
   local generated_notes_path="$updates_dir/$archive_base.md"
@@ -242,14 +247,19 @@ build_edition() {
   # Sparkle names deltas <app name><build>-<old build>.delta, the same in every edition, and a release holds one
   # asset per name. They go up as OpenArc-<Title>-<build>-<old build>.delta, and the uploaded appcast links those
   # names. The files in $updates_dir keep Sparkle's names, which generate_appcast looks for next time; EdDSA signs a
-  # delta's bytes, not its name. The appcast embeds the release notes; their file goes up once, with cef.
+  # delta's bytes, not its name. The appcast embeds the release notes; their file goes up once, with the default
+  # edition.
   local upload_dir="$edition_dir/upload"
   local uploaded_appcast="$upload_dir/$appcast_asset"
   mkdir -p "$upload_dir"
   cp "$appcast_path" "$uploaded_appcast"
   assets+=("$archive_path" "$dmg_path" "$uploaded_appcast")
-  if [[ "$edition" == cef ]]; then
+  if [[ "$edition" == "$OPENARC_DEFAULT_EDITION" ]]; then
     assets+=("$generated_notes_path")
+    # Sparkle signs each archive, not the appcast, so the copy without deltas needs no new signature.
+    /usr/bin/perl -0pe 's{[ \t]*<sparkle:deltas>.*?</sparkle:deltas>[ \t]*\r?\n?}{}gs' "$appcast_path" \
+      >"$upload_dir/appcast.xml"
+    assets+=("$upload_dir/appcast.xml")
   fi
   local delta_asset delta_name uploaded_name
   # macOS ships bash 3.2, which has no mapfile.

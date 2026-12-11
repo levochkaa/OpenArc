@@ -1,46 +1,31 @@
 # shellcheck shell=bash
 # Sourced, not run: where each engine lives in OpenArc.app, and the release editions built from those parts.
-# script/stage_cef_bundle.sh stages these paths, script/release_edition.sh removes them; both read them here.
+# script/stage_engines.sh stages these paths, script/release_edition.sh removes them; both read them here.
 # Bash 3.2 (macOS's /bin/bash): no associative arrays, no ${var,,}.
 
 # Paths relative to OpenArc.app.
-OPENARC_CEF_FRAMEWORK_PATH="Contents/Frameworks/Chromium Embedded Framework.framework"
-OPENARC_CEF_HELPER_PATH="Contents/Frameworks/OpenArc Helper.app"
-OPENARC_CEF_HELPER_VARIANT_PATHS=(
-  "Contents/Frameworks/OpenArc Helper (Alerts).app"
-  "Contents/Frameworks/OpenArc Helper (GPU).app"
-  "Contents/Frameworks/OpenArc Helper (Plugin).app"
-  "Contents/Frameworks/OpenArc Helper (Renderer).app"
-)
-# Older builds kept a copy of the helper in Resources.
-OPENARC_CEF_RESOURCE_HELPER_PATH="Contents/Resources/OpenArc Helper.app"
-OPENARC_CEF_CREDITS_PATH="Contents/Resources/CEFCredits.html"
 OPENARC_CHROME_ENGINE_PATH="Contents/Frameworks/OpenArc Framework.framework"
 OPENARC_LADYBIRD_ENGINE_PATH="Contents/Frameworks/OpenArc Ladybird.framework"
 # The GPUI shell (docs/gpui-shell.md): every edition carries it, and Settings ▸ General ▸ Interface picks it.
 OPENARC_GPUI_SHELL_PATH="Contents/Frameworks/libopenarc_desktop.dylib"
+# Chromium's credits, which only a bundle with the Chrome engine shows.
+OPENARC_CHROMIUM_CREDITS_PATH="Contents/Resources/ChromiumCredits.html"
+# Builds from before the Chrome engine replaced CEF carried CEF and its copy of the credits here; a release refuses a
+# bundle that still carries CEF.
+OPENARC_LEGACY_CEF_FRAMEWORK_PATH="Contents/Frameworks/Chromium Embedded Framework.framework"
+OPENARC_LEGACY_CEF_CREDITS_PATH="Contents/Resources/CEFCredits.html"
 
-# Removes CEF and its helpers. The bundle then runs on the Chrome engine when it carries it, else on Ladybird or
-# WebKit (docs/webkit-engine.md). CEF's credits stay while the Chrome engine does: they are Chromium's.
-openarc_remove_cef() {
-  local app="${1:?}" variant
-  rm -rf "${app:?}/$OPENARC_CEF_FRAMEWORK_PATH" "${app:?}/$OPENARC_CEF_HELPER_PATH" \
-    "${app:?}/$OPENARC_CEF_RESOURCE_HELPER_PATH"
-  for variant in "${OPENARC_CEF_HELPER_VARIANT_PATHS[@]}"; do
-    rm -rf "${app:?}/$variant"
-  done
-  [[ -d "${app:?}/$OPENARC_CHROME_ENGINE_PATH" ]] || rm -f "${app:?}/$OPENARC_CEF_CREDITS_PATH"
-}
-
-# Removes every Chromium engine: CEF with its helpers and credits, and the Chrome engine.
+# Removes the Chrome engine and Chromium's credits. The bundle then runs on Ladybird when it carries it, else on
+# WebKit (docs/webkit-engine.md).
 openarc_remove_chromium() {
-  rm -rf "${1:?}/$OPENARC_CHROME_ENGINE_PATH"
-  openarc_remove_cef "$1"
+  rm -rf "${1:?}/$OPENARC_CHROME_ENGINE_PATH" "${1:?}/$OPENARC_CHROMIUM_CREDITS_PATH" \
+    "${1:?}/$OPENARC_LEGACY_CEF_CREDITS_PATH"
 }
 
-# Release editions (docs/releasing.md). Every edition has WebKit, the system's framework. Both update channels ship
-# `cef`; `full` is what every build is.
-OPENARC_EDITIONS=(cef full chrome ladybird webkit)
+# Release editions (docs/releasing.md). Every edition has WebKit, the system's framework. `chrome` is the default: the
+# website's download and the feed apps without an edition read; `full` is what every local build is.
+OPENARC_EDITIONS=(chrome full ladybird webkit)
+OPENARC_DEFAULT_EDITION=chrome
 
 openarc_is_edition() {
   local edition
@@ -50,12 +35,11 @@ openarc_is_edition() {
   return 1
 }
 
-# The engines an edition carries besides WebKit, as words: cef, chrome, ladybird.
+# The engines an edition carries besides WebKit, as words: chrome, ladybird.
 openarc_edition_engines() {
   case "$1" in
-    full) echo "cef chrome ladybird" ;;
-    cef) echo "cef" ;;
     chrome) echo "chrome" ;;
+    full) echo "chrome ladybird" ;;
     ladybird) echo "ladybird" ;;
     webkit) echo "" ;;
     *) return 1 ;;
@@ -73,37 +57,33 @@ openarc_edition_has() {
 # The edition's name in file names: OpenArc-<title>-<version>-<build>.zip.
 openarc_edition_title() {
   case "$1" in
-    full) echo "Full" ;;
-    cef) echo "CEF" ;;
     chrome) echo "Chrome" ;;
+    full) echo "Full" ;;
     ladybird) echo "Ladybird" ;;
     webkit) echo "WebKit" ;;
     *) return 1 ;;
   esac
 }
 
-# Fails when APP lacks an engine EDITION carries. The build stages the Chrome engine only when its Chromium matches
-# CEF's, and otherwise goes on without it; an edition released without it moves everyone who picked Chrome's engine
-# back to CEF, so this stops unless OPENARC_RELEASE_WITHOUT_CHROME_ENGINE=1. The same holds for Ladybird with
-# OPENARC_RELEASE_WITHOUT_LADYBIRD_ENGINE=1. The chrome and ladybird editions carry nothing else, so they always stop;
-# leave them out of --editions instead.
+# Fails when APP lacks an engine EDITION carries, or still carries CEF, which no release ships. The Chrome engine is
+# what the chrome and full editions are for, so it is always required. A full edition without Ladybird ships only
+# with OPENARC_RELEASE_WITHOUT_LADYBIRD_ENGINE=1, which moves everyone who picked Ladybird to the Chrome engine; the
+# ladybird edition carries nothing else, so it always stops: leave it out of --editions instead.
 openarc_check_edition_parts() {
   local app="$1" edition="$2"
-  if [[ "$edition" == chrome && ! -d "$app/$OPENARC_CHROME_ENGINE_PATH" ]] ||
-    [[ "$edition" == ladybird && ! -d "$app/$OPENARC_LADYBIRD_ENGINE_PATH" ]]; then
-    echo "error: $app has no $edition engine, which is all the $edition edition adds to WebKit; build with it, or" \
-      "leave $edition out of --editions" >&2
+  if [[ -e "$app/$OPENARC_LEGACY_CEF_FRAMEWORK_PATH" ]]; then
+    echo "error: $app still carries CEF ($OPENARC_LEGACY_CEF_FRAMEWORK_PATH), which no release ships; build it" \
+      "again from a clean build folder" >&2
     return 1
   fi
-  if openarc_edition_has "$edition" cef && [[ ! -d "$app/$OPENARC_CEF_FRAMEWORK_PATH" ]]; then
-    echo "error: $app has no CEF, which the $edition edition carries" >&2
-    return 1
-  fi
-  if openarc_edition_has "$edition" chrome && [[ ! -d "$app/$OPENARC_CHROME_ENGINE_PATH" &&
-    "${OPENARC_RELEASE_WITHOUT_CHROME_ENGINE:-0}" != "1" ]]; then
+  if openarc_edition_has "$edition" chrome && [[ ! -d "$app/$OPENARC_CHROME_ENGINE_PATH" ]]; then
     echo "error: $app has no Chrome engine, which the $edition edition carries; run ./script/chrome_engine.sh pull" \
-      "(or build, package, pull) and build again, or set OPENARC_RELEASE_WITHOUT_CHROME_ENGINE=1 to release" \
-      "without it" >&2
+      "(or build, package, pull) and build again" >&2
+    return 1
+  fi
+  if [[ "$edition" == ladybird && ! -d "$app/$OPENARC_LADYBIRD_ENGINE_PATH" ]]; then
+    echo "error: $app has no Ladybird engine, which is all the ladybird edition adds to WebKit; build with it, or" \
+      "leave ladybird out of --editions" >&2
     return 1
   fi
   if openarc_edition_has "$edition" ladybird && [[ ! -d "$app/$OPENARC_LADYBIRD_ENGINE_PATH" &&
