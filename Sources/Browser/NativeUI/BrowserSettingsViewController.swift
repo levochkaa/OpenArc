@@ -121,9 +121,18 @@ struct BrowserSettingsIcon {
     /// Drawn for the current appearance each time it shows.
     var image: NSImage {
         let side = Self.side
+        // White in one piece, as a template draws: a palette of one color would paint a filled symbol's inner mark
+        // (the arrow in a circle, the check in a shield) white over its shape too.
         let symbol = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 11, weight: .semibold)
-                .applying(.init(paletteColors: [.white])))
+            .withSymbolConfiguration(.init(pointSize: 11, weight: .semibold))
+            .map { template in
+                NSImage(size: template.size, flipped: false) { rect in
+                    template.draw(in: rect)
+                    NSColor.white.set()
+                    rect.fill(using: .sourceAtop)
+                    return true
+                }
+            }
         let color = color
         return NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
             color.setFill()
