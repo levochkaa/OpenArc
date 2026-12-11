@@ -204,6 +204,7 @@ fn fallback(name: &str) -> &'static str {
         "stop.circle.fill" => "stop-circle",
         "bolt" => "bolt",
         "bolt.fill" => "bolt-fill",
+        "checkmark" => "checkmark",
         "checkmark.circle" => "check-circle",
         "circle.dotted" => "dotted-circle",
         "exclamationmark.circle" => "alert-circle",

@@ -21,6 +21,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "boost.svg",
     "chat.svg",
     "check-circle.svg",
+    "checkmark.svg",
     "chevron-down.svg",
     "chevron.svg",
     "close.svg",
