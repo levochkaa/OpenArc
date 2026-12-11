@@ -9,8 +9,8 @@ type ReleaseAsset = {
   size: number | null;
   downloadCount: number | null;
   downloadURL: string;
-  /** The edition an archive or disk image holds: cef, which both update channels ship, or another set of engines. */
-  edition?: "cef" | "full" | "chrome" | "ladybird" | "webkit" | null;
+  /** The edition an archive or disk image holds: chrome, the default, or another set of engines; cef in older releases. */
+  edition?: "chrome" | "full" | "ladybird" | "webkit" | "cef" | null;
 };
 
 type BrowserRelease = {
@@ -535,9 +535,10 @@ function macOSAssetScore(asset: ReleaseAsset) {
     return 0;
   }
 
-  // A release carries several editions; the page offers cef, the one both update channels ship.
+  // A release carries several editions; the page offers chrome, the default one, and in a release from before it
+  // existed, cef, which was.
   if (assetName.endsWith(".dmg") || contentType === "application/x-apple-diskimage") {
-    return asset.edition === "cef" ? 41 : 40;
+    return asset.edition === "chrome" ? 42 : asset.edition === "cef" ? 41 : 40;
   }
 
   if (assetName.endsWith(".pkg") || assetName.endsWith(".mpkg")) {
