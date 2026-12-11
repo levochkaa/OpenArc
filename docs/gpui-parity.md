@@ -170,6 +170,42 @@ The whole scenario runs after each change to shared code, so a fix in one place 
 
 ## Where it stands
 
+**The front and pointer steps after the background run (2026-12-11, 10:58–13:30, fresh build, `--pointer` with the
+idle gate, `OPENARC_PARITY_ALLOW_FRONT=1`, `OPENARC_PARITY_FRONT_CURVES=1`).** The scenario in groups of 20 from the
+fixture, the groups with a front or pointer step (all but 9, 10, 26, 28, 32), until someone came back to the Mac at
+group 22. 97 of the 142 front and pointer steps have a result: 73 within 1 %, 78 within 2 % (median 0.30 %); all 361
+pictures of the run: 291 within 1 %, 326 within 2 % (median 0.22 %). The steps the background run had above 2 % only
+for playing there: `site-controls` and its reader, dark and lit steps 0.3–1.6 %, `first-window-frame-restored` and
+`-centered` 0.0 %, `crash-peek-reloaded` 0.2 %, `library-download-preview` and `-closed` 0.0 % and 0.2 %; played in
+the background again since: `devtools-split-open` 0.3 %, `webkit-addon-prompt` 0.1 %, `webapp-extensions` 1.9 %,
+`-selected`, `webapp-dark`, `-dark-back`, `webapp-new-boost` 0.0–1.6 %.
+
+Found and fixed: the `peek-tab-back` flake was the browser window losing its engine events. Its event loop updated it
+with `update_in`, which finds an entity's window as the last one that drew it; a small window that read the browser
+window drew it last, so once the small window closed (`crash-small-window-gone`, its renderer killed) the update
+failed and the loop ended for good. The tab then kept its old title and Back and Forward, the crash page stayed after
+a reload, and ⌘L and typing changed nothing it showed: the next group's Peek tab still read "Green". The loops of the
+browser window, the small window, Peek, web apps and the chat panel now update in the window they started in
+(dbfd1ae7); `crash-small-window-reloaded` 79.6 % to 0.2 %, the Peek steps after it 0.3–0.7 % in 3 of 3 runs (but `peek-find-closed` in the background, below). Also: a
+crashed page's view that takes the keyboard back as its window becomes key gives it to the window, as the crash page
+stands in its place and the window's shortcuts and menu actions found no element to start from. AppKit's ⌘F opening
+the window's find bar under the card happens only in the background, where its card is not the key window of an app
+in front; played in front, both cards take ⌘F and Escape (`peek-find` 0.4 %, `-find-closed` 0.3 %; 79 % in the background). The card's front steps found no card
+after that Escape: `peek-reopened` opens it again (0.7 % in the background).
+
+| Steps | Differs | Why |
+| --- | --- | --- |
+| `appearance-light`, `mini-player-volume-light` | 20.4 % | Front only: the shell stayed dark after View ▸ Appearance ▸ Light in front (0.2 % played in the background); not followed up |
+| `command-bar-search-menu`, `library-space-menu`, `-card-drag`, `split-row-menu`, `easel-*-menu`, `webapp-*` | 12.5–100 % | Each group of 20 started after the step that opened what they act on (the command bar, the Library, the split, the Easel, the web app); played with those steps in the background they are within 2 %, the pointer ones not yet |
+| `window-move-*` | 100 % | AppKit's window was left on another display as someone came back to the Mac |
+| `command-bar-search-tooltip`, `easel-fixture-all`, `-nudged` | 2.2–2.9 % | As before |
+
+Not played in front yet (someone at the Mac): the window moves and zooms, `drag-split`, `drag-margin-space`,
+`drag-copy`, `link-dragged-in`, the picks, the Favorites' drags, `drag-page-split`, Picture in Picture's pointer
+steps, `export-data`, `plugin-toolbar`, `plugin-tab-menu`, `share`, `folder-preview`, the area capture's card,
+`auto-archive`, `pinned-peek-click`, `webkit-peek-click`, and the groups' boundary steps above (45 steps); they keep
+their 2026-12-10 and 2026-12-11 results.
+
 **Settings' toolbar, the plugins and the toolbar palette (2026-12-11, 09:00–11:00, fresh builds, `--pointer` with the
 idle gate).** Every system symbol the shell drew on the Mac lost its size and weight: the monochrome configuration
 applied to the configured image replaced both, so each symbol drew at the regular weight and the default size,
@@ -284,7 +320,7 @@ switch states. Nothing the 2026-12-09 run had within 2 % came back worse for a r
 
 | Steps | Differs | Why |
 | --- | --- | --- |
-| `peek-tab-back`, `-zoomed`, `-zoom-reset`, `-find`, `-find-closed` | 80–81 % | In one of three runs the tab under the Peek card took the card page's title ("/ Green") and its Forward button, as if the shift-click's navigation reached the tab; the next step finds no "Peek" row. Not reproduced in two runs since; the other runs match within 1.3 %. In another run AppKit's ⌘F in the card opened its window's find bar and Escape closed the card (`peek-find-closed` 79 %) |
+| `peek-tab-back`, `-zoomed`, `-zoom-reset`, `-find`, `-find-closed` | 80–81 % | Fixed: the window's event loop ended once a small window closed (dbfd1ae7, above). In one of three runs the tab under the Peek card took the card page's title ("/ Green") and its Forward button, as if the shift-click's navigation reached the tab; the next step finds no "Peek" row. Not reproduced in two runs since; the other runs match within 1.3 %. In another run AppKit's ⌘F in the card opened its window's find bar and Escape closed the card (`peek-find-closed` 79 %) |
 | Peek badge | — | Showed an icon of the card's site (any of its pages) where AppKit shows the card page's own icon or the globe; fixed (26c5fc36) |
 
 The rest above 2 % comes from playing in the background: `site-controls`, `-reader-open`,
