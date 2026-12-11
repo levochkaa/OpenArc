@@ -60,7 +60,7 @@ struct AccountModel {
 }
 
 /// A sign-in on a provider's page: the verifier whose challenge started it, and where the page shows. The Chrome
-/// engine and Ladybird (macOS and Linux) hand its end over.
+/// engine and Ladybird hand its end over.
 struct WebSignIn {
     generation: u64,
     verifier: String,
@@ -69,7 +69,6 @@ struct WebSignIn {
 
 /// Where a provider's page shows: a small window, or on Ladybird, which shows none, a tab of the front window (with
 /// the window and the tab shown before it).
-#[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
 enum SignInPlace {
     Window(gpui::WindowHandle<crate::ui::small_window::SmallWindow>),
     Tab(gpui::WindowHandle<crate::ui::window::BrowserWindow>, Option<String>, String),
@@ -86,13 +85,10 @@ impl SignInPlace {
             Self::Window(window) => {
                 window.update(cx, |view, window, cx| view.close(window, cx)).ok();
             }
-            // Only Ladybird shows the page in a tab.
-            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            // Only the engines without small windows show the page in a tab.
             Self::Tab(handle, previous, opened) => {
                 crate::ui::window::windows::close_sign_in_tab(handle, previous, opened, cx)
             }
-            #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-            Self::Tab(..) => {}
         }
     }
 }
@@ -171,8 +167,8 @@ fn sign_in_with_web(provider: String, cx: &mut App) {
     let Some(generation) = begin_sign_in(cx) else { return };
     let verifier = openarc_core::account::random_verifier();
     let place = openarc_core::account::web_sign_in_url(&base_url, &provider, &verifier).and_then(|url| {
-        // Ladybird shows no small window: the page opens in a tab, which closes once the person is back.
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        // Ladybird and the system's web view show no small window: the page opens in a tab, which closes once the
+        // person is back.
         if !crate::engine::switching::opens_small_windows() {
             let (handle, previous, opened) = crate::ui::window::windows::open_sign_in_tab(&url, cx)?;
             watch_sign_in_tab(generation, handle, opened.clone(), cx);
@@ -192,7 +188,6 @@ fn sign_in_with_web(provider: String, cx: &mut App) {
 }
 
 /// Closing the sign-in's tab ends the sign-in, as closing its small window does: checked each second while it runs.
-#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn watch_sign_in_tab(
     generation: u64,
     handle: gpui::WindowHandle<crate::ui::window::BrowserWindow>,

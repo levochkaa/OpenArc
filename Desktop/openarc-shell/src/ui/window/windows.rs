@@ -1209,7 +1209,6 @@ pub(crate) fn open_sign_in_tab(
         .ok()
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
 /// Whether the window still has the tab, as a sign-in's tab until it closes.
 pub(crate) fn has_tab(handle: WindowHandle<BrowserWindow>, tab: &str, cx: &App) -> bool {
     handle.read(cx).is_ok_and(|view| view.session.tab(tab).is_some())
