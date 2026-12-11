@@ -251,6 +251,13 @@ impl BrowserWindow {
             })
             .unwrap_or_default();
         let placeholder = url.is_empty();
+        // The row's tooltip names the page's whole address (`BrowserNativeURLButton.tooltipTitle`).
+        let url_tip = shown.map(|tab| {
+            TooltipContent::new(
+                openarc_core::web::display::url_full_display_string(tab.url().to_owned())
+                    .unwrap_or_else(|| tab.display_url()),
+            )
+        });
         // The search prompt and its magnifier slide in from where the address started, and the address slides back
         // from where the prompt was, the magnifier leaving past the row's edge; a row that was not showing takes
         // the change at once.
@@ -468,7 +475,24 @@ impl BrowserWindow {
             .bg(theme.current_url_row)
             .hover(|style| style.bg(theme.current_url_row_hover))
             .map(|row| Self::page_link_drag(row, cx))
-            .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenLocation), cx))
+            .child(tooltip::anchor(&self.tooltips.anchors, "browser.sidebar.url".into()))
+            .when_some(url_tip, |row, tip| {
+                row.on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
+                    tooltip::hover(
+                        this,
+                        "browser.sidebar.url".into(),
+                        tooltip::TooltipTarget::Button,
+                        tip.clone(),
+                        *hovered,
+                        window,
+                        cx,
+                    )
+                }))
+            })
+            .on_click(cx.listener(|this, _, window, cx| {
+                tooltip::dismiss(this, cx);
+                window.dispatch_action(Box::new(OpenLocation), cx)
+            }))
             .when(magnifier_opacity > 0., |row| {
                 row.child(
                     svg()
