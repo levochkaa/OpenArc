@@ -846,15 +846,29 @@ impl Onboarding {
             .p(px(1.))
             .child(
                 div()
+                    .relative()
                     .size_full()
                     .rounded(px(13.))
                     .bg(rgb(palette::TILE))
                     .hover(|tile| tile.bg(rgb(palette::TILE_HOVER)))
-                    .when(selected, |tile| tile.border_2().border_color(rgb(palette::BRAND_BLUE)))
+                    // The selection's 2 pt stroke lies on the tile's edge, half outside it, and moves nothing in it.
+                    .when(selected, |tile| {
+                        tile.child(
+                            div()
+                                .absolute()
+                                .left(px(-1.))
+                                .top(px(-1.))
+                                .right(px(-1.))
+                                .bottom(px(-1.))
+                                .rounded(px(14.))
+                                .border_2()
+                                .border_color(rgb(palette::BRAND_BLUE)),
+                        )
+                    })
                     .flex()
                     .flex_col()
                     .items_center()
-                    .pt(px(if selected { 13. } else { 15. }))
+                    .pt(px(15.))
                     .child(match icon {
                         Some(icon) => gpui::img(icon).size(px(48.)).into_any_element(),
                         None => {
@@ -1132,7 +1146,7 @@ fn grid(columns: usize, width: f32, boxes: Vec<gpui::Stateful<gpui::Div>>) -> gp
     grid.child(row)
 }
 
-/// `NSButton(checkboxWithTitle:)` in the light appearance: a 14 pt box, the accent's with a white check when on,
+/// `NSButton(checkboxWithTitle:)` in the light appearance: a 16 pt box, the accent's with a white check when on,
 /// and its title in the ink.
 fn checkbox(
     id: String,
@@ -1142,9 +1156,9 @@ fn checkbox(
     active: bool,
     toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> gpui::Stateful<gpui::Div> {
-    let check = symbols::symbol("checkmark", 10., Weight::Bold);
+    let check = symbols::symbol("checkmark", 11.5, Weight::Bold);
     let accent = Rgba::from(theme::accent_color());
-    let box_ = div().flex_none().size(px(14.)).rounded(px(3.5)).flex().items_center().justify_center().map(|box_| {
+    let box_ = div().flex_none().size(px(16.)).rounded(px(4.5)).flex().items_center().justify_center().map(|box_| {
         if on && active {
             box_.bg(accent)
                 .child(svg().path(check.path).w(check.size.width).h(check.size.height).text_color(gpui::white()))
@@ -1152,8 +1166,11 @@ fn checkbox(
             // A window in the background grays its checkboxes: a dark check on a gray box.
             box_.bg(rgb(0xdbdbdb))
                 .child(svg().path(check.path).w(check.size.width).h(check.size.height).text_color(rgb(0x212121)))
-        } else {
+        } else if active {
             box_.bg(gpui::white()).border_1().border_color(Rgba { r: 0., g: 0., b: 0., a: 0.25 })
+        } else {
+            // Off in a window in the background: a gray box without an outline.
+            box_.bg(Rgba { r: 0., g: 0., b: 0., a: 0.1 })
         }
     });
     div()
@@ -1193,7 +1210,20 @@ fn sidebar_picture(left: bool, selected: bool, title: String) -> gpui::Div {
         .rounded(px(13.))
         .bg(rgb(palette::TILE))
         .hover(|tile| tile.bg(rgb(palette::TILE_HOVER)))
-        .when(selected, |tile| tile.border_2().border_color(blue))
+        // The selection's 2 pt stroke lies on the tile's edge, half outside it, and moves nothing in it.
+        .when(selected, |tile| {
+            tile.child(
+                div()
+                    .absolute()
+                    .left(px(-1.))
+                    .top(px(-1.))
+                    .right(px(-1.))
+                    .bottom(px(-1.))
+                    .rounded(px(14.))
+                    .border_2()
+                    .border_color(blue),
+            )
+        })
         .child(
             div()
                 .absolute()
