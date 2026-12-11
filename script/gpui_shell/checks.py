@@ -980,7 +980,10 @@ def webview_scenario(driver: Driver) -> list[Step]:
         ("location-page", open_location(f"{site}/engine-location.html"), dict(shown="Location")),
         ("location-asked", lambda: driver.click_page(0.6, 0.5),
          dict(permission=lambda text: "location" in (text or ""))),
-        ("location-allowed", lambda: driver.command("permission allow"),
+        # The page's answer comes from the system's location service, which on a host without a position gives up
+        # only after its own timeout (Linux' GeoClue: about 27 s).
+        ("location-allowed", lambda: (driver.command("permission allow"),
+                                      wait(lambda: driver.state().get("shown") != "Location asked", 40)),
          dict(permission=None, shown=lambda title: title in ("Location granted", "Location error 2"))),
         ("download", open_location(f"{site}/download-document.html"), download_done),
         ("blocker", open_location(f"{site}/engine-blocked.html"),
