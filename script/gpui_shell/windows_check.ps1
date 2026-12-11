@@ -563,7 +563,7 @@ function Invoke-InDesktopSession {
   if (Test-Path $result) { Get-Content $result }
 }
 
-if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "real-input", "close", "wheel", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-close", "desktop-windows", "window-info") -and
+if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "real-input", "close", "wheel", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-close", "desktop-windows", "window-info", "file-dialog", "file-dialog-choose") -and
     (Get-Process -Id $PID).SessionId -eq 0) {
   Invoke-InDesktopSession
   exit
