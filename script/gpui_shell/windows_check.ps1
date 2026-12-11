@@ -88,6 +88,7 @@ public static class ShellWindow {
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
   [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
   [DllImport("user32.dll")] static extern IntPtr GetFocus();
   [DllImport("user32.dll")] static extern IntPtr GetActiveWindow();
   [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool attach);
@@ -362,15 +363,28 @@ public static class ShellWindow {
     POINT cursor; GetCursorPos(out cursor);
     Front(hwnd);
     System.Threading.Thread.Sleep(300);
-    if (GetForegroundWindow() != hwnd) return "the shell's window did not come to the front";
     POINT point = new POINT { X = x, Y = y };
     ClientToScreen(hwnd, ref point);
+    if (GetForegroundWindow() != hwnd) {
+      // Windows can refuse the front even after Alt: raised over the others without the focus, the window takes it
+      // from the click itself, made only where the point is the shell's (never on another app's window).
+      const uint keep = 0x0001 | 0x0002 | 0x0010;  // SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
+      SetWindowPos(hwnd, (IntPtr)(-1), 0, 0, 0, 0, keep);
+      SetWindowPos(hwnd, (IntPtr)(-2), 0, 0, 0, 0, keep);
+      System.Threading.Thread.Sleep(200);
+      if (GetAncestor(WindowFromPoint(point), 2) != hwnd)  // GA_ROOT
+        return "the shell's window did not come to the front (" + Describe(GetForegroundWindow()) + " is)";
+    }
     SetCursorPos(point.X, point.Y);
     System.Threading.Thread.Sleep(100);
     mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);  // MOUSEEVENTF_LEFTDOWN
     System.Threading.Thread.Sleep(60);
     mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);  // MOUSEEVENTF_LEFTUP
     System.Threading.Thread.Sleep(800);
+    if (GetForegroundWindow() != hwnd) {
+      SetCursorPos(cursor.X, cursor.Y);
+      return "the shell's window did not come to the front (" + Describe(GetForegroundWindow()) + " is)";
+    }
     // Held as a person holds them: Ctrl down before the key and up a moment after it.
     if (ctrl) { keybd_event(0x11, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(100); }
     keybd_event((byte)vk, 0, 0, UIntPtr.Zero);
@@ -380,6 +394,16 @@ public static class ShellWindow {
     System.Threading.Thread.Sleep(500);
     SetCursorPos(cursor.X, cursor.Y);
     return "pressed";
+  }
+
+  // A window's class and process, for a report.
+  static string Describe(IntPtr window) {
+    var name = new System.Text.StringBuilder(128);
+    GetClassName(window, name, 128);
+    uint pid; GetWindowThreadProcessId(window, out pid);
+    string process = "?";
+    try { process = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch (Exception) {}
+    return name + " of " + process;
   }
 
   // Puts back the window that was in front before real-input.

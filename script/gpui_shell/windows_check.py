@@ -227,7 +227,12 @@ class Windows(Driver):
     def hover_page(self, fx: float, fy: float) -> None:
         # The system's pointer: Chrome reports a link under it only for real moves (a posted one is not enough).
         width, height = self.window()
-        answer = windows("pointer", str(int(width * fx)), str(int(height * fy))).strip()
+        # It waits for the person at the laptop (or the check's own last real input) to leave it alone for two minutes.
+        for _ in range(30):
+            answer = windows("pointer", str(int(width * fx)), str(int(height * fy))).strip()
+            if not answer.startswith("the user is at the computer"):
+                break
+            time.sleep(10)
         if answer != "pointed":
             self.log(answer)
 
