@@ -302,7 +302,9 @@ pub fn chrome_button_hovered(
     let inset = style.size * (compression / 2. * press);
 
     let tint = if !enabled {
-        style.disabled_foreground.unwrap_or(theme.button_disabled_foreground)
+        // A disabled `NSButton` draws its tinted image at half its opacity again.
+        let disabled = style.disabled_foreground.unwrap_or(theme.button_disabled_foreground);
+        Rgba { a: disabled.a * 0.5, ..disabled }
     } else {
         mix(style.foreground, style.pressed_foreground.unwrap_or(theme.chrome_button_pressed_foreground), press)
     };

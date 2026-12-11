@@ -205,13 +205,13 @@ impl BrowserWindow {
                     ),
                 )
                 .child(
-                    // The label's frame is 88 pt from 4 pt in; its text keeps a text cell's 2 pt inset on each side,
-                    // where a long title is cut short.
+                    // The label's frame is 88 pt from 4 pt in; its text keeps a text cell's 2 pt inset and the
+                    // line's 2 pt padding on each side, where a long title is cut short ("Open Extensi…").
                     div()
                         .absolute()
-                        .left(px(4. + 2.))
+                        .left(px(4. + 4.))
                         .top(px(36.))
-                        .w(px(88. - 4.))
+                        .w(px(88. - 8.))
                         .h(px(16.))
                         .text_center()
                         .overflow_hidden()
@@ -264,13 +264,16 @@ impl BrowserWindow {
                 this.remove_dragged_toolbar_item(dragged, cx);
             }))
             .child(
+                // A label's frame 18 pt tall, 12 pt down: its text 2 pt in, at the frame's top in a line of the
+                // system font's height.
                 div()
                     .absolute()
-                    .left(px(PALETTE_PADDING))
+                    .left(px(PALETTE_PADDING + 2.))
                     .top(px(12.))
-                    .w(px(PALETTE_WIDTH - PALETTE_PADDING * 2.))
+                    .w(px(PALETTE_WIDTH - PALETTE_PADDING * 2. - 4.))
                     .h(px(18.))
                     .text_size(px(13.))
+                    .line_height(px(16.))
                     .font_weight(gpui::FontWeight::MEDIUM)
                     .text_color(theme.secondary_text)
                     .child(t("browser.toolbar.customize_hint")),

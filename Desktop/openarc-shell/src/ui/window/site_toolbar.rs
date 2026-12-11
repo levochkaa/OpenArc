@@ -580,6 +580,8 @@ impl BrowserWindow {
         };
         let style = if selected { ButtonStyle { foreground: theme.primary_text, ..style } } else { style };
         let tip_handler = self.button_tooltip(id.clone(), tip, cx);
+        // While the toolbar is customized no item acts, and each keeps the look it had.
+        let looks_enabled = enabled;
         let enabled = enabled && !customizing;
         let item = item.to_owned();
         Some(
@@ -588,7 +590,7 @@ impl BrowserWindow {
                 &symbol_name,
                 style,
                 effect,
-                enabled || customizing,
+                looks_enabled,
                 theme,
                 window,
                 cx,
