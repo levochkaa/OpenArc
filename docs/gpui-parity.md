@@ -185,9 +185,9 @@ Writing Direction, a player's Loop, Show All Controls and video frames) stays ou
 `PageEngine::download_image` hands the picture over (the Mac engine's `downloadImageAtURLString`; elsewhere the page
 draws or reads it, else the shell loads the address), and the capture card shows it centered with its menu across the
 page and down the window, as `centeredPictureFrame` (`page-menu-image` alike, `page-menu-capture` 14.3 % to 0.4 %).
-On Linux `linux_check.py` plays the page's, a link's and an image's menu and Capture Image (10 of 10); the card shows
-over black there, as Windows' and Linux' engines picture no page for its gray backdrop, and it lists Send via
-Messages…, as Capture… does there. With `drag-page-split`, the Favorites' drags and `folder-preview` played as in
+`linux_check.py` and `windows_check.py` play the page's, a link's and an image's menu and Capture Image (10 of 10
+on each, the 158 engine); the card shows over black there, as Windows' and Linux' engines picture no page for its
+gray backdrop, and it lists Send via Messages…, as Capture… does there. With `drag-page-split`, the Favorites' drags and `folder-preview` played as in
 the table below, all 45 steps of that run have a result, 44 within 2 % (`easel-fixture-zoomed` 2.4 %, glyph edges).
 
 **The front and pointer steps never played (2026-12-12, 01:45–04:30, fresh build, `--pointer` with the idle gate,
