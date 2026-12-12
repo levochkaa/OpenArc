@@ -320,9 +320,36 @@ import UIKit
         func views(_ view: UIView) -> [UIView] { view.subviews + view.subviews.flatMap(views) }
         let picture = try #require(views(card).compactMap { $0 as? UIImageView }.first { $0.image === page })
         #expect(picture.frame.maxY > card.bounds.height - 0.001, "The picture reaches the card's bottom")
-        let white = views(card).filter { $0.backgroundColor == .white && $0.frame.height > 0 }
+        let white = views(card).filter { $0.backgroundColor == .white && !$0.isHidden && $0.frame.height > 0 }
         #expect(white.isEmpty, "No white shows below a full page's picture")
     }
+}
+
+@MainActor @Test func mobileSwitcherCardInTheStackShapeCoversALandscapePage() throws {
+    // A landscape iPad: the tab stack's card is taller than the page.
+    let switcher = BrowserMobileTabSwitcherView(frame: CGRect(x: 0, y: 0, width: 1180, height: 820))
+    switcher.pageTopInset = 24
+    let entry = BrowserMobileTabSwitcherView.Entry(id: "0", title: "", urlString: "")
+    switcher.setEntries([entry], focus: 0)
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 2
+    let page = UIGraphicsImageRenderer(size: CGSize(width: 1180, height: 820), format: format).image { context in
+        UIColor.black.setFill()
+        context.fill(CGRect(x: 0, y: 0, width: 1180, height: 820))
+    }
+    switcher.setPicture(page, for: entry.id)
+    let card = try #require(switcher.card(for: entry.id))
+    let stack = BrowserMobileTabStackButton.cardSize
+    let width = card.bounds.width
+    card.bounds.size = CGSize(width: width, height: width * stack.height / stack.width)
+    card.layoutIfNeeded()
+    func views(_ view: UIView) -> [UIView] { view.subviews + view.subviews.flatMap(views) }
+    let picture = try #require(views(card).compactMap { $0 as? UIImageView }.first { $0.image === page })
+    #expect(picture.frame.maxY > card.bounds.height - 0.001, "The picture reaches the card's bottom")
+    #expect(picture.frame.minX < 0 && picture.frame.maxX > card.bounds.width, "The page loses its sides")
+    #expect(abs(picture.frame.midX - card.bounds.width / 2) < 0.001, "Evenly")
+    let white = views(card).filter { $0.backgroundColor == .white && !$0.isHidden && $0.frame.height > 0 }
+    #expect(white.isEmpty, "No white shows below the picture")
 }
 
 @MainActor @Test func mobileSwitcherCardsBunchOlderTabsLeftAndSpaceTheNewestOut() {

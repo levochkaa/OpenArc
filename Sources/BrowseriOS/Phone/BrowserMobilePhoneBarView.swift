@@ -345,13 +345,23 @@ final class BrowserMobileTabStackButton: UIControl {
 
     private func fill(_ view: UIImageView, _ image: UIImage?) {
         view.image = image
-        // Keep the page's top in view; the bottom is cut off.
+        // Keep the page's top in view; the bottom is cut off. A page wider
+        // than the card's shape, as in landscape, fills its height instead
+        // and loses its sides evenly.
         if let image, image.size.width > 0 {
-            let share = max(1 - sideCrop.left - sideCrop.right, 0.1)
-            let visibleHeight = image.size.width * share * Self.cardSize.height / Self.cardSize.width
+            var share = max(1 - sideCrop.left - sideCrop.right, 0.1)
+            var left = sideCrop.left
             let top = min(image.size.width * topCrop / max(image.size.height, 1), 0.5)
+            let available = image.size.height * (1 - top)
+            var visibleHeight = image.size.width * share * Self.cardSize.height / Self.cardSize.width
+            if visibleHeight > available {
+                let narrowed = share * available / visibleHeight
+                left += (share - narrowed) / 2
+                share = narrowed
+                visibleHeight = available
+            }
             view.layer.contentsRect = CGRect(
-                x: sideCrop.left, y: top, width: share, height: min(1 - top, visibleHeight / image.size.height),
+                x: left, y: top, width: share, height: visibleHeight / image.size.height,
             )
             view.contentMode = .scaleToFill
         } else {

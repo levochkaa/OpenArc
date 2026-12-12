@@ -3300,7 +3300,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         struct PulledCard {
             var center: CGPoint
             var scale: CGFloat
-            var contentHeight: CGFloat
+            var content: CGRect
             var angle: CGFloat
             var radius: CGFloat
         }
@@ -3934,6 +3934,17 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         card.layer.cornerRadius = radius / max(scale, 0.05)
     }
 
+    /// The part of a page a tab stack card shows: the top below the status
+    /// bar in the card's shape. A page wider than that shape, as in
+    /// landscape, loses its sides evenly.
+    private var stackCardContent: CGRect {
+        let card = BrowserMobileTabStackButton.cardSize
+        let page = rowCardContent
+        let height = min(page.width * card.height / card.width, page.height)
+        let width = height * card.width / card.height
+        return CGRect(x: page.midX - width / 2, y: page.minY, width: width, height: height)
+    }
+
     /// The part of a page a card in the row shows: all of it below the
     /// status bar.
     private var rowCardContent: CGRect {
@@ -4093,13 +4104,11 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         let lands = others.suffix(2).contains(swipe.fromID)
         // The stack shows the tab already; its card waits for this one to land.
         stackCard.isHidden = lands
-        let card = BrowserMobileTabStackButton.cardSize
+        let content = stackCardContent
         place(
-            swipe.outgoingCard,
-            content: CGRect(
-                x: 0, y: view.safeAreaInsets.top, width: bounds.width, height: bounds.width * card.height / card.width,
-            ),
-            center: bar.tabStack.convert(stackCard.center, to: view), scale: card.width / bounds.width,
+            swipe.outgoingCard, content: content,
+            center: bar.tabStack.convert(stackCard.center, to: view),
+            scale: BrowserMobileTabStackButton.cardSize.width / max(content.width, 1),
             angle: isBack ? BrowserMobileTabStackButton.backAngle : BrowserMobileTabStackButton.frontAngle,
             radius: BrowserMobileTabStackButton.cardRadius,
         )
@@ -4145,22 +4154,20 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
     /// Where the pulled card heads for `q` of the way up: from the stack's
     /// front card to a card held by the finger near its upper right.
     private func pulledCard(for swipe: BarSwipe, progress q: CGFloat) -> BarSwipe.PulledCard {
-        let width = view.bounds.width
-        let rowHeight = rowCardContent.height
-        let stackCard = BrowserMobileTabStackButton.cardSize
+        let stackContent = stackCardContent
         let front = bar.tabStack.convert(bar.tabStack.front.center, to: view)
-        let scale = stackCard.width / width + (Self.pullCardScale - stackCard.width / width) * q
+        let stackScale = BrowserMobileTabStackButton.cardSize.width / max(stackContent.width, 1)
+        let scale = stackScale + (Self.pullCardScale - stackScale) * q
         // A stack card shows the top of the page; the pulled one grows to all of it.
-        let stackHeight = width * stackCard.height / stackCard.width
-        let contentHeight = stackHeight + (rowHeight - stackHeight) * min(1, q * 1.5)
+        let content = interpolate(stackContent, rowCardContent, min(1, q * 1.5))
         let start = swipe.fingerStart ?? front
-        let size = CGSize(width: width * scale, height: contentHeight * scale)
+        let size = CGSize(width: content.width * scale, height: content.height * scale)
         let held = CGPoint(
             x: swipe.finger.x + (0.5 - Self.pullGrip.x) * size.width + (front.x - start.x) * (1 - q),
             y: swipe.finger.y + (0.5 - Self.pullGrip.y) * size.height + (front.y - start.y) * (1 - q),
         )
         return BarSwipe.PulledCard(
-            center: q == 0 ? front : held, scale: scale, contentHeight: contentHeight,
+            center: q == 0 ? front : held, scale: scale, content: content,
             angle: BrowserMobileTabStackButton.frontAngle * (1 - q),
             radius: BrowserMobileTabStackButton.cardRadius + 12 * q,
         )
@@ -4168,10 +4175,8 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
 
     private func placePulledCard(_ swipe: BarSwipe) {
         guard let card = swipe.pullNow else { return }
-        let top = view.safeAreaInsets.top
         place(
-            swipe.incomingCard,
-            content: CGRect(x: 0, y: top, width: view.bounds.width, height: card.contentHeight),
+            swipe.incomingCard, content: card.content,
             center: card.center, scale: card.scale, angle: card.angle, radius: card.radius,
         )
         swipe.incomingCard.alpha = 1
@@ -4228,7 +4233,11 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         func step(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * k }
         now.center = CGPoint(x: step(now.center.x, target.center.x), y: step(now.center.y, target.center.y))
         now.scale = step(now.scale, target.scale)
-        now.contentHeight = step(now.contentHeight, target.contentHeight)
+        now.content = CGRect(
+            x: step(now.content.minX, target.content.minX), y: step(now.content.minY, target.content.minY),
+            width: step(now.content.width, target.content.width),
+            height: step(now.content.height, target.content.height),
+        )
         now.angle = step(now.angle, target.angle)
         now.radius = step(now.radius, target.radius)
         swipe.pullNow = now
