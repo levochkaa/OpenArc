@@ -185,6 +185,16 @@ pub fn token_request_body(callback: &Callback, verifier: &str) -> String {
     .join("&")
 }
 
+/// The form that renews an expired access token with the refresh token, as the agent renews it
+/// (`refreshAccessToken`); its answer becomes the stored sign-in through [`credential`].
+pub fn refresh_request_body(refresh: &str, client_id: &str) -> String {
+    [("grant_type", "refresh_token"), ("client_id", client_id), ("refresh_token", refresh), ("resource", RESOURCE)]
+        .iter()
+        .map(|(name, value)| format!("{name}={}", form_encoded(value)))
+        .collect::<Vec<_>>()
+        .join("&")
+}
+
 /// The sign-in as the agent stores an `openai` one in its `auth.json`: `type`, `access`, `refresh`, `expires` (ms
 /// since 1970, a few minutes early), `clientId` and `scopes`. `now` is seconds since 1970.
 pub fn credential(token_response: &str, client_id: &str, now: f64) -> Result<Value, Failure> {
@@ -310,6 +320,14 @@ mod tests {
         assert_eq!(stored["scopes"], json!(["openid", "chatgpt.tokens.use.direct"]));
         let narrow = r#"{"access_token":"A","refresh_token":"R","scope":"openid","expires_in":3600}"#;
         assert!(matches!(credential(narrow, "cl", 0.), Err(Failure::InvalidTokenResponse(_))));
+    }
+
+    #[test]
+    fn a_refresh_names_the_client_and_the_resource() {
+        assert_eq!(
+            refresh_request_body("r/1", "cl"),
+            "grant_type=refresh_token&client_id=cl&refresh_token=r%2F1&resource=https%3A%2F%2Fapi.openai.com%2Fv1"
+        );
     }
 
     #[test]

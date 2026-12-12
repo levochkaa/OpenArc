@@ -16,6 +16,34 @@ pub const OPENAI_PROVIDER: &str = "openai";
 pub const DEFAULT_MODEL_ID: &str = "gpt-6.2-sol";
 pub const DEFAULT_THINKING_LEVEL: &str = "medium";
 
+/// The ChatGPT sign-in as the agent stores it in `auth.json`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Credential {
+    pub access: String,
+    pub refresh: String,
+    /// When the access token stops working, a few minutes early, in milliseconds since 1970.
+    pub expires: i64,
+    pub client_id: String,
+}
+
+impl Credential {
+    fn from_json(value: &Value) -> Option<Self> {
+        let text =
+            |key: &str| value.get(key).and_then(Value::as_str).filter(|text| !text.is_empty()).map(str::to_owned);
+        Some(Self {
+            access: text("access")?,
+            refresh: text("refresh")?,
+            expires: value.get("expires").and_then(Value::as_i64).unwrap_or(0),
+            client_id: text("clientId").unwrap_or_default(),
+        })
+    }
+
+    /// The access token still works at `now` (seconds since 1970).
+    pub fn is_fresh(&self, now: f64) -> bool {
+        (self.expires as f64) > now * 1000.
+    }
+}
+
 /// The account shown in Settings, kept beside the sign-in, which holds no name.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Account {
@@ -137,6 +165,37 @@ impl ChatFiles {
             .get(OPENAI_PROVIDER)
             .and_then(|entry| entry.get("refresh"))
             .is_some_and(Value::is_string)
+    }
+
+    /// The ChatGPT sign-in's tokens, while there is one.
+    pub fn credential(&self) -> Option<Credential> {
+        read_object(&self.auth_file()).get(OPENAI_PROVIDER).and_then(Credential::from_json)
+    }
+
+    /// Keeps a renewed sign-in ([`super::sign_in::credential`]) in place of the one renewed, under the agent's lock.
+    /// When the agent renewed it meanwhile (its refresh token is no longer `renewed`), its own stays and is answered.
+    pub fn save_renewed_credential(&self, renewed: &str, credential: Value) -> std::io::Result<Option<Credential>> {
+        let mut kept = None;
+        self.with_auth_lock(|| {
+            let mut auth = read_object(&self.auth_file());
+            let current = auth.get(OPENAI_PROVIDER).and_then(Credential::from_json);
+            match current {
+                Some(current) if current.refresh != renewed => kept = Some(current),
+                None => {}
+                Some(_) => {
+                    kept = Credential::from_json(&credential);
+                    auth.insert(OPENAI_PROVIDER.into(), credential);
+                    write_object(&auth, &self.auth_file())?;
+                }
+            }
+            Ok(())
+        })?;
+        Ok(kept)
+    }
+
+    /// Which model Max uses (`openarc_core::max_chatgpt::ModelChoice`), kept beside the sign-in.
+    pub fn max_model_file(&self) -> PathBuf {
+        self.root.join("max-model.json")
     }
 
     pub fn account(&self) -> Option<Account> {
@@ -410,6 +469,27 @@ mod tests {
         assert_eq!(files.account(), None);
         let auth: Value = serde_json::from_str(&std::fs::read_to_string(files.auth_file()).unwrap()).unwrap();
         assert_eq!(auth["anthropic"]["key"], "k");
+        let _ = std::fs::remove_dir_all(&files.root);
+    }
+
+    #[test]
+    fn a_renewed_sign_in_replaces_only_the_one_renewed() {
+        let files = scratch("renew");
+        files.make_directories();
+        assert_eq!(files.credential(), None);
+        let stored = json!({"type": "oauth", "access": "a1", "refresh": "r1", "expires": 5000, "clientId": "c"});
+        files.save_sign_in(stored, &Account::default()).unwrap();
+        let credential = files.credential().unwrap();
+        assert_eq!(credential.access, "a1");
+        assert!(credential.is_fresh(4.) && !credential.is_fresh(5.));
+        let renewed = json!({"type": "oauth", "access": "a2", "refresh": "r2", "expires": 9000, "clientId": "c"});
+        let kept = files.save_renewed_credential("r1", renewed).unwrap().unwrap();
+        assert_eq!((kept.access.as_str(), files.credential().unwrap().refresh.as_str()), ("a2", "r2"));
+        // The agent renewed it first: its tokens stay.
+        let late = json!({"type": "oauth", "access": "a3", "refresh": "r3", "expires": 9000, "clientId": "c"});
+        let kept = files.save_renewed_credential("r1", late).unwrap().unwrap();
+        assert_eq!(kept.access, "a2");
+        assert_eq!(files.credential().unwrap().access, "a2");
         let _ = std::fs::remove_dir_all(&files.root);
     }
 

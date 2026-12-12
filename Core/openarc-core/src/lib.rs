@@ -30,6 +30,7 @@ pub mod import;
 pub mod instant_answers;
 pub mod link_routing;
 pub mod mail_feed;
+pub mod max_chatgpt;
 pub mod max_text;
 pub mod mobile_search;
 pub mod mobile_workspace;
