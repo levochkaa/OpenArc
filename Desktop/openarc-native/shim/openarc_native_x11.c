@@ -175,8 +175,8 @@ void oa_native_x11_holder_destroy(uint64_t holder) {
   }
 }
 
-/// Whether a Control key is down now, as the X server's modifier state says: 1 down, 0 up, -1 without a display.
-int oa_native_x11_control_down(void) {
+/// The X server reports 1 for down, 0 for up, -1 without a display.
+static int ModifierDown(unsigned int modifier) {
   Display* display = HolderDisplay();
   if (!display) {
     return -1;
@@ -191,7 +191,15 @@ int oa_native_x11_control_down(void) {
   if (!XQueryPointer(display, DefaultRootWindow(display), &root, &child, &root_x, &root_y, &x, &y, &mask)) {
     return -1;
   }
-  return (mask & ControlMask) ? 1 : 0;
+  return (mask & modifier) ? 1 : 0;
+}
+
+int oa_native_x11_control_down(void) {
+  return ModifierDown(ControlMask);
+}
+
+int oa_native_x11_shift_down(void) {
+  return ModifierDown(ShiftMask);
 }
 
 // Developer Tools docked beside the page (`src/devtools_other.rs`): the window the Chrome engine opens a page's

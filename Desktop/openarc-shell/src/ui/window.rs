@@ -4271,6 +4271,14 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(Self::show_previous_tab_in_switcher))
             .on_action(cx.listener(Self::cancel_tab_switcher))
             .on_modifiers_changed(cx.listener(Self::tab_switcher_modifiers_changed))
+            // macOS observes these through the app's event monitor.
+            .when(crate::platform::PAGES_COVER_THE_WINDOW, |root| {
+                root.on_modifiers_changed(cx.listener(|this, event: &gpui::ModifiersChangedEvent, window, cx| {
+                    let modifiers = crate::intelligence::InputEvent::Modifiers { shift: event.modifiers.shift };
+                    this.max_input(modifiers, true, window, cx);
+                }))
+                .capture_key_down(cx.listener(Self::preview_key_down))
+            })
             .on_action(cx.listener(Self::clear_today))
             .on_action(cx.listener(Self::tidy_today_tabs))
             .on_action(cx.listener(Self::unpin_tab))

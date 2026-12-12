@@ -288,7 +288,7 @@ pub fn watch_input(handler: impl Fn(InputEvent, i64) -> bool + 'static) {
     let _ = handler;
 }
 
-/// Whether Shift is held now; false outside the Mac.
+/// Whether Shift is held when the native page reports a hovered link.
 pub fn shift_down() -> bool {
     #[cfg(target_os = "macos")]
     {
@@ -298,6 +298,20 @@ pub fn shift_down() -> bool {
         // SAFETY: no arguments; reads the keyboard's state.
         unsafe { oa_max_shift_down() }
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_SHIFT};
+        // SAFETY: reads the keyboard state for the calling thread.
+        unsafe { GetKeyState(VK_SHIFT as i32) < 0 }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        unsafe extern "C" {
+            fn oa_native_x11_shift_down() -> i32;
+        }
+        // SAFETY: no arguments, called on the UI thread.
+        unsafe { oa_native_x11_shift_down() == 1 }
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     false
 }

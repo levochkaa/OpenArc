@@ -207,6 +207,10 @@ pub(crate) fn install(cx: &mut App) {
     .detach();
 }
 
+fn preview_delay(page: &str, shift: bool) -> Option<Duration> {
+    if shift { Some(PREVIEW_SHIFT_DELAY) } else { previews_on_rest(page).then_some(PREVIEW_REST_DELAY) }
+}
+
 /// Sites whose links preview on a rest, without Shift: search results and link lists (`previewsOnRest`).
 fn previews_on_rest(page_url: &str) -> bool {
     let Some((_, rest)) = page_url.split_once("://") else { return false };
@@ -760,12 +764,25 @@ impl BrowserWindow {
         if self.max.hovered_link == link {
             return;
         }
+        // A child page may receive the key-up itself. Read Shift afresh on each new link.
+        if crate::platform::PAGES_COVER_THE_WINDOW {
+            self.max.shift_down = false;
+        }
         self.max.hovered_link = link;
         self.schedule_preview(cx);
     }
 
+    pub(super) fn preview_key_down(&mut self, event: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.max.preview.is_some() && !self.max.preview_menu_open {
+            self.dismiss_link_preview_card(window, cx);
+            if event.keystroke.key == "escape" {
+                cx.stop_propagation();
+            }
+        }
+    }
+
     /// An event of the app's windows: Shift, or a key, scroll or click that closes a preview of this window.
-    fn max_input(&mut self, event: InputEvent, mine: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn max_input(&mut self, event: InputEvent, mine: bool, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             InputEvent::Modifiers { shift } => {
                 if self.max.shift_down != shift {
@@ -800,10 +817,11 @@ impl BrowserWindow {
         if self.max.preview_held || self.max.preview_menu_open {
             return;
         }
-        let shift = self.max.shift_down || intelligence::shift_down();
+        let shift = self.max.hovered_link.is_some() && (self.max.shift_down || intelligence::shift_down());
         let page_url = self.session.shown_tab().map(|tab| tab.url().to_owned()).unwrap_or_default();
         let link = self.max.hovered_link.clone().filter(|link| *link != page_url);
-        let Some(link) = link.filter(|_| shift || previews_on_rest(&page_url)) else {
+        let Some((link, delay)) = link.and_then(|link| preview_delay(&page_url, shift).map(|delay| (link, delay)))
+        else {
             if self.max.preview.is_none() {
                 return;
             }
@@ -822,7 +840,6 @@ impl BrowserWindow {
         if self.max.preview.as_ref().is_some_and(|preview| preview.url == link) {
             return;
         }
-        let delay = if shift { PREVIEW_SHIFT_DELAY } else { PREVIEW_REST_DELAY };
         self.max.preview_work = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(delay).await;
             this.update(cx, |this, cx| {
@@ -1542,6 +1559,16 @@ impl BrowserWindow {
             }])
             .font_family(theme::ui_font_family())
             .cursor_pointer()
+            .when(crate::platform::PAGES_COVER_THE_WINDOW, |card| {
+                card.on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                    if !this.max.preview_menu_open {
+                        this.clear_link_preview(cx);
+                    }
+                }))
+                .on_scroll_wheel(
+                    cx.listener(|this, _, window, cx| this.max_input(InputEvent::Scroll, true, window, cx)),
+                )
+            })
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| this.hold_link_preview(*hovered, cx)))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(|this, _, window, cx| this.open_link_preview(window, cx)))
@@ -1805,6 +1832,16 @@ mod tests {
         );
         preview.phase = PreviewPhase::Failed;
         assert_eq!(preview.share_text(), None);
+    }
+
+    #[test]
+    fn holding_shift_previews_any_link_and_shortens_the_wait_on_search_results() {
+        let page = "https://example.test/";
+        let results = "https://www.google.com/search?q=rust";
+        assert_eq!(preview_delay(page, false), None);
+        assert_eq!(preview_delay(page, true), Some(Duration::from_millis(300)));
+        assert_eq!(preview_delay(results, false), Some(Duration::from_millis(500)));
+        assert_eq!(preview_delay(results, true), Some(Duration::from_millis(300)));
     }
 
     #[test]
