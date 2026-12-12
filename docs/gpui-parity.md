@@ -1573,7 +1573,9 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   Chrome engine reports the link under the pointer (`PageEvent::StatusChanged`, the shim's `didChangeStatus`); Shift
   held 0.3 s, or a rest of 0.5 s on search results, shows the card by the pointer with the site, the title (read off
   the fetched page at once), the main point and the facts, loading bars pulsing meanwhile; the page is fetched
-  without cookies (`openarc_native::fetch_page`), the last 40 summaries kept; a key, a scroll, a click elsewhere or
+  without cookies (`openarc_native::fetch_page`), the last 40 summaries kept; a written summary's share button opens
+  Copy Summary (the core's `link_summary_share_text`) and Copy as Image (the card drawn off screen,
+  `render_element_to_image`, as AppKit's `picturePNG` caches its view); a key, a scroll, a click elsewhere or
   Escape closes it, as an app-wide event monitor sees them over the page (`openarc_native::intelligence::watch_input`,
   which also follows Shift). Ask on Page: Find's text with three words or a question mark offers "Ask about this
   page" with ⌘↩ under the bar; ⌘↩, or Return without a match, reads the page's text and streams the answer into a

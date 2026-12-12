@@ -45,6 +45,8 @@ const PREVIEW_REST_DELAY: Duration = Duration::from_millis(500);
 const PREVIEW_LEAVE_DELAY: Duration = Duration::from_millis(400);
 const PREVIEW_CACHE: usize = 40;
 const PREVIEW_WIDTH: f32 = 348.;
+/// The 5-Second Preview card's padding.
+const PREVIEW_INSET: Pixels = px(14.);
 const RENAME_CARD_HEIGHT: f32 = 70.;
 /// Ask on Page's row and answer under Find.
 const ASK_ROW_HEIGHT: f32 = 34.;
@@ -78,6 +80,38 @@ struct LinkPreview {
     url: String,
     title: Option<String>,
     phase: PreviewPhase,
+}
+
+impl LinkPreview {
+    fn share_text(&self) -> Option<String> {
+        let PreviewPhase::Ready(summary) = &self.phase else { return None };
+        Some(openarc_core::max_text::link_summary_share_text(
+            self.url.clone(),
+            self.title.clone(),
+            openarc_core::max_text::CoreMaxLinkSummary {
+                headline: summary.headline.clone(),
+                points: summary.points.clone(),
+            },
+        ))
+    }
+}
+
+/// The page can be a native child window, so GPUI may have missed the last pointer move.
+fn preview_pointer(window: &Window) -> Point<Pixels> {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = window;
+        let (x, y) = openarc_native::pip::mouse_location();
+        point(px(x as f32), px(y as f32))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let scale = window.scale_factor();
+        openarc_native::overlay::pointer().map_or_else(
+            || window.bounds().origin + window.mouse_position(),
+            |(x, y)| point(px(x as f32 / scale), px(y as f32 / scale)),
+        )
+    }
 }
 
 /// Ask on Page's answer to a question about the page shown.
@@ -118,6 +152,7 @@ pub(crate) struct MaxState {
     hovered_link: Option<String>,
     shift_down: bool,
     preview_held: bool,
+    preview_menu_open: bool,
     preview_work: Option<Task<()>>,
     preview_task: Option<Task<()>>,
     preview: Option<LinkPreview>,
@@ -220,6 +255,126 @@ fn available_path(path: &std::path::Path) -> std::path::PathBuf {
         }
     }
     path.to_owned()
+}
+
+/// A 5-Second Preview's content: the site's icon and host with `share` (the share button) and the sparkles, the title,
+/// and the summary, the loading bars (which pulse from `since`) or the failure; and its words for accessibility.
+fn preview_body(preview: &LinkPreview, since: Option<Instant>, share: Option<AnyElement>) -> (gpui::Div, String) {
+    let black = |alpha: f32| gpui::Rgba { r: 0., g: 0., b: 0., a: alpha };
+    let inner = px(PREVIEW_WIDTH) - PREVIEW_INSET * 2.;
+    let mut body = div().flex().flex_col().w(inner);
+    // The site's icon and host, and the sparkles, on a line of their own.
+    let icon = crate::ui::favicons::page_or_site_icon(&preview.url);
+    let sparkles = symbol("sparkles", 10., Weight::Semibold);
+    body = body.child(
+        div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .h(px(14.))
+            .mb(px(8.))
+            .child(div().size(px(14.)).flex_none().flex().items_center().justify_center().map(|slot| match icon {
+                Some(icon) => slot.child(gpui::img(icon).size_full()),
+                // A site without an icon shows the globe, as the Mac app's favicon view does.
+                None => {
+                    let globe = symbol("globe", 11., Weight::Regular);
+                    slot.child(svg().path(globe.path).w(globe.size.width).h(globe.size.height).text_color(black(0.45)))
+                }
+            }))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .ml(px(6.))
+                    .text_size(px(11.))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(black(0.5))
+                    .whitespace_nowrap()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .child(host_display(&preview.url)),
+            )
+            .children(share)
+            .child(
+                svg()
+                    .flex_none()
+                    .path(sparkles.path)
+                    .w(sparkles.size.width)
+                    .h(sparkles.size.height)
+                    .text_color(black(0.35)),
+            ),
+    );
+    if let Some(title) = &preview.title {
+        body = body.child(
+            div()
+                .mb(px(6.))
+                .text_size(px(14.))
+                .line_height(px(17.))
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .text_color(gpui::black())
+                .line_clamp(2)
+                .child(title.clone()),
+        );
+    }
+    let label = match &preview.phase {
+        PreviewPhase::Loading => {
+            let phase = since.map_or(0., |since| since.elapsed().as_secs_f64());
+            for (index, fraction) in [1., 0.92, 0.6].into_iter().enumerate() {
+                let wave = (((phase - index as f64 * 0.18) * std::f64::consts::PI * 1.4).sin() + 1.) / 2.;
+                body = body.child(
+                    div()
+                        .w(inner * fraction)
+                        .h(px(10.))
+                        .mb(px(8.))
+                        .rounded(px(4.))
+                        .bg(black(0.05 + 0.06 * wave as f32)),
+                );
+            }
+            t("browser.max.preview.loading")
+        }
+        PreviewPhase::Ready(summary) => {
+            body = body.child(
+                div()
+                    .mb(px(8.))
+                    .text_size(px(13.))
+                    .line_height(px(16.))
+                    .text_color(black(0.85))
+                    .line_clamp(4)
+                    .child(summary.headline.clone()),
+            );
+            for item in &summary.points {
+                body = body.child(
+                    div()
+                        .mb(px(4.))
+                        .flex()
+                        .flex_row()
+                        .text_size(px(12.))
+                        .line_height(px(15.))
+                        .text_color(black(0.72))
+                        .child(div().w(px(12.)).flex_none().child("•"))
+                        .child(div().flex_1().min_w_0().line_clamp(3).child(item.clone())),
+                );
+            }
+            std::iter::once(preview.title.clone().unwrap_or_default())
+                .chain(std::iter::once(summary.headline.clone()))
+                .chain(summary.points.iter().cloned())
+                .collect::<Vec<_>>()
+                .join(". ")
+        }
+        PreviewPhase::Failed => {
+            body = body.child(
+                div()
+                    .mb(px(4.))
+                    .text_size(px(12.))
+                    .line_height(px(15.))
+                    .text_color(black(0.5))
+                    .line_clamp(4)
+                    .child(t("browser.max.preview.failed")),
+            );
+            t("browser.max.preview.failed")
+        }
+    };
+    (body, label)
 }
 
 fn host_display(url: &str) -> String {
@@ -620,7 +775,7 @@ impl BrowserWindow {
                     }
                 }
             }
-            _ if !mine || self.max.preview.is_none() => {}
+            _ if !mine || self.max.preview.is_none() || self.max.preview_menu_open => {}
             InputEvent::Key { .. } | InputEvent::Scroll => self.dismiss_link_preview_card(window, cx),
             InputEvent::Click { x, y } => {
                 let inside =
@@ -642,11 +797,14 @@ impl BrowserWindow {
             }
             return;
         }
+        if self.max.preview_held || self.max.preview_menu_open {
+            return;
+        }
         let shift = self.max.shift_down || intelligence::shift_down();
         let page_url = self.session.shown_tab().map(|tab| tab.url().to_owned()).unwrap_or_default();
         let link = self.max.hovered_link.clone().filter(|link| *link != page_url);
         let Some(link) = link.filter(|_| shift || previews_on_rest(&page_url)) else {
-            if self.max.preview.is_none() || self.max.preview_held {
+            if self.max.preview.is_none() {
                 return;
             }
             self.max.preview_work = Some(cx.spawn(async move |this, cx| {
@@ -678,11 +836,7 @@ impl BrowserWindow {
 
     fn start_preview(&mut self, url: String, cx: &mut Context<Self>) {
         self.max.preview_task = None;
-        #[cfg(target_os = "macos")]
-        let anchor = openarc_native::pip::mouse_location();
-        #[cfg(not(target_os = "macos"))]
-        let anchor = (0., 0.);
-        self.max.preview_anchor = Some(point(px(anchor.0 as f32), px(anchor.1 as f32)));
+        self.max.preview_anchor = None;
         self.max.preview_since = Some(Instant::now());
         if self.max.preview_fade.is_none() {
             let mut fade = Animated::new(0.);
@@ -750,7 +904,9 @@ impl BrowserWindow {
 
     fn hold_link_preview(&mut self, held: bool, cx: &mut Context<Self>) {
         self.max.preview_held = held;
-        if !held {
+        if held {
+            self.max.preview_work = None;
+        } else {
             self.schedule_preview(cx);
         }
     }
@@ -769,6 +925,82 @@ impl BrowserWindow {
         self.max.preview_fade = None;
         self.max.preview_since = None;
         cx.notify();
+    }
+
+    /// The share button's menu: the summary as text with its link, or the card as a picture
+    /// (`BrowserMaxOverlays.showShareMenu`). The preview stays while the menu is open.
+    fn show_preview_share_menu(&mut self, position: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        use openarc_native::MenuItem;
+        if self.max.preview_menu_open {
+            return;
+        }
+        let Some(preview) = self.max.preview.as_ref() else { return };
+        let Some(text) = preview.share_text() else { return };
+        let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
+        let png = self
+            .max
+            .preview_bounds
+            .and_then(|bounds| Self::preview_picture_png(preview, bounds.size.height, window, cx));
+        let items = [
+            MenuItem::new(&t("browser.max.preview.copy_summary"), true),
+            MenuItem::new(&t("browser.max.preview.copy_image"), png.is_some()),
+        ];
+        self.max.preview_menu_open = true;
+        self.max.preview_work = None;
+        cx.spawn_in(window, async move |this, cx| {
+            let chosen = anchor.show(cx, position, &items).await;
+            this.update_in(cx, |this, window, cx| {
+                match chosen {
+                    Some(0) => cx.write_to_clipboard(gpui::ClipboardItem::new_string(text)),
+                    Some(1) => {
+                        if let Some(png) = png {
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_image(&gpui::Image::from_bytes(
+                                gpui::ImageFormat::Png,
+                                png,
+                            )));
+                        }
+                    }
+                    _ => {}
+                }
+                this.max.preview_menu_open = false;
+                let pointer = preview_pointer(window) - window.bounds().origin;
+                let hovered = this.max.preview_bounds.is_some_and(|bounds| bounds.contains(&pointer));
+                this.hold_link_preview(hovered, cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// The card as a PNG at twice its size, without its share button: what Copy as Image copies.
+    fn preview_picture_png(
+        preview: &LinkPreview,
+        height: Pixels,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Vec<u8>> {
+        let (body, _) = preview_body(preview, None, None);
+        let image = window
+            .render_element_to_image(gpui::size(px(PREVIEW_WIDTH), height), 2., cx, move |_, _| {
+                div()
+                    .size_full()
+                    .p(PREVIEW_INSET)
+                    .pb(PREVIEW_INSET - px(4.))
+                    .rounded(px(12.))
+                    .bg(gpui::white())
+                    .border_1()
+                    .border_color(gpui::Rgba { r: 0., g: 0., b: 0., a: 0.08 })
+                    .font_family(theme::ui_font_family())
+                    .child(body)
+                    .into_any_element()
+            })
+            .inspect_err(|error| log::warn!("could not draw the preview into a picture: {error:#}"))
+            .ok()?;
+        let mut png = Vec::new();
+        image::DynamicImage::ImageRgba8(image)
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .ok()?;
+        Some(png)
     }
 
     /// A click on the card opens the page in a new tab at the top of Today.
@@ -1229,7 +1461,7 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let preview = self.max.preview.clone()?;
-        let anchor = self.max.preview_anchor? - window.bounds().origin;
+        let anchor = *self.max.preview_anchor.get_or_insert_with(|| preview_pointer(window)) - window.bounds().origin;
         let opacity = match &self.max.preview_fade {
             Some(fade) => {
                 if fade.is_running() {
@@ -1240,122 +1472,36 @@ impl BrowserWindow {
             None => 1.,
         };
         let black = |alpha: f32| gpui::Rgba { r: 0., g: 0., b: 0., a: alpha };
-        let inset = px(14.);
-        let inner = px(PREVIEW_WIDTH) - inset * 2.;
-        let mut body = div().flex().flex_col().w(inner);
-        // The site's icon and host, and the sparkles, on a line of their own.
-        let icon = crate::ui::favicons::page_or_site_icon(&preview.url);
-        let sparkles = symbol("sparkles", 10., Weight::Semibold);
-        body = body.child(
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .h(px(14.))
-                .mb(px(8.))
-                .child(div().size(px(14.)).flex_none().flex().items_center().justify_center().map(|slot| match icon {
-                    Some(icon) => slot.child(gpui::img(icon).size_full()),
-                    // A site without an icon shows the globe, as the Mac app's favicon view does.
-                    None => {
-                        let globe = symbol("globe", 11., Weight::Regular);
-                        slot.child(
-                            svg().path(globe.path).w(globe.size.width).h(globe.size.height).text_color(black(0.45)),
-                        )
-                    }
-                }))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .ml(px(6.))
-                        .text_size(px(11.))
-                        .font_weight(gpui::FontWeight::MEDIUM)
-                        .text_color(black(0.5))
-                        .whitespace_nowrap()
-                        .overflow_hidden()
-                        .text_ellipsis()
-                        .child(host_display(&preview.url)),
-                )
-                .child(
-                    svg()
-                        .flex_none()
-                        .path(sparkles.path)
-                        .w(sparkles.size.width)
-                        .h(sparkles.size.height)
-                        .text_color(black(0.35)),
-                ),
-        );
-        if let Some(title) = &preview.title {
-            body = body.child(
-                div()
-                    .mb(px(6.))
-                    .text_size(px(14.))
-                    .line_height(px(17.))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(gpui::black())
-                    .line_clamp(2)
-                    .child(title.clone()),
-            );
+        let inset = PREVIEW_INSET;
+        if matches!(preview.phase, PreviewPhase::Loading) {
+            window.request_animation_frame();
         }
-        let label = match &preview.phase {
-            PreviewPhase::Loading => {
-                window.request_animation_frame();
-                let phase = self.max.preview_since.map_or(0., |since| since.elapsed().as_secs_f64());
-                for (index, fraction) in [1., 0.92, 0.6].into_iter().enumerate() {
-                    let wave = (((phase - index as f64 * 0.18) * std::f64::consts::PI * 1.4).sin() + 1.) / 2.;
-                    body = body.child(
-                        div()
-                            .w(inner * fraction)
-                            .h(px(10.))
-                            .mb(px(8.))
-                            .rounded(px(4.))
-                            .bg(black(0.05 + 0.06 * wave as f32)),
-                    );
-                }
-                t("browser.max.preview.loading")
-            }
-            PreviewPhase::Ready(summary) => {
-                body = body.child(
-                    div()
-                        .mb(px(8.))
-                        .text_size(px(13.))
-                        .line_height(px(16.))
-                        .text_color(black(0.85))
-                        .line_clamp(4)
-                        .child(summary.headline.clone()),
-                );
-                for item in &summary.points {
-                    body = body.child(
-                        div()
-                            .mb(px(4.))
-                            .flex()
-                            .flex_row()
-                            .text_size(px(12.))
-                            .line_height(px(15.))
-                            .text_color(black(0.72))
-                            .child(div().w(px(12.)).flex_none().child("•"))
-                            .child(div().flex_1().min_w_0().line_clamp(3).child(item.clone())),
-                    );
-                }
-                std::iter::once(preview.title.clone().unwrap_or_default())
-                    .chain(std::iter::once(summary.headline.clone()))
-                    .chain(summary.points.iter().cloned())
-                    .collect::<Vec<_>>()
-                    .join(". ")
-            }
-            PreviewPhase::Failed => {
-                body = body.child(
-                    div()
-                        .mb(px(4.))
-                        .text_size(px(12.))
-                        .line_height(px(15.))
-                        .text_color(black(0.5))
-                        .line_clamp(4)
-                        .child(t("browser.max.preview.failed")),
-                );
-                t("browser.max.preview.failed")
-            }
-        };
+        let share = matches!(preview.phase, PreviewPhase::Ready(_)).then(|| {
+            let glyph = symbol("square.and.arrow.up", 10., Weight::Bold);
+            let label = t("browser.max.preview.share");
+            div()
+                .id("browser.max.link-preview.share")
+                .role(Role::Button)
+                .accessibility_id("browser.max.link-preview.share")
+                .aria_label(SharedString::from(label))
+                .flex_none()
+                .size(px(20.))
+                .mr(px(6.))
+                .my(px(-3.))
+                .rounded(px(5.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .hover(|style| style.bg(black(0.07)))
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.show_preview_share_menu(event.position(), window, cx);
+                }))
+                .child(svg().path(glyph.path).w(glyph.size.width).h(glyph.size.height).text_color(black(0.5)))
+                .into_any_element()
+        });
+        let (body, label) = preview_body(&preview, self.max.preview_since, share);
         // Below and right of the pointer, flipped above or left where the page ends, and kept on the page.
         let page = Bounds::new(
             point(content_left + px(8.), self.page_top() + px(8.)),
@@ -1419,7 +1565,8 @@ impl BrowserWindow {
                 .left(px(0.))
                 .top(px(0.))
                 .size_full(),
-            );
+            )
+            .child(crate::platform::over_pages::marker());
         Some(deferred(anchored().position(origin).child(card)).with_priority(2).into_any_element())
     }
 
@@ -1638,6 +1785,27 @@ const LINK_FETCH_USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_1
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_completed_previews_share_the_shown_title_and_link() {
+        let mut preview = LinkPreview {
+            url: "https://example.test/a#section".into(),
+            title: Some("Notes".into()),
+            phase: PreviewPhase::Loading,
+        };
+        assert_eq!(preview.share_text(), None);
+        preview.phase = PreviewPhase::Ready(LinkSummary {
+            title: None,
+            headline: "New release".into(),
+            points: vec!["Small".into(), "Fast".into()],
+        });
+        assert_eq!(
+            preview.share_text().as_deref(),
+            Some("Notes\nNew release\n\n• Small\n• Fast\n\nhttps://example.test/a#section")
+        );
+        preview.phase = PreviewPhase::Failed;
+        assert_eq!(preview.share_text(), None);
+    }
 
     #[test]
     fn previews_rest_on_search_results_and_link_lists() {
