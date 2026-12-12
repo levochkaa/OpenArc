@@ -394,14 +394,30 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
             : closeButton.frame.offsetBy(dx: -(closeSize + 2), dy: 0)
         if kind == .appTab {
             let size = BrowserChromeLayout.appTabIconSize
-            favicon.frame = NSRect(x: (bounds.width - size) / 2, y: (height - size) / 2, width: size, height: size)
+            // The caption sits above Join, or above the icon before the call can be joined.
+            let captionSize: CGFloat = bounds.width < 56 && joinButton.isHidden ? 9 : 10.5
+            if captionLabel.font?.pointSize != captionSize {
+                captionLabel.font = .systemFont(ofSize: captionSize, weight: .medium)
+            }
+            let itemHeight = joinButton.isHidden ? size : joinSize.height
+            let captionHeight = captionLabel.isHidden ? 0 : ceil(captionLabel.intrinsicContentSize.height) + 2
+            let y = (height - itemHeight + captionHeight) / 2
+            favicon.frame = NSRect(x: (bounds.width - size) / 2, y: y, width: size, height: size)
             // The number sits on the icon's trailing bottom corner.
             shortcutBadge.frame = NSRect(x: favicon.frame.maxX - 8, y: favicon.frame.maxY - 8, width: 14, height: 14)
             shortcutBadgeLabel.frame = NSRect(x: 0, y: 0.5, width: 14, height: 13)
             symbol.frame = favicon.frame
+            joinButton.frame.origin = NSPoint(x: (bounds.width - joinSize.width) / 2, y: y)
+            captionLabel.frame = NSRect(
+                x: 0,
+                y: y - captionHeight,
+                width: bounds.width,
+                height: max(0, captionHeight - 2),
+            )
             // Favorites lead with the dot.
             let dot = BrowserRecordingDotView.diameter
-            recordingDot.frame = NSRect(x: 7, y: 7, width: dot, height: dot)
+            let inset: CGFloat = captionLabel.isHidden ? 7 : 0
+            recordingDot.frame = NSRect(x: inset, y: inset, width: dot, height: dot)
             return
         }
         if kind == .split {
@@ -1169,14 +1185,26 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
         }
         updateSurface()
         let isTab = kind == .tab || kind == .appTab
-        favicon.isHidden = !isTab || tabIcon != nil
-        symbol.isHidden = (isTab && tabIcon == nil) || (kind == .split && splitName == nil) || kind == .folder
+        let showsJoin = isTab && calendarMeeting?.joinable == true && !isRenaming && !isResizing
+        let replacesIcon = kind == .appTab && showsJoin
+        favicon.isHidden = !isTab || tabIcon != nil || replacesIcon
+        let hidesSymbol = isTab
+            ? tabIcon == nil || replacesIcon
+            : kind == .folder || (kind == .split && splitName == nil)
+        symbol.isHidden = hidesSymbol
         for chip in splitChips {
             chip.isHidden = kind != .split
             chip.isInteractionEnabled = !isResizing
         }
-        let showCaption = kind == .tab
-            && (pinnedIconHovered || developerHost != nil || showsRenameHint || calendarMeeting != nil) && !isRenaming
+        let showCaption = !isRenaming && ((isTab && calendarMeeting != nil)
+            || (kind == .tab && (pinnedIconHovered || developerHost != nil || showsRenameHint)))
+        captionLabel.alignment = kind == .appTab ? .center : .natural
+        if kind == .appTab {
+            tooltipCaption = calendarMeeting?.title
+            setAccessibilityLabel([title, calendarMeeting?.title, calendarMeeting?.caption]
+                .compactMap(\.self)
+                .joined(separator: ", "))
+        }
         developerBorder.isHidden = kind != .tab || developerHost == nil || !selected
         if showCaption != captionTarget {
             captionTarget = showCaption
@@ -1185,7 +1213,7 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
             if showCaption {
                 captionLabel.isHidden = false
             }
-            if window == nil {
+            if window == nil || kind == .appTab {
                 captionProgress = to
                 captionLabel.isHidden = !showCaption
                 captionLabel.alphaValue = to
@@ -1209,8 +1237,6 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
             shareTabButton.isHidden = !showsShareTab
             needsLayout = true
         }
-        let showsJoin = kind == .tab && calendarMeeting?.joinable == true && !isRenaming
-            && !isResizing
         if joinButton.isHidden == showsJoin {
             joinButton.isHidden = !showsJoin
             needsLayout = true

@@ -13,7 +13,7 @@ use jiff::{
 };
 use serde_json::{Map, Value};
 
-use crate::web::components::UrlComponents;
+use crate::{sync::model::CoreTabPlacement, web::components::UrlComponents};
 
 /// How long before its start a meeting with a call link can be joined.
 const JOIN_LEAD_SECONDS: i64 = 5 * 60;
@@ -131,45 +131,55 @@ pub struct CoreCalendarNext {
     pub joinable: bool,
 }
 
-/// The meeting a calendar row shows at `now`: the one on, else the next within 12 hours; all-day events are not
-/// meetings.
-#[uniffi::export(name = "core_calendar_next")]
-pub fn calendar_next(events: Vec<CoreCalendarEvent>, now: i64) -> Option<CoreCalendarNext> {
-    let timed: Vec<&CoreCalendarEvent> = events
-        .iter()
-        .filter(|event| !event.all_day && event.end > now && event.start <= now + ROW_HORIZON_SECONDS)
-        .collect();
-    // A meeting about to start goes before one that is ending: the next is what the person heads to. Then the one
-    // that started last, then the next to start.
-    let soon = timed
-        .iter()
-        .filter(|event| event.start > now && event.start - now <= JOIN_LEAD_SECONDS)
-        .min_by_key(|event| event.start);
-    let on = timed.iter().filter(|event| event.start <= now).max_by_key(|event| event.start);
-    let upcoming = timed.iter().filter(|event| event.start > now).min_by_key(|event| event.start);
-    let event = *soon.or(on).or(upcoming)?;
-    let ongoing = event.start <= now;
-    Some(CoreCalendarNext {
-        event: event.clone(),
-        ongoing,
-        minutes_until: if ongoing { 0 } else { (event.start - now + 59) / 60 },
-        joinable: event.join_url.is_some() && event.start - now <= JOIN_LEAD_SECONDS,
-    })
+/// A call opens in the selected Space. Only its own pins and Favorites that share its profile can offer calls.
+#[uniffi::export(name = "core_calendar_in_selected_space")]
+pub fn calendar_in_selected_space(placement: CoreTabPlacement, same_space: bool, uses_window_profile: bool) -> bool {
+    match placement {
+        CoreTabPlacement::SpacePinned => same_space,
+        CoreTabPlacement::App => uses_window_profile,
+        CoreTabPlacement::Temporary => false,
+    }
 }
 
-/// The meeting ⌃⌘J joins at `now`: one with a call that is on or starts within 10 minutes, the nearest start
-/// first.
-#[uniffi::export(name = "core_calendar_join_target")]
-pub fn calendar_join_target(events: Vec<CoreCalendarEvent>, now: i64) -> Option<CoreCalendarEvent> {
+// Prefer the next start within five minutes, then the latest ongoing meeting, then the next later start.
+fn meeting(events: Vec<CoreCalendarEvent>, now: i64, horizon: i64, calls_only: bool) -> Option<CoreCalendarEvent> {
     events
         .into_iter()
         .filter(|event| {
             !event.all_day
-                && event.join_url.is_some()
                 && event.end > now
-                && event.start - now <= JOIN_SHORTCUT_LEAD_SECONDS
+                && event.start <= now.saturating_add(horizon)
+                && (!calls_only || event.join_url.is_some())
         })
-        .min_by_key(|event| (event.start - now).abs())
+        .min_by_key(|event| {
+            let priority = if event.start <= now {
+                1
+            } else if event.start <= now.saturating_add(JOIN_LEAD_SECONDS) {
+                0
+            } else {
+                2
+            };
+            (priority, event.start.abs_diff(now))
+        })
+}
+
+/// The row prefers a meeting starting within five minutes, then one in progress, then the next within 12 hours.
+#[uniffi::export(name = "core_calendar_next")]
+pub fn calendar_next(events: Vec<CoreCalendarEvent>, now: i64) -> Option<CoreCalendarNext> {
+    let event = meeting(events, now, ROW_HORIZON_SECONDS, false)?;
+    let ongoing = event.start <= now;
+    Some(CoreCalendarNext {
+        ongoing,
+        minutes_until: if ongoing { 0 } else { (event.start - now + 59) / 60 },
+        joinable: event.join_url.is_some() && event.start <= now.saturating_add(JOIN_LEAD_SECONDS),
+        event,
+    })
+}
+
+/// ⌃⌘J uses the row's order among calls in progress or starting within ten minutes.
+#[uniffi::export(name = "core_calendar_join_target")]
+pub fn calendar_join_target(events: Vec<CoreCalendarEvent>, now: i64) -> Option<CoreCalendarEvent> {
+    meeting(events, now, JOIN_SHORTCUT_LEAD_SECONDS, true)
 }
 
 /// The meetings to remind of at `now`, `lead_seconds` before each starts, leaving out those whose key is in
@@ -1277,6 +1287,37 @@ END:VCALENDAR\r
         let events =
             calendar_events(feed, at("2027-06-01T00:00:00Z"), at("2027-06-01T23:00:00Z"), Some("UTC".into())).unwrap();
         assert_eq!(events.iter().map(|event| event.start).collect::<Vec<_>>(), [at("2027-06-01T08:00:00Z")]);
+    }
+
+    #[test]
+    fn calendar_calls_stay_in_their_space_and_profile() {
+        use CoreTabPlacement::*;
+        for window_profile in [true, false] {
+            assert!(calendar_in_selected_space(SpacePinned, true, window_profile));
+            assert!(!calendar_in_selected_space(SpacePinned, false, window_profile));
+            for same_space in [true, false] {
+                assert_eq!(calendar_in_selected_space(App, same_space, window_profile), window_profile);
+                assert!(!calendar_in_selected_space(Temporary, same_space, window_profile));
+            }
+        }
+    }
+
+    #[test]
+    fn join_follows_the_row_when_calls_overlap() {
+        let now = at("2026-12-14T12:00:00Z");
+        let feed = include_str!("../tests/fixtures/calendar-overlap.ics");
+        let mut events = calendar_events(feed.into(), now - 3600, now + 3600, Some("UTC".into())).unwrap();
+        for _ in 0..2 {
+            let row = calendar_next(events.clone(), now).unwrap();
+            assert_eq!(row.event.title, "B");
+            assert!(row.joinable);
+            assert_eq!(row.minutes_until, 4);
+            assert_eq!(calendar_join_target(events.clone(), now), Some(row.event));
+            assert_eq!(calendar_join_target(events.clone(), now + 240).unwrap().title, "B");
+            events.reverse();
+        }
+        events[1].join_url = None;
+        assert_eq!(calendar_join_target(events, now).unwrap().title, "A");
     }
 
     #[test]

@@ -634,7 +634,29 @@ impl BrowserWindow {
             let select_id = tab_id.clone();
             let click_id = tab_id.clone();
             let preview_tab = tab_id.clone();
-            let tip = TooltipContent::new(title.clone());
+            let meeting = self.calendar_next_of(&tab_id);
+            let mut tip = TooltipContent::new(title.clone());
+            let mut label = title.clone();
+            let caption = meeting.as_ref().map(|next| {
+                let name = super::calendar::meeting_title(&next.event);
+                let when = Self::calendar_caption(next);
+                label = format!("{title}, {name}, {when}").into();
+                tip.caption = Some(name.into());
+                let size = if tile_width < px(56.) && !next.joinable { 9. } else { 10.5 };
+                div()
+                    .text_size(px(size) * scale)
+                    .line_height(px(13.) * scale)
+                    .text_color(theme.secondary_text)
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .whitespace_nowrap()
+                    .child(when)
+            });
+            let control = match meeting.filter(|next| next.joinable).and_then(|next| next.event.join_url) {
+                Some(url) => Self::calendar_join_button(&tab_id, url, scale, cx).into_any_element(),
+                None => {
+                    div().flex().items_center().justify_center().size(icon_size * scale).child(icon).into_any_element()
+                }
+            };
             let dragged = DraggedTab {
                 tab: tab_id.clone(),
                 tabs: vec![tab_id.clone()],
@@ -672,7 +694,7 @@ impl BrowserWindow {
                     .id(id.clone())
                     .role(Role::Button)
                     .accessibility_id(id.clone())
-                    .aria_label(title)
+                    .aria_label(label)
                     .absolute()
                     .left(frame.origin.x)
                     .top(frame.origin.y)
@@ -695,7 +717,10 @@ impl BrowserWindow {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .child(div().flex().items_center().justify_center().size(icon_size * scale).child(icon)),
+                            .flex_col()
+                            .gap(px(2.) * scale)
+                            .children(caption)
+                            .child(control),
                     )
                     .children(number)
                     .child(tooltip::anchor(&self.tooltips.anchors, hover_id.clone()))
@@ -1881,6 +1906,44 @@ impl BrowserWindow {
         cx.notify();
     }
 
+    fn calendar_join_button(
+        tab_id: &str,
+        url: String,
+        scale: f32,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let tab_id = tab_id.to_owned();
+        let join_id = format!("browser.sidebar.calendar-join.{tab_id}");
+        div()
+            .id(SharedString::from(join_id.clone()))
+            .role(Role::Button)
+            .accessibility_id(join_id)
+            .aria_label(t("browser.calendar.join"))
+            .w(JOIN_WIDTH * scale)
+            .h(JOIN_HEIGHT * scale)
+            .rounded(px(6.) * scale)
+            .bg(theme::accent_color())
+            .flex()
+            .items_center()
+            .justify_center()
+            .whitespace_nowrap()
+            .text_size(px(11.) * scale)
+            .font_weight(gpui::FontWeight::SEMIBOLD)
+            .text_color(gpui::white())
+            .child(t("browser.calendar.join"))
+            // Its press is the button's, not the row's.
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(cx.listener(move |this, _, window, cx| {
+                cx.stop_propagation();
+                if this
+                    .calendar_next_of(&tab_id)
+                    .is_some_and(|next| next.joinable && next.event.join_url.as_ref() == Some(&url))
+                {
+                    this.open_meeting(&url, window, cx);
+                }
+            }))
+    }
+
     fn render_tab_row(
         &mut self,
         tab_id: &str,
@@ -2273,33 +2336,10 @@ impl BrowserWindow {
         .children(share)
         .children(close)
         .children(join.map(|url| {
-            let join_id = format!("browser.sidebar.calendar-join.{tab_id}");
-            div()
-                .id(SharedString::from(join_id.clone()))
-                .role(Role::Button)
-                .accessibility_id(join_id)
-                .aria_label(t("browser.calendar.join"))
+            Self::calendar_join_button(tab_id, url, scale, cx)
                 .absolute()
                 .left(pressed_x(join_x))
                 .top(pressed_y((theme::row_height() - JOIN_HEIGHT) / 2.))
-                .w(JOIN_WIDTH * scale)
-                .h(JOIN_HEIGHT * scale)
-                .rounded(px(6.) * scale)
-                .bg(theme::accent_color())
-                .flex()
-                .items_center()
-                .justify_center()
-                .whitespace_nowrap()
-                .text_size(px(11.) * scale)
-                .font_weight(gpui::FontWeight::SEMIBOLD)
-                .text_color(gpui::white())
-                .child(t("browser.calendar.join"))
-                // Its press is the button's, not the row's.
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    cx.stop_propagation();
-                    this.open_meeting(&url, window, cx);
-                }))
         }))
         .child(tooltip::anchor(&self.tooltips.anchors, hover_id.clone()))
         .on_hover(cx.listener({

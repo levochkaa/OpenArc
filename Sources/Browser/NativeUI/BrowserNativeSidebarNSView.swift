@@ -1681,18 +1681,18 @@ final class BrowserNativeSidebarNSView: NSView {
         let previewID = model.recentPagesPreviewID(forTab: tab)
         row.showsUnreadDot = model.unreadMailCount(forTabID: tab.id) > 0
         // A pinned calendar names its next meeting, with Join while its call can be joined.
-        row.calendarMeeting = isApp
-            ? nil
-            : model.calendarNext(forTabID: tab.id).map { next in
-                BrowserNativeSidebarRowNSView.CalendarMeeting(
-                    title: next.event.title.isEmpty ? BrowserStrings.calendarUntitled : next.event.title,
-                    caption: BrowserChromeModel.calendarCaption(for: next),
-                    joinable: next.joinable,
-                )
-            }
+        let meeting = model.calendarNext(forTabID: tab.id)
+        row.calendarMeeting = meeting.map { next in
+            BrowserNativeSidebarRowNSView.CalendarMeeting(
+                title: next.event.title.isEmpty ? BrowserStrings.calendarUntitled : next.event.title,
+                caption: BrowserChromeModel.calendarCaption(for: next),
+                joinable: next.joinable,
+            )
+        }
         row.onJoinMeeting = { [weak model] in
-            guard let url = model?.calendarNext(forTabID: tab.id)?.event.joinUrl else { return }
-            model?.openMeeting(urlString: url)
+            guard let model, let current = model.calendarNext(forTabID: tab.id), current.joinable,
+                  current.event == meeting?.event, let url = current.event.joinUrl else { return }
+            model.openMeeting(urlString: url)
         }
         row.onHoverChanged = { [weak self, weak row] hovered in
             guard let self, let row, let previewID else { return }

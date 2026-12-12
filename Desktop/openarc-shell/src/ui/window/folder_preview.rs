@@ -342,7 +342,7 @@ impl BrowserWindow {
     fn open_preview_item(&mut self, item: &PreviewItem, window: &mut Window, cx: &mut Context<Self>) {
         match &item.opens {
             PreviewOpen::NewTab(url) => {
-                self.open_meeting(url, window, cx);
+                self.open_calendar_preview(&item.tab, url, window, cx);
                 return;
             }
             PreviewOpen::CalendarFeedPrompt => {

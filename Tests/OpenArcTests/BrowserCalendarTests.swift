@@ -1,5 +1,6 @@
 // BrowserCalendarTests.swift
 
+import AppKit
 import Foundation
 import Testing
 
@@ -17,15 +18,27 @@ import Testing
     }
 }
 
-@MainActor private func makeModel() -> (BrowserChromeModel, FakeBrowserTabDriver, FakeCalendarFeedLoader) {
+@MainActor private func makeModel(placement: BrowserTabPlacement = .spacePinned)
+-> (BrowserChromeModel, FakeBrowserTabDriver, FakeCalendarFeedLoader) {
     let driver = FakeBrowserTabDriver()
     let defaults = UserDefaults(suiteName: BrowserTestDefaults.suiteName("OpenArcCalendarTests"))!
     let model = BrowserChromeModel(
         tabDriver: driver,
-        sessionSnapshotStore: InMemorySessionSnapshotStore(loadedSnapshot: BrowserTabSessionSnapshot(tabs: [
-            .init(urlString: "https://calendar.google.com/calendar/u/0/r", placement: .spacePinned),
-            .init(urlString: "https://one.example"),
-        ])),
+        sessionSnapshotStore: InMemorySessionSnapshotStore(loadedSnapshot: BrowserTabSessionSnapshot(
+            spaces: [
+                .init(id: "home", title: "Home", systemImageName: "house"),
+                .init(id: "other", title: "Other", systemImageName: "star"),
+                .init(id: "work", title: "Work", systemImageName: "briefcase", profileDirectory: "Profile 2"),
+            ],
+            tabs: [
+                .init(
+                    urlString: "https://calendar.google.com/calendar/u/0/r",
+                    placement: placement,
+                    spaceID: placement == .app ? nil : "home",
+                ),
+                .init(urlString: "https://one.example", spaceID: "home"),
+            ],
+        )),
         sessionPreferencesStore: InMemorySessionPreferencesStore(storedSelectedTabIndex: 1),
         commandBarSuggestionProvider: FakeSuggestionProvider(),
         userPreferencesStore: BrowserUserPreferencesStore(userDefaults: defaults),
@@ -47,18 +60,30 @@ import Testing
     return (model, driver, loader)
 }
 
-private func feed(start: Date) -> String {
+private func feed(start: Date, overlapping: Bool = false) -> String {
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
     formatter.timeZone = TimeZone(identifier: "UTC")
     formatter.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
+    let earlier = overlapping
+        ? """
+        BEGIN:VEVENT
+        UID:earlier@example.com
+        SUMMARY:Earlier
+        DTSTART:\(formatter.string(from: start - 300))
+        DTEND:\(formatter.string(from: start + 1560))
+        X-GOOGLE-CONFERENCE:https://meet.google.com/aaa-bbbb-ccc
+        END:VEVENT
+        """
+        : ""
     return """
     BEGIN:VCALENDAR
+    \(earlier)
     BEGIN:VEVENT
     UID:review@example.com
     SUMMARY:Design review
     DTSTART:\(formatter.string(from: start))
-    DTEND:\(formatter.string(from: start + 1800))
+    DTEND:\(formatter.string(from: start + 1860))
     X-GOOGLE-CONFERENCE:https://meet.google.com/abc-defg-hij
     END:VEVENT
     END:VCALENDAR
@@ -106,6 +131,62 @@ private func feed(start: Date) -> String {
 
     model.setCalendarFeed(nil, forTabID: calendar.id)
     #expect(model.calendarNext(forTabID: calendar.id, now: now) == nil)
+}
+
+@Test(arguments: [BrowserTabPlacement.app, .spacePinned])
+@MainActor func calendarButtonAndShortcutJoinTheSameCall(placement: BrowserTabPlacement) throws {
+    let (model, _, loader) = makeModel(placement: placement)
+    let calendar = try #require(model.tabs.first { $0.placement == placement })
+    model.userPreferencesStore.meetingReminder = .off
+    let now = Date()
+    loader.text = feed(start: now + 240, overlapping: true)
+    try #require(model.setCalendarFeed("https://example.org/calls.ics", forTabID: calendar.id))
+    let state = BrowserNativeSidebarState(model: model, snapshot: model.sidebarSnapshot, sidebarWidth: 228)
+    let sidebar = BrowserNativeSidebarNSView(state: state, header: NSView(), footer: NSView())
+    sidebar.frame = CGRect(x: 0, y: 0, width: 228, height: 600)
+    sidebar.refresh()
+    sidebar.layoutSubtreeIfNeeded()
+    func descendants(_ root: NSView) -> [NSView] { [root] + root.subviews.flatMap(descendants) }
+    let button = try #require(descendants(sidebar).first {
+        $0.accessibilityIdentifier() == "browser.sidebar.calendar-join.\(calendar.id)"
+    } as? BrowserSidebarJoinButton)
+    let row = try #require(button.superview as? BrowserNativeSidebarRowNSView)
+    #expect(!button.isHidden)
+    #expect(!row.captionLabel.isHidden)
+    #expect(row.captionLabel.stringValue == String(format: BrowserStrings.calendarInMinutes, 4))
+    #expect(row.calendarMeeting?.title == "Design review")
+    #expect(row.bounds.contains(button.frame))
+    #expect(!button.frame.intersects(row.captionLabel.frame))
+    let center = row.convert(CGPoint(x: button.frame.midX, y: button.frame.midY), to: row.superview)
+    #expect(row.hitTest(center) === button)
+    let call = "https://meet.google.com/abc-defg-hij"
+    #expect(button.accessibilityPerformPress())
+    #expect(model.currentTab?.urlString == call)
+    let opened = model.selectedTabID
+    #expect(model.joinMeeting(now: now))
+    #expect(model.selectedTabID == opened)
+    model.selectSpace(id: "other")
+    #expect((model.meetingToJoin(now: now)?.joinUrl == call) == (placement == .app))
+    model.selectSpace(id: "work")
+    #expect(model.meetingToJoin(now: now) == nil)
+    #expect(model.calendarNext(forTabID: calendar.id, now: now) == nil)
+    #expect(model.calendarPreviewItems(tab: calendar, now: now).isEmpty)
+    let count = model.tabs.count
+    model.openCalendarPreviewItem(tab: calendar, urlString: call)
+    #expect(!model.joinMeeting(now: now))
+    #expect(model.tabs.count == count)
+
+    if placement == .app {
+        row.frame.size = CGSize(width: 47, height: 47)
+        row.calendarMeeting = .init(
+            title: "Later",
+            caption: "in 59 min",
+            joinable: false,
+        )
+        row.layoutSubtreeIfNeeded()
+        #expect(button.isHidden)
+        #expect(row.captionLabel.intrinsicContentSize.width <= row.captionLabel.bounds.width)
+    }
 }
 
 @Test func outlookTabsReadTheirInboxPage() throws {

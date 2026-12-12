@@ -177,8 +177,19 @@ extension BrowserChromeModel {
         return events
     }
 
+    private func calendarInSelectedSpace(_ tab: Tab) -> Bool {
+        guard let selectedSpaceID else { return false }
+        return coreCalendarInSelectedSpace(
+            placement: tab.placement.core,
+            sameSpace: tab.spaceID == selectedSpaceID,
+            usesWindowProfile: spaceProfilesByID[selectedSpaceID] == nil,
+        )
+    }
+
     func calendarNext(forTabID tabID: String, now: Date = Date()) -> CoreCalendarNext? {
-        coreCalendarNext(events: calendarEvents(forTabID: tabID), now: Int64(now.timeIntervalSince1970))
+        guard calendarStates[tabID] != nil, let tab = tabs.first(where: { $0.id == tabID }),
+              calendarInSelectedSpace(tab) else { return nil }
+        return coreCalendarNext(events: calendarEvents(forTabID: tabID), now: Int64(now.timeIntervalSince1970))
     }
 
     /// The row's caption: Now, "in 12 min", or the time it starts.
@@ -201,6 +212,7 @@ extension BrowserChromeModel {
 
     /// The hover list: the meetings still to come, or one row saying why there are none.
     func calendarPreviewItems(tab: Tab, now: Date = Date()) -> [BrowserFolderPreviewItem] {
+        guard calendarInSelectedSpace(tab) else { return [] }
         let home = tab.pinnedURLString ?? tab.urlString
         func item(_ title: String, url: String) -> BrowserFolderPreviewItem {
             BrowserFolderPreviewItem(
@@ -233,6 +245,7 @@ extension BrowserChromeModel {
     /// The hover list's item `urlString` of calendar tab `tab`: a call opens in a new tab, the address item asks for
     /// the address through `onAskForCalendarFeed`, the calendar's own page selects the tab.
     func openCalendarPreviewItem(tab: Tab, urlString: String) {
+        guard calendarInSelectedSpace(tab) else { return }
         if urlString == Self.calendarFeedPromptItem {
             onAskForCalendarFeed?(tab.id)
         } else if urlString == tab.pinnedURLString ?? tab.urlString {
@@ -244,16 +257,17 @@ extension BrowserChromeModel {
 
     /// A call opens in a tab of its own, or the tab that already shows it comes forward.
     func openMeeting(urlString: String) {
-        if let open = tabs.first(where: { $0.urlString == urlString && $0.spaceID == selectedSpaceID }) {
+        if let open = activeSpaceTabs.first(where: { $0.placement != .app && $0.urlString == urlString }) {
             selectTab(id: open.id)
         } else if let url = URL(string: urlString) {
             openURLInNewTab(url)
         }
     }
 
-    /// The meeting ⌃⌘J joins among this window's calendars.
+    /// The meeting ⌃⌘J joins in the selected Space and its profile.
     func meetingToJoin(now: Date = Date()) -> CoreCalendarEvent? {
-        let events = tabs.flatMap { calendarEvents(forTabID: $0.id) }
+        let events = tabs.filter { calendarStates[$0.id] != nil && calendarInSelectedSpace($0) }
+            .flatMap { calendarEvents(forTabID: $0.id) }
         return coreCalendarJoinTarget(events: events, now: Int64(now.timeIntervalSince1970))
     }
 

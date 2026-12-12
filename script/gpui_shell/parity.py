@@ -17,6 +17,7 @@ with --pointer, which moves it: only while nobody uses the Mac.
 from __future__ import annotations
 
 import argparse
+import calendar
 import functools
 import hashlib
 import html
@@ -670,6 +671,19 @@ class SyncServer:
         run(["/usr/bin/ssh", SYNC_HOST, f"{SYNC_DIR}/sync_server.sh stop"], check=False)
 
 
+def overlapping_calendar(now: float) -> bytes:
+    """Move the two calls from the core's noon test to the time of the request."""
+    text = (ROOT / "Core/openarc-core/tests/fixtures/calendar-overlap.ics").read_text()
+    date_format = "%Y%m%dT%H%M%SZ"
+    offset = now - calendar.timegm(time.strptime("20261214T120000Z", date_format))
+
+    def shifted(match: re.Match) -> str:
+        stamp = calendar.timegm(time.strptime(match.group(), date_format))
+        return time.strftime(date_format, time.gmtime(stamp + offset))
+
+    return re.sub(r"\d{8}T\d{6}Z", shifted, text).replace("\n", "\r\n").encode()
+
+
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *_arguments) -> None:
         pass
@@ -680,6 +694,14 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "application/octet-stream")
             self.send_header("Content-Disposition", 'attachment; filename="direct.txt"')
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if self.path == "/calendar-overlap.ics":
+            body = overlapping_calendar(time.time())
+            self.send_response(200)
+            self.send_header("Content-Type", "text/calendar")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -6431,6 +6453,20 @@ LIVE_CALENDAR_STEPS: list[dict] = [
      "wait": 0.3, "pointer": True},
     {"by_name": True, "name": "calendar-join", "press": "browser.sidebar.calendar-join.", "label": "Join", "settle": 3.0},
     {"by_name": True, "name": "calendar-join-shortcut", "keys": ["ctrl", "cmd", "j"], "settle": 2.0},
+    # The Favorite shows the countdown to B. Join and the shortcut both open ddd-eeee-fff, never A.
+    {"by_name": True, "name": "calendar-favorite", "relaunch_defaults": {
+        "browser.settings.calendarFeeds":
+            json.dumps({"fixture-favorite": f"http://{HOST}:{PORT}/calendar-overlap.ics"}, separators=(",", ":")),
+        "browser.settings.meetingReminder": "off"},
+     "relaunch_sql": [
+         "update browser_tabs set id = 'fixture-favorite', "
+         "url_string = 'https://calendar.google.com/calendar/u/0/r', "
+         "pinned_url_string = 'https://calendar.google.com/calendar/u/0/r', page_title = 'Google Calendar' "
+         "where placement = 'app' and url_string like '%/red.html'"],
+     "settle": 5.0},
+    {"by_name": True, "name": "calendar-favorite-join", "press": "browser.sidebar.calendar-join.", "label": "Join",
+     "settle": 3.0},
+    {"by_name": True, "name": "calendar-favorite-shortcut", "keys": ["ctrl", "cmd", "j"], "settle": 2.0},
 ]
 SCENARIO.extend(LIVE_CALENDAR_STEPS)
 # View ▸ Add Add-on to WebKit Pages on an AMO add-on's page (run by name after `agent-consent`; it reads AMO): the

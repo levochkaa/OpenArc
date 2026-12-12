@@ -13,14 +13,18 @@ use std::{
 use gpui::{Context, Window};
 use openarc_core::{
     calendar::{
-        CoreCalendarEvent, CoreCalendarNext, calendar_events, calendar_feed, calendar_feed_url, calendar_join_target,
-        calendar_next, calendar_reminders, calendar_site, set_calendar_feed,
+        CoreCalendarEvent, CoreCalendarNext, calendar_events, calendar_feed, calendar_feed_url,
+        calendar_in_selected_space, calendar_join_target, calendar_next, calendar_reminders, calendar_site,
+        set_calendar_feed,
     },
     sync::model::CoreTabPlacement,
 };
 
 use super::{BrowserWindow, folder_preview::PreviewItem, folder_preview::PreviewOpen};
-use crate::ui::settings::{prefs, t};
+use crate::{
+    session::{Session, Tab},
+    ui::settings::{prefs, t},
+};
 
 gpui::actions!(openarc, [JoinMeeting]);
 
@@ -142,6 +146,15 @@ fn preview_items(
                 .collect()
         }
     }
+}
+
+fn in_selected_space(session: &Session, tab: &Tab) -> bool {
+    let selected = &session.selected_space().id;
+    calendar_in_selected_space(
+        tab.record.placement,
+        tab.space_id() == selected,
+        session.space_profile(selected).is_none(),
+    )
 }
 
 impl BrowserWindow {
@@ -293,6 +306,9 @@ impl BrowserWindow {
 
     /// What a pinned calendar row shows now, if anything: its meeting on or next.
     pub(super) fn calendar_next_of(&self, tab_id: &str) -> Option<CoreCalendarNext> {
+        if !self.calendars.contains_key(tab_id) || !in_selected_space(&self.session, self.session.tab(tab_id)?) {
+            return None;
+        }
         let events = self.calendar_events_of(tab_id);
         if events.is_empty() {
             return None;
@@ -308,11 +324,27 @@ impl BrowserWindow {
     /// The hover list of a calendar tab.
     pub(super) fn calendar_preview_items(&self, tab_id: &str) -> Vec<PreviewItem> {
         let Some(tab) = self.session.tab(tab_id) else { return Vec::new() };
+        if !in_selected_space(&self.session, tab) {
+            return Vec::new();
+        }
         let home = tab.record.pinned_url_string.clone().unwrap_or_else(|| tab.url().to_owned());
         let feed = self.calendar_feed(tab_id);
         let state =
             self.calendars.get(tab_id).filter(|entry| Some(&entry.feed) == feed.as_ref()).map(|entry| &entry.state);
         preview_items(tab_id, &home, feed.is_some(), state, now(), short_time)
+    }
+
+    /// A preview can outlive the Space that opened it.
+    pub(super) fn open_calendar_preview(
+        &mut self,
+        tab_id: &str,
+        url: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.session.tab(tab_id).is_some_and(|tab| in_selected_space(&self.session, tab)) {
+            self.open_meeting(url, window, cx);
+        }
     }
 
     /// A call opens in a tab of its own, or the tab of the selected Space that already shows it comes forward.
@@ -322,7 +354,7 @@ impl BrowserWindow {
             .session
             .tabs()
             .iter()
-            .find(|tab| tab.url() == url && tab.space_id() == space)
+            .find(|tab| !tab.is_favorite() && tab.url() == url && tab.space_id() == space)
             .map(|tab| tab.id().to_owned());
         if let Some(open) = open {
             self.select_tab(&open, window, cx);
@@ -334,10 +366,15 @@ impl BrowserWindow {
         cx.notify();
     }
 
-    /// The meeting Join Meeting joins among the window's calendars.
+    /// The call in the selected Space and its profile.
     pub(super) fn meeting_to_join(&self) -> Option<CoreCalendarEvent> {
-        let events: Vec<CoreCalendarEvent> =
-            self.session.tabs().iter().flat_map(|tab| self.calendar_events_of(tab.id())).collect();
+        let events: Vec<CoreCalendarEvent> = self
+            .session
+            .tabs()
+            .iter()
+            .filter(|tab| self.calendars.contains_key(tab.id()) && in_selected_space(&self.session, tab))
+            .flat_map(|tab| self.calendar_events_of(tab.id()))
+            .collect();
         if events.is_empty() {
             return None;
         }
@@ -424,6 +461,36 @@ mod tests {
             location: String::new(),
             join_url: join.map(str::to_owned),
         }
+    }
+
+    #[test]
+    fn favorites_and_space_pins_join_the_upcoming_call_only_in_their_profile() {
+        use openarc_core::sidebar::{CoreSidebarContainer, CoreSidebarSection};
+
+        let now = "2026-12-14T12:00:00Z".parse::<jiff::Timestamp>().unwrap().as_second();
+        let feed = include_str!("../../../../../Core/openarc-core/tests/fixtures/calendar-overlap.ics");
+        let events = calendar_events(feed.into(), now - 3600, now + 3600, Some("UTC".into())).unwrap();
+        let mut session = Session::new(None);
+        let pin = session.open_pinned_tab_last("https://calendar.google.com/");
+        let favorite = session.open_tab("https://calendar.notion.so/");
+        let grid = CoreSidebarContainer { section: CoreSidebarSection::App, space_id: None, folder_id: None };
+        assert!(session.drop_tab_into(&favorite, grid, None));
+        let visible = |session: &Session, id: &str| in_selected_space(session, session.tab(id).unwrap());
+        for id in [&pin, &favorite] {
+            assert!(visible(&session, id));
+            let row = calendar_next(events.clone(), now).unwrap();
+            assert!(row.joinable);
+            assert_eq!(caption(&row, short_time), "in 4 min");
+            assert_eq!(row.event.title, "B");
+            assert_eq!(Some(row.event), calendar_join_target(events.clone(), now));
+        }
+        let other = session.create_space("Other", None, None).unwrap();
+        assert!(!visible(&session, &pin));
+        assert!(visible(&session, &favorite));
+        assert!(session.set_space_profile(&other, "Profile 2"));
+        assert!(!visible(&session, &favorite));
+        let local = session.open_pinned_tab_last("https://calendar.google.com/");
+        assert!(visible(&session, &local));
     }
 
     #[test]
