@@ -12,7 +12,7 @@ use gpui::{
 use openarc_core::toolbar::{toolbar_items, toolbar_spans, toolbar_standard, toolbar_symbol};
 
 use super::{
-    BrowserWindow, GoBack, GoForward, OpenLocation, Reload,
+    BrowserWindow, CommandBarAnchor, GoBack, GoForward, Reload,
     site_controls::SiteControlsHost as _,
     window_drag::{self, BarPress},
 };
@@ -448,11 +448,12 @@ impl BrowserWindow {
             .h(BAR_HEIGHT)
             .rounded(theme::row_radius())
             .bg(theme.current_url_row)
+            .child(tooltip::anchor(&self.tooltips.anchors, "browser.site-toolbar.url".into()))
             .when(has_tab, |button| {
                 Self::page_link_drag(
-                    button
-                        .hover(|style| style.bg(theme.current_url_row_hover))
-                        .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenLocation), cx)),
+                    button.hover(|style| style.bg(theme.current_url_row_hover)).on_click(cx.listener(
+                        |this, _, window, cx| this.open_location_from_address(CommandBarAnchor::Toolbar, window, cx),
+                    )),
                     cx,
                 )
             })

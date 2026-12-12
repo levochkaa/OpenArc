@@ -500,38 +500,6 @@ impl BrowserWindow {
         (group.tab_ids.len() > 1).then_some(group)
     }
 
-    /// Where Add Split View's empty pane is in the window, while it waits for the command bar's page.
-    pub(super) fn split_placeholder_frame(&self) -> Option<Bounds<Pixels>> {
-        self.pending_split_anchor.as_ref()?;
-        let area = self.split_area?;
-        let shown = self.session.shown_tab()?.id().to_owned();
-        // The pane the content area lays out for it: after the last one, or on the side Add Split View to Top,
-        // Bottom, Left or Right asked for.
-        let laid_out = self.displayed_split().and_then(|group| {
-            let index = group.tab_ids.iter().position(|id| id == PLACEHOLDER)?;
-            Some((group.tab_ids.len(), group.orientation == CoreTabSplitOrientation::Vertical, index))
-        });
-        let (count, vertical, index) = laid_out.unwrap_or_else(|| {
-            let count = self.session.shown_split_panes(&shown).len() + 1;
-            let vertical =
-                self.shown_split().as_ref().is_some_and(|group| group.orientation == CoreTabSplitOrientation::Vertical);
-            (count, vertical, count - 1)
-        });
-        let frames = pane_frames(
-            f32::from(area.size.width),
-            f32::from(area.size.height),
-            f32::from(theme::CONTENT_EDGE_INSET),
-            count,
-            vertical,
-            None,
-        );
-        let frame = frames.get(index)?;
-        Some(Bounds::new(
-            area.origin + point(px(frame.origin.x), px(frame.origin.y)),
-            size(px(frame.size.width), px(frame.size.height)),
-        ))
-    }
-
     /// What the content area lays out: the shown Split View, with Add Split View's empty pane after its last one
     /// while the command bar asks for the page, or the shown page beside that empty pane; Add Split View to Top,
     /// Bottom, Left or Right puts it before or after the shown page, a new split taking that orientation, as the
@@ -635,7 +603,18 @@ impl BrowserWindow {
             });
             let placeholder = tab_id == PLACEHOLDER;
             let bar = if placeholder {
-                div().into_any_element()
+                div()
+                    .absolute()
+                    .w_full()
+                    .h(px(PANE_BAR))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(theme.secondary_text)
+                    .child(crate::ui::settings::strings::t("browser.command_bar.placeholder"))
+                    .into_any_element()
             } else {
                 self.render_pane_bar(tab_id, is_focused, px(frame.size.width), theme, window, cx)
             };

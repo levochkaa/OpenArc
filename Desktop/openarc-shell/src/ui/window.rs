@@ -271,10 +271,19 @@ impl LivePage {
 struct OpenCommandBar {
     bar: Entity<CommandBar>,
     mode: CommandBarMode,
+    /// The address it opened from, whose place it takes; none for a bar centered over the page.
+    anchor: Option<CommandBarAnchor>,
     focus_before: Option<FocusHandle>,
     /// The pop-up window that holds it where pages cover the browser window's own drawing.
     popup: Option<WindowHandle<CommandBar>>,
     _subscriptions: Vec<Subscription>,
+}
+
+/// The address a click opened the command bar from: the sidebar's or the toolbar's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CommandBarAnchor {
+    Sidebar,
+    Toolbar,
 }
 
 /// The tab being dragged in the sidebar: its row as the pointer carries it, as wide as the row. `tabs` are the tabs
@@ -2670,9 +2679,39 @@ impl BrowserWindow {
     // MARK: Command bar
 
     fn open_command_bar(&mut self, mode: CommandBarMode, window: &mut Window, cx: &mut Context<Self>) {
-        log::debug!("opening the command bar for {mode:?}");
+        self.open_command_bar_at(mode, None, window, cx);
+    }
+
+    /// A click on the address in the sidebar or the toolbar: the command bar on the page shown opens in the
+    /// address's place, its address selected (Command-L centers it instead). Without a tab it does nothing.
+    fn open_location_from_address(&mut self, anchor: CommandBarAnchor, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };
+        let anchor = self.address_frame(anchor).map(|_| anchor);
+        self.open_command_bar_at(CommandBarMode::Location(tab), anchor, window, cx);
+    }
+
+    fn address_frame(&self, anchor: CommandBarAnchor) -> Option<Bounds<Pixels>> {
+        let id = match anchor {
+            CommandBarAnchor::Sidebar => "browser.sidebar.url",
+            CommandBarAnchor::Toolbar => "browser.site-toolbar.url",
+        };
+        self.tooltips.anchors.borrow().get(id).copied()
+    }
+
+    fn open_command_bar_at(
+        &mut self,
+        mode: CommandBarMode,
+        anchor: Option<CommandBarAnchor>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        log::debug!("opening the command bar for {mode:?} at {anchor:?}");
         // The command bar takes the place of what the sidebar picked, as AppKit's `toggleCommandBar` drops it.
         self.clear_pick();
+        // A shortcut while editing an address opens its own centered field.
+        if self.command_bar.as_ref().is_some_and(|open| open.mode != mode || open.anchor != anchor) {
+            self.dismiss_command_bar(window, cx);
+        }
         if let Some(open) = &self.command_bar {
             let focus = open.bar.focus_handle(cx);
             match open.popup {
@@ -2689,7 +2728,7 @@ impl BrowserWindow {
             CommandBarMode::NewTab => String::new(),
         };
         let bar = cx.new(|cx| CommandBar::new(mode, text, theme, cx));
-        let (_, width) = self.command_bar_frame(window);
+        let position @ (_, _, width) = self.command_bar_place(&bar, anchor, window, cx);
         // The selected row takes the Space's color; without one it is blue.
         let selection = self
             .shown_space_theme()
@@ -2697,6 +2736,7 @@ impl BrowserWindow {
         let incognito = self.is_incognito();
         bar.update(cx, |bar, _| {
             bar.width = width;
+            bar.compact = anchor.is_some();
             bar.selection = selection;
             bar.search_menu = true;
             bar.recent_searches = !incognito;
@@ -2708,6 +2748,7 @@ impl BrowserWindow {
                 let suggestions = this.suggestions_here(&mode, query, cx);
                 bar.update(cx, |bar, cx| bar.set_suggestions(suggestions, cx));
                 this.update_instant_answer(bar, query, cx);
+                this.place_compact_command_bar(window, cx);
                 this.fit_command_bar_popup(cx);
                 this.load_remote_suggestions(query.clone(), cx);
             }
@@ -2720,7 +2761,7 @@ impl BrowserWindow {
         });
         let focus_before = window.focused(cx);
         let popup = if crate::platform::PAGES_COVER_THE_WINDOW {
-            self.open_command_bar_popup(&bar, window, cx)
+            self.open_command_bar_popup(&bar, position, window, cx)
         } else {
             window.focus(&bar.focus_handle(cx), cx);
             None
@@ -2730,22 +2771,10 @@ impl BrowserWindow {
         self.command_bar_completion_removed = false;
         let suggestions = self.suggestions_here(&mode, &query, cx);
         bar.update(cx, |bar, cx| bar.set_suggestions(suggestions, cx));
-        self.command_bar = Some(OpenCommandBar { bar, mode, focus_before, popup, _subscriptions: vec![events] });
+        self.command_bar =
+            Some(OpenCommandBar { bar, mode, anchor, focus_before, popup, _subscriptions: vec![events] });
         self.fit_command_bar_popup(cx);
         cx.notify();
-    }
-
-    /// Where the command bar goes in the window: its left edge and width over the page area.
-    /// The command bar's left edge and width: centered on the window, 763 pt at most, 8 pt from its edges.
-    fn command_bar_frame(&self, window: &Window) -> (Pixels, Pixels) {
-        // Add Split View's bar centers in the empty pane it fills, as AppKit's `placementFrame` puts it.
-        if let Some(pane) = self.split_placeholder_frame() {
-            let width = theme::COMMAND_BAR_WIDTH.min((pane.size.width - theme::SIDEBAR_OUTER_PADDING * 2.).max(px(0.)));
-            return (pane.origin.x + (pane.size.width - width) / 2., width);
-        }
-        let window_width = window.viewport_size().width;
-        let width = theme::COMMAND_BAR_WIDTH.min((window_width - theme::SIDEBAR_OUTER_PADDING * 2.).max(px(0.)));
-        ((window_width - width) / 2., width)
     }
 
     /// Whether the command bar is open for a new tab.
@@ -2753,25 +2782,51 @@ impl BrowserWindow {
         self.command_bar.as_ref().is_some_and(|open| open.mode == CommandBarMode::NewTab)
     }
 
-    /// The command bar's top edge.
-    fn command_bar_top(&self, window: &Window) -> Pixels {
-        if let Some(pane) = self.split_placeholder_frame() {
-            return pane.origin.y + command_bar::top_inset(pane.size.height);
+    /// The command bar's left edge, top and width: in the place of the address it opened from (as wide as its text
+    /// there, or as the toolbar's address), else centered over the page.
+    fn command_bar_place(
+        &self,
+        bar: &Entity<CommandBar>,
+        anchor: Option<CommandBarAnchor>,
+        window: &Window,
+        cx: &App,
+    ) -> (Pixels, Pixels, Pixels) {
+        if let Some(anchor) = anchor
+            && let Some(frame) = self.address_frame(anchor)
+        {
+            return command_bar::compact_frame(
+                frame,
+                window.viewport_size().width,
+                self.sidebar_width,
+                bar.read(cx).text_width(window, cx),
+                anchor == CommandBarAnchor::Toolbar,
+            );
         }
-        command_bar::top_inset(window.viewport_size().height)
+        let viewport = window.viewport_size();
+        let width = theme::COMMAND_BAR_WIDTH.min((viewport.width - theme::SIDEBAR_OUTER_PADDING * 2.).max(px(0.)));
+        ((viewport.width - width) / 2., command_bar::top_inset(viewport.height), width)
+    }
+
+    /// The bar opened from an address follows its text's width as it is typed, and its pop-up window with it.
+    fn place_compact_command_bar(&self, window: &Window, cx: &mut Context<Self>) {
+        let Some(open) = self.command_bar.as_ref().filter(|open| open.anchor.is_some()) else { return };
+        let Some(popup) = open.popup else { return };
+        let (x, y, width) = self.command_bar_place(&open.bar, open.anchor, window, cx);
+        open.bar.update(cx, |bar, _| bar.width = width);
+        let owner = crate::platform::native_window(window);
+        popup.update(cx, |_, popup, _| crate::platform::own_popup(popup, owner, x, y)).ok();
     }
 
     /// Opens the command bar in a pop-up window the browser window owns, over the page.
     fn open_command_bar_popup(
         &self,
         bar: &Entity<CommandBar>,
+        (x, top, width): (Pixels, Pixels, Pixels),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<WindowHandle<CommandBar>> {
-        let (x, width) = self.command_bar_frame(window);
         bar.update(cx, |bar, _| bar.in_popup = true);
         let height = bar.read(cx).height();
-        let top = self.command_bar_top(window);
         let bounds = Bounds::new(window.bounds().origin + point(x, top), size(width, height));
         let options = WindowOptions {
             // On the browser window's display: GPUI places a window on the main one otherwise.
@@ -3205,6 +3260,7 @@ impl BrowserWindow {
             return;
         };
         let mode = open.bar.read(cx).mode.clone();
+        self.close_library(cx);
         match suggestion {
             Suggestion::Open { url, .. } => match mode {
                 CommandBarMode::Location(tab) => {
@@ -3767,11 +3823,10 @@ impl BrowserWindow {
     /// The command bar over the page, where the window draws it itself (macOS).
     fn render_command_bar(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let open = self.command_bar.as_ref().filter(|open| open.popup.is_none())?;
-        let (x, width) = self.command_bar_frame(window);
+        let (x, y, width) = self.command_bar_place(&open.bar, open.anchor, window, cx);
         open.bar.update(cx, |bar, _| bar.width = width);
         // Centered, the bar can start half a point in, as AppKit's panel does; `anchored` places on whole points, so
         // the fraction goes in as padding.
-        let y = self.command_bar_top(window);
         let whole = point(px(f32::from(x).floor()), px(f32::from(y).floor()));
         Some(
             deferred(

@@ -3066,6 +3066,25 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     for copy in copies:
         shots[copy.kind] = capture_step_window(step, copy, out / f"{name}.{copy.kind}.png")
     result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    if field := step.get("address_field"):
+        for copy in copies:
+            matches = [e for e in copy.elements(field) if e["id"] == field]
+            if len(matches) != 1:
+                result[f"{copy.kind}_field_problem"] = f"expected one {field}, found {len(matches)}"
+                continue
+            x, y, w, h = matches[0]["frame"]
+            left, top, *_ = copy.bounds()
+            result[f"{copy.kind}_field"] = [x - left, y - top, w, h]
+        if "appkit_field" in result and "gpui_field" in result:
+            # The native text field includes its own insets. Its baseline and height differ by a few points.
+            delta = [abs(a - b) for a, b in zip(result["appkit_field"], result["gpui_field"])]
+            if any(d > limit for d, limit in zip(delta, (1, 3, 1, 2))):
+                result["placement_problem"] = f"address field frames differ by {delta} pt"
+    if step.get("address_closed"):
+        for copy in copies:
+            if any(e["id"] in ("browser.command.query", "browser.command.current-page-query")
+                   for e in copy.elements("browser.command.")):
+                result[f"{copy.kind}_field_problem"] = "address field still visible after Escape"
     if "ids" in step:
         # `ids`: the accessibility identifiers under this prefix in each copy, as both name them.
         def identifiers(copy: Copy) -> list[str]:
@@ -4817,6 +4836,52 @@ SIDEBAR_SIDE_STEPS: list[dict] = [
      "gpui_action": "openarc::ToggleSidebarPosition", "capture": "window", "settle": 1.5},
 ]
 SCENARIO.extend(SIDEBAR_SIDE_STEPS)
+
+# The same page opens two different fields. Clicking its address edits it in place, while the keyboard
+# shortcut and New Tab open a centered bar. Run these on a fresh fixture so each address is available.
+def address_steps(location: str, address: str | None) -> list[dict]:
+    triggers = [
+        ("location", {"keys": ["cmd", "l"]}),
+        ("new", {"keys": ["cmd", "t"]}),
+    ]
+    if address:
+        triggers.insert(0, ("click", {"press": address}))
+        triggers.append(("button", {"press": "browser.sidebar.new-tab"}))
+    steps = []
+    for action, trigger in triggers:
+        name = f"address-{location}-{action}"
+        query = "current-page-query" if action == "click" else "query"
+        steps.append({"name": name, **trigger, "settle": 0.6, "address_field": f"browser.command.{query}"})
+        steps.append({"name": name + "-closed", "keys": ["escape"], "address_closed": True, "settle": 0.4})
+    return steps
+
+
+ADDRESS_STEPS = [
+    *address_steps("left", "browser.sidebar.url"),
+    {**SIDEBAR_SIDE_STEPS[0], "name": "address-move-right"},
+    *address_steps("right", "browser.sidebar.url"),
+    {**SIDEBAR_SIDE_STEPS[-1], "name": "address-move-left"},
+    {"name": "address-show-toolbar", "menubar_press": "View > Show Toolbar",
+     "gpui_action": "openarc::ToggleSiteToolbar", "capture": "window", "settle": 1.0},
+    *address_steps("toolbar", "browser.site-toolbar.url"),
+    {"name": "address-hide-toolbar", "menubar_press": "View > Hide Toolbar",
+     "gpui_action": "openarc::ToggleSiteToolbar", "capture": "window", "settle": 1.0},
+    {"name": "address-hide-sidebar", "keys": ["cmd", "s"], "settle": 1.5},
+    *address_steps("hidden", None),
+    {"name": "address-show-sidebar", "keys": ["cmd", "s"], "settle": 1.5},
+    {"name": "address-edit", "press": "browser.sidebar.url", "settle": 0.6},
+    {"name": "address-submit", "type": f"http://{HOST}:{PORT}/blue.html\n", "settle": 1.5},
+    {"name": "address-library", "menubar_press": "Window > Open Library…", "gpui_action": "openarc::ViewLibrary",
+     "capture": "window", "settle": 1.2},
+    {"name": "address-split", "menubar_press": "View > Add Split View", "gpui_action": "openarc::AddSplitView",
+     "address_field": "browser.command.query", "capture": "window", "settle": 1.2},
+    {"name": "address-split-submit", "type": f"http://{HOST}:{PORT}/orange.html\n", "settle": 2.0},
+    {"name": "address-split-click", "press": "browser.sidebar.url",
+     "address_field": "browser.command.current-page-query", "settle": 0.6},
+    {"name": "address-split-closed", "keys": ["escape"], "address_closed": True, "settle": 0.4},
+]
+SCENARIO.extend({**step, "by_name": True} for step in ADDRESS_STEPS)
+
 # A shortcut recorded in Settings ▸ Shortcuts (both interfaces store the same overrides, written here before the
 # copies start): ⌃⌘S toggles the sidebar and ⌘S no longer does. They run only when named, as the override would change
 # the other steps' keys.

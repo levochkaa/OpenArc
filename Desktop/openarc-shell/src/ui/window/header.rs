@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use gpui::{AnyElement, Context, InteractiveElement as _, Role, Window, WindowControlArea, div, prelude::*, px, svg};
 
 use super::{
-    BrowserWindow, GoBack, GoForward, OpenLocation, Reload, ToggleSidebar,
+    BrowserWindow, CommandBarAnchor, GoBack, GoForward, Reload, ToggleSidebar,
     window_drag::{self, BarPress},
 };
 use crate::ui::{
@@ -491,7 +491,7 @@ impl BrowserWindow {
             })
             .on_click(cx.listener(|this, _, window, cx| {
                 tooltip::dismiss(this, cx);
-                window.dispatch_action(Box::new(OpenLocation), cx)
+                this.open_location_from_address(CommandBarAnchor::Sidebar, window, cx)
             }))
             .when(magnifier_opacity > 0., |row| {
                 row.child(

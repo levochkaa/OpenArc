@@ -315,6 +315,8 @@ import Testing
         let f = SidebarDragFixture(temporary: ["x", "y"])
         f.model.selectTab(id: f.id("x"))
         let existing = Set(f.model.tabs.map(\.id))
+        f.model.openLibrary(section: .downloads)
+        #expect(f.model.librarySection == .downloads)
         f.model.presentSplitViewCommandBar()
         #expect(f.model.commandBarModel.isPresented)
         f.model.commandBarModel.query = "https://new.example"
@@ -326,6 +328,7 @@ import Testing
         #expect(f.model.temporaryTabs.map(\.id).firstIndex(of: added.id)
             == f.model.temporaryTabs.map(\.id).firstIndex(of: f.id("x")).map { $0 + 1 })
         #expect(!f.model.commandBarModel.isPresented)
+        #expect(f.model.librarySection == nil)
         #expect(f.model.pendingSplitAnchorTabID == nil)
         #expect(f.store.savedSnapshots.last?.splitGroups?.first?.tabIDs == [f.syncID("x"), added.syncID])
     }

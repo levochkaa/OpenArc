@@ -1385,17 +1385,15 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 
 ### Command bar
 
-- Centered placement and size from `BrowserCommandBarLayout`, page dimming, the panel material and shadow; shown
-  and hidden at once (as AppKit). GPUI (`ui/command_bar.rs`): 763 pt wide at most, centered over the window, or over
-  the empty pane Add Split View fills (`command_bar_frame`); its top centered for a full list, 92 pt from the window's
-  top and bottom at least (`top_inset`); the panel's opaque tint with its border drawn over it, and AppKit's shadow
+- The standard command bar is up to 763 pt wide and centers on the whole window for ⌘T, New Tab, ⌘L, and Add Split View.
+  Clicking an address opens a compact editor at its position. The sidebar editor grows inward from either edge up to half the window width. The toolbar editor matches the address field width.
+  In GPUI (`ui/command_bar.rs`), the panel has an opaque tint, a border and AppKit's shadow
   (38 % black, 40 pt, 18 pt down); shown and hidden at once. AppKit's panel puts a HUD material under the same
   opaque tint, which hides it, and dims no page, so neither does the shell: `command-bar` 0.9 %, `command-bar-typed`
   0.8 %, `command-bar-pages` 1.0 %, `command-bar-next-group` 1.0 %, `command-bar-previous-group` 1.2 %,
   `command-bar-commands` 0.9 % (2026-12-08).
 - Suggestions with nothing typed (open tabs, Switch to Tab with the arrow button), history, bookmarks, commands,
-  site search (`browser.command.site-search`), answers (`BrowserCommandBarAnswerView`), compact current-page mode
-  for ⌘L, selection scroll (0.05 s), icons per row. GPUI: typed text lists its own page or search, open tabs (a tab
+  site search (`browser.command.site-search`), answers (`BrowserCommandBarAnswerView`), selection scroll (0.05 s), icons per row. GPUI: typed text lists its own page or search, open tabs (a tab
   of another Space names that Space where others say Switch to Tab), notes, the phones' tabs, then bookmarks and
   visited pages (`crate::bookmarks`, the core's `bookmarks_matching` and `CoreHistoryStore::suggestions` without the
   search engine's results pages), each "title — address" with its page's icon, up to the core's count of pages
@@ -1834,8 +1832,7 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   Add Split View (⌃⇧=), Close this Split Pane (⌃⇧-), Separate Page from Split View, Separate All Tabs, Convert to
   Vertical or Horizontal Split View and Expand Current Split (the focused pane as a page alone, Show All Split Panes
   bringing the others back) work, enabled as AppKit enables them (`split-vertical` 0.4 %, `split-expanded` 0.2 %,
-  `split-all-shown` 0.4 %). Add Split View shows its empty pane beside the page, ringed, with the command bar
-  centered in it, and the page chosen there takes it (`split-add` 1.3 %, `split-add-typed` 0.3 %). The focused
+  `split-all-shown` 0.4 %). Add Split View shows a ring around the empty pane and the search placeholder at the top. Choosing a page from the centered command bar fills the pane and closes the Library. The focused
   pane glows under its ring. The split row's menu is AppKit's `splitMenu` item for item (`split-row-menu` 0.0 %):
   Separate All Tabs, Add Split View, Convert, Move to (the panes together), Rename Split View… in AppKit's alert
   (the row then shows its icon and name, the panes as icon chips at its end: `split-rename` 0.4 %, `split-renamed`

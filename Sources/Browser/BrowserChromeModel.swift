@@ -351,6 +351,7 @@ enum BrowserWindowMode: Equatable {
     private(set) var isCurrentPageCommandBarCentered = false
 
     lazy var currentPageCommandBarModel = makeCommandBarModel { [weak self] resolvedURLString in
+        self?.closeLibrary()
         self?.navigateSelectedTab(toURLString: resolvedURLString)
     }
 
@@ -6708,6 +6709,7 @@ enum BrowserWindowMode: Equatable {
     }
 
     private func openResolvedSelectionInNewTab(_ resolvedURLString: String) {
+        closeLibrary()
         // A note already open here is selected rather than opened twice.
         if pendingSplitAnchorTabID == nil, let noteID = BrowserNoteURL.noteID(fromURLString: resolvedURLString),
            selectTab(showingNoteID: noteID)
@@ -6744,6 +6746,7 @@ enum BrowserWindowMode: Equatable {
             return
         }
 
+        closeLibrary()
         if let pending = takePendingSplitAnchor(), openInSplitView(
             tabID: tab.id,
             anchorTabID: pending.anchorID,

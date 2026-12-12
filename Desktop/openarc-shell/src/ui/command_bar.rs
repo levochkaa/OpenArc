@@ -52,6 +52,16 @@ const ROW_PADDING: Pixels = px(13.);
 /// Above and below the list of suggestions.
 const LIST_INSET: Pixels = px(8.);
 const CORNER_RADIUS: Pixels = px(14.);
+/// The compact style, for the bar opened from an address: its field (42 pt, which the 28 pt text and the rows' 12 pt
+/// above and below raise to 52), its text and its symbol.
+const COMPACT_FIELD_HEIGHT: Pixels = px(52.);
+const COMPACT_FONT_SIZE: Pixels = px(15.);
+const COMPACT_SYMBOL_SIZE: f32 = 13.;
+/// The compact bar's width: its text's and this much more, at least twice the narrowest sidebar (or the sidebar's
+/// width) and at most half the window, 12 pt from the window's edge.
+const COMPACT_TEXT_ALLOWANCE: Pixels = px(104.);
+const COMPACT_MAXIMUM_WINDOW_FRACTION: f32 = 0.5;
+const COMPACT_VIEWPORT_PADDING: Pixels = px(12.);
 /// The instant answer's card above the list (`BrowserInstantAnswerCardView`), and the gap above it.
 const ANSWER_HEIGHT: Pixels = px(66.);
 const ANSWER_TOP_GAP: Pixels = px(8.);
@@ -158,6 +168,8 @@ pub struct CommandBar {
     pub width: Pixels,
     /// Whether the panel fills a pop-up window of its own, which gives it its shape.
     pub in_popup: bool,
+    /// Opened from an address, in its place: a smaller field and text (AppKit's compact style).
+    pub compact: bool,
     theme: Theme,
     /// The selected row's fill: the selected Space's color, or blue without one.
     pub selection: gpui::Rgba,
@@ -303,6 +315,7 @@ impl CommandBar {
             selected: 0,
             width: theme::COMMAND_BAR_WIDTH,
             in_popup: false,
+            compact: false,
             selection: theme.command_bar_neutral_selection,
             theme,
             answer: None,
@@ -465,7 +478,20 @@ impl CommandBar {
 
     /// The panel's height for its suggestions, which a pop-up window takes.
     pub fn height(&self) -> Pixels {
-        panel_height(self.suggestions.len(), self.answer.is_some())
+        panel_height_with(self.field_height(), self.suggestions.len(), self.answer.is_some())
+    }
+
+    fn field_height(&self) -> Pixels {
+        if self.compact { COMPACT_FIELD_HEIGHT } else { FIELD_HEIGHT }
+    }
+
+    /// The width the field's text takes in the compact style, or its placeholder's while it is empty, as AppKit's
+    /// `BrowserCommandBarTextWidthMeasurer` measures it.
+    pub fn text_width(&self, window: &Window, cx: &App) -> Pixels {
+        let text = self.input.read(cx).text();
+        let text = if text.is_empty() { "Search or Enter URL..." } else { text };
+        crate::ui::settings::controls::text_width(text, f32::from(COMPACT_FONT_SIZE), gpui::FontWeight::MEDIUM, window)
+            .ceil()
     }
 
     fn confirm(&mut self, cx: &mut Context<Self>) {
@@ -815,10 +841,46 @@ fn moves_to_answer(answer_selected: bool, selected: usize, rows: usize, offset: 
 
 /// The panel's height with `rows` suggestions, and an answer above them or not.
 pub fn panel_height(rows: usize, answer: bool) -> Pixels {
+    panel_height_with(FIELD_HEIGHT, rows, answer)
+}
+
+/// The command bar opened from an address at `anchor` in a window `window` wide (AppKit's compact style): its left
+/// edge, top and width. It takes the address's top-left corner, or its top-right one for an address in the window's
+/// right half (a sidebar on the right); it is as wide as its text `text_width` and some room, at least twice the
+/// narrowest sidebar or `sidebar_width`, at most half the window, and as wide as the address when it
+/// `matches_anchor` (the toolbar's).
+pub fn compact_frame(
+    anchor: gpui::Bounds<Pixels>,
+    window: Pixels,
+    sidebar_width: Pixels,
+    text_width: Pixels,
+    matches_anchor: bool,
+) -> (Pixels, Pixels, Pixels) {
+    let outer = theme::SIDEBAR_OUTER_PADDING;
+    let trailing = anchor.origin.x + anchor.size.width / 2. > window / 2.;
+    let anchor_max_x = anchor.origin.x + anchor.size.width;
+    let leading_x = anchor.origin.x.max(outer);
+    let viewport_maximum = if trailing {
+        (anchor_max_x - COMPACT_VIEWPORT_PADDING).max(px(0.))
+    } else {
+        (window - leading_x - COMPACT_VIEWPORT_PADDING).max(px(0.))
+    };
+    let width = if matches_anchor {
+        anchor.size.width.max(px(0.)).min(viewport_maximum)
+    } else {
+        let maximum = (window * COMPACT_MAXIMUM_WINDOW_FRACTION).max(px(0.)).min(viewport_maximum);
+        let minimum = sidebar_width.max(theme::SIDEBAR_WIDTH * 2.).min(maximum);
+        (text_width + COMPACT_TEXT_ALLOWANCE).max(minimum).min(maximum).max(px(0.))
+    };
+    let x = if trailing { (anchor_max_x - width).max(outer) } else { leading_x };
+    (x, anchor.origin.y.max(outer), width)
+}
+
+fn panel_height_with(field_height: Pixels, rows: usize, answer: bool) -> Pixels {
     let visible = rows.min(MAXIMUM_VISIBLE_SUGGESTIONS);
     let answer_height = if answer { px(1.) + ANSWER_TOP_GAP + ANSWER_HEIGHT } else { px(0.) };
     OUTER_PADDING
-        + FIELD_HEIGHT
+        + field_height
         + answer_height
         + if visible > 0 {
             (if answer { px(0.) } else { px(1.) })
@@ -1104,7 +1166,10 @@ impl Render for CommandBar {
             Some(Suggestion::Command { symbol, .. }) => symbol.as_str(),
             Some(_) => "globe",
         };
-        let magnifier = symbol(field_symbol, 18., Weight::Semibold);
+        let symbol_size = if self.compact { COMPACT_SYMBOL_SIZE } else { 18. };
+        let magnifier = symbol(field_symbol, symbol_size, Weight::Semibold);
+        let field_height = self.field_height();
+        let query_id = if self.compact { "browser.command.current-page-query" } else { "browser.command.query" };
         let rows_empty = self.suggestions.is_empty();
         let answer = self.render_answer(window, cx);
         let rows: Vec<_> = self
@@ -1190,7 +1255,7 @@ impl Render for CommandBar {
                 div()
                     .relative()
                     .mt(OUTER_PADDING)
-                    .h(FIELD_HEIGHT)
+                    .h(field_height)
                     .flex_none()
                     .child({
                         let bounds = self.magnifier_bounds.clone();
@@ -1198,9 +1263,9 @@ impl Render for CommandBar {
                             .id("browser.command.search-menu")
                             .absolute()
                             .left(FIELD_LEADING)
-                            .top((FIELD_HEIGHT - px(18.)) / 2.)
+                            .top((field_height - px(symbol_size)) / 2.)
                             .w(SYMBOL_WIDTH)
-                            .h(px(18.))
+                            .h(px(symbol_size))
                             .flex()
                             .justify_center()
                             // The symbol's picture is taller than its frame (22 pt at 18): it sits in the frame's
@@ -1267,19 +1332,19 @@ impl Render for CommandBar {
                     })
                     .child(
                         div()
-                            .id("browser.command.query")
+                            .id(query_id)
                             .role(Role::TextInput)
-                            .accessibility_id("browser.command.query")
+                            .accessibility_id(query_id)
                             .aria_label("Search or Enter URL...")
                             .aria_value(self.input.read(cx).text().to_owned())
                             .absolute()
                             .left(FIELD_LEADING + SYMBOL_WIDTH + ROW_CONTENT_SPACING)
                             .right(FIELD_LEADING)
-                            .top((FIELD_HEIGHT - px(28.)) / 2.)
+                            .top((field_height - px(28.)) / 2.)
                             .h(px(28.))
                             .flex()
                             .items_center()
-                            .text_size(FIELD_FONT_SIZE)
+                            .text_size(if self.compact { COMPACT_FONT_SIZE } else { FIELD_FONT_SIZE })
                             .font_weight(gpui::FontWeight::MEDIUM)
                             .text_color(theme.primary_text)
                             .child(self.input.clone()),
@@ -1415,5 +1480,35 @@ mod row_id_tests {
             row_id(&Suggestion::Ask { prompt: "a b".to_owned() }),
             "aiSearch||Ask in Chat|openarc://chat/?ask=a%20b|"
         );
+    }
+}
+
+#[cfg(test)]
+mod compact_tests {
+    use super::compact_frame;
+    use gpui::{Bounds, point, px, size};
+
+    #[test]
+    fn opens_in_the_sidebar_address_place() {
+        let pill = Bounds::new(point(px(8.), px(46.)), size(px(212.), px(34.)));
+        // A short address: twice the narrowest sidebar.
+        assert_eq!(compact_frame(pill, px(1280.), px(228.), px(80.), false), (px(8.), px(46.), px(456.)));
+        // A long one: half the window at most.
+        assert_eq!(compact_frame(pill, px(1280.), px(228.), px(900.), false), (px(8.), px(46.), px(640.)));
+        // In between: its text and 104 pt.
+        assert_eq!(compact_frame(pill, px(1280.), px(228.), px(400.), false), (px(8.), px(46.), px(504.)));
+    }
+
+    #[test]
+    fn a_right_sidebar_anchors_the_trailing_edge() {
+        let pill = Bounds::new(point(px(1060.), px(46.)), size(px(212.), px(34.)));
+        let (x, _, width) = compact_frame(pill, px(1280.), px(228.), px(80.), false);
+        assert_eq!((x, width), (px(1272.) - px(456.), px(456.)));
+    }
+
+    #[test]
+    fn the_toolbar_address_keeps_its_width() {
+        let field = Bounds::new(point(px(400.), px(8.)), size(px(480.), px(28.)));
+        assert_eq!(compact_frame(field, px(1280.), px(228.), px(900.), true), (px(400.), px(8.), px(480.)));
     }
 }
