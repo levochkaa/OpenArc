@@ -2405,8 +2405,16 @@ it, only where the point is the shell's own window; the hover (`link-status`) no
 steps do, for two minutes without input, the check's own included. Ladybird's printed PDF no longer opens in the
 system's PDF viewer while the control file drives the shell: each full run had opened one in the person's browser on
 the laptop, which took the front. The full run then passed 164 of 166 (only the two Korean IME steps fail) and
-`--engine=webkit` 50 of 50 (2026-12-12). The release scripts' local packages install and start: the .deb in a Debian container (the sandbox
-setuid, the window on Xvfb, removed cleanly), the NSIS installer per user and silently on the laptop as a test app id
+`--engine=webkit` 50 of 50 (2026-12-12). A full Linux run the same day passed 159 of 159 (Chrome engine and Ladybird)
+and `--engine=webkit` 49 of 49. Chrome on Linux had kept its crash reports in `~/.config/chromium/Crash Reports`
+whatever `--user-data-dir` said; `openarc` now passes `--breakpad-dump-location`, so they stay in the engine's profile
+(`Chrome/Crash Reports`) and nothing is written outside OpenArc's folder. The release scripts' local packages install and start: the .deb in a Debian container (the sandbox
+setuid, the window on Xvfb, removed cleanly), the AppImage in clean `ubuntu:24.04` and `fedora:45` containers with
+the libraries a desktop has (mounted through FUSE, run as a user with a fresh profile: the main window, the welcome and
+a link's small window with its page drawn; Ctrl+Q quit with status 0, every process ended within seconds and the mount
+went away; a second start kept the profile; on a bare system without those libraries it stops at the loader,
+`libxkbcommon-x11.so.0`, as any AppImage that takes the system's libraries does), the .rpm in `fedora:45` (dnf resolved its requirements, the sandbox
+setuid, the same start and quit, removed cleanly), the NSIS installer per user and silently on the laptop as a test app id
 (the program has no console window now; uninstalled cleanly), and the windows in Chrome's process take OpenArc's icon
 (checked on the development layout). The taskbar knows them as OpenArc's: the process and its windows take the app
 id as their AppUserModelID, as the installer's Start menu shortcut does (gpui-shell.md). On a test install the
