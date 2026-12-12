@@ -145,6 +145,12 @@ pub fn normalized_url(url: &str) -> String {
 pub fn duplicate_key(suggestion: &CoreCommandSuggestion) -> String {
     match suggestion.kind {
         CoreCommandSuggestionKind::OpenTab => format!("open-tab|{}", normalized_url(&suggestion.resolved_url)),
+        // Separate targets can share a title, including identically named Spaces and folders.
+        CoreCommandSuggestionKind::Command
+            if suggestion.resolved_url.starts_with(crate::command_actions::ROW_PREFIX) =>
+        {
+            format!("named|{}", suggestion.resolved_url)
+        }
         CoreCommandSuggestionKind::Command => format!(
             "command|{}",
             suggestion.command_id.clone().unwrap_or_else(|| f::lowercased(&suggestion.display_text))

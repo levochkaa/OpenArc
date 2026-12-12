@@ -14,6 +14,7 @@ pub mod bytes;
 pub mod captures;
 pub mod chat;
 pub mod chrome_theme;
+pub mod command_actions;
 pub mod command_bar;
 pub mod config_folder;
 pub mod content_blocking;
