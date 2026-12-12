@@ -593,7 +593,7 @@ pub struct BrowserWindow {
     /// Tabs whose page another window took while this one showed it, with the page's picture once it comes: the
     /// window shows it faded until the tab is picked here again (`windows.rs`).
     moved_pages: HashMap<String, Option<std::sync::Arc<gpui::RenderImage>>>,
-    /// The Peek card over the page and the picture of the page behind it (`window/peek.rs`).
+    /// This window's Peek cards by owner tab.
     peek: peek::PeekState,
     /// The file viewer over the window, while a download shows in it.
     file_viewer: file_viewer::FileViewerState,
@@ -747,6 +747,7 @@ impl BrowserWindow {
                 }
             }
         });
+        cx.on_release(|this, cx| this.close_peeks(cx)).detach();
         let mut session = session;
         if let Some(storage) = &storage {
             session.set_today_groups(storage.load_today_groups());
@@ -1593,7 +1594,7 @@ impl BrowserWindow {
                 let url = if url.is_empty() { "about:blank" } else { url };
                 // A Space's pages keep the data of its profile; Favorites belong to every Space and keep the
                 // window's, as the Mac app's `createEngineTab` opens them.
-                let profile = if tab.is_favorite() { None } else { self.session.space_profile(tab.space_id()) };
+                let profile = self.session.tab_profile(&tab);
                 let profile_path = crate::profiles::path(profile.as_deref());
                 let size = (f32::from(size.width) as i32, f32::from(size.height) as i32);
                 // SAFETY: the surface's handle is live while the surface is.

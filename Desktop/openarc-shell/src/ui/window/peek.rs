@@ -3,12 +3,18 @@
 //! middle (`PageSurface::set_scale`), and the window paints the dimming and its corners over it. Showing another tab
 //! puts the card away with its page; showing the tab again brings it back in place.
 
-use gpui::{Bounds, Context, Pixels, Point, Subscription, Window, WindowHandle, point, prelude::*, px, size};
+use std::collections::HashMap;
+
+use gpui::{App, Bounds, Context, Pixels, Point, Subscription, Window, WindowHandle, point, prelude::*, px, size};
 
 use super::{BrowserWindow, windows};
-use crate::ui::{
-    motion::Animated,
-    peek::{self, PageProfile, PeekEvent, PeekPanel, PeekSpace, Placement},
+use crate::{
+    engine::PageId,
+    session::{Session, TabId},
+    ui::{
+        motion::Animated,
+        peek::{self, PageProfile, PeekEvent, PeekPanel, PeekSpace, Placement},
+    },
 };
 
 #[cfg(target_os = "macos")]
@@ -44,63 +50,104 @@ pub(super) fn peeks_link(page: crate::engine::PageId, from: &str, url: &str) -> 
     openarc_core::link_routing::peeks_link_from_pinned_tab(from, url, home.as_deref())
 }
 
-/// The window's Peek card and how far the page behind it has stepped back.
-pub(super) struct PeekState {
-    panel: Option<WindowHandle<PeekPanel>>,
-    panel_id: Option<gpui::EntityId>,
-    /// The tab whose page the card covers: showing another puts the card away until the tab shows again.
-    tab: Option<String>,
-    /// The card is put away while another tab shows.
+/// Each window keeps its own cards even when its session is shared with another window.
+pub(super) type PeekState = HashMap<TabId, Card>;
+
+pub(super) struct Card {
+    panel: WindowHandle<PeekPanel>,
+    id: gpui::EntityId,
+    state: CardState,
+    _events: Subscription,
+    _address: Subscription,
+    _release: Subscription,
+}
+
+struct CardState {
+    source: PageId,
+    directory: Option<String>,
+    url: String,
     hidden: bool,
+    closing: bool,
     /// 0 the page as it is, 1 stepped back and dimmed.
     back: Animated,
-    /// The card's address, for the Peek badge on its tab's row.
-    page_url: Option<String>,
-    _events: Option<Subscription>,
-    _address: Option<Subscription>,
 }
 
-impl Default for PeekState {
-    fn default() -> Self {
-        Self {
-            panel: None,
-            panel_id: None,
-            tab: None,
-            hidden: false,
-            back: Animated::new(0.),
-            page_url: None,
-            _events: None,
-            _address: None,
+impl CardState {
+    fn new(source: PageId, directory: Option<String>, url: String) -> Self {
+        Self { source, directory, url, hidden: false, closing: false, back: Animated::new(0.) }
+    }
+
+    /// A closed or handed-off page no longer owns a card, even if its row is still in the sidebar.
+    fn belongs_to(&self, session: &Session, tab: &str, page: Option<PageId>) -> bool {
+        page == Some(self.source) && session.tab(tab).is_some_and(|tab| session.tab_profile(tab) == self.directory)
+    }
+
+    /// Switching tabs skips both springs, even if the card was still opening.
+    fn set_hidden(&mut self, hidden: bool) -> bool {
+        if self.hidden == hidden || (!hidden && self.closing) {
+            return false;
         }
+        self.hidden = hidden;
+        self.back.jump(if hidden { 0. } else { 1. });
+        true
+    }
+}
+
+impl Card {
+    fn dispose(&self, cx: &mut App) {
+        windows::remove_page_owner(self.id, cx);
+        let panel = self.panel;
+        cx.defer(move |cx| {
+            panel
+                .update(cx, |panel, popup, _| {
+                    panel.close_page();
+                    popup.remove_window();
+                })
+                .ok();
+        });
     }
 }
 
 impl BrowserWindow {
-    /// The zoom commands while a Peek card shows over the shown tab: they zoom the card's page, as the Mac app's card
-    /// takes them, and the page behind keeps its zoom. False without a card.
+    fn shown_peek(&self) -> Option<&Card> {
+        let tab = self.session.shown_tab()?.id();
+        self.peek
+            .get(tab)
+            .filter(|card| !card.state.hidden && card.state.belongs_to(&self.session, tab, self.shown_page()))
+    }
+
     pub(super) fn zoom_peek(&mut self, step: crate::ui::zoom::Step, cx: &mut Context<Self>) -> bool {
-        let shown = self.session.shown_tab().map(|tab| tab.id().to_owned());
-        let Some(panel) = self.peek.panel.filter(|_| !self.peek.hidden && self.peek.tab == shown) else { return false };
-        panel.update(cx, |panel, _, cx| panel.zoom(step, cx)).is_ok()
+        let Some(card) = self.shown_peek() else { return false };
+        card.panel.update(cx, |panel, _, cx| panel.zoom(step, cx)).is_ok()
     }
-}
 
-impl BrowserWindow {
-    /// A Shift-clicked link of the window's page opens in Peek; another Shift-click replaces the card's page.
-    pub(crate) fn open_peek(&mut self, url: String, window: &mut Window, cx: &mut Context<Self>) {
+    /// The click and the focus change in a split can arrive in either order. A late click from a page
+    /// already put away must never load its address over the tab that replaced it.
+    pub(super) fn open_peek(&mut self, source: PageId, url: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.tabs_by_page.get(&source).cloned() else { return };
+        if self.pane_pages.contains(&source) && self.live_split().is_some_and(|group| group.tab_ids.contains(&tab)) {
+            self.focus_split_pane(&tab, window, cx);
+        }
+        if self.shown_page() != Some(source) || self.session.shown_tab().is_none_or(|shown| shown.id() != tab) {
+            return;
+        }
         if !crate::engine::switching::opens_small_windows() {
             self.open_in_new_tab(&url, window, cx);
             return;
         }
-        if let Some(panel) = self.peek.panel {
-            panel.update(cx, |panel, _, cx| panel.load(url, cx)).ok();
-            return;
+        self.sync_peeks(window, cx);
+        if let Some(card) = self.peek.get(&tab) {
+            if !card.state.closing && card.panel.update(cx, |panel, _, cx| panel.load(url.clone(), cx)).is_ok() {
+                return;
+            }
+            self.remove_peek(&tab, cx);
         }
-        let Some(tab) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };
-        self.present_peek(url, tab, window, cx);
+        let Some(owner) = self.session.tab(&tab) else { return };
+        let state = CardState::new(source, self.session.tab_profile(owner), url);
+        self.present_peek(state, tab, window, cx);
     }
 
-    fn present_peek(&mut self, url: String, tab: String, window: &mut Window, cx: &mut Context<Self>) {
+    fn present_peek(&mut self, mut state: CardState, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
         let Some(area) = self.split_area else { return };
         // The card's window covers the page's column of the window, top to bottom: the sidebar stays usable.
         let viewport = window.viewport_size();
@@ -112,12 +159,12 @@ impl BrowserWindow {
         #[cfg(not(target_os = "macos"))]
         let pointer_y = window.mouse_position().y;
         let placement = Placement { area: Bounds::new(point(px(0.), area.origin.y), area.size), pointer_y };
-        let profile = {
-            let tab = self.session.tab(&tab);
-            let directory =
-                tab.filter(|tab| !tab.is_favorite()).and_then(|tab| self.session.space_profile(tab.space_id()));
-            PageProfile { incognito: self.windows.incognito, path: crate::profiles::path(directory.as_deref()) }
-        };
+        let path = crate::profiles::path(state.directory.as_deref());
+        if state.directory.is_some() && path.is_none() {
+            return;
+        }
+        let profile = PageProfile { incognito: self.windows.incognito, path };
+        let url = state.url.clone();
         let options = gpui::WindowOptions {
             // On the browser window's display: GPUI places a window on the main one otherwise.
             display_id: window.display(cx).map(|display| display.id()),
@@ -149,6 +196,7 @@ impl BrowserWindow {
         let engine = self.engine.clone();
         let (sender, receiver) = async_channel::unbounded();
         let parent = crate::platform::native_view(window);
+        let owner = crate::platform::native_window(window);
         let opened = cx.open_window(options, move |popup, cx| {
             cx.new(|cx| PeekPanel::new(engine, url, profile, placement, spaces, receiver, popup, cx))
         });
@@ -169,6 +217,7 @@ impl BrowserWindow {
             if let Some(parent) = parent {
                 crate::platform::attach_child_window(parent, popup);
             }
+            crate::platform::own_popup(popup, owner, area.origin.x, px(0.));
             let focus = gpui::Focusable::focus_handle(panel, cx);
             popup.focus(&focus, cx);
             cx.entity()
@@ -182,70 +231,87 @@ impl BrowserWindow {
             sender,
             cx,
         );
-        self.peek._events = Some(cx.subscribe_in(&panel, window, |this, _, event: &PeekEvent, window, cx| {
-            this.peek_event(event.clone(), window, cx);
-        }));
-        // The row of the card's tab shows the card's site while its close button does not.
-        self.peek.page_url = Some(panel.read(cx).url().to_owned());
-        self.peek._address = Some(cx.observe(&panel, |this, panel, cx| {
-            let url = panel.read(cx).url().to_owned();
-            if this.peek.page_url.as_deref() != Some(url.as_str()) {
-                this.peek.page_url = Some(url);
+        let owner = tab.clone();
+        let events = cx.subscribe_in(&panel, window, move |this, panel, event: &PeekEvent, window, cx| {
+            this.peek_event(&owner, panel.entity_id(), event.clone(), window, cx);
+        });
+        let owner = tab.clone();
+        let address = cx.observe(&panel, move |this, panel, cx| {
+            let Some(card) = this.peek.get_mut(&owner).filter(|card| card.id == panel.entity_id()) else { return };
+            let url = panel.read(cx).url();
+            if card.state.url != url {
+                card.state.url = url.to_owned();
                 cx.notify();
             }
-        }));
+        });
+        let owner = tab.clone();
+        let id = panel.entity_id();
+        let release = cx.observe_release(&panel, move |this, _, cx| {
+            if this.peek.get(&owner).is_some_and(|card| card.id == id) {
+                this.remove_peek(&owner, cx);
+            }
+        });
         // Where the card cannot wait unseen it sprang out as it was made, before this heard it.
         if !cfg!(target_os = "macos") {
-            self.peek.back.set(1., peek::CARD_CLOSES);
+            state.back.set(1., peek::CARD_CLOSES);
         }
-        self.peek.panel = Some(handle);
-        self.peek.panel_id = Some(panel.entity_id());
-        self.peek.tab = Some(tab);
-        self.peek.hidden = false;
+        self.peek.insert(tab, Card { panel: handle, id, state, _events: events, _address: address, _release: release });
         cx.notify();
     }
 
-    fn peek_event(&mut self, event: PeekEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn peek_event(
+        &mut self,
+        tab: &str,
+        id: gpui::EntityId,
+        event: PeekEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(card) = self.peek.get_mut(tab).filter(|card| card.id == id) else { return };
+        if !card.state.belongs_to(&self.session, tab, self.pages.get(tab).map(|live| live.page)) {
+            self.remove_peek(tab, cx);
+            return;
+        }
+        let shown = !card.state.hidden && self.session.shown_tab().is_some_and(|shown| shown.id() == tab);
         match event {
-            // The page behind moves on the spring the card does not use.
-            PeekEvent::Opening => self.peek.back.set(1., peek::CARD_CLOSES),
-            PeekEvent::Closing => self.peek.back.set(0., peek::CARD_OPENS),
-            PeekEvent::Closed => {
-                // Undo, or Restore Last Closed Tab, opens the card again on the page it showed.
-                if let Some(url) =
-                    self.peek.panel.and_then(|panel| panel.update(cx, |panel, _, _| panel.url().to_owned()).ok())
-                {
-                    self.session.record_peek_closed(&url);
+            PeekEvent::Opening => {
+                if shown {
+                    card.state.back.set(1., peek::CARD_CLOSES);
                 }
-                self.remove_peek(cx);
             }
+            PeekEvent::Closing => {
+                card.state.closing = true;
+                card.state.back.set(0., peek::CARD_OPENS);
+            }
+            PeekEvent::Closed => {
+                self.session.record_peek_closed(tab, &card.state.url);
+                self.remove_peek(tab, cx);
+            }
+            // An Open In menu can return after its tab went away. Never apply it to the new tab.
+            _ if !shown => self.remove_peek(tab, cx),
             PeekEvent::OpenInTab(url) => {
-                self.dismiss_peek(cx);
-                self.session.open_tab(&url);
-                self.show_current_tab(window, cx);
-                self.schedule_save(cx);
+                self.remove_peek(tab, cx);
+                self.open_in_new_tab(&url, window, cx);
             }
             PeekEvent::OpenInSpace(url, space) => {
-                self.dismiss_peek(cx);
+                self.remove_peek(tab, cx);
+                if !self.session.spaces.iter().any(|item| item.id == space) {
+                    return;
+                }
                 if self.session.selected_space().id != space {
                     self.select_space(&space, window, cx);
                 }
-                self.session.open_tab(&url);
-                self.show_current_tab(window, cx);
-                self.schedule_save(cx);
+                self.open_in_new_tab(&url, window, cx);
             }
             PeekEvent::OpenInSplit(url) => {
-                let shown = self.session.shown_tab().map(|tab| tab.id().to_owned());
-                self.dismiss_peek(cx);
+                self.remove_peek(tab, cx);
                 let opened = self.session.open_tab(&url);
-                if let Some(shown) = shown {
-                    self.session.open_in_split_at(
-                        &opened,
-                        &shown,
-                        crate::session::SplitInsertion::After,
-                        openarc_core::sync::model::CoreTabSplitOrientation::Horizontal,
-                    );
-                }
+                self.session.open_in_split_at(
+                    &opened,
+                    tab,
+                    crate::session::SplitInsertion::After,
+                    openarc_core::sync::model::CoreTabSplitOrientation::Horizontal,
+                );
                 self.show_current_tab(window, cx);
                 self.schedule_save(cx);
             }
@@ -253,80 +319,140 @@ impl BrowserWindow {
         cx.notify();
     }
 
-    /// The card leaves at once, its page with it, and the page behind comes back as it is.
-    fn dismiss_peek(&mut self, cx: &mut Context<Self>) {
-        if let Some(panel) = self.peek.panel {
-            panel.update(cx, |panel, _, _| panel.close_page()).ok();
+    fn remove_peek(&mut self, tab: &str, cx: &mut Context<Self>) {
+        if let Some(card) = self.peek.remove(tab) {
+            card.dispose(cx);
+            cx.notify();
         }
-        self.remove_peek(cx);
-        self.peek.back.jump(0.);
     }
 
-    fn remove_peek(&mut self, cx: &mut Context<Self>) {
-        self.peek._events = None;
-        self.peek._address = None;
-        self.peek.page_url = None;
-        self.peek.tab = None;
-        self.peek.hidden = false;
-        if let Some(id) = self.peek.panel_id.take() {
-            windows::remove_page_owner(id, cx);
+    pub(super) fn close_peeks(&mut self, cx: &mut App) {
+        for (_, card) in self.peek.drain() {
+            card.dispose(cx);
         }
-        if let Some(panel) = self.peek.panel.take() {
-            cx.defer(move |cx| {
-                panel.update(cx, |_, window, _| window.remove_window()).ok();
-            });
-        }
-        cx.notify();
     }
 
-    /// Each frame: the page behind keeps moving, and a card whose tab the window no longer shows is put away with
-    /// its page, as the AppKit interface's `hideForOtherTab`; it comes back in place, without its opening motion,
-    /// once the tab shows again.
     pub(super) fn track_peek(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.peek.back.is_running() {
+        self.sync_peeks(window, cx);
+        if !self.peek.is_empty() && self.shown_peek().is_some_and(|card| card.state.back.is_running()) {
             window.request_animation_frame();
         }
-        let Some(panel) = self.peek.panel else { return };
-        let shown = self.session.shown_tab().map(|tab| tab.id().to_owned());
-        let away = self.peek.tab != shown;
-        if away == self.peek.hidden {
+    }
+
+    fn sync_peeks(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.peek.is_empty() {
             return;
         }
-        self.peek.hidden = away;
-        self.peek.back.jump(if away { 0. } else { 1. });
-        let parent = crate::platform::native_view(window);
-        cx.defer(move |cx| {
-            panel
-                .update(cx, |panel, popup, cx| {
-                    if away {
-                        crate::platform::put_away_child_window(popup);
-                    } else {
-                        if let Some(parent) = parent {
-                            crate::platform::bring_back_child_window(parent, popup);
-                        }
-                        panel.focus_page(popup, cx);
+        let shown = self.session.shown_tab().map(|tab| tab.id());
+        self.peek.retain(|tab, card| {
+            if !card.state.belongs_to(&self.session, tab, self.pages.get(tab).map(|live| live.page)) {
+                card.dispose(cx);
+                return false;
+            }
+            let visible = shown == Some(tab.as_str());
+            if card.state.set_hidden(!visible) {
+                let handle = card.panel;
+                let tab = tab.clone();
+                cx.defer_in(window, move |this, window, cx| {
+                    if this.peek.get(&tab).is_none_or(|card| card.panel != handle || card.state.hidden == visible) {
+                        return;
                     }
-                })
-                .ok();
+                    handle
+                        .update(cx, |panel, popup, cx| {
+                            panel.set_visible(visible, window, this.split_area, popup, cx);
+                        })
+                        .ok();
+                });
+            }
+            true
         });
     }
 
-    /// The address in the card over `tab`'s page, shown or put away with its tab (`peekPagesByTabID`): its row shows
-    /// a Peek badge with the site's icon.
+    /// Every tab with a card keeps its own badge, including while the card is put away.
     pub(super) fn peek_page(&self, tab: &str) -> Option<&str> {
-        self.peek.panel.as_ref()?;
-        (self.peek.tab.as_deref() == Some(tab)).then(|| self.peek.page_url.as_deref().unwrap_or_default())
+        self.peek.get(tab).filter(|card| !card.state.closing).map(|card| card.state.url.as_str())
     }
 
     /// The page behind the card while it steps back, in its frame of `width` x `height`: how far its view shows from
     /// the frame's corner, how large, and how much of it shows through the dimming.
     pub(super) fn peek_page_behind(&self, width: Pixels, height: Pixels) -> Option<(Point<Pixels>, f32, f32)> {
-        let back = self.peek.back.value();
+        let back = self.shown_peek()?.state.back.value();
         if back == 0. {
             return None;
         }
         let scale = 1. - (1. - peek::PAGE_SCALE) * back;
         let opacity = 1. - (1. - peek::PAGE_OPACITY) * back;
         Some((point(width * ((1. - scale) / 2.), height * ((1. - scale) / 2.)), scale, opacity))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn switching_spaces_keeps_each_card_and_skips_the_opening_spring() {
+        let mut session = Session::new(None);
+        let c = session.open_page_tab("https://example.org/c", true);
+        let space = session.create_space("Work", None, None).unwrap();
+        assert!(session.set_space_profile(&space, "Profile 1"));
+        let d = session.open_page_tab("https://example.org/d", true);
+        let mut first = CardState::new(1, None, "https://example.org/peek-c".into());
+        let mut second = CardState::new(2, Some("Profile 1".into()), "https://example.org/peek-d".into());
+
+        assert!(first.set_hidden(true));
+        assert!(first.belongs_to(&session, &c, Some(1)));
+        assert!(second.belongs_to(&session, &d, Some(2)));
+        assert!(!first.belongs_to(&session, &d, Some(2)));
+        assert_eq!(first.back.value(), 0.);
+
+        session.select_tab(&c);
+        assert!(second.set_hidden(true));
+        assert!(first.set_hidden(false));
+        assert_eq!(first.url, "https://example.org/peek-c");
+        assert_eq!(first.back.value(), 1.);
+        assert!(!first.back.is_running());
+        assert!(!first.set_hidden(false));
+        assert_eq!(second.url, "https://example.org/peek-d");
+        assert_eq!(second.back.value(), 0.);
+        second.closing = true;
+        assert!(!second.set_hidden(false));
+        assert_eq!(first.back.value(), 1.);
+    }
+
+    #[test]
+    fn a_hidden_card_expires_with_its_page_tab_or_profile() {
+        let mut session = Session::new(None);
+        let tab = session.open_page_tab("https://example.org/c", true);
+        let space = session.selected_space().id.clone();
+        let mut card = CardState::new(1, None, "https://example.org/peek".into());
+        card.set_hidden(true);
+        assert!(card.belongs_to(&session, &tab, Some(1)));
+        assert!(!card.belongs_to(&session, &tab, None));
+        assert!(!card.belongs_to(&session, &tab, Some(2)));
+        assert!(session.set_space_profile(&space, "Profile 1"));
+        assert!(!card.belongs_to(&session, &tab, Some(1)));
+        assert!(session.set_space_profile(&space, crate::profiles::WINDOW_PROFILE));
+        assert!(session.close_tab(&tab));
+        assert!(!card.belongs_to(&session, &tab, Some(1)));
+    }
+
+    #[test]
+    fn undo_remembers_the_owner_when_a_close_finishes_on_another_tab() {
+        let mut session = Session::new(None);
+        let tab = session.open_page_tab("https://example.org/c", true);
+        let space = session.selected_space().id.clone();
+        session.set_space_profile(&space, "Profile 1");
+        session.create_space("Other", None, None).unwrap();
+        session.open_page_tab("https://example.org/d", true);
+        session.record_peek_closed(&tab, "https://example.org/peek");
+        let crate::session::UndoStep::ReopenPeek { tab: owner, directory, url } =
+            session.take_undo(false).unwrap().step
+        else {
+            panic!("expected a Peek close");
+        };
+        assert_eq!(owner, tab);
+        assert_eq!(directory.as_deref(), Some("Profile 1"));
+        assert_eq!(url, "https://example.org/peek");
     }
 }

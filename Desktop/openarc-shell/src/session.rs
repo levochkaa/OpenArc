@@ -1093,6 +1093,11 @@ impl Session {
         }
     }
 
+    /// A Favorite belongs to every Space and uses the window's profile.
+    pub fn tab_profile(&self, tab: &Tab) -> Option<String> {
+        if tab.is_favorite() { None } else { self.space_profile(tab.space_id()) }
+    }
+
     /// The profile a Space's pages use, by folder name; `None` is the window's own.
     pub fn space_profile(&self, space_id: &str) -> Option<String> {
         self.spaces

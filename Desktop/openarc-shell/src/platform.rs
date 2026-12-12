@@ -657,30 +657,31 @@ pub fn attach_child_window(parent: *mut c_void, child: &Window) {
     let _ = (parent, child);
 }
 
-/// Takes a child window ([`attach_child_window`]) off the screen, keeping it, where the platform has child windows
-/// (macOS).
+/// Takes a child window off the screen without destroying its page.
 pub fn put_away_child_window(child: &Window) {
     #[cfg(target_os = "macos")]
     if let Some(child) = ns_view(child) {
         // SAFETY: the child's own view of a live window, on the main thread.
         unsafe { openarc_native::put_away_child_window(child) };
     }
-    #[cfg(not(target_os = "macos"))]
-    let _ = child;
+    #[cfg(any(windows, target_os = "linux"))]
+    openarc_native::overlay::set_visible(native_window(child) as usize as u64, false);
 }
 
-/// Shows a child window put away by [`put_away_child_window`] over the window of `parent` again, taking the keyboard
-/// without bringing the app forward (macOS).
-pub fn bring_back_child_window(parent: *mut c_void, child: &Window) {
+/// Shows a child window put away by [`put_away_child_window`] over its parent again.
+pub fn bring_back_child_window(parent: &Window, child: &Window) {
     #[cfg(target_os = "macos")]
     if let Some(child) = ns_view(child)
-        && !parent.is_null()
+        && let Some(parent) = ns_view(parent)
     {
         // SAFETY: the caller's view of a live window and the child's own view, on the main thread.
         unsafe { openarc_native::bring_back_child_window(parent, child) };
     }
-    #[cfg(not(target_os = "macos"))]
-    let _ = (parent, child);
+    #[cfg(any(windows, target_os = "linux"))]
+    {
+        let _ = parent;
+        openarc_native::overlay::set_visible(native_window(child) as usize as u64, true);
+    }
 }
 
 /// Closes a window as its close button does: it may refuse, as a window asking first does. The close waits until no

@@ -95,7 +95,7 @@ pub enum UndoStep {
     /// The steps of one command, as Clear's closes: Undo takes them back last first.
     Steps(Vec<UndoStep>),
     /// Opens a closed Peek card on its page again, as the Mac app's `registerPeekReopenUndo`.
-    ReopenPeek(String),
+    ReopenPeek { tab: TabId, directory: Option<String>, url: String },
 }
 
 #[derive(Clone, Debug)]
@@ -226,9 +226,12 @@ impl Session {
     }
 
     /// The person closed a Peek card on `url`: Undo, or Restore Last Closed Tab, opens it again.
-    pub fn record_peek_closed(&mut self, url: &str) {
+    pub fn record_peek_closed(&mut self, tab: &str, url: &str) {
         if self.undo.records() && !url.is_empty() && url != "about:blank" {
-            self.undo.push(UndoEntry { name: PEEK_CLOSE, step: UndoStep::ReopenPeek(url.to_owned()), batch: None });
+            let Some(owner) = self.tab(tab) else { return };
+            let step =
+                UndoStep::ReopenPeek { tab: tab.to_owned(), directory: self.tab_profile(owner), url: url.to_owned() };
+            self.undo.push(UndoEntry { name: PEEK_CLOSE, step, batch: None });
         }
     }
 

@@ -109,8 +109,13 @@ impl BrowserWindow {
                 self.session.apply_arrangement(&target, &changed);
                 Some(UndoStep::Arrange { target: changed, changed: target })
             }
-            UndoStep::ReopenPeek(url) => {
-                self.open_peek(url, window, cx);
+            UndoStep::ReopenPeek { tab, directory, url } => {
+                // Never steal the tab back from another window or replace a newer card on it.
+                let source = self.pages.get(&tab)?.page;
+                if self.session.tab_profile(self.session.tab(&tab)?) == directory && !self.peek.contains_key(&tab) {
+                    self.select_tab(&tab, window, cx);
+                    self.open_peek(source, url, window, cx);
+                }
                 None
             }
             UndoStep::Steps(steps) => {

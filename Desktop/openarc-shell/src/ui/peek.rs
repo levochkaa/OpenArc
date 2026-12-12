@@ -114,6 +114,7 @@ pub struct PeekPanel {
     /// 0 the strip, 1 the card in place.
     progress: Animated,
     closing: bool,
+    hidden: bool,
     /// The card's page as it was when the card started closing, which shrinks with it.
     picture: Option<Arc<RenderImage>>,
     /// The card waits, unseen, for its page's document to arrive, so it springs out with the page drawn in it rather
@@ -146,6 +147,7 @@ impl PeekPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        cx.on_release(|this, _| this.close_page()).detach();
         let events = cx.spawn_in(window, async move |this, cx| {
             while let Ok(event) = events.recv().await {
                 // In its own window, as `BrowserWindow::new`'s events.
@@ -168,6 +170,7 @@ impl PeekPanel {
             card,
             progress,
             closing: false,
+            hidden: false,
             picture: None,
             // Elsewhere the card's window cannot be unseen: it springs out at once.
             waiting: cfg!(target_os = "macos"),
@@ -215,7 +218,7 @@ impl PeekPanel {
         cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(settle).await;
             this.update_in(cx, |this, window, cx| {
-                if !this.closing {
+                if this.find_bar.is_none() {
                     this.focus_page(window, cx);
                 }
             })
@@ -265,6 +268,48 @@ impl PeekPanel {
         self.page.as_ref().is_some_and(|(own, _)| *own == page)
     }
 
+    /// Switching tabs keeps the live document, zoom and find bar. Finish a pending opening out of sight:
+    /// neither the document timer nor the spring should run again when the tab comes back.
+    pub(super) fn set_visible(
+        &mut self,
+        visible: bool,
+        parent: &Window,
+        area: Option<Bounds<Pixels>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.hidden = !visible;
+        if self.hidden {
+            crate::platform::put_away_child_window(window);
+            if !self.closing {
+                self.waiting = false;
+                self._opening = None;
+                self.progress.jump(1.);
+            }
+        } else if !self.closing {
+            if let Some(area) = area {
+                self.placement.area = Bounds::new(point(px(0.), area.origin.y), area.size);
+                self.card = card_frame(self.placement.area);
+                let origin = parent.bounds().origin + point(area.origin.x, px(0.));
+                let bounds = Bounds::new(origin, size(area.size.width, parent.viewport_size().height));
+                crate::platform::place_window(window, bounds);
+                crate::platform::own_popup(window, crate::platform::native_window(parent), area.origin.x, px(0.));
+            }
+            #[cfg(target_os = "macos")]
+            if let Some(view) = crate::platform::native_view(window) {
+                // SAFETY: the card's own live window, on the main thread.
+                unsafe { openarc_native::pip::set_window_alpha(view, 1.) };
+            }
+            crate::platform::bring_back_child_window(parent, window);
+            if let Some((bar, _)) = &self.find_bar {
+                window.focus(&bar.focus_handle(cx), cx);
+            } else {
+                self.focus_page(window, cx);
+            }
+        }
+        cx.notify();
+    }
+
     /// Another Shift-click replaces the card's page.
     pub fn load(&mut self, url: String, cx: &mut Context<Self>) {
         if self.closing {
@@ -279,9 +324,9 @@ impl PeekPanel {
 
     fn page_event(&mut self, event: PageEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
-            PageEvent::AddressChanged(page, url) if url != "about:blank" => {
+            PageEvent::AddressChanged(page, url) if self.owns_page(page) && url != "about:blank" => {
                 self.url = url;
-                if self.waiting && self._opening.is_none() && self.owns_page(page) {
+                if self.waiting && self._opening.is_none() {
                     self._opening = Some(cx.spawn_in(window, async move |this, cx| {
                         cx.background_executor().timer(OPENS_AFTER_DOCUMENT).await;
                         this.update_in(cx, |this, window, cx| this.start_opening(window, cx)).ok();
@@ -295,17 +340,17 @@ impl PeekPanel {
                     surface.page_created();
                 }
             }
-            PageEvent::Closed(page) => {
-                if self.owns_page(page) {
-                    self.page = None;
-                }
+            PageEvent::Closed(page) if self.owns_page(page) => {
+                self.page = None;
+                self.closing = true;
+                cx.emit(PeekEvent::Closed);
             }
             // A crashed page would leave an empty card: it closes, as the Mac app's does
             // (`BrowserPeekChromePageDelegate`), without a picture of the page to shrink.
             PageEvent::RenderProcessGone { page, .. } if self.owns_page(page) && !self.closing => {
                 self.closing = true;
                 cx.emit(PeekEvent::Closing);
-                if crate::ui::motion::reduce_motion() {
+                if self.hidden || crate::ui::motion::reduce_motion() {
                     self.finish(cx);
                 } else {
                     self.start_closing(cx);
@@ -318,7 +363,17 @@ impl PeekPanel {
                     bar.update(cx, |bar, cx| bar.set_matches(matches, active, cx));
                 }
             }
-            PageEvent::DialogRequested { page, dialog, kind, message, default_text, origin } if self.owns_page(page) => {
+            PageEvent::DialogRequested { page, dialog, kind, message, default_text, origin }
+                if self.owns_page(page) =>
+            {
+                if self.hidden || self.closing {
+                    if kind == crate::engine::PageDialogKind::SignIn {
+                        self.engine.answer_sign_in(dialog, None);
+                    } else {
+                        self.engine.answer_dialog(dialog, false, None);
+                    }
+                    return;
+                }
                 crate::ui::dialogs::answer_page_dialog(
                     self.engine.clone(),
                     dialog,
@@ -393,7 +448,7 @@ impl PeekPanel {
     /// chosen takes the page as a tab, as AppKit's Open as Tab menu does.
     fn show_open_in(&mut self, position: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         use openarc_native::MenuItem;
-        if self.closing || self.url.is_empty() || self.url == "about:blank" || self.spaces.is_empty() {
+        if self.hidden || self.closing || self.url.is_empty() || self.url == "about:blank" || self.spaces.is_empty() {
             return;
         }
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
@@ -406,7 +461,7 @@ impl PeekPanel {
             let Some(space) = chosen.checked_sub(1).and_then(|index| spaces.get(index)) else { return };
             let space = space.id.clone();
             this.update(cx, |this, cx| {
-                if !this.closing {
+                if !this.closing && !this.hidden {
                     this.closing = true;
                     cx.emit(PeekEvent::OpenInSpace(this.url.clone(), space));
                 }
@@ -416,7 +471,10 @@ impl PeekPanel {
         .detach();
     }
 
-    pub fn focus_page(&self, window: &mut Window, cx: &mut Context<Self>) {
+    fn focus_page(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.hidden || self.closing {
+            return;
+        }
         let focus =
             self.page.as_ref().map_or_else(|| self.focus_handle.clone(), |(_, surface)| surface.focus_handle(cx));
         window.focus(&focus, cx);
@@ -430,7 +488,7 @@ impl PeekPanel {
         }
         self.closing = true;
         cx.emit(PeekEvent::Closing);
-        if crate::ui::motion::reduce_motion() {
+        if self.hidden || crate::ui::motion::reduce_motion() {
             self.finish(cx);
             return;
         }
@@ -482,7 +540,7 @@ impl PeekPanel {
     }
 
     fn open_in_tab(&mut self, cx: &mut Context<Self>) {
-        if self.closing || self.url.is_empty() || self.url == "about:blank" {
+        if self.hidden || self.closing || self.url.is_empty() || self.url == "about:blank" {
             return;
         }
         self.closing = true;
@@ -490,7 +548,7 @@ impl PeekPanel {
     }
 
     fn open_in_split(&mut self, cx: &mut Context<Self>) {
-        if self.closing || self.url.is_empty() || self.url == "about:blank" {
+        if self.hidden || self.closing || self.url.is_empty() || self.url == "about:blank" {
             return;
         }
         self.closing = true;

@@ -1145,7 +1145,7 @@ fn open_peek(page: PageId, url: String, cx: &mut App) {
         .find(|entry| entry.view.upgrade().is_some_and(|view| view.read(cx).owns_page(page)))
         .map(|entry| entry.handle);
     if let Some(owner) = owner {
-        owner.update(cx, |view, window, cx| view.open_peek(url, window, cx)).ok();
+        owner.update(cx, |view, window, cx| view.open_peek(page, url, window, cx)).ok();
     }
 }
 
