@@ -13,6 +13,8 @@ pub enum ShareKind {
     Space,
     Folder,
     Quote,
+    Easel,
+    Boost,
 }
 
 impl ShareKind {
@@ -21,6 +23,8 @@ impl ShareKind {
             Self::Space => "space",
             Self::Folder => "folder",
             Self::Quote => "quote",
+            Self::Easel => "easel",
+            Self::Boost => "boost",
         }
     }
 
@@ -29,6 +33,8 @@ impl ShareKind {
             "space" => Some(Self::Space),
             "folder" => Some(Self::Folder),
             "quote" => Some(Self::Quote),
+            "easel" => Some(Self::Easel),
+            "boost" => Some(Self::Boost),
             _ => None,
         }
     }
@@ -61,7 +67,7 @@ impl ShareCollection {
     }
 }
 
-/// What anyone with a Space or folder link reads, to add it (`BrowserSharedContent`).
+/// What anyone with a link reads, to add it (`BrowserSharedContent`): a Space's or folder's tree, or a Boost.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SharedContent {
     pub id: String,
@@ -70,6 +76,10 @@ pub struct SharedContent {
     pub icon: Option<String>,
     pub colors: Vec<String>,
     pub items: Vec<CoreShareItem>,
+    /// The link's page.
+    pub page_url: Option<String>,
+    /// A Boost as the sync protocol writes it.
+    pub boost: Option<Value>,
 }
 
 impl SharedContent {
@@ -132,15 +142,10 @@ impl ShareServer {
         if (200..300).contains(&status) { Ok(answer) } else { Err(ShareError::from_answer(status, &answer)) }
     }
 
-    /// Publishes, or updates the link the same Space or folder has.
-    pub fn publish(
-        &self,
-        kind: ShareKind,
-        collection: &ShareCollection,
-        session: &AuthSession,
-    ) -> Result<SharedLink, ShareError> {
+    /// Publishes a request the core wrote (an Easel's or a Boost's), or updates the link it has.
+    pub fn publish_json(&self, body: Value, session: &AuthSession) -> Result<SharedLink, ShareError> {
         let token = self.checked(session)?;
-        let answer = self.call("POST", "/v1/shares", Some(publish_body(kind, collection)), Some(token))?;
+        let answer = self.call("POST", "/v1/shares", Some(body), Some(token))?;
         SharedLink::from_json(&answer).ok_or(ShareError::Unreachable)
     }
 
@@ -187,7 +192,7 @@ impl ShareServer {
 }
 
 /// `SharePublishRequest` for a Space or folder.
-fn publish_body(kind: ShareKind, collection: &ShareCollection) -> Value {
+pub fn publish_body(kind: ShareKind, collection: &ShareCollection) -> Value {
     let data_url = |png: &Vec<u8>| openarc_core::share::png_data_url(png);
     let items: Vec<Value> = collection
         .items
@@ -250,6 +255,8 @@ fn shared_content(body: &Value) -> Option<SharedContent> {
             .map(|colors| colors.iter().filter_map(Value::as_str).map(str::to_owned).collect())
             .unwrap_or_default(),
         items,
+        page_url: text(body, "shareURL"),
+        boost: body.get("boost").filter(|boost| boost.is_object()).cloned(),
     })
 }
 

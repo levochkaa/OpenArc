@@ -17,6 +17,14 @@ import Foundation
         self.openAccountSettings = openAccountSettings
     }
 
+    /// A server from before Easel and Boost links refuses their kind.
+    static func isUnsupportedKind(_ error: Error, of request: BrowserShareRequest) -> Bool {
+        guard request.kind == .easel || request.kind == .boost,
+              case .rejected(let message) = error as? BrowserShareError
+        else { return false }
+        return message?.hasPrefix("kind") ?? false
+    }
+
     // MARK: Internal
 
     /// Publishes a Space or folder after asking, then copies its link.
@@ -35,6 +43,10 @@ import Foundation
                 confirm: BrowserStrings.shareOpenSettings,
                 in: window,
             ) { [openAccountSettings] in openAccountSettings() }
+            return
+        }
+        if kind == .easel || kind == .boost {
+            shareDocument(kind, sourceID: sourceID, model: model, store: store, window: window)
             return
         }
         let collection = kind == .folder
@@ -72,13 +84,9 @@ import Foundation
         }
     }
 
-    /// Reads a shared Space or folder and adds it after asking.
+    /// Reads a shared link and adds it after asking: a Space, a folder or a Boost. An Easel's link opens its page.
     func addShared(id: String, model: BrowserChromeModel, store: BrowserShareStore, window: NSWindow?) {
         guard !isBusy else { return }
-        guard model.canImportSidebar, model.supportsSpaces else {
-            tell(BrowserStrings.shareAddUnavailable, detail: nil, in: window)
-            return
-        }
         isBusy = true
         Task { [weak self] in
             let content: Result<BrowserSharedContent, Error>
@@ -90,17 +98,113 @@ import Foundation
             guard let self else { return }
             isBusy = false
             switch content {
-            case .failure(let error):
-                let removed = (error as? BrowserShareError) == .notFound
-                tell(
-                    removed ? BrowserStrings.shareRemovedTitle : BrowserStrings.shareAddFailed,
-                    detail: removed ? BrowserStrings.shareRemovedDetail : BrowserShareStore.message(for: error),
-                    in: window,
-                )
-            case .success(let content) where content.kind == .quote || content.tabCount == 0:
-                tell(BrowserStrings.shareRemovedTitle, detail: BrowserStrings.shareRemovedDetail, in: window)
-            case .success(let content):
-                confirmAdding(content, model: model, window: window)
+            case .success(let content) where content.kind == .boost:
+                confirmAddingBoost(content, model: model, window: window)
+            case .success(let content) where content.kind == .easel:
+                if let url = content.pageURL { model.openURLInNewTab(url) }
+            default:
+                addSharedTabs(content, model: model, window: window)
+            }
+        }
+    }
+
+    /// An Easel's view-only link or a Boost's: asks, publishes, then copies the link.
+    private func shareDocument(
+        _ kind: BrowserShareKind,
+        sourceID: String,
+        model: BrowserChromeModel,
+        store: BrowserShareStore,
+        window: NSWindow?,
+    ) {
+        let document = kind == .easel ? model.easelShareDocument(id: sourceID) : model.boostShareDocument(id: sourceID)
+        guard let document else {
+            tell(BrowserStrings.shareNothingTitle, detail: BrowserStrings.shareNothingDetail(kind), in: window)
+            return
+        }
+        isBusy = true
+        Task { [weak self] in
+            if store.loadState == .idle {
+                await store.refresh()
+            }
+            guard let self else { return }
+            isBusy = false
+            let previous = store.link(forSourceID: document.sourceID, kind: kind)
+            ask(
+                BrowserStrings.shareConfirmTitle(document.title),
+                detail: BrowserStrings.shareConfirmDocumentDetail(document, sharedOn: previous?.updatedAt),
+                confirm: BrowserStrings.shareConfirmAction,
+                in: window,
+            ) { [weak self] in
+                self?.publish(.document(document), store: store, model: model, window: window)
+            }
+        }
+    }
+
+    private func addSharedTabs(
+        _ content: Result<BrowserSharedContent, Error>,
+        model: BrowserChromeModel,
+        window: NSWindow?,
+    ) {
+        guard model.canImportSidebar, model.supportsSpaces else {
+            tell(BrowserStrings.shareAddUnavailable, detail: nil, in: window)
+            return
+        }
+        switch content {
+        case .failure(let error):
+            let removed = (error as? BrowserShareError) == .notFound
+            tell(
+                removed ? BrowserStrings.shareRemovedTitle : BrowserStrings.shareAddFailed,
+                detail: removed ? BrowserStrings.shareRemovedDetail : BrowserShareStore.message(for: error),
+                in: window,
+            )
+        case .success(let content) where content.kind == .quote || content.tabCount == 0:
+            tell(BrowserStrings.shareRemovedTitle, detail: BrowserStrings.shareRemovedDetail, in: window)
+        case .success(let content):
+            confirmAdding(content, model: model, window: window)
+        }
+    }
+
+    /// A shared Boost: added after asking, and a Boost with JavaScript asks whether to keep it.
+    private func confirmAddingBoost(_ content: BrowserSharedContent, model: BrowserChromeModel, window: NSWindow?) {
+        guard let json = content.boostJSON, !model.isIncognito,
+              let host = coreBoostFromShare(boostJson: json, syncId: "", keepsJavaScript: true)?.host
+        else {
+            tell(BrowserStrings.shareAddBoostUnavailable, detail: nil, in: window)
+            return
+        }
+        let hasJavaScript = coreBoostFromShare(boostJson: json, syncId: "", keepsJavaScript: true)
+            .map { !$0.javaScript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? false
+        let add = { [weak self, weak model] (keepsJavaScript: Bool) in
+            guard let model else { return }
+            guard model.addSharedBoost(json: json, keepsJavaScript: keepsJavaScript) != nil else {
+                self?.tell(BrowserStrings.shareAddFailed, detail: nil, in: window)
+                return
+            }
+            model.viewBoosts()
+            window?.makeKeyAndOrderFront(nil)
+        }
+        guard hasJavaScript else {
+            ask(
+                BrowserStrings.shareAddTitle(content.title ?? host),
+                detail: String(format: BrowserStrings.shareAddBoostFormat, host),
+                confirm: BrowserStrings.shareAddBoostAction,
+                in: window,
+            ) { add(false) }
+            return
+        }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(format: BrowserStrings.shareAddBoostScriptTitleFormat, host)
+        alert.informativeText = String(format: BrowserStrings.shareAddBoostScriptDetailFormat, host)
+        alert.addButton(withTitle: BrowserStrings.shareAddBoostWithoutScript)
+        alert.addButton(withTitle: BrowserStrings.shareCancel)
+        let withScript = alert.addButton(withTitle: BrowserStrings.shareAddBoostWithScript)
+        withScript.hasDestructiveAction = true
+        present(alert, in: window) { response in
+            switch response {
+            case .alertFirstButtonReturn: add(false)
+            case .alertThirdButtonReturn: add(true)
+            default: break
             }
         }
     }
@@ -122,6 +226,15 @@ import Foundation
             guard let self else { return }
             isBusy = false
             switch result {
+            case .failure(let error) where Self.isUnsupportedKind(error, of: request):
+                tell(
+                    request.kind == .easel
+                        ? BrowserStrings.shareUnavailableEasel
+                        : BrowserStrings
+                            .shareUnavailableBoost,
+                    detail: BrowserStrings.shareUnavailableDetail,
+                    in: window,
+                )
             case .failure(let error):
                 tell(BrowserStrings.shareFailed, detail: BrowserShareStore.message(for: error), in: window)
             case .success(let link):
@@ -182,6 +295,9 @@ import Foundation
                 return
             }
             model.selectSpace(id: added.id)
+        case .boost,
+             .easel:
+            return
         }
         window?.makeKeyAndOrderFront(nil)
     }

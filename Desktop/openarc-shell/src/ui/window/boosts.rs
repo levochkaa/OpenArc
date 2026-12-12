@@ -107,6 +107,16 @@ pub(crate) trait BoostsHost: Sized + 'static {
         let _ = (text, cx);
     }
 
+    /// Whether the window publishes Boost links: the browser window does, an installed site's does not.
+    fn boost_can_share(&self) -> bool {
+        false
+    }
+
+    /// Share Boost…: publishes the Boost's link; nothing in a window that cannot.
+    fn share_boost(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let _ = (id, window, cx);
+    }
+
     fn apply_boost_refreshes(&self, pages: &[crate::engine::PageId], refreshes: Vec<CoreBoostRefresh>) {
         for (page, refresh) in pages.iter().zip(refreshes) {
             match refresh {
@@ -278,11 +288,16 @@ pub(crate) trait BoostsHost: Sized + 'static {
         };
         let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
         let store = self.boosts_store();
+        let can_share = self.boost_can_share();
         let editor_target = target.clone();
         let opened = cx.open_window(options, move |popup, cx| {
             crate::platform::make_popover_window(popup);
             crate::platform::attach_child_window(parent, popup);
-            cx.new(|cx| BoostEditor::new(editor_target, store, height, cx))
+            cx.new(|cx| {
+                let mut editor = BoostEditor::new(editor_target, store, height, cx);
+                editor.can_share = can_share;
+                editor
+            })
         });
         let handle = match opened {
             Ok(handle) => handle,
@@ -327,6 +342,7 @@ pub(crate) trait BoostsHost: Sized + 'static {
             BoostEditorEvent::StopZap => self.stop_zapping(cx),
             BoostEditorEvent::Rename => self.rename_boost(&target, window, cx),
             BoostEditorEvent::Delete => self.confirm_delete_boost(&target.id, window, cx),
+            BoostEditorEvent::Share => self.share_boost(&target.id, window, cx),
             BoostEditorEvent::Layout => {}
         }
         self.sync_boost_editor(window, cx);
@@ -734,6 +750,14 @@ impl BoostsHost for BrowserWindow {
         self.show_page_tool_note(text, cx);
     }
 
+    fn boost_can_share(&self) -> bool {
+        true
+    }
+
+    fn share_boost(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.share(crate::share::ShareKind::Boost, id, window, cx);
+    }
+
     fn boosts_state(&mut self) -> &mut BoostsState {
         &mut self.boosts_state
     }
@@ -765,6 +789,13 @@ impl BoostsHost for BrowserWindow {
 }
 
 impl BrowserWindow {
+    /// The control file's `boost-shuffle`: Shuffle in the open editor's title menu.
+    pub(super) fn shuffle_open_boost(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(view) = self.boosts_state.editor.as_ref().map(|editor| editor.view.clone()) else { return false };
+        view.update(cx, |editor, cx| editor.shuffle(cx));
+        true
+    }
+
     /// Pages run their site's Boost as each document starts, from the app's Boosts.
     pub(super) fn install_boost_scripts(&self) {
         let store = self.boosts.clone();
@@ -951,7 +982,7 @@ impl BrowserWindow {
         div().flex_none().relative().w(px(width)).h(px(56.)).child(row).into_any_element()
     }
 
-    /// A Boost's menu in the Library: Rename…, Turn Off or On, Delete….
+    /// A Boost's menu in the Library: Rename…, Turn Off or On, Share Boost…, Delete….
     fn show_boost_menu(
         &mut self,
         id: &str,
@@ -967,6 +998,7 @@ impl BrowserWindow {
             let menu = vec![
                 MenuItem::new("Rename…", true),
                 MenuItem::new(if enabled { "Turn Off" } else { "Turn On" }, true),
+                MenuItem::new(crate::ui::settings::strings::t("browser.share.boost"), true),
                 MenuItem::separator(),
                 MenuItem::new("Delete…", true),
             ];
@@ -974,7 +1006,8 @@ impl BrowserWindow {
             this.update_in(cx, |this, window, cx| match chosen {
                 0 => this.rename_boost(&target, window, cx),
                 1 => this.set_boost_enabled(&target.id, !enabled, cx),
-                3 => this.confirm_delete_boost(&target.id, window, cx),
+                2 => this.share_boost(&target.id, window, cx),
+                4 => this.confirm_delete_boost(&target.id, window, cx),
                 _ => {}
             })
             .ok();

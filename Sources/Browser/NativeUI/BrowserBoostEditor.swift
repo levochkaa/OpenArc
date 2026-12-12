@@ -319,6 +319,13 @@ final class BrowserBoostEditorViewController: NSViewController {
         refresh()
     }
 
+    /// Shuffle: a random tint and another font, as one undo step.
+    func shuffle() {
+        recordUndo()
+        model.shuffleBoost(target)
+        refresh()
+    }
+
     private func configure(
         _ button: BrowserBoostEditorButton,
         _ identifier: String,
@@ -492,7 +499,16 @@ final class BrowserBoostEditorViewController: NSViewController {
                 boost = BrowserBoost(host: boost.host, title: boost.title, syncID: boost.syncID)
             }
         }
+        BrowserNativeMenus.add(BrowserStrings.boostShuffle, to: menu) { [weak self] in self?.shuffle() }
         menu.addItem(.separator())
+        if let share = model.onShareBoost {
+            BrowserNativeMenus.add(
+                BrowserStrings.shareBoostAction,
+                to: menu,
+                enabled: model.userPreferencesStore.boosts.boost(id: target.id)?.hasContent == true,
+            ) { [target] in share(target.id) }
+            menu.addItem(.separator())
+        }
         BrowserNativeMenus.add(BrowserStrings.boostEditorDeleteMenu, to: menu) { [weak self] in self?.delete() }
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: titleButton.bounds.maxY + 4), in: titleButton)
     }

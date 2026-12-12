@@ -22,6 +22,7 @@ use crate::{
         chrome_button::{ButtonStyle, PressEffect, chrome_button},
         downloads::detail,
         motion::Curve,
+        settings::strings::t,
         space_theme,
         symbols::{Weight, symbol},
         text_input::{TextInput, TextInputEvent},
@@ -1152,11 +1153,28 @@ impl BrowserWindow {
         use openarc_native::MenuItem;
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
         cx.spawn_in(window, async move |this, cx| {
-            let menu = vec![MenuItem::new("Open", true), MenuItem::separator(), MenuItem::new("Delete Easel", true)];
+            let menu = vec![
+                MenuItem::new("Open", true),
+                MenuItem::separator(),
+                MenuItem::new(t("browser.easel.export_page"), true),
+                MenuItem::new(t("browser.easel.export_all"), true),
+                MenuItem::separator(),
+                MenuItem::new("Delete Easel", true),
+            ];
             let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             this.update_in(cx, |this, window, cx| match chosen {
                 0 => this.open_easel(&easel_id, window, cx),
-                2 => this.confirm_delete_easel(&easel_id, window, cx),
+                2 => {
+                    let title =
+                        this.easels.borrow_mut().document(&easel_id).map(|document| crate::easels::title(&document));
+                    crate::ui::easel_export::export_page(easel_id.clone(), &title.unwrap_or_default(), window, cx);
+                }
+                3 => {
+                    let ids =
+                        this.easels.borrow_mut().all_documents().into_iter().map(|document| document.id).collect();
+                    crate::ui::easel_export::export_all(ids, window, cx);
+                }
+                5 => this.confirm_delete_easel(&easel_id, window, cx),
                 _ => {}
             })
             .ok();

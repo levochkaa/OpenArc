@@ -207,6 +207,8 @@ pub enum EaselEvent {
     Capture,
     /// A link card's or a text link's address, to open in a new tab.
     OpenLink(String),
+    /// Share View-Only Link…: the window publishes the Easel's link.
+    ShareLink(String),
 }
 
 /// A drag on the canvas, in Easel points.
@@ -455,7 +457,7 @@ static BUNDLED: OnceLock<[bool; 3]> = OnceLock::new();
 
 /// Where the app keeps its fonts: the bundle's Resources on macOS, `fonts` beside the program elsewhere, and the
 /// source tree's for a build run in place.
-fn font_directories() -> Vec<std::path::PathBuf> {
+pub(crate) fn font_directories() -> Vec<std::path::PathBuf> {
     let mut directories = Vec::new();
     if let Ok(program) = std::env::current_exe() {
         if let Some(contents) =
@@ -2669,9 +2671,13 @@ impl EaselView {
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
         // The Easel is drawn into a picture off screen on every system; Linux has no share picker.
         let items = [
+            MenuItem::new(t("browser.share.easel"), true),
+            MenuItem::separator(),
             MenuItem::new("Share via…", crate::platform::SHARES),
             MenuItem::new("Save as Image…", true),
             MenuItem::new("Copy as Image", true),
+            MenuItem::separator(),
+            MenuItem::new(t("browser.easel.export_page"), true),
         ];
         cx.spawn_in(window, async move |this, cx| {
             let Some(chosen) = anchor.show(cx, position, &items).await else { return };
@@ -2683,6 +2689,17 @@ impl EaselView {
     /// The share menu's choice: the system's share picker for the Easel's picture, a save panel for it, or the
     /// clipboard.
     fn share(&mut self, chosen: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(editor) = self.editor.as_ref() else { return };
+        let id = editor.document.id.clone();
+        let chosen = match chosen {
+            0 => return cx.emit(EaselEvent::ShareLink(id)),
+            2..=4 => chosen - 2,
+            _ => {
+                let title = easels::title(&editor.document);
+                crate::ui::easel_export::export_page(id, &title, window, cx);
+                return;
+            }
+        };
         let Some(png) = self.picture_png(window, cx) else { return };
         let Some(title) = self.editor.as_ref().map(|editor| easels::title(&editor.document)) else { return };
         let name = format!("{}.png", title.replace('/', "-"));

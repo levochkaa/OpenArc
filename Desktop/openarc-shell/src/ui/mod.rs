@@ -13,6 +13,7 @@ pub mod default_browser_prompt;
 pub mod dialogs;
 pub mod downloads;
 pub mod easel_editor;
+pub(crate) mod easel_export;
 pub mod fade;
 pub mod favicons;
 pub mod file_viewer;

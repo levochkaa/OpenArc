@@ -58,6 +58,20 @@ fn message(error: &ShareError) -> String {
     }
 }
 
+/// A server from before Easel and Boost links refuses their kind: the title that says sharing them is not there
+/// yet (`isUnsupportedKind`).
+fn unsupported_kind(kind: Option<ShareKind>, error: &ShareError) -> Option<String> {
+    let ShareError::Rejected(Some(message)) = error else { return None };
+    if !message.starts_with("kind") {
+        return None;
+    }
+    match kind? {
+        ShareKind::Easel => Some(t("browser.share.unavailable.easel")),
+        ShareKind::Boost => Some(t("browser.share.unavailable.boost")),
+        _ => None,
+    }
+}
+
 /// "1 tab", "7 tabs" (`shareTabCount`).
 fn tab_count(count: usize) -> String {
     if count == 1 { t("browser.share.count.tab") } else { tf("browser.share.count.tabs", &[&count.to_string()]) }
@@ -86,6 +100,53 @@ fn confirm_detail(kind: ShareKind, tabs: usize, shared_on: Option<f64>) -> Strin
     }
     lines.push(t("browser.share.confirm.stop"));
     lines.join(" ")
+}
+
+/// The question before an Easel or a Boost is published (`shareConfirmDocumentDetail`).
+fn confirm_document_detail(kind: ShareKind, host: &str, has_script: bool, shared_on: Option<f64>) -> String {
+    let mut lines = vec![if kind == ShareKind::Easel {
+        t("browser.share.confirm.easel")
+    } else {
+        tf("browser.share.confirm.boost", &[host])
+    }];
+    if has_script {
+        lines.push(t("browser.share.confirm.boost_script"));
+    }
+    if let Some(shared_on) = shared_on {
+        lines.push(tf("browser.share.confirm.update", &[&crate::ui::settings::short_date(shared_on)]));
+    }
+    lines.push(t("browser.share.confirm.stop"));
+    lines.join(" ")
+}
+
+/// A picture as an Easel's link can carry it: as it is when it fits, else a smaller JPEG
+/// (`BrowserChromeModel.easelShareImage`).
+fn easel_share_image(data: &[u8]) -> Option<Vec<u8>> {
+    use openarc_core::{bytes::Bytes, easels::share};
+    if share::easel_share_image_fits(Bytes(data.to_vec())) {
+        return Some(data.to_vec());
+    }
+    let image = image::load_from_memory(data).ok()?;
+    let limit = share::easel_share_image_limit() as usize;
+    for side in [1600, 1000, 600] {
+        let small = if image.width().max(image.height()) > side { image.thumbnail(side, side) } else { image.clone() };
+        let mut jpeg = Vec::new();
+        let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 82);
+        small.to_rgb8().write_with_encoder(encoder).ok()?;
+        if jpeg.len() <= limit {
+            return Some(jpeg);
+        }
+    }
+    None
+}
+
+/// An Easel or a Boost about to be shared: its title, the request the core wrote, and what the question says.
+struct ShareDocument {
+    source_id: String,
+    title: String,
+    body: serde_json::Value,
+    host: String,
+    has_script: bool,
 }
 
 /// The question before adding (`shareAddDetail`).
@@ -277,6 +338,10 @@ impl BrowserWindow {
             .detach();
             return;
         };
+        if matches!(kind, ShareKind::Easel | ShareKind::Boost) {
+            self.share_document(kind, source_id, server, session, window, cx);
+            return;
+        }
         let Some(collection) = self.share_collection(kind, source_id) else {
             let detail =
                 if kind == ShareKind::Folder { "browser.share.nothing.folder" } else { "browser.share.nothing.space" };
@@ -313,7 +378,92 @@ impl BrowserWindow {
                 return;
             };
             if answer.recv().await == Ok(true) {
-                this.update_in(cx, |this, window, cx| this.publish(kind, collection, server, session, window, cx)).ok();
+                let body = crate::share::publish_body(kind, &collection);
+                this.update_in(cx, |this, window, cx| this.publish(body, server, session, window, cx)).ok();
+            }
+        })
+        .detach();
+    }
+
+    /// What Share View-Only Link… or Share Boost… publishes; `None` for an Easel or Boost that is gone or empty.
+    fn share_document_of(&self, kind: ShareKind, source_id: &str) -> Option<ShareDocument> {
+        let (title, json, host, has_script) = if kind == ShareKind::Easel {
+            let mut store = self.easels.borrow_mut();
+            let document = store.document(source_id)?;
+            let title = crate::easels::title(&document);
+            let images = openarc_core::easels::easel_file_names(document.clone())
+                .into_iter()
+                .filter_map(|name| {
+                    let data = easel_share_image(&store.image_data(&name, source_id)?)?;
+                    Some(openarc_core::easels::share::CoreEaselShareImage {
+                        name,
+                        data: openarc_core::bytes::Bytes(data),
+                    })
+                })
+                .collect();
+            let json = openarc_core::easels::share::easel_share_request(document, title.clone(), images);
+            (title, json, String::new(), false)
+        } else {
+            let boost = self.boosts.borrow().boost(source_id).cloned()?;
+            if !crate::boosts::has_content(&boost) {
+                return None;
+            }
+            let title = crate::boosts::display_title(&boost);
+            let has_script = !boost.java_script.trim().is_empty();
+            let host = boost.host.clone();
+            (title, openarc_core::boosts::boost_share_request(boost), host, has_script)
+        };
+        let body = serde_json::from_str(&json).ok()?;
+        Some(ShareDocument { source_id: source_id.to_owned(), title, body, host, has_script })
+    }
+
+    /// Share View-Only Link… or Share Boost…: asks, publishes, copies the link and offers to open it.
+    fn share_document(
+        &mut self,
+        kind: ShareKind,
+        source_id: &str,
+        server: ShareServer,
+        session: account::AuthSession,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(document) = self.share_document_of(kind, source_id) else {
+            let detail =
+                if kind == ShareKind::Easel { "browser.share.nothing.easel" } else { "browser.share.nothing.space" };
+            tell(&t("browser.share.nothing.title"), &t(detail), window, cx);
+            return;
+        };
+        BUSY.store(true, Ordering::Relaxed);
+        let previous = {
+            let session = session.clone();
+            let source = document.source_id.clone();
+            cx.background_executor().spawn(async move {
+                let links = ShareServer::current().map(|server| server.list(&session));
+                links
+                    .and_then(Result::ok)
+                    .and_then(|links| {
+                        links.into_iter().find(|link| link.source_id == source && link.kind == kind.name())
+                    })
+                    .and_then(|link| link.updated_at)
+            })
+        };
+        cx.spawn_in(window, async move |this, cx| {
+            let shared_on = previous.await;
+            BUSY.store(false, Ordering::Relaxed);
+            let Ok(answer) = this.update_in(cx, |_, window, cx| {
+                ask(
+                    &tf("browser.share.confirm.title", &[&document.title]),
+                    &confirm_document_detail(kind, &document.host, document.has_script, shared_on),
+                    &t("browser.share.confirm.action"),
+                    Some(&t("browser.share.cancel")),
+                    window,
+                    cx,
+                )
+            }) else {
+                return;
+            };
+            if answer.recv().await == Ok(true) {
+                this.update_in(cx, |this, window, cx| this.publish(document.body, server, session, window, cx)).ok();
             }
         })
         .detach();
@@ -321,23 +471,26 @@ impl BrowserWindow {
 
     fn publish(
         &mut self,
-        kind: ShareKind,
-        collection: ShareCollection,
+        body: serde_json::Value,
         server: ShareServer,
         session: account::AuthSession,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         BUSY.store(true, Ordering::Relaxed);
-        let published = cx.background_executor().spawn(async move { server.publish(kind, &collection, &session) });
+        let kind = body.get("kind").and_then(serde_json::Value::as_str).and_then(ShareKind::parse);
+        let published = cx.background_executor().spawn(async move { server.publish_json(body, &session) });
         cx.spawn_in(window, async move |this, cx| {
             let result = published.await;
             BUSY.store(false, Ordering::Relaxed);
             let link = match result {
                 Ok(link) => link,
                 Err(error) => {
-                    this.update_in(cx, |_, window, cx| tell(&t("browser.share.failed"), &message(&error), window, cx))
-                        .ok();
+                    this.update_in(cx, |_, window, cx| match unsupported_kind(kind, &error) {
+                        Some(title) => tell(&title, &t("browser.share.unavailable.detail"), window, cx),
+                        None => tell(&t("browser.share.failed"), &message(&error), window, cx),
+                    })
+                    .ok();
                     return;
                 }
             };
@@ -371,13 +524,10 @@ impl BrowserWindow {
         .detach();
     }
 
-    /// `openarc://share/<id>`: reads the shared Space or folder and adds it after asking (`addShared(id:…)`).
+    /// `openarc://share/<id>`: reads the shared link and adds it after asking (`addShared(id:…)`): a Space, a folder
+    /// or a Boost. An Easel's link opens its page.
     pub(crate) fn add_shared(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
         if BUSY.load(Ordering::Relaxed) {
-            return;
-        }
-        if self.is_spaceless() {
-            tell(&t("browser.share.add.unavailable"), "", window, cx);
             return;
         }
         BUSY.store(true, Ordering::Relaxed);
@@ -396,10 +546,84 @@ impl BrowserWindow {
                     };
                     tell(&title, &detail, window, cx);
                 }
+                Ok(content) if content.kind == ShareKind::Boost => this.confirm_adding_boost(content, window, cx),
+                Ok(content) if content.kind == ShareKind::Easel => {
+                    if let Some(url) = &content.page_url {
+                        this.session.open_tab(url);
+                        this.show_current_tab(window, cx);
+                        this.schedule_save(cx);
+                        cx.notify();
+                    }
+                }
+                Ok(_) if this.is_spaceless() => tell(&t("browser.share.add.unavailable"), "", window, cx),
                 Ok(content) if content.kind == ShareKind::Quote || content.tab_count() == 0 => {
                     tell(&t("browser.share.removed.title"), &t("browser.share.removed.detail"), window, cx);
                 }
                 Ok(content) => this.confirm_adding(content, window, cx),
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// A shared Boost: added after asking, and a Boost with JavaScript asks whether to keep it
+    /// (`confirmAddingBoost`).
+    fn confirm_adding_boost(&mut self, content: SharedContent, window: &mut Window, cx: &mut Context<Self>) {
+        let json = content.boost.as_ref().map(serde_json::Value::to_string);
+        let read = json.clone().and_then(|json| openarc_core::boosts::boost_from_share(json, String::new(), true));
+        let (Some(json), Some(read)) = (json, read) else {
+            tell(&t("browser.share.add.boost_unavailable"), "", window, cx);
+            return;
+        };
+        let host = read.host.clone();
+        let has_script = !read.java_script.trim().is_empty();
+        let title = content.title.clone().unwrap_or_else(|| host.clone());
+        cx.spawn_in(window, async move |this, cx| {
+            let keeps_script = if has_script {
+                let (without, cancel, with) = (
+                    t("browser.share.add.boost_without_script"),
+                    t("browser.share.cancel"),
+                    t("browser.share.add.boost_with_script"),
+                );
+                let chosen = crate::ui::dialogs::alert(
+                    cx,
+                    &tf("browser.share.add.boost_script.title", &[&host]),
+                    &tf("browser.share.add.boost_script.detail", &[&host]),
+                    &[&without, &cancel, &with],
+                )
+                .await;
+                match chosen {
+                    0 => false,
+                    2 => true,
+                    _ => return,
+                }
+            } else {
+                let Ok(answer) = this.update_in(cx, |_, window, cx| {
+                    ask(
+                        &tf("browser.share.add.title", &[&title]),
+                        &tf("browser.share.add.boost", &[&host]),
+                        &t("browser.share.add.boost_action"),
+                        Some(&t("browser.share.cancel")),
+                        window,
+                        cx,
+                    )
+                }) else {
+                    return;
+                };
+                if answer.recv().await != Ok(true) {
+                    return;
+                }
+                false
+            };
+            this.update_in(cx, |this, window, cx| {
+                let added = openarc_core::boosts::boost_from_share(json, crate::session::new_id(), keeps_script);
+                let Some(boost) = added else {
+                    tell(&t("browser.share.add.failed"), "", window, cx);
+                    return;
+                };
+                use super::boosts::BoostsHost as _;
+                this.set_boost(&crate::boosts::BoostTarget::of(&boost), Some(boost), cx);
+                this.view_boosts(&super::ViewBoosts, window, cx);
             })
             .ok();
         })
@@ -441,6 +665,7 @@ impl BrowserWindow {
                     return;
                 }
             }
+            ShareKind::Easel | ShareKind::Boost => return,
             ShareKind::Space | ShareKind::Quote => {
                 let space =
                     imported_space(content.title.as_deref(), content.icon.as_deref(), &content.colors, &content.items);
@@ -476,6 +701,16 @@ mod tests {
         );
         assert!(confirm_detail(ShareKind::Space, 1, Some(0.)).contains("The link you shared on "));
         assert_eq!(icon_ink(&[]), [0x31, 0x39, 0xFB]);
+        let old_server = ShareError::Rejected(Some("kind: Invalid option".to_owned()));
+        assert_eq!(
+            unsupported_kind(Some(ShareKind::Easel), &old_server).as_deref(),
+            Some("Sharing Easels isn’t available yet")
+        );
+        assert_eq!(unsupported_kind(Some(ShareKind::Space), &old_server), None);
+        assert_eq!(
+            unsupported_kind(Some(ShareKind::Boost), &ShareError::Rejected(Some("title: Required".into()))),
+            None
+        );
         assert_eq!(icon_ink(&["#000000".to_owned()]), [0xFF, 0xFA, 0xDD]);
         assert_eq!(icon_ink(&["#FFFFFF".to_owned()]), [0x1B, 0x1D, 0x3A]);
     }

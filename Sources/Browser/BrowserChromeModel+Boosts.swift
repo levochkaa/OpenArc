@@ -255,3 +255,43 @@ extension BrowserChromeModel {
         }
     }
 }
+
+// MARK: - BrowserChromeModel + Boost links
+
+extension BrowserChromeModel {
+    /// Share Boost…: the Boost as its link shares it.
+    func boostShareDocument(id: String) -> BrowserShareDocument? {
+        guard let boost = userPreferencesStore.boosts.boost(id: id), boost.hasContent else { return nil }
+        return BrowserShareDocument(
+            kind: .boost,
+            sourceID: id,
+            title: boost.displayTitle(defaultTitle: boost.host),
+            json: coreBoostShareRequest(boost: boost.core),
+            host: boost.host,
+            hasJavaScript: !boost.javaScript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+        )
+    }
+
+    /// Adds a shared Boost as a new one, on, with its JavaScript only when `keepsJavaScript`. Returns its identity.
+    @discardableResult func addSharedBoost(json: String, keepsJavaScript: Bool) -> String? {
+        guard !isIncognito,
+              let core = coreBoostFromShare(
+                  boostJson: json,
+                  syncId: UUID().uuidString,
+                  keepsJavaScript: keepsJavaScript,
+              )
+        else { return nil }
+        let boost = BrowserBoost(core)
+        updateBoost(BrowserBoostTarget(id: boost.syncID, host: boost.host)) { $0 = boost }
+        return userPreferencesStore.boosts.boost(id: boost.syncID)?.syncID
+    }
+
+    /// Shuffle: a random tint and another font for the Boost, as one change.
+    func shuffleBoost(_ target: BrowserBoostTarget, seed: UInt64 = .random(in: .min ... .max)) {
+        updateBoost(target) { boost in
+            var shuffled = BrowserBoost(coreBoostShuffled(boost: boost.core, seed: seed))
+            shuffled.isEnabled = true
+            boost = shuffled
+        }
+    }
+}

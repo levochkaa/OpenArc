@@ -6056,6 +6056,82 @@ extension BrowserStrings {
     static let shareKindSpace = NSLocalizedString("browser.share.kind.space", comment: "Kind of a shared link.")
     static let shareKindFolder = NSLocalizedString("browser.share.kind.folder", comment: "Kind of a shared link.")
     static let shareKindQuote = NSLocalizedString("browser.share.kind.quote", comment: "Kind of a shared link.")
+    static let shareKindEasel = NSLocalizedString(
+        "browser.share.kind.easel",
+        comment: "Kind of a shared link.",
+    )
+    static let shareKindBoost = NSLocalizedString(
+        "browser.share.kind.boost",
+        comment: "Kind of a shared link.",
+    )
+    static let shareEaselAction = NSLocalizedString(
+        "browser.share.easel",
+        comment: "Easel share menu item: publish a link anyone can view.",
+    )
+    static let shareBoostAction = NSLocalizedString(
+        "browser.share.boost",
+        comment: "Boost menu item: publish a link others can add the Boost from.",
+    )
+    static let shareNothingEasel = NSLocalizedString(
+        "browser.share.nothing.easel",
+        comment: "Alert detail when an empty Easel is shared.",
+    )
+    static let shareConfirmEasel = NSLocalizedString(
+        "browser.share.confirm.easel",
+        comment: "What sharing an Easel shows, before publishing.",
+    )
+    static let shareConfirmBoostFormat = NSLocalizedString(
+        "browser.share.confirm.boost",
+        comment: "What sharing a Boost shows, before publishing; the argument is its site.",
+    )
+    static let shareConfirmBoostScript = NSLocalizedString(
+        "browser.share.confirm.boost_script",
+        comment: "Added when the shared Boost has JavaScript.",
+    )
+    static let shareAddBoostFormat = NSLocalizedString(
+        "browser.share.add.boost",
+        comment: "Detail before adding a shared Boost; the argument is its site.",
+    )
+    static let shareAddBoostAction = NSLocalizedString(
+        "browser.share.add.boost_action",
+        comment: "Button adding a shared Boost.",
+    )
+    static let shareAddBoostScriptTitleFormat = NSLocalizedString(
+        "browser.share.add.boost_script.title",
+        comment: "Title of the question before adding a shared Boost with JavaScript; the argument is its site.",
+    )
+    static let shareAddBoostScriptDetailFormat = NSLocalizedString(
+        "browser.share.add.boost_script.detail",
+        comment: "Warning before adding a shared Boost with JavaScript; the argument is its site.",
+    )
+    static let shareAddBoostWithScript = NSLocalizedString(
+        "browser.share.add.boost_with_script",
+        comment: "Button adding a shared Boost with its JavaScript.",
+    )
+    static let shareAddBoostWithoutScript = NSLocalizedString(
+        "browser.share.add.boost_without_script",
+        comment: "Button adding a shared Boost without its JavaScript.",
+    )
+    static let shareAddBoostUnavailable = NSLocalizedString(
+        "browser.share.add.boost_unavailable",
+        comment: "Alert when a Boost link opens where Boosts cannot be added.",
+    )
+    static let shareUnavailableEasel = NSLocalizedString(
+        "browser.share.unavailable.easel",
+        comment: "Alert title when the server does not take shared Easels yet.",
+    )
+    static let shareUnavailableBoost = NSLocalizedString(
+        "browser.share.unavailable.boost",
+        comment: "Alert title when the server does not take shared Boosts yet.",
+    )
+    static let shareUnavailableDetail = NSLocalizedString(
+        "browser.share.unavailable.detail",
+        comment: "Alert detail when the server does not take shared Easels or Boosts yet.",
+    )
+    static let boostShuffle = NSLocalizedString(
+        "browser.boost.shuffle",
+        comment: "Boost menu item: random colors and font.",
+    )
     static let settingsSharedLinksSection = NSLocalizedString(
         "browser.settings.shared_links",
         comment: "Settings section listing the account's links.",
@@ -6109,11 +6185,36 @@ extension BrowserStrings {
         case .space: shareKindSpace
         case .folder: shareKindFolder
         case .quote: shareKindQuote
+        case .easel: shareKindEasel
+        case .boost: shareKindBoost
         }
     }
 
     static func shareNothingDetail(_ kind: BrowserShareKind) -> String {
-        kind == .folder ? shareNothingFolder : shareNothingSpace
+        switch kind {
+        case .folder: shareNothingFolder
+        case .easel: shareNothingEasel
+        default: shareNothingSpace
+        }
+    }
+
+    /// Before an Easel or a Boost is shared: what the link shows, and when it was shared before.
+    static func shareConfirmDocumentDetail(_ document: BrowserShareDocument, sharedOn: Date?) -> String {
+        var lines =
+            document.kind == .easel
+                ? [shareConfirmEasel]
+                : [String(format: shareConfirmBoostFormat, document.host ?? "")]
+        if document.hasJavaScript {
+            lines.append(shareConfirmBoostScript)
+        }
+        if let sharedOn {
+            lines.append(String(
+                format: shareConfirmUpdateFormat,
+                sharedOn.formatted(date: .abbreviated, time: .omitted),
+            ))
+        }
+        lines.append(shareConfirmStop)
+        return lines.joined(separator: " ")
     }
 
     static func shareConfirmTitle(_ title: String) -> String { String(format: shareConfirmTitleFormat, title) }

@@ -157,7 +157,12 @@ extension BrowserChromeModel {
         let fitted = BrowserEaselEditor.fitted(size, maxWidth: 500)
         let top = max(document.contentBottom + 30, BrowserEaselDocument.titleFrame.maxY + 30)
         let object = BrowserEaselObject(
-            frame: CGRect(x: (BrowserEaselDocument.width - fitted.width) / 2, y: top, width: fitted.width, height: fitted.height),
+            frame: CGRect(
+                x: (BrowserEaselDocument.width - fitted.width) / 2,
+                y: top,
+                width: fitted.width,
+                height: fitted.height,
+            ),
             content: source.map {
                 .capture(BrowserEaselCapture(
                     fileName: fileName,
@@ -199,11 +204,49 @@ extension BrowserChromeModel {
             guard let tabID = selectedTabID, easelID(forTabID: tabID) == document.id else { return nil }
             // The end of the Space's pinned tabs: after its top-level rows.
             let space = tabs.first { $0.id == tabID }?.spaceID
-            let rootRows = tabs.count { $0.spaceID == space && $0.placement == .spacePinned && $0.pinnedFolderID == nil }
+            let rootRows = tabs
+                .count { $0.spaceID == space && $0.placement == .spacePinned && $0.pinnedFolderID == nil }
                 + pinnedTabFolders.count { $0.spaceID == space && $0.parentFolderID == nil }
             moveTab(withID: tabID, toPlacement: .spacePinned, atSectionIndex: rootRows)
             setUserTitleOverride(document.title, forTabID: tabID)
             return tabID
         }
+    }
+}
+
+// MARK: - BrowserChromeModel + Easel links
+
+extension BrowserChromeModel {
+    /// Share View-Only Link…: the Easel as its link shares it, each picture made small enough to send first.
+    func easelShareDocument(id: String) -> BrowserShareDocument? {
+        guard let document = easelStore.document(id: id), document.objects.contains(where: {
+            $0.content.text.map { !$0.string.isEmpty } ?? true
+        })
+        else { return nil }
+        let images = coreEaselFileNames(document: document.core).compactMap { name -> CoreEaselShareImage? in
+            guard let data = easelStore.imageData(named: name, easelID: id) else { return nil }
+            return Self.easelShareImage(data).map { CoreEaselShareImage(name: name, data: $0) }
+        }
+        return BrowserShareDocument(
+            kind: .easel,
+            sourceID: id,
+            title: document.title,
+            json: coreEaselShareRequest(document: document.core, title: document.title, images: images),
+        )
+    }
+
+    /// A picture as the shared page can show it: as it is when it fits, else a smaller JPEG.
+    static func easelShareImage(_ data: Data) -> Data? {
+        if coreEaselShareImageFits(data: data) { return data }
+        let limit = Int(coreEaselShareImageLimit())
+        for side: CGFloat in [1600, 1000, 600] {
+            guard let image = BrowserImageThumbnailer.image(data: data, maximumPixelSize: side),
+                  let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                  let jpeg = NSBitmapImageRep(cgImage: cgImage)
+                    .representation(using: .jpeg, properties: [.compressionFactor: 0.82])
+            else { return nil }
+            if jpeg.count <= limit { return jpeg }
+        }
+        return nil
     }
 }

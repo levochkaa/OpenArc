@@ -23,6 +23,7 @@ private final class FakeShareTransport: BrowserShareTransport, @unchecked Sendab
             case .folder(let collection),
                  .space(let collection): (collection.sourceID, collection.title)
             case .quote(let quote): (quote.urlString, quote.title ?? "")
+            case .document(let document): (document.sourceID, document.title)
             }
         return link(
             id: "Link\(String(format: "%06d", sourceID.count))",

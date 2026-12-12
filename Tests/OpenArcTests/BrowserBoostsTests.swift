@@ -989,3 +989,60 @@ private extension Bundle {
             ?? openArcSnapshotLocalizedString(forKey: key, value: value, table: table)
     }
 }
+
+// MARK: - BrowserBoostLinkTests
+
+@MainActor struct BrowserBoostLinkTests {
+    @Test func aSharedBoostIsAddedAsANewOneWithItsScriptOnlyWhenKept() throws {
+        let (model, _) = makeBoostModel(urls: ["https://example.com/"])
+        model.updateBoost(BrowserBoostTarget(id: "B", host: "example.com")) {
+            $0.css = "a { color: red }"
+            $0.javaScript = "console.log(1)"
+            $0.fontFamily = "Georgia"
+        }
+        let document = try #require(model.boostShareDocument(id: "B"))
+        #expect(document.kind == .boost && document.host == "example.com" && document.hasJavaScript)
+        let request = try JSONSerialization.jsonObject(with: Data(document.json.utf8)) as? [String: Any]
+        let boost = try #require(request?["boost"] as? [String: Any])
+        let json = try String(decoding: JSONSerialization.data(withJSONObject: boost), as: UTF8.self)
+
+        let withoutScript = try #require(model.addSharedBoost(json: json, keepsJavaScript: false))
+        let withScript = try #require(model.addSharedBoost(json: json, keepsJavaScript: true))
+        let boosts = model.userPreferencesStore.boosts
+        #expect(withoutScript != "B" && withScript != withoutScript)
+        #expect(boosts.boost(id: withoutScript)?.javaScript == "")
+        #expect(boosts.boost(id: withScript)?.javaScript == "console.log(1)")
+        #expect(boosts.boost(id: withScript)?.fontFamily == "Georgia")
+        #expect(boosts.boost(id: withScript)?.isEnabled == true)
+        #expect(model.boostShareDocument(id: "missing") == nil)
+    }
+
+    @Test func shuffleGivesANewTintAndAnotherFontAndKeepsTheRest() {
+        let (model, _) = makeBoostModel(urls: ["https://example.com/"])
+        let target = BrowserBoostTarget(id: "B", host: "example.com")
+        model.updateBoost(target) {
+            $0.css = "a { color: red }"
+            $0.fontFamily = "Georgia"
+        }
+        model.shuffleBoost(target, seed: 42)
+        let shuffled = model.boost(target)
+        #expect(shuffled.colors?.tint != nil)
+        #expect(shuffled.fontFamily != nil && shuffled.fontFamily != "Georgia")
+        #expect(shuffled.css == "a { color: red }")
+        #expect(shuffled.isEnabled)
+    }
+
+    @Test func anOldServerRefusingTheKindSaysSharingIsNotThereYet() {
+        let document = BrowserShareDocument(kind: .easel, sourceID: "E", title: "Trip", json: "{}")
+        let oldServer = BrowserShareError.rejected("kind: Invalid option")
+        #expect(BrowserShareFlowController.isUnsupportedKind(oldServer, of: .document(document)))
+        #expect(!BrowserShareFlowController.isUnsupportedKind(
+            BrowserShareError.rejected("title: Required"),
+            of: .document(document),
+        ))
+        #expect(!BrowserShareFlowController.isUnsupportedKind(oldServer, of: .quote(BrowserShareQuote(
+            text: "Words",
+            urlString: "https://example.com/",
+        ))))
+    }
+}

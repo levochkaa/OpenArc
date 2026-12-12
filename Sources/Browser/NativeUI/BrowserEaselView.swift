@@ -22,6 +22,8 @@ import WebKit
     var onCapture: ((String) -> Void)?
     var onOpenCapture: ((BrowserEaselCapture) -> Void)?
     var onOpenLink: ((URL) -> Void)?
+    /// Share View-Only Link…; nil where the window cannot share.
+    var onShareLink: ((String) -> Void)?
     /// Asks the page of a live capture for a new picture.
     var refreshLiveCapture: ((BrowserEaselCapture, @escaping @MainActor (Data?) -> Void) -> Void)?
 
@@ -213,6 +215,10 @@ import WebKit
     private func showShareMenu() {
         guard let editor else { return }
         let menu = BrowserNativeMenus.menu()
+        if let onShareLink {
+            BrowserNativeMenus.add(BrowserStrings.shareEaselAction, to: menu) { [easelID] in onShareLink(easelID) }
+            menu.addItem(.separator())
+        }
         BrowserNativeMenus.add(BrowserStrings.easelShareVia, to: menu) { [weak self] in
             guard let self, let url = exportedImageURL(editor.document) else { return }
             NSSharingServicePicker(items: [url])
@@ -232,6 +238,11 @@ import WebKit
             guard let self, let png = pngData(editor.document) else { return }
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setData(png, forType: .png)
+        }
+        menu.addItem(.separator())
+        BrowserNativeMenus.add(BrowserStrings.easelExportPage, to: menu) { [weak self] in
+            guard let self else { return }
+            BrowserEaselExport.exportPage(easelID: easelID, title: editor.document.title, store: store, window: window)
         }
         menu.popUp(positioning: nil, at: CGPoint(x: 0, y: shareButton.bounds.height + 4), in: shareButton)
     }
@@ -2174,6 +2185,100 @@ private extension NSColor {
             alert.beginSheetModal(for: window, completionHandler: finish)
         } else {
             finish(alert.runModal())
+        }
+    }
+}
+
+// MARK: - BrowserEaselExport
+
+/// Export as Web Page… and Export All Easels…: a save panel over the window, then the Rust core writes the folder or
+/// the ZIP off the main thread; a failure says so in an alert.
+@MainActor enum BrowserEaselExport {
+    /// The faces the app ships, which the pages carry.
+    static var fontPaths: [String] {
+        ["Inter", "EBGaramond", "SpaceMono-Regular", "SpaceMono-Bold"]
+            .compactMap { Bundle.main.url(forResource: $0, withExtension: "ttf")?.path }
+    }
+
+    static func strings(count: Int, now: Date = Date()) -> CoreEaselExportStrings {
+        let date = DateFormatter.localizedString(from: now, dateStyle: .long, timeStyle: .none)
+        return CoreEaselExportStrings(
+            untitled: BrowserStrings.easelUntitled,
+            footer: String(format: BrowserStrings.easelExportFooter, date),
+            allEasels: BrowserStrings.easelExportAllEasels,
+            indexTitle: BrowserStrings.easelExportIndexTitle,
+            indexSummary: count == 1
+                ? String(format: BrowserStrings.easelExportIndexSummaryOne, date)
+                : String(format: BrowserStrings.easelExportIndexSummary, count, date),
+            language: Bundle.main.preferredLocalizations.first ?? "en",
+        )
+    }
+
+    /// One Easel as a folder named after it.
+    static func exportPage(easelID: String, title: String, store: BrowserEaselStore, window: NSWindow?) {
+        guard let directory = store.directory, let window = window?.sheetParent ?? window else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = title.replacingOccurrences(of: "/", with: "-")
+        panel.canCreateDirectories = true
+        panel.message = BrowserStrings.easelExportPageMessage
+        panel.prompt = BrowserStrings.easelExportPrompt
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK, let url = panel.url else { return }
+            let fonts = fontPaths
+            let strings = strings(count: 1)
+            run(in: window) {
+                try coreEaselExportPage(
+                    easelsDirectory: directory.path,
+                    easelId: easelID,
+                    destination: url.path,
+                    fonts: fonts,
+                    strings: strings,
+                )
+            }
+        }
+    }
+
+    /// Every Easel, newest first, in one ZIP.
+    static func exportAll(store: BrowserEaselStore, window: NSWindow?) {
+        let ids = store.allDocuments.map(\.id)
+        guard let directory = store.directory, !ids.isEmpty, let window = window?.sheetParent ?? window else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.zip]
+        panel.nameFieldStringValue = BrowserStrings.easelExportArchiveName
+        panel.canCreateDirectories = true
+        panel.prompt = BrowserStrings.easelExportPrompt
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK, let url = panel.url else { return }
+            let fonts = fontPaths
+            let strings = strings(count: ids.count)
+            run(in: window) {
+                _ = try coreEaselExportAll(
+                    easelsDirectory: directory.path,
+                    easelIds: ids,
+                    destination: url.path,
+                    fonts: fonts,
+                    strings: strings,
+                )
+            }
+        }
+    }
+
+    /// Writes off the main thread; a failure shows in an alert over the window.
+    private static func run(in window: NSWindow, _ work: @escaping @Sendable () throws -> Void) {
+        Task { @MainActor in
+            let failure = await Task.detached(priority: .userInitiated) { () -> String? in
+                do {
+                    try work()
+                    return nil
+                } catch {
+                    return error.localizedDescription
+                }
+            }.value
+            guard let failure else { return }
+            let alert = NSAlert()
+            alert.messageText = BrowserStrings.easelExportFailed
+            alert.informativeText = failure
+            alert.beginSheetModal(for: window)
         }
     }
 }

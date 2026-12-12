@@ -604,6 +604,14 @@ impl BrowserWindow {
                     "error: no code panel".to_owned()
                 }
             }
+            // Shuffle in the open Boost editor's title menu.
+            "boost-shuffle" => {
+                if self.shuffle_open_boost(cx) {
+                    "ok".to_owned()
+                } else {
+                    "error: no Boost editor".to_owned()
+                }
+            }
             "boost-css" => {
                 let Some(target) = self.boost_editor_target() else { return "error: no Boost editor".to_owned() };
                 let css = argument.to_owned();
@@ -636,6 +644,42 @@ impl BrowserWindow {
                     Some(Ok(())) => "ok".to_owned(),
                     Some(Err(error)) => format!("error: {error}"),
                     None => "error: the Easel was not drawn".to_owned(),
+                }
+            }
+            // Export as Web Page… of the shown Easel into the folder `argument`, and Export All Easels… into the ZIP
+            // `argument`, without their save panels.
+            "easel-export" | "easel-export-all" => {
+                let Some(directory) = crate::easels::directory() else { return "error: no Easels folder".to_owned() };
+                let directory = directory.to_string_lossy().into_owned();
+                let fonts = crate::ui::easel_export::font_paths();
+                let result = if command == "easel-export" {
+                    let tab = self.session.shown_tab().map(|tab| tab.url().to_owned());
+                    let Some(id) = tab.as_deref().and_then(crate::easels::easel_id) else {
+                        return "error: no Easel shows".to_owned();
+                    };
+                    openarc_core::easels::export::easel_export_page(
+                        directory,
+                        id,
+                        argument.to_owned(),
+                        fonts,
+                        crate::ui::easel_export::strings(1),
+                    )
+                    .map(|()| 1)
+                } else {
+                    let ids: Vec<String> =
+                        self.easels.borrow_mut().all_documents().into_iter().map(|document| document.id).collect();
+                    let count = ids.len();
+                    openarc_core::easels::export::easel_export_all(
+                        directory,
+                        ids,
+                        argument.to_owned(),
+                        fonts,
+                        crate::ui::easel_export::strings(count),
+                    )
+                };
+                match result {
+                    Ok(count) => format!("ok {count}"),
+                    Err(error) => format!("error: {error}"),
                 }
             }
             // A picture's text description in the shown Easel: `<object id> <text>`, as Add Text Description… saves it.

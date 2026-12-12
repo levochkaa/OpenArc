@@ -5069,6 +5069,19 @@ NSMenuDelegate, NSUserInterfaceValidations {
                 window: session.window,
             )
         }
+        for kind in [BrowserShareKind.easel, .boost] {
+            let share: (String) -> Void = { [weak self, weak session] sourceID in
+                guard let self, let session else { return }
+                shareFlow.share(
+                    kind,
+                    sourceID: sourceID,
+                    model: session.chromeModel,
+                    store: session.shareStore,
+                    window: session.window,
+                )
+            }
+            if kind == .easel { chromeModel.onShareEasel = share } else { chromeModel.onShareBoost = share }
+        }
         connectPageCommands(to: chromeModel)
         if let store = profileStore {
             chromeModel.profileDirectories = BrowserSpaceProfileDirectories(

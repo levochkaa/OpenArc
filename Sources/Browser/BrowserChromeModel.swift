@@ -563,6 +563,9 @@ enum BrowserWindowMode: Equatable {
     /// UI-only: Share Space… and Share Folder…, with the Space's or folder's ID.
     var onShareSpace: ((String) -> Void)?
     var onShareFolder: ((String) -> Void)?
+    /// Share View-Only Link… of an Easel, and Share Boost….
+    var onShareEasel: ((String) -> Void)?
+    var onShareBoost: ((String) -> Void)?
     /// The profile's shared links; Copy URL as Quote publishes through it when signed in.
     var shareStore: BrowserShareStore?
     /// UI-only: opens the window's Boost editor for a site's host.

@@ -24,6 +24,7 @@ use crate::{
     boosts::{self, BoostStore, BoostTarget},
     ui::{
         code_editor::{CodeEditor, CodeEditorEvent},
+        settings::strings::t,
         symbols::{Weight, symbol},
         theme,
     },
@@ -374,6 +375,8 @@ pub enum BoostEditorEvent {
     StopZap,
     Rename,
     Delete,
+    /// Share Boost…: the window publishes its link.
+    Share,
     /// The controls changed their height.
     Layout,
 }
@@ -419,6 +422,8 @@ pub struct BoostEditor {
     pub code_open: bool,
     pub zapping: bool,
     pub can_zap: bool,
+    /// The window can publish the Boost's link: the title menu offers Share Boost….
+    pub can_share: bool,
     /// A drag of the wheel or a slider records one undo step at its start.
     continuous: bool,
     drag: Option<Drag>,
@@ -449,6 +454,7 @@ impl BoostEditor {
             code_open: false,
             zapping: false,
             can_zap: true,
+            can_share: false,
             continuous: false,
             drag: None,
             dragged_tint: None,
@@ -645,13 +651,25 @@ impl BoostEditor {
     fn show_title_menu(&mut self, below: (f32, f32), window: &mut Window, cx: &mut Context<Self>) {
         use openarc_native::MenuItem;
         let has_content = self.store.borrow().boost(&self.target.id).is_some_and(boosts::has_content);
-        let items = vec![
+        let mut items = vec![
             MenuItem::new("Rename this Boost…", true),
             MenuItem::new("Reset All Edits", has_content),
+            MenuItem::new(t("browser.boost.shuffle"), true),
             MenuItem::separator(),
-            MenuItem::new("Delete this Boost", true),
         ];
-        self.show_menu(point(px(below.0), px(below.1)), items, window, cx, |this, index, cx| match index {
+        // Delete stays the last item, so its index follows whether Share Boost… is there.
+        let delete = if self.can_share {
+            items.push(MenuItem::new(t("browser.share.boost"), has_content));
+            items.push(MenuItem::separator());
+            6
+        } else {
+            4
+        };
+        items.push(MenuItem::new("Delete this Boost", true));
+        self.show_menu(point(px(below.0), px(below.1)), items, window, cx, move |this, index, cx| match index {
+            2 => this.shuffle(cx),
+            4 if delete == 6 => cx.emit(BoostEditorEvent::Share),
+            index if index == delete => cx.emit(BoostEditorEvent::Delete),
             0 => cx.emit(BoostEditorEvent::Rename),
             1 => {
                 if this.zapping {
@@ -665,9 +683,16 @@ impl BoostEditor {
                     boost.title = title;
                 });
             }
-            3 => cx.emit(BoostEditorEvent::Delete),
             _ => {}
         });
+    }
+
+    /// Shuffle: a random tint and another font, as one undo step (`BrowserChromeModel.shuffleBoost`).
+    pub fn shuffle(&mut self, cx: &mut Context<Self>) {
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |duration| duration.as_nanos() as u64);
+        self.change(cx, |boost| *boost = openarc_core::boosts::boost_shuffled(boost.clone(), seed));
     }
 
     fn show_size_menu(&mut self, below: (f32, f32), window: &mut Window, cx: &mut Context<Self>) {

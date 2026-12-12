@@ -1235,9 +1235,10 @@ extension BrowserRemoteSyncClient: BrowserShareTransport {
         authSession: BrowserAuthSession,
     ) async throws -> BrowserSharedLink {
         guard authSession.belongs(to: baseURL) else { throw BrowserSyncAccountError.serverChanged }
+        let body = try Self.documentBody(request)
         let output = try await authorized(authSession) {
             let output = try await openAPIClient(accessToken: $0.accessToken)
-                .publishShare(.init(body: .json(Self.publishBody(request))))
+                .publishShare(.init(body: .json(Self.publishBody(request, body: body))))
             if case .default(401, _) = output { throw BrowserShareError.signedOut }
             return output
         }
@@ -1290,7 +1291,7 @@ extension BrowserRemoteSyncClient: BrowserShareTransport {
                 guard let kind = BrowserShareKind(rawValue: body.kind.rawValue) else {
                     throw BrowserRemoteSyncError.unexpectedOpenAPIResponse
                 }
-                return BrowserSharedContent(
+                return try BrowserSharedContent(
                     id: body.id,
                     kind: kind,
                     title: body.title,
@@ -1298,6 +1299,8 @@ extension BrowserRemoteSyncClient: BrowserShareTransport {
                     colors: body.colors ?? [],
                     items: (body.items ?? []).map(Self.shareItem),
                     updatedAt: body.updatedAt,
+                    pageURL: URL(string: body.shareURL),
+                    boostJSON: body.boost.map { try String(decoding: JSONEncoder().encode($0), as: UTF8.self) },
                 )
             }
         case .default(let statusCode, let response):
@@ -1307,7 +1310,17 @@ extension BrowserRemoteSyncClient: BrowserShareTransport {
 
     // MARK: Private
 
-    private static func publishBody(_ request: BrowserShareRequest) -> Components.Schemas.SharePublishRequest {
+    /// An Easel's or a Boost's request, which the Rust core wrote as JSON.
+    private static func documentBody(_ request: BrowserShareRequest) throws -> Components.Schemas.SharePublishRequest? {
+        guard case .document(let document) = request else { return nil }
+        return try JSONDecoder().decode(Components.Schemas.SharePublishRequest.self, from: Data(document.json.utf8))
+    }
+
+    private static func publishBody(
+        _ request: BrowserShareRequest,
+        body: Components.Schemas.SharePublishRequest?,
+    ) -> Components.Schemas.SharePublishRequest {
+        if let body { return body }
         switch request {
         case .folder(let collection),
              .space(let collection):
@@ -1337,6 +1350,9 @@ extension BrowserRemoteSyncClient: BrowserShareTransport {
                 url: quote.urlString,
                 favicon: quote.faviconPNG.map(BrowserShareLink.dataURL(png:)),
             )
+        case .document(let document):
+            // `documentBody` decodes these; one that did not decode never gets here.
+            Components.Schemas.SharePublishRequest(kind: .easel, sourceID: document.sourceID, title: document.title)
         }
     }
 

@@ -2645,12 +2645,15 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             case .space: "square.stack"
             case .folder: "folder"
             case .quote: "quote.opening"
+            case .easel: "scribble.variable"
+            case .boost: "paintbrush.pointed"
             }
         let what: String =
-            if link.kind == .quote, let excerpt = link.excerpt {
-                "“\(excerpt)”"
-            } else {
-                BrowserStrings.shareTabCount(link.itemCount)
+            switch link.kind {
+            case .quote: link.excerpt.map { "“\($0)”" } ?? BrowserStrings.shareKindQuote
+            case .easel: BrowserStrings.shareKindEasel
+            case .boost: [BrowserStrings.shareKindBoost, link.excerpt].compactMap(\.self).joined(separator: " · ")
+            case .folder, .space: BrowserStrings.shareTabCount(link.itemCount)
             }
         let detail = [
             BrowserStrings.shareKindName(link.kind),

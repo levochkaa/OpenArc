@@ -300,6 +300,10 @@ impl BrowserWindow {
                 self.show_current_tab(window, cx);
                 self.schedule_save(cx);
             }
+            EaselEvent::ShareLink(easel) => {
+                let easel = easel.clone();
+                self.share(crate::share::ShareKind::Easel, &easel, window, cx);
+            }
             EaselEvent::OpenLink(url) => {
                 // A link card's page or a text's link, in a new tab.
                 self.session.open_tab(url);

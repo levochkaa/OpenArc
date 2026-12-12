@@ -285,6 +285,61 @@ extension BrowserStrings {
         comment: "Easel share menu item.",
     )
 
+    static let easelExportPage = NSLocalizedString(
+        "browser.easel.export_page",
+        comment: "Easel share and Library menu item: save the Easel as a web page folder.",
+    )
+
+    static let easelExportAll = NSLocalizedString(
+        "browser.easel.export_all",
+        comment: "Library and File menu item: save every Easel in one ZIP.",
+    )
+
+    static let easelExportPageMessage = NSLocalizedString(
+        "browser.easel.export_page_message",
+        comment: "Message in the save panel of Export as Web Page.",
+    )
+
+    static let easelExportPrompt = NSLocalizedString(
+        "browser.easel.export_prompt",
+        comment: "Button of the Easel export save panels.",
+    )
+
+    static let easelExportArchiveName = NSLocalizedString(
+        "browser.easel.export_archive_name",
+        comment: "Suggested file name of the ZIP with every Easel.",
+    )
+
+    static let easelExportFooter = NSLocalizedString(
+        "browser.easel.export_footer",
+        comment: "Footer of an exported Easel page; the argument is the date.",
+    )
+
+    static let easelExportAllEasels = NSLocalizedString(
+        "browser.easel.export_all_easels",
+        comment: "Link from an exported Easel back to the list of all of them.",
+    )
+
+    static let easelExportIndexTitle = NSLocalizedString(
+        "browser.easel.export_index_title",
+        comment: "Heading of the exported list of Easels.",
+    )
+
+    static let easelExportIndexSummaryOne = NSLocalizedString(
+        "browser.easel.export_index_summary_one",
+        comment: "Under the heading of an exported list with one Easel; the argument is the date.",
+    )
+
+    static let easelExportIndexSummary = NSLocalizedString(
+        "browser.easel.export_index_summary",
+        comment: "Under the heading of the exported list of Easels; the arguments are the count and the date.",
+    )
+
+    static let easelExportFailed = NSLocalizedString(
+        "browser.easel.export_failed",
+        comment: "Title of the alert when an Easel export fails.",
+    )
+
     static let easelCopyImage = NSLocalizedString(
         "browser.easel.copy_image",
         comment: "Easel share menu item.",

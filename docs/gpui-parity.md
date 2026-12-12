@@ -1389,7 +1389,14 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   list), copy the link and offer Open Link. A shared page's Add to OpenArc link (`openarc://share/<id>`) reaches the
   shell through the Chrome engine's hand-over (the core keeps it from becoming `chrome://share`, in both interfaces)
   and asks to add the Space (after the others, then shown; one already here says so) or the folder (at the top of
-  the shown Space). Accounts lists the links with kind, tabs and date, Copy Link and Stop Sharing. Step `share`
+  the shown Space). Accounts lists the links with kind, tabs and date, Copy Link and Stop Sharing. An Easel's Share
+  View-Only Link… and a Boost's Share Boost… (the editor's title menu, the Library row's menu) publish the request
+  the core writes (`easels::share`, pictures over 1.5 MiB sent as smaller JPEGs; `core_boost_share_request`) after
+  the same questions; a server from before these kinds answers 400 on `kind`, which says "Sharing Easels isn't
+  available yet". An Easel's link opens its page in a tab; a Boost's asks to add it, and one with JavaScript asks
+  Add Without JavaScript, Cancel or Add with JavaScript, as the Mac app does. The Boost editor's title menu also has
+  Shuffle (the core's `boost_shuffled`: a random tint and another font, one undo step; control file
+  `boost-shuffle`). Step `share`
   (pointer: both copies on one throwaway account of `parity/sync_server.sh`, sync paused; each copy's link read from
   its own pasteboard, each adding the folder from its own link): the questions and alerts match word for word
   (`share-space-confirm` 0.04 %, `share-space-copied` 6.4 %, `share-folder-copied` 7.6 %, `share-add` 7.4 %:
@@ -2245,7 +2252,11 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   its last object and 300 points at least, in the window's appearance, through GPUI's renderer
   (`Window::render_element_to_image`, patch 0017) with the canvas's own drawing; Share via… shows the system's share
   picker for it under the Share panel, Save as Image… a save panel, Copy as Image puts it on the clipboard (the control
-  file's `easel-picture` writes it; on Windows and Linux the three show unavailable). A live capture asks its page for a new
+  file's `easel-picture` writes it; on Windows and Linux the three show unavailable). Share also has Share View-Only
+  Link… (below, **Sharing**) and Export as Web Page…, and a Library card's menu Export as Web Page… and Export All
+  Easels…: the save panel or the system's save dialog, then the core's `easels::export` writes the folder or ZIP off
+  the main thread, with the app's faces (`ui/easel_export.rs`); the control file's `easel-export <folder>` and
+  `easel-export-all <zip>` write them without the dialogs, and `easel-describe <id> <text>` sets a description. A live capture asks its page for a new
   picture of its part every 5 s while its Easel shows and the page is open in the window, as AppKit's `refreshLiveCapture`
   does, and the canvas draws it (the store tells views a picture was written again under its name): the fixture's
   Easel has a live capture of the Orange tab's page below its first screen, gray until the page is open, and the

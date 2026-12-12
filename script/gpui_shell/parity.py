@@ -1759,6 +1759,8 @@ SCENARIO: list[dict] = [
      "keep_open": True},
     {"name": "boost-css", "focus": "browser.boost-editor.css", "type": "h1 { color: teal; }", "gpui_type": True,
      "settle": 1.5},
+    # The editor's title menu: Rename, Reset All Edits, Shuffle, Share Boost… and Delete.
+    {"name": "boost-title-menu", "menu": "browser.boost-editor.title", "menu_press": True, "pointer": True},
     # View ▸ View Boosts: the Library's Boosts, the new one on its site's tile with its switch.
     {"name": "boost-library", "menubar_press": "View > View Boosts", "gpui_action": "openarc::ViewBoosts",
      "capture": "window", "settle": 1.5},

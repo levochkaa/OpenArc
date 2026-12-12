@@ -466,6 +466,7 @@ final class BrowserContentNSView: NSView {
                 view.onCapture = { [weak model] easelID in _ = model?.beginEaselCapture(easelID: easelID) }
                 view.onOpenCapture = { [weak model] capture in model?.openCapturedPage(capture) }
                 view.onOpenLink = { [weak model] url in model?.openURLInNewTab(url) }
+                view.onShareLink = { [weak model] easelID in model?.onShareEasel?(easelID) }
                 view.refreshLiveCapture = { [weak model] capture, completion in
                     guard let model else { return completion(nil) }
                     model.refreshLiveCapture(capture, completion: completion)

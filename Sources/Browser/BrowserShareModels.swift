@@ -8,6 +8,8 @@ enum BrowserShareKind: String, Equatable {
     case space
     case folder
     case quote
+    case easel
+    case boost
 }
 
 // MARK: - BrowserShareItem
@@ -64,12 +66,28 @@ struct BrowserShareQuote: Equatable {
     var faviconPNG: Data?
 }
 
+// MARK: - BrowserShareDocument
+
+/// An Easel or a Boost as it is shared: the request the Rust core wrote, as JSON.
+struct BrowserShareDocument: Equatable {
+    var kind: BrowserShareKind
+    var sourceID: String
+    var title: String
+    var json: String
+    /// A Boost's site.
+    var host: String?
+    /// A Boost with its own JavaScript.
+    var hasJavaScript = false
+}
+
 // MARK: - BrowserShareRequest
 
 enum BrowserShareRequest: Equatable {
     case space(BrowserShareCollection)
     case folder(BrowserShareCollection)
     case quote(BrowserShareQuote)
+    /// An Easel or a Boost.
+    case document(BrowserShareDocument)
 
     // MARK: Internal
 
@@ -78,6 +96,7 @@ enum BrowserShareRequest: Equatable {
         case .space: .space
         case .folder: .folder
         case .quote: .quote
+        case .document(let document): document.kind
         }
     }
 }
@@ -99,7 +118,7 @@ struct BrowserSharedLink: Equatable, Identifiable {
 
 // MARK: - BrowserSharedContent
 
-/// What anyone with a Space or folder link reads, to add it.
+/// What anyone with a link reads, to add it: a Space's or folder's tree, or a Boost.
 struct BrowserSharedContent: Equatable {
     let id: String
     let kind: BrowserShareKind
@@ -108,6 +127,10 @@ struct BrowserSharedContent: Equatable {
     let colors: [String]
     let items: [BrowserShareItem]
     let updatedAt: Date
+    /// The link's page.
+    var pageURL: URL?
+    /// A Boost as the sync protocol writes it, as JSON.
+    var boostJSON: String?
 
     var tabCount: Int { items.count { $0.kind == .tab } }
     var folderCount: Int { items.count { $0.kind == .folder } }

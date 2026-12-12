@@ -1008,4 +1008,49 @@ import WebKit
         editor.setAltText("Words", of: title.id)
         #expect(editor.document.object(title.id) == title)
     }
+
+    @Test func anEaselLinkCarriesItsPicturesAndDescriptions() throws {
+        let store = BrowserEaselStore(directory: nil)
+        var document = BrowserEaselDocument.new(id: "e", title: "Trip")
+        let png = try #require(NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: 4,
+            pixelsHigh: 4,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0,
+        )?.representation(using: .png, properties: [:]))
+        let name = store.addImage(png, toEaselID: "e")
+        document.objects.append(BrowserEaselObject(
+            frame: CGRect(x: 0, y: 200, width: 100, height: 100),
+            content: .image(BrowserEaselImage(fileName: name, altText: "A barn")),
+        ))
+        store.save(document)
+        let defaults =
+            try #require(UserDefaults(suiteName: BrowserTestDefaults.suiteName("BrowserEaselDescriptionTests")))
+        let model = BrowserChromeModel(
+            tabDriver: FakeBrowserTabDriver(),
+            sessionSnapshotStore: InMemorySessionSnapshotStore(loadedSnapshot: BrowserTabSessionSnapshot(tabs: [])),
+            sessionPreferencesStore: InMemorySessionPreferencesStore(storedSelectedTabIndex: 0),
+            commandBarSuggestionProvider: FakeSuggestionProvider(),
+            userPreferencesStore: BrowserUserPreferencesStore(userDefaults: defaults),
+            shortcutStore: BrowserShortcutStore(userDefaults: defaults),
+            extensionManager: FakeBrowserExtensionManager(),
+            windowMode: .normal,
+            windowTitleHandler: { _ in },
+            allTabsClosedHandler: {},
+        )
+        model.easelStoreOverride = store
+        let link = try #require(model.easelShareDocument(id: "e"))
+        #expect(link.kind == .easel && link.title == "Trip")
+        let request = try #require(JSONSerialization.jsonObject(with: Data(link.json.utf8)) as? [String: Any])
+        #expect(request["kind"] as? String == "easel")
+        #expect((request["images"] as? [[String: Any]])?.count == 1)
+        let objects = try #require(request["objects"] as? [[String: Any]])
+        #expect(objects.last?["alt"] as? String == "A barn")
+    }
 }

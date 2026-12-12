@@ -847,6 +847,9 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
                         isEnabled ? BrowserStrings.boostTurnOff : BrowserStrings.boostTurnOn,
                         to: menu,
                     ) { model?.setBoostEnabled(id: id, !isEnabled) }
+                    if let share = model?.onShareBoost {
+                        BrowserNativeMenus.add(BrowserStrings.shareBoostAction, to: menu) { share(id) }
+                    }
                     menu.addItem(.separator())
                     BrowserNativeMenus.add(BrowserStrings.boostDeleteMenu, to: menu) {
                         guard let self else { return }
@@ -877,6 +880,20 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
                 menu: { [weak self, weak model] in
                     let menu = BrowserNativeMenus.menu()
                     BrowserNativeMenus.add(BrowserStrings.easelOpenMenu, to: menu) { _ = model?.openEasel(id: id) }
+                    menu.addItem(.separator())
+                    BrowserNativeMenus.add(BrowserStrings.easelExportPage, to: menu) {
+                        guard let model else { return }
+                        BrowserEaselExport.exportPage(
+                            easelID: id,
+                            title: title,
+                            store: model.easelStore,
+                            window: self?.window,
+                        )
+                    }
+                    BrowserNativeMenus.add(BrowserStrings.easelExportAll, to: menu) {
+                        guard let model else { return }
+                        BrowserEaselExport.exportAll(store: model.easelStore, window: self?.window)
+                    }
                     menu.addItem(.separator())
                     BrowserNativeMenus.add(BrowserStrings.easelDeleteMenu, to: menu) {
                         BrowserEaselDialogs.confirmDelete(in: self?.window) { model?.deleteEasel(id: id) }
