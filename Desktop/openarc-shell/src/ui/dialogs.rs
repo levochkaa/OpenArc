@@ -37,6 +37,28 @@ pub async fn prompt(cx: &mut AsyncWindowContext, title: &str, value: &str) -> Op
     }
 }
 
+/// [`prompt`] with `message` under the title, which explains what to type.
+pub async fn prompt_explained(cx: &mut AsyncWindowContext, title: &str, message: &str, value: &str) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = cx;
+        openarc_native::prompt_explained(title, message, value)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let request = imp::Request {
+            title: title.to_owned(),
+            message: message.to_owned(),
+            field: Some((value.to_owned(), String::new())),
+            buttons: vec!["OK".to_owned(), "Cancel".to_owned()],
+            cancel: Some(1),
+            ..imp::Request::default()
+        };
+        let answer = imp::ask(cx, request).await;
+        (answer.button == Some(0)).then(|| answer.text.trim().to_owned())
+    }
+}
+
 /// Asks for a name with `confirm` and Cancel, showing `placeholder` while the field is empty: the text as typed,
 /// empty when left so, `None` when cancelled.
 pub async fn name_prompt(

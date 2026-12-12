@@ -238,6 +238,11 @@ mod ffi {
             title: *const std::ffi::c_char,
             value: *const std::ffi::c_char,
         ) -> *mut std::ffi::c_char;
+        pub fn oa_native_prompt_explained(
+            title: *const std::ffi::c_char,
+            message: *const std::ffi::c_char,
+            value: *const std::ffi::c_char,
+        ) -> *mut std::ffi::c_char;
         pub fn oa_native_link_prompt(
             title: *const std::ffi::c_char,
             value: *const std::ffi::c_char,
@@ -1697,6 +1702,32 @@ pub fn prompt(title: &str, value: &str) -> Option<String> {
     #[cfg(not(target_os = "macos"))]
     {
         let _ = (title, value);
+        None
+    }
+}
+
+/// macOS: [`prompt`] with `message` under the title; `None` elsewhere. It runs its own event loop: call it outside any
+/// GPUI update.
+pub fn prompt_explained(title: &str, message: &str, value: &str) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        let title = std::ffi::CString::new(title).ok()?;
+        let message = std::ffi::CString::new(message).ok()?;
+        let value = std::ffi::CString::new(value).ok()?;
+        // SAFETY: valid C strings; the answer is a string the shim allocated, ours to free.
+        let answer = unsafe { ffi::oa_native_prompt_explained(title.as_ptr(), message.as_ptr(), value.as_ptr()) };
+        if answer.is_null() {
+            return None;
+        }
+        // SAFETY: a NUL-terminated string the shim made.
+        let text = unsafe { std::ffi::CStr::from_ptr(answer) }.to_string_lossy().into_owned();
+        // SAFETY: allocated by the shim with strdup.
+        unsafe { ffi::oa_native_free(answer.cast()) };
+        Some(text)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (title, message, value);
         None
     }
 }

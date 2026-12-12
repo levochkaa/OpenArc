@@ -149,6 +149,10 @@ def main() -> None:
     ]
     for command in commands:
         (title, argument), (key, modifiers) = descriptors[defaults[command]]
+        # Control and Command both map to Ctrl outside macOS.
+        if command == "joinMeeting":
+            other = MODIFIERS["control"] | MODIFIERS["option"]
+            modifiers = f'if cfg!(target_os = "macos") {{ {modifiers} }} else {{ {other} }}'
         escaped = key.replace("\\", "\\\\").replace('"', '\\"') if not key.startswith("\\u{") else key
         lines.append(f'    ("{command}", "{title}", "{argument}", "{escaped}", {modifiers}),')
     lines.append("];")

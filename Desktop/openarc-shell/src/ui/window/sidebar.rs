@@ -24,6 +24,7 @@ use crate::{
         fade::{FadeEdge, fade_toward},
         favicons, folder_icon,
         motion::{self, Animated, Curve},
+        settings::t,
         symbols::{Weight, symbol},
         text_input::{TextInput, TextInputEvent},
         theme::{self, Theme},
@@ -40,6 +41,9 @@ const MUTE_BUTTON_SIZE: Pixels = px(26.);
 const PEEK_BADGE_SIZE: Pixels = px(20.);
 /// From the close button's leading edge to the badge's: half the close button less half the badge.
 const PEEK_BADGE_INSET: Pixels = px(2.);
+/// A pinned calendar's Join button: a rounded pill at the row's end, in the accent color.
+const JOIN_WIDTH: Pixels = px(38.);
+const JOIN_HEIGHT: Pixels = px(20.);
 /// How long after a folder closes or opens, or a drop, the rows move on its curve.
 const FOLDER_ROW_CURVE_SPAN: std::time::Duration = std::time::Duration::from_millis(300);
 
@@ -1894,9 +1898,19 @@ impl BrowserWindow {
         let selected = !self.opens_new_tab() && self.session.shown_tab().is_some_and(|shown| shown.id() == tab_id);
         let hovered = self.row_hovered(&id, window);
         let title: SharedString = tab.display_title().into();
+        // A pinned calendar shows its meeting on or next in its title, and when under it (`calendarNext`).
+        let meeting = if tab.is_pinned() { self.calendar_next_of(tab_id) } else { None };
+        let shown_title: SharedString =
+            meeting.as_ref().map_or_else(|| title.clone(), |next| super::calendar::meeting_title(&next.event).into());
+        let meeting_caption = meeting.as_ref().map(BrowserWindow::calendar_caption);
         let indent = theme::FOLDER_INDENT * depth as f32;
         let away = tab.is_away_from_pinned();
-        let close_x = width - theme::CLOSE_BUTTON_TRAILING_PADDING - theme::CLOSE_BUTTON_SIZE;
+        let join_x = width - theme::ROW_TRAILING_PADDING - JOIN_WIDTH;
+        let close_x = if meeting.as_ref().is_some_and(|next| next.joinable) {
+            join_x - px(4.) - theme::CLOSE_BUTTON_SIZE
+        } else {
+            width - theme::CLOSE_BUTTON_TRAILING_PADDING - theme::CLOSE_BUTTON_SIZE
+        };
         let (motion, scale) = row_press(&id, window, cx);
         // The row's controls are its subviews in AppKit: its press scales them with it about its middle.
         let pressed_x = move |x: Pixels| width / 2. + (x - width / 2.) * scale;
@@ -1916,8 +1930,8 @@ impl BrowserWindow {
         let caption = self
             .row_captions
             .entry(tab_id.to_owned())
-            .or_insert_with(|| Animated::new(if developer_host.is_some() { 1. } else { 0. }));
-        let captioned = icon_hovered || developer_host.is_some() || rename_hint.is_some();
+            .or_insert_with(|| Animated::new(if developer_host.is_some() || meeting.is_some() { 1. } else { 0. }));
+        let captioned = icon_hovered || developer_host.is_some() || rename_hint.is_some() || meeting_caption.is_some();
         caption.set(if captioned { 1. } else { 0. }, Curve::CAPTION);
         let caption_progress = caption.value();
         if caption.is_running() {
@@ -1964,6 +1978,11 @@ impl BrowserWindow {
                 this.close_tab_id(&close_id, window, cx);
             }))
         });
+        // Keep Join still when Close appears beside it on hover.
+        let join = meeting
+            .as_ref()
+            .filter(|next| next.joinable && !renaming_this)
+            .and_then(|next| next.event.join_url.clone());
         // While another tab is shared in a call, the row offers to be shared in its place: where the close button
         // goes, and before it while the row is hovered, as AppKit's row (`window/tab_share.rs`).
         let share_x = if close.is_some() { close_x - theme::CLOSE_BUTTON_SIZE - px(2.) } else { close_x };
@@ -1997,7 +2016,7 @@ impl BrowserWindow {
         });
         // A tab with a Peek card, shown or put away, shows the card's site in a badge where its close button goes,
         // while that does not show.
-        let peek_badge = (close.is_none() && share.is_none() && !renaming_this)
+        let peek_badge = (close.is_none() && share.is_none() && join.is_none() && !renaming_this)
             .then(|| self.peek_page(tab_id).map(str::to_owned))
             .flatten();
         // The title ends at Share This Tab Instead, the close button, 4 pt before the badge, or at the row's padding.
@@ -2005,6 +2024,8 @@ impl BrowserWindow {
             share_x
         } else if close.is_some() {
             close_x
+        } else if join.is_some() {
+            join_x - px(4.)
         } else if peek_badge.is_some() {
             close_x + PEEK_BADGE_INSET - px(4.)
         } else {
@@ -2090,7 +2111,7 @@ impl BrowserWindow {
         row_frame(
             RowLook {
                 id: id.clone(),
-                title: title.clone(),
+                title: shown_title,
                 title_size: theme::row_font_size(),
                 semibold: false,
                 title_color: if asleep {
@@ -2134,12 +2155,16 @@ impl BrowserWindow {
                     let separates = icon_hovered && window.modifiers().platform;
                     let text: SharedString = if separates {
                         "Separate From Pinned Tab".into()
-                    } else if icon_hovered || (developer_host.is_none() && rename_hint.is_none()) {
+                    } else if icon_hovered {
                         "Back to Pinned URL".into()
                     } else if let Some(host) = &developer_host {
                         host.clone().into()
+                    } else if let Some(hint) = &rename_hint {
+                        hint.clone().into()
+                    } else if let Some(caption) = &meeting_caption {
+                        caption.clone().into()
                     } else {
-                        rename_hint.clone().unwrap_or_default()
+                        "Back to Pinned URL".into()
                     };
                     (text, caption_progress)
                 }),
@@ -2247,6 +2272,35 @@ impl BrowserWindow {
         .children(speaker)
         .children(share)
         .children(close)
+        .children(join.map(|url| {
+            let join_id = format!("browser.sidebar.calendar-join.{tab_id}");
+            div()
+                .id(SharedString::from(join_id.clone()))
+                .role(Role::Button)
+                .accessibility_id(join_id)
+                .aria_label(t("browser.calendar.join"))
+                .absolute()
+                .left(pressed_x(join_x))
+                .top(pressed_y((theme::row_height() - JOIN_HEIGHT) / 2.))
+                .w(JOIN_WIDTH * scale)
+                .h(JOIN_HEIGHT * scale)
+                .rounded(px(6.) * scale)
+                .bg(theme::accent_color())
+                .flex()
+                .items_center()
+                .justify_center()
+                .whitespace_nowrap()
+                .text_size(px(11.) * scale)
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .text_color(gpui::white())
+                .child(t("browser.calendar.join"))
+                // Its press is the button's, not the row's.
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.open_meeting(&url, window, cx);
+                }))
+        }))
         .child(tooltip::anchor(&self.tooltips.anchors, hover_id.clone()))
         .on_hover(cx.listener({
             let tip = {
@@ -2939,6 +2993,9 @@ enum TabMenuAction {
     DeleteEasel(String),
     /// A plugin's command, which gets the tab: the plugin and the command.
     Plugin(String, String),
+    /// A calendar tab's private address: asked for, or forgotten.
+    SetCalendarFeed,
+    RemoveCalendarFeed,
     /// A separator, a submenu, a sharing service the menu handles itself, or what AppKit shows that the shell does
     /// not do yet.
     None,
@@ -3063,6 +3120,13 @@ impl BrowserWindow {
                 },
                 TabMenuAction::SetSidebarPreview(!shows),
             ));
+        }
+        // A pinned calendar shows its meetings from the private address pasted for it.
+        if self.is_calendar_tab(tab_id) {
+            items.push((MenuItem::new(t("browser.calendar.set_feed"), true), TabMenuAction::SetCalendarFeed));
+            if self.calendar_feed(tab_id).is_some() {
+                items.push((MenuItem::new(t("browser.calendar.remove_feed"), true), TabMenuAction::RemoveCalendarFeed));
+            }
         }
         // Split View: the shown tab asks for a page beside it; another tab opens beside the shown one.
         let split_item = match shown.as_deref() {
@@ -3290,6 +3354,14 @@ impl BrowserWindow {
     fn apply_tab_menu(&mut self, tab_id: &str, action: TabMenuAction, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tab) = self.session.tab(tab_id).cloned() else { return };
         let closing: Vec<String> = match action {
+            TabMenuAction::SetCalendarFeed => {
+                self.ask_for_calendar_feed(tab_id, window, cx);
+                return;
+            }
+            TabMenuAction::RemoveCalendarFeed => {
+                self.set_calendar_feed(tab_id, None, window, cx);
+                return;
+            }
             TabMenuAction::SetSidebarPreview(shows) => {
                 let address = tab.record.pinned_url_string.clone().unwrap_or_else(|| tab.url().to_owned());
                 crate::ui::settings::prefs::set_sidebar_preview(&address, Some(tab_id), Some(shows));

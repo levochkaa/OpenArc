@@ -307,6 +307,7 @@ mod automation;
 use area_capture::AreaCaptureHost as _;
 mod bookmarks_bar;
 pub(crate) mod boosts;
+mod calendar;
 use boosts::BoostsHost as _;
 pub(crate) mod auto_archive;
 mod list_commands;
@@ -379,8 +380,11 @@ mod space_wheel;
 pub(crate) use site_toolbar::TOOLBAR_KEY as SITE_TOOLBAR_KEY;
 pub use site_toolbar::{CustomizeToolbar, ToggleBookmark, ToggleBookmarksBar, ToggleSiteToolbar};
 mod toolbar_customize;
+mod translation;
+pub(crate) use translation::reset_choices as reset_translation_choices;
 
 pub use area_capture::CaptureArea;
+pub use calendar::JoinMeeting;
 pub use engine_switch::OpenPageInOtherEngine;
 pub(crate) use engine_switch::reapply_site_engines;
 pub use page_tools::{SummarizePage, ToggleReader, ToggleSiteDarkMode, ToggleVideoViewer};
@@ -467,6 +471,10 @@ pub struct BrowserWindow {
     extension_cycle_released: bool,
     /// The open extension action's panel.
     extension_popup: Option<gpui::AnyWindowHandle>,
+    page_languages: HashMap<TabId, String>,
+    translation_fallbacks: HashMap<TabId, Task<()>>,
+    calendars: HashMap<TabId, calendar::CalendarRead>,
+    mail_reads: mail::MailReads,
     /// Live folders: the round under way, and when the last one began.
     live_fetch: Option<gpui::Task<()>>,
     live_refreshed: Option<std::time::Instant>,
@@ -802,6 +810,10 @@ impl BrowserWindow {
             extension_cycle: None,
             extension_cycle_released: false,
             extension_popup: None,
+            page_languages: HashMap::new(),
+            translation_fallbacks: HashMap::new(),
+            calendars: HashMap::new(),
+            mail_reads: mail::MailReads::default(),
             live_fetch: None,
             live_refreshed: None,
             shown_page: None,
@@ -999,6 +1011,7 @@ impl BrowserWindow {
         }
         this.refresh_extensions(cx);
         this.start_automatic_archival(window, cx);
+        this.start_live_calendars(window, cx);
         if this.session.shown_tab().is_none() {
             this.open_command_bar(CommandBarMode::NewTab, window, cx);
         }
@@ -1814,7 +1827,9 @@ impl BrowserWindow {
                     if loading {
                         self.chrome_tab.loading(page);
                     }
-                    if !loading {
+                    if loading {
+                        self.forget_page_language(&tab, cx);
+                    } else {
                         self.restore_kept_page_state(&tab);
                     }
                     // The shown page that starts loading with the keyboard takes it again, in the engine too, so the
@@ -2387,6 +2402,8 @@ impl BrowserWindow {
     /// The tab's page goes; the tab stays, to load again when shown. The closing page no longer speaks for the tab,
     /// so its last events (closed among them) leave a page the tab gets meanwhile alone.
     pub(super) fn unload_page(&mut self, tab: &str) {
+        self.translation_fallbacks.remove(tab);
+        self.page_languages.remove(tab);
         if let Some(live) = self.pages.remove(tab) {
             self.tabs_by_page.remove(&live.page);
             self.tab_media.forget(tab);
@@ -4461,6 +4478,7 @@ impl Render for BrowserWindow {
             .map(|root| Self::undo_actions(root, cx))
             .map(|root| Self::toolbar_drop_actions(Self::bar_actions(root, cx), cx))
             .on_action(cx.listener(Self::new_tab))
+            .on_action(cx.listener(Self::join_meeting))
             .on_action(cx.listener(Self::new_note))
             .on_action(cx.listener(Self::new_note_in_split_view))
             .on_action(cx.listener(Self::new_easel))

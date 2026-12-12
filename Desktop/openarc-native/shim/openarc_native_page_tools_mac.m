@@ -64,6 +64,13 @@ char* oa_page_tools_language(void) {
   }
 }
 
+/// The person's languages, first first, one per line ("en-US\nru").
+char* oa_page_tools_preferred_languages(void) {
+  @autoreleasepool {
+    return OpenArcCopyString([NSLocale.preferredLanguages componentsJoinedByString:@"\n"]);
+  }
+}
+
 /// A time of day, in minutes from midnight, as the locale writes a short time ("4:10 PM").
 char* oa_page_tools_short_time(int minute_of_day) {
   @autoreleasepool {

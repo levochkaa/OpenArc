@@ -62,9 +62,7 @@ fn items(params: &ContextMenuParams, can_go_back: bool, can_go_forward: bool) ->
     }
     let engine = crate::ui::settings::prefs::search_engine();
     let is_google = matches!(engine, openarc_core::web::search_engine::CoreSearchEngine::Google);
-    let language = openarc_core::page_menu::language_name(&openarc_core::tab_selection::translation_language(Some(
-        openarc_native::page_tools::language(),
-    )));
+    let language = openarc_core::page_menu::language_name(&super::translation::target_language());
     let layout = openarc_core::page_menu::page_menu(
         &context,
         &engine_items,

@@ -94,16 +94,18 @@ impl BrowserWindow {
     /// Translate Page: the page in the person's language through the engine's translator, or the original again
     /// when it is translated; a page the engine can't translate, or one still untranslated after a while, opens in
     /// the web translator, as `translateCurrentPage`.
-    fn translate_page(&mut self, _: &TranslatePage, _: &mut Window, cx: &mut Context<Self>) {
+    fn translate_page(&mut self, _: &TranslatePage, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tab) = self.session.shown_tab().map(|tab| (tab.id().to_owned(), tab.url().to_owned())) else {
             return;
         };
-        let language = openarc_core::tab_selection::translation_language(Some(openarc_native::page_tools::language()));
+        let language = super::translation::target_language();
         let page = self.pages.get(&tab.0).map(|live| live.page);
         if let Some(page) = page {
             match self.engine.translation_state(page) {
                 2 => {
+                    self.translation_fallbacks.remove(&tab.0);
                     self.engine.revert_translation(page);
+                    self.watch_translation(&tab.0, window, cx);
                     return;
                 }
                 1 => return,
@@ -112,7 +114,10 @@ impl BrowserWindow {
         }
         match page.map(|page| self.engine.translate(page, &language)) {
             Some(2) => {}
-            Some(1) => self.translate_or_fall_back(tab, language, 2, cx),
+            Some(1) => {
+                self.watch_translation(&tab.0, window, cx);
+                self.translate_or_fall_back(tab, language, 2, cx)
+            }
             _ => self.open_in_translator(&tab.0, &tab.1, &language, cx),
         }
     }
@@ -126,7 +131,8 @@ impl BrowserWindow {
         attempts: u32,
         cx: &mut Context<Self>,
     ) {
-        cx.spawn(async move |this, cx| {
+        let id = tab.0.clone();
+        let fallback = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(TRANSLATION_WAIT).await;
             this.update(cx, |this, cx| {
                 if this.session.tab(&tab.0).is_none_or(|current| current.url() != tab.1) {
@@ -140,8 +146,8 @@ impl BrowserWindow {
                 }
             })
             .ok();
-        })
-        .detach();
+        });
+        self.translation_fallbacks.insert(id, fallback);
     }
 
     fn open_in_translator(&mut self, tab: &str, url: &str, language: &str, cx: &mut Context<Self>) {

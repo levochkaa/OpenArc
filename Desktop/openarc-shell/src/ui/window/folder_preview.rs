@@ -1,7 +1,8 @@
 //! Link previews, as the AppKit interface's `BrowserFolderPreviewCoordinator` and `BrowserFolderPreviewPanel` show
 //! them: resting the pointer on a collapsed folder for 0.5 s lists its tabs beside the sidebar (Folder previews), and
 //! on a pinned tab or Favorite of a site that keeps recent pages, the latest pages visited there (Recent Pages
-//! previews), and on a pinned Gmail tab its unread mail (Mail previews, `mail.rs`). The list's search field takes the keyboard at once; a click or Return opens a row, Escape closes it,
+//! previews), on a pinned Gmail or Outlook tab its unread mail (Mail previews, `mail.rs`), and on a pinned calendar
+//! its meetings still to come (`calendar.rs`). The list's search field takes the keyboard at once; a click or Return opens a row, Escape closes it,
 //! and leaving it with nothing typed closes it 0.25 s later.
 
 use std::time::Duration;
@@ -60,6 +61,19 @@ pub struct PreviewItem {
     pub title: String,
     pub page_url: String,
     pub subtitle: Option<String>,
+    pub opens: PreviewOpen,
+}
+
+/// What a row does when chosen.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum PreviewOpen {
+    /// Shows its tab, at its `url` if it has one.
+    #[default]
+    Tab,
+    /// Opens the address in a tab of its own: a meeting's call.
+    NewTab(String),
+    /// Asks for the calendar tab's private address.
+    CalendarFeedPrompt,
 }
 
 /// The window's preview: the one waiting to show, the one shown.
@@ -101,6 +115,7 @@ impl BrowserWindow {
         if hovered {
             if let PreviewSource::RecentPages(tab) = &source {
                 self.refresh_mail_preview(tab, window, cx);
+                self.refresh_calendar_on_hover(tab, window, cx);
             }
             self.link_previews.hovered = Some(source.clone());
             // Passing over another row keeps this preview's pending hide; that row's own preview replaces it if the
@@ -131,8 +146,9 @@ impl BrowserWindow {
 
     /// Whether a pinned tab or Favorite lists its site's recent pages on hover (`recentPagesPreviewID`).
     pub(super) fn has_recent_pages_preview(&self, tab_id: &str) -> bool {
-        // A Gmail tab lists its unread mail instead, while Mail previews are on.
-        if self.mail_feed(tab_id).is_some() {
+        // A Gmail or Outlook tab lists its unread mail instead, while Mail previews are on, and a calendar its
+        // meetings.
+        if self.mail_source(tab_id).is_some() || self.is_calendar_tab(tab_id) {
             return true;
         }
         let Some(tab) = self.session.tab(tab_id) else { return false };
@@ -164,13 +180,17 @@ impl BrowserWindow {
                             subtitle: Some(crate::ui::settings::relative_time(
                                 tab.record.last_activity_timestamp.unwrap_or_default(),
                             )),
+                            opens: PreviewOpen::Tab,
                         })
                     })
                     .collect()
             }
             PreviewSource::RecentPages(tab_id) => {
-                if self.mail_feed(tab_id).is_some() {
+                if self.mail_source(tab_id).is_some() {
                     return self.mail_preview_items(tab_id);
+                }
+                if self.is_calendar_tab(tab_id) {
+                    return self.calendar_preview_items(tab_id);
                 }
                 if !self.has_recent_pages_preview(tab_id) {
                     return Vec::new();
@@ -187,6 +207,7 @@ impl BrowserWindow {
                         title,
                         page_url: url,
                         subtitle: None,
+                        opens: PreviewOpen::Tab,
                     })
                     .collect()
             }
@@ -290,7 +311,7 @@ impl BrowserWindow {
         }));
     }
 
-    /// A Gmail tab's mail came: its preview, if it shows, lists it (`refreshShown`).
+    /// A mail tab's mail or a calendar's meetings came: its preview, if it shows, lists them (`refreshShown`).
     pub(super) fn mail_preview_changed(&mut self, tab_id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let source = PreviewSource::RecentPages(tab_id.to_owned());
         let Some((_, handle)) = self.link_previews.shown.as_ref().filter(|(shown, _)| *shown == source) else {
@@ -319,6 +340,17 @@ impl BrowserWindow {
 
     /// Shows the row's tab; a recent page first takes its pinned tab to that page (`openRecentPagePreviewItem`).
     fn open_preview_item(&mut self, item: &PreviewItem, window: &mut Window, cx: &mut Context<Self>) {
+        match &item.opens {
+            PreviewOpen::NewTab(url) => {
+                self.open_meeting(url, window, cx);
+                return;
+            }
+            PreviewOpen::CalendarFeedPrompt => {
+                self.ask_for_calendar_feed(&item.tab, window, cx);
+                return;
+            }
+            PreviewOpen::Tab => {}
+        }
         if let Some(url) = &item.url {
             self.session.set_url(&item.tab, url);
             if let Some(live) = self.pages.get(&item.tab) {
@@ -647,6 +679,7 @@ mod tests {
             title: "T".to_owned(),
             page_url: "https://t.example/".to_owned(),
             subtitle: subtitle.map(str::to_owned),
+            opens: PreviewOpen::Tab,
         }
     }
 

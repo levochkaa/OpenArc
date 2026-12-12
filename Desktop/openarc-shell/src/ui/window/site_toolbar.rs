@@ -372,7 +372,7 @@ impl BrowserWindow {
                         );
                     }
                 }
-                "address" => children.push(self.toolbar_address(x, item_width, theme, cx)),
+                "address" => children.push(self.toolbar_address(x, item_width, theme, window, cx)),
                 _ => {
                     if let Some(button) = self.toolbar_button(item, theme, window, cx) {
                         children.push(button.absolute().left(x).top(px(0.)).into_any_element());
@@ -426,7 +426,20 @@ impl BrowserWindow {
 
     /// The address button: the page's address centered and cut in its middle, on the address row's fill; a press
     /// opens the command bar on the page, a drag hands out its link, and its menu is the toolbar's.
-    fn toolbar_address(&mut self, x: Pixels, width: Pixels, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+    fn toolbar_address(
+        &mut self,
+        x: Pixels,
+        width: Pixels,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        // The translate button sits at the address's end (`BrowserSiteControlsNSView.translateButton`).
+        let translate_size = px(28.);
+        let translate = self.translate_button_element(translate_size, theme, window, cx).map(|button| {
+            let inset = (BAR_HEIGHT - translate_size) / 2.;
+            button.absolute().right(inset).top(inset)
+        });
         let full = prefs::flag(prefs::key::TOOLBAR_FULL_URL, false);
         let tab = self.session.shown_tab();
         let text = match tab {
@@ -478,7 +491,7 @@ impl BrowserWindow {
                 div()
                     .absolute()
                     .left(leading)
-                    .right(leading)
+                    .right(if translate.is_some() { leading + translate_size } else { leading })
                     .top((BAR_HEIGHT - px(17.)) / 2.)
                     .h(px(17.))
                     .flex()
@@ -509,6 +522,7 @@ impl BrowserWindow {
                             .child(text),
                     ),
             )
+            .children(translate)
             .into_any_element()
     }
 

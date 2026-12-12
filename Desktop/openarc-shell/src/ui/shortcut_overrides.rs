@@ -8,6 +8,7 @@ use openarc_core::shortcuts::CoreShortcut;
 
 use super::{settings, small_window, window};
 
+pub(super) const JOIN_MEETING_KEYS: &str = if cfg!(target_os = "macos") { "ctrl-cmd-j" } else { "ctrl-alt-j" };
 const COMMAND: u64 = 1 << 20;
 const SHIFT: u64 = 1 << 17;
 const OPTION: u64 = 1 << 19;
@@ -92,6 +93,7 @@ pub(crate) fn action(command: &str) -> Option<Box<dyn Action>> {
         "whatsNew" => Box::new(menu_commands::WhatsNew),
         "importNotes" => Box::new(menu_commands::ImportNotes),
         "togglePictureInPicture" => Box::new(menu_commands::TogglePictureInPicture),
+        "joinMeeting" => Box::new(JoinMeeting),
         "javaScriptConsole" => Box::new(menu_commands::ShowJavaScriptConsole),
         "inspectElements" => Box::new(menu_commands::InspectElements),
         "viewSource" => Box::new(menu_commands::ViewSource),
@@ -241,5 +243,12 @@ mod tests {
         assert!(action("printPage").is_some());
         assert!(action("translatePage").is_some());
         assert!(action("copyLinkToHighlight").is_none());
+    }
+
+    #[test]
+    fn join_meeting_has_the_key_listed_in_settings() {
+        let (_, _, _, key, modifiers) =
+            settings::shortcut_catalog::COMMANDS.iter().copied().find(|entry| entry.0 == "joinMeeting").unwrap();
+        assert_eq!(keystroke(&shortcut(key, modifiers)).as_deref(), Some(JOIN_MEETING_KEYS));
     }
 }

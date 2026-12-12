@@ -157,6 +157,23 @@ pub(super) fn render(
                 ),
                 controls::setting_row(
                     None,
+                    t("browser.settings.translation_choices.detail"),
+                    None,
+                    controls::button(
+                        "browser.settings.translation-choices.reset",
+                        t("browser.settings.translation_choices.reset"),
+                        true,
+                        colors,
+                        |_, cx| {
+                            crate::ui::window::reset_translation_choices();
+                            cx.refresh_windows();
+                        },
+                    ),
+                    colors,
+                )
+                .into_any_element(),
+                controls::setting_row(
+                    None,
                     t("browser.settings.export_data.detail"),
                     None,
                     controls::button(

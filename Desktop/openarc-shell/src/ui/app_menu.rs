@@ -11,7 +11,7 @@ use super::{
         CloseSplitPane, CloseTab, CloseWindow, CollapseAllFolders, CopyUrl, CopyUrlAsMarkdown, DescribeBoost,
         DuplicateTab, EditBoost, EditSpaceTheme, EnterFullScreen, ExpandAllFolders, ExpandCurrentSplit, FindInPage,
         GoBack, GoForward, HideApp, HideDistractingItems, HideOtherApps, HighlightSelection, InstallCurrentSiteAsApp,
-        ManageSpaces, MinimizeWindow, NewEasel, NewFolder, NewNote, NewNoteInSplitView, NewSpace, NewTab, NextSpace,
+        JoinMeeting, ManageSpaces, MinimizeWindow, NewEasel, NewFolder, NewNote, NewNoteInSplitView, NewSpace, NewTab, NextSpace,
         NextTab, OpenLocation, PreviousSpace, PreviousTab, Quit, Reload, RenameSpace, RenameTab, ReopenClosedTab,
         ResetTab, RevealCurrentTab, SelectSpace, SeparateFromSplit, SeparateSplit, ShowAllApps, StopLoading,
         SummarizePage, ToggleOpenPinnedTabs, ToggleReader, ToggleSidebar, ToggleSiteDarkMode, ToggleSplitOrientation,
@@ -168,6 +168,7 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         KeyBinding::new(key(format!("{p}-shift-k")), ClearToday, None),
         KeyBinding::new(key(format!("{p}-d")), super::window::menu_commands::TogglePinTab, None),
         KeyBinding::new(key(format!("{p}-shift-j")), ViewDownloads, None),
+        KeyBinding::new(super::shortcut_overrides::JOIN_MEETING_KEYS, JoinMeeting, None),
         KeyBinding::new(key(format!("{p}-shift-l")), ViewLibrary, None),
         KeyBinding::new("ctrl-shift-=", AddSplitView, None),
         KeyBinding::new("ctrl-shift--", CloseSplitPane, None),
@@ -425,6 +426,8 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                     commands::TogglePictureInPicture,
                 )
                 .disabled(!extra.can_picture_in_picture),
+                MenuItem::action(crate::ui::settings::t("browser.calendar.join_meeting"), JoinMeeting)
+                    .disabled(!extra.can_join_meeting),
                 MenuItem::action("Cast", commands::CastPage).disabled(!extra.has_tab),
                 MenuItem::action(
                     if extra.page_engine_switch == Some(true) {

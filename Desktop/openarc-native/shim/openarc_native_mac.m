@@ -1684,6 +1684,26 @@ char* oa_native_prompt(const char* title, const char* value) {
   }
 }
 
+/// `oa_native_prompt` with `message` under the title, as an alert's informative text.
+char* oa_native_prompt_explained(const char* title, const char* message, const char* value) {
+  @autoreleasepool {
+    NSTextField* field = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 320, 24)];
+    field.stringValue = [NSString stringWithUTF8String:value];
+    NSAlert* alert = [[NSAlert alloc] init];
+    alert.messageText = [NSString stringWithUTF8String:title];
+    alert.informativeText = [NSString stringWithUTF8String:message];
+    alert.accessoryView = field;
+    [alert addButtonWithTitle:@"OK"];
+    [alert addButtonWithTitle:@"Cancel"];
+    alert.window.initialFirstResponder = field;
+    if ([alert runModal] != NSAlertFirstButtonReturn) {
+      return NULL;
+    }
+    NSString* text = [field.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    return strdup(text.UTF8String);
+  }
+}
+
 /// Asks for an address in a modal alert with `confirm`, `remove` and Cancel: `chosen` is 0, 1 or 2 for the button, and
 /// the answer the field's text, trimmed. The caller frees it with `oa_native_free`.
 char* oa_native_link_prompt(const char* title, const char* value, const char* placeholder, const char* confirm,

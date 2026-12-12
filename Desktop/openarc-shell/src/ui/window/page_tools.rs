@@ -583,6 +583,7 @@ impl BrowserWindow {
             self.web_app_install_page_loaded(tab, page, window, cx);
         }
         self.page_tools_page_loaded(tab, window, cx);
+        self.detect_page_language(tab, window, cx);
     }
 }
 

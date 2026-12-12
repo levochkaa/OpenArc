@@ -135,6 +135,8 @@ pub struct MenuExtras {
     pub webkit_addons: Vec<(String, String)>,
     /// Max's Tidy Tabs can sort the shown Space's Today tabs.
     pub can_tidy_tabs: bool,
+    /// A meeting with a call is on or about to start in one of the window's calendars: Join Meeting.
+    pub can_join_meeting: bool,
     /// Developer Tools open in a window of their own: Dock Developer Tools to Right shows.
     pub devtools_undocked: bool,
     /// The window has the chat, and its panel shows (macOS).
@@ -264,6 +266,7 @@ impl BrowserWindow {
             webkit_addon_page: cfg!(target_os = "macos") && self.webkit_addon_slug().is_some(),
             webkit_addons: if cfg!(target_os = "macos") { self.webkit_addon_items() } else { Vec::new() },
             can_tidy_tabs: self.can_tidy_tabs(&space),
+            can_join_meeting: self.meeting_to_join().is_some(),
         }
     }
 

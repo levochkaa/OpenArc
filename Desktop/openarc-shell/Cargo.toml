@@ -18,6 +18,8 @@ openarc-chrome.workspace = true
 openarc-core.workspace = true
 openarc-native.workspace = true
 getrandom = "0.3.4"
+# The local time of day a meeting starts at (`ui/window/calendar.rs`).
+jiff = "0.2.46"
 image = { version = "0.25.1", default-features = false, features = ["png", "ico", "bmp", "webp", "jpeg"] }
 resvg = { version = "0.49.0", default-features = false }
 unicode-segmentation = "1.12.0"

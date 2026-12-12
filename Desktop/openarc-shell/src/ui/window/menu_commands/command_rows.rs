@@ -289,6 +289,7 @@ fn available(id: &str, state: &MenuState, facts: &Facts) -> bool {
         "exportNotes" => extra.can_export_notes,
         "whatsNew" => true,
         "togglePictureInPicture" => extra.can_picture_in_picture,
+        "joinMeeting" => extra.can_join_meeting,
         "viewSource" | "copyLinkAsQuote" => extra.web_page,
         "viewArchive" | "clearArchive" => extra.can_browse_archive,
         "describeBoost" => state.can_describe_boost,

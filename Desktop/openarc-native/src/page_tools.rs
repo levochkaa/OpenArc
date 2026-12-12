@@ -14,6 +14,7 @@ mod ffi {
         pub fn oa_page_tools_uses_fahrenheit() -> bool;
         pub fn oa_page_tools_time_zone() -> *mut c_char;
         pub fn oa_page_tools_language() -> *mut c_char;
+        pub fn oa_page_tools_preferred_languages() -> *mut c_char;
         pub fn oa_page_tools_short_time(minute_of_day: i32) -> *mut c_char;
         pub fn oa_page_tools_set_activity(
             view: *mut c_void,
@@ -170,6 +171,59 @@ pub fn language() -> String {
         }
     }
     std::env::var("LANG").ok().and_then(|lang| lang.get(..2).map(str::to_owned)).unwrap_or_else(|| "en".to_owned())
+}
+
+/// The person's languages, first first, as BCP 47 codes ("en-US", "ru"): the system's preferred languages on macOS
+/// (`NSLocale.preferredLanguages`) and Windows (`GetUserPreferredUILanguages`), `LANGUAGE` then the locale on Linux.
+pub fn preferred_languages() -> Vec<String> {
+    #[cfg(target_os = "macos")]
+    let languages: Vec<String> = {
+        // SAFETY: no arguments; the answer is ours to free.
+        take(unsafe { ffi::oa_page_tools_preferred_languages() })
+            .map(|text| text.lines().map(str::to_owned).collect())
+            .unwrap_or_default()
+    };
+    #[cfg(windows)]
+    let languages: Vec<String> = windows_languages();
+    #[cfg(all(not(target_os = "macos"), not(windows)))]
+    let languages: Vec<String> = posix_languages(
+        std::env::var("LANGUAGE").ok().as_deref(),
+        ["LC_ALL", "LC_MESSAGES", "LANG"]
+            .iter()
+            .find_map(|key| std::env::var(key).ok().filter(|value| !value.is_empty()))
+            .as_deref(),
+    );
+    if languages.is_empty() { vec![language()] } else { languages }
+}
+
+/// `LANGUAGE` ("ru:en"), then the locale ("ru_RU.UTF-8"), as language codes; the POSIX locale reads as none.
+#[cfg_attr(any(target_os = "macos", windows), allow(dead_code))]
+fn posix_languages(language: Option<&str>, locale: Option<&str>) -> Vec<String> {
+    let mut languages: Vec<String> = Vec::new();
+    for entry in language.unwrap_or_default().split(':').chain(locale) {
+        let code = entry.split(['.', '@']).next().unwrap_or_default().replace('_', "-");
+        if code.is_empty() || code == "C" || code == "POSIX" || languages.contains(&code) {
+            continue;
+        }
+        languages.push(code);
+    }
+    languages
+}
+
+#[cfg(windows)]
+fn windows_languages() -> Vec<String> {
+    use windows_sys::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
+    let (mut count, mut length) = (0u32, 0u32);
+    // SAFETY: the first call only asks how long the list is.
+    if unsafe { GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut count, std::ptr::null_mut(), &mut length) } == 0 {
+        return Vec::new();
+    }
+    let mut buffer = vec![0u16; length as usize];
+    // SAFETY: the buffer holds `length` UTF-16 units, as the first call asked for.
+    if unsafe { GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut count, buffer.as_mut_ptr(), &mut length) } == 0 {
+        return Vec::new();
+    }
+    buffer.split(|unit| *unit == 0).filter(|name| !name.is_empty()).map(String::from_utf16_lossy).collect()
 }
 
 /// A time of day, in minutes from midnight, as the locale writes a short time ("4:10 PM").
@@ -456,7 +510,9 @@ impl BoostSheetRequest {
         let sheet = self.0;
         std::mem::forget(self);
         // SAFETY: the sheet the shim handed over with the request, given back once.
-        unsafe { ffi::oa_page_tools_boost_description_finish(sheet, error.as_ref().map_or(std::ptr::null(), |e| e.as_ptr())) }
+        unsafe {
+            ffi::oa_page_tools_boost_description_finish(sheet, error.as_ref().map_or(std::ptr::null(), |e| e.as_ptr()))
+        }
     }
 }
 
@@ -600,4 +656,15 @@ pub unsafe fn begin_link_drag(view: *mut std::ffi::c_void, url: &str, title: &st
     let (png, length) = icon.map_or((std::ptr::null(), 0), |icon| (icon.as_ptr(), icon.len()));
     // SAFETY: the caller vouches for `view`; the strings and bytes live through the call, which copies them.
     unsafe { ffi::oa_page_tools_begin_link_drag(view, url.as_ptr(), title.as_ptr(), png, length) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn posix_languages_read_language_then_the_locale() {
+        assert_eq!(posix_languages(Some("ru:en_GB"), Some("de_DE.UTF-8")), ["ru", "en-GB", "de-DE"]);
+        assert_eq!(posix_languages(None, Some("C.UTF-8")), Vec::<String>::new());
+    }
 }

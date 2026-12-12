@@ -239,6 +239,9 @@ pub mod key {
     pub const MAIL_PREVIEWS: &str = "browser.settings.mailPreviewsEnabled";
     /// Sites whose hover previews are set apart from the switches above.
     pub const SIDEBAR_PREVIEW_SITES: &str = "browser.settings.sidebarPreviewSites";
+    pub const CALENDAR_PREVIEWS: &str = "browser.settings.calendarPreviewsEnabled";
+    pub const MEETING_REMINDER: &str = "browser.settings.meetingReminder";
+    pub const CALENDAR_FEEDS: &str = "browser.settings.calendarFeeds";
     pub const APP_ICON: &str = "browser.settings.appIcon";
     pub const NEW_DOCUMENTS_APP: &str = "browser.settings.newDocumentsApp";
     pub const CONTENT_BLOCKING: &str = "browser.settings.contentBlocking";
