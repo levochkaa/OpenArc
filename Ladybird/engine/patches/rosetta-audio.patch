@@ -1,0 +1,36 @@
+diff --git a/Libraries/LibSandbox/Sandbox.cpp b/Libraries/LibSandbox/Sandbox.cpp
+--- a/Libraries/LibSandbox/Sandbox.cpp
++++ b/Libraries/LibSandbox/Sandbox.cpp
+@@ -32,8 +32,10 @@
+ #    include <LibCore/IOSurface.h>
+ #    include <LibCore/StatsLog.h>
++#    include <dlfcn.h>
+ #    include <errno.h>
+ #    include <limits.h>
+ #    include <sandbox.h>
+ #    include <sys/stat.h>
++#    include <sys/sysctl.h>
+ #    include <unistd.h>
+
+@@ -427,4 +429,21 @@
+ ErrorOr<void> apply_macos_sandbox(SeatbeltProfile const& options)
+ {
++#if defined(__x86_64__)
++    // Under Rosetta the first load of an audio component needs to attach a translated code signature. Do it
++    // before Seatbelt, and keep the system component loaded in the helper that uses it.
++    bool playback = has_flag(options.system_services, SystemService::Audio);
++    bool decoding = has_flag(options.system_services, SystemService::AudioDecoding);
++    if (playback || decoding) {
++        int translated = 0;
++        size_t size = sizeof(translated);
++        if (sysctlbyname("sysctl.proc_translated", &translated, &size, nullptr, 0) == 0 && translated == 1) {
++            if (playback)
++                dlopen("/System/Library/Components/CoreAudio.component/Contents/MacOS/CoreAudio", RTLD_LAZY | RTLD_LOCAL);
++            if (decoding)
++                dlopen("/System/Library/Components/AudioCodecs.component/Contents/MacOS/AudioCodecs", RTLD_LAZY | RTLD_LOCAL);
++        }
++    }
++#endif
++
+     StringBuilder profile;
+     TRY(profile.try_append(R"~~~(
