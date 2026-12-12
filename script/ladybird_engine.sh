@@ -115,8 +115,17 @@ build() {
       done
       chmod 755 "$wrappers"/*
       export PATH="$wrappers:$PATH"
+      # Let Ladybird configure the dependency triplets and toolchain, without compiling a target yet. Clang's
+      # -march=native sees the physical Apple CPU and rustc reports its host triple even under Rosetta.
+      nice -n 10 "${python[@]}" ./Meta/ladybird.py build --preset Release -j "$JOBS" help >/dev/null
+      nice -n 10 cmake -S "$SOURCE" -B "$BUILD_DIR" -DLADYBIRD_BASELINE_CPU_TARGET=ON \
+        -DRUST_TARGET_TRIPLE:INTERNAL=x86_64-apple-darwin
+      # Cargo builds its build scripts and proc macros for the host. Keep those off the x86_64 cc wrapper.
+      export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=/usr/bin/cc
+      nice -n 10 ninja -C "$BUILD_DIR" -j "$JOBS" openarc_ladybird
+    else
+      nice -n 10 "${python[@]}" ./Meta/ladybird.py build --preset Release -j "$JOBS" openarc_ladybird
     fi
-    nice -n 10 "${python[@]}" ./Meta/ladybird.py build --preset Release -j "$JOBS" openarc_ladybird
   )
   printf '%s\n' "$layer" > "$BUILD_DIR/.openarc-layer"
 }
