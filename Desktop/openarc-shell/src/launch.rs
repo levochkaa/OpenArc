@@ -188,7 +188,7 @@ impl Startup {
 pub fn run(options: LaunchOptions) -> i32 {
     // Pages move between holder views and pop-ups close while AppKit's Touch Bar finder watches them.
     openarc_native::guard_touch_bar_finder();
-    init_logging();
+    init_logging(options.session_directory.as_deref());
     // Linux: a second launch on the profile hands its links to the shell already running and ends.
     if crate::instance::forward(&options.args) {
         return 0;
@@ -346,8 +346,8 @@ fn run_on_chrome(options: LaunchOptions, executable: &str, arguments: &[String])
 pub fn attach_to_chrome(args: Vec<String>) -> i32 {
     use crate::engine::EmbeddedChromeEngine;
 
-    init_logging();
     let data = data_directory();
+    init_logging(Some(&data.join("Session")));
     let options = LaunchOptions {
         args,
         engine: EngineChoice::Chrome { framework_binary: String::new(), arguments: Vec::new() },
@@ -505,7 +505,24 @@ fn argument_value(name: &str) -> Option<String> {
     args().into_iter().find_map(|arg| arg.strip_prefix(name).and_then(|rest| rest.strip_prefix('=')).map(str::to_owned))
 }
 
-fn init_logging() {
+/// The file in the profile's session folder that keeps the shell's panics: the Mac app's stderr goes nowhere, and a
+/// panic aborts the process, so the crash report alone has no message.
+const PANIC_LOG: &str = "Shell Panics.log";
+
+/// Appends a panic to [`PANIC_LOG`], starting the file over past 1 MB.
+fn record_panic(directory: &std::path::Path, text: &str) {
+    use std::io::Write as _;
+    let path = directory.join(PANIC_LOG);
+    let too_long = std::fs::metadata(&path).is_ok_and(|metadata| metadata.len() > 1 << 20);
+    let _ = std::fs::create_dir_all(directory);
+    let file = std::fs::OpenOptions::new().create(true).write(true).append(!too_long).truncate(too_long).open(&path);
+    if let Ok(mut file) = file {
+        let time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |time| time.as_secs());
+        let _ = writeln!(file, "unix time {time}, process {}: {text}", std::process::id());
+    }
+}
+
+fn init_logging(session_directory: Option<&std::path::Path>) {
     let file = argument_value("--openarc-shell-log-file")
         .and_then(|path| std::fs::OpenOptions::new().create(true).append(true).open(path).ok());
     let everything = argument_value("--openarc-shell-log").as_deref() == Some("all");
@@ -517,7 +534,12 @@ fn init_logging() {
             || args().into_iter().any(|arg| arg == "--openarc-shell-log=debug" || arg == "--openarc-shell-log=all");
         log::set_max_level(if debug { log::LevelFilter::Debug } else { log::LevelFilter::Info });
     }
-    std::panic::set_hook(Box::new(|info| {
-        log::error!("panic: {info}\n{}", std::backtrace::Backtrace::force_capture());
+    let panic_directory = session_directory.map(std::path::Path::to_path_buf);
+    std::panic::set_hook(Box::new(move |info| {
+        let text = format!("panic: {info}\n{}", std::backtrace::Backtrace::force_capture());
+        log::error!("{text}");
+        if let Some(directory) = &panic_directory {
+            record_panic(directory, &text);
+        }
     }));
 }

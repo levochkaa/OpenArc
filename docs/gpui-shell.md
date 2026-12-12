@@ -209,6 +209,12 @@ Debug app (about 58 MB), the release profile's stripped of local symbols and deb
 runtime like the rest of the app and stops without it ([releasing.md](releasing.md)). The library runs inside the
 app's process under the app's entitlements and needs none of its own.
 
+A panic in the shell aborts the app, and the crash report has no message. The shell also appends every panic, with
+its backtrace, to `Shell Panics.log` in the profile's session folder (`~/Library/Application Support/OpenArc/Session`
+on the Mac, `Session` in the data folder on Windows and Linux). The unstripped library in
+`Desktop/target/remote/release` (or `Desktop/target/release`) keeps the symbol table: look the crash report's offsets
+up in `nm -n` of the library with the report's UUID (`dwarfdump --uuid`) and demangle with `xcrun llvm-cxxfilt`.
+
 ## Building and checking on Windows
 
 The shell cross-builds on the Linux build host (`wsl`) with `cargo-xwin` (`x86_64-pc-windows-msvc`) and Chromium's
