@@ -23,6 +23,7 @@ import http.server
 import json
 import os
 import plistlib
+import re
 import shutil
 import signal
 import sqlite3
@@ -97,8 +98,42 @@ def refuse_front(command: list[str]) -> None:
         raise FrontRefused(f"ax {command[1]} (OPENARC_PARITY_ALLOW_FRONT=1)")
 
 
+def system_prompt_frames() -> list[tuple[str, float, float, float, float]]:
+    """The system's prompts on screen (`ax prompts`): owner and frame in screen points, top-left origin."""
+    if not (BIN / "ax").exists():
+        return []
+    listed = subprocess.run([str(BIN / "ax"), "prompts", "0"], capture_output=True, text=True, timeout=30).stdout
+    frames = []
+    for line in listed.splitlines():
+        parts = line.split()
+        if len(parts) == 5:
+            frames.append((parts[0], *(float(value) for value in parts[1:])))
+    return frames
+
+
+def refuse_prompt_press(command: list[str]) -> None:
+    """Real pointer input whose points fall on a system prompt (a privacy or keychain prompt over the run's display)
+    is not sent: the prompt's buttons are the person's. The press points are read from the input's script."""
+    points: list[tuple[float, float]] = []
+    if command[:2] == ["/usr/bin/swift", "-e"] and "MouseDown" in command[2]:
+        script = command[2]
+        number = r"(-?\d+(?:\.\d+)?)"
+        points += [(float(x), float(y)) for x, y in re.findall(rf"CGPoint\(x: {number}, y: {number}\)", script)]
+        points += [(float(x), float(y)) for x, y in re.findall(rf"post\(\.\w+, {number}, {number}\)", script)]
+    elif command and command[0] == str(BIN / "dragsource"):
+        values = [float(value) for value in command[2:] if re.fullmatch(r"-?\d+(\.\d+)?", value)]
+        points += list(zip(values[0::2], values[1::2]))
+    if not points:
+        return
+    for owner, x, y, width, height in system_prompt_frames():
+        for px, py in points:
+            if x - 12 <= px <= x + width + 12 and y - 12 <= py <= y + height + 12:
+                raise FrontRefused(f"the real pointer would press on a system prompt ({owner} at {int(x)}, {int(y)})")
+
+
 def run(command: list[str], check: bool = True, timeout: float = 120, env: dict | None = None):
     refuse_front(command)
+    refuse_prompt_press(command)
     result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, env=env)
     # The run's own input, background steps' included, resets the Mac's idle time: it is not the person's.
     if command and (command[0] in ("cua-driver", "/usr/bin/swift") or command[0].startswith(str(BIN))):
@@ -1968,9 +2003,10 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
         # there and the gesture goes through the system's event stream, as a trackpad's does.
         wx, wy, dx = step["swipe"]
         window_x, window_y, _, _ = copy.bounds()
-        run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
-             f"{copy.pid})?.activate(options: [])"], check=False)
-        time.sleep(0.8)
+        # Active and topmost at the point, as for a pinch: the gesture goes to the window under the pointer.
+        if not front_at(copy, (window_x + wx, window_y + wy)):
+            return f"not in front at {(window_x + wx, window_y + wy)}"
+        time.sleep(0.3)
         move_pointer(window_x + wx, window_y + wy)
         time.sleep(0.2)
         run([str(BIN / "ax"), "swipe", str(copy.pid), str(window_x + wx), str(window_y + wy), str(dx), str(copy.window),
@@ -1984,9 +2020,11 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
         # gesture goes through the system's event stream, as a trackpad's does.
         wx, wy, count, amount = step["pinch"]
         window_x, window_y, _, _ = copy.bounds()
-        run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
-             f"{copy.pid})?.activate(options: [])"], check=False)
-        time.sleep(0.8)
+        # Active, and its window the topmost at the point: the gesture goes to the window under the pointer, which
+        # was the other copy's when only the activation had come through (GPUI zoomed twice, AppKit not at all).
+        if not front_at(copy, (window_x + wx, window_y + wy)):
+            return f"not in front at {(window_x + wx, window_y + wy)}"
+        time.sleep(0.3)
         move_pointer(window_x + wx, window_y + wy)
         time.sleep(0.2)
         run([str(BIN / "ax"), "pinch", str(copy.pid), str(window_x + wx), str(window_y + wy), str(count),

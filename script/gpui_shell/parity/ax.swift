@@ -19,6 +19,7 @@
 //   ax fillfield PID TEXT  sets an alert's text field to TEXT
 //   ax presslabel PID LABEL  presses the first button labelled LABEL in any window
 //   ax topat PID X Y       the pid owning the topmost window at that screen point (top-left origin), or nothing
+//   ax prompts 0           the system's prompts on screen (privacy, keychain): owner and frame (top-left origin)
 //
 // Keys carry their Latin character, so the user's keyboard layout does not change what the app reads. A combo that
 // is a menu item's key equivalent presses that item, as the key would in an active app: a background app's menus get
@@ -431,6 +432,19 @@ case "topat":
               let owner = info[kCGWindowOwnerPID as String] as? Int32 else { continue }
         print(owner)
         break
+    }
+case "prompts":
+    // Prompts whose buttons are the person's: a privacy prompt (UserNotificationCenter), a password or keychain
+    // prompt (SecurityAgent, coreautha), an app's first-launch warning (CoreServicesUIAgent).
+    let owners: Set<String> = ["UserNotificationCenter", "SecurityAgent", "coreautha", "CoreServicesUIAgent",
+                               "universalAccessAuthWarn", "AuthenticationServicesAgent"]
+    let listed = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+    for info in listed {
+        var frame = CGRect.zero
+        guard let owner = info[kCGWindowOwnerName as String] as? String, owners.contains(owner),
+              let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+              CGRectMakeWithDictionaryRepresentation(bounds, &frame), frame.width > 40, frame.height > 40 else { continue }
+        print(owner, Int(frame.minX), Int(frame.minY), Int(frame.width), Int(frame.height))
     }
 case "raiseall":
     // Raises every window of the app over other apps' windows, back to front as the window server stacks them, so
