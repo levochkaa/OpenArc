@@ -310,6 +310,10 @@ fn run_on_chrome(options: LaunchOptions, executable: &str, arguments: &[String])
                 || arg.starts_with("--load-extension=")
                 || *arg == "--disable-audio-output"
         }));
+    // Chrome on Linux keeps its crash reports beside its default profile (~/.config/chromium), whatever
+    // --user-data-dir says; they stay in the engine's profile instead, as the Mac engine keeps them.
+    #[cfg(target_os = "linux")]
+    command.arg(format!("--breakpad-dump-location={}", data.join("Chrome").join("Crash Reports").display()));
     log::info!("handing the process to Chrome: {command:?}");
     #[cfg(unix)]
     {
