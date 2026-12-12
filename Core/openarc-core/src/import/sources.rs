@@ -23,6 +23,30 @@ impl ImportPlatform {
     } else {
         Self::Mac
     };
+
+    /// The system whose layout the importers read: this one, or in tests the one a fixture was recorded on.
+    pub fn current() -> Self {
+        #[cfg(test)]
+        if let Some(platform) = TEST_PLATFORM.with(std::cell::Cell::get) {
+            return platform;
+        }
+        Self::CURRENT
+    }
+
+    /// Runs `body` with the importers reading `platform`'s layout on this thread, as the Swift readers did on the
+    /// Mac for the fixtures.
+    #[cfg(test)]
+    pub fn reading_as<T>(platform: Self, body: impl FnOnce() -> T) -> T {
+        let previous = TEST_PLATFORM.with(|current| current.replace(Some(platform)));
+        let answer = body();
+        TEST_PLATFORM.with(|current| current.set(previous));
+        answer
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_PLATFORM: std::cell::Cell<Option<ImportPlatform>> = const { std::cell::Cell::new(None) };
 }
 
 /// The Microsoft Store package of `family` (`Name_publisherhash`) under `local`'s `Packages`; the first found, or
@@ -247,7 +271,7 @@ impl CoreImportSource {
     /// The browser's data folder on this system; `None` where it keeps none (Safari, and browsers this system does
     /// not run).
     pub fn data_directory(self, locations: &CoreImportLocations) -> Option<PathBuf> {
-        self.data_directory_on(ImportPlatform::CURRENT, locations)
+        self.data_directory_on(ImportPlatform::current(), locations)
     }
 
     /// The browser's data folder on `platform`, from that system's [`CoreImportLocations`]: on macOS under

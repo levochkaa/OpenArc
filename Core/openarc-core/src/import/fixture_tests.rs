@@ -11,6 +11,7 @@ use base64::Engine as _;
 use serde_json::{Value, json};
 
 use super::sidebar::{CoreImportSymbols, CoreImportedSidebarNode, CoreImportedTheme, SidebarResult};
+use super::sources::ImportPlatform;
 use super::*;
 
 const PASSWORD: &[u8] = b"peanuts-secret";
@@ -232,10 +233,13 @@ fn run(call: &Value, home: &Path) -> Value {
     }
 }
 
-/// Values equal as JSON, with numbers compared by value.
+/// Values equal as JSON, with numbers compared by value (`crate::fixture_numbers_agree`).
 fn same(left: &Value, right: &Value) -> bool {
     match (left, right) {
-        (Value::Number(left), Value::Number(right)) => left.as_f64() == right.as_f64(),
+        (Value::Number(left), Value::Number(right)) => match (left.as_f64(), right.as_f64()) {
+            (Some(left), Some(right)) => crate::fixture_numbers_agree(left, right),
+            (left, right) => left == right,
+        },
         (Value::Array(left), Value::Array(right)) => {
             left.len() == right.len() && left.iter().zip(right).all(|(left, right)| same(left, right))
         }
@@ -315,7 +319,8 @@ fn importers_answer_as_the_swift_readers_did() {
     let mut failures = Vec::new();
     let mut calls = 0;
     for file in files {
-        let (count, found) = check(&file);
+        // The Swift readers ran on the Mac: the importers read its layout of the made-up homes on every system.
+        let (count, found) = ImportPlatform::reading_as(ImportPlatform::Mac, || check(&file));
         calls += count;
         failures.extend(found);
     }

@@ -60,10 +60,14 @@ fn spoken(name: CoreThemeColorName) -> String {
     }
 }
 
-/// Numbers compare as doubles, so `1` and `1.0` are equal.
+/// Numbers compare as doubles, so `1` and `1.0` are equal, and agree to the last digits
+/// (`crate::fixture_numbers_agree`).
 fn same_value(left: &Value, right: &Value) -> bool {
     match (left, right) {
-        (Value::Number(a), Value::Number(b)) => a.as_f64() == b.as_f64(),
+        (Value::Number(a), Value::Number(b)) => match (a.as_f64(), b.as_f64()) {
+            (Some(a), Some(b)) => crate::fixture_numbers_agree(a, b),
+            (a, b) => a == b,
+        },
         (Value::Array(a), Value::Array(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same_value(a, b)),
         (Value::Object(a), Value::Object(b)) => {
             a.len() == b.len() && a.iter().all(|(key, value)| b.get(key).is_some_and(|other| same_value(value, other)))

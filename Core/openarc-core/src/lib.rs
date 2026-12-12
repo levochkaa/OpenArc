@@ -74,3 +74,11 @@ pub mod web_apps;
 pub(crate) fn manifest_dir() -> std::path::PathBuf {
     std::env::var_os("OPENARC_CORE_DIR").map_or_else(|| env!("CARGO_MANIFEST_DIR").into(), Into::into)
 }
+
+/// Whether a number the core worked out agrees with one a fixture recorded: equal, or apart only in the last digits.
+/// The fixtures were recorded on the Mac, and another system's math library (`powf`, `cbrt`, `atan2`) rounds some
+/// results a unit or two differently in the last place.
+#[cfg(test)]
+pub(crate) fn fixture_numbers_agree(got: f64, recorded: f64) -> bool {
+    got == recorded || (got - recorded).abs() <= 1e-12 * got.abs().max(recorded.abs()).max(1.)
+}

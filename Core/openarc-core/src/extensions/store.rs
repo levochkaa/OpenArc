@@ -497,6 +497,9 @@ mod tests {
         let path = crate::manifest_dir().join("tests/fixtures/web-extension-store-cases.json.gz");
         let mut text = String::new();
         flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_string(&mut text).unwrap();
+        // The store's addresses name the engine's Chromium version, which moves with each engine update: the
+        // recorded answers are read with this build's.
+        let text = with_chromium_version(&text);
         let fixture: Value = serde_json::from_str(&text).unwrap();
         let (cases, expected) = (&fixture["cases"], &fixture["expected"]);
         let strings = |key: &str| -> Vec<String> {
@@ -627,6 +630,28 @@ mod tests {
         assert!(failures.is_empty(), "{} differences:\n{}", failures.len(), failures.join("\n"));
     }
 
+    /// `text` with every `prodversion=` naming this build's Chromium version.
+    fn with_chromium_version(text: &str) -> String {
+        let mut out = String::with_capacity(text.len());
+        let mut rest = text;
+        while let Some(at) = rest.find("prodversion=") {
+            let (before, after) = rest.split_at(at + "prodversion=".len());
+            out.push_str(before);
+            out.push_str(CHROMIUM_VERSION);
+            rest = after.trim_start_matches(|character: char| character.is_ascii_digit() || character == '.');
+        }
+        out.push_str(rest);
+        out
+    }
+
+    #[test]
+    fn recorded_addresses_take_this_builds_chromium_version() {
+        assert_eq!(
+            with_chromium_version("a?prodversion=158.0.8127.108&b prodversion=1.2"),
+            format!("a?prodversion={CHROMIUM_VERSION}&b prodversion={CHROMIUM_VERSION}")
+        );
+    }
+
     /// Objects equal with numbers compared by value.
     fn numbers_equal(left: &Value, right: &Value) -> bool {
         match (left, right) {
@@ -634,7 +659,10 @@ mod tests {
                 left.len() == right.len()
                     && left.iter().all(|(key, value)| right.get(key).is_some_and(|other| numbers_equal(value, other)))
             }
-            (Value::Number(left), Value::Number(right)) => left.as_f64() == right.as_f64(),
+            (Value::Number(left), Value::Number(right)) => match (left.as_f64(), right.as_f64()) {
+                (Some(left), Some(right)) => crate::fixture_numbers_agree(left, right),
+                (left, right) => left == right,
+            },
             _ => left == right,
         }
     }
