@@ -171,6 +171,48 @@ The whole scenario runs after each change to shared code, so a fix in one place 
 
 ## Where it stands
 
+**Today's background-checked fixes under the real pointer, and the steps above 2 % (2026-12-12, 18:30–22:30, fresh
+build, `--pointer` with the idle gate, `OPENARC_PARITY_ALLOW_FRONT=1`).** New steps (`POINTER_CHECK_STEPS`): the
+`pointer_sequence` kind plays moves, presses, mouse-wheel notches, keys and captures with the real pointer from a point
+of an element or the window, and compares each capture (`<step>-<tag>`); `whats_new_open` opens What's New from the
+Help menu with the copy in front, or from the command bar. With the real pointer `download-space-preview` rests on the
+row in both copies (AppKit's download rows list no identifier: the GPUI copy lends the frame), and
+`OPENARC_PARITY_SHELL_BUILT=1` takes the library built last, so a run holds the build host only for its build.
+
+| Check | Result |
+| --- | --- |
+| A tab row's close button (`close-button-press`) | Hovered, held (darkens), dragged off over the title (lets go), back (presses again), let go off it (nothing closes), clicked (closes): 0.2–0.4 % each. GPUI had pressed nothing on the way back, dropped the hover fill and the tooltip while held, and left the row that slid under the pointer unhovered; fixed (the close button's entry below) |
+| Space on a hovered download row | Quick Look over the window in both (`download-space-preview` 0.0 %; AppKit's had never been played with the real pointer) |
+| Docked Developer Tools, real clicks and wheel | Docked right after the page menu's Inspect: Computed, Layout, Styles, a node of the tree and Elements act on the first click, the wheel scrolls the Styles pane and back, the tools' close button closes them; docked at the bottom: Console, Network, Elements, Computed, the wheel and the close button. Every step 0.1–0.2 %, the same state in both after each, no freeze (`devtools-click-*`, `devtools-bottom-*`) |
+| What's New | Help ▸ What's New in OpenArc and the command bar's command open `openarc.su/releases/#0.5.12` in a new tab in both (`whats-new-menu`, `whats-new-command` 0.1 %) |
+| The answer card with the mouse | Clicked, the article opens in both (`answer-mouse-click` opened 0.1 %); arrows as before. GPUI showed no "Click to open" hint and no press: the card now shows its hint as a button's tooltip and draws in to 0.985 held, as `BrowserInstantAnswerCardView` (hovered 1.2 % to 0.8 %) |
+
+Found and fixed in the shell: an Easel's title of several lines (typed with Return) aborted the app as its row shaped
+the title with its line breaks (`row_title`, since the row press of this morning); the row shows its first line, as
+AppKit's one-line label. A tab pressed and then dragged past the sidebar kept its page shown, as the press had already
+shown it; the page shown before comes back, as `activateSingleDraggedTab` keeps it (`favorites-guide` 81.2 % to
+1.2 %). The unloaded pinned Blue showed the tomato icon of the fixture's Red page: GPUI read a missed site icon again
+for a few seconds and took a site's icon one of its pages showed in this run (`SITE_SHOWN`), where AppKit's
+`BrowserFaviconCache` asks the core once per address (its miss kept by the core) and knows no site's shown icon; rows in
+sight now ask the core as AppKit does, rows out of sight ask nothing (`favicons::tab_icon`). Blue shows the plain square
+in both, the imported Space's and the folder preview's rows their site's icon in both (`import-sidebar` 0.1 %,
+`folder-preview` 1.6 %).
+
+| Step | Before | After | Left |
+| --- | --- | --- | --- |
+| `command-bar-search-tooltip` | 2.9 % | 2.1 % | GPUI placed the bar on whole points (`anchored` rounds its offset): 0.5 pt right of and below AppKit's centered panel, its divider and rows with it; it now starts at the half point, the field text keeping its place. The field's symbol sat 2 pt low (its 22 pt picture top-aligned in the 18 pt frame `NSImageView` centers it in). Left: AppKit's panel edge draws its outer pixel faint, and glyph edges |
+| `about`, `task-manager` | 2.4 %, 3.7 % | 2.4 %, 3.4 % | Both windows sat a point higher: `NSWindow.center` rounds the three quarters below down, the shell rounded the quarter above down (now `windows::centered_in`, also the welcome's). Left: each copy's own name and processes |
+| `favorites-first` | 2.8 % | 0.1–0.2 % | |
+| `easel-word-selected`, `easel-font-mono` | 2.0 %, 2.0 % | 0.6 %, 0.5 % | In the background, as their steps play (in front the text selection of the copy in front is blue, the other's grey) |
+| `link-status` | 2.0 % | 1.1 % | |
+| `max-tidy-wave`, `max-tidy-done` | 2.2–2.3 % | 0.6 %, 2.3 % | The model words and groups the tabs afresh in each copy (Kitchen Notes and Travel Journal in another order): content, not layout |
+| `easel-fixture-all`, `-nudged` | 2.1 % | 3.8 %, 6.4 % | Open: ⌘A after showing an Easel (the row clicked with the real pointer, or pressed) selects every object in AppKit and nothing in GPUI; ⌘A posted to the window, or after a click on the canvas, selects them (2.1 %). Edit ▸ Select All goes to the first responder (`selectAll:`), apparently the engine's empty page under the canvas, while GPUI's focus is the canvas |
+| `easel-page-open`, `-back` | ~3 % | 3.8 %, 4.2 % | The Easel left unselected or unmoved by the step above; `easel-page` itself 0.1 % |
+| `new-easel` and the Easel's text steps | 1.7–2.0 % | 0.2–0.6 % | |
+
+The regression run over the scenario's first 78 background steps and `INPUT_STEPS` keeps every step within 1.4 %
+(`app-menus`), Max's steps within 1.7 % but `max-tidy-done` (above).
+
 **The page context menu and the steps left (2026-12-12, 04:40–06:00, the same night).** The GPUI copy on the Mac
 showed Chrome's own page menu (15 items against AppKit's 11). Its pages now answer the engine's
 `chromePage:contextMenuItemsForContext:chromeItems:` as the AppKit tabs do: the items and their order come from the
@@ -1065,6 +1107,13 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   showed: the row's listener that keeps the press from the row ran first and stopped the button's own; a chrome
   button now takes its press from its holder itself (`swallows_press`) and presses again when dragged back over
   (`armed`). The close button shows only under the pointer in the key window, so its press is a pointer-tier check.
+  Held, `NSButton` tracks the mouse itself: the hover fill and the tooltip stay as they were while the pointer is
+  dragged off and back, and the fill goes only with the next move after the release; GPUI reports no hover while a
+  press is held (`pending_mouse_down`), so the button follows the held pointer itself (`tracking` in
+  `chrome_button.rs`). A row that slides up under the still pointer after a close takes the hover, as AppKit's do
+  (`closed_under_pointer`). `close-button-press` (real pointer): hovered, held, dragged off, back, let go off and
+  clicked 0.2–0.4 % each (2026-12-12; GPUI showed no press again on the way back and dropped the fill and the
+  tooltip, and the next row stayed unhovered after the close).
   GPUI: two bars turning between the cross and the minus on AppKit's spring; the minus
   on the pinned tab shown with a page of its own, the cross on every other row; none while the row is renamed
   (`pinned-close-hover`, 0.6 %).
@@ -1453,7 +1502,9 @@ with those keys to the Latin control characters (⌃ф gives U+0001, as ⌃A), s
 
 The command bar's answer: `answer-arrow-up` (Up from the top row to the Wikipedia card), `-down`, `-up-again` (⌃P)
 0.9–1.0 %, `answer-arrow-opened` 0.1 % (Return opened the article in both), `answer-copy-up` 0.5 % and
-`answer-copied` 0.5 % (Return on a sum copies it, Copied on the card). Settings ▸ Search ▸ Instant Answers and
+`answer-copied` 0.5 % (Return on a sum copies it, Copied on the card). With the mouse (`answer-mouse-click`, real
+pointer): the card shows "Click to open" (or "Click to copy") as a button's tooltip under the pointer and draws in to
+0.985 while held, as AppKit's card, and the click opens the article (0.8 %, 0.1 % opened). Settings ▸ Search ▸ Instant Answers and
 Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and none of the engine's suggestions,
 0.2–1.0 %, the pane with both switches off 1.2 %.
 
