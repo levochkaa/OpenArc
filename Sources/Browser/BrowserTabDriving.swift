@@ -108,8 +108,8 @@ enum BrowserPageTranslationState: Int {
     var peekSpaces: (() -> [BrowserPeekSpace])? { get set }
     /// The user closed a Peek card, or a small window when true, at this URL.
     var onPeekClosedByUser: ((String, Bool) -> Void)? { get set }
-    /// The user closed a small window: its address and title, for the Archive.
-    var onLittleWindowClosedByUser: ((String, String) -> Void)? { get set }
+    /// The closed small window’s address, title and original Space for the Archive.
+    var onLittleWindowClosedByUser: ((String, String, String?) -> Void)? { get set }
     /// Open in Split View from a Peek card, with its URL.
     var onOpenPeekInSplitView: ((String) -> Void)? { get set }
     /// Open In from a card or small window: the URL and the chosen Space.

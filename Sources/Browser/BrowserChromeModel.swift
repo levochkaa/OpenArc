@@ -1329,8 +1329,8 @@ enum BrowserWindowMode: Equatable {
         tabDriver.onPeekClosedByUser = { [weak self] urlString, standalone in
             self?.registerPeekReopenUndo(urlString: urlString, standalone: standalone)
         }
-        tabDriver.onLittleWindowClosedByUser = { [weak self] urlString, title in
-            self?.archiveLittleWindowPage(urlString: urlString, title: title)
+        tabDriver.onLittleWindowClosedByUser = { [weak self] urlString, title, sourceSpaceID in
+            self?.archiveLittleWindowPage(urlString: urlString, title: title, sourceSpaceID: sourceSpaceID)
         }
         tabDriver.onOpenPeekInSplitView = { [weak self] urlString in
             guard let self, let url = URL(string: urlString), !openURLInSplitView(url) else { return }
@@ -7869,15 +7869,15 @@ extension BrowserChromeModel {
     }
 
     /// A closed small window's page goes to the Archive, as a closed tab's does, in the
-    /// Space shown here. Incognito windows keep no Archive.
-    func archiveLittleWindowPage(urlString: String, title: String) {
+    /// Space that opened the window. Incognito windows keep no Archive.
+    func archiveLittleWindowPage(urlString: String, title: String, sourceSpaceID: String?) {
         guard canBrowseArchive, let store = sessionSnapshotStore as? BrowserSQLiteSessionStore,
               let entry = coreSmallWindowArchiveEntry(
                   entryId: UUID().uuidString,
                   tabId: UUID().uuidString,
                   url: urlString,
                   title: title,
-                  spaceId: selectedSpaceID,
+                  spaceId: sourceSpaceID,
                   archivedAt: dateProvider().timeIntervalSince1970,
               )
         else { return }

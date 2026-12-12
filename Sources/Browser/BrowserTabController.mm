@@ -880,6 +880,8 @@ BOOL CloseChromePageRunningUnloadHandlers(const TabRecord &record) {
 @property(nonatomic) BOOL closing;
 /// A small window rather than a card over a page.
 @property(nonatomic) BOOL standalone;
+/// The Space that opened the small window, independent of later changes to the Open In menu.
+@property(nonatomic, copy, nullable) NSString *sourceSpaceID;
 /// When a small window was last in front.
 @property(nonatomic, strong) NSDate *lastUsed;
 /// The tab a card was opened on. The card hides while another tab is shown and
@@ -4696,8 +4698,11 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
       NSString *title = session.chromePage.title ?: @"";
       [self closePeekSession:sessionID.intValue];
       id<BrowserTabControllerDelegate> delegate = self.delegate;
-      if ([delegate respondsToSelector:@selector(browserTabController:didCloseLittleWindowWithURLString:title:)]) {
-        [delegate browserTabController:self didCloseLittleWindowWithURLString:urlString title:title];
+      if ([delegate respondsToSelector:@selector(browserTabController:didCloseLittleWindowWithURLString:title:sourceSpaceID:)]) {
+        [delegate browserTabController:self
+          didCloseLittleWindowWithURLString:urlString
+                                      title:title
+                              sourceSpaceID:session.sourceSpaceID];
       }
     }
   }
@@ -4785,6 +4790,14 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     }
     return [delegate peekSpacesForBrowserTabController:strongSelf];
   };
+  if (standalone) {
+    for (BrowserPeekSpace *space in session.panel.spacesProvider()) {
+      if (space.isSelected) {
+        session.sourceSpaceID = space.id;
+        break;
+      }
+    }
+  }
   [session.panel refreshOpenInTitle];
   session.panel.onOpenInSplitView = ^{
     BrowserTabController *strongSelf = weakSelf;
@@ -4986,8 +4999,11 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   }
   id<BrowserTabControllerDelegate> delegate = self.delegate;
   if (standalone &&
-      [delegate respondsToSelector:@selector(browserTabController:didCloseLittleWindowWithURLString:title:)]) {
-    [delegate browserTabController:self didCloseLittleWindowWithURLString:urlString title:title];
+      [delegate respondsToSelector:@selector(browserTabController:didCloseLittleWindowWithURLString:title:sourceSpaceID:)]) {
+    [delegate browserTabController:self
+        didCloseLittleWindowWithURLString:urlString
+                                    title:title
+                            sourceSpaceID:session.sourceSpaceID];
   }
   if ([delegate respondsToSelector:@selector(browserTabController:didClosePeekWithURLString:standalone:)]) {
     [delegate browserTabController:self didClosePeekWithURLString:urlString standalone:standalone];

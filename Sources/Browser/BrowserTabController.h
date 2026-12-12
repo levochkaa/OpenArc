@@ -136,7 +136,8 @@ typedef NS_ENUM(NSInteger, BrowserTabCloseRequestOutcome) {
 // The user closed a small window: its page goes to the Archive, as a closed tab's does.
 - (void)browserTabController:(BrowserTabController *)controller
     didCloseLittleWindowWithURLString:(NSString *)urlString
-                                title:(NSString *)title;
+                                title:(NSString *)title
+                        sourceSpaceID:(nullable NSString *)sourceSpaceID;
 // A Peek card's page joins the shown page in a Split View.
 - (void)browserTabController:(BrowserTabController *)controller
     openPeekURLStringInSplitView:(NSString *)urlString;

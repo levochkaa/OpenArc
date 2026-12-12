@@ -7,6 +7,23 @@ import Testing
 // MARK: - BrowserNativeArchiveTests
 
 @Suite(.serialized) @MainActor struct BrowserNativeArchiveTests {
+    @Test func aSmallWindowKeepsItsOriginalSpaceWhenTheSelectionChanges() async throws {
+        try await withNativeArchive { f in
+            let url = "https://closed.example/last"
+            let spaces = try #require(f.driver.peekSpaces?())
+            let original = try #require(spaces.first(where: \.isSelected)?.id)
+            f.model.createNewSpace()
+            #expect(f.model.selectedSpaceID != original)
+            let revision = f.model.archiveRevision
+            f.driver.onLittleWindowClosedByUser?(url, "Last page", original)
+            try await nativeArchiveWait { f.model.archiveRevision > revision }
+            let entries = try f.store.loadArchivePage().entries
+            let entry = try #require(entries.first { $0.tab.urlString == url })
+            #expect(entry.tab.spaceID == original)
+            #expect(entry.title == "Last page")
+        }
+    }
+
     @Test func archiveSearchIgnoresCanceledRepliesAndKeepsSelectionByStableID() async throws {
         try await withNativeArchive { f in
             let gate = NativeArchiveLoadGate()
