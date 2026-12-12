@@ -706,7 +706,7 @@ private func queryValue(from urlString: String?, name: String) -> String? {
     #expect(!model.suggestions.contains { $0.displayText == "Example Domain" }, "Typing searches again")
 }
 
-@MainActor @Test func aCommandThatAnswersTheQueryComesBeforeTheSearch() {
+@MainActor @Test func onlyATitlePrefixPutsACommandBeforeTheSearch() {
     let command = BrowserCommandSuggestion(
         kind: .command,
         displayText: "Edit Theme…",
@@ -720,6 +720,9 @@ private func queryValue(from urlString: String?, name: String) -> String? {
     )
     model.present()
     model.query = "theme"
+    #expect(model.selectedSuggestion?.kind == .search)
+    #expect(model.suggestions.dropFirst().first == command)
+    model.query = "edit th"
     #expect(model.suggestions.first?.kind == .command)
     #expect(model.suggestions.dropFirst().first?.kind == .search)
     #expect(!model.suggestions.contains { $0.kind == .aiSearch })
@@ -878,7 +881,7 @@ private func command(_ title: String) -> BrowserCommandSuggestion {
     #expect(model.inlineCompletionSuffix == ".example")
 }
 
-@MainActor @Test func commandsThatMissTheTopComeAfterPagesAndSearches() async {
+@MainActor @Test func matchingCommandsFollowTheSearchBeforePagesAndRemoteSuggestions() async {
     let model = await rankingModel(
         pages: [page("Headlines", "https://example.com/new")],
         remote: ["new york"],
@@ -898,7 +901,7 @@ private func command(_ title: String) -> BrowserCommandSuggestion {
     withCommands.query = "new"
     await withCommands.waitForPendingSuggestionLoad()
     #expect(withCommands.suggestions.map(\.displayText) == [
-        "New Tab", "new", "Headlines", "new york", "New Window", "New Space",
+        "New Tab", "new", "New Window", "New Space", "Headlines", "new york",
     ])
 }
 
@@ -998,9 +1001,12 @@ private func command(_ title: String) -> BrowserCommandSuggestion {
     model.present()
     model.query = "hist"
     await model.waitForPendingSuggestionLoad()
-    #expect(model.suggestions.map(\.displayText) == ["View History", "hist", "CI metrics history", "history"])
+    #expect(model.suggestions.map(\.displayText) == ["hist", "View History", "CI metrics history", "history"])
+    #expect(model.selectedSuggestion?.kind == .search)
+    model.moveSelection(by: 1)
+    #expect(model.selectedSuggestion?.kind == .command)
     #expect(model.previewDisplayText == nil, "A command leaves the typed text")
-    model.moveSelection(by: 2)
+    model.moveSelection(by: 1)
     #expect(model.previewDisplayText == "github.com/org/repo/pull/271")
     model.moveSelection(by: 1)
     #expect(model.previewDisplayText == "history")

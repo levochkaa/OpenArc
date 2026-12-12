@@ -1,7 +1,5 @@
-//! The command bar's list: one top hit, the search for the text, then pages, those whose address or title
-//! starts with the text first and the others taking turns with the search engine's suggestions, and the
-//! commands and actions that did not make the top. Open tabs of one page share a row. The platform supplies
-//! the candidates, resolves typed text and the engine's suggestions, and loads them.
+//! The command bar ranks the top hit, the typed search, Ask, matching commands, pages interleaved with engine
+//! suggestions and trailing actions. Open tabs of one page share a row. The platform supplies the candidates.
 
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -214,6 +212,20 @@ fn command_answers(suggestion: &CoreCommandSuggestion, query: &str) -> bool {
         && every_term_starts_a_word(query, &words(&suggestion.display_text))
 }
 
+/// Four commands fit below the search before the list scrolls.
+const MAXIMUM_LEADING_ACTIONS: usize = 4;
+
+/// The two shells pass the same identifiers, one directly and one in the row address.
+fn split_direction(action: &CoreCommandSuggestion) -> usize {
+    match action.command_id.as_deref().or_else(|| action.resolved_url.strip_prefix("openarc-command:")) {
+        Some("addTopSplit") => 0,
+        Some("addLeftSplit") => 1,
+        Some("addRightSplit") => 2,
+        Some("addBottomSplit") => 3,
+        _ => 4,
+    }
+}
+
 struct Assembly<'a> {
     input: &'a CoreCommandBarInput,
     rows: Vec<CoreCommandRow>,
@@ -315,6 +327,8 @@ pub fn assemble(input: &CoreCommandBarInput) -> Vec<CoreCommandRow> {
         .next_back()
         .is_some_and(|last| last.chars().next().is_some_and(char::is_whitespace));
 
+    let searching = input.primary.as_ref().is_some_and(|primary| primary.kind == CoreCommandSuggestionKind::Search);
+    let mut matches: Vec<_> = actions.iter().copied().filter(|(_, action)| command_answers(action, query)).collect();
     // The top hit. A visited page whose address starts with the text completes the field to that address. A
     // typed space ends the word, so the text is a search, not the start of an address; Delete over the
     // completion keeps the search first as well.
@@ -332,8 +346,16 @@ pub fn assemble(input: &CoreCommandBarInput) -> Vec<CoreCommandRow> {
             };
             if let Some((index, _)) = tab {
                 assembly.append(local(*index), None);
-            } else if let Some((index, _)) = actions.iter().find(|(_, action)| command_answers(action, query)) {
-                assembly.append(local(*index), None);
+            } else {
+                // A later word ("split" in "New Note in Split View") should never submit a command instead
+                // of the search. A title prefix of at least three characters ("add split") still names one.
+                let needle = normalized(query);
+                let can_name_command = !ends_word && f::character_count(&needle) >= 3;
+                if let Some((index, _)) = matches.iter().find(|(_, action)| {
+                    !searching || (can_name_command && has_prefix(&normalized(&action.display_text), &needle))
+                }) {
+                    assembly.append(local(*index), None);
+                }
             }
         }
     }
@@ -342,6 +364,22 @@ pub fn assemble(input: &CoreCommandBarInput) -> Vec<CoreCommandRow> {
     }
     if input.ai_search.is_some() {
         assembly.append(CoreCommandSuggestionSource::AiSearch, None);
+    }
+    // Keep address completions and tab hits with their pages. Below a search, put matching commands
+    // before results from the engine. The catalog order differs between platforms for the four directions.
+    if searching
+        && matches!(
+            assembly.kinds.first(),
+            Some(CoreCommandSuggestionKind::Search | CoreCommandSuggestionKind::Command)
+        )
+    {
+        matches.sort_by_key(|(_, action)| split_direction(action));
+        let start = assembly.rows.len();
+        for (index, _) in matches {
+            if assembly.append(local(index), None) && assembly.rows.len() == start + MAXIMUM_LEADING_ACTIONS {
+                break;
+            }
+        }
     }
     // The commands that did not make the top keep their rows at the end.
     let remaining: Vec<usize> = actions
@@ -635,13 +673,10 @@ mod tests {
         flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_string(&mut text).unwrap();
         let fixture: Value = serde_json::from_str(&text).unwrap();
         let mut failures = Vec::new();
-        for (number, (case, want)) in fixture["cases"]["cases"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .zip(fixture["expected"].as_array().unwrap())
-            .enumerate()
-        {
+        let cases = fixture["cases"]["cases"].as_array().unwrap();
+        let expected = fixture["expected"].as_array().unwrap();
+        assert_eq!(cases.len(), expected.len());
+        for (number, (case, want)) in cases.iter().zip(expected).enumerate() {
             let list = |key: &str| -> Vec<CoreCommandSuggestion> {
                 case[key].as_array().unwrap().iter().map(suggestion).collect()
             };
@@ -683,6 +718,27 @@ mod tests {
                 "keys": all.iter().map(duplicate_key).collect::<Vec<_>>(),
                 "carried": carried_remote(&texts, &input.query),
             });
+            // Keep the original Swift recording. Check the three intentional changes independently of
+            // the ranker, including the original row identities, tabs and completion text.
+            let mut want = want.clone();
+            let recorded = want["rows"].as_array_mut().unwrap();
+            match number {
+                4 | 207 => {
+                    // "gi\t" and "exa ": ending a word puts the search before the command.
+                    assert_eq!(recorded[0]["tag"], if number == 4 { "L11" } else { "L2" });
+                    assert_eq!(recorded[1]["tag"], "P");
+                    recorded.swap(0, 1);
+                }
+                97 => {
+                    // Two titles share one command ID. For "gi" the matching "github" wins over "Theme".
+                    let mut command = recorded.pop().unwrap();
+                    assert_eq!(command["tag"], "L4");
+                    assert_eq!(input.local[4].command_id, input.local[10].command_id);
+                    command["tag"] = json!("L10");
+                    recorded.insert(1, command);
+                }
+                _ => {}
+            }
             for field in ["rows", "fields", "suffixes", "keys", "carried"] {
                 if got[field] != want[field] {
                     failures.push(format!("case {number} {field}: {} != {}", got[field], want[field]));
@@ -737,6 +793,109 @@ mod tests {
             failures.len(),
             failures[..failures.len().min(6)].join("\n")
         );
+    }
+
+    fn command(title: &str) -> CoreCommandSuggestion {
+        CoreCommandSuggestion {
+            kind: CoreCommandSuggestionKind::Command,
+            display_text: title.into(),
+            resolved_url: String::new(),
+            command_id: Some(title.replace(' ', "")),
+            tab_ids: Vec::new(),
+            is_action: false,
+            completion_text: None,
+        }
+    }
+
+    /// The typed text stays first and selected; commands it names by a later word follow it, ahead of the engine's
+    /// suggestions; a command whose title starts with the text takes the top.
+    #[test]
+    fn the_search_comes_first_and_matching_commands_right_after() {
+        let search = |text: &str| CoreCommandSuggestion {
+            kind: CoreCommandSuggestionKind::Search,
+            resolved_url: format!("https://search.example/?q={text}"),
+            command_id: None,
+            ..command(text)
+        };
+        let input = |query: &str| CoreCommandBarInput {
+            query: query.into(),
+            field: query.into(),
+            completion_removed: false,
+            local: vec![command("New Note in Split View"), command("Add Split View"), command("Add Top Split")],
+            primary: Some(search(query)),
+            ai_search: None,
+            remote: (0..8)
+                .map(|index| CoreCommandSuggestion {
+                    kind: CoreCommandSuggestionKind::GoogleSuggestion,
+                    ..search(&format!("{query} {index}"))
+                })
+                .collect(),
+        };
+        let tags = |query: &str| -> Vec<String> {
+            assemble(&input(query))
+                .iter()
+                .map(|row| match row.source {
+                    CoreCommandSuggestionSource::Local { index } => format!("L{index}"),
+                    CoreCommandSuggestionSource::Remote { index } => format!("R{index}"),
+                    CoreCommandSuggestionSource::Primary => "P".into(),
+                    CoreCommandSuggestionSource::AiSearch => "A".into(),
+                })
+                .collect()
+        };
+        assert_eq!(tags("split")[..5], ["P", "L0", "L1", "L2", "R0"]);
+        assert_eq!(tags("add split")[..3], ["L1", "P", "L2"]);
+        assert_eq!(tags("sp")[0], "P");
+        let mut named = input("add");
+        assert_eq!(assemble(&named)[0].source, CoreCommandSuggestionSource::Local { index: 1 });
+        named.field.push(' ');
+        assert_eq!(assemble(&named)[0].source, CoreCommandSuggestionSource::Primary);
+        named.field.pop();
+        named.completion_removed = true;
+        assert_eq!(assemble(&named)[0].source, CoreCommandSuggestionSource::Primary);
+        let mut short = input("ad");
+        short.ai_search = Some(CoreCommandSuggestion { kind: CoreCommandSuggestionKind::AiSearch, ..search("ask") });
+        let rows = assemble(&short);
+        assert_eq!(rows[0].source, CoreCommandSuggestionSource::Primary);
+        assert_eq!(rows[1].source, CoreCommandSuggestionSource::AiSearch);
+        assert_eq!(rows[2].source, CoreCommandSuggestionSource::Local { index: 1 });
+    }
+
+    #[test]
+    fn split_lists_the_four_directions_under_the_search_in_both_catalogs() {
+        use CoreCommandSuggestionSource::{Local, Primary};
+        let directions = [
+            ("addTopSplit", "Add Top Split"),
+            ("addLeftSplit", "Add Left Split"),
+            ("addRightSplit", "Add Right Split"),
+            ("addBottomSplit", "Add Bottom Split"),
+        ];
+        for (native, order) in [(true, [3, 0, 2, 1]), (false, [0, 1, 2, 3])] {
+            let mut local = vec![command("New Note in Split View"), command("Add Split View")];
+            for i in order {
+                let (id, title) = directions[i];
+                local.push(CoreCommandSuggestion {
+                    command_id: native.then(|| id.to_owned()),
+                    resolved_url: if native { String::new() } else { format!("openarc-command:{id}") },
+                    ..command(title)
+                });
+            }
+            let input = CoreCommandBarInput {
+                query: "split".into(),
+                field: "split".into(),
+                completion_removed: false,
+                local,
+                primary: Some(CoreCommandSuggestion { kind: CoreCommandSuggestionKind::Search, ..command("split") }),
+                ai_search: None,
+                remote: vec![],
+            };
+            let rows = assemble(&input);
+            assert_eq!(rows[0].source, Primary);
+            for (row, (_, title)) in rows[1..5].iter().zip(directions) {
+                let Local { index } = row.source else { panic!("expected a direction") };
+                assert_eq!(input.local[index as usize].display_text, title);
+            }
+            assert_eq!(rows.len(), 7);
+        }
     }
 
     #[test]

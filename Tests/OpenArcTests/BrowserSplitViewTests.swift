@@ -843,6 +843,9 @@ import Testing
             f.model.commandBarModel.query = query
             return f.model.commandBarModel.suggestions.compactMap(\.commandID)
         }
+        let directions = commands("split")
+        #expect(f.model.commandBarModel.selectedSuggestion?.kind == .search)
+        #expect(Array(directions.prefix(4)) == [.addTopSplit, .addLeftSplit, .addRightSplit, .addBottomSplit])
         #expect(commands("split view").contains(.addSplitView))
         #expect(!commands("close split pane").contains(.closeSplitPane))
         #expect(f.model.openInSplitView(tabID: f.id("y")))
