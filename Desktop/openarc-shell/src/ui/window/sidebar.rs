@@ -3130,9 +3130,12 @@ impl BrowserWindow {
                 return;
             }
             TabMenuAction::MoveTo(space) => {
-                self.session.move_tab_to_space(tab_id, &space);
+                let moved = self.session.move_tab_to_space(tab_id, &space);
                 self.show_current_tab(window, cx);
                 self.schedule_save(cx);
+                if moved {
+                    self.note_moved_to_space(tab_id, &space, cx);
+                }
                 return;
             }
             TabMenuAction::Archive => vec![tab_id.to_owned()],
@@ -4806,7 +4809,13 @@ impl BrowserWindow {
                     },
                 )
             }
-            SplitMenuAction::MoveTo(space) => self.session.move_split_to_space(first, &space),
+            SplitMenuAction::MoveTo(space) => {
+                let moved = self.session.move_split_to_space(first, &space);
+                if moved {
+                    self.note_moved_to_space(first, &space, cx);
+                }
+                moved
+            }
             SplitMenuAction::Rename => match renamed {
                 // OK with a name renames; OK left empty restores the chips; Cancel leaves it.
                 Some(title) => self.session.set_split_title(group_id, title.as_deref()),

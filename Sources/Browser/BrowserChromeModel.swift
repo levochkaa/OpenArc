@@ -501,6 +501,15 @@ enum BrowserWindowMode: Equatable {
     var onImportFromBrowser: ((BrowserBookmarkImportSource?) -> Void)?
     /// UI-only: Copy URL from the menu or its shortcut copied this address.
     var onCopiedCurrentURL: ((URL) -> Void)?
+    /// UI-only: a note at the page's top right about what just happened, with a button that follows it up.
+    var onActionToast: ((BrowserActionToast) -> Void)?
+    /// Opens Settings ▸ Shortcuts.
+    var onOpenShortcutSettings: (() -> Void)?
+    /// One of the app's shortcuts went to a page and has not come back yet.
+    var pendingPageShortcut: BrowserPendingPageShortcut?
+    /// Sites and keys whose kept shortcut this window already noted, so a page that keeps
+    /// a key for itself (an editor's ⌘K) tells it once.
+    var notedPageShortcuts = Set<String>()
     /// An agent acts in one of this window's pages: the window shows who, with a way to stop it.
     var onAgentActivity: ((BrowserAgentCaller) -> Void)?
 
@@ -1252,6 +1261,9 @@ enum BrowserWindowMode: Equatable {
                 urlString: urlString,
                 faviconURLString: faviconURLString,
             )
+        }
+        tabDriver.onPageKeyOffered = { [weak self] tabID, keyCode, modifiers, unhandled in
+            self?.pageKeyOffered(keyCode: keyCode, modifiers: modifiers, unhandled: unhandled, inTabWithID: tabID)
         }
         tabDriver.onStatusChanged = { [weak self] tabID, status in
             guard let self, tabID == selectedTabID else { return }
@@ -4700,10 +4712,15 @@ enum BrowserWindowMode: Equatable {
             // Capture the user's action once. Removing a persistent row remains
             // a logical removal even if its placement changes during approval.
             let archives = tabs[closingIndex].placement == .temporary
+            // A tab the person archived offers Undo in a note once it is in the Archive.
+            let notes = archives && registersUndo && undoActionName == BrowserStrings.tabArchiveAction
             return requestConfirmedTabClose(
                 id: id, registersUndo: registersUndo, actionName: undoActionName,
                 createsArchive: archives, preservesPersistentTab: archives,
                 historyKind: archives ? .archive : .logicalRemoval,
+                completion: notes ? { [weak self] result in
+                    if case .closed(_, archiveID: .some) = result { self?.noteTabArchived() }
+                } : nil,
             )
         }
         return finishTabClose(
@@ -5167,6 +5184,7 @@ enum BrowserWindowMode: Equatable {
     /// when a pinned tab or Favorite opened it, after the tabs opened from the same
     /// tab before.
     func placeTabOpened(id: String, fromTabID openerID: String) {
+        defer { noteTabOpenedInBackground(id: id) }
         guard let opener = tabs.first(where: { $0.id == openerID }),
               let index = tabs.firstIndex(where: { $0.id == id }), tabs[index].placement == .temporary
         else { return }

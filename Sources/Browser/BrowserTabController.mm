@@ -2989,6 +2989,12 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   constexpr unsigned short kLeftArrowKeyCode = 123;
   constexpr unsigned short kRightArrowKeyCode = 124;
   id<BrowserPeerPage> peer = page;
+  NSString *offeredTabID = [self tabIDForWebKitPage:page];
+  id<BrowserTabControllerDelegate> delegate = self.delegate;
+  if (offeredTabID != nil && event.type == NSEventTypeKeyDown && !event.isARepeat &&
+      [delegate respondsToSelector:@selector(browserTabController:offeredKeyEvent:unhandled:forTabWithID:)]) {
+    [delegate browserTabController:self offeredKeyEvent:event unhandled:unhandled forTabWithID:offeredTabID];
+  }
   if (!unhandled) {
     if (event.keyCode == kEscapeKeyCode && peer.isFullscreen) {
       [peer exitFullscreen];

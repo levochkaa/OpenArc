@@ -1804,6 +1804,9 @@ impl BrowserWindow {
                 }
                 self.show_current_tab(window, cx);
                 self.schedule_save(cx);
+                if !foreground {
+                    self.note_opened_in_background(&tab, cx);
+                }
             }
             PageEvent::Opened { opener, page, url, foreground } => {
                 let tab = self.session.open_page_tab(share::opened_page_address(&url), foreground);
@@ -1824,6 +1827,12 @@ impl BrowserWindow {
                 }
                 self.show_current_tab(window, cx);
                 self.schedule_save(cx);
+                if !foreground {
+                    let tab = self.tabs_by_page.get(&page).cloned();
+                    if let Some(tab) = tab {
+                        self.note_opened_in_background(&tab, cx);
+                    }
+                }
             }
             PageEvent::PermissionRequested { .. } | PageEvent::PermissionWithdrawn { .. } => {
                 self.permissions.event(&event, &self.engine);
@@ -1861,6 +1870,9 @@ impl BrowserWindow {
                 }
                 self.easel_page_event(page, false, cx);
                 self.chat_page_event(page, false, cx);
+            }
+            PageEvent::KeyOffered { page, key_code, characters, modifiers, unhandled } => {
+                self.page_key_offered(page, key_code, &characters, modifiers, unhandled, window, cx);
             }
             PageEvent::ReservedKey(_, id) => {
                 if let Some(action) = self.reserved_actions.get(id as usize) {
@@ -2077,8 +2089,18 @@ impl BrowserWindow {
                 None
             }
         };
+        let undoable = place.is_some() && archived.is_some();
         if let Some(place) = place {
             self.session.record_closed(record, place, archived);
+        }
+        // A tab the person archived offers Undo in a note.
+        if undoable {
+            self.show_action_note(
+                crate::ui::settings::strings::t("browser.toast.archived"),
+                crate::ui::settings::strings::t("browser.toast.undo"),
+                page_note::NoteAction::UndoArchive,
+                cx,
+            );
         }
     }
 
@@ -4487,7 +4509,7 @@ impl Render for BrowserWindow {
             }))
             .children(self.render_agent_presence(content_left, content_width, window, cx))
             .children(self.render_zoom_note(content_left, content_width, window))
-            .children(self.render_page_note(window, cx))
+            .children(self.render_page_note(content_left, content_width, window, cx))
             .children(self.render_portrait(window, cx))
             .children(self.render_plugin_toast(window, cx))
             .children(self.find_bar.as_ref().filter(|(_, _, popup)| popup.is_none()).map(|(bar, ..)| {

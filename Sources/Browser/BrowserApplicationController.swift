@@ -4194,6 +4194,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
     private func connectPageCommands(to model: BrowserChromeModel) {
         model.onSavePageRequest = { [weak self] in self?.saveCurrentPage(nil) }
         model.onImportFromBrowser = { [weak self] source in self?.showImportFromBrowser(selecting: source) }
+        model.onOpenShortcutSettings = { [weak self] in self?.presentSettingsWindow(pane: .shortcuts) }
         model.onOpenLinkInIncognito = { [weak self] url in
             guard let self else { return }
             createIncognitoWindow(copyingFullscreenFrom: activeBrowserWindow, firstURL: url)

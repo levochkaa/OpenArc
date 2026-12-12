@@ -17,6 +17,7 @@ import Foundation
     var onTabClosed: ((String) -> Void)?
     var onDownloadWithoutPage: ((String) -> Void)?
     var onStatusChanged: ((String, String) -> Void)?
+    var onPageKeyOffered: ((String, UInt16, NSEvent.ModifierFlags, Bool) -> Void)?
     var onNavigationStateChanged: ((String, Bool, Bool) -> Void)?
     var onLoadingStateChanged: ((String, Bool) -> Void)?
     var onSecurityLevelChanged: ((String, String, Int) -> Void)?
@@ -774,6 +775,17 @@ extension BrowserTabControllerDriver: BrowserTabControllerDelegate {
         forTabWithID tabID: String,
     ) {
         MainActor.assumeIsolated { onStatusChanged?(tabID, status) }
+    }
+
+    nonisolated func browserTabController(
+        _: BrowserTabController,
+        offeredKeyEvent event: NSEvent,
+        unhandled: Bool,
+        forTabWithID tabID: String,
+    ) {
+        let keyCode = event.keyCode
+        let modifiers = event.modifierFlags
+        MainActor.assumeIsolated { onPageKeyOffered?(tabID, keyCode, modifiers, unhandled) }
     }
 
     nonisolated func browserTabController(_: BrowserTabController, willConfirmCloseForTabWithID tabID: String) {

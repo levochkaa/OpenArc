@@ -1002,6 +1002,14 @@
 "browser.sidebar.blank_window_tabs" = "This Window";
 "browser.capture.toast_copied" = "Screenshot Copied to Clipboard";
 "browser.toast.copied_current_url" = "Copied Current URL";
+"browser.toast.archived" = "Archived";
+"browser.toast.undo" = "Undo";
+"browser.toast.moved_to_space" = "Moved to %@";
+"browser.toast.go_to_space" = "Go to Space";
+"browser.toast.opened_in_background" = "Opened in Background";
+"browser.toast.show_tab" = "Show";
+"browser.toast.shortcut_captured" = "This page took %@";
+"browser.toast.edit_shortcut" = "Edit Shortcut";
 "browser.capture.toast_save" = "Save";
 "browser.capture.toast_hint_leading" = "Next time, hold";
 "browser.fullscreen.exit_note" = "To exit full screen, press ⌃⌘F.";

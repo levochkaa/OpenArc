@@ -1007,6 +1007,7 @@ fn event_page(event: &PageEvent) -> Option<PageId> {
         | PageEvent::PasswordFormFound { page, .. }
         | PageEvent::RenderProcessGone { page, .. }
         | PageEvent::FullscreenChanged { page, .. }
+        | PageEvent::KeyOffered { page, .. }
         | PageEvent::DisplayMediaRequested { page, .. }
         | PageEvent::TabShareChanged { page, .. } => Some(*page),
         PageEvent::OpenRequested { opener, .. } | PageEvent::Opened { opener, .. } => Some(*opener),

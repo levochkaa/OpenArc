@@ -5,8 +5,9 @@ import AppKit
 // MARK: - BrowserCaptureToastView
 
 /// A small note at the page's top right after a capture, before the first one,
-/// after Copy URL or a zoom change. It takes the Space's pale color and leaves
-/// by itself.
+/// after Copy URL or a zoom change, and after an action it offers to follow up
+/// (Archive's Undo, Move to's Go to Space). It takes the Space's pale color and
+/// leaves by itself.
 final class BrowserCaptureToastView: NSView {
     // MARK: Internal
 
@@ -47,6 +48,8 @@ final class BrowserCaptureToastView: NSView {
         symbol: "scribble.variable",
         accessibilityTitle: BrowserStrings.captureToastNewEasel,
     )
+    private let actionButton = BrowserCaptureToastButton(title: "")
+    private var onAction: (() -> Void)?
     private let keys = BrowserNativeSurface()
     private let keysLabel = NSTextField(labelWithString: "")
     private let trailingLabel = NSTextField(labelWithString: "")
@@ -73,8 +76,17 @@ final class BrowserCaptureToastView: NSView {
         keys.strokeWidth = 0
         keys.fillColor = NSColor.black.withAlphaComponent(0.1)
         keys.addSubview(keysLabel)
-        for view in [label, saveButton, shareButton, easelButton, keys, trailingLabel] as [NSView] {
+        for view in [label, saveButton, shareButton, easelButton, actionButton, keys, trailingLabel] as [NSView] {
             surface.addSubview(view)
+        }
+        actionButton.isHidden = true
+        actionButton.setAccessibilityIdentifier("browser.page-note.action")
+        actionButton.onClick = { [weak self] in
+            guard let self else { return }
+            let action = onAction
+            hideWork?.cancel()
+            isHidden = true
+            action?()
         }
         saveButton.onClick = { [weak self] in self?.save() }
         shareButton.onClick = { [weak self] in self?.share() }
@@ -105,7 +117,14 @@ final class BrowserCaptureToastView: NSView {
             x = keys.frame.maxX + 6
             trailingLabel.frame = NSRect(x: x, y: y, width: textWidth(trailingLabel), height: 18)
         }
-        if !saveButton.isHidden {
+        if !actionButton.isHidden {
+            actionButton.frame = NSRect(
+                x: x + 4,
+                y: (height - 28) / 2,
+                width: actionButton.preferredWidth,
+                height: 28,
+            )
+        } else if !saveButton.isHidden {
             saveButton.frame = NSRect(x: x + 4, y: (height - 28) / 2, width: 48, height: 28)
             shareButton.frame = NSRect(x: saveButton.frame.maxX + 6, y: (height - 28) / 2, width: 32, height: 28)
             easelButton.frame = NSRect(x: shareButton.frame.maxX + 6, y: (height - 28) / 2, width: 32, height: 28)
@@ -128,6 +147,7 @@ final class BrowserCaptureToastView: NSView {
         saveButton.isHidden = true
         shareButton.isHidden = true
         easelButton.isHidden = true
+        actionButton.isHidden = true
         preferredWidth = labelLeading * 2 + textWidth(label)
         show(for: 4.8, fading: true)
     }
@@ -146,8 +166,33 @@ final class BrowserCaptureToastView: NSView {
         saveButton.isHidden = true
         shareButton.isHidden = false
         easelButton.isHidden = true
+        actionButton.isHidden = true
         preferredWidth = 12 + textWidth(label) + 10 + 32 + 10
         show(for: 3)
+    }
+
+    /// What just happened, such as "Archived", and a button that follows it up,
+    /// such as Undo; a click on the button runs it and closes the note.
+    func showAction(_ text: String, actionTitle: String?, action: (() -> Void)?) {
+        pageCornerInset = CGSize(width: 9, height: 8)
+        labelLeading = 12
+        labelOffset = 0
+        png = nil
+        copiedURL = nil
+        preferredHeight = Self.copiedURLHeight
+        label.stringValue = text
+        keys.isHidden = true
+        trailingLabel.isHidden = true
+        saveButton.isHidden = true
+        shareButton.isHidden = true
+        easelButton.isHidden = true
+        onAction = action
+        actionButton.title = actionTitle ?? ""
+        actionButton.isHidden = actionTitle == nil || action == nil
+        preferredWidth = actionButton.isHidden
+            ? labelLeading * 2 + textWidth(label)
+            : 12 + textWidth(label) + 10 + actionButton.preferredWidth + 10
+        show(for: 5, fading: true)
     }
 
     /// "Screenshot Copied to Clipboard", Save and Share.
@@ -165,6 +210,7 @@ final class BrowserCaptureToastView: NSView {
         saveButton.isHidden = false
         shareButton.isHidden = false
         easelButton.isHidden = onNewEasel == nil
+        actionButton.isHidden = true
         preferredWidth = 12 + textWidth(label) + 10 + 48 + 6 + 32 + 8 + (easelButton.isHidden ? 0 : 38)
         show(for: 5)
     }
@@ -184,6 +230,7 @@ final class BrowserCaptureToastView: NSView {
         saveButton.isHidden = true
         shareButton.isHidden = true
         easelButton.isHidden = true
+        actionButton.isHidden = true
         preferredWidth = labelLeading * 2 + textWidth(label)
         show(for: 4, fading: true)
     }
@@ -205,6 +252,7 @@ final class BrowserCaptureToastView: NSView {
         saveButton.isHidden = true
         shareButton.isHidden = true
         easelButton.isHidden = true
+        actionButton.isHidden = true
         preferredWidth = 12 + textWidth(label) + 6 + textWidth(keysLabel) + 12 + 6 + textWidth(trailingLabel) + 12
         show(for: 4)
     }
@@ -215,7 +263,7 @@ final class BrowserCaptureToastView: NSView {
             view.textColor = ink
         }
         keys.fillColor = ink.withAlphaComponent(0.1)
-        for button in [saveButton, shareButton, easelButton] {
+        for button in [saveButton, shareButton, easelButton, actionButton] {
             button.ink = ink
         }
     }
@@ -299,6 +347,22 @@ private final class BrowserCaptureToastButton: NSView {
 
     private let content: NSView
 
+    /// A text button's words.
+    var title: String {
+        get { (content as? NSTextField)?.stringValue ?? "" }
+        set {
+            (content as? NSTextField)?.stringValue = newValue
+            setAccessibilityLabel(newValue)
+        }
+    }
+
+    /// A text button's width: its words and 10 pt each side, at least Save's 48 pt.
+    var preferredWidth: CGFloat {
+        guard let field = content as? NSTextField else { return 32 }
+        let width = (field.stringValue as NSString).size(withAttributes: [.font: field.font as Any]).width
+        return max(48, ceil(width) + 20)
+    }
+
     init(title: String) {
         let label = NSTextField(labelWithString: title)
         label.font = .systemFont(ofSize: 13, weight: .semibold)
@@ -330,6 +394,12 @@ private final class BrowserCaptureToastButton: NSView {
 
     override func mouseUp(with _: NSEvent) { onClick() }
     override func acceptsFirstMouse(for _: NSEvent?) -> Bool { true }
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .button }
+    override func accessibilityPerformPress() -> Bool {
+        onClick()
+        return true
+    }
 
     private func setUp() {
         wantsLayer = true

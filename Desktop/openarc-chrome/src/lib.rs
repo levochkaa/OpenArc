@@ -196,6 +196,15 @@ pub enum PageEvent {
         page: PageId,
         fullscreen: bool,
     },
+    /// A key press goes to the page before the menus (`unhandled` false), or comes back from it (macOS): its
+    /// key code, characters without modifiers (lowercased) and `NSEventModifierFlags`.
+    KeyOffered {
+        page: PageId,
+        key_code: u16,
+        characters: String,
+        modifiers: u64,
+        unhandled: bool,
+    },
     /// A context menu was asked for in the page, which shows none: what is under the pointer, as the JSON
     /// `openarc_embed.h` describes (Windows and Linux).
     ContextMenu(PageId, String),

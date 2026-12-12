@@ -35,6 +35,34 @@ import Testing
         #expect(f.model.tabs.first { $0.id == f.id("a") }?.placement == .spacePinned)
     }
 
+    @Test func moveToOffersGoToSpaceInANote() throws {
+        let f = SidebarDragFixture(temporary: ["x", "y"])
+        var notes = [BrowserActionToast]()
+        f.model.onActionToast = { notes.append($0) }
+        let y = f.id("y")
+        #expect(f.model.moveTabToSpace(id: y, spaceID: "t"))
+        let note = try #require(notes.last)
+        #expect(note.actionTitle == BrowserStrings.toastGoToSpace)
+        note.action?()
+        #expect(f.model.selectedSpaceID == "t")
+        #expect(f.model.selectedTabID == y)
+    }
+
+    @Test func aTabOpenedBehindOffersShowInANote() throws {
+        let f = SidebarDragFixture(temporary: ["x", "y"])
+        var notes = [BrowserActionToast]()
+        f.model.onActionToast = { notes.append($0) }
+        let y = f.id("y")
+        f.model.noteTabOpenedInBackground(id: f.model.selectedTabID ?? "")
+        #expect(notes.isEmpty, "The tab on screen needs no note")
+        let behind = f.model.selectedTabID == y ? f.id("x") : y
+        f.model.noteTabOpenedInBackground(id: behind)
+        let note = try #require(notes.last)
+        #expect(note.text == BrowserStrings.openedInBackgroundToast)
+        note.action?()
+        #expect(f.model.selectedTabID == behind)
+    }
+
     @Test func muteSilencesTheEngineAndShowsASpeakerThatUnmutes() throws {
         let f = SidebarDragFixture(temporary: ["x", "y"])
         let x = f.id("x")

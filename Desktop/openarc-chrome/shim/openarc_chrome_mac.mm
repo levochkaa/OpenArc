@@ -50,6 +50,11 @@ typedef struct oa_chrome_callbacks {
   void (*render_process_gone)(void* context, oa_page_id page, int status);
   /// The page entered or left fullscreen through the Fullscreen API; the shell gives it the whole window.
   void (*fullscreen_changed)(void* context, oa_page_id page, bool fullscreen);
+  /// A key press goes to the page before the menus (`unhandled` false), or the page left it and it goes on to them
+  /// (`unhandled` true): its characters without modifiers, lowercased, and `NSEventModifierFlags`. A shortcut that
+  /// never comes back is one the page kept for itself.
+  void (*key_offered)(void* context, oa_page_id page, uint16_t key_code, const char* characters, uint64_t modifiers,
+                      bool unhandled);
   /// The page's connection as Chromium's security_state::SecurityLevel numbers it (0 none, 3 secure, 5 dangerous,
   /// 6 warning), -1 where the engine can't say.
   void (*security_changed)(void* context, oa_page_id page, const char* url, int level);
@@ -418,6 +423,11 @@ static void AddDocumentScript(void* list, const char* script) {
   if (!unhandled && event.keyCode == kEscapeKeyCode && peer.isFullscreen) {
     [peer exitFullscreen];
     return YES;
+  }
+  if (g_callbacks.key_offered && event.type == NSEventTypeKeyDown && !event.isARepeat) {
+    g_callbacks.key_offered(g_callbacks.context, self.pageID, event.keyCode,
+                            Text(event.charactersIgnoringModifiers.lowercaseString),
+                            (uint64_t)event.modifierFlags, unhandled);
   }
   return NO;
 }

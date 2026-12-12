@@ -1089,6 +1089,28 @@ enum BrowserKeyboardShortcutBridge {
             }?.command
     }
 
+    /// The app's command whose shortcut a key press is, by the key's place on a
+    /// US keyboard, so any layout finds it; nil for keys without Command or Control.
+    static func command(
+        keyCode: UInt16,
+        modifierFlags: NSEvent.ModifierFlags,
+        shortcutResolver: BrowserShortcutResolving,
+    ) -> (id: BrowserCommandID, shortcut: BrowserKeyboardShortcut)? {
+        let modifiers = modifierFlags.intersection([.command, .shift, .control, .option])
+        guard !modifiers.isDisjoint(with: [.command, .control]),
+              let key = arrowKeyEquivalent(for: keyCode) ?? usKeyEquivalent(for: keyCode)
+        else { return nil }
+        for id in BrowserCommandID.allCases {
+            let shortcut = shortcutResolver.shortcut(for: id)
+            if shortcut.isAssigned, shortcut.keyEquivalent.lowercased() == key,
+               shortcut.modifiers.intersection([.command, .shift, .control, .option]) == modifiers
+            {
+                return (id, shortcut)
+            }
+        }
+        return nil
+    }
+
     /// The US-layout key that types a shortcut's character, for shortcuts
     /// registered outside the app's key handling.
     static func physicalKeyCode(forKeyEquivalent keyEquivalent: String) -> UInt16? {

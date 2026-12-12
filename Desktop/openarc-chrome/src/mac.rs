@@ -34,6 +34,7 @@ struct Callbacks {
     status_changed: extern "C" fn(*mut c_void, PageId, *const c_char),
     render_process_gone: extern "C" fn(*mut c_void, PageId, i32),
     fullscreen_changed: extern "C" fn(*mut c_void, PageId, bool),
+    key_offered: extern "C" fn(*mut c_void, PageId, u16, *const c_char, u64, bool),
     security_changed: extern "C" fn(*mut c_void, PageId, *const c_char, i32),
 }
 
@@ -301,6 +302,16 @@ extern "C" fn render_process_gone(context: *mut c_void, page: PageId, status: i3
 extern "C" fn fullscreen_changed(context: *mut c_void, page: PageId, fullscreen: bool) {
     sink(context)(PageEvent::FullscreenChanged { page, fullscreen });
 }
+extern "C" fn key_offered(
+    context: *mut c_void,
+    page: PageId,
+    key_code: u16,
+    characters: *const c_char,
+    modifiers: u64,
+    unhandled: bool,
+) {
+    sink(context)(PageEvent::KeyOffered { page, key_code, characters: text(characters), modifiers, unhandled });
+}
 extern "C" fn security_changed(context: *mut c_void, page: PageId, url: *const c_char, level: i32) {
     sink(context)(PageEvent::SecurityChanged { page, url: text(url), level: (level >= 0).then_some(level) });
 }
@@ -439,6 +450,7 @@ fn callbacks(sink: impl Fn(PageEvent) + 'static) -> Callbacks {
         status_changed,
         render_process_gone,
         fullscreen_changed,
+        key_offered,
         security_changed,
     }
 }

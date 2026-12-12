@@ -187,6 +187,16 @@ pub enum PageEvent {
         page: PageId,
         fullscreen: bool,
     },
+    /// A key press goes to the page before the window's menus (`unhandled` false), or comes back from it (the Mac's
+    /// Chrome engine): the key code, its characters without modifiers (lowercased) and `NSEventModifierFlags`. One of
+    /// the window's shortcuts that does not come back is one the page kept for itself.
+    KeyOffered {
+        page: PageId,
+        key_code: u16,
+        characters: String,
+        modifiers: u64,
+        unhandled: bool,
+    },
     /// A context menu was asked for in the page, which shows none of its own: the shell shows its menu from what is
     /// under the pointer, and acts with [`PageEngine::context_command`]. Only the Chrome engine on Windows and Linux.
     ContextMenu(PageId, ContextMenuParams),
@@ -374,6 +384,9 @@ impl PageEvent {
             Self::ReservedKey(page, id) => Self::ReservedKey(map(page), id),
             Self::RenderProcessGone { page, status } => Self::RenderProcessGone { page: map(page), status },
             Self::FullscreenChanged { page, fullscreen } => Self::FullscreenChanged { page: map(page), fullscreen },
+            Self::KeyOffered { page, key_code, characters, modifiers, unhandled } => {
+                Self::KeyOffered { page: map(page), key_code, characters, modifiers, unhandled }
+            }
             Self::ContextMenu(page, params) => Self::ContextMenu(map(page), params),
             Self::ModifierReleased(page) => Self::ModifierReleased(map(page)),
             Self::DialogRequested { page, dialog, kind, message, default_text, origin } => {
@@ -806,6 +819,9 @@ impl ChromeEngine {
             Chrome::AllClosed => PageEvent::AllClosed,
             Chrome::ReservedKey(page, id) => PageEvent::ReservedKey(page, id),
             Chrome::FullscreenChanged { page, fullscreen } => PageEvent::FullscreenChanged { page, fullscreen },
+            Chrome::KeyOffered { page, key_code, characters, modifiers, unhandled } => {
+                PageEvent::KeyOffered { page, key_code, characters, modifiers, unhandled }
+            }
             Chrome::ContextMenu(page, json) => PageEvent::ContextMenu(page, ContextMenuParams::from_json(&json)),
             Chrome::ModifierReleased { page, .. } => PageEvent::ModifierReleased(page),
             Chrome::DialogRequested { page, dialog, kind, origin, message, default_text } => {
@@ -1102,6 +1118,9 @@ impl EmbeddedChromeEngine {
             Chrome::AllClosed => PageEvent::AllClosed,
             Chrome::ReservedKey(page, id) => PageEvent::ReservedKey(page, id),
             Chrome::FullscreenChanged { page, fullscreen } => PageEvent::FullscreenChanged { page, fullscreen },
+            Chrome::KeyOffered { page, key_code, characters, modifiers, unhandled } => {
+                PageEvent::KeyOffered { page, key_code, characters, modifiers, unhandled }
+            }
             Chrome::ContextMenu(page, json) => PageEvent::ContextMenu(page, ContextMenuParams::from_json(&json)),
             Chrome::ModifierReleased { page, .. } => PageEvent::ModifierReleased(page),
             Chrome::DialogRequested { page, dialog, kind, origin, message, default_text } => {

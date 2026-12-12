@@ -285,7 +285,9 @@ extension BrowserChromeModel {
     /// Move to: the tab goes to the top of the same section in another Space.
     @discardableResult func moveTabToSpace(id: String, spaceID: String) -> Bool {
         confirmingProfileMove(tabIDs: [id], toSpaceID: spaceID) { [weak self] in
-            self?.moveToTopOfSpace(tabIDs: [id], primaryID: id, spaceID: spaceID) ?? false
+            guard let self, moveToTopOfSpace(tabIDs: [id], primaryID: id, spaceID: spaceID) else { return false }
+            noteTabMoved(id: id, toSpaceID: spaceID)
+            return true
         }
     }
 
@@ -295,7 +297,11 @@ extension BrowserChromeModel {
         let panes = splitPaneTabIDs(forTabID: tabID)
         guard panes.count > 1 else { return false }
         return confirmingProfileMove(tabIDs: Set(panes), toSpaceID: spaceID) { [weak self] in
-            self?.moveToTopOfSpace(tabIDs: Set(panes), primaryID: tabID, spaceID: spaceID) ?? false
+            guard let self, moveToTopOfSpace(tabIDs: Set(panes), primaryID: tabID, spaceID: spaceID) else {
+                return false
+            }
+            noteTabMoved(id: tabID, toSpaceID: spaceID)
+            return true
         }
     }
 

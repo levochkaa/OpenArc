@@ -1,7 +1,9 @@
 //! The note at the window's top trailing corner, as the Mac app's `BrowserCaptureToastView` shows it: one line after
 //! a page tool (Hide Distracting Items starting, Highlight Selection, Back to Search Results finding nothing), held
 //! 4 s then faded over 0.2 s; and after a capture is copied, "Screenshot Copied to Clipboard" with Save and Share,
-//! for 5 s. It takes the Space's pale color, or a light gray without one, with black text.
+//! for 5 s; and after an action it offers to follow up (Archive's Undo, Move to's Go to Space, a tab opened in the
+//! background, a shortcut the page kept), at the page's top trailing corner with its button, held 5 s then faded, as
+//! the Mac app's `showAction`. It takes the Space's pale color, or a light gray without one, with black text.
 
 use std::{
     sync::Arc,
@@ -24,6 +26,13 @@ const NOTE_HEIGHT: f32 = 41.;
 const NOTE_INSET: f32 = 4.5;
 const COPIED_HEIGHT: f32 = 42.;
 const COPIED_INSET: f32 = 8.;
+/// An action's note: as tall as Copy URL's, 8 pt below the page's top and 9 pt in from its trailing edge.
+const ACTION_HOLD: Duration = Duration::from_secs(5);
+const ACTION_HEIGHT: f32 = 46.;
+const ACTION_TOP: f32 = 8.;
+const ACTION_TRAILING: f32 = 9.;
+/// How long one of the window's shortcuts may stay with a page before the page counts as having kept it.
+const SHORTCUT_WAIT: Duration = Duration::from_millis(600);
 /// Text starts this far in; the label's own inset of 2 pt each side comes on top, as AppKit measures it 4 pt wider.
 const LEADING: f32 = 12.;
 
@@ -33,12 +42,31 @@ pub(super) enum PageNoteKind {
     Text(String),
     /// A capture copied to the clipboard, its PNG for Save and Share.
     Copied(Arc<Vec<u8>>),
+    /// What just happened and the button that follows it up.
+    Action { text: String, button: String, action: NoteAction },
+}
+
+/// What an action note's button does.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum NoteAction {
+    /// Undo: the archived tab comes back, as Restore Last Closed Tab brings it.
+    UndoArchive,
+    /// Go to Space: shows the Space the tab moved to, with the tab.
+    GoToSpace { space: String, tab: String },
+    /// Show: selects a tab a link opened in the background.
+    ShowTab(String),
+    /// Edit Shortcut: Settings ▸ Shortcuts.
+    EditShortcuts,
 }
 
 #[derive(Default)]
 pub(super) struct PageNoteState {
     note: Option<(PageNoteKind, Instant)>,
     timer: Option<Task<()>>,
+    /// Sites and keys whose kept shortcut this window already noted.
+    noted_shortcuts: std::collections::HashSet<String>,
+    /// One of the window's shortcuts on its way through a page (macOS): the page, its key and when it went.
+    pub(super) pending_shortcut: Option<(crate::engine::PageId, u16, Instant)>,
 }
 
 impl PageNoteKind {
@@ -46,6 +74,7 @@ impl PageNoteKind {
         match self {
             Self::Text(_) => NOTE_HOLD,
             Self::Copied(_) => COPIED_HOLD,
+            Self::Action { .. } => ACTION_HOLD,
         }
     }
 
@@ -54,7 +83,9 @@ impl PageNoteKind {
         let hold = self.hold();
         match self {
             _ if elapsed < hold => Some(1.),
-            Self::Text(_) if elapsed < hold + FADE => Some(1. - (elapsed - hold).as_secs_f32() / FADE.as_secs_f32()),
+            Self::Text(_) | Self::Action { .. } if elapsed < hold + FADE => {
+                Some(1. - (elapsed - hold).as_secs_f32() / FADE.as_secs_f32())
+            }
             _ => None,
         }
     }
@@ -80,7 +111,186 @@ impl BrowserWindow {
         self.show_page_note(PageNoteKind::Text(text.into()), cx);
     }
 
-    pub(super) fn render_page_note(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+    /// An action note: what just happened and the button that follows it up.
+    pub(super) fn show_action_note(
+        &mut self,
+        text: impl Into<String>,
+        button: impl Into<String>,
+        action: NoteAction,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_page_note(PageNoteKind::Action { text: text.into(), button: button.into(), action }, cx);
+    }
+
+    /// Move to sent a tab to another Space: Go to Space shows it there.
+    pub(super) fn note_moved_to_space(&mut self, tab: &str, space: &str, cx: &mut Context<Self>) {
+        let Some(title) = self.session.spaces().iter().find(|candidate| candidate.id == space).map(|s| s.title.clone())
+        else {
+            return;
+        };
+        self.show_action_note(
+            t("browser.toast.moved_to_space").replace("%@", &title),
+            t("browser.toast.go_to_space"),
+            NoteAction::GoToSpace { space: space.to_owned(), tab: tab.to_owned() },
+            cx,
+        );
+    }
+
+    /// A link opened a tab without showing it: Show selects it.
+    pub(super) fn note_opened_in_background(&mut self, tab: &str, cx: &mut Context<Self>) {
+        if self.session.shown_tab().is_some_and(|shown| shown.id() == tab) || self.session.tab(tab).is_none() {
+            return;
+        }
+        self.show_action_note(
+            t("browser.toast.opened_in_background"),
+            t("browser.toast.show_tab"),
+            NoteAction::ShowTab(tab.to_owned()),
+            cx,
+        );
+    }
+
+    /// A key press reached a page before the window's menus, or came back from it (the Mac's Chrome engine, whose
+    /// pages see the window's shortcuts the slot does not keep from them). One of the window's shortcuts that does not
+    /// come back within 0.6 s is one the page kept for itself, as the Mac app's `pageKeyOffered` tells it.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn page_key_offered(
+        &mut self,
+        page: crate::engine::PageId,
+        key_code: u16,
+        characters: &str,
+        modifiers: u64,
+        unhandled: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if unhandled {
+            if self.page_note.pending_shortcut.is_some_and(|(pending, code, _)| pending == page && code == key_code) {
+                self.page_note.pending_shortcut = None;
+            }
+            return;
+        }
+        const SHIFT: u64 = 1 << 17;
+        const CONTROL: u64 = 1 << 18;
+        const OPTION: u64 = 1 << 19;
+        const COMMAND: u64 = 1 << 20;
+        if modifiers & (COMMAND | CONTROL) == 0 || characters.is_empty() || !characters.is_ascii() {
+            return;
+        }
+        let keystroke = gpui::Keystroke {
+            modifiers: gpui::Modifiers {
+                control: modifiers & CONTROL != 0,
+                alt: modifiers & OPTION != 0,
+                shift: modifiers & SHIFT != 0,
+                platform: modifiers & COMMAND != 0,
+                function: false,
+            },
+            key: characters.to_owned(),
+            key_char: None,
+        };
+        let context = window.context_stack();
+        let ours = !cx.key_bindings().borrow().bindings_for_input(std::slice::from_ref(&keystroke), &context).0.is_empty();
+        let Some(site) = self
+            .tabs_by_page
+            .get(&page)
+            .and_then(|tab| self.session.tab(tab))
+            .and_then(|tab| openarc_core::search::text::address(tab.url()))
+            .and_then(|address| address.split('/').next().map(str::to_owned))
+            .filter(|site| !site.is_empty())
+        else {
+            return;
+        };
+        if !ours {
+            return;
+        }
+        let mut keys = String::new();
+        for (flag, glyph) in [(CONTROL, "⌃"), (OPTION, "⌥"), (SHIFT, "⇧"), (COMMAND, "⌘")] {
+            if modifiers & flag != 0 {
+                keys.push_str(glyph);
+            }
+        }
+        keys.push_str(&characters.to_uppercase());
+        let started = Instant::now();
+        self.page_note.pending_shortcut = Some((page, key_code, started));
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SHORTCUT_WAIT).await;
+            this.update(cx, |this, cx| {
+                if this.page_note.pending_shortcut == Some((page, key_code, started)) {
+                    this.page_note.pending_shortcut = None;
+                    this.note_shortcut_captured(&site, &keys, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// The page kept one of the window's shortcuts for itself: once per site and keys, Edit Shortcut opens Settings ▸
+    /// Shortcuts.
+    pub(super) fn note_shortcut_captured(&mut self, site: &str, keys: &str, cx: &mut Context<Self>) {
+        if !self.page_note.noted_shortcuts.insert(format!("{site} {keys}")) {
+            return;
+        }
+        self.show_action_note(
+            t("browser.toast.shortcut_captured").replace("%@", keys),
+            t("browser.toast.edit_shortcut"),
+            NoteAction::EditShortcuts,
+            cx,
+        );
+    }
+
+    /// The note's line while it shows, for the control file's `state`.
+    pub(super) fn page_note_text(&self) -> Option<String> {
+        let (kind, since) = self.page_note.note.as_ref()?;
+        kind.opacity(since.elapsed())?;
+        Some(match kind {
+            PageNoteKind::Text(text) | PageNoteKind::Action { text, .. } => text.clone(),
+            PageNoteKind::Copied(_) => t("browser.capture.toast_copied"),
+        })
+    }
+
+    /// Presses the button of the action note showing, as a click does; false without one.
+    pub(super) fn press_page_note(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some((kind, since)) = self.page_note.note.clone() else { return false };
+        let PageNoteKind::Action { action, .. } = &kind else { return false };
+        if kind.opacity(since.elapsed()).is_none() {
+            return false;
+        }
+        self.run_note_action(action.clone(), window, cx);
+        true
+    }
+
+    /// The button of an action note, pressed.
+    fn run_note_action(&mut self, action: NoteAction, window: &mut Window, cx: &mut Context<Self>) {
+        self.page_note.note = None;
+        cx.notify();
+        match action {
+            NoteAction::UndoArchive => {
+                if self.session.undo_name(false) == Some(crate::session::ARCHIVE_TAB) {
+                    self.browser_undo(false, window, cx);
+                }
+            }
+            NoteAction::GoToSpace { space, tab } => {
+                self.select_space(&space, window, cx);
+                if self.session.tab(&tab).is_some() {
+                    self.select_tab(&tab, window, cx);
+                }
+            }
+            NoteAction::ShowTab(tab) => {
+                if self.session.tab(&tab).is_some() {
+                    self.select_tab(&tab, window, cx);
+                }
+            }
+            NoteAction::EditShortcuts => crate::ui::settings::open(Some(crate::ui::settings::Pane::Shortcuts), cx),
+        }
+    }
+
+    pub(super) fn render_page_note(
+        &mut self,
+        content_left: Pixels,
+        content_width: Pixels,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let (kind, since) = self.page_note.note.clone()?;
         let Some(opacity) = kind.opacity(since.elapsed()) else {
             self.page_note.note = None;
@@ -118,6 +328,60 @@ impl BrowserWindow {
                     .items_center()
                     .child(label(text.into())),
             ),
+            PageNoteKind::Action { text, button, action } => {
+                let card = div()
+                    .id("browser.page-note")
+                    .h(px(ACTION_HEIGHT))
+                    .pl(px(LEADING))
+                    .pr(px(10.))
+                    .flex()
+                    .items_center()
+                    .child(label(text.into()))
+                    .child(
+                        div()
+                            .id("browser.page-note.action")
+                            .ml(px(10.))
+                            .h(px(28.))
+                            .min_w(px(48.))
+                            .px(px(10.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(7.))
+                            .border_1()
+                            .border_color(Rgba { a: 0.12, ..black })
+                            .bg(Rgba { r: 1., g: 1., b: 1., a: 0.5 })
+                            .cursor_pointer()
+                            .text_size(px(13.))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(black)
+                            .whitespace_nowrap()
+                            .role(gpui::Role::Button)
+                            .accessibility_id("browser.page-note.action")
+                            .aria_label(button.clone())
+                            .child(button)
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.run_note_action(action.clone(), window, cx)
+                            })),
+                    );
+                // At the page's top trailing corner, as the Mac app's Copy URL and action notes sit.
+                let right = window.viewport_size().width - content_left - content_width + px(ACTION_TRAILING);
+                return Some(
+                    div()
+                        .absolute()
+                        .top(self.page_top() + px(ACTION_TOP))
+                        .right(right)
+                        .opacity(opacity)
+                        .occlude()
+                        .child(
+                            card.rounded(px(12.))
+                                .bg(fill)
+                                .relative()
+                                .child(crate::platform::over_pages::marker()),
+                        )
+                        .into_any_element(),
+                );
+            }
             PageNoteKind::Copied(png) => {
                 let button = |id: &'static str| {
                     div()
@@ -177,7 +441,7 @@ impl BrowserWindow {
                 .right(px(inset))
                 .opacity(opacity)
                 .occlude()
-                .child(card.rounded(px(12.)).bg(fill))
+                .child(card.rounded(px(12.)).bg(fill).relative().child(crate::platform::over_pages::marker()))
                 .into_any_element(),
         )
     }

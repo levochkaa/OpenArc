@@ -51,6 +51,7 @@ import Foundation
     var onTabClosed: ((String) -> Void)?
     var onDownloadWithoutPage: ((String) -> Void)?
     var onStatusChanged: ((String, String) -> Void)?
+    var onPageKeyOffered: ((String, UInt16, NSEvent.ModifierFlags, Bool) -> Void)?
     var onTabCloseRequestFinished: ((String, String, BrowserTabCloseOutcome) -> Void)?
     var onTabCloseConfirmationPresented: ((String) -> Void)?
     var tabToShowAfterClosing: ((String) -> String?)?

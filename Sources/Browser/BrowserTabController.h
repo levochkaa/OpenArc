@@ -109,6 +109,12 @@ typedef NS_ENUM(NSInteger, BrowserTabCloseRequestOutcome) {
 - (void)browserTabController:(BrowserTabController *)controller
              didChangeStatus:(NSString *)status
                 forTabWithID:(NSString *)tabID;
+// A key press goes to the tab's page before the app's menus (`unhandled` NO), or the page left it alone and it goes
+// on to them (`unhandled` YES), on the main thread. A shortcut that never comes back is one the page kept.
+- (void)browserTabController:(BrowserTabController *)controller
+           offeredKeyEvent:(NSEvent *)event
+                 unhandled:(BOOL)unhandled
+              forTabWithID:(NSString *)tabID;
 // The page asks the user before closing, on the main thread.
 - (void)browserTabController:(BrowserTabController *)controller
     willConfirmCloseForTabWithID:(NSString *)tabID;

@@ -321,6 +321,9 @@ final class BrowserRootView: NSView {
         model.onCopiedCurrentURL = { [weak self] url in
             self?.showCaptureToast { $0.showCopiedURL(url) }
         }
+        model.onActionToast = { [weak self] toast in
+            self?.showCaptureToast { $0.showAction(toast.text, actionTitle: toast.actionTitle, action: toast.action) }
+        }
         model.onZoomChanged = { [weak self] percent in
             self?.showCaptureToast { $0.showZoom(percent: percent) }
         }

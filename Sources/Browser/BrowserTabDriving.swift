@@ -82,6 +82,8 @@ enum BrowserPageTranslationState: Int {
     /// A tab that never showed a page only started a download, which has now ended.
     var onDownloadWithoutPage: ((String) -> Void)? { get set }
     var onStatusChanged: ((String, String) -> Void)? { get set }
+    /// A key press goes to a tab's page before the menus (false), or comes back from it (true).
+    var onPageKeyOffered: ((String, UInt16, NSEvent.ModifierFlags, Bool) -> Void)? { get set }
     var onNavigationStateChanged: ((String, Bool, Bool) -> Void)? { get set }
     var onLoadingStateChanged: ((String, Bool) -> Void)? { get set }
     /// A page's security level as its engine sees it (security_state::SecurityLevel numbers), -1 where it can't say.
