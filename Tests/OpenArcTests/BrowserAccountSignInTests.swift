@@ -161,6 +161,9 @@ import Testing
         #expect(web.deviceID == "device")
         let request = try #require(SignInURLProtocol.lastRequest)
         #expect(request.url?.path == "/v1/auth/web/exchange" && request.httpMethod == "POST")
+        let data = try #require(request.httpBody)
+        let payload = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(payload["code"] as? String == "c")
 
         SignInURLProtocol.respond(200, #"{"providers":["github","email"]}"#)
         #expect(try await client.signInProviders() == [.github, .email])
@@ -331,8 +334,10 @@ private final class SignInURLProtocol: URLProtocol, @unchecked Sendable {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
+        var captured = request
+        captured.httpBody = request.readTestBody()
         let (statusCode, body) = Self.state.withLock { state in
-            state.request = request
+            state.request = captured
             return (state.statusCode, state.body)
         }
         let response = HTTPURLResponse(

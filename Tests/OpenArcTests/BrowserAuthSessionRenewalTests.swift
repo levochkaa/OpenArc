@@ -244,7 +244,7 @@ private final class RenewalURLProtocol: URLProtocol, @unchecked Sendable {
         let recorded = Recorded(
             path: request.url?.path,
             authorization: request.value(forHTTPHeaderField: "Authorization"),
-            body: request.httpBody ?? request.httpBodyStream.map(Self.read),
+            body: request.readTestBody(),
         )
         let (statusCode, body) = Self.state.withLock { state in
             state.requests.append(recorded)
@@ -263,17 +263,4 @@ private final class RenewalURLProtocol: URLProtocol, @unchecked Sendable {
 
     static func reset() { state.withLock { $0 = State() } }
     static func respond(_ answers: [(Int, String)]) { state.withLock { $0.answers = answers } }
-
-    private static func read(_ stream: InputStream) -> Data {
-        stream.open()
-        defer { stream.close() }
-        var data = Data()
-        var buffer = [UInt8](repeating: 0, count: 4096)
-        while stream.hasBytesAvailable {
-            let count = stream.read(&buffer, maxLength: buffer.count)
-            guard count > 0 else { break }
-            data.append(buffer, count: count)
-        }
-        return data
-    }
 }

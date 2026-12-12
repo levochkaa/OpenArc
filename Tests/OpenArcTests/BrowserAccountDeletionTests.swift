@@ -369,7 +369,7 @@ private final class DeletionURLProtocol: URLProtocol, @unchecked Sendable {
             method: request.httpMethod,
             path: request.url?.path,
             authorization: request.value(forHTTPHeaderField: "Authorization"),
-            body: request.httpBody ?? request.httpBodyStream.map(Self.read),
+            body: request.readTestBody(),
         )
         let (statusCode, body, failure) = Self.state.withLock { state in
             state.requests.append(recorded)
@@ -401,19 +401,4 @@ private final class DeletionURLProtocol: URLProtocol, @unchecked Sendable {
     }
 
     static func fail(_ error: URLError) { state.withLock { $0.failure = error } }
-
-    private static func read(_ stream: InputStream) -> Data {
-        stream.open()
-        defer { stream.close() }
-        var data = Data()
-        var buffer = [UInt8](repeating: 0, count: 4096)
-        // Reads to the end: the client writes the body on its own thread, so hasBytesAvailable can still be false
-        // here, and closing the stream before the last chunk crashes OpenAPIURLSession's body bridge.
-        while true {
-            let count = stream.read(&buffer, maxLength: buffer.count)
-            guard count > 0 else { break }
-            data.append(buffer, count: count)
-        }
-        return data
-    }
 }

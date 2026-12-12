@@ -28,7 +28,7 @@ import Testing
         #expect(request.httpMethod == "POST")
         #expect(request.url?.path == "/v1/sync/push")
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-only")
-        let data = try #require(request.httpBody ?? expiryRequestBody(request.httpBodyStream))
+        let data = try #require(request.readTestBody())
         let body = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
         #expect(Set(body.keys) == ["protocolVersion", "mutationID", "deviceID", "operations"])
         #expect(body["protocolVersion"] as? Int == 5)
@@ -188,21 +188,6 @@ private func expiryTransportDelete(
     )
 }
 
-private func expiryRequestBody(_ stream: InputStream?) -> Data? {
-    guard let stream else { return nil }
-    stream.open()
-    defer { stream.close() }
-    var result = Data()
-    var buffer = [UInt8](repeating: 0, count: 1024)
-    while true {
-        let count = stream.read(&buffer, maxLength: buffer.count)
-        if count <= 0 {
-            return count == 0 ? result : nil
-        }
-        result.append(contentsOf: buffer.prefix(count))
-    }
-}
-
 // MARK: - ExpiryURLProtocol
 
 private final class ExpiryURLProtocol: URLProtocol, @unchecked Sendable {
@@ -216,7 +201,7 @@ private final class ExpiryURLProtocol: URLProtocol, @unchecked Sendable {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         var captured = request
-        captured.httpBody = request.httpBody ?? expiryRequestBody(request.httpBodyStream)
+        captured.httpBody = request.readTestBody()
         let data = Self.state.withLock { state in
             state.requests.append(captured)
             return state.response
