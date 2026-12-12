@@ -726,6 +726,8 @@ enum BrowserWindowMode: Equatable {
     private let commandHandler: (BrowserCommandID, BrowserChromeModel) -> Void
 
     private var hasCreatedInitialTab = false
+    /// Only a fresh Today tab can go away with its first download. Session restores never enter this set.
+    private var firstNavigationTabIDs = Set<String>()
     private var closingTabIDs = Set<String>()
     private var pendingTabCloseRequests = [String: PendingTabCloseRequest]()
     private var isCompletingTabClose = false
@@ -5118,6 +5120,7 @@ enum BrowserWindowMode: Equatable {
         guard let opener = tabs.first(where: { $0.id == openerID }),
               let index = tabs.firstIndex(where: { $0.id == id }), tabs[index].placement == .temporary
         else { return }
+        recordFirstNavigation(id: id, urlString: tabs[index].urlString)
         let spaceID = tabs[index].spaceID
         let start: Int
         if opener.placement == .temporary {
@@ -5826,6 +5829,7 @@ enum BrowserWindowMode: Equatable {
     @discardableResult private func finishTabClose(
         id: String, forceClose: Bool, requestsEngineClose: Bool,
         registersUndo: Bool, undoActionName: String, createsArchive: Bool = false,
+        preferredFallback: String? = nil,
         historyKind: TabHistoryKind = .archive,
         completion: ((HistoryCloseResult) -> Void)? = nil,
     ) -> Bool {
@@ -5863,7 +5867,7 @@ enum BrowserWindowMode: Equatable {
         clearSelectedTab(id, forSpaceID: closingTab.spaceID)
 
         if closingTabWasSelected {
-            let fallbackTabID = fallbackTabID(afterClosingDormantTab: closingTab, excluding: [id])
+            let fallbackTabID = preferredFallback ?? fallbackTabID(afterClosingDormantTab: closingTab, excluding: [id])
             let fallbackUsesWindowedBrowser = fallbackTabID.map { tabUsesWindowedBrowser(id: $0) } ?? false
             if fallbackUsesWindowedBrowser {
                 dismissFindBar()
@@ -6691,6 +6695,7 @@ enum BrowserWindowMode: Equatable {
             placesAtTop: placesAtTop,
         )
         applyCreatedTabContext(context, toTabID: tabID)
+        recordFirstNavigation(id: tabID, urlString: resolvedURLString)
         if registersUndo, canRegisterTabUndo {
             let creationUndoReference = TabCreationUndoReference(tabID: tabID)
             tabCreationUndoReferences[tabID] = creationUndoReference
@@ -6776,6 +6781,7 @@ enum BrowserWindowMode: Equatable {
         let resolvedURL = resolvedBrowserURLString(urlString)
         let id = tabs[index].id
         guard tabDriver.navigateTab(withID: id, toURLString: resolvedURL) else { return false }
+        firstNavigationTabIDs.remove(id)
         guard tabs[index].creationState != .ready || pendingTabCloseRequests[id]?.localAutomaticCandidate != nil
         else { return true }
 
@@ -8242,7 +8248,9 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
     func handleDownloadUpdate(_ update: BrowserDownloadUpdate) {
         let previous = downloadsModel.items.first { $0.id == update.id }
         downloadsModel.apply(update)
-        if previous == nil {
+        if previous == nil, update.state != .canceled, update.state != .interrupted {
+            // Keep the current section on screen. The next visit starts on the new file.
+            lastLibrarySection = .downloads
             downloadLaunch = BrowserDownloadLaunch(id: update.id, fileName: update.fileName)
         }
         if update.state == .completed, previous?.state != .completed,
@@ -8282,6 +8290,9 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
                 : reported
         }
         if let urlString, tabs[index].urlString != urlString {
+            if !urlString.isEmpty, urlString != "about:blank" {
+                firstNavigationTabIDs.remove(id)
+            }
             tabs[index].urlString = urlString
             tabs[index].lastActivityAt = advancedActivityDate(after: tabs[index].lastActivityAt)
             didChangePersistentURL = true
@@ -8318,6 +8329,7 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
     }
 
     private func retireTabCreationCallbacks(id: String) {
+        firstNavigationTabIDs.remove(id)
         restoredTabCreationIDs.insert(id)
         pendingCreatedTabContexts.removeValue(forKey: id)
         pendingHydratedTabCreationIDs.remove(id)
@@ -8419,14 +8431,37 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
         }
     }
 
+    private func recordFirstNavigation(id: String, urlString: String) {
+        if let scheme = URL(string: urlString)?.scheme?.lowercased(), scheme == "http" || scheme == "https" {
+            firstNavigationTabIDs.insert(id)
+        }
+    }
+
     /// A Today tab opened only to download a file leaves without an archive
     /// entry, and the tab selected before it comes back.
     func closeTabThatOnlyDownloaded(id: String) {
-        guard tabs.first(where: { $0.id == id })?.placement == .temporary else { return }
-        closeTab(id: id, forceClose: true, registersUndo: false, reason: .structuralRemoval)
+        guard firstNavigationTabIDs.remove(id) != nil,
+              let tab = tabs.first(where: { $0.id == id }), tab.placement == .temporary,
+              !tab.canGoBack, !tab.canGoForward, tab.userTitleOverride == nil,
+              tabIconsBySyncID[tab.syncID] == nil, !todayGroups.contains(where: { $0.tabSyncIDs.contains(tab.syncID) }),
+              splitGroup(containingTabID: id) == nil, !closingTabIDs.contains(id), !isShuttingDown
+        else { return }
+        // Favorites have no sidebar row, so the usual fallback would skip the one we just left.
+        let favorite = selectionHistory.dropLast().last.flatMap { previous in
+            tabs
+                .first {
+                    $0.id == previous && $0.placement == .app && !hasNoPage(previous) && !closingTabIDs
+                        .contains(previous)
+                }?.id
+        }
+        finishTabClose(
+            id: id, forceClose: true, requestsEngineClose: true, registersUndo: false,
+            undoActionName: BrowserStrings.tabArchiveAction, preferredFallback: favorite,
+        )
     }
 
     func handleClosedTab(id: String) {
+        firstNavigationTabIDs.remove(id)
         engineProfilePathsByID[id] = nil
         if discardedRemoteTabCreationIDs.contains(id) {
             return
@@ -8501,6 +8536,9 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
             return
         }
 
+        if canGoBack || canGoForward {
+            firstNavigationTabIDs.remove(id)
+        }
         updateTab(at: index) {
             $0.canGoBack = canGoBack
             $0.canGoForward = canGoForward

@@ -167,6 +167,7 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
     /// Model changes refresh the view once per run loop pass.
     private lazy var coalescedRefresh = BrowserCoalescedRefresh { [weak self] in self?.refresh() }
     private var shownSection: BrowserLibrarySection?
+    private var shownDownloadLaunchID: String?
     private var filter: String?
     private var rows = [Row]() {
         didSet { rowsGeneration &+= 1 }
@@ -547,7 +548,14 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         for (candidate, button) in sectionButtons {
             button.isSelected = candidate == section
         }
-        if section != shownSection {
+        // Leave an active search alone. A closed Library prepares the first row for the next visit.
+        let newDownload = section == .downloads && shownDownloadLaunchID != model.downloadLaunch?.id
+            && (model.librarySection == nil || section != shownSection)
+        if section != shownSection || newDownload {
+            if newDownload {
+                shownDownloadLaunchID = model.downloadLaunch?.id
+                scroll.contentView.scroll(to: .zero)
+            }
             shownSection = section
             searchField.stringValue = ""
             // The prompt reads as clearly as the magnifier before it.

@@ -799,9 +799,17 @@ fn event_page(event: &PageEvent) -> Option<PageId> {
     }
 }
 
+fn owner_of<'a>(page: PageId, windows: &'a Windows, cx: &App) -> Option<&'a Entry> {
+    windows.entries.iter().find(|entry| entry.view.upgrade().is_some_and(|view| view.read(cx).owns_page(page)))
+}
+
+pub(super) fn browser_handle(id: EntityId, cx: &App) -> Option<WindowHandle<BrowserWindow>> {
+    Some(cx.try_global::<Windows>()?.entries.iter().find(|entry| entry.view.entity_id() == id)?.handle)
+}
+
 /// Hands an engine event to the window whose page it is about. A page no window holds (an Easel's, an extension's
 /// panel, one closing as its window went) reports its coming and going to every window and the rest to the front
-/// one, as do downloads.
+/// one. A download goes to the browser window with the source page, including when another window is in front.
 fn route(event: PageEvent, cx: &mut App) {
     // Sites' notifications belong to the app, not to a window.
     let event = match event {
@@ -822,9 +830,17 @@ fn route(event: PageEvent, cx: &mut App) {
         small.events.try_send(event).ok();
         return;
     }
-    let owner = page.and_then(|page| {
-        windows.entries.iter().find(|entry| entry.view.upgrade().is_some_and(|view| view.read(cx).owns_page(page)))
-    });
+    // Small windows have no Library. Use their browser fallback. Never infer a page from a download ID.
+    let owner = match &event {
+        PageEvent::DownloadUpdated(download) => owner_of(download.page, windows, cx).or_else(|| {
+            windows.entries.iter().find(|entry| {
+                entry.view.upgrade().is_some_and(|view| {
+                    view.read(cx).downloads.iter().any(|old| old.id == download.id && old.url == download.url)
+                })
+            })
+        }),
+        _ => page.and_then(|page| owner_of(page, windows, cx)),
+    };
     let targets: Vec<async_channel::Sender<PageEvent>> = match owner {
         Some(owner) => vec![owner.events.clone()],
         None if to_all => windows.entries.iter().map(|entry| entry.events.clone()).collect(),

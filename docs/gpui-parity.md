@@ -1950,6 +1950,9 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
 
 - Library button with the downloads tray on hover, download flight badge, Library window
   (`BrowserLibraryNSView`, spring 0.2 s, the sidebar fading and scaling around it), Archive window.
+  The next visit to Library opens Downloads with the new file first. A fresh tab that only downloads a file closes
+  once the browser confirms it has no page history. An existing tab stays open. To test from Split View, run
+  `split-add`, `split-add-typed`, `direct-new`, `direct-typed`, and `direct-library` in order.
   GPUI: the Library button draws AppKit's `BrowserLibraryButtonGlyph` (`library_glyph.rs`, tiny-skia): a box with a
   star, a dot and a triangle, matching it at rest to a few pixels; on hover the star stands up and glows while the
   dot and the triangle duck and pop (0.6 s), leaving lays it flat (0.3 s), and the button's press pulls it in; a

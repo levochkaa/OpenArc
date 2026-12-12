@@ -4,6 +4,8 @@
 //! per Space drawn like its sidebar; Boosts lists each Boost on its site's tile with its switch. Sections the shell
 //! has nothing for yet show the Library's empty state.
 
+mod download;
+
 use std::{collections::HashMap, time::SystemTime};
 
 use gpui::{
@@ -183,6 +185,9 @@ pub struct LibraryState {
     archived: Option<(String, u64, Vec<CoreTabArchiveEntry>)>,
     /// When each download was first seen, for its day.
     pub seen: HashMap<u32, SystemTime>,
+    flight: Option<download::Flight>,
+    reveal_download: bool,
+    download_scroll: gpui::ScrollHandle,
     /// A Space card held down: which, where the pointer was, how far it has gone, and whether it moved enough to
     /// be a drag rather than a click.
     card_drag: Option<(String, f32, f32, bool)>,
@@ -216,6 +221,9 @@ impl Default for LibraryState {
             archive_revision: 0,
             archived: None,
             seen: HashMap::new(),
+            flight: None,
+            reveal_download: false,
+            download_scroll: gpui::ScrollHandle::new(),
             card_drag: None,
             card_dragged: false,
             thumbnails: Default::default(),
@@ -532,6 +540,7 @@ impl BrowserWindow {
 
     pub(super) fn close_library(&mut self, cx: &mut Context<Self>) {
         if self.library.section.take().is_some() {
+            self.library.prepare_downloads();
             self.library.shown.set(0., Curve::LIBRARY);
             cx.notify();
         }
@@ -848,6 +857,7 @@ impl BrowserWindow {
             .w(px(list_width))
             .h((height - px(LIST_TOP)).max(px(0.)))
             .overflow_y_scroll()
+            .when(section == LibrarySection::Downloads, |list| list.track_scroll(&self.library.download_scroll))
             .flex()
             .flex_col();
         for row in rows {

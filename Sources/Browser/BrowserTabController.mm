@@ -655,6 +655,8 @@ struct TabRecord {
   bool navigationDrainScheduled = false;
   bool initialNavigationEnabled = false;
   bool hasIssuedNavigation = false;
+  // A later navigation, even to the same URL, cannot be the tab's first download.
+  bool navigatedAgain = false;
   bool isClosing = false;
   // Applied again when the engine attaches, so a mute set early survives.
   bool audioMuted = false;
@@ -2925,6 +2927,43 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
                         totalBytes:[info[@"totalBytes"] longLongValue]
         currentSpeedBytesPerSecond:[info[@"currentSpeed"] longLongValue]
                      stateRawValue:info[@"state"]];
+
+  // Keep the owner alive until the terminal event: subsequent progress still comes through its delegate.
+  NSString *state = info[@"state"];
+  if (!page || (![state isEqualToString:@"completed"] && ![state isEqualToString:@"canceled"] &&
+                ![state isEqualToString:@"interrupted"])) {
+    return;
+  }
+  NSString *tabID = [self tabIDForWebKitPage:page];
+  NSString *source = info[@"url"];
+  if (!tabID || !source.length) {
+    return;
+  }
+  // Leave the engine callback before closing its page. It may have been replaced or navigated in between.
+  dispatch_async(dispatch_get_main_queue(), ^{
+    auto it = self->_tabRecords.find(ToStdString(tabID));
+    if (it == self->_tabRecords.end()) {
+      return;
+    }
+    const TabRecord &record = it->second;
+    id<BrowserPeerPage> peer = record.peerPage;
+    if (peer != page || record.isClosing || !record.closeRequestID.empty() || record.navigationPending ||
+        !record.hasIssuedNavigation || record.navigatedAgain || !record.engineBackURL.empty() ||
+        record.latestURL != ToStdString(source) || peer.canGoBack || peer.canGoForward) {
+      return;
+    }
+    // The visible address can still be the requested URL. Inspect committed history instead.
+    NSArray<NSDictionary<NSString *, NSString *> *> *entries = peer.navigationEntries;
+    NSString *address = entries.firstObject[@"url"];
+    if (!entries || entries.count > 1 || (entries.count && !address) ||
+        (address.length && ![address isEqualToString:@"about:blank"])) {
+      return;
+    }
+    id<BrowserTabControllerDelegate> delegate = self.delegate;
+    if ([delegate respondsToSelector:@selector(browserTabController:didDownloadWithoutPageInTabWithID:)]) {
+      [delegate browserTabController:self didDownloadWithoutPageInTabWithID:tabID];
+    }
+  });
 }
 
 - (BOOL)retryTabCreationWithID:(NSString *)tabID urlString:(NSString *)urlString {
@@ -3820,6 +3859,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     return NO;
   }
 
+  it->second.navigatedAgain = true;
   it->second.latestURL = ToStdString(urlString);
   it->second.navigationPending = true;
   [self scheduleNavigationForTabID:tabID];

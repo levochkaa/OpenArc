@@ -797,11 +797,14 @@ final class BrowserRootView: NSView {
         if !downloadFlight.isHidden, subviews.last !== downloadFlight {
             addSubview(downloadFlight, positioned: .above, relativeTo: nil)
         }
-        guard let launch = model.downloadLaunch, launch.id != lastDownloadLaunchID else { return }
+        guard let launch = model.downloadLaunch, launch.id != lastDownloadLaunchID, let window,
+              window.isVisible else { return }
         lastDownloadLaunchID = launch.id
-        guard let window, window.isKeyWindow else { return }
         let pointer = convert(window.mouseLocationOutsideOfEventStream, from: nil)
-        let source = CGPoint(x: pointer.x, y: pointer.y - 19)
+        // For a typed URL the pointer may be outside this window, even on another display.
+        let source = bounds.contains(pointer)
+            ? CGPoint(x: pointer.x, y: max(pointer.y - 19, 0))
+            : CGPoint(x: bounds.midX, y: bounds.midY)
         let tint = model.selectedSpaceTheme?.palette?.tintedLight.nsColor ?? .white
         // The bin sits above and to the right of the archive button, or the window's corner without a sidebar.
         var binCenter = CGPoint(x: 34, y: bounds.height - 37)

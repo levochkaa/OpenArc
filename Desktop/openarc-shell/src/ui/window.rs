@@ -1863,6 +1863,7 @@ impl BrowserWindow {
                 self.password_form_found(page, frame, url, window, cx);
             }
             PageEvent::DownloadUpdated(mut download) => {
+                self.note_download_update(&download, cx);
                 self.max_download_updated(&mut download, cx);
                 self.library.seen.entry(download.id).or_insert_with(std::time::SystemTime::now);
                 match self.downloads.iter_mut().find(|known| known.id == download.id) {
@@ -4476,6 +4477,7 @@ impl Render for BrowserWindow {
                 deferred(anchored().position(point(x, y)).child(bar.clone())).with_priority(1)
             }))
             .children(self.render_link_status(content_left, content_width, window))
+            .children(self.render_download_flight(&theme, window))
             .children(self.render_max_overlays(content_left, content_width, window, cx))
             .children(command_bar)
             .children(tab_switcher)

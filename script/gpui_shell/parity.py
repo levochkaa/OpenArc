@@ -674,6 +674,15 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
         pass
 
     def do_GET(self) -> None:
+        if self.path == "/direct.txt":
+            body = b"OpenArc direct download test\n"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition", 'attachment; filename="direct.txt"')
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         # slow.html answers after 4 s, or `?s=` seconds, for a page that keeps loading.
         if self.path.startswith("/slow.html"):
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
@@ -1678,6 +1687,12 @@ SCENARIO: list[dict] = [
     # The second one's switch turns it off and leaves the first on: the box is round again, the colors stay.
     {"name": "boost-two-switch", "press": "browser.library.row-switch.boost.PARITY-BOOST-SQUARE", "settle": 1.5},
     {"name": "boost-two-closed", "press": "browser.library.back", "settle": 1.0},
+    # After split-add and split-add-typed, a first navigation with no document must return to both panes.
+    {"name": "direct-new", "keys": ["cmd", "t"], "settle": 0.6, "by_name": True},
+    {"name": "direct-typed", "type": Pages.url("direct.txt") + "\n", "settle": 3.0, "by_name": True,
+     "download_file": "direct.txt"},
+    {"name": "direct-library", "menubar_press": "Window > Open Library…", "gpui_action": "openarc::ViewLibrary",
+     "capture": "window", "settle": 1.2, "by_name": True},
     # Two downloads, a picture and a document, each page starting its own.
     {"name": "download-picture-open", "keys": ["cmd", "l"], "settle": 0.8},
     {"name": "download-picture", "type": "openarc-parity.localhost:47731/download-picture.html\n", "settle": 3.0},
@@ -3094,6 +3109,13 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     for copy in copies:
         shots[copy.kind] = capture_step_window(step, copy, out / f"{name}.{copy.kind}.png")
     result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    if filename := step.get("download_file"):
+        for copy in copies:
+            path = copy.downloads() / filename
+            if not path.is_file() or path.read_bytes() != b"OpenArc direct download test\n":
+                result[f"{copy.kind}_download_problem"] = f"missing or incomplete {filename}"
+            elif not copy.elements("browser.split.pane-bar.grip."):
+                result[f"{copy.kind}_tab_problem"] = "the previous split is no longer visible"
     if "ids" in step:
         # `ids`: the accessibility identifiers under this prefix in each copy, as both name them.
         def identifiers(copy: Copy) -> list[str]:

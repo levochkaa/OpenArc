@@ -299,16 +299,77 @@ import Testing
 
 @Suite(.serialized)
 @MainActor struct BrowserDownloadOnlyTabTests {
-    @Test func aTodayTabThatOnlyDownloadedClosesAndTheEarlierTabComesBack() {
-        let f = SidebarDragFixture(pinned: [("a", nil)], temporary: ["x", "y"])
-        let x = f.id("x")
-        let y = f.id("y")
-        f.model.selectTab(id: x)
-        f.model.selectTab(id: y)
-        f.driver.onDownloadWithoutPage?(y)
+    @Test func aTodayTabThatOnlyDownloadedClosesAndTheEarlierSplitComesBack() throws {
+        let f = SidebarDragFixture()
+        let x = f.id("x"), y = f.id("y")
+        #expect(f.model.openInSplitView(tabID: x, anchorTabID: y))
+        let previous = try #require(f.model.selectedTabID)
+        let url = try #require(URL(string: "https://files.example/report"))
+        f.model.openURLInNewTab(url, atTop: true)
         f.driver.flushPendingCreateEvents()
-        #expect(!f.model.tabs.contains { $0.id == y }, "It leaves the sidebar")
-        #expect(f.model.selectedTabID == x, "The tab selected before it")
+        let download = try #require(f.model.selectedTabID)
+        #expect(download != previous)
+        f.driver.onTabUpdated?(download, nil, "about:blank", nil)
+        f.driver.onDownloadWithoutPage?(download)
+        f.driver.onTabCreated?(download, "Late", url.absoluteString, true)
+        #expect(!f.model.tabs.contains { $0.id == download })
+        #expect(f.model.selectedTabID == previous)
+        #expect(f.model.splitGroup(containingTabID: x) != nil)
+        #expect(f.model.archiveRevision == 0)
+    }
+
+    @Test func aDownloadCanReturnToAFavorite() throws {
+        let f = SidebarDragFixture(apps: ["app"])
+        f.model.selectTab(id: f.id("app"))
+        f.driver.flushPendingCreateEvents()
+        let favorite = f.id("app")
+        try f.model.openURLInNewTab(#require(URL(string: "https://files.example/report")))
+        f.driver.flushPendingCreateEvents()
+        let download = try #require(f.model.selectedTabID)
+        #expect(download != favorite)
+        f.driver.onDownloadWithoutPage?(download)
+        #expect(f.model.selectedTabID == favorite)
+    }
+
+    @Test func aRestoredTabAndAnExistingBlankTabStay() throws {
+        let f = SidebarDragFixture()
+        let restored = f.id("x")
+        f.driver.onDownloadWithoutPage?(restored)
+        #expect(f.model.tabs.contains { $0.id == restored })
+        try f.model.openURLInNewTab(#require(URL(string: "about:blank")))
+        f.driver.flushPendingCreateEvents()
+        let blank = try #require(f.model.selectedTabID)
+        f.driver.onDownloadWithoutPage?(blank)
+        #expect(f.model.selectedTabID == blank)
+    }
+
+    @Test func aLateDownloadDoesNotCloseAReusedOrRenamedTab() throws {
+        let f = SidebarDragFixture()
+        let url = try #require(URL(string: "https://files.example/report"))
+        f.model.openURLInNewTab(url)
+        f.driver.flushPendingCreateEvents()
+        let reused = try #require(f.model.selectedTabID)
+        f.model.navigateTab(id: reused, toURLString: "https://forms.example/")
+        f.driver.onDownloadWithoutPage?(reused)
+        #expect(f.model.selectedTabID == reused)
+        f.model.openURLInNewTab(url)
+        f.driver.flushPendingCreateEvents()
+        let named = try #require(f.model.selectedTabID)
+        f.model.setUserTitleOverride("Keep", forTabID: named)
+        f.driver.onDownloadWithoutPage?(named)
+        #expect(f.model.selectedTabID == named)
+    }
+
+    @Test func finishingInTheBackgroundKeepsTheCurrentSelection() throws {
+        let f = SidebarDragFixture()
+        try f.model.openURLInNewTab(#require(URL(string: "https://files.example/report")))
+        f.driver.flushPendingCreateEvents()
+        let download = try #require(f.model.selectedTabID)
+        let current = f.id("y")
+        f.model.selectTab(id: current)
+        f.driver.onDownloadWithoutPage?(download)
+        #expect(!f.model.tabs.contains { $0.id == download })
+        #expect(f.model.selectedTabID == current)
     }
 
     @Test func aPinnedTabThatDownloadsStays() {

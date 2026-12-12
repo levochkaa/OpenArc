@@ -445,6 +445,8 @@ pub struct Session {
     /// The tab each Space showed last.
     shown: HashMap<String, TabId>,
     selection_history: Vec<TabId>,
+    /// Fresh web tabs only. Restoring a session or adopting a page never arms an automatic close.
+    first_navigations: std::collections::HashSet<TabId>,
     /// Whether picking tabs counts as viewing them: only while the window is active, as the Mac app records viewing
     /// activity only while it is the active app. A tab's page changing counts always.
     viewing: bool,
@@ -498,6 +500,7 @@ impl Session {
             selected_space,
             shown: HashMap::new(),
             selection_history: Vec::new(),
+            first_navigations: Default::default(),
             viewing: false,
             today_groups: Vec::new(),
             unloaded: Default::default(),
@@ -684,6 +687,9 @@ impl Session {
     pub fn open_page_tab(&mut self, url: &str, foreground: bool) -> TabId {
         let shown = (!foreground).then(|| self.shown.get(&self.selected_space).cloned()).flatten();
         let id = new_id();
+        if url.starts_with("https://") || url.starts_with("http://") {
+            self.first_navigations.insert(id.clone());
+        }
         let record = CoreTabSnapshot {
             id: Some(id.clone()),
             url_string: url.to_owned(),
@@ -834,8 +840,35 @@ impl Session {
         id
     }
 
+    /// The download must match the initial request, and the engine must still confirm an empty history.
+    pub fn can_close_download_tab(&self, id: &str, source: &str) -> bool {
+        self.first_navigations.contains(id)
+            && self.tab(id).is_some_and(|tab| {
+                tab.record.placement == CoreTabPlacement::Temporary
+                    && tab.url() == source
+                    && !tab.can_go_back
+                    && !tab.can_go_forward
+                    && tab.record.user_title_override.is_none()
+                    && tab.record.system_image_name.is_none()
+                    && self.split_group_of(id).is_none()
+                    && self.today_group_of(id).is_none()
+            })
+    }
+
+    /// The ordinary next-row choice skips Favorites because they have no sidebar row.
+    pub fn restore_download_favorite(&mut self, id: &str) {
+        if self.shown_tab().is_some_and(|tab| tab.id() == id)
+            && let Some(previous) = self.selection_history.iter().rev().nth(1).cloned()
+            && !self.unloaded.contains(&previous)
+            && self.tab(&previous).is_some_and(Tab::is_favorite)
+        {
+            self.select_tab(&previous);
+        }
+    }
+
     /// Closes a tab and shows the one the core picks after it. Returns whether it was there.
     pub fn close_tab(&mut self, id: &str) -> bool {
+        self.first_navigations.remove(id);
         let Some(tab) = self.tab(id) else {
             return false;
         };
@@ -896,6 +929,7 @@ impl Session {
             && tab.record.url_string != url
         {
             tab.record.url_string = url.to_owned();
+            self.first_navigations.remove(id);
             // A tab whose page changed counts as used, as the Mac app records it on any new address.
             self.advance_activity(id);
         }
@@ -903,12 +937,16 @@ impl Session {
 
     /// A tab whose page never left the blank page it starts on, as when the address it was given went to the app.
     pub fn reset_url_to_blank(&mut self, id: &str) {
+        self.first_navigations.remove(id);
         if let Some(tab) = self.tab_mut(id) {
             tab.record.url_string = BLANK_PAGE.to_owned();
         }
     }
 
     pub fn set_title(&mut self, id: &str, title: &str) {
+        if !title.is_empty() && title != BLANK_PAGE {
+            self.first_navigations.remove(id);
+        }
         if let Some(tab) = self.tab_mut(id)
             && title != BLANK_PAGE
         {
@@ -917,6 +955,9 @@ impl Session {
     }
 
     pub fn set_loading(&mut self, id: &str, loading: bool, can_go_back: bool, can_go_forward: bool) {
+        if can_go_back || can_go_forward {
+            self.first_navigations.remove(id);
+        }
         if let Some(tab) = self.tab_mut(id) {
             tab.loading = loading;
             tab.can_go_back = can_go_back;
@@ -2832,6 +2873,56 @@ mod tests {
             vec![SidebarRow::Tab { id: "b".into(), depth: 0 }, SidebarRow::Tab { id: "a".into(), depth: 0 }]
         );
         assert_eq!(rows.temporary, vec!["c".to_owned()]);
+    }
+
+    #[test]
+    fn a_download_only_tab_leaves_the_previous_split_and_selection_intact() {
+        let mut session = Session::new(None);
+        let left = session.open_tab("https://left.example/");
+        let right = session.open_tab("https://right.example/");
+        session.open_in_split(&right, &left).unwrap();
+        let source = "https://files.example/report";
+        let download = session.open_tab_at_top(source);
+        session.set_url(&download, BLANK_PAGE);
+        assert!(session.can_close_download_tab(&download, source));
+        assert!(session.close_tab(&download));
+        assert_eq!(session.shown_tab().unwrap().id(), right);
+        assert_eq!(session.split_panes(&right), vec![left, right]);
+        assert!(!session.can_close_download_tab(&download, source));
+    }
+
+    #[test]
+    fn a_link_that_only_downloaded_returns_to_its_favorite() {
+        let mut session = sample();
+        session.select_tab("f");
+        let source = "https://files.example/report";
+        let download = session.open_page_tab(source, true);
+        assert!(session.can_close_download_tab(&download, source));
+        session.restore_download_favorite(&download);
+        assert!(session.close_tab(&download));
+        assert_eq!(session.shown_tab().map(Tab::id), Some("f"));
+    }
+
+    #[test]
+    fn a_download_cannot_close_a_restored_reused_or_edited_tab() {
+        let mut session = Session::new(None);
+        let source = "https://files.example/report";
+        let id = session.open_tab(source);
+        assert!(!Session::new(Some(session.snapshot())).can_close_download_tab(&id, source));
+        assert!(!session.can_close_download_tab(&id, "https://other.example/"));
+        session.set_url(&id, "https://forms.example/");
+        session.set_url(&id, source);
+        assert!(!session.can_close_download_tab(&id, source));
+        let named = session.open_tab(source);
+        session.set_user_title(&named, "Keep");
+        assert!(!session.can_close_download_tab(&named, source));
+        let pinned = session.open_tab(source);
+        session.pin(&pinned);
+        assert!(!session.can_close_download_tab(&pinned, source));
+        let history = session.open_tab(source);
+        session.set_loading(&history, false, true, false);
+        session.set_loading(&history, false, false, false);
+        assert!(!session.can_close_download_tab(&history, source));
     }
 
     #[test]

@@ -142,3 +142,22 @@ import Testing
     model.apply(update("c", .completed))
     #expect(model.items.map(\.id) == ["c"])
 }
+
+@Test @MainActor func nextLibraryVisitShowsNewestDownloadAndProgressKeepsTheChosenSection() {
+    let f = SidebarDragFixture()
+    f.model.openLibrary(section: .archive)
+    f.driver.onDownloadUpdated?(update("old", .inProgress))
+    #expect(f.model.librarySection == .archive)
+    f.model.closeLibrary()
+    f.driver.onDownloadUpdated?(update("new", .completed))
+    #expect(f.model.librarySection == nil)
+    f.model.toggleLibrary()
+    #expect(f.model.librarySection == .downloads)
+    f.model.openLibrary(section: .media)
+    f.model.closeLibrary()
+    f.driver.onDownloadUpdated?(update("old", .completed))
+    f.model.toggleLibrary()
+    #expect(f.model.librarySection == .media)
+    #expect(f.model.downloadsModel.items.map(\.id) == ["new", "old"])
+    #expect(f.model.downloadLaunch?.id == "new")
+}
