@@ -60,6 +60,7 @@ pub fn new_boost(host: &str) -> CoreBoost {
         font_family: None,
         text_case: None,
         text_zoom: None,
+        script_held: false,
     }
 }
 
@@ -184,6 +185,10 @@ impl BoostStore {
         };
         let mut boost = self.boost_or_new(target);
         change(&mut boost);
+        // Turning a Boost on here also lets its synced JavaScript run here.
+        if boost.is_enabled {
+            boost.script_held = false;
+        }
         boost.sync_id.clone_from(&target.id);
         let boosts = core::boosts_putting(self.boosts.clone(), boost, host);
         self.set(boosts, self.enabled, urls)

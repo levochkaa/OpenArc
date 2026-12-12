@@ -8381,6 +8381,11 @@ public struct CoreBoost: Equatable, Hashable {
     public var fontFamily: String?
     public var textCase: CoreBoostTextCase?
     public var textZoom: Double?
+    /**
+     * JavaScript that came from another device and waits for this one: the boost stays off here until it is turned
+     * on here. Never synced; a boost that is on holds nothing.
+     */
+    public var scriptHeld: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -8390,7 +8395,11 @@ public struct CoreBoost: Equatable, Hashable {
          */syncId: String, host: String, isEnabled: Bool, css: String, javaScript: String, 
         /**
          * CSS selectors of hidden elements, in the order they were zapped.
-         */zappedSelectors: [String], title: String?, colors: CoreBoostColors?, fontFamily: String?, textCase: CoreBoostTextCase?, textZoom: Double?) {
+         */zappedSelectors: [String], title: String?, colors: CoreBoostColors?, fontFamily: String?, textCase: CoreBoostTextCase?, textZoom: Double?, 
+        /**
+         * JavaScript that came from another device and waits for this one: the boost stays off here until it is turned
+         * on here. Never synced; a boost that is on holds nothing.
+         */scriptHeld: Bool) {
         self.syncId = syncId
         self.host = host
         self.isEnabled = isEnabled
@@ -8402,6 +8411,7 @@ public struct CoreBoost: Equatable, Hashable {
         self.fontFamily = fontFamily
         self.textCase = textCase
         self.textZoom = textZoom
+        self.scriptHeld = scriptHeld
     }
 
     
@@ -8430,7 +8440,8 @@ public struct FfiConverterTypeCoreBoost: FfiConverterRustBuffer {
                 colors: FfiConverterOptionTypeCoreBoostColors.read(from: &buf), 
                 fontFamily: FfiConverterOptionString.read(from: &buf), 
                 textCase: FfiConverterOptionTypeCoreBoostTextCase.read(from: &buf), 
-                textZoom: FfiConverterOptionDouble.read(from: &buf)
+                textZoom: FfiConverterOptionDouble.read(from: &buf), 
+                scriptHeld: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -8446,6 +8457,7 @@ public struct FfiConverterTypeCoreBoost: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.fontFamily, into: &buf)
         FfiConverterOptionTypeCoreBoostTextCase.write(value.textCase, into: &buf)
         FfiConverterOptionDouble.write(value.textZoom, into: &buf)
+        FfiConverterBool.write(value.scriptHeld, into: &buf)
     }
 }
 
@@ -41334,6 +41346,18 @@ public func coreBoostJavaScriptScript(javaScript: String) -> String  {
 })
 }
 /**
+ * This device's boosts as sync carries them: the ones it can sync, without those waiting for their script to be
+ * turned on here, which came from sync and are off here only.
+ */
+public func coreBoostLocalSyncEntries(boosts: [CoreBoost]) -> [CoreSyncBoostEntry]  {
+    return try!  FfiConverterSequenceTypeCoreSyncBoostEntry.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_local_sync_entries(
+        FfiConverterSequenceTypeCoreBoost.lower(boosts),uniffiCallStatus
+    )
+})
+}
+/**
  * A host as boosts store it: lowercased, without trailing dots or a leading `www.`; `None` when nothing is
  * left.
  */
@@ -47352,6 +47376,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_boost_java_script_script() != 51043) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_local_sync_entries() != 30036) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_boost_normalized_host() != 38837) {

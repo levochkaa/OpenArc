@@ -191,6 +191,31 @@ import Testing
         #expect(BrowserUserPreferencesStore(userDefaults: defaults).boosts == identified)
     }
 
+    @Test func syncedJavaScriptWaitsUntilTurnedOnHere() throws {
+        let state = BrowserSyncBoostState(
+            live: [
+                "js": .init(rank: 1, record: BrowserBoost(host: "script.example", javaScript: "console.log(1)").syncRecord),
+                "css": .init(rank: 2, record: BrowserBoost(host: "style.example", css: "p {}").syncRecord),
+            ],
+            deleted: [],
+        )
+        let merged = BrowserBoostSyncMerge.merged(local: [], state: state)
+        let script = try #require(merged.first { $0.host == "script.example" })
+        let style = try #require(merged.first { $0.host == "style.example" })
+        #expect(!script.isEnabled && script.holdsScript)
+        #expect(style.isEnabled && !style.scriptHeld)
+
+        // Kept waiting in the preferences, and on once turned on here.
+        let defaults = try #require(UserDefaults(suiteName: BrowserTestDefaults.suiteName("BrowserBoostsHeld")))
+        BrowserUserPreferencesStore(userDefaults: defaults).boosts = merged
+        #expect(BrowserUserPreferencesStore(userDefaults: defaults).boosts.first { $0.host == "script.example" }?
+            .holdsScript == true)
+        var turnedOn = script
+        turnedOn.isEnabled = true
+        #expect(!turnedOn.scriptHeld)
+        #expect(BrowserBoostSyncMerge.merged(local: [turnedOn], state: state).first?.isEnabled == true)
+    }
+
     @Test func openPagesRestyleForCSSAndReloadForJavaScript() {
         let url = "https://www.example.com/page"
         let css = [BrowserBoost(host: "example.com", css: "a {}")]

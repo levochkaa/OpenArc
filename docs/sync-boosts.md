@@ -60,4 +60,6 @@ Migration `008_sync_boosts.sql` adds the `boosts` table (the name in `title`, th
 
 ## Security
 
-A boost's JavaScript runs in every page of its site. Syncing it means anyone who can write to the account can run script on the user's pages on every signed-in Mac. The account's sign-in protects it, as it protects the rest of synced data.
+A boost's JavaScript runs in every page of its site, so synced JavaScript never runs on a device by itself. A boost with JavaScript that arrives from sync, new on the device or with a script another device changed, shows off there (`CoreBoost.script_held`, kept in the device's stored boosts as `scriptHeld` and never synced) until the person turns it on there: in the Library, the site control center or the editor, whose edits turn a boost on. The same script coming back keeps a boost that is on here on. A boost without JavaScript (CSS, zapped elements, colors, fonts) applies as synced. The core decides it (`hold_new_script` in `boost_sync_merged`), so both interfaces and every system follow one rule.
+
+A held boost is off on this device only: an edit made while it waits uploads the other devices' switch (`boost_sync_operations`), and it is not offered as a local boost to adopt (`core_boost_local_sync_entries`). Someone who can write to the account can still change CSS on the user's pages, which can restyle but runs no script.

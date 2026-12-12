@@ -33,6 +33,9 @@ pub struct CoreBoost {
     pub font_family: Option<String>,
     pub text_case: Option<CoreBoostTextCase>,
     pub text_zoom: Option<f64>,
+    /// JavaScript that came from another device and waits for this one: the boost stays off here until it is turned
+    /// on here. Never synced; a boost that is on holds nothing.
+    pub script_held: bool,
 }
 
 impl PartialEq for CoreBoost {
@@ -48,6 +51,7 @@ impl PartialEq for CoreBoost {
             && same_option(self.font_family.as_deref(), other.font_family.as_deref())
             && self.text_case == other.text_case
             && self.text_zoom == other.text_zoom
+            && self.script_held == other.script_held
     }
 }
 
@@ -251,6 +255,11 @@ fn colors_content(colors: &CoreBoostColors) -> String {
 }
 
 impl CoreBoost {
+    /// Off here because its JavaScript came from another device and waits for this one.
+    pub fn holds_script(&self) -> bool {
+        self.script_held && !self.is_enabled
+    }
+
     fn has_style(&self) -> bool {
         self.colors.as_ref().is_some_and(|colors| !colors_are_original(colors))
             || self.font_family.is_some()
@@ -1171,7 +1180,34 @@ pub fn boost_from_sync(entry: CoreSyncBoostEntry) -> CoreBoost {
         font_family: style.font_family,
         text_case: style.text_case,
         text_zoom: style.text_zoom,
+        script_held: false,
     }
+}
+
+/// Synced JavaScript runs on a device only once it was turned on there: a boost new here, or one whose script changed
+/// elsewhere, shows off until it is turned on here. A boost without JavaScript (CSS, zaps, styling) shows as synced.
+fn hold_new_script(mut synced: CoreBoost, local: Option<&CoreBoost>) -> CoreBoost {
+    if is_blank(&synced.java_script) {
+        return synced;
+    }
+    let approved = local.is_some_and(|local| !local.holds_script() && same(&local.java_script, &synced.java_script));
+    if !approved {
+        synced.is_enabled = false;
+        synced.script_held = true;
+    }
+    synced
+}
+
+/// This device's boosts as sync carries them: the ones it can sync, without those waiting for their script to be
+/// turned on here, which came from sync and are off here only.
+#[uniffi::export(name = "core_boost_local_sync_entries")]
+pub fn boost_local_sync_entries(boosts: Vec<CoreBoost>) -> Vec<CoreSyncBoostEntry> {
+    boosts
+        .iter()
+        .filter(|boost| !boost.holds_script())
+        .map(|boost| CoreSyncBoostEntry { id: boost.sync_id.clone(), record: sync_record(boost) })
+        .filter(|entry| crate::sync::boosts::record_is_syncable(&entry.record))
+        .collect()
 }
 
 /// A removed boost's identity and host.
@@ -1198,9 +1234,16 @@ pub fn boost_sync_operations(
     let mut deleting: FastSet<String> = FastSet::default();
     let mut written: FastSet<String> = FastSet::default();
     for boost in local.iter().filter(|boost| changed.contains(canonical(&boost.sync_id).as_ref())) {
-        let record = sync_record(boost);
+        let mut record = sync_record(boost);
         if !crate::sync::boosts::record_is_syncable(&record) || deleted.contains(canonical(&boost.sync_id).as_ref()) {
             continue;
+        }
+        // Off here only while its script waits for this device: the other devices keep it as they have it.
+        if boost.holds_script() {
+            match live(&boost.sync_id) {
+                Some(live) => record.is_enabled = live.record.is_enabled,
+                None => continue,
+            }
         }
         written.insert(canonical(&boost.sync_id).into_owned());
         if live(&boost.sync_id).is_none_or(|live| live.record != record) {
@@ -1267,14 +1310,14 @@ pub fn boost_sync_merged(local: Vec<CoreBoost>, state: CoreSyncBoostState) -> Ve
             continue;
         }
         if let Some(entry) = entry(&boost.sync_id) {
-            result.push(boost_from_sync(entry.clone()));
+            result.push(hold_new_script(boost_from_sync(entry.clone()), Some(&boost)));
         } else if !state.knows(&boost.sync_id) {
             result.push(boost);
         }
     }
     for entry in &entries {
         if shown.insert(canonical(&entry.id).into_owned()) {
-            result.push(boost_from_sync(entry.clone()));
+            result.push(hold_new_script(boost_from_sync(entry.clone()), None));
         }
     }
     result
@@ -1288,6 +1331,90 @@ mod tests {
 
     use super::*;
     use crate::sync::boosts::CoreSyncBoostLive;
+
+    fn synced_state(entries: &[(&str, &str, &str, bool)]) -> CoreSyncBoostState {
+        let mut state = CoreSyncBoostState::default();
+        for (rank, (id, css, script, enabled)) in entries.iter().enumerate() {
+            let record = CoreSyncBoostRecord {
+                host: format!("{id}.test"),
+                is_enabled: *enabled,
+                css: (*css).into(),
+                java_script: (*script).into(),
+                zapped_selectors: Vec::new(),
+                title: None,
+                style: None,
+            };
+            state.live.insert((*id).into(), CoreSyncBoostLive { rank: rank as i64, record });
+        }
+        state
+    }
+
+    fn local_boost(id: &str, css: &str, script: &str, enabled: bool) -> CoreBoost {
+        CoreBoost {
+            sync_id: id.into(),
+            host: format!("{id}.test"),
+            is_enabled: enabled,
+            css: css.into(),
+            java_script: script.into(),
+            zapped_selectors: Vec::new(),
+            title: None,
+            colors: None,
+            font_family: None,
+            text_case: None,
+            text_zoom: None,
+            script_held: false,
+        }
+    }
+
+    #[test]
+    fn synced_javascript_arrives_off_and_css_arrives_on() {
+        let state = synced_state(&[("css", "p {}", "", true), ("js", "", "alert(1)", true)]);
+        let merged = boost_sync_merged(Vec::new(), state);
+        let css = merged.iter().find(|boost| boost.sync_id == "css").unwrap();
+        assert!(css.is_enabled && !css.script_held);
+        let js = merged.iter().find(|boost| boost.sync_id == "js").unwrap();
+        assert!(!js.is_enabled && js.script_held && js.holds_script());
+        // Its catalog runs nothing while it waits.
+        assert!(boost_facts(js.clone()).active_java_script.is_empty());
+    }
+
+    #[test]
+    fn a_script_turned_on_here_stays_on_until_it_changes_elsewhere() {
+        // Made here, or turned on here: the same script from sync keeps it on, a CSS change elsewhere too.
+        let local = vec![local_boost("js", "", "alert(1)", true)];
+        let merged = boost_sync_merged(local.clone(), synced_state(&[("js", "p {}", "alert(1)", true)]));
+        assert!(merged[0].is_enabled && !merged[0].script_held && merged[0].css == "p {}");
+        // Another script from elsewhere waits again.
+        let merged = boost_sync_merged(local, synced_state(&[("js", "", "alert(2)", true)]));
+        assert!(merged[0].holds_script());
+        // Still waiting: the next pull keeps it off, whatever else changed.
+        let merged = boost_sync_merged(merged, synced_state(&[("js", "b {}", "alert(2)", true)]));
+        assert!(merged[0].holds_script() && merged[0].css == "b {}");
+        // Turned on here, a held flag left on it counts for nothing.
+        let on = CoreBoost { is_enabled: true, ..merged[0].clone() };
+        let merged = boost_sync_merged(vec![on], synced_state(&[("js", "b {}", "alert(2)", true)]));
+        assert!(merged[0].is_enabled && !merged[0].script_held);
+    }
+
+    #[test]
+    fn a_held_boost_never_turns_off_the_other_devices() {
+        let state = synced_state(&[("js", "", "alert(1)", true)]);
+        let held = boost_sync_merged(Vec::new(), state.clone());
+        // Edited here while it waits (its CSS): the upload keeps the other devices' switch.
+        let edited = vec![CoreBoost { css: "p {}".into(), ..held[0].clone() }];
+        let operations = boost_sync_operations(vec!["js".into()], Vec::new(), edited.clone(), state.clone());
+        let [CoreSyncBoostOperation::Upsert { record, .. }] = operations.as_slice() else { panic!("{operations:?}") };
+        assert!(record.is_enabled && record.css == "p {}");
+        // It is no local boost to adopt, and its stored form keeps it waiting.
+        assert!(boost_local_sync_entries(edited.clone()).is_empty());
+        let stored = crate::preferences::boosts_read(crate::preferences::boosts_write(edited).unwrap());
+        assert!(stored.boosts[0].holds_script());
+        // Turned on here: it goes up on, and is stored without the flag.
+        let on = vec![CoreBoost { is_enabled: true, ..held[0].clone() }];
+        assert_eq!(boost_local_sync_entries(on.clone()).len(), 1);
+        let stored = crate::preferences::boosts_read(crate::preferences::boosts_write(on).unwrap());
+        assert!(stored.boosts[0].is_enabled && !stored.boosts[0].script_held);
+    }
 
     #[test]
     fn edits_keep_the_last_word_on_each_boost() {
@@ -1303,6 +1430,7 @@ mod tests {
             font_family: None,
             text_case: None,
             text_zoom: None,
+            script_held: false,
         };
         let edits = boost_sync_edits(
             vec![boost("a", ""), boost("b", "")],
@@ -1375,6 +1503,7 @@ mod tests {
             font_family: None,
             text_case: None,
             text_zoom: Some(1.1),
+            script_held: false,
         };
         let style = CoreBoostStyle::of_all(&[&boost]);
         assert_eq!(style.page_stylesheet, "html { zoom: 1.1 !important; }");
@@ -1431,6 +1560,7 @@ mod tests {
             font_family: value["font"].as_str().map(str::to_owned),
             text_case: value["case"].as_str().and_then(CoreBoostTextCase::from_raw),
             text_zoom: value["zoom"].as_f64(),
+            script_held: false,
         }
     }
 
@@ -1489,6 +1619,7 @@ mod tests {
                     font_family: None,
                     text_case: None,
                     text_zoom: None,
+                    script_held: false,
                 },
                 |index| boosts[index].clone(),
             );
@@ -1548,7 +1679,8 @@ mod tests {
     /// The Swift boosts' answers for made-up boosts, pages, edits and sync states
     /// (`tests/fixtures/boost-cases.json.gz`). Answers that changed when a site could keep several boosts were
     /// written again from the core and checked by hand (2026-12-06), and so were the style scripts when the
-    /// colors went to a meta element for engines that paint them (the same day).
+    /// colors went to a meta element for engines that paint them (the same day), and the merged boosts when synced
+    /// JavaScript began to arrive off (2026-12-13: only `enabled` of boosts with a script changed).
     #[test]
     #[allow(clippy::too_many_lines)]
     fn boosts_match_the_swift_ones() {

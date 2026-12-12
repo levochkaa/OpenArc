@@ -90,9 +90,9 @@ enum BrowserBoostSyncMerge {
         reconcile()
     }
 
+    /// Boosts waiting for their synced script to be turned on here came from sync, so they are left out.
     func localSyncBoosts() -> [BrowserSyncBoostEntry] {
-        shown.map { BrowserSyncBoostEntry(id: $0.syncID, record: $0.syncRecord) }
-            .filter(\.record.isSyncable)
+        coreBoostLocalSyncEntries(boosts: shown.map(\.core)).map(BrowserSyncBoostEntry.init)
     }
 
     func syncBoostsDidChange() {

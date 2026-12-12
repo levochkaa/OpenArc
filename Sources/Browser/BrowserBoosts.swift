@@ -23,6 +23,7 @@ struct BrowserBoost: Codable, Equatable, Identifiable {
         case fontFamily
         case textCase
         case textZoom
+        case scriptHeld
     }
 
     // MARK: Internal
@@ -34,7 +35,8 @@ struct BrowserBoost: Codable, Equatable, Identifiable {
     /// gets a new one, since a deleted identity never comes back.
     var syncID: String
     var host: String
-    var isEnabled: Bool
+    /// Turning a boost on here also lets its synced JavaScript run here.
+    var isEnabled: Bool { didSet { if isEnabled { scriptHeld = false } } }
     var css: String
     var javaScript: String
     /// CSS selectors of hidden elements, in the order they were zapped.
@@ -48,8 +50,14 @@ struct BrowserBoost: Codable, Equatable, Identifiable {
     var textCase: BrowserBoostTextCase?
     /// The page's size, 1 for the site's own.
     var textZoom: Double?
+    /// JavaScript that came from another device and waits for this one: the
+    /// boost stays off here until it is turned on here. Never synced.
+    var scriptHeld = false
 
     var id: String { syncID }
+
+    /// Off here because its JavaScript came from another device.
+    var holdsScript: Bool { scriptHeld && !isEnabled }
 
     /// Something to add to pages, whether or not the boost is on.
     var hasContent: Bool { facts.hasContent }
@@ -99,6 +107,7 @@ struct BrowserBoost: Codable, Equatable, Identifiable {
             fontFamily: fontFamily,
             textCase: textCase?.core,
             textZoom: textZoom,
+            scriptHeld: holdsScript,
         )
     }
 
@@ -144,6 +153,7 @@ struct BrowserBoost: Codable, Equatable, Identifiable {
         self.textCase = (try? container.decodeIfPresent(String.self, forKey: .textCase))
             .flatMap(BrowserBoostTextCase.init(rawValue:))
         self.textZoom = try? container.decodeIfPresent(Double.self, forKey: .textZoom)
+        self.scriptHeld = (try? container.decodeIfPresent(Bool.self, forKey: .scriptHeld)) ?? false
     }
 
     init(_ entry: BrowserSyncBoostEntry) {
@@ -164,6 +174,7 @@ struct BrowserBoost: Codable, Equatable, Identifiable {
             textZoom: core.textZoom,
             syncID: core.syncId,
         )
+        self.scriptHeld = core.scriptHeld
     }
 
     /// The site of a web address: its lowercased host without a trailing dot

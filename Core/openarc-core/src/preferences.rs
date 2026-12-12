@@ -324,6 +324,7 @@ pub fn boosts_read(data: Bytes) -> CoreStoredBoosts {
                     font_family: fields.lenient("fontFamily", wire::string),
                     text_case: fields.lenient("textCase", wire::string).and_then(|name| text_case(&name)),
                     text_zoom: fields.lenient("textZoom", wire::double),
+                    script_held: fields.lenient("scriptHeld", wire::boolean).unwrap_or(false),
                 })
             })
             .ok()
@@ -500,6 +501,7 @@ pub fn boosts_write(boosts: Vec<CoreBoost>) -> Option<Bytes> {
                         }),
                     )
                     .put_some("textZoom", boost.text_zoom.map(Json::Double))
+                    .put_some("scriptHeld", boost.holds_script().then_some(Json::Bool(true)))
                     .build()
             })
             .collect(),

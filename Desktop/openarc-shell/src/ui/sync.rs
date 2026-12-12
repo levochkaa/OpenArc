@@ -14,11 +14,12 @@ use std::{
 use gpui::{App, AsyncApp, Global};
 use openarc_core::{
     boosts::{
-        CoreBoost, CoreBoostSyncEdits, boost_sync_edits, boost_sync_merged, boost_sync_operations, boost_sync_record,
+        CoreBoost, CoreBoostSyncEdits, boost_local_sync_entries, boost_sync_edits, boost_sync_merged,
+        boost_sync_operations,
     },
     store::CoreSessionStore,
     sync::{
-        model::{CoreSyncBoostEntry, CoreSyncMobileTabEntry},
+        model::CoreSyncMobileTabEntry,
         service::{CoreSyncEffect, CoreSyncEffectResult, CoreSyncJob, CoreSyncPhase, CoreSyncService},
     },
 };
@@ -528,13 +529,8 @@ fn remember(error: TransportError, cx: &mut AsyncApp) {
 /// knows this device's Boosts.
 fn prepare(host: &SyncHost, cx: &mut App) {
     super::window::windows::save_pending(cx);
-    let boosts = crate::boosts::shared()
-        .borrow()
-        .boosts()
-        .iter()
-        .map(|boost| CoreSyncBoostEntry { id: boost.sync_id.clone(), record: boost_sync_record(boost.clone()) })
-        .filter(|entry| openarc_core::sync::boosts::record_is_syncable(&entry.record))
-        .collect();
+    // Boosts waiting for their synced script to be turned on here came from sync, so they are left out.
+    let boosts = boost_local_sync_entries(crate::boosts::shared().borrow().boosts().to_vec());
     // When Today tabs expire and which never do, from the profile's windows and the synced setting.
     let expiry = super::window::expiry_scheduling_state(cx);
     host.set_inputs(HostInputs { boosts, expiry });
