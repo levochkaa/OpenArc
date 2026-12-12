@@ -1,15 +1,16 @@
 diff --git a/chrome/browser/devtools/devtools_window.cc b/chrome/browser/devtools/devtools_window.cc
+index e4b424d..0120597 100644
 --- a/chrome/browser/devtools/devtools_window.cc
 +++ b/chrome/browser/devtools/devtools_window.cc
-@@ -38,6 +38,7 @@
+@@ -41,6 +41,7 @@
  #include "chrome/browser/infobars/confirm_infobar_creator.h"
  #include "chrome/browser/infobars/infobar_features.h"
  #include "chrome/browser/infobars/infobar_spec.h"
 +#include "chrome/browser/openarc_engine_hooks.h"
- #include "chrome/browser/policy/chrome_policy_blocklist_service_factory.h"
  #include "chrome/browser/policy/developer_tools_policy_checker.h"
  #include "chrome/browser/policy/developer_tools_policy_checker_factory.h"
-@@ -1116,7 +1117,12 @@ void DevToolsWindow::Show(const DevToolsToggleAction& action) {
+ #include "chrome/browser/profiles/keep_alive/profile_keep_alive_types.h"
+@@ -1189,7 +1190,12 @@ void DevToolsWindow::Show(const DevToolsToggleAction& action) {
    MaybeShowSharedProcessInfobar();
  
    if (should_show_window) {
@@ -23,7 +24,7 @@ diff --git a/chrome/browser/devtools/devtools_window.cc b/chrome/browser/devtool
      main_web_contents_->SetInitialFocus();
    }
    if (toolbox_web_contents_) {
-@@ -1421,6 +1427,11 @@ DevToolsWindow* DevToolsWindow::Create(
+@@ -1523,6 +1529,11 @@ DevToolsWindow* DevToolsWindow::Create(
      if (!devtools_ui_controller || !devtools_ui_controller->CanDockDevtools()) {
        can_dock = false;
      }

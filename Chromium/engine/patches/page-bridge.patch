@@ -1,4 +1,28 @@
+diff --git a/chrome/browser/chrome_content_browser_client_receiver_bindings.cc b/chrome/browser/chrome_content_browser_client_receiver_bindings.cc
+index 98945fa..f9fbcdc 100644
+--- a/chrome/browser/chrome_content_browser_client_receiver_bindings.cc
++++ b/chrome/browser/chrome_content_browser_client_receiver_bindings.cc
+@@ -19,6 +19,7 @@
+ #include "chrome/browser/headless/headless_mode_util.h"
+ #include "chrome/browser/net/net_error_tab_helper.h"
+ #include "chrome/browser/net_benchmarking.h"
++#include "chrome/browser/openarc_engine_hooks.h"
+ #include "chrome/browser/password_manager/chrome_password_manager_client.h"
+ #include "chrome/browser/predictors/loading_predictor.h"
+ #include "chrome/browser/predictors/loading_predictor_factory.h"
+@@ -382,6 +383,10 @@ void ChromeContentBrowserClient::
+     ep->ExposeInterfacesToRendererForRenderFrameHost(render_frame_host,
+                                                      associated_registry);
+   }
++  // OpenArc's page bridge: what its scripts in the page post.
++  if (openarc::g_frame_interfaces) {
++    openarc::g_frame_interfaces(render_frame_host, associated_registry);
++  }
+ 
+   associated_registry.AddInterface<autofill::mojom::AutofillDriver>(
+       base::BindRepeating(
 diff --git a/chrome/renderer/chrome_content_renderer_client.cc b/chrome/renderer/chrome_content_renderer_client.cc
+index 47833d7..cdbc95d 100644
 --- a/chrome/renderer/chrome_content_renderer_client.cc
 +++ b/chrome/renderer/chrome_content_renderer_client.cc
 @@ -75,6 +75,9 @@
@@ -11,7 +35,7 @@ diff --git a/chrome/renderer/chrome_content_renderer_client.cc b/chrome/renderer
  #include "components/autofill/content/renderer/autofill_agent.h"
  #include "components/autofill/content/renderer/password_autofill_agent.h"
  #include "components/autofill/content/renderer/password_generation_agent.h"
-@@ -407,6 +410,10 @@
+@@ -432,6 +435,10 @@ ChromeContentRendererClient::~ChromeContentRendererClient() = default;
  
  void ChromeContentRendererClient::RenderThreadStarted() {
    RenderThread* thread = RenderThread::Get();
@@ -22,7 +46,7 @@ diff --git a/chrome/renderer/chrome_content_renderer_client.cc b/chrome/renderer
  
    main_thread_profiler_->SetAuxUnwinderFactory(base::BindRepeating(
        &CreateV8Unwinder, base::Unretained(v8::Isolate::GetCurrent())));
-@@ -652,6 +659,10 @@
+@@ -677,6 +684,10 @@ void ChromeContentRendererClient::ExposeInterfacesToBrowser(
  
  void ChromeContentRendererClient::RenderFrameCreated(
      content::RenderFrame* render_frame) {
@@ -33,25 +57,3 @@ diff --git a/chrome/renderer/chrome_content_renderer_client.cc b/chrome/renderer
    ChromeRenderFrameObserver* render_frame_observer =
        new ChromeRenderFrameObserver(render_frame, web_cache_impl_.get());
    service_manager::BinderRegistry* registry = render_frame_observer->registry();
-diff --git a/chrome/browser/chrome_content_browser_client_receiver_bindings.cc b/chrome/browser/chrome_content_browser_client_receiver_bindings.cc
---- a/chrome/browser/chrome_content_browser_client_receiver_bindings.cc
-+++ b/chrome/browser/chrome_content_browser_client_receiver_bindings.cc
-@@ -19,6 +19,7 @@
- #include "chrome/browser/headless/headless_mode_util.h"
- #include "chrome/browser/net/net_error_tab_helper.h"
- #include "chrome/browser/net_benchmarking.h"
-+#include "chrome/browser/openarc_engine_hooks.h"
- #include "chrome/browser/password_manager/chrome_password_manager_client.h"
- #include "chrome/browser/predictors/loading_predictor.h"
- #include "chrome/browser/predictors/loading_predictor_factory.h"
-@@ -431,6 +432,10 @@
-     ep->ExposeInterfacesToRendererForRenderFrameHost(render_frame_host,
-                                                      associated_registry);
-   }
-+  // OpenArc's page bridge: what its scripts in the page post.
-+  if (openarc::g_frame_interfaces) {
-+    openarc::g_frame_interfaces(render_frame_host, associated_registry);
-+  }
- 
-   associated_registry.AddInterface<autofill::mojom::AutofillDriver>(
-       base::BindRepeating(

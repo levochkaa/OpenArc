@@ -1,15 +1,16 @@
 diff --git a/chrome/browser/ui/views/webid/fedcm_account_selection_view_desktop.cc b/chrome/browser/ui/views/webid/fedcm_account_selection_view_desktop.cc
+index bbd8dd6..9bb96e1 100644
 --- a/chrome/browser/ui/views/webid/fedcm_account_selection_view_desktop.cc
 +++ b/chrome/browser/ui/views/webid/fedcm_account_selection_view_desktop.cc
-@@ -59,6 +59,7 @@
- #include "ui/base/l10n/l10n_util.h"
- #include "ui/base/models/image_model.h"
+@@ -63,6 +63,7 @@
+ #include "ui/base/page_transition_types.h"
+ #include "ui/gfx/image/image_skia.h"
  #include "ui/gfx/image/image_skia_operations.h"
 +#include "ui/base/base_window.h"
  #include "ui/gfx/native_ui_types.h"
  #include "ui/views/bubble/bubble_dialog_delegate_view.h"
  #include "ui/views/view_utils.h"
-@@ -1301,6 +1302,14 @@
+@@ -1433,6 +1434,14 @@ std::unique_ptr<views::Widget> FedCmAccountSelectionView::CreateDialogWidget() {
          web_contents()->GetTopLevelNativeWindow();
      views::Widget* top_level_widget =
          views::Widget::GetWidgetForNativeWindow(top_level_native_window);

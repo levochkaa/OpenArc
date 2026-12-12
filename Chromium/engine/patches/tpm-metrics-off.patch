@@ -1,10 +1,10 @@
 diff --git a/chrome/browser/metrics/chrome_browser_main_extra_parts_metrics.cc b/chrome/browser/metrics/chrome_browser_main_extra_parts_metrics.cc
-index f6cd106..5988256 100644
+index 533fbc7..4f39374 100644
 --- a/chrome/browser/metrics/chrome_browser_main_extra_parts_metrics.cc
 +++ b/chrome/browser/metrics/chrome_browser_main_extra_parts_metrics.cc
-@@ -1018,7 +1018,10 @@ bool IsBundleForMixedDeviceAccordingToVersionCode(
- }
- #endif  // BUILDFLAG(IS_ANDROID)
+@@ -991,7 +991,10 @@ void RecordStartupMetrics() {
+ 
+ }  // namespace
  
 -#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)
 +// OpenArc: the TPM benchmark runs only on Windows. On the Mac it made and
@@ -14,7 +14,7 @@ index f6cd106..5988256 100644
  // The startup TPM benchmark performs synchronous hardware crypto operations
  // that are invariant for a given machine. Subsample heavily on Stable, while
  // leaving pre-Stable channels unsampled for faster regression detection.
-@@ -1039,7 +1042,7 @@ double GetTpmMetricsSamplingProbability(version_info::Channel channel) {
+@@ -1012,7 +1015,7 @@ double GetTpmMetricsSamplingProbability(version_info::Channel channel) {
    }
    NOTREACHED();
  }
@@ -23,7 +23,7 @@ index f6cd106..5988256 100644
  
  ChromeBrowserMainExtraPartsMetrics::ChromeBrowserMainExtraPartsMetrics()
      : display_count_(0) {}
-@@ -1180,7 +1183,7 @@ void ChromeBrowserMainExtraPartsMetrics::PostBrowserStart() {
+@@ -1166,7 +1169,7 @@ void ChromeBrowserMainExtraPartsMetrics::PostBrowserStart() {
    }
  #endif  // BUILDFLAG(IS_WIN)
  
@@ -32,7 +32,7 @@ index f6cd106..5988256 100644
    // Deliberately delayed and sampled to avoid contending with early crypto and
    // DBSC operations right after startup. The measurement runs slow TPM
    // operations, which must not block shutdown.
-@@ -1194,7 +1197,7 @@ void ChromeBrowserMainExtraPartsMetrics::PostBrowserStart() {
+@@ -1180,7 +1183,7 @@ void ChromeBrowserMainExtraPartsMetrics::PostBrowserStart() {
                         unexportable_keys::GetDefaultConfig()),
          base::Seconds(45));
    }

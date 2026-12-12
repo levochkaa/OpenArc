@@ -173,6 +173,7 @@ bool ThemePainter::Paint(const LayoutObject& o,
       COUNT_APPEARANCE(doc, MenuList);
       return PaintMenuList(element, o.GetDocument(), style, paint_info, r);
     case AppearanceValue::kMeter:
+    case AppearanceValue::kSwitch:
       return true;
     case AppearanceValue::kProgressBar:
       COUNT_APPEARANCE(doc, ProgressBar);
@@ -248,6 +249,7 @@ bool ThemePainter::PaintBorderOnly(const Node* node,
     case AppearanceValue::kMenulistButton:
     case AppearanceValue::kSearchField:
     case AppearanceValue::kListbox:
+    case AppearanceValue::kSwitch:
       return true;
     case AppearanceValue::kButton:
     case AppearanceValue::kCheckbox:
@@ -320,6 +322,7 @@ bool ThemePainter::PaintDecorations(const Node* node,
     case AppearanceValue::kSliderThumbVertical:
     case AppearanceValue::kSearchField:
     case AppearanceValue::kSearchFieldCancelButton:
+    case AppearanceValue::kSwitch:
     default:
       break;
   }

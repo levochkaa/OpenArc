@@ -13,6 +13,7 @@
 #include "chrome/browser/extensions/api/tabs/tabs_constants.h"
 #include "chrome/browser/extensions/extension_tab_util.h"
 #include "chrome/browser/extensions/window_controller.h"
+#include "chrome/browser/picture_in_picture/picture_in_picture_window_manager.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/tab_list/tab_list_interface.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
@@ -21,6 +22,7 @@
 #endif
 #include "components/tab_groups/tab_group_id.h"
 #include "components/tabs/public/tab_interface.h"
+#include "content/public/browser/web_contents.h"
 #include "extensions/browser/api/constants.h"
 #include "extensions/browser/extension_function.h"
 #include "extensions/common/error_utils.h"
@@ -130,7 +132,18 @@ base::expected<void, std::string> ValidateTabForMove(
     return base::unexpected(tabs_constants::kNotAllowedForDevToolsError);
   }
 
+  if (IsPictureInPictureContents(web_contents)) {
+    return base::unexpected(
+        tabs_constants::kNotAllowedForPictureInPictureError);
+  }
+
   return {};
+}
+
+bool IsPictureInPictureContents(content::WebContents* web_contents) {
+  return web_contents &&
+         (PictureInPictureWindowManager::IsChildWebContents(web_contents) ||
+          web_contents->GetPictureInPictureOptions().has_value());
 }
 
 int MoveTabToWindow(ExtensionFunction* function,

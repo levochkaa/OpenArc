@@ -14,6 +14,7 @@ namespace blink {
 
 class Document;
 class GraphicsContext;
+class LocalFrame;
 class LocalFrameView;
 class OpenArcBoostColors;
 
@@ -21,6 +22,11 @@ class FramePainter {
   STACK_ALLOCATED();
 
  public:
+  // Returns true if `frame` has a local parent frame with the same HTML origin
+  // (ignoring `document.domain` and `universal_access_`) and the same non-empty
+  // agent cluster ID (ignoring `cross_agent_cluster_access_`).
+  static bool CanPaintSubframeForReadBack(const LocalFrame&);
+
   explicit FramePainter(const LocalFrameView& frame_view)
       : frame_view_(&frame_view) {}
   FramePainter(const FramePainter&) = delete;

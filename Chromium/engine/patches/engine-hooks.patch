@@ -1,8 +1,8 @@
 diff --git a/chrome/BUILD.gn b/chrome/BUILD.gn
-index 06bfcf5a90d..f0670296ef5 100644
+index 6149578..8616087 100644
 --- a/chrome/BUILD.gn
 +++ b/chrome/BUILD.gn
-@@ -1351,6 +1351,7 @@ if (is_win) {
+@@ -1303,6 +1303,7 @@ if (is_win) {
        "//chrome/common:buildflags",
        "//chrome/common:version_header",
        "//chrome/common/profiler",
@@ -11,7 +11,7 @@ index 06bfcf5a90d..f0670296ef5 100644
        "//components/memory_system",
        "//components/policy:generated",
 diff --git a/chrome/app/framework.exports b/chrome/app/framework.exports
-index 37c881f5d29..8c271af9c1e 100644
+index 37c881f..8c271af 100644
 --- a/chrome/app/framework.exports
 +++ b/chrome/app/framework.exports
 @@ -18,4 +18,16 @@
@@ -32,7 +32,7 @@ index 37c881f5d29..8c271af9c1e 100644
 +_OpenArcFreeString
  _ChromeWebAppShortcutCopierMain
 diff --git a/chrome/app/framework.order b/chrome/app/framework.order
-index 6dbc3aeff3f..542d92f4dda 100644
+index 6dbc3ae..542d92f 100644
 --- a/chrome/app/framework.order
 +++ b/chrome/app/framework.order
 @@ -30,4 +30,11 @@ _ChromeAppModeStart_v8
@@ -48,7 +48,7 @@ index 6dbc3aeff3f..542d92f4dda 100644
 +_OBJC_CLASS_$_OpenArcChromeApplication
 +_OBJC_METACLASS_$_OpenArcChromeApplication
 diff --git a/chrome/browser/app_controller_mac.mm b/chrome/browser/app_controller_mac.mm
-index f251259f829..d93a4c3f2bc 100644
+index 448c4bb..5eed5f6 100644
 --- a/chrome/browser/app_controller_mac.mm
 +++ b/chrome/browser/app_controller_mac.mm
 @@ -4,6 +4,8 @@
@@ -60,7 +60,7 @@ index f251259f829..d93a4c3f2bc 100644
  #include <AppKit/AppKit.h>
  #include <dispatch/dispatch.h>
  #include <stddef.h>
-@@ -793,6 +795,10 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+@@ -792,6 +794,10 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
  @synthesize startupComplete = _startupComplete;
  
  + (AppController*)sharedController {
@@ -72,7 +72,7 @@ index f251259f829..d93a4c3f2bc 100644
      AppController* sharedController = [[AppController alloc] init];
      NSApp.delegate = sharedController;
 diff --git a/chrome/browser/chrome_browser_main.cc b/chrome/browser/chrome_browser_main.cc
-index 9aa6f338c73..7e262f5ac98 100644
+index 4c1f156..45d4768 100644
 --- a/chrome/browser/chrome_browser_main.cc
 +++ b/chrome/browser/chrome_browser_main.cc
 @@ -4,6 +4,8 @@
@@ -83,8 +83,8 @@ index 9aa6f338c73..7e262f5ac98 100644
 +
  #include <memory>
  #include <string>
- #include <tuple>
-@@ -798,6 +800,9 @@ std::unique_ptr<content::BrowserMainParts> ChromeBrowserMainParts::Create(
+ #include <string_view>
+@@ -843,6 +845,9 @@ std::unique_ptr<content::BrowserMainParts> ChromeBrowserMainParts::Create(
    main_parts->AddParts(
        std::make_unique<ChromeBrowserMainExtraPartsThreadNotifier>(
            std::move(threads_ready_closure)));
@@ -95,7 +95,7 @@ index 9aa6f338c73..7e262f5ac98 100644
    bool add_profiles_extra_parts = true;
  #if BUILDFLAG(IS_ANDROID)
 diff --git a/chrome/browser/chrome_browser_main_mac.mm b/chrome/browser/chrome_browser_main_mac.mm
-index b269f1610a5..a081fed6dc2 100644
+index f36fd4c..3365c52 100644
 --- a/chrome/browser/chrome_browser_main_mac.mm
 +++ b/chrome/browser/chrome_browser_main_mac.mm
 @@ -4,6 +4,8 @@
@@ -116,10 +116,10 @@ index b269f1610a5..a081fed6dc2 100644
 +    return content::RESULT_CODE_NORMAL_EXIT;
 +  }
 +
-   // Create the app delegate by requesting the shared AppController.
-   CHECK_EQ(nil, NSApp.delegate);
-   AppController* app_controller = AppController.sharedController;
-@@ -182,5 +189,8 @@ void ChromeBrowserMainPartsMac::PostProfileInit(Profile* profile,
+   // Disable automatic Cocoa window tabbing early so any window creation or UI
+   // work running before `-applicationWillFinishLaunching:` observes the final
+   // setting.
+@@ -187,5 +194,8 @@ void ChromeBrowserMainPartsMac::PostProfileInit(Profile* profile,
  }
  
  void ChromeBrowserMainPartsMac::DidEndMainMessageLoop() {

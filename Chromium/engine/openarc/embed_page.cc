@@ -820,7 +820,6 @@ std::string_view PermissionKind(permissions::RequestType type) {
     case RequestType::kIdleDetection:
       return "idleDetection";
     case RequestType::kStorageAccess:
-    case RequestType::kTopLevelStorageAccess:
       return "storageAccess";
     case RequestType::kMultipleDownloads:
       return "multipleDownloads";

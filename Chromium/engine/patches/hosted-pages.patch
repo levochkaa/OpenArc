@@ -1,8 +1,8 @@
 diff --git a/ui/views/controls/webview/BUILD.gn b/ui/views/controls/webview/BUILD.gn
-index 665710e533..2c451c9c83 100644
+index 0217766..100d657 100644
 --- a/ui/views/controls/webview/BUILD.gn
 +++ b/ui/views/controls/webview/BUILD.gn
-@@ -6,6 +6,7 @@ import("//build/config/ozone.gni")
+@@ -9,6 +9,7 @@ assert(toolkit_views)
  
  component("webview") {
    sources = [
@@ -10,9 +10,9 @@ index 665710e533..2c451c9c83 100644
      "simple_web_view.h",
      "simple_web_view_dialog_delegate.h",
      "unhandled_keyboard_event_handler.cc",
-diff --git a/ui/views/controls/webview/openarc_hosted_page.h b/ui/views/controls/webview/openarc_hosted_page.h
+diff --git b/ui/views/controls/webview/openarc_hosted_page.h b/ui/views/controls/webview/openarc_hosted_page.h
 new file mode 100644
-index 0000000000..b070fb1d0d
+index 0000000..1c4ad89
 --- /dev/null
 +++ b/ui/views/controls/webview/openarc_hosted_page.h
 @@ -0,0 +1,26 @@
@@ -43,7 +43,7 @@ index 0000000000..b070fb1d0d
 +
 +#endif  // UI_VIEWS_CONTROLS_WEBVIEW_OPENARC_HOSTED_PAGE_H_
 diff --git a/ui/views/controls/webview/webview.cc b/ui/views/controls/webview/webview.cc
-index f6f346d1d5..55f3db6365 100644
+index 285126b..0e830bd 100644
 --- a/ui/views/controls/webview/webview.cc
 +++ b/ui/views/controls/webview/webview.cc
 @@ -27,6 +27,7 @@
@@ -54,7 +54,7 @@ index f6f346d1d5..55f3db6365 100644
  #include "ui/views/controls/webview/web_contents_set_background_color.h"
  #include "ui/views/focus/focus_manager.h"
  #include "ui/views/views_delegate.h"
-@@ -560,6 +561,12 @@ void WebView::AttachWebContentsNativeView() {
+@@ -605,6 +606,12 @@ void WebView::AttachWebContentsNativeView() {
    if (!GetWidget() || !web_contents()) {
      return;
    }

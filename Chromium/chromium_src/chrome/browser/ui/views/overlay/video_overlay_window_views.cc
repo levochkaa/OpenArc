@@ -90,10 +90,12 @@
 
 #if BUILDFLAG(IS_CHROMEOS)
 #include "ash/public/cpp/window_properties.h"  // nogncheck
+#include "chrome/browser/ui/views/picture_in_picture/picture_in_picture_pin_button.h"
 #include "chromeos/ui/base/app_types.h"
 #include "chromeos/ui/base/chromeos_ui_constants.h"
 #include "chromeos/ui/base/window_properties.h"
 #include "ui/aura/client/aura_constants.h"
+#include "ui/aura/env.h"
 #include "ui/aura/window.h"
 #endif
 
@@ -155,6 +157,14 @@ class PipVolumeSlider : public views::Slider {
     return SkColorSetA(SK_ColorWHITE, 0x4D);
   }
 };
+
+#if BUILDFLAG(IS_CHROMEOS)
+// Size and margins of the pin button. It is placed to the left of the
+// minimize button, which is placed 52px from the right edge.
+constexpr gfx::Size kPinButtonSize(24, 24);
+constexpr int kPinButtonHorizontalMargin = 76;
+constexpr int kPinButtonVerticalMargin = 5;
+#endif
 
 gfx::Size ScaleImageSizeToFitView(const gfx::Size& image_size,
                                   const gfx::Size& view_size) {
@@ -257,15 +267,30 @@ class OverlayWindowFrameView : public views::FrameView {
     return bounds();
   }
   int NonClientHitTest(const gfx::Point& point) override {
-    // Outside of the window bounds, do nothing.
-    if (!bounds().Contains(point)) {
-      return HTNOWHERE;
-    }
-
     constexpr int kResizeAreaCornerSize = 16;
     int window_component = GetHTComponentForFrame(
         point, gfx::Insets(kOverlayBorderThickness), kResizeAreaCornerSize,
         kResizeAreaCornerSize, GetWidget()->widget_delegate()->CanResize());
+
+    if (!bounds().Contains(point)) {
+#if BUILDFLAG(IS_CHROMEOS)
+      // Like other windows, the window can be resized from just outside of its
+      // bounds, where ash extends the hit region of the window.
+      gfx::Rect resize_outside_bounds = bounds();
+      int outside_size = chromeos::kResizeOutsideBoundsSize;
+      if (aura::Env::GetInstance()->is_touch_down()) {
+        outside_size *= chromeos::kResizeOutsideBoundsScaleForTouch;
+      }
+      resize_outside_bounds.Inset(-outside_size);
+      // `HTBORDER` means the window is not resizable.
+      if (resize_outside_bounds.Contains(point) &&
+          window_component != HTBORDER) {
+        return window_component;
+      }
+#endif
+      // Otherwise, outside of the window bounds, do nothing.
+      return HTNOWHERE;
+    }
 
     // The overlay controls should take and handle user interaction.
     VideoOverlayWindowViews* window =
@@ -1079,6 +1104,9 @@ bool VideoOverlayWindowViews::ControlsHitTestContainsPoint(
       GetSkipAdControlsBounds().Contains(point) ||
       GetCloseControlsBounds().Contains(point) ||
       GetMinimizeControlsBounds().Contains(point) ||
+#if BUILDFLAG(IS_CHROMEOS)
+      GetPinControlsBounds().Contains(point) ||
+#endif
       GetPlayPauseControlsBounds().Contains(point) ||
       GetReplay10SecondsButtonBounds().Contains(point) ||
       GetForward10SecondsButtonBounds().Contains(point) ||
@@ -1430,6 +1458,13 @@ void VideoOverlayWindowViews::SetUpViews() {
 
   origin_ = title_view_->AddChildView(std::move(origin));
 
+#if BUILDFLAG(IS_CHROMEOS)
+  if (PictureInPicturePinButton::IsEnabled()) {
+    pin_button_ = controls_container_view_->AddChildView(
+        std::make_unique<PictureInPicturePinButton>());
+    pin_button_->SetSize(kPinButtonSize);
+  }
+#endif
   minimize_button_ =
       controls_container_view_->AddChildView(std::move(minimize_button));
   back_to_tab_button_ =
@@ -1594,6 +1629,16 @@ void VideoOverlayWindowViews::OnUpdateControlsBounds() {
   constexpr int kTimestampHorizontalMargin = 16;
   constexpr int kTimestampVerticalMargin = 10;
   constexpr int kTimestampHeight = 16;
+#if BUILDFLAG(IS_CHROMEOS)
+  // TODO(crbug.com/581276704): Use this as `kOriginRightMargin` on ChromeOS
+  // when `ash::features::kPipAutoLayoutToggle` is removed.
+  constexpr int kOriginRightMarginWithPinButton =
+      kOriginRightMargin + kPinButtonSize.width();
+  const int origin_right_margin =
+      pin_button_ ? kOriginRightMarginWithPinButton : kOriginRightMargin;
+#else
+  constexpr int origin_right_margin = kOriginRightMargin;
+#endif
 
   gfx::Rect bounds = GetBounds();
   bounds.set_origin({0, 0});
@@ -1624,7 +1669,7 @@ void VideoOverlayWindowViews::OnUpdateControlsBounds() {
           media::kVideoPipDisplaySmoothnessOptimization)) {
     title_view_->SetBoundsRect(
         {top_controls_bounds.x(), top_controls_bounds.y(),
-         top_controls_bounds.width() - kOriginRightMargin,
+         top_controls_bounds.width() - origin_right_margin,
          kFaviconTopMargin + kFaviconSize.height()});
   } else {
     title_view_->SetSize(bounds.size());
@@ -1650,11 +1695,20 @@ void VideoOverlayWindowViews::OnUpdateControlsBounds() {
                              kOriginTopMargin);
   origin_->SetPosition(origin_position);
   origin_->SetSize(
-      {top_controls_bounds.width() - origin_position.x() - kOriginRightMargin,
+      {top_controls_bounds.width() - origin_position.x() - origin_right_margin,
        kOriginHeight});
 
   minimize_button_->SetPosition(GetBounds().size());
   back_to_tab_button_->SetPosition(GetBounds().size());
+#if BUILDFLAG(IS_CHROMEOS)
+  if (pin_button_) {
+    // Place the pin button to the left of the minimize button.
+    pin_button_->SetPosition({top_controls_bounds.right() -
+                                  kPinButtonSize.width() -
+                                  kPinButtonHorizontalMargin,
+                              kPinButtonVerticalMargin});
+  }
+#endif
 
   const bool showing_vc_controls = show_toggle_camera_button_ ||
                                    show_toggle_microphone_button_ ||
@@ -2216,6 +2270,10 @@ gfx::Rect VideoOverlayWindowViews::GetMinimizeControlsBounds() {
 }
 
 #if BUILDFLAG(IS_CHROMEOS)
+gfx::Rect VideoOverlayWindowViews::GetPinControlsBounds() {
+  return pin_button_ ? pin_button_->GetMirroredBounds() : gfx::Rect();
+}
+
 gfx::Rect VideoOverlayWindowViews::GetResizeHandleControlsBounds() {
   return resize_handle_view_->GetMirroredBounds();
 }
@@ -2715,6 +2773,11 @@ void VideoOverlayWindowViews::SetLiveCaptionDialogVisibility(
   for (auto* control : controls_to_be_disabled_when_live_caption_is_open) {
     control->SetEnabled(!wanted_visibility);
   }
+#if BUILDFLAG(IS_CHROMEOS)
+  if (pin_button_) {
+    pin_button_->SetEnabled(!wanted_visibility);
+  }
+#endif
   // Handled separately since it's disabled by default and may not exist in some
   // configurations.
   if (toggle_mute_button_) {

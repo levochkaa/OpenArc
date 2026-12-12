@@ -1,8 +1,8 @@
 diff --git a/chrome/BUILD.gn b/chrome/BUILD.gn
-index 06bfcf5..f16fc28 100644
+index 8616087..5850b1f 100644
 --- a/chrome/BUILD.gn
 +++ b/chrome/BUILD.gn
-@@ -320,6 +320,7 @@ if (!is_android && !is_mac) {
+@@ -326,6 +326,7 @@ if (!is_android && !is_mac) {
          # Needed to use the master_preferences functions
          "//chrome/installer/util:with_no_strings",
          "//content/public/app",
@@ -10,7 +10,7 @@ index 06bfcf5..f16fc28 100644
        ]
  
        public_deps = [
-@@ -467,6 +468,7 @@ if (is_win) {
+@@ -480,6 +481,7 @@ if (is_win) {
        "//third_party/cld_3/src/src:cld_3",
        "//third_party/wtl",
        "//ui/views",
@@ -19,7 +19,7 @@ index 06bfcf5..f16fc28 100644
  
      configs += [ "//build/config/win:delayloads" ]
 diff --git a/chrome/app/chrome_main.cc b/chrome/app/chrome_main.cc
-index 199142d..22d2a97 100644
+index ac59e8b..a89a067 100644
 --- a/chrome/app/chrome_main.cc
 +++ b/chrome/app/chrome_main.cc
 @@ -31,6 +31,10 @@
@@ -33,7 +33,7 @@ index 199142d..22d2a97 100644
  #if BUILDFLAG(IS_MAC)
  #include "chrome/app/chrome_main_mac.h"
  #include "chrome/common/mac/detect_inappropriate_exit.h"
-@@ -164,6 +168,11 @@ int ChromeMain(int argc, const char** argv) {
+@@ -169,6 +173,11 @@ int ChromeMain(int argc, const char** argv) {
  
    base::CommandLine* command_line(base::CommandLine::ForCurrentProcess());
  

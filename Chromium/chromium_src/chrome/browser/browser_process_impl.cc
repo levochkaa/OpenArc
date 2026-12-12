@@ -30,6 +30,8 @@
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "base/functional/callback_helpers.h"
+#include "base/i18n/language_tag.h"
+#include "base/i18n/tag_converters.h"
 #include "base/location.h"
 #include "base/memory/ptr_util.h"
 #include "base/metrics/histogram_functions.h"
@@ -54,6 +56,7 @@
 #include "build/build_config.h"
 #include "build/chromeos_buildflags.h"
 #include "build/config/linux/dbus/buildflags.h"
+#include "chrome/browser/accessibility/accessibility_prefs/accessibility_prefs_controller.h"
 #include "chrome/browser/accessibility/soda_installer_impl.h"
 #include "chrome/browser/battery/battery_metrics.h"
 #include "chrome/browser/browser_process_platform_part.h"
@@ -69,6 +72,7 @@
 #include "chrome/browser/global_features.h"
 #include "chrome/browser/google/google_brand.h"
 #include "chrome/browser/gpu/gpu_mode_manager.h"
+#include "chrome/browser/headless/headless_mode_util.h"
 #include "chrome/browser/icon_manager.h"
 #include "chrome/browser/intranet_redirect_detector.h"
 #include "chrome/browser/lifetime/application_lifetime.h"
@@ -80,7 +84,6 @@
 #include "chrome/browser/media/webrtc/webrtc_log_uploader.h"
 #include "chrome/browser/metrics/chrome_feature_list_creator.h"
 #include "chrome/browser/metrics/chrome_metrics_service_accessor.h"
-#include "chrome/browser/metrics/chrome_metrics_services_manager_client.h"
 #include "chrome/browser/metrics/metrics_reporting_state.h"
 #include "chrome/browser/net/system_network_context_manager.h"
 #include "chrome/browser/notifications/notification_platform_bridge.h"
@@ -201,17 +204,12 @@
 #endif
 
 #if BUILDFLAG(IS_ANDROID)
-#include "chrome/browser/accessibility/accessibility_prefs/android/accessibility_prefs_controller.h"
 #include "chrome/browser/flags/android/chrome_feature_list.h"
 #include "chrome/browser/ssl/chrome_security_state_client.h"
 #include "chrome/browser/webapps/webapps_client_android.h"
 #include "chrome/browser/webauthn/android/chrome_webauthn_client_android.h"
 #include "components/supervised_user/core/browser/android/android_parental_controls.h"
 #include "components/webauthn/android/webauthn_client_android.h"
-
-namespace chrome_browser_prefs {
-void OnLocalStatePrefsLoaded();
-}  // namespace chrome_browser_prefs
 #else
 #include "chrome/browser/devtools/devtools_auto_opener.h"
 #include "chrome/browser/error_reporting/chrome_js_error_report_processor.h"
@@ -258,7 +256,11 @@ void OnLocalStatePrefsLoaded();
 #endif
 
 #if BUILDFLAG(ENABLE_SESSION_SERVICE)
+#include "chrome/browser/sessions/app_session_service.h"
+#include "chrome/browser/sessions/app_session_service_factory.h"
 #include "chrome/browser/sessions/exit_type_service.h"
+#include "chrome/browser/sessions/session_service.h"
+#include "chrome/browser/sessions/session_service_factory.h"
 #endif
 
 #if !BUILDFLAG(IS_CHROMEOS)
@@ -446,10 +448,6 @@ BrowserProcessImpl::BrowserProcessImpl(StartupData* startup_data)
               *local_state_)),
       metrics_services_manager_(startup_data->chrome_feature_list_creator()
                                     ->TakeMetricsServicesManager()),
-      metrics_services_manager_client_(
-          static_cast<ChromeMetricsServicesManagerClient*>(
-              startup_data->chrome_feature_list_creator()
-                  ->GetMetricsServicesManagerClient())),
 #if BUILDFLAG(IS_ANDROID)
       device_parental_controls_(
           std::make_unique<supervised_user::AndroidParentalControls>()),
@@ -465,7 +463,6 @@ BrowserProcessImpl::BrowserProcessImpl(StartupData* startup_data)
   g_browser_process = this;
 
   CHECK(metrics_services_manager_);
-  CHECK(metrics_services_manager_client_);
 
   features_->Init();
 
@@ -492,11 +489,6 @@ const ui::UnownedUserDataHost& BrowserProcessImpl::GetUnownedUserDataHost()
 void BrowserProcessImpl::Init() {
 #if BUILDFLAG(IS_ANDROID)
   device_parental_controls_->Init();
-#endif
-
-#if BUILDFLAG(IS_CHROMEOS)
-  CHECK(metrics_services_manager_client_);
-  metrics_services_manager_client_->OnCrosSettingsCreated();
 #endif
 
   download_status_updater_ = std::make_unique<DownloadStatusUpdater>();
@@ -609,10 +601,6 @@ void BrowserProcessImpl::Init() {
   MigrateObsoleteLocalStatePrefs(local_state());
   pref_change_registrar_.Init(local_state());
 
-#if BUILDFLAG(IS_ANDROID)
-  chrome_browser_prefs::OnLocalStatePrefsLoaded();
-#endif
-
   // Initialize the notification for the default browser setting policy.
   pref_change_registrar_.Add(
       prefs::kDefaultBrowserSettingEnabled,
@@ -645,18 +633,6 @@ void BrowserProcessImpl::Init() {
       user_value->GetIfBool().value_or(false) != chrome::IsIsolationEnabled()) {
     local_state()->ClearPref(prefs::kProcessIsolationEnabled);
   }
-
-  // After potentially clearing the untrusted user value, if the effective value
-  // of the pref (which now comes from policies, or a trusted user value, or
-  // default) differs from the actual state, queue a state update.
-  if (local_state()->GetBoolean(prefs::kProcessIsolationEnabled) !=
-      chrome::IsIsolationEnabled()) {
-    UpdateProcessIsolationState();
-  }
-  pref_change_registrar_.Add(
-      prefs::kProcessIsolationEnabled,
-      base::BindRepeating(&BrowserProcessImpl::UpdateProcessIsolationState,
-                          base::Unretained(this)));
 #endif  // BUILDFLAG(IS_WIN)
 
   CHECK(!webrtc_event_log_manager_, base::NotFatalUntil::M162);
@@ -693,7 +669,10 @@ void BrowserProcessImpl::Init() {
   const std::string& locale =
       startup_data_->chrome_feature_list_creator()->actual_locale();
   CHECK(!locale.empty());
-  features_->application_locale_storage()->Set(locale);
+  if (std::optional<base::i18n::LanguageTag> locale_tag =
+          base::i18n::GetLanguageTagFromString(locale)) {
+    features_->application_locale_storage()->SetTag(*std::move(locale_tag));
+  }
 }
 
 #if !BUILDFLAG(IS_ANDROID)
@@ -740,7 +719,6 @@ void BrowserProcessImpl::StartTearDown() {
   CHECK(IsShuttingDown(), base::NotFatalUntil::M162);
 
   features_->PostMainMessageLoopRun();
-  metrics_services_manager_client_ = nullptr;
   metrics_services_manager_.reset();
   intranet_redirect_detector_.reset();
 #if BUILDFLAG(SAFE_BROWSING_AVAILABLE)
@@ -1001,21 +979,37 @@ void BrowserProcessImpl::EndSession() {
       CFNotificationCenterGetLocalCenter(),
       CFSTR("OpenArcEngineSessionEnding"), nullptr, nullptr, true);
 #endif
-  // Mark all the profiles as clean.
-  ProfileManager* pm = profile_manager();
   scoped_refptr<RundownTaskCounter> rundown_counter =
       base::MakeRefCounted<RundownTaskCounter>();
-  for (Profile* profile : pm->GetLoadedProfiles()) {
+
+  // `pm` is null if the session ends once StartTearDown() has started
+  // destroying the ProfileManager (e.g., a non-queued WM_ENDSESSION is
+  // dispatched within StartTearDown()). Destroyed profiles schedule their own
+  // pref writes, which are not waited for here.
+  if (ProfileManager* pm = profile_manager(); pm) {
+    // Mark all the profiles as clean.
+    for (Profile* profile : pm->GetLoadedProfiles()) {
 #if BUILDFLAG(ENABLE_SESSION_SERVICE)
-    ExitTypeService* exit_type_service =
-        ExitTypeService::GetInstanceForProfile(profile);
-    if (exit_type_service) {
-      exit_type_service->SetCurrentSessionExitType(ExitType::kForcedShutdown);
-    }
+      ExitTypeService* exit_type_service =
+          ExitTypeService::GetInstanceForProfile(profile);
+      if (exit_type_service) {
+        exit_type_service->SetCurrentSessionExitType(ExitType::kForcedShutdown);
+      }
+      // Session commands are normally written on a timer, which won't fire
+      // before the process is terminated.
+      if (SessionService* session_service =
+              SessionServiceFactory::GetForProfileIfExisting(profile)) {
+        session_service->SaveNow(rundown_counter->GetRundownClosure());
+      }
+      if (AppSessionService* app_session_service =
+              AppSessionServiceFactory::GetForProfileIfExisting(profile)) {
+        app_session_service->SaveNow(rundown_counter->GetRundownClosure());
+      }
 #endif
-    if (profile->GetPrefs()) {
-      profile->GetPrefs()->CommitPendingWrite(
-          base::OnceClosure(), rundown_counter->GetRundownClosure());
+      if (profile->GetPrefs()) {
+        profile->GetPrefs()->CommitPendingWrite(
+            base::OnceClosure(), rundown_counter->GetRundownClosure());
+      }
     }
   }
 
@@ -1023,17 +1017,20 @@ void BrowserProcessImpl::EndSession() {
   metrics::MetricsService* metrics = g_browser_process->metrics_service();
   if (metrics) {
     metrics->LogCleanShutdown();
-#if !BUILDFLAG(IS_CHROMEOS)
-    // The MetricsService may update Local State prefs in memory without
-    // writing the updated prefs to disk, so schedule a Local State write now.
-    //
-    // Do not schedule a write on ChromeOS because writing to disk multiple
-    // times during shutdown was causing shutdown problems. See
-    // crbug.com/41062061.
-    local_state_->CommitPendingWrite(base::OnceClosure(),
-                                     rundown_counter->GetRundownClosure());
-#endif
   }
+#if !BUILDFLAG(IS_CHROMEOS)
+  // The MetricsService may update Local State prefs in memory without
+  // writing the updated prefs to disk, so schedule a Local State write now.
+  // Also needed if the session ends within StartTearDown() (e.g., a non-queued
+  // WM_ENDSESSION is dispatched there): earlier Local State commits are not
+  // waited for, and the process is terminated right after this.
+  //
+  // Do not schedule a write on ChromeOS because writing to disk multiple
+  // times during shutdown was causing shutdown problems. See
+  // crbug.com/41062061.
+  local_state_->CommitPendingWrite(base::OnceClosure(),
+                                   rundown_counter->GetRundownClosure());
+#endif
 
   // This wait is legitimate and necessary on Windows, since the process will
   // be terminated soon.
@@ -1343,16 +1340,18 @@ const std::string& BrowserProcessImpl::GetApplicationLocale() {
   }
 
   CHECK(features_->application_locale_storage());
-  const std::string& locale = features_->application_locale_storage()->Get();
-  CHECK(!locale.empty(), base::NotFatalUntil::M162);
-  return locale;
+  CHECK(!application_locale_.empty(), base::NotFatalUntil::M162);
+  return application_locale_;
 }
 
 void BrowserProcessImpl::SetApplicationLocale(
     const std::string& actual_locale) {
   CHECK(features_);
   CHECK(features_->application_locale_storage());
-  features_->application_locale_storage()->Set(actual_locale);
+  if (std::optional<base::i18n::LanguageTag> locale_tag =
+          base::i18n::GetLanguageTagFromString(actual_locale)) {
+    features_->application_locale_storage()->SetTag(*std::move(locale_tag));
+  }
 }
 
 DownloadStatusUpdater* BrowserProcessImpl::download_status_updater() {
@@ -1574,6 +1573,11 @@ void BrowserProcessImpl::StartAutoupdateTimer() {
 #if !BUILDFLAG(IS_CHROMEOS)
 activity_reporter::ActivityReporter* BrowserProcessImpl::activity_reporter() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!activity_reporter_ && headless::IsHeadlessMode()) {
+    // Headless Chrome is not user-visible, so its use must not be reported as
+    // active use of the browser.
+    activity_reporter_ = activity_reporter::CreateActivityReporterDisabled();
+  }
   if (!activity_reporter_) {
     activity_reporter_ = activity_reporter::CreateActivityReporter(
         base::BindRepeating(
@@ -1645,8 +1649,9 @@ void BrowserProcessImpl::CreateNetworkQualityObserver() {
 void BrowserProcessImpl::OnKeepAliveRestartStateChanged(bool can_restart) {}
 
 void BrowserProcessImpl::CreateProfileManager() {
-  CHECK(!created_profile_manager_ && !profile_manager_,
-        base::NotFatalUntil::M162);
+  // TODO(crbug.com/592176425): CHECK-exclusion: Convert to a CHECK once we are
+  // confident it won't be triggered.
+  DCHECK(!created_profile_manager_ && !profile_manager_);
   created_profile_manager_ = true;
 
   base::FilePath user_data_dir;
@@ -1827,6 +1832,23 @@ void BrowserProcessImpl::PreMainMessageLoopRun() {
                                 base::TimeTicks::Now() - start_time);
       },
       base::TimeTicks::Now()));
+
+#if BUILDFLAG(IS_WIN)
+  // After potentially clearing the untrusted user value in Init(), if the
+  // effective value of the pref (which now comes from policies, or a trusted
+  // user value, or default) differs from the actual state, queue a state
+  // update. This must happen after `os_crypt_async_` is created so
+  // `SetIsolationState` can wait for `os_crypt_async_` initialization before
+  // re-encrypting the key.
+  if (local_state()->GetBoolean(prefs::kProcessIsolationEnabled) !=
+      chrome::IsIsolationEnabled()) {
+    UpdateProcessIsolationState();
+  }
+  pref_change_registrar_.Add(
+      prefs::kProcessIsolationEnabled,
+      base::BindRepeating(&BrowserProcessImpl::UpdateProcessIsolationState,
+                          base::Unretained(this)));
+#endif  // BUILDFLAG(IS_WIN)
 
   // browser_policy_connector() is created very early because local_state()
   // needs policy to be initialized with the managed preference values.
@@ -2020,7 +2042,7 @@ void BrowserProcessImpl::CreateGCMDriver() {
            base::TaskShutdownBehavior::SKIP_ON_SHUTDOWN}));
 
   gcm_driver_ = gcm::CreateGCMDriverDesktop(
-      base::WrapUnique(new gcm::GCMClientFactory), local_state(), store_path,
+      base::WrapUnique(new gcm::GCMClientFactory), store_path,
       base::BindRepeating(&RequestProxyResolvingSocketFactory),
       system_network_context_manager()->GetSharedURLLoaderFactory(),
       content::GetNetworkConnectionTracker(), chrome::GetChannel(),
@@ -2052,16 +2074,19 @@ void BrowserProcessImpl::ApplyDefaultBrowserPolicy() {
   }
 }
 
-void BrowserProcessImpl::OnLocaleChanged(const std::string& new_locale) {
+void BrowserProcessImpl::OnLocaleChanged(
+    const base::i18n::LanguageTag& new_locale) {
+  application_locale_ = new_locale.tag_string();
+
   // TODO(crbug.com/406985310): The cache for IO thread should be integrated
   // into ApplicationLocaleStorage.
-  ChromeContentBrowserClient::SetApplicationLocale(new_locale);
+  ChromeContentBrowserClient::SetApplicationLocale(application_locale_);
 
   // TODO(crbug.com/406985310): Implement ApplicationLocaleStorage::Observer for
   // TranslateDownloadManager, or refactor //components/translate so that it can
   // directly depend on ApplicationLocaleStorage.
   translate::TranslateDownloadManager::GetInstance()->set_application_locale(
-      new_locale);
+      application_locale_);
 }
 
 void BrowserProcessImpl::Pin() {

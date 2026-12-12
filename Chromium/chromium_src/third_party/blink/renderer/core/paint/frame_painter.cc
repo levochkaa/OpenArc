@@ -4,9 +4,11 @@
 
 #include "third_party/blink/renderer/core/paint/frame_painter.h"
 
+#include "base/unguessable_token.h"
 #include "third_party/blink/renderer/bindings/core/v8/v8_binding_for_core.h"
 #include "third_party/blink/renderer/core/dom/document.h"
 #include "third_party/blink/renderer/core/execution_context/agent.h"
+#include "third_party/blink/renderer/core/execution_context/security_context.h"
 #include "third_party/blink/renderer/core/frame/local_frame.h"
 #include "third_party/blink/renderer/core/frame/local_frame_view.h"
 #include "third_party/blink/renderer/core/html/html_meta_element.h"
@@ -21,14 +23,36 @@
 #include "third_party/blink/renderer/platform/graphics/openarc_boost_colors.h"
 #include "third_party/blink/renderer/platform/graphics/paint/drawing_recorder.h"
 #include "third_party/blink/renderer/platform/graphics/paint/scoped_display_item_fragment.h"
+#include "third_party/blink/renderer/platform/weborigin/security_origin.h"
+#include "third_party/blink/renderer/platform/wtf/casting.h"
 
 namespace blink {
 
 bool FramePainter::in_paint_contents_ = false;
 
+// static
+bool FramePainter::CanPaintSubframeForReadBack(const LocalFrame& frame) {
+  const auto* parent = DynamicTo<LocalFrame>(frame.Tree().Parent());
+  if (!parent) {
+    return false;
+  }
+  const SecurityContext* security_context = frame.GetSecurityContext();
+  const SecurityOrigin* origin =
+      security_context ? security_context->GetSecurityOrigin() : nullptr;
+  const SecurityContext* parent_context = parent->GetSecurityContext();
+  const SecurityOrigin* parent_origin =
+      parent_context ? parent_context->GetSecurityOrigin() : nullptr;
+  if (!origin || !parent_origin) {
+    return false;
+  }
+  return origin->IsSameOriginWith(parent_origin) &&
+         !origin->AgentClusterId().is_empty() &&
+         origin->AgentClusterId() == parent_origin->AgentClusterId();
+}
+
 void FramePainter::Paint(GraphicsContext& context, PaintFlags paint_flags) {
   if ((paint_flags & PaintFlag::kReadBackAllowedRendering) &&
-      GetFrameView().GetFrame().IsCrossOriginToParentOrOuterDocument()) {
+      !CanPaintSubframeForReadBack(GetFrameView().GetFrame())) {
     return;
   }
 

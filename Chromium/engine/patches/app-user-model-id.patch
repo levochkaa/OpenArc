@@ -1,7 +1,8 @@
 diff --git a/chrome/installer/util/shell_util.cc b/chrome/installer/util/shell_util.cc
+index c9a4a70..159d90d 100644
 --- a/chrome/installer/util/shell_util.cc
 +++ b/chrome/installer/util/shell_util.cc
-@@ -1783,6 +1783,16 @@
+@@ -1773,6 +1773,16 @@ std::wstring ShellUtil::GetCurrentInstallationSuffix(
  }
  
  std::wstring ShellUtil::GetBrowserModelId(bool is_per_user_install) {

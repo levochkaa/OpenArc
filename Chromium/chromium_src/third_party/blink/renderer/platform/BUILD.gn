@@ -19,6 +19,7 @@ import("//third_party/blink/public/public_features.gni")
 import("//third_party/blink/renderer/build/scripts/scripts.gni")
 import("//third_party/blink/renderer/config.gni")
 import("//third_party/blink/renderer/platform/platform_generated.gni")
+import("//third_party/harfbuzz/harfbuzz.gni")
 import("//third_party/jinja2/jinja2.gni")
 import("//third_party/libgav1/options.gni")
 import("//third_party/webrtc/webrtc.gni")
@@ -143,6 +144,7 @@ compiled_action("character_data") {
 
 executable("character_data_generator") {
   sources = [
+    "text/character_emoji_data.h",
     "text/character_property.h",
     "text/character_property_data.h",
     "text/character_property_data_generator.cc",
@@ -175,6 +177,7 @@ group("make_platform_generated") {
   public_deps = [
     ":bindings_buildflags",
     ":color_data",
+    ":font_buildflags",
     ":font_family_names",
     ":runtime_enabled_features",
     ":runtime_feature_state_override_context",
@@ -201,7 +204,6 @@ source_set("character_property_data") {
     ":platform_export",
     "//third_party/blink/renderer/platform/heap",
     "//third_party/blink/renderer/platform/instrumentation",
-    "//third_party/harfbuzz",
     "//third_party/icu",
   ]
 }
@@ -253,7 +255,6 @@ source_set("font_rust_support") {
     "//third_party/blink/renderer/platform/loader",
     "//third_party/blink/renderer/platform/network",
     "//third_party/blink/renderer/platform/scheduler",
-    "//third_party/harfbuzz",
     "//third_party/icu",
   ]
 }
@@ -323,6 +324,7 @@ group("blink_platform_public_deps") {
     "//third_party/blink/renderer/platform/network:make_generated",
     "//third_party/blink/renderer/platform/wtf",
     "//third_party/boringssl",
+    "//third_party/harfbuzz",
     "//third_party/libwebp",
     "//third_party/ots",
     "//third_party/woff2:woff2_dec",
@@ -359,6 +361,13 @@ buildflag_header("bindings_buildflags") {
     "BLINK_BINDINGS_TRACE_ENABLED=$enable_blink_bindings_tracing",
     "HAS_ZSTD_COMPRESSION=$has_zstd_compression",
   ]
+}
+
+buildflag_header("font_buildflags") {
+  header = "buildflags.h"
+  header_dir = "third_party/blink/renderer/platform/fonts"
+
+  flags = [ "ENABLE_HARFRUST=$enable_harfrust" ]
 }
 
 config("blink_platform_implementation") {
@@ -408,6 +417,21 @@ source_set("allow_discouraged_type") {
 
   visibility = []  # Allow re-assignment of list.
   visibility = [ "//third_party/blink/renderer/platform/*" ]
+}
+
+source_set("multi_token_hash_traits") {
+  public = [ "mojo/multi_token_hash_traits.h" ]
+
+  visibility = []  # Allow re-assignment of list.
+  visibility = [
+    ":*",
+    "//third_party/blink/public/mojom/tokens:*",
+  ]
+
+  public_deps = [
+    "//third_party/blink/public/common/tokens:tokens_headers",
+    "//third_party/blink/renderer/platform/wtf",
+  ]
 }
 
 source_set("image_headers") {
@@ -842,6 +866,7 @@ component("platform") {
     "fonts/shaping/harfbuzz_font_data.h",
     "fonts/shaping/harfbuzz_shaper.cc",
     "fonts/shaping/harfbuzz_shaper.h",
+    "fonts/shaping/hb_shim.h",
     "fonts/shaping/ng_shape_cache.h",
     "fonts/shaping/run_segmenter.cc",
     "fonts/shaping/run_segmenter.h",
@@ -957,8 +982,6 @@ component("platform") {
     "graphics/box_reflection.h",
     "graphics/canvas_2d_color_params.cc",
     "graphics/canvas_2d_color_params.h",
-    "graphics/canvas_2d_resource_provider.cc",
-    "graphics/canvas_2d_resource_provider.h",
     "graphics/canvas_drawable_paint_record.h",
     "graphics/canvas_drawable_paint_state.cc",
     "graphics/canvas_drawable_paint_state.h",
@@ -968,8 +991,6 @@ component("platform") {
     "graphics/canvas_image_provider.h",
     "graphics/canvas_non_2d_resource_provider.cc",
     "graphics/canvas_non_2d_resource_provider.h",
-    "graphics/canvas_resource.cc",
-    "graphics/canvas_resource.h",
     "graphics/canvas_resource_dispatcher.cc",
     "graphics/canvas_resource_dispatcher.h",
     "graphics/canvas_snapshot_info.h",
@@ -1191,7 +1212,6 @@ component("platform") {
     "graphics/mutator_client.h",
     "graphics/offscreen_canvas_placeholder.cc",
     "graphics/offscreen_canvas_placeholder.h",
-    "graphics/opacity_mode.h",
     "graphics/openarc_boost_colors.cc",
     "graphics/openarc_boost_colors.h",
     "graphics/overlay_scrollbar_clip_behavior.h",
@@ -1459,10 +1479,6 @@ component("platform") {
     "peerconnection/audio_codec_factory.h",
     "peerconnection/gpu_codec_support_waiter.cc",
     "peerconnection/gpu_codec_support_waiter.h",
-    "peerconnection/instrumented_simulcast_adapter.cc",
-    "peerconnection/instrumented_simulcast_adapter.h",
-    "peerconnection/instrumented_video_encoder_wrapper.cc",
-    "peerconnection/instrumented_video_encoder_wrapper.h",
     "peerconnection/linear_histogram.cc",
     "peerconnection/linear_histogram.h",
     "peerconnection/resolution_monitor.cc",
@@ -1518,9 +1534,6 @@ component("platform") {
     "peerconnection/two_keys_adapter_map.h",
     "peerconnection/video_codec_factory.cc",
     "peerconnection/video_codec_factory.h",
-    "peerconnection/video_encoder_state_observer.h",
-    "peerconnection/video_encoder_state_observer_impl.cc",
-    "peerconnection/video_encoder_state_observer_impl.h",
     "peerconnection/vsync_provider.cc",
     "peerconnection/vsync_provider.h",
     "peerconnection/vsync_tick_provider.cc",
@@ -1537,6 +1550,8 @@ component("platform") {
     "peerconnection/webrtc_video_track_source.h",
     "region_capture_crop_id.cc",
     "region_capture_crop_id.h",
+    "renderer_process_security_state.cc",
+    "renderer_process_security_state.h",
     "resolution_units.h",
     "restriction_target_id.h",
     "runtime_enabled_feature_checks.cc",
@@ -1559,6 +1574,7 @@ component("platform") {
     "text/character_break_iterator.cc",
     "text/character_break_iterator.h",
     "text/character_emoji.cc",
+    "text/character_emoji_data.h",
     "text/character_property.h",
     "text/character_property_data.h",
     "text/character_variation_sequences.cc",
@@ -1841,6 +1857,7 @@ component("platform") {
   public_deps = [
     ":allow_discouraged_type",
     ":blink_platform_public_deps",
+    ":multi_token_hash_traits",
     ":platform_export",
     "//components/language_detection/core",
     "//gpu/command_buffer/client:raster_interface",
@@ -1910,13 +1927,13 @@ component("platform") {
     "//third_party/blink/renderer/platform/wtf",
     "//third_party/ced",
     "//third_party/emoji-segmenter",
-    "//third_party/harfbuzz",
     "//third_party/highway:libhwy",
     "//third_party/icu",
     "//third_party/libgav1:libgav1_parser",
     "//third_party/libgav1:libgav1_utils_constants",
     "//third_party/libyuv",
     "//third_party/one_euro_filter",
+    "//third_party/rust/harfrust_capi",
     "//third_party/webrtc_overrides:webrtc_component",
     "//third_party/zlib/google:compression_utils",
     "//ui/base/cursor/mojom:cursor_type_blink",
@@ -1928,6 +1945,7 @@ component("platform") {
     "//ui/gfx/mojom",
     "//ui/gl:buildflags",
     "//ui/native_theme",
+    "//v8/src/inspector:inspector_headers",
   ]
 
   if (has_zstd_compression) {
@@ -2062,7 +2080,6 @@ static_library("test_support") {
     "graphics/gpu/drawing_buffer_test_helpers.cc",
     "graphics/gpu/drawing_buffer_test_helpers.h",
     "graphics/paint/paint_controller_test.h",
-    "graphics/test/fake_gles2_interface.h",
     "graphics/test/fake_web_graphics_context_3d_provider.h",
     "graphics/test/gpu_compositing_test_platform.h",
     "graphics/test/gpu_test_utils.cc",
@@ -2108,6 +2125,8 @@ static_library("test_support") {
     "testing/picture_matchers.h",
     "testing/renderer_fuzzing_support.cc",
     "testing/renderer_fuzzing_support.h",
+    "testing/scoped_default_locale.cc",
+    "testing/scoped_default_locale.h",
     "testing/scoped_fake_ukm_recorder.cc",
     "testing/scoped_fake_ukm_recorder.h",
     "testing/scoped_main_thread_overrider.cc",
@@ -2144,6 +2163,13 @@ static_library("test_support") {
     sources += [
       "testing/fuzzed_data_provider.cc",
       "testing/fuzzed_data_provider.h",
+    ]
+  }
+
+  if (use_dawn) {
+    sources += [
+      "graphics/gpu/webgpu_native_test_support.cc",
+      "graphics/gpu/webgpu_native_test_support.h",
     ]
   }
 
@@ -2188,6 +2214,9 @@ static_library("test_support") {
     "//third_party/blink/renderer/modules",
     "//third_party/blink/renderer/platform/network:test_support",
   ]
+  if (use_dawn) {
+    deps += [ "//third_party/dawn/src/dawn/native" ]
+  }
   allow_circular_includes_from =
       [ "//third_party/blink/renderer/platform/loader:test_support" ]
 
@@ -2234,6 +2263,7 @@ if (enable_nocompile_tests) {
   nocompile_source_set("blink_platform_nocompile_tests") {
     sources = [
       "heap/test/heap_bind_nocompile.nc",
+      "wtf/allocator/allocator_nocompile.nc",
       "wtf/cross_thread_functional_nocompile.nc",
       "wtf/functional_nocompile.nc",
       "wtf/text/string_view_nocompile.nc",
@@ -2274,6 +2304,7 @@ source_set("blink_platform_unittests_sources") {
     "bindings/parkable_string_test.cc",
     "bindings/runtime_call_stats_test.cc",
     "bindings/transform_view_test.cc",
+    "context_lifecycle_notifier_test.cc",
     "disk_data_allocator_test.cc",
     "disk_data_allocator_test_utils.h",
     "exported/file_path_conversion_test.cc",
@@ -2285,6 +2316,7 @@ source_set("blink_platform_unittests_sources") {
     "exported/web_thread_safe_data_test.cc",
     "fonts/bitmap_glyphs_block_list_test.cc",
     "fonts/font_cache_test.cc",
+    "fonts/font_custom_platform_data_test.cc",
     "fonts/font_description_test.cc",
     "fonts/font_fallback_iterator_test.cc",
     "fonts/font_family_test.cc",
@@ -2357,16 +2389,16 @@ source_set("blink_platform_unittests_sources") {
     "graphics/decoding_image_generator_test.cc",
     "graphics/deferred_image_decoder_test_wo_platform.cc",
     "graphics/dom_node_id_traits_test.cc",
+    "graphics/exported_canvas_resource_test.cc",
     "graphics/filters/fe_composite_test.cc",
     "graphics/filters/fe_turbulence_test.cc",
     "graphics/filters/image_filter_builder_test.cc",
     "graphics/gpu/drawing_buffer_test.cc",
     "graphics/gpu/shared_gpu_context_test.cc",
     "graphics/gpu/webgl_image_conversion_test.cc",
-    "graphics/gpu/webgpu_native_test_support.cc",
-    "graphics/gpu/webgpu_native_test_support.h",
     "graphics/gpu/webgpu_shared_image_cache_test.cc",
     "graphics/graphics_context_test.cc",
+    "graphics/image_decoder_wrapper_test.cc",
     "graphics/paint/cull_rect_test.cc",
     "graphics/paint/display_item_raster_invalidator_test.cc",
     "graphics/paint/display_item_test.cc",
@@ -2412,14 +2444,13 @@ source_set("blink_platform_unittests_sources") {
     "mojo/heap_mojo_remote_test.cc",
     "mojo/heap_mojo_unique_receiver_set_test.cc",
     "mojo/kurl_security_origin_test.cc",
+    "mojo/multi_token_hash_traits_test.cc",
     "mojo/string16_mojom_traits_test.cc",
     "p2p/filtering_network_manager_test.cc",
     "p2p/ipc_network_manager_test.cc",
     "p2p/ipc_socket_factory_test.cc",
     "p2p/socket_client_impl_test.cc",
     "peerconnection/coalesced_tasks_test.cc",
-    "peerconnection/instrumented_simulcast_adapter_test.cc",
-    "peerconnection/instrumented_video_encoder_wrapper_test.cc",
     "peerconnection/linear_histogram_test.cc",
     "peerconnection/low_precision_timer_test.cc",
     "peerconnection/metronome_source_test.cc",
@@ -2439,13 +2470,13 @@ source_set("blink_platform_unittests_sources") {
     "peerconnection/timer_based_tick_provider_test.cc",
     "peerconnection/two_keys_adapter_map_unittest.cc",
     "peerconnection/video_codec_factory_test.cc",
-    "peerconnection/video_encoder_state_observer_impl_test.cc",
     "peerconnection/vsync_tick_provider_test.cc",
     "peerconnection/webrtc_audio_sink_test.cc",
     "peerconnection/webrtc_decoding_info_handler_test.cc",
     "peerconnection/webrtc_encoding_info_handler_test.cc",
     "peerconnection/webrtc_video_track_source_test.cc",
     "region_capture_crop_id_test.cc",
+    "renderer_process_security_state_unittest.cc",
     "runtime_enabled_features_test.cc",
     "sparse_vector_test.cc",
     "storage/blink_storage_key_mojom_traits_test.cc",
@@ -2575,7 +2606,6 @@ source_set("blink_platform_unittests_sources") {
     "//third_party/blink/renderer/platform/wtf",
     "//third_party/dawn/src/dawn/native",
     "//third_party/dawn/src/dawn/wire",
-    "//third_party/harfbuzz",
     "//third_party/libyuv",
     "//third_party/webrtc/api/task_queue:task_queue_test",
     "//third_party/webrtc_overrides:metronome_like_task_queue_test",
@@ -2711,7 +2741,6 @@ test("blink_platform_perftests") {
     "//services/network/public/cpp",
     "//testing/gtest",
     "//testing/perf",
-    "//third_party/harfbuzz",
   ]
 }
 
@@ -2723,6 +2752,8 @@ group("blink_platform_unittests_data") {
 
     # Required by some image decoder tests.
     "image-decoders/testing/",
+    "//third_party/blink/web_tests/external/wpt/webcodecs/four-colors-limited-range-420-8bpc.jpg",
+    "//third_party/blink/web_tests/fast/replaced/resources/compass.jpg",
     "//third_party/blink/web_tests/images/resources/",
     "//third_party/blink/web_tests/images/bmp-suite/",
     "//third_party/blink/web_tests/images/jpeg-suite/",
@@ -2812,7 +2843,7 @@ source_set("blink_fuzzer_test_support") {
 }
 
 if (is_android) {
-  java_group("blink_fuzzer_test_support_assets") {
+  java_group("blink_fuzzer_test_support_java") {
     testonly = true
     visibility = []  # Allow re-assignment of list.
     visibility = [ "*" ]
@@ -3138,7 +3169,6 @@ source_set("unit_tests") {
     "graphics/canvas_hibernation_handler_test.cc",
     "graphics/canvas_non_2d_resource_provider_test.cc",
     "graphics/canvas_resource_dispatcher_test.cc",
-    "graphics/canvas_resource_test.cc",
     "graphics/deferred_image_decoder_test.cc",
     "graphics/gpu/drawing_buffer_software_rendering_test.cc",
     "graphics/image_decoding_store_test.cc",

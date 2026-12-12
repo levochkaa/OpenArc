@@ -41,11 +41,11 @@ index d9930a5..0025dad 100644
    base::WeakPtrFactory<CastDialogCoordinator> weak_ptr_factory_{this};
  };
 diff --git a/chrome/browser/ui/views/media_router/media_router_dialog_controller_views.cc b/chrome/browser/ui/views/media_router/media_router_dialog_controller_views.cc
-index 56ff5ed..32f4ae2 100644
+index fff2217..c1a89e3 100644
 --- a/chrome/browser/ui/views/media_router/media_router_dialog_controller_views.cc
 +++ b/chrome/browser/ui/views/media_router/media_router_dialog_controller_views.cc
-@@ -29,6 +29,11 @@
- #include "content/public/browser/web_contents_delegate.h"
+@@ -33,6 +33,11 @@
+ #include "ui/base/interaction/element_tracker.h"
  #include "ui/display/types/display_constants.h"
  #include "ui/views/bubble/bubble_anchor.h"
 +#include "ui/views/controls/webview/openarc_hosted_page.h"
@@ -56,7 +56,7 @@ index 56ff5ed..32f4ae2 100644
  
  using content::WebContents;
  
-@@ -42,6 +47,24 @@ MediaRouterUIService* GetMediaRouterUIService(WebContents* web_contents) {
+@@ -46,6 +51,24 @@ MediaRouterUIService* GetMediaRouterUIService(WebContents* web_contents) {
    return MediaRouterUIService::Get(profile);
  }
  
@@ -81,7 +81,7 @@ index 56ff5ed..32f4ae2 100644
  }  // namespace
  
  MediaRouterDialogControllerViews::~MediaRouterDialogControllerViews() {
-@@ -118,8 +141,9 @@ void MediaRouterDialogControllerViews::CreateMediaRouterDialog(
+@@ -122,8 +145,9 @@ void MediaRouterDialogControllerViews::CreateMediaRouterDialog(
    browser = browser_after_drop;
    fullscreen_blocker_ = std::move(*blocker);
  
@@ -93,7 +93,7 @@ index 56ff5ed..32f4ae2 100644
    if (browser_view) {
      // Show the Cast dialog anchored to the Cast toolbar button.
      if (browser_view->toolbar_button_provider()
-@@ -139,6 +163,8 @@ void MediaRouterDialogControllerViews::CreateMediaRouterDialog(
+@@ -143,6 +167,8 @@ void MediaRouterDialogControllerViews::CreateMediaRouterDialog(
      // Set the height to 0 so that the dialog gets anchored to the top of the
      // window.
      anchor_bounds.set_height(0);
@@ -102,7 +102,7 @@ index 56ff5ed..32f4ae2 100644
      cast_dialog_coordinator_.ShowDialogCentered(
          anchor_bounds, ui_.get(), profile, dialog_creation_time,
          activation_location, std::move(callback));
-@@ -292,7 +318,9 @@ void MediaRouterDialogControllerViews::ShowGlobalMediaControlsDialog() {
+@@ -317,7 +343,9 @@ void MediaRouterDialogControllerViews::ShowGlobalMediaControlsDialog() {
    BrowserWindowInterface* const browser =
        GlobalBrowserCollection::GetInstance()->FindBrowserWithTab(initiator());
    BrowserView* const browser_view =
@@ -113,7 +113,7 @@ index 56ff5ed..32f4ae2 100644
    // If there exists a browser_view, anchor the dialog to the top center of the
    // browser_view. This is necessary only for Mac, but works for other
    // platforms.
-@@ -315,7 +343,7 @@ void MediaRouterDialogControllerViews::ShowGlobalMediaControlsDialog() {
+@@ -348,7 +376,7 @@ void MediaRouterDialogControllerViews::OnMediaButtonShown(
  #endif  // BUILDFLAG(IS_CHROMEOS)
  
  MediaToolbarButton* MediaRouterDialogControllerViews::GetMediaButton() {

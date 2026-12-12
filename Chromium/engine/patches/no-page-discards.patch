@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/resource_coordinator/tab_lifecycle_unit.cc b/chrome/browser/resource_coordinator/tab_lifecycle_unit.cc
-index 6f872ee5a8d..07d705439eb 100644
+index c0f5f4c..3e28c0d 100644
 --- a/chrome/browser/resource_coordinator/tab_lifecycle_unit.cc
 +++ b/chrome/browser/resource_coordinator/tab_lifecycle_unit.cc
 @@ -4,6 +4,8 @@
@@ -11,7 +11,7 @@ index 6f872ee5a8d..07d705439eb 100644
  #include <memory>
  #include <optional>
  #include <utility>
-@@ -362,6 +364,12 @@ bool TabLifecycleUnitSource::TabLifecycleUnit::Discard(
+@@ -363,6 +365,12 @@ bool TabLifecycleUnitSource::TabLifecycleUnit::Discard(
    if (IsDiscardBlockedByFeature(reason)) {
      return false;
    }

@@ -27,7 +27,7 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
   which runs `ChromeMain` from start to quit. `BrowserUsesChromium()` returns 1 when the Chrome engine loaded at
   launch; calls into Chromium outside a Chrome page's own code check it.
 - **One Chromium for every platform.** The engine builds from the Chromium tag in `Chromium/VERSION`
-  (158.0.8127.108 now), a plain Chromium checkout with no CEF, so a Chrome stable builds the day it ships
+  (160.0.8195.19 now), a plain Chromium checkout with no CEF, so a Chrome stable builds the day it ships
   ([chromium-build.md](chromium-build.md), [chromium-updates.md](chromium-updates.md)). Chrome gets OpenArc's data
   folder (`~/Library/Application Support/OpenArc/CEF`, profile `Default`) as its user data, so profiles CEF wrote
   open on it, and uses the "Chromium Safe Storage" Keychain item as CEF did.
@@ -80,9 +80,8 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
     same-site navigation, which swaps the page's view, until the new view draws; and while its window is occluded
     (another Space, a covering window), for up to 10 minutes and never under memory pressure. Each page view in
     OpenArc's windows owns its compositor, so it lost its frame in both cases and showed a blank page.
-  - Crashes: a renderer's soft navigation older than its document (`soft_navigation_heuristics.cc`), a reused
-    renderer process the extension system lost track of (`renderer_startup_helper.cc`), an extension's tab move
-    into or out of a closing window (`tabs_util.cc`).
+  - Crashes: a reused renderer process the extension system lost track of (`renderer_startup_helper.cc`), an
+    extension's tab move into or out of a closing window (`tabs_util.cc`).
   - A DevTools session closing no longer clears the page's selection after Find (`find_in_page_handler.cc`).
   - Decrypted passwords and cookies are zeroed before their memory is freed (`password_string.cc`,
     `encryptor.cc`).

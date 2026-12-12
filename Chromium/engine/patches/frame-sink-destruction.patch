@@ -1,8 +1,8 @@
 diff --git a/content/browser/compositor/viz_process_transport_factory.cc b/content/browser/compositor/viz_process_transport_factory.cc
-index 7ca2539..bc5f830 100644
+index 60ccb97..fb4231d 100644
 --- a/content/browser/compositor/viz_process_transport_factory.cc
 +++ b/content/browser/compositor/viz_process_transport_factory.cc
-@@ -454,6 +454,14 @@ void VizProcessTransportFactory::OnEstablishedGpuChannel(
+@@ -492,6 +492,14 @@ void VizProcessTransportFactory::OnEstablishedGpuChannel(
    // CompositorFrameSink.
    GetHostFrameSinkManager()->CreateRootCompositorFrameSink(
        std::move(root_params), !using_direct_composition);
@@ -14,6 +14,6 @@ index 7ca2539..bc5f830 100644
 +  // to hundreds of milliseconds whenever a hidden page dropped its compositor.
 +  GetHostFrameSinkManager()->CreateRootCompositorFrameSink(
 +      std::move(root_params), /*maybe_wait_on_destruction=*/false);
- #else
-   GetHostFrameSinkManager()->CreateRootCompositorFrameSink(
-       std::move(root_params));
+ #elif BUILDFLAG(IS_OZONE)
+   const bool wait_on_destruction =
+       ui::OzonePlatform::GetInstance()

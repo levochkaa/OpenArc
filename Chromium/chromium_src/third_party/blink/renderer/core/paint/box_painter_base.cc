@@ -58,7 +58,7 @@ using CompositedPaintStatus = ElementAnimations::CompositedPaintStatus;
 
 void BoxPainterBase::PaintFillLayers(
     const PaintInfo& paint_info,
-    const Color& c,
+    const AnimatedColor& c,
     const FillLayer& fill_layer,
     const PhysicalRect& rect,
     const BoxBackgroundPaintContext& bg_paint_context,
@@ -92,8 +92,9 @@ void ApplySpreadToShadowShape(ContouredRect& shadow_shape, float spread) {
   if (spread == 0)
     return;
 
+  // The radii are intentionally not constrained: the corners of the shadow
+  // shape are aligned to the border box when painted.
   shadow_shape.OutsetWithCornerCorrection(spread);
-  shadow_shape.ConstrainRadii();
 }
 
 BackgroundColorPaintImageGenerator* GetBackgroundColorPaintImageGenerator(
@@ -174,6 +175,13 @@ void ClipToBorderEdge(GraphicsContext& context,
   // introduces subpixel gaps along the corners / edges. Those are avoided
   // by insetting the clipping path by one CSS pixel.
   if (has_opaque_background) {
+    // This inset clip is only an optimization hidden under the opaque
+    // background, so it doesn't need to stay aligned to the border box. For
+    // round corners, drop the origin rect so that it can always be clipped as
+    // a plain rounded rect.
+    if (border.HasRoundCurvature()) {
+      rect_to_clip_out = ContouredRect(border.AsRoundedRect());
+    }
     rect_to_clip_out.Inset(1);
   }
 
@@ -614,7 +622,7 @@ BoxPainterBase::FillLayerInfo::FillLayerInfo(
     const Document& doc,
     const ComputedStyle& style,
     bool is_scroll_container,
-    Color bg_color,
+    const AnimatedColor& bg_color,
     const FillLayer& layer,
     BackgroundBleedAvoidance bleed_avoidance,
     PhysicalBoxSides sides_to_include,
@@ -1097,7 +1105,7 @@ inline bool PaintFastBottomLayer(const Document& document,
     if (!PaintBGColorWithPaintWorklet(document, info, node, style, color_border,
                                       context)) {
       context.FillRoundedRect(
-          color_border, info.color,
+          color_border, info.color.ToPaintColor(),
           PaintAutoDarkMode(style, DarkModeFilter::ElementRole::kBackground));
     }
   }
@@ -1252,7 +1260,7 @@ void PaintFillLayerBackground(const Document& document,
                                       FloatRoundedRect(background_rect),
                                       context)) {
       context.FillRect(
-          background_rect, info.color,
+          background_rect, info.color.ToPaintColor(),
           PaintAutoDarkMode(style, DarkModeFilter::ElementRole::kBackground));
     }
   }
@@ -1331,7 +1339,7 @@ PhysicalBoxStrut ComputeSnappedBorders(
 
 void BoxPainterBase::PaintFillLayer(
     const PaintInfo& paint_info,
-    const Color& color,
+    const AnimatedColor& color,
     const FillLayer& bg_layer,
     const PhysicalRect& rect,
     BackgroundBleedAvoidance bleed_avoidance,

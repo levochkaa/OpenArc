@@ -1,6 +1,6 @@
 1
 diff --git a/chrome/browser/ui/autofill/chrome_autofill_client.cc b/chrome/browser/ui/autofill/chrome_autofill_client.cc
-index 788eb880cdb..92bb28b4633 100644
+index 94e1bfb..8084e3c 100644
 --- a/chrome/browser/ui/autofill/chrome_autofill_client.cc
 +++ b/chrome/browser/ui/autofill/chrome_autofill_client.cc
 @@ -4,6 +4,8 @@
@@ -12,7 +12,7 @@ index 788eb880cdb..92bb28b4633 100644
  #include <utility>
  
  #include "base/check.h"
-@@ -1121,6 +1123,9 @@ bool ChromeAutofillClient::IsAutofillTypeBlockedByPolicy(
+@@ -1118,6 +1120,9 @@ bool ChromeAutofillClient::IsAutofillTypeBlockedByPolicy(
  }
  
  bool ChromeAutofillClient::IsAutocompleteEnabled() const {
@@ -23,7 +23,7 @@ index 788eb880cdb..92bb28b4633 100644
  }
  
 diff --git a/components/autofill/core/browser/single_field_fillers/autocomplete/autocomplete_history_manager.cc b/components/autofill/core/browser/single_field_fillers/autocomplete/autocomplete_history_manager.cc
-index 1ced9f6abc5..72fc31c4960 100644
+index df74f43..519308b 100644
 --- a/components/autofill/core/browser/single_field_fillers/autocomplete/autocomplete_history_manager.cc
 +++ b/components/autofill/core/browser/single_field_fillers/autocomplete/autocomplete_history_manager.cc
 @@ -4,6 +4,8 @@
@@ -35,7 +35,7 @@ index 1ced9f6abc5..72fc31c4960 100644
  #include <algorithm>
  #include <functional>
  #include <memory>
-@@ -465,7 +467,8 @@ void AutocompleteHistoryManager::OnGetSingleFieldSuggestions(
+@@ -552,7 +554,8 @@ void AutocompleteHistoryManager::OnGetSingleFieldSuggestions(
  void AutocompleteHistoryManager::OnWillSubmitFormWithFields(
      const std::vector<FormFieldData>& fields,
      const FormStructure* form) {

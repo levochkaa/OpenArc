@@ -14,7 +14,7 @@ use crate::import::foundation as f;
 use crate::web::components::{UrlComponents, percent_decode};
 
 /// The Chromium version WebKit pages name to Google's update service, which serves only packages that run on it.
-pub const CHROMIUM_VERSION: &str = "158.0.8127.108";
+pub const CHROMIUM_VERSION: &str = "160.0.8195.19";
 
 /// Updates are checked on launch, about once a day: a little under a day, so a check on each morning's launch
 /// still runs.

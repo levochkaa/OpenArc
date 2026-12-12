@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 565bd580ba6..d27ea53f532 100644
+index 3e90c02..89278ca 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
-@@ -136,6 +136,7 @@
+@@ -139,6 +139,7 @@
  #include "chrome/browser/net/profile_network_context_service.h"
  #include "chrome/browser/net/profile_network_context_service_factory.h"
  #include "chrome/browser/net/system_network_context_manager.h"
@@ -10,7 +10,7 @@ index 565bd580ba6..d27ea53f532 100644
  #include "chrome/browser/optimization_guide/optimization_guide_keyed_service.h"
  #include "chrome/browser/optimization_guide/optimization_guide_keyed_service_factory.h"
  #include "chrome/browser/payments/payment_request_display_manager_factory.h"
-@@ -6385,6 +6386,12 @@ mojo::PendingRemote<network::mojom::URLLoaderFactory>
+@@ -6541,6 +6542,12 @@ mojo::PendingRemote<network::mojom::URLLoaderFactory>
  ChromeContentBrowserClient::CreateNonNetworkNavigationURLLoaderFactory(
      const std::string& scheme,
      content::FrameTreeNodeId frame_tree_node_id) {
@@ -24,7 +24,7 @@ index 565bd580ba6..d27ea53f532 100644
      !BUILDFLAG(IS_ANDROID)
    content::WebContents* web_contents =
 diff --git a/chrome/common/chrome_content_client.cc b/chrome/common/chrome_content_client.cc
-index 601ff3ce617..a39f934c077 100644
+index d5cec30..a3be634 100644
 --- a/chrome/common/chrome_content_client.cc
 +++ b/chrome/common/chrome_content_client.cc
 @@ -231,6 +231,11 @@ void ChromeContentClient::AddAdditionalSchemes(Schemes* schemes) {

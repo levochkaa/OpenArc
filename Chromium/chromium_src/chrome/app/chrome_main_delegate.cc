@@ -32,6 +32,7 @@
 #include "base/process/process_handle.h"
 #include "base/profiler/thread_group_profiler.h"
 #include "base/rand_util.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/strings/sys_string_conversions.h"
 #include "base/strings/utf_string_conversions.h"
@@ -70,8 +71,6 @@
 #include "components/metrics/persistent_histograms.h"
 #include "components/sampling_profiler/thread_profiler.h"
 #include "components/startup_metric_utils/common/startup_metric_utils.h"
-#include "components/variations/service/variations_network_clock.h"
-#include "components/variations/variations_ids_provider.h"
 #include "components/version_info/channel.h"
 #include "content/public/app/initialize_mojo_core.h"
 #include "content/public/common/content_client.h"
@@ -113,9 +112,11 @@
 #include "base/win/elevation_util.h"
 #include "base/win/resource_exhaustion.h"
 #include "base/win/win_util.h"
+#include "chrome/app/startup_timestamps_win.h"
 #include "chrome/child/v8_crashpad_support_win.h"
 #include "sandbox/win/src/sandbox.h"
 #include "sandbox/win/src/sandbox_factory.h"
+#include "third_party/abseil-cpp/absl/functional/overload.h"
 #include "ui/base/resource/resource_bundle_win.h"
 #endif  // BUILDFLAG(IS_WIN)
 
@@ -172,7 +173,6 @@
 
 #if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_ANDROID) || \
     BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
-#include "components/metrics/system_profile_user_stream.h"
 #include "components/crash/core/app/crashpad.h"
 #endif
 
@@ -650,22 +650,33 @@ struct MainFunction {
 };
 
 #if !defined(BUILDING_CHROME_RENDERER)
+void RemoveDisableWebSecuritySwitch() {
+  LOG(ERROR) << "Web security may only be disabled if '--user-data-dir' is "
+                "also specified with a non-default value.";
+  base::CommandLine::ForCurrentProcess()->RemoveSwitch(
+      switches::kDisableWebSecurity);
+}
+
 // Initializes the user data dir. Must be called before InitializeLocalState().
 void InitializeUserDataDir(base::CommandLine* command_line) {
 #if BUILDFLAG(IS_WIN)
   // Reach out to chrome_elf for the truth on the user data directory.
   // Note that in tests, this links to chrome_elf_test_stubs.
   wchar_t user_data_dir_buf[MAX_PATH], invalid_user_data_dir_buf[MAX_PATH];
+  bool policy_set = false;
 
   // In tests this may return false, implying the user data dir should be unset.
   if (GetUserDataDirectoryThunk(user_data_dir_buf, std::size(user_data_dir_buf),
                                 invalid_user_data_dir_buf,
-                                std::size(invalid_user_data_dir_buf))) {
+                                std::size(invalid_user_data_dir_buf),
+                                &policy_set)) {
     base::FilePath user_data_dir(user_data_dir_buf);
     if (invalid_user_data_dir_buf[0] != 0) {
       chrome::SetInvalidSpecifiedUserDataDir(
           base::FilePath(invalid_user_data_dir_buf));
       command_line->AppendSwitchPath(switches::kUserDataDir, user_data_dir);
+    } else if (policy_set) {
+      chrome::SetUserDataDirSetByPolicy();
     }
     CHECK(base::PathService::OverrideAndCreateIfNeeded(
         chrome::DIR_USER_DATA, user_data_dir, false, true));
@@ -692,7 +703,8 @@ void InitializeUserDataDir(base::CommandLine* command_line) {
   }
 #endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
 #if BUILDFLAG(IS_MAC)
-  policy::path_parser::CheckUserDataDirPolicy(&user_data_dir);
+  const bool policy_set =
+      policy::path_parser::CheckUserDataDirPolicy(&user_data_dir);
 #endif  // BUILDFLAG(IS_MAC)
 
   const bool specified_directory_was_invalid =
@@ -703,6 +715,11 @@ void InitializeUserDataDir(base::CommandLine* command_line) {
   if (specified_directory_was_invalid) {
     chrome::SetInvalidSpecifiedUserDataDir(user_data_dir);
   }
+#if BUILDFLAG(IS_MAC)
+  if (policy_set && !specified_directory_was_invalid) {
+    chrome::SetUserDataDirSetByPolicy();
+  }
+#endif  // BUILDFLAG(IS_MAC)
 
   // Warn and fail early if the process fails to get a user data directory.
   if (!base::PathService::Get(chrome::DIR_USER_DATA, &user_data_dir)) {
@@ -768,7 +785,8 @@ void RecordMainStartupMetrics(const StartupTimestamps& timestamps) {
 
 #if BUILDFLAG(IS_WIN)
   startup_metric_utils::GetCommon().RecordPreReadTime(
-      timestamps.preread_begin_ticks, timestamps.preread_end_ticks);
+      timestamps.preread_begin_ticks, timestamps.preread_end_ticks,
+      timestamps.preread_group);
 #endif
 
   // On Android the main entry point time is the time when the Java code starts.
@@ -780,9 +798,26 @@ void RecordMainStartupMetrics(const StartupTimestamps& timestamps) {
   // On all other platforms, `timestamps.exe_entry_point_ticks` contains the exe
   // entry point time (on some platforms this is ChromeMain, on some it is
   // before).
+#if BUILDFLAG(IS_WIN)
+  const base::TimeTicks application_start_ticks =
+      std::visit(absl::Overload{
+                     [](base::TimeTicks ticks) {
+                       CHECK(!ticks.is_null());
+                       return ticks;
+                     },
+                     [now](base::TimeDelta qpc_delta) {
+                       CHECK(!qpc_delta.is_zero());
+                       return ResolveEntryPointQpcDelta(qpc_delta, now);
+                     },
+                 },
+                 timestamps.exe_entry_point_ticks);
+#else
   CHECK(!timestamps.exe_entry_point_ticks.is_null());
+  const base::TimeTicks application_start_ticks =
+      timestamps.exe_entry_point_ticks;
+#endif
   startup_metric_utils::GetCommon().RecordApplicationStartTime(
-      timestamps.exe_entry_point_ticks);
+      application_start_ticks);
 #endif
 
 #if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX) || \
@@ -849,7 +884,15 @@ ChromeMainDelegate::ChromeMainDelegate()
 ChromeMainDelegate::ChromeMainDelegate() = default;
 #endif
 
-ChromeMainDelegate::ChromeMainDelegate(const StartupTimestamps& timestamps) {
+ChromeMainDelegate::ChromeMainDelegate(const StartupTimestamps& timestamps)
+#if BUILDFLAG(IS_WIN) && !defined(BUILDING_CHROME_RENDERER)
+    : exe_entry_point_qpc_delta_(
+          std::holds_alternative<base::TimeDelta>(
+              timestamps.exe_entry_point_ticks)
+              ? std::get<base::TimeDelta>(timestamps.exe_entry_point_ticks)
+              : base::TimeDelta())
+#endif
+{
   // Record startup metrics in the browser process. For component builds, there
   // is no way to know the type of process (process command line is not yet
   // initialized), so the function below will also be called in renderers.
@@ -953,7 +996,13 @@ std::optional<int> ChromeMainDelegate::PostEarlyInitialization(
       chrome_content_browser_client_->startup_data()
           ->chrome_feature_list_creator();
 
-  if (!IsInitFeatureListEarly()) {
+  if (DidPerformEarlyInitialization()) {
+#if BUILDFLAG(IS_ANDROID)
+    // Java might have created Local State early, but deferred creating the
+    // FeatureList (e.g. while fetching the first-run variations seed).
+    variations::android::EnsureFeatureListInitialized();
+#endif
+  } else {
     // The DBus initialization above is needed for FeatureList creation here;
     // and features are needed for Mojo initialization.
     chrome_feature_list_creator->CreateFeatureList();
@@ -1061,17 +1110,14 @@ ChromeMainDelegate::CreateVariationsIdsProvider() {
   // `ChromeContentBrowserClient`. Once the global browser instance is
   // created, it will take over ownership of the NetworkTimeTracker.
 
-  return ::variations::VariationsIdsProvider::CreateInstance(
-      ::variations::VariationsIdsProvider::Mode::kUseSignedInState,
-      std::make_unique<::variations::VariationsNetworkClock>(
-          chrome_content_browser_client_->startup_data()
-              ->chrome_feature_list_creator()
-              ->network_time_tracker()));
+  return chrome_content_browser_client_->startup_data()
+      ->chrome_feature_list_creator()
+      ->CreateVariationsIdsProvider();
 #endif  // defined(BUILDING_CHROME_RENDERER)
 }
 
 void ChromeMainDelegate::CreateThreadPool(std::string_view name) {
-  if (!IsInitFeatureListEarly()) {
+  if (!DidPerformEarlyInitialization()) {
     // The ThreadGroupProfiler client must be set before thread pool is created.
     base::ThreadGroupProfiler::SetClient(
         std::make_unique<ChromeThreadGroupProfilerClient>());
@@ -1206,10 +1252,7 @@ std::optional<int> ChromeMainDelegate::BasicStartupComplete() {
   // specified a distinct profile directory. This still enables tests to disable
   // web security by setting the kWebKitWebSecurityEnabled pref directly.
   //
-  // Note that this is done in ChromeMainDelegate::BasicStartupComplete()
-  // because this is the earliest callback. Many places in Chromium gate
-  // security features around kDisableWebSecurity, and it is unreasonable to
-  // expect them all to properly also check for kUserDataDir.
+  // PreSandboxStartup() checks the effective directory once it exists.
 #if !defined(BUILDING_CHROME_RENDERER)
   if (command_line.HasSwitch(switches::kDisableWebSecurity)) {
     base::FilePath default_user_data_dir;
@@ -1219,10 +1262,7 @@ std::optional<int> ChromeMainDelegate::BasicStartupComplete() {
             .StripTrailingSeparators();
     if (specified_user_data_dir.empty() ||
         specified_user_data_dir == default_user_data_dir) {
-      LOG(ERROR) << "Web security may only be disabled if '--user-data-dir' is "
-                    "also specified with a non-default value.";
-      base::CommandLine::ForCurrentProcess()->RemoveSwitch(
-          switches::kDisableWebSecurity);
+      RemoveDisableWebSecuritySwitch();
     }
   }
 #endif  // !defined(BUILDING_CHROME_RENDERER)
@@ -1317,8 +1357,17 @@ std::optional<int> ChromeMainDelegate::BasicStartupComplete() {
   // process becomes the stub, and will terminate after the main browser has
   // terminated, with the exit code from the main browser.
   if (is_browser && chrome::IsIsolationEnabled(&command_line)) {
+    base::CommandLine isolated_command_line = command_line;
+    // Pass the stub's entry-point QPC delta so the isolated browser uses the
+    // stub's initial launch time across all clients (capturing stub DLL load,
+    // COM, and elevation service overhead).
+    if (exe_entry_point_qpc_delta_.is_positive()) {
+      isolated_command_line.AppendSwitchASCII(
+          switches::kIsolatedStubStartQpcUs,
+          base::NumberToString(exe_entry_point_qpc_delta_.InMicroseconds()));
+    }
     const auto isolated_process =
-        chrome::IsolatedBrowserProcess::Launch(command_line);
+        chrome::IsolatedBrowserProcess::Launch(isolated_command_line);
     // Record the launch result HRESULT so that it can be reported to UMA once
     // metrics reporting has been initialized. If the launch fails, this process
     // falls through to run unisolated and reports the failure HRESULT. If the
@@ -1373,9 +1422,10 @@ std::optional<int> ChromeMainDelegate::BasicStartupComplete() {
             upgrade_util::GetRelaunchCommandLine(command_line, restart_mode);
         // Feature state cannot be queried this early in browser startup, so
         // hard-code `wait_for_parent` to false. Because the stub already waits
-        // until all child processes have terminated before reaching this code
-        // (contained within a job monitored by `WaitForExit`), waiting for
-        // parent handle is not strictly necessary here.
+        // until the isolated browser process has fully terminated before
+        // reaching this code (via `WaitForExit`), and the stub process itself
+        // never opens the user data directory, waiting for the stub's process
+        // handle is not strictly necessary here.
         // TODO(crbug.com/526636718): Enable `wait_for_parent` by default once
         // the feature is fully launched.
         upgrade_util::RelaunchChromeBrowser(new_cl,
@@ -1391,7 +1441,7 @@ std::optional<int> ChromeMainDelegate::BasicStartupComplete() {
 #endif  // BUILDFLAG(IS_WIN)
 #endif  // !defined(BUILDING_CHROME_RENDERER)
 
-  if (!IsInitFeatureListEarly()) {
+  if (!DidPerformEarlyInitialization()) {
     chrome::RegisterPathProvider();
   }
 
@@ -1566,16 +1616,6 @@ void ChromeMainDelegate::PreSandboxStartup() {
   std::string process_type =
       command_line.GetSwitchValueASCII(switches::kProcessType);
 
-#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_ANDROID) || \
-    BUILDFLAG(IS_MAC)
-  if (process_type.empty()) {
-    // Initialize the shared memory that contains the `SystemProfile` only in
-    // the browser process. This must happen before Crashpad initialization
-    // since Crashpad inherits a handle to the shared memory.
-    metrics::SystemProfileUserStream::Get().Initialize();
-  }
-#endif
-
 #if BUILDFLAG(IS_POSIX)
   ChromeCrashReporterClient::Create();
 #endif
@@ -1584,6 +1624,18 @@ void ChromeMainDelegate::PreSandboxStartup() {
   // Initialize the user data dir for any process type that needs it.
   if (chrome::ProcessNeedsProfileDir(process_type)) {
     InitializeUserDataDir(base::CommandLine::ForCurrentProcess());
+    if (command_line.HasSwitch(switches::kDisableWebSecurity)) {
+      // Initialization can fall back to the default instead of using the
+      // requested directory. Compare the effective directories on disk.
+      base::FilePath user_data_dir;
+      base::FilePath default_user_data_dir;
+      if (!base::PathService::Get(chrome::DIR_USER_DATA, &user_data_dir) ||
+          !chrome::GetDefaultUserDataDirectory(&default_user_data_dir) ||
+          !chrome::IsConfirmedNonDefaultUserDataDirectory(
+              user_data_dir, default_user_data_dir)) {
+        RemoveDisableWebSecuritySwitch();
+      }
+    }
   }
 
   // Register component_updater PathProvider after DIR_USER_DATA overridden by
@@ -1644,27 +1696,20 @@ void ChromeMainDelegate::PreSandboxStartup() {
     // Therefore file descriptors to the .pak files that we need are passed in
     // at process creation time.
     auto* global_descriptors = base::GlobalDescriptors::GetInstance();
-    int pak_fd =
-        global_descriptors->Get(kAndroidMainWebViewLocalePakDescriptor);
+    int pak_fd = global_descriptors->Get(kAndroidMainLocalePakDescriptor);
     base::MemoryMappedFile::Region pak_region =
-        global_descriptors->GetRegion(kAndroidMainWebViewLocalePakDescriptor);
+        global_descriptors->GetRegion(kAndroidMainLocalePakDescriptor);
     ui::ResourceBundle::InitSharedInstanceWithPakFileRegion(base::File(pak_fd),
                                                             pak_region);
 
-    int additional_locale_pak_keys[] = {
-        kAndroidMainNonWebViewLocalePakDescriptor,
-        kAndroidFallbackWebViewLocalePakDescriptor,
-        kAndroidFallbackNonWebViewLocalePakDescriptor,
-    };
-    for (int additional_locale_pak_key : additional_locale_pak_keys) {
-      // Load additional locale .pak file if it exists.
-      pak_fd = global_descriptors->MaybeGet(additional_locale_pak_key);
-      if (pak_fd != -1) {
-        pak_region = global_descriptors->GetRegion(additional_locale_pak_key);
-        ui::ResourceBundle::GetSharedInstance()
-            .LoadAdditionalLocaleDataWithPakFileRegion(base::File(pak_fd),
-                                                       pak_region);
-      }
+    // Load fallback locale .pak file if it exists.
+    pak_fd = global_descriptors->MaybeGet(kAndroidFallbackLocalePakDescriptor);
+    if (pak_fd != -1) {
+      pak_region =
+          global_descriptors->GetRegion(kAndroidFallbackLocalePakDescriptor);
+      ui::ResourceBundle::GetSharedInstance()
+          .LoadAdditionalLocaleDataWithPakFileRegion(base::File(pak_fd),
+                                                     pak_region);
     }
 
     // Define PAK file configurations with their scale factors
@@ -2027,8 +2072,12 @@ void ChromeMainDelegate::InitializeMemorySystem() {
                              : memory_system::DispatcherParameters::
                                    AllocationTraceRecorderInclusion::kIgnore;
 
-  memory_system::Initializer()
-      .SetGwpAsanParameters(gwp_asan_boost_sampling, process_type)
+  memory_system::Initializer initializer;
+  if (EXPENSIVE_TEST_LOGIC_IS_ON() ||
+      !command_line->HasSwitch(switches::kTestType)) {
+    initializer.SetGwpAsanParameters(gwp_asan_boost_sampling, process_type);
+  }
+  initializer
       .SetProfilingClientParameters(chrome::GetChannel(),
                                     GetProfilerProcessType(*command_line))
       .SetDispatcherParameters(memory_system::DispatcherParameters::
@@ -2037,9 +2086,12 @@ void ChromeMainDelegate::InitializeMemorySystem() {
       .Initialize(memory_system_);
 }
 
-bool ChromeMainDelegate::IsInitFeatureListEarly() {
+bool ChromeMainDelegate::DidPerformEarlyInitialization() {
 #if BUILDFLAG(IS_ANDROID)
-  return variations::android::DidInitFeatureListEarly();
+  // Local State, the ThreadPool, and BrowserTaskExecutor already exist, even if
+  // the FeatureList itself might not yet. PostEarlyInitialization() creates
+  // the FeatureList if needed.
+  return variations::android::DidInitLocalStateEarly();
 #else
   return false;
 #endif

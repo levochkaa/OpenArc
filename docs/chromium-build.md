@@ -5,7 +5,7 @@ OpenArc's only Chromium engine is Chrome's own code with OpenArc's layer ([chrom
 Windows and Linux ([gpui-shell.md](gpui-shell.md)). All three build from a plain Chromium checkout at a Chrome stable
 tag, with no CEF release to wait for, so a new stable builds the day it ships ([chromium-updates.md](chromium-updates.md)).
 
-`Chromium/VERSION` holds the tag every target builds (158.0.8127.108 now). The app needs no Chromium checkout on the
+`Chromium/VERSION` holds the tag every target builds (160.0.8195.19 now). The app needs no Chromium checkout on the
 Mac: it stages the pulled framework from `ThirdParty/chrome-engine/export`.
 
 ## The Linux build host
@@ -57,7 +57,7 @@ three-way merge the overrides and rebase the patches with the watcher's merge, t
 
 ```sh
 ./script/chrome_engine.sh push    # this checkout's Chromium/ to ~/chrome-engine/openarc/repo
-script/chromium_watch.sh merge --base 158.0.8127.108 --new <tag> --out /tmp/merge --repo chrome-engine/openarc/repo
+script/chromium_watch.sh merge --base 160.0.8195.19 --new <tag> --out /tmp/merge --repo chrome-engine/openarc/repo
 # resolve, copy merged/ to Chromium/chromium_src and patches/ to Chromium/engine/patches, write <tag> to Chromium/VERSION
 for target in mac linux; do OPENARC_CHROME_ENGINE_TARGET=$target WAIT=1 ./script/chrome_engine.sh fetch; done
 ```

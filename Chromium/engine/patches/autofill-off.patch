@@ -1,7 +1,8 @@
 diff --git a/chrome/browser/ui/autofill/chrome_autofill_client.cc b/chrome/browser/ui/autofill/chrome_autofill_client.cc
+index 8084e3c..b70e1aa 100644
 --- a/chrome/browser/ui/autofill/chrome_autofill_client.cc
 +++ b/chrome/browser/ui/autofill/chrome_autofill_client.cc
-@@ -1101,6 +1101,10 @@
+@@ -1098,6 +1098,10 @@ bool ChromeAutofillClient::IsAutofillEnabled() const {
  }
  
  bool ChromeAutofillClient::IsAutofillProfileEnabled() const {
@@ -13,6 +14,7 @@ diff --git a/chrome/browser/ui/autofill/chrome_autofill_client.cc b/chrome/brows
      return false;
    }
 diff --git a/chrome/browser/ui/autofill/payments/chrome_payments_autofill_client.cc b/chrome/browser/ui/autofill/payments/chrome_payments_autofill_client.cc
+index 5418283..186770a 100644
 --- a/chrome/browser/ui/autofill/payments/chrome_payments_autofill_client.cc
 +++ b/chrome/browser/ui/autofill/payments/chrome_payments_autofill_client.cc
 @@ -4,6 +4,8 @@
@@ -24,7 +26,7 @@ diff --git a/chrome/browser/ui/autofill/payments/chrome_payments_autofill_client
  #include <memory>
  #include <optional>
  #include <vector>
-@@ -877,6 +879,10 @@
+@@ -865,6 +867,10 @@ void ChromePaymentsAutofillClient::ShowMandatoryReauthOptInConfirmation() {
  }
  
  bool ChromePaymentsAutofillClient::IsAutofillPaymentMethodsEnabled() const {

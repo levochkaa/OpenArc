@@ -111,7 +111,7 @@ const char* GroupForCommand(int command) {
     return "extension";
   }
   if ((command >= IDC_CONTENT_CONTEXT_AUTOFILL_FEEDBACK &&
-       command <= IDC_CONTENT_CONTEXT_AUTOFILL_FALLBACK_AT_MEMORY) ||
+       command <= IDC_CONTENT_CONTEXT_AUTOFILL_FALLBACK_PASSWORDS_USE_PASSKEY_FROM_ANOTHER_DEVICE) ||
       command == IDC_CONTENT_CONTEXT_GENERATEPASSWORD || command == IDC_CONTENT_CONTEXT_SHOWALLSAVEDPASSWORDS ||
       command == IDC_CONTENT_CONTEXT_USE_PASSKEY_FROM_ANOTHER_DEVICE) {
     return "autofill";

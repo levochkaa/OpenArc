@@ -16,7 +16,7 @@ Installs start only from the user: a tap on Add to OpenArc over an extension's s
 ### Chrome Web Store
 
 1. `BrowserWebExtensionStoreItem(pageURL:)` takes the 32-letter ID (`a`–`p`) from `chromewebstore.google.com/detail/<slug>/<id>` or the older `chrome.google.com/webstore/detail/…`.
-2. The package comes from Google's update service: `https://clients2.google.com/service/update2/crx?response=redirect&prodversion=158.0.8127.108&acceptformat=crx2,crx3&x=id%3D<id>%26uc`. `prodversion` matches the Chrome engine's Chromium version (`Chromium/VERSION`) so the store serves compatible packages. Set it via `CHROMIUM_VERSION` in `Core/openarc-core/src/extensions/store.rs` whenever `Chromium/VERSION` changes.
+2. The package comes from Google's update service: `https://clients2.google.com/service/update2/crx?response=redirect&prodversion=160.0.8195.19&acceptformat=crx2,crx3&x=id%3D<id>%26uc`. `prodversion` matches the Chrome engine's Chromium version (`Chromium/VERSION`) so the store serves compatible packages. Set it via `CHROMIUM_VERSION` in `Core/openarc-core/src/extensions/store.rs` whenever `Chromium/VERSION` changes.
 3. `BrowserCRXPackage.verify` checks the CRX3:
    - magic `Cr24`, version 3, and a protobuf header that fits the file;
    - the signed header data's 16-byte ID equals the page's ID;

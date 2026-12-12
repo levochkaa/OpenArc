@@ -1,7 +1,8 @@
 diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+index 44613e6..a18b288 100644
 --- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
 +++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
-@@ -1222,6 +1222,14 @@
+@@ -1245,6 +1245,14 @@ void BrowserWebContentsDelegate::RendererResponsive(
    }
  }
  
@@ -17,9 +18,10 @@ diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_content
  BrowserWebContentsDelegate::GetJavaScriptDialogManager(
      content::WebContents* source) {
 diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.h b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.h
+index cf8fc76..7dae880 100644
 --- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.h
 +++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.h
-@@ -192,6 +192,8 @@
+@@ -193,6 +193,8 @@ class BrowserWebContentsDelegate : public content::WebContentsDelegate {
    void RendererResponsive(
        content::WebContents* source,
        content::RenderWidgetHost* render_widget_host) override;
@@ -29,6 +31,7 @@ diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_content
        content::WebContents* source) override;
    bool GuestSaveFrame(content::WebContents* guest_web_contents) override;
 diff --git a/chrome/browser/ui/views/javascript_tab_modal_dialog_view_views.cc b/chrome/browser/ui/views/javascript_tab_modal_dialog_view_views.cc
+index 7c39cff..e388c10 100644
 --- a/chrome/browser/ui/views/javascript_tab_modal_dialog_view_views.cc
 +++ b/chrome/browser/ui/views/javascript_tab_modal_dialog_view_views.cc
 @@ -5,6 +5,7 @@
@@ -39,7 +42,7 @@ diff --git a/chrome/browser/ui/views/javascript_tab_modal_dialog_view_views.cc b
  #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
  #include "chrome/browser/ui/javascript_dialogs/javascript_tab_modal_dialog_manager_delegate_desktop.h"
  #include "chrome/browser/ui/tabs/tab_strip_model.h"
-@@ -175,6 +176,15 @@
+@@ -175,6 +176,15 @@ JavaScriptTabModalDialogManagerDelegateDesktop::CreateNewDialog(
      const std::u16string& default_prompt_text,
      content::JavaScriptDialogManager::DialogClosedCallback dialog_callback,
      base::OnceClosure dialog_force_closed_callback) {
@@ -56,21 +59,18 @@ diff --git a/chrome/browser/ui/views/javascript_tab_modal_dialog_view_views.cc b
                web_contents_, alerting_web_contents, title, dialog_type,
                message_text, default_prompt_text, std::move(dialog_callback),
 diff --git a/chrome/browser/ui/views/login_handler_views.cc b/chrome/browser/ui/views/login_handler_views.cc
+index 7a372a0..7b40a51 100644
 --- a/chrome/browser/ui/views/login_handler_views.cc
 +++ b/chrome/browser/ui/views/login_handler_views.cc
-@@ -3,9 +3,11 @@
- // found in the LICENSE file.
- 
- #include <string>
-+#include <utility>
- 
+@@ -9,6 +9,7 @@
  #include "base/memory/raw_ptr.h"
+ #include "base/memory/weak_ptr.h"
  #include "base/strings/utf_string_conversions.h"
 +#include "chrome/browser/openarc_engine_hooks.h"
  #include "chrome/browser/ui/blocked_content/popunder_preventer.h"
  #include "chrome/browser/ui/dialogs/browser_dialogs.h"
  #include "chrome/browser/ui/login/login_handler.h"
-@@ -49,6 +51,8 @@
+@@ -52,6 +53,8 @@ class LoginHandlerViews final : public LoginHandler {
  
   private:
    raw_ptr<LoginHandlerViewsDialog> dialog_ = nullptr;
@@ -79,7 +79,7 @@ diff --git a/chrome/browser/ui/views/login_handler_views.cc b/chrome/browser/ui/
    std::unique_ptr<PopunderPreventer> popunder_preventer_;
  };
  
-@@ -118,6 +122,29 @@
+@@ -125,6 +128,29 @@ bool LoginHandlerViews::BuildViewImpl(const std::u16string& authority,
    CHECK_CURRENTLY_ON(content::BrowserThread::UI, base::NotFatalUntil::M162);
    CHECK(!dialog_, base::NotFatalUntil::M162);
  
@@ -109,17 +109,18 @@ diff --git a/chrome/browser/ui/views/login_handler_views.cc b/chrome/browser/ui/
    // A WebContentsModalDialogManager is necessary to show the Dialog. A manager
    // may not be available during the shutdown process of the WebContents, which
    // can trigger DidFinishNavigation events. See https://crbug.com/328462789.
-@@ -133,6 +160,9 @@
+@@ -142,6 +168,9 @@ bool LoginHandlerViews::BuildViewImpl(const std::u16string& authority,
  }
  
  void LoginHandlerViews::CloseDialog() {
 +  if (openarc_prompt_ && openarc::g_page_login_closed) {
 +    openarc::g_page_login_closed(std::exchange(openarc_prompt_, 0));
 +  }
-   // The hosting widget may have been freed.
-   if (dialog_) {
-     dialog_->CloseDialog();
+   // Detach members before closing the dialog or destroying
+   // `popunder_preventer_`, as either may synchronously re-enter or destroy
+   // `this`. Moving `popunder_preventer_` first preserves teardown order (close
 diff --git a/components/javascript_dialogs/tab_modal_dialog_manager.cc b/components/javascript_dialogs/tab_modal_dialog_manager.cc
+index a2a9830..3c38b66 100644
 --- a/components/javascript_dialogs/tab_modal_dialog_manager.cc
 +++ b/components/javascript_dialogs/tab_modal_dialog_manager.cc
 @@ -11,6 +11,7 @@
@@ -130,7 +131,7 @@ diff --git a/components/javascript_dialogs/tab_modal_dialog_manager.cc b/compone
  #include "components/javascript_dialogs/app_modal_dialog_manager.h"
  #include "components/javascript_dialogs/tab_modal_dialog_view.h"
  #include "components/navigation_metrics/navigation_metrics.h"
-@@ -224,6 +225,12 @@
+@@ -228,6 +229,12 @@ void TabModalDialogManager::RunBeforeUnloadDialog(
    // - they can be requested for many tabs at the same time
    // and therefore auto-dismissal is inappropriate for them.
  
