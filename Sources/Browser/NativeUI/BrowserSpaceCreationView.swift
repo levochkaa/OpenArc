@@ -12,6 +12,8 @@ struct BrowserSpaceCreationDraft: Equatable {
     var profileDirectory: String?
     /// Makes a profile named after the Space when it is created.
     var createsProfile = false
+    /// Only the split that started Move to → New Space, if it still exists at commit.
+    var movingSplitID: String?
 }
 
 // MARK: - BrowserSpaceCreationView

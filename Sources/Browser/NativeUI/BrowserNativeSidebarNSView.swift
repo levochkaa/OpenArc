@@ -1836,7 +1836,7 @@ final class BrowserNativeSidebarNSView: NSView {
         }
     }
 
-    /// Split View row menu: whole-split actions, then options per pane.
+    /// A Split View row has one submenu for each pane, even when the row has a custom name.
     private func splitMenu(_ members: [BrowserChromeModel.Tab]) -> NSMenu {
         let state = state
         let model = state.model
@@ -1846,7 +1846,7 @@ final class BrowserNativeSidebarNSView: NSView {
             state?.withSidebarAnimation { _ = model.separateSplitGroup(id: group.id) }
         }
         BrowserNativeMenus.add(
-            BrowserStrings.menuAddSplitView,
+            BrowserStrings.splitAddTab,
             to: menu,
             enabled: members.count < BrowserChromeModel.maximumSplitPaneCount,
         ) {
@@ -1864,21 +1864,39 @@ final class BrowserNativeSidebarNSView: NSView {
         ) {
             _ = model.setSplitOrientation(vertical ? .horizontal : .vertical, groupID: group.id)
         }
-        let spaces = model.spacesForMovingTab(id: first.id)
-        if !spaces.isEmpty {
-            let submenu = BrowserNativeMenus.submenu(BrowserStrings.tabMoveToSpaceAction, in: menu)
-            for space in spaces {
-                let item = BrowserNativeMenus.add(space.title, to: submenu) { [weak state] in
-                    state?.withSidebarAnimation { _ = model.moveSplitToSpace(
-                        containingTabID: first.id,
-                        spaceID: space.id,
-                    ) }
-                }
-                item.image = NSImage(systemSymbolName: space.systemImageName, accessibilityDescription: nil)
+        menu.addItem(.separator())
+        BrowserNativeMenus.add(BrowserStrings.splitTabOptions, to: menu, enabled: false) {}
+        for member in members {
+            let submenu = BrowserNativeMenus.submenu(member.displayTitle, in: menu)
+            BrowserNativeMenus.add(BrowserStrings.splitSeparatePane, to: submenu) { [weak state] in
+                state?.withSidebarAnimation { _ = model.separateTabFromSplit(tabID: member.id) }
+            }
+            submenu.addItem(.separator())
+            BrowserNativeMenus.share(
+                items: member.pageURL.map { [$0] } ?? [NSString(string: member.urlString)],
+                subject: member.displayTitle,
+                in: submenu,
+            )
+            addMuteItem(for: member, to: submenu)
+            BrowserNativeMenus.add(BrowserStrings.tabCopyLinkAction, to: submenu, enabled: !member.urlString.isEmpty) {
+                model.copyTabLink(forTabID: member.id)
+            }
+            BrowserNativeMenus.add(BrowserStrings.splitCopyMarkdown, to: submenu, enabled: !member.urlString.isEmpty) {
+                model.copyTabLinkAsMarkdown(forTabID: member.id)
+            }
+            submenu.addItem(.separator())
+            BrowserNativeMenus.add(BrowserStrings.splitArchiveAction, to: submenu) { [weak state] in
+                state?.withSidebarAnimation { _ = model.archiveTab(id: member.id) }
             }
         }
         menu.addItem(.separator())
-        BrowserNativeMenus.add(BrowserStrings.splitRenameAction, to: menu) {
+        BrowserNativeMenus.addIconMenu(
+            BrowserStrings.splitChangeIconAction,
+            to: menu,
+            selected: group.systemImageName,
+            noIconTitle: BrowserStrings.pinnedTabFolderNoIconAction,
+        ) { model.setSplitIcon($0, groupID: group.id) }
+        BrowserNativeMenus.add(BrowserStrings.tabRenameAction, to: menu) {
             if let title = BrowserNativeMenus.prompt(
                 title: BrowserStrings.splitRenameAction,
                 defaultValue: group.title ?? "",
@@ -1886,34 +1904,37 @@ final class BrowserNativeSidebarNSView: NSView {
                 model.setSplitTitle(title, groupID: group.id)
             }
         }
-        BrowserNativeMenus.addIconMenu(
-            BrowserStrings.splitChangeIconAction,
-            to: menu,
-            selected: group.systemImageName,
-            noIconTitle: BrowserStrings.pinnedTabFolderNoIconAction,
-        ) { model.setSplitIcon($0, groupID: group.id) }
+        menu.addItem(.separator())
+        BrowserNativeMenus.add(
+            BrowserStrings.tabDuplicateAction, to: menu,
+            enabled: members.allSatisfy { model.canDuplicateTab(id: $0.id) },
+        ) { [weak state] in
+            state?.withSidebarAnimation { _ = model.duplicateSplit(containingTabID: first.id) }
+        }
+        if model.supportsSpaces {
+            let submenu = BrowserNativeMenus.submenu(BrowserStrings.tabMoveToSpaceAction, in: menu)
+            for space in model.spaces {
+                let item = BrowserNativeMenus.add(space.title, to: submenu) { [weak state] in
+                    guard space.id != first.spaceID else { return }
+                    state?.withSidebarAnimation { _ = model.moveSplitToSpace(
+                        containingTabID: first.id,
+                        spaceID: space.id,
+                    ) }
+                }
+                item.state = space.id == first.spaceID ? .on : .off
+                item.image = NSImage(systemSymbolName: space.systemImageName, accessibilityDescription: nil)
+            }
+            submenu.addItem(.separator())
+            BrowserNativeMenus.add(BrowserStrings.menuNewSpaceEllipsis, to: submenu) { [weak state] in
+                state?.withSidebarAnimation { model.beginCreatingSpace(movingSplitID: group.id) }
+            }
+        }
+        menu.addItem(.separator())
         BrowserNativeMenus.add(BrowserStrings.splitArchiveAction, to: menu) { [weak state] in
             state?.withSidebarAnimation { model.closeSplit(containingTabID: first.id) }
         }
-        menu.addItem(.separator())
-        for member in members {
-            let item = NSMenuItem(title: member.displayTitle, action: nil, keyEquivalent: "")
-            let submenu = BrowserNativeMenus.menu()
-            BrowserNativeMenus.add(BrowserStrings.splitSeparateTabAction, to: submenu) { [weak state] in
-                state?.withSidebarAnimation { _ = model.separateTabFromSplit(tabID: member.id) }
-            }
-            BrowserNativeMenus.add(model.shortcutStore.descriptor(for: .copyLink).menuTitle, to: submenu) {
-                _ = model.copyTabLink(forTabID: member.id)
-            }
-            let muted = model.isTabMuted(id: member.id)
-            BrowserNativeMenus.add(muted ? BrowserStrings.tabUnmuteAction : BrowserStrings.tabMuteAction, to: submenu) {
-                model.setTabMuted(!muted, id: member.id)
-            }
-            BrowserNativeMenus.add(BrowserStrings.tabCloseAction, to: submenu) { [weak state] in
-                state?.withSidebarAnimation { _ = model.closeTab(id: member.id) }
-            }
-            item.submenu = submenu
-            menu.addItem(item)
+        if first.placement == .temporary {
+            addArchiveItems(for: first, to: menu)
         }
         return menu
     }
@@ -2005,15 +2026,7 @@ final class BrowserNativeSidebarNSView: NSView {
             }
         }
         BrowserNativeMenus.add(BrowserStrings.tabRenameAction, to: menu, action: row.onBeginRename)
-        let muted = model.isTabMuted(id: tab.id)
-        // Only a tab that plays sound, or one already silenced, has anything to mute.
-        BrowserNativeMenus.add(
-            muted ? BrowserStrings.tabMenuUnmuteAction : BrowserStrings.tabMenuMuteAction,
-            to: menu,
-            enabled: muted || state.snapshot.audibleTabIDs.contains(tab.id),
-        ) {
-            model.setTabMuted(!muted, id: tab.id)
-        }
+        addMuteItem(for: tab, to: menu)
         if tab.placement.keepsPinnedURL {
             let pinned = BrowserNativeMenus.submenu(BrowserStrings.pinnedTabEditPageAction, in: menu)
             BrowserNativeMenus
@@ -2064,33 +2077,59 @@ final class BrowserNativeSidebarNSView: NSView {
                     state?.withSidebarAnimation { model.removeAppTabFavorite(id: tab.id) }
                 }
         } else {
-            if section == .temporary {
-                let others = model.otherTemporaryTabIDs(id: tab.id)
-                BrowserNativeMenus.add(BrowserStrings.tabArchiveOtherTabsAction, to: menu, enabled: !others.isEmpty) {
-                    [weak state] in
-                    state?.renamingTabID = nil
-                    state?.withSidebarAnimation { model.closeOtherTemporaryTabs(id: tab.id) }
-                }
-            }
-            BrowserNativeMenus.add(
-                BrowserStrings.tabArchiveTabsBelowAction,
-                to: menu,
-                enabled: state.snapshot.archivableTabIDs.contains(tab.id),
-            ) { [weak state] in
-                state?.renamingTabID = nil
-                state?.withSidebarAnimation { model.closeTabsBelow(id: tab.id) }
-            }
-            // Below, then Above.
-            if section == .temporary {
-                let above = model.temporaryTabIDsAbove(id: tab.id)
-                BrowserNativeMenus.add(BrowserStrings.tabArchiveTabsAboveAction, to: menu, enabled: !above.isEmpty) {
-                    [weak state] in
-                    state?.renamingTabID = nil
-                    state?.withSidebarAnimation { model.closeTemporaryTabsAbove(id: tab.id) }
-                }
-            }
+            addArchiveItems(for: tab, to: menu)
         }
         return menu
+    }
+
+    private func addMuteItem(for tab: BrowserChromeModel.Tab, to menu: NSMenu) {
+        let model = state.model
+        let muted = model.isTabMuted(id: tab.id)
+        // Only a tab that plays sound, or one already silenced, has anything to mute.
+        BrowserNativeMenus.add(
+            muted ? BrowserStrings.tabMenuUnmuteAction : BrowserStrings.tabMenuMuteAction,
+            to: menu,
+            enabled: muted || state.snapshot.audibleTabIDs.contains(tab.id),
+        ) {
+            model.setTabMuted(!muted, id: tab.id)
+        }
+    }
+
+    private func addArchiveItems(for tab: BrowserChromeModel.Tab, to menu: NSMenu) {
+        let state = state
+        let model = state.model
+        let members = model.splitPaneTabIDs(forTabID: tab.id)
+        let archive: (() -> Void) -> Void = { [weak state] action in
+            // A split may dissolve while a native menu is tracking. Keep every original pane safe.
+            guard model.splitPaneTabIDs(forTabID: tab.id) == members else { return }
+            state?.renamingTabID = nil
+            state?.withSidebarAnimation(action)
+        }
+        if tab.placement == .temporary {
+            BrowserNativeMenus.add(
+                BrowserStrings.tabArchiveOtherTabsAction,
+                to: menu,
+                enabled: !model.otherTemporaryTabIDs(id: tab.id).isEmpty,
+            ) {
+                archive { model.closeOtherTemporaryTabs(id: tab.id) }
+            }
+        }
+        BrowserNativeMenus.add(
+            BrowserStrings.tabArchiveTabsBelowAction,
+            to: menu,
+            enabled: model.hasTabsBelow(id: tab.id),
+        ) {
+            archive { model.closeTabsBelow(id: tab.id) }
+        }
+        if tab.placement == .temporary {
+            BrowserNativeMenus.add(
+                BrowserStrings.tabArchiveTabsAboveAction,
+                to: menu,
+                enabled: !model.temporaryTabIDsAbove(id: tab.id).isEmpty,
+            ) {
+                archive { model.closeTemporaryTabsAbove(id: tab.id) }
+            }
+        }
     }
 
     /// An Easel's row: icon, rename, split and move, then remove or delete.

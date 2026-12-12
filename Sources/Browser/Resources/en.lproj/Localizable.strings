@@ -519,7 +519,11 @@
 "browser.tab.mute_action" = "Mute Tab";
 "browser.tab.menu_mute_action" = "Mute";
 "browser.tab.menu_unmute_action" = "Unmute";
-"browser.split.archive_action" = "Archive Split View";
+"browser.split.archive_action" = "Archive Item";
+"browser.split.tab_options" = "Tab Options";
+"browser.split.add_tab" = "Add Tab…";
+"browser.split.separate_pane" = "Separate from Split View";
+"browser.split.copy_markdown" = "Copy link as Markdown";
 "browser.split.rename_action" = "Rename Split View…";
 "browser.split.change_icon_action" = "Change Icon";
 "browser.tab.unmute_action" = "Unmute Tab";

@@ -332,6 +332,56 @@ import Testing
         #expect(h.rows.allSatisfy { $0.dragOpacity == 1 && !$0.isDragging })
     }
 
+    @Test func splitMenuTargetsThePaneAndKeepsTheWholeRowWhenArchiving() throws {
+        let f = SidebarDragFixture(temporary: ["before", "x", "y", "after"])
+        let x = f.id("x")
+        let y = f.id("y")
+        f.model.selectTab(id: x)
+        #expect(f.model.openInSplitView(tabID: y))
+        f.model.selectTab(id: f.id("before"))
+        f.model.pasteboard = NSPasteboard.withUniqueName()
+        defer { f.model.pasteboard.releaseGlobally() }
+        let h = SidebarDragHarness(f)
+        defer { h.close() }
+        let split = try #require(h.named("browser.sidebar.split.\(x)") as? BrowserNativeSidebarRowNSView)
+        let menu = try #require(split.menuProvider)
+        let row = menu()
+        let pane = try #require(row.item(withTitle: "x")?.submenu)
+        #expect(pane.item(withTitle: BrowserStrings.tabShareAction)?.submenu != nil)
+        #expect(pane.item(withTitle: BrowserStrings.tabMenuMuteAction)?.isEnabled == false)
+        #expect(row.item(withTitle: BrowserStrings.tabDuplicateAction)?.isEnabled == true)
+        let move = try #require(row.item(withTitle: BrowserStrings.tabMoveToSpaceAction)?.submenu)
+        #expect(move.item(withTitle: "Space")?.state == .on)
+        #expect(move.item(withTitle: "Other")?.state == .off)
+        #expect(move.item(withTitle: BrowserStrings.menuNewSpaceEllipsis) != nil)
+        let markdown = pane.indexOfItem(withTitle: BrowserStrings.splitCopyMarkdown)
+        try #require(markdown >= 0)
+        pane.performActionForItem(at: markdown)
+        #expect(f.model.pasteboard.string(forType: .string) == "[x](https://x.example)")
+        #expect(f.model.selectedTabID == f.id("before"))
+        f.model.setTabMuted(true, id: x)
+        #expect(menu()
+            .item(withTitle: "x")?
+            .submenu?
+            .item(withTitle: BrowserStrings.tabMenuUnmuteAction)?
+            .isEnabled == true)
+        #expect(f.model.temporaryTabIDsAbove(id: y) == [f.id("before")])
+        #expect(f.model.hasTabsBelow(id: x))
+        f.model.closeTabsBelow(id: x)
+        #expect(f.names(f.model.temporaryTabs) == ["before", "x", "y"])
+        #expect(menu().item(withTitle: BrowserStrings.tabArchiveTabsBelowAction)?.isEnabled == false)
+        f.model.closeTemporaryTabsAbove(id: y)
+        #expect(f.model.splitPaneTabIDs(forTabID: y) == [x, y])
+        #expect(f.model.temporaryTabs.map(\.id) == [x, y])
+        #expect(menu().item(withTitle: BrowserStrings.tabArchiveOtherTabsAction)?.isEnabled == false)
+        #expect(f.pinnedNames() == ["a", "b"])
+        let others = row.indexOfItem(withTitle: BrowserStrings.tabArchiveOtherTabsAction)
+        try #require(others >= 0)
+        #expect(f.model.separateTabFromSplit(tabID: y))
+        row.performActionForItem(at: others)
+        #expect(f.model.temporaryTabs.map(\.id) == [x, y], "A stale menu cannot archive the other pane")
+    }
+
     /// A Split View shows as one row with a chip per pane at its first
     /// member; dragging that row moves the whole split.
     @Test func splitRowShowsPanesAsChipsAndDragsAsOneGroup() async throws {

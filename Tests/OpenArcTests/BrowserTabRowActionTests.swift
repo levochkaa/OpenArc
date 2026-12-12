@@ -359,6 +359,53 @@ import Testing
         #expect(!row.folderIcon.showsIcon)
     }
 
+    @Test func duplicateSplitCopiesLayoutAndFocusIntoAnIndependentTodayRow() throws {
+        let f = SidebarDragFixture(temporary: ["x", "y", "z"])
+        let x = f.id("x")
+        let y = f.id("y")
+        f.model.selectTab(id: x)
+        #expect(f.model.openInSplitView(tabID: y))
+        let original = try #require(f.model.selectedSplitGroup)
+        #expect(f.model.setSplitOrientation(.vertical, groupID: original.id))
+        #expect(f.model.setSplitFractions([0.4, 0.6], groupID: original.id))
+        #expect(f.model.setSplitTitle("Reading", groupID: original.id))
+        #expect(f.model.setSplitIcon("book", groupID: original.id))
+        f.model.selectTab(id: f.id("z"))
+        #expect(f.model.duplicateSplit(containingTabID: x))
+        f.driver.flushPendingCreateEvents()
+        let copy = try #require(f.model.selectedSplitGroup)
+        let ids = f.model.splitPaneTabIDs(of: copy)
+        #expect(copy.id != original.id)
+        #expect(Set(copy.tabSyncIDs).isDisjoint(with: original.tabSyncIDs))
+        #expect(copy.orientation == .vertical && copy.fractions == [0.4, 0.6])
+        #expect(copy.title == "Reading" && copy.systemImageName == "book")
+        #expect(f.model.selectedTabID == ids.last)
+        #expect(f.model.temporaryTabs.map(\.id) == [x, y] + ids + [f.id("z")])
+        #expect(f.model.temporaryTabs.filter { ids.contains($0.id) }.map(\.urlString) == [
+            "https://x.example",
+            "https://y.example",
+        ])
+        #expect(f.model.splitPaneTabIDs(forTabID: x) == [x, y])
+    }
+
+    @Test func newSpaceOnlyTakesItsSplitOnCommit() throws {
+        let f = SidebarDragFixture(temporary: ["x", "y", "z"])
+        let x = f.id("x")
+        let y = f.id("y")
+        f.model.selectTab(id: x)
+        #expect(f.model.openInSplitView(tabID: y))
+        let group = try #require(f.model.selectedSplitGroup)
+        f.model.beginCreatingSpace(movingSplitID: group.id)
+        f.model.cancelCreatingSpace()
+        #expect(f.model.temporaryTabs.map(\.id) == [x, y, f.id("z")])
+        f.model.beginCreatingSpace(movingSplitID: group.id)
+        f.model.updateSpaceCreationDraft { $0.title = "Reading" }
+        #expect(f.model.commitCreatingSpace())
+        #expect(f.model.temporaryTabs.map(\.id) == [x, y])
+        #expect(f.model.splitGroup(containingTabID: x)?.id == group.id)
+        #expect(f.model.tabs.first { $0.id == f.id("z") }?.spaceID == "s")
+    }
+
     @Test func aSplitMovesToAnotherSpaceWholeAndArchivesAsOneItem() throws {
         let f = SidebarDragFixture(temporary: ["x", "y", "z"])
         let x = f.id("x")

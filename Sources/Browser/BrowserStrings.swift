@@ -3307,6 +3307,16 @@ enum BrowserStrings {
         comment: "Context menu title for archiving a tab.",
     )
 
+    static let splitTabOptions = NSLocalizedString("browser.split.tab_options", comment: "Heading over the pane menus.")
+    static let splitAddTab = NSLocalizedString("browser.split.add_tab", comment: "Add another pane to this split.")
+    static let splitSeparatePane = NSLocalizedString(
+        "browser.split.separate_pane",
+        comment: "Take this pane out of the split.",
+    )
+    static let splitCopyMarkdown = NSLocalizedString(
+        "browser.split.copy_markdown",
+        comment: "Copy this pane's link as Markdown.",
+    )
     static let splitRenameAction = NSLocalizedString(
         "browser.split.rename_action",
         comment: "Split View row menu item and prompt title that names the split.",

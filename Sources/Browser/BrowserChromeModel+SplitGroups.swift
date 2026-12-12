@@ -37,6 +37,41 @@ extension BrowserChromeModel {
         splitGroup(containingTabID: tabID).map { splitPaneTabIDs(of: $0) } ?? [tabID]
     }
 
+    /// Duplicate the row into Today. Pane order can differ from the order of the sidebar slots.
+    @discardableResult func duplicateSplit(containingTabID tabID: String) -> Bool {
+        guard let group = splitGroup(containingTabID: tabID) else { return false }
+        let panes = splitPaneTabIDs(of: group)
+        guard panes.count == group.tabSyncIDs.count, panes.allSatisfy({ canDuplicateTab(id: $0) }) else { return false }
+        let index = temporaryTabs.lastIndex { panes.contains($0.id) }.map { $0 + 1 } ?? 0
+        var copies = [Tab]()
+        changingTabRowsTogether {
+            for id in panes {
+                guard let source = tabs.first(where: { $0.id == id }),
+                      let copyID = openTabCopy(of: source, makeActive: false),
+                      let copy = tabs.first(where: { $0.id == copyID })
+                else {
+                    // A plugin may have stopped a later pane. Never leave half a split.
+                    for tab in copies {
+                        closeTab(id: tab.id, forceClose: true, registersUndo: false, reason: .structuralRemoval)
+                    }
+                    copies.removeAll()
+                    return
+                }
+                copies.append(copy)
+            }
+            moveTabs(withIDs: Set(copies.map(\.id)), toPlacement: .temporary, atSectionIndex: index)
+            let focused = group.focusedTabSyncID.flatMap { group.tabSyncIDs.firstIndex(of: $0) } ?? 0
+            splitGroups.append(SplitGroup(
+                id: UUID().uuidString, tabSyncIDs: copies.map(\.syncID),
+                orientation: group.orientation, fractions: group.fractions, focusedTabSyncID: copies[focused].syncID,
+                title: group.title, systemImageName: group.systemImageName,
+            ))
+            selectTab(id: copies[focused].id)
+            persistSplitGroupChange()
+        }
+        return !copies.isEmpty
+    }
+
     /// Applies the membership rules to the raw groups without mutating them.
     func validatedSplitGroups() -> [SplitGroup] {
         guard !splitGroups.isEmpty else { return [] }

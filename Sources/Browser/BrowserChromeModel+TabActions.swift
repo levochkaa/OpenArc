@@ -13,10 +13,7 @@ extension BrowserChromeModel {
     /// Space and app tiles can be duplicated, since new tabs open there.
     @discardableResult func duplicateTab(id: String) -> String? {
         guard canDuplicateTab(id: id), let tab = tabs.first(where: { $0.id == id }),
-              let url = URL(string: tab.urlString)
-        else { return nil }
-        openURLInNewTab(url)
-        guard let newID = selectedTabID, newID != id else { return nil }
+              let newID = openTabCopy(of: tab) else { return nil }
         let siblings = temporaryTabs.map(\.id).filter { $0 != newID }
         let index = tab.placement == .temporary ? siblings.firstIndex(of: id).map { $0 + 1 } ?? 0 : 0
         moveTab(withID: newID, toPlacement: .temporary, atSectionIndex: index)
@@ -165,10 +162,7 @@ extension BrowserChromeModel {
     /// to its pinned page, staying selected. The moved page loads anew.
     @discardableResult func separateFromPinnedTab(id: String) -> String? {
         guard canCreateTab, let tab = tabs.first(where: { $0.id == id }), tab.canResetToPinnedURL,
-              tab.spaceID == selectedSpaceID, let url = URL(string: tab.urlString)
-        else { return nil }
-        openURLInNewTab(url)
-        guard let newID = selectedTabID, newID != id else { return nil }
+              tab.spaceID == selectedSpaceID, let newID = openTabCopy(of: tab) else { return nil }
         moveTab(withID: newID, toPlacement: .temporary, atSectionIndex: 0)
         guard resetPinnedTabToPinnedURL(id: id) else { return nil }
         return newID
@@ -323,9 +317,8 @@ extension BrowserChromeModel {
     /// Temporary tabs of the row's Space above it; its own split counts as itself.
     func temporaryTabIDsAbove(id: String) -> [String] {
         let ids = temporaryTabIDs(inSpaceOf: id)
-        guard let index = ids.firstIndex(of: id) else { return [] }
         let own = Set(splitPaneTabIDs(forTabID: id))
-        return ids[..<index].filter { !own.contains($0) }
+        return Array(ids.prefix { !own.contains($0) })
     }
 
     /// Every other temporary tab of the row's Space, keeping its own split.

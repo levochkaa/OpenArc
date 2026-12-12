@@ -1773,6 +1773,12 @@ enum BrowserWindowMode: Equatable {
         createTab(withURLString: url.absoluteString, placesAtTop: atTop)
     }
 
+    /// A plugin may decline the copy. The selected tab is not evidence that a new one opened.
+    func openTabCopy(of tab: Tab, makeActive: Bool = true) -> String? {
+        guard let url = tab.pageURL else { return nil }
+        return createTab(withURLString: url.absoluteString, makeActive: makeActive)
+    }
+
     /// Tidy Tabs: the Space's Today tabs go into the given groups, in their
     /// order and under their headings; the rest, folders included, stay above
     /// them as they were. One Undo puts the order back.
@@ -2515,9 +2521,9 @@ enum BrowserWindowMode: Equatable {
     }
 
     /// Opens the sidebar page that sets up a Space. Nothing changes until it is created.
-    func beginCreatingSpace() {
+    func beginCreatingSpace(movingSplitID: String? = nil) {
         guard supportsSpaces, !isShuttingDown, spaceCreationDraft == nil else { return }
-        spaceCreationDraft = BrowserSpaceCreationDraft()
+        spaceCreationDraft = BrowserSpaceCreationDraft(movingSplitID: movingSplitID)
     }
 
     func updateSpaceCreationDraft(_ change: (inout BrowserSpaceCreationDraft) -> Void) {
@@ -2547,6 +2553,12 @@ enum BrowserWindowMode: Equatable {
             spaceProfilesByID[space.id] = created
         } else if draft.profileDirectory != profileDirectories?.windowProfile {
             spaceProfilesByID[space.id] = draft.profileDirectory
+        }
+        if let splitID = draft.movingSplitID,
+           let group = validatedSplitGroups().first(where: { $0.id == splitID }),
+           let first = splitPaneTabIDs(of: group).first
+        {
+            moveSplitToSpace(containingTabID: first, spaceID: space.id)
         }
         selectSpace(id: space.id)
         BrowserTelemetry.captureUsage(.spaceCreated, properties: telemetryProperties)
@@ -3959,12 +3971,17 @@ enum BrowserWindowMode: Equatable {
 
     /// Copy URL as Markdown: `[title](url)` for the selected tab.
     @discardableResult func copySelectedTabLinkAsMarkdown() -> Bool {
-        guard let selectedTab, !selectedTab.urlString.isEmpty else { return false }
+        guard let selectedTabID else { return false }
+        return copyTabLinkAsMarkdown(forTabID: selectedTabID)
+    }
+
+    @discardableResult func copyTabLinkAsMarkdown(forTabID tabID: String) -> Bool {
+        guard let tab = tabs.first(where: { $0.id == tabID }), !tab.urlString.isEmpty else { return false }
         pasteboard.clearContents()
         return pasteboard.setString(
             BrowserMarkdownLink.text(
-                title: selectedTab.displayTitle,
-                urlString: BrowserTrackingParameters.cleaned(selectedTab.urlString),
+                title: tab.displayTitle,
+                urlString: BrowserTrackingParameters.cleaned(tab.urlString),
             ),
             forType: .string,
         )
@@ -5952,7 +5969,7 @@ enum BrowserWindowMode: Equatable {
         return profileDirectories.createNamedProfile(name)
     }
 
-    @discardableResult private func archiveTab(id: String) -> Bool {
+    @discardableResult func archiveTab(id: String) -> Bool {
         guard let tab = tabs.first(where: { $0.id == id }) else {
             return false
         }
@@ -7702,11 +7719,9 @@ enum BrowserWindowMode: Equatable {
 
     private func tabIDsBelowInSidebarOrder(forTabID tabID: String) -> [String] {
         let sidebarTabIDs = (appTabs + spacePinnedTabs + temporaryTabs).map(\.id)
-        guard let tabIndex = sidebarTabIDs.firstIndex(of: tabID) else {
-            return []
-        }
-
-        return Array(sidebarTabIDs.dropFirst(tabIndex + 1))
+        let own = Set(splitPaneTabIDs(forTabID: tabID))
+        guard let index = sidebarTabIDs.firstIndex(where: own.contains) else { return [] }
+        return sidebarTabIDs.dropFirst(index + 1).filter { !own.contains($0) }
     }
 
     private func applyCreatedTabContext(_ context: PendingCreatedTabContext, toTabID tabID: String) {
