@@ -538,6 +538,80 @@ impl DirectXRenderer {
             .context("Failed to build RgbaImage from staging readback")
     }
 
+    /// Renders `scene`, of `size`, into a texture of its own with the window's pipelines and atlas, and reads it
+    /// back as RGBA: a scene drawn off screen, sized apart from the window, presenting nothing. The window's own
+    /// target, depth buffer and viewport come back once it is drawn.
+    pub(crate) fn render_scene_to_image(
+        &mut self,
+        scene: &Scene,
+        size: Size<DevicePixels>,
+    ) -> Result<image::RgbaImage> {
+        anyhow::ensure!(
+            !self.skip_draws,
+            "no offscreen image while recovering from a lost device"
+        );
+        anyhow::ensure!(
+            size.width.0 > 0 && size.height.0 > 0,
+            "invalid offscreen image size: {size:?}"
+        );
+        let (width, height) = (size.width.0 as u32, size.height.0 as u32);
+        let device = self
+            .devices
+            .as_ref()
+            .context("devices missing")?
+            .device
+            .clone();
+        let texture = unsafe {
+            let desc = D3D11_TEXTURE2D_DESC {
+                Width: width,
+                Height: height,
+                MipLevels: 1,
+                ArraySize: 1,
+                Format: RENDER_TARGET_FORMAT,
+                SampleDesc: DXGI_SAMPLE_DESC {
+                    Count: 1,
+                    Quality: 0,
+                },
+                Usage: D3D11_USAGE_DEFAULT,
+                BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32,
+                CPUAccessFlags: 0,
+                MiscFlags: 0,
+            };
+            let mut output = None;
+            device.CreateTexture2D(&desc, None, Some(&mut output))?;
+            output.context("creating the offscreen texture")?
+        };
+        let mut view = None;
+        unsafe { device.CreateRenderTargetView(&texture, None, Some(&mut view))? };
+        let (depth_texture, depth_view) =
+            create_depth_stencil_texture_and_view(&device, width, height)?;
+        let viewport = D3D11_VIEWPORT {
+            TopLeftX: 0.0,
+            TopLeftY: 0.0,
+            Width: width as f32,
+            Height: height as f32,
+            MinDepth: 0.0,
+            MaxDepth: 1.0,
+        };
+        // The offscreen target stands in for the window's while the scene is drawn.
+        let resources = self.resources.as_mut().context("resources missing")?;
+        let window_target = std::mem::replace(&mut resources.render_target, Some(texture.clone()));
+        let window_view = std::mem::replace(&mut resources.render_target_view, view);
+        let window_depth = std::mem::replace(&mut resources.depth_stencil_texture, depth_texture);
+        let window_depth_view = std::mem::replace(&mut resources.depth_stencil_view, depth_view);
+        let window_viewport = std::mem::replace(&mut resources.viewport, viewport);
+        let rendered = self.render(scene, WindowBackgroundAppearance::Transparent);
+        let resources = self.resources.as_mut().context("resources missing")?;
+        resources.render_target = window_target;
+        resources.render_target_view = window_view;
+        resources.depth_stencil_texture = window_depth;
+        resources.depth_stencil_view = window_depth_view;
+        resources.viewport = window_viewport;
+        rendered?;
+        let devices = self.devices.as_ref().context("devices missing")?;
+        read_bgra_texture(&devices.device, &devices.device_context, &texture)
+    }
+
     fn set_viewport_depth_range(&self, minimum_depth: f32, maximum_depth: f32) -> Result<()> {
         let devices = self.devices.as_ref().context("devices missing")?;
         let resources = self.resources.as_ref().context("resources missing")?;
@@ -1456,6 +1530,56 @@ fn set_viewport(device_context: &ID3D11DeviceContext, width: f32, height: f32) -
 }
 
 #[inline]
+/// Copies a BGRA texture to the CPU through a staging copy, as RGBA.
+fn read_bgra_texture(
+    device: &ID3D11Device,
+    context: &ID3D11DeviceContext,
+    texture: &ID3D11Texture2D,
+) -> Result<image::RgbaImage> {
+    let mut desc = D3D11_TEXTURE2D_DESC::default();
+    unsafe { texture.GetDesc(&mut desc) };
+    let (width, height) = (desc.Width, desc.Height);
+    let staging_desc = D3D11_TEXTURE2D_DESC {
+        Usage: D3D11_USAGE_STAGING,
+        BindFlags: 0,
+        CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32,
+        MiscFlags: 0,
+        MipLevels: 1,
+        ArraySize: 1,
+        SampleDesc: DXGI_SAMPLE_DESC {
+            Count: 1,
+            Quality: 0,
+        },
+        ..desc
+    };
+    let mut staging: Option<ID3D11Texture2D> = None;
+    unsafe { device.CreateTexture2D(&staging_desc, None, Some(&mut staging))? };
+    let staging = staging.context("creating the staging texture")?;
+    unsafe { context.CopyResource(&staging, texture) };
+    let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+    unsafe { context.Map(&staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))? };
+    let row_bytes = (width as usize) * 4;
+    let mut pixels = vec![0u8; row_bytes * height as usize];
+    // SAFETY: the mapping holds `RowPitch * height` readable bytes with `RowPitch >= row_bytes`, and `pixels` is a
+    // fresh buffer of `row_bytes * height`.
+    unsafe {
+        let source = mapped.pData as *const u8;
+        for row in 0..height as usize {
+            std::ptr::copy_nonoverlapping(
+                source.add(row * mapped.RowPitch as usize),
+                pixels.as_mut_ptr().add(row * row_bytes),
+                row_bytes,
+            );
+        }
+        context.Unmap(&staging, 0);
+    }
+    for pixel in pixels.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+    }
+    image::RgbaImage::from_raw(width, height, pixels)
+        .context("the offscreen image has the wrong size")
+}
+
 fn create_depth_stencil_texture_and_view(
     device: &ID3D11Device,
     width: u32,

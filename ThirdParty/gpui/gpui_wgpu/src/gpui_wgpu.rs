@@ -4,6 +4,8 @@ mod wgpu_context;
 mod wgpu_renderer;
 
 pub use cosmic_text_system::*;
+/// The picture an offscreen render reads back (`WgpuRenderer::render_scene_to_image`).
+pub use image::RgbaImage;
 pub use wgpu;
 pub use wgpu_atlas::*;
 pub use wgpu_context::*;

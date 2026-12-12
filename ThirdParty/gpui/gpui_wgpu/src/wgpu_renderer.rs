@@ -1086,6 +1086,51 @@ impl WgpuRenderer {
         self.max_texture_size
     }
 
+    /// Renders `scene`, of `size`, into a texture of its own with the window's pipelines and atlas, and reads it
+    /// back: a scene drawn off screen, sized apart from the window, presenting nothing.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn render_scene_to_image(
+        &mut self,
+        scene: &Scene,
+        size: Size<DevicePixels>,
+    ) -> anyhow::Result<image::RgbaImage> {
+        let format = self.surface_config.format;
+        let core = self
+            .core_mut()
+            .ok_or_else(|| anyhow::anyhow!("the renderer has no device"))?;
+        anyhow::ensure!(
+            size.width.0 > 0
+                && size.height.0 > 0
+                && size.width.0 as u32 <= core.max_texture_size
+                && size.height.0 as u32 <= core.max_texture_size,
+            "invalid offscreen image size: {size:?}"
+        );
+        let texture = core
+            .resources
+            .device
+            .create_texture(&wgpu::TextureDescriptor {
+                label: Some("offscreen_image"),
+                size: wgpu::Extent3d {
+                    width: size.width.0 as u32,
+                    height: size.height.0 as u32,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        core.render_frame(scene, &view, size, wgpu::Color::TRANSPARENT)?;
+        let bgra = matches!(
+            format,
+            wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb
+        );
+        read_texture(&core.resources, &texture, bgra)
+    }
+
     pub fn draw(&mut self, scene: &Scene) -> bool {
         #[cfg(target_family = "wasm")]
         if self.device_lost() {
@@ -2516,6 +2561,90 @@ impl gpui::PlatformHeadlessRenderer for WgpuHeadlessRenderer {
     fn sprite_atlas(&self) -> Arc<dyn gpui::PlatformAtlas> {
         self.core.atlas.clone()
     }
+}
+
+/// Copies a rendered texture back to the CPU as RGBA, its rows unpadded.
+#[cfg(not(target_family = "wasm"))]
+fn read_texture(
+    resources: &WgpuResources,
+    texture: &wgpu::Texture,
+    bgra: bool,
+) -> anyhow::Result<image::RgbaImage> {
+    let (width, height) = (texture.width(), texture.height());
+    let bytes_per_row = width * 4;
+    let padded_bytes_per_row = bytes_per_row.next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+    let buffer_size = u64::from(padded_bytes_per_row) * u64::from(height);
+    anyhow::ensure!(
+        buffer_size <= resources.device.limits().max_buffer_size,
+        "offscreen image of {buffer_size} bytes exceeds the maximum buffer size"
+    );
+    let buffer = resources.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("offscreen_image_readback"),
+        size: buffer_size,
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = resources
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("offscreen_image_readback"),
+        });
+    encoder.copy_texture_to_buffer(
+        wgpu::TexelCopyTextureInfo {
+            texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(padded_bytes_per_row),
+                rows_per_image: Some(height),
+            },
+        },
+        wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+    );
+    let submission = resources.queue.submit(std::iter::once(encoder.finish()));
+    let (sender, receiver) = std::sync::mpsc::channel();
+    buffer
+        .slice(..)
+        .map_async(wgpu::MapMode::Read, move |result| {
+            sender.send(result).ok();
+        });
+    resources
+        .device
+        .poll(wgpu::PollType::Wait {
+            submission_index: Some(submission),
+            timeout: Some(std::time::Duration::from_secs(30)),
+        })
+        .map_err(|error| anyhow::anyhow!("offscreen image never finished: {error}"))?;
+    receiver
+        .recv_timeout(std::time::Duration::from_secs(30))
+        .map_err(|error| anyhow::anyhow!("offscreen image never mapped: {error}"))?
+        .map_err(|error| anyhow::anyhow!("offscreen image did not map: {error}"))?;
+    let mapped = buffer.slice(..).get_mapped_range()?;
+    let mut pixels = Vec::with_capacity((bytes_per_row * height) as usize);
+    for row in mapped
+        .chunks_exact(padded_bytes_per_row as usize)
+        .take(height as usize)
+    {
+        pixels.extend_from_slice(&row[..bytes_per_row as usize]);
+    }
+    drop(mapped);
+    buffer.unmap();
+    if bgra {
+        for pixel in pixels.chunks_exact_mut(4) {
+            pixel.swap(0, 2);
+        }
+    }
+    image::RgbaImage::from_raw(width, height, pixels)
+        .ok_or_else(|| anyhow::anyhow!("offscreen image has the wrong size"))
 }
 
 fn instance_range(range: Range<usize>) -> Range<u32> {

@@ -1084,6 +1084,17 @@ impl PlatformWindow for WindowsWindow {
             .set(Some(callback));
     }
 
+    fn render_scene_to_image(
+        &self,
+        scene: &Scene,
+        size: Size<DevicePixels>,
+    ) -> Result<image::RgbaImage> {
+        self.state
+            .renderer
+            .borrow_mut()
+            .render_scene_to_image(scene, size)
+    }
+
     fn draw(&self, scene: &Scene) {
         self.state
             .renderer

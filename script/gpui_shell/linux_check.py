@@ -124,6 +124,14 @@ class Linux(Driver):
             f"pkill -f '^dbus-daemon --config-file=/usr/share/dbus-1/session.conf --address=unix:path={BUS}'",
             check=False)
 
+    def data_file(self, name: str) -> tuple[str, str]:
+        path = f"{self.home}/openarc-desktop/parity-data/{name}"
+        return path, path
+
+    def host_file_head(self, path: str) -> str:
+        return ssh(f"stat -c %s {shlex.quote(path)} 2>/dev/null && head -c 8 {shlex.quote(path)} | od -An -tx1 | tr -d ' \n'",
+                   check=False).replace("\n", " ")
+
     def close_app_window(self, title: str) -> None:
         # The app's own Chrome, started with its folder.
         ssh("pkill -f -- '--web-app-bundle=' || true", check=False)

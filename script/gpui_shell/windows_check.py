@@ -186,6 +186,13 @@ class Windows(Driver):
                      f"printf '%s' {shlex.quote(text)} > {shlex.quote(target)}")
         return f"{FOLDER}\\{DATA}\\import-home"
 
+    def data_file(self, name: str) -> tuple[str, str]:
+        return f"{FOLDER}\\{DATA}\\{name}", f"{MOUNT}/{DATA}/{name}"
+
+    def host_file_head(self, path: str) -> str:
+        return ssh(WSL, f"stat -c %s {shlex.quote(path)} 2>/dev/null && head -c 8 {shlex.quote(path)} | od -An -tx1 | "
+                        "tr -d ' \\n'", check=False).replace("\n", " ")
+
     def close_app_window(self, title: str) -> None:
         self.close_system_dialog(title)
         time.sleep(3)

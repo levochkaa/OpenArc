@@ -173,6 +173,15 @@ class Driver:
         return subprocess.Popen(self.agent_command(arguments), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, errors="replace")
 
+    def data_file(self, name: str) -> tuple[str, str]:
+        """A file in the run's data folder: its path as the shell names it, and as the host's shell (`host_file`)
+        reads it."""
+        raise NotImplementedError
+
+    def host_file_head(self, path: str) -> str:
+        """The size of the file at `path` (a `data_file`'s second path) and its first bytes, as `<size> <hex>`."""
+        raise NotImplementedError
+
     def close_app_window(self, title: str) -> None:
         """Closes the window of an installed site's app, which runs in a process of its own."""
         raise NotImplementedError
@@ -304,6 +313,7 @@ def scenario(driver: Driver) -> list[Step]:
         *import_steps(driver),
         *web_app_steps(driver, open_location),
         *profile_steps(driver, open_location),
+        *easel_steps(driver),
         *(ladybird_steps(driver, open_location, find) if getattr(driver, "ladybird", False) else []),
         *chat_steps(driver),
     ]
@@ -495,6 +505,30 @@ def import_steps(driver: Driver) -> list[Step]:
     if driver.name == "windows":
         steps.append(("import-arc", start("arc"), imported("Imported 1 Spaces with 1 pinned tabs and 1 folders")))
     return steps
+
+
+def easel_steps(driver: Driver) -> list[Step]:
+    """An Easel drawn into a picture off screen (Save as Image…, Copy as Image): the window's renderer draws the scene
+    into a texture of its own, which the control file's `easel-picture` writes as a PNG."""
+    shell_path, host_path = driver.data_file("easel-picture.png")
+    written: dict[str, str] = {}
+
+    def picture():
+        written["answer"] = driver.command(f"easel-picture {shell_path}", timeout=30)
+
+    def a_png(state: dict) -> list[str]:
+        if written.get("answer") != "ok":
+            return [f"easel-picture answered {written.get('answer')!r}"]
+        head = driver.host_file_head(host_path).split()
+        if len(head) != 2 or int(head[0]) < 2000 or not head[1].startswith("89504e47"):
+            return [f"the picture is {head!r}"]
+        return []
+
+    return [
+        ("easel-new", lambda: driver.command("action openarc::NewEasel"),
+         dict(url=lambda url: (url or "").startswith("openarc://easel/"))),
+        ("easel-picture", picture, a_png),
+    ]
 
 
 def profile_steps(driver: Driver, open_location) -> list[Step]:

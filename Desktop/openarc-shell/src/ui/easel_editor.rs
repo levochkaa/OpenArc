@@ -2602,12 +2602,11 @@ impl EaselView {
     fn show_share_menu(&mut self, position: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         use openarc_native::MenuItem;
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
-        // The Easel is drawn into a picture off screen, which GPUI does on the Mac.
-        let draws = cfg!(target_os = "macos");
+        // The Easel is drawn into a picture off screen on every system; the system's share picker is the Mac's.
         let items = [
-            MenuItem::new("Share via…", draws),
-            MenuItem::new("Save as Image…", draws),
-            MenuItem::new("Copy as Image", draws),
+            MenuItem::new("Share via…", cfg!(target_os = "macos")),
+            MenuItem::new("Save as Image…", true),
+            MenuItem::new("Copy as Image", true),
         ];
         cx.spawn_in(window, async move |this, cx| {
             let Some(chosen) = anchor.show(cx, position, &items).await else { return };
@@ -2632,7 +2631,8 @@ impl EaselView {
                 crate::platform::share(window, self.share_bounds.get(), &url);
             }
             1 => {
-                let directory = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
+                let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+                let directory = std::env::var_os(home).map(std::path::PathBuf::from).unwrap_or_default();
                 let panel = crate::ui::dialogs::FilePanel { types: &["public.png"], title: "", message: "" };
                 let chosen = crate::ui::dialogs::save_path(window, cx, &name, &panel, &directory);
                 cx.spawn(async move |_, _| {
