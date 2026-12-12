@@ -694,6 +694,16 @@
 "browser.settings.profiles.backup_failed" = "Backup failed: %@";
 "browser.settings.default_browser.prompt" = "OpenArc works best as your default browser";
 "browser.settings.default_browser.action" = "Set OpenArc as default";
+"browser.settings.default_browser.ask_again" = "Ask again if OpenArc isn't the default";
+"browser.default_browser.try.title" = "Try OpenArc as your default browser for a week?";
+"browser.default_browser.try.message" = "Links from other apps will open in OpenArc. After a week, OpenArc asks once whether to keep it.";
+"browser.default_browser.try.action" = "Try for a Week";
+"browser.default_browser.not_now" = "Not Now";
+"browser.default_browser.keep.title" = "Keep OpenArc as your default browser?";
+"browser.default_browser.keep.message" = "OpenArc has opened your links for a week.";
+"browser.default_browser.keep.action" = "Keep";
+"browser.default_browser.switch_back" = "Switch Back";
+"browser.default_browser.switch_back.windows" = "Default Apps…";
 "browser.settings.profiles.new_profile" = "New Profile";
 "browser.settings.profiles.rename" = "Rename…";
 "browser.settings.profiles.rename_prompt.title" = "Rename Profile";

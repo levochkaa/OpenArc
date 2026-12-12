@@ -4082,6 +4082,51 @@ enum BrowserStrings {
         comment: "Settings row button title for setting OpenArc as default.",
     )
 
+    static let settingsDefaultBrowserAskAgain = NSLocalizedString(
+        "browser.settings.default_browser.ask_again",
+        comment: "Settings switch: whether OpenArc asks again to be the default browser after the welcome's step was skipped.",
+    )
+
+    static let defaultBrowserTryTitle = NSLocalizedString(
+        "browser.default_browser.try.title",
+        comment: "Question asked a day after the welcome's default browser step was skipped.",
+    )
+
+    static let defaultBrowserTryMessage = NSLocalizedString(
+        "browser.default_browser.try.message",
+        comment: "Text under the question to try OpenArc as the default browser for a week.",
+    )
+
+    static let defaultBrowserTryAction = NSLocalizedString(
+        "browser.default_browser.try.action",
+        comment: "Button: make OpenArc the default browser for a week's trial.",
+    )
+
+    static let defaultBrowserNotNow = NSLocalizedString(
+        "browser.default_browser.not_now",
+        comment: "Button: do not make OpenArc the default browser, and do not ask again.",
+    )
+
+    static let defaultBrowserKeepTitle = NSLocalizedString(
+        "browser.default_browser.keep.title",
+        comment: "Question asked after a week's trial as the default browser.",
+    )
+
+    static let defaultBrowserKeepMessage = NSLocalizedString(
+        "browser.default_browser.keep.message",
+        comment: "Text under the question whether to keep OpenArc as the default browser.",
+    )
+
+    static let defaultBrowserKeepAction = NSLocalizedString(
+        "browser.default_browser.keep.action",
+        comment: "Button: keep OpenArc as the default browser.",
+    )
+
+    static let defaultBrowserSwitchBack = NSLocalizedString(
+        "browser.default_browser.switch_back",
+        comment: "Button: make the browser used before the trial the default again.",
+    )
+
     static let settingsSearch = NSLocalizedString(
         "browser.settings.search",
         comment: "Search settings section title.",

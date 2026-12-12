@@ -80,6 +80,14 @@ NSMenuDelegate, NSUserInterfaceValidations {
     private let shortcutStore = BrowserShortcutStore()
     private var batterySaverController: BrowserBatterySaverController?
     private let defaultBrowserService = BrowserDefaultBrowserService()
+    private lazy var defaultBrowserPrompter = BrowserDefaultBrowserPrompter(
+        preferences: userPreferencesStore,
+        service: defaultBrowserService,
+    ) { [weak self] in
+        guard let self, onboardingController == nil, webAppWindowSession == nil else { return nil }
+        return activeProfileWindowSession?.window
+    }
+
     private weak var setAsDefaultBrowserMenuItem: NSMenuItem?
     private var pendingNavigationURLs = [URL]()
     /// Shared links opened before a window could take them.
@@ -520,6 +528,9 @@ NSMenuDelegate, NSUserInterfaceValidations {
         BrowserTelemetry.captureUsage(.appBecameActive)
         if webAppConfiguration == nil {
             refreshSetAsDefaultBrowserMenuItem()
+            if hasReceivedBrowserContext {
+                defaultBrowserPrompter.checkNow()
+            }
         }
     }
 
@@ -673,6 +684,9 @@ NSMenuDelegate, NSUserInterfaceValidations {
         hasReceivedBrowserContext = true
         startAgentAccessObservation()
         presentOnboardingIfNeeded()
+        if webAppConfiguration == nil {
+            defaultBrowserPrompter.start()
+        }
         for chromeModel in allChromeModels {
             chromeModel.handleContextReady()
         }
@@ -1936,6 +1950,9 @@ NSMenuDelegate, NSUserInterfaceValidations {
             self?.userPreferencesStore.onboardingCompleted = true
             self?.onboardingController = nil
             self?.releaseWindowsHeldForOnboarding()
+            if !importOnly {
+                self?.defaultBrowserPrompter.welcomeFinished()
+            }
         }
         onboardingController = controller
         controller.show()

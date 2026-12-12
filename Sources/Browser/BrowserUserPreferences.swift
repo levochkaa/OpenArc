@@ -171,6 +171,10 @@ final class BrowserUserPreferencesStore: ObservableObject {
         static let agentApprovals = "browser.settings.agentApprovals"
         static let agentAutoApprove = "browser.settings.agentAutoApprove"
         static let onboardingCompleted = "browser.settings.onboardingCompleted"
+        static let defaultBrowserPromptsEnabled = "browser.settings.defaultBrowserPromptsEnabled"
+        static let defaultBrowserPromptStage = "browser.defaultBrowserPrompt.stage"
+        static let defaultBrowserPromptSince = "browser.defaultBrowserPrompt.since"
+        static let defaultBrowserPromptPrevious = "browser.defaultBrowserPrompt.previous"
         static let siteToolbarShowsFullURL = "browser.settings.siteToolbarShowsFullURL"
         static let chatButtonShown = "browser.settings.chatButtonShown"
         static let dictationEngine = "browser.settings.dictationEngine"
@@ -293,6 +297,12 @@ final class BrowserUserPreferencesStore: ObservableObject {
 
     @Published var onboardingCompleted: Bool {
         didSet { userDefaults.set(onboardingCompleted, forKey: Key.onboardingCompleted) }
+    }
+
+    /// Settings ▸ Accounts ▸ Default Browser: whether OpenArc asks again, at most twice, to be the default browser
+    /// after the welcome's step was passed over.
+    @Published var defaultBrowserPromptsEnabled: Bool {
+        didSet { userDefaults.set(defaultBrowserPromptsEnabled, forKey: Key.defaultBrowserPromptsEnabled) }
     }
 
     /// Off until the person turns it on: it lets local programs drive the browser. A Mac where OpenArc already
@@ -542,6 +552,30 @@ final class BrowserUserPreferencesStore: ObservableObject {
         }
     }
 
+    /// Where asking again to be the default browser stands (`core_default_browser_prompt_check`).
+    var defaultBrowserPromptState: CoreDefaultBrowserPromptState {
+        get {
+            CoreDefaultBrowserPromptState(
+                stage: coreDefaultBrowserPromptStageNamed(name: userDefaults
+                    .string(forKey: Key.defaultBrowserPromptStage)),
+                since: userDefaults.double(forKey: Key.defaultBrowserPromptSince),
+            )
+        }
+        set {
+            userDefaults.set(
+                coreDefaultBrowserPromptStageName(stage: newValue.stage),
+                forKey: Key.defaultBrowserPromptStage,
+            )
+            userDefaults.set(newValue.since, forKey: Key.defaultBrowserPromptSince)
+        }
+    }
+
+    /// The browser that opened links before a week's trial began, by its bundle identifier, for Switch Back.
+    var defaultBrowserPromptPrevious: String? {
+        get { userDefaults.string(forKey: Key.defaultBrowserPromptPrevious) }
+        set { userDefaults.set(newValue, forKey: Key.defaultBrowserPromptPrevious) }
+    }
+
     init(userDefaults: UserDefaults = .standard) {
         self.userDefaults = userDefaults
         self.automaticUpdatesEnabled = Self.loadBool(userDefaults, key: Key.automaticUpdatesEnabled, defaultValue: true)
@@ -571,6 +605,11 @@ final class BrowserUserPreferencesStore: ObservableObject {
         )
         self.bookmarksBarVisible = Self.loadBool(userDefaults, key: Key.bookmarksBarVisible, defaultValue: false)
         self.onboardingCompleted = Self.loadBool(userDefaults, key: Key.onboardingCompleted, defaultValue: false)
+        self.defaultBrowserPromptsEnabled = Self.loadBool(
+            userDefaults,
+            key: Key.defaultBrowserPromptsEnabled,
+            defaultValue: true,
+        )
         self.agentAccessEnabled = Self.loadBool(
             userDefaults,
             key: Key.agentAccessEnabled,

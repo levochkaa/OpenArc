@@ -2502,6 +2502,14 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   on Windows and Linux. Point `OPENARC_IMPORT_HOME` at `Core/openarc-core/tests/fixtures/arc-profile` to check both Mac
   interfaces, or pass `import arc <home>` to GPUI. Debug copies read the stand-in from `.openarc-test-keychain/Arc Safe
   Storage`.
+- Asking again to be the default browser (`BrowserDefaultBrowserPrompter`): `ui/default_browser_prompt.rs`. A
+  welcome closed without making OpenArc the default stores the stage `skipped` (`browser.defaultBrowserPrompt.stage`
+  and `.since`, the AppKit interface's keys); a day later, over a browser window with the keyboard, an alert asks
+  "Try OpenArc as your default browser for a week?" (Try for a Week, Not Now), and a week into the trial "Keep
+  OpenArc as your default browser?" (Keep, Switch Back). Switch Back requires a single previous handler for both
+  web schemes on macOS or all four web associations on Linux. Windows offers Default Apps… instead. Closing either
+  question leaves the system settings alone. The core records the question as done before it appears. Settings ▸
+  Accounts ▸ Default Browser ▸ "Ask again if OpenArc isn't the default" turns reminders off.
 - About (`BrowserAboutView`): `ui/about.rs`, 440 × 420 pt under a transparent 32 pt title bar, a quarter of the free
   height down the screen as `NSWindow.center` places it, the engine's version from the framework's Info.plist, the
   credits' links opening in a tab. Step `about` 4.1 % (the copies' names differ: "OpenArc Parity AppKit", "… GPUI").

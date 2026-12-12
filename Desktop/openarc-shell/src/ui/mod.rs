@@ -8,6 +8,7 @@ pub mod boost_editor;
 pub mod chat;
 pub mod chrome_button;
 pub mod dialogs;
+pub mod default_browser_prompt;
 pub mod code_editor;
 pub mod command_bar;
 pub mod downloads;
@@ -225,6 +226,9 @@ pub fn open_window(
     // The plugins that are on start with the browser's windows.
     crate::plugins::start(cx);
     onboarding::open_at_launch(is_new, cx);
+    if activate {
+        default_browser_prompt::start(cx);
+    }
     Ok(())
 }
 

@@ -151,7 +151,7 @@ pub fn install(cx: &mut App) {
     });
     cx.on_action(|_: &SetAsDefaultBrowser, cx| {
         if !openarc_native::settings::is_default_browser() {
-            openarc_native::settings::set_default_browser();
+            crate::ui::default_browser_prompt::make_default();
         }
         crate::ui::app_menu::refresh(cx);
     });

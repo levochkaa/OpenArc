@@ -73,6 +73,10 @@ struct OpenWindow(Option<WindowHandle<Onboarding>>);
 
 impl Global for OpenWindow {}
 
+pub(super) fn is_open(cx: &App) -> bool {
+    cx.try_global::<OpenWindow>().is_some_and(|open| open.0.is_some())
+}
+
 /// Opens the welcome when this launch should show it: forced with `--show-onboarding`, or not done yet and the
 /// session new (`is_new`: a tab at most). An existing session marks it done without showing it.
 pub fn open_at_launch(is_new: bool, cx: &mut App) {
@@ -148,9 +152,12 @@ fn open(import_only: bool, source: Option<CoreImportSource>, cx: &mut App) {
         ..WindowOptions::default()
     };
     match cx.open_window(options, |window, cx| {
-        window.on_window_should_close(cx, |_, cx| {
+        window.on_window_should_close(cx, move |_, cx| {
             cx.set_global(OpenWindow(None));
             prefs::set_flag(prefs::key::ONBOARDING_COMPLETED, true);
+            if !import_only {
+                crate::ui::default_browser_prompt::welcome_finished();
+            }
             true
         });
         cx.new(|cx| Onboarding::new(import_only, source, profiles, window, cx))
@@ -301,6 +308,9 @@ impl Onboarding {
             cx.notify();
         } else {
             prefs::set_flag(prefs::key::ONBOARDING_COMPLETED, true);
+            if self.steps.contains(&Step::DefaultBrowser) {
+                crate::ui::default_browser_prompt::welcome_finished();
+            }
             cx.set_global(OpenWindow(None));
             window.remove_window();
         }
@@ -1359,7 +1369,7 @@ impl Onboarding {
             ButtonStyle::Primary,
             true,
             cx.listener(|this, _, window, cx| {
-                openarc_native::settings::set_default_browser();
+                crate::ui::default_browser_prompt::make_default();
                 this.advance(window, cx);
             }),
         );

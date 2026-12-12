@@ -35,6 +35,7 @@ import UniformTypeIdentifiers
     )
 
     #expect(!service.isDefaultBrowser)
+    #expect(service.currentDefaultBrowser == nil)
 }
 
 @Test func defaultBrowserServiceSetsEveryConfiguredWebScheme() {
@@ -67,4 +68,53 @@ import UniformTypeIdentifiers
 
     #expect(service.setAsDefaultBrowser())
     #expect(contentTypes == ["public.html", "public.xhtml"])
+}
+
+@Test func defaultBrowserTrialRestoresOnlyAnExplicitChoice() {
+    var handlers = ["http": "example.previous", "https": "example.previous"]
+    var requests = [String]()
+    var viewers = [String]()
+    let service = BrowserDefaultBrowserService(
+        bundleIdentifier: "example.browser",
+        defaultHandlerLookup: { handlers[$0] },
+        defaultHandlerSetter: { scheme, browser in
+            requests.append(browser)
+            handlers[scheme] = browser
+            return noErr
+        },
+        defaultViewerSetter: { viewers.append($0.identifier) },
+    )
+    let previous = service.currentDefaultBrowser
+    #expect(previous == "example.previous")
+    #expect(service.setAsDefaultBrowser())
+    #expect(service.isDefaultBrowser)
+    let closed = coreDefaultBrowserPromptAnswered(ask: .keepAsDefault, button: nil, now: 1)
+    #expect(closed.change == .unchanged)
+    #expect(closed.state.stage == .done)
+    let back = coreDefaultBrowserPromptAnswered(ask: .keepAsDefault, button: 1, now: 2)
+    #expect(back.change == .switchBack)
+    if let previous, back.change == .switchBack {
+        #expect(service.setDefaultBrowser(previous))
+    }
+    #expect(requests == ["example.browser", "example.browser", "example.previous", "example.previous"])
+    #expect(service.currentDefaultBrowser == previous)
+    #expect(viewers == ["public.html", "public.xhtml"])
+}
+
+@Test func defaultBrowserReminderUsesTheSameKeysAcrossInterfaces() throws {
+    let defaults =
+        try #require(UserDefaults(suiteName: BrowserTestDefaults.suiteName("BrowserDefaultBrowser.reminder")))
+    defaults.set("skipped", forKey: "browser.defaultBrowserPrompt.stage")
+    defaults.set(1234.5, forKey: "browser.defaultBrowserPrompt.since")
+    let preferences = BrowserUserPreferencesStore(userDefaults: defaults)
+    #expect(preferences.defaultBrowserPromptsEnabled)
+    #expect(preferences.defaultBrowserPromptState.stage == .skipped)
+    #expect(preferences.defaultBrowserPromptState.since == 1234.5)
+    preferences.defaultBrowserPromptState = CoreDefaultBrowserPromptState(stage: .trial, since: 10000)
+    preferences.defaultBrowserPromptsEnabled = false
+    preferences.defaultBrowserPromptPrevious = "example.previous"
+    #expect(defaults.string(forKey: "browser.defaultBrowserPrompt.stage") == "trial")
+    #expect(defaults.double(forKey: "browser.defaultBrowserPrompt.since") == 10000)
+    #expect(defaults.string(forKey: "browser.defaultBrowserPrompt.previous") == "example.previous")
+    #expect(defaults.object(forKey: "browser.settings.defaultBrowserPromptsEnabled") as? Bool == false)
 }

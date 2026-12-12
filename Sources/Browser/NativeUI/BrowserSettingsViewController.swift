@@ -114,6 +114,7 @@ struct BrowserSettingsIcon {
         // Accounts
         "account.sync": .init("arrow.triangle.2.circlepath", .systemBlue),
         "default-browser": .init("globe", .systemBlue),
+        "default-browser-ask-again": .init("bell", .systemBlue),
     ]
 
     let symbol: String
@@ -839,7 +840,15 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             sharedLinksSection,
             section(
                 BrowserStrings.settingsDefaultBrowserSection,
-                rows: [row(BrowserStrings.settingsDefaultBrowserPrompt, icon: "default-browser", control: button)],
+                rows: [
+                    row(BrowserStrings.settingsDefaultBrowserPrompt, icon: "default-browser", control: button),
+                    toggle(
+                        "default-browser-ask-again",
+                        BrowserStrings.settingsDefaultBrowserAskAgain,
+                        get: { [preferences] in preferences.defaultBrowserPromptsEnabled },
+                        set: { [preferences] in preferences.defaultBrowserPromptsEnabled = $0 },
+                    ),
+                ],
             ),
         ])
         refreshAccounts()

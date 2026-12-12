@@ -1633,7 +1633,7 @@ pub(crate) fn browser_windows(cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
         .unwrap_or_default()
 }
 
-fn profile_windows(cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
+pub(crate) fn profile_windows(cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
     cx.try_global::<Windows>()
         .map(|windows| windows.entries.iter().filter(|entry| !entry.incognito).map(|entry| entry.handle).collect())
         .unwrap_or_default()

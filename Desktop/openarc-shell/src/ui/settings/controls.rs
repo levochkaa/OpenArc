@@ -211,6 +211,7 @@ pub fn badge_of(id: &str) -> Option<(&'static str, SystemColor)> {
         "agent-auto-approve" => ("checkmark.shield.fill", Gray),
         "account.sync" => ("arrow.triangle.2.circlepath", Blue),
         "default-browser" => ("globe", Blue),
+        "default-browser-ask-again" => ("bell", Blue),
         _ => return None,
     })
 }

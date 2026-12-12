@@ -589,7 +589,7 @@ pub(super) fn render(
         !default_browser,
         colors,
         |_, cx| {
-            openarc_native::settings::set_default_browser();
+            crate::ui::default_browser_prompt::make_default();
             refresh(cx);
         },
     );
@@ -605,6 +605,15 @@ pub(super) fn render(
                     colors,
                 )
                 .into_any_element(),
+                super::toggle(
+                    "default-browser-ask-again",
+                    "browser.settings.default_browser.ask_again",
+                    None,
+                    crate::ui::default_browser_prompt::ENABLED,
+                    true,
+                    colors,
+                    |_, _| {},
+                ),
             ],
             colors,
         )
