@@ -34,7 +34,7 @@ import Foundation
         source.setEventHandler { [weak self] in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                let event = source.data
+                let event = self.source.data
                 self.reported = event.contains(.critical) ? .critical : event.contains(.warning) ? .warning : .normal
             }
         }
