@@ -2606,8 +2606,17 @@ What the Mac app does and the shell on Windows and Linux had left out or stubbed
   client's process); the core reads Windows paths and their `.exe`, and Windows' shells and consoles count as runners.
   The agent's pill shows over the page (its place left out of the page holder). `linux_check.py` and
   `windows_check.py` play `agent-off` (nothing answers while the switch is off), `agent-asked`, `agent-allowed`
-  (Return allows; `openarc tabs` then lists the window's tabs), `agent-opened` (`openarc open`, then an action that
-  shows the pill) and `agent-off-again`; the control file's `pref-flag` turns the switch.
+  (Return allows; `openarc tabs` then lists the window's tabs), `agent-opened` (`openarc open`, `select`, then an
+  action that shows the pill, pictured as `agent-pill`) and `agent-off-again`; the control file's `pref-flag` turns
+  the switch (2026-12-12: all pass on both). Windows' PowerShell waits for `openarc.exe`, a desktop program, and
+  takes what it prints only through a pipe (`… | Out-String`), as the check runs it. Found: on the Chrome engine on
+  Windows and Linux every DevTools call the agent makes answers nothing (`EmbeddedChromeEngine` has no
+  `PageEngine::devtools`; the embedding table has no DevTools call), so `snapshot`, `click`, `type`, `scroll`,
+  `screenshot` and the rest of the page commands fail there ("The page did not answer Input.insertText.") while
+  `tabs`, `open`, `select`, `close` and the data commands work. Ladybird's host and the system's web view answer
+  their subset. The fix is an embedding table call that hands a protocol message to the page's
+  `DevToolsAgentHost` and its answer back (an engine rebuild). The pill's rounded corners show the window's own
+  background in its square hole in the page holder, as the other pills over pages do.
 - **Importing from another browser**: the import looked for every browser under `~/Library/Application Support` on
   every system, so on Windows and Linux Settings ▸ Advanced ▸ Import Data and the welcome found nothing. The core now
   knows each system's folders (`CoreImportSource::data_directory_on`): Windows' `%LOCALAPPDATA%` (Chrome, Edge,
@@ -2626,7 +2635,8 @@ What the Mac app does and the shell on Windows and Linux had left out or stubbed
 - **Account sign-in on Windows**: with Ladybird or the system's web view as the active engine the provider's page
   opens in a tab, as on the Mac and Linux, instead of a small window those engines do not open.
 
-Left on Windows and Linux, most valuable first: installing a site as a web app (a launcher: a Start menu shortcut
+Left on Windows and Linux, most valuable first: the Chrome engine's DevTools call for the agent's page commands
+(above); installing a site as a web app (a launcher: a Start menu shortcut
 with its own app id, a `.desktop` file; the web-app window itself already runs there); incognito pages and a profile
 per page on the Chrome engine (the embedding table has neither); imported passwords and Chromium's sealed cookies
 (Windows' DPAPI key and `v10`, Linux's `v10`/`v11` keys, and a password store the import writes into); Share (Windows'
