@@ -62,6 +62,9 @@ BOOL BrowserSetExtensionEnabled(NSString* profile_path, NSString* extension_id,
 NSString* BrowserRunExtensionAction(NSString* profile_path,
                                     NSString* extension_id);
 BOOL BrowserRemoveExtension(NSString* profile_path, NSString* extension_id);
+BOOL BrowserRunExtensionCommand(NSString* profile_path,
+                                NSString* extension_id,
+                                NSString* command);
 
 #endif
 

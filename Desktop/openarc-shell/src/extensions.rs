@@ -13,6 +13,9 @@ pub struct Extension {
     pub icon: Option<Arc<gpui::RenderImage>>,
     /// Its side panel's page (`side_panel.default_path`), if it has one.
     pub side_panel_url: Option<String>,
+    /// Its named commands (`commands` in its manifest), by name and description, which the command bar runs; an
+    /// engine from before that lists none.
+    pub commands: Vec<(String, String)>,
 }
 
 /// What an extension's toolbar action did.
@@ -45,6 +48,16 @@ pub fn parse(json: &str) -> Vec<Extension> {
                 enabled: item.get("isEnabled").and_then(serde_json::Value::as_bool).unwrap_or(true),
                 icon,
                 side_panel_url: text("sidePanelURLString").map(str::to_owned),
+                commands: item
+                    .get("commands")
+                    .and_then(serde_json::Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|command| {
+                        let field = |key: &str| command.get(key).and_then(serde_json::Value::as_str);
+                        Some((field("name")?.to_owned(), field("description").unwrap_or_default().to_owned()))
+                    })
+                    .collect(),
             })
         })
         .collect()
@@ -118,6 +131,13 @@ pub fn active_tab_script(url: &str, title: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{ActionResult, action_result, parse};
+
+    #[test]
+    fn commands_are_optional_and_belong_to_their_extension() {
+        let listed = parse(r#"[{"id":"old"},{"id":"notes","commands":[{"name":"save","description":"Save note"},{"description":"invalid"}]}]"#);
+        assert!(listed[0].commands.is_empty());
+        assert_eq!(listed[1].commands, [("save".into(), "Save note".into())]);
+    }
 
     #[test]
     fn the_engine_lists_extensions_and_says_what_an_action_did() {

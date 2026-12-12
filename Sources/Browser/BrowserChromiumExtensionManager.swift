@@ -48,6 +48,11 @@ import Foundation
         return payload.actionResult
     }
 
+    func runCommand(id: String, command: String) -> Bool {
+        guard BrowserUsesChromium() != 0, let profilePath else { return false }
+        return BrowserRunExtensionCommand(profilePath, id, command)
+    }
+
     func setExtension(id: String, isEnabled: Bool) -> Bool {
         guard let profilePath else {
             return false
@@ -117,6 +122,7 @@ import Foundation
                 isEnabled: browserExtension.isEnabled,
                 iconData: browserExtension.iconData ?? snapshotExtension.iconData,
                 sidePanelURLString: snapshotExtension.sidePanelURLString,
+                commands: browserExtension.commands,
             )
         }
     }
@@ -177,6 +183,8 @@ private struct BrowserChromiumExtensionPayload: Decodable {
     let iconBase64: String?
     let iconPath: String?
     let sidePanelURLString: String?
+    /// An engine from before the command bar ran extensions' commands lists none.
+    let commands: [BrowserExtensionCommand]?
 
     var browserExtension: BrowserExtension {
         BrowserExtension(
@@ -186,6 +194,7 @@ private struct BrowserChromiumExtensionPayload: Decodable {
             isEnabled: isEnabled,
             iconData: iconData,
             sidePanelURLString: sidePanelURLString,
+            commands: commands ?? [],
         )
     }
 

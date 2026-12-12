@@ -758,6 +758,10 @@ impl PageEngine for PageEngines {
         self.launch.run_extension_action(profile_path, extension_id)
     }
 
+    fn run_extension_command(&self, profile_path: &str, extension_id: &str, command: &str) -> bool {
+        self.launch.run_extension_command(profile_path, extension_id, command)
+    }
+
     /// A site's Boost runs in every engine's pages, also in WebKit's and Ladybird's once they start later.
     fn set_document_scripts(&self, provider: Box<dyn Fn(&str) -> Vec<String>>) {
         let provider: Rc<dyn Fn(&str) -> Vec<String>> = Rc::from(provider);

@@ -547,6 +547,11 @@ pub trait PageEngine {
         let _ = (profile_path, extension_id);
         None
     }
+    /// Runs one of an extension's named commands, as its shortcut does: whether the engine could.
+    fn run_extension_command(&self, profile_path: &str, extension_id: &str, command: &str) -> bool {
+        let _ = (profile_path, extension_id, command);
+        false
+    }
     /// Sets the scripts each frame's new document runs as it starts, in the page's own world, from the frame's
     /// address (a site's Boost). Engines without such a hook run none.
     fn set_document_scripts(&self, provider: Box<dyn Fn(&str) -> Vec<String>>) {
@@ -972,6 +977,9 @@ impl PageEngine for ChromeEngine {
     fn run_extension_action(&self, profile_path: &str, extension_id: &str) -> Option<String> {
         openarc_chrome::run_extension_action(profile_path, extension_id)
     }
+    fn run_extension_command(&self, profile_path: &str, extension_id: &str, command: &str) -> bool {
+        openarc_chrome::run_extension_command(profile_path, extension_id, command)
+    }
     fn remove_extension(&self, profile_path: &str, extension_id: &str) -> bool {
         openarc_chrome::remove_extension(profile_path, extension_id)
     }
@@ -1357,6 +1365,10 @@ impl PageEngine for EmbeddedChromeEngine {
 
     fn run_extension_action(&self, profile_path: &str, extension_id: &str) -> Option<String> {
         openarc_chrome::embed::run_extension_action(profile_path, extension_id)
+    }
+
+    fn run_extension_command(&self, profile_path: &str, extension_id: &str, command: &str) -> bool {
+        openarc_chrome::embed::run_extension_command(profile_path, extension_id, command)
     }
 
     fn remove_extension(&self, profile_path: &str, extension_id: &str) -> bool {

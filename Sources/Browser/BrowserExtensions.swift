@@ -12,6 +12,8 @@ struct BrowserExtension: Identifiable, Equatable {
     var isEnabled: Bool
     var iconData: Data?
     var sidePanelURLString: String?
+    /// Its named commands (`commands` in its manifest), which the command bar runs by their description.
+    var commands = [BrowserExtensionCommand]()
 
     var iconImage: NSImage? {
         guard let iconData else {
@@ -23,6 +25,13 @@ struct BrowserExtension: Identifiable, Equatable {
             maximumPixelSize: BrowserImageThumbnailer.chromeIconMaximumPixelSize,
         )
     }
+}
+
+// MARK: - BrowserExtensionCommand
+
+struct BrowserExtensionCommand: Equatable, Decodable {
+    let name: String
+    let description: String
 }
 
 // MARK: - Notification.Name
@@ -39,12 +48,16 @@ extension Notification.Name {
     func runAction(id: String) -> BrowserExtensionActionResult
     func setExtension(id: String, isEnabled: Bool) -> Bool
     func removeExtension(id: String) -> Bool
+    /// Runs one of the extension's named commands, as its keyboard shortcut does; NO when the engine can't.
+    func runCommand(id: String, command: String) -> Bool
     /// The Chromium profile folder the extensions live in.
     var profileDirectoryPath: String? { get }
 }
 
 extension BrowserExtensionManaging {
     var profileDirectoryPath: String? { nil }
+
+    func runCommand(id _: String, command _: String) -> Bool { false }
 }
 
 // MARK: - BrowserExtensionActionResult

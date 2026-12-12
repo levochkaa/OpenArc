@@ -22,6 +22,9 @@ using RunExtensionActionFunction = char* (*)(const char* profile_path,
                                              const char* extension_id);
 using RemoveExtensionFunction = int (*)(const char* profile_path,
                                         const char* extension_id);
+using RunExtensionCommandFunction = int (*)(const char* profile_path,
+                                            const char* extension_id,
+                                            const char* command);
 using FreeStringFunction = void (*)(char* value);
 
 struct ExtensionBridgeSymbols {
@@ -29,6 +32,8 @@ struct ExtensionBridgeSymbols {
   SetExtensionEnabledFunction set_extension_enabled = nullptr;
   RunExtensionActionFunction run_extension_action = nullptr;
   RemoveExtensionFunction remove_extension = nullptr;
+  // Engines from before the command bar ran extensions' commands lack it.
+  RunExtensionCommandFunction run_extension_command = nullptr;
   FreeStringFunction free_string = nullptr;
 };
 
@@ -52,6 +57,9 @@ ExtensionBridgeSymbols LoadExtensionBridgeSymbols() {
           dlsym(handle, "OpenArcRunExtensionAction"));
   symbols.remove_extension = reinterpret_cast<RemoveExtensionFunction>(
       dlsym(handle, "OpenArcRemoveExtension"));
+  symbols.run_extension_command =
+      reinterpret_cast<RunExtensionCommandFunction>(
+          dlsym(handle, "OpenArcRunExtensionCommand"));
   symbols.free_string = reinterpret_cast<FreeStringFunction>(
       dlsym(handle, "OpenArcFreeString"));
   return symbols;
@@ -123,6 +131,21 @@ BOOL BrowserRemoveExtension(NSString* profile_path, NSString* extension_id) {
 
   return symbols.remove_extension(profile_path.UTF8String,
                                   extension_id.UTF8String)
+             ? YES
+             : NO;
+}
+
+BOOL BrowserRunExtensionCommand(NSString* profile_path, NSString* extension_id,
+                                NSString* command) {
+  const ExtensionBridgeSymbols& symbols = GetExtensionBridgeSymbols();
+  if (!symbols.run_extension_command || !profile_path ||
+      extension_id.length == 0 || command.length == 0) {
+    return NO;
+  }
+
+  return symbols.run_extension_command(profile_path.UTF8String,
+                                       extension_id.UTF8String,
+                                       command.UTF8String)
              ? YES
              : NO;
 }
