@@ -9,6 +9,7 @@ class GURL;
 
 namespace content {
 class BrowserContext;
+class NavigationController;
 class NavigationThrottle;
 class NavigationThrottleRegistry;
 }  // namespace content
@@ -22,6 +23,10 @@ bool OpensInTab(content::BrowserContext* context, const GURL& url);
 // Cancels a navigation of an OpenArc tab to a chrome:// page it doesn't open, as CEF blocks one: the tab keeps its
 // page. Covers links and scripts in a page, which never reach the tab controller.
 std::unique_ptr<content::NavigationThrottle> CreateTabPageThrottle(content::NavigationThrottleRegistry& registry);
+
+// Whether a load replaces the page's only entry, the about:blank a tab's page starts on: the first address loaded
+// takes its place, so Back from it (the toolbar's, the context menu's, a swipe) has nothing to go to.
+bool ReplacesBlankStart(content::NavigationController& history);
 
 }  // namespace openarc
 

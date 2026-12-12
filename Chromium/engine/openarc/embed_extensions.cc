@@ -27,6 +27,7 @@
 #include "extensions/common/manifest.h"
 #include "extensions/common/manifest_handlers/icons_handler.h"
 #include "openarc/embed_page.h"
+#include "openarc/extension_commands.h"
 #include "url/gurl.h"
 
 namespace openarc::embed {
@@ -112,6 +113,7 @@ char* InstalledExtensions(const char* profile_path) {
     if (std::string panel = SidePanelURLString(extension.get()); !panel.empty()) {
       item.Set("sidePanelURLString", panel);
     }
+    item.Set("commands", openarc::ExtensionNamedCommands(extension.get()));
     payload.Append(std::move(item));
   }
   std::string json;
@@ -161,6 +163,14 @@ char* RunExtensionAction(const char* profile_path, const char* extension_id) {
     default:
       return ActionResult("handled");
   }
+}
+
+bool RunExtensionCommand(const char* profile_path, const char* extension_id, const char* command) {
+  if (!extension_id || !*extension_id || !command || !*command) {
+    return false;
+  }
+  Profile* profile = ProfileForPath(profile_path);
+  return profile && openarc::RunExtensionCommand(profile, PageInUse(profile), extension_id, command);
 }
 
 bool RemoveExtension(const char* profile_path, const char* extension_id) {

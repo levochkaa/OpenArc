@@ -15,7 +15,10 @@
 extern "C" {
 #endif
 
-#define OA_CHROME_EMBED_VERSION 12u
+// Two experimental v13 tables used different slots after v12 for both calls and events.
+// Only shells exporting this marker know the common v14 layout. Older shells get the v12 prefix.
+#define OA_CHROME_EMBED_VERSION 14u
+#define OA_CHROME_SHELL_V14 "openarc_shell_embed_v14"
 
 /// A page the engine made, numbered from 1. 0 is no page.
 typedef uint64_t oa_chrome_page_id;
@@ -35,6 +38,9 @@ enum {
   OA_CHROME_KEY_CONTROL = 1 << 1,
   OA_CHROME_KEY_ALT = 1 << 2,
   OA_CHROME_KEY_COMMAND = 1 << 3,
+  /// With reserve_key's modifiers: the page sees the key first, and it reports reserved_key only when the page left
+  /// it alone. An engine without it keeps the key under modifiers no press has, so it never reports it.
+  OA_CHROME_KEY_UNHANDLED = 1 << 30,
 };
 
 /// A download's state (download_updated).
@@ -77,7 +83,7 @@ typedef struct oa_chrome_events {
   void (*page_closed)(void* context, oa_chrome_page_id page);
   /// Every page closed after quit; the process ends next.
   void (*all_pages_closed)(void* context);
-  /// A key kept with reserve_key was pressed in a page, which never saw it.
+  /// A reserved key was pressed, before dispatch or after the page left it unhandled.
   void (*reserved_key)(void* context, oa_chrome_page_id page, uint32_t id);
   /// Version 2. Chrome opened a page with its contents (a link with a target, window.open, an extension's tab),
   /// so its opener stays; it shows once page_attach gives it a place.
@@ -129,7 +135,7 @@ typedef struct oa_chrome_events {
                         const char* title);
   /// A video of the page went into Picture in Picture or came out.
   void (*picture_in_picture_changed)(void* context, oa_chrome_page_id page, bool active);
-  /// The page started or stopped recording the camera or the microphone.
+  /// Video (camera or display) or microphone capture changed.
   void (*capture_changed)(void* context, oa_chrome_page_id page, bool video, bool audio);
   /// The page's renderer crashed or was killed; `status` is Chromium's base::TerminationStatus.
   void (*render_process_gone)(void* context, oa_chrome_page_id page, int status);
@@ -218,7 +224,7 @@ typedef struct oa_chrome_pip_state {
 } oa_chrome_pip_state;
 
 /// Version 11. Events added after oa_chrome_events, which the engine copies whole and so cannot grow: `size` is the
-/// shell's sizeof(oa_chrome_more_events), and the engine reads only the members it covers. Set with set_more_events.
+/// length of the prefix offered by the shell, and the engine reads only the members it covers. Set with set_more_events.
 typedef struct oa_chrome_more_events {
   size_t size;
   void* context;
@@ -252,6 +258,18 @@ typedef struct oa_chrome_more_events {
   /// controls over it (Chrome's own hide once it sends "attach" through pip_command) until a state says `closed`.
   /// Without this member Chrome's own controls stay.
   void (*picture_in_picture_state)(void* context, uint64_t window, const oa_chrome_pip_state* state);
+  /// Version 14. The page's connection changed (a navigation, a certificate error, insecure content,
+  /// a Safe Browsing verdict): `level` as Chromium's security_state::SecurityLevel numbers it,
+  /// 0 none (not a web page), 3 secure, 5 dangerous, 6 warning (plain http, insecure passive content). Without a verdict
+  /// the shell cannot show a secure lock.
+  void (*security_changed)(void* context, oa_chrome_page_id page, const char* url, int level);
+  /// Version 14. The page's getDisplayMedia() (`origin` the asking frame's): the shell shows its picker and answers
+  /// with display_media_answer. Without this member Chrome shows its own picker.
+  void (*display_media_requested)(void* context, oa_chrome_page_id page, uint64_t request, const char* origin);
+  /// Version 14. `page` started, moved or stopped sharing a tab: `shared` is the page now shared, 0 once it shares no
+  /// tab (it stopped, or shares a screen or a window). The shell offers Share This Tab Instead on its other tabs
+  /// meanwhile (page_share_tab_instead).
+  void (*tab_share_changed)(void* context, oa_chrome_page_id page, oa_chrome_page_id shared);
 } oa_chrome_more_events;
 
 typedef struct oa_chrome_api {
@@ -259,7 +277,8 @@ typedef struct oa_chrome_api {
   uint32_t version;
   /// Where pages report; the table is copied and its context kept for the rest of the process.
   void (*set_events)(const oa_chrome_events* events);
-  /// Keeps a key from every page: `windows_key_code` with exactly `modifiers` reports reserved_key with `id`.
+  /// Keeps a key from every page: `windows_key_code` with exactly `modifiers` reports reserved_key with `id`; with
+  /// OA_CHROME_KEY_UNHANDLED, only once the page left it alone.
   void (*reserve_key)(int windows_key_code, uint32_t modifiers, uint32_t id);
   /// Makes a page that fills `parent` (an X11 window on Linux, an HWND on Windows), loading `url`; page_created
   /// follows.
@@ -324,7 +343,9 @@ typedef struct oa_chrome_api {
   /// without it ignores the command). devtools_dock_side, for any `page` (0 too), tells the side the shell docks
   /// Developer Tools at, `argument` "0" right, "1" bottom, "2" left, "3" a window of their own: the open tools of the
   /// shell's pages show their frontend's close button while docked, as Chrome's docked tools do, and so do tools that
-  /// load later (right until told otherwise; an engine built before it ignores the command).
+  /// load later (right until told otherwise; an engine built before it ignores the command). extension_command, for
+  /// any `page`, runs an extension's named command on the page in use as its shortcut does, `argument` the profile's
+  /// path, the extension's id and the command's name, a line each (an engine built before it ignores the command).
   void (*page_context_command)(oa_chrome_page_id page, const char* command, const char* argument, int x, int y);
   /// Saves the page to `path`: `format` 0 the complete page with its files, 1 one MHTML file, 2 the HTML alone.
   bool (*page_save)(oa_chrome_page_id page, const char* path, int format);
@@ -389,6 +410,14 @@ typedef struct oa_chrome_api {
   bool (*pip_frames)(uint64_t window, double* frame, double* work_area);
   /// Moves and sizes the window, in DIPs.
   void (*pip_set_frame)(uint64_t window, double x, double y, double width, double height);
+  /// Version 14. Removes all keys registered through reserve_key before the shell installs a new keymap.
+  void (*clear_reserved_keys)(void);
+  /// Version 14. Answers display_media_requested: `tab` shares that page as a tab; otherwise `media_id` names a
+  /// screen or a window as DesktopMediaID writes it ("screen:-1:0" is every screen, "window:<HWND or X11 window>:0"),
+  /// and NULL or empty refuses, as Cancel does.
+  void (*display_media_answer)(uint64_t request, const char* media_id, oa_chrome_page_id tab);
+  /// Shares `tab` in place of the tab `page` shares now; false when it shares none, or `tab` is that tab or `page`.
+  bool (*page_share_tab_instead)(oa_chrome_page_id page, oa_chrome_page_id tab);
 } oa_chrome_api;
 
 /// The shell library's entry: starts the shell on Chrome's UI thread and returns 0, or not 0 when it cannot run.

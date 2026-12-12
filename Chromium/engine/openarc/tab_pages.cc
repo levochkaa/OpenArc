@@ -13,6 +13,8 @@
 
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/browser_url_handler.h"
+#include "content/public/browser/navigation_controller.h"
+#include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/navigation_throttle.h"
 #include "content/public/browser/navigation_throttle_registry.h"
@@ -20,6 +22,7 @@
 #include "content/public/browser/webui_config_map.h"
 #include "content/public/common/url_constants.h"
 #include "url/gurl.h"
+#include "url/url_constants.h"
 
 namespace openarc {
 
@@ -124,6 +127,12 @@ bool OpensInTab(content::BrowserContext* context, const GURL& url) {
 
 std::unique_ptr<content::NavigationThrottle> CreateTabPageThrottle(content::NavigationThrottleRegistry& registry) {
   return std::make_unique<TabPageThrottle>(registry);
+}
+
+bool ReplacesBlankStart(content::NavigationController& history) {
+  content::NavigationEntry* entry = history.GetLastCommittedEntry();
+  return history.GetEntryCount() == 1 && entry && !entry->IsInitialEntry() &&
+         entry->GetURL() == GURL(url::kAboutBlankURL);
 }
 
 }  // namespace openarc

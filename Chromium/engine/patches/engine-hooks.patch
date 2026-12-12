@@ -14,7 +14,7 @@ diff --git a/chrome/app/framework.exports b/chrome/app/framework.exports
 index 37c881f..8c271af 100644
 --- a/chrome/app/framework.exports
 +++ b/chrome/app/framework.exports
-@@ -18,4 +18,16 @@
+@@ -18,4 +18,17 @@
  
  _ChromeAppModeStart_v8
  _ChromeMain
@@ -29,6 +29,7 @@ index 37c881f..8c271af 100644
 +_OpenArcSetExtensionEnabled
 +_OpenArcRunExtensionAction
 +_OpenArcRemoveExtension
++_OpenArcRunExtensionCommand
 +_OpenArcFreeString
  _ChromeWebAppShortcutCopierMain
 diff --git a/chrome/app/framework.order b/chrome/app/framework.order

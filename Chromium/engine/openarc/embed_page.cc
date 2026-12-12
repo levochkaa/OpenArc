@@ -3,6 +3,9 @@
 // (libcef/browser/native/native_widget_delegate.cc, BSD license).
 
 #include "openarc/embed_page.h"
+
+#include "openarc/display_share.h"
+#include "openarc/embed_display_share.h"
 #include "openarc/embed_page_session.h"
 
 #include <algorithm>
@@ -27,6 +30,7 @@
 #include "base/no_destructor.h"
 #include "base/scoped_observation.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/strings/string_split.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/values.h"
@@ -41,6 +45,7 @@
 #include "chrome/browser/lifetime/browser_shutdown.h"
 #include "chrome/browser/openarc_engine_hooks.h"
 #include "chrome/browser/openarc_permission_hooks.h"
+#include "chrome/browser/ssl/chrome_security_state_util.h"
 #include "chrome/common/chrome_isolated_world_ids.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/profiles/profile_manager.h"
@@ -91,6 +96,7 @@
 #include "content/public/common/isolated_world_ids.h"
 #include "net/traffic_annotation/network_traffic_annotation.h"
 #include "openarc/embed_content_blocking.h"
+#include "openarc/embed_extensions.h"
 #include "openarc/embed_notifications.h"
 #include "openarc/tab_pages.h"
 #include "services/media_session/public/cpp/media_metadata.h"
@@ -467,6 +473,7 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
   void Load(const std::string& url) {
     content::NavigationController::LoadURLParams params((GURL(url)));
     params.transition_type = ui::PAGE_TRANSITION_TYPED;
+    params.should_replace_current_entry = ReplacesBlankStart(contents_->GetController());
     contents_->GetController().LoadURLWithParams(params);
   }
 
@@ -580,13 +587,16 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
     SetTabAudioMuted(contents_, muted, TabMutedReason::kAudioIndicator, std::string());
   }
 
-  // Keys in the page: one the shell keeps goes to it, every other to the page; Chrome's own shortcuts never run.
+  // The shell can reserve a shortcut before dispatch or take it only when the page did not handle it.
   int HandleKey(const input::NativeWebKeyboardEvent& event, bool unhandled) {
-    if (unhandled || (event.GetType() != blink::WebInputEvent::Type::kRawKeyDown &&
-                      event.GetType() != blink::WebInputEvent::Type::kKeyUp)) {
+    if (event.GetType() != blink::WebInputEvent::Type::kRawKeyDown &&
+        (unhandled || event.GetType() != blink::WebInputEvent::Type::kKeyUp)) {
       return 0;
     }
-    const uint32_t modifiers = KeyModifiers(event.GetModifiers());
+    uint32_t modifiers = KeyModifiers(event.GetModifiers());
+    if (unhandled) {
+      modifiers |= OA_CHROME_KEY_UNHANDLED;
+    }
     // Escape takes the page out of fullscreen before the page sees it, as Chrome's own window does.
     if (fullscreen_ && event.windows_key_code == ui::VKEY_ESCAPE && modifiers == 0) {
       if (event.GetType() == blink::WebInputEvent::Type::kRawKeyDown) {
@@ -650,6 +660,9 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
   void DidFinishNavigation(content::NavigationHandle* navigation) override {
     if (navigation->IsInPrimaryMainFrame() && navigation->HasCommitted()) {
       Notify(g_events.address_changed, id_, contents_->GetLastCommittedURL().spec().c_str());
+      // The shell drops the previous document's verdict on navigation, even if both connections are secure.
+      security_level_ = -1;
+      DidChangeVisibleSecurityState();
     }
     if (navigation->HasCommitted() && !navigation->IsSameDocument() && !navigation->IsErrorPage()) {
       RunDocumentScripts(navigation->GetRenderFrameHost());
@@ -657,6 +670,17 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
   }
   void TitleWasSet(content::NavigationEntry*) override {
     Notify(g_events.title_changed, id_, base::UTF16ToUTF8(contents_->GetTitle()).c_str());
+  }
+  void DidChangeVisibleSecurityState() override {
+    // This port displays the committed URL, even while another navigation is pending.
+    if (!contents_) {
+      return;
+    }
+    const int level = static_cast<int>(chrome_security_state::GetCommittedSecurityLevel(contents_));
+    if (level != security_level_) {
+      security_level_ = level;
+      ReportSecurityChanged(id_, contents_->GetLastCommittedURL().spec().c_str(), level);
+    }
   }
   void DidUpdateFaviconURL(content::RenderFrameHost*,
                            const std::vector<blink::mojom::FaviconURLPtr>& candidates,
@@ -730,6 +754,7 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
       return;
     }
     Pages().erase(it);
+    CancelDisplayRequests(id);
     CloseStandaloneDialogs(id);
     Notify(g_events.page_closed, id);
     ReportAllClosedIfQuitting();
@@ -775,6 +800,8 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
   const oa_chrome_page_id id_;
   raw_ptr<content::WebContents> contents_;
   bool fullscreen_ = false;
+  // The last level security_changed reported; -1 before the first.
+  int security_level_ = -1;
   content::GlobalRenderFrameHostId menu_frame_;
   bool audible_ = false;
   std::set<content::MediaPlayerId> playing_;
@@ -1531,19 +1558,10 @@ class CaptureWatch : public MediaStreamCaptureIndicator::Observer {
     watch->indicator_->AddObserver(watch);
   }
 
-  void OnIsCapturingVideoChanged(content::WebContents* contents, bool capturing) override { Report(contents); }
-  void OnIsCapturingAudioChanged(content::WebContents* contents, bool capturing) override { Report(contents); }
+  void OnIsCapturingVideoChanged(content::WebContents* contents, bool capturing) override { ReportCapture(contents); }
+  void OnIsCapturingAudioChanged(content::WebContents* contents, bool capturing) override { ReportCapture(contents); }
 
  private:
-  void Report(content::WebContents* contents) {
-    Page* page = PageFor(contents);
-    if (!page) {
-      return;
-    }
-    Notify(g_events.capture_changed, page->id(), indicator_->IsCapturingVideo(contents),
-           indicator_->IsCapturingAudio(contents));
-  }
-
   scoped_refptr<MediaStreamCaptureIndicator> indicator_;
 };
 
@@ -1741,6 +1759,24 @@ Profile* PagesProfile() {
   return g_profile;
 }
 
+void ReportCapture(content::WebContents* contents) {
+  if (Page* page = PageFor(contents)) {
+    auto indicator = MediaCaptureDevicesDispatcher::GetInstance()->GetMediaStreamCaptureIndicator();
+    Notify(g_events.capture_changed, page->id(), IsSharingDisplay(contents) || indicator->IsCapturingVideo(contents),
+           indicator->IsCapturingAudio(contents));
+  }
+}
+
+oa_chrome_page_id PageIdOf(const content::WebContents* contents) {
+  Page* page = contents ? PageFor(contents) : nullptr;
+  return page ? page->id() : 0;
+}
+
+content::WebContents* ContentsOf(oa_chrome_page_id page) {
+  Page* found = Find(page);
+  return found ? found->contents() : nullptr;
+}
+
 oa_chrome_page_id NotificationPage(Profile* profile, const GURL& document_url, const GURL& origin) {
   oa_chrome_page_id same_site = 0;
   for (const auto& [id, page] : Pages()) {
@@ -1919,6 +1955,16 @@ void ContextCommand(oa_chrome_page_id page, const char* command, const char* arg
     }
     return;
   }
+  // The command bar runs an extension's named command: `argument` is the profile's path, the extension's id and the
+  // command's name, a line each.
+  if (command && std::string_view(command) == "extension_command") {
+    std::vector<std::string> parts =
+        base::SplitString(argument ? argument : "", "\n", base::KEEP_WHITESPACE, base::SPLIT_WANT_ALL);
+    if (parts.size() == 3) {
+      RunExtensionCommand(parts[0].c_str(), parts[1].c_str(), parts[2].c_str());
+    }
+    return;
+  }
   Page* found = Find(page);
   content::WebContents* contents = found ? found->contents() : nullptr;
   if (!contents || !command) {
@@ -2078,6 +2124,10 @@ void SetEvents(const oa_chrome_events* events) {
 
 void ReserveKey(int windows_key_code, uint32_t modifiers, uint32_t id) {
   ReservedKeys().push_back({windows_key_code, modifiers, id});
+}
+
+void ClearReservedKeys() {
+  ReservedKeys().clear();
 }
 
 namespace {
@@ -2254,6 +2304,7 @@ void ClosePage(oa_chrome_page_id page) {
   // Destroyed after the call that asked, never inside one of the page's own callbacks.
   std::unique_ptr<Page> closing = std::move(it->second);
   Pages().erase(it);
+  CancelDisplayRequests(page);
   base::WeakPtr<Profile> profile;
   if (content::WebContents* contents = closing->contents()) {
     profile = Profile::FromBrowserContext(contents->GetBrowserContext())->GetWeakPtr();

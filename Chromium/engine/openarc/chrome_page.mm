@@ -41,12 +41,12 @@
 #include "components/media_router/browser/media_router_metrics.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/profiles/profile_manager.h"
+#include "chrome/browser/ssl/chrome_security_state_util.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/create_browser_window.h"
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
 #include "chrome/browser/ui/tabs/tab_enums.h"
 #include "chrome/browser/ui/tabs/tab_muted_utils.h"
-#include "chrome/browser/media/webrtc/desktop_capture_devices_util.h"
 #include "chrome/browser/media/webrtc/media_capture_devices_dispatcher.h"
 #include "chrome/browser/media/webrtc/media_stream_capture_indicator.h"
 #include "chrome/browser/translate/chrome_translate_client.h"
@@ -124,6 +124,7 @@
 #include "url/gurl.h"
 #include "url/url_constants.h"
 
+#include "openarc/display_share.h"
 #include "openarc/page_bridge.h"
 #include "openarc/page_session.h"
 #include "openarc/permission_prompt.h"
@@ -137,6 +138,7 @@
 - (void)pageAddressChangedShowingBlank;
 - (void)pageDocumentStarted:(content::RenderFrameHost*)frame;
 - (void)pageLoadingChanged;
+- (void)pageSecurityChanged;
 - (void)pageFavicon:(NSString*)urlString;
 - (void)pageFindResult:(const find_in_page::FindNotificationDetails&)details;
 - (void)pageMediaChanged;
@@ -641,6 +643,7 @@ class PageObserver : public content::WebContentsObserver,
   void DidStartLoading() override { [owner_ pageLoadingChanged]; }
   void DidStopLoading() override { [owner_ pageLoadingChanged]; }
   void TitleWasSet(content::NavigationEntry* entry) override { [owner_ pageTitleChanged]; }
+  void DidChangeVisibleSecurityState() override { [owner_ pageSecurityChanged]; }
   void OnAudioStateChanged(bool audible) override {
     audible_ = audible;
     [owner_ pageMediaChanged];
@@ -832,59 +835,51 @@ void PageBeforeUnload(content::WebContents* contents, bool proceed) {
 }
 
 // A page's getDisplayMedia(): OpenArc's screen share picker over the page, as on CEF; the page gets the source
-// picked there, and Chrome's capture indicator follows the stream.
+// picked there (display_share.cc), and Chrome's capture indicator follows the stream.
 bool DisplayMediaRequest(content::WebContents* contents,
                          const content::MediaStreamRequest& request,
                          content::MediaResponseCallback& callback) {
   OpenArcChromePage* page = PageFor(contents);
   id<BrowserChromePageDelegate> delegate = page.delegate;
-  if (!page || request.video_type != blink::mojom::MediaStreamType::DISPLAY_VIDEO_CAPTURE ||
+  // Chrome resolves a source change itself. Only the initial request needs a picker.
+  if (!page || !request.requested_video_device_ids.empty() ||
+      request.video_type != blink::mojom::MediaStreamType::DISPLAY_VIDEO_CAPTURE ||
       ![delegate respondsToSelector:@selector(chromePage:requestScreenShareForOrigin:completion:)]) {
     return false;
   }
   auto pending = std::make_shared<content::MediaResponseCallback>(std::move(callback));
-  const blink::mojom::MediaStreamType video_type = request.video_type;
-  const blink::mojom::MediaStreamType audio_type = request.audio_type;
-  const GURL origin = request.security_origin;
+  auto copied = std::make_shared<content::MediaStreamRequest>(request);
   base::WeakPtr<content::WebContents> weak_contents = contents->GetWeakPtr();
   [delegate chromePage:page
-      requestScreenShareForOrigin:NS(origin.spec())
+      requestScreenShareForOrigin:NS(request.security_origin.spec())
                        completion:^(NSString* mediaID) {
                          if (!*pending) {
                            return;
                          }
-                         content::DesktopMediaID media_id =
-                             mediaID.length ? content::DesktopMediaID::Parse(UTF8(mediaID))
-                                            : content::DesktopMediaID();
-                         if (!weak_contents || media_id.type == content::DesktopMediaID::TYPE_NONE) {
-                           blink::mojom::StreamDevicesSet empty;
-                           std::move(*pending).Run(
-                               empty, blink::mojom::MediaStreamRequestResult::PERMISSION_DENIED_BY_USER, nullptr);
-                           return;
-                         }
-                         // Chrome's own devices for the picked source: its display_media_info, which content
-                         // requires, its audio and the capture indicator. OpenArc shows no sharing bar of Chrome's.
-                         GetDevicesForDesktopCapture(
-                             weak_contents.get(), media_id, video_type, audio_type, origin,
-                             /*capture_audio=*/audio_type == blink::mojom::MediaStreamType::DISPLAY_AUDIO_CAPTURE,
-                             /*disable_local_echo=*/false, /*suppress_local_audio_playback=*/false,
-                             /*restrict_own_audio=*/false, /*display_notification=*/false,
-                             /*application_title=*/std::u16string(), /*captured_surface_control_active=*/false,
-                             base::BindOnce(
-                                 [](std::shared_ptr<content::MediaResponseCallback> pending,
-                                    blink::mojom::StreamDevices devices, std::unique_ptr<content::MediaStreamUI> ui) {
-                                   if (!*pending) {
-                                     return;
-                                   }
-                                   blink::mojom::StreamDevicesSet devices_set;
-                                   devices_set.stream_devices.emplace_back(
-                                       blink::mojom::StreamDevices::New(devices.audio_device, devices.video_device));
-                                   std::move(*pending).Run(devices_set, blink::mojom::MediaStreamRequestResult::OK,
-                                                           std::move(ui));
-                                 },
-                                 pending));
+                         openarc::AnswerDisplayMedia(weak_contents.get(), *copied, UTF8(mediaID),
+                                                     std::move(*pending));
                        }];
   return true;
+}
+
+void ReportCapture(content::WebContents* contents) {
+  OpenArcChromePage* page = PageFor(contents);
+  if (page) {
+    auto indicator = MediaCaptureDevicesDispatcher::GetInstance()->GetMediaStreamCaptureIndicator();
+    [page.delegate webKitPage:page
+        didChangeCaptureVideo:(openarc::IsSharingDisplay(contents) || indicator->IsCapturingVideo(contents))
+                        audio:indicator->IsCapturingAudio(contents)];
+  }
+}
+
+// A page started, moved or stopped sharing a tab: its delegate hears which page it shares now.
+void ReportTabShare(content::WebContents* capturer, content::WebContents* shared) {
+  ReportCapture(capturer);
+  OpenArcChromePage* page = PageFor(capturer);
+  id<BrowserChromePageDelegate> delegate = page.delegate;
+  if ([delegate respondsToSelector:@selector(chromePage:didShareTab:)]) {
+    [delegate chromePage:page didShareTab:shared ? PageFor(shared) : nil];
+  }
 }
 
 bool TargetURL(content::WebContents* contents, const GURL& url) {
@@ -1102,20 +1097,10 @@ class CaptureWatch : public MediaStreamCaptureIndicator::Observer {
     watch->indicator_->AddObserver(watch);
   }
 
-  void OnIsCapturingVideoChanged(content::WebContents* contents, bool capturing) override { Report(contents); }
-  void OnIsCapturingAudioChanged(content::WebContents* contents, bool capturing) override { Report(contents); }
+  void OnIsCapturingVideoChanged(content::WebContents* contents, bool capturing) override { ReportCapture(contents); }
+  void OnIsCapturingAudioChanged(content::WebContents* contents, bool capturing) override { ReportCapture(contents); }
 
  private:
-  void Report(content::WebContents* contents) {
-    OpenArcChromePage* page = PageFor(contents);
-    if (!page) {
-      return;
-    }
-    [page.delegate webKitPage:page
-        didChangeCaptureVideo:indicator_->IsCapturingVideo(contents)
-                        audio:indicator_->IsCapturingAudio(contents)];
-  }
-
   scoped_refptr<MediaStreamCaptureIndicator> indicator_;
 };
 
@@ -1338,6 +1323,7 @@ void StartPages() {
   g_hidden_from_extensions = &HiddenFromExtensions;
   g_downloads_ui_off = true;
   g_display_media_request = &DisplayMediaRequest;
+  openarc::SetTabShareObserver(base::BindRepeating(&ReportTabShare));
   g_page_auto_resize = &PageAutoResize;
   g_navigation_throttles = &NavigationThrottles;
   g_permission_prompt = &PagePermissionPrompt;
@@ -1742,6 +1728,12 @@ void CancelDownload(NSString* downloadID) {
   }
 }
 
+- (void)pageSecurityChanged {
+  if ([_delegate respondsToSelector:@selector(webKitPageDidChangeSecurityState:)]) {
+    [_delegate webKitPageDidChangeSecurityState:self];
+  }
+}
+
 - (void)pageFavicon:(NSString*)urlString {
   [_delegate webKitPage:self didChangeFaviconURLString:urlString];
 }
@@ -1951,6 +1943,27 @@ void CancelDownload(NSString* downloadID) {
   return chain;
 }
 
+- (NSInteger)securityLevel {
+  // A security notification can precede the address callback. Only report a verdict for the URL the delegate
+  // sees in urlString. The address callback reads the level again after updating _currentURL.
+  if (!_contents || ![_currentURL isEqualToString:NS(_contents->GetVisibleURL().spec())]) {
+    return 0;
+  }
+  return static_cast<NSInteger>(chrome_security_state::GetSecurityLevel(_contents.get()));
+}
+
+- (NSString*)tabCaptureID {
+  std::string id = openarc::TabCaptureID(_contents);
+  return id.empty() ? nil : NS(id);
+}
+
+- (BOOL)shareTabInstead:(id)page {
+  if (![page isKindOfClass:[OpenArcChromePage class]]) {
+    return NO;
+  }
+  return openarc::ShareTabInstead(_contents, [(OpenArcChromePage*)page contents]);
+}
+
 - (int)rendererProcessID {
   if (!_contents) {
     return 0;
@@ -1971,6 +1984,7 @@ void CancelDownload(NSString* downloadID) {
   _hasPage = YES;
   content::NavigationController::LoadURLParams params(url);
   params.transition_type = ui::PageTransitionFromInt(ui::PAGE_TRANSITION_TYPED | ui::PAGE_TRANSITION_FROM_ADDRESS_BAR);
+  params.should_replace_current_entry = openarc::ReplacesBlankStart(_contents->GetController());
   _contents->GetController().LoadURLWithParams(params);
   [self pageAddressChanged];
 }

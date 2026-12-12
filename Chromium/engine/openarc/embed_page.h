@@ -19,13 +19,20 @@ namespace openarc::embed {
 // The profile new pages open in, set once the browser has started.
 void SetProfile(Profile* profile);
 Profile* PagesProfile();
+// The page's number when `contents` is one of OpenArc's pages, else 0.
+oa_chrome_page_id PageIdOf(const content::WebContents* contents);
+// The contents of one of OpenArc's pages, or null.
+content::WebContents* ContentsOf(oa_chrome_page_id page);
+
 // The page in use in a profile: its hidden browser's active tab, when that is one of OpenArc's pages.
 content::WebContents* PageInUse(Profile* profile);
 // The page of `profile` showing `document_url`, else one on the site of `origin`; 0 when none is open.
 oa_chrome_page_id NotificationPage(Profile* profile, const GURL& document_url, const GURL& origin);
 
+void ReportCapture(content::WebContents* contents);
 void SetEvents(const oa_chrome_events* events);
 void ReserveKey(int windows_key_code, uint32_t modifiers, uint32_t id);
+void ClearReservedKeys();
 oa_chrome_page_id CreatePage(uint64_t parent, int width, int height, const char* url, bool hidden);
 void LoadPage(oa_chrome_page_id page, const char* url);
 void CommandPage(oa_chrome_page_id page, int command);

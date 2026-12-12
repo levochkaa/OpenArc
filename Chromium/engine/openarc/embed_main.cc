@@ -26,6 +26,7 @@
 #include "components/keep_alive_registry/scoped_keep_alive.h"
 #include "content/public/common/content_switches.h"
 #include "openarc/embed_content_blocking.h"
+#include "openarc/embed_display_share.h"
 #include "openarc/embed_extensions.h"
 #include "openarc/embed_notifications.h"
 #include "openarc/embed_page.h"
@@ -97,7 +98,7 @@ void Quit() {
   });
 }
 
-const oa_chrome_api kApi = {
+constexpr oa_chrome_api kApi = {
     OA_CHROME_EMBED_VERSION, &embed::SetEvents,        &embed::ReserveKey,        &embed::CreatePage,
     &embed::LoadPage,        &embed::CommandPage,      &embed::SetPageHidden,     &embed::SetPageFocus,
     &embed::SetPageBounds,   &embed::ClosePage,        &Quit,                     &WatchFd,
@@ -110,8 +111,18 @@ const oa_chrome_api kApi = {
     &embed::AnswerDialog, &embed::SetRequestFilter, &embed::AnswerLogin, &embed::PrintPage,
     &embed::PageDevTools, &embed::CreatePageInProfile, &embed::SetMoreEvents, &embed::ClickNotification,
     &embed::CloseNotification, &embed::PictureInPictureCommand, &embed::PictureInPictureFrames,
-    &embed::SetPictureInPictureFrame,
+    &embed::SetPictureInPictureFrame, &embed::ClearReservedKeys, &embed::AnswerDisplayMedia,
+    &embed::ShareTabInstead,
 };
+
+// An experimental shell would call its v13 slots on any engine >= 13 and send its
+// own event layout even on v12. Limit both directions before its attach runs.
+constexpr oa_chrome_api kLegacyApi = [] {
+  auto api = kApi;
+  api.version = 12;
+  api.set_more_events = &embed::SetLegacyMoreEvents;
+  return api;
+}();
 
 class EmbedParts : public ChromeBrowserMainExtraParts {
  public:
@@ -154,7 +165,8 @@ class EmbedParts : public ChromeBrowserMainExtraParts {
     for (const std::string& argument : arguments) {
       pointers.push_back(argument.c_str());
     }
-    if (RunShellAttach(attach, &kApi, static_cast<int>(pointers.size()), pointers.data()) != 0) {
+    const auto* api = base::GetFunctionPointerFromNativeLibrary(g_shell, OA_CHROME_SHELL_V14) ? &kApi : &kLegacyApi;
+    if (RunShellAttach(attach, api, static_cast<int>(pointers.size()), pointers.data()) != 0) {
       LOG(ERROR) << "OpenArc: the shell did not start";
       Quit();
     }
@@ -170,6 +182,7 @@ void PrepareEmbedding() {
   }
   embed::InstallNotificationBridge();
   embed::InstallPictureInPicture();
+  embed::InstallDisplayShare();
   g_extra_parts_factory = []() -> std::unique_ptr<ChromeBrowserMainExtraParts> {
     return std::make_unique<EmbedParts>();
   };

@@ -27,6 +27,7 @@
 #include "extensions/common/manifest.h"
 #include "extensions/common/manifest_handlers/icons_handler.h"
 #include "openarc/chrome_page.h"
+#include "openarc/extension_commands.h"
 #include "url/gurl.h"
 
 namespace {
@@ -111,6 +112,7 @@ extern "C" __attribute__((visibility("default"))) char* OpenArcCopyInstalledExte
     if (std::string panel = SidePanelURLString(extension.get()); !panel.empty()) {
       item.Set("sidePanelURLString", panel);
     }
+    item.Set("commands", openarc::ExtensionNamedCommands(extension.get()));
     payload.Append(std::move(item));
   }
   std::string json;
@@ -190,6 +192,19 @@ extern "C" __attribute__((visibility("default"))) char* OpenArcRunExtensionActio
     default:
       return ActionResult("handled");
   }
+}
+
+// Runs one of the extension's named commands on the page the user was last in, as its shortcut does: 1 when it ran.
+extern "C" __attribute__((visibility("default"))) int OpenArcRunExtensionCommand(const char* profile_path,
+                                                                                const char* extension_id,
+                                                                                const char* command) {
+  if (!extension_id || !*extension_id || !command || !*command) {
+    return 0;
+  }
+  Profile* profile = ProfileForPath(profile_path);
+  return profile && openarc::RunExtensionCommand(profile, openarc::LastPageContents(profile), extension_id, command)
+             ? 1
+             : 0;
 }
 
 extern "C" __attribute__((visibility("default"))) int OpenArcRemoveExtension(const char* profile_path,

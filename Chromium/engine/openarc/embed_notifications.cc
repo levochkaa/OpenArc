@@ -225,13 +225,26 @@ const oa_chrome_more_events& MoreEvents() {
   return g_more_events;
 }
 
-void SetMoreEvents(const oa_chrome_more_events* events) {
+namespace {
+
+void CopyMoreEvents(const oa_chrome_more_events* events, size_t limit) {
   g_more_events = {};
   if (events) {
-    std::copy_n(reinterpret_cast<const uint8_t*>(events), std::min(events->size, sizeof(g_more_events)),
+    const size_t size = std::min(events->size, limit);
+    std::copy_n(reinterpret_cast<const uint8_t*>(events), size,
                 reinterpret_cast<uint8_t*>(&g_more_events));
-    g_more_events.size = std::min(events->size, sizeof(g_more_events));
+    g_more_events.size = size;
   }
+}
+
+}  // namespace
+
+void SetMoreEvents(const oa_chrome_more_events* events) {
+  CopyMoreEvents(events, sizeof(g_more_events));
+}
+
+void SetLegacyMoreEvents(const oa_chrome_more_events* events) {
+  CopyMoreEvents(events, offsetof(oa_chrome_more_events, security_changed));
 }
 
 void ClickNotification(uint64_t notification, int button) {
@@ -250,6 +263,10 @@ bool ReportPageActivate(oa_chrome_page_id page) {
   }
   NotifyShell(activate, page);
   return true;
+}
+
+void ReportSecurityChanged(oa_chrome_page_id page, const char* url, int level) {
+  NotifyShell(OA_MORE_EVENT(security_changed), page, url, level);
 }
 
 bool ReportDevToolsWillShow(oa_chrome_page_id page, uint64_t window) {

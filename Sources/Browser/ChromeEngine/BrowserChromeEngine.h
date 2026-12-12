@@ -33,6 +33,9 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)webKitPage:(id)page didChangeCaptureVideo:(BOOL)video audio:(BOOL)audio;
 - (void)webKitPage:(id)page didFindMatch:(BOOL)found;
 - (void)webKitPageDidBecomeFocused:(id)page;
+@optional
+/// The page's `securityLevel` may have changed: a certificate error, insecure content, or a Safe Browsing verdict.
+- (void)webKitPageDidChangeSecurityState:(id)page;
 @end
 
 /// A page the tab controller shows. BrowserWebKitPage has these members as it is; a Chrome
@@ -75,6 +78,10 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)capturePreviewWithMaximumPixelWidth:(CGFloat)pixelWidth completion:(void (^)(NSData *_Nullable))completion;
 /// Chrome's Cast dialog over the page, which lists and searches for devices to play it on.
 - (void)cast;
+/// The page's connection as Chromium's security_state::SecurityLevel numbers it: 0 none (not a web page), 3 secure,
+/// 5 dangerous (a certificate error, on its warning page or after the person went on, insecure active content, a
+/// Safe Browsing verdict), 6 warning (plain http, insecure passive content). A WebKit page reports the same numbers.
+@property(nonatomic, readonly) NSInteger securityLevel;
 @end
 
 /// The tab controller's side of a Chrome engine page, beyond what a WebKit page reports.
@@ -125,7 +132,8 @@ NS_ASSUME_NONNULL_BEGIN
 /// The page asks to be shown: window.focus() from another page, a click on one of its notifications.
 - (void)chromePageRequestsActivation:(id)page;
 /// The page's getDisplayMedia(): the app shows its screen share picker. `completion` runs once on the main thread
-/// with the DesktopMediaID string of the picked screen or window, or nil when the person cancelled.
+/// with the DesktopMediaID string of the picked screen, window or tab (a tab's `tabCaptureID`), or nil when the
+/// person cancelled.
 - (void)chromePage:(id)page
     requestScreenShareForOrigin:(NSString *)origin
                      completion:(void (^)(NSString *_Nullable mediaID))completion;
@@ -189,6 +197,9 @@ NS_ASSUME_NONNULL_BEGIN
                                                 chromeItems:(NSArray<NSDictionary<NSString *, id> *> *)chromeItems;
 /// One of the app's own items of the page's context menu was chosen.
 - (void)chromePage:(id)page performContextMenuCommand:(NSString *)command;
+/// The page started, moved or stopped sharing a tab through getDisplayMedia: `sharedPage` is the engine's page now
+/// shared, or nil once it shares no tab. The app offers Share This Tab Instead on the other tabs meanwhile.
+- (void)chromePage:(id)page didShareTab:(nullable id)sharedPage;
 /// The side the app docks the page's Developer Tools at: 0 right, 1 bottom, 2 left, 3 a window of their own. Docked
 /// tools show their own close button, as Chrome's docked tools do.
 - (NSInteger)chromePageDevToolsDockSide:(id)page;
@@ -254,6 +265,12 @@ NS_ASSUME_NONNULL_BEGIN
 /// single MHTML file, 2 the HTML alone. NO when Chrome did not start saving.
 - (BOOL)savePageToPath:(NSString *)path format:(NSInteger)format;
 - (void)setContentSetting:(NSInteger)value forURLString:(NSString *)urlString kind:(NSString *)kind;
+/// The DesktopMediaID string that shares this page as a tab, for the screen share picker's answer; nil without a
+/// page.
+@property(nonatomic, readonly, nullable) NSString *tabCaptureID;
+/// Shares `page` (an engine page) in place of the tab this page shares now. NO when it shares no tab, or `page` is
+/// that tab or this page.
+- (BOOL)shareTabInstead:(id)page;
 @end
 
 /// The engine's entry points, as class methods of OpenArcChromeEngine in the framework.
