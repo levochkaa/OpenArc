@@ -11,8 +11,8 @@ use std::{
 
 use crate::{Download, DownloadState, Notification, PageEvent, PageId};
 
-/// `OA_CHROME_EMBED_VERSION` this side speaks.
-pub const VERSION: u32 = 12;
+/// `OA_CHROME_EMBED_VERSION` this side speaks; newer engines run it too (`embed_version`).
+pub use crate::embed_version::VERSION;
 
 pub mod key_modifiers {
     pub const SHIFT: u32 = 1 << 0;
@@ -224,11 +224,8 @@ fn api() -> &'static Api {
     API.get().expect("the Chrome engine's table is installed when the shell attaches")
 }
 
-/// The oldest table this side takes: versions 8 to 10 lack only the calls after them (`page_devtools`,
-/// `page_create_in_profile`, the notifications), which are read only from a table that has them.
-const OLDEST_VERSION: u32 = 8;
-
-/// Keeps the engine's table for the rest of the process. False for a table of another version.
+/// Keeps the engine's table for the rest of the process. False for a table older than any this side reads; a newer
+/// one is taken, and only the members this side knows are read from it (`embed_version`).
 ///
 /// # Safety
 ///
@@ -239,7 +236,7 @@ pub unsafe fn install(api: *const Api) -> bool {
     }
     // SAFETY: the caller passes the engine's live table, which starts with its version.
     let version = unsafe { *api.cast::<u32>() };
-    if !(OLDEST_VERSION..=VERSION).contains(&version) {
+    if !crate::embed_version::accepts(version) {
         return false;
     }
     // SAFETY: as above; the fields an older table lacks are read only after checking the version.
@@ -665,7 +662,7 @@ pub fn set_devtools_dock_side(side: i32) {
 /// Whether the engine hands sites' notifications and page activations to the shell (a version 11 table); an older
 /// one shows its own popups.
 pub fn has_notifications() -> bool {
-    API.get().is_some_and(|api| api.version >= 11)
+    API.get().is_some_and(|api| crate::embed_version::member_available(api.version, 11))
 }
 
 /// The person clicked a notification [`PageEvent::NotificationShown`] reported: `button` is an action button's
@@ -686,7 +683,7 @@ pub fn notification_close(id: u64, by_user: bool) {
 /// Whether the shell draws Picture in Picture's controls over the engine's video windows (a version 12 table); an
 /// older engine keeps its own.
 pub fn has_picture_in_picture_controls() -> bool {
-    API.get().is_some_and(|api| api.version >= 12)
+    API.get().is_some_and(|api| crate::embed_version::member_available(api.version, 12))
 }
 
 /// Hands every video window's state to `callback` on the UI thread, from now on: the window's number and its state,
@@ -929,7 +926,7 @@ pub fn print(page: PageId) {
 
 /// Whether the engine makes pages in a profile of their own and off-the-record pages (a version 10 table).
 pub fn has_profiles() -> bool {
-    API.get().is_some_and(|api| api.version >= 10)
+    API.get().is_some_and(|api| crate::embed_version::member_available(api.version, 10))
 }
 
 /// Makes a page as [`create_page`] does, in the profile whose folder is `profile_path` (`None`: the pages' own), or
@@ -968,7 +965,7 @@ pub fn devtools(page: PageId, method: &str, params: &str, done: Box<dyn FnOnce(O
         done((!result.is_null()).then(|| text(result)));
     }
     // An engine with a version 8 table has no DevTools call.
-    if api().version < 9 {
+    if !crate::embed_version::member_available(api().version, 9) {
         done(None);
         return;
     }

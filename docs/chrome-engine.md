@@ -307,6 +307,27 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
 - The layer is based on Cra's engine bridge (github.com/VictorKildahl/cra, MIT License), credited in
   `Sources/Browser/Resources/Credits.html`.
 
+## The embedding table's versions (Windows and Linux)
+
+The GPUI shell and the engine on Windows and Linux meet through `Chromium/engine/openarc/openarc_embed.h`, whose
+`OA_CHROME_EMBED_VERSION` counts its changes. The table only grows at its end: a version appends calls to
+`oa_chrome_api` and events to `oa_chrome_more_events`, and never changes, moves or removes a member. That keeps
+every pairing working:
+
+- A shell on a newer engine starts and uses the calls it knows, which sit where it expects them; the engine reads
+  only the events the shell's `oa_chrome_more_events.size` covers, so it never calls one the shell lacks
+  (`Desktop/openarc-chrome/src/embed_version.rs`, `accepts`). A shell refuses only a table older than the oldest it
+  still reads (version 8).
+- A shell on an older engine reads a call or event a version added only when the engine's version has it
+  (`member_available`), and the engine copies the shell's events up to its own `sizeof`, so an older engine works as
+  it did.
+- `oa_chrome_events` is copied whole and cannot grow: new events go to `oa_chrome_more_events`. A new call goes at
+  the end of `oa_chrome_api` with the new version in its comment; a new event at the end of `oa_chrome_more_events`
+  needs no new version, as its `size` tells the engine whether the shell has it.
+
+So an engine rebuilt with a newer table on the build host does not stop shells built from an older checkout, and a
+new shell runs on the engine already there.
+
 ## Building
 
 The engine builds on the Linux build host from a plain Chromium checkout and comes to the Mac as a finished

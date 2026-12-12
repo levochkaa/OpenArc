@@ -247,5 +247,7 @@ pub use mac::*;
 
 #[cfg(not(target_os = "macos"))]
 pub mod embed;
+#[cfg(any(not(target_os = "macos"), test))]
+pub mod embed_version;
 #[cfg(not(target_os = "macos"))]
 pub use embed::set_sign_in_callback;
