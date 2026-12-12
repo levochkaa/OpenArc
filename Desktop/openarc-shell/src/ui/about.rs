@@ -87,10 +87,7 @@ pub fn open(cx: &mut App) {
         .as_ref()
         .map(|display| display.visible_bounds())
         .unwrap_or_else(|| Bounds::new(point(px(0.), px(0.)), size(px(1440.), px(900.))));
-    let origin = point(
-        (visible.origin.x + (visible.size.width - window_size.width) / 2.).floor(),
-        (visible.origin.y + (visible.size.height - window_size.height) / 4.).floor(),
-    );
+    let origin = crate::ui::window::windows::centered_in(visible, window_size).origin;
     let title = tf("browser.about.window_title", &[&info.name]);
     let options = WindowOptions {
         display_id: display.map(|display| display.id()),

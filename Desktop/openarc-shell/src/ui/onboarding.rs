@@ -124,10 +124,7 @@ fn open(import_only: bool, source: Option<CoreImportSource>, cx: &mut App) {
     let height = Onboarding::height_for(if import_only { Step::Import } else { Step::Welcome }, &profiles, None);
     let window_size = size(px(WIDTH), px(height));
     // `NSWindow.center`: centered across, a quarter of the free height above it, on whole points.
-    let origin = point(
-        (visible.origin.x + (visible.size.width - window_size.width) / 2.).floor(),
-        (visible.origin.y + (visible.size.height - window_size.height) / 4.).floor(),
-    );
+    let origin = crate::ui::window::windows::centered_in(visible, window_size).origin;
     let options = WindowOptions {
         display_id: display.map(|display| display.id()),
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(origin, window_size))),

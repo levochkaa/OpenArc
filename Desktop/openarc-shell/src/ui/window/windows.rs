@@ -690,7 +690,9 @@ pub(crate) fn system_centered(
     centered_in(visible, size)
 }
 
-fn centered_in(visible: Bounds<Pixels>, size: gpui::Size<Pixels>) -> Bounds<Pixels> {
+/// Where `NSWindow.center` puts a window of `size` in `visible`: across the middle, a quarter of the free height above
+/// it and three quarters below, rounded down to points (so the part above rounds up).
+pub(crate) fn centered_in(visible: Bounds<Pixels>, size: gpui::Size<Pixels>) -> Bounds<Pixels> {
     let free_width = f32::from(visible.size.width - size.width);
     let free_height = f32::from(visible.size.height - size.height);
     let below = (free_height * 0.75).floor();

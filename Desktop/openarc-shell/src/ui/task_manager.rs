@@ -50,10 +50,8 @@ fn open(cx: &mut App) {
     // A window with a title bar takes its content's size.
     let window_size = size(px(WIDTH), px(HEIGHT));
     // On whole points, as `NSWindow.center` places it.
-    let origin = point(
-        (visible.origin.x + (visible.size.width - window_size.width) / 2.).floor(),
-        (visible.origin.y + (visible.size.height - window_size.height - px(TITLE_BAR)) / 4.).floor(),
-    );
+    let framed = size(window_size.width, window_size.height + px(TITLE_BAR));
+    let origin = crate::ui::window::windows::centered_in(visible, framed).origin;
     let title = t("browser.menu.task_manager").replace("Open ", "");
     let options = WindowOptions {
         display_id: display.map(|display| display.id()),
