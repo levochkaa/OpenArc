@@ -562,9 +562,10 @@ def profile_steps(driver: Driver, open_location) -> list[Step]:
         ("incognito-again", lambda: (incognito_window(), open_location(storage)()),
          dict(incognito=True, shown="Storage none")),
         ("incognito-again-closed", close_incognito, dict(incognito=False)),
-        # A Space in a profile of its own reads none of the window profile's data.
-        ("profile-space", own_profile, lambda state: []),
-        ("profile-space-storage", open_location(storage), dict(shown="Storage none")),
+        # A Space moved to a profile of its own loads its pages again there: the site reads none of the window
+        # profile's data, and the new profile keeps its own.
+        ("profile-space", own_profile, dict(shown="Storage none")),
+        ("profile-space-storage", open_location(storage), dict(shown="Storage kept")),
     ]
 
 
