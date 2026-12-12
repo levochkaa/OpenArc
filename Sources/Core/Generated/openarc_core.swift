@@ -3870,6 +3870,12 @@ public protocol CoreSessionStoreProtocol: AnyObject, Sendable {
      */
     func archiveClearBoundary() throws  -> Int64
     
+    /**
+     * Keeps a page that never was a tab in the Archive, as a small window's page once the window closes: no tab
+     * leaves the session with it.
+     */
+    func archivePage(entry: CoreTabArchiveEntry) throws 
+    
     func automaticExpiryNeedsValidation(id: String, owner: CoreSyncOwner) throws  -> Bool
     
     /**
@@ -4170,6 +4176,19 @@ open func archiveClearBoundary()throws  -> Int64  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Keeps a page that never was a tab in the Archive, as a small window's page once the window closes: no tab
+     * leaves the session with it.
+     */
+open func archivePage(entry: CoreTabArchiveEntry)throws   {try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_archive_page(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreTabArchiveEntry_lower(entry),uniffiCallStatus
+    )
+}
 }
     
 open func automaticExpiryNeedsValidation(id: String, owner: CoreSyncOwner)throws  -> Bool  {
@@ -45871,6 +45890,24 @@ public func coreFoldSearch(text: String) -> String  {
     )
 })
 }
+/**
+ * The Archive entry for a small window's page as the window closes: a Today tab of `space_id` with the page's address
+ * and title, as if it had been one. `None` for a page with nothing to bring back (blank, an internal page, a sign-in
+ * left half done is the caller's to leave out).
+ */
+public func coreSmallWindowArchiveEntry(entryId: String, tabId: String, url: String, title: String?, spaceId: String?, archivedAt: Double) -> CoreTabArchiveEntry?  {
+    return try!  FfiConverterOptionTypeCoreTabArchiveEntry.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_small_window_archive_entry(
+        FfiConverterString.lower(entryId),
+        FfiConverterString.lower(tabId),
+        FfiConverterString.lower(url),
+        FfiConverterOptionString.lower(title),
+        FfiConverterOptionString.lower(spaceId),
+        FfiConverterDouble.lower(archivedAt),uniffiCallStatus
+    )
+})
+}
 public func coreTabArchiveEntryIsValid(entry: CoreTabArchiveEntry) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
         uniffiCallStatus in
@@ -48650,6 +48687,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_fold_search() != 34326) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_small_window_archive_entry() != 57508) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_tab_archive_entry_is_valid() != 46608) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -49284,6 +49324,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coresessionstore_archive_clear_boundary() != 24432) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_archive_page() != 20466) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coresessionstore_automatic_expiry_needs_validation() != 12053) {

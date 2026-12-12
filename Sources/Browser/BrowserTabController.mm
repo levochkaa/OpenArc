@@ -4694,7 +4694,14 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     if (session.panel.isKeyWindow) {
       session.lastUsed = now;
     } else if (lifetime > 0 && [now timeIntervalSinceDate:session.lastUsed] >= lifetime) {
+      // Its page goes to the Archive, as the person's close sends it.
+      NSString *urlString = session.urlString ?: @"";
+      NSString *title = session.chromePage.title ?: @"";
       [self closePeekSession:sessionID.intValue];
+      id<BrowserTabControllerDelegate> delegate = self.delegate;
+      if ([delegate respondsToSelector:@selector(browserTabController:didCloseLittleWindowWithURLString:title:)]) {
+        [delegate browserTabController:self didCloseLittleWindowWithURLString:urlString title:title];
+      }
     }
   }
 }
@@ -4972,6 +4979,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     return;
   }
   NSString *urlString = session.urlString;
+  NSString *title = session.chromePage.title ?: @"";
   const BOOL standalone = session.panel.isStandalone;
   const BOOL signIn = session.signIn;
   [self closePeekSession:sessionID];
@@ -4980,6 +4988,10 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     return;
   }
   id<BrowserTabControllerDelegate> delegate = self.delegate;
+  if (standalone &&
+      [delegate respondsToSelector:@selector(browserTabController:didCloseLittleWindowWithURLString:title:)]) {
+    [delegate browserTabController:self didCloseLittleWindowWithURLString:urlString title:title];
+  }
   if ([delegate respondsToSelector:@selector(browserTabController:didClosePeekWithURLString:standalone:)]) {
     [delegate browserTabController:self didClosePeekWithURLString:urlString standalone:standalone];
   }

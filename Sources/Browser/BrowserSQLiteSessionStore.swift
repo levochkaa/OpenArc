@@ -209,6 +209,13 @@ final class BrowserSQLiteSessionStore: BrowserTabSessionSnapshotStoring, Browser
         return try await .init(insertionSequence: Self.background { try core.archiveClearBoundary() })
     }
 
+    /// A page that never was a tab, such as a closed small window's, into the Archive.
+    nonisolated(nonsending) func archivePage(_ entry: BrowserTabArchiveEntry) async throws {
+        let core = core
+        let entry = entry.core
+        try await Self.background { try core.archivePage(entry: entry) }
+    }
+
     nonisolated(nonsending) func removeArchiveEntry(id: String) async throws -> Bool {
         let core = core
         return try await Self.background { try core.removeArchiveEntry(id: id) }

@@ -272,7 +272,14 @@ pub fn open(url: Option<String>, cx: &mut App) -> Option<WindowHandle<SmallWindo
             crate::ui::window::windows::add_small_window(cx.entity().downgrade(), sender, cx);
             let entity = cx.entity();
             window.on_window_should_close(cx, move |_, cx| {
-                entity.update(cx, |view, cx| view.close_page(cx));
+                entity.update(cx, |view, cx| {
+                    // Closed by the person, its page goes to the Archive, as a closed tab's does; one handed to a tab
+                    // already has its place.
+                    if !view.handed_over {
+                        view.archive_page(cx);
+                    }
+                    view.close_page(cx)
+                });
                 true
             });
             crate::platform::hide_system_window_buttons(window);
@@ -324,6 +331,8 @@ pub struct SmallWindow {
     zoom_note_task: Option<Task<()>>,
     /// When the window was last in front: an unused one closes after the person's chosen time.
     last_used: std::time::Instant,
+    /// Open In gave the page to a tab, so closing the window archives nothing.
+    handed_over: bool,
     focus_handle: FocusHandle,
     _address_events: Subscription,
     _events: Task<()>,
@@ -392,6 +401,7 @@ impl SmallWindow {
             zoom_note: None,
             zoom_note_task: None,
             last_used: std::time::Instant::now(),
+            handed_over: false,
             focus_handle: cx.focus_handle(),
             _address_events: address_events,
             _events: events,
@@ -585,6 +595,7 @@ impl SmallWindow {
         if !self.url.is_empty() && self.url != "about:blank" {
             crate::ui::window::windows::open_url_as_tab(&self.url, cx);
         }
+        self.handed_over = true;
         crate::platform::perform_close(window, cx);
     }
 
@@ -666,6 +677,7 @@ impl SmallWindow {
         if !self.url.is_empty() && self.url != "about:blank" {
             crate::ui::window::windows::open_url_in_space(&self.url, space, cx);
         }
+        self.handed_over = true;
         crate::platform::perform_close(window, cx);
     }
 
@@ -798,6 +810,13 @@ impl SmallWindow {
     pub(crate) fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_page(cx);
         window.remove_window();
+    }
+
+    /// Its page into the front window's Archive, before the window goes.
+    fn archive_page(&mut self, cx: &mut Context<Self>) {
+        if self.page.is_some() {
+            crate::ui::window::windows::archive_small_window_page(&self.url, &self.title, cx);
+        }
     }
 
     /// The window is closing: its page goes with it.

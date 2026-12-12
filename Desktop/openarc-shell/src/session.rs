@@ -194,6 +194,11 @@ pub trait SessionStorage {
         Ok(())
     }
 
+    /// Keeps a page that never was a tab in the Archive, as a closed small window's page.
+    fn archive_page(&self, _entry: CoreTabArchiveEntry) -> Result<()> {
+        Ok(())
+    }
+
     /// The newest archived tabs whose title or address holds `query`, at most `limit`.
     fn archived(&self, _query: &str, _limit: usize) -> Vec<CoreTabArchiveEntry> {
         Vec::new()
@@ -344,6 +349,11 @@ impl SessionStorage for ProfileStorage {
             archive_action: Some(CoreTabArchiveAction::Insert { entry }),
             archive_projection_snapshot: None,
         }])?;
+        Ok(())
+    }
+
+    fn archive_page(&self, entry: CoreTabArchiveEntry) -> Result<()> {
+        self.store.archive_page(entry)?;
         Ok(())
     }
 

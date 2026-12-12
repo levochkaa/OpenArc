@@ -82,6 +82,44 @@ pub fn keeping(group: &CoreTabSplitGroup, existing: &HashSet<String>) -> Option<
     }))
 }
 
+/// The Archive entry for a small window's page as the window closes: a Today tab of `space_id` with the page's address
+/// and title, as if it had been one. `None` for a page with nothing to bring back (blank, an internal page, a sign-in
+/// left half done is the caller's to leave out).
+#[uniffi::export(name = "core_small_window_archive_entry")]
+pub fn small_window_archive_entry(
+    entry_id: String,
+    tab_id: String,
+    url: String,
+    title: Option<String>,
+    space_id: Option<String>,
+    archived_at: f64,
+) -> Option<CoreTabArchiveEntry> {
+    let lowered = url.to_ascii_lowercase();
+    if url.trim().is_empty() || !(lowered.starts_with("http://") || lowered.starts_with("https://")) {
+        return None;
+    }
+    let title = title.map(|title| title.trim().to_owned()).filter(|title| !title.is_empty());
+    let entry = CoreTabArchiveEntry {
+        id: entry_id,
+        tab: CoreTabSnapshot {
+            id: Some(tab_id),
+            url_string: url,
+            pinned_url_string: None,
+            user_title_override: None,
+            placement: CoreTabPlacement::Temporary,
+            space_id,
+            pinned_folder_id: None,
+            pinned_sibling_rank: None,
+            last_activity_timestamp: Some(archived_at),
+            page_title: title.clone(),
+            system_image_name: None,
+        },
+        archived_at,
+        title,
+    };
+    validate(&entry).is_ok().then_some(entry)
+}
+
 #[uniffi::export(name = "core_tab_archive_entry_is_valid")]
 pub fn tab_archive_entry_is_valid(entry: CoreTabArchiveEntry) -> bool {
     validate(&entry).is_ok()

@@ -234,3 +234,32 @@ fn a_real_profile_reads_and_saves_unchanged() {
         snapshot.spaces.map_or(0, |spaces| spaces.len()),
     );
 }
+
+#[test]
+fn a_small_windows_page_goes_to_the_archive_without_a_tab() {
+    use crate::sync::archive::small_window_archive_entry;
+    let path = temporary("small-window-archive");
+    let store = CoreSessionStore::new(path.to_string_lossy().into_owned(), "Space 1".into()).unwrap();
+    store.write_session_batch(vec![local(session())]).unwrap();
+    // Blank and internal pages have nothing to bring back.
+    for url in ["", "about:blank", "openarc://settings", "chrome://history"] {
+        assert!(small_window_archive_entry("e".into(), "t".into(), url.into(), None, None, 1.0).is_none(), "{url}");
+    }
+    let entry = small_window_archive_entry(
+        "entry".into(),
+        "page".into(),
+        "https://example.com/a".into(),
+        Some("  Example  ".into()),
+        Some("space".into()),
+        1_700_000_000.0,
+    )
+    .unwrap();
+    assert_eq!(entry.title.as_deref(), Some("Example"));
+    assert_eq!(entry.tab.placement, CoreTabPlacement::Temporary);
+    store.archive_page(entry.clone()).unwrap();
+    let page = store.load_archive_page(String::new(), None, 10).unwrap();
+    assert!(page.entries.iter().any(|stored| stored.id == "entry" && stored.tab.url_string == "https://example.com/a"));
+    // The session keeps its tabs, and the same entry twice is refused.
+    assert!(session_rows::is_stored_unchanged(&store.load_snapshot().unwrap().unwrap(), &session()));
+    assert!(store.archive_page(entry).is_err());
+}

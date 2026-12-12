@@ -72,6 +72,7 @@ import Foundation
     var profileCachePathForNewTabs: String?
     private(set) var createdTabProfilePaths = [String?]()
     var onPeekClosedByUser: ((String, Bool) -> Void)?
+    var onLittleWindowClosedByUser: ((String, String) -> Void)?
     var onSitePermissionRequested: ((BrowserSitePermissionRequest) -> Void)?
     var onSitePermissionRequestDismissed: ((Int) -> Void)?
     var onPeekSitePermissionAnswered: ((Int, Bool?) -> Void)?

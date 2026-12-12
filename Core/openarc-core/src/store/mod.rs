@@ -385,6 +385,13 @@ impl CoreSessionStore {
         })
     }
 
+    /// Keeps a page that never was a tab in the Archive, as a small window's page once the window closes: no tab
+    /// leaves the session with it.
+    pub fn archive_page(&self, entry: CoreTabArchiveEntry) -> Result<()> {
+        archive::validate(&entry).map_err(|_| CoreStoreError::InvalidArchiveEntry)?;
+        self.write(|db| archive_rows::insert_entry(db, &entry))
+    }
+
     pub fn remove_archive_entry(&self, id: String) -> Result<bool> {
         if id.is_empty() {
             return Err(CoreStoreError::InvalidArchiveEntry);

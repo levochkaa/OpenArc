@@ -33,6 +33,7 @@ import Foundation
     var onOpenPeekInSplitView: ((String) -> Void)?
     var onPageContextCommand: ((BrowserPageContextCommand, String) -> Void)?
     var onPeekClosedByUser: ((String, Bool) -> Void)?
+    var onLittleWindowClosedByUser: ((String, String) -> Void)?
     var onSitePermissionRequested: ((BrowserSitePermissionRequest) -> Void)?
     var onSitePermissionRequestDismissed: ((Int) -> Void)?
     var onPeekSitePermissionAnswered: ((Int, Bool?) -> Void)?
@@ -582,6 +583,14 @@ extension BrowserTabControllerDriver: BrowserTabControllerDelegate {
         standalone: Bool,
     ) {
         MainActor.assumeIsolated { onPeekClosedByUser?(urlString, standalone) }
+    }
+
+    nonisolated func browserTabController(
+        _: BrowserTabController,
+        didCloseLittleWindowWithURLString urlString: String,
+        title: String,
+    ) {
+        MainActor.assumeIsolated { onLittleWindowClosedByUser?(urlString, title) }
     }
 
     nonisolated func browserTabController(

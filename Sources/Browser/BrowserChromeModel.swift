@@ -1329,6 +1329,9 @@ enum BrowserWindowMode: Equatable {
         tabDriver.onPeekClosedByUser = { [weak self] urlString, standalone in
             self?.registerPeekReopenUndo(urlString: urlString, standalone: standalone)
         }
+        tabDriver.onLittleWindowClosedByUser = { [weak self] urlString, title in
+            self?.archiveLittleWindowPage(urlString: urlString, title: title)
+        }
         tabDriver.onOpenPeekInSplitView = { [weak self] urlString in
             guard let self, let url = URL(string: urlString), !openURLInSplitView(url) else { return }
             openURLInNewTab(url)
@@ -7863,6 +7866,29 @@ extension BrowserChromeModel {
         guard canBrowseArchive, let archive = sessionSnapshotStore as? any BrowserTabArchiveStoring
         else { throw BrowserTabArchiveError.unsupportedStore }
         return try await archive.archiveClearBoundary()
+    }
+
+    /// A closed small window's page goes to the Archive, as a closed tab's does, in the
+    /// Space shown here. Incognito windows keep no Archive.
+    func archiveLittleWindowPage(urlString: String, title: String) {
+        guard canBrowseArchive, let store = sessionSnapshotStore as? BrowserSQLiteSessionStore,
+              let entry = coreSmallWindowArchiveEntry(
+                  entryId: UUID().uuidString,
+                  tabId: UUID().uuidString,
+                  url: urlString,
+                  title: title,
+                  spaceId: selectedSpaceID,
+                  archivedAt: dateProvider().timeIntervalSince1970,
+              )
+        else { return }
+        Task { @MainActor [weak self] in
+            do {
+                try await store.archivePage(BrowserTabArchiveEntry(entry))
+                self?.archiveRevision &+= 1
+            } catch {
+                self?.archiveError = BrowserStrings.archiveActionFailed
+            }
+        }
     }
 
     @discardableResult func deleteArchivedTab(id: String) async -> Bool {
