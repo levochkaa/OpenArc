@@ -209,8 +209,11 @@ class Copy:
         self.reset_defaults()
 
     def refresh_library(self) -> None:
-        """Builds the shell and puts the library into the GPUI copy, so a run shows the current code."""
-        subprocess.run([str(ROOT / "script" / "gpui_shell.sh"), "build"], check=True)
+        """Builds the shell and puts the library into the GPUI copy, so a run shows the current code.
+        OPENARC_PARITY_SHELL_BUILT=1 takes the library `gpui_shell.sh build` made last instead, so a run started after
+        a build holds the build host only for that build."""
+        if os.environ.get("OPENARC_PARITY_SHELL_BUILT") != "1":
+            subprocess.run([str(ROOT / "script" / "gpui_shell.sh"), "build"], check=True)
         frameworks = self.app / "Contents" / "Frameworks"
         library = shell_library()
         shutil.copy2(library, frameworks / LIBRARY)
@@ -2563,11 +2566,105 @@ def devtools_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     return result
 
 
+def pointer_sequence_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    """The real pointer plays `pointer_sequence` in each copy brought to the front, from an anchor point: `offset`
+    points from the leading top corner of the element (`element`, `label`, `pick`), a negative x counted from its
+    trailing edge, or `at` points from the window's top left. Actions: `["move", dx, dy]` (from the anchor, in 12
+    steps, dragged while the button is down), `["down"]`, `["up"]`, `["scroll", lines]` (a mouse wheel's notches,
+    positive up), `["wait", seconds]`, `["keys", key, …]` (a combo to the copy, its menu item's if it has one; `post` sends the keys anyway), `["capture", tag]` (the window, with `composite` its other windows over it).
+    Each tag's pictures compare as `<name>-<tag>`; `differs` is the largest."""
+    name = step["name"]
+    result: dict = {"name": name}
+    shots: dict[str, dict[str, Path]] = {}
+    for copy in copies:
+        window_x, window_y, _, _ = copy.bounds()
+        if "at" in step:
+            anchor = (window_x + step["at"][0], window_y + step["at"][1])
+        else:
+            elements = shown_first([e for e in copy.elements(step["element"])
+                                    if e["label"].startswith(step.get("label", "")) and e["frame"]])
+            if step.get("pick") in ("top", "bottom") and elements:
+                elements = sorted(elements, key=lambda e: e["frame"][1])
+                elements = elements[:1] if step["pick"] == "top" else elements[-1:]
+            if not elements:
+                result[f"{copy.kind}_problem"] = f"no element {step['element']}* labelled {step.get('label')!r}"
+                continue
+            x, y, width, height = elements[0]["frame"]
+            ox, oy = step.get("offset", (width / 2, None))
+            anchor = (x + (width + ox if ox < 0 else ox), y + (height / 2 if oy is None else oy))
+        if not front_at(copy, anchor):
+            result[f"{copy.kind}_problem"] = f"not in front at {anchor}"
+        time.sleep(0.3)
+        prelude = ("import CoreGraphics; import Foundation\n"
+                   "func post(_ t: CGEventType, _ x: Double, _ y: Double) { let e = CGEvent(mouseEventSource: nil, "
+                   "mouseType: t, mouseCursorPosition: CGPoint(x: x, y: y), mouseButton: .left); "
+                   "e?.post(tap: .cghidEventTap); usleep(16000) }\n"
+                   "func wheel(_ lines: Int32, _ x: Double, _ y: Double) { let e = CGEvent(scrollWheelEvent2Source: "
+                   "nil, units: .line, wheelCount: 1, wheel1: lines, wheel2: 0, wheel3: 0); e?.location = "
+                   "CGPoint(x: x, y: y); e?.post(tap: .cghidEventTap); usleep(30000) }\n")
+        # The pointer comes in from 40 points before the anchor, as a hand does: a still pointer's moves carry no
+        # change, and a row takes the hover only from a move after its window became active.
+        point = (anchor[0] - 40, anchor[1])
+        script: list[str] = [f"post(.mouseMoved, {point[0]:.1f}, {point[1]:.1f})\nusleep(150000)\n"]
+        pressed = False
+
+        def flush() -> None:
+            if script:
+                run(["/usr/bin/swift", "-e", prelude + "".join(script)], check=False)
+                note_own_input()
+                script.clear()
+
+        for action in step["pointer_sequence"]:
+            kind = action[0]
+            if kind == "move":
+                target = (anchor[0] + action[1], anchor[1] + action[2])
+                event = ".leftMouseDragged" if pressed else ".mouseMoved"
+                for index in range(1, 13):
+                    px = point[0] + (target[0] - point[0]) * index / 12
+                    py = point[1] + (target[1] - point[1]) * index / 12
+                    script.append(f"post({event}, {px:.1f}, {py:.1f})\n")
+                point = target
+            elif kind == "down":
+                script.append(f"post(.leftMouseDown, {point[0]:.1f}, {point[1]:.1f})\n")
+                pressed = True
+            elif kind == "up":
+                script.append(f"post(.leftMouseUp, {point[0]:.1f}, {point[1]:.1f})\n")
+                pressed = False
+            elif kind == "scroll":
+                script.append(f"wheel({int(action[1])}, {point[0]:.1f}, {point[1]:.1f})\n")
+            elif kind == "wait":
+                flush()
+                time.sleep(action[1])
+            elif kind in ("keys", "post"):
+                flush()
+                copy.keys(action[1:], post=kind == "post")
+            elif kind == "capture":
+                flush()
+                path = out / f"{name}-{action[1]}.{copy.kind}.png"
+                shots.setdefault(action[1], {})[copy.kind] = capture_step_window(step, copy, path)
+        if pressed:
+            script.append(f"post(.leftMouseUp, {point[0]:.1f}, {point[1]:.1f})\n")
+        flush()
+        time.sleep(0.3)
+        move_pointer(window_x + WINDOW_FRAME[2] + 100, window_y + 400)
+        time.sleep(step.get("between", 0.5))
+    worst = 0.0
+    for tag, pair in shots.items():
+        if len(pair) == 2:
+            compared = compare(f"{name}-{tag}", pair["appkit"], pair["gpui"], out)
+            result[f"{tag}_differs"] = compared["differs"]
+            worst = max(worst, compared["differs"])
+    result["differs"] = worst if shots else 1.0
+    return result
+
+
 def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
     if "press_hold" in step:
         return press_hold_step(step, copies, out)
+    if "pointer_sequence" in step:
+        return pointer_sequence_step(step, copies, out)
     if "devtools_cdp" in step:
         return devtools_step(step, copies, out)
     if "hover" in step:
@@ -2880,6 +2977,8 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         return relaunch_frames_step(step, copies, out)
     if step.get("whats_new"):
         return whats_new_step(step, copies, out)
+    if "whats_new_open" in step:
+        return whats_new_open_step(step, copies, out)
     if "relaunch_defaults" in step:
         relaunch_with_defaults(step, copies)
     if "web_app" in step:
@@ -3646,6 +3745,47 @@ def whats_new_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             result[f"{copy.kind}_problem"] = "the card stayed after the press"
         copy.capture(out / f"{name}-opened.{copy.kind}.png")
     result["opened"] = opened
+    return result
+
+
+def whats_new_open_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    """Help ▸ What's New in OpenArc (`whats_new_open: "menu"`, its item pressed with the copy in front, where GPUI
+    enables its menus) or the command bar's What's New command (`"command"`, typed and chosen with Return): the release
+    notes open in a new tab at the version's entry (`opened`)."""
+    name = step["name"]
+    result: dict = {"name": name}
+    version = plistlib.loads((copies[0].app / "Contents" / "Info.plist").read_bytes())["CFBundleShortVersionString"]
+    for copy in copies:
+        x, y, width, height = copy.bounds()
+        if not front_at(copy, (x + width / 2, y + height / 2)):
+            result[f"{copy.kind}_problem"] = "not in front"
+        if step["whats_new_open"] == "menu":
+            pressed = run([str(BIN / "ax"), "menubarpress", str(copy.pid), "Help > What's New in OpenArc"],
+                          check=False).returncode == 0
+            note_own_input()
+            if not pressed:
+                result[f"{copy.kind}_problem"] = "no Help > What's New in OpenArc"
+        else:
+            copy.keys(["cmd", "t"])
+            time.sleep(0.8)
+            copy.type("What's New")
+            time.sleep(1.2)
+            copy.capture(out / f"{name}-typed.{copy.kind}.png")
+            copy.keys(["return"], post=True)
+    time.sleep(step.get("settle", 3.0))
+    opened = {}
+    for copy in copies:
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{copy.debugging_port()}/json", timeout=5) as answer:
+                pages = [t["url"] for t in json.load(answer) if t.get("type") == "page"]
+        except OSError:
+            pages = []
+        opened[copy.kind] = next((url for url in pages if url.startswith("https://openarc.su/releases")), None)
+        if opened[copy.kind] is None or not opened[copy.kind].endswith(f"#{version}"):
+            result[f"{copy.kind}_problem"] = f"no release notes at #{version}: {pages}"
+    result["opened"] = opened
+    shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
+    result.update(compare(name, shots["appkit"], shots["gpui"], out))
     return result
 
 
@@ -4583,17 +4723,24 @@ def download_open_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict
             shots[copy.kind] = capture_with_viewer(copy, out / f"{name}.{copy.kind}.png")
         else:
             label = step["download_space"]
-            if copy.gpui:
+            if copy.gpui and not POINTER_RUN[0]:
                 armed = copy.control(f"download-hover {label}")
                 result["gpui_armed"] = armed
             elif POINTER_RUN[0]:
-                # AppKit's rows take the pointer in the active window only.
+                # AppKit's rows take the pointer in the active window only; with the real pointer both copies rest it
+                # on the row.
                 run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
                      f"{copy.pid})?.activate(options: [])"], check=False)
                 time.sleep(1.0)
-                rows = [e for e in copy.elements("browser.library.") if e["label"] == label]
+                # AppKit's download rows list no identifier: the GPUI copy lends the row's frame, as both lay out
+                # alike.
+                rows = [e for c in (copy, copies[1]) for e in c.elements("browser.library.")
+                        if e["label"].startswith(label) and e["frame"]]
+                result[f"{copy.kind}_row"] = rows[0]["frame"] if rows else None
                 if rows:
                     x, y, width, height = rows[0]["frame"]
+                    move_pointer(x + width / 2 - 20, y + height / 2)
+                    time.sleep(0.1)
                     move_pointer(x + width / 2, y + height / 2)
                     time.sleep(0.8)
             else:
@@ -4610,7 +4757,7 @@ def download_open_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict
             run(["/usr/sbin/screencapture", "-x", "-o", f"-l{popup['window_id']}", str(path)])
             shots[copy.kind] = path
             copy.keys(["escape"], post=True)
-            if copy.gpui:
+            if copy.gpui and not POINTER_RUN[0]:
                 copy.control("download-unhover")
             time.sleep(0.8)
     if len(shots) == 2:
@@ -4836,6 +4983,65 @@ INPUT_STEPS: list[dict] = [
      "settle": 2.5},
 ]
 SCENARIO.extend(INPUT_STEPS)
+
+# The real pointer and the front on what other steps press over accessibility or post to the process (`--pointer`,
+# OPENARC_PARITY_ALLOW_FRONT=1): a tab row's close button hovered, held (it darkens), dragged off over the row's title
+# (it lets go), back (pressed again) and let go off it (nothing closes), then clicked (the tab closes); the answer card
+# hovered, held and clicked; What's New from the Help menu and from the command bar; docked Developer Tools opened by
+# the page menu's Inspect, their panel tabs clicked and scrolled with a mouse wheel, the first click acting, and closed
+# by their own close button.
+CLOSE_PRESS = [["move", 0, 0], ["wait", 0.8], ["capture", "hovered"], ["down"], ["wait", 0.4], ["capture", "held"],
+               ["move", -60, 0], ["wait", 0.4], ["capture", "off"], ["move", 0, 0], ["wait", 0.4], ["capture", "back"],
+               ["move", -60, 0], ["up"], ["wait", 0.6], ["capture", "released"], ["move", 0, 0], ["wait", 0.6],
+               ["down"], ["up"], ["wait", 1.2], ["capture", "closed"]]
+DEVTOOLS_CLICK = {"composite": "both", "pointer": True,
+                  "pointer_sequence": [["move", 0, 0], ["wait", 0.3], ["down"], ["up"], ["wait", 1.5],
+                                       ["capture", "after"]]}
+POINTER_CHECK_STEPS: list[dict] = [
+    {"name": "close-button-press", "element": "browser.sidebar.tab.", "label": "Orange", "offset": [-18, None],
+     "pointer_sequence": CLOSE_PRESS, "pointer": True},
+    {"name": "answer-mouse-open", "keys": ["cmd", "t"], "settle": 0.8},
+    {"name": "answer-mouse-typed", "type": "brad pitt", "settle": 3.0},
+    {"name": "answer-mouse-click", "element": "browser.command.instant-answer", "composite": "both",
+     "pointer_sequence": [["move", 0, 0], ["wait", 0.6], ["capture", "hovered"], ["down"], ["wait", 0.3],
+                          ["capture", "held"], ["up"], ["wait", 3.0], ["capture", "opened"]], "pointer": True},
+    {"name": "answer-mouse-closed", "keys": ["cmd", "w"], "settle": 1.5},
+    {"name": "whats-new-menu", "whats_new_open": "menu", "pointer": True, "front": True},
+    {"name": "whats-new-menu-closed", "keys": ["cmd", "w"], "settle": 1.0},
+    {"name": "whats-new-command", "whats_new_open": "command", "pointer": True, "front": True},
+    {"name": "whats-new-command-closed", "keys": ["cmd", "w"], "settle": 1.0},
+    {"name": "devtools-inspect", "menu": "browser.page", "at": [700, 400, 40, 40], "right_click": True,
+     "choose": "Inspect", "composite": "both", "settle": 3.0, "pointer": True},
+    {"name": "devtools-probe", "at": [1023, 500], "composite": "both", "pointer": True,
+     "pointer_sequence": [["move", 0, 0], ["wait", 0.3], ["down"], ["up"], ["wait", 1.5], ["capture", "first"],
+                          ["down"], ["up"], ["wait", 1.5], ["capture", "second"], ["move", 66, 0], ["wait", 0.3],
+                          ["down"], ["wait", 0.2], ["up"], ["wait", 1.5], ["capture", "third"]]},
+    # Docked at the right (points in the window): the Styles pane's tabs, the Console tab and Elements again, a node
+    # of the page's tree, the wheel over the Styles pane, and the close button at the toolbar's end.
+    {"name": "devtools-click-computed", "at": [1023, 500], **DEVTOOLS_CLICK},
+    {"name": "devtools-click-layout", "at": [1089, 500], **DEVTOOLS_CLICK},
+    {"name": "devtools-click-styles", "at": [958, 500], **DEVTOOLS_CLICK},
+    {"name": "devtools-click-console", "at": [1071, 24], **DEVTOOLS_CLICK},
+    {"name": "devtools-click-elements", "at": [1004, 24], **DEVTOOLS_CLICK},
+    {"name": "devtools-click-node", "at": [980, 95], **DEVTOOLS_CLICK},
+    {"name": "devtools-wheel", "at": [1100, 650], "composite": "both", "pointer": True,
+     "pointer_sequence": [["move", 0, 0], ["wait", 0.3], ["scroll", -6], ["wait", 1.2], ["capture", "down"],
+                          ["scroll", 6], ["wait", 1.2], ["capture", "up"]]},
+    {"name": "devtools-close-click", "at": [1250, 24], **DEVTOOLS_CLICK},
+    {"name": "devtools-real-bottom-ready", "relaunch_defaults": {"browser.devtools.dockSide": 1}, "settle": 2.5},
+    {"name": "devtools-real-bottom", "menu": "browser.page", "at": [700, 200, 40, 40], "right_click": True,
+     "choose": "Inspect", "composite": "both", "settle": 3.0, "pointer": True},
+    {"name": "devtools-bottom-console", "at": [366, 565], **DEVTOOLS_CLICK},
+    {"name": "devtools-bottom-network", "at": [494, 565], **DEVTOOLS_CLICK},
+    {"name": "devtools-bottom-elements", "at": [300, 565], **DEVTOOLS_CLICK},
+    {"name": "devtools-bottom-computed", "at": [1036, 592], **DEVTOOLS_CLICK},
+    {"name": "devtools-bottom-wheel", "at": [1100, 720], "composite": "both", "pointer": True,
+     "pointer_sequence": [["move", 0, 0], ["wait", 0.3], ["scroll", -6], ["wait", 1.2], ["capture", "down"],
+                          ["scroll", 6], ["wait", 1.2], ["capture", "up"]]},
+    {"name": "devtools-bottom-close", "at": [1249, 565], **DEVTOOLS_CLICK},
+    {"name": "devtools-real-docked-again", "relaunch_defaults": {"browser.devtools.dockSide": 0}, "settle": 2.5},
+]
+SCENARIO.extend(POINTER_CHECK_STEPS)
 # Edit on the first sign-in's row (no-icon.invalid's, first by host) opens its editor as a sheet over Settings, the
 # copies taking Touch ID as given (`OPENARC_PARITY_AUTHENTICATION`); Cancel closes it.
 SETTINGS_STEPS.insert(
