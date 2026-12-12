@@ -435,12 +435,41 @@ bool oa_native_translate(void* view, double x, double y, double width, double he
 
 // MARK: Capture in Portrait Mode
 
-/// Capture in Portrait Mode's picture, as `BrowserPortraitCaptureView.composed` draws it: the page centered on a
-/// diagonal gradient with a thin light frame and rounded corners. The gradient's colors come from `hue` (0 to 1), or
-/// from a plain gray (`plain` 1) or black (`plain` 2). A canvas of width 0 is the copy's size, from the page's.
-/// Returns PNG bytes the caller frees, or NULL.
-uint8_t* oa_native_portrait_compose(const uint8_t* png, size_t png_length, double hue, int plain, double width,
-                                    double height, size_t* length) {
+/// The color along a page picture's top edge, as `BrowserPortraitCaptureView.edgeColor(of:)` finds it: the top 3 %
+/// averaged.
+static NSColor* OpenArcPortraitEdgeColor(NSImage* page) {
+  NSColor* fallback = [NSColor colorWithWhite:0.25 alpha:1];
+  NSBitmapImageRep* bitmap = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+                                                                     pixelsWide:1
+                                                                     pixelsHigh:1
+                                                                  bitsPerSample:8
+                                                                samplesPerPixel:4
+                                                                       hasAlpha:YES
+                                                                       isPlanar:NO
+                                                                 colorSpaceName:NSDeviceRGBColorSpace
+                                                                    bytesPerRow:0
+                                                                   bitsPerPixel:0];
+  if (bitmap == nil || page.size.height <= 0) {
+    return fallback;
+  }
+  [NSGraphicsContext saveGraphicsState];
+  NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithBitmapImageRep:bitmap];
+  NSGraphicsContext.currentContext.imageInterpolation = NSImageInterpolationHigh;
+  CGFloat strip = MAX(page.size.height * 0.03, 1);
+  [page drawInRect:NSMakeRect(0, 0, 1, 1)
+          fromRect:NSMakeRect(0, page.size.height - strip, page.size.width, strip)
+         operation:NSCompositingOperationCopy
+          fraction:1];
+  [NSGraphicsContext restoreGraphicsState];
+  return [[bitmap colorAtX:0 y:0] colorWithAlphaComponent:1] ?: fallback;
+}
+
+/// Capture in Portrait Mode's picture of a page's PNG, as `BrowserPortraitCaptureView.composed` draws it, on a
+/// backdrop: `plain` 0 a gradient of `hue`, 1 gray, 2 black, 3 the main screen's desktop picture, 4 the color along the
+/// page's top edge; with `watermark`, "OpenArc" in the bottom trailing corner. `width` by `height` points, or the
+/// copy's size from the page's when `width` is 0. PNG bytes the caller frees, or NULL.
+uint8_t* oa_native_portrait_compose(const uint8_t* png, size_t png_length, double hue, int plain, bool watermark,
+                                    double width, double height, size_t* length) {
   *length = 0;
   NSImage* page = [[NSImage alloc] initWithData:[NSData dataWithBytes:png length:png_length]];
   if (page == nil || page.size.width <= 0 || page.size.height <= 0) {
@@ -450,9 +479,19 @@ uint8_t* oa_native_portrait_compose(const uint8_t* png, size_t png_length, doubl
     width = MAX(page.size.width * 1.33, 960);
     height = width * 128 / 240;
   }
+  NSImage* wallpaper = nil;
+  if (plain == 3 && NSScreen.mainScreen != nil) {
+    NSURL* url = [NSWorkspace.sharedWorkspace desktopImageURLForScreen:NSScreen.mainScreen];
+    wallpaper = url ? [[NSImage alloc] initWithContentsOfURL:url] : nil;
+    if (wallpaper.size.width <= 0 || wallpaper.size.height <= 0) {
+      wallpaper = nil;
+    }
+  }
   NSArray<NSColor*>* backdrop;
   if (plain != 0) {
-    NSColor* color = plain == 1 ? [NSColor colorWithWhite:0.25 alpha:1] : NSColor.blackColor;
+    NSColor* color = plain == 2   ? NSColor.blackColor
+                     : plain == 4 ? OpenArcPortraitEdgeColor(page)
+                                  : [NSColor colorWithWhite:0.25 alpha:1];
     backdrop = @[ color, [color blendedColorWithFraction:0.2 ofColor:NSColor.whiteColor] ?: color ];
   } else {
     backdrop = @[
@@ -463,7 +502,20 @@ uint8_t* oa_native_portrait_compose(const uint8_t* png, size_t png_length, doubl
   NSSize canvas = NSMakeSize(width, height);
   NSImage* image = [[NSImage alloc] initWithSize:canvas];
   [image lockFocusFlipped:YES];
-  [[[NSGradient alloc] initWithColors:backdrop] drawInRect:NSMakeRect(0, 0, canvas.width, canvas.height) angle:35];
+  if (wallpaper != nil) {
+    // Fills the canvas, cut to its shape from the middle.
+    CGFloat fill = MAX(canvas.width / wallpaper.size.width, canvas.height / wallpaper.size.height);
+    NSSize drawn = NSMakeSize(wallpaper.size.width * fill, wallpaper.size.height * fill);
+    [wallpaper drawInRect:NSMakeRect((canvas.width - drawn.width) / 2, (canvas.height - drawn.height) / 2, drawn.width,
+                                     drawn.height)
+                 fromRect:NSZeroRect
+                operation:NSCompositingOperationCopy
+                 fraction:1
+           respectFlipped:YES
+                    hints:@{NSImageHintInterpolation : @(NSImageInterpolationHigh)}];
+  } else {
+    [[[NSGradient alloc] initWithColors:backdrop] drawInRect:NSMakeRect(0, 0, canvas.width, canvas.height) angle:35];
+  }
   CGFloat scale = MIN(canvas.width * 0.58 / page.size.width, canvas.height * 0.76 / page.size.height);
   NSSize size = NSMakeSize(page.size.width * scale, page.size.height * scale);
   NSRect frame = NSMakeRect((canvas.width - size.width) / 2, (canvas.height - size.height) / 2, size.width, size.height);
@@ -478,6 +530,25 @@ uint8_t* oa_native_portrait_compose(const uint8_t* png, size_t png_length, doubl
   [page drawInRect:frame fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES
              hints:nil];
   [NSGraphicsContext restoreGraphicsState];
+  if (watermark) {
+    CGFloat fontSize = MAX(canvas.width * 0.016, 10);
+    NSFont* base = [NSFont systemFontOfSize:fontSize weight:NSFontWeightSemibold];
+    NSFontDescriptor* rounded = [base.fontDescriptor fontDescriptorWithDesign:NSFontDescriptorSystemDesignRounded];
+    NSFont* font = rounded ? [NSFont fontWithDescriptor:rounded size:fontSize] : base;
+    NSShadow* shadow = [[NSShadow alloc] init];
+    shadow.shadowColor = [NSColor.blackColor colorWithAlphaComponent:0.35];
+    shadow.shadowBlurRadius = fontSize * 0.4;
+    NSAttributedString* mark = [[NSAttributedString alloc]
+        initWithString:@"OpenArc"
+            attributes:@{
+              NSFontAttributeName : font ?: base,
+              NSForegroundColorAttributeName : [NSColor.whiteColor colorWithAlphaComponent:0.8],
+              NSShadowAttributeName : shadow
+            }];
+    CGFloat margin = canvas.width * 0.02;
+    NSSize markSize = mark.size;
+    [mark drawAtPoint:NSMakePoint(canvas.width - margin - markSize.width, canvas.height - margin - markSize.height)];
+  }
   [image unlockFocus];
   NSData* tiff = image.TIFFRepresentation;
   NSData* data = tiff ? [[NSBitmapImageRep imageRepWithData:tiff] representationUsingType:NSBitmapImageFileTypePNG

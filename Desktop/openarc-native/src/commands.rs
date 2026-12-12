@@ -77,6 +77,7 @@ mod ffi {
             png_length: usize,
             hue: f64,
             plain: i32,
+            watermark: bool,
             width: f64,
             height: f64,
             length: *mut usize,
@@ -885,12 +886,15 @@ pub fn show_restore_data(text: &RestoreDataText, copies: &[(Option<f64>, String)
     let _ = (text, copies, chosen);
 }
 
-/// Capture in Portrait Mode's backdrop: a gradient of a hue, or a plain gray or black.
+/// Capture in Portrait Mode's backdrop: a gradient of a hue, a plain gray or black, the desktop picture, or the color
+/// along the page's top edge.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PortraitBackdrop {
     Hue(f64),
     Gray,
     Black,
+    Wallpaper,
+    SiteColor,
 }
 
 /// macOS: Capture in Portrait Mode's hue slider with its knob at `value`, `width` by 30 points at `scale`, as a PNG.
@@ -916,22 +920,38 @@ pub fn portrait_slider(value: f64, width: f64, scale: f64) -> Option<Vec<u8>> {
     }
 }
 
-/// macOS: Capture in Portrait Mode's picture of a page's PNG on `backdrop`, as the Mac app draws it, `canvas`
-/// points large, or at the copy's size from the page's without one. `None` elsewhere or when the picture does not
-/// read.
-pub fn portrait_compose(page_png: &[u8], backdrop: PortraitBackdrop, canvas: Option<(f64, f64)>) -> Option<Vec<u8>> {
+/// macOS: Capture in Portrait Mode's picture of a page's PNG on `backdrop`, as the Mac app draws it, with the
+/// OpenArc mark in its corner when `watermark`, `canvas` points large, or at the copy's size from the page's without
+/// one. `None` elsewhere or when the picture does not read.
+pub fn portrait_compose(
+    page_png: &[u8],
+    backdrop: PortraitBackdrop,
+    watermark: bool,
+    canvas: Option<(f64, f64)>,
+) -> Option<Vec<u8>> {
     #[cfg(target_os = "macos")]
     {
         let (hue, plain) = match backdrop {
             PortraitBackdrop::Hue(hue) => (hue, 0),
             PortraitBackdrop::Gray => (0., 1),
             PortraitBackdrop::Black => (0., 2),
+            PortraitBackdrop::Wallpaper => (0., 3),
+            PortraitBackdrop::SiteColor => (0., 4),
         };
         let (width, height) = canvas.unwrap_or((0., 0.));
         let mut length = 0usize;
         // SAFETY: the slice outlives the call; the answer is `length` bytes the shim allocated.
         let bytes = unsafe {
-            ffi::oa_native_portrait_compose(page_png.as_ptr(), page_png.len(), hue, plain, width, height, &mut length)
+            ffi::oa_native_portrait_compose(
+                page_png.as_ptr(),
+                page_png.len(),
+                hue,
+                plain,
+                watermark,
+                width,
+                height,
+                &mut length,
+            )
         };
         if bytes.is_null() {
             return None;
@@ -943,7 +963,7 @@ pub fn portrait_compose(page_png: &[u8], backdrop: PortraitBackdrop, canvas: Opt
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (page_png, backdrop, canvas);
+        let _ = (page_png, backdrop, watermark, canvas);
         None
     }
 }

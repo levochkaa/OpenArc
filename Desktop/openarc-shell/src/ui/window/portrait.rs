@@ -1,8 +1,10 @@
-//! File ▸ Capture in Portrait Mode, as the Mac app's `BrowserPortraitCaptureView`: the page's picture on a colored
-//! backdrop in a dark card over the page's middle. A slider picks the backdrop's hue, or a plain gray or black at its
-//! ends; the button on top copies the result, with the capture's sound and note. Escape or a click outside closes it.
-//! The pictures are drawn by the system as AppKit draws them (`openarc_native::commands::portrait_compose`), so the
-//! copy is the same.
+//! File ▸ Capture in Portrait Mode (or an Option-click on the site controls' Capture Full Page), as the Mac app's
+//! `BrowserPortraitCaptureView`: the page's picture on a backdrop in a dark card over the page's middle. A slider picks
+//! the backdrop's hue, or a plain gray or black at its ends; the row under it puts the desktop picture or the site's
+//! color behind the page and the OpenArc mark in its corner (`browser.portrait.watermark`, the Mac app's setting). The
+//! button on top copies the result, with the capture's sound and note, the one beside it saves it. Escape or a click
+//! outside closes it. The pictures are drawn by the system as AppKit draws them
+//! (`openarc_native::commands::portrait_compose`), so the copy is the same.
 
 use std::sync::Arc;
 
@@ -20,7 +22,9 @@ actions!(openarc, [CaptureInPortraitMode]);
 
 /// The card's size, as `BrowserPortraitCaptureView.size`.
 const WIDTH: f32 = 260.;
-const HEIGHT: f32 = 219.;
+const HEIGHT: f32 = 250.;
+/// Whether pictures carry the mark (`BrowserPortraitCaptureView.watermarkDefaultsKey`).
+const WATERMARK: &str = "browser.portrait.watermark";
 /// The preview's canvas, which keeps the copy's proportions.
 const PREVIEW_CANVAS: (f64, f64) = (960., 512.);
 const SLIDER_WIDTH: f32 = WIDTH - 20.;
@@ -30,6 +34,9 @@ pub(super) struct PortraitCard {
     /// The knob's place on the rainbow, which is the backdrop's hue unless a swatch was picked.
     value: f64,
     plain: Option<PortraitBackdrop>,
+    /// The desktop picture or the site's color instead of the slider's backdrop.
+    chosen: Option<PortraitBackdrop>,
+    watermark: bool,
     preview: Option<Arc<Image>>,
     slider: Option<Arc<Image>>,
     slider_scale: f32,
@@ -42,11 +49,23 @@ pub(super) struct PortraitCard {
 
 impl PortraitCard {
     fn backdrop(&self) -> PortraitBackdrop {
-        self.plain.unwrap_or(PortraitBackdrop::Hue(self.value))
+        self.chosen.or(self.plain).unwrap_or(PortraitBackdrop::Hue(self.value))
+    }
+
+    /// Wallpaper or Site Color: on, or back to the slider's backdrop when it already was.
+    fn choose(&mut self, backdrop: PortraitBackdrop, scale: f32) {
+        self.chosen = (self.chosen != Some(backdrop)).then_some(backdrop);
+        self.refresh(scale);
+    }
+
+    fn toggle_watermark(&mut self, scale: f32) {
+        self.watermark = !self.watermark;
+        crate::ui::settings::prefs::set_flag(WATERMARK, self.watermark);
+        self.refresh(scale);
     }
 
     fn refresh(&mut self, scale: f32) {
-        self.preview = portrait_compose(&self.page_png, self.backdrop(), Some(PREVIEW_CANVAS))
+        self.preview = portrait_compose(&self.page_png, self.backdrop(), self.watermark, Some(PREVIEW_CANVAS))
             .map(|png| Arc::new(Image::from_bytes(ImageFormat::Png, png)));
         self.slider = portrait_slider(self.value, f64::from(SLIDER_WIDTH), f64::from(scale))
             .map(|png| Arc::new(Image::from_bytes(ImageFormat::Png, png)));
@@ -56,6 +75,7 @@ impl PortraitCard {
     /// A press or drag at `x` on the slider, from its left edge: a swatch at an end, or the knob along the track.
     fn slide(&mut self, x: f32, scale: f32) {
         let track = (32., SLIDER_WIDTH - 64.);
+        self.chosen = None;
         if x < 24. {
             self.plain = Some(PortraitBackdrop::Gray);
         } else if x > SLIDER_WIDTH - 24. {
@@ -113,6 +133,8 @@ impl BrowserWindow {
             page_png: Arc::new(png),
             value: 0.85,
             plain: None,
+            chosen: None,
+            watermark: crate::ui::settings::prefs::flag(WATERMARK, false),
             preview: None,
             slider: None,
             slider_scale: 0.,
@@ -135,13 +157,31 @@ impl BrowserWindow {
     fn copy_portrait(&mut self, cx: &mut Context<Self>) {
         let Some(card) = self.portrait.take() else { return };
         cx.notify();
-        let Some(png) = portrait_compose(&card.page_png, card.backdrop(), None) else { return };
+        let Some(png) = portrait_compose(&card.page_png, card.backdrop(), card.watermark, None) else { return };
         let image = Image::from_bytes(ImageFormat::Png, png.clone());
         cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image));
         if crate::ui::settings::prefs::flag(crate::ui::settings::prefs::key::SOUND_EFFECTS, true) {
             openarc_native::play_sound(super::area_capture::CAPTURE_SOUND);
         }
         self.capture_copied(png, cx);
+    }
+
+    /// Save…: a PNG where the save panel says; the card closes once it is written.
+    fn save_portrait(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(card) = self.portrait.as_ref() else { return };
+        let Some(png) = portrait_compose(&card.page_png, card.backdrop(), card.watermark, None) else { return };
+        let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
+        let directory = home.map(std::path::PathBuf::from).unwrap_or_default().join("Downloads");
+        let panel = crate::ui::dialogs::FilePanel { types: &["public.png"], title: "", message: "" };
+        let name = format!("{}.png", t("browser.capture.file_name"));
+        let chosen = crate::ui::dialogs::save_path(window, cx, &name, &panel, &directory);
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(path) = chosen.await else { return };
+            if std::fs::write(&path, &png).is_ok() {
+                this.update(cx, |this, cx| this.dismiss_portrait(cx)).ok();
+            }
+        })
+        .detach();
     }
 
     pub(super) fn render_portrait(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
@@ -153,6 +193,8 @@ impl BrowserWindow {
         let origin = card.origin;
         let preview = card.preview.clone();
         let slider = card.slider.clone();
+        let backdrop = card.backdrop();
+        let watermark = card.watermark;
         let slider_left = origin.x + px(10.);
         // Children sit inside the card's 1 pt border, where AppKit's subviews take the bounds' corner: 1 pt less.
         let slide = move |this: &mut Self, x: Pixels, window: &mut Window, cx: &mut Context<Self>| {
@@ -170,7 +212,7 @@ impl BrowserWindow {
             .absolute()
             .left(px(9.))
             .top(px(13.))
-            .w(px(240.))
+            .w(px(202.))
             .h(px(25.))
             .rounded(px(6.))
             .bg(rgb(0x2b2b2b))
@@ -184,6 +226,86 @@ impl BrowserWindow {
             .child(t("browser.capture.portrait"))
             .active(|style| style.bg(rgb(0x3a3a3a)))
             .on_click(cx.listener(|this, _, _, cx| this.copy_portrait(cx)));
+        let save = div()
+            .id("browser.capture.portrait.save")
+            .role(gpui::Role::Button)
+            .accessibility_id("browser.capture.portrait.save")
+            .aria_label(t("browser.capture.card.save"))
+            .absolute()
+            .left(px(217.))
+            .top(px(13.))
+            .w(px(32.))
+            .h(px(25.))
+            .rounded(px(6.))
+            .bg(rgb(0x2b2b2b))
+            .border_1()
+            .border_color(rgb(0x212121))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child({
+                let glyph = crate::ui::symbols::symbol("square.and.arrow.down", 13., crate::ui::symbols::Weight::Regular);
+                gpui::svg().path(glyph.path).w(glyph.size.width).h(glyph.size.height).text_color(gpui::rgba(0xffffffd9))
+            })
+            .active(|style| style.bg(rgb(0x3a3a3a)))
+            .on_click(cx.listener(|this, _, window, cx| this.save_portrait(window, cx)));
+        // Wallpaper, Site Color and Watermark: small push-on buttons, lit while on.
+        let chip = |index: usize, id: &'static str, title: &str, on: bool| {
+            div()
+                .id(id)
+                .role(gpui::Role::Button)
+                .accessibility_id(id)
+                .aria_label(title.to_owned())
+                .absolute()
+                .left(px(9. + index as f32 * 82.))
+                .top(px(218.))
+                .w(px(76.))
+                .h(px(20.))
+                .rounded(px(5.))
+                .bg(if on { rgb(0x0a84ff) } else { rgb(0x2b2b2b) })
+                .border_1()
+                .border_color(rgb(0x212121))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(11.))
+                .text_color(gpui::rgba(0xffffffd9))
+                .child(title.to_owned())
+        };
+        let wallpaper = chip(
+            0,
+            "browser.capture.portrait.wallpaper",
+            &t("browser.capture.portrait.wallpaper"),
+            backdrop == PortraitBackdrop::Wallpaper,
+        )
+        .on_click(cx.listener(|this, _, window, cx| {
+            let scale = window.scale_factor();
+            if let Some(card) = this.portrait.as_mut() {
+                card.choose(PortraitBackdrop::Wallpaper, scale);
+                cx.notify();
+            }
+        }));
+        let site_color = chip(
+            1,
+            "browser.capture.portrait.site-color",
+            &t("browser.capture.portrait.site_color"),
+            backdrop == PortraitBackdrop::SiteColor,
+        )
+        .on_click(cx.listener(|this, _, window, cx| {
+            let scale = window.scale_factor();
+            if let Some(card) = this.portrait.as_mut() {
+                card.choose(PortraitBackdrop::SiteColor, scale);
+                cx.notify();
+            }
+        }));
+        let mark = chip(2, "browser.capture.portrait.watermark", &t("browser.capture.portrait.watermark"), watermark)
+            .on_click(cx.listener(|this, _, window, cx| {
+                let scale = window.scale_factor();
+                if let Some(card) = this.portrait.as_mut() {
+                    card.toggle_watermark(scale);
+                    cx.notify();
+                }
+            }));
         let preview = div()
             .absolute()
             .left(px(9.))
@@ -238,8 +360,12 @@ impl BrowserWindow {
                 .occlude()
                 .on_mouse_down_out(cx.listener(|this, _, _, cx| this.dismiss_portrait(cx)))
                 .child(button)
+                .child(save)
                 .child(preview)
                 .child(slider)
+                .child(wallpaper)
+                .child(site_color)
+                .child(mark)
                 .into_any_element(),
         )
     }

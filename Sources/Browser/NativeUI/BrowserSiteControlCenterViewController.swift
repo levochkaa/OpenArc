@@ -22,6 +22,8 @@ final class BrowserSiteControlCenterViewController: NSViewController {
         case manageBoosts
         case capture
         case captureFullPage
+        /// Option-click on Capture Full Page: the page in Portrait Mode.
+        case capturePortrait
         case clearCache
         case clearCookies
         case allSiteSettings
@@ -164,10 +166,13 @@ final class BrowserSiteControlCenterViewController: NSViewController {
             button.tooltipTitle = action.title
             button.setAccessibilityLabel(action.title)
             button.setAccessibilityIdentifier("browser.site-control.\(action.identifier)")
-            button.onClick = { [weak self, weak button] _ in
+            button.onClick = { [weak self, weak button] event in
                 guard let self else { return }
+                let option = (event?.modifierFlags ?? NSEvent.modifierFlags).contains(.option)
                 if index == 0, let button {
                     share(from: button)
+                } else if action.action == .captureFullPage, option {
+                    onAction(.capturePortrait)
                 } else if let mapped = action.action {
                     onAction(mapped)
                 }

@@ -1563,6 +1563,15 @@ SCENARIO: list[dict] = [
     # A two-color swatch chosen in it: the card and the window take the theme.
     {"name": "theme-swatch", "menubar_press": "Spaces > Edit Theme…", "gpui_action": "openarc::EditSpaceTheme",
      "settle": 2.0, "press_label": "Pink and Orange", "after_press": 1.5},
+    # Capture in Portrait Mode: the page on a backdrop; Wallpaper and Site Color put the desktop picture or the site's
+    # color behind it, Watermark the OpenArc mark in its corner (turned off again, as it is remembered).
+    {"name": "portrait", "menubar_press": "File > Capture in Portrait Mode",
+     "gpui_action": "openarc::CaptureInPortraitMode", "settle": 1.5},
+    {"name": "portrait-wallpaper", "press": "browser.capture.portrait.wallpaper", "settle": 1.0},
+    {"name": "portrait-site-color", "press": "browser.capture.portrait.site-color", "settle": 1.0},
+    {"name": "portrait-watermark", "press": "browser.capture.portrait.watermark", "settle": 1.0},
+    {"name": "portrait-watermark-off", "press": "browser.capture.portrait.watermark", "settle": 0.8},
+    {"name": "portrait-closed", "keys": ["escape"], "settle": 0.8},
     # File ▸ New Note: an empty note in a new tab at the top of Today, the keyboard in its title; then a title, a
     # line, a heading, a list and a numbered item typed with their Markdown shortcuts; then the last word selected,
     # which shows the format bar, and made bold from it.

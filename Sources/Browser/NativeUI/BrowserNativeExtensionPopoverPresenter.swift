@@ -58,6 +58,7 @@ import SecurityInterface
             case .manageBoosts: model.viewBoosts()
             case .capture: _ = model.beginAreaCapture()
             case .captureFullPage: _ = model.captureFullPageSelectedTabToPasteboard()
+            case .capturePortrait: _ = model.beginPortraitCapture()
             case .clearCache: model.clearCacheAndRefreshCurrentTab()
             case .clearCookies: model.clearCookiesAndRefreshCurrentTab()
             case .allSiteSettings: model.openAllSiteSettings(forURLString: urlString)

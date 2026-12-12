@@ -2639,6 +2639,30 @@ enum BrowserStrings {
         comment: "Settings toggle for hover previews on some sites.",
     )
     static let captureInPortraitMode = NSLocalizedString("browser.capture.portrait", comment: "Menu item and button.")
+    static let portraitWallpaper = NSLocalizedString(
+        "browser.capture.portrait.wallpaper",
+        comment: "Portrait Mode button: the desktop picture behind the page.",
+    )
+    static let portraitWallpaperHelp = NSLocalizedString(
+        "browser.capture.portrait.wallpaper_help",
+        comment: "Tooltip of Portrait Mode's Wallpaper button.",
+    )
+    static let portraitSiteColor = NSLocalizedString(
+        "browser.capture.portrait.site_color",
+        comment: "Portrait Mode button: the site's color behind the page.",
+    )
+    static let portraitSiteColorHelp = NSLocalizedString(
+        "browser.capture.portrait.site_color_help",
+        comment: "Tooltip of Portrait Mode's Site Color button.",
+    )
+    static let portraitWatermark = NSLocalizedString(
+        "browser.capture.portrait.watermark",
+        comment: "Portrait Mode toggle: a small OpenArc mark in the picture's corner.",
+    )
+    static let portraitWatermarkHelp = NSLocalizedString(
+        "browser.capture.portrait.watermark_help",
+        comment: "Tooltip of Portrait Mode's Watermark toggle.",
+    )
     static let liveFoldersMenu = NSLocalizedString("browser.live_folders.menu", comment: "Space submenu.")
     static let liveFolderGitHubTitle = NSLocalizedString(
         "browser.live_folders.github",

@@ -1813,6 +1813,12 @@
 "browser.command_bar.action.undo" = "Undo %@";
 "browser.command_bar.action.redo" = "Redo %@";
 "browser.command_bar.action.open_settings_pane" = "Open Settings ▸ %@";
+"browser.capture.portrait.wallpaper" = "Wallpaper";
+"browser.capture.portrait.wallpaper_help" = "Use Desktop Wallpaper";
+"browser.capture.portrait.site_color" = "Site Color";
+"browser.capture.portrait.site_color_help" = "Use Website Color";
+"browser.capture.portrait.watermark" = "Watermark";
+"browser.capture.portrait.watermark_help" = "Add the OpenArc mark to the corner";
 
 /* Websites that open a scheme's links. */
 "browser.protocol_handler.prompt_message" = "Its page will open %1$@ links on websites and, if you allow it in Settings, from other apps. You can remove %2$@ in Settings ▸ Links.";
