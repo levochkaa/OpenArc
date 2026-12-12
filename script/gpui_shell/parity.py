@@ -2200,12 +2200,18 @@ def shown_first(elements: list[dict]) -> list[dict]:
 
 def hover_frame(step: dict, copies: tuple[Copy, Copy]) -> list | None:
     """Where the element is: both windows lay out alike, and AppKit lists no header button over accessibility.
-    `at` gives a place in the window instead, in points from its top left corner, for what has no element."""
+    `at` gives a place in the window instead, in points from its top left corner, for what has no element. Where two
+    rows share a label (a pinned tab and a Today tab of one page), `pick` takes the "top" or "bottom" one on screen."""
     if "at" in step:
         x, y, width, height = step["at"]
         return [WINDOW_FRAME[0] + x, WINDOW_FRAME[1] + y, width, height]
     for copy in reversed(copies):
         elements = shown_first([e for e in copy.elements(step["hover"]) if e["label"].startswith(step.get("label", ""))])
+        if elements and step.get("pick") in ("top", "bottom"):
+            x, y, width, height = WINDOW_FRAME
+            shown = sorted((e for e in elements if e["frame"] and x <= e["frame"][0] + e["frame"][2] / 2 <= x + width
+                            and y <= e["frame"][1] + e["frame"][3] / 2 <= y + height), key=lambda e: e["frame"][1])
+            elements = (shown[:1] if step["pick"] == "top" else shown[-1:]) or elements
         if elements:
             return elements[0]["frame"]
     return None
@@ -2414,8 +2420,9 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         # The real pointer presses an element, carries it `by` points and lets go, in each copy brought to the front.
         # `at` places the press in the window, in points from its top left, for what lists no element.
         hover = {"hover": step["drag"], "label": step.get("label", "")}
-        if "at" in step:
-            hover["at"] = step["at"]
+        for key in ("at", "pick"):
+            if key in step:
+                hover[key] = step[key]
         frame = hover_frame(hover, copies)
         if frame is None:
             return {"name": name, "differs": 1.0, "gpui_problem": f"no element {step['drag']}*"}
@@ -3742,10 +3749,12 @@ EMPTY_FAVORITES_STEPS: list[dict] = [
      "choose": "Remove Favorite", "settle": 1.0, "pointer": True},
     {"name": "favorites-empty", "menu": "browser.sidebar.tab.", "label": "Teal", "right_click": True,
      "choose": "Remove Favorite", "settle": 1.0, "pointer": True},
-    {"name": "favorites-guide", "drag": "browser.sidebar.tab.", "label": "Violet", "by": [-116, -319], "hold": True,
+    {"name": "favorites-guide", "drag": "browser.sidebar.tab.", "label": "Violet", "pick": "bottom", "by": [-116, -319],
+     "hold": True,
      "slow": True, "settle": 1.0, "pointer": True},
     {"name": "favorites-guide-dropped", "settle": 1.0},
-    {"name": "favorites-first", "drag": "browser.sidebar.tab.", "label": "Violet", "by": [0, -316], "hold": True,
+    {"name": "favorites-first", "drag": "browser.sidebar.tab.", "label": "Violet", "pick": "bottom", "by": [0, -316],
+     "hold": True,
      "hold_for": 0.8, "record_release": 0.6, "motion_crop": SIDEBAR_CROP, "slow": True, "settle": 1.0,
      "pointer": True},
     {"name": "favorites-first-dropped", "settle": 1.0},
@@ -3757,13 +3766,30 @@ SCENARIO.extend(EMPTY_FAVORITES_STEPS)
 # A tab held over the page (pointer, run by name): past the sidebar the page shown before comes back and offers the
 # half the tab would take beside it; let go, the two show in a Split View.
 PAGE_SPLIT_STEPS: list[dict] = [
-    {"name": "drag-page-split", "drag": "browser.sidebar.tab.", "label": "Violet", "by": [800, 0], "hold": True,
+    {"name": "drag-page-split", "drag": "browser.sidebar.tab.", "label": "Violet", "pick": "top", "by": [800, 0],
+     "hold": True,
      "hold_for": 0.8, "slow": True, "settle": 1.0, "pointer": True},
     {"name": "drag-page-split-dropped", "settle": 1.5},
 ]
 for _step in PAGE_SPLIT_STEPS:
     _step["drag_extras"] = True
 SCENARIO.extend(PAGE_SPLIT_STEPS)
+
+# A page's context menu, as OpenArc lays it out (pointer, run by name): on the page itself, then on a link (peek.html
+# is a link all over). Both copies' items are read and compared; the menu closes with Escape.
+PAGE_MENU_STEPS: list[dict] = [
+    {"name": "page-menu", "menu": "browser.page", "at": [700, 400, 40, 40], "right_click": True, "pointer": True},
+    {"name": "page-menu-link-open", "keys": ["cmd", "l"], "settle": 0.5},
+    {"name": "page-menu-link-page", "type": "openarc-parity.localhost:47731/peek.html\n", "settle": 2.0},
+    {"name": "page-menu-link", "menu": "browser.page", "at": [700, 400, 40, 40], "right_click": True,
+     "pointer": True},
+    # One of OpenArc's own items: the link opens beside the page in a Split View.
+    {"name": "page-menu-split", "menu": "browser.page", "at": [700, 400, 40, 40], "right_click": True,
+     "choose": "Open Link in Split View", "settle": 2.5, "pointer": True},
+]
+for _step in PAGE_MENU_STEPS:
+    _step["by_name"] = True
+SCENARIO.extend(PAGE_MENU_STEPS)
 
 # System Settings' Fill for a title bar's double click, set in each copy's own domain: the AppKit window zooms for it,
 # and so does the GPUI window.
@@ -4328,6 +4354,10 @@ ONBOARDING_STEPS[3:3] = [
 SCENARIO.extend(ONBOARDING_STEPS)
 SCENARIO.append({"name": "import-sidebar", "agent": "run", "args": ["space", "select", "Reading"], "settle": 2.0,
                  "press_first": "browser.onboarding.button"})
+# Resting on the imported closed folder lists its tabs beside the sidebar after 0.5 s, the search field taking the keys:
+# before the account steps, which start the copies again without the import and leave Settings in front.
+SCENARIO.append({"name": "folder-preview", "hover": "browser.sidebar.folder.", "label": "Papers", "wait": 1.2,
+                 "capture_beside": (420, 160), "own_frame": True, "pointer": True})
 # Accounts against the loopback account server (`AccountServer`): both copies start again with it, sign in with an
 # emailed code, pause sync, and show the signed-in account with its shared links; then they sign out.
 SCENARIO.append({"name": "accounts-signed-in", "account": True, "settle": 1.5})
@@ -4341,9 +4371,6 @@ SCENARIO.append({"name": "sync", "sync": True, "settle": 2.0})
 # (`share-links`), and each adds the folder back from its `openarc://share/<id>` link (`share-add`, then the window
 # with it, `share`). The copied links go to each copy's own pasteboard, never the person's clipboard.
 SCENARIO.append({"name": "share", "share": True, "settle": 1.5, "pointer": True})
-# Resting on the imported closed folder lists its tabs beside the sidebar after 0.5 s, the search field taking the keys.
-SCENARIO.append({"name": "folder-preview", "hover": "browser.sidebar.folder.", "label": "Papers", "wait": 1.2,
-                 "capture_beside": (420, 160), "own_frame": True, "pointer": True})
 
 
 def settings_window(copy: Copy) -> dict | None:
