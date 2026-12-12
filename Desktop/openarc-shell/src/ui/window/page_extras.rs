@@ -72,7 +72,7 @@ impl BrowserWindow {
             }
         })
         .detach();
-        // Documents on Windows and Linux, plus later launches on Linux.
+        // Documents and later launches on Windows and Linux.
         crate::instance::listen(cx);
         cx.spawn(async move |cx| {
             loop {

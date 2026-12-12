@@ -1,10 +1,11 @@
-//! Linux: one shell per profile. A second `openarc` (a link another app opens, the desktop file's actions) hands what
-//! it was asked for to the shell already running on the profile, over a Unix socket in the profile's folder, and
-//! ends, as desktop browsers do. Links on the first launch's command line open once its first window is up. macOS
-//! has Launch Services for both; Windows handles documents on the first launch here.
+//! Windows and Linux: one shell per profile. A second `openarc` (a link another app opens, the desktop file's actions,
+//! the taskbar's jump list) hands what it was asked for to the shell already running on the profile, over a Unix
+//! socket in the profile's folder (Windows has them too, through `uds_windows`), and ends, as desktop browsers do.
+//! Links on the first launch's command line open once its first window is up. macOS has Launch Services and the
+//! Dock's menu for both.
 
-// Only Linux uses the socket protocol.
-#![cfg_attr(not(target_os = "linux"), allow(dead_code))]
+// On the Mac the parts only `forward` and `listen` use stay unused; both do nothing there.
+#![cfg_attr(target_os = "macos", allow(dead_code))]
 
 /// What a launch asks the shell for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -13,6 +14,10 @@ pub(crate) enum Request {
     Open(String),
     NewWindow,
     NewIncognitoWindow,
+    /// The command bar for a new tab in the front window, or a new window.
+    NewTab,
+    ShowSmallWindows,
+    CloseSmallWindows,
 }
 
 impl Request {
@@ -21,6 +26,9 @@ impl Request {
             Request::Open(url) => format!("open {url}"),
             Request::NewWindow => "new-window".into(),
             Request::NewIncognitoWindow => "new-incognito-window".into(),
+            Request::NewTab => "new-tab".into(),
+            Request::ShowSmallWindows => "show-small-windows".into(),
+            Request::CloseSmallWindows => "close-small-windows".into(),
         }
     }
 
@@ -28,13 +36,17 @@ impl Request {
         match line.trim_end() {
             "new-window" => Some(Request::NewWindow),
             "new-incognito-window" => Some(Request::NewIncognitoWindow),
+            "new-tab" => Some(Request::NewTab),
+            "show-small-windows" => Some(Request::ShowSmallWindows),
+            "close-small-windows" => Some(Request::CloseSmallWindows),
             line => line.strip_prefix("open ").filter(|url| !url.is_empty()).map(|url| Request::Open(url.into())),
         }
     }
 }
 
 /// The requests in a command line, the program first: links and files as given (a file as its `file://` address),
-/// `--openarc-shell-open=` (how the Chrome engine's process receives them), `--new-window`, `--incognito`.
+/// `--openarc-shell-open=` (how the Chrome engine's process receives them), `--new-window`, `--incognito`, and the
+/// jump list's and desktop file's `--new-tab`, `--show-small-windows`, `--close-small-windows`.
 pub(crate) fn requests(args: &[String], current_dir: Option<&std::path::Path>) -> Vec<Request> {
     let mut requests = Vec::new();
     for arg in args.iter().skip(1) {
@@ -42,6 +54,16 @@ pub(crate) fn requests(args: &[String], current_dir: Option<&std::path::Path>) -
             requests.push(Request::NewWindow);
         } else if arg == "--incognito" {
             requests.push(Request::NewIncognitoWindow);
+        } else if let Some(task) = arg.strip_prefix("--openarc-shell-task=") {
+            if let Some(request) = Request::parse(task).filter(|request| !matches!(request, Request::Open(_))) {
+                requests.push(request);
+            }
+        } else if arg == "--new-tab" {
+            requests.push(Request::NewTab);
+        } else if arg == "--show-small-windows" {
+            requests.push(Request::ShowSmallWindows);
+        } else if arg == "--close-small-windows" {
+            requests.push(Request::CloseSmallWindows);
         } else if let Some(url) = arg.strip_prefix("--openarc-shell-open=") {
             requests.push(Request::Open(url.into()));
         } else if !arg.starts_with('-') && !arg.is_empty() {
@@ -49,22 +71,6 @@ pub(crate) fn requests(args: &[String], current_dir: Option<&std::path::Path>) -
         }
     }
     requests
-}
-
-/// Route files and mail links in command-line order after the first Windows window opens.
-#[cfg(any(windows, test))]
-fn launch_links(args: &[String], current_dir: Option<&std::path::Path>) -> Vec<String> {
-    requests(args, current_dir)
-        .into_iter()
-        .filter_map(|request| match request {
-            Request::Open(url)
-                if url.get(..5)?.eq_ignore_ascii_case("file:") || crate::protocol_handlers::is_email_link(&url) =>
-            {
-                Some(url)
-            }
-            _ => None,
-        })
-        .collect()
 }
 
 /// A command line's argument as an address: an existing file's `file://` address, else the argument as it is.
@@ -126,14 +132,14 @@ pub(crate) fn chrome_switches(args: &[String]) -> Vec<String> {
     let current_dir = std::env::current_dir().ok();
     requests(args, current_dir.as_deref())
         .into_iter()
-        .filter_map(|request| match request {
-            Request::Open(url) => Some(format!("--openarc-shell-open={url}")),
-            _ => None,
+        .map(|request| match request {
+            Request::Open(url) => format!("--openarc-shell-open={url}"),
+            task => format!("--openarc-shell-task={}", task.line()),
         })
         .collect()
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 fn socket_path() -> std::path::PathBuf {
     let suffix =
         crate::session::runtime_suffix(crate::launch::args()).map(|suffix| format!("-{suffix}")).unwrap_or_default();
@@ -143,10 +149,14 @@ fn socket_path() -> std::path::PathBuf {
 /// Hands the launch's requests to the shell running on this profile, if one is: then the launch ends. A launch with
 /// nothing to open asks for a new window.
 pub fn forward(args: &[String]) -> bool {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows))]
     {
         use std::io::Write;
-        let Ok(mut stream) = std::os::unix::net::UnixStream::connect(socket_path()) else { return false };
+        #[cfg(windows)]
+        use uds_windows::UnixStream;
+        #[cfg(target_os = "linux")]
+        use std::os::unix::net::UnixStream;
+        let Ok(mut stream) = UnixStream::connect(socket_path()) else { return false };
         let current_dir = std::env::current_dir().ok();
         let mut requests = requests(args, current_dir.as_deref());
         if requests.is_empty() {
@@ -164,19 +174,20 @@ pub fn forward(args: &[String]) -> bool {
             }
         }
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "macos")]
     {
         let _ = args;
         false
     }
 }
 
-/// Once the first window is up: opens the launch's own requests and serves later launches' from now on (Linux).
+/// Once the first window is up: opens the launch's own requests and serves later launches' from now on (Windows and Linux).
 pub(crate) fn listen(cx: &mut gpui::App) {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows))]
     {
         let arguments = crate::launch::args();
         // The updater relaunches with this launch's switches, which the Chrome engine's process no longer shows.
+        #[cfg(target_os = "linux")]
         openarc_update::set_arguments(arguments.clone());
         let current_dir = std::env::current_dir().ok();
         let launch = requests(&arguments, current_dir.as_deref());
@@ -192,28 +203,26 @@ pub(crate) fn listen(cx: &mut gpui::App) {
         })
         .detach();
     }
-    #[cfg(windows)]
-    {
-        let current_dir = std::env::current_dir().ok();
-        let links = launch_links(&crate::launch::args(), current_dir.as_deref());
-        // The first window is still being constructed. Route links once it has a handle.
-        cx.defer(move |cx| {
-            for url in links {
-                crate::ui::window::page_extras::open_link_from_elsewhere(url, cx);
-            }
-        });
-    }
-    #[cfg(not(any(windows, target_os = "linux")))]
+    #[cfg(target_os = "macos")]
     let _ = cx;
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 fn perform(request: Request, cx: &mut gpui::App) {
     use crate::ui::window::windows;
     match request {
         Request::Open(url) => crate::ui::window::page_extras::open_link_from_elsewhere(url, cx),
         Request::NewWindow => windows::new_window(cx),
         Request::NewIncognitoWindow => windows::new_incognito_window(cx),
+        Request::NewTab => windows::new_tab_from_elsewhere(cx),
+        Request::ShowSmallWindows => {
+            crate::ui::small_window::show_all(cx);
+            return;
+        }
+        Request::CloseSmallWindows => {
+            crate::ui::small_window::close_all(cx);
+            return;
+        }
     }
     // The window comes forward for the person who asked from another app.
     let front =
@@ -223,22 +232,29 @@ fn perform(request: Request, cx: &mut gpui::App) {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 fn serve(sender: async_channel::Sender<Request>) {
     use std::io::BufRead;
-    use std::os::unix::fs::PermissionsExt;
+    #[cfg(target_os = "linux")]
+    use std::os::unix::{
+        fs::PermissionsExt,
+        net::{UnixListener, UnixStream},
+    };
+    #[cfg(windows)]
+    use uds_windows::{UnixListener, UnixStream};
     let path = socket_path();
     // A socket left by a shell that crashed answers nobody: it goes.
-    if std::os::unix::net::UnixStream::connect(&path).is_err() {
+    if UnixStream::connect(&path).is_err() {
         std::fs::remove_file(&path).ok();
     }
-    let listener = match std::os::unix::net::UnixListener::bind(&path) {
+    let listener = match UnixListener::bind(&path) {
         Ok(listener) => listener,
         Err(error) => {
             log::warn!("cannot listen for other launches at {}: {error}", path.display());
             return;
         }
     };
+    #[cfg(target_os = "linux")]
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).ok();
     std::thread::Builder::new()
         .name("openarc-instance".into())
@@ -293,7 +309,7 @@ mod tests {
         assert_eq!(requests(&args, None), vec![Request::Open(url.to_owned())]);
         args.push("file:///C:/example.pdf".into());
         args.push("mailto:b@example.org".into());
-        assert_eq!(launch_links(&args, None), [url, "file:///C:/example.pdf", "mailto:b@example.org"]);
+        assert_eq!(requests(&args, None), [url, "file:///C:/example.pdf", "mailto:b@example.org"].map(|url| Request::Open(url.to_owned())));
     }
 
     #[test]
@@ -324,15 +340,30 @@ mod tests {
             let mut args = strings(&["chrome.exe"]);
             args.extend(chrome_switches(&strings(&["openarc.exe", &url])));
             args.extend(strings(&["--openarc-shell-open=https://example.org", "--no-activate"]));
-            assert_eq!(launch_links(&args, None), [expected]);
+            assert_eq!(requests(&args, None), [Request::Open(expected.into()), Request::Open("https://example.org".into())]);
+        }
+    }
+
+    #[test]
+    fn desktop_tasks_reach_a_cold_chrome_launch() {
+        for task in ["--new-tab", "--new-window", "--incognito", "--show-small-windows", "--close-small-windows"] {
+            let args = strings(&["openarc", task]);
+            let mut forwarded = strings(&["chrome"]);
+            forwarded.extend(chrome_switches(&args));
+            assert_eq!(requests(&forwarded, None), requests(&args, None));
         }
     }
 
     #[test]
     fn requests_survive_their_line() {
-        for request in
-            [Request::Open("https://example.com/?q=1".into()), Request::NewWindow, Request::NewIncognitoWindow]
-        {
+        for request in [
+            Request::Open("https://example.com/?q=1".into()),
+            Request::NewWindow,
+            Request::NewIncognitoWindow,
+            Request::NewTab,
+            Request::ShowSmallWindows,
+            Request::CloseSmallWindows,
+        ] {
             assert_eq!(Request::parse(&request.line()), Some(request));
         }
         assert_eq!(Request::parse("open "), None);

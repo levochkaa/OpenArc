@@ -23,9 +23,58 @@ gpui::actions!(
     openarc,
     [
         /// View ▸ Move Sidebar to the Right or Left: the sidebar changes sides in every window.
-        ToggleSidebarPosition
+        ToggleSidebarPosition,
+        /// The Dock's New Tab: the command bar in the front window, or a new window.
+        DockNewTab,
+        /// The Dock's New Window.
+        DockNewWindow
     ]
 );
+
+/// The Dock icon's menu on the Mac, as the AppKit interface's `applicationDockMenu`: New Tab and New Window, then Show
+/// and Close Small Windows. The system adds the window list.
+pub fn set_dock_menu(cx: &gpui::App) {
+    if !cfg!(target_os = "macos") {
+        return;
+    }
+    let t = super::settings::strings::t;
+    let mut items = vec![
+        MenuItem::action(t("browser.dock_menu.new_tab"), DockNewTab),
+        MenuItem::action(t("browser.menu.new_window"), DockNewWindow),
+    ];
+    if !super::small_window::handles(cx).is_empty() {
+        items.extend([
+            MenuItem::separator(),
+            MenuItem::action(t("browser.dock_menu.show_small_windows"), super::small_window::ShowSmallWindows),
+            MenuItem::action(t("browser.dock_menu.close_small_windows"), super::small_window::CloseSmallWindows),
+        ]);
+    }
+    cx.set_dock_menu(items);
+}
+
+/// Windows: the taskbar button's jump list, the same tasks as the Mac's Dock menu. Each starts the launcher beside the
+/// engine's folder with a switch the running shell takes over its socket (`crate::instance`).
+#[cfg(windows)]
+pub fn set_jump_list() {
+    let t = super::settings::strings::t;
+    let Some(program) = std::env::current_exe()
+        .ok()
+        .and_then(|chrome| Some(chrome.parent()?.parent()?.join("openarc.exe")))
+        .filter(|program| program.exists())
+    else {
+        return;
+    };
+    let tasks = [
+        (t("browser.dock_menu.new_tab"), "--new-tab"),
+        ("New Window".to_owned(), "--new-window"),
+        (t("browser.dock_menu.show_small_windows"), "--show-small-windows"),
+        (t("browser.dock_menu.close_small_windows"), "--close-small-windows"),
+    ];
+    let tasks: Vec<(&str, &str)> = tasks.iter().map(|(title, argument)| (title.as_str(), *argument)).collect();
+    if let Err(error) = openarc_native::jump_list::set_tasks(openarc_native::app_id(), &program, &tasks) {
+        log::warn!("cannot set the taskbar's jump list: {error}");
+    }
+}
 
 /// A menu item the shell does not do yet. Nothing handles it, so its item shows unavailable.
 #[derive(Clone, Debug, PartialEq, Action)]

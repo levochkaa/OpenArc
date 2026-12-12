@@ -13,8 +13,12 @@ MimeType=text/html;application/xhtml+xml;application/pdf;x-scheme-handler/http;x
 Keywords=browser;web;internet;
 StartupNotify=true
 StartupWMClass=openarc
-Actions=new-window;new-private-window;
+Actions=new-tab;new-window;new-private-window;show-small-windows;close-small-windows;
 X-AppImage-Version=@VERSION@
+
+[Desktop Action new-tab]
+Name=New Tab
+Exec=openarc --new-tab
 
 [Desktop Action new-window]
 Name=New Window
@@ -23,3 +27,11 @@ Exec=openarc --new-window
 [Desktop Action new-private-window]
 Name=New Incognito Window
 Exec=openarc --incognito
+
+[Desktop Action show-small-windows]
+Name=Show Small Windows
+Exec=openarc --show-small-windows
+
+[Desktop Action close-small-windows]
+Name=Close Small Windows
+Exec=openarc --close-small-windows

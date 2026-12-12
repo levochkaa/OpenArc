@@ -1819,6 +1819,8 @@
 "browser.capture.portrait.site_color_help" = "Use Website Color";
 "browser.capture.portrait.watermark" = "Watermark";
 "browser.capture.portrait.watermark_help" = "Add the OpenArc mark to the corner";
+"browser.dock_menu.show_small_windows" = "Show Small Windows";
+"browser.dock_menu.close_small_windows" = "Close Small Windows";
 
 /* Websites that open a scheme's links. */
 "browser.protocol_handler.prompt_message" = "Its page will open %1$@ links on websites and, if you allow it in Settings, from other apps. You can remove %2$@ in Settings ▸ Links.";

@@ -399,6 +399,7 @@ fn start(
         _router: router,
     });
     cx.on_window_closed(|cx, closed| {
+        super::super::app_menu::set_dock_menu(cx);
         // A window gone without its close handler leaves the list too.
         if cx.has_global::<Windows>() {
             cx.global_mut::<Windows>().entries.retain(|entry| entry.handle.window_id() != closed);
@@ -581,6 +582,21 @@ fn open(
 /// saved, where the first window was left.
 pub(crate) fn new_window(cx: &mut App) {
     open_new_window(None, cx);
+}
+
+/// New Tab from the Dock, the taskbar's jump list or the desktop file: the profile window in front (or the one in front
+/// last) comes forward with the command bar open for a page; without one, a new window opens, which shows it too.
+pub(crate) fn new_tab_from_elsewhere(cx: &mut App) {
+    let Some(target) = source(cx, true) else {
+        new_window(cx);
+        return;
+    };
+    target
+        .update(cx, |_, window, cx| {
+            window.activate_window();
+            window.dispatch_action(Box::new(super::NewTab), cx);
+        })
+        .ok();
 }
 
 /// A page's Open Link in New Window: a new window of the profile, as File ▸ New Window opens it, showing `url`.

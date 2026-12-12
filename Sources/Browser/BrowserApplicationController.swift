@@ -37,6 +37,12 @@ NSMenuDelegate, NSUserInterfaceValidations {
         ProcessInfo.processInfo.arguments.contains("--show-onboarding")
     }
 
+    /// The open small windows, shown or minimized, front to back.
+    private static var smallWindows: [BrowserPeekPanel] {
+        NSApp.orderedWindows.compactMap { $0 as? BrowserPeekPanel }.filter { $0.isStandalone && !$0.isMiniaturized }
+            + NSApp.windows.compactMap { $0 as? BrowserPeekPanel }.filter { $0.isStandalone && $0.isMiniaturized }
+    }
+
     /// The mobile tabs of the default profile's account, for History › From iPhone.
     private(set) var mobileTabsFeed: BrowserMobileTabsFeed?
 
@@ -503,6 +509,37 @@ NSMenuDelegate, NSUserInterfaceValidations {
         boostSyncBridge?.flush()
         requestApplicationTermination(sender)
         return .terminateCancel
+    }
+
+    /// The Dock icon's menu: New Tab and New Window, then Show and Close Small Windows while any is open. The system
+    /// adds the window list.
+    public func applicationDockMenu(_: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        menu.addItem(BrowserNativeMenuItem(BrowserStrings.dockMenuNewTab) { [weak self] in
+            self?.newTabFromDock()
+        })
+        menu.addItem(BrowserNativeMenuItem(shortcutStore.descriptor(for: .newWindow).menuTitle) { [weak self] in
+            self?.openNewWindow()
+            NSApp.activate(ignoringOtherApps: true)
+        })
+        if !Self.smallWindows.isEmpty {
+            menu.addItem(.separator())
+            menu.addItem(BrowserNativeMenuItem(BrowserStrings.dockMenuShowSmallWindows) {
+                NSApp.activate(ignoringOtherApps: true)
+                let windows = Self.smallWindows
+                for panel in windows.reversed() {
+                    if panel.isMiniaturized { panel.deminiaturize(nil) }
+                    panel.orderFrontRegardless()
+                }
+                windows.first?.makeKey()
+            })
+            menu.addItem(BrowserNativeMenuItem(BrowserStrings.dockMenuCloseSmallWindows) {
+                for panel in Self.smallWindows {
+                    panel.close()
+                }
+            })
+        }
+        return menu
     }
 
     public func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool {
@@ -1742,6 +1779,21 @@ NSMenuDelegate, NSUserInterfaceValidations {
             return panel.copyLink(asMarkdown: asMarkdown)
         }
         return activeChromeModel?.copyCurrentURLWithNote(asMarkdown: asMarkdown) ?? false
+    }
+
+    /// New Tab from the Dock: the command bar in the front browser window, or in a new one.
+    private func newTabFromDock() {
+        NSApp.activate(ignoringOtherApps: true)
+        let session = activeProfileWindowSession ?? profileWindowSessions
+            .first { $0.window === lastKeyProfileWindow } ?? profileWindowSessions.last
+        guard let session else {
+            openNewWindow()
+            return
+        }
+        session.window.makeKeyAndOrderFront(nil)
+        if !session.chromeModel.commandBarModel.isPresented {
+            session.chromeModel.toggleCommandBar()
+        }
     }
 
     @discardableResult private func presentWhatsNew() -> Bool {

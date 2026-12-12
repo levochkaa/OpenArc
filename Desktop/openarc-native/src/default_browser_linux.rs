@@ -170,9 +170,12 @@ fn desktop_entry(program: &Path) -> String {
         "[Desktop Entry]\nVersion=1.5\nType=Application\nName=OpenArc\nGenericName=Web Browser\nComment=Browse the web\n\
          Exec={quoted} %U\nIcon=openarc\nTerminal=false\nCategories=Network;WebBrowser;\n\
          MimeType={};{};\nStartupNotify=true\nStartupWMClass=openarc\n\
-         Actions=new-window;new-private-window;\n\n\
+         Actions=new-tab;new-window;new-private-window;show-small-windows;close-small-windows;\n\n\
+         [Desktop Action new-tab]\nName=New Tab\nExec={quoted} --new-tab\n\n\
          [Desktop Action new-window]\nName=New Window\nExec={quoted} --new-window\n\n\
-         [Desktop Action new-private-window]\nName=New Incognito Window\nExec={quoted} --incognito\n",
+         [Desktop Action new-private-window]\nName=New Incognito Window\nExec={quoted} --incognito\n\n\
+         [Desktop Action show-small-windows]\nName=Show Small Windows\nExec={quoted} --show-small-windows\n\n\
+         [Desktop Action close-small-windows]\nName=Close Small Windows\nExec={quoted} --close-small-windows\n",
         TYPES.join(";"),
         OTHER_TYPES.join(";")
     )

@@ -33,6 +33,10 @@ actions!(
     openarc,
     [
         NewSmallWindow,
+        /// The Dock's Show Small Windows.
+        ShowSmallWindows,
+        /// The Dock's Close Small Windows.
+        CloseSmallWindows,
         OpenSmallWindowInTab,
         EditSmallWindowAddress,
         CancelSmallWindowAddress,
@@ -262,6 +266,25 @@ pub fn launch(cx: &mut App) {
     }
 }
 
+/// The small windows open now.
+pub fn handles(cx: &App) -> Vec<WindowHandle<SmallWindow>> {
+    cx.windows().into_iter().filter_map(|window| window.downcast::<SmallWindow>()).collect()
+}
+
+/// Show Small Windows (the Dock's menu, the jump list, the desktop file): every small window comes forward.
+pub fn show_all(cx: &mut App) {
+    for handle in handles(cx) {
+        handle.update(cx, |_, window, _| window.activate_window()).ok();
+    }
+}
+
+/// Close Small Windows: every small window closes, with its page.
+pub fn close_all(cx: &mut App) {
+    for handle in handles(cx) {
+        handle.update(cx, |view, window, cx| view.close(window, cx)).ok();
+    }
+}
+
 /// Opens a small window on `url`, or on an empty page with its address field taking the keyboard.
 pub fn open(url: Option<String>, cx: &mut App) -> Option<WindowHandle<SmallWindow>> {
     open_from(url, crate::ui::window::windows::front_small_window_source(cx), cx)
@@ -336,6 +359,7 @@ pub(crate) fn open_from(
             }
         })
         .ok();
+    super::app_menu::set_dock_menu(cx);
     Some(handle)
 }
 

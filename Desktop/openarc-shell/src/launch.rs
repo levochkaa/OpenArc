@@ -207,7 +207,7 @@ pub fn run(options: LaunchOptions) -> i32 {
     // Pages move between holder views and pop-ups close while AppKit's Touch Bar finder watches them.
     openarc_native::guard_touch_bar_finder();
     init_logging(options.session_directory.as_deref());
-    // Linux: a second launch on the profile hands its links to the shell already running and ends.
+    // Windows and Linux: a second launch on the profile hands its links to the shell already running and ends.
     if crate::instance::forward(&options.args) {
         return 0;
     }
@@ -320,7 +320,7 @@ fn run_on_chrome(options: LaunchOptions, executable: &str, arguments: &[String])
         // apart, the engine pages open on) reach it through Chrome's command line, and so do unpacked extensions to
         // load and a check's silent output (pages play into a stand-in stream, which still measures their sound).
         .args(options.args.iter().skip(1).filter(|arg| {
-            arg.starts_with("--openarc-shell-")
+            (arg.starts_with("--openarc-shell-") && !arg.starts_with("--openarc-shell-open=") && !arg.starts_with("--openarc-shell-task="))
                 || arg.starts_with("--openarc-engine=")
                 || arg.starts_with("--ladybird-")
                 || *arg == "--no-activate"

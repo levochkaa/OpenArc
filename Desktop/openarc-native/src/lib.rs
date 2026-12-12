@@ -17,6 +17,9 @@ mod default_browser_windows;
 #[cfg(windows)]
 mod files_windows;
 #[cfg(windows)]
+#[path = "jump_list_windows.rs"]
+pub mod jump_list;
+#[cfg(windows)]
 pub mod share_windows;
 #[cfg(any(target_os = "linux", test))]
 mod trash_linux;

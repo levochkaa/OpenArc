@@ -2254,6 +2254,14 @@ enum BrowserStrings {
         "browser.dock_menu.new_tab",
         comment: "Item of the menu on the sidebar's plus button.",
     )
+    static let dockMenuShowSmallWindows = NSLocalizedString(
+        "browser.dock_menu.show_small_windows",
+        comment: "Dock menu item that brings every small window to the front.",
+    )
+    static let dockMenuCloseSmallWindows = NSLocalizedString(
+        "browser.dock_menu.close_small_windows",
+        comment: "Dock menu item that closes every small window.",
+    )
 
     static let spaceSetProfileAction = NSLocalizedString(
         "browser.space.set_profile_action",
