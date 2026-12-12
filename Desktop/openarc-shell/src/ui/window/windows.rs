@@ -1684,7 +1684,8 @@ pub(crate) fn close_sign_in_tab(
     handle
         .update(cx, |view, window, cx| {
             if previous.as_deref() != Some(opened.as_str()) && view.session.tab(&opened).is_some() {
-                view.close_tab_id(&opened, window, cx);
+                // The callback already took the pending sign-in out of the account model.
+                view.close_tab_quietly(&opened, window, cx);
             }
             if let Some(previous) = previous.filter(|previous| view.session.tab(previous).is_some()) {
                 view.select_tab(&previous, window, cx);

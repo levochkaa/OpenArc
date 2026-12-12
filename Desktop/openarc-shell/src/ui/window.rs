@@ -2043,6 +2043,10 @@ impl BrowserWindow {
     /// Closes a tab, a Today tab into the Archive; Undo brings it back when `registers_undo`, as for every tab the
     /// person closes, and not for one archived by itself.
     fn close_tab_id_with(&mut self, tab: &str, registers_undo: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if crate::ui::settings::accounts::is_sign_in_tab(tab, cx) {
+            self.close_tab_quietly(tab, window, cx);
+            return;
+        }
         let archived = self
             .session
             .tab_record(tab)

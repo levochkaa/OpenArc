@@ -187,6 +187,13 @@ fn sign_in_with_web(provider: String, cx: &mut App) {
     refresh(cx);
 }
 
+/// The person can close the provider's tab before the callback arrives, even after a redirect.
+pub(crate) fn is_sign_in_tab(tab: &str, cx: &App) -> bool {
+    cx.try_global::<AccountModel>()
+        .and_then(|state| state.web_sign_in.as_ref())
+        .is_some_and(|pending| matches!(&pending.place, SignInPlace::Tab(_, _, opened) if opened == tab))
+}
+
 /// Closing the sign-in's tab ends the sign-in, as closing its small window does: checked each second while it runs.
 fn watch_sign_in_tab(
     generation: u64,
