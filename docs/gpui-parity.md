@@ -2314,24 +2314,50 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   reads it). Windows records through waveIn from the default capture device: without a microphone that takes
   installing a virtual audio driver, a change to the system, and a file standing in for the capture would skip
   waveIn, the only part of dictation Windows does not share with Linux, so it stays unchecked there.
-- Settings ▸ Passwords (`configurePasswords`). GPUI (`settings/passwords.rs`): a tab of its own after Profiles, its
-  intro, a profile picker with more than one profile, the chosen profile's sign-ins (its own keychain service);
-  Copy asks for Touch ID or the Mac's password once (`BrowserGPUIAuthentication.swift`, `OpenArcAuthentication`,
-  the AppKit interface's own check), until the tab is left or Settings closes; a refusal is not remembered. Each row
-  shows its site's icon at 20 pt before the site and username, as `BrowserFaviconNSView` does (`favicons::address_icon`:
-  the page's or its site's recorded icon, else the icon service's once it arrives, Settings drawn again then), or the
-  globe in the secondary text's color. `settings-passwords` lists three made-up sign-ins kept in the copies' own
-  keychain services for the step alone, two on the fixture pages' site and one on a site without an icon:
-  `settings-passwords` 0.8 % (2026-12-12; the site's icon is the one each profile recorded, teal or red). On Windows and Linux the pane lists no sign-ins yet: the shell keeps them in
-  Credential Manager and the Secret Service under keys it cannot list, so the rows, and their icons, wait for that. AppKit's Advanced pane read the dictation key from the person's own
+- Settings ▸ Passwords (`configurePasswords`). GPUI (`settings/passwords.rs`, the store in `saved_logins.rs`): a tab
+  of its own after Profiles, its intro, a profile picker with more than one profile (macOS; elsewhere every profile
+  shares the credential store's sign-ins), the chosen profile's sign-ins, each with Copy and Edit as AppKit's rows
+  (`passwordRow`). Each row shows its site's icon at 20 pt before the site and username, as `BrowserFaviconNSView`
+  does (`favicons::address_icon`: the page's or its site's recorded icon, else the icon service's once it arrives,
+  Settings drawn again then), or the globe in the secondary text's color. Copy and Edit first ask the person to prove
+  it is them, once, until the tab is left or Settings closes; a refusal is not remembered. macOS asks for Touch ID or
+  the Mac's password (`BrowserGPUIAuthentication.swift`, `OpenArcAuthentication`, the AppKit interface's own check);
+  Windows for Windows Hello over the Settings window (`UserConsentVerifier`), or the account's password in the
+  system's credential dialog where Hello is not set up (`CredUIPromptForWindowsCredentialsW`, checked with a network
+  sign-in, three tries), as Chrome asks (`openarc-native/src/credentials_windows.rs`); Linux asks nothing, as Chrome
+  there does not, and the Secret Service itself asks to unlock a locked keyring. Edit opens AppKit's editor
+  (`presentPasswordEditor`): on macOS the same `NSAlert` as a sheet on Settings (`oa_settings_edit_login`: Username
+  and Password beside their labels, Show Password, Save, Cancel and the destructive Delete, the password field with
+  the keys first), elsewhere the shell's dialog with the username, the password hidden until Show Password is ticked
+  and the same buttons. Save trims the username and saves as `BrowserPasswordStoring.update` does: an empty
+  password, or a username another of the site's sign-ins has, saves nothing and says "A password for this username
+  is already saved for this site." (a sheet on macOS, as AppKit's); a new username moves the password and removes the
+  old sign-in. Delete takes the sign-in away. Where they live: on macOS AppKit's keychain items (one generic item per
+  origin and username, a service per profile, the copies' own by their runtime suffix); on Windows and Linux the
+  shell's own prompt's (`ui/password_prompt.rs`): Windows lists Credential Manager's generic credentials by the
+  keys' prefix (`CredEnumerateW`, `zed:url=openarc-password:*`, a check's copy `openarc-password.runtime-<suffix>:*`);
+  the Secret Service matches attributes only whole and the items carry their key and username alone, so Linux lists
+  the default collection's items through oo7 (GPUI's own client, the same crate) and keeps those whose `url` starts
+  with the prefix, reading attributes only, never a secret, and asking nothing. A renamed site's first sign-in keeps
+  the site's key; a further one moves to its new username's key and the site's list of further usernames follows.
+  `settings-passwords` lists three made-up sign-ins kept in the copies' own keychain services for the step alone, two
+  on the fixture pages' site and one on a site without an icon: `settings-passwords` 0.8 % (2026-12-12; the site's
+  icon is the one each profile recorded, teal or red). `settings-password-edit` presses Edit on the first row and
+  captures the sheet, Cancel closing it; the copies take Touch ID as given (`OPENARC_PARITY_AUTHENTICATION=allow`,
+  honoured only by Debug builds started with a runtime suffix). On Windows and Linux `checks.py`'s
+  `settings-passwords-…` steps list the run's two kept sign-ins, copy one, rename the other with a new password typed
+  into the editor, copy that, and delete it through the editor's Delete; Windows' copy keeps the password in the
+  shell instead of on the person's clipboard (`OPENARC_PARITY_CLIPBOARD=off`). AppKit's Advanced pane read the
+  dictation key from the person's own
   keychain item, which hung parity copies on a keychain prompt; the item is now per runtime suffix
   (`BrowserDictation.service`), and `settings-advanced` compares Advanced with Advanced again. Passwords on the
   WebKit and Ladybird engines: AppKit shows a page linking to Settings ▸ Passwords there
   (`openarc://password-manager/open-settings`); the GPUI shell runs on the Chrome engine
   (`BrowserGPUIShellMain`), where the
   engine's own password manager answers as in AppKit; its WebKit pages show the same page linking to Settings ▸
-  Passwords. Left: Edit and Delete, which
-  AppKit's rows do not have either.
+  Passwords. Left: Windows Hello and the credential dialog are unchecked live (they would ask on the person's screen),
+  and on macOS the shell's own save prompt keeps sign-ins in the keychain's internet passwords
+  (`cx.write_credentials`), which this tab, reading AppKit's items, does not list.
 - Import Data (`BrowserBookmarkImportSource`, `BrowserBookmarksHTMLImportPanel`): Settings ▸ Advanced lists every
   browser with a profile here, the core's list giving Zen, Orion, Opera GX and Yandex Browser, and Safari; each row
   opens the import with that browser chosen (`onboarding::open_import_from`), and the separate sidebar import row is
@@ -2664,6 +2690,10 @@ click in the app outside it and stays when the app goes to the background), `fin
 credential store, then offered and filled on the form), `password-other-…` and `password-both-offered` (a second
 sign-in for the site is kept beside the first, both are offered, and the one chosen fills; a site's first sign-in
 keeps its key, each further one is kept under the key and its username, which the preferences list),
+`settings-passwords-listed`, `settings-password-copied`, `-edit-asked`, `-edited`, `-edited-copied`,
+`-delete-asked`, `-deleted` and `settings-passwords-closed` (Settings ▸ Passwords lists both kept sign-ins, Copy gives
+the first one's password, the editor renames the other with a new password typed into it, Copy gives that, and the
+editor's Delete takes it away),
 `download` (into the run's folder from Settings), `blocker` (an ad picture and a tracker fail and the lists' hiding
 style hides an ad slot), `handover-sign-in` and `handover-app-link` (a sign-in callback and an app's link go to the
 shell; the page stays), `fullscreen-in` and `fullscreen-escape` (the Fullscreen API takes the window and Escape in

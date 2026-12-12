@@ -61,6 +61,23 @@ pub fn add_further_account(origin: &str, username: &str) {
     }
 }
 
+/// Takes a site's further sign-in off its list, as Settings ▸ Passwords deletes it.
+pub fn remove_further_account(origin: &str, username: &str) {
+    let accounts: Vec<String> = further_accounts(origin).into_iter().filter(|account| account != username).collect();
+    openarc_native::set_defaults_strings(&accounts_preference(origin), &accounts);
+}
+
+/// Renames a site's further sign-in on its list, in its place, as Settings ▸ Passwords edits it.
+pub fn replace_further_account(origin: &str, old: &str, new: &str) {
+    let mut accounts = further_accounts(origin);
+    match accounts.iter().position(|account| account == old) {
+        Some(index) => accounts[index] = new.to_owned(),
+        None => accounts.push(new.to_owned()),
+    }
+    accounts.dedup();
+    openarc_native::set_defaults_strings(&accounts_preference(origin), &accounts);
+}
+
 /// What every sign-in's key starts with: a copy started with a runtime suffix keeps its own, so an automated check
 /// never reads or writes the person's.
 pub fn credential_prefix() -> String {

@@ -65,6 +65,9 @@ def windows(action: str, *arguments: str, timeout: int = 60) -> str:
                     f"$env:OPENARC_MAX_OPENAI_URL = '{MAX_OPENAI_URL}'; "
                     # A download opened in the system's app is written here instead (`ui::downloads::open_with_system`).
                     f"$env:OPENARC_SYSTEM_OPEN_LOG = '{FOLDER}\\{DATA}\\system-open.log'; "
+                    # Settings ▸ Passwords takes Windows Hello as given in the check's debug build, and Copy keeps
+                    # the password in the shell instead of on the person's clipboard.
+                    "$env:OPENARC_PARITY_AUTHENTICATION = 'allow'; $env:OPENARC_PARITY_CLIPBOARD = 'off'; "
                     f"powershell -NoProfile -ExecutionPolicy Bypass -File {FOLDER}\\windows_check.ps1 {action} {quoted}",
                check=False, timeout=timeout)
 
@@ -230,6 +233,12 @@ class Windows(Driver):
 
     def close_system_dialog(self, title: str) -> None:
         windows("titled-close", wire_text(title))
+
+    def window_shot(self, title: str, name: str) -> None:
+        self.report.mkdir(parents=True, exist_ok=True)
+        windows("titled-capture", wire_text(title), f"{FOLDER}\\shot-{name}.png")
+        subprocess.run(["scp", "-q", f"{WIN}:C:/Users/lev/OpenArcGPUI/shot-{name}.png", str(self.report / f"{name}.png")],
+                       check=False)
 
     def window(self) -> tuple[int, int]:
         """The shell's window's size in device pixels."""

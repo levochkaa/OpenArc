@@ -55,6 +55,16 @@ mod ffi {
             context: *mut std::ffi::c_void,
         );
         pub fn oa_settings_copy_text(text: *const c_char);
+        pub fn oa_settings_edit_login(
+            view: *mut std::ffi::c_void,
+            title: *const c_char,
+            username: *const c_char,
+            password: *const c_char,
+            labels: *const c_char,
+            done: extern "C" fn(*mut std::ffi::c_void, i32, *const c_char, *const c_char),
+            context: *mut std::ffi::c_void,
+        );
+        pub fn oa_settings_message_sheet(view: *mut std::ffi::c_void, title: *const c_char);
         pub fn oa_settings_light_window(view: *mut std::ffi::c_void);
         pub fn oa_settings_max_picture_png(
             feature: *const c_char,
@@ -460,20 +470,152 @@ extern "C" fn authenticated(context: *mut std::ffi::c_void, ok: bool) {
     done(ok);
 }
 
-/// Touch ID or the Mac's password (macOS, through the Mac app); `done` gets whether the person proved it is them,
-/// on the main thread. Nowhere else can ask: `done` gets false.
-pub fn authenticate(reason: &str, done: impl FnOnce(bool) + 'static) {
+/// Asks the person to prove it is them before a saved password shows: Touch ID or the Mac's password (macOS, through
+/// the Mac app; `done` on the main thread), Windows Hello over `window` (an HWND), or the account's password in the
+/// system's credential dialog where Hello is not set up (Windows; `done` on a thread of its own). Linux has no such
+/// question: `done` gets false.
+pub fn authenticate(reason: &str, window: *mut std::ffi::c_void, done: impl FnOnce(bool) + Send + 'static) {
     #[cfg(target_os = "macos")]
     {
+        let _ = window;
         let context = Box::into_raw(Box::new(Box::new(done) as Box<dyn FnOnce(bool)>));
         // SAFETY: a valid C string; the context comes back once through `authenticated`.
         unsafe { ffi::oa_settings_authenticate(c(reason).as_ptr(), authenticated, context.cast()) };
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
     {
-        let _ = reason;
+        // Touch ID puts the app's name before the reason ("copy the password for …"); Windows shows it alone.
+        let (reason, window) = (format!("OpenArc is trying to {reason}."), window as usize);
+        std::thread::spawn(move || done(crate::credentials_windows::verify(window as *mut std::ffi::c_void, &reason)));
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        let _ = (reason, window);
         done(false);
     }
+}
+
+/// Windows: the generic credentials of the Credential Manager whose name starts with `prefix`, as their name and
+/// username, read without their secrets. Empty elsewhere.
+pub fn credential_accounts(prefix: &str) -> Vec<(String, String)> {
+    #[cfg(windows)]
+    return crate::credentials_windows::accounts(prefix);
+    #[cfg(not(windows))]
+    {
+        let _ = prefix;
+        Vec::new()
+    }
+}
+
+/// What Settings ▸ Passwords' editor shows: the AppKit interface's sheet (`presentPasswordEditor`).
+pub struct LoginEditor<'a> {
+    pub title: &'a str,
+    pub username: &'a str,
+    pub password: &'a str,
+    pub username_label: &'a str,
+    pub password_label: &'a str,
+    pub show_label: &'a str,
+    pub save: &'a str,
+    pub cancel: &'a str,
+    pub delete: &'a str,
+}
+
+/// The editor's answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LoginEdit {
+    /// Save, with the username and password as typed.
+    Save {
+        username: String,
+        password: String,
+    },
+    Cancel,
+    Delete,
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn login_edited(
+    context: *mut std::ffi::c_void,
+    choice: i32,
+    username: *const std::ffi::c_char,
+    password: *const std::ffi::c_char,
+) {
+    // SAFETY: the box `edit_login_sheet` leaked, given back once; the strings live through the call.
+    let done = unsafe { Box::from_raw(context.cast::<Box<dyn FnOnce(LoginEdit)>>()) };
+    let text = |value: *const std::ffi::c_char| {
+        if value.is_null() {
+            String::new()
+        } else {
+            // SAFETY: a NUL-terminated string from the shim.
+            unsafe { std::ffi::CStr::from_ptr(value) }.to_string_lossy().into_owned()
+        }
+    };
+    done(match choice {
+        0 => LoginEdit::Save { username: text(username), password: text(password) },
+        2 => LoginEdit::Delete,
+        _ => LoginEdit::Cancel,
+    });
+}
+
+/// macOS: Settings ▸ Passwords' editor as a sheet on `view`'s window (a modal alert while another sheet is up), as the
+/// AppKit interface shows it: Username and Password, Show Password, then Save, Cancel and Delete. `done` gets the
+/// answer on the main thread. Elsewhere `done` gets Cancel at once.
+///
+/// # Safety
+///
+/// `view` must be a live NSView.
+pub unsafe fn edit_login_sheet(
+    view: *mut std::ffi::c_void,
+    editor: &LoginEditor<'_>,
+    done: impl FnOnce(LoginEdit) + 'static,
+) {
+    #[cfg(target_os = "macos")]
+    {
+        let labels = [
+            editor.username_label,
+            editor.password_label,
+            editor.show_label,
+            editor.save,
+            editor.cancel,
+            editor.delete,
+        ]
+        .map(|label| label.replace('\n', " "))
+        .join("\n");
+        let done: Box<Box<dyn FnOnce(LoginEdit)>> = Box::new(Box::new(done));
+        // SAFETY: the caller vouches for `view`; the strings live through the call, which copies them; the box comes
+        // back once through `login_edited`.
+        unsafe {
+            ffi::oa_settings_edit_login(
+                view,
+                c(editor.title).as_ptr(),
+                c(editor.username).as_ptr(),
+                c(editor.password).as_ptr(),
+                c(&labels).as_ptr(),
+                login_edited,
+                Box::into_raw(done).cast(),
+            );
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (view, editor);
+        done(LoginEdit::Cancel);
+    }
+}
+
+/// macOS: a message with OK as a sheet on `view`'s window, as the AppKit interface tells a failed edit. Nothing
+/// elsewhere.
+///
+/// # Safety
+///
+/// `view` must be a live NSView.
+pub unsafe fn message_sheet(view: *mut std::ffi::c_void, title: &str) {
+    #[cfg(target_os = "macos")]
+    // SAFETY: the caller vouches for `view`; the shim copies the string.
+    unsafe {
+        ffi::oa_settings_message_sheet(view, c(title).as_ptr())
+    };
+    #[cfg(not(target_os = "macos"))]
+    let _ = (view, title);
 }
 
 /// macOS: puts text on the pasteboard.

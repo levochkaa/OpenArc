@@ -1,63 +1,196 @@
 //! Settings ▸ Passwords, as the AppKit interface's tab (`configurePasswords`): the intro, the profile whose sign-ins
-//! show (a picker, with more than one profile; the window's at first), and its sign-ins by site and username. Copying
-//! a password asks for Touch ID or the Mac's password once, until the tab is left or Settings closes; a refusal is
-//! not remembered.
+//! show (a picker, with more than one profile, on macOS; the window's at first), and its sign-ins by site and
+//! username (`saved_logins`), each with Copy and Edit. Edit opens the sign-in in the AppKit interface's sheet to
+//! change its username or password, or to delete it.
+//!
+//! Copying or editing first asks the person to prove it is them, once, until the tab is left or Settings closes; a
+//! refusal is not remembered. macOS asks for Touch ID or the Mac's password; Windows for Windows Hello, or the
+//! account's password where Hello is not set up. Linux asks nothing, as Chrome there does not: the Secret Service
+//! itself asks to unlock the keyring when it is locked.
 
-use gpui::{AnyElement, Context, FontWeight, SharedString, Window, div, img, prelude::*, px, svg};
+use gpui::{AnyElement, App, Context, FontWeight, SharedString, Task, Window, div, img, prelude::*, px, svg};
 
-use super::{SettingsWindow, controls, controls::Colors, strings::t};
-use crate::ui::symbols::{self, Weight};
+use super::{SettingsWindow, controls, controls::Colors, strings::t, strings::tf};
+use crate::{
+    saved_logins::{self, SavedLogin},
+    ui::symbols::{self, Weight},
+};
 
-fn keychain_service(profile: &str) -> String {
-    let service = format!("com.levochkaa.OpenArc.passwords.{profile}");
-    match crate::session::runtime_suffix(crate::launch::args()) {
-        Some(suffix) => format!("{service}.runtime-{suffix}"),
-        None => service,
-    }
+/// The profile whose sign-ins the tab lists: the one picked, while it still exists, else the window's.
+fn shown_profile(view: &SettingsWindow) -> String {
+    let profiles = crate::profiles::profiles();
+    view.passwords_profile
+        .clone()
+        .filter(|selected| profiles.iter().any(|profile| profile.directory_name == *selected))
+        .unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned())
 }
 
-/// The profile's saved sign-ins, by origin and username, read without their passwords.
-fn logins(profile: &str) -> Vec<(String, String)> {
-    let mut logins: Vec<(String, String)> = openarc_native::settings::keychain_accounts(&keychain_service(profile))
-        .into_iter()
-        .filter_map(|account| {
-            let (origin, username) = account.split_once('\n')?;
-            Some((origin.to_owned(), username.to_owned()))
+/// Reads the shown profile's sign-ins again; the tab draws them once they come.
+pub(super) fn refresh(view: &mut SettingsWindow, cx: &mut Context<SettingsWindow>) {
+    let profile = shown_profile(view);
+    let listed = saved_logins::list(&profile, cx);
+    cx.spawn(async move |this, cx| {
+        let logins = listed.await;
+        this.update(cx, |view, cx| {
+            // Only the profile still shown: a pick while the list was read takes its own.
+            if shown_profile(view) == profile {
+                view.passwords = Some(logins);
+                cx.notify();
+            }
         })
-        .collect();
-    logins.sort_by(|left, right| (host(&left.0), &left.1).cmp(&(host(&right.0), &right.1)));
-    logins
+        .ok();
+    })
+    .detach();
 }
 
-fn host(origin: &str) -> String {
-    origin.split_once("://").map_or(origin, |(_, rest)| rest).split(['/', ':']).next().unwrap_or(origin).to_owned()
+/// `OPENARC_PARITY_AUTHENTICATION=allow` in a check's copy (a runtime suffix, a debug build): the question is taken
+/// as answered, so a check never puts Touch ID, Windows Hello or a password dialog on the person's screen.
+fn check_answers_authentication() -> bool {
+    cfg!(debug_assertions)
+        && std::env::var("OPENARC_PARITY_AUTHENTICATION").is_ok_and(|value| value == "allow")
+        && crate::session::runtime_suffix(crate::launch::args()).is_some()
 }
 
-/// Copies the sign-in's password once the person proved it is them, which this visit to the tab keeps.
-fn copy_password(profile: String, account: String, cx: &mut Context<SettingsWindow>) {
-    let site = account.split_once('\n').map(|(origin, _)| host(origin)).unwrap_or_default();
-    let copy = move || {
-        if let Some(password) = openarc_native::settings::keychain_data(&keychain_service(&profile), &account) {
-            openarc_native::settings::copy_text(&String::from_utf8_lossy(&password));
-        }
-    };
-    let this = cx.entity().downgrade();
-    if this.upgrade().is_some_and(|view| view.read(cx).passwords_unlocked) {
-        copy();
-        return;
+/// Whether the person proved it is them in this visit to the tab, asking with `reason` if not yet.
+fn unlock(view: &SettingsWindow, reason: String, window: &Window, cx: &mut Context<SettingsWindow>) -> Task<bool> {
+    if view.passwords_unlocked || check_answers_authentication() || cfg!(target_os = "linux") {
+        return Task::ready(true);
     }
-    let reason = super::strings::tf("browser.password.copy_reason", &[&site]);
+    let native = crate::platform::native_window(window);
     let (sender, receiver) = async_channel::bounded::<bool>(1);
-    openarc_native::settings::authenticate(&reason, move |ok| {
+    openarc_native::settings::authenticate(&reason, native, move |ok| {
         sender.try_send(ok).ok();
     });
     cx.spawn(async move |this, cx| {
-        if receiver.recv().await.unwrap_or(false) {
+        let unlocked = receiver.recv().await.unwrap_or(false);
+        if unlocked {
             this.update(cx, |view, _| view.passwords_unlocked = true).ok();
-            copy();
+        }
+        unlocked
+    })
+}
+
+thread_local! {
+    /// `OPENARC_PARITY_CLIPBOARD=off` in a check's copy: what Copy Password copied last, kept here instead of on the
+    /// clipboard, which on Windows is the person's own.
+    static CHECK_CLIPBOARD: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+fn check_keeps_clipboard() -> bool {
+    std::env::var("OPENARC_PARITY_CLIPBOARD").is_ok_and(|value| value == "off")
+        && crate::session::runtime_suffix(crate::launch::args()).is_some()
+}
+
+fn copy_to_clipboard(text: &str, cx: &mut App) {
+    if check_keeps_clipboard() {
+        CHECK_CLIPBOARD.with(|kept| *kept.borrow_mut() = Some(text.to_owned()));
+        return;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = cx;
+        openarc_native::settings::copy_text(text);
+    }
+    #[cfg(not(target_os = "macos"))]
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_owned()));
+}
+
+/// The text on the clipboard, or what a check's copy keeps instead, for the control file.
+pub fn clipboard_text(cx: &mut App) -> Option<String> {
+    if check_keeps_clipboard() {
+        return CHECK_CLIPBOARD.with(|kept| kept.borrow().clone());
+    }
+    cx.read_from_clipboard().and_then(|item| item.text())
+}
+
+/// Copies the sign-in's password once the person proved it is them.
+fn copy_password(view: &SettingsWindow, login: SavedLogin, window: &Window, cx: &mut Context<SettingsWindow>) {
+    let profile = shown_profile(view);
+    let unlocked = unlock(view, tf("browser.password.copy_reason", &[&login.host()]), window, cx);
+    cx.spawn(async move |_, cx| {
+        if !unlocked.await {
+            return;
+        }
+        let password = cx.update(|cx| saved_logins::password(&login, &profile, cx)).await;
+        if let Some(password) = password {
+            cx.update(|cx| copy_to_clipboard(&password, cx));
         }
     })
     .detach();
+}
+
+/// Asks the person to prove it is them, then opens the sign-in in the editor to change or delete it, as
+/// `editPassword` and `presentPasswordEditor` do. A username another of the site's sign-ins has, or an empty
+/// password, saves nothing and says so.
+fn edit_password(view: &SettingsWindow, login: SavedLogin, window: &mut Window, cx: &mut Context<SettingsWindow>) {
+    let profile = shown_profile(view);
+    let unlocked = unlock(view, tf("browser.password.edit_reason", &[&login.host()]), window, cx);
+    cx.spawn_in(window, async move |this, cx| {
+        if !unlocked.await {
+            return;
+        }
+        let Some(password) = cx.update(|_, cx| saved_logins::password(&login, &profile, cx)).ok() else { return };
+        let Some(password) = password.await else { return };
+        let (title, username_label, password_label, show, save, cancel, delete) = (
+            tf("browser.password.edit_title", &[&login.host()]),
+            t("browser.password.username"),
+            t("browser.password.password"),
+            t("browser.password.show"),
+            t("browser.password.save"),
+            t("browser.action.cancel"),
+            t("browser.password.delete"),
+        );
+        let editor = crate::ui::dialogs::LoginEditor {
+            title: &title,
+            username: &login.username,
+            password: &password,
+            username_label: &username_label,
+            password_label: &password_label,
+            show_label: &show,
+            save: &save,
+            cancel: &cancel,
+            delete: &delete,
+        };
+        match crate::ui::dialogs::edit_login(cx, &editor).await {
+            crate::ui::dialogs::LoginEdit::Save { username, password } => {
+                let username = username.trim().to_owned();
+                let logins = this.update(cx, |view, _| view.passwords.clone().unwrap_or_default()).unwrap_or_default();
+                let Ok(saved) =
+                    cx.update(|_, cx| saved_logins::update(&login, &username, &password, &logins, &profile, cx))
+                else {
+                    return;
+                };
+                if saved.await.is_none() {
+                    crate::ui::dialogs::message(cx, &t("browser.password.username_taken")).await;
+                }
+            }
+            crate::ui::dialogs::LoginEdit::Delete => {
+                let Ok(deleted) = cx.update(|_, cx| saved_logins::delete(&login, &profile, cx)) else { return };
+                deleted.await;
+            }
+            crate::ui::dialogs::LoginEdit::Cancel => return,
+        }
+        this.update(cx, |view, cx| refresh(view, cx)).ok();
+    })
+    .detach();
+}
+
+/// The control file's presses on the tab's rows, by their place: `copy` or `edit`, as the row's buttons do. False
+/// without such a row.
+pub(super) fn press_row(
+    view: &mut SettingsWindow,
+    action: &str,
+    index: usize,
+    window: &mut Window,
+    cx: &mut Context<SettingsWindow>,
+) -> bool {
+    let Some(login) = view.passwords.as_ref().and_then(|logins| logins.get(index)).cloned() else { return false };
+    match action {
+        "copy" => copy_password(view, login, window, cx),
+        "edit" => edit_password(view, login, window, cx),
+        _ => return false,
+    }
+    true
 }
 
 /// The site's icon at 20 pt, as `BrowserFaviconNSView` shows it before a sign-in: the icon its pages showed, its
@@ -79,22 +212,65 @@ fn site_icon(origin: &str, colors: &Colors) -> AnyElement {
         .into_any_element()
 }
 
+/// A saved sign-in: the site's icon, host and username, then Copy and Edit (`passwordRow`).
+fn row(login: SavedLogin, colors: &Colors, cx: &mut Context<SettingsWindow>) -> AnyElement {
+    let host = login.host();
+    let label =
+        controls::title_detail(host.clone(), (!login.username.is_empty()).then(|| login.username.clone()), colors);
+    let copy_symbol = symbols::symbol("doc.on.doc", 12., Weight::Regular);
+    let this = cx.entity().downgrade();
+    let copied = login.clone();
+    let copy = controls::button("browser.settings.password.copy", "", true, colors, move |window, cx| {
+        let login = copied.clone();
+        this.update(cx, |view, cx| copy_password(view, login, window, cx)).ok();
+    })
+    // The button shows its symbol alone, its title read out as its label.
+    .aria_label(SharedString::from(t("browser.password.copy")))
+    .child(svg().path(copy_symbol.path).w(copy_symbol.size.width).h(copy_symbol.size.height).text_color(colors.label));
+    let this = cx.entity().downgrade();
+    let edited = login.clone();
+    let edit = controls::button(
+        "browser.settings.password.edit",
+        t("browser.password.edit"),
+        true,
+        colors,
+        move |window, cx| {
+            let login = edited.clone();
+            this.update(cx, |view, cx| edit_password(view, login, window, cx)).ok();
+        },
+    )
+    .aria_label(SharedString::from(format!("{} {host}", t("browser.password.edit"))));
+    controls::keyed(
+        SharedString::from(format!("login-{}-{}", login.origin, login.username)),
+        controls::row(
+            div().flex().flex_row().items_center().gap(px(10.)).child(site_icon(&login.origin, colors)).child(label),
+            div().flex().flex_row().items_center().gap(px(8.)).child(copy).child(edit),
+        ),
+    )
+}
+
+/// The tab's intro: the Mac app's words on macOS, where it names Touch ID; what the system asks elsewhere.
+fn intro() -> String {
+    if cfg!(windows) {
+        "Copying or editing a password asks for Windows Hello or your Windows password once, until you leave this tab."
+            .to_owned()
+    } else if cfg!(target_os = "linux") {
+        "Passwords are kept in your system's keyring, which your sign-in unlocks.".to_owned()
+    } else {
+        t("browser.settings.passwords.intro")
+    }
+}
+
 pub(super) fn render(
     view: &mut SettingsWindow,
     colors: &Colors,
     window: &mut Window,
     cx: &mut Context<SettingsWindow>,
 ) -> Vec<AnyElement> {
-    let profiles = crate::profiles::profiles();
-    let profile = view
-        .passwords_profile
-        .clone()
-        .filter(|selected| profiles.iter().any(|profile| profile.directory_name == *selected))
-        .unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned());
-    let mut sections = vec![
-        controls::text(t("browser.settings.passwords.intro"), 13., FontWeight::NORMAL, colors.secondary)
-            .into_any_element(),
-    ];
+    let profile = shown_profile(view);
+    let mut sections = vec![controls::text(intro(), 13., FontWeight::NORMAL, colors.secondary).into_any_element()];
+    // Outside macOS every profile shares the sign-ins the credential store keeps, so there is nothing to pick.
+    let profiles = if cfg!(target_os = "macos") { crate::profiles::profiles() } else { Vec::new() };
     if profiles.len() > 1 {
         let titles: Vec<String> = profiles
             .iter()
@@ -115,6 +291,8 @@ pub(super) fn render(
                 let Some(directory) = directories.get(index).cloned() else { return };
                 this.update(cx, |view, cx| {
                     view.passwords_profile = Some(directory);
+                    view.passwords = None;
+                    refresh(view, cx);
                     cx.notify();
                 })
                 .ok();
@@ -134,42 +312,15 @@ pub(super) fn render(
             .into_any_element(),
         );
     }
-    let logins = logins(&profile);
+    // Nothing until the store answered, so the empty line never flashes before the sign-ins.
+    let Some(logins) = view.passwords.clone() else { return sections };
     let rows = if logins.is_empty() {
         vec![
             controls::text(t("browser.password.none_saved"), 13., FontWeight::NORMAL, colors.secondary)
                 .into_any_element(),
         ]
     } else {
-        let copy = symbols::symbol("doc.on.doc", 12., Weight::Regular);
-        logins
-            .into_iter()
-            .map(|(origin, username)| {
-                let account = format!("{origin}\n{username}");
-                let label =
-                    controls::title_detail(host(&origin), (!username.is_empty()).then(|| username.clone()), colors);
-                let profile = profile.clone();
-                let this = cx.entity().downgrade();
-                let copy_button = controls::button("browser.settings.password.copy", "", true, colors, move |_, cx| {
-                    let (profile, account) = (profile.clone(), account.clone());
-                    this.update(cx, |_, cx| copy_password(profile, account, cx)).ok();
-                })
-                .child(svg().path(copy.path.clone()).w(copy.size.width).h(copy.size.height).text_color(colors.label));
-                controls::keyed(
-                    SharedString::from(format!("login-{origin}-{username}")),
-                    controls::row(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap(px(10.))
-                            .child(site_icon(&origin, colors))
-                            .child(label),
-                        copy_button,
-                    ),
-                )
-            })
-            .collect()
+        logins.into_iter().map(|login| row(login, colors, cx)).collect()
     };
     sections.push(controls::card(rows, colors).into_any_element());
     sections

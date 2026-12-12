@@ -287,6 +287,9 @@ class Copy:
         environment = ["--env", f"OPENARC_IMPORT_HOME={IMPORT_HOME}"]
         # The account session in a file of the run's (`BrowserAuthSessionStore`), never the person's keychain.
         environment += ["--env", f"OPENARC_PARITY_ACCOUNT_DIR={self.account_folder()}"]
+        # Settings ▸ Passwords' Copy and Edit take Touch ID as given (Debug builds with a runtime suffix only), so no
+        # prompt comes up on the person's screen; the GPUI copy keeps what it copies off the person's clipboard.
+        environment += ["--env", "OPENARC_PARITY_AUTHENTICATION=allow", "--env", "OPENARC_PARITY_CLIPBOARD=off"]
         # Its windows come on screen on the run's own display, never first on the person's (`BrowserMain.mm`).
         if DISPLAY[0] is not None:
             environment += ["--env", f"OPENARC_PARITY_DISPLAY={DISPLAY[0].display_id}"]
@@ -706,6 +709,15 @@ def build_tools() -> None:
             log(f"Compiling {tool} …")
             run(["/usr/bin/xcrun", "swiftc", "-O", "-o", str(binary), str(source)], timeout=600, env=env)
             stamp.write_text(digest)
+    # Signed with the copies' identity: the sign-ins it keeps are theirs to read without a keychain prompt.
+    source, binary = HERE / "keychain.swift", BIN / "keychain"
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    stamp = BIN / "keychain.source-sha256"
+    if not binary.exists() or not stamp.exists() or stamp.read_text().strip() != digest:
+        log("Compiling keychain …")
+        run(["/usr/bin/xcrun", "swiftc", "-O", "-o", str(binary), str(source)], timeout=600, env=env)
+        run(["/usr/bin/codesign", "--force", "--sign", signing_identity(), "--timestamp=none", str(binary)])
+        stamp.write_text(digest)
     source, binary = HERE / "display.m", BIN / "display"
     if not binary.exists() or binary.stat().st_mtime < source.stat().st_mtime:
         log("Compiling display …")
@@ -4824,6 +4836,12 @@ INPUT_STEPS: list[dict] = [
      "settle": 2.5},
 ]
 SCENARIO.extend(INPUT_STEPS)
+# Edit on the first sign-in's row (no-icon.invalid's, first by host) opens its editor as a sheet over Settings, the
+# copies taking Touch ID as given (`OPENARC_PARITY_AUTHENTICATION`); Cancel closes it.
+SETTINGS_STEPS.insert(
+    SETTINGS_PANES.index("Passwords") + 1,
+    {"name": "settings-password-edit", "settings": "Passwords", "logins": SETTINGS_LOGINS, "settle": 1.5,
+     "settings_press": "browser.settings.password.edit", "answer": "Cancel"})
 SCENARIO.extend(SETTINGS_STEPS)
 # About OpenArc: a window of its own, centered on the screen. The copies' names differ ("OpenArc Parity AppKit",
 # "… GPUI"), which the name line shows.
@@ -5020,17 +5038,16 @@ def password_service(copy: Copy) -> str:
 
 def set_logins(copies: tuple[Copy, Copy], logins: list[tuple[str, str]], keep: bool) -> None:
     """Writes the made-up sign-ins into each copy's own keychain service, or takes them out again. Only the copies'
-    services are touched; the item's account is the origin and username as the stores keep them."""
+    services are touched; the item's account is the origin and username as the stores keep them. `parity/keychain`
+    writes them, signed as the copies are, so a copy reads a password (Copy, Edit) without a keychain prompt."""
     for copy in copies:
         for origin, username in logins:
             account = f"{origin}\n{username}"
             if keep:
-                run(["/usr/bin/security", "add-generic-password", "-U", "-A", "-s", password_service(copy),
-                     "-a", account, "-l", f"OpenArc: {origin.split('://')[-1].split(':')[0]}", "-w", "parity"],
-                    check=False)
+                run([str(BIN / "keychain"), "add", password_service(copy), account,
+                     f"OpenArc: {origin.split('://')[-1].split(':')[0]}", "parity"], check=False)
             else:
-                run(["/usr/bin/security", "delete-generic-password", "-s", password_service(copy), "-a", account],
-                    check=False)
+                run([str(BIN / "keychain"), "delete", password_service(copy), account], check=False)
 
 
 def settings_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:

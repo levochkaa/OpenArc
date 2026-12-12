@@ -8,6 +8,8 @@ pub mod agent;
 #[cfg(not(target_os = "macos"))]
 pub mod app_links;
 pub mod bookmarks;
+#[cfg(windows)]
+mod credentials_windows;
 #[cfg(target_os = "linux")]
 mod default_browser_linux;
 #[cfg(windows)]

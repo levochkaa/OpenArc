@@ -3,9 +3,11 @@
 # front. Run over `ssh win`:
 #   powershell -File windows_check.ps1 start <exe> [arg:<arguments>]
 #                                                          start the shell in the desktop session, with
-#                                                          OPENARC_DATA_DIR, OPENARC_SHELL_CONTROL and the chat's
+#                                                          OPENARC_DATA_DIR, OPENARC_SHELL_CONTROL, the chat's
 #                                                          OPENARC_CHAT_ROOT, OPENARC_CHAT_TOKEN_URL and
-#                                                          OPENARC_MAX_OPENAI_URL when set
+#                                                          OPENARC_MAX_OPENAI_URL, and the check's
+#                                                          OPENARC_PARITY_AUTHENTICATION and
+#                                                          OPENARC_PARITY_CLIPBOARD when set
 #   powershell -File windows_check.ps1 shot <png>          capture the shell's window (PrintWindow)
 #   powershell -File windows_check.ps1 screen-shot <png>   capture it as the screen shows it, DWM's composition and
 #                                                          all: raised with its pop-ups over other windows for a
@@ -54,6 +56,9 @@
 #   powershell -File windows_check.ps1 all-windows         every top-level window of the shell's processes, shown
 #                                                          or not: handle, visible, class, title
 #   powershell -File windows_check.ps1 processes           the shell's processes: id, name, command line
+#   powershell -File windows_check.ps1 titled-capture <title> <png>
+#                                                          capture the shell's window with this title (Settings, a
+#                                                          dialog) as PrintWindow draws it
 #   powershell -File windows_check.ps1 forget-credentials <prefix>
 #                                                          takes the shell's sign-ins whose key starts with this
 #                                                          out of the credential store (a check's own)
@@ -829,7 +834,7 @@ function Invoke-InDesktopSession {
   if (Test-Path $result) { Get-Content $result }
 }
 
-if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "real-input", "front-restore", "close", "wheel", "wheel-delta", "drag-in", "ime-compose", "ime-commit", "ime-restore", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-close", "desktop-windows", "window-info", "file-dialog", "file-dialog-choose") -and
+if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "real-input", "front-restore", "close", "wheel", "wheel-delta", "drag-in", "ime-compose", "ime-commit", "ime-restore", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-capture", "titled-close", "desktop-windows", "window-info", "file-dialog", "file-dialog-choose") -and
     (Get-Process -Id $PID).SessionId -eq 0) {
   Invoke-InDesktopSession
   exit
@@ -885,7 +890,8 @@ switch ($Action) {
     $launcher = Join-Path (Split-Path $PSCommandPath) "check-launch.ps1"
     $lines = @()
     foreach ($name in @("OPENARC_DATA_DIR", "OPENARC_SHELL_CONTROL", "OPENARC_CHAT_ROOT", "OPENARC_CHAT_TOKEN_URL",
-        "OPENARC_MAX_OPENAI_URL", "OPENARC_SYSTEM_OPEN_LOG")) {
+        "OPENARC_MAX_OPENAI_URL", "OPENARC_SYSTEM_OPEN_LOG",
+        "OPENARC_PARITY_AUTHENTICATION", "OPENARC_PARITY_CLIPBOARD")) {
       $value = [Environment]::GetEnvironmentVariable($name)
       if ($value) { $lines += "`$env:$name = '$value'" }
     }
@@ -935,6 +941,10 @@ switch ($Action) {
   "titled-shot" {
     $window = [ShellWindow]::Titled([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }), $A1)
     if ($window -ne [IntPtr]::Zero) { [ShellWindow]::ScreenOf($window, $A2); "saved $A2" } else { "none" }
+  }
+  "titled-capture" {
+    $window = [ShellWindow]::Titled([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }), $A1)
+    if ($window -ne [IntPtr]::Zero) { [ShellWindow]::Capture($window, $A2); "saved $A2" } else { "none" }
   }
   "titled-close" {
     $window = [ShellWindow]::Titled([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }), $A1)

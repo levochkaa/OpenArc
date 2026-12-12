@@ -328,6 +328,74 @@ pub fn answer_page_dialog(
         .detach();
 }
 
+/// What Settings ▸ Passwords' editor answers, as [`openarc_native::settings::LoginEdit`].
+pub use openarc_native::settings::{LoginEdit, LoginEditor};
+
+/// Settings ▸ Passwords' editor over the window: on macOS the AppKit interface's sheet (`presentPasswordEditor`); on
+/// Windows and Linux the shell's dialog with the username, the password (hidden until Show Password is ticked) and
+/// the editor's buttons, the password field taking the keys first as the sheet's does.
+pub async fn edit_login(cx: &mut AsyncWindowContext, editor: &LoginEditor<'_>) -> LoginEdit {
+    #[cfg(target_os = "macos")]
+    {
+        let Some(view) = cx.update(|window, _| crate::platform::native_view(window)).ok().flatten() else {
+            return LoginEdit::Cancel;
+        };
+        let (sender, receiver) = async_channel::bounded(1);
+        // SAFETY: the window's view is live while the window is, and this runs on its thread outside any update.
+        unsafe {
+            openarc_native::settings::edit_login_sheet(view, editor, move |answer| {
+                sender.try_send(answer).ok();
+            });
+        }
+        receiver.recv().await.unwrap_or(LoginEdit::Cancel)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let request = imp::Request {
+            title: editor.title.to_owned(),
+            field: Some((editor.username.to_owned(), editor.username_label.to_owned())),
+            password: Some(editor.password_label.to_owned()),
+            password_text: editor.password.to_owned(),
+            reveal: Some(editor.show_label.to_owned()),
+            focus_password: true,
+            buttons: vec![editor.save.to_owned(), editor.cancel.to_owned(), editor.delete.to_owned()],
+            cancel: Some(1),
+            ..imp::Request::default()
+        };
+        let answer = imp::ask(cx, request).await;
+        match answer.button {
+            Some(0) => LoginEdit::Save { username: answer.text, password: answer.password },
+            Some(2) => LoginEdit::Delete,
+            _ => LoginEdit::Cancel,
+        }
+    }
+}
+
+/// A message with OK over the window: on macOS a sheet, as the AppKit interface tells a failed password edit.
+pub async fn message(cx: &mut AsyncWindowContext, title: &str) {
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(view) = cx.update(|window, _| crate::platform::native_view(window)).ok().flatten() {
+            // SAFETY: the window's view is live while the window is, and this runs on its thread.
+            unsafe { openarc_native::settings::message_sheet(view, title) };
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    alert(cx, title, "", &["OK"]).await;
+}
+
+/// Windows and Linux: chooses the button titled `label` of the dialog shown last, as its click does, for the control
+/// file; false when no dialog shows one.
+pub fn press_shown(label: &str, cx: &mut gpui::App) -> bool {
+    #[cfg(not(target_os = "macos"))]
+    return imp::press_shown(label, cx);
+    #[cfg(target_os = "macos")]
+    {
+        let _ = (label, cx);
+        false
+    }
+}
+
 /// The title of the shell's dialog shown, if one is (Windows, Linux), for the control file's `state`.
 pub fn shown_title() -> Option<String> {
     #[cfg(not(target_os = "macos"))]
@@ -450,6 +518,28 @@ mod imp {
     thread_local! {
         /// The titles of the dialogs shown, latest last.
         pub(super) static SHOWN: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+        /// Their windows, latest last, for the control file's presses.
+        static OPEN: std::cell::RefCell<Vec<gpui::AnyWindowHandle>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+
+    /// Chooses the button titled `label` of the dialog shown last, as its click does.
+    pub(super) fn press_shown(label: &str, cx: &mut App) -> bool {
+        let Some(handle) = OPEN.with(|open| {
+            let mut open = open.borrow_mut();
+            open.retain(|handle| handle.downcast::<DialogView>().is_some_and(|handle| handle.read(cx).is_ok()));
+            open.last().and_then(|handle| handle.downcast::<DialogView>())
+        }) else {
+            return false;
+        };
+        handle
+            .update(cx, |view, window, cx| {
+                let index = view.request.buttons.iter().position(|button| button == label)?;
+                view.finish(Some(index), window, cx);
+                Some(())
+            })
+            .ok()
+            .flatten()
+            .is_some()
     }
 
     #[derive(Default)]
@@ -460,6 +550,12 @@ mod imp {
         pub field: Option<(String, String)>,
         /// A second field under it, secure (a password): its placeholder.
         pub password: Option<String>,
+        /// The second field's text as it opens.
+        pub password_text: String,
+        /// A box under the fields that shows the second field's text while ticked, with this label.
+        pub reveal: Option<String>,
+        /// The second field takes the keys first.
+        pub focus_password: bool,
         /// The first is the default.
         pub buttons: Vec<String>,
         /// The button Escape chooses.
@@ -606,6 +702,7 @@ mod imp {
         field: Option<Entity<TextInput>>,
         password: Option<Entity<TextInput>>,
         suppressed: bool,
+        revealed: bool,
         focus: FocusHandle,
         answer: Option<async_channel::Sender<Answer>>,
         hovered: Option<usize>,
@@ -718,10 +815,9 @@ mod imp {
             };
             let field = self.field.clone().map(|field| boxed(field, 16.));
             let password = self.password.clone().map(|field| boxed(field, 8.));
-            let suppression = request.suppression.clone().map(|label| {
-                let ticked = self.suppressed;
+            let check_box = |id: &'static str, label: String, ticked: bool| {
                 div()
-                    .id("dialog-suppression")
+                    .id(id)
                     .mt(px(12.))
                     .h(px(20.))
                     .flex()
@@ -744,10 +840,25 @@ mod imp {
                             .when(ticked, |check| check.child("✓")),
                     )
                     .child(div().text_size(px(style.text_size)).text_color(style.text).child(label))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.suppressed = !this.suppressed;
-                        cx.notify();
-                    }))
+            };
+            let reveal = request.reveal.clone().map(|label| {
+                check_box("dialog-reveal", label, self.revealed).on_click(cx.listener(|this, _, _, cx| {
+                    this.revealed = !this.revealed;
+                    let secure = !this.revealed;
+                    if let Some(password) = &this.password {
+                        password.update(cx, |field, cx| {
+                            field.secure = secure;
+                            cx.notify();
+                        });
+                    }
+                    cx.notify();
+                }))
+            });
+            let suppression = request.suppression.clone().map(|label| {
+                check_box("dialog-suppression", label, self.suppressed).on_click(cx.listener(|this, _, _, cx| {
+                    this.suppressed = !this.suppressed;
+                    cx.notify();
+                }))
             });
             let text = div()
                 .p(px(style.padding))
@@ -776,6 +887,7 @@ mod imp {
                 })
                 .children(field.map(|field| div().w_full().child(field)))
                 .children(password.map(|field| div().w_full().child(field)))
+                .children(reveal)
                 .children(suppression);
             let footer = match style.footer {
                 Some(fill) => div().p(px(style.padding)).bg(fill).child(buttons),
@@ -818,6 +930,9 @@ mod imp {
         if request.password.is_some() {
             height += 8. + style.field_height;
         }
+        if request.reveal.is_some() {
+            height += 12. + 20.;
+        }
         if request.suppression.is_some() {
             height += 12. + 20.;
         }
@@ -851,13 +966,17 @@ mod imp {
         let request = Rc::new(request);
         cx.open_window(options, move |popup, cx| {
             crate::platform::own_popup(popup, owner, relative.x, relative.y);
+            // Named as it asks, though it draws no title bar: a check finds the dialog's window by it.
+            popup.set_window_title(&request.title);
+            OPEN.with(|open| open.borrow_mut().push(popup.window_handle()));
             // The keyboard, also when the app is not in front (Windows shows the window without it then): a
             // page's beforeunload question that a reload asked takes its Escape and Return.
             crate::platform::take_keyboard(crate::platform::native_window(popup) as usize);
-            let make = |value: String, placeholder: String, secure: bool, cx: &mut App| {
+            // The field that takes the keys first shows its text selected, as a sheet's first responder does.
+            let make = |value: String, placeholder: String, secure: bool, selected: bool, cx: &mut App| {
                 cx.new(|cx| {
                     let mut field = TextInput::new(placeholder, cx);
-                    field.set_text(value, true, cx);
+                    field.set_text(value, selected, cx);
                     field.secure = secure;
                     field.text_color = style.text.into();
                     field.placeholder_color = style.secondary.into();
@@ -866,12 +985,18 @@ mod imp {
                     field
                 })
             };
-            let field = request.field.clone().map(|(value, placeholder)| make(value, placeholder, false, cx));
-            let password = request.password.clone().map(|placeholder| make(String::new(), placeholder, true, cx));
+            let focus_password = request.focus_password && request.password.is_some();
+            let field =
+                request.field.clone().map(|(value, placeholder)| make(value, placeholder, false, !focus_password, cx));
+            let password = request
+                .password
+                .clone()
+                .map(|placeholder| make(request.password_text.clone(), placeholder, true, focus_password, cx));
             let focus = cx.focus_handle();
-            match &field {
-                Some(field) => popup.focus(&field.read(cx).focus_handle(cx), cx),
-                None => popup.focus(&focus, cx),
+            match (&field, &password) {
+                (_, Some(password)) if focus_password => popup.focus(&password.read(cx).focus_handle(cx), cx),
+                (Some(field), _) => popup.focus(&field.read(cx).focus_handle(cx), cx),
+                _ => popup.focus(&focus, cx),
             }
             cx.new(|cx| {
                 let subscriptions = field
@@ -906,6 +1031,7 @@ mod imp {
                     field,
                     password,
                     suppressed: false,
+                    revealed: false,
                     focus,
                     answer: Some(sender),
                     hovered: None,

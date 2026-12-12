@@ -1,0 +1,335 @@
+//! The saved sign-ins Settings ▸ Passwords lists, copies, edits and deletes.
+//!
+//! macOS: the AppKit interface's keychain items (`BrowserKeychainPasswordStore`), one generic item per origin and
+//! username in a service per profile, so both interfaces show the same sign-ins.
+//!
+//! Windows and Linux: the sign-ins the shell's password prompt keeps in the system's credential store
+//! (`ui/password_prompt.rs`), shared by every profile: a site's first under its key, each further one under the key
+//! and its username. Windows lists them through CredEnumerateW by their names' prefix (GPUI names a credential
+//! `zed:url=<key>`). The Secret Service only matches attributes whole, and the items carry their key and username
+//! alone, so Linux lists the default collection's items and keeps those whose `url` starts with the prefix. Listing
+//! reads names and usernames only, never a password, and asks nothing: the keyring stays locked if it is.
+
+use gpui::{App, Task};
+
+/// A saved sign-in, without its password.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct SavedLogin {
+    pub origin: String,
+    pub username: String,
+    /// Windows and Linux: the credential store's key it is kept under.
+    key: String,
+}
+
+impl SavedLogin {
+    /// The site as the rows name it: the origin's host (`BrowserSavedLogin.host`).
+    pub fn host(&self) -> String {
+        host(&self.origin)
+    }
+}
+
+/// An origin's host, without its scheme, port or path.
+pub fn host(origin: &str) -> String {
+    let rest = origin.split_once("://").map_or(origin, |(_, rest)| rest);
+    let authority = rest.split('/').next().unwrap_or(rest);
+    match authority.strip_prefix('[') {
+        Some(bracketed) => bracketed.split(']').next().unwrap_or(bracketed),
+        None => authority.split(':').next().unwrap_or(authority),
+    }
+    .to_owned()
+}
+
+/// Sorted by host, then username, as `BrowserKeychainPasswordStore.allLogins` sorts them.
+fn sorted(mut logins: Vec<SavedLogin>) -> Vec<SavedLogin> {
+    logins.sort_by(|left, right| (left.host(), &left.username).cmp(&(right.host(), &right.username)));
+    logins
+}
+
+#[cfg(target_os = "macos")]
+fn keychain_service(profile: &str) -> String {
+    let service = format!("com.levochkaa.OpenArc.passwords.{profile}");
+    match crate::session::runtime_suffix(crate::launch::args()) {
+        Some(suffix) => format!("{service}.runtime-{suffix}"),
+        None => service,
+    }
+}
+
+/// macOS: the keychain item's account, the origin and username a line each.
+#[cfg(target_os = "macos")]
+fn account(login: &SavedLogin) -> String {
+    format!("{}\n{}", login.origin, login.username)
+}
+
+/// The sign-ins kept under `prefix` from the credential store's names and usernames: a site's first is
+/// `<prefix><origin>` with its username in the item, a further one `<prefix><origin>#<username>`. A username kept
+/// under both shows once, under the site's key.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+fn logins_from_keys(prefix: &str, items: Vec<(String, String)>) -> Vec<SavedLogin> {
+    let mut logins: Vec<SavedLogin> = Vec::new();
+    // The site's keys first, so a further key that repeats one of them is the one left out.
+    let mut items: Vec<(String, String)> = items.into_iter().filter(|(key, _)| key.starts_with(prefix)).collect();
+    items.sort_by_key(|(key, _)| key[prefix.len()..].contains('#'));
+    for (key, username) in items {
+        let rest = &key[prefix.len()..];
+        let (origin, username) = match rest.split_once('#') {
+            Some((origin, further)) => (origin, further.to_owned()),
+            None => (rest, username),
+        };
+        if origin.is_empty() || logins.iter().any(|kept| kept.origin == origin && kept.username == username) {
+            continue;
+        }
+        logins.push(SavedLogin { origin: origin.to_owned(), username, key });
+    }
+    sorted(logins)
+}
+
+/// GPUI's name for a credential of this key in Windows' Credential Manager (`windows_credentials_target_name`).
+#[cfg(windows)]
+const WINDOWS_TARGET_PREFIX: &str = "zed:url=";
+
+/// The profile's saved sign-ins, without their passwords (every profile's outside macOS).
+pub fn list(profile: &str, cx: &App) -> Task<Vec<SavedLogin>> {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = cx;
+        let logins = openarc_native::settings::keychain_accounts(&keychain_service(profile))
+            .into_iter()
+            .filter_map(|account| {
+                let (origin, username) = account.split_once('\n')?;
+                Some(SavedLogin { origin: origin.to_owned(), username: username.to_owned(), key: String::new() })
+            })
+            .collect();
+        Task::ready(sorted(logins))
+    }
+    #[cfg(windows)]
+    {
+        let _ = profile;
+        let prefix = crate::ui::password_prompt::credential_prefix();
+        cx.background_executor().spawn(async move {
+            let items = openarc_native::settings::credential_accounts(&format!("{WINDOWS_TARGET_PREFIX}{prefix}"))
+                .into_iter()
+                .filter_map(|(target, username)| {
+                    Some((target.strip_prefix(WINDOWS_TARGET_PREFIX)?.to_owned(), username))
+                })
+                .collect();
+            logins_from_keys(&prefix, items)
+        })
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let _ = profile;
+        let prefix = crate::ui::password_prompt::credential_prefix();
+        cx.background_executor().spawn(async move {
+            match secret_service_items(&prefix).await {
+                Ok(items) => logins_from_keys(&prefix, items),
+                Err(error) => {
+                    log::warn!("cannot list the saved sign-ins: {error:#}");
+                    Vec::new()
+                }
+            }
+        })
+    }
+}
+
+/// Linux: the `url` and `username` of the default collection's items whose `url` starts with `prefix`.
+#[cfg(target_os = "linux")]
+async fn secret_service_items(prefix: &str) -> anyhow::Result<Vec<(String, String)>> {
+    let keyring = oo7::Keyring::new().await?;
+    let mut found = Vec::new();
+    for item in keyring.items().await? {
+        let Ok(attributes) = item.attributes().await else { continue };
+        if let (Some(url), Some(username)) = (attributes.get("url"), attributes.get("username"))
+            && url.starts_with(prefix)
+        {
+            found.push((url.clone(), username.clone()));
+        }
+    }
+    Ok(found)
+}
+
+/// The sign-in's password; `None` when it is gone or the store refused.
+pub fn password(login: &SavedLogin, profile: &str, cx: &App) -> Task<Option<String>> {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = cx;
+        Task::ready(
+            openarc_native::settings::keychain_data(&keychain_service(profile), &account(login))
+                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned()),
+        )
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = profile;
+        let read = cx.read_credentials(&login.key);
+        cx.background_executor().spawn(async move {
+            match read.await {
+                Ok(Some((_, secret))) => Some(String::from_utf8_lossy(&secret).into_owned()),
+                Ok(None) => None,
+                Err(error) => {
+                    log::warn!("cannot read a saved sign-in: {error:#}");
+                    None
+                }
+            }
+        })
+    }
+}
+
+/// Deletes the sign-in.
+pub fn delete(login: &SavedLogin, profile: &str, cx: &App) -> Task<()> {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = cx;
+        openarc_native::settings::set_keychain_data(&keychain_service(profile), &account(login), "", None);
+        Task::ready(())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = profile;
+        if login.key != crate::ui::password_prompt::credential_key(&login.origin) {
+            crate::ui::password_prompt::remove_further_account(&login.origin, &login.username);
+        }
+        let deleted = remove(login, cx);
+        cx.background_executor().spawn(async move {
+            if let Err(error) = deleted.await {
+                log::warn!("cannot delete a saved sign-in: {error:#}");
+            }
+        })
+    }
+}
+
+/// Windows and Linux: takes the sign-in's item out of the credential store. On Linux by its key and username both:
+/// a site's key held another username's item a moment ago when its first sign-in was renamed.
+#[cfg(not(target_os = "macos"))]
+fn remove(login: &SavedLogin, cx: &App) -> Task<anyhow::Result<()>> {
+    #[cfg(target_os = "linux")]
+    {
+        let (key, username) = (login.key.clone(), login.username.clone());
+        cx.background_executor().spawn(async move {
+            let keyring = oo7::Keyring::new().await?;
+            keyring.unlock().await?;
+            keyring.delete(&[("url", key.as_str()), ("username", username.as_str())]).await?;
+            Ok(())
+        })
+    }
+    #[cfg(windows)]
+    cx.delete_credentials(&login.key)
+}
+
+/// Saves an edited sign-in, as `BrowserPasswordStoring.update` does: an empty password, or a new username another of
+/// the site's sign-ins (in `logins`) already has, saves nothing and answers `None`. A new username moves the password
+/// to the new sign-in and removes the old one. Answers the sign-in as saved.
+pub fn update(
+    login: &SavedLogin,
+    username: &str,
+    password: &str,
+    logins: &[SavedLogin],
+    profile: &str,
+    cx: &App,
+) -> Task<Option<SavedLogin>> {
+    if password.is_empty() {
+        return Task::ready(None);
+    }
+    let renamed = username != login.username;
+    if renamed && logins.iter().any(|other| other.origin == login.origin && other.username == username) {
+        return Task::ready(None);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = cx;
+        let service = keychain_service(profile);
+        let edited = SavedLogin { origin: login.origin.clone(), username: username.to_owned(), key: String::new() };
+        let label = format!("OpenArc: {}", edited.host());
+        if !openarc_native::settings::set_keychain_data(&service, &account(&edited), &label, Some(password.as_bytes()))
+        {
+            return Task::ready(None);
+        }
+        if renamed {
+            openarc_native::settings::set_keychain_data(&service, &account(login), "", None);
+        }
+        Task::ready(Some(edited))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = profile;
+        use crate::ui::password_prompt;
+        // The site's first sign-in keeps the site's key with the username in the item; a further one moves to the
+        // key of its new username, and the list of the site's further usernames follows.
+        let site_key = password_prompt::credential_key(&login.origin);
+        let key = if login.key == site_key || !renamed {
+            login.key.clone()
+        } else {
+            password_prompt::account_key(&login.origin, username)
+        };
+        let edited = SavedLogin { origin: login.origin.clone(), username: username.to_owned(), key: key.clone() };
+        let write = cx.write_credentials(&key, username, password.as_bytes());
+        // Windows' credential of a key holds one username, which the write replaced; the Secret Service keeps an item
+        // per key and username, so a renamed one leaves its old item behind.
+        let replaced = key == login.key && (cfg!(windows) || !renamed);
+        let old = (!replaced).then(|| login.clone());
+        cx.spawn(async move |cx| {
+            if let Err(error) = write.await {
+                log::warn!("cannot save an edited sign-in: {error:#}");
+                return None;
+            }
+            if let Some(old) = old {
+                if old.key != edited.key {
+                    password_prompt::replace_further_account(&old.origin, &old.username, &edited.username);
+                }
+                if let Err(error) = cx.update(|cx| remove(&old, cx)).await {
+                    log::warn!("cannot remove a renamed sign-in's old item: {error:#}");
+                }
+            }
+            Some(edited)
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn login(origin: &str, username: &str, key: &str) -> SavedLogin {
+        SavedLogin { origin: origin.to_owned(), username: username.to_owned(), key: key.to_owned() }
+    }
+
+    #[test]
+    fn keys_read_as_sites_and_usernames_sorted_by_host() {
+        let prefix = "openarc-password.runtime-check:";
+        let items = vec![
+            (format!("{prefix}https://b.example"), "bee".to_owned()),
+            (format!("{prefix}https://a.example:8443"), "first".to_owned()),
+            (format!("{prefix}https://a.example:8443#second"), "second".to_owned()),
+            // Another copy's, and the person's own, stay out.
+            ("openarc-password:https://a.example".to_owned(), "theirs".to_owned()),
+            ("openarc-password.runtime-other:https://a.example".to_owned(), "other".to_owned()),
+        ];
+        assert_eq!(
+            logins_from_keys(prefix, items),
+            vec![
+                login("https://a.example:8443", "first", &format!("{prefix}https://a.example:8443")),
+                login("https://a.example:8443", "second", &format!("{prefix}https://a.example:8443#second")),
+                login("https://b.example", "bee", &format!("{prefix}https://b.example")),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_username_kept_twice_shows_once_under_the_sites_key() {
+        let prefix = "openarc-password:";
+        let items = vec![
+            (format!("{prefix}https://a.example#same"), "same".to_owned()),
+            (format!("{prefix}https://a.example"), "same".to_owned()),
+        ];
+        assert_eq!(
+            logins_from_keys(prefix, items),
+            vec![login("https://a.example", "same", &format!("{prefix}https://a.example"))]
+        );
+    }
+
+    #[test]
+    fn hosts_drop_scheme_port_and_brackets() {
+        assert_eq!(host("http://openarc-parity.localhost:47731"), "openarc-parity.localhost");
+        assert_eq!(host("https://[::1]:8080"), "::1");
+        assert_eq!(host("example.com"), "example.com");
+    }
+}

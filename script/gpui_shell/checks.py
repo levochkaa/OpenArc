@@ -142,6 +142,11 @@ class Driver:
         """Whether a window of the system's with this title shows, as the print dialog."""
         raise NotImplementedError
 
+    def window_shot(self, title: str, name: str) -> None:
+        """A picture of the shell's window with this title (Settings, a dialog), beside the step's own; the whole
+        screen where `shot` takes it."""
+        self.shot(name)
+
     def system_dialog_shot(self, title: str, name: str) -> None:
         """A screenshot of the system's window with this title, into the report."""
         raise NotImplementedError
@@ -362,6 +367,69 @@ CHAT_SETTINGS = {"defaultProvider": "stub", "defaultModel": "stub-model", "defau
 MAX_OPENAI_URL = f"http://127.0.0.1:{CHAT_STUB_PORT}/v1"
 # The fixture's pages Tidy Tabs sorts: three of cooking, three of travel.
 MAX_PAGES = ["pasta", "ramen", "sourdough", "lisbon", "kyoto", "reykjavik"]
+
+
+def password_settings_steps(driver: Driver) -> list[Step]:
+    """Settings ▸ Passwords over the two sign-ins the steps before kept in the run's own credential store: both listed,
+    Copy puts the first one's password on the clipboard (Xvfb's own on Linux; on Windows, where the clipboard is the
+    person's, the shell keeps it instead, `OPENARC_PARITY_CLIPBOARD`), Edit renames the other one and changes its
+    password (typed into the editor), whose password Copy then gives, and the editor's Delete takes it away. The first
+    stays for the Ladybird steps' fill. The run takes the system's question before a password shows as answered
+    (`OPENARC_PARITY_AUTHENTICATION`); Linux asks none."""
+    host = driver.site.split(":")[0]
+    renamed, edited = "parity-renamed", "edited-secret"
+
+    def rows() -> list[str]:
+        answer = driver.command("passwords")
+        return [] if answer.startswith("error") or answer == "none" else answer.split("; ")
+
+    def listed(name: str, *usernames: str):
+        def check(state: dict) -> list[str]:
+            wanted = [f"{host} {username}" for username in usernames]
+            have = rows()
+            driver.window_shot("Passwords", name)
+            return [] if have == wanted else [f"Passwords lists {have!r}, not {wanted!r}"]
+        return check
+
+    def copied(password: str):
+        def check(state: dict) -> list[str]:
+            have = driver.command("clipboard")
+            return [] if have == password else [f"the clipboard holds {have!r}, not {password!r}"]
+        return check
+
+    def editor_shown(name: str):
+        title = f"Edit Password for {host}"
+
+        def check(state: dict) -> list[str]:
+            problems = expect(state, dialog=title)
+            if not problems:
+                driver.window_shot(title, name)
+            return problems
+        return check
+
+    def edit():
+        # The password field has the keys first; Tab goes to the username's.
+        driver.key("ctrl+a")
+        driver.type_text(edited)
+        driver.key("Tab")
+        driver.key("ctrl+a")
+        driver.type_text(renamed)
+        driver.command("dialog-press Save")
+
+    return [
+        ("settings-passwords-listed", lambda: (driver.command("settings passwords"), time.sleep(2)),
+         listed("settings-passwords-listed", OTHER_USERNAME, USERNAME)),
+        ("settings-password-copied", lambda: driver.command("password-row copy 1"), copied(f"{USERNAME}-secret")),
+        ("settings-password-edit-asked", lambda: driver.command("password-row edit 0"),
+         editor_shown("settings-password-editor")),
+        ("settings-password-edited", edit, listed("settings-password-edited", renamed, USERNAME)),
+        ("settings-password-edited-copied", lambda: driver.command("password-row copy 0"), copied(edited)),
+        ("settings-password-delete-asked", lambda: driver.command("password-row edit 0"),
+         editor_shown("settings-password-delete-editor")),
+        ("settings-password-deleted", lambda: driver.command("dialog-press Delete"),
+         listed("settings-password-deleted", USERNAME)),
+        ("settings-passwords-closed", lambda: (driver.command("settings-close"), time.sleep(1)), dict(dialog=None)),
+    ]
 
 
 def chat_steps(driver: Driver) -> list[Step]:
@@ -1027,6 +1095,7 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
          dict(password=lambda text: (text or "").startswith("fill ") and USERNAME in text and OTHER_USERNAME in text)),
         ("password-other-filled", lambda: driver.command("password fill 1"),
          dict(shown=f"Sign in filled {OTHER_USERNAME}")),
+        *password_settings_steps(driver),
         ("download", open_location(f"{site}/download-document.html"), download_done),
         *download_open_steps(driver, open_location),
         *shell_ui_steps(driver, open_location),

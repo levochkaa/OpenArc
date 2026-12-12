@@ -1826,10 +1826,12 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         copy.imagePosition = .imageOnly
         copy.toolTip = BrowserStrings.passwordCopy
         copy.setAccessibilityLabel(BrowserStrings.passwordCopy)
+        copy.setAccessibilityIdentifier("browser.settings.password.copy")
         let edit = BrowserActionButton(BrowserStrings.passwordEdit) { [weak self] in
             self?.editPassword(login)
         }
         edit.setAccessibilityLabel("\(BrowserStrings.passwordEdit) \(login.host)")
+        edit.setAccessibilityIdentifier("browser.settings.password.edit")
         let controls = BrowserNativeControls.stack([copy, edit], orientation: .horizontal, spacing: 8)
         return row(label: label, control: controls)
     }

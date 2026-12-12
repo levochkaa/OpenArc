@@ -5,6 +5,18 @@ import Testing
 // MARK: - BrowserPasswordUpdateTests
 
 struct BrowserPasswordUpdateTests {
+    @Test func onlyACheckCopyTakesTheQuestionAsAnswered() {
+        let check = ["OpenArc", "--runtime-suffix=parity-appkit"]
+        let allowed = ["OPENARC_PARITY_AUTHENTICATION": "allow"]
+        #expect(BrowserCardAuthentication.answeredByCheck(environment: allowed, arguments: check))
+        #expect(!BrowserCardAuthentication.answeredByCheck(environment: allowed, arguments: ["OpenArc"]))
+        #expect(!BrowserCardAuthentication.answeredByCheck(environment: [:], arguments: check))
+        #expect(!BrowserCardAuthentication.answeredByCheck(
+            environment: ["OPENARC_PARITY_AUTHENTICATION": "yes"],
+            arguments: check,
+        ))
+    }
+
     @Test func changesThePasswordInPlace() {
         let store = DictionaryPasswordStore()
         let login = BrowserSavedLogin(origin: "https://x.com", username: "lev")

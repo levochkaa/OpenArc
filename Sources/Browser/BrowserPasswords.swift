@@ -204,8 +204,25 @@ struct BrowserKeychainCardStore: BrowserCardStoring {
 enum BrowserCardAuthentication {
     /// Touch ID or the Mac's password. No way to ask means no card.
     @MainActor static func ask(reason: String) async -> Bool {
+        if answeredByCheck() {
+            return true
+        }
         let context = LAContext()
         return await (try? context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) ?? false
+    }
+
+    /// `OPENARC_PARITY_AUTHENTICATION=allow` in a Debug copy started with a runtime suffix (the parity check's): the
+    /// question counts as answered, so a check never puts Touch ID or the password prompt on the person's screen.
+    static func answeredByCheck(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        arguments: [String] = ProcessInfo.processInfo.arguments,
+    ) -> Bool {
+        #if DEBUG
+            environment["OPENARC_PARITY_AUTHENTICATION"] == "allow"
+                && BrowserRuntimeIdentity.suffix(arguments: arguments) != nil
+        #else
+            false
+        #endif
     }
 }
 

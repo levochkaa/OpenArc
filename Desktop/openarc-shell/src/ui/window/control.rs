@@ -56,6 +56,10 @@
 //!   file-viewer                what the file viewer shows: `none`, or `shown <name> <n>/<count> <address>`
 //!   file-viewer-step <offset>  its previous (-1) or next (1) file, as its arrows go
 //!   file-viewer-close          closes it, as its Close button does
+//!   passwords                  Settings ▸ Passwords' rows, `host username` each, `; ` between them (`none` for none)
+//!   password-row copy|edit <n> Copy or Edit on Settings ▸ Passwords' nth row (from 0), as its button does
+//!   dialog-press <label>       the button so titled on the shell's dialog shown last (Windows, Linux), as its click
+//!   clipboard                  the clipboard's text, or what a check's copy keeps instead (`OPENARC_PARITY_CLIPBOARD`)
 
 use super::boosts::BoostsHost as _;
 use std::{fmt::Write as _, path::PathBuf, time::Duration};
@@ -301,6 +305,38 @@ impl BrowserWindow {
                 crate::ui::window::windows::redraw_all(cx);
                 "ok".to_owned()
             }
+            "passwords" => match crate::ui::settings::password_rows(cx) {
+                Some(rows) if rows.is_empty() => "none".to_owned(),
+                Some(rows) => rows.join("; "),
+                None => "error: Settings ▸ Passwords is not open or has not listed its sign-ins yet".to_owned(),
+            },
+            "password-row" => {
+                let (action, index) = argument.split_once(' ').unwrap_or((argument, ""));
+                let rows = crate::ui::settings::password_rows(cx).unwrap_or_default();
+                match index.trim().parse::<usize>() {
+                    Ok(index) if index < rows.len() && matches!(action, "copy" | "edit") => {
+                        let action = action.to_owned();
+                        cx.defer(move |cx| {
+                            crate::ui::settings::press_password_row(&action, index, cx);
+                        });
+                        "ok".to_owned()
+                    }
+                    _ => format!("error: no row {index:?} to {action} among {}", rows.len()),
+                }
+            }
+            "dialog-press" => {
+                if crate::ui::dialogs::shown_title().is_none() {
+                    return "error: no dialog shows".to_owned();
+                }
+                let label = argument.to_owned();
+                cx.defer(move |cx| {
+                    if !crate::ui::dialogs::press_shown(&label, cx) {
+                        log::warn!("the dialog shown has no button {label:?}");
+                    }
+                });
+                "ok".to_owned()
+            }
+            "clipboard" => crate::ui::settings::clipboard_text(cx).unwrap_or_default(),
             // `settings <pane>` opens Settings on a pane by its id (`max`); `settings-close` closes it.
             "settings" => {
                 let title = argument.to_owned();

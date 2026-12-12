@@ -392,6 +392,122 @@ void oa_settings_copy_text(const char* text) {
   }
 }
 
+/// Swaps a password sheet's secure field for a plain one showing the same text, and back, as the AppKit interface's
+/// `BrowserPasswordVisibilityToggle`.
+@interface OpenArcPasswordVisibilityToggle : NSObject
+@property(nonatomic, strong) NSSecureTextField* secure;
+@property(nonatomic, strong) NSTextField* plain;
+@property(nonatomic) BOOL showing;
+- (void)toggle:(NSButton*)sender;
+@end
+
+@implementation OpenArcPasswordVisibilityToggle
+- (void)toggle:(NSButton*)sender {
+  self.showing = sender.state == NSControlStateValueOn;
+  if (self.showing) {
+    self.plain.stringValue = self.secure.stringValue;
+  } else {
+    self.secure.stringValue = self.plain.stringValue;
+  }
+  self.plain.hidden = !self.showing;
+  self.secure.hidden = self.showing;
+}
+@end
+
+/// A label as `BrowserNativeControls.label` makes one: the system font at 13 pt in the label color.
+static NSTextField* OpenArcSettingsLabel(NSString* text) {
+  NSTextField* label = [NSTextField labelWithString:text];
+  label.font = [NSFont systemFontOfSize:13 weight:NSFontWeightRegular];
+  label.textColor = NSColor.labelColor;
+  [label setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow
+                                  forOrientation:NSLayoutConstraintOrientationHorizontal];
+  return label;
+}
+
+/// Settings ▸ Passwords' editor, as the AppKit interface's `presentPasswordEditor` builds it: Username and Password
+/// beside their labels, Show Password under them, then Save, Cancel and Delete; a sheet on `view`'s window, or a modal
+/// alert while another sheet is up. `labels` holds Username, Password, Show Password, Save, Cancel and Delete, a line
+/// each. `done` gets 0 for Save, 1 for Cancel, 2 for Delete, with the username and password as typed.
+void oa_settings_edit_login(void* view,
+                            const char* title,
+                            const char* username,
+                            const char* password,
+                            const char* labels,
+                            void (*done)(void* context, int32_t choice, const char* username, const char* password),
+                            void* context) {
+  NSArray<NSString*>* words = [OpenArcString(labels) componentsSeparatedByString:@"\n"];
+  if (words.count < 6) {
+    done(context, 1, "", "");
+    return;
+  }
+  NSTextField* usernameField = [NSTextField textFieldWithString:OpenArcString(username) ?: @""];
+  NSSecureTextField* secure = [NSSecureTextField textFieldWithString:OpenArcString(password) ?: @""];
+  NSTextField* plain = [NSTextField textFieldWithString:OpenArcString(password) ?: @""];
+  plain.hidden = YES;
+  for (NSTextField* field in @[ usernameField, secure, plain ]) {
+    field.translatesAutoresizingMaskIntoConstraints = NO;
+    [field.widthAnchor constraintEqualToConstant:240].active = YES;
+  }
+  NSView* passwordField = [[NSView alloc] init];
+  for (NSTextField* field in @[ secure, plain ]) {
+    [passwordField addSubview:field];
+    [NSLayoutConstraint activateConstraints:@[
+      [field.leadingAnchor constraintEqualToAnchor:passwordField.leadingAnchor],
+      [field.trailingAnchor constraintEqualToAnchor:passwordField.trailingAnchor],
+      [field.topAnchor constraintEqualToAnchor:passwordField.topAnchor],
+      [field.bottomAnchor constraintEqualToAnchor:passwordField.bottomAnchor],
+    ]];
+  }
+  OpenArcPasswordVisibilityToggle* toggle = [[OpenArcPasswordVisibilityToggle alloc] init];
+  toggle.secure = secure;
+  toggle.plain = plain;
+  NSButton* show = [NSButton checkboxWithTitle:words[2] target:toggle action:@selector(toggle:)];
+  NSGridView* grid = [NSGridView gridViewWithViews:@[
+    @[ OpenArcSettingsLabel(words[0]), usernameField ],
+    @[ OpenArcSettingsLabel(words[1]), passwordField ],
+    @[ NSGridCell.emptyContentView, show ],
+  ]];
+  grid.rowSpacing = 8;
+  grid.columnSpacing = 8;
+  [grid columnAtIndex:0].xPlacement = NSGridCellPlacementTrailing;
+  grid.rowAlignment = NSGridRowAlignmentFirstBaseline;
+  [grid setFrameSize:grid.fittingSize];
+
+  NSAlert* alert = [[NSAlert alloc] init];
+  alert.messageText = OpenArcString(title) ?: @"";
+  alert.accessoryView = grid;
+  [alert addButtonWithTitle:words[3]];
+  [alert addButtonWithTitle:words[4]];
+  NSButton* delete = [alert addButtonWithTitle:words[5]];
+  delete.hasDestructiveAction = YES;
+  alert.window.initialFirstResponder = secure;
+  void (^finish)(NSModalResponse) = ^(NSModalResponse response) {
+    NSInteger index = response - NSAlertFirstButtonReturn;
+    int32_t choice = index == 0 ? 0 : index == 2 ? 2 : 1;
+    NSString* typed = toggle.showing ? plain.stringValue : secure.stringValue;
+    done(context, choice, usernameField.stringValue.UTF8String ?: "", typed.UTF8String ?: "");
+  };
+  NSWindow* window = ((__bridge NSView*)view).window;
+  if (window && !window.attachedSheet) {
+    [alert beginSheetModalForWindow:window completionHandler:finish];
+  } else {
+    finish([alert runModal]);
+  }
+}
+
+/// A message with OK as a sheet on `view`'s window (a modal alert while another sheet is up), as the AppKit interface
+/// tells a failed password edit.
+void oa_settings_message_sheet(void* view, const char* title) {
+  NSAlert* alert = [[NSAlert alloc] init];
+  alert.messageText = OpenArcString(title) ?: @"";
+  NSWindow* window = ((__bridge NSView*)view).window;
+  if (window && !window.attachedSheet) {
+    [alert beginSheetModalForWindow:window completionHandler:nil];
+  } else {
+    [alert runModal];
+  }
+}
+
 /// The brand's blue and cream (`BrowserOnboardingPalette`).
 static NSColor* OpenArcBrandBlue(void) {
   return [NSColor colorWithSRGBRed:0x31 / 255.0 green:0x39 / 255.0 blue:0xFB / 255.0 alpha:1];

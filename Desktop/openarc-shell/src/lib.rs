@@ -21,6 +21,7 @@ pub mod page_watches;
 pub mod platform;
 pub mod plugins;
 mod profiles;
+pub mod saved_logins;
 pub mod session;
 pub mod share;
 pub mod sync;

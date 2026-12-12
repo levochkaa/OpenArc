@@ -143,6 +143,26 @@ pub fn open_named(id: &str, cx: &mut App) -> bool {
     true
 }
 
+/// Settings ▸ Passwords' rows as the control file reads them, `host username` each: `None` while Settings is closed,
+/// on another tab, or the store has not answered.
+pub fn password_rows(cx: &App) -> Option<Vec<String>> {
+    let handle = cx.try_global::<OpenWindow>().and_then(|open| open.0)?;
+    let view = handle.read(cx).ok()?;
+    let logins = view.passwords.as_ref().filter(|_| view.pane == Pane::Passwords)?;
+    Some(logins.iter().map(|login| format!("{} {}", login.host(), login.username)).collect())
+}
+
+/// Presses Copy or Edit (`copy`, `edit`) on Settings ▸ Passwords' row at `index`, for the checks; false without one.
+pub fn press_password_row(action: &str, index: usize, cx: &mut App) -> bool {
+    let Some(handle) = cx.try_global::<OpenWindow>().and_then(|open| open.0) else { return false };
+    handle.update(cx, |view, window, cx| passwords::press_row(view, action, index, window, cx)).unwrap_or(false)
+}
+
+/// The clipboard's text, or what a check's copy keeps instead of it (`OPENARC_PARITY_CLIPBOARD=off`).
+pub fn clipboard_text(cx: &mut App) -> Option<String> {
+    passwords::clipboard_text(cx)
+}
+
 /// Closes the open Settings window, for the checks.
 pub fn close(cx: &mut App) {
     if let Some(handle) = cx.try_global::<OpenWindow>().and_then(|open| open.0) {
@@ -252,8 +272,10 @@ pub struct SettingsWindow {
     pub(crate) profile_message: Option<String>,
     /// The profile whose sign-ins Passwords lists, by folder; the window's at first.
     passwords_profile: Option<String>,
-    /// Touch ID or the Mac's password was given in this visit to Passwords.
+    /// The person proved it is them in this visit to Passwords (Touch ID or the Mac's password, Windows Hello).
     passwords_unlocked: bool,
+    /// The sign-ins Passwords lists, once the store answered.
+    passwords: Option<Vec<crate::saved_logins::SavedLogin>>,
     /// Takes the keys while a shortcut is being recorded.
     recording_focus: Option<FocusHandle>,
     _subscriptions: Vec<Subscription>,
@@ -263,14 +285,20 @@ impl SettingsWindow {
     fn new(pane: Pane, window: &mut Window, cx: &mut Context<Self>) -> Self {
         window.set_window_title(&pane.title());
         let subscriptions = vec![
-            cx.observe_window_activation(window, |_, _, cx| cx.notify()),
+            cx.observe_window_activation(window, |view, window, cx| {
+                // Sign-ins kept in a browser window meanwhile show as Settings comes forward.
+                if view.pane == Pane::Passwords && window.is_window_active() {
+                    passwords::refresh(view, cx);
+                }
+                cx.notify();
+            }),
             cx.observe_window_appearance(window, |_, _, cx| cx.notify()),
         ];
         window.on_window_should_close(cx, |_, cx| {
             cx.set_global(OpenWindow(None));
             true
         });
-        Self {
+        let mut view = Self {
             pane,
             scrolls: HashMap::new(),
             fields: HashMap::new(),
@@ -280,19 +308,31 @@ impl SettingsWindow {
             profile_message: None,
             passwords_profile: None,
             passwords_unlocked: false,
+            passwords: None,
             recording_focus: None,
             _subscriptions: subscriptions,
+        };
+        if pane == Pane::Passwords {
+            passwords::refresh(&mut view, cx);
         }
+        view
     }
 
     fn show(&mut self, pane: Pane, window: &mut Window, cx: &mut Context<Self>) {
         if self.pane == pane {
+            // Passwords shown again reads its sign-ins again.
+            if pane == Pane::Passwords {
+                passwords::refresh(self, cx);
+            }
             return;
         }
         self.pane = pane;
         self.recording = None;
         // Leaving the tab locks the passwords again.
         self.passwords_unlocked = false;
+        if pane == Pane::Passwords {
+            passwords::refresh(self, cx);
+        }
         window.set_window_title(&pane.title());
         cx.notify();
     }
