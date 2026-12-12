@@ -95,6 +95,37 @@ private final class CountingAnswers: BrowserInstantAnswerProviding, @unchecked S
     #expect(model.instantAnswer == nil)
 }
 
+@MainActor @Test func replacingAQueryClearsItsCardBeforeTheNextAnswerArrives() async {
+    let model = makeModel()
+    model.present()
+    model.query = "weather in Paris"
+    await model.waitForPendingInstantAnswer()
+    #expect(model.instantAnswer?.subtitle == "weather in Paris")
+    model.moveSelection(by: -1)
+    #expect(model.isInstantAnswerSelected)
+    model.query = "weather in Rome"
+    #expect(model.instantAnswer == nil)
+    #expect(!model.isInstantAnswerSelected)
+    #expect(model.selectedSuggestionIndex == 0)
+    await model.waitForPendingInstantAnswer()
+    #expect(model.instantAnswer?.subtitle == "weather in Rome")
+    model.query = "weather in Ro"
+    #expect(model.instantAnswer == nil)
+    model.dismiss()
+    #expect(model.instantAnswer == nil)
+}
+
+@MainActor @Test func extendingAQueryKeepsTheCardUntilTheNewAnswerArrives() async {
+    let model = makeModel()
+    model.present()
+    model.query = "weather in Par"
+    await model.waitForPendingInstantAnswer()
+    model.query = "weather in Paris"
+    #expect(model.instantAnswer?.subtitle == "weather in Par")
+    await model.waitForPendingInstantAnswer()
+    #expect(model.instantAnswer?.subtitle == "weather in Paris")
+}
+
 @MainActor @Test func noFetchedAnswerWithoutSearchSuggestions() async {
     let model = makeModel(remote: false)
     model.present()

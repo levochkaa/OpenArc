@@ -24,6 +24,14 @@ pub fn instant_answer_query(text: String) -> Option<CoreInstantAnswerQuery> {
     query(&text)
 }
 
+/// While fetching another answer of the same kind, keep the card only as the user types more
+/// of its query. Compare with the query that produced the card, not the last keystroke.
+#[uniffi::export(name = "core_instant_answer_continues_query")]
+pub fn continues_query(answered: String, current: String) -> bool {
+    let answered = answered.trim();
+    !answered.is_empty() && crate::sync::text::has_prefix(&current.trim().to_lowercase(), &answered.to_lowercase())
+}
+
 pub fn query(text: &str) -> Option<CoreInstantAnswerQuery> {
     let trimmed = text.trim();
     if trimmed.is_empty() || trimmed.chars().count() > 120 {
@@ -854,6 +862,19 @@ mod tests {
             }
             _ => None,
         }
+    }
+
+    #[test]
+    fn an_answer_does_not_follow_a_replacement_or_a_shorter_query() {
+        let keep = |answered: &str, current: &str| continues_query(answered.into(), current.into());
+        assert!(!keep("SPAC", "Scout"));
+        assert!(!keep("weather in Paris", "weather in Rome"));
+        assert!(!keep("weather in Paris", "weather in Par"));
+        assert!(!keep("   ", "Scout"));
+        assert!(!keep("Scout", ""));
+        assert!(keep("Scout", "  SCOUT "));
+        assert!(keep("weather in Par", "Weather in Paris"));
+        assert!(keep("Café", "CAFE\u{301} de Paris"));
     }
 
     #[test]

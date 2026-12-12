@@ -269,6 +269,7 @@ struct BrowserCommandBarAnswer: Equatable {
     /// The answer to the typed text, shown above the list.
     @Published private(set) var instantAnswer: BrowserInstantAnswer? {
         didSet {
+            if instantAnswer == nil { instantAnswerText = nil }
             // An answer that goes, or turns into one of another kind, gives the selection back to the rows.
             guard isInstantAnswerSelected, instantAnswer == nil || instantAnswer?.kind != oldValue?.kind else { return }
             deselectInstantAnswer()
@@ -328,6 +329,8 @@ struct BrowserCommandBarAnswer: Equatable {
 
     private var suggestionLoadTask: Task<Void, Never>?
     private var instantAnswerTask: Task<Void, Never>?
+    /// The query that produced the current card.
+    private var instantAnswerText: String?
     private var siteSearchTriggerQuery: String?
     /// The text whose completion Delete removed: until more is typed, the
     /// field keeps it as is and the search comes first.
@@ -917,8 +920,7 @@ struct BrowserCommandBarAnswer: Equatable {
 
     static var localSuggestionLimit: Int { maximumPages + 6 }
 
-    /// Sums and conversions answer at once; fetched answers once typing
-    /// pauses, keeping the last one until the next arrives.
+    /// Sums and conversions answer at once. Other answers load after a pause.
     func updateInstantAnswer() {
         instantAnswerTask?.cancel()
         instantAnswerTask = nil
@@ -931,6 +933,7 @@ struct BrowserCommandBarAnswer: Equatable {
             return
         }
         if let local = provider.localAnswer(for: text) {
+            instantAnswerText = text
             instantAnswer = local
             return
         }
@@ -938,8 +941,9 @@ struct BrowserCommandBarAnswer: Equatable {
             instantAnswer = nil
             return
         }
-        // An answer of another kind would answer other text.
-        if instantAnswer?.kind != kind {
+        if instantAnswer?.kind != kind
+            || !coreInstantAnswerContinuesQuery(answered: instantAnswerText ?? "", current: text)
+        {
             instantAnswer = nil
         }
         let debounce = instantAnswerDebounceNanoseconds
@@ -953,6 +957,7 @@ struct BrowserCommandBarAnswer: Equatable {
             guard !Task.isCancelled, let self, isPresented,
                   query.trimmingCharacters(in: .whitespacesAndNewlines) == text
             else { return }
+            instantAnswerText = text
             instantAnswer = answer
         }
     }
