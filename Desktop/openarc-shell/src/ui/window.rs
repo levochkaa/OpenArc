@@ -331,6 +331,9 @@ mod import;
 mod library;
 mod library_icon;
 mod library_tray;
+pub(crate) use library::TRASH_TITLE;
+pub(crate) use library_tray::relative_date;
+mod file_viewer;
 mod link_status;
 mod live;
 mod mail;
@@ -578,6 +581,8 @@ pub struct BrowserWindow {
     moved_pages: HashMap<String, Option<std::sync::Arc<gpui::RenderImage>>>,
     /// The Peek card over the page and the picture of the page behind it (`window/peek.rs`).
     peek: peek::PeekState,
+    /// The file viewer over the window, while a download shows in it.
+    file_viewer: file_viewer::FileViewerState,
     /// Sites whose sign-ins the shell never asks to keep (Never), for this run.
     never_save_passwords: std::collections::HashSet<String>,
     /// Follows the window's activation: tabs count as viewed only while it is active.
@@ -834,6 +839,7 @@ impl BrowserWindow {
             tab_previews: Default::default(),
             moved_pages: HashMap::new(),
             peek: Default::default(),
+            file_viewer: Default::default(),
             never_save_passwords: Default::default(),
             window_title: String::new(),
             space_pager: Animated::new(0.),
@@ -1114,8 +1120,11 @@ impl BrowserWindow {
         let theme = Theme::for_window(window);
         let view = cx.new(|_| downloads::DownloadsTray::new(self.downloads.clone(), theme));
         let mut subscriptions =
-            vec![cx.subscribe(&view, |this, _, event: &downloads::DownloadsEvent, cx| match event {
-                downloads::DownloadsEvent::Open(path) => cx.open_with_system(std::path::Path::new(path)),
+            vec![cx.subscribe_in(&view, window, |this, _, event: &downloads::DownloadsEvent, window, cx| match event {
+                downloads::DownloadsEvent::Open(path) => {
+                    let files = this.library_viewer_files();
+                    this.open_download(std::path::Path::new(path), &files, window, cx);
+                }
                 downloads::DownloadsEvent::Reveal(path) => cx.reveal_path(std::path::Path::new(path)),
                 downloads::DownloadsEvent::ClearFinished => {
                     this.downloads.retain(|download| download.state == crate::engine::DownloadState::InProgress);
@@ -3742,6 +3751,7 @@ impl Render for BrowserWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.track_open_notes(cx);
         self.track_peek(window, cx);
+        self.track_file_viewer(window, cx);
         self.keep_keyboard_from_crashed_pages(window, cx);
         self.watch_capture_drag(window, cx);
         // A drag let go or given up leaves the hover where it was until the pointer moves.

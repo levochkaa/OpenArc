@@ -291,6 +291,8 @@ NSMenuDelegate, NSUserInterfaceValidations {
         super.init()
         // After an update, the sidebar offers the new version's notes; a fresh install offers none.
         BrowserWhatsNew.shared.recordLaunch(returning: userPreferencesStore.onboardingCompleted)
+        // The file viewer shows downloads in the engine new pages open in.
+        BrowserDownloadViewerChromeController.install()
         // A shared page's Add to OpenArc button, clicked in one of this app's tabs.
         NotificationCenter.default.addObserver(forName: BrowserShareLinkEvents.open, object: nil, queue: .main) {
             [weak self] note in

@@ -1843,6 +1843,41 @@ void oa_native_preview_files(const char* paths, long selected) {
   }
 }
 
+/// The files Space previews while the pointer rests on a finished download's row (`oa_native_set_space_preview`), and
+/// the one shown first; nil while no row is under the pointer.
+static NSString* g_space_preview_paths = nil;
+static long g_space_preview_selected = 0;
+
+/// Space without modifiers, while the pointer rests on a finished download's row, previews it in Quick Look, as
+/// Finder's Space does: a key monitor takes it before the page or a field sees it. Empty `paths` stops it.
+void oa_native_set_space_preview(const char* paths, long selected) {
+  static id monitor = nil;
+  NSString* lines = paths ? [NSString stringWithUTF8String:paths] : nil;
+  g_space_preview_paths = lines.length ? lines : nil;
+  g_space_preview_selected = selected;
+  if (monitor || !g_space_preview_paths) {
+    return;
+  }
+  monitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown
+                                                  handler:^NSEvent*(NSEvent* event) {
+                                                    NSEventModifierFlags flags =
+                                                        event.modifierFlags & (NSEventModifierFlagCommand |
+                                                                               NSEventModifierFlagControl |
+                                                                               NSEventModifierFlagOption |
+                                                                               NSEventModifierFlagShift);
+                                                    if (!g_space_preview_paths || event.keyCode != 49 || flags ||
+                                                        ([QLPreviewPanel sharedPreviewPanelExists] &&
+                                                         [QLPreviewPanel sharedPreviewPanel].isVisible)) {
+                                                      return event;
+                                                    }
+                                                    if (!event.isARepeat) {
+                                                      oa_native_preview_files(g_space_preview_paths.UTF8String,
+                                                                              g_space_preview_selected);
+                                                    }
+                                                    return nil;
+                                                  }];
+}
+
 /// AppKit's Touch Bar finder watches `nextResponder` along the responder chain and stops watching on the next
 /// display cycle. The shell's windows move native page views between holders and close pop-ups while that runs, and
 /// AppKit then throws NSRangeException for a view it no longer watches, ending the app. Stopping a watch that is

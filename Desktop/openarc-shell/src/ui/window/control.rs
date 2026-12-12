@@ -46,6 +46,16 @@
 //!   certificates               how many certificates the shown page's engine gives for its chain
 //!   picture-in-picture         whether the shown tab's video plays in Picture in Picture (`yes`, `no`)
 //!   update-action              the update toast's button (Restart and Update, Download Update), as its click runs it
+//!   download-click <name>      a click on the finished download of this name (the Library's, else the download
+//!                              folder's file): `viewer` when the file viewer shows it, `system` when the app the
+//!                              system has for it opens it (`OPENARC_SYSTEM_OPEN_LOG` takes the path instead)
+//!   download-hover <name>      the pointer resting on that download's row: Space previews it in Quick Look on the
+//!                              Mac; the file Space shows now, or `none`
+//!   download-unhover           the pointer leaving that row
+//!   space-preview              the file Space previews now, or `none`
+//!   file-viewer                what the file viewer shows: `none`, or `shown <name> <n>/<count> <address>`
+//!   file-viewer-step <offset>  its previous (-1) or next (1) file, as its arrows go
+//!   file-viewer-close          closes it, as its Close button does
 
 use super::boosts::BoostsHost as _;
 use std::{fmt::Write as _, path::PathBuf, time::Duration};
@@ -504,6 +514,49 @@ impl BrowserWindow {
                 Some(_) => "no".to_owned(),
                 None => "error: no tab".to_owned(),
             },
+            "download-click" | "download-hover" => {
+                let path = self
+                    .downloads
+                    .iter()
+                    .find(|download| {
+                        download.state == crate::engine::DownloadState::Complete
+                            && download.file_name == argument
+                            && !download.path.is_empty()
+                    })
+                    .map(|download| PathBuf::from(&download.path))
+                    .unwrap_or_else(|| crate::ui::downloads::folder().0.join(argument));
+                if !path.exists() {
+                    return format!("error: no download {argument}");
+                }
+                let library = self.library_viewer_files();
+                let files =
+                    if library.iter().any(|file| file.path == path) { library } else { self.tray_viewer_files() };
+                if command == "download-hover" {
+                    self.hover_download(&path, &files, true);
+                    return self.space_preview_state();
+                }
+                // As a click on its row.
+                self.open_download(&path, &files, window, cx);
+                if self.file_viewer_state(cx) == "none" { "system".to_owned() } else { "viewer".to_owned() }
+            }
+            "download-unhover" => {
+                let shown = self.space_preview_state();
+                if shown != "none" {
+                    self.hover_download(&PathBuf::from(shown), &[], false);
+                }
+                self.space_preview_state()
+            }
+            "file-viewer" => self.file_viewer_state(cx),
+            "file-viewer-step" => {
+                let offset = argument.parse::<isize>().unwrap_or(1);
+                self.step_file_viewer(offset, cx);
+                self.file_viewer_state(cx)
+            }
+            "file-viewer-close" => {
+                self.close_file_viewer(cx);
+                "ok".to_owned()
+            }
+            "space-preview" => self.space_preview_state(),
             _ => format!("error: unknown command {command}"),
         }
     }

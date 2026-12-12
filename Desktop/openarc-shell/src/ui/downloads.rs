@@ -33,6 +33,20 @@ pub fn folder() -> (std::path::PathBuf, bool) {
     }
 }
 
+/// Opens a finished download in the app the system has for it, as Finder's or Explorer's Open does: a disk image
+/// mounts, an app starts, an archive unpacks. With `OPENARC_SYSTEM_OPEN_LOG` naming a file, as the checks run the
+/// app, nothing opens: the path is added to that file as a line.
+pub fn open_with_system(path: &std::path::Path, cx: &mut gpui::App) {
+    if let Some(log) = std::env::var_os("OPENARC_SYSTEM_OPEN_LOG") {
+        use std::io::Write as _;
+        if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(log) {
+            let _ = writeln!(file, "{}", path.display());
+        }
+        return;
+    }
+    cx.open_with_system(path);
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum DownloadsEvent {
     Open(String),

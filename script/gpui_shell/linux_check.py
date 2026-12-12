@@ -79,7 +79,8 @@ class Linux(Driver):
             f"printf '%s' {shlex.quote(json.dumps(CHAT_SETTINGS))} > {chat}/Agent/settings.json; "
             f"pkill -f '^python3 {REMOTE.replace('$HOME', '/home/[^/]*')}/chat_stub.py'; "
             f"setsid -f python3 {REMOTE}/chat_stub.py {CHAT_STUB_PORT} >/dev/null 2>&1")
-        ssh(f"rm -rf {DATA}/Chrome {DATA}/keyrings ~/{DOWNLOADS}; mkdir -p ~/{DOWNLOADS}; : > {CONTROL}; "
+        ssh(f"rm -rf {DATA}/Chrome {DATA}/keyrings {DATA}/system-open.log ~/{DOWNLOADS}; mkdir -p ~/{DOWNLOADS}; "
+            f": > {CONTROL}; "
             f"rm -f {CONTROL}.out; "
             # Downloads go to the run's own folder, as Settings ▸ Downloads would send them.
             f"printf 'browser.settings.downloadDirectoryPath\\ttext\\t%s\\n' ~/{DOWNLOADS} > {DATA}/Preferences; "
@@ -111,6 +112,8 @@ class Linux(Driver):
             # folder: pointed at none, the run makes no sound. WebKitGTK's GStreamer plays into its stand-in sink, in
             # time; Chrome falls back to a stand-in output stream, which still measures what the page plays.
             "PULSE_SERVER=unix:/nonexistent "
+            # A download opened in the system's app is written here instead (`ui::downloads::open_with_system`).
+            f"OPENARC_SYSTEM_OPEN_LOG={DATA}/system-open.log "
             f"OPENARC_SHELL_CONTROL={CONTROL} DBUS_SESSION_BUS_ADDRESS=unix:path={BUS} XDG_DATA_HOME={DATA} "
             f"OPENARC_CHAT_TOKEN_URL={CHAT_TOKEN_URL} OPENARC_CHAT_ROOT={DATA}/chat "
             f"OPENARC_MAX_OPENAI_URL={MAX_OPENAI_URL} "
@@ -309,6 +312,9 @@ class Linux(Driver):
 
     def printed_pdf(self) -> bool:
         return ssh(f"ls {shlex.quote(self.downloads_folder)} | grep -c ' [0-9]*\\.pdf$'", check=False).strip() not in ("", "0")
+
+    def system_opened(self) -> list[str]:
+        return ssh(f"cat {DATA}/system-open.log 2>/dev/null", check=False).splitlines()
 
     def downloaded(self, path: str) -> bool:
         return ssh(f"test -s {shlex.quote(path)} && echo yes", check=False).strip() == "yes"

@@ -26710,6 +26710,184 @@ public func FfiConverterTypeCoreExtensionPackageError_lift(_ buf: RustBuffer) th
 }
 
 
+/**
+ * The engine that would show the file.
+ */
+
+public enum CoreFileViewerEngine: Equatable, Hashable {
+    
+    /**
+     * The Chrome engine (Chromium with its proprietary codecs and PDF viewer).
+     */
+    case chromium
+    /**
+     * WebKit on Apple's systems.
+     */
+    case webKit
+    /**
+     * The system's web view on Windows and Linux.
+     */
+    case systemWebView
+    /**
+     * Ladybird, which shows none of them.
+     */
+    case ladybird
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreFileViewerEngine: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreFileViewerEngine: FfiConverterRustBuffer {
+    typealias SwiftType = CoreFileViewerEngine
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreFileViewerEngine {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .chromium
+        
+        case 2: return .webKit
+        
+        case 3: return .systemWebView
+        
+        case 4: return .ladybird
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreFileViewerEngine, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .chromium:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .webKit:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .systemWebView:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .ladybird:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreFileViewerEngine_lift(_ buf: RustBuffer) throws -> CoreFileViewerEngine {
+    return try FfiConverterTypeCoreFileViewerEngine.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreFileViewerEngine_lower(_ value: CoreFileViewerEngine) -> RustBuffer {
+    return FfiConverterTypeCoreFileViewerEngine.lower(value)
+}
+
+
+
+/**
+ * What the viewer shows a file as.
+ */
+
+public enum CoreFileViewerKind: Equatable, Hashable {
+    
+    case video
+    case audio
+    case image
+    case pdf
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreFileViewerKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreFileViewerKind: FfiConverterRustBuffer {
+    typealias SwiftType = CoreFileViewerKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreFileViewerKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .video
+        
+        case 2: return .audio
+        
+        case 3: return .image
+        
+        case 4: return .pdf
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreFileViewerKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .video:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .audio:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .image:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .pdf:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreFileViewerKind_lift(_ buf: RustBuffer) throws -> CoreFileViewerKind {
+    return try FfiConverterTypeCoreFileViewerKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreFileViewerKind_lower(_ value: CoreFileViewerKind) -> RustBuffer {
+    return FfiConverterTypeCoreFileViewerKind.lower(value)
+}
+
+
+
 
 public enum CoreFilterAnchor: Equatable, Hashable {
     
@@ -35368,6 +35546,30 @@ fileprivate struct FfiConverterOptionTypeCoreDropPosition: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreFileViewerKind: FfiConverterRustBuffer {
+    typealias SwiftType = CoreFileViewerKind?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreFileViewerKind.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreFileViewerKind.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreImportSource: FfiConverterRustBuffer {
     typealias SwiftType = CoreImportSource?
 
@@ -41308,6 +41510,30 @@ public func coreMobileDownloadSourceUrl(sourceUrl: String?, requestUrl: String?)
 })
 }
 /**
+ * The files of `names` the viewer shows in `engine`, as indexes into it: the viewer's arrows go through these.
+ */
+public func coreFileViewerFiles(names: [String], engine: CoreFileViewerEngine) -> [UInt32]  {
+    return try!  FfiConverterSequenceUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_file_viewer_files(
+        FfiConverterSequenceString.lower(names),
+        FfiConverterTypeCoreFileViewerEngine_lower(engine),uniffiCallStatus
+    )
+})
+}
+/**
+ * [`kind`] for the platforms' bindings.
+ */
+public func coreFileViewerKind(fileName: String, engine: CoreFileViewerEngine) -> CoreFileViewerKind?  {
+    return try!  FfiConverterOptionTypeCoreFileViewerKind.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_file_viewer_kind(
+        FfiConverterString.lower(fileName),
+        FfiConverterTypeCoreFileViewerEngine_lower(engine),uniffiCallStatus
+    )
+})
+}
+/**
  * An Easel as stored; `None` when it does not read.
  */
 public func coreEaselDocumentRead(data: Data) -> CoreEaselDocument?  {
@@ -46664,6 +46890,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_mobile_download_source_url() != 10613) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_file_viewer_files() != 22548) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_file_viewer_kind() != 52717) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_easel_document_read() != 1406) {

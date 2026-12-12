@@ -164,9 +164,13 @@ private final class BrowserDownloadPreviewSource: NSObject, QLPreviewPanelDataSo
             case .separator:
                 menu.addItem(.separator())
             case .open:
-                BrowserNativeMenus.add(file.openTitle, to: menu) { workspace.open(url) }
+                BrowserNativeMenus.add(file.openTitle, to: menu) {
+                    BrowserDownloadOpening.openWithSystem(url, workspace: workspace)
+                }
             case .openIn(let title):
-                BrowserNativeMenus.add(title, to: menu) { workspace.open(url) }
+                BrowserNativeMenus.add(title, to: menu) {
+                    BrowserDownloadOpening.openWithSystem(url, workspace: workspace)
+                }
             case .copy:
                 BrowserNativeMenus.add(file.copyTitle, to: menu) { copy(file, to: .general) }
             case .share(let title):

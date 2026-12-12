@@ -885,7 +885,7 @@ switch ($Action) {
     $launcher = Join-Path (Split-Path $PSCommandPath) "check-launch.ps1"
     $lines = @()
     foreach ($name in @("OPENARC_DATA_DIR", "OPENARC_SHELL_CONTROL", "OPENARC_CHAT_ROOT", "OPENARC_CHAT_TOKEN_URL",
-        "OPENARC_MAX_OPENAI_URL")) {
+        "OPENARC_MAX_OPENAI_URL", "OPENARC_SYSTEM_OPEN_LOG")) {
       $value = [Environment]::GetEnvironmentVariable($name)
       if ($value) { $lines += "`$env:$name = '$value'" }
     }

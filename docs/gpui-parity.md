@@ -1885,8 +1885,8 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   it, a running one shows its ring and Cancel. The list above turns transparent from the tray's top and fades back
   in over 155 pt, as AppKit's mask over it (`BrowserDownloadsTrayListFade`, GPUI's `ContentFade`), so it fades the
   same over a blurred window background; a row's date reads the file's creation time where AppKit reads when it was added to the folder (a minute apart in
-  the run). A click on a file previews it over the window with the tray's other files beside it (the QuickLook
-  panel, `openarc_native::preview_files`, as `BrowserDownloadPreview`); its menu's Remove from List takes it out of
+  the run). A click on a file opens it in the file viewer with the tray's other viewable files beside it, or in
+  the system's app (as the Library's rows, below), and Space on it previews it in Quick Look; its menu's Remove from List takes it out of
   the tray and leaves it in its folder, an older file taking its place (kept where the Mac app keeps it,
   `browser.downloads.hiddenTrayPaths`, the newest 300); a running download's Cancel shows its hover background while
   its row is hovered; a file that is no picture shows its QuickLook thumbnail (a document's page), its icon until it
@@ -1946,9 +1946,18 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   latest first; a click opens one here as a new tab and its menu has Open in New Tab and Copy URL. Archive ▸ From
   iPhone lists them too (fifty at most), and the command bar three among its pages. Checked with unit tests and
   against the empty state only: no device here makes mobile tabs. A finished download's row shows the file itself, as the tray does
-  (the picture, or its QuickLook thumbnail; `library-download-thumbnails` 0.6 %), and a click previews it over the
-  window among the other finished downloads (`library-download-preview`: the same panel and file, which QuickLook
-  sizes 761 by 1015 pt for AppKit's copy and 566 by 763 pt for the shell's).
+  (the picture, or its QuickLook thumbnail; `library-download-thumbnails` 0.6 %). A click on a finished download, in
+  the tray, the Library or the downloads list, opens a video, a song, a picture or a PDF in the file viewer over the
+  window (`ui/file_viewer.rs`, `window/file_viewer.rs`, as `BrowserDownloadViewer`: the same card, bar and engine
+  page, private and showing only the file; the core's `downloads::viewer` says which files each engine shows) and
+  every other file in the app the system has for it (`ui::downloads::open_with_system`: `NSWorkspace`, ShellExecute,
+  xdg-open). Space with the pointer resting on a finished download's row previews it in Quick Look on the Mac
+  (`openarc_native::set_space_preview`, a key monitor); Windows and Linux have no previewer, so Space stays the
+  page's. The checks stub the system's open with `OPENARC_SYSTEM_OPEN_LOG`: `download-open-archive` and
+  `download-open-disk-image` (the request reaches the system, nothing mounts or unpacks), `download-open-video` (the
+  viewer), `download-viewer-closed` (Escape; on Windows and Linux with the keyboard in the viewer, as the page keeps it once clicked), `download-space-preview` (Quick Look; the AppKit copy's row takes the
+  hover from the real pointer only, so its half runs with `--pointer`), and `checks.py`'s `download-open-*` steps on
+  Windows and Linux.
 - Notes (`BrowserNoteEditorView`). GPUI: a tab at `openarc://notes/<id>` loads no page; the note's editor
   (`ui/note_editor.rs`, `window/notes.rs`) fills its page's frame or its Split View pane. The notes are the profile
   database's, read and written through the core's store (`notes.rs`), so both interfaces open the same notes; the

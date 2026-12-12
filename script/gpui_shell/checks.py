@@ -134,6 +134,10 @@ class Driver:
         """Whether the file is on disk in the run's download folder."""
         raise NotImplementedError
 
+    def system_opened(self) -> list[str]:
+        """The files the shell asked the system to open, a line each (`OPENARC_SYSTEM_OPEN_LOG`)."""
+        raise NotImplementedError
+
     def system_dialog(self, title: str) -> bool:
         """Whether a window of the system's with this title shows, as the print dialog."""
         raise NotImplementedError
@@ -1024,6 +1028,7 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         ("password-other-filled", lambda: driver.command("password fill 1"),
          dict(shown=f"Sign in filled {OTHER_USERNAME}")),
         ("download", open_location(f"{site}/download-document.html"), download_done),
+        *download_open_steps(driver, open_location),
         *shell_ui_steps(driver, open_location),
         # The built-in blocker: an ad picture and a tracker fail to load, and the lists' hiding style hides an ad slot.
         ("blocker", open_location(f"{site}/engine-blocked.html"),
@@ -1092,6 +1097,69 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         ("devtools-handle-dragged", drag_handle, handle_moved),
         ("devtools-closed", lambda: driver.command("action openarc::ShowDeveloperTools"), dict(devtools_docked=0)),
         ("sandbox", lambda: None, lambda state: driver.sandbox()),
+    ]
+
+
+def download_open_steps(driver: Driver, open_location) -> list[Step]:
+    """A click on a finished download: an archive or a disk image goes to the system's app (the run's log takes the
+    request instead, nothing unpacks or mounts), a video opens in the file viewer over the window. Space previews
+    nothing here: Quick Look is the Mac's."""
+    site = driver.site
+    answers: dict[str, str] = {}
+
+    def finished(name: str):
+        def check(state: dict) -> list[str]:
+            items = [item for item in state.get("download_items") or [] if item.startswith(f"{name} ")]
+            if not items:
+                return [f"no {name} among {state.get('download_items')!r}"]
+            return [] if items[-1].split(" ", 2)[1] == "Complete" else [f"{name} is {items[-1]}"]
+        return check
+
+    def click(name: str):
+        def run():
+            answers[name] = driver.command(f"download-click {name}")
+        return run
+
+    def to_system(name: str):
+        def check(state: dict) -> list[str]:
+            problems = [] if answers.get(name) == "system" else [f"the click answered {answers.get(name)!r}"]
+            if not wait(lambda: any(line.endswith(name) for line in driver.system_opened()), 5):
+                problems.append(f"no open request for {name}: {driver.system_opened()!r}")
+            viewer = driver.command("file-viewer")
+            return problems + ([] if viewer == "none" else [f"the viewer shows {viewer!r}"])
+        return check
+
+    def in_viewer(state: dict) -> list[str]:
+        problems = [] if answers.get("clip.webm") == "viewer" else [f"the click answered {answers.get('clip.webm')!r}"]
+        viewer = driver.command("file-viewer")
+        if not viewer.startswith("shown clip.webm ") or "file:" not in viewer:
+            problems.append(f"the viewer shows {viewer!r}")
+        if any(line.endswith("clip.webm") for line in driver.system_opened()):
+            problems.append("clip.webm went to the system's app too")
+        return problems
+
+    def viewer_closed(state: dict) -> list[str]:
+        closed = wait(lambda: driver.command("file-viewer") == "none", 5)
+        return [] if closed else [f"the viewer stayed: {driver.command('file-viewer')!r}"]
+
+    def no_space_preview(state: dict) -> list[str]:
+        armed = answers.get("space")
+        driver.command("download-unhover")
+        return [] if armed == "none" else [f"Space would preview {armed!r}"]
+
+    def hover():
+        answers["space"] = driver.command("download-hover archive.zip")
+
+    return [
+        ("download-archive", open_location(f"{site}/download-archive.html"), finished("archive.zip")),
+        ("download-disk-image", open_location(f"{site}/download-disk-image.html"), finished("Installer.dmg")),
+        ("download-video", open_location(f"{site}/download-video.html"), finished("clip.webm")),
+        ("download-open-archive", click("archive.zip"), to_system("archive.zip")),
+        ("download-open-disk-image", click("Installer.dmg"), to_system("Installer.dmg")),
+        ("download-open-video", click("clip.webm"), in_viewer),
+        # Escape with the pointer over the viewer's bar: over the page, the engine's page keeps it, as in a tab.
+        ("download-viewer-closed", lambda: (driver.hover_page(0.5, 0.04), driver.key("Escape")), viewer_closed),
+        ("download-space-none", hover, no_space_preview),
     ]
 
 

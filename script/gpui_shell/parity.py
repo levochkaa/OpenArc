@@ -69,6 +69,8 @@ FRONT_ALLOWED = os.environ.get("OPENARC_PARITY_ALLOW_FRONT") == "1"
 FRONT_CURVES = FRONT_ALLOWED and os.environ.get("OPENARC_PARITY_FRONT_CURVES") == "1"
 # The run's own display while a run plays (`RunDisplay`).
 DISPLAY: list = [None]
+# Whether the run may move the real pointer (`--pointer`), for steps that run without it in part.
+POINTER_RUN: list = [False]
 # What brings a window to the front or moves the pointer in a script the run gives Swift.
 FRONT_MARKERS = ("activate(options", "cghidEventTap", ".post(tap:")
 # cua-driver's tools that click or move the pointer (a menu they open shows over the screen and takes the keys).
@@ -294,6 +296,9 @@ class Copy:
         if FRONT_ALLOWED:
             # The steps that bring the copy forward keep it there (`BrowserMain.mm`).
             environment += ["--env", "OPENARC_PARITY_ALLOW_FRONT=1"]
+        # A download opened in the app the system has for it is written to a file of the run's instead
+        # (`BrowserDownloadOpening.openWithSystem`, `ui::downloads::open_with_system`): nothing mounts or unpacks.
+        environment += ["--env", f"OPENARC_SYSTEM_OPEN_LOG={self.system_open_log()}"]
         for key, value in (env or {}).items():
             environment += ["--env", f"{key}={value}"]
         if self.gpui:
@@ -332,6 +337,10 @@ class Copy:
 
     def control_path(self) -> Path:
         return WORK / f"{self.kind}.control"
+
+    def system_open_log(self) -> Path:
+        """The files the copy asked the system to open, a line each (`OPENARC_SYSTEM_OPEN_LOG`)."""
+        return WORK / f"{self.kind}.system-open.log"
 
     def control(self, line: str, timeout: float = 10) -> str:
         """Sends the GPUI shell one control command and waits for its answer."""
@@ -1645,6 +1654,26 @@ SCENARIO: list[dict] = [
     {"name": "library-download-preview", "press_label_only": "paper.pdf", "popup": True, "popup_inset": 0,
      "settle": 2.0},
     {"name": "library-download-preview-closed", "press": "browser.library.back", "settle": 1.0},
+    # A click on a finished download opens it in the app the system has for it (an archive, a disk image: the run
+    # takes the request instead, nothing mounts) or, for a video, a song, a picture or a PDF, in the file viewer over
+    # the window; Space on the row under the pointer previews it in Quick Look.
+    {"name": "download-archive-open", "keys": ["cmd", "l"], "settle": 0.8},
+    {"name": "download-archive", "type": "openarc-parity.localhost:47731/download-archive.html\n", "settle": 3.0},
+    {"name": "download-disk-image-open", "keys": ["cmd", "l"], "settle": 0.8},
+    {"name": "download-disk-image", "type": "openarc-parity.localhost:47731/download-disk-image.html\n",
+     "settle": 3.0},
+    {"name": "download-video-open", "keys": ["cmd", "l"], "settle": 0.8},
+    {"name": "download-video", "type": "openarc-parity.localhost:47731/download-video.html\n", "settle": 3.0},
+    {"name": "download-open-library", "menubar_press": "Window > View Downloads…",
+     "gpui_action": "openarc::ViewDownloads", "capture": "window", "settle": 2.0},
+    {"name": "download-open-archive", "download_open": "archive.zip", "expect": "system"},
+    {"name": "download-open-disk-image", "download_open": "Installer.dmg", "expect": "system"},
+    {"name": "download-open-video", "download_open": "clip.webm", "expect": "viewer", "settle": 2.5},
+    {"name": "download-viewer-closed", "download_viewer_close": True, "settle": 1.0},
+    # Space with the pointer resting on the archive's row: Quick Look over the window. The GPUI copy takes the hover
+    # through its control file in the background; AppKit's rows take it from the real pointer only (`--pointer`).
+    {"name": "download-space-preview", "download_space": "archive.zip", "settle": 2.0},
+    {"name": "download-open-library-closed", "press": "browser.library.back", "settle": 1.0},
     # The downloads tray over the Library button, then Remove from List on its newest file: it leaves the tray and
     # stays in its folder, and an older file takes its place.
     {"name": "tray-remove", "tray_remove": "paper.pdf", "settle": 1.0, "pointer": True},
@@ -1786,6 +1815,7 @@ def give_front_back(pid: int | None) -> None:
 
 
 def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) -> list[dict]:
+    POINTER_RUN[0] = pointer
     appkit, gpui = Copy("appkit"), Copy("gpui")
     copies = (appkit, gpui)
     for copy in copies:
@@ -2828,6 +2858,8 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         return onboarding_step(step, copies, out)
     if "tray_remove" in step:
         return tray_remove_step(step, copies, out)
+    if "download_open" in step or "download_viewer_close" in step or "download_space" in step:
+        return download_open_step(step, copies, out)
     if "tray_tooltip" in step:
         return tray_tooltip_step(step, copies, out)
     if "windows" in step:
@@ -4467,6 +4499,113 @@ def capture_with_tooltip(copy: Copy, path: Path) -> None:
     tooltip is a window of its own, which a capture of the browser window leaves out."""
     x, y, width, height = copy.bounds()
     capture_region(copy, x, y, width, height + 30, path)
+
+
+def viewer_window(copy: Copy) -> dict | None:
+    """The copy's file viewer: its window over the whole browser window, the engine's host window aside."""
+    found = cua("list_windows", {"pid": copy.pid}).get("windows", [])
+    main = next((w for w in found if w["window_id"] == copy.window), None)
+    if main is None:
+        return None
+    mb = main["bounds"]
+    for window in found:
+        b = window["bounds"]
+        if window["window_id"] != copy.window and window.get("is_on_screen") and window.get("title") != \
+                "OpenArc Engine Host" and abs(b["x"] - mb["x"]) < 2 and abs(b["y"] - mb["y"]) < 2 \
+                and abs(b["width"] - mb["width"]) < 2:
+            return window
+    return None
+
+
+def capture_with_viewer(copy: Copy, path: Path) -> Path:
+    """The copy's window with its file viewer over it, as the screen shows them."""
+    copy.capture(path)
+    viewer = viewer_window(copy)
+    if viewer is None:
+        return path
+    layer = path.with_suffix(".viewer.png")
+    run(["/usr/sbin/screencapture", "-x", "-o", f"-l{viewer['window_id']}", str(layer)])
+    base = Image.open(path).convert("RGBA")
+    over = Image.open(layer).convert("RGBA").resize(base.size)
+    Image.alpha_composite(base, over).save(path)
+    layer.unlink(missing_ok=True)
+    return path
+
+
+def download_open_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    """A finished download clicked in the Library (`download_open`, pressed by its row's label): `expect: system` asks
+    the system to open it, which the run's log takes instead (`OPENARC_SYSTEM_OPEN_LOG`); `expect: viewer` shows it in
+    the file viewer over the window. `download_viewer_close` closes the viewer with Escape. `download_space` rests on
+    the file's row and presses Space: Quick Look shows it. Both windows are captured with the viewer or the preview."""
+    name = step["name"]
+    result: dict = {"name": name}
+    shots = {}
+    for copy in copies:
+        log_file = copy.system_open_log()
+        log_file.write_text("")
+        if "download_open" in step:
+            label = step["download_open"]
+            pressed = wait_until(lambda: run([str(BIN / "ax"), "presslabel", str(copy.pid), label],
+                                             check=False).returncode == 0, 5, 0.5)
+            note_own_input()
+            if not pressed:
+                result[f"{copy.kind}_problem"] = f"no row {label!r}"
+                continue
+            time.sleep(step.get("settle", 1.5))
+            opened = [line for line in log_file.read_text().splitlines() if line.endswith("/" + label)]
+            viewer = viewer_window(copy)
+            result[f"{copy.kind}_system_open"] = opened
+            result[f"{copy.kind}_viewer"] = viewer is not None
+            if copy.gpui:
+                result["gpui_viewer_state"] = copy.control("file-viewer")
+            if step["expect"] == "system" and (not opened or viewer is not None):
+                result[f"{copy.kind}_problem"] = f"{label} did not go to the system's app"
+            if step["expect"] == "viewer" and (opened or viewer is None):
+                result[f"{copy.kind}_problem"] = f"{label} did not open in the viewer"
+            shots[copy.kind] = capture_with_viewer(copy, out / f"{name}.{copy.kind}.png")
+        elif "download_viewer_close" in step:
+            copy.keys(["escape"], post=True)
+            time.sleep(step.get("settle", 1.0))
+            if viewer_window(copy) is not None:
+                result[f"{copy.kind}_problem"] = "the viewer stayed"
+            shots[copy.kind] = capture_with_viewer(copy, out / f"{name}.{copy.kind}.png")
+        else:
+            label = step["download_space"]
+            if copy.gpui:
+                armed = copy.control(f"download-hover {label}")
+                result["gpui_armed"] = armed
+            elif POINTER_RUN[0]:
+                # AppKit's rows take the pointer in the active window only.
+                run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
+                     f"{copy.pid})?.activate(options: [])"], check=False)
+                time.sleep(1.0)
+                rows = [e for e in copy.elements("browser.library.") if e["label"] == label]
+                if rows:
+                    x, y, width, height = rows[0]["frame"]
+                    move_pointer(x + width / 2, y + height / 2)
+                    time.sleep(0.8)
+            else:
+                result["appkit_skipped"] = "Space on a hovered row needs the real pointer (--pointer)"
+                continue
+            copy.keys(["space"], post=True)
+            time.sleep(step.get("settle", 2.0))
+            popup = copy.popup()
+            result[f"{copy.kind}_preview"] = popup is not None
+            if popup is None:
+                result[f"{copy.kind}_problem"] = "Space showed no preview"
+                continue
+            path = out / f"{name}.{copy.kind}.png"
+            run(["/usr/sbin/screencapture", "-x", "-o", f"-l{popup['window_id']}", str(path)])
+            shots[copy.kind] = path
+            copy.keys(["escape"], post=True)
+            if copy.gpui:
+                copy.control("download-unhover")
+            time.sleep(0.8)
+    if len(shots) == 2:
+        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    else:
+        result["differs"] = 1.0 if not result.get("appkit_skipped") else 0.0
+    return result
 
 
 def tray_remove_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:

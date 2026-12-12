@@ -73,7 +73,16 @@ final class BrowserDownloadsViewController: NSViewController {
                 document.addSubview(row)
             }
             row.update(item: item, status: model.statusTitle(for: item), detail: model.detailText(for: item))
-            row.onOpen = { [weak model] in model?.open(item) }
+            row.onOpen = { [weak model] in
+                guard let model else { return }
+                guard item.state == .completed, let url = item.fileURL else {
+                    model.open(item)
+                    return
+                }
+                let files = model.items.compactMap { $0.state == .completed ? $0.fileURL : nil }
+                // Over the browser window, not the list's popover.
+                BrowserDownloadOpening.open(url, among: files, in: nil)
+            }
             row.onReveal = { [weak model] in model?.reveal(item) }
             row.showsDivider = index < model.items.count - 1
             row.frame = NSRect(x: 0, y: y, width: 332, height: row.preferredHeight)

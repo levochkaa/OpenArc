@@ -713,10 +713,11 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
     }
 
     private func downloadRows() -> [Row] {
+        let model = model
         let downloads = model.downloadsModel
         var result = [Row]()
         var lastHeader: String?
-        // A click previews a file among the others listed, in the list's order.
+        // A click opens a file in the viewer among the others listed, in the list's order, or in its app.
         let files = downloads.items.compactMap { item in
             item.state == .completed ? item.fileURL : nil
         }
@@ -744,9 +745,11 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
                 fileIcon: NSWorkspace.shared
                     .icon(for: UTType(filenameExtension: (name as NSString).pathExtension) ?? .data),
                 progress: progress,
-                onOpen: { [weak downloads] in
+                onOpen: { [weak self, weak downloads, weak model] in
                     if item.state == .completed, let url = item.fileURL {
-                        BrowserDownloadPreview.shared.show(files, selecting: url)
+                        BrowserDownloadOpening.open(url, among: files, in: self?.window) { link in
+                            model?.openURLInNewTab(link)
+                        }
                     } else {
                         downloads?.open(item)
                     }
@@ -755,6 +758,7 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
                 identity: item.id,
                 fileURL: item.state == .completed ? item.fileURL : nil,
                 isDownload: true,
+                downloadFiles: files,
             )))
         }
         return result
@@ -1244,6 +1248,8 @@ struct BrowserLibraryRowContent {
     var fileURL: URL?
     /// A download row shows "…" for its menu, and its full name, while hovered.
     var isDownload = false
+    /// The list's finished downloads, which Space previews beside the row's file.
+    var downloadFiles = [URL]()
 }
 
 // MARK: - BrowserLibraryRow
@@ -1378,6 +1384,15 @@ final class BrowserLibraryRow: BrowserNativePressableView {
         super.interactionChanged()
         if content.isDownload {
             moreButton.isHidden = !isHovered
+            // Space previews a finished file while the pointer rests on it.
+            if let url = content.fileURL {
+                BrowserDownloadSpacePreview.shared.hover(
+                    url,
+                    among: content.downloadFiles,
+                    row: self,
+                    hovered: isHovered,
+                )
+            }
         }
         title.textColor = isHovered ? BrowserChromeColors.libraryRowTitleHover : BrowserChromeColors.libraryRowTitle
     }

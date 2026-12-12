@@ -228,6 +228,8 @@
 "browser.downloads.remove_from_list" = "Remove from List";
 "browser.downloads.move_to_trash" = "Move to Trash";
 "browser.downloads.more_actions" = "More";
+"browser.file_viewer.previous" = "Previous File";
+"browser.file_viewer.next" = "Next File";
 "browser.downloads.progress.known_total" = "%@ of %@";
 "browser.downloads.progress.known_total_with_speed" = "%@ of %@ • %@/s";
 "browser.downloads.progress.unknown_total" = "%@ downloaded";

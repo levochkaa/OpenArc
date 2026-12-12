@@ -31,7 +31,7 @@ use crate::{
 pub const WIDTH: f32 = 417.;
 /// A download's way to the Trash, as the platform's file manager names it (Explorer's Delete sends a file to the
 /// Recycle Bin).
-pub(super) const TRASH_TITLE: &str = if cfg!(windows) { "Delete" } else { "Move to Trash" };
+pub(crate) const TRASH_TITLE: &str = if cfg!(windows) { "Delete" } else { "Move to Trash" };
 const COLUMN_WIDTH: f32 = 112.;
 const SECTION_X: f32 = 8.;
 /// The list beside the column sits a little darker than the window.
@@ -1228,6 +1228,7 @@ impl BrowserWindow {
         let trailing = 33. + MORE_SIZE + 4.;
         let menu_download = download.clone();
         let more_download = download.clone();
+        let space_file = complete.then(|| path.clone());
         let more = symbol("ellipsis", 13., Weight::Semibold);
         let row = library_row(
             id,
@@ -1253,7 +1254,14 @@ impl BrowserWindow {
                     .child(div().h_full().w(px(track * progress)).bg(theme::accent_color())),
             )
         })
-        .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)))
+        .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+            this.set_hovered_row(&hover_id, *hovered, cx);
+            // Space previews a finished file while the pointer rests on it.
+            if let Some(file) = space_file.as_deref() {
+                let files = this.library_viewer_files();
+                this.hover_download(std::path::Path::new(file), &files, *hovered);
+            }
+        }))
         .when(hovered, |row| {
             row.child(
                 div()
@@ -1302,26 +1310,26 @@ impl BrowserWindow {
                 this.drag_file_out(event, window);
             }))
         })
-        .on_click(cx.listener(move |this, _, _, cx| {
+        .on_click(cx.listener(move |this, _, window, cx| {
             if complete {
-                this.preview_download(&path, cx);
+                let files = this.library_viewer_files();
+                this.open_download(std::path::Path::new(&path), &files, window, cx);
             }
         }));
         div().flex_none().relative().w(px(width)).h(px(ROW_HEIGHT)).child(row).into_any_element()
     }
 
-    /// A finished download in a preview over the window, among the others the Library lists, in its order.
-    fn preview_download(&mut self, path: &str, cx: &mut Context<Self>) {
-        let files: Vec<String> = self
-            .downloads
+    /// The Library's finished downloads, in its order, as the file viewer goes through them.
+    pub(super) fn library_viewer_files(&self) -> Vec<crate::ui::file_viewer::ViewerFile> {
+        self.downloads
             .iter()
             .filter(|download| download.state == DownloadState::Complete && !download.path.is_empty())
-            .map(|download| download.path.clone())
-            .collect();
-        let selected = files.iter().position(|file| file == path).unwrap_or(0);
-        if !openarc_native::preview_files(&files, selected) {
-            cx.open_with_system(std::path::Path::new(path));
-        }
+            .map(|download| crate::ui::file_viewer::ViewerFile {
+                path: std::path::PathBuf::from(&download.path),
+                title: download.file_name.clone(),
+                date: self.library.seen.get(&download.id).copied().unwrap_or_else(std::time::SystemTime::now),
+            })
+            .collect()
     }
 
     /// The icon Finder shows for a file of this name, 24 pt, made once per extension; a document symbol elsewhere.
@@ -1575,7 +1583,7 @@ impl BrowserWindow {
             this.update(cx, |this, cx| {
                 let file = std::path::Path::new(&path);
                 match choice {
-                    Choice::Open => cx.open_with_system(file),
+                    Choice::Open => crate::ui::downloads::open_with_system(file, cx),
                     Choice::Copy => {
                         crate::platform::copy_file(file, image, cx);
                     }

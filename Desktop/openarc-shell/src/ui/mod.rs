@@ -11,6 +11,7 @@ pub mod dialogs;
 pub mod code_editor;
 pub mod command_bar;
 pub mod downloads;
+pub mod file_viewer;
 pub mod easel_editor;
 pub mod fade;
 pub mod favicons;
@@ -172,6 +173,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     cx.bind_keys(tab_switcher::key_bindings());
     cx.bind_keys(small_window::key_bindings(primary));
     cx.bind_keys(peek::key_bindings(primary));
+    cx.bind_keys(file_viewer::key_bindings(primary));
     cx.bind_keys(web_app::key_bindings(primary));
     cx.bind_keys(app_menu::key_bindings(primary));
     // After the menus' keys: a binding of no context ranks with the deepest context's, the later one first, so ⌘B,

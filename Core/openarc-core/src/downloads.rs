@@ -430,5 +430,7 @@ pub fn mobile_download_source_url(source_url: Option<String>, request_url: Optio
     })
 }
 
+pub mod viewer;
+
 #[cfg(test)]
 mod fixture_tests;

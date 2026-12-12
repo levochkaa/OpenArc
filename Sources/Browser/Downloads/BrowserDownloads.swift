@@ -301,7 +301,7 @@ extension BrowserDownloadState {
             return
         }
 
-        workspace.open(fileURL)
+        BrowserDownloadOpening.openWithSystem(fileURL, workspace: workspace)
     }
 
     func reveal(_ item: BrowserDownloadItem) {

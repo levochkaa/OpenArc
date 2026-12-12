@@ -250,6 +250,11 @@ impl BrowserWindow {
         merged(self.library_tray.files.clone(), canceled, running)
     }
 
+    /// Whether the tray is on screen, coming in or going out.
+    pub(super) fn library_tray_shown(&self) -> bool {
+        self.library_tray.visible
+    }
+
     /// The pointer came onto the Library button or left it.
     pub(super) fn library_button_hovered(&mut self, hovered: bool, cx: &mut Context<Self>) {
         self.library_tray.button_hovered = hovered;
@@ -384,23 +389,20 @@ impl BrowserWindow {
         .detach();
     }
 
-    /// The tray's files in a preview over the window, `path` shown first; its arrows go through the others in the
-    /// tray's order.
-    fn preview_tray_file(&mut self, path: &Path, cx: &mut Context<Self>) {
-        let files: Vec<String> = self
-            .tray_entries()
-            .iter()
-            .filter(|entry| entry.is_file())
-            .map(|entry| entry.path.to_string_lossy().into_owned())
-            .collect();
-        let chosen = path.to_string_lossy();
-        let (files, selected) = match files.iter().position(|file| *file == chosen) {
-            Some(selected) => (files, selected),
-            None => (vec![chosen.into_owned()], 0),
-        };
-        if !openarc_native::preview_files(&files, selected) {
-            cx.open_with_system(path);
-        }
+    /// The tray's files, in its order, as the file viewer goes through them.
+    pub(super) fn tray_viewer_files(&self) -> Vec<crate::ui::file_viewer::ViewerFile> {
+        self.tray_entries()
+            .into_iter()
+            .filter(TrayEntry::is_file)
+            .map(|entry| crate::ui::file_viewer::ViewerFile { path: entry.path, title: entry.title, date: entry.date })
+            .collect()
+    }
+
+    /// A click on a file of the tray: a video, a song, a picture or a PDF shows in the file viewer among the tray's
+    /// others, any other file opens in the app the system has for it.
+    fn open_tray_file(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        let files = self.tray_viewer_files();
+        self.open_download(path, &files, window, cx);
     }
 
     /// How far the list above the tray is faded out, and the tray's height; `None` while it is away.
@@ -501,6 +503,7 @@ impl BrowserWindow {
         let name = entry.title.clone();
         let open = entry.clone();
         let menu = entry.clone();
+        let space = entry.clone();
         let cancel = entry.cancel;
         let ring = running.then(|| progress_ring(entry.fraction.unwrap_or(0.)));
         div()
@@ -603,6 +606,11 @@ impl BrowserWindow {
             )
             .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
                 this.set_hovered_row(&hover_id, *hovered, cx);
+                // Space previews a finished file while the pointer rests on it.
+                if space.is_file() {
+                    let files = this.tray_viewer_files();
+                    this.hover_download(&space.path, &files, *hovered);
+                }
                 crate::ui::tooltip::hover(
                     this,
                     tip_id.clone(),
@@ -627,9 +635,9 @@ impl BrowserWindow {
                     this.drag_file_out(event, window);
                 }))
             })
-            .on_click(cx.listener(move |this, _, _, cx| {
+            .on_click(cx.listener(move |this, _, window, cx| {
                 if open.is_file() {
-                    this.preview_tray_file(&open.path, cx);
+                    this.open_tray_file(&open.path, window, cx);
                 }
             }))
             .on_mouse_down(
@@ -790,7 +798,7 @@ impl BrowserWindow {
                 1 => {
                     crate::platform::copy_file(&path, picture, cx);
                 }
-                2 => cx.open_with_system(&path),
+                2 => crate::ui::downloads::open_with_system(&path, cx),
                 3 => cx.reveal_path(&path),
                 4 => {
                     openarc_native::move_to_trash(&path.to_string_lossy());

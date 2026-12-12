@@ -63,6 +63,8 @@ def windows(action: str, *arguments: str, timeout: int = 60) -> str:
                     f"$env:OPENARC_CHAT_ROOT = '{FOLDER}\\{CHAT}'; "
                     f"$env:OPENARC_CHAT_TOKEN_URL = '{CHAT_TOKEN_URL}'; "
                     f"$env:OPENARC_MAX_OPENAI_URL = '{MAX_OPENAI_URL}'; "
+                    # A download opened in the system's app is written here instead (`ui::downloads::open_with_system`).
+                    f"$env:OPENARC_SYSTEM_OPEN_LOG = '{FOLDER}\\{DATA}\\system-open.log'; "
                     f"powershell -NoProfile -ExecutionPolicy Bypass -File {FOLDER}\\windows_check.ps1 {action} {quoted}",
                check=False, timeout=timeout)
 
@@ -383,6 +385,9 @@ class Windows(Driver):
 
     def choose_file(self, path: str) -> None:
         windows("file-dialog-choose", path)
+
+    def system_opened(self) -> list[str]:
+        return ssh(WSL, f"cat {MOUNT}/{DATA}/system-open.log 2>/dev/null", check=False).splitlines()
 
     def downloaded(self, path: str) -> bool:
         local = MOUNT + path[len(FOLDER):].replace("\\", "/")

@@ -1140,6 +1140,16 @@ enum BrowserStrings {
         comment: "Menu item that moves a downloaded file to the Trash.",
     )
 
+    static let fileViewerPrevious = NSLocalizedString(
+        "browser.file_viewer.previous",
+        comment: "Button of the file viewer that shows the download before this one.",
+    )
+
+    static let fileViewerNext = NSLocalizedString(
+        "browser.file_viewer.next",
+        comment: "Button of the file viewer that shows the download after this one.",
+    )
+
     static let downloadsMoreActions = NSLocalizedString(
         "browser.downloads.more_actions",
         comment: "Tooltip and accessibility label of the button that opens a download's menu.",

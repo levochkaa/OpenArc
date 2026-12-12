@@ -143,6 +143,8 @@ final class BrowserNativeSidebarNSView: NSView {
             downloadsTray.show(downloadsTrayEntries())
             placeDownloadsTray()
         }
+        // A link a file in the viewer follows opens as a tab of the window.
+        downloadsTray.onOpenLink = { [weak state] url in state?.model.openURLInNewTab(url) }
         downloadsTray.entrance = 0
         listFadeMask.startPoint = CGPoint(x: 0.5, y: 0)
         listFadeMask.endPoint = CGPoint(x: 0.5, y: 1)
@@ -3468,10 +3470,17 @@ final class BrowserDownloadsTrayView: NSView {
 
     /// A file taken out of the tray.
     var onRemoveFromList: ((URL) -> Void)?
+    /// A link a file in the viewer follows.
+    var onOpenLink: ((URL) -> Void)?
 
     private var tracking: NSTrackingArea?
 
     var preferredHeight: CGFloat { CGFloat(rows.count) * Self.rowHeight }
+
+    /// The tray's finished files, in its order.
+    var files: [URL] {
+        rows.filter(\.isFile).map(\.entry.url)
+    }
 
     override func layout() {
         super.layout()
@@ -3584,7 +3593,11 @@ final class BrowserDownloadsTrayView: NSView {
                 return row
             }
             let row = BrowserDownloadsTrayRow(entry: entry)
-            row.onPreview = { [weak self] url in self?.preview(url) }
+            row.onPreview = { [weak self] url in self?.open(url) }
+            row.onHoverFile = { [weak self, weak row] url, hovered in
+                guard let self, let row else { return }
+                BrowserDownloadSpacePreview.shared.hover(url, among: files, row: row, hovered: hovered)
+            }
             row.onRemoveFromList = { [weak self] url in self?.onRemoveFromList?(url) }
             addSubview(row)
             return row
@@ -3600,11 +3613,10 @@ final class BrowserDownloadsTrayView: NSView {
         }
     }
 
-    /// The tray's files in a preview over the window, `url` shown first; the arrows go
-    /// through the others in the tray's order.
-    private func preview(_ url: URL) {
-        let files = rows.filter(\.isFile).map(\.entry.url)
-        BrowserDownloadPreview.shared.show(files.contains(url) ? files : [url], selecting: url)
+    /// A click on a file: the viewer shows a video, a song, a picture or a PDF among the
+    /// tray's others; any other file opens in the app the system has for it.
+    private func open(_ url: URL) {
+        BrowserDownloadOpening.open(url, among: files, in: window, openLink: onOpenLink)
     }
 }
 
@@ -3668,8 +3680,10 @@ final class BrowserDownloadsTrayRow: BrowserNativePressableView {
         action: {},
     )
 
-    /// Shows the file in a preview over the window, with the tray's other files beside it.
+    /// Opens the file: in the viewer, among the tray's other files, or in the system's app.
     var onPreview: ((URL) -> Void)?
+    /// The pointer came onto a finished file's row or left it: Space previews it meanwhile.
+    var onHoverFile: ((URL, Bool) -> Void)?
     /// Takes the file out of the tray, leaving it in its folder.
     var onRemoveFromList: ((URL) -> Void)?
 
@@ -3738,6 +3752,9 @@ final class BrowserDownloadsTrayRow: BrowserNativePressableView {
         super.interactionChanged()
         highlight.isHidden = !isHovered
         cancelButton.isRowHovered = isHovered
+        if isFile {
+            onHoverFile?(entry.url, isHovered)
+        }
     }
 
     /// The same row with new progress, or turned into its file once the download finished.
@@ -3773,7 +3790,7 @@ final class BrowserDownloadsTrayRow: BrowserNativePressableView {
         if let onPreview {
             onPreview(entry.url)
         } else {
-            BrowserDownloadPreview.shared.show([entry.url], selecting: entry.url)
+            BrowserDownloadOpening.open(entry.url, among: [entry.url], in: window)
         }
     }
 

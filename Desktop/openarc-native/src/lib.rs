@@ -195,6 +195,7 @@ mod ffi {
             length: *mut usize,
         ) -> *mut u8;
         pub fn oa_native_preview_files(paths: *const std::ffi::c_char, selected: std::ffi::c_long);
+        pub fn oa_native_set_space_preview(paths: *const std::ffi::c_char, selected: std::ffi::c_long);
         pub fn oa_native_set_defaults_bool(key: *const std::ffi::c_char, value: bool);
         pub fn oa_native_confirm_sheet(
             view: *mut c_void,
@@ -1230,8 +1231,8 @@ pub fn file_share_services(path: &str) -> Vec<(String, String)> {
     Vec::new()
 }
 
-/// macOS: the name of the app that opens the file at `path` by default ("Preview"); none elsewhere or when no app
-/// claims it.
+/// The name of the app that opens the file at `path` by default ("Preview", "Photos"), from the system's file
+/// associations on macOS and Windows; none on Linux or when no app claims it.
 pub fn default_app_name(path: &str) -> Option<String> {
     #[cfg(target_os = "macos")]
     {
@@ -1247,7 +1248,32 @@ pub fn default_app_name(path: &str) -> Option<String> {
         unsafe { ffi::oa_native_free(name.cast()) };
         Some(text)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::Shell::{ASSOCF_INIT_IGNOREUNKNOWN, ASSOCSTR_FRIENDLYAPPNAME, AssocQueryStringW};
+        let extension = std::path::Path::new(path).extension()?.to_string_lossy().into_owned();
+        let key: Vec<u16> = format!(".{extension}").encode_utf16().chain(Some(0)).collect();
+        let mut name = [0u16; 260];
+        let mut length = name.len() as u32;
+        // SAFETY: a NUL-terminated key and a buffer of `length` characters.
+        let result = unsafe {
+            AssocQueryStringW(
+                ASSOCF_INIT_IGNOREUNKNOWN,
+                ASSOCSTR_FRIENDLYAPPNAME,
+                key.as_ptr(),
+                std::ptr::null(),
+                name.as_mut_ptr(),
+                &mut length,
+            )
+        };
+        if result != 0 {
+            return None;
+        }
+        let end = name.iter().position(|&unit| unit == 0).unwrap_or(name.len());
+        let text = String::from_utf16_lossy(&name[..end]);
+        (!text.is_empty()).then_some(text)
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     {
         let _ = path;
         None
@@ -1462,6 +1488,19 @@ pub fn preview_files(paths: &[String], selected: usize) -> bool {
     }
     let _ = (paths, selected);
     false
+}
+
+/// Space previews `paths` as [`preview_files`] does, `selected` first, while the pointer rests on a finished download's
+/// row (macOS, where Quick Look is); an empty list stops it once the pointer leaves. Elsewhere it does nothing: Space
+/// stays the page's. Main thread only.
+pub fn set_space_preview(paths: &[String], selected: usize) {
+    #[cfg(target_os = "macos")]
+    if let Ok(lines) = std::ffi::CString::new(paths.join("\n")) {
+        // SAFETY: a valid C string, on the main thread.
+        unsafe { ffi::oa_native_set_space_preview(lines.as_ptr(), selected as std::ffi::c_long) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (paths, selected);
 }
 
 /// macOS: sets the app's defaults' list of strings under `key`.
