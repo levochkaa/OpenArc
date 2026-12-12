@@ -2086,6 +2086,7 @@ dependencies = [
  "etagere",
  "gpui",
  "gpui_util",
+ "image",
  "itertools",
  "js-sys",
  "log",
