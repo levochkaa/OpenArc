@@ -268,9 +268,7 @@ async fn delete_share(
 async fn read_share(State(state): State<AppState>, id: Result<Path<String>, PathRejection>) -> ApiResult<Response> {
     let id = path_value(id)?;
     let share = state.shares.find(&id).await?.ok_or_else(|| ApiError::status(404, "Share not found"))?;
-    let mut response = json_response(StatusCode::OK, &state.shares.public_json(&share));
-    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=60"));
-    Ok(response)
+    Ok(no_store(json_response(StatusCode::OK, &state.shares.public_json(&share))))
 }
 
 async fn share_page(State(state): State<AppState>, id: Result<Path<String>, PathRejection>) -> ApiResult<Response> {
@@ -336,8 +334,7 @@ async fn share_image(
     headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox"));
     headers.insert("x-robots-tag", HeaderValue::from_static("noindex"));
-    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=300"));
-    Ok(response)
+    Ok(no_store(response))
 }
 
 fn html_response(status: StatusCode, html: String) -> Response {
@@ -348,8 +345,7 @@ fn html_response(status: StatusCode, html: String) -> Response {
     headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("strict-origin-when-cross-origin"));
     headers.insert("x-robots-tag", HeaderValue::from_static("noindex"));
-    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=60"));
-    response
+    no_store(response)
 }
 
 // MARK: OpenAPI

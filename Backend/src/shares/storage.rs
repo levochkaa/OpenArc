@@ -90,18 +90,28 @@ pub fn signed_headers(
 }
 
 impl ObjectStore {
-    pub fn new(config: &SharesStorageConfig, http: reqwest::Client) -> Self {
-        Self {
+    pub fn new(config: &SharesStorageConfig) -> anyhow::Result<Self> {
+        let http = reqwest::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(std::time::Duration::from_secs(20))
+            .build()?;
+        Ok(Self {
             http,
             endpoint: config.endpoint.clone(),
             bucket: config.bucket.clone(),
             region: config.region.clone(),
             key_id: config.key_id.clone(),
             secret: config.secret.clone(),
-        }
+        })
     }
 
-    fn request(&self, method: reqwest::Method, key: &str, body: Option<(Vec<u8>, &str)>) -> reqwest::RequestBuilder {
+    fn request(
+        &self,
+        method: reqwest::Method,
+        key: &str,
+        body: Option<(Vec<u8>, &str)>,
+    ) -> anyhow::Result<reqwest::RequestBuilder> {
         let base = self.endpoint.path().trim_end_matches('/');
         let path = format!("{base}/{}/{key}", self.bucket);
         let mut url = self.endpoint.clone();
@@ -111,7 +121,8 @@ impl ObjectStore {
             None => url.host_str().unwrap_or_default().to_owned(),
         };
         let payload_hash = hex_sha256(body.as_ref().map_or(&[][..], |(bytes, _)| bytes.as_slice()));
-        let extra: Vec<(&str, &str)> = body.as_ref().map(|(_, kind)| vec![("content-type", *kind)]).unwrap_or_default();
+        let extra =
+            body.as_ref().map(|(_, kind)| vec![("content-type", *kind), ("x-amz-acl", "private")]).unwrap_or_default();
         let signed = signed_headers(
             method.as_str(),
             &host,
@@ -129,40 +140,47 @@ impl ObjectStore {
             if name == "host" {
                 continue;
             }
-            if let (Ok(name), Ok(value)) = (HeaderName::try_from(name), HeaderValue::from_str(&value)) {
-                headers.insert(name, value);
-            }
+            headers.insert(HeaderName::try_from(name)?, HeaderValue::from_str(&value)?);
         }
         let builder = self.http.request(method, url).headers(headers);
-        match body {
+        Ok(match body {
             Some((bytes, _)) => builder.body(bytes),
             None => builder,
-        }
+        })
     }
 
     pub async fn put(&self, key: &str, bytes: Vec<u8>, content_type: &str) -> anyhow::Result<()> {
-        let response = self.request(reqwest::Method::PUT, key, Some((bytes, content_type))).send().await?;
-        anyhow::ensure!(response.status().is_success(), "storing {key} answered {}", response.status());
+        let response = self
+            .request(reqwest::Method::PUT, key, Some((bytes, content_type)))?
+            .send()
+            .await
+            .map_err(reqwest::Error::without_url)?;
+        anyhow::ensure!(response.status().is_success(), "storing a shared picture answered {}", response.status());
         Ok(())
     }
 
     /// The object, `None` when the bucket has none under `key`.
-    pub async fn get(&self, key: &str) -> anyhow::Result<Option<reqwest::Response>> {
-        let response = self.request(reqwest::Method::GET, key, None).send().await?;
+    pub async fn get(&self, key: &str, size: u64) -> anyhow::Result<Option<reqwest::Response>> {
+        let response =
+            self.request(reqwest::Method::GET, key, None)?.send().await.map_err(reqwest::Error::without_url)?;
         if response.status() == reqwest::StatusCode::NOT_FOUND {
             return Ok(None);
         }
-        anyhow::ensure!(response.status().is_success(), "reading {key} answered {}", response.status());
+        anyhow::ensure!(
+            response.status() == reqwest::StatusCode::OK && response.content_length() == Some(size),
+            "unexpected storage response for a shared picture"
+        );
         Ok(Some(response))
     }
 
     /// Removes the object; one already gone counts as removed.
     pub async fn delete(&self, key: &str) -> anyhow::Result<()> {
-        let response = self.request(reqwest::Method::DELETE, key, None).send().await?;
+        let response =
+            self.request(reqwest::Method::DELETE, key, None)?.send().await.map_err(reqwest::Error::without_url)?;
         let status = response.status();
         anyhow::ensure!(
             status.is_success() || status == reqwest::StatusCode::NOT_FOUND,
-            "removing {key} answered {status}"
+            "removing a shared picture answered {status}"
         );
         Ok(())
     }

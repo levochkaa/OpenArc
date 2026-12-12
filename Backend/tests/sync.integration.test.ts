@@ -132,7 +132,10 @@ describe("PostgreSQL sync convergence over authenticated localhost HTTP", {
   registerBoostSyncTests({ pool: () => pool, account, post });
   registerMobileTabSyncTests({ pool: () => pool, account, post });
   registerSignInTests({ pool: () => pool, startServer: (extra) => startSyncServer(testDatabaseURL!, extra) });
-  registerShareTests({ pool: () => pool, baseURL: () => baseURL, bucket: () => bucket, account, post });
+  registerShareTests({
+    pool: () => pool, baseURL: () => baseURL, bucket: () => bucket, account, post,
+    startServer: (extra) => startSyncServer(testDatabaseURL!, extra)
+  });
   registerAccountDeletionTests({ pool: () => pool, startServer: (extra) => startSyncServer(testDatabaseURL!, extra) });
 
   async function storedTabs(userID: string): Promise<StoredTab[]> {

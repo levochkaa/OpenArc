@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
 import type pg from "pg";
-import type { S3Stub } from "./s3-stub.js";
+import type { SyncServer } from "./sync-server.js";
+import { stubCredentials, type S3Stub } from "./s3-stub.js";
 
 type Device = { id: string; token: string };
 type Summary = {
@@ -13,11 +14,20 @@ type Context = {
   pool: () => pg.Pool;
   baseURL: () => string;
   bucket: () => S3Stub;
+  startServer: (extra: NodeJS.ProcessEnv) => Promise<SyncServer>;
   account: () => Promise<{ id: string; devices: [Device, Device] }>;
-  post: <T>(path: string, token: string, body: unknown, status?: number) => Promise<T>;
+  post: <T>(path: string, token: string, body: unknown, status?: number, url?: string) => Promise<T>;
 };
 
 const png = `data:image/png;base64,${Buffer.from("\x89PNG\r\n\x1a\nicon", "latin1").toString("base64")}`;
+
+function pictures(sourceID: string, ...names: string[]) {
+  return {
+    kind: "easel", sourceID, title: "Pictures", palette: "vibrant",
+    objects: names.map((image) => ({ type: "image", frame: [0, 0, 100, 100], image })),
+    images: names.map((name) => ({ name, data: png }))
+  };
+}
 
 function space(sourceID: string, title = "Reading") {
   return {
@@ -31,16 +41,16 @@ function space(sourceID: string, title = "Reading") {
 }
 
 /** Waits up to five seconds for the server's background work. */
-async function waitFor(condition: () => boolean, what: string): Promise<void> {
+async function waitFor(condition: () => boolean | Promise<boolean>, what: string): Promise<void> {
   for (let attempt = 0; attempt < 100; attempt++) {
-    if (condition()) return;
+    if (await condition()) return;
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   assert.fail(`Timed out: ${what}`);
 }
 
 /** Shared links against the suite's server and disposable PostgreSQL. */
-export function registerShareTests({ pool, baseURL, bucket, account, post }: Context) {
+export function registerShareTests({ pool, baseURL, bucket, startServer, account, post }: Context) {
   const request = (path: string, init: RequestInit = {}) =>
     fetch(new URL(path, baseURL()), { redirect: "manual", signal: AbortSignal.timeout(15_000), ...init });
   const publish = (token: string, body: unknown, status = 201) => post<Summary>("/v1/shares", token, body, status);
@@ -134,7 +144,7 @@ export function registerShareTests({ pool, baseURL, bucket, account, post }: Con
       const keys = async () => (await pool().query("SELECT object_key FROM share_images WHERE share_id = $1", [first.id]))
         .rows.map((row) => row.object_key as string);
       const [firstKey] = await keys();
-      assert.match(firstKey, new RegExp(`^shares/${first.id}/[A-Za-z0-9]{10}$`));
+      assert.match(firstKey, new RegExp(`^shares/${first.id}/[a-f0-9]{32}$`));
       assert.equal(bucket().objects.get(firstKey)?.contentType, "image/png");
       // Postgres keeps only what describes the picture.
       const columns = await pool().query(
@@ -153,8 +163,11 @@ export function registerShareTests({ pool, baseURL, bucket, account, post }: Con
       assert.equal((await remove(owner.token, first.id)).status, 204);
       assert.deepEqual(await keys(), []);
       await waitFor(() => !bucket().objects.has(secondKey), "a removed link's picture leaves the bucket");
-      const queued = await pool().query("SELECT count(*)::int AS count FROM share_object_deletions");
-      assert.equal(queued.rows[0].count, 0);
+      await waitFor(async () => {
+        const queued = await pool().query("SELECT 1 FROM share_object_deletions WHERE object_key = ANY($1)", [[firstKey, secondKey]]);
+        return queued.rowCount === 0;
+      }, "completed deletions leave the queue");
+      assert.equal((await request(`/s/${first.id}/images/p.png`)).status, 404);
 
       // An account deleted with a shared Easel takes its pictures out of the bucket too.
       const leaving = (await account()).devices[0];
@@ -165,6 +178,132 @@ export function registerShareTests({ pool, baseURL, bucket, account, post }: Con
       const deleted = await request("/v1/account", { method: "DELETE", headers: { authorization: `Bearer ${leaving.token}` } });
       assert.equal(deleted.status, 204);
       await waitFor(() => !bucket().objects.has(keptKey), "a deleted account's pictures leave the bucket");
+    });
+
+    it("keeps the bucket private and serves only the current link's referenced images without caching", async () => {
+      const { token } = (await account()).devices[0];
+      const body = pictures("private", "visible.png");
+      body.images.push({ name: "unused.png", data: png });
+      const { id } = await publish(token, body);
+      const image = `/s/${id}/images/visible.png`;
+      const key = (await pool().query("SELECT object_key FROM share_images WHERE share_id=$1 AND name='visible.png'", [id])).rows[0].object_key;
+      const direct = await fetch(`${bucket().url}/${stubCredentials.bucket}/${key}`);
+      assert.equal(direct.status, 403);
+      assert.equal((await request(`/s/${id}/images/unused.png`)).status, 404);
+      for (const path of [image, `/s/${id}`, `/v1/shares/${id}`]) {
+        const response = await request(path);
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get("cache-control"), "no-store");
+        assert.ok(!(await response.text()).includes(key));
+      }
+      await publish(token, pictures("private"));
+      assert.equal((await request(image)).status, 404);
+      await waitFor(() => !bucket().objects.has(key), "picture removed on republish without images");
+    });
+
+    it("refuses pictures without storage and leaves the previous link intact", async () => {
+      const { token } = (await account()).devices[0];
+      const { id } = await publish(token, pictures("disabled", "old.png"));
+      const settings = Object.fromEntries(Object.keys(bucket().environment).map((name) => [name, ""]));
+      const server = await startServer(settings);
+      try {
+        await post("/v1/shares", token, pictures("disabled", "new.png"), 503, server.url);
+        await post("/v1/shares", token, pictures("no-pictures"), 201, server.url);
+        assert.equal((await request(`/s/${id}/images/old.png`)).status, 200);
+      } finally {
+        await server.stop();
+        await remove(token, id);
+      }
+    });
+
+    it("throttles reads per forwarded address before fetching another picture", async () => {
+      const { token } = (await account()).devices[0];
+      const { id } = await publish(token, pictures("throttle", "p.png"));
+      const get = (ip: string) => request(`/s/${id}/images/p.png`, { headers: { "x-forwarded-for": ip } });
+      const responses = await Promise.all(Array.from({ length: 70 }, () => get("203.0.113.25")));
+      const refused = responses.filter((response) => response.status === 429);
+      assert.ok(refused.length > 0);
+      assert.ok(refused.every((response) => Number(response.headers.get("retry-after")) > 0));
+      assert.ok(responses.filter((response) => response.status === 200).length >= 60);
+      assert.equal((await get("203.0.113.26")).status, 200);
+      await remove(token, id);
+    });
+
+    it("checks the combined picture limit before the first upload", async () => {
+      const { token } = (await account()).devices[0];
+      const body = pictures("too-many-bytes", "a.gif", "b.gif", "c.gif", "d.gif");
+      const bytes = Buffer.alloc(1400 * 1024);
+      bytes.write("GIF89a");
+      for (const image of body.images) image.data = `data:image/gif;base64,${bytes.toString("base64")}`;
+      const error = await post<{ message: string }>("/v1/shares", token, body, 400);
+      assert.match(error.message, /too large together/);
+      assert.deepEqual(await list(token), []);
+    });
+
+    it("refuses redirects and wrong-length objects from storage", async () => {
+      const { token } = (await account()).devices[0];
+      const { id } = await publish(token, pictures("length", "p.png"));
+      const image = `/s/${id}/images/p.png`;
+      const key = (await pool().query("SELECT object_key FROM share_images WHERE share_id=$1", [id])).rows[0].object_key;
+      const stored = bucket().objects.get(key)!;
+      stored.body = Buffer.alloc(stored.body.length + 1);
+      assert.equal((await request(image)).status, 502);
+      // A followed redirect would return the same byte count as the original.
+      bucket().faults.redirectGet = new URL("/redirect-target", bucket().url).href;
+      try {
+        assert.equal((await request(image)).status, 502);
+      } finally {
+        delete bucket().faults.redirectGet;
+      }
+      await remove(token, id);
+    });
+
+    it("keeps the old version and queues uncertain uploads after storage or database failure", async () => {
+      const { token } = (await account()).devices[0];
+      const { id } = await publish(token, pictures("rollback", "original.png"));
+      const prefix = `shares/${id}/`;
+      const keys = () => [...bucket().objects.keys()].filter((key) => key.startsWith(prefix));
+      const [original] = keys();
+      const replacement = pictures("rollback", "a.png", "b.png");
+      bucket().faults.failAfterPut = 2;
+      await publish(token, replacement, 502);
+      await pool().query("ALTER TABLE share_images ADD CONSTRAINT fail_insert CHECK (name <> 'b.png') NOT VALID");
+      try {
+        await publish(token, replacement, 500);
+      } finally {
+        await pool().query("ALTER TABLE share_images DROP CONSTRAINT fail_insert");
+      }
+      assert.equal((await request(`/s/${id}/images/original.png`)).status, 200);
+      assert.equal((await request(`/s/${id}/images/a.png`)).status, 404);
+      const queued = await pool().query("SELECT object_key FROM share_object_deletions WHERE object_key LIKE $1", [prefix + "%"]);
+      const pending = new Set(queued.rows.map((row) => row.object_key));
+      assert.ok(!pending.has(original));
+      for (const key of keys()) if (key !== original) assert.ok(pending.has(key), "untracked upload");
+      await pool().query("UPDATE share_object_deletions SET queued_at=now() WHERE object_key LIKE $1", [prefix + "%"]);
+      await remove(token, id);
+      await waitFor(() => keys().length === 0, "cleanup after rollback");
+    });
+
+    it("retries a failed deletion without blocking other pictures or exposing removed links", async () => {
+      const { token } = (await account()).devices[0];
+      const { id } = await publish(token, pictures("retry", "a.png", "b.png"));
+      const [blocked, other] = [...bucket().objects.keys()].filter((key) => key.startsWith(`shares/${id}/`)).sort();
+      bucket().faults.failDelete = blocked;
+      try {
+        assert.equal((await remove(token, id)).status, 204);
+        assert.equal((await request(`/s/${id}/images/a.png`)).status, 404);
+        await waitFor(() => !bucket().objects.has(other), "unrelated picture deleted");
+        assert.ok(bucket().objects.has(blocked));
+      } finally {
+        delete bucket().faults.failDelete;
+      }
+      await pool().query("UPDATE share_object_deletions SET queued_at=now() WHERE object_key=$1", [blocked]);
+      const restarted = await startServer({});
+      try {
+        await waitFor(() => !bucket().objects.has(blocked), "retry on startup");
+      } finally {
+        await restarted.stop();
+      }
     });
 
     it("shares a Boost that reads back as the sync protocol's and warns of its script on the page", async () => {

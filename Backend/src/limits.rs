@@ -21,6 +21,8 @@ pub enum Rule {
     SignIn,
     /// Requests that send an email with a sign-in code.
     EmailCode,
+    /// Allow a page with all 60 pictures, then pace further bucket reads.
+    ShareImage,
 }
 
 impl Rule {
@@ -28,6 +30,7 @@ impl Rule {
     fn bucket(self) -> (f64, f64) {
         match self {
             Self::General => (200.0, 10.0),
+            Self::ShareImage => (60.0, 2.0),
             Self::SignIn => (30.0, 0.5),
             Self::EmailCode => (5.0, 5.0 / 3600.0),
         }
@@ -36,6 +39,8 @@ impl Rule {
     fn for_request(method: &Method, path: &str) -> &'static [Rule] {
         if *method == Method::POST && path == "/v1/auth/email/start" {
             &[Self::General, Self::SignIn, Self::EmailCode]
+        } else if path.starts_with("/s/") && path.contains("/images/") {
+            &[Self::General, Self::ShareImage]
         } else if path.starts_with("/v1/auth/") {
             &[Self::General, Self::SignIn]
         } else {
@@ -170,6 +175,21 @@ mod tests {
         assert_eq!(client_address(&headers("2001:db8:1:2:3:4:5:6")), address("2001:db8:1:2::"));
         assert_eq!(client_address(&headers("unknown")), None);
         assert_eq!(client_address(&HeaderMap::new()), None);
+    }
+
+    #[test]
+    fn one_full_easel_fits_before_picture_reads_are_throttled() {
+        let limiter = RateLimiter::default();
+        let client = "203.0.113.9".parse().unwrap();
+        let start = Instant::now();
+        let path = "/s/AbCdEfGh12/images/p.png";
+        let rules = Rule::for_request(&Method::GET, path);
+        for _ in 0..60 {
+            limiter.check(rules, client, start).unwrap();
+        }
+        assert!(limiter.check(Rule::for_request(&Method::HEAD, path), client, start).is_err());
+        assert!(limiter.check(Rule::for_request(&Method::GET, "/s/AbCdEfGh12"), client, start).is_ok());
+        assert!(limiter.check(rules, client, start + Duration::from_millis(500)).is_ok());
     }
 
     #[test]

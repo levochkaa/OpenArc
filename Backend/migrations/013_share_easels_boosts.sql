@@ -26,6 +26,9 @@ CREATE TABLE IF NOT EXISTS share_object_deletions (
   queued_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- queued_at also schedules cleanup after an interrupted upload or failed deletion.
+CREATE INDEX IF NOT EXISTS share_object_deletions_due_idx ON share_object_deletions(queued_at, object_key);
+
 CREATE OR REPLACE FUNCTION queue_share_object_deletion() RETURNS trigger AS $$
 BEGIN
   INSERT INTO share_object_deletions (object_key) VALUES (OLD.object_key) ON CONFLICT DO NOTHING;

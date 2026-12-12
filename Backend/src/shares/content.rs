@@ -332,6 +332,8 @@ fn easel(request: &Value) -> Result<Normalized, String> {
         }
         objects.push(Value::Object(entry));
     }
+    // Only pictures on the board belong to the public link.
+    images.retain(|image| objects.iter().any(|object| text(object, "image") == Some(image.name.as_str())));
     let count = i32::try_from(objects.len()).unwrap_or(i32::MAX);
     Ok(Normalized {
         kind: Kind::Easel,

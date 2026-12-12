@@ -50,8 +50,9 @@ fn shares_storage_config(
         "OPENARC_SHARES_S3_KEY_ID",
         "OPENARC_SHARES_S3_SECRET",
     ];
-    let values: Vec<Option<String>> = names.iter().map(|name| value(name)).collect();
-    if values.iter().all(Option::is_none) {
+    let present = |key: &str| value(key).filter(|v| !v.trim().is_empty());
+    let values: Vec<Option<String>> = names.iter().map(|name| present(name)).collect();
+    if values.iter().all(Option::is_none) && present("OPENARC_SHARES_S3_REGION").is_none() {
         return None;
     }
     if let Some(index) = values.iter().position(Option::is_none) {
@@ -60,24 +61,38 @@ fn shares_storage_config(
     }
     let [endpoint, bucket, key_id, secret] =
         <[Option<String>; 4]>::try_from(values).ok()?.map(Option::unwrap_or_default);
-    let Some(endpoint) = url::Url::parse(&endpoint)
-        .ok()
-        .filter(|url| matches!(url.scheme(), "http" | "https") && url.host_str().is_some())
-    else {
+    let Some(endpoint) = url::Url::parse(&endpoint).ok().filter(|url| {
+        let local = matches!(url.host(), Some(url::Host::Ipv4(ip)) if ip.is_loopback())
+            || matches!(url.host(), Some(url::Host::Ipv6(ip)) if ip.is_loopback())
+            || url.host_str() == Some("localhost");
+        (url.scheme() == "https" || (local && url.scheme() == "http"))
+            && url.host_str().is_some()
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.query().is_none()
+            && url.fragment().is_none()
+            && !url.path().contains('%')
+    }) else {
         issues.push("OPENARC_SHARES_S3_ENDPOINT: Invalid URL".to_string());
         return None;
     };
-    if bucket.is_empty()
+    if matches!(bucket.as_str(), "" | "." | "..")
         || !bucket.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'.'))
     {
         issues.push("OPENARC_SHARES_S3_BUCKET: Invalid bucket name".to_string());
         return None;
     }
-    let region = value("OPENARC_SHARES_S3_REGION").unwrap_or_else(|| {
+    let region = present("OPENARC_SHARES_S3_REGION").unwrap_or_else(|| {
         let first = endpoint.host_str().unwrap_or_default().split('.').next().unwrap_or_default();
         let looks_like_region = first.len() > 2 && first.bytes().any(|byte| byte.is_ascii_digit());
         if looks_like_region { first.to_owned() } else { "us-east-1".to_owned() }
     });
+    if !region.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        || !key_id.bytes().all(|b| b.is_ascii_graphic() && !matches!(b, b'/' | b','))
+    {
+        issues.push("Invalid shares storage region or key ID".to_string());
+        return None;
+    }
     Some(SharesStorageConfig { endpoint, bucket, region, key_id, secret })
 }
 
@@ -469,6 +484,26 @@ mod tests {
             environment.insert((*key).to_string(), (*value).to_string());
         }
         environment
+    }
+
+    #[test]
+    fn shared_pictures_require_complete_settings_and_secure_transport() {
+        let parse = |endpoint: &str, secret: &str| {
+            Config::parse(&with(&[
+                ("APPLE_CLIENT_ID", DESKTOP),
+                ("OPENARC_SHARES_S3_ENDPOINT", endpoint),
+                ("OPENARC_SHARES_S3_BUCKET", "images"),
+                ("OPENARC_SHARES_S3_KEY_ID", "stub"),
+                ("OPENARC_SHARES_S3_SECRET", secret),
+            ]))
+        };
+        let endpoint = "https://fra1.digitaloceanspaces.com";
+        assert_eq!(parse(endpoint, "stub").unwrap().shares_storage.unwrap().region, "fra1");
+        assert!(parse(endpoint, " ").is_err());
+        assert!(parse("http://127.0.0.1:9000", "stub").is_ok());
+        for url in ["http://storage.example", "https://storage.example/?q=1", "https://user@storage.example"] {
+            assert!(parse(url, "stub").is_err());
+        }
     }
 
     /// A valid environment with these SMTP settings.

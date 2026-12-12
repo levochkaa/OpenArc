@@ -95,7 +95,7 @@ async fn serve() -> anyhow::Result<()> {
     let auth = AuthService::with_apple_keys_url(&config, http.clone(), &config.sign_in.endpoints.apple_keys);
     let apple = AppleTokens::new(&config, http.clone());
     let account = AccountService::new(pool.clone(), apple.clone());
-    let objects = config.shares_storage.as_ref().map(|storage| ObjectStore::new(storage, http.clone()));
+    let objects = config.shares_storage.as_ref().map(ObjectStore::new).transpose()?;
     let shares = Arc::new(ShareService::new(pool.clone(), &config.share_base_url, objects));
     let state = AppState {
         sync: Arc::new(SyncService::new(pool.clone(), auth.clone(), apple)),

@@ -14,6 +14,9 @@ use crate::time::js_iso;
 use chrono::{DateTime, Utc};
 use deadpool_postgres::Pool;
 use serde_json::{Map, Value, json};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::Notify;
 use tokio_postgres::Row;
 use uuid::Uuid;
 
@@ -41,12 +44,13 @@ pub struct ShareService {
     base_url: String,
     /// The bucket of shared Easels' pictures; without one an Easel shares without pictures.
     objects: Option<storage::ObjectStore>,
+    cleanup: Notify,
 }
 
 impl ShareService {
     /// `base_url` is where the public pages live, such as `https://openarc.su`.
     pub fn new(pool: Pool, base_url: &str, objects: Option<storage::ObjectStore>) -> Self {
-        Self { pool, base_url: base_url.trim_end_matches('/').to_string(), objects }
+        Self { pool, base_url: base_url.trim_end_matches('/').to_string(), objects, cleanup: Notify::new() }
     }
 
     pub fn page_url(&self, kind: Kind, id: &str) -> String {
@@ -128,27 +132,46 @@ impl ShareService {
                     ),
                 ));
             }
-            // The old pictures' objects are queued for removal by the rows going.
-            tx.execute("DELETE FROM share_images WHERE share_id = $1", &[&id]).await?;
-            let mut stored: Vec<String> = Vec::new();
-            for image in &share.images {
-                // A key of its own each time, so a queued removal never meets a picture published again.
-                let key = format!("shares/{id}/{}", random_id().map_err(ApiError::Internal)?);
-                let put = objects.put(&key, image.data.clone(), image.content_type).await;
-                if let Err(error) = put {
-                    tracing::warn!(error = format!("{error:#}"), "storing a shared Easel's picture failed");
-                    for key in stored {
-                        let _ = objects.delete(&key).await;
-                    }
-                    return Err(ApiError::status(502, "The pictures could not be stored; try again later"));
-                }
-                tx.execute(
-                    "INSERT INTO share_images (share_id, name, content_type, size, object_key) VALUES ($1, $2, $3, $4, $5)",
-                    &[&id, &image.name, &image.content_type, &(image.data.len() as i64), &key],
+            // Reserve each new key durably before the first PUT. A failed or cancelled transaction,
+            // including an ambiguous commit, leaves exactly the uncommitted objects in the queue.
+            let keys: Vec<String> =
+                share.images.iter().map(|_| format!("shares/{id}/{}", Uuid::new_v4().simple())).collect();
+            // Don't wait indefinitely for a second connection if all publishers hold one.
+            let journal = tokio::time::timeout(Duration::from_secs(1), self.pool.get())
+                .await
+                .map_err(|_| ApiError::status(503, "Picture storage is busy"))??;
+            journal
+                .execute(
+                    "INSERT INTO share_object_deletions (object_key, queued_at)
+                     SELECT unnest($1::text[]), now() + interval '2 minutes'",
+                    &[&keys],
                 )
                 .await?;
-                stored.push(key);
+            drop(journal);
+            // The worker skips these locked rows. The grace period covers a late PUT after a timeout.
+            let reserved =
+                tx.execute("DELETE FROM share_object_deletions WHERE object_key = ANY($1)", &[&keys]).await?;
+            if reserved != keys.len() as u64 {
+                return Err(ApiError::status(503, "Picture storage reservation expired"));
             }
+            tx.execute("DELETE FROM share_images WHERE share_id = $1", &[&id]).await?;
+            let upload = async {
+                for (image, key) in share.images.into_iter().zip(keys) {
+                    let size = image.data.len() as i64;
+                    objects.put(&key, image.data, image.content_type).await.map_err(|error| {
+                        tracing::warn!(error = format!("{error:#}"), "storing a shared Easel's picture failed");
+                        ApiError::status(502, "The pictures could not be stored; try again later")
+                    })?;
+                    tx.execute(
+                        "INSERT INTO share_images (share_id, name, content_type, size, object_key) VALUES ($1, $2, $3, $4, $5)",
+                        &[&id, &image.name, &image.content_type, &size, &key],
+                    ).await?;
+                }
+                Ok::<_, ApiError>(())
+            };
+            tokio::time::timeout(Duration::from_secs(60), upload)
+                .await
+                .map_err(|_| ApiError::status(502, "Picture upload timed out"))??;
         } else {
             tx.execute("DELETE FROM share_images WHERE share_id = $1", &[&id]).await?;
         }
@@ -246,39 +269,39 @@ impl ShareService {
         let client = self.pool.get().await?;
         let row = client
             .query_opt(
-                "SELECT content_type, object_key FROM share_images WHERE share_id = $1 AND name = $2",
+                "SELECT content_type, object_key, size FROM share_images WHERE share_id = $1 AND name = $2",
                 &[&id, &name],
             )
             .await?;
         let Some(row) = row else { return Ok(None) };
+        drop(client);
+        let size: i64 = row.get("size");
+        if !(1..=content::MAX_EASEL_IMAGE_BYTES as i64).contains(&size) {
+            return Err(ApiError::status(502, "Invalid picture size"));
+        }
         let key: String = row.get("object_key");
-        let object = objects.get(&key).await.map_err(|error| {
+        let object = objects.get(&key, size as u64).await.map_err(|error| {
             tracing::warn!(error = format!("{error:#}"), "reading a shared Easel's picture failed");
             ApiError::status(502, "The picture could not be read")
         })?;
         Ok(object.map(|object| (row.get("content_type"), object)))
     }
 
-    /// Removes the objects queued for removal, in the background.
     pub fn remove_queued_objects_soon(&self) {
-        let (pool, objects) = (self.pool.clone(), self.objects.clone());
-        tokio::spawn(async move {
-            if let Err(error) = remove_queued_objects(&pool, objects.as_ref()).await {
-                tracing::warn!(error = format!("{error:#}"), "removing shared pictures will be retried");
-            }
-        });
+        self.cleanup.notify_one();
     }
 
-    /// Every ten minutes, the objects whose rows went with a link or an account, or whose removal failed.
-    pub fn remove_queued_objects_periodically(&self) -> impl std::future::Future<Output = ()> + Send + 'static {
-        let (pool, objects) = (self.pool.clone(), self.objects.clone());
-        async move {
-            let mut interval = tokio::time::interval(std::time::Duration::from_secs(600));
-            loop {
-                interval.tick().await;
-                if let Err(error) = remove_queued_objects(&pool, objects.as_ref()).await {
-                    tracing::warn!(error = format!("{error:#}"), "removing shared pictures will be retried");
-                }
+    /// One worker per server. Notifications coalesce, including while a cleanup is running.
+    pub async fn remove_queued_objects_periodically(self: Arc<Self>) {
+        let Some(objects) = &self.objects else { return };
+        let mut interval = tokio::time::interval(Duration::from_secs(600));
+        loop {
+            tokio::select! {
+                _ = interval.tick() => {},
+                _ = self.cleanup.notified() => {},
+            }
+            if let Err(error) = remove_queued_objects(&self.pool, objects).await {
+                tracing::warn!(error = format!("{error:#}"), "removing shared pictures will be retried");
             }
         }
     }
@@ -328,26 +351,29 @@ impl ShareService {
     }
 }
 
-/// Removes queued objects from the bucket, a batch at a time; a row goes only once its object is gone.
-pub async fn remove_queued_objects(pool: &Pool, objects: Option<&storage::ObjectStore>) -> anyhow::Result<usize> {
-    let Some(objects) = objects else { return Ok(0) };
-    let client = pool.get().await?;
-    let mut removed = 0;
+/// Claim one due object at a time, without holding a connection across the network call.
+/// A failed delete or a worker crash postpones only this key. DELETE is idempotent.
+async fn remove_queued_objects(pool: &Pool, objects: &storage::ObjectStore) -> anyhow::Result<()> {
     loop {
-        let keys: Vec<String> = client
-            .query("SELECT object_key FROM share_object_deletions ORDER BY queued_at LIMIT 100", &[])
+        let row = pool
+            .get()
             .await?
-            .iter()
-            .map(|row| row.get(0))
-            .collect();
-        if keys.is_empty() {
-            return Ok(removed);
+            .query_opt(
+                "UPDATE share_object_deletions SET queued_at = now() + interval '10 minutes'
+                 WHERE object_key = (
+                     SELECT object_key FROM share_object_deletions WHERE queued_at <= now()
+                     ORDER BY queued_at, object_key LIMIT 1 FOR UPDATE SKIP LOCKED
+                 ) RETURNING object_key",
+                &[],
+            )
+            .await?;
+        let Some(row) = row else { return Ok(()) };
+        let key: String = row.get(0);
+        if let Err(error) = objects.delete(&key).await {
+            tracing::warn!(error = format!("{error:#}"), "removing a shared picture will be retried");
+            continue;
         }
-        for key in &keys {
-            objects.delete(key).await?;
-            client.execute("DELETE FROM share_object_deletions WHERE object_key = $1", &[key]).await?;
-            removed += 1;
-        }
+        pool.get().await?.execute("DELETE FROM share_object_deletions WHERE object_key = $1", &[&key]).await?;
     }
 }
 

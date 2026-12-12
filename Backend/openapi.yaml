@@ -358,6 +358,41 @@ paths:
           description: Removed.
         default:
           $ref: "#/components/responses/Error"
+  /s/{id}/images/{name}:
+    get:
+      operationId: readShareImage
+      description: Stream a picture by shared link and name. Each client IP can request 60 pictures at once and regains two requests per second.
+      tags: [Shares]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[a-zA-Z0-9]{10}$'
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+            pattern: '^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$'
+      responses:
+        "200":
+          description: The current picture with caching disabled.
+          content:
+            "image/*":
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: The link or picture does not exist.
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
+        default:
+          $ref: "#/components/responses/Error"
   /appcast.xml:
     get:
       operationId: getAppcast

@@ -11,6 +11,7 @@ export const stubCredentials = { keyID: "stub-key-id", secret: "stub-secret", bu
 export type S3Stub = {
   url: string;
   objects: Map<string, { body: Buffer; contentType: string }>;
+  faults: { failAfterPut?: number; failDelete?: string; redirectGet?: string };
   environment: Record<string, string>;
   stop: () => Promise<void>;
 };
@@ -30,6 +31,7 @@ function signatureIsValid(request: IncomingMessage, path: string, body: Buffer):
   const amzDate = String(request.headers["x-amz-date"] ?? "");
   const names = signedHeaders.split(";");
   if (!names.includes("host") || !names.includes("x-amz-date")) return false;
+  if (request.method === "PUT" && (!names.includes("x-amz-acl") || request.headers["x-amz-acl"] !== "private")) return false;
   const canonicalHeaders = names.map((name) => `${name}:${String(request.headers[name] ?? "").trim()}\n`).join("");
   const canonicalPath = path.replace(/[^A-Za-z0-9\-._~/]/g, (character) =>
     [...Buffer.from(character)].map((byte) => `%${byte.toString(16).toUpperCase().padStart(2, "0")}`).join(""));
@@ -43,11 +45,16 @@ function signatureIsValid(request: IncomingMessage, path: string, body: Buffer):
 
 export async function startS3Stub(): Promise<S3Stub> {
   const objects = new Map<string, { body: Buffer; contentType: string }>();
+  const faults: S3Stub["faults"] = {};
   const server = createServer(async (request, response) => {
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(chunk as Buffer);
     const body = Buffer.concat(chunks);
     const path = decodeURIComponent(new URL(request.url ?? "/", "http://stub").pathname);
+    if (path === "/redirect-target") {
+      response.writeHead(200, { "content-length": 12 }).end("wrong origin");
+      return;
+    }
     const prefix = `/${stubCredentials.bucket}/`;
     if (!path.startsWith(prefix) || !signatureIsValid(request, new URL(request.url ?? "/", "http://stub").pathname, body)) {
       response.writeHead(403).end("SignatureDoesNotMatch");
@@ -57,9 +64,18 @@ export async function startS3Stub(): Promise<S3Stub> {
     switch (request.method) {
       case "PUT":
         objects.set(key, { body, contentType: String(request.headers["content-type"] ?? "application/octet-stream") });
+        // The client cannot tell whether a failed PUT reached storage.
+        if (faults.failAfterPut && --faults.failAfterPut === 0) {
+          response.writeHead(503).end();
+          return;
+        }
         response.writeHead(200).end();
         return;
       case "GET": {
+        if (faults.redirectGet) {
+          response.writeHead(307, { location: faults.redirectGet }).end();
+          return;
+        }
         const object = objects.get(key);
         if (!object) {
           response.writeHead(404).end("NoSuchKey");
@@ -69,6 +85,10 @@ export async function startS3Stub(): Promise<S3Stub> {
         return;
       }
       case "DELETE":
+        if (faults.failDelete === key) {
+          response.writeHead(503).end();
+          return;
+        }
         objects.delete(key);
         response.writeHead(204).end();
         return;
@@ -81,6 +101,7 @@ export async function startS3Stub(): Promise<S3Stub> {
   return {
     url,
     objects,
+    faults,
     environment: {
       OPENARC_SHARES_S3_ENDPOINT: url,
       OPENARC_SHARES_S3_BUCKET: stubCredentials.bucket,

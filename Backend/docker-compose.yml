@@ -31,6 +31,11 @@ services:
       JWT_AUDIENCE: ${JWT_AUDIENCE:-openarc-clients}
       CORS_ORIGIN: ${CORS_ORIGIN:-}
       OPENARC_SHARE_BASE_URL: ${OPENARC_SHARE_BASE_URL:-https://openarc.su}
+      OPENARC_SHARES_S3_ENDPOINT:
+      OPENARC_SHARES_S3_BUCKET:
+      OPENARC_SHARES_S3_REGION:
+      OPENARC_SHARES_S3_KEY_ID:
+      OPENARC_SHARES_S3_SECRET:
     depends_on:
       postgres:
         condition: service_healthy
