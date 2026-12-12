@@ -1312,6 +1312,23 @@ SCENARIO: list[dict] = [
      "pointer": True},
     {"name": "command-bar-search-menu", "menu": "browser.command.search-menu", "menu_press": True, "pointer": True},
     {"name": "command-bar-pages-closed", "keys": ["escape"], "settle": 0.6},
+    # Actions on things by name: a Space's name offers Focus on it and Move to Today in it, the Space in a chip with
+    # its icon, a folder's to pin the tab into it or open it; "Open Settings" panes by name; "focus on work" goes, as
+    # its top hit; Option-Command-Left comes back.
+    {"name": "command-bar-named-open", "keys": ["cmd", "t"], "settle": 0.8},
+    {"name": "command-bar-named", "type": "work", "settle": 1.2},
+    {"name": "command-bar-named-closed", "keys": ["escape"], "settle": 0.6},
+    {"name": "command-bar-named-settings-open", "keys": ["cmd", "t"], "settle": 0.8},
+    {"name": "command-bar-named-settings", "type": "settings adv", "settle": 1.2},
+    {"name": "command-bar-named-settings-closed", "keys": ["escape"], "settle": 0.6},
+    # "split" stays a search first, the split commands right under it, ahead of the engine's suggestions.
+    {"name": "command-bar-split-open", "keys": ["cmd", "t"], "settle": 0.8},
+    {"name": "command-bar-split", "type": "split", "settle": 1.5},
+    {"name": "command-bar-split-closed", "keys": ["escape"], "settle": 0.6},
+    {"name": "command-bar-go-to-space-open", "keys": ["cmd", "t"], "settle": 0.8},
+    {"name": "command-bar-go-to-space", "type": "focus on work", "settle": 1.2},
+    {"name": "command-bar-went-to-space", "keys": ["return"], "settle": 1.5},
+    {"name": "command-bar-back-from-space", "keys": ["alt", "cmd", "left"], "settle": 1.5},
     # Instant answers above the list: a sum and a unit conversion, worked out as they are typed.
     {"name": "answer-open", "keys": ["cmd", "t"], "settle": 0.8},
     {"name": "answer-sum", "type": "12*(3+4)", "settle": 1.2},

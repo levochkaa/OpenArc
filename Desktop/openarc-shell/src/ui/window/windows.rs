@@ -1740,7 +1740,7 @@ pub(crate) fn front_suggestions(query: &str, cx: &App) -> Vec<crate::ui::command
     let Some(front) = front(cx) else { return Vec::new() };
     front
         .read(cx)
-        .map(|view| view.suggestions(&crate::ui::command_bar::CommandBarMode::NewTab, query))
+        .map(|view| view.suggestions(&crate::ui::command_bar::CommandBarMode::NewTab, query, false))
         .unwrap_or_default()
 }
 
@@ -2104,7 +2104,7 @@ impl BrowserWindow {
         cx: &App,
     ) -> Vec<crate::ui::command_bar::Suggestion> {
         use crate::ui::command_bar::{MAXIMUM_VISIBLE_SUGGESTIONS, OpenKind, Suggestion};
-        let mut suggestions = self.suggestions(mode, query);
+        let mut suggestions = self.suggestions(mode, query, true);
         if !self.windows.blank || !query.is_empty() {
             return suggestions;
         }
@@ -2117,7 +2117,10 @@ impl BrowserWindow {
         let Some(profile) = profile else { return suggestions };
         let url_of = |suggestion: &Suggestion| match suggestion {
             Suggestion::Open { url, .. } | Suggestion::SwitchToTab { url, .. } => Some(url.clone()),
-            Suggestion::Note { .. } | Suggestion::Command { .. } | Suggestion::Ask { .. } => None,
+            Suggestion::Note { .. }
+            | Suggestion::Command { .. }
+            | Suggestion::Named { .. }
+            | Suggestion::Ask { .. } => None,
         };
         let mut seen: std::collections::HashSet<String> = suggestions.iter().filter_map(url_of).collect();
         let others = profile.read(cx).session.recent_tabs(MAXIMUM_VISIBLE_SUGGESTIONS);
@@ -2334,8 +2337,10 @@ impl BrowserWindow {
     ) {
         let shown_before = self.session.shown_tab().map(|tab| tab.id().to_owned());
         let space_before = self.session.selected_space().id.clone();
+        let profiles = self.session.tab_profiles();
         self.session.follow_peer(snapshot, today);
         self.select_download_profile(cx);
+        let changed_profile = self.unload_changed_profiles(&profiles);
         // Max acts on the person's changes in this window, not on what another window or device changed.
         self.max_note_placements();
         let gone: Vec<TabId> = self.pages.keys().filter(|tab| self.session.tab(tab).is_none()).cloned().collect();
@@ -2360,7 +2365,7 @@ impl BrowserWindow {
         {
             self.session.select_tab(&next);
         }
-        if self.session.shown_tab().map(|tab| tab.id().to_owned()) != shown_before {
+        if changed_profile || self.session.shown_tab().map(|tab| tab.id().to_owned()) != shown_before {
             self.show_current_tab(window, cx);
         }
         self.schedule_store(cx);

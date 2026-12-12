@@ -34,6 +34,10 @@ final class BrowserCommandSuggestionNSView: NSButton {
     private let detail = NSTextField(labelWithString: "")
     private let badge = BrowserNativeSurface()
     private let badgeLabel = NSTextField(labelWithString: "")
+    /// A Space's actions name it in a chip with its icon after their words ("Focus on [icon Work]").
+    private let chip = BrowserNativeSurface()
+    private let chipIcon = NSImageView()
+    private let chipLabel = NSTextField(labelWithString: "")
     private let removeButton = BrowserCommandSuggestionRemoveButton()
     private var isRemovable = false
     private var hovered = false {
@@ -64,6 +68,14 @@ final class BrowserCommandSuggestionNSView: NSButton {
         badge.cornerRadius = 5
         badge.fillColor = Self.badgeFill
         badge.addSubview(badgeLabel)
+        chip.cornerRadius = 5
+        chip.strokeWidth = 0
+        chip.fillColor = Self.badgeFill
+        chipLabel.font = .systemFont(ofSize: 12, weight: .medium)
+        chipLabel.lineBreakMode = .byTruncatingTail
+        chipIcon.imageScaling = .scaleProportionallyUpOrDown
+        chip.addSubview(chipIcon)
+        chip.addSubview(chipLabel)
         icon.imageScaling = .scaleProportionallyUpOrDown
         switchLabel.font = .systemFont(ofSize: 13, weight: .medium)
         switchLabel.stringValue = BrowserStrings.commandBarSwitchToTab
@@ -72,7 +84,7 @@ final class BrowserCommandSuggestionNSView: NSButton {
         switchTile.addSubview(switchArrow)
         switchArrow.image = NSImage(systemSymbolName: "arrow.right", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 13, weight: .medium))
-        for view in [icon, primary, detail, badge, switchLabel, switchTile] {
+        for view in [icon, primary, detail, badge, switchLabel, switchTile, chip] {
             view.setAccessibilityElement(false)
             addSubview(view)
         }
@@ -163,7 +175,7 @@ final class BrowserCommandSuggestionNSView: NSButton {
         let x: CGFloat = 41
         let available = max(bounds.width - padding - x - (trailingWidth > 0 ? trailingWidth + spacing : 0), 0)
         let hasDetail = !detail.stringValue.isEmpty
-        let titleWidth = min(textWidth(primary), hasDetail ? available * 0.72 : available)
+        let titleWidth = min(textWidth(primary), hasDetail || !chip.isHidden ? available * 0.72 : available)
         primary.frame = NSRect(x: x, y: (bounds.height - 20) / 2 + 0.5, width: titleWidth, height: 20)
         detail.frame = NSRect(
             x: primary.frame.maxX,
@@ -171,7 +183,13 @@ final class BrowserCommandSuggestionNSView: NSButton {
             width: max(available - titleWidth, 0),
             height: 16,
         )
-        detail.isHidden = !hasDetail
+        detail.isHidden = !hasDetail || !chip.isHidden
+        if !chip.isHidden {
+            let chipWidth = min(textWidth(chipLabel) + 12 + 16, max(available - titleWidth - 6, 0))
+            chip.frame = NSRect(x: primary.frame.maxX + 6, y: (bounds.height - 22) / 2, width: chipWidth, height: 22)
+            chipIcon.frame = NSRect(x: 6, y: 5, width: 12, height: 12)
+            chipLabel.frame = NSRect(x: 22, y: 3, width: max(chipWidth - 26, 0), height: 16)
+        }
     }
 
     /// `selectionColor` fills the selected row, white on it, for a site search.
@@ -200,7 +218,18 @@ final class BrowserCommandSuggestionNSView: NSButton {
             : selected ? BrowserChromeColors.commandBarRowSelectedText : BrowserChromeColors.commandBarRowText
         detail.textColor = tinted ? NSColor.white.withAlphaComponent(0.75) : BrowserChromeColors.commandBarRowDetail
         title = suggestion.displayText
-        primary.stringValue = isAsk ? suggestion.detailText ?? "" : suggestion.displayText
+        let chipped = suggestion.namedAction.flatMap { action in action.chipIcon.map { (action, $0) } }
+        chip.isHidden = chipped == nil
+        if let (action, chipIconName) = chipped {
+            chipLabel.stringValue = action.name
+            chipLabel.textColor = tinted ? .white : BrowserChromeColors.commandBarRowDetail
+            chipIcon.image = BrowserIconImage.image(named: chipIconName, pointSize: 11, weight: .semibold)
+            chipIcon.contentTintColor = tinted ? .white : BrowserChromeColors.commandBarRowText
+            chip.fillColor = tinted ? NSColor.white.withAlphaComponent(0.2) : Self.badgeFill
+        }
+        primary.stringValue = isAsk
+            ? suggestion.detailText ?? ""
+            : chipped.map(\.0.label) ?? suggestion.displayText
         // "Title — address", the address after a dash.
         detail.stringValue = isAsk ? "" : suggestion.detailText.map { "— " + $0 } ?? ""
         badgeLabel.stringValue = suggestion.shortcut?.displayText ?? ""

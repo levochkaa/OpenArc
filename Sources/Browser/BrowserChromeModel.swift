@@ -709,6 +709,9 @@ enum BrowserWindowMode: Equatable {
 
     /// Where the keyboard is in this window, for Exit's Escape; nil while the window is not the key window.
     var escapeTarget: () -> CoreEscapeTarget? = { nil }
+    let tabDriver: BrowserTabDriving
+    let extensionManager: any BrowserExtensionManaging
+    private(set) var closingTabIDs = Set<String>()
 
     /// The core's copy of `tabs`, and the tabs it was last brought up to date with.
     private let coreTabList = CoreTabList()
@@ -734,13 +737,11 @@ enum BrowserWindowMode: Equatable {
     /// Tabs whose video was sent to Picture in Picture on leaving them.
     private var pictureInPictureTabIDs = Set<String>()
 
-    private let tabDriver: BrowserTabDriving
     private let sessionPreferencesStore: BrowserSessionPreferencesStoring
     private let newTabURLString: String?
     private let commandBarSuggestionProvider: BrowserSuggestionProviding
     private let navigationResolver: BrowserNavigationResolver
     private let historyStore: BrowserHistorySearching
-    private let extensionManager: any BrowserExtensionManaging
     private let extensionSidePanelDriver: (any BrowserExtensionSidePanelDriving)?
     private let extensionActionPopupDriver: (any BrowserExtensionActionPopupDriving)?
     private let syncCoordinator: BrowserSyncCoordinating?
@@ -755,7 +756,6 @@ enum BrowserWindowMode: Equatable {
     private var hasDeferredStarterTab = false
     /// Only a fresh Today tab can go away with its first download. Session restores never enter this set.
     private var firstNavigationTabIDs = Set<String>()
-    private var closingTabIDs = Set<String>()
     private var pendingTabCloseRequests = [String: PendingTabCloseRequest]()
     private var isCompletingTabClose = false
     private var localAutomaticArchiveCandidates = [LocalAutomaticArchiveCandidate]()
@@ -5803,7 +5803,9 @@ enum BrowserWindowMode: Equatable {
             suggestionProvider: commandBarSuggestionProvider,
             navigationResolver: resolver,
             localSuggestionProvider: { [weak self] query, maximumCount in
-                let suggestions = self?.localCommandSuggestions(for: query, maximumCount: maximumCount) ?? []
+                let suggestions = self?.localCommandSuggestions(
+                    for: query, maximumCount: maximumCount, includeNamedActions: !forLittleWindow,
+                ) ?? []
                 return forLittleWindow ? suggestions.map(Self.pageSuggestion(forTabSuggestion:)) : suggestions
             },
             remoteSuggestionsEnabledProvider: { [weak self] in
@@ -5848,6 +5850,7 @@ enum BrowserWindowMode: Equatable {
             },
         )
         if !forLittleWindow {
+            model.namedActionHandler = { [weak self] action in self?.performNamedAction(action) }
             let preferences = userPreferencesStore
             model.searchEngineChoice = (
                 current: { preferences.searchEngine },
@@ -7163,7 +7166,11 @@ enum BrowserWindowMode: Equatable {
 
     /// Pages first, then commands and actions, each with a budget of its
     /// own, so a word many commands share leaves room for pages.
-    private func localCommandSuggestions(for query: String, maximumCount: Int) -> [BrowserCommandSuggestion] {
+    private func localCommandSuggestions(
+        for query: String,
+        maximumCount: Int,
+        includeNamedActions: Bool,
+    ) -> [BrowserCommandSuggestion] {
         let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedQuery.isEmpty, maximumCount > 0 else {
             return []
@@ -7199,7 +7206,12 @@ enum BrowserWindowMode: Equatable {
         }
 
         let maximumActions = 6
-        var actions = commandActionSuggestions(for: trimmedQuery, maximumCount: maximumActions)
+        // Actions on things the text names (Focus on Work, Pin to Reading) before the app's commands, those found by
+        // their verb alone (Undo Close Tab for "undo") after them.
+        let named = includeNamedActions ? namedActionSuggestions(for: trimmedQuery, maximumCount: maximumActions) : []
+        var actions = named.filter { $0.namedAction?.namesTarget == true }
+        actions += commandActionSuggestions(for: trimmedQuery, maximumCount: maximumActions - actions.count)
+        actions += named.filter { $0.namedAction?.namesTarget != true }.prefix(max(maximumActions - actions.count, 0))
         actions += BrowserPlugins.shared
             .commandSuggestions(matching: trimmedQuery)
             .prefix(max(maximumActions - actions.count, 0))

@@ -348,6 +348,7 @@ pub(crate) mod media;
 pub(crate) mod menu_commands;
 mod mini_player;
 mod mouse_buttons;
+mod named_actions;
 mod notes;
 pub(crate) mod page_extras;
 mod page_fullscreen;
@@ -453,6 +454,7 @@ pub struct BrowserWindow {
     editor_exits: HashMap<PageId, (String, bool)>,
     /// Delete took the command bar's completion off the typed text: its search comes first.
     command_bar_completion_removed: bool,
+    command_bar_field: String,
     /// The window profile's extensions and the ones pinned beside Copy Link, read again as the window comes forward.
     extensions: Vec<crate::extensions::Extension>,
     pinned_extensions: Vec<crate::extensions::Extension>,
@@ -785,6 +787,7 @@ impl BrowserWindow {
             closing: HashMap::new(),
             editor_exits: HashMap::new(),
             command_bar_completion_removed: false,
+            command_bar_field: String::new(),
             extensions: Vec::new(),
             pinned_extensions: Vec::new(),
             extension_cycle: None,
@@ -2805,6 +2808,7 @@ impl BrowserWindow {
         let events = cx.subscribe_in(&bar, window, |this, bar, event: &CommandBarEvent, window, cx| match event {
             CommandBarEvent::QueryChanged(query) => {
                 let mode = bar.read(cx).mode.clone();
+                this.command_bar_field = bar.read(cx).field(cx);
                 this.command_bar_completion_removed = bar.read(cx).completion_removed(cx);
                 let suggestions = this.suggestions_here(&mode, query, cx);
                 bar.update(cx, |bar, cx| bar.set_suggestions(suggestions, cx));
@@ -2837,6 +2841,7 @@ impl BrowserWindow {
         };
         let query = bar.read(cx).query(cx);
         let mode = bar.read(cx).mode.clone();
+        self.command_bar_field = bar.read(cx).field(cx);
         self.command_bar_completion_removed = false;
         let suggestions = self.suggestions_here(&mode, &query, cx);
         bar.update(cx, |bar, cx| bar.set_suggestions(suggestions, cx));
@@ -2951,7 +2956,7 @@ impl BrowserWindow {
     }
 
     /// What typed text would open: its address or a search, then open tabs that match it.
-    fn suggestions(&self, mode: &CommandBarMode, query: &str) -> Vec<Suggestion> {
+    fn suggestions(&self, mode: &CommandBarMode, query: &str, in_window: bool) -> Vec<Suggestion> {
         // The address the bar opened with, unedited: that page, then the latest ones.
         if let CommandBarMode::Location(tab) = mode
             && let Some(page) = self.session.tab(tab)
@@ -2991,12 +2996,12 @@ impl BrowserWindow {
                 })
                 .collect();
         }
-        self.typed_suggestions(mode, query)
+        self.typed_suggestions(mode, query, in_window)
     }
 
     /// The list for typed text, as the AppKit interface makes it: the text's own page or search, open tabs that
     /// match it, and the search engine's suggestions, put in order by the Rust core (`core_command_bar_assemble`).
-    fn typed_suggestions(&self, mode: &CommandBarMode, query: &str) -> Vec<Suggestion> {
+    fn typed_suggestions(&self, mode: &CommandBarMode, query: &str, in_window: bool) -> Vec<Suggestion> {
         use openarc_core::{
             command_bar::{
                 CoreCommandBarInput, CoreCommandSuggestion, CoreCommandSuggestionKind, CoreCommandSuggestionSource,
@@ -3117,8 +3122,27 @@ impl BrowserWindow {
                 local.push(suggestion(CoreCommandSuggestionKind::History, page.title, page.url_string, Vec::new()));
             }
         }
-        // The app's commands, then those of plugins that are on, as actions after the pages, six at most.
-        let app_commands = self.command_rows(query);
+        // Actions on things the text names (Focus on Work, Pin to Reading) first, then the app's commands, then the
+        // actions found by their verb alone (Undo Close Tab for "undo"), then those of plugins that are on, as
+        // actions after the pages, six at most.
+        let named = if in_window { self.named_action_rows(query, 6) } else { Vec::new() };
+        let (named_first, named_after): (Vec<_>, Vec<_>) = named.into_iter().partition(|action| action.names_target);
+        let mut app_commands = self.command_rows(query);
+        app_commands.truncate(6usize.saturating_sub(named_first.len()));
+        let named_after: Vec<_> =
+            named_after.into_iter().take(6usize.saturating_sub(named_first.len() + app_commands.len())).collect();
+        let named: Vec<_> = named_first.into_iter().chain(named_after).collect();
+        let named_row = |index: usize, action: &openarc_core::command_actions::CoreNamedAction| CoreCommandSuggestion {
+            is_action: true,
+            ..suggestion(
+                CoreCommandSuggestionKind::Command,
+                action.title.clone(),
+                openarc_core::command_actions::named_action_row(index as u32),
+                Vec::new(),
+            )
+        };
+        let first_count = named.iter().take_while(|action| action.names_target).count();
+        local.extend(named.iter().take(first_count).enumerate().map(|(index, action)| named_row(index, action)));
         local.extend(app_commands.iter().map(|command| CoreCommandSuggestion {
             is_action: true,
             ..suggestion(
@@ -3128,8 +3152,9 @@ impl BrowserWindow {
                 Vec::new(),
             )
         }));
+        local.extend(named.iter().enumerate().skip(first_count).map(|(index, action)| named_row(index, action)));
         let mut plugin_commands = crate::plugins::command_rows(query);
-        plugin_commands.truncate(6usize.saturating_sub(app_commands.len()));
+        plugin_commands.truncate(6usize.saturating_sub(app_commands.len() + named.len()));
         local.extend(plugin_commands.iter().map(|command| CoreCommandSuggestion {
             is_action: true,
             ..suggestion(
@@ -3141,7 +3166,7 @@ impl BrowserWindow {
         }));
         // Then new documents and the internal pages (Open Settings…) the text names, as actions too, up to six in
         // all, each with its address after its name.
-        let room = 6usize.saturating_sub(app_commands.len() + plugin_commands.len());
+        let room = 6usize.saturating_sub(app_commands.len() + named.len() + plugin_commands.len());
         for (title, url, detail) in menu_commands::command_rows::document_and_page_rows(query).into_iter().take(room) {
             if let Some(detail) = detail {
                 details.insert(url.clone(), detail);
@@ -3168,8 +3193,8 @@ impl BrowserWindow {
             .collect();
         let rows = command_bar_assemble(CoreCommandBarInput {
             query: query.to_owned(),
-            field: query.to_owned(),
-            completion_removed: self.command_bar_completion_removed,
+            field: if in_window { self.command_bar_field.clone() } else { query.to_owned() },
+            completion_removed: in_window && self.command_bar_completion_removed,
             local: local.clone(),
             primary: primary.clone(),
             ai_search: self.asks_chat(query).then(|| CoreCommandSuggestion {
@@ -3199,6 +3224,13 @@ impl BrowserWindow {
                         let detail =
                             notes.iter().find(|(note, _, _)| *note == id).and_then(|(_, _, detail)| detail.clone());
                         Suggestion::Note { note: id, title: chosen.display_text.clone(), detail }
+                    }
+                    CoreCommandSuggestionKind::Command
+                        if chosen.resolved_url.starts_with(openarc_core::command_actions::ROW_PREFIX) =>
+                    {
+                        let index = openarc_core::command_actions::named_action_index(chosen.resolved_url.clone())?;
+                        let action = named.get(index as usize)?.clone();
+                        Suggestion::Named { symbol: named_actions::symbol(action.kind), action }
                     }
                     CoreCommandSuggestionKind::Command
                         if chosen.resolved_url.starts_with(menu_commands::command_rows::ROW_PREFIX) =>
@@ -3290,6 +3322,7 @@ impl BrowserWindow {
         let bar = open.bar.clone();
         let mode = bar.read(cx).mode.clone();
         let query = bar.read(cx).query(cx);
+        self.command_bar_field = bar.read(cx).field(cx);
         self.command_bar_completion_removed = bar.read(cx).completion_removed(cx);
         let suggestions = self.suggestions_here(&mode, &query, cx);
         bar.update(cx, |bar, cx| bar.set_suggestions(suggestions, cx));
@@ -3298,6 +3331,7 @@ impl BrowserWindow {
 
     fn close_command_bar(&mut self, cx: &mut Context<Self>) -> Option<OpenCommandBar> {
         let open = self.command_bar.take()?;
+        self.command_bar_field.clear();
         open.bar.update(cx, |bar, cx| bar.hide_tooltip(cx));
         if let Some(popup) = open.popup {
             popup.update(cx, |_, popup, _| popup.remove_window()).ok();
@@ -3319,6 +3353,7 @@ impl BrowserWindow {
             return;
         }
         self.pending_split_anchor = None;
+        self.pending_split_place = None;
         self.open_instant_links(&suggestion, window, cx);
         self.focus_page(window, cx);
     }
@@ -3330,6 +3365,9 @@ impl BrowserWindow {
         };
         let mode = open.bar.read(cx).mode.clone();
         self.close_library(cx);
+        if !matches!(suggestion, Suggestion::Open { .. } | Suggestion::SwitchToTab { .. }) {
+            self.pending_split_place = None;
+        }
         match suggestion {
             Suggestion::Open { url, .. } => match mode {
                 CommandBarMode::Location(tab) => {
@@ -3380,6 +3418,12 @@ impl BrowserWindow {
                 self.pending_split_anchor = None;
                 crate::plugins::run_from_window(&plugin, &command, None, cx);
             }
+            Suggestion::Named { action, .. } => {
+                self.pending_split_anchor = None;
+                self.focus_page(window, cx);
+                self.perform_named_action(action, window, cx);
+                return;
+            }
             Suggestion::SwitchToTab { tab, .. } => match self.pending_split_anchor.take() {
                 Some(anchor) if self.session.can_open_in_split(&tab, &anchor) => {
                     match self.pending_split_place.take() {
@@ -3392,7 +3436,10 @@ impl BrowserWindow {
                     }
                     self.show_current_tab(window, cx);
                 }
-                _ => self.select_tab(&tab, window, cx),
+                _ => {
+                    self.pending_split_place = None;
+                    self.select_tab(&tab, window, cx);
+                }
             },
         }
         self.focus_page(window, cx);

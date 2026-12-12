@@ -70,6 +70,11 @@ impl BrowserWindow {
             }
             return;
         }
+        self.undo_browser_step(redo, window, cx);
+    }
+
+    /// An explicit command bar row names a browser step even when the page has an editable selection.
+    pub(super) fn undo_browser_step(&mut self, redo: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(entry) = self.session.take_undo(redo) else { return };
         let inverse = self.perform_undo_step(entry.step.clone(), window, cx);
         self.session.finish_undo(redo, &entry, inverse);
@@ -112,7 +117,9 @@ impl BrowserWindow {
                 Some(UndoStep::Close { tab: id, archives: closed.archive_id.is_some() })
             }
             UndoStep::Arrange { target, changed } => {
+                let before = self.session.tab_profiles();
                 self.session.apply_arrangement(&target, &changed);
+                self.unload_changed_profiles(&before);
                 Some(UndoStep::Arrange { target: changed, changed: target })
             }
             UndoStep::ReopenPeek { tab, directory, url } => {

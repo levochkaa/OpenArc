@@ -144,6 +144,9 @@ pub enum Suggestion {
     /// A command on a tile with its symbol: a plugin's (`crate::plugins`), its title and the plugin's after a dash,
     /// or the app's own (an empty `plugin`, its ID as `command`) with its shortcut on a badge at the row's end.
     Command { plugin: String, command: String, title: String, detail: String, symbol: String, shortcut: Option<String> },
+    /// An action on a thing by name (Go to a Space, Pin to a folder, Undo the named step…), on a tile with its
+    /// symbol, as the Rust core's `command_actions` finds it.
+    Named { action: openarc_core::command_actions::CoreNamedAction, symbol: &'static str },
     /// Ask in Chat: a new chat that starts with the typed text, once the person signed in to the chat (macOS).
     Ask { prompt: String },
 }
@@ -233,6 +236,9 @@ pub fn row_id(suggestion: &Suggestion) -> String {
             ("command", "", title, format!("openarc-plugin-command:{plugin}/{command}"), "")
         }
         Suggestion::Ask { prompt } => ("aiSearch", "", "Ask in Chat", ask_url(prompt), ""),
+        Suggestion::Named { action, .. } => {
+            ("command", "", &action.title, openarc_core::command_actions::named_action_identity(action.clone()), "")
+        }
     };
     format!("{kind}|{command}|{title}|{url}|{tab}")
 }
@@ -248,7 +254,7 @@ fn field_text(suggestion: &Suggestion) -> Option<String> {
         Suggestion::Open { title, kind: OpenKind::Url, detail, .. } => detail.is_none().then(|| title.clone()),
         Suggestion::SwitchToTab { url, title, .. } => Some(address(url, title)),
         Suggestion::Note { title, .. } => Some(title.clone()),
-        Suggestion::Command { .. } | Suggestion::Ask { .. } => None,
+        Suggestion::Command { .. } | Suggestion::Named { .. } | Suggestion::Ask { .. } => None,
     }
 }
 
@@ -409,8 +415,12 @@ impl CommandBar {
         }
     }
 
+    pub fn field(&self, cx: &App) -> String {
+        self.typed.as_deref().unwrap_or_else(|| self.input.read(cx).text()).to_owned()
+    }
+
     pub fn query(&self, cx: &App) -> String {
-        self.typed.as_deref().unwrap_or_else(|| self.input.read(cx).text()).trim().to_owned()
+        self.field(cx).trim().to_owned()
     }
 
     /// Whether Delete just took the completion off the typed text, so the list puts the search first.
@@ -471,7 +481,14 @@ impl CommandBar {
     }
 
     pub fn set_suggestions(&mut self, suggestions: Vec<Suggestion>, cx: &mut Context<Self>) {
-        self.selected = self.selected.min(suggestions.len().saturating_sub(1));
+        self.selected = if self.chosen {
+            self.suggestions
+                .get(self.selected)
+                .and_then(|old| suggestions.iter().position(|row| row_id(row) == row_id(old)))
+                .unwrap_or(0)
+        } else {
+            0
+        };
         self.suggestions = suggestions;
         self.reveal_selected();
         self.show_chosen(cx);
@@ -650,11 +667,13 @@ impl CommandBar {
         let page_icon = match suggestion {
             Suggestion::SwitchToTab { url, .. } => favicons::shown_icon(url),
             Suggestion::Open { url, kind, .. } if !kind.is_search() => favicons::shown_icon(url),
-            Suggestion::Open { .. } | Suggestion::Note { .. } | Suggestion::Command { .. } | Suggestion::Ask { .. } => {
-                None
-            }
+            Suggestion::Open { .. }
+            | Suggestion::Note { .. }
+            | Suggestion::Command { .. }
+            | Suggestion::Named { .. }
+            | Suggestion::Ask { .. } => None,
         };
-        let tiled = matches!(suggestion, Suggestion::Command { .. });
+        let tiled = matches!(suggestion, Suggestion::Command { .. } | Suggestion::Named { .. });
         // An app command's shortcut on a badge at the row's end: 11 pt semibold, 7 pt inside a 22 pt pill.
         let badge = match suggestion {
             Suggestion::Command { shortcut: Some(shortcut), .. } => Some(shortcut.clone()),
@@ -670,6 +689,13 @@ impl CommandBar {
                 symbol.as_str(),
                 title.clone(),
                 if detail.is_empty() { String::new() } else { format!("— {detail}") },
+                false,
+            ),
+            // A Space's action: its words, then the Space in a chip with its icon.
+            Suggestion::Named { action, symbol } => (
+                *symbol,
+                if action.chip_icon.is_some() { action.label.clone() } else { action.title.clone() },
+                action.detail.as_ref().map(|detail| format!("— {detail}")).unwrap_or_default(),
                 false,
             ),
             // "Title — address" for a bookmark or a visited page; the typed text's own page shows only its address.
@@ -696,18 +722,28 @@ impl CommandBar {
         let removable = Self::removable(suggestion);
         let group: gpui::SharedString = format!("browser.command.suggestion-row.{index}").into();
         let cross = symbol("xmark", 11., Weight::Semibold);
+        let chip = match suggestion {
+            Suggestion::Named { action, .. } => action.chip_icon.clone().map(|icon| (action.name.clone(), icon)),
+            _ => None,
+        };
         // The row's detail, which AppKit gives as its help.
         let help = match suggestion {
             Suggestion::Open { detail, .. } | Suggestion::Note { detail, .. } => detail.clone(),
             Suggestion::Command { detail, .. } => Some(detail.clone()).filter(|detail| !detail.is_empty()),
+            Suggestion::Named { action, .. } => action.detail.clone(),
             Suggestion::SwitchToTab { .. } => None,
             Suggestion::Ask { prompt } => Some(prompt.clone()),
+        };
+        let identity = row_id(suggestion);
+        let label = match suggestion {
+            Suggestion::Named { action, .. } => action.title.clone(),
+            _ => title.clone(),
         };
         div()
             .id(("suggestion", index))
             .role(Role::Button)
-            .accessibility_id(format!("browser.command.suggestion.{}", row_id(suggestion)))
-            .aria_label(title.clone())
+            .accessibility_id(format!("browser.command.suggestion.{identity}"))
+            .aria_label(label)
             .when_some(help, |row, help| row.aria_description(help))
             .relative()
             .h(ROW_HEIGHT)
@@ -717,7 +753,9 @@ impl CommandBar {
             .when(!selected, |row| row.hover(|style| style.bg(theme.command_bar_suggestion_selected)))
             .group(group.clone())
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.selected = index;
+                // A remote refresh may have moved or removed the pressed row.
+                let Some(current) = this.suggestions.iter().position(|row| row_id(row) == identity) else { return };
+                this.selected = current;
                 this.answer_selected = false;
                 this.confirm(cx);
             }))
@@ -814,6 +852,49 @@ impl CommandBar {
                             .text_color(if selected { white } else { theme.command_bar_row_text })
                             .child(title),
                     )
+                    .when_some(chip, |line, (name, icon)| {
+                        let color = if selected { white } else { theme.command_bar_row_text };
+                        line.child(
+                            div()
+                                .ml(px(6.))
+                                .h(px(22.))
+                                .px(px(6.))
+                                .flex()
+                                .flex_shrink(1.)
+                                .min_w_0()
+                                .items_center()
+                                .gap(px(4.))
+                                .rounded(px(5.))
+                                .bg(if selected {
+                                    gpui::Rgba { a: 0.2, ..white }
+                                } else {
+                                    theme.command_bar_panel_border
+                                })
+                                .child(
+                                    div()
+                                        .flex_none()
+                                        .size(px(12.))
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .child(crate::ui::icon_picker::icon(&icon, 11., Weight::Semibold, color)),
+                                )
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .overflow_hidden()
+                                        .text_ellipsis()
+                                        .text_size(px(12.))
+                                        .font_weight(gpui::FontWeight::MEDIUM)
+                                        .text_color(if selected {
+                                            gpui::Rgba { a: 0.9, ..white }
+                                        } else {
+                                            theme.command_bar_row_detail
+                                        })
+                                        .child(name),
+                                ),
+                        )
+                    })
                     .when(!detail.is_empty(), |line| {
                         line.child(
                             div()
@@ -978,7 +1059,7 @@ fn list_groups(suggestions: &[Suggestion]) -> Vec<u32> {
             let group = match suggestion {
                 Suggestion::Open { kind, .. } if kind.is_search() => 1,
                 Suggestion::Ask { .. } => 1,
-                Suggestion::Command { .. } => 2,
+                Suggestion::Command { .. } | Suggestion::Named { .. } => 2,
                 Suggestion::Open { .. } if after_pages => 2,
                 _ => 0,
             };
@@ -1219,6 +1300,7 @@ impl Render for CommandBar {
             Some(Suggestion::Note { .. }) => "note.text",
             Some(Suggestion::Ask { .. }) => "sparkles",
             Some(Suggestion::Command { symbol, .. }) => symbol.as_str(),
+            Some(Suggestion::Named { symbol, .. }) => symbol,
             Some(_) => "globe",
         };
         let symbol_size = if self.compact { COMPACT_SYMBOL_SIZE } else { 18. };

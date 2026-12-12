@@ -1144,6 +1144,24 @@ impl Session {
             .filter(|directory| directory != crate::profiles::WINDOW_PROFILE)
     }
 
+    /// Remember the storage profile before a move, Undo, or a peer's replacement of the session.
+    pub fn tab_profiles(&self) -> HashMap<TabId, Option<String>> {
+        self.tabs()
+            .iter()
+            .map(|tab| {
+                let profile = if tab.is_favorite() { None } else { self.space_profile(tab.space_id()) };
+                (tab.id().to_owned(), profile)
+            })
+            .collect()
+    }
+
+    pub fn changed_profiles(&self, before: &HashMap<TabId, Option<String>>) -> Vec<TabId> {
+        self.tab_profiles()
+            .into_iter()
+            .filter_map(|(id, profile)| before.get(&id).is_some_and(|old| *old != profile).then_some(id))
+            .collect()
+    }
+
     /// Set Profile: the Space's pages use another profile; the window's own is kept as none, as the Mac app's
     /// `setProfile` keeps it.
     pub fn set_space_profile(&mut self, space_id: &str, directory: &str) -> bool {
@@ -2659,6 +2677,33 @@ mod tests {
             ],
             split_groups: None,
         }))
+    }
+
+    #[test]
+    fn moving_a_split_across_profiles_replaces_both_pages_on_move_and_undo() {
+        let mut session = sample();
+        session.set_space_profile("home", "Other");
+        session.open_in_split("c", "b").unwrap();
+        let before = session.tab_profiles();
+        assert!(session.move_tab_to_top(
+            "c",
+            CoreSidebarContainer {
+                section: CoreSidebarSection::Temporary,
+                space_id: Some("home".into()),
+                folder_id: None,
+            }
+        ));
+        let mut moved = session.changed_profiles(&before);
+        moved.sort();
+        assert_eq!(moved, ["b", "c"]);
+        let after = session.tab_profiles();
+        let entry = session.take_undo(false).unwrap();
+        let UndoStep::Arrange { target, changed } = entry.step else { panic!("expected a move") };
+        session.apply_arrangement(&target, &changed);
+        let mut restored = session.changed_profiles(&after);
+        restored.sort();
+        assert_eq!(restored, moved);
+        assert!(session.changed_profiles(&before).is_empty());
     }
 
     #[test]

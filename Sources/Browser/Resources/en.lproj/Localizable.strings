@@ -1804,6 +1804,15 @@
 "browser.settings.profiles.ad_blocker.built_in" = "Built-in Blocker";
 "browser.settings.profiles.ad_blocker.none" = "None";
 "browser.settings.profiles.ad_blocker.several" = "Several ad blockers run in this profile. Keep one to load pages faster.";
+"browser.command_bar.action.go_to_space" = "Focus on %@";
+"browser.command_bar.action.move_to_today" = "Move to Today in %@";
+"browser.command_bar.action.move_to_pinned" = "Move to Pinned in %@";
+"browser.command_bar.action.pin_to_folder" = "Pin to %@";
+"browser.command_bar.action.open_folder" = "Open Folder %@";
+"browser.command_bar.action.run_extension" = "Run %@";
+"browser.command_bar.action.undo" = "Undo %@";
+"browser.command_bar.action.redo" = "Redo %@";
+"browser.command_bar.action.open_settings_pane" = "Open Settings ▸ %@";
 
 /* Websites that open a scheme's links. */
 "browser.protocol_handler.prompt_message" = "Its page will open %1$@ links on websites and, if you allow it in Settings, from other apps. You can remove %2$@ in Settings ▸ Links.";

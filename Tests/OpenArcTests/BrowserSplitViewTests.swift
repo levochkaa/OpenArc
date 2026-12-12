@@ -842,14 +842,37 @@ import Testing
         ])
         f.model.selectTab(id: f.id("x"))
         #expect(f.model.openInSplitView(tabID: f.id("y")))
-        f.model.moveSelectedTab(to: .pinned("t", folderID: "child"))
+        let bar = f.model.commandBarModel
+        f.model.presentCommandBar()
+        bar.query = "pin child"
+        let pin = try #require(bar.suggestions.first { $0.namedAction?.kind == .pinToFolder })
+        #expect(pin.namedAction?.target == "child")
+        bar.submitSuggestion(id: pin.id)
+        #expect(!bar.isPresented)
         let group = try #require(f.model.splitGroup(containingTabID: f.id("x")))
         #expect(f.model.splitPaneTabIDs(of: group) == [f.id("x"), f.id("y")])
         let tree = BrowserSidebarTabTree(snapshot: f.model.sidebarSnapshot)
         #expect(tree.tabIDs(in: .pinned("t", folderID: "child")) == [f.id("x"), f.id("y")])
-        f.model.openPinnedFolder(id: "child")
+        f.model.presentCommandBar()
+        bar.query = "open child"
+        let open = try #require(bar.suggestions.first { $0.namedAction?.kind == .openFolder })
+        bar.submitSuggestion(id: open.id)
         #expect(f.model.selectedSpaceID == "t")
         #expect(f.model.pinnedTabFolders.allSatisfy(\.isExpanded))
+    }
+
+    @Test func namedActionsIncludeAvailableSettingsAndFocusTheChosenSpace() throws {
+        let f = SidebarDragFixture()
+        f.model.presentCommandBar()
+        let bar = f.model.commandBarModel
+        bar.query = "settings adv"
+        let pane = try #require(bar.suggestions.first { $0.namedAction?.kind == .openSettingsPane })
+        #expect(pane.namedAction?.target == BrowserSettingsPane.advanced.rawValue)
+        bar.query = "other"
+        let focus = try #require(bar.suggestions.first { $0.namedAction?.kind == .goToSpace })
+        #expect(focus.namedAction?.chipIcon == "book")
+        bar.submitSuggestion(id: focus.id)
+        #expect(f.model.selectedSpaceID == "t")
     }
 
     @Test func splitCommandsAppearInTheCommandBarOnlyWhenTheyApply() {

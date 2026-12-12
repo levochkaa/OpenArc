@@ -346,6 +346,18 @@ NSMenuDelegate, NSUserInterfaceValidations {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.presentSettingsWindow(pane: .passwords) }
         }
+        // The command bar's Open Settings ▸ <pane>.
+        NotificationCenter.default.addObserver(
+            forName: BrowserChromeModel.openSettingsPaneNotification,
+            object: nil,
+            queue: .main,
+        ) { [weak self] note in
+            guard let id = note.userInfo?["pane"] as? String else { return }
+            MainActor.assumeIsolated {
+                guard let pane = BrowserSettingsPane.available.first(where: { $0.rawValue == id }) else { return }
+                self?.presentSettingsWindow(pane: pane)
+            }
+        }
         // SIGTERM (logout, shutdown, an update, kill): the engine ends its session on the main thread and then ends
         // the process at once, so the usual quit never runs. Save what quitting saves, synchronously, before that.
         NotificationCenter.default.addObserver(
