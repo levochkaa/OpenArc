@@ -274,6 +274,32 @@ pub fn image_search_url(source: &str) -> Option<String> {
     lens.string()
 }
 
+/// A language's name in that language ("English", "Deutsch") by its code, for Translate's title; the code itself
+/// for a language the table lacks.
+pub fn language_name(code: &str) -> String {
+    let base = code.split(['-', '_', '.', '@']).next().unwrap_or(code).to_ascii_lowercase();
+    match base.as_str() {
+        // The POSIX locale ("C", "C.UTF-8") reads English.
+        "en" | "c" | "posix" | "" => "English",
+        "de" => "Deutsch",
+        "fr" => "français",
+        "es" => "español",
+        "it" => "italiano",
+        "pt" => "português",
+        "nl" => "Nederlands",
+        "pl" => "polski",
+        "tr" => "Türkçe",
+        "ru" => "русский",
+        "uk" => "українська",
+        "ka" => "ქართული",
+        "ja" => "日本語",
+        "zh" => "中文",
+        "ko" => "한국어",
+        _ => return code.to_owned(),
+    }
+    .to_owned()
+}
+
 struct Menu {
     items: Vec<PageMenuItem>,
 }
@@ -324,6 +350,14 @@ mod tests {
             image_search_url("https://example.com/a b.png?x=1&y=2").as_deref(),
             Some("https://lens.google.com/uploadbyurl?url=https://example.com/a%20b.png?x%3D1%26y%3D2")
         );
+    }
+
+    #[test]
+    fn a_language_is_named_in_itself() {
+        assert_eq!(language_name("de-DE"), "Deutsch");
+        assert_eq!(language_name("ru"), "русский");
+        assert_eq!(language_name("xx"), "xx");
+        assert_eq!(language_name("C."), "English");
     }
 
     #[test]
