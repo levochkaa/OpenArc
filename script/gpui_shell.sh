@@ -316,7 +316,10 @@ WINDOWS_DIR="${OPENARC_WINDOWS_DIR:-/mnt/c/Users/lev/OpenArcGPUI}"
 WINDOWS_DIR_NATIVE='C:\Users\lev\OpenArcGPUI'
 
 sync_sources() {
-  (cd "$ROOT_DIR" && rsync -az --delete --exclude target --exclude .git -R "${SYNC_PATHS[@]}" \
+  # By content, not size and time: a crash on the build host can leave a file with its old size and time but other
+  # bytes, and several checkouts sync into the same tree. Without -t a file that changes gets the host's current time,
+  # so Cargo rebuilds it even when the checkout's copy is older than the last build.
+  (cd "$ROOT_DIR" && rsync -rlz --checksum --delete --exclude target --exclude .git -R "${SYNC_PATHS[@]}" \
     "$DESKTOP_HOST:$REMOTE_ROOT/src/")
 }
 
