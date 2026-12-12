@@ -2415,22 +2415,12 @@ impl Window {
             }
         }));
         platform_window.on_resize(Box::new({
-            let mut cx = cx.to_async();
-            move |_, _| {
-                handle
-                    .update(&mut cx, |_, window, cx| window.bounds_changed(cx))
-                    .with_context(|| format!("handling resize for window {:?}", handle.window_id()))
-                    .log_err();
-            }
+            let cx = cx.to_async();
+            move |_, _| cx.window_bounds_changed(handle)
         }));
         platform_window.on_moved(Box::new({
-            let mut cx = cx.to_async();
-            move || {
-                handle
-                    .update(&mut cx, |_, window, cx| window.bounds_changed(cx))
-                    .with_context(|| format!("handling move for window {:?}", handle.window_id()))
-                    .log_err();
-            }
+            let cx = cx.to_async();
+            move || cx.window_bounds_changed(handle)
         }));
         platform_window.on_display_changed(Box::new({
             let cx = cx.to_async();

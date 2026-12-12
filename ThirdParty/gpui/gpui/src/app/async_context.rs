@@ -146,6 +146,26 @@ impl AppContext for AsyncApp {
 }
 
 impl AsyncApp {
+    /// Attaching or hiding a child window can synchronously notify us of its new bounds.
+    /// Keep live resizing synchronous, but wait out a reentrant notification. The platform
+    /// window supplies the current bounds when the update runs.
+    pub(crate) fn window_bounds_changed(&self, handle: AnyWindowHandle) {
+        let Some(app) = self.app.upgrade() else { return };
+        let notify = move |cx: &mut App| {
+            if cx.quitting || !cx.windows.contains_key(handle.window_id()) {
+                return;
+            }
+            if let Err(error) = handle.update(cx, |_, window, cx| window.bounds_changed(cx)) {
+                log::error!("updating bounds for {:?}: {error:#}", handle.window_id());
+            }
+        };
+        if let Ok(mut cx) = app.try_borrow_mut() {
+            notify(&mut cx);
+        } else {
+            self.spawn(async move |cx| cx.update(notify)).detach();
+        }
+    }
+
     /// Schedules all windows in the application to be redrawn.
     pub fn refresh(&self) {
         let app = self.app();
