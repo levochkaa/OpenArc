@@ -354,9 +354,46 @@ pub fn link_drop_urls(urls: Vec<String>, text: Option<String>) -> Vec<String> {
     web.then(|| url_string(&text)).flatten().into_iter().collect()
 }
 
+/// What a drop on the sidebar opens: the links it brings ([`link_drop_urls`]), or else its plain text, as typed into
+/// the command bar: an address as itself, other text as a search with `engine`. A drop with neither, or with more text
+/// than a search takes, opens nothing.
+#[uniffi::export(name = "core_sidebar_drop_addresses")]
+pub fn sidebar_drop_addresses(
+    urls: Vec<String>,
+    text: Option<String>,
+    engine: crate::web::search_engine::CoreSearchEngine,
+) -> Vec<String> {
+    let links = link_drop_urls(urls, text.clone());
+    if !links.is_empty() {
+        return links;
+    }
+    let Some(text) = text.map(|text| text.trim().to_owned()).filter(|text| !text.is_empty()) else { return links };
+    if text.chars().count() > 2048 {
+        return Vec::new();
+    }
+    crate::web::navigation::resolve_navigation(text, engine).map(|resolution| resolution.resolved_url).into_iter().collect()
+}
+
 #[cfg(test)]
 mod link_tests {
-    use super::link_drop_urls;
+    use super::{link_drop_urls, sidebar_drop_addresses};
+    use crate::web::search_engine::CoreSearchEngine;
+
+    #[test]
+    fn dropped_text_opens_as_an_address_or_a_search() {
+        let drop = |text: &str| sidebar_drop_addresses(Vec::new(), Some(text.into()), CoreSearchEngine::Google);
+        assert_eq!(drop("example.com/page"), ["https://example.com/page"]);
+        let search = drop("  rust ownership  ");
+        assert_eq!(search.len(), 1);
+        assert!(search[0].starts_with("https://www.google.com/search?") && search[0].contains("rust"), "{search:?}");
+        // Links win over the text dragged along; nothing to open opens nothing.
+        assert_eq!(
+            sidebar_drop_addresses(vec!["https://a.example/".into()], Some("words".into()), CoreSearchEngine::Google),
+            ["https://a.example/"]
+        );
+        assert!(drop("   ").is_empty());
+        assert!(drop(&"x".repeat(3000)).is_empty());
+    }
 
     #[test]
     fn a_drag_brings_its_web_and_file_addresses_or_else_a_web_address_typed() {

@@ -147,9 +147,14 @@ pub fn slots(
 #[derive(Clone, Debug)]
 pub struct DropSlots(Slot);
 
-/// The web and file addresses links dragged in bring the sidebar (the core's `link_drop_urls`).
+/// The web and file addresses links dragged in bring the sidebar, or else their text as an address or a search (the
+/// core's `sidebar_drop_addresses`).
 pub fn link_urls(links: &gpui::ExternalLinks) -> Vec<String> {
-    openarc_core::sidebar_drop::link_drop_urls(links.urls.clone(), links.text.clone())
+    openarc_core::sidebar_drop::sidebar_drop_addresses(
+        links.urls.clone(),
+        links.text.clone(),
+        crate::ui::settings::prefs::search_engine(),
+    )
 }
 
 /// Where the pointer, `y` down the list, lets the tab land: a place it is over, else the nearest gap within reach

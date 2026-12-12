@@ -758,6 +758,7 @@ enum BrowserCommandID: String, CaseIterable, Codable, Identifiable {
     case clearTemporaryTabs
     case togglePinTab
     case duplicateTab
+    case pasteURLAsNewTab
     case renameTab
     case resetTabToPinnedURL
     case resetSpaceTabs
@@ -992,6 +993,8 @@ enum BrowserCommandID: String, CaseIterable, Codable, Identifiable {
             BrowserCommands.togglePinTab
         case .duplicateTab:
             BrowserCommands.duplicateTab
+        case .pasteURLAsNewTab:
+            BrowserCommands.pasteURLAsNewTab
         case .renameTab:
             BrowserCommands.renameTab
         case .resetTabToPinnedURL:
@@ -1236,6 +1239,8 @@ enum BrowserCommandID: String, CaseIterable, Codable, Identifiable {
             .togglePinTab
         case .duplicateTab:
             .duplicateTab
+        case .pasteURLAsNewTab:
+            .pasteURLAsNewTab
         case .renameTab:
             .renameTab
         case .resetTabToPinnedURL:

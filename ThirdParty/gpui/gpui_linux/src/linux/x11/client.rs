@@ -1024,22 +1024,39 @@ impl X11Client {
                 let Some(reply) = reply else {
                     return Some(());
                 };
-                if let Ok(file_list) = str::from_utf8(&reply.value) {
-                    let paths: SmallVec<[_; 2]> = file_list
-                        .lines()
-                        .filter_map(|path| Url::parse(path).log_err())
-                        .filter_map(|url| match url.to_file_path() {
-                            Ok(url) => Some(url),
-                            Err(()) => {
-                                log::error!("Failed turn {url:?} into a file path");
-                                None
+                if let Ok(data) = str::from_utf8(&reply.value) {
+                    // A list of addresses brings its files, else its web addresses as links; plain text comes as the
+                    // links' text, as macOS brings a page's link or selection.
+                    let is_uri_list = state.xdnd_state.drag_type == state.atoms.TextUriList;
+                    let mut paths: SmallVec<[_; 2]> = SmallVec::new();
+                    let mut urls = Vec::new();
+                    if is_uri_list {
+                        for line in data.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#')) {
+                            match Url::parse(line) {
+                                Ok(url) if url.scheme() == "file" => match url.to_file_path() {
+                                    Ok(path) => paths.push(path),
+                                    Err(()) => log::error!("Failed turn {url:?} into a file path"),
+                                },
+                                Ok(url) => urls.push(url.to_string()),
+                                Err(error) => log::error!("{error}"),
                             }
+                        }
+                    }
+                    let input = if paths.is_empty() && (!urls.is_empty() || !is_uri_list) {
+                        let text = data.trim_end_matches('\0').to_owned();
+                        PlatformInput::FileDrop(FileDropEvent::LinksEntered {
+                            position: state.xdnd_state.position,
+                            links: gpui::ExternalLinks {
+                                urls,
+                                text: (!is_uri_list && !text.trim().is_empty()).then_some(text),
+                            },
                         })
-                        .collect();
-                    let input = PlatformInput::FileDrop(FileDropEvent::Entered {
-                        position: state.xdnd_state.position,
-                        paths: gpui::ExternalPaths(paths),
-                    });
+                    } else {
+                        PlatformInput::FileDrop(FileDropEvent::Entered {
+                            position: state.xdnd_state.position,
+                            paths: gpui::ExternalPaths(paths),
+                        })
+                    };
                     drop(state);
                     window.handle_input(input);
                     self.0.borrow_mut().xdnd_state.retrieved = true;

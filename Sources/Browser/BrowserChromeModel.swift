@@ -1741,6 +1741,32 @@ enum BrowserWindowMode: Equatable {
         createTab(withURLString: "about:blank", placesAtTop: true)
     }
 
+    /// Paste URL as New Tab: the clipboard's text, a page to open or else a search. The menu
+    /// offers it whenever a tab can open, so its state needs no look at the clipboard.
+    var canPasteURLAsNewTab: Bool {
+        canCreateTab
+    }
+
+    @discardableResult func pasteURLAsNewTab() -> Bool {
+        guard canCreateTab, let resolution = pastedNavigation() else { return false }
+        return createTab(withURLString: resolution.resolvedURLString, placesAtTop: true) != nil
+    }
+
+    /// Text dropped on the sidebar: an address opens, other text is searched, in a
+    /// background tab at the drop's place.
+    @discardableResult func openText(_ text: String, at destination: BrowserSidebarDropDestination) -> Bool {
+        let urls = coreSidebarDropAddresses(urls: [], text: text, engine: navigationResolver.searchEngine.coreEngine)
+            .compactMap(URL.init(string:))
+        return openURLs(urls, at: destination)
+    }
+
+    private func pastedNavigation() -> BrowserNavigationResolver.Resolution? {
+        guard let text = pasteboard.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !text.isEmpty, text.count <= 8192
+        else { return nil }
+        return navigationResolver.resolve(text)
+    }
+
     /// A new temporary tab that loads without becoming the selected one.
     @discardableResult func openURLInBackgroundTab(_ url: URL) -> String? {
         createTab(withURLString: url.absoluteString, makeActive: false)
@@ -5032,6 +5058,8 @@ enum BrowserWindowMode: Equatable {
             canTogglePinSelectedTab
         case .duplicateTab:
             selectedTabID.map { canDuplicateTab(id: $0) } ?? false
+        case .pasteURLAsNewTab:
+            canPasteURLAsNewTab
         case .renameTab:
             canRenameSelectedTab
         case .resetTabToPinnedURL:
@@ -9399,6 +9427,8 @@ extension BrowserCommandID {
             ["pin tab", "unpin tab", "pin", "unpin"]
         case .duplicateTab:
             ["duplicate tab", "duplicate", "copy tab"]
+        case .pasteURLAsNewTab:
+            ["paste url", "paste as new tab", "paste and go", "open clipboard"]
         case .renameTab:
             ["rename tab", "rename"]
         case .resetTabToPinnedURL:
@@ -9643,6 +9673,8 @@ extension BrowserCommandID {
             "pin"
         case .duplicateTab:
             "plus.square.on.square"
+        case .pasteURLAsNewTab:
+            "doc.on.clipboard"
         case .renameTab:
             "pencil"
         case .resetTabToPinnedURL:

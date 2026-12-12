@@ -288,6 +288,7 @@ fn available(id: &str, state: &MenuState, facts: &Facts) -> bool {
         "backToSearchResults" | "goBack" => state.can_go_back,
         "findNext" | "findPrevious" => extra.can_step_find,
         "togglePinTab" => extra.can_toggle_pin || state.shown_pinned,
+        "pasteURLAsNewTab" => extra.can_paste_url,
         "resetSpaceTabs" => extra.can_reset_space,
         "captureArea" => state.can_capture_area,
         "tidyTodayTabs" => extra.can_tidy_tabs,

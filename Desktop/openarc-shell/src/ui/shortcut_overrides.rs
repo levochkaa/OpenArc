@@ -50,6 +50,7 @@ pub(crate) fn action(command: &str) -> Option<Box<dyn Action>> {
         "tidyTodayTabs" => Box::new(window::TidyTodayTabs),
         "togglePinTab" => Box::new(menu_commands::TogglePinTab),
         "duplicateTab" => Box::new(DuplicateTab),
+        "pasteURLAsNewTab" => Box::new(menu_commands::PasteUrlAsNewTab),
         "renameTab" => Box::new(RenameTab),
         "revealCurrentTab" => Box::new(RevealCurrentTab),
         "resetTabToPinnedURL" => Box::new(ResetTab),

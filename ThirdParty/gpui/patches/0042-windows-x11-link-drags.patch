@@ -1,0 +1,135 @@
+Windows and X11: links and text dragged from a page or another app, without files, enter as
+FileDropEvent::LinksEntered with ExternalLinks, as macOS brings them (0019): Windows reads the drag's CF_UNICODETEXT,
+X11 a text/uri-list's web addresses or a plain text type's text. Before, only files were taken there.
+
+diff --git a/gpui_linux/src/linux/x11/client.rs b/gpui_linux/src/linux/x11/client.rs
+index db821bf3..67518fbe 100644
+--- a/gpui_linux/src/linux/x11/client.rs
++++ b/gpui_linux/src/linux/x11/client.rs
+@@ -1024,22 +1024,39 @@ impl X11Client {
+                 let Some(reply) = reply else {
+                     return Some(());
+                 };
+-                if let Ok(file_list) = str::from_utf8(&reply.value) {
+-                    let paths: SmallVec<[_; 2]> = file_list
+-                        .lines()
+-                        .filter_map(|path| Url::parse(path).log_err())
+-                        .filter_map(|url| match url.to_file_path() {
+-                            Ok(url) => Some(url),
+-                            Err(()) => {
+-                                log::error!("Failed turn {url:?} into a file path");
+-                                None
++                if let Ok(data) = str::from_utf8(&reply.value) {
++                    // A list of addresses brings its files, else its web addresses as links; plain text comes as the
++                    // links' text, as macOS brings a page's link or selection.
++                    let is_uri_list = state.xdnd_state.drag_type == state.atoms.TextUriList;
++                    let mut paths: SmallVec<[_; 2]> = SmallVec::new();
++                    let mut urls = Vec::new();
++                    if is_uri_list {
++                        for line in data.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#')) {
++                            match Url::parse(line) {
++                                Ok(url) if url.scheme() == "file" => match url.to_file_path() {
++                                    Ok(path) => paths.push(path),
++                                    Err(()) => log::error!("Failed turn {url:?} into a file path"),
++                                },
++                                Ok(url) => urls.push(url.to_string()),
++                                Err(error) => log::error!("{error}"),
+                             }
++                        }
++                    }
++                    let input = if paths.is_empty() && (!urls.is_empty() || !is_uri_list) {
++                        let text = data.trim_end_matches('\0').to_owned();
++                        PlatformInput::FileDrop(FileDropEvent::LinksEntered {
++                            position: state.xdnd_state.position,
++                            links: gpui::ExternalLinks {
++                                urls,
++                                text: (!is_uri_list && !text.trim().is_empty()).then_some(text),
++                            },
+                         })
+-                        .collect();
+-                    let input = PlatformInput::FileDrop(FileDropEvent::Entered {
+-                        position: state.xdnd_state.position,
+-                        paths: gpui::ExternalPaths(paths),
+-                    });
++                    } else {
++                        PlatformInput::FileDrop(FileDropEvent::Entered {
++                            position: state.xdnd_state.position,
++                            paths: gpui::ExternalPaths(paths),
++                        })
++                    };
+                     drop(state);
+                     window.handle_input(input);
+                     self.0.borrow_mut().xdnd_state.retrieved = true;
+diff --git a/gpui_windows/src/window.rs b/gpui_windows/src/window.rs
+index 329254e4..7a63d487 100644
+--- a/gpui_windows/src/window.rs
++++ b/gpui_windows/src/window.rs
+@@ -1293,6 +1293,27 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
+                     paths: ExternalPaths(paths),
+                 });
+                 self.handle_drag_drop(input);
++            } else if let Some(text) = dropped_text(idata_obj) {
++                // Links and text from a page or another app, without files: an external drag of `ExternalLinks`,
++                // as macOS brings them.
++                *pdweffect = DROPEFFECT_COPY;
++                let mut cursor_position = cursor_position;
++                ScreenToClient(self.0.hwnd, &mut cursor_position)
++                    .ok()
++                    .log_err();
++                let scale_factor = self.0.state.scale_factor.get();
++                let input = PlatformInput::FileDrop(FileDropEvent::LinksEntered {
++                    position: logical_point(
++                        cursor_position.x as f32,
++                        cursor_position.y as f32,
++                        scale_factor,
++                    ),
++                    links: ExternalLinks {
++                        urls: Vec::new(),
++                        text: Some(text),
++                    },
++                });
++                self.handle_drag_drop(input);
+             } else {
+                 *pdweffect = DROPEFFECT_NONE;
+             }
+@@ -1377,6 +1398,40 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
+     }
+ }
+ 
++/// The plain text a drag carries (`CF_UNICODETEXT`): a link's address or a selection.
++unsafe fn dropped_text(data: &IDataObject) -> Option<String> {
++    let format = FORMATETC {
++        cfFormat: CF_UNICODETEXT.0,
++        ptd: std::ptr::null_mut() as _,
++        dwAspect: DVASPECT_CONTENT.0,
++        lindex: -1,
++        tymed: TYMED_HGLOBAL.0 as _,
++    };
++    unsafe {
++        if data.QueryGetData(&format as _) != S_OK {
++            return None;
++        }
++        let mut medium = data.GetData(&format as _).log_err()?;
++        let global = medium.u.hGlobal;
++        let text = if global.is_invalid() {
++            None
++        } else {
++            let pointer = windows::Win32::System::Memory::GlobalLock(global) as *const u16;
++            let text = (!pointer.is_null()).then(|| {
++                let mut length = 0;
++                while *pointer.add(length) != 0 {
++                    length += 1;
++                }
++                String::from_utf16_lossy(std::slice::from_raw_parts(pointer, length))
++            });
++            windows::Win32::System::Memory::GlobalUnlock(global).ok();
++            text
++        };
++        ReleaseStgMedium(&mut medium);
++        text.filter(|text| !text.trim().is_empty())
++    }
++}
++
+ #[derive(Debug, Clone)]
+ pub(crate) struct ClickState {
+     button: Cell<MouseButton>,

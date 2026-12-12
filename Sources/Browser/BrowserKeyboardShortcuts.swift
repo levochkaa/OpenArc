@@ -606,6 +606,13 @@ enum BrowserCommands {
         shortcut: BrowserKeyboardShortcut("d"),
     )
 
+    /// The clipboard's address, or a search for its text, in a new tab.
+    static let pasteURLAsNewTab = BrowserCommandDescriptor(
+        menuTitle: BrowserStrings.menuPasteURLAsNewTab,
+        helpTitle: BrowserStrings.menuPasteURLAsNewTab,
+        shortcut: BrowserKeyboardShortcut("v", modifiers: [.command, .option]),
+    )
+
     /// These commands have no default shortcut.
     static let duplicateTab = BrowserCommandDescriptor(
         menuTitle: BrowserStrings.menuDuplicateTab,
@@ -977,6 +984,7 @@ enum BrowserLayoutIndependentShortcutCommand: Equatable {
     case customizeToolbar
     case togglePinTab
     case duplicateTab
+    case pasteURLAsNewTab
     case renameTab
     case resetTabToPinnedURL
     case setAllFoldersExpanded(Bool)

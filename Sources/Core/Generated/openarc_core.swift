@@ -44906,6 +44906,21 @@ public func coreSidebarMovePlan(layout: CoreSidebarLayout, drop: CoreSidebarDrop
 })
 }
 /**
+ * What a drop on the sidebar opens: the links it brings ([`link_drop_urls`]), or else its plain text, as typed into
+ * the command bar: an address as itself, other text as a search with `engine`. A drop with neither, or with more text
+ * than a search takes, opens nothing.
+ */
+public func coreSidebarDropAddresses(urls: [String], text: String?, engine: CoreSearchEngine) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sidebar_drop_addresses(
+        FfiConverterSequenceString.lower(urls),
+        FfiConverterOptionString.lower(text),
+        FfiConverterTypeCoreSearchEngine_lower(engine),uniffiCallStatus
+    )
+})
+}
+/**
  * Whether hovering over a folder may open it for this drag.
  */
 public func coreSidebarDropCanExpandFolder(source: CoreDropSource, target: CoreDropTarget, snapshot: CoreSessionSnapshot, defaultSpaceTitle: String) -> Bool  {
@@ -48381,6 +48396,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_sidebar_move_plan() != 7989) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sidebar_drop_addresses() != 4685) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_sidebar_drop_can_expand_folder() != 61330) {

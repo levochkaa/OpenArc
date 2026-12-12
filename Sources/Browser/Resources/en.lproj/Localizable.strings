@@ -407,6 +407,7 @@
 "browser.menu.pin_tab" = "Pin Tab";
 "browser.menu.unpin_tab" = "Unpin Tab";
 "browser.menu.duplicate_tab" = "Duplicate Tab";
+"browser.menu.paste_url_as_new_tab" = "Paste URL as New Tab";
 "browser.menu.rename_tab" = "Rename Tab";
 "browser.menu.reset_tab_to_pinned_url" = "Reset Tab to Original URL";
 "browser.menu.collapse_all_folders" = "Collapse All Folders";

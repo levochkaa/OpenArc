@@ -2051,6 +2051,10 @@ enum BrowserStrings {
         comment: "Tabs menu and command title that moves the selected pinned tab back to the temporary tabs.",
     )
 
+    static let menuPasteURLAsNewTab = NSLocalizedString(
+        "browser.menu.paste_url_as_new_tab",
+        comment: "Edit menu and command title that opens the clipboard's address, or a search for its text, in a new tab.",
+    )
     static let menuDuplicateTab = NSLocalizedString(
         "browser.menu.duplicate_tab",
         comment: "Tabs menu and command title that opens a copy of the selected tab.",

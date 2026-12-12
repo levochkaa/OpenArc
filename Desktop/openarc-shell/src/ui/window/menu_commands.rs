@@ -46,6 +46,7 @@ actions!(
         ToggleJavaScriptFromAppleEvents,
         ToggleDeveloperMode,
         TogglePinTab,
+        PasteUrlAsNewTab,
         ResetSpaceTabs,
         ViewHistory,
         ViewArchive,
@@ -112,6 +113,8 @@ pub struct MenuExtras {
     pub javascript_from_apple_events: bool,
     pub appearance: String,
     pub can_toggle_pin: bool,
+    /// Paste URL as New Tab can open a tab.
+    pub can_paste_url: bool,
     pub can_reset_space: bool,
     pub can_browse_archive: bool,
     /// Notes can come in, and there are notes to export.
@@ -244,6 +247,8 @@ impl BrowserWindow {
             javascript_from_apple_events: openarc_native::defaults_bool(JAVASCRIPT_FROM_APPLE_EVENTS, false),
             appearance: openarc_native::defaults_string(None, APPEARANCE).unwrap_or_else(|| "system".to_owned()),
             can_toggle_pin: shown.is_some_and(|tab| !tab.is_favorite() && tab.space_id() == space),
+            // Offered whenever a tab can open, as the Mac app's: the clipboard is read only when it is chosen.
+            can_paste_url: true,
             can_reset_space: !self.session.resettable_tabs(&space).is_empty(),
             can_browse_archive: !incognito,
             supports_notes: !incognito,
@@ -603,6 +608,15 @@ impl BrowserWindow {
         self.agent_toggle_pin(&tab, window, cx);
     }
 
+    /// Edit ▸ Paste URL as New Tab (⌥⌘V): the clipboard's address, or a search for its text, in a new tab.
+    fn paste_url_as_new_tab(&mut self, _: &PasteUrlAsNewTab, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(resolution) = pasted_navigation(cx).and_then(|text| self.session.resolve(&text)) else { return };
+        // At the top of Today, as a tab the person opens.
+        self.session.open_tab_at_top(&resolution.resolved_url);
+        self.show_current_tab(window, cx);
+        self.schedule_save(cx);
+    }
+
     fn reset_space_tabs_from_menu(&mut self, _: &ResetSpaceTabs, window: &mut Window, cx: &mut Context<Self>) {
         let space = self.session.selected_space().id.clone();
         self.reset_space_tabs(&space, window, cx);
@@ -730,6 +744,7 @@ impl BrowserWindow {
             .on_action(cx.listener(|this, _: &ShowNetworkInspector, _, cx| this.show_devtools(Some("network"), cx)))
             .on_action(cx.listener(Self::toggle_developer_mode))
             .on_action(cx.listener(Self::toggle_pin_tab))
+            .on_action(cx.listener(Self::paste_url_as_new_tab))
             .on_action(cx.listener(Self::reset_space_tabs_from_menu))
             .on_action(cx.listener(Self::view_history))
             .on_action(cx.listener(Self::view_archive))
@@ -750,6 +765,13 @@ impl BrowserWindow {
             .on_action(cx.listener(|this, _: &text_services::Italic, _, _| this.format_page("italic")))
             .on_action(cx.listener(|this, _: &text_services::Underline, _, _| this.format_page("underline")))
     }
+}
+
+/// The clipboard's text for Paste URL as New Tab, trimmed; `None` without text or with more than a page's worth.
+pub(super) fn pasted_navigation(cx: &App) -> Option<String> {
+    let text = cx.read_from_clipboard()?.text()?;
+    let text = text.trim();
+    (!text.is_empty() && text.chars().count() <= 8192).then(|| text.to_owned())
 }
 
 thread_local! {

@@ -555,11 +555,20 @@ import Testing
         ])
         #expect(f.model.selectedTabID == selected, "A dropped link opens in the background")
 
-        // Text that is no web address is not a link.
+        // Text that is no web address opens a search there, an address without a scheme the address.
         pasteboard.clearContents()
         pasteboard.setString("just words", forType: .string)
         h.view.beginLinkDrop(from: pasteboard)
-        #expect(h.view.updateLinkDrop(at: point) == [])
+        #expect(h.view.updateLinkDrop(at: point) == .copy)
+        #expect(h.view.dropLinks(from: pasteboard))
+        #expect(f.model.spacePinnedTabs.contains { $0.urlString.contains("just") && $0.urlString.contains("words") })
+        pasteboard.clearContents()
+        pasteboard.setString("example.com/page", forType: .string)
+        h.view.beginLinkDrop(from: pasteboard)
+        #expect(h.view.updateLinkDrop(at: point) == .copy)
+        #expect(h.view.dropLinks(from: pasteboard))
+        #expect(f.model.spacePinnedTabs.contains { $0.urlString == "https://example.com/page" })
+        #expect(f.model.selectedTabID == selected, "Dropped text opens in the background")
     }
 
     @Test func linkDropsTakeWebAddressesAndFilesOnly() {

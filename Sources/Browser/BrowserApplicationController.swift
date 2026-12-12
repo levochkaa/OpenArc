@@ -934,6 +934,10 @@ NSMenuDelegate, NSUserInterfaceValidations {
         activeChromeModel?.duplicateSelectedTab()
     }
 
+    public func pasteURLAsNewTab(_: Any?) {
+        activeChromeModel?.pasteURLAsNewTab()
+    }
+
     public func renameTab(_: Any?) {
         activeChromeModel?.renameSelectedTab()
     }
@@ -1507,6 +1511,8 @@ NSMenuDelegate, NSUserInterfaceValidations {
             return activeChromeModel?.canTogglePinSelectedTab ?? false
         case #selector(duplicateTab(_:)):
             return activeChromeModel.map { model in model.selectedTabID.map(model.canDuplicateTab) ?? false } ?? false
+        case #selector(pasteURLAsNewTab(_:)):
+            return activeChromeModel?.canPasteURLAsNewTab ?? false
         case #selector(renameTab(_:)):
             return activeChromeModel?.canRenameSelectedTab ?? false
         case #selector(resetTabToPinnedURL(_:)):
@@ -2393,6 +2399,12 @@ NSMenuDelegate, NSUserInterfaceValidations {
                 keyEquivalent: "v",
                 modifiers: [.command, .shift],
                 target: self,
+            ),
+        )
+        editMenu.addItem(
+            makeMenuItem(
+                descriptor: shortcutStore.descriptor(for: .pasteURLAsNewTab),
+                action: #selector(pasteURLAsNewTab(_:)),
             ),
         )
         editMenu.addItem(
@@ -4086,6 +4098,8 @@ NSMenuDelegate, NSUserInterfaceValidations {
             return activeChromeModel?.togglePinSelectedTab() ?? false
         case .duplicateTab:
             return activeChromeModel?.duplicateSelectedTab() ?? false
+        case .pasteURLAsNewTab:
+            return activeChromeModel?.pasteURLAsNewTab() ?? false
         case .renameTab:
             return activeChromeModel?.renameSelectedTab() ?? false
         case .resetTabToPinnedURL:

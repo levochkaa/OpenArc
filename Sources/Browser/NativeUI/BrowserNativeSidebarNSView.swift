@@ -790,15 +790,22 @@ final class BrowserNativeSidebarNSView: NSView {
 
     func beginLinkDrop(from pasteboard: NSPasteboard) {
         acceptsLinkDrop = !BrowserSidebarLinkDrop.urls(from: pasteboard).isEmpty
+            || BrowserSidebarLinkDrop.text(from: pasteboard) != nil
     }
 
     /// A link dropped on the sidebar opens as a background tab at the
-    /// insertion line, pinned in a pinned section or folder.
+    /// insertion line, pinned in a pinned section or folder. Dropped text opens
+    /// the same way: an address as itself, other text as a search.
     @discardableResult func dropLinks(from pasteboard: NSPasteboard) -> Bool {
         let urls = BrowserSidebarLinkDrop.urls(from: pasteboard)
+        let text = urls.isEmpty ? BrowserSidebarLinkDrop.text(from: pasteboard) : nil
         let destination = linkDropProposal?.destination
         endLinkDrop()
-        guard let destination, !urls.isEmpty else { return false }
+        guard let destination else { return false }
+        if let text {
+            return state.withSidebarAnimation { state.model.openText(text, at: destination) }
+        }
+        guard !urls.isEmpty else { return false }
         return state.withSidebarAnimation { state.model.openURLs(urls, at: destination) }
     }
 
@@ -3408,6 +3415,16 @@ enum BrowserSidebarLinkDrop {
               url.host?.isEmpty == false
         else { return [] }
         return [url]
+    }
+
+    /// Dragged text that is no web address with a scheme, such as a selection
+    /// from a page: the sidebar searches it, or opens it as an address.
+    static func text(from pasteboard: NSPasteboard) -> String? {
+        guard urls(from: pasteboard).isEmpty,
+              let text = pasteboard.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !text.isEmpty, text.count <= 2048
+        else { return nil }
+        return text
     }
 }
 

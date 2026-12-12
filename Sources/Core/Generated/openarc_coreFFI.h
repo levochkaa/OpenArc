@@ -3776,6 +3776,11 @@ RustBuffer uniffi_openarc_core_fn_func_core_shortcut_overrides_write(RustBuffer 
 RustBuffer uniffi_openarc_core_fn_func_core_sidebar_move_plan(RustBuffer layout, RustBuffer drop, RustBuffer moved, int8_t moved_changes_more, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SIDEBAR_DROP_ADDRESSES
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SIDEBAR_DROP_ADDRESSES
+RustBuffer uniffi_openarc_core_fn_func_core_sidebar_drop_addresses(RustBuffer urls, RustBuffer text, RustBuffer engine, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SIDEBAR_DROP_CAN_EXPAND_FOLDER
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SIDEBAR_DROP_CAN_EXPAND_FOLDER
 int8_t uniffi_openarc_core_fn_func_core_sidebar_drop_can_expand_folder(RustBuffer source, RustBuffer target, RustBuffer snapshot, RustBuffer default_space_title, RustCallStatus *_Nonnull out_status
@@ -7421,6 +7426,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_shortcut_overrides_write(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SIDEBAR_MOVE_PLAN
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SIDEBAR_MOVE_PLAN
 uint16_t uniffi_openarc_core_checksum_func_core_sidebar_move_plan(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SIDEBAR_DROP_ADDRESSES
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SIDEBAR_DROP_ADDRESSES
+uint16_t uniffi_openarc_core_checksum_func_core_sidebar_drop_addresses(void
     
 );
 #endif

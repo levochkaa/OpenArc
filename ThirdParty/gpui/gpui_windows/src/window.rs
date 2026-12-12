@@ -1293,6 +1293,27 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
                     paths: ExternalPaths(paths),
                 });
                 self.handle_drag_drop(input);
+            } else if let Some(text) = dropped_text(idata_obj) {
+                // Links and text from a page or another app, without files: an external drag of `ExternalLinks`,
+                // as macOS brings them.
+                *pdweffect = DROPEFFECT_COPY;
+                let mut cursor_position = cursor_position;
+                ScreenToClient(self.0.hwnd, &mut cursor_position)
+                    .ok()
+                    .log_err();
+                let scale_factor = self.0.state.scale_factor.get();
+                let input = PlatformInput::FileDrop(FileDropEvent::LinksEntered {
+                    position: logical_point(
+                        cursor_position.x as f32,
+                        cursor_position.y as f32,
+                        scale_factor,
+                    ),
+                    links: ExternalLinks {
+                        urls: Vec::new(),
+                        text: Some(text),
+                    },
+                });
+                self.handle_drag_drop(input);
             } else {
                 *pdweffect = DROPEFFECT_NONE;
             }
@@ -1374,6 +1395,40 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
         self.handle_drag_drop(input);
 
         Ok(())
+    }
+}
+
+/// The plain text a drag carries (`CF_UNICODETEXT`): a link's address or a selection.
+unsafe fn dropped_text(data: &IDataObject) -> Option<String> {
+    let format = FORMATETC {
+        cfFormat: CF_UNICODETEXT.0,
+        ptd: std::ptr::null_mut() as _,
+        dwAspect: DVASPECT_CONTENT.0,
+        lindex: -1,
+        tymed: TYMED_HGLOBAL.0 as _,
+    };
+    unsafe {
+        if data.QueryGetData(&format as _) != S_OK {
+            return None;
+        }
+        let mut medium = data.GetData(&format as _).log_err()?;
+        let global = medium.u.hGlobal;
+        let text = if global.is_invalid() {
+            None
+        } else {
+            let pointer = windows::Win32::System::Memory::GlobalLock(global) as *const u16;
+            let text = (!pointer.is_null()).then(|| {
+                let mut length = 0;
+                while *pointer.add(length) != 0 {
+                    length += 1;
+                }
+                String::from_utf16_lossy(std::slice::from_raw_parts(pointer, length))
+            });
+            windows::Win32::System::Memory::GlobalUnlock(global).ok();
+            text
+        };
+        ReleaseStgMedium(&mut medium);
+        text.filter(|text| !text.trim().is_empty())
     }
 }
 
