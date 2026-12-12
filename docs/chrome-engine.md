@@ -81,7 +81,9 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
     (another Space, a covering window), for up to 10 minutes and never under memory pressure. Each page view in
     OpenArc's windows owns its compositor, so it lost its frame in both cases and showed a blank page.
   - Crashes: a reused renderer process the extension system lost track of (`renderer_startup_helper.cc`), an
-    extension's tab move into or out of a closing window (`tabs_util.cc`).
+    extension's tab move into or out of a closing window (`tabs_util.cc`), a context menu opened without a click
+    of its own (from Developer Tools or an agent), which took another window's last click for its place and
+    AppKit put off every screen (`menu_utils.mm`: only a click in the menu's window places it).
   - A DevTools session closing no longer clears the page's selection after Find (`find_in_page_handler.cc`).
   - Decrypted passwords and cookies are zeroed before their memory is freed (`password_string.cc`,
     `encryptor.cc`).
