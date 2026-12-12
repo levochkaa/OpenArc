@@ -81,6 +81,7 @@ Then, for each edition, in `.build/releases/work/<tag>/<edition>`:
 6. Packs the same app into a disk image with `script/make_dmg.sh`: the app next to an `Applications` link, signed with the Developer ID, notarized and stapled. It is written to `.build/releases/work/<tag>`, outside the Sparkle directory, so updates keep using the zip while the website offers the disk image.
 7. For `chrome`, also writes the main `appcast.xml`: its appcast without the `<sparkle:deltas>` blocks, for the apps from before the Chrome engine replaced CEF ([Moving from CEF](#moving-from-cef)). Sparkle signs each archive and delta, not the appcast, so the copy needs no signature of its own.
 8. Last, uploads every edition's archive, disk image, appcast and deltas, the main `appcast.xml`, and the notes, to the GitHub release.
+9. Then rebuilds the [release notes page](#release-notes-page) with the release and uploads it, when `OPENARC_WEBSITE_HOST` is set.
 
 `--no-notarize` skips Developer ID signing and notarization, for local tests of the update flow: `script/release_edition.sh` signs each edition's app again with the identity the bundle had, and the disk image is unsigned. `--no-publish` uploads nothing. With `RELEASE_OUTPUT_DIR` and a throwaway key in `SPARKLE_ED_KEY_FILE`, a run writes nothing outside that directory and leaves the keychain's key alone:
 
@@ -88,6 +89,19 @@ Then, for each edition, in `.build/releases/work/<tag>/<edition>`:
 RELEASE_OUTPUT_DIR=/tmp/openarc-release SPARKLE_ED_KEY_FILE=/tmp/ed_private.txt \
   ./script/create_sparkle_release.sh --app path/to/OpenArc.app --no-publish --no-notarize
 ```
+
+### Release notes page
+
+`https://openarc.su/releases` lists every published release, newest first: version, build, date, channel (Stable or Beta, and Latest on the newest stable) and the release body. Each version's newest build sits under the version's anchor (`#0.5.12`), every build under its own (`#0.5.12-29`). The app's "See what's new" card in the sidebar after an update, Help ▸ What's New in OpenArc and its command open the page at the running version (`whats_new` in the core).
+
+`script/website.sh releases` builds `Website/` with the releases `gh` reads built into `releases/index.html` and uploads that page and its assets to `/var/www/openarc.su` on `OPENARC_WEBSITE_HOST` (with `OPENARC_WEBSITE_SSH_KEY`); the rest of the site stays. `create_sparkle_release.sh` runs it after publishing:
+
+```bash
+OPENARC_WEBSITE_HOST="$SERVICES_SSH_USER@$SERVICES_SSH_HOST" OPENARC_WEBSITE_SSH_KEY="$SERVICES_SSH_KEY" \
+  ./script/create_sparkle_release.sh --repo levochkaa/OpenArc --notes notes.md
+```
+
+In the browser the page fetches `https://api.openarc.su/v1/releases?limit=100` again and adds releases published since its upload, so a release, a promotion to stable or edited notes show within the API's minute of caching even without the upload.
 
 ## Windows
 

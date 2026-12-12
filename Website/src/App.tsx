@@ -337,6 +337,11 @@ function App() {
             <h2 id="releases-title">What’s new.</h2>
           </div>
           <ReleaseList releases={stableReleases} />
+          <div className="release-more">
+            <a className="text-link" href="/releases/">
+              Every release and beta →
+            </a>
+          </div>
         </section>
       )}
 
@@ -355,7 +360,7 @@ function App() {
           <div className="footer-links">
             <a href="/privacy/">Privacy policy</a>
             <a href="/terms/">Terms</a>
-            {hasReleases && <a href="#releases">Releases</a>}
+            <a href="/releases/">Release notes</a>
             <a href={sourceUrl}>GitHub</a>
             <a href={appStoreUrl}>App Store</a>
           </div>

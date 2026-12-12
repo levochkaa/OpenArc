@@ -298,6 +298,13 @@ if [[ "$publish" == true ]]; then
 
     gh release create "${release_create_args[@]}"
   fi
+
+  # The release notes page (https://openarc.su/releases) with this release built in; the page also reads the API.
+  if [[ -n "${OPENARC_WEBSITE_HOST:-}" ]]; then
+    "$ROOT_DIR/script/website.sh" releases --repo "$repo"
+  else
+    echo "note: OPENARC_WEBSITE_HOST is not set; the release notes page shows this release from the API only" >&2
+  fi
 fi
 
 for line in "${summary[@]}"; do
