@@ -396,7 +396,9 @@ impl crate::ui::tooltip::HasTooltips for BrowserWindow {
 }
 
 impl BrowserWindow {
-    /// A button's hover callback ([`chrome_button::chrome_button_hovered`]) that shows its tooltip.
+    /// A button's hover callback ([`chrome_button::chrome_button_hovered`]) that shows its tooltip. It updates the
+    /// window itself, so it runs outside the window's update (an element's plain `on_hover`); a `cx.listener` calls
+    /// [`crate::ui::tooltip::hover`] instead, since a second update of the window panics.
     pub(super) fn button_tooltip(
         &self,
         id: impl Into<SharedString>,

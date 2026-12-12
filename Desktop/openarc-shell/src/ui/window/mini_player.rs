@@ -577,8 +577,7 @@ impl BrowserWindow {
                 svg().path(globe.path).size_full().text_color(theme.secondary_text).into_any_element()
             }
         };
-        let tip =
-            self.button_tooltip(id.clone(), TooltipContent::new("Back to Tab").placed(Placement::AboveCapsule), cx);
+        let tip = TooltipContent::new("Back to Tab").placed(Placement::AboveCapsule);
         let hover_id = id.clone();
         let tab = item.tab_id.clone();
         div()
@@ -599,7 +598,17 @@ impl BrowserWindow {
                 } else if this.hovered_row.as_deref() == Some(hover_id.as_ref()) {
                     this.hovered_row = None;
                 }
-                tip(hovered, window, cx);
+                // The listener already updates the window: the tooltip goes through it, not through
+                // `button_tooltip`'s handler, whose second update of the window would panic.
+                tooltip::hover(
+                    this,
+                    hover_id.clone(),
+                    tooltip::TooltipTarget::Button,
+                    tip.clone(),
+                    *hovered,
+                    window,
+                    cx,
+                );
                 cx.notify();
             }))
             .on_click(cx.listener(move |this, _, window, cx| {

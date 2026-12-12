@@ -1034,6 +1034,11 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         ("media-playing", lambda: driver.click_page(0.6, 0.5), dict(shown="Media playing")),
         ("mini-player", lambda: driver.command("press-tab Red"),
          dict(shown="Red", mini_players=lambda rows: "Media playing playing" in (rows or []))),
+        # The pointer onto the player's tab icon and off again: its tooltip's hover runs inside the window's own
+        # update, which once aborted the app.
+        ("mini-player-tab-hover", lambda: (driver.command("hover browser.mini-player.tab."), time.sleep(0.6),
+                                           driver.command("hover off")),
+         dict(shown="Red", mini_players=lambda rows: "Media playing playing" in (rows or []))),
         ("mini-player-paused", lambda: driver.command("mini-player-play-pause"),
          dict(mini_players=lambda rows: "Media playing paused" in (rows or []))),
         ("mini-player-back", lambda: driver.command("press-tab Media playing"),
@@ -1512,6 +1517,11 @@ def webview_scenario(driver: Driver) -> list[Step]:
         ("media-page", open_location(f"{site}/engine-media.html"), dict(shown="Media")),
         ("media-playing", lambda: driver.click_page(0.6, 0.5), dict(shown="Media playing")),
         ("mini-player", lambda: driver.command("press-tab Red"),
+         dict(shown="Red", mini_players=lambda rows: "Media playing playing" in (rows or []))),
+        # The pointer onto the player's tab icon and off again: its tooltip's hover runs inside the window's own
+        # update, which once aborted the app.
+        ("mini-player-tab-hover", lambda: (driver.command("hover browser.mini-player.tab."), time.sleep(0.6),
+                                           driver.command("hover off")),
          dict(shown="Red", mini_players=lambda rows: "Media playing playing" in (rows or []))),
         ("mini-player-paused", lambda: driver.command("mini-player-play-pause"),
          dict(mini_players=lambda rows: "Media playing paused" in (rows or []))),

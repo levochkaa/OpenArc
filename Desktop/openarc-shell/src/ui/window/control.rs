@@ -32,6 +32,9 @@
 //!   pin-extension <id>         Pin on the extension's menu
 //!   anchor <id>                where an element with a tooltip is: `x y width height scale`, in the window's
 //!                              points from its top left, and its pixels per point
+//!   hover <id>|off             moves the pointer onto the middle of the element with a tooltip whose id is this
+//!                              or starts with it, or off the window, through the window's input dispatch as a move
+//!                              of the mouse comes in: its hover handlers run, without the system's pointer
 //!   engine <key>               the engine setting as Settings' picker writes it (chrome, webkit, ladybird), then
 //!                              its switch: `live` when the tabs move to it, `relaunch` when only a relaunch can
 //!   engines                    the active engine, then each tab with a page and the engine drawing it
@@ -220,6 +223,27 @@ impl BrowserWindow {
                 ),
                 None => format!("error: no {argument}"),
             },
+            "hover" => {
+                let position = if argument == "off" {
+                    Some(gpui::point(gpui::px(-10.), gpui::px(-10.)))
+                } else {
+                    let anchors = self.tooltips.anchors.borrow();
+                    anchors
+                        .get(argument)
+                        .or_else(|| anchors.iter().find(|(id, _)| id.starts_with(argument)).map(|(_, bounds)| bounds))
+                        .map(|bounds| bounds.center())
+                };
+                let Some(position) = position else { return format!("error: no {argument}") };
+                // After this update of the window, as the system's event comes between updates.
+                let handle = window.window_handle();
+                cx.defer(move |cx| {
+                    let event = gpui::MouseMoveEvent { position, pressed_button: None, modifiers: Default::default() };
+                    handle
+                        .update(cx, |_, window, cx| window.dispatch_event(gpui::PlatformInput::MouseMove(event), cx))
+                        .ok();
+                });
+                "ok".to_owned()
+            }
             "github-live-folder" => {
                 let space = self.session.selected_space().id.clone();
                 self.create_github_live_folder(&space, window, cx);
