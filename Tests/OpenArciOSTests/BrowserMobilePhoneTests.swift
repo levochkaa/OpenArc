@@ -302,6 +302,29 @@ import UIKit
 
 // MARK: - Tab switcher
 
+@MainActor @Test func mobileSwitcherPagePictureReachesTheCardBottom() throws {
+    let switcher = BrowserMobileTabSwitcherView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+    switcher.pageTopInset = 62
+    let entries = (0..<3).map { BrowserMobileTabSwitcherView.Entry(id: "\($0)", title: "", urlString: "") }
+    switcher.setEntries(entries, focus: 1.37)
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 3
+    let page = UIGraphicsImageRenderer(size: CGSize(width: 402, height: 874), format: format).image { context in
+        UIColor.black.setFill()
+        context.fill(CGRect(x: 0, y: 0, width: 402, height: 874))
+    }
+    for entry in entries {
+        switcher.setPicture(page, for: entry.id)
+        let card = try #require(switcher.card(for: entry.id))
+        card.layoutIfNeeded()
+        func views(_ view: UIView) -> [UIView] { view.subviews + view.subviews.flatMap(views) }
+        let picture = try #require(views(card).compactMap { $0 as? UIImageView }.first { $0.image === page })
+        #expect(picture.frame.maxY > card.bounds.height - 0.001, "The picture reaches the card's bottom")
+        let white = views(card).filter { $0.backgroundColor == .white && $0.frame.height > 0 }
+        #expect(white.isEmpty, "No white shows below a full page's picture")
+    }
+}
+
 @MainActor @Test func mobileSwitcherCardsBunchOlderTabsLeftAndSpaceTheNewestOut() {
     let switcher = BrowserMobileTabSwitcherView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
     switcher.pageTopInset = 62
@@ -336,6 +359,7 @@ import UIKit
             - width * BrowserMobileTabSwitcherView.forwardStep) < 0.5)
     let last = switcher.cardFrame(index: 1, position: 1)
     #expect(abs(last.midX - width / 2) < 0.5, "The last card sits in the middle at the row's end")
+    #expect(abs(last.height / last.width - (874 - 62) / width) < 0.0001, "No rounding in the card's shape")
     #expect(
         last.minX - switcher.cardFrame(index: 0, position: 1).minX
             < width * BrowserMobileTabSwitcherView.backwardStep,

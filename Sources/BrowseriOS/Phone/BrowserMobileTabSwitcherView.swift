@@ -92,10 +92,11 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
 
     var cardSize: CGSize {
         // A card is the page below the status bar, as wide as that is for
-        // its height.
+        // its height. The width stays unrounded: a rounded one would leave the
+        // page's picture a fraction of a point short of the card's bottom.
         let height = (bounds.height * Self.cardHeightShare).rounded()
         let pageHeight = max(bounds.height - pageTopInset, 1)
-        return CGSize(width: (height * bounds.width / pageHeight).rounded(), height: height)
+        return CGSize(width: height * bounds.width / pageHeight, height: height)
     }
 
     override init(frame: CGRect) {
@@ -525,6 +526,10 @@ extension BrowserMobileTabSwitcherView {
         }
 
         private let clip = UIView()
+        /// White below a picture shorter than the card, and the whole card
+        /// without one. The clip itself stays clear: a white clip shows as a
+        /// hairline along the picture's edge when it sits between pixels.
+        private let blank = UIView()
         private let dim = UIView()
         private let imageView = UIImageView()
         private let placeholderIcon = UIImageView()
@@ -547,8 +552,10 @@ extension BrowserMobileTabSwitcherView {
             clip.layer.cornerRadius = BrowserMobileTabSwitcherView.cornerRadius
             clip.layer.cornerCurve = .continuous
             clip.clipsToBounds = true
-            clip.backgroundColor = .white
             addSubview(clip)
+            blank.backgroundColor = .white
+            blank.isUserInteractionEnabled = false
+            clip.addSubview(blank)
             imageView.contentMode = .scaleToFill
             clip.addSubview(imageView)
             placeholderIcon.contentMode = .scaleAspectFit
@@ -655,22 +662,39 @@ extension BrowserMobileTabSwitcherView {
             let cut = range > 0 ? min(max((crop.screenWidth - bounds.width) / range, 0), 1) : 1
             let left = crop.left * cut
             let right = crop.right * cut
+            let top = crop.top * cut
+            var pictureBottom: CGFloat = 0
             if let livePicture {
                 let pageWidth = max(livePicture.bounds.width, 1)
+                let pageHeight = max(livePicture.bounds.height - top, 1)
                 let scale = bounds.width / max(pageWidth - left - right, 1)
-                livePicture.transform = CGAffineTransform(scaleX: scale, y: scale)
+                let yScale = fillsCard(pageHeight * scale) ? bounds.height / pageHeight : scale
+                livePicture.transform = CGAffineTransform(scaleX: scale, y: yScale)
                 livePicture.center = CGPoint(
-                    x: (pageWidth / 2 - left) * scale, y: (livePicture.bounds.height / 2 - crop.top * cut) * scale,
+                    x: (pageWidth / 2 - left) * scale, y: (livePicture.bounds.height / 2 - top) * yScale,
                 )
+                pictureBottom = pageHeight * yScale
+            } else if let picture, picture.size.width > 0 {
+                let pageWidth = crop.screenWidth > 0 ? crop.screenWidth : bounds.width
+                let scale = bounds.width / max(pageWidth - left - right, 1)
+                let width = pageWidth * scale
+                let y = -top * scale
+                var height = width * picture.size.height / picture.size.width
+                if fillsCard(y + height) { height = bounds.height - y }
+                imageView.frame = CGRect(x: -left * scale, y: y, width: width, height: height)
+                pictureBottom = y + height
             }
-            guard let picture, picture.size.width > 0 else { return }
-            let pageWidth = crop.screenWidth > 0 ? crop.screenWidth : bounds.width
-            let scale = bounds.width / max(pageWidth - left - right, 1)
-            let width = pageWidth * scale
-            imageView.frame = CGRect(
-                x: -left * scale, y: -crop.top * cut * scale,
-                width: width, height: width * picture.size.height / picture.size.width,
+            blank.frame = CGRect(
+                x: 0, y: pictureBottom, width: bounds.width, height: max(bounds.height - pictureBottom, 0),
             )
+        }
+
+        /// A picture that ends less than a point above the card's bottom is
+        /// meant to fill it, short only by rounding; it is stretched to the
+        /// bottom rather than leave a white line below.
+        private func fillsCard(_ pictureBottom: CGFloat) -> Bool {
+            let gap = bounds.height - pictureBottom
+            return gap > 0 && gap < 1
         }
     }
 }
