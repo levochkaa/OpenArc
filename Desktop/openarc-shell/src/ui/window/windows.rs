@@ -550,7 +550,6 @@ pub(crate) fn new_window(cx: &mut App) {
 }
 
 /// A page's Open Link in New Window: a new window of the profile, as File ▸ New Window opens it, showing `url`.
-#[cfg(target_os = "macos")]
 pub(crate) fn new_window_at(url: &str, cx: &mut App) {
     open_new_window(Some(url), cx);
 }

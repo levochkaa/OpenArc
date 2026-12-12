@@ -102,6 +102,12 @@ unsafe extern "C" {
         context: *mut c_void,
     );
     fn oa_chrome_translate_language_name() -> *const c_char;
+    fn oa_chrome_page_download_image(
+        page: PageId,
+        url: *const c_char,
+        done: extern "C" fn(*mut c_void, *const u8, usize),
+        context: *mut c_void,
+    );
     fn oa_chrome_set_ladybird_scheme_pages(
         provider: extern "C" fn(*mut c_void, *const c_char, SchemePageAnswer, *mut c_void),
         context: *mut c_void,
@@ -781,6 +787,21 @@ pub fn capture_preview(page: PageId, pixel_width: f64, done: impl FnOnce(Option<
     let done: Box<Box<dyn FnOnce(Option<Vec<u8>>)>> = Box::new(Box::new(done));
     // SAFETY: an id the layer made, or one it answers with nothing; the box comes back once through `finish`.
     unsafe { oa_chrome_page_capture_preview(page, pixel_width, finish, Box::into_raw(done).cast()) }
+}
+
+/// An image of the page at its own size as PNG data, fetched with the page's profile (Capture Image in the page's
+/// menu). `done` gets `None` without a page or a picture.
+pub fn download_image(page: PageId, url: &str, done: impl FnOnce(Option<Vec<u8>>) + 'static) {
+    extern "C" fn finish(context: *mut c_void, bytes: *const u8, length: usize) {
+        // SAFETY: the box `download_image` leaked, handed back once.
+        let done = unsafe { Box::from_raw(context.cast::<Box<dyn FnOnce(Option<Vec<u8>>)>>()) };
+        // SAFETY: the layer passes `length` bytes that live for the call.
+        done((!bytes.is_null() && length > 0).then(|| unsafe { std::slice::from_raw_parts(bytes, length) }.to_vec()));
+    }
+    let done: Box<Box<dyn FnOnce(Option<Vec<u8>>)>> = Box::new(Box::new(done));
+    let url = CString::new(url).unwrap_or_default();
+    // SAFETY: an id the layer made, or one it answers with nothing; the box comes back once through `finish`.
+    unsafe { oa_chrome_page_download_image(page, url.as_ptr(), finish, Box::into_raw(done).cast()) }
 }
 
 /// A part of the page as shown, at full size, as PNG data: `fraction` is x, y, width and height as fractions of the

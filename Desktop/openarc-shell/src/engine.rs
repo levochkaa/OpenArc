@@ -28,6 +28,50 @@ pub type PageId = u64;
 
 pub use openarc_chrome::{Download, DownloadState};
 
+/// A script that answers the image at `url` as base64 (empty when it cannot): the page's own loaded picture drawn into
+/// a canvas, else the address read synchronously in the page's origin. Both stay within what the page may read.
+fn image_bytes_script(url: &str) -> String {
+    let url = serde_json::to_string(url).unwrap_or_else(|_| "\"\"".to_owned());
+    format!(
+        r#"(function () {{
+  const source = {url};
+  try {{
+    const image = Array.from(document.images).find((image) => image.currentSrc === source || image.src === source);
+    if (image && image.complete && image.naturalWidth > 0) {{
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      canvas.getContext("2d").drawImage(image, 0, 0);
+      return canvas.toDataURL("image/png").split(",")[1] || "";
+    }}
+  }} catch (error) {{}}
+  try {{
+    const request = new XMLHttpRequest();
+    request.open("GET", source, false);
+    request.overrideMimeType("text/plain; charset=x-user-defined");
+    request.send();
+    if (request.status >= 200 && request.status < 300) {{
+      let binary = "";
+      for (let index = 0; index < request.responseText.length; index++) {{
+        binary += String.fromCharCode(request.responseText.charCodeAt(index) & 0xff);
+      }}
+      return btoa(binary);
+    }}
+  }} catch (error) {{}}
+  return "";
+}})()"#
+    )
+}
+
+/// Any picture the image library reads (PNG, JPEG, WebP, …) as PNG data, as the Mac's engine hands Capture Image
+/// its picture.
+pub fn png_bytes(bytes: &[u8]) -> Option<Vec<u8>> {
+    let picture = image::load_from_memory(bytes).ok()?;
+    let mut png = Vec::new();
+    picture.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).ok()?;
+    Some(png)
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum PageEvent {
     Created(PageId),
@@ -450,6 +494,22 @@ pub trait PageEngine {
         let _ = (page, pixel_width);
         done(None);
     }
+    /// An image of the page (`url`, the address its context menu named) at its own size as PNG data, for Capture
+    /// Image; `None` where the page cannot hand it over. Engines without their own way read it in the page: the
+    /// shown picture drawn into a canvas, else the address loaded in the page's origin, both of which a picture from
+    /// another site without CORS refuses.
+    fn download_image(&self, page: PageId, url: &str, done: Box<dyn FnOnce(Option<Vec<u8>>)>) {
+        self.evaluate(
+            page,
+            &image_bytes_script(url),
+            Box::new(move |answer| {
+                let encoded = answer.and_then(|answer| serde_json::from_str::<String>(&answer).ok().or(Some(answer)));
+                done(encoded.filter(|encoded| !encoded.is_empty()).and_then(|encoded| {
+                    openarc_core::base64::decode(&encoded).and_then(|bytes| png_bytes(&bytes))
+                }))
+            }),
+        );
+    }
     /// A part of the page as shown, at full size, as PNG data: `fraction` is x, y, width and height as fractions of
     /// the page's view, y downward (Capture Area); `None` where the engine cannot picture it.
     fn capture_region(&self, page: PageId, fraction: [f64; 4], done: Box<dyn FnOnce(Option<Vec<u8>>)>) {
@@ -777,6 +837,9 @@ impl PageEngine for ChromeEngine {
     }
     fn capture_preview(&self, page: PageId, pixel_width: f64, done: Box<dyn FnOnce(Option<Vec<u8>>)>) {
         openarc_chrome::capture_preview(page, pixel_width, done);
+    }
+    fn download_image(&self, page: PageId, url: &str, done: Box<dyn FnOnce(Option<Vec<u8>>)>) {
+        openarc_chrome::download_image(page, url, done);
     }
     fn capture_region(&self, page: PageId, fraction: [f64; 4], done: Box<dyn FnOnce(Option<Vec<u8>>)>) {
         openarc_chrome::capture_region(page, fraction, done);

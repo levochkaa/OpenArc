@@ -268,6 +268,22 @@ fn pictures(png: &[u8]) -> Option<(Arc<RenderImage>, Arc<RenderImage>)> {
     Some((frame(color), frame(gray)))
 }
 
+/// Where a captured image (`picture`, its pixels) sits on a page of `page` points whose top is `page_top` points
+/// below the window's, as fractions of the page: at its own size, smaller where the page has no room beside the menu,
+/// and centered with the menu across the page and down the window, as the Mac app's `centeredPictureFrame`.
+fn centered_fraction(picture: (f32, f32), page: Size2, page_top: f32) -> [f64; 4] {
+    if picture.0 <= 0. || picture.1 <= 0. || page.0 <= 0. || page.1 <= 0. {
+        return [0.25, 0.25, 0.5, 0.5];
+    }
+    let room = ((page.0 - MENU_WIDTH - GAP * 3. - FRAME_WIDTH * 2.).max(80.), (page.1 * 0.8).max(80.));
+    let fit = (room.0 / picture.0).min(room.1 / picture.1).min(1.);
+    let (width, height) = ((picture.0 * fit).round(), (picture.1 * fit).round());
+    let total = width + FRAME_WIDTH * 2. + GAP + MENU_WIDTH;
+    let x = page.0 / 2. - total / 2. + FRAME_WIDTH;
+    let y = ((page.1 - page_top) / 2. - height / 2.).max(GAP + FRAME_WIDTH);
+    [f64::from(x / page.0), f64::from(y / page.1), f64::from(width / page.0), f64::from(height / page.1)]
+}
+
 fn render_image(png: &[u8]) -> Option<Arc<RenderImage>> {
     let mut picture = image::load_from_memory(png).ok()?.to_rgba8();
     for pixel in picture.chunks_exact_mut(4) {
@@ -922,6 +938,13 @@ pub(crate) struct AreaCaptureState {
     drag_region: Option<std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>>>,
 }
 
+impl AreaCaptureState {
+    /// Whether the capture card is open (the checks' state).
+    pub(crate) fn card_open(&self) -> bool {
+        self.card.is_some()
+    }
+}
+
 /// A window Capture… works in: the browser window's tabs, an installed site's pages (as the Mac app's web-app
 /// windows capture through the same content view).
 pub(crate) trait AreaCaptureHost: Sized + 'static {
@@ -1208,6 +1231,54 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
         });
         self.schedule_card_edit_watch(cx);
         cx.notify();
+    }
+
+    /// Capture Image in a page's menu: the picture opens in the card at its own size (smaller where the page is),
+    /// centered over the shown page grayed as Capture… leaves it, as the Mac app presents a captured image.
+    fn present_captured_image(&mut self, png: Vec<u8>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((tab, page)) = self.capture_shown() else { return };
+        let Some((width, height)) =
+            image::load_from_memory(&png).ok().map(|picture| (picture.width(), picture.height()))
+        else {
+            return;
+        };
+        self.close_capture_card(cx);
+        self.cancel_area_capture(cx);
+        self.area_capture().easel_target = None;
+        self.area_capture().parent = Some(window.window_handle());
+        let frame = self.capture_page_frame(&tab, window);
+        let fraction = centered_fraction(
+            (width as f32, height as f32),
+            (f32::from(frame.size.width), f32::from(frame.size.height)),
+            f32::from(frame.origin.y),
+        );
+        let scale = window.scale_factor();
+        let (sender, receiver) = async_channel::bounded(1);
+        self.capture_engine().capture_preview(
+            page,
+            f64::from(f32::from(frame.size.width) * scale),
+            Box::new(move |preview| {
+                sender.try_send(preview).ok();
+            }),
+        );
+        let executor = cx.background_executor().clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let preview = receiver.recv().await.ok().flatten();
+            let gray = match preview {
+                Some(preview) => executor.spawn(async move { pictures(&preview) }).await.map(|pictures| pictures.1),
+                None => None,
+            };
+            this.update_in(cx, |this, window, cx| {
+                // Another tab shown meanwhile refuses.
+                if this.capture_shown().is_none_or(|(shown, _)| shown != tab) {
+                    return;
+                }
+                this.area_capture().backdrop = gray;
+                this.present_capture_card(png, fraction, frame, window, cx);
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn close_capture_card(&mut self, cx: &mut Context<Self>) {
@@ -1654,6 +1725,20 @@ mod tests {
         assert_eq!(menu.selection, Some(CardAction::Retake));
         menu.move_selection(1);
         assert_eq!(menu.selection, Some(CardAction::Retake), "arrows stop at the last enabled row");
+    }
+
+    #[test]
+    fn a_captured_image_sits_centered_with_the_menu() {
+        let page = (1000., 600.);
+        let [x, y, width, height] = centered_fraction((200., 100.), page, 40.);
+        let (x, y, width, height) = (x * 1000., y * 600., width * 1000., height * 600.);
+        assert!((width - 200.).abs() < 1e-3 && (height - 100.).abs() < 1e-3, "{width} {height}");
+        // The picture, its frame, the gap and the menu centered across the page; down the window from its top.
+        assert!((x - (500. - (200. + 8. + 10. + 273.) / 2. + 4.)).abs() < 1e-3, "{x}");
+        assert!((y - ((600. - 40.) / 2. - 50.)).abs() < 1e-3, "{y}");
+        // Too wide beside the menu: it shrinks, keeping its shape.
+        let [_, _, width, height] = centered_fraction((4000., 1000.), page, 0.);
+        assert!((width * 1000. - 689.).abs() < 1e-3 && (height * 600. - 172.).abs() < 1e-3, "{width} {height}");
     }
 
     #[test]
