@@ -460,6 +460,17 @@ impl BrowserWindow {
         let players = self.render_mini_players(players, list_width, players_opacity, theme, window, cx);
         div()
             .id("browser.sidebar")
+            .when(cfg!(any(target_os = "windows", target_os = "linux")), |sidebar| {
+                sidebar
+                    .on_mouse_down(
+                        MouseButton::Navigate(gpui::NavigationDirection::Back),
+                        cx.listener(|this, _, window, cx| this.mouse_space(-1, window, cx)),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Navigate(gpui::NavigationDirection::Forward),
+                        cx.listener(|this, _, window, cx| this.mouse_space(1, window, cx)),
+                    )
+            })
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                 // GPUI takes hover away for a drag; AppKit's sidebar keeps it while its tab is carried over it.
                 if !*hovered && cx.has_active_drag() {
@@ -909,6 +920,11 @@ impl BrowserWindow {
                         if phase != gpui::DispatchPhase::Capture {
                             return;
                         }
+                        #[cfg(any(target_os = "windows", target_os = "linux"))]
+                        if matches!(event.delta, gpui::ScrollDelta::Lines(_)) && bounds.contains(&event.position) {
+                            browser.update(cx, |this, cx| this.wheel_space(event, false, window, cx)).ok();
+                            return;
+                        }
                         let swiping = browser
                             .update(cx, |this, cx| this.pager_scroll(event, bounds, stride_points, window, cx))
                             .unwrap_or(false);
@@ -922,6 +938,35 @@ impl BrowserWindow {
             .size_full(),
         );
         pager.into_any_element()
+    }
+
+    fn mouse_space(&mut self, offset: i64, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_spaceless()
+            || self.session.spaces.len() < 2
+            || self.space_draft.is_some()
+            || self.library.section.is_some()
+            || self.resizing_sidebar
+            || cx.has_active_drag()
+        {
+            return;
+        }
+        let previous = self.session.selected_space().id.clone();
+        self.session.select_space_offset(offset);
+        self.space_selected(previous, window, cx);
+        cx.stop_propagation();
+    }
+
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    fn wheel_space(&mut self, event: &gpui::ScrollEvent, dock: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let gpui::ScrollDelta::Lines(delta) = event.delta else { return };
+        let keys = event.modifiers;
+        if !keys.control
+            && !keys.alt
+            && !keys.platform
+            && let Some(offset) = super::space_wheel::offset(delta.x, delta.y, keys.shift, dock)
+        {
+            self.mouse_space(offset, window, cx);
+        }
     }
 
     /// A trackpad's scroll over the pages: whether the pager takes it. A gesture gets its axis from its first point
@@ -2645,6 +2690,10 @@ impl BrowserWindow {
             })
             .collect();
         let mut dock = div().flex_1().min_w_0().h_full().flex().justify_center();
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        {
+            dock = dock.on_scroll(cx.listener(|this, event, window, cx| this.wheel_space(event, true, window, cx)));
+        }
         let dock_hover = theme.row_hover;
         for (index, (id, is_selected, icon, title)) in spaces.into_iter().enumerate() {
             let tip_id: SharedString = format!("browser.sidebar.select-space.{id}").into();

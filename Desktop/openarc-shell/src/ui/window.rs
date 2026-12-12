@@ -371,6 +371,8 @@ mod share;
 mod side_panel;
 mod row_title;
 mod sidebar;
+#[cfg(any(target_os = "windows", target_os = "linux", test))]
+mod space_wheel;
 mod sidebar_drag;
 mod sidebar_drop;
 mod sidebar_pick;
