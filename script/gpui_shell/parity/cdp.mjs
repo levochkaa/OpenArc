@@ -2,6 +2,7 @@
 // own, with modifier keys, without the pointer or the window coming forward.
 //
 //   node cdp.mjs PORT URL_PART click X Y [shift|cmd|alt|ctrl]
+//   node cdp.mjs PORT URL_PART timed-click X Y [shift|cmd|alt|ctrl]
 //   node cdp.mjs PORT URL_PART wheel X Y DY
 //   node cdp.mjs PORT URL_PART origin
 //
@@ -23,18 +24,25 @@ socket.addEventListener("message", (message) => {
   const data = JSON.parse(message.data);
   pending.get(data.id)?.(data);
 });
-const send = (method, params) =>
+const send = (method, params, stamp) =>
   new Promise((resolve) => {
     id += 1;
     pending.set(id, resolve);
-    socket.send(JSON.stringify({ id, method, params }));
+    const message = JSON.stringify({ id, method, params });
+    // On macOS hrtime uses the same uptime clock as the display timestamps in frames.swift.
+    if (stamp) stamp[params.type] = Number(process.hrtime.bigint()) / 1e6;
+    socket.send(message);
   });
 const modifiers = { alt: 1, ctrl: 2, cmd: 4, shift: 8 }[modifier] ?? 0;
-if (command === "click") {
+if (command === "click" || command === "timed-click") {
   const point = { x: Number(x), y: Number(y), button: "left", clickCount: 1, modifiers };
-  console.log((performance.timeOrigin + performance.now()).toFixed(3));
-  await send("Input.dispatchMouseEvent", { type: "mousePressed", ...point });
-  await send("Input.dispatchMouseEvent", { type: "mouseReleased", ...point });
+  const stamp = command === "timed-click" ? {} : null;
+  if (!stamp) console.log((performance.timeOrigin + performance.now()).toFixed(3));
+  for (const type of ["mousePressed", "mouseReleased"]) {
+    const reply = await send("Input.dispatchMouseEvent", { type, ...point }, stamp);
+    if (stamp && reply.error) throw new Error(reply.error.message);
+  }
+  if (stamp) console.log(JSON.stringify(stamp));
 }
 if (command === "wheel") {
   const point = { x: Number(x), y: Number(y) };

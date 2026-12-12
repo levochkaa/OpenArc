@@ -4635,35 +4635,55 @@ def check_peek_card(copy: Copy, color: str, windows: list[int], frames: Path) ->
     return None
 
 
+def peek_input(step: dict, copy: Copy, result: dict) -> float:
+    if step["peek"] == "shift_click":
+        # The release activates the link. Exclude Node startup, target lookup and the DevTools connection.
+        port = copy.debugging_port()
+        before = time.clock_gettime_ns(time.CLOCK_UPTIME_RAW) / 1e6
+        answer = run(["node", str(HERE / "cdp.mjs"), str(port), step["page"], "timed-click",
+                      *[str(value) for value in step["at"]], "shift"], timeout=10)
+        after = time.clock_gettime_ns(time.CLOCK_UPTIME_RAW) / 1e6
+        stamps = json.loads(answer.stdout)
+        if not before <= stamps["mousePressed"] <= stamps["mouseReleased"] <= after:
+            raise RuntimeError(f"click outside the uptime interval {before}…{after}: {stamps}")
+        result[f"{copy.kind}_click_ms"] = stamps
+        return stamps["mouseReleased"]
+    if step["peek"] == "press":
+        sent = {}
+        if problem := act(step, copy, sent):
+            raise RuntimeError(problem)
+        return sent[copy.kind]
+    return copy.keys(step["keys"], post=copy.gpui and step.get("post_gpui", False))
+
+
+def record_peek(step: dict, copy: Copy, frames_dir: Path, result: dict) -> float:
+    x, y, width, height = copy.bounds()
+    region = f"app:{copy.pid}:{copy.window}:{x},{y},{width},{height}"
+    # Start with a complete frame and keep the entire recording interval after the input, even on a slow AX lookup.
+    with subprocess.Popen([str(BIN / "frames"), str(step["record"] + 0.3), str(frames_dir), "--after-input", region],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as recorder:
+        try:
+            ready = recorder.stdout.readline().strip()
+            if ready != "START":
+                raise RuntimeError(f"the frame recorder did not start: {ready}")
+            sent = peek_input(step, copy, result)
+            output, _ = recorder.communicate("\n", timeout=step["record"] + 60)
+            if recorder.returncode:
+                raise RuntimeError(f"the frame recorder failed: {output.strip()}")
+            return sent
+        finally:
+            if recorder.poll() is None:
+                recorder.kill()
+
+
 def peek_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
     frames_dir = out / "frames" / name
     shutil.rmtree(frames_dir, ignore_errors=True)
-    regions = []
+    sent = {}
     for copy in copies:
-        x, y, width, height = copy.bounds()
-        regions.append(f"app:{copy.pid}:{copy.window}:{x},{y},{width},{height}")
-    recorder = subprocess.Popen([str(BIN / "frames"), str(step["record"] + 0.3), str(frames_dir), *regions],
-                                stdout=subprocess.PIPE, text=True)
-    if recorder.stdout.readline().strip() != "START":
-        recorder.kill()
-        raise RuntimeError("the frame recorder did not start")
-    sent: dict = {}
-    for copy in copies:
-        if step["peek"] == "shift_click":
-            # Through the engine's DevTools port: a posted click never reaches a page in the background.
-            moment = time.clock_gettime_ns(time.CLOCK_UPTIME_RAW) / 1e6
-            answer = run(["node", str(HERE / "cdp.mjs"), str(copy.debugging_port()), step["page"], "click",
-                          *[str(value) for value in step["at"]], "shift"], check=False)
-            if answer.returncode:
-                result[f"{copy.kind}_problem"] = answer.stderr.strip()
-            sent[copy.kind] = moment
-        elif step["peek"] == "press":
-            problem = act(step, copy, sent)
-            if problem:
-                result[f"{copy.kind}_problem"] = problem
-        else:
+        if step["peek"] == "keys":
             if step.get("front") or FRONT_ALLOWED:
                 # `front`: the copy comes to the front first, as a person's keys reach the app in front (a pointer
                 # step, as it takes the focus). With the front allowed every key step does, and clicks into the card
@@ -4683,10 +4703,16 @@ def peek_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                     click_at(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2 + 60)
                 else:
                     result[f"{copy.kind}_problem"] = "no card to click"
-            sent[copy.kind] = copy.keys(step["keys"], post=copy.gpui and step.get("post_gpui", False))
-    recorder.wait(timeout=step["record"] + 60)
-    result["motion"] = analyse_motion(name, frames_dir, copies, sent, out)
+        try:
+            sent[copy.kind] = record_peek(step, copy, frames_dir, result)
+        except (RuntimeError, subprocess.TimeoutExpired) as error:
+            result[f"{copy.kind}_problem"] = str(error)
+    result["motion"] = analyse_motion(name, frames_dir, copies, sent, out, peek=step)
     result["sent_ms"] = sent
+    result["input"] = {"shift_click": "mouseReleased", "press": "AX lookup", "keys": "AX key or menu"}[step["peek"]]
+    for copy in copies:
+        if problem := result["motion"][copy.kind].get("problem"):
+            result.setdefault(f"{copy.kind}_problem", problem)
     time.sleep(step.get("settle", 1.0))
     # Whether the card shows: a window of the copy's on screen over the main one, besides its popovers.
     for copy in copies:
@@ -5976,7 +6002,7 @@ def leading_edge(image: Image.Image, y: int) -> float | None:
 
 
 def analyse_motion(name: str, frames_dir: Path, copies: tuple[Copy, Copy], sent: dict, out: Path,
-                   edge_y: float | None = None, crop: list[float] | None = None) -> dict:
+                   edge_y: float | None = None, crop: list[float] | None = None, *, peek: dict | None = None) -> dict:
     """Progress of each window from its state before the input to its final one, per frame, aligned on the input.
 
     Progress is 1 − |frame − last| / |first − last| over the whole window, so a fade, a slide and a resize all read as
@@ -5986,11 +6012,17 @@ def analyse_motion(name: str, frames_dir: Path, copies: tuple[Copy, Copy], sent:
     strips: dict[str, list[Image.Image]] = {}
     summary: dict = {}
     for copy in copies:
-        files = sorted((frames_dir / str(copy.window)).glob("*.png"))
-        if len(files) < 2:
+        files = sorted((frames_dir / str(copy.window)).glob("*.png"), key=lambda f: float(f.stem))
+        if len(files) < 2 or (peek and copy.kind not in sent):
             summary[copy.kind] = {"frames": len(files)}
+            if peek:
+                summary[copy.kind]["problem"] = "missing input or frames"
             continue
         times = [float(f.stem) - sent[copy.kind] for f in files]
+        if peek and not times[0] < 0 < times[-1]:
+            summary[copy.kind] = {"frames": len(files), "problem": "no frames bracketing the input",
+                                  "range_ms": [round(times[0], 1), round(times[-1], 1)]}
+            continue
         before = max((i for i, t in enumerate(times) if t <= 0), default=0)
         curve = []
         if edge_y is not None:
@@ -6012,16 +6044,19 @@ def analyse_motion(name: str, frames_dir: Path, copies: tuple[Copy, Copy], sent:
 
             small = [measured(Image.open(f)) for f in files]
             first, last = small[before], small[-1]
-            span = ImageStat.Stat(ImageChops.difference(first, last)).mean[0] or 1e-6
-            for t, image in zip(times, small):
-                remaining = ImageStat.Stat(ImageChops.difference(image, last)).mean[0]
-                curve.append((t, max(0.0, min(1.2, 1 - remaining / span))))
+            span = ImageStat.Stat(ImageChops.difference(first, last)).mean[0]
+            if span or not peek:
+                for t, image in zip(times, small):
+                    remaining = ImageStat.Stat(ImageChops.difference(image, last)).mean[0]
+                    curve.append((t, max(0.0, min(1.2, 1 - remaining / (span or 1e-6)))))
         curves[copy.kind] = curve
         started = next((t for t, p in curve if t >= 0 and p > 0.05), None)
         finished = next((t for t, p in curve if t >= 0 and p > 0.95), None)
         summary[copy.kind] = {"frames": len(files), "starts_ms": round(started, 1) if started is not None else None,
                               "ends_ms": round(finished, 1) if finished is not None else None,
                               "changed": round(span / 255, 4)}
+        if peek:
+            summary[copy.kind]["range_ms"] = [round(times[0], 1), round(times[-1], 1)]
         # Frames every ~33 ms from the input on, for the strip.
         picks, next_time = [], 0.0
         for t, f in zip(times, files):
