@@ -634,6 +634,10 @@ fn set_up(
             &NavigationStartingEventHandler::create(Box::new(move |sender, args| {
                 let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
                 let url = take(|value| args.Uri(value));
+                if crate::take_app_link(&url) {
+                    args.SetCancel(true)?;
+                    return Ok(());
+                }
                 log::debug!("web view page {id} starts navigating to {url}");
                 let mut navigation = 0;
                 let navigation = args.NavigationId(&mut navigation).ok().map(|_| navigation);

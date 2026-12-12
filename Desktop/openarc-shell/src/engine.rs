@@ -941,7 +941,7 @@ impl PageEngine for ChromeEngine {
             let mut scripts: Vec<String> =
                 crate::content_blocking::hiding_script(frame_url, document_url, main_frame).into_iter().collect();
             // A page's registerProtocolHandler call goes to the shell (`protocol_handlers`).
-            if main_frame {
+            if main_frame && !crate::userscripts::is_private_page(page) {
                 scripts.push(crate::protocol_handlers::page_script());
             }
             scripts.extend(provider(frame_url));
@@ -1361,7 +1361,7 @@ impl PageEngine for EmbeddedChromeEngine {
             let mut scripts: Vec<String> =
                 crate::content_blocking::hiding_script(frame_url, document_url, main_frame).into_iter().collect();
             // A page's registerProtocolHandler call goes to the shell (`protocol_handlers`).
-            if main_frame {
+            if main_frame && !crate::userscripts::is_private_page(page) {
                 scripts.push(crate::protocol_handlers::page_script());
             }
             scripts.extend(provider(frame_url));

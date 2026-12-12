@@ -213,7 +213,6 @@ static void OpenArcOpenHandedOver(NSURL* url) {
   }
 }
 
-/// A link another app opens with OpenArc that the shell takes: a web page, a file, or OpenArc's own (a shared Space).
 /// Whether the person chose a site for email links (`browser.settings.protocolHandlers`, `[{scheme, url, host}]`).
 static BOOL OpenArcSiteHandlesEmail(void) {
   NSString* json = [NSUserDefaults.standardUserDefaults stringForKey:@"browser.settings.protocolHandlers"];
@@ -274,6 +273,14 @@ static NSArray<NSURL*>* OpenArcEventURLs(NSAppleEventDescriptor* event) {
   for (NSURL* url in OpenArcEventURLs(event)) {
     if (OpenArcTakesLink(url)) {
       OpenArcDeliverLink(url.absoluteString);
+    } else if ([url.scheme.lowercaseString isEqualToString:@"mailto"]) {
+      // No site handles email now. Address Mail directly so Launch Services cannot send it back here.
+      NSWorkspace* workspace = NSWorkspace.sharedWorkspace;
+      NSURL* mail = [workspace URLForApplicationWithBundleIdentifier:@"com.apple.mail"];
+      if (mail && ![NSProcessInfo.processInfo.arguments containsObject:@"--no-activate"]) {
+        [workspace openURLs:@[ url ] withApplicationAtURL:mail
+              configuration:NSWorkspaceOpenConfiguration.configuration completionHandler:nil];
+      }
     } else {
       [others addObject:url];
     }

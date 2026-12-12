@@ -99,6 +99,7 @@ pub fn scripts_after_load(page: PageId) -> Vec<String> {
     }
     let mut scripts =
         DOCUMENT_SCRIPTS.with(|provider| provider.borrow().as_ref().map(|provider| provider(&url))).unwrap_or_default();
+    scripts.push(crate::protocol_handlers::page_script());
     scripts.extend(crate::userscripts::loaded_page_scripts(page));
     // Each is a statement; as an expression it runs as soon as the console takes it, where the layer would first wait
     // for a statement to fail as one.
@@ -436,6 +437,7 @@ mod tests {
         assert!(scripts_after_load(page).is_empty());
         note_address(page, Some("https://example.com/"));
         let scripts = scripts_after_load(page);
+        assert!(scripts.iter().any(|script| script.contains("registerProtocolHandler")));
         assert_eq!(scripts[0], "(() => {\nboost(\"https://example.com/\");\n})()");
         crate::userscripts::note_private_page(page);
         assert!(scripts_after_load(page).is_empty());

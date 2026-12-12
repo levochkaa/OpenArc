@@ -289,7 +289,13 @@ pub fn install_internal_pages(open_passwords: impl Fn() + 'static) {
                 })
         })
         .unwrap_or_default();
+    openarc_webkit::set_app_link_handler(|url| {
+        crate::app_links::app_scheme(url).is_some() && crate::protocol_handlers::open_with_handler(url)
+    });
     openarc_webkit::set_internal_pages(move |url| {
+        if crate::protocol_handlers::take_handoff(url) {
+            return InternalPage::Taken;
+        }
         if is_password_settings_url(url.to_owned()) {
             open_passwords();
             return InternalPage::Taken;
@@ -496,6 +502,9 @@ impl PageEngine for WebKitEngine {
                 return Vec::new();
             }
             let mut scripts = provider(frame_url);
+            if main_frame {
+                scripts.push(crate::protocol_handlers::page_script());
+            }
             scripts.extend(crate::userscripts::page_scripts(page | tag, main_frame));
             // WebView2 has no content rules: the blocker's hiding style comes as a script, as in Chromium's pages.
             #[cfg(not(target_os = "macos"))]

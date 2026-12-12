@@ -163,6 +163,30 @@ type ScriptProvider = Box<dyn Fn(PageId, &str, &str, bool) -> Vec<String>>;
 type RuleListProvider = Box<dyn Fn(PageId, &str) -> Vec<String>>;
 type InternalPageProvider = Box<dyn Fn(&str) -> InternalPage>;
 
+thread_local! {
+    static APP_LINK_HANDLER: std::cell::Cell<Option<fn(&str) -> bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// Ask the shell first when a page opens an external scheme. A registered site can take the link.
+pub fn set_app_link_handler(handler: fn(&str) -> bool) {
+    APP_LINK_HANDLER.set(Some(handler));
+}
+
+#[cfg_attr(all(target_os = "linux", not(openarc_webview_gtk)), allow(dead_code))]
+fn take_app_link(url: &str) -> bool {
+    APP_LINK_HANDLER.get().is_some_and(|handler| handler(url))
+}
+
+#[test]
+fn only_a_link_taken_by_the_shell_skips_the_system_app() {
+    let saved = APP_LINK_HANDLER.replace(None);
+    assert!(!take_app_link("mailto:a@example.org"));
+    set_app_link_handler(|url| url.starts_with("mailto:"));
+    assert!(take_app_link("mailto:a@example.org"));
+    assert!(!take_app_link("webcal:meeting"));
+    APP_LINK_HANDLER.set(saved);
+}
+
 /// The words of a page's alerts.
 #[derive(Clone, Debug)]
 #[allow(dead_code)]

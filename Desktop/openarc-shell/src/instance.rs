@@ -51,13 +51,13 @@ pub(crate) fn requests(args: &[String], current_dir: Option<&std::path::Path>) -
     requests
 }
 
-/// Only file arguments reach the first window through the Windows document handler.
+/// Route files and mail links in command-line order after the first Windows window opens.
 #[cfg(any(windows, test))]
-fn launch_documents(args: &[String], current_dir: Option<&std::path::Path>) -> Vec<String> {
+fn launch_links(args: &[String], current_dir: Option<&std::path::Path>) -> Vec<String> {
     requests(args, current_dir)
         .into_iter()
         .filter_map(|request| match request {
-            Request::Open(url) if url.get(..5)?.eq_ignore_ascii_case("file:") => Some(url),
+            Request::Open(url) if url.get(..5)?.eq_ignore_ascii_case("file:") || crate::protocol_handlers::is_email_link(&url) => Some(url),
             _ => None,
         })
         .collect()
@@ -191,10 +191,10 @@ pub(crate) fn listen(cx: &mut gpui::App) {
     #[cfg(windows)]
     {
         let current_dir = std::env::current_dir().ok();
-        let documents = launch_documents(&crate::launch::args(), current_dir.as_deref());
-        // The first window is still being constructed. Route documents once it has a handle.
+        let links = launch_links(&crate::launch::args(), current_dir.as_deref());
+        // The first window is still being constructed. Route links once it has a handle.
         cx.defer(move |cx| {
-            for url in documents {
+            for url in links {
                 crate::ui::window::page_extras::open_link_from_elsewhere(url, cx);
             }
         });
@@ -282,6 +282,17 @@ mod tests {
     }
 
     #[test]
+    fn email_links_survive_the_chrome_launch() {
+        let url = "MailTo:a@example.org?subject=a%20b";
+        let mut args = vec!["chrome".to_owned()];
+        args.extend(chrome_switches(&strings(&["openarc", url])));
+        assert_eq!(requests(&args, None), vec![Request::Open(url.to_owned())]);
+        args.push("file:///C:/example.pdf".into());
+        args.push("mailto:b@example.org".into());
+        assert_eq!(launch_links(&args, None), [url, "file:///C:/example.pdf", "mailto:b@example.org"]);
+    }
+
+    #[test]
     fn a_file_opens_by_its_address() {
         let dir = std::env::temp_dir().join(format!("openarc-instance-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -309,7 +320,7 @@ mod tests {
             let mut args = strings(&["chrome.exe"]);
             args.extend(chrome_switches(&strings(&["openarc.exe", &url])));
             args.extend(strings(&["--openarc-shell-open=https://example.org", "--no-activate"]));
-            assert_eq!(launch_documents(&args, None), [expected]);
+            assert_eq!(launch_links(&args, None), [expected]);
         }
     }
 

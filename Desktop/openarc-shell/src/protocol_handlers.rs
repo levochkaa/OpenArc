@@ -47,6 +47,10 @@ pub fn remove(handler: CoreProtocolHandler) {
     save(protocol_handlers_removing(handlers(), handler));
 }
 
+pub fn is_email_link(link: &str) -> bool {
+    link.split_once(':').is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("mailto"))
+}
+
 /// The page that opens `link` with its scheme's chosen site, if one handles it.
 pub fn target(link: &str) -> Option<String> {
     protocol_handler_target(handlers(), link.to_owned())
@@ -71,10 +75,7 @@ pub fn take_handoff(url: &str) -> bool {
 /// A page's link to `link`'s scheme: true when a chosen site opens it, in a new tab of the front window.
 pub fn open_with_handler(link: &str) -> bool {
     let Some(target) = target(link) else { return false };
-    if let Some(sender) = MESSAGES.get() {
-        sender.try_send(Message::Open(target)).ok();
-    }
-    true
+    MESSAGES.get().is_some_and(|sender| sender.try_send(Message::Open(target)).is_ok())
 }
 
 /// Starts taking the engines' messages, once for the app.
@@ -102,15 +103,38 @@ fn ask(url: &str, cx: &mut gpui::App) {
     if protocol_handlers_contains(handlers(), handler.clone()) {
         return;
     }
-    let detail = crate::ui::settings::tf(
-        "browser.protocol_handler.prompt_message",
-        &[&kind(&handler.scheme), &handler.host],
-    );
+    let detail =
+        crate::ui::settings::tf("browser.protocol_handler.prompt_message", &[&kind(&handler.scheme), &handler.host]);
     let title = protocol_handler_prompt(handler.clone());
     crate::ui::window::page_extras::ask_protocol_handler(handler, title, detail, cx);
 }
 
 /// Settings ▸ Links' email-links switch: OpenArc becomes, or stops being, the system's email app.
 pub fn set_email_app(on: bool) {
-    openarc_native::settings::set_email_app(on);
+    // An isolated copy must never change the desktop's mail app.
+    if may_change_email_app(&crate::launch::args()) {
+        openarc_native::settings::set_email_app(on);
+    }
+}
+
+fn may_change_email_app(args: &[String]) -> bool {
+    !args.iter().any(|arg| arg == "--no-activate")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn isolated_copies_never_change_the_system_email_app() {
+        assert!(!may_change_email_app(&["openarc".into(), "--no-activate".into()]));
+        assert!(may_change_email_app(&["openarc".into()]));
+    }
+
+    #[test]
+    fn external_email_links_need_the_mailto_scheme() {
+        assert!(is_email_link("MailTo:a@example.org"));
+        assert!(!is_email_link("mailto"));
+        assert!(!is_email_link("https://example.org/?mailto:a@example.org"));
+    }
 }

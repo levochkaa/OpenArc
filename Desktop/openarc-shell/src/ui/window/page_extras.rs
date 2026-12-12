@@ -785,8 +785,17 @@ pub(super) fn route_link(url: String, target: Option<gpui::WindowHandle<BrowserW
         super::windows::open_share_link(id, cx);
         return;
     }
-    // An email link from another app opens the site the person chose for email links.
-    let mut url = crate::protocol_handlers::target(&url).unwrap_or(url);
+    // Only an opted-in mail link may use the website from outside the browser. Never load a raw mailto
+    // into the engine here, as the system may hand it straight back to this app.
+    let mut url = if crate::protocol_handlers::is_email_link(&url) {
+        if !prefs::flag(crate::protocol_handlers::EMAIL_LINKS_KEY, false) {
+            return;
+        }
+        let Some(target) = crate::protocol_handlers::target(&url) else { return };
+        target
+    } else {
+        url
+    };
     let web = |url: &str| {
         let lower = url.to_ascii_lowercase();
         lower.starts_with("http:") || lower.starts_with("https:")
