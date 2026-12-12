@@ -1056,6 +1056,14 @@ def shell_ui_steps(driver: Driver, open_location) -> list[Step]:
             return [f"no {item!r} in the menu {menu!r}" for item in items if item not in menu]
         return check
 
+    def choose_in_menu(title: str):
+        # Down to the item through those before it (all enabled in the menus this is used on), then Return.
+        menu = [item for item in (driver.state().get("menu") or []) if item != "-"]
+        for _ in range(menu.index(title) + 1):
+            driver.key("Down")
+            time.sleep(0.2)
+        driver.key("Return")
+
     def right_click_row(title: str):
         def run():
             # The steps before may have loaded another page in that tab (a location opens in the tab shown): then a
@@ -1095,9 +1103,22 @@ def shell_ui_steps(driver: Driver, open_location) -> list[Step]:
     return [
         ("page-menu-page", open_location(f"{site}/blue.html"), dict(shown="Blue")),
         ("page-menu", lambda: driver.right_click_page(0.6, 0.5), menu_has("Back", "Reload", "View Page Source", "Inspect")),
-        # The keyboard chooses: Down past Back and Reload (Forward is disabled) to View Page Source, then Return.
-        ("page-menu-chosen", lambda: ([(driver.key("Down"), time.sleep(0.2)) for _ in range(3)], driver.key("Return")),
+        # The keyboard chooses: Down past Back, Reload (Forward is disabled), Save As…, Print… and Translate to View
+        # Page Source, then Return.
+        ("page-menu-chosen", lambda: ([(driver.key("Down"), time.sleep(0.2)) for _ in range(6)], driver.key("Return")),
          dict(menu=None, url=lambda url: (url or "").startswith("view-source:"))),
+        # A link's menu lays out the window's items first, as the Mac app's does.
+        ("page-menu-link-page", open_location(f"{site}/peek.html"), dict(shown="Peek")),
+        ("page-menu-link", lambda: driver.right_click_page(0.6, 0.5),
+         menu_has("Open Link in New Tab", "Open Link in New Window", "Open Link in Split View",
+                  "Open Link in Small Window", "Copy Link Address")),
+        ("page-menu-link-closed", lambda: driver.key("Escape"), dict(menu=None)),
+        # An image's: Capture Image… opens the picture in the capture card over the page.
+        ("page-menu-image-page", open_location(f"{site}/image.html"), dict(shown="Image")),
+        ("page-menu-image", lambda: driver.right_click_page(0.5, 0.5),
+         menu_has("Open Image in New Tab", "Save Image As…", "Capture Image…", "Copy Image", "Copy Image Address")),
+        ("page-menu-capture-image", lambda: choose_in_menu("Capture Image…"), dict(menu=None, capture_card=True)),
+        ("page-menu-capture-closed", lambda: driver.key("Escape"), dict(capture_card=False)),
         ("row-menu", right_click_row("Orange"), menu_has("Copy Link", "Archive Tab")),
         ("row-menu-closed", lambda: driver.key("Escape"), dict(menu=None)),
         ("dialog-page", open_location(f"{site}/engine-dialog.html"), dict(shown="Dialogs")),

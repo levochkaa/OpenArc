@@ -3786,6 +3786,14 @@ PAGE_MENU_STEPS: list[dict] = [
     # One of OpenArc's own items: the link opens beside the page in a Split View.
     {"name": "page-menu-split", "menu": "browser.page", "at": [700, 400, 40, 40], "right_click": True,
      "choose": "Open Link in Split View", "settle": 2.5, "pointer": True},
+    # An image's menu, and Capture Image…: the picture in the capture card over the page.
+    {"name": "page-menu-image-open", "keys": ["cmd", "l"], "settle": 0.5},
+    {"name": "page-menu-image-page", "type": "openarc-parity.localhost:47731/image.html\n", "settle": 2.0},
+    {"name": "page-menu-image", "menu": "browser.page", "at": [700, 400, 40, 40], "right_click": True,
+     "pointer": True},
+    {"name": "page-menu-capture", "menu": "browser.page", "at": [700, 400, 40, 40], "right_click": True,
+     "choose": "Capture Image…", "settle": 2.5, "composite": True, "pointer": True},
+    {"name": "page-menu-capture-closed", "keys": ["escape"], "post": True, "settle": 1.0, "composite": True},
 ]
 for _step in PAGE_MENU_STEPS:
     _step["by_name"] = True
