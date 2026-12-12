@@ -16,6 +16,7 @@ on the port the fixture's tabs name, as linux_check.py serves them: the two chec
 from __future__ import annotations
 
 import base64
+import os
 import subprocess
 import sys
 import time
@@ -31,7 +32,8 @@ WIN = "win"
 FOLDER = r"C:\Users\lev\OpenArcGPUI"
 # The same folder from the Linux build host, which writes the run's files and the control file there.
 MOUNT = "/mnt/c/Users/lev/OpenArcGPUI"
-DATA = "check-data"
+# The run's data folder; `OPENARC_WINDOWS_CHECK_DATA` names another when a scanner holds a file of the usual one.
+DATA = os.environ.get("OPENARC_WINDOWS_CHECK_DATA", "check-data")
 DOWNLOADS = "check-downloads"
 CONTROL = "check-control.txt"
 # The chat's folder for the run (`OPENARC_CHAT_ROOT`): its chats in `Chat`, the assistant in `ChatAgent`, which stays

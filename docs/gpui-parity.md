@@ -2666,12 +2666,10 @@ What the Mac app does and the shell on Windows and Linux had left out or stubbed
   removes its launcher; App Info shows in the shell's dialog; Open in Browser hands the address to the browser on
   its own data. The Windows uninstaller removes the apps' shortcuts with the browser. Steps `webapp-page`,
   `-asked`, `-installed` (the folder, the launcher, the app's own window), `-removed` (the control file's
-  `web-app-remove`, which takes both away): all pass on Linux (2026-12-12). On Windows the install, the shortcut and
-  the removal pass and the app's window opens (`Zed::Window` "Quill Notes" of the app's own Chrome, seen in the
-  window list), but the check did not find it by its title: `windows_check.ps1`'s scheduled task split a title with a
-  space into two arguments, so `wire_text` now sends such a title as base64; that run is still to be played (the
-  laptop's ssh refused the key from 10:15 on). The app's window on Xvfb has no title bar: no window manager draws
-  one there.
+  `web-app-remove`, which takes both away): all pass on Linux and Windows (2026-12-12). `windows_check.ps1`'s
+  scheduled task split a window title with a space into two arguments, so `wire_text` sends such a title as base64;
+  `OPENARC_WINDOWS_CHECK_DATA` names another data folder for a run when a scanner holds a file of the usual one. The
+  app's window on Xvfb has no title bar: no window manager draws one there.
 - **Account sign-in on Windows**: with Ladybird or the system's web view as the active engine the provider's page
   opens in a tab, as on the Mac and Linux, instead of a small window those engines do not open.
 
