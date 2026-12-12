@@ -59,7 +59,7 @@ char* oa_native_bookmark_editor(const char* title,
   alert.messageText = Text(title);
   alert.accessoryView = grid;
   [alert addButtonWithTitle:words[4]];
-  [alert addButtonWithTitle:words[5]];
+  [alert addCancelButtonWithTitle:words[5]];
   alert.window.initialFirstResponder = nameField;
   if ([alert runModal] != NSAlertFirstButtonReturn) {
     return NULL;

@@ -586,7 +586,7 @@ static void OpenArcRestoreDataShow(NSWindow* window) {
                                                                     withString:self.dates.titleOfSelectedItem ?: @""];
   alert.informativeText = self.confirmDetail;
   [alert addButtonWithTitle:self.restart];
-  [alert addButtonWithTitle:self.cancel];
+  [alert addCancelButtonWithTitle:self.cancel];
   [alert beginSheetModalForWindow:self.window
                 completionHandler:^(NSModalResponse response) {
                   if (response == NSAlertFirstButtonReturn && self.chosen != NULL) {

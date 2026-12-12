@@ -205,8 +205,14 @@ import Foundation
         let alert = BrowserAlert()
         alert.messageText = message
         alert.informativeText = detail
-        alert.addButton(withTitle: confirm)
-        alert.addButton(withTitle: alternate ?? BrowserStrings.shareCancel)
+        if let alternate {
+            // Escape dismisses the copied-link message without opening the link.
+            alert.addButton(withTitle: confirm, role: .cancel)
+            alert.addButton(withTitle: alternate)
+        } else {
+            alert.addButton(withTitle: confirm)
+            alert.addButton(withTitle: BrowserStrings.shareCancel, role: .cancel)
+        }
         present(alert, in: window) { response in
             switch response {
             case .alertFirstButtonReturn: onConfirm()

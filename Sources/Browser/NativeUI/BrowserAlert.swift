@@ -54,6 +54,7 @@ import AppKit
     private let panel: BrowserAlertPanel
     private let card = BrowserAlertCardView()
     private var suppression: NSButton?
+    private weak var cancellation: NSButton?
     private var completion: ((NSApplication.ModalResponse) -> Void)?
     private var retainedSelf: BrowserAlert?
     private var isRunningModal = false
@@ -160,7 +161,9 @@ import AppKit
             button.hasDestructiveAction = true
             if buttons.isEmpty { button.keyEquivalent = "\r" }
         case .cancel:
-            button.keyEquivalent = "\u{1b}"
+            cancellation = button
+            // When Cancel is the safe default, both Return and Escape choose it.
+            button.keyEquivalent = buttons.isEmpty ? "\r" : "\u{1b}"
         }
         buttons.append(button)
         return button
@@ -218,10 +221,10 @@ import AppKit
     // MARK: Fileprivate
 
     fileprivate func cancel() {
-        guard let button = buttons.first(where: { $0.keyEquivalent == "\u{1b}" })
+        guard let button = cancellation ?? buttons.first(where: { $0.keyEquivalent == "\u{1b}" })
             ?? buttons.first(where: { Self.cancelTitles.contains($0.title) })
-            ?? (buttons.count == 1 ? buttons.first : nil)
-        else { return }
+            ?? (buttons.count == 1 ? buttons.first : nil),
+            button.isEnabled else { return }
         button.performClick(nil)
     }
 

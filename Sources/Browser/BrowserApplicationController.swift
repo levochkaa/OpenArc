@@ -145,7 +145,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
                 alert.messageText = BrowserStrings.agentSignInPrompt(username: username, host: host)
                 alert.informativeText = BrowserStrings.agentSignInDetail
                 alert.addButton(withTitle: BrowserStrings.agentSignInAllow)
-                alert.addButton(withTitle: BrowserStrings.agentSignInDeny)
+                alert.addButton(withTitle: BrowserStrings.agentSignInDeny, role: .cancel)
                 return alert.runModal() == .alertFirstButtonReturn
             },
         )
@@ -2012,7 +2012,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         alert.alertStyle = .warning
         alert.messageText = BrowserStrings.sessionRecoveryCloseTitle
         alert.informativeText = BrowserStrings.sessionRecoveryCloseMessage
-        alert.addButton(withTitle: BrowserStrings.cancelAction)
+        alert.addButton(withTitle: BrowserStrings.cancelAction, role: .cancel)
         let retry = alert.addButton(withTitle: BrowserStrings.sessionRecoveryRetry)
         retry.isEnabled = models.allSatisfy { $0.sessionPersistenceFailure?.isRetryable == true }
         alert.addButton(withTitle: BrowserStrings.sessionRecoveryCloseWithoutSaving)
@@ -4199,7 +4199,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
             alert.informativeText = BrowserStrings.profileMoveSpaceMessage(space: space, profile: profile)
             alert.addButton(withTitle: BrowserStrings.profileMoveSpaceConfirm)
         }
-        alert.addButton(withTitle: BrowserStrings.profileMoveCancel)
+        alert.addButton(withTitle: BrowserStrings.profileMoveCancel, role: .cancel)
         alert.showsSuppressionButton = true
         alert.suppressionButton?.title = BrowserStrings.profileMoveDontAsk
         let finish: (NSApplication.ModalResponse) -> Void = { response in

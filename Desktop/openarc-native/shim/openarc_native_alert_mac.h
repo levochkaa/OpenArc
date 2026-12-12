@@ -24,7 +24,7 @@
 + (NSTextField*)textFieldWithValue:(NSString*)value placeholder:(NSString*)placeholder;
 
 - (NSButton*)addButtonWithTitle:(NSString*)title;
-/// A button Escape answers, with the Esc key shown.
+/// The button Escape answers. When added first it keeps the Return key as the safe default.
 - (NSButton*)addCancelButtonWithTitle:(NSString*)title;
 - (void)beginSheetModalForWindow:(NSWindow*)window completionHandler:(void (^)(NSModalResponse response))handler;
 /// A sheet on the key window, or a panel centered on the screen when there is none; waits for a button.

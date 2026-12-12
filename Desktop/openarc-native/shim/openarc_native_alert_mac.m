@@ -557,6 +557,7 @@ static NSTextField* Label(NSString* text, NSFont* font, NSColor* color, CGFloat 
   OAAlertCardView* _card;
   NSMutableArray<NSButton*>* _buttons;
   NSButton* _suppression;
+  NSButton* _cancellation;
   void (^_completion)(NSModalResponse);
   OAAlert* _retained;
   BOOL _runningModal;
@@ -640,7 +641,8 @@ static NSTextField* Label(NSString* text, NSFont* font, NSColor* color, CGFloat 
 
 - (NSButton*)addCancelButtonWithTitle:(NSString*)title {
   OAAlertButton* button = [self makeButton:title];
-  button.keyEquivalent = @"\e";
+  _cancellation = button;
+  button.keyEquivalent = _buttons.count == 0 ? @"\r" : @"\e";
   [_buttons addObject:button];
   return button;
 }
@@ -732,9 +734,9 @@ static NSTextField* Label(NSString* text, NSFont* font, NSColor* color, CGFloat 
 }
 
 - (void)cancel {
-  NSButton* chosen = nil;
+  NSButton* chosen = _cancellation;
   for (NSButton* button in _buttons) {
-    if ([button.keyEquivalent isEqualToString:@"\e"]) {
+    if (!chosen && [button.keyEquivalent isEqualToString:@"\e"]) {
       chosen = button;
       break;
     }
@@ -748,7 +750,7 @@ static NSTextField* Label(NSString* text, NSFont* font, NSColor* color, CGFloat 
     }
   }
   if (!chosen && _buttons.count == 1) chosen = _buttons.firstObject;
-  [chosen performClick:nil];
+  if (chosen.enabled) [chosen performClick:nil];
 }
 
 - (void)buttonPressed:(NSButton*)sender {

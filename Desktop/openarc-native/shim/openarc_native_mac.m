@@ -1551,7 +1551,7 @@ void oa_native_confirm_sheet(void* view,
   [alert addButtonWithTitle:[NSString stringWithUTF8String:confirm]].hasDestructiveAction = destructive;
   // An empty second button leaves the alert with the first alone, as a message to acknowledge.
   if (cancel[0]) {
-    [alert addButtonWithTitle:[NSString stringWithUTF8String:cancel]];
+    [alert addCancelButtonWithTitle:[NSString stringWithUTF8String:cancel]];
   }
   if (suppression) {
     alert.showsSuppressionButton = YES;
@@ -1580,7 +1580,7 @@ void oa_native_choice_sheet(void* view, const char* title, const char* message, 
     if (!button.length) {
       continue;
     }
-    if (index == cancel && index > 0) {
+    if (index == cancel) {
       [alert addCancelButtonWithTitle:button];
     } else {
       [alert addButtonWithTitle:button];
@@ -1655,7 +1655,7 @@ char* oa_native_link_prompt(const char* title, const char* value, const char* pl
       [alert addButtonWithTitle:[NSString stringWithUTF8String:remove]];
       [answers addObject:@1];
     }
-    [alert addButtonWithTitle:@"Cancel"];
+    [alert addCancelButtonWithTitle:@"Cancel"];
     [answers addObject:@2];
     if (removes && remove_last) {
       [alert addButtonWithTitle:[NSString stringWithUTF8String:remove]];
@@ -1679,7 +1679,7 @@ char* oa_native_name_prompt(const char* title, const char* value, const char* pl
     alert.messageText = [NSString stringWithUTF8String:title];
     alert.accessoryView = field;
     [alert addButtonWithTitle:[NSString stringWithUTF8String:confirm]];
-    [alert addButtonWithTitle:@"Cancel"];
+    [alert addCancelButtonWithTitle:@"Cancel"];
     alert.window.initialFirstResponder = field;
     if ([alert runModal] != NSAlertFirstButtonReturn) {
       return NULL;

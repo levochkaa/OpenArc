@@ -631,7 +631,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         let delete = alert.addButton(withTitle: BrowserStrings.syncAccountDeleteConfirm)
         delete.hasDestructiveAction = true
         delete.keyEquivalent = ""
-        let cancel = alert.addButton(withTitle: BrowserStrings.syncAccountDeleteCancel)
+        let cancel = alert.addButton(withTitle: BrowserStrings.syncAccountDeleteCancel, role: .cancel)
         cancel.keyEquivalent = "\r"
         let clearBrowsingData = NSButton(
             checkboxWithTitle: BrowserStrings.syncAccountDeleteClearBrowsingData,
@@ -2214,7 +2214,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         alert.messageText = BrowserStrings.settingsInterfaceRelaunchTitle
         alert.informativeText = BrowserStrings.settingsInterfaceRelaunchMessage
         alert.addButton(withTitle: BrowserStrings.settingsChromeEngineRelaunch)
-        alert.addButton(withTitle: BrowserStrings.settingsChromeEngineLater)
+        alert.addButton(withTitle: BrowserStrings.settingsChromeEngineLater, role: .cancel)
         alert.beginSheetModal(for: window) { response in
             guard response == .alertFirstButtonReturn else { return }
             NotificationCenter.default.post(name: BrowserInterfaceChoice.relaunchRequestedNotification, object: nil)
@@ -2235,7 +2235,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         alert.messageText = BrowserStrings.settingsChromeEngineRelaunchTitle
         alert.informativeText = BrowserStrings.settingsChromeEngineRelaunchMessage
         alert.addButton(withTitle: BrowserStrings.settingsChromeEngineRelaunch)
-        alert.addButton(withTitle: BrowserStrings.settingsChromeEngineLater)
+        alert.addButton(withTitle: BrowserStrings.settingsChromeEngineLater, role: .cancel)
         alert.beginSheetModal(for: window) { response in
             guard response == .alertFirstButtonReturn else { return }
             NotificationCenter.default.post(name: BrowserEngineChoice.relaunchRequestedNotification, object: nil)

@@ -31,6 +31,28 @@ import Testing
         #expect((buttons[1] as? BrowserAlertButton)?.style == .secondary)
     }
 
+    @Test func localizedCancellationAndDefaultUseTheAdvertisedKeys() throws {
+        let alert = BrowserAlert()
+        alert.addButton(withTitle: "Delete", role: .destructive)
+        let cancel = alert.addButton(withTitle: "Abbrechen", role: .cancel)
+        alert.layout()
+        #expect(cancel.keyEquivalent == "\u{1b}")
+        #expect(try answer(alert, code: 53, characters: "\u{1b}") == 1)
+        #expect(try answer(alert, code: 36, characters: "\r") == 0)
+        #expect(try answer(alert, code: 76, characters: "\u{3}", flags: .numericPad) == 0)
+        #expect(try answer(alert, code: 36, characters: "\r", flags: .command) == nil)
+    }
+
+    @Test func cancelAsDefaultAnswersBothReturnAndEscape() throws {
+        let alert = BrowserAlert()
+        let done = alert.addButton(withTitle: "Done", role: .cancel)
+        alert.addButton(withTitle: "Open Link")
+        alert.layout()
+        #expect(done.keyEquivalent == "\r")
+        #expect(try answer(alert, code: 53, characters: "\u{1b}") == 0)
+        #expect(try answer(alert, code: 36, characters: "\r") == 0)
+    }
+
     @Test func aPromptPutsItsFieldUnderTheTitle() {
         let alert = BrowserAlert()
         alert.messageText = "Rename"
@@ -76,5 +98,43 @@ import Testing
         let alert = BrowserAlert(error: error)
         #expect(alert.messageText == "Could not save")
         #expect(alert.informativeText == "Try another folder.")
+    }
+
+    /// Test the actual key dispatch without making the panel visible or taking the keyboard.
+    private func answer(
+        _ alert: BrowserAlert,
+        code: UInt16,
+        characters: String,
+        flags: NSEvent.ModifierFlags = [],
+    ) throws -> Int? {
+        let receiver = AlertKeyReceiver()
+        for button in alert.buttons {
+            button.target = receiver
+            button.action = #selector(AlertKeyReceiver.chosen(_:))
+        }
+        let event = try #require(NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: flags,
+            timestamp: 0,
+            windowNumber: alert.window.windowNumber,
+            context: nil,
+            characters: characters,
+            charactersIgnoringModifiers: characters,
+            isARepeat: false,
+            keyCode: code,
+        ))
+        _ = alert.window.performKeyEquivalent(with: event)
+        return receiver.index
+    }
+}
+
+// MARK: - AlertKeyReceiver
+
+@MainActor private final class AlertKeyReceiver: NSObject {
+    var index: Int?
+
+    @objc func chosen(_ sender: NSButton) {
+        index = sender.tag - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
     }
 }

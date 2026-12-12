@@ -478,7 +478,7 @@ void oa_settings_edit_login(void* view,
   alert.messageText = OpenArcString(title) ?: @"";
   alert.accessoryView = grid;
   [alert addButtonWithTitle:words[3]];
-  [alert addButtonWithTitle:words[4]];
+  [alert addCancelButtonWithTitle:words[4]];
   NSButton* delete = [alert addButtonWithTitle:words[5]];
   delete.hasDestructiveAction = YES;
   alert.window.initialFirstResponder = secure;

@@ -65,7 +65,7 @@ void oa_native_web_app_install_prompt(void* view,
   alert.messageText = [NSString stringWithUTF8String:title];
   alert.informativeText = [NSString stringWithUTF8String:message];
   [alert addButtonWithTitle:[NSString stringWithUTF8String:install]];
-  [alert addButtonWithTitle:[NSString stringWithUTF8String:cancel]];
+  [alert addCancelButtonWithTitle:[NSString stringWithUTF8String:cancel]];
   NSTextField* field = [OAAlert textFieldWithValue:[NSString stringWithUTF8String:name]
                                        placeholder:[NSString stringWithUTF8String:placeholder]];
   alert.accessoryView = field;
