@@ -23,6 +23,8 @@ hmac = "0.12.1"
 icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
 icu_properties = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
 idna = "1.1.0"
+# Time zones and calendar dates for the live calendars (`calendar`).
+jiff = "0.2.46"
 md-5 = "0.11.0"
 openarc-foundation-json = { path = "../openarc-foundation-json" }
 openarc-sync-protocol = { path = "../openarc-sync-protocol" }

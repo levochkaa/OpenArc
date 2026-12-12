@@ -3654,6 +3654,7 @@ dependencies = [
  "icu_normalizer",
  "icu_properties",
  "idna",
+ "jiff",
  "md-5 0.11.0",
  "openarc-foundation-json",
  "openarc-sync-protocol",

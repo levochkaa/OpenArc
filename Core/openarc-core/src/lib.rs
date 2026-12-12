@@ -11,6 +11,7 @@ pub mod base64;
 pub mod bookmarks;
 pub mod boosts;
 pub mod bytes;
+pub mod calendar;
 pub mod captures;
 pub mod chat;
 pub mod chrome_theme;
