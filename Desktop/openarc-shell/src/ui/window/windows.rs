@@ -241,6 +241,8 @@ pub(crate) fn open_first(
         // A pinned tab's link to another site, when Settings say so: on the Chrome engine, whose layer opens the card
         // itself, and on WebKit pages, which hand it here.
         openarc_chrome::set_peeks_link(super::peek::peeks_link);
+        // Chrome's page menus, laid out as the Mac app's tabs lay out theirs.
+        super::page_menu::install_mac_menu(cx);
         let webkit_links = links_for_engines.clone();
         openarc_webkit::set_peeks_link(move |page, from, url| {
             // The id the windows know the page by, tagged only where WebKit runs beside another engine; and only
@@ -544,6 +546,16 @@ fn open(
 /// With none open (incognito windows alone), the profile's first window opens again, as at launch: on the session as
 /// saved, where the first window was left.
 pub(crate) fn new_window(cx: &mut App) {
+    open_new_window(None, cx);
+}
+
+/// A page's Open Link in New Window: a new window of the profile, as File ▸ New Window opens it, showing `url`.
+#[cfg(target_os = "macos")]
+pub(crate) fn new_window_at(url: &str, cx: &mut App) {
+    open_new_window(Some(url), cx);
+}
+
+fn open_new_window(url: Option<&str>, cx: &mut App) {
     let Some(source) = source(cx, true) else {
         let storage = cx.try_global::<Windows>().and_then(|windows| windows.storage.clone());
         let snapshot = storage.and_then(|storage| {
@@ -569,10 +581,14 @@ pub(crate) fn new_window(cx: &mut App) {
     let bounds = beside(Some((bounds, visible)), cx);
     let mut session = Session::new(Some(snapshot));
     session.set_today_groups(today);
+    if url.is_some() {
+        session.select_space(&space);
+    }
+    let tab = url.map(|url| session.open_tab(url));
     let opening = Opening {
         additional: true,
         space: Some(space),
-        tab: None,
+        tab,
         sidebar_width: Some(sidebar_width),
         incognito: false,
         blank: false,
@@ -1783,6 +1799,7 @@ impl BrowserWindow {
                 surface.set_background(gpui::Hsla::from(Theme::for_window(window).content_background), cx);
                 self.engine.set_hidden(page, hidden);
                 self.tabs_by_page.insert(page, tab.to_owned());
+                super::page_menu::note_tab_page(page);
                 self.pages.insert(tab.to_owned(), LivePage::new(page, surface, window, cx));
                 self.moved_pages.remove(tab);
                 self.session.set_loading(tab, loading, can_go_back, can_go_forward);
@@ -1834,6 +1851,7 @@ impl BrowserWindow {
     ) -> Option<(LivePage, (bool, bool, bool))> {
         let live = self.pages.remove(tab)?;
         self.tabs_by_page.remove(&live.page);
+        super::page_menu::forget_tab_page(live.page);
         live.surface.yield_focus();
         if self.shown_page == Some(live.page) {
             self.shown_page = None;

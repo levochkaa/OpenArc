@@ -1552,6 +1552,7 @@ impl BrowserWindow {
                 if let Some(page) = page {
                     surface.set_page(page, self.engine.clone());
                     self.tabs_by_page.insert(page, tab_id.to_owned());
+                    page_menu::note_tab_page(page);
                     self.pages.insert(tab_id.to_owned(), LivePage::new(page, surface, window, cx));
                 }
             }
@@ -1778,6 +1779,7 @@ impl BrowserWindow {
                         surface.set_background(gpui::Hsla::from(Theme::for_window(window).content_background), cx);
                         self.engine.set_hidden(page, !foreground);
                         self.tabs_by_page.insert(page, tab.clone());
+                        page_menu::note_tab_page(page);
                         self.pages.insert(tab, LivePage::new(page, surface, window, cx));
                     }
                     _ => self.engine.close(page),
@@ -1823,6 +1825,7 @@ impl BrowserWindow {
                 self.editor_exits.remove(&page);
                 self.easel_page_event(page, true, cx);
                 self.chat_page_event(page, true, cx);
+                page_menu::forget_tab_page(page);
                 if let Some(tab) = self.tabs_by_page.remove(&page) {
                     self.pages.remove(&tab);
                     self.tab_media.forget(&tab);
@@ -2099,6 +2102,7 @@ impl BrowserWindow {
     pub(super) fn unload_page(&mut self, tab: &str) {
         if let Some(live) = self.pages.remove(tab) {
             self.tabs_by_page.remove(&live.page);
+            page_menu::forget_tab_page(live.page);
             live.surface.yield_focus();
             self.engine.close(live.page);
             if self.shown_page == Some(live.page) {

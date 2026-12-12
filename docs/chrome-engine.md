@@ -249,7 +249,9 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
     Chrome runs and updates them while the menu is open (including spelling, extension, and AutoFill items).
     OpenArc's own items (Open Link in Split View, Copy Link to Highlight, Highlight, Search, Save Page, View Source,
     Import Passwords, Capture Image, Translate) route back to the delegate (`chromePage:performContextMenuCommand:`).
-    Pages whose delegate does not build the menu, such as the GPUI shell, get Chrome's menu unchanged.
+    The GPUI shell's pages on the Mac answer with the same layout from the Rust core (`openarc_core::page_menu`,
+    through `openarc_chrome::set_context_menu`). Pages whose delegate does not build the menu get Chrome's menu
+    unchanged.
   - `fedcm-dialog.patch`: parents the FedCM accounts dialog (sign in with Google and similar) to the tab's hidden
     Browser window instead of the page's widget-less window, avoiding a crash.
   - `browser-element-checks.patch`: skips in-product help events from Settings pages (such as Clear browsing data's

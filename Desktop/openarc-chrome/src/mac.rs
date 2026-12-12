@@ -95,6 +95,13 @@ unsafe extern "C" {
         context: *mut c_void,
     );
     fn oa_chrome_set_sign_in_callback(handler: extern "C" fn(*mut c_void, PageId, *const c_char), context: *mut c_void);
+    fn oa_chrome_set_context_menu(
+        items: extern "C" fn(*mut c_void, PageId, *const c_char, *const c_char) -> *mut c_char,
+        free_items: extern "C" fn(*mut c_char),
+        command: extern "C" fn(*mut c_void, PageId, *const c_char),
+        context: *mut c_void,
+    );
+    fn oa_chrome_translate_language_name() -> *const c_char;
     fn oa_chrome_set_ladybird_scheme_pages(
         provider: extern "C" fn(*mut c_void, *const c_char, SchemePageAnswer, *mut c_void),
         context: *mut c_void,
@@ -523,6 +530,55 @@ pub fn set_peeks_link(decide: impl Fn(PageId, &str, &str) -> bool + 'static) {
     let decide: Box<Box<dyn Fn(PageId, &str, &str) -> bool>> = Box::new(Box::new(decide));
     // SAFETY: the box lives for the process; the shim calls it on the main thread.
     unsafe { oa_chrome_set_peeks_link(trampoline, Box::into_raw(decide).cast()) }
+}
+
+/// The shell's layout of a page's context menu and its own items' commands.
+struct ContextMenu {
+    items: Box<dyn Fn(PageId, &str, &str) -> Option<String>>,
+    command: Box<dyn Fn(PageId, &str)>,
+}
+
+/// Lays out every page's context menu, as the Mac app lays out its tabs' menus: `items` takes the page, what is
+/// under the pointer and Chrome's own items (both JSON, `BrowserChromeEngine.h`'s
+/// `chromePage:contextMenuItemsForContext:chromeItems:`) and answers the items as JSON, or None for Chrome's own
+/// menu; `command` takes the page and one of the shell's own items once it is chosen. Set once; it lives for the
+/// process.
+pub fn set_context_menu(
+    items: impl Fn(PageId, &str, &str) -> Option<String> + 'static,
+    command: impl Fn(PageId, &str) + 'static,
+) {
+    extern "C" fn items_trampoline(
+        context: *mut c_void,
+        page: PageId,
+        menu_context: *const c_char,
+        chrome_items: *const c_char,
+    ) -> *mut c_char {
+        // SAFETY: the box `set_context_menu` leaked for the process.
+        let menu = unsafe { &*context.cast::<ContextMenu>() };
+        (menu.items)(page, &text(menu_context), &text(chrome_items))
+            .and_then(|answer| CString::new(answer).ok())
+            .map_or(std::ptr::null_mut(), CString::into_raw)
+    }
+    extern "C" fn free_items(items: *mut c_char) {
+        if !items.is_null() {
+            // SAFETY: a string `items_trampoline` handed out with `CString::into_raw`.
+            drop(unsafe { CString::from_raw(items) });
+        }
+    }
+    extern "C" fn command_trampoline(context: *mut c_void, page: PageId, command: *const c_char) {
+        // SAFETY: the box `set_context_menu` leaked for the process.
+        let menu = unsafe { &*context.cast::<ContextMenu>() };
+        (menu.command)(page, &text(command));
+    }
+    let menu = Box::new(ContextMenu { items: Box::new(items), command: Box::new(command) });
+    // SAFETY: the box lives for the process; the shim calls it on the main thread.
+    unsafe { oa_chrome_set_context_menu(items_trampoline, free_items, command_trampoline, Box::into_raw(menu).cast()) }
+}
+
+/// The person's first language in that language ("English", "Deutsch"), for the context menu's Translate item.
+pub fn translate_language_name() -> String {
+    // SAFETY: the shim answers a string it keeps until the next call, on the main thread.
+    text(unsafe { oa_chrome_translate_language_name() })
 }
 
 /// Takes the address a web sign-in ends at (`openarc-auth://callback?…`), or a shared page's Add to OpenArc link

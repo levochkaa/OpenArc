@@ -1,7 +1,8 @@
 //! A page's context menu where the engine leaves it to the shell (the Chrome engine on Windows and Linux, which
 //! reports what was under the pointer, `PageEvent::ContextMenu`): the items Chrome's own menu offers for a link, a
 //! picture, a selection, a field or the page, drawn by the shell's menu (`ui::popup_menu`), the commands going back
-//! to the engine (`PageEngine::context_command`). On the Mac the engine shows its own menu. And a page's JavaScript
+//! to the engine (`PageEngine::context_command`). On the Mac the engine shows the menu itself, with the items the
+//! core lays out (`openarc_core::page_menu`, below) as the Mac app's tabs show theirs. And a page's JavaScript
 //! dialogs (`alert`, `confirm`, `prompt`), which the engine there hands to the shell too: they show in the shell's
 //! dialog over the window.
 
@@ -285,4 +286,216 @@ mod tests {
         assert_eq!(&titles[..3], ["hello", "help", "Add to Dictionary"]);
         assert!(titles.contains(&"Paste".to_owned()));
     }
+}
+
+// MARK: The Mac's menu
+
+// On the Mac Chrome shows the menu itself and asks for its items first (`openarc_chrome::set_context_menu`): they come
+// from the core's layout (`openarc_core::page_menu`), as the Mac app's tabs lay out theirs, Chrome running its own
+// items and the shell the core's commands.
+
+thread_local! {
+    /// The pages of browser windows' tabs; the others (a Peek card's, a small window's) open links in themselves.
+    static TAB_PAGES: std::cell::RefCell<std::collections::HashSet<PageId>> = Default::default();
+    /// What each page's last menu was asked over, for the command one of its items sends after.
+    #[cfg(target_os = "macos")]
+    static MENU_CONTEXTS: std::cell::RefCell<std::collections::HashMap<PageId, MenuContext>> = Default::default();
+}
+
+/// A page now shows a browser window's tab.
+pub(super) fn note_tab_page(page: PageId) {
+    TAB_PAGES.with(|pages| pages.borrow_mut().insert(page));
+}
+
+/// A tab's page went away.
+pub(super) fn forget_tab_page(page: PageId) {
+    TAB_PAGES.with(|pages| pages.borrow_mut().remove(&page));
+    #[cfg(target_os = "macos")]
+    MENU_CONTEXTS.with(|contexts| contexts.borrow_mut().remove(&page));
+}
+
+#[cfg(target_os = "macos")]
+#[derive(Clone, Debug, Default)]
+struct MenuContext {
+    link: String,
+    source: String,
+    selection: String,
+}
+
+/// Lays out every Chrome page's menu from the core and runs its commands in the window of the page's tab.
+#[cfg(target_os = "macos")]
+pub(super) fn install_mac_menu(cx: &mut gpui::App) {
+    let (sender, receiver) = async_channel::unbounded::<(PageId, String)>();
+    openarc_chrome::set_context_menu(mac_menu_items, move |page, command| {
+        sender.try_send((page, command.to_owned())).ok();
+    });
+    cx.spawn(async move |cx| {
+        while let Ok((page, command)) = receiver.recv().await {
+            cx.update(|cx| run_menu_command(page, &command, cx));
+        }
+    })
+    .detach();
+}
+
+/// The menu's items as the engine reads them (`BrowserChromeEngine.h`), from what is under the pointer and Chrome's
+/// own items, both JSON.
+#[cfg(target_os = "macos")]
+fn mac_menu_items(page: PageId, context: &str, chrome_items: &str) -> Option<String> {
+    use openarc_core::page_menu::{EngineMenuItem, PageMenuContext, PageMenuItem, PageMenuTitle};
+    use serde_json::{Value, json};
+
+    let value: Value = serde_json::from_str(context).ok()?;
+    let text = |key: &str| value.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
+    let flag = |key: &str| {
+        value
+            .get(key)
+            .is_some_and(|flag| flag.as_bool().or_else(|| flag.as_i64().map(|number| number != 0)) == Some(true))
+    };
+    let menu_context = PageMenuContext {
+        link: text("link"),
+        media_type: text("mediaType"),
+        source: text("source"),
+        selection: text("selection"),
+        editable: flag("editable"),
+        can_loop: flag("canLoop"),
+        can_toggle_controls: flag("canToggleControls"),
+    };
+    let engine_items: Vec<EngineMenuItem> = serde_json::from_str::<Vec<Value>>(chrome_items)
+        .unwrap_or_default()
+        .iter()
+        .map(|item| {
+            let field = |key: &str| item.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
+            EngineMenuItem { key: field("key"), group: field("group"), kind: field("type") }
+        })
+        .collect();
+    let allows_link_targets = TAB_PAGES.with(|pages| pages.borrow().contains(&page));
+    let engine = crate::ui::settings::prefs::search_engine();
+    let is_google = matches!(engine, openarc_core::web::search_engine::CoreSearchEngine::Google);
+    let items = openarc_core::page_menu::page_menu(
+        &menu_context,
+        &engine_items,
+        allows_link_targets,
+        Some(&search_engine_title(&engine)),
+        is_google,
+        &openarc_chrome::translate_language_name(),
+    );
+    MENU_CONTEXTS.with(|contexts| {
+        contexts.borrow_mut().insert(
+            page,
+            MenuContext {
+                link: menu_context.link.clone(),
+                source: menu_context.source.clone(),
+                selection: menu_context.selection.trim().to_owned(),
+            },
+        )
+    });
+    let words = |title: &PageMenuTitle| {
+        let arguments: Vec<&str> = title.arguments.iter().map(String::as_str).collect();
+        crate::ui::settings::strings::tf(&title.key, &arguments)
+    };
+    let answer: Vec<Value> = items
+        .iter()
+        .map(|item| match item {
+            PageMenuItem::Engine { key, title: Some(title) } => json!({ "key": key, "title": words(title) }),
+            PageMenuItem::Engine { key, title: None } => json!({ "key": key }),
+            PageMenuItem::App { command, title } => json!({ "command": command, "title": words(title) }),
+            PageMenuItem::Separator => json!({ "separator": true }),
+        })
+        .collect();
+    serde_json::to_string(&answer).ok()
+}
+
+/// The search engine's name as Settings shows it ("Microsoft Bing", "Brave Search"), as the Mac app's menu names it.
+#[cfg(target_os = "macos")]
+fn search_engine_title(engine: &openarc_core::web::search_engine::CoreSearchEngine) -> String {
+    use openarc_core::web::search_engine::CoreSearchEngine as Engine;
+    let id = match engine {
+        Engine::Google => "google",
+        Engine::MicrosoftBing => "microsoft_bing",
+        Engine::Yahoo => "yahoo",
+        Engine::DuckDuckGo => "duckduckgo",
+        Engine::Ecosia => "ecosia",
+        Engine::Brave => "brave",
+        Engine::Qwant => "qwant",
+        Engine::Yandex => "yandex",
+        Engine::Baidu => "baidu",
+    };
+    crate::ui::settings::strings::t(&format!("browser.settings.search_engine.{id}"))
+}
+
+/// One of the core's commands, chosen in a page's menu: in the window of the page's tab, or in the page itself for a
+/// Peek card's or small window's link.
+#[cfg(target_os = "macos")]
+fn run_menu_command(page: PageId, command: &str, cx: &mut gpui::App) {
+    let context = MENU_CONTEXTS.with(|contexts| contexts.borrow().get(&page).cloned()).unwrap_or_default();
+    let windows = super::windows::browser_windows(cx);
+    let owner =
+        windows.iter().copied().find(|handle| handle.read(cx).is_ok_and(|view| view.tabs_by_page.contains_key(&page)));
+    match command {
+        "openLinkInLittleWindow" if !context.link.is_empty() => {
+            crate::ui::small_window::open(Some(context.link), cx);
+            return;
+        }
+        "openLinkInIncognito" if !context.link.is_empty() => {
+            super::windows::new_incognito_window_at(&context.link, cx);
+            return;
+        }
+        "openLinkInNewWindow" if !context.link.is_empty() => {
+            super::windows::new_window_at(&context.link, cx);
+            return;
+        }
+        "importPasswords" => {
+            crate::ui::onboarding::open_import(cx);
+            return;
+        }
+        "openLinkInPeek" => {
+            // A Peek card's or small window's link: its page goes there.
+            if let (Some(handle), false) = (windows.first(), context.link.is_empty()) {
+                handle.read(cx).map(|view| view.engine.load(page, &context.link)).ok();
+            }
+            return;
+        }
+        _ => {}
+    }
+    let Some(handle) = owner else { return };
+    let command = command.to_owned();
+    handle
+        .update(cx, move |this, window, cx| {
+            let action: Option<Box<dyn gpui::Action>> = match command.as_str() {
+                "savePage" => Some(Box::new(super::menu_commands::SavePageAs)),
+                "viewSource" => Some(Box::new(super::menu_commands::ViewSource)),
+                "copyLinkToHighlight" => Some(Box::new(super::menu_commands::CopyUrlAsQuote)),
+                "highlightSelection" => Some(Box::new(super::page_extras::HighlightSelection)),
+                "translatePage" => Some(Box::new(super::list_commands::TranslatePage)),
+                _ => None,
+            };
+            if let Some(action) = action {
+                window.dispatch_action(action, cx);
+                return;
+            }
+            match command.as_str() {
+                "openLinkInSplitView" if !context.link.is_empty() => {
+                    let Some(anchor) = this.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };
+                    let opened = this.session.open_tab(&context.link);
+                    this.session.open_in_split(&opened, &anchor);
+                    this.show_current_tab(window, cx);
+                    this.schedule_save(cx);
+                }
+                "searchForSelection" if !context.selection.is_empty() => {
+                    let engine = crate::ui::settings::prefs::search_engine();
+                    let url = openarc_core::web::search_engine::search_url(engine, context.selection.clone());
+                    this.open_in_new_tab(&url, window, cx);
+                }
+                "searchImage" if context.source.starts_with("http") => {
+                    if let Some(lens) = openarc_core::page_menu::image_search_url(&context.source) {
+                        this.open_in_new_tab(&lens, window, cx);
+                    }
+                }
+                "languageSettings" => this.open_in_new_tab("openarc://settings/languages", window, cx),
+                // Capture Image's card takes the picture the page fetches, which the shell's engine does not hand
+                // over yet.
+                other => log::info!("page menu: {other} is not run in the GPUI shell yet"),
+            }
+        })
+        .ok();
 }

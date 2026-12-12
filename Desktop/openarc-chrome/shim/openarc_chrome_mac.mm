@@ -99,6 +99,14 @@ static void* g_peeks_link_context;
 static void (*g_sign_in_callback)(void* context, oa_page_id page, const char* url);
 static void* g_sign_in_callback_context;
 
+/// The shell's layout of a page's context menu: from what is under the pointer and Chrome's own items, both as JSON,
+/// the items as JSON (`BrowserChromeEngine.h`), freed with `g_context_menu_free`; null for Chrome's own menu.
+static char* (*g_context_menu_items)(void* context, oa_page_id page, const char* menu_context, const char* chrome_items);
+static void (*g_context_menu_free)(char* items);
+/// One of the shell's own items of the menu was chosen.
+static void (*g_context_menu_command)(void* context, oa_page_id page, const char* command);
+static void* g_context_menu_context;
+
 /// Reports one page's changes to the shell.
 @interface OpenArcShellChromePageDelegate : NSObject <BrowserChromePageDelegate>
 @property(nonatomic) oa_page_id pageID;
@@ -164,6 +172,46 @@ static void* g_sign_in_callback_context;
     g_sign_in_callback(g_sign_in_callback_context, pageID, Text(callback));
   });
   return YES;
+}
+
+/// The page's context menu, laid out by the shell as the Mac app lays out its tabs' menus (`PageContextMenuItems`):
+/// nil, Chrome's own menu, without the shell's layout or when its answer does not read.
+- (nullable NSArray<NSDictionary<NSString*, id>*>*)chromePage:(id)page
+                                  contextMenuItemsForContext:(NSDictionary<NSString*, id>*)context
+                                                 chromeItems:(NSArray<NSDictionary<NSString*, id>*>*)chromeItems {
+  if (!g_context_menu_items) {
+    return nil;
+  }
+  NSData* contextJSON = [NSJSONSerialization isValidJSONObject:context]
+                            ? [NSJSONSerialization dataWithJSONObject:context options:0 error:nil]
+                            : nil;
+  NSData* itemsJSON = [NSJSONSerialization isValidJSONObject:chromeItems]
+                          ? [NSJSONSerialization dataWithJSONObject:chromeItems options:0 error:nil]
+                          : nil;
+  NSString* contextText = contextJSON ? [[NSString alloc] initWithData:contextJSON encoding:NSUTF8StringEncoding] : @"{}";
+  NSString* itemsText = itemsJSON ? [[NSString alloc] initWithData:itemsJSON encoding:NSUTF8StringEncoding] : @"[]";
+  char* answer = g_context_menu_items(g_context_menu_context, self.pageID, Text(contextText), Text(itemsText));
+  if (!answer) {
+    return nil;
+  }
+  NSData* data = [NSData dataWithBytes:answer length:strlen(answer)];
+  if (g_context_menu_free) {
+    g_context_menu_free(answer);
+  }
+  id items = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+  return [items isKindOfClass:NSArray.class] && [items count] > 0 ? items : nil;
+}
+
+- (void)chromePage:(id)page performContextMenuCommand:(NSString*)command {
+  if (!g_context_menu_command) {
+    return;
+  }
+  // After the menu's own event loop has ended.
+  const oa_page_id pageID = self.pageID;
+  NSString* chosen = [command copy];
+  dispatch_async(dispatch_get_main_queue(), ^{
+    g_context_menu_command(g_context_menu_context, pageID, Text(chosen));
+  });
 }
 
 - (void)reportLoading:(id<BrowserPeerPage>)page {
@@ -447,6 +495,26 @@ void oa_chrome_set_peeks_link(bool (*handler)(void* context, oa_page_id page, co
 void oa_chrome_set_sign_in_callback(void (*handler)(void* context, oa_page_id page, const char* url), void* context) {
   g_sign_in_callback = handler;
   g_sign_in_callback_context = context;
+}
+
+void oa_chrome_set_context_menu(char* (*items)(void* context, oa_page_id page, const char* menu_context,
+                                               const char* chrome_items),
+                                void (*free_items)(char* items),
+                                void (*command)(void* context, oa_page_id page, const char* command),
+                                void* context) {
+  g_context_menu_items = items;
+  g_context_menu_free = free_items;
+  g_context_menu_command = command;
+  g_context_menu_context = context;
+}
+
+/// The person's first language in that language ("English", "Deutsch"), as the Mac app's Translate item names it.
+const char* oa_chrome_translate_language_name(void) {
+  static NSString* name;
+  NSString* identifier = NSLocale.preferredLanguages.firstObject ?: @"en";
+  NSString* code = [NSLocale localeWithLocaleIdentifier:identifier].languageCode ?: @"en";
+  name = [[NSLocale localeWithLocaleIdentifier:code] localizedStringForLanguageCode:code] ?: code;
+  return Text(name);
 }
 
 /// The engine's framework, once loaded: its extension functions are looked up in it.
