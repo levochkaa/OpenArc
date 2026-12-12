@@ -171,6 +171,18 @@ The whole scenario runs after each change to shared code, so a fix in one place 
 
 ## Where it stands
 
+**The page context menu and the steps left (2026-12-12, 04:40–06:00, the same night).** The GPUI copy on the Mac
+showed Chrome's own page menu (15 items against AppKit's 11). Its pages now answer the engine's
+`chromePage:contextMenuItemsForContext:chromeItems:` as the AppKit tabs do: the items and their order come from the
+Rust core (`openarc_core::page_menu`, the layout of `PageContextMenuItems`, so Windows and Linux can take it), the
+titles from the Mac app's strings, Chrome running its own items and the shell the core's commands (Open Link in New
+Window, Split View, Small Window, Incognito, Search, Search Google for Image, Copy Link to Highlight, Highlight, Save
+As, View Source, Translate, Import Passwords, Language Settings; a Peek card's and a small window's links open in
+themselves). Capture Image is listed and does nothing yet: the shell's engine does not hand over the picture. New
+steps, run by name: `page-menu` and `page-menu-link` alike item for item, `page-menu-split` (Open Link in Split View
+chosen) 0.3 %. With `drag-page-split`, the Favorites' drags and `folder-preview` played as in the table below, all 45
+steps of that run have a result, 44 within 2 % (`easel-fixture-zoomed` 2.4 %, glyph edges).
+
 **The front and pointer steps never played (2026-12-12, 01:45–04:30, fresh build, `--pointer` with the idle gate,
 `OPENARC_PARITY_ALLOW_FRONT=1`, `OPENARC_PARITY_FRONT_CURVES=1`).** The 45 steps the run below left out, each in a
 group from the fixture with the steps it builds on: the split's and Today's from `split-open` and `new-folder`, the
@@ -201,12 +213,12 @@ point, as a drag does: the AppKit copy's pinch had gone to the GPUI window over 
 | `drag-split`, `drag-margin-space`, `link-dragged-in`, the picks, `drag-to-favorites`, `drag-favorites-leave`, `landing-folder`, `drop-url-sidebar` | not played | 0.1–1.0 % | |
 | `drop-url-page`, `favorites-empty-red`, `favorites-empty` | not played | 0.1 % | |
 | `drag-copy` | not played | 1.0 % | |
-| `favorites-guide`, `favorites-first` | not played | 1.9 %, 2.8 % | GPUI draws the held tab in its window, AppKit's drag image is a window of its own; the guide's room 2 pt lower |
-| `drag-page-split` | not played | 40.2 % | Two rows are named "Violet": the step's press found the pinned one in AppKit and its own shown tab in GPUI; not followed up |
+| `favorites-guide`, `favorites-first` | not played | 1.2 %, 0.2 % (from the fixture, as their steps are meant to play) | GPUI draws the held tab in its window, AppKit's drag image is a window of its own; the guide sits where AppKit's does (the 2 pt came from pressing another row) |
+| `drag-page-split` | not played | 1.6 %, dropped 0.3 % | Two rows are named "Violet": the step now presses the top one, as the Favorites' steps the bottom one (`pick`), and plays from the fixture |
 | `pip-key-held` to `pip-idle` | not played | 0.0–1.6 % | |
 | `export-data`, `plugin-toolbar`, `plugin-tab-menu` | not played | 0.1 %, 1.4 %, menus alike | |
 | `share`, `capture-area-outline-open`, `-card`, `-card-closed` | not played | 1.2 %, 0.3–0.7 % | |
-| `folder-preview` | not played | — | Played after `share`, Settings stays in front and the GPUI copy lists no folder row; within 2 % in the runs before |
+| `folder-preview` | not played | 1.5 % | Moved before the account steps: those start the copies again without the imported folder and leave Settings in front |
 | `split-closed`, `today-folder`, `-named`, `easel-live-menu`, `auto-archive`, `pinned-peek-click`, `webkit-peek-click` | not played | 0.2–0.4 %, menus alike | |
 | `easel-fixture-zoomed` | not played | 2.4 % | Glyph edges |
 | `appearance-light`, `mini-player-volume-light` | 20.4 % (front) | 0.2–0.3 % (front, 3 of 3) | Not reproduced; the shell turned light each time |
@@ -214,8 +226,8 @@ point, as a drag does: the AppKit copy's pinch had gone to the GPUI window over 
 The page context menu's crash ("Popup menu is out of bounds", seen on 2026-12-11 in a copy on the parity display):
 72 right-clicks over DevTools and with the real pointer, in both copies, on the run's display alone, on a run's display
 beside another (off the screen's origin, as on a Mac with a display of its own) and on the remaining display after the
-run's went away: every one opened its menu (AppKit's 11 items, Chrome's own 15 in the GPUI copy, which lays out no menu
-of its own yet) and none aborted. Chromium positions the menu from `NSApp.currentEvent` whenever that is a mouse event,
+run's went away: every one opened its menu (AppKit's 11 items, Chrome's own 15 in the GPUI copy, which laid out no menu
+of its own then; below) and none aborted. Chromium positions the menu from `NSApp.currentEvent` whenever that is a mouse event,
 of whatever window, so a right-click that comes with none of its own (DevTools, an agent) can still place it off every
 screen; it was not reproduced on this build.
 
