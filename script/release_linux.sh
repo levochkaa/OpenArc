@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds OpenArc for Linux as shipped (docs/releasing.md, "Linux"): the GPUI shell with the Chrome engine and
 # Ladybird, packed as an AppImage (with its update information and .zsync), a .deb and an .rpm, plus the update
-# feed `desktop-linux.json`. On a Mac it copies the checkout's files to the Linux build host and runs there.
+# feed `desktop-linux.json` and the apt and dnf repositories' signed metadata. On a Mac it copies the checkout's files
+# to the Linux build host and runs there.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -10,12 +11,15 @@ usage() {
   cat <<'EOF'
 Usage: script/release_linux.sh [STEP ...] [options]
 
-Steps (default: all of them, in this order):
+Steps (default: build, stage, package and feed, plus repo with --publish; in this order):
   build      Build the program and the shell's library the Chrome engine loads (release profile).
   stage      Lay out the app in stage/openarc: the program, the Chrome engine with the shell's library, Ladybird,
              icons, the desktop file, stripped.
   package    Pack the staged app as an AppImage (+ .zsync), a .deb and an .rpm.
   feed       Sign the packages and write desktop-linux.json, the update feed (openarc-update-tool).
+  repo       Write the apt and dnf repositories' metadata for the .deb and .rpm, sign it with the repository key
+             (script/release_linux/openarc-packages.asc; its secret half in ~/.config/openarc-release/gnupg on the
+             build host), and upload it to the server, which sends the packages on to the release's assets.
 
 Options:
   --channel stable|beta      The channel the AppImage's update information follows (stable).
@@ -30,11 +34,17 @@ Options:
   --public-key KEY           The key updates are checked with, for a test build signed with its own key
                              (default: OPENARC_SPARKLE_PUBLIC_KEY in project.yml).
   --publish TAG              Upload the packages and the feed to the GitHub release TAG of levochkaa/OpenArc (from
-                             the Mac, with gh). Nothing is uploaded without it.
+                             the Mac, with gh), then the repositories' metadata. Nothing goes to GitHub without it.
+  --repo-suites LIST         The repositories' channels to write, comma-separated (stable,beta for a stable release,
+                             beta for a beta one; another name for a test).
+  --no-upload                Keep the repositories' metadata in the output.
 
 Environment: OPENARC_DESKTOP_HOST (wsl) is the build host; OPENARC_RELEASE_ROOT (~/openarc-release on the host)
 holds its own sources, Cargo target, stage and output, apart from script/gpui_shell.sh's ~/openarc-desktop.
-Output: $OPENARC_RELEASE_ROOT/out/<version>-<build>/.
+OPENARC_REPO_HOST is the server's SSH destination for the repositories (OPENARC_REPO_SSH_KEY its key, if any;
+OPENARC_REPO_PATH the folder Caddy serves as /linux, /var/www/openarc-packages); OPENARC_REPO_GNUPGHOME holds the
+repository key on the build host; OPENARC_REPO_EMPTY=1 lets repo write repositories without packages.
+Output: $OPENARC_RELEASE_ROOT/out/<version>-<build>/, the repositories in its repo/.
 EOF
 }
 
@@ -50,11 +60,13 @@ download_base="https://api.openarc.su/downloads"
 key_file=""
 public_key=""
 publish=""
+repo_suites=""
+upload=1
 forwarded=()
 while [[ $# -gt 0 ]]; do
   value="${2:-}"
   case "$1" in
-    build | stage | package | feed) steps+=("$1") ;;
+    build | stage | package | feed | repo) steps+=("$1") ;;
     all) steps+=(build stage package feed) ;;
     --without-chrome-engine) with_chrome=0 ;;
     --without-ladybird) with_ladybird=0 ;;
@@ -67,20 +79,49 @@ while [[ $# -gt 0 ]]; do
     --key-file) key_file="$value" ;;
     --public-key) public_key="$value" ;;
     --publish) publish="$value" ;;
+    --repo-suites) repo_suites="$value" ;;
+    --no-upload) upload=0 ;;
     -h | --help) usage; exit 0 ;;
     *) usage >&2; exit 2 ;;
   esac
   case "$1" in
-    # The steps go to the build host on their own; the Mac sends the notes and the key itself, and publishes.
-    build | stage | package | feed | all) ;;
+    # The steps go to the build host on their own; the Mac sends the notes and the key itself, publishes and uploads.
+    build | stage | package | feed | repo | all | --no-upload) ;;
     --notes | --key-file | --publish) shift ;;
-    --channel | --version | --build | --formats | --download-base | --public-key) forwarded+=("$1" "$value"); shift ;;
+    --channel | --version | --build | --formats | --download-base | --public-key | --repo-suites)
+      forwarded+=("$1" "$value"); shift ;;
     *) forwarded+=("$1") ;;
   esac
   shift
 done
-[[ ${#steps[@]} -gt 0 ]] || steps=(build stage package feed)
+if [[ ${#steps[@]} -eq 0 ]]; then
+  steps=(build stage package feed)
+  [[ -z "$publish" ]] || steps+=(repo)
+fi
 [[ "$channel" == stable || "$channel" == beta ]] || { echo "error: --channel is stable or beta" >&2; exit 2; }
+# A stable release is also the newest build in the beta channel.
+[[ -n "$repo_suites" ]] || { [[ "$channel" == stable ]] && repo_suites="stable,beta" || repo_suites="beta"; }
+[[ "$repo_suites" =~ ^[a-z]+(,[a-z]+)*$ ]] || { echo "error: --repo-suites takes lowercase names" >&2; exit 2; }
+has_step() { [[ " ${steps[*]} " == *" $1 "* ]]; }
+
+# The repositories' metadata, to the folder the server serves as https://api.openarc.su/linux. Each channel's folder is
+# replaced whole, the files moved into place together at the end; the others stay as they are.
+upload_repo() {
+  local repo="$1"
+  local host="${OPENARC_REPO_HOST:-}" path="${OPENARC_REPO_PATH:-/var/www/openarc-packages}"
+  [[ -n "$host" ]] || { echo "error: OPENARC_REPO_HOST is the server's SSH destination (or --no-upload)" >&2; exit 1; }
+  local ssh_command="ssh"
+  [[ -z "${OPENARC_REPO_SSH_KEY:-}" ]] || ssh_command="ssh -i ${OPENARC_REPO_SSH_KEY}"
+  local sync=(rsync -rlt --chmod=D755,F644 --delete-delay --delay-updates -e "$ssh_command")
+  $ssh_command "$host" "mkdir -p '$path/apt/dists' '$path/rpm'"
+  local dir
+  for dir in "$repo"/apt/dists/* "$repo"/rpm/*; do
+    [[ -d "$dir" ]] || continue
+    "${sync[@]}" "$dir/" "$host:$path/${dir#"$repo"/}/"
+  done
+  "${sync[@]}" "$repo/openarc.asc" "$host:$path/openarc.asc"
+  echo "uploaded the repositories ($repo_suites) to $host:$path"
+}
 
 project_value() {
   sed -n "s/^ *$1: *//p" "$ROOT_DIR/project.yml" | head -1 | tr -d '"'
@@ -116,8 +157,10 @@ if [[ "$(uname)" == Darwin ]]; then
   fi
   (cd "$ROOT_DIR" && rsync -az --delete --exclude target --exclude .git --exclude __pycache__ -R \
     "${SYNC_PATHS[@]}" "$host:$remote_root/src/")
-  ssh "$host" "cd $remote_root/src && OPENARC_RELEASE_ROOT=\$HOME/$remote_root script/release_linux.sh \
-    ${steps[*]} ${forwarded[*]:-} ${extra[*]:-}"
+  # The build host signs the repositories' metadata; the Mac uploads it, after the packages it points to.
+  ssh "$host" "cd $remote_root/src && OPENARC_RELEASE_ROOT=\$HOME/$remote_root OPENARC_REPO_EMPTY=${OPENARC_REPO_EMPTY:-} \
+    script/release_linux.sh \
+    ${steps[*]} ${forwarded[*]:-} ${extra[*]:-} --no-upload"
   if [[ -n "$publish" ]]; then
     out="$ROOT_DIR/.build/releases/linux/$version-$build"
     mkdir -p "$out"
@@ -126,6 +169,12 @@ if [[ "$(uname)" == Darwin ]]; then
     gh release upload "$publish" --repo levochkaa/OpenArc --clobber \
       $(find "$out" -maxdepth 1 -type f ! -name desktop-linux.json | sort)
     gh release upload "$publish" --repo levochkaa/OpenArc --clobber "$out/desktop-linux.json"
+  fi
+  if has_step repo && [[ "$upload" == 1 ]]; then
+    out="$ROOT_DIR/.build/releases/linux/$version-$build"
+    mkdir -p "$out/repo"
+    rsync -a --delete "$host:$remote_root/out/$version-$build/repo/" "$out/repo/"
+    upload_repo "$out/repo"
   fi
   exit 0
 fi
@@ -263,7 +312,8 @@ do_package() {
   done
   # Named for Linux: the release holds other platforms' files beside these.
   local sums="OpenArc-Linux-$version-$build-SHA256SUMS"
-  (cd "$OUT" && sha256sum $(ls | grep -vE -e '-SHA256SUMS$' -e '^desktop-linux\.json$') > "$sums")
+  (cd "$OUT" && find . -maxdepth 1 -type f ! -name '*-SHA256SUMS' ! -name desktop-linux.json -printf '%P\n' |
+    sort | xargs sha256sum > "$sums")
   ls -la "$OUT"
 }
 
@@ -303,9 +353,15 @@ package_nfpm() {
   [[ ! -f "$root/openarc/chrome-engine/chrome-sandbox" ]] || mv "$root/openarc/chrome-engine/chrome-sandbox" "$root/"
   local depends
   depends="$(python3 -I "$ASSETS/depends.py" --format "$format" "$root/openarc")"
+  # The repository's key: apt takes a binary keyring, dnf the armored key.
+  if [[ "$format" == deb ]]; then
+    gpg --batch --yes --dearmor -o "$root/repository-key" "$ASSETS/openarc-packages.asc"
+  else
+    cp "$ASSETS/openarc-packages.asc" "$root/repository-key"
+  fi
   local config="$RELEASE_ROOT/nfpm-$format.yaml"
   python3 -I "$ASSETS/nfpm_config.py" --root "$root" --version "$package_version" --assets "$ASSETS" \
-    --depends "$depends" --format "$format" > "$config"
+    --depends "$depends" --format "$format" --repository-key "$root/repository-key" > "$config"
   "$TOOLS/nfpm" package --config "$config" --packager "$format" --target "$OUT/" >/dev/null
   rm -rf "$root"
 }
@@ -340,11 +396,74 @@ do_feed() {
   echo "$OUT/desktop-linux.json"
 }
 
+# The repositories hold the release's .deb and .rpm, one channel per folder: `apt/dists/<channel>` with InRelease,
+# Release and Packages, and `rpm/<channel>/repodata` with repomd.xml.asc. Only the metadata goes to the server; it names
+# the packages `apt/pool/<file>` and `rpm/<channel>/packages/<file>`, which Caddy redirects to /downloads/<file>.
+do_repo() {
+  log "repo ($repo_suites)"
+  local gnupg="${OPENARC_REPO_GNUPGHOME:-$HOME/.config/openarc-release/gnupg}"
+  local key="$ASSETS/openarc-packages.asc" fingerprint
+  fingerprint="$(gpg --homedir "$gnupg" --batch --with-colons --show-keys "$key" | awk -F: '$1 == "fpr" { print $10; exit }')"
+  gpg --homedir "$gnupg" --batch --list-secret-keys "$fingerprint" >/dev/null 2>&1 ||
+    { echo "error: no secret key for $fingerprint (openarc-packages.asc) in $gnupg" >&2; exit 1; }
+  sign() { gpg --homedir "$gnupg" --batch --yes --pinentry-mode loopback --passphrase "" -u "$fingerprint!" "$@"; }
+  command -v apt-ftparchive >/dev/null || { echo "error: apt-ftparchive (apt-utils) writes the apt metadata" >&2; exit 1; }
+  # createrepo_c from the host, else from Fedora's package in a container of its own.
+  local createrepo=(createrepo_c)
+  if ! command -v createrepo_c >/dev/null; then
+    docker image inspect openarc-createrepo >/dev/null 2>&1 ||
+      printf 'FROM fedora:latest\nRUN dnf -y install createrepo_c && dnf clean all\n' |
+        docker build -q -t openarc-createrepo - >/dev/null
+    createrepo=(docker run --rm --user "$(id -u):$(id -g)" -v "$OUT/repo:$OUT/repo" openarc-createrepo createrepo_c)
+  fi
+  # Empty repositories would take every update away from those who installed a package.
+  if ! compgen -G "$OUT/*.deb" >/dev/null && ! compgen -G "$OUT/*.rpm" >/dev/null &&
+    [[ "${OPENARC_REPO_EMPTY:-}" != 1 ]]; then
+    echo "error: no .deb or .rpm in $OUT (OPENARC_REPO_EMPTY=1 writes empty repositories)" >&2
+    exit 1
+  fi
+  local repo="$OUT/repo" work="$OUT/repo/.work"
+  rm -rf "$repo"
+  mkdir -p "$work/pool"
+  cp "$key" "$repo/openarc.asc"
+  local file suite
+  for file in "$OUT"/*.deb; do [[ ! -f "$file" ]] || ln "$file" "$work/pool/"; done
+  for suite in ${repo_suites//,/ }; do
+    local dists="$repo/apt/dists/$suite"
+    mkdir -p "$dists/main/binary-amd64"
+    (cd "$work" && apt-ftparchive packages pool) > "$dists/main/binary-amd64/Packages"
+    gzip -9nk "$dists/main/binary-amd64/Packages"
+    xz -k "$dists/main/binary-amd64/Packages"
+    (cd "$dists" && apt-ftparchive -o APT::FTPArchive::Release::Origin=OpenArc \
+      -o APT::FTPArchive::Release::Label=OpenArc -o "APT::FTPArchive::Release::Suite=$suite" \
+      -o "APT::FTPArchive::Release::Codename=$suite" -o APT::FTPArchive::Release::Architectures=amd64 \
+      -o APT::FTPArchive::Release::Components=main -o APT::FTPArchive::Release::Description=OpenArc \
+      release .) > "$work/Release"
+    mv "$work/Release" "$dists/Release"
+    sign --clearsign -o "$dists/InRelease" "$dists/Release"
+    sign --armor --detach-sign -o "$dists/Release.gpg" "$dists/Release"
+
+    local rpms="$repo/rpm/$suite"
+    mkdir -p "$rpms/packages"
+    for file in "$OUT"/*.rpm; do [[ ! -f "$file" ]] || ln "$file" "$rpms/packages/"; done
+    # gzip, which dnf and zypper of every age read.
+    "${createrepo[@]}" -q --no-database --general-compress-type gz "$rpms"
+    rm -rf "$rpms/packages"
+    sign --armor --detach-sign -o "$rpms/repodata/repomd.xml.asc" "$rpms/repodata/repomd.xml"
+  done
+  rm -rf "$work"
+  find "$repo" -type f | sort
+  if [[ "$upload" == 1 ]]; then
+    upload_repo "$repo"
+  fi
+}
+
 for step in "${steps[@]}"; do
   case "$step" in
     build) do_build ;;
     stage) do_stage ;;
     package) do_package ;;
     feed) do_feed ;;
+    repo) do_repo ;;
   esac
 done

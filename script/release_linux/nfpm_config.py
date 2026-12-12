@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Writes nfpm's configuration for the .deb and the .rpm: the staged app in /opt/openarc, the command on the PATH, the
-desktop file, icons and metadata where desktops find them, Chrome's sandbox helper setuid root, and the scripts that
-install the AppArmor profile Chrome's sandbox needs on Ubuntu 23.10+."""
+desktop file, icons and metadata where desktops find them, Chrome's sandbox helper setuid root, the package
+repository's key, and the scripts that install the AppArmor profile Chrome's sandbox needs on Ubuntu 23.10+ and the
+repository's apt or dnf file."""
 
 import argparse
 import json
@@ -15,6 +16,8 @@ def main() -> None:
     parser.add_argument("--assets", required=True)
     parser.add_argument("--depends", required=True)
     parser.add_argument("--format", choices=["deb", "rpm"], required=True)
+    # The key the repository's metadata is signed with: a binary keyring for apt's signed-by, armored for dnf.
+    parser.add_argument("--repository-key", required=True)
     args = parser.parse_args()
 
     app = os.path.join(args.root, "openarc")
@@ -36,6 +39,11 @@ def main() -> None:
         # Chrome's setuid sandbox, for systems without unprivileged user namespaces (kept out of the tree above).
         contents.append({"src": sandbox, "dst": "/opt/openarc/chrome-engine/chrome-sandbox",
                          "file_info": {"mode": 0o4755, "owner": "root", "group": "root"}})
+
+    contents.append({"src": args.repository_key,
+                     "dst": ("/usr/share/keyrings/openarc.gpg" if args.format == "deb"
+                             else "/etc/pki/rpm-gpg/RPM-GPG-KEY-openarc"),
+                     "file_info": {"mode": 0o644}})
 
     depends = [entry for entry in args.depends.split(",") if entry]
     config = {
@@ -68,6 +76,9 @@ def main() -> None:
             "postremove": os.path.join(args.assets, "postrm"),
         },
         "rpm": {"compression": "zstd", "group": "Applications/Internet"},
+        # Fedora ships an unrelated `openarc` (the ARC mail milter, 0:1.3.2 in Fedora 45), which dnf would otherwise
+        # take for a newer build of this package and install over it. Epochs only ever go up.
+        **({"epoch": "1"} if args.format == "rpm" else {}),
         "deb": {"compression": "zstd"},
     }
     print(json.dumps(config, indent=2))

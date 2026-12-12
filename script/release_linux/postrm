@@ -1,6 +1,6 @@
 #!/bin/sh
-# After the .deb or .rpm removes OpenArc. An upgrade (dpkg's "upgrade", rpm's 1) keeps the AppArmor profile; people's
-# profiles in ~/.local/share/openarc stay either way.
+# After the .deb or .rpm removes OpenArc. An upgrade (dpkg's "upgrade", rpm's 1) keeps the AppArmor profile and the
+# package repository; people's profiles in ~/.local/share/openarc stay either way.
 set -e
 case "${1:-}" in
   remove | purge | 0)
@@ -10,6 +10,12 @@ case "${1:-}" in
       fi
       rm -f /etc/apparmor.d/openarc
     fi
+    # The repository file postinst wrote; the key goes with the package's files.
+    for file in /etc/apt/sources.list.d/openarc.list /etc/yum.repos.d/openarc.repo; do
+      if [ -f "$file" ] && grep -q "^# Written by the openarc package" "$file"; then
+        rm -f "$file"
+      fi
+    done
     if command -v update-desktop-database >/dev/null 2>&1; then
       update-desktop-database -q /usr/share/applications || true
     fi

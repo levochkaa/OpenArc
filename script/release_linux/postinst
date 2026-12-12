@@ -14,6 +14,56 @@ if [ -f /opt/openarc/chrome-engine/chrome-sandbox ]; then
   chown root:root /opt/openarc/chrome-engine/chrome-sandbox
   chmod 4755 /opt/openarc/chrome-engine/chrome-sandbox
 fi
+# The package repository apt or dnf updates OpenArc from (docs/releasing.md, "Linux"), signed with the key the package
+# ships. A file of our own keeps its channel (stable or beta) and whether it is on; one written by hand stays as it is.
+marker="# Written by the openarc package"
+kind="$(cat /opt/openarc/install-kind 2>/dev/null || true)"
+if [ "$kind" = deb ] && [ -d /etc/apt/sources.list.d ]; then
+  list=/etc/apt/sources.list.d/openarc.list
+  suite=stable
+  if [ -f "$list" ]; then
+    if grep -q "^$marker" "$list"; then
+      suite="$(sed -n 's|^deb .*https://api\.openarc\.su/linux/apt \([a-z]*\) main$|\1|p' "$list" | head -n 1)"
+    else
+      suite=""
+    fi
+  fi
+  # No suite: a file written by hand, or ours with the line commented out.
+  if [ -n "$suite" ]; then
+    cat > "$list" <<EOF
+$marker and removed with it. "beta" in place of "stable" follows beta builds.
+deb [arch=amd64 signed-by=/usr/share/keyrings/openarc.gpg] https://api.openarc.su/linux/apt $suite main
+EOF
+    chmod 644 "$list"
+  fi
+fi
+if [ "$kind" = rpm ] && [ -d /etc/yum.repos.d ]; then
+  repo=/etc/yum.repos.d/openarc.repo
+  suite=stable
+  enabled=1
+  if [ -f "$repo" ]; then
+    if grep -q "^$marker" "$repo"; then
+      suite="$(sed -n 's|^baseurl=https://api\.openarc\.su/linux/rpm/\([a-z]*\)$|\1|p' "$repo" | head -n 1)"
+      enabled="$(sed -n 's|^enabled=\([01]\)$|\1|p' "$repo" | head -n 1)"
+    else
+      suite=""
+    fi
+  fi
+  if [ -n "$suite" ]; then
+    # The packages carry no signature of their own; the signed metadata lists their SHA-256.
+    cat > "$repo" <<EOF
+$marker and removed with it. "beta" in place of "stable" follows beta builds.
+[openarc]
+name=OpenArc
+baseurl=https://api.openarc.su/linux/rpm/$suite
+enabled=${enabled:-1}
+gpgcheck=0
+repo_gpgcheck=1
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-openarc
+EOF
+    chmod 644 "$repo"
+  fi
+fi
 if command -v update-desktop-database >/dev/null 2>&1; then
   update-desktop-database -q /usr/share/applications || true
 fi

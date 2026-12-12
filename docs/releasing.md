@@ -204,19 +204,20 @@ and shipped three ways, uploaded to the same GitHub release as the Mac's archive
 | File | Installs to | Updates |
 | --- | --- | --- |
 | `OpenArc-Linux-<version>-<build>-x86_64.AppImage` (and its `.zsync`) | wherever it is saved; runs without installing | replaces itself |
-| `openarc_<version>.<build>-1_amd64.deb` | `/opt/openarc`, `openarc` on the PATH | the toast opens the download page |
-| `openarc-<version>.<build>-1.x86_64.rpm` | the same | the same |
+| `openarc_<version>.<build>-1_amd64.deb` | `/opt/openarc`, `openarc` on the PATH | apt, from the package repository |
+| `openarc-<version>.<build>-1.x86_64.rpm` | the same | dnf, from the package repository |
 
 Version and build number are the Mac's (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`, compiled in by
 `Desktop/openarc-update`); the packages' version is `<version>.<build>`, so dpkg and rpm order builds as Sparkle does.
 
 ```bash
-./script/release_linux.sh --notes notes.md --key-file ed_private.txt --publish v0.5.10-27
+OPENARC_REPO_HOST=user@server ./script/release_linux.sh --notes notes.md --key-file ed_private.txt \
+  --publish v0.5.10-27
 ```
 
 On a Mac the script copies the checkout's files to the build host (`OPENARC_DESKTOP_HOST`, default `wsl`, into
 `~/openarc-release`) and runs there; it also runs on Linux directly. Its steps, each callable alone
-(`build`, `stage`, `package`, `feed`):
+(`build`, `stage`, `package`, `feed`, and `repo`, which `--publish` adds):
 
 1. **build**: the program (`openarc`) and the shell's library the Chrome engine loads, in one release build without
    debug information, in `script/gpui_shell.sh`'s Cargo target folder. No CEF release takes part.
@@ -240,9 +241,12 @@ On a Mac the script copies the checkout's files to the build host (`OPENARC_DESK
    `--key-file`, or set `OPENARC_UPDATE_KEY_FILE` or `OPENARC_UPDATE_PRIVATE_KEY`), linked through the server's
    `/downloads/` proxy (`--download-base`).
 
+5. **repo**: the apt and dnf repositories' metadata for the .deb and .rpm, signed with the repository key (below), in
+   `repo/` of the output; uploaded to the server after the release's files (`--no-upload` keeps it local).
+
 Output goes to `~/openarc-release/out/<version>-<build>` on the build host; `--publish TAG` copies it to
-`.build/releases/linux/<version>-<build>` and uploads it to the release, the feed last. Each package is about 390 MB
-(AppImage) to 470 MB (rpm).
+`.build/releases/linux/<version>-<build>` and uploads it to the release, the feed last, then the repositories. Each
+package is about 390 MB (AppImage) to 470 MB (rpm).
 
 ### Sandboxes
 
@@ -282,10 +286,59 @@ while Automatic Updates is on. What it does depends on how it was installed (`in
   and the running process keeps its open copy. Restart and Update starts the new image once the old process has
   ended. The `.zsync` lets AppImageUpdate and other tools update it too, downloading only the changed blocks.
 - **.deb, .rpm**, or an AppImage in a folder it cannot write: the toast says a new version is out and opens the
-  download page; the package manager installs it. There is no apt or dnf repository yet: one needs a GPG key and
-  hosting (`apt-ftparchive` and `createrepo_c` over the release's packages); with it, the .deb's postinst would add
-  `/etc/apt/sources.list.d/openarc.list` with the key in `/usr/share/keyrings`, as Chrome's does.
+  download page; for a package, apt or dnf installs it from the package repository (below) with the system's other
+  updates.
 - A build run from where it was built (`script/gpui_shell.sh linux-build`) has no updater.
+
+### Package repositories
+
+The .deb and .rpm add OpenArc's apt or dnf repository, so the package manager updates them, as Chrome's packages do:
+
+| | apt | dnf |
+| --- | --- | --- |
+| Repository | `https://api.openarc.su/linux/apt`, suites `stable` and `beta`, component `main` | `https://api.openarc.su/linux/rpm/stable` (or `beta`) |
+| File the postinst writes | `/etc/apt/sources.list.d/openarc.list` | `/etc/yum.repos.d/openarc.repo` |
+| Key, a file of the package | `/usr/share/keyrings/openarc.gpg` (`signed-by`) | `/etc/pki/rpm-gpg/RPM-GPG-KEY-openarc` (`repo_gpgcheck=1`) |
+
+The postinst writes the file at every install and upgrade, with `stable`; a file of its own keeps the channel someone
+put in it (`beta`) and, for dnf, `enabled`; one without its first line (`# Written by the openarc package`), or whose
+`deb` line is commented out, stays as it is. Removal (not an upgrade) deletes it. The packages carry no signature of
+their own (dnf's `gpgcheck=0`): the signed metadata lists each one's SHA-256. Plain `rpm -i` on Fedora 45 (rpm 6)
+refuses an unsigned package; `dnf install ./openarc-….rpm` takes it.
+
+The .rpm has epoch 1 (`1:<version>.<build>-1`): Fedora ships an unrelated `openarc` (the ARC mail milter, `0:1.3.2`),
+which dnf would otherwise install over OpenArc as a newer version. Debian and Ubuntu have no such package.
+
+The server keeps only the metadata, in `/var/www/openarc-packages` (served as `/linux/` by Caddy's `api.openarc.su`
+block): `apt/dists/<suite>/{InRelease,Release,Release.gpg,main/binary-amd64/Packages*}`,
+`rpm/<suite>/repodata/` with `repomd.xml.asc`, and the key as `openarc.asc`. The metadata names the packages
+`apt/pool/<file>` and `rpm/<suite>/packages/<file>`, which Caddy redirects (302) to `/downloads/<file>`, the
+release's asset; apt and dnf follow redirects. Each channel holds one build, the newest: the `repo` step writes the
+release's channel (`stable` and `beta` for a stable release, `beta` for a beta) and replaces only those folders. It
+writes apt's metadata with `apt-ftparchive` and dnf's with `createrepo_c` (gzip, read by dnf and zypper of every age;
+from Fedora's package in a Docker image of its own, `openarc-createrepo`, where the build host lacks it). It stops
+when the output has no package, since empty repositories take every update away (`OPENARC_REPO_EMPTY=1` writes them
+anyway, as for the first setup).
+
+The repository key ("OpenArc Packages", ed25519, no passphrase, no expiry, fingerprint
+`906056ABFA78268681E880CA6D7D7233AB5E351E`) is not the release key: its public half is
+`script/release_linux/openarc-packages.asc`, which the packages carry and the step checks the signing key against;
+the secret half is in `~/.config/openarc-release/gnupg` on the build host (`OPENARC_REPO_GNUPGHOME`), with a backup
+and the revocation certificate outside the repository. A new key has to reach installs in a package from metadata
+still signed with the old one before the metadata changes key.
+
+Without a package (or for a check), the repository is added by hand, with the key in `/etc/apt/keyrings` so the
+package's own copy does not replace it; the postinst leaves such a file alone:
+
+```bash
+sudo install -d /etc/apt/keyrings
+curl -fsSL https://api.openarc.su/linux/openarc.asc | sudo gpg --dearmor -o /etc/apt/keyrings/openarc.gpg
+echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/openarc.gpg] https://api.openarc.su/linux/apt stable main" |
+  sudo tee /etc/apt/sources.list.d/openarc.list
+sudo apt update && sudo apt install openarc
+```
+
+### Checking updates
 
 `OPENARC_UPDATE_FEED_URL` points an app at a test feed. The update flow can be checked end to end with a throwaway
 key and two builds, as on Windows:
@@ -302,6 +355,7 @@ $tool keygen --out /tmp/test.key > /tmp/test.pub
 
 ### Not done yet
 
-- Signing: the packages are not GPG-signed (`dpkg-sig`, `rpm --addsign`) and the AppImage carries no embedded
-  signature; the feed's Ed25519 signatures are what the updater checks.
+- Signing: the packages are not GPG-signed (`dpkg-sig`, `rpm --addsign`; the repositories' signed metadata stands in
+  for it) and the AppImage carries no embedded signature; the feed's Ed25519 signatures are what the updater checks.
+- zypper: the .rpm writes no `/etc/zypp/repos.d` file, though the dnf repository serves zypper as it is.
 - arm64 builds, Flatpak and Snap.
