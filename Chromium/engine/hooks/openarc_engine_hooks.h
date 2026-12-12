@@ -17,6 +17,7 @@
 #include "ui/base/window_open_disposition.h"
 
 class ChromeBrowserMainExtraParts;
+class NotificationPlatformBridge;
 class GURL;
 
 namespace blink {
@@ -189,6 +190,11 @@ using PageLoginPromptHook = uint64_t (*)(content::WebContents* contents,
 inline PageLoginPromptHook g_page_login_prompt = nullptr;
 using PageLoginClosedHook = void (*)(uint64_t prompt);
 inline PageLoginClosedHook g_page_login_closed = nullptr;
+
+// Windows and Linux: the bridge that shows sites' notifications, in place of the system's (Windows' toasts through
+// Chrome's activator, the desktop's notification server) or Chrome's own popups: OpenArc's shell posts them as the
+// system's own, under OpenArc's name (chrome/browser/notifications/notification_platform_bridge_delegator.cc).
+inline NotificationPlatformBridge* g_notification_bridge = nullptr;
 
 }  // namespace openarc
 

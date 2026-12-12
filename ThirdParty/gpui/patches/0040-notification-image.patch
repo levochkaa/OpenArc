@@ -1,0 +1,168 @@
+System notifications can carry a picture, a PNG file shown beside the text (`SystemNotification::image`): on
+Windows in the app logo's place of the toast, as a file URI; on Linux as the notification's image-path hint.
+Linux notifications also take the app identity's identifier as their icon name and desktop entry, beside its
+name, as the app's package installs them; before, only the name was sent.
+
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
+index 2ad9e3d7..c78e366f 100644
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
+@@ -730,6 +730,9 @@ pub struct SystemNotification {
+     /// Buttons offered on the notification. Platforms that cannot display
+     /// action buttons show the notification without them.
+     pub actions: Vec<SystemNotificationAction>,
++    /// A picture shown beside the text, such as the sender's icon: a PNG
++    /// file. Platforms that cannot show one leave it out.
++    pub image: Option<std::path::PathBuf>,
+ }
+ 
+ /// A button offered on a [`SystemNotification`].
+diff --git a/gpui/src/app/test_context.rs b/gpui/src/app/test_context.rs
+index e3130671..2846bb96 100644
+--- a/gpui/src/app/test_context.rs
++++ b/gpui/src/app/test_context.rs
+@@ -1421,6 +1421,7 @@ mod tests {
+                 title: "Task started".into(),
+                 body: "Running tests".into(),
+                 actions: Vec::new(),
++                image: None,
+             });
+         });
+         assert!(cx.shown_system_notifications().is_empty());
+@@ -1433,6 +1434,7 @@ mod tests {
+                 title: "Task started".into(),
+                 body: "Running tests".into(),
+                 actions: Vec::new(),
++                image: None,
+             });
+             cx.show_system_notification(SystemNotification {
+                 tag: "thread-1".into(),
+@@ -1442,6 +1444,7 @@ mod tests {
+                     id: "open".into(),
+                     label: "Open".into(),
+                 }],
++                image: None,
+             });
+         });
+ 
+@@ -1460,6 +1463,7 @@ mod tests {
+                     id: "open".into(),
+                     label: "Open".into(),
+                 }],
++                image: None,
+             }]
+         );
+ 
+@@ -1536,6 +1540,7 @@ mod tests {
+                 title: "Task finished".into(),
+                 body: "All tests passed".into(),
+                 actions: Vec::new(),
++                image: None,
+             });
+             cx.on_system_notification_response(|response, cx| {
+                 cx.dismiss_system_notification(&response.tag).detach();
+diff --git a/gpui_macos/src/system_notifications.rs b/gpui_macos/src/system_notifications.rs
+index 515e1642..617c196d 100644
+--- a/gpui_macos/src/system_notifications.rs
++++ b/gpui_macos/src/system_notifications.rs
+@@ -370,6 +370,7 @@ mod tests {
+             title: "Finished".into(),
+             body: "Ready for input".into(),
+             actions: vec![],
++            image: None,
+         };
+ 
+         // No service consumes commands until after every UI call has returned.
+diff --git a/gpui_windows/src/system_notifications.rs b/gpui_windows/src/system_notifications.rs
+index 1cc1de23..84a05a59 100644
+--- a/gpui_windows/src/system_notifications.rs
++++ b/gpui_windows/src/system_notifications.rs
+@@ -251,6 +251,15 @@ fn toast_document(notification: &SystemNotification) -> windows::core::Result<Xm
+         element.SetInnerText(&text.as_ref().into())?;
+         binding.AppendChild(&element)?;
+     }
++    // The picture in the app logo's place, as a file URI (Windows reads no plain path there).
++    if let Some(image) = notification.image.as_deref().filter(|image| image.is_absolute()) {
++        let path = image.components().collect::<std::path::PathBuf>();
++        let uri = format!("file:///{}", path.to_string_lossy().replace('\\', "/"));
++        let element = document.CreateElement(h!("image"))?;
++        element.SetAttribute(h!("placement"), h!("appLogoOverride"))?;
++        element.SetAttribute(h!("src"), &uri.as_str().into())?;
++        binding.AppendChild(&element)?;
++    }
+ 
+     if !notification.actions.is_empty() {
+         let actions = document.CreateElement(h!("actions"))?;
+diff --git a/gpui_linux/src/linux/system_notifications.rs b/gpui_linux/src/linux/system_notifications.rs
+index de3eb21d..c756f4af 100644
+--- a/gpui_linux/src/linux/system_notifications.rs
++++ b/gpui_linux/src/linux/system_notifications.rs
+@@ -35,10 +35,18 @@ impl SystemNotificationState {
+         }
+     }
+ 
+-    pub(crate) fn show(&self, app_name: Option<&str>, notification: SystemNotification) {
++    pub(crate) fn show(&self, app_identity: Option<(&str, &str)>, notification: SystemNotification) {
+         let mut builder = notify_rust::Notification::new();
+-        if let Some(app_name) = app_name {
+-            builder.appname(app_name);
++        // The app's name; its icon and desktop entry by its identifier, as its package installs them.
++        if let Some((identifier, name)) = app_identity {
++            builder.appname(name);
++            if !identifier.is_empty() {
++                builder.icon(identifier);
++                builder.hint(notify_rust::Hint::DesktopEntry(identifier.to_string()));
++            }
++        }
++        if let Some(image) = notification.image.as_deref().and_then(|image| image.to_str()) {
++            builder.image_path(image);
+         }
+         builder
+             .summary(&notification.title)
+diff --git a/gpui_linux/src/linux/platform.rs b/gpui_linux/src/linux/platform.rs
+index b5b550f2..3eeb1a3d 100644
+--- a/gpui_linux/src/linux/platform.rs
++++ b/gpui_linux/src/linux/platform.rs
+@@ -100,7 +100,7 @@ pub(crate) struct LinuxCommon {
+     pub(crate) callbacks: PlatformHandlers,
+     pub(crate) signal: LoopSignal,
+     pub(crate) menus: Vec<OwnedMenu>,
+-    app_name: Option<String>,
++    app_identity: Option<(String, String)>,
+     system_notifications: crate::linux::system_notifications::SystemNotificationState,
+     #[cfg_attr(
+         not(all(target_os = "linux", any(feature = "wayland", feature = "x11"))),
+@@ -151,7 +151,7 @@ impl LinuxCommon {
+             callbacks,
+             signal,
+             menus: Vec::new(),
+-            app_name: None,
++            app_identity: None,
+             system_notifications: crate::linux::system_notifications::SystemNotificationState::new(
+             ),
+             power_sender,
+@@ -1070,15 +1070,21 @@ impl Platform for LinuxPlatform {
+         });
+     }
+ 
+-    fn set_app_identity(&self, _identifier: &str, name: &str) {
+-        self.with_common(|common| common.app_name = Some(name.to_string()));
++    fn set_app_identity(&self, identifier: &str, name: &str) {
++        self.with_common(|common| common.app_identity = Some((identifier.to_string(), name.to_string())));
+     }
+ 
+     fn show_system_notification(&self, notification: gpui::SystemNotification) {
+         self.with_common(|common| {
+             common
+                 .system_notifications
+-                .show(common.app_name.as_deref(), notification)
++                .show(
++                    common
++                        .app_identity
++                        .as_ref()
++                        .map(|(identifier, name)| (identifier.as_str(), name.as_str())),
++                    notification,
++                )
+         });
+     }
+ 

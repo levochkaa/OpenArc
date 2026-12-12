@@ -305,6 +305,14 @@ impl BrowserWindow {
                 }
             }
             "state" => self.control_state(cx),
+            // A click on the newest posted notification with this title, as the system reports one.
+            "notification-click" => match crate::ui::site_notifications::find(argument) {
+                Some(id) => {
+                    crate::ui::site_notifications::clicked(id, None, cx);
+                    "ok".to_owned()
+                }
+                None => "none".to_owned(),
+            },
             "update-action" => {
                 crate::ui::updates::perform_toast_action(cx);
                 "ok".to_owned()
@@ -529,6 +537,11 @@ impl BrowserWindow {
         );
         // How many tabs of the window have their Developer Tools docked beside the page.
         let extras = format!("{extras},\"devtools_docked\":{}", self.docked_devtools_count());
+        // The sites' notifications the app posted as the system's own and that are still up.
+        let extras = format!(
+            "{extras},\"notifications\":[{}]",
+            crate::ui::site_notifications::titles().iter().map(|title| text(title)).collect::<Vec<_>>().join(",")
+        );
         let extras = format!("{extras},\"web_app_installable\":{}", self.can_install_site());
         // An incognito window's state names it.
         let extras = format!("{extras},\"incognito\":{}", self.windows.incognito);

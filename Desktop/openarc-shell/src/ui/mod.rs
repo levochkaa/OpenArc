@@ -33,6 +33,7 @@ pub mod plugin_view;
 #[cfg(not(target_os = "macos"))]
 pub(crate) mod popup_menu;
 pub mod settings;
+pub(crate) mod site_notifications;
 pub(crate) mod shortcut_text;
 pub(crate) mod shortcut_overrides;
 pub mod small_window;
@@ -91,6 +92,10 @@ pub fn install(cx: &mut App) {
             None => cx.set_app_identity(openarc_native::app_id(), openarc_native::app_id()),
         }
     }
+    // Linux: notifications carry the app's name, and its icon and desktop entry by the id the packages install them
+    // under.
+    #[cfg(target_os = "linux")]
+    cx.set_app_identity(APP_ID, "OpenArc");
     theme::choose_ui_font(cx);
     // Settings ▸ Appearance, as the Mac app applies it; windows follow through their appearance.
     openarc_native::follow_appearance_preference();

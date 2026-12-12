@@ -210,6 +210,31 @@ pub enum PageEvent {
         page: PageId,
         dialog: u64,
     },
+    /// The page asks to be shown (`window.focus()`, a notification's click handler focusing its page): its tab shows
+    /// and its window comes forward (Windows and Linux).
+    ActivateRequested(PageId),
+    /// A site's notification for the shell to post as the system's own (Windows and Linux).
+    NotificationShown(Notification),
+    /// The site or Chrome took the notification away.
+    NotificationClosed(u64),
+}
+
+/// A site's notification the engine hands the shell (`embed::notification_click` and `embed::notification_close`
+/// answer it).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Notification {
+    /// The engine's number for it; a later one with the same number replaces it.
+    pub id: u64,
+    /// The page that made it, or one showing its site; 0 when none is open.
+    pub page: PageId,
+    pub origin: String,
+    pub title: String,
+    pub body: String,
+    /// Its icon as PNG, empty when it has none.
+    pub icon_png: Vec<u8>,
+    /// Its action buttons' titles.
+    pub buttons: Vec<String>,
+    pub silent: bool,
 }
 
 // The macOS framework's quit lets go of a DevTools client's hold itself (`Chromium/engine/openarc/engine_main.mm`).

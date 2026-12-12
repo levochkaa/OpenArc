@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Notify</title>
+<style>html,body{margin:0;height:100%;background:#eef7ea;color:#253;font:600 24px system-ui,sans-serif}
+body{display:flex;align-items:center;justify-content:center}</style>
+<body>A click asks to show notifications, then shows one.</body>
+<script>
+// The notification's title comes from the address (`?title=`), so a run finds its own; its click shows the page.
+const title = new URLSearchParams(location.search).get("title") || "Parity notification";
+document.addEventListener("click", () => {
+  document.title = "Notify asked";
+  Notification.requestPermission().then((value) => {
+    if (value !== "granted") {
+      document.title = `Notify ${value}`;
+      return;
+    }
+    const notification = new Notification(title, { body: "From the parity page", icon: "chart.png" });
+    notification.onshow = () => (document.title = "Notification shown");
+    notification.onclick = () => {
+      document.title = "Notification clicked";
+      window.focus();
+    };
+  });
+});
+</script>

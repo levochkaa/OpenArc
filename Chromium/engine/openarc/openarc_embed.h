@@ -8,13 +8,14 @@
 #define OPENARC_OPENARC_EMBED_H_
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#define OA_CHROME_EMBED_VERSION 10u
+#define OA_CHROME_EMBED_VERSION 11u
 
 /// A page the engine made, numbered from 1. 0 is no page.
 typedef uint64_t oa_chrome_page_id;
@@ -177,6 +178,33 @@ typedef struct oa_chrome_events {
   void (*page_dialog_closed)(void* context, oa_chrome_page_id page, uint64_t dialog);
 } oa_chrome_events;
 
+/// Version 11. Events added after oa_chrome_events, which the engine copies whole and so cannot grow: `size` is the
+/// shell's sizeof(oa_chrome_more_events), and the engine reads only the members it covers. Set with set_more_events.
+typedef struct oa_chrome_more_events {
+  size_t size;
+  void* context;
+  /// The page asks to be shown (window.focus(), a notification's click handler focusing its page): the shell shows
+  /// its tab and brings its window forward. Without this member Chrome activates the tab in its hidden window.
+  void (*page_activate)(void* context, oa_chrome_page_id page);
+  /// A site's notification (`new Notification`, a service worker's showNotification) for the shell to post as the
+  /// system's own; a later one with the same `notification` replaces it. `page` made it, or shows its site (0 when
+  /// none is open); `origin` is the site's, `icon_png` the notification's icon as PNG (NULL when it has none),
+  /// `buttons` its action buttons' titles, one per line (empty for none). The shell answers with
+  /// notification_click and notification_close. Without this member Chrome shows its own popup.
+  void (*notification_shown)(void* context,
+                             uint64_t notification,
+                             oa_chrome_page_id page,
+                             const char* origin,
+                             const char* title,
+                             const char* body,
+                             const uint8_t* icon_png,
+                             size_t icon_png_size,
+                             const char* buttons,
+                             bool silent);
+  /// The site or Chrome took the notification away.
+  void (*notification_closed)(void* context, uint64_t notification);
+} oa_chrome_more_events;
+
 typedef struct oa_chrome_api {
   /// OA_CHROME_EMBED_VERSION of the engine.
   uint32_t version;
@@ -291,6 +319,13 @@ typedef struct oa_chrome_api {
                                               bool hidden,
                                               const char* profile_path,
                                               bool off_the_record);
+  /// Version 11. Where the events of oa_chrome_more_events go; the table is copied up to its `size`.
+  void (*set_more_events)(const oa_chrome_more_events* events);
+  /// The person clicked a notification notification_shown reported: `button` is the action button's index, -1 the
+  /// notification itself. The site's click handler runs (a page without one opens the site).
+  void (*notification_click)(uint64_t notification, int button);
+  /// The notification went from the screen: `by_user` when the person dismissed it.
+  void (*notification_close)(uint64_t notification, bool by_user);
 } oa_chrome_api;
 
 /// The shell library's entry: starts the shell on Chrome's UI thread and returns 0, or not 0 when it cannot run.

@@ -7,6 +7,7 @@
 
 #include "openarc/openarc_embed.h"
 
+class GURL;
 class Profile;
 
 namespace content {
@@ -20,6 +21,8 @@ void SetProfile(Profile* profile);
 Profile* PagesProfile();
 // The page in use in a profile: its hidden browser's active tab, when that is one of OpenArc's pages.
 content::WebContents* PageInUse(Profile* profile);
+// The page of `profile` showing `document_url`, else one on the site of `origin`; 0 when none is open.
+oa_chrome_page_id NotificationPage(Profile* profile, const GURL& document_url, const GURL& origin);
 
 void SetEvents(const oa_chrome_events* events);
 void ReserveKey(int windows_key_code, uint32_t modifiers, uint32_t id);

@@ -27,6 +27,7 @@
 #include "content/public/common/content_switches.h"
 #include "openarc/embed_content_blocking.h"
 #include "openarc/embed_extensions.h"
+#include "openarc/embed_notifications.h"
 #include "openarc/embed_page.h"
 #include "openarc/openarc_embed.h"
 
@@ -106,7 +107,8 @@ const oa_chrome_api kApi = {
     &embed::SetPictureInPicture, &embed::EvaluateInPage, &embed::ContextCommand, &embed::SavePage,
     &embed::ZoomLevel, &embed::SetZoomLevel, &embed::PageContentSetting, &embed::SetPageContentSetting,
     &embed::AnswerDialog, &embed::SetRequestFilter, &embed::AnswerLogin, &embed::PrintPage,
-    &embed::PageDevTools, &embed::CreatePageInProfile,
+    &embed::PageDevTools, &embed::CreatePageInProfile, &embed::SetMoreEvents, &embed::ClickNotification,
+    &embed::CloseNotification,
 };
 
 class EmbedParts : public ChromeBrowserMainExtraParts {
@@ -164,6 +166,7 @@ void PrepareEmbedding() {
   if (command_line.HasSwitch(switches::kProcessType) || !command_line.HasSwitch(kShellSwitch)) {
     return;
   }
+  embed::InstallNotificationBridge();
   g_extra_parts_factory = []() -> std::unique_ptr<ChromeBrowserMainExtraParts> {
     return std::make_unique<EmbedParts>();
   };

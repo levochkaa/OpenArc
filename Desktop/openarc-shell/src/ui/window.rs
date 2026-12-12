@@ -1926,6 +1926,21 @@ impl BrowserWindow {
             PageEvent::DialogRequested { dialog, kind, message, default_text, origin, .. } => {
                 self.show_page_dialog(dialog, kind, message, default_text, origin, window, cx);
             }
+            // window.focus(), a notification's click handler: the tab shows and the window comes forward, unless the
+            // app started in the background (`--no-activate`).
+            PageEvent::ActivateRequested(page) => {
+                if let Some(tab) = tab_of(&page) {
+                    if self.session.shown_tab().is_none_or(|shown| shown.id() != tab) {
+                        self.select_tab(&tab, window, cx);
+                    }
+                    if !crate::launch::args().iter().any(|argument| argument == "--no-activate") {
+                        window.activate_window();
+                        cx.activate(true);
+                    }
+                }
+            }
+            // The app posts these itself (`ui::site_notifications`), before any window.
+            PageEvent::NotificationShown(_) | PageEvent::NotificationClosed(_) => {}
             // The tab switcher watches Control's state itself (`switcher.rs`); a withdrawn dialog's answer is
             // ignored by the engine.
             PageEvent::ModifierReleased(_) | PageEvent::DialogClosed { .. } => {}

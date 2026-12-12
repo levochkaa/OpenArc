@@ -776,6 +776,7 @@ fn event_page(event: &PageEvent) -> Option<PageId> {
         | PageEvent::TitleChanged(page, _)
         | PageEvent::FaviconChanged(page, _)
         | PageEvent::Focused(page)
+        | PageEvent::ActivateRequested(page)
         | PageEvent::Closed(page)
         | PageEvent::ReservedKey(page, _) => Some(*page),
         PageEvent::LoadingChanged { page, .. }
@@ -800,6 +801,12 @@ fn event_page(event: &PageEvent) -> Option<PageId> {
 /// panel, one closing as its window went) reports its coming and going to every window and the rest to the front
 /// one, as do downloads.
 fn route(event: PageEvent, cx: &mut App) {
+    // Sites' notifications belong to the app, not to a window.
+    let event = match event {
+        PageEvent::NotificationShown(notification) => return crate::ui::site_notifications::show(notification, cx),
+        PageEvent::NotificationClosed(id) => return crate::ui::site_notifications::closed(id, cx),
+        event => event,
+    };
     run_loaded_userscripts(&event, cx);
     let Some(windows) = cx.try_global::<Windows>() else { return };
     let to_all = matches!(event, PageEvent::AllClosed | PageEvent::Created(_) | PageEvent::Closed(_));
@@ -902,6 +909,12 @@ pub(crate) fn renderer_tabs(cx: &App) -> std::collections::HashMap<u32, Vec<Stri
         titles.sort();
     }
     tabs
+}
+
+/// Shows the tab of `page` in its window, as the page asking to be shown does (a click on its notification). After
+/// the current update, which may be a window's (the control file's click).
+pub(crate) fn activate_page(page: PageId, cx: &mut App) {
+    cx.defer(move |cx| route(PageEvent::ActivateRequested(page), cx));
 }
 
 pub(crate) fn engine(cx: &App) -> Option<(Rc<dyn PageEngine>, bool)> {

@@ -9,10 +9,10 @@ use std::{
     sync::OnceLock,
 };
 
-use crate::{Download, DownloadState, PageEvent, PageId};
+use crate::{Download, DownloadState, Notification, PageEvent, PageId};
 
 /// `OA_CHROME_EMBED_VERSION` this side speaks.
-pub const VERSION: u32 = 10;
+pub const VERSION: u32 = 11;
 
 pub mod key_modifiers {
     pub const SHIFT: u32 = 1 << 0;
@@ -56,6 +56,29 @@ struct Events {
     page_dialog: extern "C" fn(*mut c_void, PageId, u64, c_int, *const c_char, *const c_char, *const c_char),
     page_dialog_closed: extern "C" fn(*mut c_void, PageId, u64),
 }
+
+/// Version 11's events, which the engine copies up to `size`.
+#[repr(C)]
+struct MoreEvents {
+    size: usize,
+    context: *mut c_void,
+    page_activate: extern "C" fn(*mut c_void, PageId),
+    notification_shown: NotificationShown,
+    notification_closed: extern "C" fn(*mut c_void, u64),
+}
+
+type NotificationShown = extern "C" fn(
+    *mut c_void,
+    u64,
+    PageId,
+    *const c_char,
+    *const c_char,
+    *const c_char,
+    *const u8,
+    usize,
+    *const c_char,
+    bool,
+);
 
 type AddScript = extern "C" fn(*mut c_void, *const c_char);
 type DocumentScripts = extern "C" fn(*mut c_void, PageId, *const c_char, *const c_char, bool, AddScript, *mut c_void);
@@ -110,6 +133,9 @@ pub struct Api {
     page_print: extern "C" fn(PageId),
     page_devtools: extern "C" fn(PageId, *const c_char, *const c_char, Evaluated, *mut c_void),
     page_create_in_profile: extern "C" fn(u64, c_int, c_int, *const c_char, bool, *const c_char, bool) -> PageId,
+    set_more_events: extern "C" fn(*const MoreEvents),
+    notification_click: extern "C" fn(u64, c_int),
+    notification_close: extern "C" fn(u64, bool),
 }
 
 // SAFETY: the engine's table is immutable and lives for the process; it is only called on the UI thread.
@@ -121,8 +147,8 @@ fn api() -> &'static Api {
     API.get().expect("the Chrome engine's table is installed when the shell attaches")
 }
 
-/// The oldest table this side takes: versions 8 and 9 lack only the calls after them (`page_devtools`,
-/// `page_create_in_profile`), which are read only from a table that has them.
+/// The oldest table this side takes: versions 8 to 10 lack only the calls after them (`page_devtools`,
+/// `page_create_in_profile`, the notifications), which are read only from a table that has them.
 const OLDEST_VERSION: u32 = 8;
 
 /// Keeps the engine's table for the rest of the process. False for a table of another version.
@@ -319,6 +345,43 @@ extern "C" fn page_dialog(
 extern "C" fn page_dialog_closed(context: *mut c_void, page: PageId, dialog: u64) {
     sink(context)(PageEvent::DialogClosed { page, dialog });
 }
+extern "C" fn page_activate(context: *mut c_void, page: PageId) {
+    sink(context)(PageEvent::ActivateRequested(page));
+}
+#[allow(clippy::too_many_arguments)]
+extern "C" fn notification_shown(
+    context: *mut c_void,
+    id: u64,
+    page: PageId,
+    origin: *const c_char,
+    title: *const c_char,
+    body: *const c_char,
+    icon_png: *const u8,
+    icon_png_size: usize,
+    buttons: *const c_char,
+    silent: bool,
+) {
+    let icon_png = if icon_png.is_null() || icon_png_size == 0 {
+        Vec::new()
+    } else {
+        // SAFETY: the engine passes `icon_png_size` bytes that live for the call.
+        unsafe { std::slice::from_raw_parts(icon_png, icon_png_size) }.to_vec()
+    };
+    let buttons = text(buttons).lines().map(str::to_owned).filter(|title| !title.is_empty()).collect();
+    sink(context)(PageEvent::NotificationShown(Notification {
+        id,
+        page,
+        origin: text(origin),
+        title: text(title),
+        body: text(body),
+        icon_png,
+        buttons,
+        silent,
+    }));
+}
+extern "C" fn notification_closed(context: *mut c_void, id: u64) {
+    sink(context)(PageEvent::NotificationClosed(id));
+}
 
 type HandsOver = Rc<dyn Fn(PageId, &str, bool) -> bool>;
 type SignInCallback = Rc<dyn Fn(PageId, &str)>;
@@ -439,8 +502,40 @@ pub fn set_events(sink: impl Fn(PageEvent) + 'static) {
         page_dialog,
         page_dialog_closed,
     };
+    let context = events.context;
     // The engine copies the table; the sink stays leaked for the process.
     (api().set_events)(&events);
+    if has_notifications() {
+        let more = MoreEvents {
+            size: std::mem::size_of::<MoreEvents>(),
+            context,
+            page_activate,
+            notification_shown,
+            notification_closed,
+        };
+        (api().set_more_events)(&more);
+    }
+}
+
+/// Whether the engine hands sites' notifications and page activations to the shell (a version 11 table); an older
+/// one shows its own popups.
+pub fn has_notifications() -> bool {
+    API.get().is_some_and(|api| api.version >= 11)
+}
+
+/// The person clicked a notification [`PageEvent::NotificationShown`] reported: `button` is an action button's
+/// index, `None` the notification itself.
+pub fn notification_click(id: u64, button: Option<usize>) {
+    if has_notifications() {
+        (api().notification_click)(id, button.map_or(-1, |button| button as c_int));
+    }
+}
+
+/// The notification went from the screen; `by_user` when the person dismissed it.
+pub fn notification_close(id: u64, by_user: bool) {
+    if has_notifications() {
+        (api().notification_close)(id, by_user);
+    }
 }
 
 /// Keeps a key from every page: `windows_key_code` with exactly `modifiers` ([`key_modifiers`]) reports

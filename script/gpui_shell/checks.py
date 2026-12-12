@@ -125,6 +125,11 @@ class Driver:
         """Problems with the renderers' sandbox."""
         raise NotImplementedError
 
+    def system_notification(self, title: str) -> list[str]:
+        """Problems with the system's own notification titled `title`, which the shell posted: Windows' toast history
+        for the app id, the notification calls on Linux's session bus."""
+        return []
+
     def downloaded(self, path: str) -> bool:
         """Whether the file is on disk in the run's download folder."""
         raise NotImplementedError
@@ -866,6 +871,16 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         wanted = ["Dock to Right", "Dock to Bottom", "Dock to Left", "Undock into Separate Window"]
         return [] if [item for item in menu if item != "-"] == wanted else [f"the menu is {menu!r}"]
 
+    # The run's own title, so an earlier run's notification in the system's history does not count; no spaces, which
+    # the typed address would carry escaped.
+    notice = f"Parity-notice-{int(time.time())}"
+
+    def notified(state: dict) -> list[str]:
+        problems = expect(state, permission=None, shown="Notification shown")
+        if notice not in (state.get("notifications") or []):
+            problems.append(f"the shell posted {state.get('notifications')!r}")
+        return problems + driver.system_notification(notice) + driver.hidden_browser()
+
     def renderer_named(state: dict) -> list[str]:
         renderers = driver.command("renderers")
         shown = state.get("shown") or ""
@@ -909,6 +924,17 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
          dict(permission=lambda text: "notifications" in (text or ""))),
         ("permission-blocked", lambda: driver.command("permission block"),
          dict(permission=None, shown="Notifications denied")),
+        # A site's notification is the system's own, posted by the shell under OpenArc's name (no popup of Chrome's
+        # shows), and a click on it shows the page's tab and runs the page's click handler. The site's own origin
+        # blocked notifications above, so these run on the same pages at 127.0.0.1.
+        ("notify-page", open_location(f"{local}/engine-notify.html?title={notice}"),
+         dict(shown="Notify")),
+        ("notify-asked", lambda: driver.click_page(0.6, 0.5),
+         dict(permission=lambda text: "notifications" in (text or ""))),
+        ("notify-shown", lambda: driver.command("permission allow"), notified),
+        ("notify-clicked", lambda: (driver.command("press-tab Green"), time.sleep(1),
+                                    driver.command(f"notification-click {notice}")),
+         dict(shown="Notification clicked")),
         ("password-page", open_location(f"{site}/engine-login.html"), dict(shown="Sign in")),
         ("password-save-asked", lambda: driver.click_page(0.35, 0.2),
          dict(shown="Signed in", password=lambda text: (text or "").startswith("save ") and USERNAME in text)),

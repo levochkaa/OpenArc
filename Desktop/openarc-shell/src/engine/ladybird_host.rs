@@ -812,6 +812,7 @@ pub fn dispatch(message: Value, cx: &mut gpui::App) {
                 title: text("title").into(),
                 body: body.into(),
                 actions: Vec::new(),
+                image: None,
             });
         }
         "notification_closed" => {

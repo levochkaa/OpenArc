@@ -26,7 +26,7 @@ pub use webkit::WebKitEngine;
 
 pub type PageId = u64;
 
-pub use openarc_chrome::{Download, DownloadState};
+pub use openarc_chrome::{Download, DownloadState, Notification};
 
 /// A script that answers the image at `url` as base64 (empty when it cannot): the page's own loaded picture drawn into
 /// a canvas, else the address read synchronously in the page's origin. Both stay within what the page may read.
@@ -199,6 +199,14 @@ pub enum PageEvent {
         page: PageId,
         dialog: u64,
     },
+    /// The page asks to be shown (`window.focus()`, a notification's click handler): its tab shows and its window
+    /// comes forward.
+    ActivateRequested(PageId),
+    /// A site's notification the Chrome engine hands the shell to post as the system's own
+    /// (`ui::site_notifications`).
+    NotificationShown(Notification),
+    /// The site or the engine took it away.
+    NotificationClosed(u64),
 }
 
 /// A page's JavaScript dialog.
@@ -340,6 +348,14 @@ impl PageEvent {
                 Self::DialogRequested { page: map(page), dialog, kind, message, default_text, origin }
             }
             Self::DialogClosed { page, dialog } => Self::DialogClosed { page: map(page), dialog },
+            Self::ActivateRequested(page) => Self::ActivateRequested(map(page)),
+            Self::NotificationShown(mut notification) => {
+                if notification.page != 0 {
+                    notification.page = map(notification.page);
+                }
+                Self::NotificationShown(notification)
+            }
+            Self::NotificationClosed(id) => Self::NotificationClosed(id),
         }
     }
 }
@@ -746,6 +762,9 @@ impl ChromeEngine {
                 PageEvent::DialogRequested { page, dialog, kind: dialog_kind(kind), message, default_text, origin }
             }
             Chrome::DialogClosed { page, dialog } => PageEvent::DialogClosed { page, dialog },
+            Chrome::ActivateRequested(page) => PageEvent::ActivateRequested(page),
+            Chrome::NotificationShown(notification) => PageEvent::NotificationShown(notification),
+            Chrome::NotificationClosed(id) => PageEvent::NotificationClosed(id),
         }
     }
 }
@@ -1016,6 +1035,9 @@ impl EmbeddedChromeEngine {
                 PageEvent::DialogRequested { page, dialog, kind: dialog_kind(kind), message, default_text, origin }
             }
             Chrome::DialogClosed { page, dialog } => PageEvent::DialogClosed { page, dialog },
+            Chrome::ActivateRequested(page) => PageEvent::ActivateRequested(page),
+            Chrome::NotificationShown(notification) => PageEvent::NotificationShown(notification),
+            Chrome::NotificationClosed(id) => PageEvent::NotificationClosed(id),
         }
     }
 }

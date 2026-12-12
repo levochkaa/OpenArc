@@ -96,6 +96,11 @@ class Linux(Driver):
             f"pkill -x oo7-daemon; rm -f {BUS}; "
             f"setsid -f dbus-daemon --config-file=/usr/share/dbus-1/session.conf --address=unix:path={BUS} "
             f"--nofork >/dev/null 2>&1; sleep 0.5; "
+            # The notifications the shell sends the desktop's notification server, which the bare session has none
+            # of: the calls themselves are the evidence (system_notification).
+            f"pkill -f '^dbus-monitor --address unix:path={BUS}'; "
+            f"setsid -f dbus-monitor --address unix:path={BUS} \"interface='org.freedesktop.Notifications'\" "
+            f"> {DATA}/notifications.log 2>&1; "
             # Its login keyring is unlocked with a password of the run's, as a desktop session's sign-in would.
             f"printf 'parity\\n' | DBUS_SESSION_BUS_ADDRESS=unix:path={BUS} XDG_DATA_HOME={DATA} "
             f"setsid -f ~/.cargo/bin/oo7-daemon --login >{DATA}/oo7.log 2>&1; sleep 1; "
@@ -119,7 +124,7 @@ class Linux(Driver):
 
     def stop(self) -> None:
         ssh(f"pkill -f '^python3 -m http.server {PORT}'; pkill -f '^python3 auth_server.py {AUTH_PORT}'; "
-            f"pkill -x oo7-daemon; "
+            f"pkill -x oo7-daemon; pkill -f '^dbus-monitor --address unix:path={BUS}'; "
             f"pkill -f '^python3 {REMOTE.replace('$HOME', '/home/[^/]*')}/chat_stub.py'; "
             f"pkill -f '^dbus-daemon --config-file=/usr/share/dbus-1/session.conf --address=unix:path={BUS}'",
             check=False)
@@ -264,6 +269,15 @@ class Linux(Driver):
                 best = (window, width * height)
         if best:
             x(f"xdotool windowfocus {best[0]}")
+
+    def system_notification(self, title: str) -> list[str]:
+        # A Notify call on the session bus: OpenArc's name, its icon and desktop entry, the title and the site's icon.
+        calls = ssh(f"cat {DATA}/notifications.log", check=False).split("method call")
+        call = next((call for call in reversed(calls) if "member=Notify" in call and f'"{title}"' in call), "")
+        if not call:
+            return [f"no Notify call for {title!r} on the session bus"]
+        wanted = ['string "OpenArc"', 'string "openarc"', 'string "desktop-entry"', 'string "image-path"']
+        return [f"the Notify call lacks {part}" for part in wanted if part not in call]
 
     def hidden_browser(self) -> list[str]:
         # Every top-level window of the screen: its map state and class.

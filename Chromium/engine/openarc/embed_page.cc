@@ -90,6 +90,7 @@
 #include "content/public/common/isolated_world_ids.h"
 #include "net/traffic_annotation/network_traffic_annotation.h"
 #include "openarc/embed_content_blocking.h"
+#include "openarc/embed_notifications.h"
 #include "openarc/tab_pages.h"
 #include "services/media_session/public/cpp/media_metadata.h"
 #include "third_party/blink/public/common/context_menu_data/edit_flags.h"
@@ -1242,6 +1243,13 @@ bool IsPage(const content::WebContents* contents) {
   return PageFor(contents) != nullptr;
 }
 
+// window.focus() from another page, a notification's click handler focusing its page: the shell shows the page's
+// tab. Without a shell that takes it, Chrome activates the tab in its hidden window, as before.
+bool PageActivate(content::WebContents* contents) {
+  Page* page = PageFor(contents);
+  return page && ReportPageActivate(page->id());
+}
+
 // A link the page opens elsewhere than itself: the shell may open it (Peek for a Shift-click), and Chrome drops it.
 bool PageOpenURL(content::WebContents* source,
                  const GURL& url,
@@ -1643,6 +1651,7 @@ void SetProfile(Profile* profile) {
   g_page_before_unload_dialog = &PageBeforeUnloadDialog;
   g_page_login_prompt = &PageLoginPrompt;
   g_page_login_closed = &PageLoginClosed;
+  g_page_activate = &PageActivate;
   g_url_loader_factory = &ProxyURLLoaderFactory;
   CaptureWatch::Start();
   g_permission_prompt = &PagePermissionPrompt;
@@ -1653,6 +1662,24 @@ void SetProfile(Profile* profile) {
 
 Profile* PagesProfile() {
   return g_profile;
+}
+
+oa_chrome_page_id NotificationPage(Profile* profile, const GURL& document_url, const GURL& origin) {
+  oa_chrome_page_id same_site = 0;
+  for (const auto& [id, page] : Pages()) {
+    content::WebContents* contents = page->contents();
+    if (!contents || contents->GetBrowserContext() != profile) {
+      continue;
+    }
+    const GURL& url = contents->GetLastCommittedURL();
+    if (document_url.is_valid() && url == document_url) {
+      return id;
+    }
+    if (!same_site && url.DeprecatedGetOriginAsURL() == origin.DeprecatedGetOriginAsURL()) {
+      same_site = id;
+    }
+  }
+  return same_site;
 }
 
 content::WebContents* PageInUse(Profile* profile) {

@@ -251,6 +251,15 @@ fn toast_document(notification: &SystemNotification) -> windows::core::Result<Xm
         element.SetInnerText(&text.as_ref().into())?;
         binding.AppendChild(&element)?;
     }
+    // The picture in the app logo's place, as a file URI (Windows reads no plain path there).
+    if let Some(image) = notification.image.as_deref().filter(|image| image.is_absolute()) {
+        let path = image.components().collect::<std::path::PathBuf>();
+        let uri = format!("file:///{}", path.to_string_lossy().replace('\\', "/"));
+        let element = document.CreateElement(h!("image"))?;
+        element.SetAttribute(h!("placement"), h!("appLogoOverride"))?;
+        element.SetAttribute(h!("src"), &uri.as_str().into())?;
+        binding.AppendChild(&element)?;
+    }
 
     if !notification.actions.is_empty() {
         let actions = document.CreateElement(h!("actions"))?;

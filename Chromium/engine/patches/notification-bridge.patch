@@ -1,0 +1,24 @@
+clean
+diff --git a/chrome/browser/notifications/notification_platform_bridge_delegator.cc b/chrome/browser/notifications/notification_platform_bridge_delegator.cc
+index 144c8fa..4b6fb74 100644
+--- a/chrome/browser/notifications/notification_platform_bridge_delegator.cc
++++ b/chrome/browser/notifications/notification_platform_bridge_delegator.cc
+@@ -18,6 +18,7 @@
+ #include "build/buildflag.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/notifications/notification_display_service_impl.h"
++#include "chrome/browser/openarc_engine_hooks.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/common/buildflags.h"
+ #include "chrome/common/chrome_features.h"
+@@ -75,6 +76,10 @@ bool SystemNotificationsEnabled(Profile* profile) {
+ 
+ NotificationPlatformBridge* GetSystemNotificationPlatformBridge(
+     Profile* profile) {
++  // OpenArc: its shell posts sites' notifications as the system's own.
++  if (openarc::g_notification_bridge) {
++    return openarc::g_notification_bridge;
++  }
+   if (SystemNotificationsEnabled(profile))
+     return g_browser_process->notification_platform_bridge();
+ 

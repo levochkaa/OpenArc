@@ -949,6 +949,14 @@ switch ($Action) {
   }
   "forget-credentials" { [ShellWindow]::Forget($A1) }
   "desktop-windows" { [ShellWindow]::Desktop() }
+  # The toasts an app id has in the notification center, one per line: their texts, separated by " | ".
+  "toasts" {
+    [Console]::OutputEncoding = [Text.Encoding]::UTF8
+    $null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+    foreach ($toast in [Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory($A1)) {
+      ($toast.Content.GetElementsByTagName("text") | ForEach-Object { $_.InnerText }) -join " | "
+    }
+  }
   "window-info" { if ($A1) { [ShellWindow]::Info([IntPtr][long]$A1) } else { [ShellWindow]::Info((Shell-Window)) } }
   "all-windows" { [ShellWindow]::All([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id })) }
   "processes" {

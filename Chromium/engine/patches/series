@@ -35,5 +35,7 @@ mac-context-menu.patch
 cast-dialog.patch
 # CEF's views_widget patch (BSD, see the patch): widgets with a native parent, the GPUI shell's page holder.
 native-parent-widget.patch linux win
+# Sites' notifications go to the GPUI shell, which posts them as the system's own.
+notification-bridge.patch linux win
 # Chrome's windows and notifications take the AppUserModelID the shell gives the process.
 app-user-model-id.patch win

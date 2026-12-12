@@ -347,6 +347,11 @@ class Windows(Driver):
         else:
             windows("key", KEYS[name])
 
+    def system_notification(self, title: str) -> list[str]:
+        # A toast of the app id in the notification center, under the app's name and icon (gpui-shell.md).
+        toasts = windows("toasts", "OpenArc").splitlines()
+        return [] if any(line.startswith(title + " | ") for line in toasts) else [f"no toast {title!r} in {toasts!r}"]
+
     def hidden_browser(self) -> list[str]:
         listing = [line.split("\t") for line in windows("all-windows").splitlines() if "\t" in line]
         problems = [f"a window of Chrome's shows: {row}" for row in listing
