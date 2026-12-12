@@ -146,7 +146,9 @@ int main(int argc, const char* argv[]) {
     descriptor.sizeInMillimeters = CGSizeMake(width * 25.4 / 110, height * 25.4 / 110);
     descriptor.productID = 0x0A7C;
     descriptor.vendorID = 0x0A7C;
-    descriptor.serialNum = 1;
+    // A serial of its own: a display of another run or probe still up keeps the same product's serial 1, and macOS
+    // refuses a second display with it.
+    descriptor.serialNum = (unsigned int)getpid();
     CGVirtualDisplay* display = [[CGVirtualDisplay alloc] initWithDescriptor:descriptor];
     if (!display) {
       fprintf(stderr, "no virtual display\n");
