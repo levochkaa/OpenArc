@@ -342,6 +342,8 @@ targets:
       - OpenArcCore
     type: bundle.unit-test
     platform: macOS
+    # Xcode 27.2 ships Testing and XCTest for macOS 14. Only the test runner links them.
+    deploymentTarget: "14.0"
     sources:
       - path: Sources/Browser
         includes:
