@@ -65,7 +65,7 @@ impl Info {
             version: tf("browser.about.application_version", &[&marketing, &build]),
             engine_version: tf("browser.about.chromium_version", &[&chromium]),
             copyright: info_string("NSHumanReadableCopyright").unwrap_or_else(|| t("browser.about.copyright")),
-            icon: openarc_native::settings::application_icon_png(92., 2.)
+            icon: crate::ui::assets::application_icon_png(92., 2.)
                 .or_else(|| packaged_file(PACKAGED_ICON).and_then(|path| std::fs::read(path).ok()))
                 .map(|png| Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, png))),
         }

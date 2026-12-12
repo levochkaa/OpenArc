@@ -1,5 +1,8 @@
 //! The chrome's symbols. On macOS they are the system's SF Symbols, drawn by AppKit at the size and weight the
-//! AppKit interface asks for, so both interfaces show the same glyphs; elsewhere the shell's own icons stand in.
+//! AppKit interface asks for, so both interfaces show the same glyphs. Their license keeps them on Apple's systems:
+//! on Windows and Linux a Tabler Icons glyph (MIT, `assets/symbols`, written by `script/gpui_shell/symbols.py`) stands
+//! in for each symbol the shell draws, its stroke as heavy as the symbol's weight; the shell's own icons stand in for
+//! the rest.
 //!
 //! A symbol reaches GPUI as an SVG asset (`symbols/…`) holding the symbol's picture: GPUI draws an SVG as a
 //! mask in the element's text color and can turn it, as the chrome's buttons do when pressed.
@@ -165,8 +168,70 @@ fn draw(name: &str, point_size: f32, weight: Weight) -> Option<Entry> {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn draw(_name: &str, _point_size: f32, _weight: Weight) -> Option<Entry> {
-    None
+fn draw(name: &str, point_size: f32, weight: Weight) -> Option<Entry> {
+    let (svg, side) = stand_in_svg(name.trim_start_matches("toolbar:"), point_size, weight, "black")?;
+    Some(Entry { svg: svg.into_bytes(), size: size(px(side), px(side)) })
+}
+
+/// The Tabler glyphs standing in for SF Symbols: by symbol name, whether the glyph is filled and its SVG elements on
+/// Tabler's 24-unit grid.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+fn stand_ins() -> &'static HashMap<&'static str, (bool, &'static str)> {
+    static TABLE: OnceLock<HashMap<&'static str, (bool, &'static str)>> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        include_str!("../../assets/symbols/symbols.txt")
+            .lines()
+            .filter_map(|line| {
+                let mut fields = line.splitn(4, '\t');
+                let (name, kind, _glyph, elements) = (fields.next()?, fields.next()?, fields.next()?, fields.next()?);
+                Some((name, (kind == "f", elements)))
+            })
+            .collect()
+    })
+}
+
+/// The glyph standing in for `name`: its own, else the one of the nearest symbol it extends (`heart.circle.fill`
+/// takes `heart`'s), as a symbol's variants keep its subject.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+fn stand_in(name: &str) -> Option<(bool, &'static str)> {
+    let mut name = name;
+    loop {
+        if let Some(found) = stand_ins().get(name) {
+            return Some(*found);
+        }
+        name = &name[..name.rfind('.')?];
+    }
+}
+
+/// The stand-in for the symbol `name` at `point_size` and `weight`, as an SVG in `color` and its side in points. The
+/// side is 1.2 times the point size, so a glyph across Tabler's 18 middle units comes out as wide as the symbol
+/// (a circle is 1.1 times the point size); an outline glyph's stroke follows the symbol's weight, 8.2 % of the point
+/// size at the regular weight, as SF Symbols draws it.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+pub fn stand_in_svg(name: &str, point_size: f32, weight: Weight, color: &str) -> Option<(String, f32)> {
+    let (filled, elements) = stand_in(name)?;
+    let side = point_size * 1.2;
+    let paint = if filled {
+        format!(r#"fill="{color}" stroke="none""#)
+    } else {
+        let stroke = match weight {
+            Weight::Light => 1.1,
+            Weight::Regular => 1.45,
+            Weight::Medium => 1.7,
+            Weight::Semibold => 1.95,
+            Weight::Bold => 2.2,
+            Weight::Heavy => 2.6,
+        };
+        format!(
+            r#"fill="none" stroke="{color}" stroke-width="{stroke}" stroke-linecap="round" stroke-linejoin="round""#
+        )
+    };
+    // Tabler marks the dots of an outline glyph with `currentColor`.
+    let elements = elements.replace("currentColor", color);
+    let svg = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{side}" height="{side}" viewBox="1.5 1.5 21 21" {paint}>{elements}</svg>"#
+    );
+    Some((svg, side))
 }
 
 /// The shell's own icon for a symbol, where the system has none.
@@ -241,6 +306,101 @@ fn base64(bytes: &[u8]) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod stand_in_tests {
+    use super::*;
+
+    #[test]
+    fn every_stand_in_draws() {
+        assert!(stand_ins().len() > 300);
+        for name in stand_ins().keys() {
+            let (svg, side) = stand_in_svg(name, 13., Weight::Regular, "black").unwrap();
+            assert_eq!(side, 13. * 1.2);
+            let tree = resvg::usvg::Tree::from_data(svg.as_bytes(), &resvg::usvg::Options::default())
+                .unwrap_or_else(|error| panic!("{name}: {error}"));
+            assert!(tree.root().has_children(), "{name} draws nothing");
+        }
+    }
+
+    #[test]
+    fn a_variant_takes_its_subjects_glyph() {
+        assert_eq!(stand_in("heart.circle.fill"), stand_in("heart"));
+        assert_eq!(stand_in("star.fill").map(|(filled, _)| filled), Some(true));
+        assert_eq!(stand_in("star").map(|(filled, _)| filled), Some(false));
+        assert!(stand_in("no").is_none());
+    }
+
+    #[test]
+    fn the_weight_sets_the_stroke() {
+        let regular = stand_in_svg("star", 13., Weight::Regular, "black").unwrap().0;
+        let bold = stand_in_svg("star", 13., Weight::Bold, "black").unwrap().0;
+        assert!(regular.contains(r#"stroke-width="1.45""#) && bold.contains(r#"stroke-width="2.2""#));
+        assert!(stand_in_svg("star.fill", 13., Weight::Bold, "#fff").unwrap().0.contains(r##"fill="#fff""##));
+    }
+}
+
+/// Every SF Symbol name in the shell's and the core's sources has a stand-in for Windows and Linux, and every
+/// stand-in is a symbol: the system tells which of the sources' words are symbols.
+#[cfg(all(test, target_os = "macos"))]
+mod stand_in_coverage {
+    use std::path::Path;
+
+    use super::*;
+
+    /// Words in the sources that name other things (keys, commands, settings), though a symbol of the name exists.
+    const NOT_SYMBOLS: &[&str] = &[
+        "a", "abc", "abs", "ac", "alt", "app", "bag", "bandage", "baseball", "case", "cat", "control", "display",
+        "divide", "document", "dog", "escape", "fish", "flag", "grid", "info", "k", "kph", "leaf", "left", "level",
+        "lock", "mail", "map", "message", "mph", "number", "numbers", "option", "pi", "power", "receipt", "return",
+        "right", "safari", "shift", "smoke", "space", "sum", "swift", "table", "target", "textbox", "tree", "triangle",
+        "volume",
+    ];
+
+    fn words(folder: &Path, found: &mut std::collections::BTreeSet<String>) {
+        for entry in std::fs::read_dir(folder).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                words(&path, found);
+            } else if path.extension().is_some_and(|extension| extension == "rs") && !path.ends_with("ui/symbols.rs") {
+                let text = std::fs::read_to_string(&path).unwrap();
+                for (index, literal) in text.split('"').enumerate() {
+                    let symbol_like = !literal.is_empty()
+                        && literal.split('.').all(|part| {
+                            !part.is_empty()
+                                && part.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+                        })
+                        && literal.as_bytes()[0].is_ascii_lowercase();
+                    if index % 2 == 1 && symbol_like {
+                        found.insert(literal.to_owned());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_symbol_in_the_sources_has_a_stand_in() {
+        let shell = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut found = std::collections::BTreeSet::new();
+        words(&shell.join("src"), &mut found);
+        words(&shell.join("../openarc-native/src"), &mut found);
+        words(&shell.join("../../Core/openarc-core/src"), &mut found);
+        let missing: Vec<_> = found
+            .iter()
+            .filter(|word| !NOT_SYMBOLS.contains(&word.as_str()) && !stand_ins().contains_key(word.as_str()))
+            .filter(|word| openarc_native::symbol_image(word, 13., 0., 1.).is_some())
+            .collect();
+        assert!(missing.is_empty(), "symbols without a stand-in off the Mac: {missing:?}");
+    }
+
+    #[test]
+    fn every_stand_in_is_a_symbol() {
+        let unknown: Vec<_> =
+            stand_ins().keys().filter(|name| openarc_native::symbol_image(name, 13., 0., 1.).is_none()).collect();
+        assert!(unknown.is_empty(), "not symbols: {unknown:?}");
+    }
 }
 
 #[cfg(all(test, target_os = "macos"))]

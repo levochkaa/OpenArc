@@ -32,7 +32,11 @@ pub(super) fn render(
             let icon = *icon;
             let resource = if icon == "standard" { "AppIcon".to_owned() } else { format!("openarc-icon-{icon}") };
             let picture = view.picture(&format!("app-icon-choice:{icon}"), || {
-                openarc_native::settings::app_image_png(&resource, 52., 2.)
+                if cfg!(target_os = "macos") {
+                    openarc_native::settings::app_image_png(&resource, 52., 2.)
+                } else {
+                    crate::ui::assets::app_icon(icon)
+                }
             });
             let selected = icon == chosen;
             let id = SharedString::from(format!("browser.settings.app-icon.{icon}"));

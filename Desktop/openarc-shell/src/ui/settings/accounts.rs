@@ -992,7 +992,7 @@ fn sign_in_panel(
     window: &mut Window,
     cx: &mut Context<SettingsWindow>,
 ) -> AnyElement {
-    let icon = view.picture("application-icon", || openarc_native::settings::application_icon_png(64., 2.));
+    let icon = view.picture("application-icon", || crate::ui::assets::application_icon_png(64., 2.));
     let state = model(cx);
     let configured = state.server.is_some() && state.binding.is_some();
     let detail = if configured {

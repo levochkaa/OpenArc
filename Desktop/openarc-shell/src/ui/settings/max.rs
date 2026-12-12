@@ -61,12 +61,16 @@ pub(super) fn render(
     let current = settings();
     let all_enabled = FEATURES.iter().all(|(name, ..)| current.enabled_features.iter().any(|enabled| enabled == name));
     let dark = colors.dark;
-    let banner = view.picture(&format!("max-banner:{dark}"), || {
-        openarc_native::settings::max_banner_png(&t("browser.max.title"), 636., 132., 2., dark)
-    });
-    let banner = match banner {
-        Some(banner) => gpui::img(banner).w_full().h(px(132.)).into_any_element(),
-        None => div().w_full().h(px(132.)).rounded(px(controls::CARD_RADIUS)).bg(BRAND_BLUE).into_any_element(),
+    let banner = if cfg!(target_os = "macos") {
+        let banner = view.picture(&format!("max-banner:{dark}"), || {
+            openarc_native::settings::max_banner_png(&t("browser.max.title"), 636., 132., 2., dark)
+        });
+        match banner {
+            Some(banner) => gpui::img(banner).w_full().h(px(132.)).into_any_element(),
+            None => div().w_full().h(px(132.)).rounded(px(controls::CARD_RADIUS)).bg(BRAND_BLUE).into_any_element(),
+        }
+    } else {
+        super::max_pictures::banner(view, &t("browser.max.title"), 636., 132., colors.window)
     };
     let badge = drawn(view, "badge", &[], [0.; 3], 26., 26.);
     let enable_label = div().flex().flex_row().items_center().gap(px(10.)).child(badge).child(controls::text(
@@ -369,7 +373,8 @@ fn provider_color(provider: &str) -> [f64; 3] {
     [red as f64 / 255., green as f64 / 255., blue as f64 / 255.]
 }
 
-/// A picture of the pane as the Mac app draws it (`BrowserMaxFeaturePicture`), or the brand's blue where it cannot.
+/// A picture of the pane as the Mac app draws it (`BrowserMaxFeaturePicture`), or the brand's blue where it cannot;
+/// Windows and Linux draw the same scenes themselves (`max_pictures`).
 fn drawn(
     view: &mut SettingsWindow,
     feature: &str,
@@ -378,6 +383,9 @@ fn drawn(
     width: f32,
     height: f32,
 ) -> gpui::Div {
+    if !cfg!(target_os = "macos") {
+        return super::max_pictures::picture(view, feature, words, color, width, height);
+    }
     let key = format!("max-picture:{feature}:{}:{color:?}", words.join("|"));
     let picture = view.picture(&key, || {
         openarc_native::settings::max_picture_png(feature, words, color, width as f64, height as f64)

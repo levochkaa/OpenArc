@@ -22,7 +22,6 @@ static BUSY: AtomicBool = AtomicBool::new(false);
 
 /// A tab's favicon in a shared link, and a symbol icon's picture, in pixels a side (`faviconSide`, `iconSide`).
 const FAVICON_SIDE: u32 = 32;
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const ICON_SIDE: u32 = 64;
 
 /// The address a page the engine opened starts its tab with. A shared Space's link (`openarc://share/<id>`) and a
@@ -115,8 +114,7 @@ fn theme_colors(space: &openarc_core::sync::model::CoreSpaceSnapshot) -> Vec<Str
 }
 
 /// The color a symbol icon is drawn in on the shared page (`iconInk(onColors:)`): blue on the plain tile, cream on a
-/// dark color, ink on a light one. Only macOS draws the symbols.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+/// dark color, ink on a light one.
 fn icon_ink(colors: &[String]) -> [u8; 3] {
     match colors.first().and_then(|first| openarc_core::share::luminance(first)) {
         None => [0x31, 0x39, 0xFB],
@@ -125,8 +123,8 @@ fn icon_ink(colors: &[String]) -> [u8; 3] {
     }
 }
 
-/// A symbol icon drawn as a PNG in the color that reads on the Space's color (`symbolPNG`); nothing for an emoji, or
-/// where the system draws no symbols.
+/// A symbol icon drawn as a PNG in the color that reads on the Space's color (`symbolPNG`); nothing for an emoji.
+/// Windows and Linux draw the symbol's stand-in (`symbols::stand_in_svg`).
 fn symbol_png(name: &str, colors: &[String]) -> Option<Vec<u8>> {
     if name.starts_with("emoji:") {
         return None;
@@ -144,8 +142,16 @@ fn symbol_png(name: &str, colors: &[String]) -> Option<Vec<u8>> {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = colors;
-        None
+        let [red, green, blue] = icon_ink(colors);
+        let ink = format!("#{red:02x}{green:02x}{blue:02x}");
+        let (svg, side) = crate::ui::symbols::stand_in_svg(name, 40., crate::ui::symbols::Weight::Semibold, &ink)?;
+        let tree = resvg::usvg::Tree::from_data(svg.as_bytes(), &resvg::usvg::Options::default()).ok()?;
+        let pixels = (side * 2.).ceil() as u32;
+        let mut pixmap = resvg::tiny_skia::Pixmap::new(pixels, pixels)?;
+        let scale = pixels as f32 / tree.size().width();
+        resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
+        let image = image::load_from_memory(&pixmap.encode_png().ok()?).ok()?;
+        crate::ui::favicons::encode_png(image, ICON_SIDE)
     }
 }
 

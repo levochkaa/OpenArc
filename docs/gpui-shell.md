@@ -178,6 +178,29 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
 | `script/gpui_shell/windows_check.py` | `checks.py` on the Windows laptop, through `windows_check.ps1`, with pages served from the Linux build host over the shared loopback. |
 | `script/gpui_shell/windows_check.ps1` | Runs on the Windows machine: starts the shell in the signed-in user's session, captures its windows (only its own), sends it clicks and keys there, lists its windows and processes, takes a check's sign-ins out of the credential store, and captures a window as PrintWindow draws it (`shot`) or as the screen shows it (`screen-shot`), from an SSH session. |
 
+## Symbols and pictures
+
+The AppKit interface draws SF Symbols and pictures AppKit makes at runtime; the shell on the Mac asks AppKit for the
+same ones (`ui/symbols.rs`, `openarc_native::settings`). SF Symbols' license keeps them on Apple's systems, so on
+Windows and Linux:
+
+- **Symbols** are [Tabler Icons](https://github.com/tabler/tabler-icons) (MIT, listed in `Credits.html`), whose round
+  caps and joins and 24-unit grid come closest to SF Symbols. `script/gpui_shell/symbols.py` maps every SF Symbol name
+  the shell and the core use to a Tabler glyph and writes `Desktop/openarc-shell/assets/symbols/symbols.txt` from the
+  pinned release; `symbols::stand_in_svg` draws a glyph 1.2 times the point size, with a stroke as heavy as the
+  symbol's weight (8.2 % of the point size at the regular weight, as SF Symbols draws it), or Tabler's filled glyph
+  for a `.fill` symbol. A name without a glyph takes the one of the symbol it extends (`heart.circle.fill` draws
+  `heart`), so a Space icon another browser chose keeps its subject. The Mac test
+  `stand_in_coverage::every_symbol_in_the_sources_has_a_stand_in` lists the sources' words the system knows as symbols
+  and fails for one the map lacks: add it to `symbols.py` and run it.
+- **Settings ▸ Max's pictures and banner** are the Mac's scenes drawn again (`settings/max_pictures.rs`): their shapes
+  and symbols as an SVG rendered into a picture, their words GPUI text over it.
+- **App icons** (Settings ▸ Icon, Accounts, About) are the app's own artwork, exported once from the Mac app's assets
+  into `Desktop/openarc-shell/assets/app-icons`.
+- **Site icons**: `openarc_native::fetch` loads a page's icon address through `request` (WinHTTP, libcurl) and reads a
+  `data:` address itself. A page without an icon shows the sidebar's plain rounded square, as on the Mac.
+- A shared Space's or folder's symbol picture (`share.rs`) is the stand-in, drawn in the Space's ink.
+
 ## Building and checking on a Mac
 
 ```sh
