@@ -2159,6 +2159,7 @@ impl BrowserWindow {
         }
         for tab in self.session.space_tabs(space_id) {
             if self.session.tab(&tab).is_some_and(|tab| !tab.is_favorite()) {
+                self.remove_peek(&tab, cx);
                 self.unload_page(&tab);
             }
         }
@@ -2184,6 +2185,7 @@ impl BrowserWindow {
 
     /// Closes a tab without archiving it, as deleting its Space does.
     fn close_tab_quietly(&mut self, tab: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.remove_peek(tab, cx);
         self.unload_page(tab);
         if self.session.close_tab(tab) {
             self.show_current_tab(window, cx);

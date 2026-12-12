@@ -263,9 +263,13 @@ impl PeekPanel {
         &self.url
     }
 
+    pub(super) fn page_id(&self) -> Option<PageId> {
+        self.page.as_ref().map(|(page, _)| *page)
+    }
+
     /// Whether an engine event about `page` is this card's.
     pub fn owns_page(&self, page: PageId) -> bool {
-        self.page.as_ref().is_some_and(|(own, _)| *own == page)
+        self.page_id() == Some(page)
     }
 
     /// Switching tabs keeps the live document, zoom and find bar. Finish a pending opening out of sight:

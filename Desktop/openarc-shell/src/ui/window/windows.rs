@@ -4,7 +4,7 @@
 //! the others hand it their changes. The windows besides the first come back at the next launch, from the record
 //! the Mac app keeps of them.
 
-use std::rc::Rc;
+use std::{collections::HashMap, rc::Rc};
 
 use gpui::{
     AnyElement, App, AppContext as _, Bounds, Context, EntityId, Global, Pixels, Task, TitlebarOptions, WeakEntity,
@@ -164,6 +164,9 @@ pub(crate) struct Windows {
     activate: bool,
     entries: Vec<Entry>,
     small: Vec<SmallEntry>,
+    /// Browser window and card until the engine confirms the page closed. A delayed popup must not
+    /// fall through to the front window after the card has gone.
+    peek_owners: HashMap<PageId, (EntityId, EntityId)>,
     forward: u64,
     /// Not on the Mac: where the record of the windows besides the first is kept.
     records_file: Option<std::path::PathBuf>,
@@ -377,6 +380,7 @@ fn start(
         activate,
         entries: Vec::new(),
         small: Vec::new(),
+        peek_owners: HashMap::new(),
         forward: 0,
         records_file: RECORDS_FILE.with(|file| file.borrow().clone()),
         _router: router,
@@ -830,6 +834,16 @@ fn route(event: PageEvent, cx: &mut App) {
         event => event,
     };
     run_loaded_userscripts(&event, cx);
+    if let PageEvent::Closed(page) = &event
+        && cx.has_global::<Windows>()
+    {
+        cx.global_mut::<Windows>().peek_owners.remove(page);
+    }
+    if let PageEvent::OpenRequested { opener, .. } | PageEvent::Opened { opener, .. } = &event
+        && open_from_peek(*opener, &event, cx)
+    {
+        return;
+    }
     let Some(windows) = cx.try_global::<Windows>() else { return };
     let to_all = matches!(event, PageEvent::AllClosed | PageEvent::Created(_) | PageEvent::Closed(_));
     let page = event_page(&event);
@@ -1136,8 +1150,43 @@ fn dropped_frame(point: gpui::Point<Pixels>, size: gpui::Size<Pixels>, visible: 
     Bounds::new(gpui::point(x, y), gpui::size(width, height))
 }
 
+pub(super) fn note_peek_owner(page: PageId, browser: EntityId, card: EntityId, cx: &mut App) {
+    if cx.has_global::<Windows>() {
+        cx.global_mut::<Windows>().peek_owners.insert(page, (browser, card));
+    }
+}
+
+/// A link opened by a card belongs to its browser window, even if another window is in front.
+/// Recheck the card and profile in that window before loading the URL or attaching an engine page.
+fn open_from_peek(page: PageId, event: &PageEvent, cx: &mut App) -> bool {
+    let Some(windows) = cx.try_global::<Windows>() else { return false };
+    let Some(&(browser, card)) = windows.peek_owners.get(&page) else { return false };
+    let engine = windows.engine.clone();
+    let opened = browser_handle(browser, cx).is_some_and(|handle| {
+        handle
+            .update(cx, |view, window, cx| {
+                let Some(source) = view.peek_opener(card) else { return false };
+                let mut event = event.clone();
+                match &mut event {
+                    PageEvent::OpenRequested { opener, .. } | PageEvent::Opened { opener, .. } => *opener = source,
+                    _ => return false,
+                }
+                view.handle_page_event(event, window, cx);
+                true
+            })
+            .unwrap_or(false)
+    });
+    if !opened && let PageEvent::Opened { page, .. } = event {
+        engine.close(*page);
+    }
+    true
+}
+
 /// A Shift-clicked link: Peek over the window whose page it is (the Chrome engine reports them).
 fn open_peek(page: PageId, url: String, cx: &mut App) {
+    if open_from_peek(page, &PageEvent::OpenRequested { opener: page, url: url.clone(), foreground: true }, cx) {
+        return;
+    }
     let Some(windows) = cx.try_global::<Windows>() else { return };
     let owner = windows
         .entries
@@ -1760,6 +1809,7 @@ impl BrowserWindow {
         self.max_note_placements();
         let gone: Vec<TabId> = self.pages.keys().filter(|tab| self.session.tab(tab).is_none()).cloned().collect();
         for tab in gone {
+            self.remove_peek(&tab, cx);
             self.unload_page(&tab);
             self.tab_media.forget(&tab);
         }
@@ -1892,6 +1942,7 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) -> Option<(LivePage, (bool, bool, bool))> {
         let live = self.pages.remove(tab)?;
+        self.remove_peek(tab, cx);
         self.tabs_by_page.remove(&live.page);
         super::page_menu::forget_tab_page(live.page);
         live.surface.yield_focus();
@@ -1991,6 +2042,7 @@ impl BrowserWindow {
     /// quits; any other closes its pages, and the session lives on in the windows left, the next of which saves it
     /// when this was the first.
     pub(super) fn window_closing(&mut self, cx: &mut Context<Self>) {
+        self.close_peeks(cx);
         self.save_notes(cx);
         self.save_easels(cx);
         let this = cx.entity_id();

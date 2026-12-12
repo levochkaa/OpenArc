@@ -82,6 +82,12 @@ impl CardState {
         page == Some(self.source) && session.tab(tab).is_some_and(|tab| session.tab_profile(tab) == self.directory)
     }
 
+    /// A new tab takes the selected Space's profile. A hidden card, or a Favorite from the window's
+    /// profile shown in a Space using another one, cannot silently open a page there.
+    fn can_open_tab(&self, session: &Session) -> bool {
+        !self.hidden && !self.closing && self.directory == session.space_profile(&session.selected_space().id)
+    }
+
     /// Switching tabs skips both springs, even if the card was still opening.
     fn set_hidden(&mut self, hidden: bool) -> bool {
         if self.hidden == hidden || (!hidden && self.closing) {
@@ -114,6 +120,12 @@ impl BrowserWindow {
         self.peek
             .get(tab)
             .filter(|card| !card.state.hidden && card.state.belongs_to(&self.session, tab, self.shown_page()))
+    }
+
+    /// The source tab of a link the visible card wants to open in this window.
+    pub(super) fn peek_opener(&self, id: gpui::EntityId) -> Option<PageId> {
+        let card = self.shown_peek()?;
+        (card.id == id && card.state.can_open_tab(&self.session)).then_some(card.state.source)
     }
 
     pub(super) fn zoom_peek(&mut self, step: crate::ui::zoom::Step, cx: &mut Context<Self>) -> bool {
@@ -224,6 +236,11 @@ impl BrowserWindow {
         }) else {
             return;
         };
+        let Some(page) = panel.read(cx).page_id() else {
+            handle.update(cx, |_, popup, _| popup.remove_window()).ok();
+            return;
+        };
+        windows::note_peek_owner(page, cx.entity_id(), panel.entity_id(), cx);
         let weak = panel.downgrade();
         windows::add_page_owner(
             panel.entity_id(),
@@ -319,7 +336,7 @@ impl BrowserWindow {
         cx.notify();
     }
 
-    fn remove_peek(&mut self, tab: &str, cx: &mut Context<Self>) {
+    pub(super) fn remove_peek(&mut self, tab: &str, cx: &mut Context<Self>) {
         if let Some(card) = self.peek.remove(tab) {
             card.dispose(cx);
             cx.notify();
@@ -435,6 +452,23 @@ mod tests {
         assert!(session.set_space_profile(&space, crate::profiles::WINDOW_PROFILE));
         assert!(session.close_tab(&tab));
         assert!(!card.belongs_to(&session, &tab, Some(1)));
+    }
+
+    #[test]
+    fn a_card_can_open_tabs_only_while_visible_in_its_profile() {
+        let mut session = Session::new(None);
+        let mut card = CardState::new(1, None, "https://example.org/peek".into());
+        assert!(card.can_open_tab(&session));
+        card.set_hidden(true);
+        assert!(!card.can_open_tab(&session));
+        card.set_hidden(false);
+        let space = session.create_space("Work", None, None).unwrap();
+        assert!(session.set_space_profile(&space, "Profile 1"));
+        assert!(!card.can_open_tab(&session));
+        let mut work = CardState::new(2, Some("Profile 1".into()), "https://example.org/work".into());
+        assert!(work.can_open_tab(&session));
+        work.closing = true;
+        assert!(!work.can_open_tab(&session));
     }
 
     #[test]
