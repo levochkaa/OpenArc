@@ -106,6 +106,7 @@
 #include "ui/views/view.h"
 #include "ui/views/widget/desktop_aura/desktop_native_widget_aura.h"
 #include "ui/views/widget/widget.h"
+#include "ui/views/widget/widget_observer.h"
 #include "url/gurl.h"
 
 #if BUILDFLAG(IS_LINUX)
@@ -151,6 +152,8 @@ bool g_quitting = false;
 // While OpenArc adds a page of its own to a host's tab strip, which is no page Chrome opened.
 bool g_adding_own_page = false;
 void (*g_quit_done)() = nullptr;
+// The page that took the keyboard last, which gets it back from a hidden window that took it (Windows).
+oa_chrome_page_id g_focused_page = 0;
 
 struct ReservedKey {
   int windows_key_code;
@@ -351,6 +354,28 @@ PageHost* HostOf(content::WebContents* contents) {
   return nullptr;
 }
 
+#if BUILDFLAG(IS_WIN)
+void ReturnKeyboardToPage();
+
+// The hidden window never shows, yet Windows activates it when Chrome focuses something of its own in it (giving a
+// page the keyboard activates its tab there, and Chrome 160 then focuses the window's views): it would keep the
+// keyboard, which neither the page nor the shell's window then gets. It goes back to the page that took it.
+class HiddenWindowActivationGuard : public views::WidgetObserver {
+ public:
+  void OnWidgetActivationChanged(views::Widget* widget, bool active) override {
+    if (active) {
+      Later(base::BindOnce(&ReturnKeyboardToPage));
+    }
+  }
+  void OnWidgetDestroying(views::Widget* widget) override { widget->RemoveObserver(this); }
+};
+
+HiddenWindowActivationGuard& HiddenWindowActivation() {
+  static base::NoDestructor<HiddenWindowActivationGuard> guard;
+  return *guard;
+}
+#endif
+
 PageHost* HostFor(Profile* profile) {
   auto it = Hosts().find(profile);
   if (it != Hosts().end() && it->second->browser() && !it->second->browser()->IsDeleteScheduled()) {
@@ -370,6 +395,9 @@ PageHost* HostFor(Profile* profile) {
   if (views::Widget* widget = views::Widget::GetWidgetForNativeWindow(browser->GetWindow()->GetNativeWindow())) {
     widget->SetNativeWindowProperty(views::kOpenArcPageHostWindow, widget);
     widget->GetRootView()->SetCanProcessEventsWithinSubtree(false);
+#if BUILDFLAG(IS_WIN)
+    widget->AddObserver(&HiddenWindowActivation());
+#endif
   }
   auto* host = new PageHost(browser);
   Hosts()[profile] = host;
@@ -405,6 +433,10 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
 
   oa_chrome_page_id id() const { return id_; }
   content::WebContents* contents() const { return contents_; }
+  // The page's own window, while it has one.
+  gfx::AcceleratedWidget native_window() const {
+    return widget_ ? widget_->GetNativeWindow()->GetHost()->GetAcceleratedWidget() : gfx::kNullAcceleratedWidget;
+  }
 
   // Shows the page in a views widget that is a child window of `parent`.
   void Attach(gfx::AcceleratedWidget parent, const gfx::Size& size, bool hidden) {
@@ -502,6 +534,7 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
     if (!focus || !widget_) {
       return;
     }
+    g_focused_page = id_;
     gfx::AcceleratedWidget window = widget_->GetNativeWindow()->GetHost()->GetAcceleratedWidget();
 #if BUILDFLAG(IS_LINUX)
     x11::Connection::Get()->SetInputFocus(x11::InputFocus::Parent, static_cast<x11::Window>(window),
@@ -632,6 +665,7 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
   void DidStartLoading() override { ReportLoading(true); }
   void DidStopLoading() override { ReportLoading(false); }
   void OnWebContentsFocused(content::RenderWidgetHost*) override {
+    g_focused_page = id_;
     BecomeActiveTab();
     Notify(g_events.page_focused, id_);
   }
@@ -1133,6 +1167,36 @@ Page* Find(oa_chrome_page_id page) {
   auto it = Pages().find(page);
   return it == Pages().end() ? nullptr : it->second.get();
 }
+
+#if BUILDFLAG(IS_WIN)
+void ReturnKeyboardToPage() {
+  HWND active = ::GetActiveWindow();
+  bool hidden_window_active = false;
+  for (auto& [profile, host] : Hosts()) {
+    if (active && host->browser() &&
+        host->browser()->GetWindow()->GetNativeWindow()->GetHost()->GetAcceleratedWidget() == active) {
+      hidden_window_active = true;
+    }
+  }
+  if (!hidden_window_active) {
+    return;
+  }
+  // The page that took the keyboard last, else any page on screen: focusing it activates the shell's window.
+  HWND target = nullptr;
+  if (Page* page = Find(g_focused_page); page && ::IsWindowVisible(page->native_window())) {
+    target = page->native_window();
+  }
+  for (auto it = Pages().begin(); !target && it != Pages().end(); ++it) {
+    HWND window = it->second->native_window();
+    if (window && ::IsWindowVisible(window)) {
+      target = window;
+    }
+  }
+  if (target) {
+    ::SetFocus(target);
+  }
+}
+#endif
 
 gfx::AcceleratedWidget ParentWidget(uint64_t parent) {
 #if BUILDFLAG(IS_WIN)
