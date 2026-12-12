@@ -2746,6 +2746,18 @@ def archive_sheet(copy: Copy, path: Path, expected: bool) -> str | None:
 def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
+    if "expected_link" in step:
+        # Check each copy against the fixture. Both could copy the same wrong tab.
+        for copy in copies:
+            run([str(BIN / "pasteboard"), "clear", copy.pasteboard()])
+        result = peek_step(step, copies, out) if "peek" in step else windows_step(step, copies, out)
+        for copy in copies:
+            link = wait_until(copy.pasteboard_text, 2, 0.2) or ""
+            result[f"{copy.kind}_link"] = link
+            if link != step["expected_link"]:
+                result[f"{copy.kind}_problem"] = f"expected {step['expected_link']!r}, copied {link!r}"
+                result["differs"] = 1.0
+        return result
     if "press_hold" in step:
         return press_hold_step(step, copies, out)
     if "pointer_sequence" in step:
@@ -3532,6 +3544,27 @@ SMALL_GAPS_STEPS: list[dict] = [
      "label": "Violet", "settle": 2.5, "pointer": True},
 ]
 SCENARIO.extend(dict(step, by_name=True) for step in SMALL_GAPS_STEPS)
+
+# The parent page is Keys. Each panel has a different title and an address with tracking and a real parameter.
+PANEL_LINK_STEPS: list[dict] = [
+    {"name": "copy-panel-location", "keys": ["cmd", "l"], "settle": 0.5},
+    {"name": "copy-panel-parent", "type": Pages.url("keys.html") + "\n", "settle": 2.0},
+    {"name": "copy-panel-open", "peek": "shift_click", "page": "keys.html", "at": [400, 300], "record": 1.,
+     "settle": 2.0},
+    {"name": "copy-panel-url", "peek": "keys", "keys": ["cmd", "shift", "c"], "post_gpui": True, "record": 0.6,
+     "expected_link": Pages.url("green.html?keep=1#ok")},
+    {"name": "copy-panel-markdown", "peek": "keys", "keys": ["cmd", "alt", "shift", "c"], "post_gpui": True,
+     "record": 0.6, "expected_link": f"[Green]({Pages.url('green.html?keep=1#ok')})"},
+    {"name": "copy-panel-close", "peek": "keys", "keys": ["escape"], "record": 1., "settle": 1.0},
+    {"name": "copy-small-open", "windows": "small", "url": Pages.url("teal.html?utm_source=test&keep=2#ok"),
+     "settle": 2.5},
+    {"name": "copy-small-url", "windows": "keys", "keys": ["cmd", "shift", "c"], "post_gpui": True,
+     "expected_link": Pages.url("teal.html?keep=2#ok")},
+    {"name": "copy-small-markdown", "windows": "keys", "keys": ["cmd", "alt", "shift", "c"], "post_gpui": True,
+     "expected_link": f"[Teal]({Pages.url('teal.html?keep=2#ok')})"},
+    {"name": "copy-small-close", "windows": "close", "settle": 1.0},
+]
+SCENARIO.extend(dict(step, by_name=True) for step in PANEL_LINK_STEPS)
 
 # Where a window's close button sits, in points from its top left: both draw their controls in the sidebar.
 CLOSE_BUTTON = (22, 23)
