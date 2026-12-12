@@ -86,7 +86,10 @@ pub fn install(cx: &mut App) {
             // SAFETY: Windows' environment is safe to change while other threads run.
             unsafe { std::env::set_var("GPUI_NOTIFICATION_ICON", icon) };
         }
-        cx.set_app_identity(openarc_native::app_id(), openarc_native::app_id());
+        match web_app::taskbar_identity() {
+            Some((identifier, name)) => cx.set_app_identity(&identifier, &name),
+            None => cx.set_app_identity(openarc_native::app_id(), openarc_native::app_id()),
+        }
     }
     theme::choose_ui_font(cx);
     // Settings ▸ Appearance, as the Mac app applies it; windows follow through their appearance.

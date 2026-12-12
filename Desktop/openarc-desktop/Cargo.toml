@@ -17,6 +17,8 @@ path = "src/main.rs"
 
 [dependencies]
 openarc-shell.workspace = true
+# An installed site's app the launch is for (`--web-app-bundle=`).
+openarc-core.workspace = true
 # `openarc --version`.
 openarc-update.workspace = true
 

@@ -38,6 +38,8 @@ pub mod settings;
 pub mod updates;
 #[cfg(target_os = "macos")]
 pub mod web_app;
+#[cfg(not(target_os = "macos"))]
+pub mod web_app_launcher;
 pub mod writing_tools;
 #[cfg(target_os = "linux")]
 mod x11;

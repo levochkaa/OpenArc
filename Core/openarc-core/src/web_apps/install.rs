@@ -174,31 +174,10 @@ fn info_dictionary(
     put("LSMinimumSystemVersion", text(host.minimum_system_version.as_deref().unwrap_or("26.0")));
     put("NSHighResolutionCapable", plist::Value::Boolean(true));
     put("NSPrincipalClass", text("NSApplication"));
-    put("OpenArcHostBundlePath", text(&host_bundle.to_string_lossy()));
-    put("OpenArcWebAppIdentifier", text(identifier));
-    put("OpenArcWebAppName", text(app_name));
-    put("OpenArcWebAppProfileDirectoryName", text(&request.profile_directory_name));
-    put("OpenArcWebAppProfileName", text(&request.profile_name));
-    put("OpenArcWebAppScopeURL", text(&request.metadata.scope_url));
-    put("OpenArcWebAppStartURL", text(&request.metadata.start_url));
     if request.icon_icns.is_some() {
         put("CFBundleIconFile", text("app.icns"));
     }
-    let metadata = &request.metadata;
-    let optional = [
-        ("OpenArcWebAppManifestURL", metadata.manifest_url.clone()),
-        ("OpenArcWebAppApplicationIDURL", Some(metadata.application_id_url.clone())),
-        ("OpenArcWebAppDescription", metadata.app_description.clone()),
-        ("OpenArcWebAppDisplayMode", metadata.display_mode.map(|mode| display_mode_name(mode).to_owned())),
-        ("OpenArcWebAppThemeColor", metadata.theme_color.clone()),
-        ("OpenArcWebAppBackgroundColor", metadata.background_color.clone()),
-        ("OpenArcWebAppIconURL", metadata.icon_url.clone()),
-    ];
-    for (key, value) in optional {
-        if let Some(value) = value {
-            put(key, text(&value));
-        }
-    }
+    info.extend(openarc_keys(app_name, identifier, request, host_bundle));
     info
 }
 
@@ -315,6 +294,126 @@ pub fn install(
     })
 }
 
+/// Windows and Linux: the extension of an installed app's folder, which carries what a Mac app's bundle does (its
+/// `Contents/Info.plist` and icons) for the launcher the platform makes (a Start menu shortcut, a desktop entry).
+pub const APP_FOLDER_EXTENSION: &str = "webapp";
+/// The icon in an app's `Contents` folder: a PNG (Linux's desktop entry names it) and its `.ico` (Windows').
+pub const APP_FOLDER_ICON_PNG: &str = "icon.png";
+pub const APP_FOLDER_ICON_ICO: &str = "icon.ico";
+
+/// Windows and Linux: installs the app as a folder in `apps` (`<name>.webapp`) holding its `Contents/Info.plist`
+/// with the keys a Mac app's bundle records (`program` the browser's own program, which the launcher starts with
+/// `--web-app-bundle=<folder>`) and its icons, PNG and ICO. Installing a site again replaces its folder. Returns the
+/// installed app as its `Info.plist` reads.
+pub fn install_folder(
+    request: &InstallRequest,
+    program: &Path,
+    apps: &Path,
+    icons: Option<(&[u8], &[u8])>,
+) -> Result<WebAppConfiguration, InstallError> {
+    let metadata = &request.metadata;
+    if scope_url(metadata.start_url.clone()).is_none() {
+        return Err(InstallError::UnsupportedUrl);
+    }
+    let identifier = stable_identifier(
+        metadata.source_page_url.clone(),
+        request.profile_directory_name.clone(),
+        Some(metadata.application_id_url.clone()),
+    )
+    .ok_or(InstallError::UnsupportedUrl)?;
+    let legacy = stable_identifier(metadata.source_page_url.clone(), request.profile_directory_name.clone(), None);
+    let app_name = sanitized_app_name(&request.name);
+    if app_name.is_empty() {
+        return Err(InstallError::InvalidName);
+    }
+    if !program.is_file() {
+        return Err(InstallError::MissingHostExecutable);
+    }
+    std::fs::create_dir_all(apps).map_err(files)?;
+    let identifiers: Vec<String> = [Some(identifier.clone()), legacy].into_iter().flatten().collect();
+    let destination = existing_bundle(apps, &identifiers).unwrap_or_else(|| {
+        let preferred = apps.join(format!("{app_name}.{APP_FOLDER_EXTENSION}"));
+        (2..)
+            .map(|index| apps.join(format!("{app_name} {index}.{APP_FOLDER_EXTENSION}")))
+            .find(|path| !path.exists())
+            .filter(|_| preferred.exists())
+            .unwrap_or(preferred)
+    });
+    let staging = apps.join(format!(".installing-{}.{APP_FOLDER_EXTENSION}", unique_suffix()));
+    let staged = (|| {
+        let contents = staging.join("Contents");
+        std::fs::create_dir_all(&contents).map_err(files)?;
+        if let Some((png, ico)) = icons {
+            std::fs::write(contents.join(APP_FOLDER_ICON_PNG), png).map_err(files)?;
+            std::fs::write(contents.join(APP_FOLDER_ICON_ICO), ico).map_err(files)?;
+        }
+        let mut info = plist::Dictionary::new();
+        let text = |value: &str| plist::Value::String(value.to_owned());
+        info.insert("CFBundleName".to_owned(), text(&app_name));
+        info.insert("CFBundleIdentifier".to_owned(), text(&bundle_identifier(&identifier)));
+        info.extend(openarc_keys(&app_name, &identifier, request, program));
+        plist::Value::Dictionary(info)
+            .to_file_xml(contents.join("Info.plist"))
+            .map_err(|error| InstallError::Files(error.to_string()))?;
+        if destination.exists() {
+            std::fs::remove_dir_all(&destination).map_err(files)?;
+        }
+        std::fs::rename(&staging, &destination).map_err(files)
+    })();
+    if let Err(error) = staged {
+        let _ = std::fs::remove_dir_all(&staging);
+        return Err(error);
+    }
+    Ok(WebAppConfiguration {
+        identifier,
+        name: app_name,
+        start_url: metadata.start_url.clone(),
+        scope_url: metadata.scope_url.clone(),
+        profile_directory_name: request.profile_directory_name.clone(),
+        profile_name: request.profile_name.clone(),
+        host_bundle_path: program.to_string_lossy().into_owned(),
+        bundle_path: destination.to_string_lossy().into_owned(),
+        manifest_url: metadata.manifest_url.clone(),
+        application_id_url: Some(metadata.application_id_url.clone()),
+        app_description: metadata.app_description.clone(),
+        display_mode: metadata.display_mode,
+        theme_color: metadata.theme_color.clone(),
+        background_color: metadata.background_color.clone(),
+        icon_url: metadata.icon_url.clone(),
+    })
+}
+
+/// The `OpenArc…` keys of an app's `Info.plist`, which the browser reads back (`web_app_configuration`).
+fn openarc_keys(app_name: &str, identifier: &str, request: &InstallRequest, host: &Path) -> plist::Dictionary {
+    let mut info = plist::Dictionary::new();
+    let mut put = |key: &str, value: &str| {
+        info.insert(key.to_owned(), plist::Value::String(value.to_owned()));
+    };
+    put("OpenArcHostBundlePath", &host.to_string_lossy());
+    put("OpenArcWebAppIdentifier", identifier);
+    put("OpenArcWebAppName", app_name);
+    put("OpenArcWebAppProfileDirectoryName", &request.profile_directory_name);
+    put("OpenArcWebAppProfileName", &request.profile_name);
+    put("OpenArcWebAppScopeURL", &request.metadata.scope_url);
+    put("OpenArcWebAppStartURL", &request.metadata.start_url);
+    let metadata = &request.metadata;
+    let optional = [
+        ("OpenArcWebAppManifestURL", metadata.manifest_url.clone()),
+        ("OpenArcWebAppApplicationIDURL", Some(metadata.application_id_url.clone())),
+        ("OpenArcWebAppDescription", metadata.app_description.clone()),
+        ("OpenArcWebAppDisplayMode", metadata.display_mode.map(|mode| display_mode_name(mode).to_owned())),
+        ("OpenArcWebAppThemeColor", metadata.theme_color.clone()),
+        ("OpenArcWebAppBackgroundColor", metadata.background_color.clone()),
+        ("OpenArcWebAppIconURL", metadata.icon_url.clone()),
+    ];
+    for (key, value) in optional {
+        if let Some(value) = value {
+            put(key, &value);
+        }
+    }
+    info
+}
+
 fn unique_suffix() -> String {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |time| time.as_nanos());
     format!("{}-{nanos:x}", std::process::id())
@@ -394,6 +493,40 @@ mod tests {
         assert_eq!(&icns[16..20], b"ic09");
         assert_eq!(&icns[24..28], b"ic09");
         assert_eq!(&icns[icns.len() - 4..], b"png!");
+    }
+
+    #[test]
+    fn installs_a_folder_the_app_reads_back_on_windows_and_linux() {
+        let root = temporary();
+        let program = root.join("openarc");
+        std::fs::write(&program, "program").unwrap();
+        let apps = root.join("Web Apps");
+        let request = InstallRequest {
+            name: "Sound/Cloud".to_owned(),
+            metadata: metadata("https://soundcloud.com/discover"),
+            profile_directory_name: "Default".to_owned(),
+            profile_name: "Personal".to_owned(),
+            icon_icns: None,
+        };
+        let installed = install_folder(&request, &program, &apps, Some((b"png", b"ico"))).unwrap();
+        let folder = apps.join("Sound-Cloud.webapp");
+        assert_eq!(installed.bundle_path, folder.to_string_lossy());
+        assert_eq!(std::fs::read(folder.join("Contents").join(APP_FOLDER_ICON_PNG)).unwrap(), b"png");
+        assert_eq!(std::fs::read(folder.join("Contents").join(APP_FOLDER_ICON_ICO)).unwrap(), b"ico");
+        let argument = format!("{}{}", super::super::BUNDLE_ARGUMENT_PREFIX, folder.display());
+        let read = super::super::web_app_bundle_configuration(&[argument]).unwrap();
+        assert_eq!(read, installed);
+        assert_eq!(read.host_bundle_path, program.to_string_lossy());
+        // Installing the site again replaces its folder, under its first name.
+        let again = InstallRequest { name: "Other".to_owned(), ..request.clone() };
+        let replaced = install_folder(&again, &program, &apps, None).unwrap();
+        assert_eq!(replaced.bundle_path, folder.to_string_lossy());
+        assert!(!folder.join("Contents").join(APP_FOLDER_ICON_PNG).exists());
+        assert!(matches!(
+            install_folder(&request, &root.join("missing"), &apps, None),
+            Err(InstallError::MissingHostExecutable)
+        ));
+        std::fs::remove_dir_all(&root).ok();
     }
 
     #[test]

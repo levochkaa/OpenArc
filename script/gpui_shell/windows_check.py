@@ -183,6 +183,10 @@ class Windows(Driver):
                      f"printf '%s' {shlex.quote(text)} > {shlex.quote(target)}")
         return f"{FOLDER}\\{DATA}\\import-home"
 
+    def close_app_window(self, title: str) -> None:
+        self.close_system_dialog(title)
+        time.sleep(3)
+
     def agent_command(self, arguments: str) -> list[str]:
         return ["ssh", WIN, f"$env:OPENARC_AGENT_SOCKET = '{FOLDER}\\{DATA}\\agent-{SUFFIX}.sock'; "
                             "$env:OPENARC_SESSION = 'parity-check'; "

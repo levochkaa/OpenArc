@@ -101,6 +101,14 @@ fn full_urls_key(identifier: &str) -> String {
     format!("browser.webApp.{identifier}.alwaysShowsFullURLs")
 }
 
+/// Windows: the AppUserModelID and name of an installed site's app this process runs, which its shortcut carries,
+/// so the taskbar shows the app's windows as the app's own.
+#[cfg(windows)]
+pub(crate) fn taskbar_identity() -> Option<(String, String)> {
+    let app = openarc_core::web_apps::web_app_bundle_configuration(&crate::launch::args())?;
+    Some((openarc_native::web_app_launcher::app_user_model_id(&app.identifier), app.name))
+}
+
 /// Opens the app's window on its start page, centered, and quits once it closes. With `activate` false the app
 /// stays in the background and the window opens behind other apps'.
 pub fn open(configuration: WebAppConfiguration, engine: Rc<dyn PageEngine>, activate: bool, cx: &mut App) {
@@ -117,6 +125,9 @@ pub fn open(configuration: WebAppConfiguration, engine: Rc<dyn PageEngine>, acti
         }),
         window_min_size: Some(size(px(MIN_SIZE.0), px(MIN_SIZE.1))),
         inactive_frame_interval: None,
+        // Linux: the app's own window class, which its desktop entry's `StartupWMClass` names.
+        #[cfg(not(target_os = "macos"))]
+        app_id: Some(openarc_native::web_app_launcher::window_class(&configuration.identifier)),
         ..WindowOptions::default()
     };
     #[cfg(target_os = "macos")]
@@ -564,7 +575,7 @@ impl WebApp {
             .unwrap_or_else(|| self.configuration.start_url.clone())
     }
 
-    fn show_info(&mut self, _: &ShowWebAppInfo, window: &mut Window, _: &mut Context<Self>) {
+    fn show_info(&mut self, _: &ShowWebAppInfo, window: &mut Window, cx: &mut Context<Self>) {
         let message =
             [self.current_url(), self.configuration.scope_url.clone(), t("browser.web_app.info.installed_with")]
                 .join("\n\n");
@@ -580,13 +591,36 @@ impl WebApp {
                 );
             }
         }
+        #[cfg(target_os = "macos")]
+        let _ = cx;
+        // Windows and Linux: the shell's own dialog over the window.
         #[cfg(not(target_os = "macos"))]
-        let _ = (window, message);
+        {
+            let (title, done) = (self.configuration.name.clone(), t("browser.web_app.info.done_action"));
+            cx.spawn_in(window, async move |_, cx| {
+                crate::ui::dialogs::alert(cx, &title, &message, &[&done]).await;
+            })
+            .detach();
+        }
     }
 
     fn open_in_browser(&mut self, _: &OpenWebAppInBrowser, _: &mut Window, _: &mut Context<Self>) {
         #[cfg(target_os = "macos")]
         openarc_native::web_app::open_url_with_application(&self.current_url(), &self.configuration.host_bundle_path);
+        // Windows and Linux: the browser's program with the address, on the browser's own data folder (the app's is
+        // `<data>/Web App Data/<app>`), which hands it to the running browser.
+        #[cfg(not(target_os = "macos"))]
+        {
+            let app_data = crate::launch::data_directory();
+            let mut command = std::process::Command::new(&self.configuration.host_bundle_path);
+            command.arg(self.current_url());
+            if let Some(browser_data) = app_data.parent().and_then(std::path::Path::parent) {
+                command.env("OPENARC_DATA_DIR", browser_data);
+            }
+            if let Err(error) = command.spawn() {
+                log::error!("cannot open the page in the browser: {error}");
+            }
+        }
     }
 
     /// Uninstall: once the person agrees, the app's bundle goes to the Trash and the app quits; its browsing data
@@ -597,6 +631,7 @@ impl WebApp {
         let confirm = t("browser.web_app.uninstall_prompt.uninstall");
         let cancel = t("browser.action.cancel");
         let bundle = self.configuration.bundle_path.clone();
+        let (identifier, name) = (self.configuration.identifier.clone(), self.configuration.name.clone());
         cx.spawn_in(window, async move |_, cx| {
             let question = openarc_native::Confirmation {
                 title: &title,
@@ -606,6 +641,11 @@ impl WebApp {
                 suppression: None,
             };
             if crate::ui::dialogs::confirm(cx, &question).await.0 && openarc_native::move_to_trash(&bundle) {
+                // Windows and Linux: its Start menu shortcut or desktop entry goes with it.
+                #[cfg(not(target_os = "macos"))]
+                openarc_native::web_app_launcher::remove(&identifier, &name);
+                #[cfg(target_os = "macos")]
+                let _ = (&identifier, &name);
                 cx.update(|_, cx| cx.quit()).ok();
             }
         })

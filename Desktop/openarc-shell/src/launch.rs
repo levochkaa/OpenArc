@@ -307,6 +307,7 @@ fn run_on_chrome(options: LaunchOptions, executable: &str, arguments: &[String])
                 || arg.starts_with("--ladybird-")
                 || *arg == "--no-activate"
                 || arg.starts_with("--runtime-suffix=")
+                || arg.starts_with("--web-app-bundle=")
                 || arg.starts_with("--load-extension=")
                 || *arg == "--disable-audio-output"
         }));
@@ -363,10 +364,24 @@ pub fn attach_to_chrome(args: Vec<String>) -> i32 {
         .and_then(|chrome| Some(chrome.parent()?.parent()?.join("openarc.exe")))
         .filter(|program| program.exists())
     {
+        // An installed site's app relaunches as itself, with its icon (`crate::ui::web_app::taskbar_identity`).
+        let app = openarc_core::web_apps::web_app_bundle_configuration(&options.args);
+        let command = match &app {
+            Some(app) => format!(
+                "\"{}\" \"{}\"",
+                program.display(),
+                openarc_native::web_app_launcher::bundle_argument(std::path::Path::new(&app.bundle_path))
+            ),
+            None => format!("\"{}\"", program.display()),
+        };
+        let icon = app
+            .map(|app| std::path::Path::new(&app.bundle_path).join("Contents/icon.ico"))
+            .filter(|icon| icon.is_file())
+            .unwrap_or_else(|| program.clone());
         // SAFETY: read only by GPUI on this thread, as it starts and as it opens windows.
         unsafe {
-            std::env::set_var("GPUI_RELAUNCH_COMMAND", format!("\"{}\"", program.display()));
-            std::env::set_var("GPUI_ICON_MODULE", program);
+            std::env::set_var("GPUI_RELAUNCH_COMMAND", command);
+            std::env::set_var("GPUI_ICON_MODULE", icon);
         }
     }
     #[cfg(target_os = "windows")]

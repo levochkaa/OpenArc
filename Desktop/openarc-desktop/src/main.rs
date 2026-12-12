@@ -47,6 +47,13 @@ fn main() {
     if let Some(code) = openarc_shell::agent::client::run(&args[1.min(args.len())..]) {
         std::process::exit(code);
     }
+    // An installed site's app keeps its own data, apart from the browser's (as the Mac app's own runtime suffix
+    // keeps it), and runs as a Chrome of its own: its folder in the data folder's `Web App Data`.
+    if let Some(app) = openarc_core::web_apps::web_app_bundle_configuration(&args) {
+        let folder = data_directory().join("Web App Data").join(&app.identifier);
+        // SAFETY: the process has one thread yet; Chrome and the shell in it read the variable.
+        unsafe { std::env::set_var("OPENARC_DATA_DIR", folder) };
+    }
     let data = data_directory();
     let directory =
         std::env::current_exe().ok().and_then(|path| path.parent().map(|folder| folder.join("chrome-engine")));

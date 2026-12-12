@@ -173,6 +173,10 @@ class Driver:
         return subprocess.Popen(self.agent_command(arguments), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, errors="replace")
 
+    def close_app_window(self, title: str) -> None:
+        """Closes the window of an installed site's app, which runs in a process of its own."""
+        raise NotImplementedError
+
     def import_fixture(self, files: dict[str, str]) -> str:
         """Writes `files` (paths under a fresh home of fixtures, `/` between folders) and gives that home as the shell
         names it, for the control file's `import`."""
@@ -298,6 +302,7 @@ def scenario(driver: Driver) -> list[Step]:
         *engine_steps(driver, open_location, find),
         *agent_steps(driver),
         *import_steps(driver),
+        *web_app_steps(driver, open_location),
         *(ladybird_steps(driver, open_location, find) if getattr(driver, "ladybird", False) else []),
         *chat_steps(driver),
     ]
@@ -489,6 +494,52 @@ def import_steps(driver: Driver) -> list[Step]:
     if driver.name == "windows":
         steps.append(("import-arc", start("arc"), imported("Imported 1 Spaces with 1 pinned tabs and 1 folders")))
     return steps
+
+
+# The fixture's site with a web app manifest (parity/pages/app.html), and its app's window title.
+WEB_APP_NAME = "Quill Notes"
+
+
+def web_app_steps(driver: Driver, open_location) -> list[Step]:
+    """Install Current Site as App on Windows and Linux: the page's manifest offers it, the name is asked in the shell's
+    dialog, the app gets its folder and a launcher (a Start menu shortcut, a desktop entry), and its own window opens
+    in a process of its own; removing it takes both away."""
+    site = driver.site
+    found: dict[str, str] = {}
+
+    def apps() -> list[list[str]]:
+        answer = driver.command("web-apps")
+        return [line.split("\t") for line in answer.split("\x1f") if line.count("\t") == 2]
+
+    def installed(state: dict) -> list[str]:
+        problems = expect(state, dialog=None)
+        listed = apps()
+        if len(listed) != 1 or listed[0][1] != WEB_APP_NAME or listed[0][2] == "-":
+            return problems + [f"the installed apps are {listed!r}"]
+        found["identifier"], found["launcher"] = listed[0][0], listed[0][2]
+        # The browser shows another page, so a window of the app's title is the app's own.
+        driver.command("press-tab Red")
+        if not wait(lambda: driver.system_dialog(WEB_APP_NAME), 40):
+            problems.append(f"no window titled {WEB_APP_NAME!r} opened")
+        return problems
+
+    def remove():
+        driver.close_app_window(WEB_APP_NAME)
+        found["removed"] = driver.command(f"web-app-remove {found.get('identifier', '')}")
+
+    def removed(state: dict) -> list[str]:
+        problems = [] if found.get("removed") == "ok" else [f"web-app-remove answered {found.get('removed')!r}"]
+        if apps():
+            problems.append(f"apps left: {apps()!r}")
+        return problems
+
+    return [
+        ("webapp-page", open_location(f"{site}/app.html"), dict(shown=WEB_APP_NAME, web_app_installable=True)),
+        ("webapp-asked", lambda: driver.command("action openarc::InstallCurrentSiteAsApp"),
+         dict(dialog=lambda title: bool(title))),
+        ("webapp-installed", lambda: driver.key("Return"), installed),
+        ("webapp-removed", remove, removed),
+    ]
 
 
 AGENT_ACCESS = "browser.settings.agentAccessEnabled"

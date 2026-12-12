@@ -124,6 +124,11 @@ class Linux(Driver):
             f"pkill -f '^dbus-daemon --config-file=/usr/share/dbus-1/session.conf --address=unix:path={BUS}'",
             check=False)
 
+    def close_app_window(self, title: str) -> None:
+        # The app's own Chrome, started with its folder.
+        ssh("pkill -f -- '--web-app-bundle=' || true", check=False)
+        time.sleep(2)
+
     def agent_command(self, arguments: str) -> list[str]:
         return ["ssh", HOST, f"cd {REMOTE}/linux && OPENARC_AGENT_SOCKET={DATA}/agent-parity-check.sock "
                              f"OPENARC_SESSION=parity-check timeout 120 ./openarc {arguments}"]

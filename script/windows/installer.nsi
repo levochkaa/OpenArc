@@ -334,6 +334,9 @@ Section "Uninstall"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\${APP_NAME}.lnk"
+  ; The sites installed as apps start the program that is gone now: their shortcuts go with it (their data stays
+  ; with the profile below).
+  RMDir /r "$SMPROGRAMS\${APP_ID} Apps"
 
   DeleteRegKey HKCU "${UNINSTALL_KEY}"
   DeleteRegKey HKCU "${CLIENT_KEY}"

@@ -284,6 +284,26 @@ impl BrowserWindow {
                 }
             }
             "import-result" => crate::ui::settings::import::check_result().unwrap_or_else(|| "pending".to_owned()),
+            // The installed sites' apps (Windows, Linux): `<identifier>\t<name>\t<launcher or ->` a line.
+            #[cfg(not(target_os = "macos"))]
+            "web-apps" => super::web_app_install::installed_apps()
+                .iter()
+                .map(|app| {
+                    let launcher = openarc_native::web_app_launcher::path(&app.identifier, &app.name)
+                        .filter(|path| path.exists())
+                        .map_or_else(|| "-".to_owned(), |path| path.display().to_string());
+                    format!("{}\t{}\t{launcher}", app.identifier, app.name)
+                })
+                .collect::<Vec<_>>()
+                .join("\u{1f}"),
+            #[cfg(not(target_os = "macos"))]
+            "web-app-remove" => {
+                if super::web_app_install::remove_installed(argument) {
+                    "ok".to_owned()
+                } else {
+                    "error: no app".to_owned()
+                }
+            }
             "state" => self.control_state(cx),
             "update-action" => {
                 crate::ui::updates::perform_toast_action(cx);
@@ -509,6 +529,7 @@ impl BrowserWindow {
         let extras = format!("{extras},\"devtools_docked\":{}", self.docked_devtools_count());
         // The agent's pill while an agent acts in the window: who it names.
         let extras = format!(
+        let extras = format!("{extras},\"web_app_installable\":{}", self.can_install_site());
             "{extras},\"agent\":{}",
             optional(
                 crate::agent::presence(cx.entity_id(), cx)
