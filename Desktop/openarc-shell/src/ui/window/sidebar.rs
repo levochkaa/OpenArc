@@ -641,6 +641,28 @@ impl BrowserWindow {
                 tile: Some(frame.size),
             };
             let landing_here = landing.as_ref().filter(|(tab, _)| *tab == tab_id).map(|(_, to)| to.clone());
+            // Command held: the number ⌘1–⌘8 takes to it, on the icon's trailing bottom corner.
+            let number = favorites
+                .iter()
+                .position(|favorite| *favorite == tab_id)
+                .filter(|index| self.favorite_numbers && *index < 8)
+                .map(|index| {
+                    let (dark, light) = (theme.dark, gpui::Rgba { r: 1., g: 1., b: 1., a: 1. });
+                    div()
+                        .absolute()
+                        .left((tile_width + icon_size) / 2. - px(8.))
+                        .top((side + icon_size) / 2. - px(8.))
+                        .size(px(14.))
+                        .rounded(px(4.))
+                        .bg(if dark { gpui::rgba(0xffffffbf) } else { gpui::rgba(0x000000bf) })
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_size(px(10.))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(if dark { gpui::black().into() } else { light })
+                        .child((index + 1).to_string())
+                });
             tiles.push(
                 div()
                     .id(id.clone())
@@ -671,6 +693,7 @@ impl BrowserWindow {
                             .justify_center()
                             .child(div().flex().items_center().justify_center().size(icon_size * scale).child(icon)),
                     )
+                    .children(number)
                     .child(tooltip::anchor(&self.tooltips.anchors, hover_id.clone()))
                     .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
                         this.set_hovered_row(&hover_id, *hovered, cx);

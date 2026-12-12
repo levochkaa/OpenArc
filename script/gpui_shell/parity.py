@@ -1257,6 +1257,9 @@ SCENARIO: list[dict] = [
     # Favorites: tiles above the Space, the field's fill a little stronger under the pointer. A press shows the page.
     {"name": "favorite-hover", "hover": "browser.sidebar.tab.", "label": "Teal", "wait": 0.6, "pointer": True},
     {"name": "favorite-select", "press": "browser.sidebar.tab.", "label": "Red", "settle": 1.5},
+    # Command held alone a moment shows the Favorites' ⌘1–⌘8 numbers; let go, they go.
+    {"name": "favorite-numbers", "flags": "cmd", "settle": 1.2},
+    {"name": "favorite-numbers-gone", "flags": "", "settle": 0.8},
     {"name": "favorite-menu", "menu": "browser.sidebar.tab.", "label": "Teal", "right_click": True, "pointer": True},
     {"name": "select-pinned", "press": "browser.sidebar.tab.", "label": "Green", "settle": 1.5},
     # Over the pinned tab shown, its close button is a minus; over any other row, a cross.

@@ -47,6 +47,7 @@ mod ffi {
         pub fn oa_native_set_find_pasteboard_string(text: *const c_char);
         pub fn oa_native_system_version() -> *mut c_char;
         pub fn oa_native_watch_page_typing(typed: extern "C" fn());
+        pub fn oa_native_watch_command_hold(changed: extern "C" fn(bool));
         pub fn oa_native_look_up(view: *mut c_void, x: f64, y: f64, text: *const c_char);
         pub fn oa_native_share_text(view: *mut c_void, x: f64, y: f64, width: f64, height: f64, text: *const c_char);
         pub fn oa_native_translate(
@@ -950,6 +951,38 @@ pub fn portrait_compose(page_png: &[u8], backdrop: PortraitBackdrop, canvas: Opt
 #[cfg(target_os = "macos")]
 thread_local! {
     static PAGE_TYPING: std::cell::RefCell<Option<Box<dyn Fn()>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// macOS: calls `changed` on the main thread with whether Command alone is held now, as modifiers change in any of
+/// the app's windows (a page with the keyboard too), and with false at each key or click. Once per process; a later
+/// call changes nothing. Elsewhere it never calls.
+pub fn watch_command_hold(changed: impl Fn(bool) + 'static) {
+    #[cfg(target_os = "macos")]
+    {
+        thread_local! {
+            static COMMAND_HOLD: std::cell::RefCell<Option<Box<dyn Fn(bool)>>> = const { std::cell::RefCell::new(None) };
+        }
+        extern "C" fn hold_changed(alone: bool) {
+            COMMAND_HOLD.with(|changed| {
+                if let Some(changed) = changed.borrow().as_ref() {
+                    changed(alone);
+                }
+            });
+        }
+        let first = COMMAND_HOLD.with(|slot| {
+            let first = slot.borrow().is_none();
+            if first {
+                slot.replace(Some(Box::new(changed)));
+            }
+            first
+        });
+        if first {
+            // SAFETY: the callback lives for the process; the shim calls it on the main thread.
+            unsafe { ffi::oa_native_watch_command_hold(hold_changed) };
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = changed;
 }
 
 /// macOS: calls `typed` for each key typed without Command or Control into a view of the app that is not GPUI's,

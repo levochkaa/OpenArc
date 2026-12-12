@@ -328,6 +328,7 @@ mod engine_switch;
 mod exit;
 pub use exit::Exit;
 pub(crate) mod extensions;
+pub(crate) mod favorite_numbers;
 mod favorites_drag;
 mod folder_preview;
 mod header;
@@ -668,6 +669,9 @@ pub struct BrowserWindow {
     resize_grab: Option<(Pixels, Pixels)>,
     /// The curve rows move on after a folder closed or opened, and since when.
     row_curve: Option<(Curve, std::time::Instant)>,
+    /// Command held alone: the wait before the Favorites show their numbers, and whether they show.
+    command_hold: Option<gpui::Task<()>>,
+    favorite_numbers: bool,
     /// A tab dragged over the sidebar: the selected Space's rows it can land among, where it would land there, and
     /// the Space whose title it is over, which lights.
     drop_rows: Vec<sidebar_drop::DropRow>,
@@ -898,6 +902,8 @@ impl BrowserWindow {
             sidebar_elastic: HashMap::new(),
             reveal_tab: None,
             row_curve: None,
+            command_hold: None,
+            favorite_numbers: false,
             resize_grab: None,
             drop_rows: Vec::new(),
             sidebar_drop: None,
@@ -4351,6 +4357,7 @@ impl Render for BrowserWindow {
                 }))
                 .capture_key_down(cx.listener(Self::preview_key_down))
             })
+            .on_modifiers_changed(cx.listener(Self::command_hold_modifiers_changed))
             .on_action(cx.listener(Self::clear_today))
             .on_action(cx.listener(Self::tidy_today_tabs))
             .on_action(cx.listener(Self::unpin_tab))

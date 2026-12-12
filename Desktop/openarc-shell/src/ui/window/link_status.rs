@@ -1,7 +1,8 @@
 //! The address of the link under the pointer, in a pill at the page's bottom leading corner, as the AppKit interface's
 //! `BrowserLinkStatusView` shows it. The pill waits 0.45 s before it fades in over 0.2 s, so moving the pointer across
 //! links shows nothing; once shown it follows from link to link at once, and it fades out over 0.1 s when the pointer
-//! leaves the links, keeping the address it showed.
+//! leaves the links, keeping the address it showed. While the pointer is near it, it sits at the page's bottom trailing
+//! corner instead (the Rust core's `link_status`): the window asks the system where the pointer is, as the page has it.
 
 use std::time::Duration;
 
@@ -36,6 +37,25 @@ pub(super) struct LinkStatus {
     /// How opaque the pill is; `None` until it first shows, which it does at once.
     opacity: Option<Animated>,
     show: Option<Task<()>>,
+    /// While it is wanted, the window looks where the pointer is.
+    follow: Option<Task<()>>,
+}
+
+/// How often the window looks where the pointer is while the pill shows.
+const FOLLOW_INTERVAL: Duration = Duration::from_millis(50);
+
+/// The pointer in the window's points, as the system has it: over the page too, which keeps it from the window.
+fn pointer_in(window: &Window) -> Option<gpui::Point<Pixels>> {
+    let origin = window.bounds().origin;
+    #[cfg(target_os = "macos")]
+    let (x, y) = openarc_native::pip::mouse_location();
+    #[cfg(not(target_os = "macos"))]
+    let (x, y) = {
+        let scale = f64::from(window.scale_factor()).max(0.1);
+        let (x, y) = openarc_native::overlay::pointer()?;
+        (f64::from(x) / scale, f64::from(y) / scale)
+    };
+    Some(gpui::point(px(x as f32) - origin.x, px(y as f32) - origin.y))
 }
 
 /// The address as the pill shows it: no scheme, no `www.`, no trailing slash.
@@ -66,6 +86,17 @@ impl BrowserWindow {
         }
         state.wanted = wanted;
         state.show = None;
+        // While wanted, the pill is drawn anew as the pointer moves, to keep away from it.
+        state.follow = wanted.then(|| {
+            cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(FOLLOW_INTERVAL).await;
+                    if this.update(cx, |_, cx| cx.notify()).is_err() {
+                        break;
+                    }
+                }
+            })
+        });
         if wanted {
             state.show = Some(cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(SHOW_DELAY).await;
@@ -115,10 +146,25 @@ impl BrowserWindow {
         let pill_width = (label_width + EXTRA_WIDTH).min(f32::from(width * 0.6).max(1.));
         let bottom = window.viewport_size().height - theme::CONTENT_EDGE_INSET;
         let white = |alpha: f32| gpui::Rgba { r: 1., g: 1., b: 1., a: alpha };
+        let trailing = pointer_in(window).is_some_and(|pointer| {
+            openarc_core::link_status::on_trailing_side(
+                openarc_core::link_status::CoreLinkStatusPlace {
+                    page_left: f64::from(f32::from(left)),
+                    page_right: f64::from(f32::from(left + width)),
+                    page_bottom: f64::from(f32::from(bottom)),
+                    width: f64::from(pill_width),
+                    height: f64::from(HEIGHT),
+                    inset: f64::from(INSET),
+                },
+                f64::from(f32::from(pointer.x)),
+                f64::from(f32::from(pointer.y)),
+            )
+        });
+        let x = if trailing { left + width - px(INSET + pill_width) } else { left + px(INSET) };
         Some(
             div()
                 .absolute()
-                .left(left + px(INSET))
+                .left(x)
                 .top(bottom - px(HEIGHT + INSET))
                 .w(px(pill_width))
                 .h(px(HEIGHT))

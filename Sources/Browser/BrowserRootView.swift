@@ -47,6 +47,9 @@ final class BrowserRootView: NSView {
     private var captureDragMonitor: Any?
     /// Notes Command let go for Open Extensions held, in any of the app's windows (an extension's popup has the keys).
     private var extensionCycleMonitor: Any?
+    /// The pointer near the link pill moves it to the page's trailing corner.
+    private var linkStatusPointerMonitor: Any?
+    private var linkStatusOnTrailingSide = false
     private var captureDragStart: NSEvent?
     private var isCaptureDragging = false
     private let bookmarks: BrowserBookmarksBarNSView
@@ -505,10 +508,17 @@ final class BrowserRootView: NSView {
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError() }
-    isolated deinit { revealTask?.cancel() }
+    isolated deinit {
+        revealTask?.cancel()
+        if let linkStatusPointerMonitor { NSEvent.removeMonitor(linkStatusPointerMonitor) }
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if let linkStatusPointerMonitor {
+            NSEvent.removeMonitor(linkStatusPointerMonitor)
+            self.linkStatusPointerMonitor = nil
+        }
         if window == nil {
             pageTopDrag.stop()
             navigationButtons.stop()
@@ -527,6 +537,12 @@ final class BrowserRootView: NSView {
                         }
                         return event
                     }
+            }
+            linkStatusPointerMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) {
+                [weak self] event in
+                guard let self, event.window === window, model.linkStatus != nil else { return event }
+                layoutLinkStatus(pointer: convert(event.locationInWindow, from: nil))
+                return event
             }
         }
     }
@@ -715,6 +731,31 @@ final class BrowserRootView: NSView {
             content.layoutSubtreeIfNeeded()
             finishPresentationAnimation()
         }
+    }
+
+    /// The link pill at the page's bottom leading corner, or its trailing one while the pointer is near the leading.
+    private func layoutLinkStatus(pointer: CGPoint?) {
+        let page = windowGeometry.contentFrame
+        let inset = BrowserLinkStatusView.inset
+        let width = linkStatus.frame.width
+        if let pointer {
+            linkStatusOnTrailingSide = coreLinkStatusOnTrailingSide(
+                place: CoreLinkStatusPlace(
+                    pageLeft: page.minX,
+                    pageRight: page.maxX,
+                    pageBottom: page.maxY,
+                    width: width,
+                    height: BrowserLinkStatusView.height,
+                    inset: inset,
+                ),
+                x: pointer.x,
+                y: pointer.y,
+            )
+        }
+        linkStatus.frame.origin = CGPoint(
+            x: linkStatusOnTrailingSide ? page.maxX - inset - width : page.minX + inset,
+            y: page.maxY - BrowserLinkStatusView.height - inset,
+        )
     }
 
     private func sidebarFrame(in _: CGSize) -> CGRect { windowGeometry.sidebarFrame }
@@ -1272,6 +1313,7 @@ final class BrowserRootView: NSView {
             width: statusWidth,
             height: BrowserLinkStatusView.height,
         )
+        layoutLinkStatus(pointer: window.map { convert($0.mouseLocationOutsideOfEventStream, from: nil) })
         libraryScrollObserver.isEnabled = libraryPresented
         let contentAppearance = model.selectedSpaceTheme?.palette.map {
             NSAppearance(named: $0.isLightContent ? .aqua : .darkAqua)

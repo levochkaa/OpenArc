@@ -117,6 +117,16 @@ final class BrowserNativeSidebarNSView: NSView {
     private var hasRenderedAppTiles = false
     private var tracking: NSTrackingArea?
     private var clickMonitor: Any?
+    /// Holding Command alone for a moment shows the Favorites' ⌘1–⌘8 numbers until it is let go.
+    private var commandMonitor: Any?
+    private var commandHoldTimer: Timer?
+    private var showsFavoriteNumbers = false {
+        didSet {
+            guard showsFavoriteNumbers != oldValue else { return }
+            refreshFavoriteNumbers()
+        }
+    }
+
     private var isLayingOut = false
     private let frameTransitions = BrowserNativeFrameTransitions()
 
@@ -299,6 +309,10 @@ final class BrowserNativeSidebarNSView: NSView {
         if let clickMonitor {
             NSEvent.removeMonitor(clickMonitor)
         }
+        if let commandMonitor {
+            NSEvent.removeMonitor(commandMonitor)
+        }
+        commandHoldTimer?.invalidate()
     }
 
     override func viewDidMoveToWindow() {
@@ -307,6 +321,13 @@ final class BrowserNativeSidebarNSView: NSView {
             NSEvent.removeMonitor(clickMonitor)
             self.clickMonitor = nil
         }
+        if let commandMonitor {
+            NSEvent.removeMonitor(commandMonitor)
+            self.commandMonitor = nil
+        }
+        commandHoldTimer?.invalidate()
+        showsFavoriteNumbers = false
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
         if window == nil {
             folderPreview.dismiss()
             dragEvents.stop()
@@ -322,6 +343,19 @@ final class BrowserNativeSidebarNSView: NSView {
             guard let self, event.window === window else { return event }
             pressSelection = nil
             state.resignRenamingFirstResponderIfNeeded(for: event, in: self)
+            return event
+        }
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(endCommandHold), name: NSWindow.didResignKeyNotification, object: window,
+        )
+        commandMonitor = NSEvent.addLocalMonitorForEvents(matching: [
+            .flagsChanged,
+            .keyDown,
+            .leftMouseDown,
+            .rightMouseDown,
+        ]) {
+            [weak self] event in
+            self?.followCommandHold(event)
             return event
         }
     }
@@ -456,6 +490,9 @@ final class BrowserNativeSidebarNSView: NSView {
             configure(row: tile, tab: tab, section: .app, indent: 0)
         }
         hasRenderedAppTiles = true
+        if showsFavoriteNumbers {
+            refreshFavoriteNumbers()
+        }
         let draft = state.model.spaceCreationDraft
         // A swipe back from the new Space's page returns to the last Space.
         scrollObserver.isEnabled = !snapshot.spaces.isEmpty && !state.isSidebarResizing
@@ -839,6 +876,38 @@ final class BrowserNativeSidebarNSView: NSView {
         let delay = state.hasSpacePagerReleaseVelocity ? Self.swipeReleaseDelay : Self.spaceSelectionDelay
         setFrame(rect, of: pagesContainer, animated: true, delay: delay)
         return delay
+    }
+
+    @objc private func endCommandHold(_: Notification) {
+        commandHoldTimer?.invalidate()
+        commandHoldTimer = nil
+        showsFavoriteNumbers = false
+    }
+
+    /// Command alone, held 0.5 s in this window, shows the numbers; any other key, modifier or
+    /// click hides them.
+    private func followCommandHold(_ event: NSEvent) {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .function])
+        // An event posted to the app, without a window, counts for the key window.
+        let target = event.window ?? NSApp.keyWindow ?? NSApp.mainWindow
+        let commandAlone = event.type == .flagsChanged && flags == .command && target === window
+        commandHoldTimer?.invalidate()
+        commandHoldTimer = nil
+        guard commandAlone else {
+            showsFavoriteNumbers = false
+            return
+        }
+        commandHoldTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.showsFavoriteNumbers = true }
+        }
+    }
+
+    /// ⌘1…⌘8 go to the sidebar's first eight items, the Favorites first.
+    private func refreshFavoriteNumbers() {
+        let appTabs = state.model.supportsAppTabs ? state.snapshot.appTabs : []
+        for (index, tab) in appTabs.enumerated() {
+            appTiles[tab.id]?.shortcutNumber = showsFavoriteNumbers && index < 8 ? index + 1 : nil
+        }
     }
 
     /// A tab dragged from this sidebar over another window's sidebar: that window

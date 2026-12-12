@@ -32,6 +32,7 @@ use openarc_foundation_json as foundation_json;
 pub mod import;
 pub mod instant_answers;
 pub mod link_routing;
+pub mod link_status;
 pub mod mail_feed;
 pub mod max_chatgpt;
 pub mod max_text;

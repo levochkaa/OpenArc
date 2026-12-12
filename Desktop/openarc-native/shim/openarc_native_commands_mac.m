@@ -689,6 +689,30 @@ void oa_native_watch_page_typing(void (*typed)(void)) {
                                                   }];
 }
 
+/// Calls `changed` with whether Command alone is held now, as each modifier changes in any of the app's windows, a page
+/// with the keyboard too, and with false at each key or click: the Favorites' numbers show while it stays held.
+void oa_native_watch_command_hold(void (*changed)(bool alone)) {
+  static id monitor;
+  if (monitor != nil) {
+    return;
+  }
+  [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidResignActiveNotification
+                                                   object:nil
+                                                    queue:nil
+                                               usingBlock:^(NSNotification* note) { (void)note; changed(false); }];
+  NSEventModifierFlags ignored = NSEventModifierFlagCapsLock | NSEventModifierFlagFunction | NSEventModifierFlagNumericPad;
+  monitor = [NSEvent
+      addLocalMonitorForEventsMatchingMask:NSEventMaskFlagsChanged | NSEventMaskKeyDown | NSEventMaskLeftMouseDown |
+                                           NSEventMaskRightMouseDown
+                                   handler:^NSEvent*(NSEvent* event) {
+                                     NSEventModifierFlags flags =
+                                         event.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask & ~ignored;
+                                     changed(event.type == NSEventTypeFlagsChanged &&
+                                             flags == NSEventModifierFlagCommand);
+                                     return event;
+                                   }];
+}
+
 // MARK: Import and Export Notes
 
 /// An open panel as a sheet over the window holding `view` (a modal panel without one): files with the

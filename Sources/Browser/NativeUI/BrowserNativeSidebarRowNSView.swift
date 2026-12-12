@@ -107,9 +107,37 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
     /// press shows at once even while the page switch is still working.
     var onShowSelectionAtOnce: ((BrowserNativeSidebarRowNSView) -> Void)?
 
+    /// While Command is held, a Favorite shows the number Command takes to it.
+    var shortcutNumber: Int? {
+        didSet {
+            guard shortcutNumber != oldValue else { return }
+            if let shortcutNumber {
+                if shortcutBadge.superview == nil {
+                    shortcutBadge.wantsLayer = true
+                    shortcutBadge.layer?.cornerRadius = 4
+                    shortcutBadge.layer?.cornerCurve = .continuous
+                    shortcutBadgeLabel.alignment = .center
+                    shortcutBadgeLabel.font = .systemFont(ofSize: 10, weight: .semibold)
+                    shortcutBadge.addSubview(shortcutBadgeLabel)
+                    shortcutBadge.setAccessibilityElement(false)
+                }
+                shortcutBadge.layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.75).cgColor
+                shortcutBadgeLabel.textColor = .windowBackgroundColor
+                shortcutBadgeLabel.stringValue = "\(shortcutNumber)"
+                addSubview(shortcutBadge, positioned: .above, relativeTo: nil)
+            } else {
+                shortcutBadge.removeFromSuperview()
+            }
+            needsLayout = true
+        }
+    }
+
     private let peekBadgeIcon = BrowserFaviconNSView()
 
     private let unreadDot = NSView()
+
+    private let shortcutBadge = NSView()
+    private let shortcutBadgeLabel = NSTextField(labelWithString: "")
 
     // MARK: Private
 
@@ -316,6 +344,9 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
         if kind == .appTab {
             let size = BrowserChromeLayout.appTabIconSize
             favicon.frame = NSRect(x: (bounds.width - size) / 2, y: (height - size) / 2, width: size, height: size)
+            // The number sits on the icon's trailing bottom corner.
+            shortcutBadge.frame = NSRect(x: favicon.frame.maxX - 8, y: favicon.frame.maxY - 8, width: 14, height: 14)
+            shortcutBadgeLabel.frame = NSRect(x: 0, y: 0.5, width: 14, height: 13)
             symbol.frame = favicon.frame
             // Favorites lead with the dot.
             let dot = BrowserRecordingDotView.diameter

@@ -111,6 +111,7 @@ pub fn install(cx: &mut App) {
     bind_keys(cx);
     easel_editor::load_fonts(cx);
     cx.on_action(|_: &small_window::NewSmallWindow, cx| cx.defer(small_window::launch));
+    window::favorite_numbers::install(cx);
     settings::install(cx);
     dialogs::install(cx);
     // The chats, their agent and its sign-in, which every window's panel shows.
