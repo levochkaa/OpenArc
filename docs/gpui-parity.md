@@ -2429,6 +2429,14 @@ and `--engine=webkit` 49 of 49. On the engine moved to Chromium 160.0.8195.19 (2
 184 of 184 and `windows_check.py` 184 of 192: the two Korean IME steps and Ladybird's two drop steps (the drag did not
 start), `page-shortcut`, `ladybird-shortcut` and `link-status`, which need the shell in front while a Windows Firewall
 question (PickerHost) stayed over every window on the laptop, and `chat-html`, whose message did not reach the chat.
+With the question answered, `page-shortcut` and `link-status` pass again. `chat-html`: hiding the chat gave the page
+the keyboard, and Chrome 160 then activated the profile's hidden browser window, which kept the system's keyboard
+focus, so neither the page nor the chat's field got what was typed after. The layer now watches the hidden windows'
+activation on Windows and gives the keyboard back to the page that took it last (`embed_page.cc`,
+`HiddenWindowActivationGuard`); `chat-html` and the chat steps after it pass. Each check launch with a fresh profile
+also cost a failed sign-in in Windows' Security log: Chrome tries a blank password once per profile to learn whether
+the account has one (`password_manager_util_win.cc`), and enough tries locked the account. `windows_check.ps1 start`
+now writes what Chrome keeps after that check into a new profile's `Local State`, so Chrome skips it.
 Chrome on Linux had kept its crash reports in `~/.config/chromium/Crash Reports`
 whatever `--user-data-dir` said; `openarc` now passes `--breakpad-dump-location`, so they stay in the engine's profile
 (`Chrome/Crash Reports`) and nothing is written outside OpenArc's folder. The shell's own shortcut labels (tooltips'
@@ -2456,12 +2464,24 @@ release puts beside the program (`share\icons\hicolor\256x256\apps\openarc.png`)
 GPUI registers the app id with it as `IconUri` (GPUI patch 0038; test install, 2026-12-12). Windows reads no icon from
 a path with forward slashes (the first try left the icon's place empty) and keeps the icon it first read for an app id
 until its notification settings for the app go, so the uninstaller removes those (`Notifications\Settings\<app id>`)
-with the registration. Left: the Chrome engine's page notifications are no Windows toasts. Chrome posts toasts only
-when its toast activator (`notification_helper.exe`, a COM server for Chromium's toast activator CLSID) is registered
-and the Start menu shortcut carries that CLSID; the installer does neither, so Chrome shows its own popup in the
-screen's corner with Chromium's product icon, under no app id, and `app-user-model-id.patch` changes nothing for it.
-Either the installer registers the activator (Chromium's CLSID, shared with any Chromium the person has; a click on a
-toast starts `chrome.exe`, not `openarc.exe`) or an engine patch gives Chrome's popup OpenArc's icon.
+with the registration. The Chrome engine's page notifications were Chrome's own popup in the screen's corner with
+Chromium's product icon, under no app id: Chrome posts toasts only when its toast activator (`notification_helper.exe`,
+a COM server for Chromium's toast activator CLSID) is registered and the Start menu shortcut carries that CLSID. On
+Linux Chrome sent them to the desktop's notification server named after the product with Chromium's logo, or showed
+the same popup without one. Now the engine hands sites' notifications to the shell (`notification-bridge.patch` puts
+the layer's bridge, `embed_notifications.cc`, in place of the system's and the message center's; embedding table
+version 11 adds `set_more_events` with `notification_shown` and `notification_closed`, and `notification_click` and
+`notification_close` back; a shell without them leaves the notifications to Chrome's popups), and the shell posts
+them with GPUI (`ui/site_notifications.rs`), as Ladybird's: on Windows a toast under the app id with the app's icon
+and the site's icon in the logo's place, on Linux a desktop notification named OpenArc with the icon and desktop entry
+`openarc` and the site's icon as its image (GPUI patch 0040). The site's host stands under the title, as on the Mac.
+A click on one, or one of its buttons, shows the tab of the page that made it (or one on its site) and runs the
+site's click handler; version 11's `page_activate` also hands the shell a page's `window.focus()`, which showed nothing
+before. Left: a notification the person dismisses tells the site nothing (`onclose`), as GPUI reports no dismissal.
+Steps `notify-page`, `-asked`, `-shown` (the shell posted it, the toast is in the app id's history on Windows, the
+`Notify` call on the session bus carries OpenArc's name, icon, desktop entry and image on Linux, and no window of
+Chrome's shows) and `-clicked` (the control file's `notification-click`, as the system reports a click: the page's tab
+shows and its handler ran).
 
 Every platform now holds a profile's pages as tabs of one hidden Chrome `Browser`, so Chrome's tab helpers attach.
 On Windows and Linux `Chromium/engine/openarc/embed_page.cc` makes it with `CreateBrowserWindow` and never shows its
@@ -2685,8 +2705,10 @@ What the Mac app does and the shell on Windows and Linux had left out or stubbed
   `easel-new`, `easel-picture` (a PNG of the Easel): pass on Linux and Windows.
 - **Share on Windows**: File ▸ Share…, the control center's Share and an Easel's Share via… show the system's share
   window (`DataTransferManager`, `openarc_native::share_windows`): a page as a web link, an Easel as a picture.
-  Unchecked live: the share window needs the person in front of the laptop. Linux has no share picker; the items stay
-  unavailable there.
+  Checked live once on the development layout (2026-12-12): with the shell's window in front, File ▸ Share… showed
+  "Share link" with the page's address, the person's contacts and the share targets; from the background it shows
+  nothing. In its header the app's icon is a stray glyph on the development layout, which has no packaged icon. Linux
+  has no share picker; the items stay unavailable there.
 - **Account sign-in on Windows**: with Ladybird or the system's web view as the active engine the provider's page
   opens in a tab, as on the Mac and Linux, instead of a small window those engines do not open.
 

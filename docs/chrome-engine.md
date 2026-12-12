@@ -292,10 +292,13 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
   - `native-parent-widget.patch` (linux and win only): a views widget can be a child window of a native parent, the
     GPUI shell's page holder, which the embedding layer hosts each page in. It is CEF's `views_widget.patch` (BSD,
     its licence in the patch and in `Credits.html`).
+  - `notification-bridge.patch` (linux and win only): sites' notifications (`Notification`, a service worker's
+    `showNotification`) go to the embedding layer's bridge (`openarc/embed_notifications.cc`) in place of the
+    system's or Chrome's own message center popups; the GPUI shell posts them as the system's own, and a click on
+    one runs the site's click handler. A shell that takes none leaves them to Chrome's message center.
   - `app-user-model-id.patch` (win only): `ShellUtil::GetBrowserModelId` answers the process's explicit
     AppUserModelID when it has one. The GPUI shell gives Chrome's process OpenArc's before it opens a window, so
-    Chrome's own windows (undocked DevTools) group with OpenArc's on the taskbar and its page notifications carry
-    OpenArc's name.
+    Chrome's own windows (undocked DevTools) group with OpenArc's on the taskbar.
 - The hooks (`Chromium/engine/hooks`) are null until `OpenArcChromeEngineMain` sets them,
   so the patched code behaves as Chrome's own otherwise.
 - The layer is based on Cra's engine bridge (github.com/VictorKildahl/cra, MIT License), credited in

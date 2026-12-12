@@ -104,10 +104,13 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
   gives its Start menu shortcut, so the taskbar shows the running app on that shortcut's button and a pin of either
   starts `openarc.exe`. The windows also carry `openarc.exe` as their relaunch command and its icon
   (`GPUI_RELAUNCH_COMMAND`, `GPUI_ICON_MODULE`; GPUI patches 0036 and 0037), for a layout without the shortcut.
-  Chrome's own windows (undocked DevTools) take the process's AppUserModelID too (`patches/app-user-model-id.patch`);
-  its page notifications are its own popups, not Windows toasts (gpui-parity.md). GPUI's toasts (Ladybird's page notifications, the shell's own) show the app's
+  Chrome's own windows (undocked DevTools) take the process's AppUserModelID too (`patches/app-user-model-id.patch`).
+  Sites' notifications on Chrome's pages go to the shell instead of Chrome's own popups (`patches/notification-bridge.patch`,
+  `openarc/embed_notifications.cc`, embedding table version 11), which posts them with GPUI as Ladybird's
+  (`ui/site_notifications.rs`): Windows toasts and Linux's desktop notifications. GPUI's toasts show the app's
   name and icon: the shell names the release's PNG beside the program in `GPUI_NOTIFICATION_ICON`, which GPUI registers
-  with the app id (GPUI patch 0038).
+  with the app id (GPUI patch 0038); on Linux the notification names the app, and its icon and desktop entry by the id
+  `openarc` (GPUI patch 0040, which also shows the site's icon on both).
 - **WebKit on macOS** (`Desktop/openarc-webkit`, `engine/webkit.rs`): a `WKWebView` in each page's container, beside
   the Chromium engine's pages once WebKit is chosen or a site's rule sends a page there, set up and driven as the Mac
   app's `BrowserWebKitPage` (find, zoom, scripts, the agent socket, downloads, permission prompts, private pages,
