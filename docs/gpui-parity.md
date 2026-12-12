@@ -2425,7 +2425,11 @@ steps do, for two minutes without input, the check's own included. Ladybird's pr
 system's PDF viewer while the control file drives the shell: each full run had opened one in the person's browser on
 the laptop, which took the front. The full run then passed 164 of 166 (only the two Korean IME steps fail) and
 `--engine=webkit` 50 of 50 (2026-12-12). A full Linux run the same day passed 159 of 159 (Chrome engine and Ladybird)
-and `--engine=webkit` 49 of 49. Chrome on Linux had kept its crash reports in `~/.config/chromium/Crash Reports`
+and `--engine=webkit` 49 of 49. On the engine moved to Chromium 160.0.8195.19 (2026-12-12), `linux_check.py` passed
+184 of 184 and `windows_check.py` 184 of 192: the two Korean IME steps and Ladybird's two drop steps (the drag did not
+start), `page-shortcut`, `ladybird-shortcut` and `link-status`, which need the shell in front while a Windows Firewall
+question (PickerHost) stayed over every window on the laptop, and `chat-html`, whose message did not reach the chat.
+Chrome on Linux had kept its crash reports in `~/.config/chromium/Crash Reports`
 whatever `--user-data-dir` said; `openarc` now passes `--breakpad-dump-location`, so they stay in the engine's profile
 (`Chrome/Crash Reports`) and nothing is written outside OpenArc's folder. The shell's own shortcut labels (tooltips'
 key caps, the floating and page menus, the small window's Open in, the welcome's tips, Ask on Page, the capture hint,
