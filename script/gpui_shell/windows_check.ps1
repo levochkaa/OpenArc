@@ -841,6 +841,22 @@ if ($A1 -like 'b64:*') { $A1 = [Text.Encoding]::UTF8.GetString([Convert]::FromBa
 # Window rectangles and click points in device pixels, as the shell works in them.
 [ShellWindow]::SetProcessDpiAwarenessContext([IntPtr](-4)) | Out-Null
 
+# Chrome asks once per profile whether the account's password is blank, by signing in with an empty one
+# (password_manager_util_win.cc), and each try is a failed sign-in in the Security log; enough of them in a few minutes
+# lock the account. A fresh profile's Local State gets what Chrome writes after its check (the password unchanged
+# since a minute after it was last set, and not blank), so Chrome skips it. A profile Chrome already ran keeps its own.
+function Seed-PasswordCheck([string]$Data) {
+  $state = Join-Path $Data "Chrome\Local State"
+  if (Test-Path -LiteralPath $state) { return }
+  $user = Get-LocalUser -Name $env:USERNAME -ErrorAction SilentlyContinue
+  if (-not $user -or -not $user.PasswordLastSet) { return }
+  # Chrome's time: microseconds since 1601, UTC.
+  $changed = [int64]($user.PasswordLastSet.ToFileTimeUtc() / 10) + 60000000
+  New-Item -ItemType Directory -Force -Path (Split-Path $state) | Out-Null
+  $json = '{"password_manager":{"os_password_blank":false,"os_password_last_changed":"' + $changed + '"}}'
+  [IO.File]::WriteAllText($state, $json)
+}
+
 function Shell-Window {
   $window = [ShellWindow]::Browser([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }))
   if ($window -eq [IntPtr]::Zero) { throw "the shell has no window" }
@@ -855,6 +871,9 @@ switch ($Action) {
       "error: nobody is signed in to the desktop; sign in on the machine first"
       exit 1
     }
+    $data = [Environment]::GetEnvironmentVariable("OPENARC_DATA_DIR")
+    if (-not $data) { $data = Join-Path $env:LOCALAPPDATA "OpenArc" }
+    Seed-PasswordCheck $data
     # Started in the background, logging beside the executable; one more argument may follow.
     $log = Join-Path (Split-Path $A1) "openarc-shell.log"
     # One more argument may follow as arg:<argument>: PowerShell would take a bare --switch for a parameter.
