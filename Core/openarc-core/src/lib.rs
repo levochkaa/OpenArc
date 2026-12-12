@@ -17,6 +17,7 @@ pub mod chrome_theme;
 pub mod command_bar;
 pub mod config_folder;
 pub mod content_blocking;
+pub mod default_browser_prompt;
 pub mod downloads;
 pub mod easels;
 pub mod engine_cookies;
