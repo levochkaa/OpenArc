@@ -7,7 +7,7 @@ use gpui::{
     ShapedLine, Style, TextRun, TruncateFrom, Window, px, relative,
 };
 
-/// The title `text`, cut with an ellipsis to `width` at the inherited text style's size, then drawn `scale` times as
+/// The title `text` (its first line), cut with an ellipsis to `width` at the inherited text style's size, then drawn `scale` times as
 /// large on a line `line_height` tall (already scaled). Fills the box it is given.
 pub struct RowTitle {
     text: SharedString,
@@ -17,6 +17,12 @@ pub struct RowTitle {
 }
 
 pub fn row_title(text: SharedString, width: Pixels, scale: f32, line_height: Pixels) -> RowTitle {
+    // A title of several lines (an Easel's, typed with Return) shows its first, as the AppKit row's one-line label
+    // does; a line shaped with its line breaks in it would abort.
+    let text = match text.find(['\n', '\r']) {
+        Some(end) => SharedString::from(text[..end].to_owned()),
+        None => text,
+    };
     RowTitle { text, width, scale, line_height }
 }
 
@@ -95,5 +101,16 @@ impl Element for RowTitle {
         if let Some(line) = line.take() {
             line.paint(bounds.origin, self.line_height, gpui::TextAlign::Left, None, window, cx).ok();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::px;
+
+    #[test]
+    fn a_title_of_several_lines_shows_its_first() {
+        assert_eq!(super::row_title("Moodboard\n- eggs\nmilk".into(), px(100.), 1., px(13.)).text, "Moodboard");
+        assert_eq!(super::row_title("One line".into(), px(100.), 1., px(13.)).text, "One line");
     }
 }
