@@ -260,12 +260,9 @@ private final class FakeShareTransport: BrowserShareTransport, @unchecked Sendab
     @Test func copyURLAsQuotePublishesWhenSignedInAndFallsBackToTheHighlight() async {
         let f = SidebarDragFixture(temporary: ["x"])
         f.model.selectTab(id: f.id("x"))
-        let pasteboard = NSPasteboard.general
-        let saved = pasteboard.string(forType: .string)
-        defer {
-            pasteboard.clearContents()
-            if let saved { pasteboard.setString(saved, forType: .string) }
-        }
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        f.model.pasteboard = pasteboard
         let transport = FakeShareTransport()
         f.model.shareStore = BrowserShareStore(transport: transport) { Self.session }
         f.driver.selectedText = "Example text"
