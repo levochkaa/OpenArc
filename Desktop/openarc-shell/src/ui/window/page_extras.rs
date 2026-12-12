@@ -39,6 +39,8 @@ fn offers_activity(spaceless: bool, loaded: bool, web: bool) -> bool {
 #[derive(Default)]
 pub(super) struct PageExtrasState {
     answer_task: Option<Task<()>>,
+    /// The text the shown answer answers: a later answer of the same kind stays only while the text extends it.
+    answer_text: Option<String>,
     /// The latest closed tabs as the menus list them (entry id and title), for the Archive's revision they were read
     /// at.
     recently_closed: RefCell<Option<(u64, Vec<(String, String)>)>>,
@@ -141,7 +143,7 @@ impl BrowserWindow {
     // MARK: Instant answers
 
     /// Sums and conversions answer at once; fetched answers once typing pauses, keeping the last one of the same
-    /// kind until the next arrives.
+    /// kind until the next arrives while the text extends what it answered, as the Mac app's `updateInstantAnswer`.
     pub(super) fn update_instant_answer(&mut self, bar: &Entity<CommandBar>, query: &str, cx: &mut Context<Self>) {
         self.page_extras.answer_task = None;
         let text = query.trim().to_owned();
@@ -166,12 +168,19 @@ impl BrowserWindow {
             }
             instant_answers::Plan::Local(local) => {
                 self.set_instant_answer(bar, Some(local), cx);
+                self.page_extras.answer_text = Some(text);
                 return;
             }
             instant_answers::Plan::Fetch(kind) => kind,
         };
-        // An answer of another kind would answer other text.
-        if bar.read(cx).answer().is_some_and(|answer| answer.kind != kind) {
+        // An answer of another kind would answer other text, and so would one for text this text does not extend: it
+        // goes at once rather than stand under the new text until the new answer comes.
+        let extends = self
+            .page_extras
+            .answer_text
+            .as_ref()
+            .is_some_and(|answered| openarc_core::instant_answers::continues_query(answered.clone(), text.clone()));
+        if bar.read(cx).answer().is_some_and(|answer| answer.kind != kind || !extends) {
             self.set_instant_answer(bar, None, cx);
         }
         let bar = bar.downgrade();
@@ -183,10 +192,12 @@ impl BrowserWindow {
             let shown = this
                 .update(cx, |this, cx| {
                     let Some(bar) = bar.upgrade() else { return false };
-                    if bar.read(cx).query(cx) != text {
+                    if this.command_bar.as_ref().is_none_or(|open| open.bar != bar) || bar.read(cx).query(cx) != text {
                         return false;
                     }
+                    let answered_text = answer.as_ref().map(|_| text.clone());
                     this.set_instant_answer(&bar, answer, cx);
+                    this.page_extras.answer_text = answered_text;
                     true
                 })
                 .unwrap_or(false);
@@ -209,6 +220,9 @@ impl BrowserWindow {
         answer: Option<instant_answers::InstantAnswer>,
         cx: &mut Context<Self>,
     ) {
+        if answer.is_none() {
+            self.page_extras.answer_text = None;
+        }
         bar.update(cx, |bar, cx| bar.set_answer(answer, cx));
         self.fit_command_bar_popup(cx);
     }
