@@ -26,6 +26,12 @@ fn install_kind() -> Option<String> {
     std::fs::read_to_string(directory.join("install-kind")).ok().map(|kind| kind.trim().to_owned())
 }
 
+/// Whether a release's package or AppImage put this build in place; a build run where it was built (or a check's) is
+/// not.
+pub fn installed() -> bool {
+    appimage().is_some() || install_kind().is_some()
+}
+
 pub fn asset_kinds() -> &'static [&'static str] {
     if appimage().is_some() {
         return &["appimage"];

@@ -267,7 +267,12 @@ script/gpui_shell.sh linux-stop
 
 This is the development layout; `script/release_linux.sh` builds the AppImage, .deb and .rpm that ship
 ([releasing.md](releasing.md#linux)). `xdotool` drives it on either display. The profile is `$XDG_DATA_HOME/OpenArc` (`OPENARC_DATA_DIR` replaces it;
-the scripts use `~/openarc-desktop/data`); the Chrome engine's profile is `Chrome` in it, with its crash reports. WSL mounts `/tmp/.X11-unix` read-only,
+the scripts use `~/openarc-desktop/data`); the Chrome engine's profile is `Chrome` in it, with its crash reports.
+`linux-run` starts the shell on a session bus of its own with no service folders (`/tmp/openarc-dev-bus`; `linux_check.py`
+has its own too), and a build not installed by a package or AppImage (no `install-kind` beside the program, no
+`$APPIMAGE`) starts Chrome with `--password-store=basic`: on the host's own bus Chrome asks the person's gnome-keyring
+for its key, and the keyring's unlock prompt comes up on the laptop's screen through WSLg. Installed builds keep the
+keyring. WSL mounts `/tmp/.X11-unix` read-only,
 and Xvfb still listens on its abstract socket. Under WSLg, `xdotool type` follows the Windows keyboard layout, which
 can turn punctuation into other characters; words type as they are. For an input method, start ibus with its XIM
 bridge on the display (`ibus-daemon --daemonize --xim --panel=disable`, then `ibus engine libpinyin`) and the

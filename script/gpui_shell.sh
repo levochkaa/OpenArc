@@ -382,6 +382,9 @@ windows_build() {
 
 LINUX_DIR="\$HOME/$REMOTE_ROOT/linux"
 LINUX_DISPLAY="${OPENARC_LINUX_DISPLAY:-:91}"
+# The development shell's own session bus (linux-run).
+LINUX_BUS="/tmp/openarc-dev-bus"
+LINUX_BUS_CONFIG="/tmp/openarc-dev-bus.conf"
 
 linux_build() {
   sync_sources
@@ -439,9 +442,19 @@ linux_run() {
       sleep 1
     fi
     cd $LINUX_DIR && rm -f openarc-shell.log
+    # A session bus of its own with no service folders: on the host's own bus Chrome asks the person's gnome-keyring
+    # for its key, and its unlock prompt comes up on the laptop's screen through WSLg. Nothing starts on this one.
+    pkill -f '^dbus-daemon --config-file=$LINUX_BUS_CONFIG' || true
+    printf '%s\\n' '<busconfig><type>session</type><listen>unix:path=$LINUX_BUS</listen>' \
+      '<policy context=\"default\"><allow send_destination=\"*\" eavesdrop=\"true\"/><allow eavesdrop=\"true\"/>' \
+      '<allow own=\"*\"/></policy></busconfig>' > $LINUX_BUS_CONFIG
+    rm -f $LINUX_BUS
+    setsid -f dbus-daemon --config-file=$LINUX_BUS_CONFIG --nofork >/dev/null 2>&1
+    sleep 0.5
     # Mesa's device-select Vulkan layer waits on WSLg's Wayland socket forever while GPUI picks its GPU for an X
     # display; GPUI needs no device selection.
-    env DISPLAY=$display NODEVICE_SELECT=1 OPENARC_DATA_DIR=\$HOME/$REMOTE_ROOT/data setsid -f ./openarc --no-activate \
+    env DISPLAY=$display NODEVICE_SELECT=1 DBUS_SESSION_BUS_ADDRESS=unix:path=$LINUX_BUS \
+      OPENARC_DATA_DIR=\$HOME/$REMOTE_ROOT/data setsid -f ./openarc --no-activate \
       --openarc-shell-log=debug --openarc-shell-log-file=$LINUX_DIR/openarc-shell.log $forwarded >/dev/null 2>&1
     echo started"
 }
@@ -464,7 +477,9 @@ case "$action" in
     fi
     scp -q "$DESKTOP_HOST:/tmp/openarc-linux-shot.png" "${app:-/tmp/openarc-linux-shot.png}"
     ;;
-  linux-stop) ssh "$DESKTOP_HOST" "pkill -x openarc || true" ;;
+  linux-stop)
+    ssh "$DESKTOP_HOST" "pkill -x openarc || true; pkill -f '^dbus-daemon --config-file=$LINUX_BUS_CONFIG' || true"
+    ;;
   windows-build) windows_build ;;
   windows-package)
     [[ -n "$app" ]] || {

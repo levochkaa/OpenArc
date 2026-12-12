@@ -314,6 +314,12 @@ fn run_on_chrome(options: LaunchOptions, executable: &str, arguments: &[String])
     // --user-data-dir says; they stay in the engine's profile instead, as the Mac engine keeps them.
     #[cfg(target_os = "linux")]
     command.arg(format!("--breakpad-dump-location={}", data.join("Chrome").join("Crash Reports").display()));
+    // A development or check build keeps Chrome's key in its profile: on the build host's session bus Chrome would
+    // ask the person's keyring, whose unlock prompt shows on their screen. Installed builds use the keyring.
+    #[cfg(target_os = "linux")]
+    if !openarc_update::installed() {
+        command.arg("--password-store=basic");
+    }
     log::info!("handing the process to Chrome: {command:?}");
     #[cfg(unix)]
     {
