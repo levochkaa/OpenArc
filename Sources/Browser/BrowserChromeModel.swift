@@ -315,6 +315,8 @@ enum BrowserWindowMode: Equatable {
     let windowMode: BrowserWindowMode
     let profile: BrowserProfile
     let undoManager = BrowserTabUndoManager()
+    /// Background tabs that unloaded or froze (`BrowserTabSleep`).
+    let tabSleep = BrowserTabSleepState()
     /// Nesting of arrangement edits; only the outermost registers Undo.
     var arrangementUndoDepth = 0
     /// Tabs Clear is closing, each with that Clear's Undo batch.
@@ -637,6 +639,7 @@ enum BrowserWindowMode: Equatable {
         }
         didSet {
             if let selectedTabID, selectedTabID != oldValue {
+                wakeTabIfFrozen(selectedTabID)
                 selectionHistory.removeAll { $0 == selectedTabID }
                 selectionHistory.append(selectedTabID)
                 if selectionHistory.count > Self.selectionHistoryLimit {
@@ -1687,6 +1690,7 @@ enum BrowserWindowMode: Equatable {
         bookmarksModel.reload()
         refreshBrowserExtensions()
         startAutomaticArchivalTimerIfNeeded()
+        updateTabSleepTimer()
 
         if drainDeferredRemoteSyncSnapshot() {
             syncCoordinator?.schedulePull()
@@ -5545,6 +5549,25 @@ enum BrowserWindowMode: Equatable {
         moveTab(withID: newID, toPlacement: .temporary, atSectionIndex: index)
     }
 
+    /// Saves shortly after a change that shows at once: the save reads and rewrites the
+    /// whole session on the main thread, about 10 ms that would hold its first frames.
+    func persistSessionSoon() {
+        pendingSelectionPersist?.invalidate()
+        let timer = Timer(timeInterval: Self.selectionPersistDelay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.pendingSelectionPersist != nil else { return }
+                self.persistCurrentSessionIfAllowed()
+            }
+        }
+        pendingSelectionPersist = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    /// A tab that unloaded to save memory keeps its row at its address, as a tab restored unloaded does.
+    func markTabUnloadedForSleep(id: String, placement: BrowserTabPlacement) {
+        markWithoutPage(id, placement: placement)
+    }
+
     /// The tabs in the order a core move gives, with the moved tabs' new places.
     private func tabs(applying move: CoreTabMove) -> [Tab] {
         var result = move.order.map { tabs[Int($0)] }
@@ -5692,20 +5715,6 @@ enum BrowserWindowMode: Equatable {
         }
 
         return closeTab(id: id)
-    }
-
-    /// Saves shortly after a change that shows at once: the save reads and rewrites the
-    /// whole session on the main thread, about 10 ms that would hold its first frames.
-    private func persistSessionSoon() {
-        pendingSelectionPersist?.invalidate()
-        let timer = Timer(timeInterval: Self.selectionPersistDelay, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, self.pendingSelectionPersist != nil else { return }
-                self.persistCurrentSessionIfAllowed()
-            }
-        }
-        pendingSelectionPersist = timer
-        RunLoop.main.add(timer, forMode: .common)
     }
 
     /// Shows a row change at once, or with the rest of the batch it belongs to.
@@ -5997,8 +6006,9 @@ enum BrowserWindowMode: Equatable {
 
     /// Panes of a split are on screen together, so the others open with the one chosen.
     private func loadSplitSiblings(ofTabWithID id: String) {
-        guard windowGroup != nil else { return }
-        for sibling in splitPaneTabIDs(forTabID: id) where sibling != id && hasNoPage(sibling) {
+        for sibling in splitPaneTabIDs(forTabID: id) where sibling != id && hasNoPage(sibling)
+            && (windowGroup != nil || tabSleep.unloadedTabIDs.contains(sibling))
+        {
             loadUnloadedTabInPlace(id: sibling, persists: false)
         }
     }
@@ -7607,6 +7617,7 @@ enum BrowserWindowMode: Equatable {
             )
             pendingReopenedPinnedTabCreations[newTabID] = .init(previousID: id, titleAtRequest: tab.title)
         }
+        tabSleepWillReopen(oldID: id, newID: newTabID, syncID: tab.syncID)
         tabs[index] = tab.placement == .spacePinned
             ? reidentifiedPinnedTab(
                 from: tab,
@@ -7653,6 +7664,7 @@ enum BrowserWindowMode: Equatable {
             )
             pendingReopenedPinnedTabCreations[newTabID] = .init(previousID: id, titleAtRequest: tab.title)
         }
+        tabSleepWillReopen(oldID: id, newID: newTabID, syncID: tab.syncID)
         tabs[index] = reidentifiedTab(from: tab, id: newTabID)
         if let adopted {
             applyAdoptedPage(adopted.handoff, toTabAt: index)
@@ -8895,7 +8907,10 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
             return
         }
 
-        if closedPinnedTabIDs.contains(id), closedTab?.placement == .spacePinned {
+        // A pinned tab, or one that slept, keeps its row without its page.
+        if closedPinnedTabIDs.contains(id),
+           closedTab?.placement == .spacePinned || tabSleep.unloadedTabIDs.contains(id)
+        {
             updateWindowTitle()
             return
         }
@@ -9024,6 +9039,7 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
             }
         } else {
             applyPageTools(tabID: id, urlString: tabs[index].urlString)
+            restoreKeptPageStateIfNeeded(tabID: id)
         }
         updateTab(at: index) { $0.isLoading = isLoading }
         guard id == selectedTabID else {

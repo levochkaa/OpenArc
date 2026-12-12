@@ -1821,6 +1821,14 @@
 "browser.capture.portrait.watermark_help" = "Add the OpenArc mark to the corner";
 "browser.dock_menu.show_small_windows" = "Show Small Windows";
 "browser.dock_menu.close_small_windows" = "Close Small Windows";
+"browser.settings.performance" = "Performance";
+"browser.settings.tab_sleep.unload" = "Unload background tabs when memory runs low";
+"browser.settings.tab_sleep.unload.detail" = "Tabs you have not looked at for a while give up their pages and keep their place. They load again, at the same spot, when you open them.";
+"browser.settings.tab_sleep.freeze" = "Pause background tabs that use a lot of CPU";
+"browser.settings.tab_sleep.freeze.detail" = "A tab that keeps the processor busy for a minute out of sight pauses until you open it. Tabs playing sound or video, sharing the screen or in a call keep running.";
+"browser.settings.tab_sleep.exceptions" = "Keep these sites awake";
+"browser.settings.tab_sleep.exceptions.detail" = "Their tabs never unload or pause. Separate sites with commas.";
+"browser.settings.tab_sleep.exceptions.placeholder" = "example.com, mail.google.com";
 
 /* Websites that open a scheme's links. */
 "browser.protocol_handler.prompt_message" = "Its page will open %1$@ links on websites and, if you allow it in Settings, from other apps. You can remove %2$@ in Settings ▸ Links.";

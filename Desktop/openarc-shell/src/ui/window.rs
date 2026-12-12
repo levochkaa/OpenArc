@@ -399,6 +399,7 @@ pub use portrait::CaptureInPortraitMode;
 mod scroll_gestures;
 mod switcher;
 pub(crate) mod tab_share;
+mod tab_sleep;
 mod undo;
 mod update_toast;
 mod whats_new_card;
@@ -517,6 +518,8 @@ pub struct BrowserWindow {
     chat_panel: chat_panel::ChatPanel,
     /// What the tabs play, and the mini players above the dock (`window/mini_player.rs`).
     tab_media: crate::media::TabMedia,
+    /// Background tabs that unloaded or froze.
+    tab_sleep: tab_sleep::TabSleep,
     mini_players: mini_player::MiniPlayers,
     /// This window, for what a pop-up of its own does to it.
     window_handle: Option<gpui::AnyWindowHandle>,
@@ -830,6 +833,7 @@ impl BrowserWindow {
             side_panels: Default::default(),
             chat_panel: Default::default(),
             tab_media: Default::default(),
+            tab_sleep: Default::default(),
             mini_players: Default::default(),
             sidebar_visible: true,
             sidebar_hidden: Animated::new(0.),
@@ -942,6 +946,7 @@ impl BrowserWindow {
             _events: events,
         };
         this.apply_opening(&opening);
+        this.start_tab_sleep(cx);
         this.install_boost_scripts();
         this.session.set_viewing(window.is_window_active());
         if Self::is_first_window(cx) {
@@ -1074,6 +1079,9 @@ impl BrowserWindow {
             return;
         };
         let tab_id = tab.id().to_owned();
+        for pane in self.session.shown_split_panes(&tab_id).into_iter().chain([tab_id.clone()]) {
+            self.wake_tab(&pane);
+        }
         self.load_page(&tab_id, false, window, cx);
         let page = self.pages.get(&tab_id).map(|live| live.page);
         if self.shown_page != page {
@@ -1802,6 +1810,9 @@ impl BrowserWindow {
                     #[cfg(target_os = "macos")]
                     if loading {
                         self.chrome_tab.loading(page);
+                    }
+                    if !loading {
+                        self.restore_kept_page_state(&tab);
                     }
                     // The shown page that starts loading with the keyboard takes it again, in the engine too, so the
                     // engine's dialogs for it (the HTTP sign-in prompt) come over this window (`PageSurface::refocus`).

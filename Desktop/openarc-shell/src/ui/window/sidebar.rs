@@ -2075,6 +2075,8 @@ impl BrowserWindow {
         // A row picked with Command or Shift shows the selection's fill a little fainter, unless it is the one shown;
         // a drag from it carries every picked tab.
         let picked = !selected && self.is_picked(tab_id);
+        // A tab that unloaded or froze in the background dims its icon and title until it is shown.
+        let asleep = self.tab_asleep(tab_id);
         let carried = self.drag_tabs_of(tab_id);
         let dragged = DraggedTab {
             tab: tab_id.to_owned(),
@@ -2091,7 +2093,11 @@ impl BrowserWindow {
                 title: title.clone(),
                 title_size: theme::row_font_size(),
                 semibold: false,
-                title_color: theme.sidebar_row_text,
+                title_color: if asleep {
+                    gpui::Rgba { a: theme.sidebar_row_text.a * 0.55, ..theme.sidebar_row_text }
+                } else {
+                    theme.sidebar_row_text
+                },
                 // Away from its pinned page, the title moves past the slash: 10 pt after the icon.
                 title_x: label_x + px(2.) + if speaker.is_some() { MUTE_BUTTON_SIZE - px(1.) } else { px(0.) },
                 // Change Icon's symbol or emoji in place of the site's icon, as the AppKit row shows it.
@@ -2103,7 +2109,8 @@ impl BrowserWindow {
                         theme.primary_text,
                     ),
                     None => tab_page_icon(tab.url(), Some(tab.id()), theme),
-                }),
+                })
+                .map(|icon| if asleep { div().size_full().opacity(0.45).child(icon).into_any_element() } else { icon }),
                 icon_size: gpui::size(theme::FAVICON_SIZE, theme::FAVICON_SIZE),
                 fill: if selected {
                     Some(theme.row_selected)

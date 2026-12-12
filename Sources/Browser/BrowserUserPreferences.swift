@@ -195,6 +195,9 @@ final class BrowserUserPreferencesStore: ObservableObject {
         static let developerModeHosts = "browser.settings.developerModeHosts"
         static let boosts = "browser.settings.boosts"
         static let boostsEnabled = "browser.settings.boostsEnabled"
+        static let tabSleepUnloadEnabled = "browser.settings.tabSleepUnloadEnabled"
+        static let tabSleepFreezeEnabled = "browser.settings.tabSleepFreezeEnabled"
+        static let tabSleepExceptions = "browser.settings.tabSleepExceptions"
         static let passwordNeverOrigins = "browser.settings.passwordNeverOrigins"
         static let soundEffectsEnabled = "browser.settings.soundEffectsEnabled"
         static let gitHubLiveFolderIDs = "browser.settings.gitHubLiveFolderIDs"
@@ -519,6 +522,21 @@ final class BrowserUserPreferencesStore: ObservableObject {
         didSet { userDefaults.set(boostsEnabled, forKey: Key.boostsEnabled) }
     }
 
+    /// Settings ▸ Advanced ▸ Performance: background tabs unload under memory pressure.
+    @Published var tabSleepUnloadEnabled: Bool {
+        didSet { userDefaults.set(tabSleepUnloadEnabled, forKey: Key.tabSleepUnloadEnabled) }
+    }
+
+    /// Background tabs that burn the CPU freeze until they are shown.
+    @Published var tabSleepFreezeEnabled: Bool {
+        didSet { userDefaults.set(tabSleepFreezeEnabled, forKey: Key.tabSleepFreezeEnabled) }
+    }
+
+    /// Sites that never sleep, as hosts; kept as one line by commas, which both interfaces read.
+    @Published var tabSleepExceptions: [String] {
+        didSet { userDefaults.set(tabSleepExceptions.joined(separator: ", "), forKey: Key.tabSleepExceptions) }
+    }
+
     /// Remembered camera and microphone answers of every profile.
     @Published var sitePermissionDecisions: [BrowserSitePermissionDecision] {
         didSet {
@@ -727,6 +745,11 @@ final class BrowserUserPreferencesStore: ObservableObject {
         }
         self.boosts = boosts
         self.boostsEnabled = Self.loadBool(userDefaults, key: Key.boostsEnabled, defaultValue: true)
+        self.tabSleepUnloadEnabled = Self.loadBool(userDefaults, key: Key.tabSleepUnloadEnabled, defaultValue: true)
+        self.tabSleepFreezeEnabled = Self.loadBool(userDefaults, key: Key.tabSleepFreezeEnabled, defaultValue: true)
+        self
+            .tabSleepExceptions = coreTabSleepParseExceptions(text: userDefaults
+                .string(forKey: Key.tabSleepExceptions) ?? "")
         self.contentBlocking = userDefaults.data(forKey: Key.contentBlocking)
             .flatMap { coreContentBlockingSettingsRead(data: $0) }
             .map(BrowserContentBlockingSettings.init) ?? .init()

@@ -1,6 +1,7 @@
 //! The app's processes for the task manager, as the system counts them: a process's memory footprint and CPU time,
 //! its child processes and its name. macOS asks the kernel (`proc_pid_rusage`, as the AppKit interface's
-//! `BrowserTaskManagerSampler` does); Linux reads `/proc`; elsewhere nothing is known.
+//! `BrowserTaskManagerSampler` does); Linux reads `/proc`; Windows gives a process's CPU time. Also the system's
+//! memory pressure, which background tabs sleep under.
 
 /// A process's memory in bytes and its CPU time so far in nanoseconds.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -56,6 +57,13 @@ mod mac {
         pub fn proc_listchildpids(pid: c_int, buffer: *mut c_void, size: c_int) -> c_int;
         pub fn proc_name(pid: c_int, buffer: *mut c_char, size: u32) -> c_int;
         pub fn mach_timebase_info(info: *mut TimebaseInfo) -> c_int;
+        pub fn sysctlbyname(
+            name: *const c_char,
+            old: *mut c_void,
+            old_length: *mut usize,
+            new: *mut c_void,
+            new_length: usize,
+        ) -> c_int;
     }
 
     pub const RUSAGE_INFO_V4: c_int = 4;
@@ -95,11 +103,101 @@ pub fn usage(pid: i32) -> Option<Usage> {
         // The kernel counts in clock ticks of 1/100 s on every common configuration.
         Some(Usage { memory_bytes: resident * 1024, cpu_nanoseconds: ticks * 10_000_000 })
     }
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::{
+            Foundation::{CloseHandle, FILETIME},
+            System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
+        };
+        // SAFETY: a handle opened for reading and closed below; out-parameters for the times.
+        unsafe {
+            let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid as u32);
+            if handle.is_null() {
+                return None;
+            }
+            let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+            let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
+            let ok = GetProcessTimes(handle, &mut created, &mut exited, &mut kernel, &mut user) != 0;
+            CloseHandle(handle);
+            if !ok {
+                return None;
+            }
+            let ticks = |time: FILETIME| (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime);
+            // FILETIME counts 100 ns.
+            Some(Usage { memory_bytes: 0, cpu_nanoseconds: (ticks(kernel) + ticks(user)) * 100 })
+        }
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
     {
         let _ = pid;
         None
     }
+}
+
+/// The system's memory pressure: 0 normal, 1 a warning, 2 critical. macOS asks the kernel's own level
+/// (`kern.memorystatus_vm_pressure_level`); Windows reads the share of memory in use (90 % a warning, 95 % critical);
+/// Linux the memory still available (below 10 % a warning, 5 % critical). `OPENARC_MEMORY_PRESSURE_FILE` names a file
+/// whose word (`normal`, `warning`, `critical`) stands in for it, so a check can play pressure on one copy alone.
+pub fn memory_pressure() -> u8 {
+    if let Some(path) = std::env::var_os("OPENARC_MEMORY_PRESSURE_FILE") {
+        return match std::fs::read_to_string(path).unwrap_or_default().trim() {
+            "warning" => 1,
+            "critical" => 2,
+            _ => 0,
+        };
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let mut level: i32 = 0;
+        let mut length = std::mem::size_of::<i32>();
+        // SAFETY: an int-sized out-parameter for an int-valued key.
+        let status = unsafe {
+            mac::sysctlbyname(
+                c"kern.memorystatus_vm_pressure_level".as_ptr(),
+                (&mut level as *mut i32).cast(),
+                &mut length,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        // 1 normal, 2 a warning, 4 critical.
+        match (status, level) {
+            (0, 4) => 2,
+            (0, 2) => 1,
+            _ => 0,
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let info = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
+        let field = |name: &str| {
+            info.lines()
+                .find_map(|line| line.strip_prefix(name))
+                .and_then(|value| value.split_whitespace().next()?.parse::<f64>().ok())
+        };
+        match (field("MemAvailable:"), field("MemTotal:")) {
+            (Some(available), Some(total)) if total > 0. && available / total < 0.05 => 2,
+            (Some(available), Some(total)) if total > 0. && available / total < 0.10 => 1,
+            _ => 0,
+        }
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+        // SAFETY: a zeroed struct with its length set, as the call wants.
+        let load = unsafe {
+            let mut status: MEMORYSTATUSEX = std::mem::zeroed();
+            status.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
+            if GlobalMemoryStatusEx(&mut status) == 0 { 0 } else { status.dwMemoryLoad }
+        };
+        match load {
+            95.. => 2,
+            90.. => 1,
+            _ => 0,
+        }
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+    0
 }
 
 /// The processes `pid` started.

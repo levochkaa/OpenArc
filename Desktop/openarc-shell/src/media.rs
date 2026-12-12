@@ -255,6 +255,13 @@ impl TabMedia {
         (owner != tab && shared != tab).then_some(owner.as_str())
     }
 
+    /// The tab plays media, is in Picture in Picture or a call, or captures: it never sleeps in the background.
+    pub fn keeps_awake(&self, tab: &str) -> bool {
+        self.capturing.contains(tab)
+            || self.in_picture_in_picture(tab)
+            || self.states.get(tab).is_some_and(|state| state.playing || state.call.is_some())
+    }
+
     /// Tabs playing media with sound.
     pub fn audible(&self, tab: &str) -> bool {
         self.states.get(tab).is_some_and(|state| state.playing && state.audible)

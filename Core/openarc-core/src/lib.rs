@@ -73,6 +73,7 @@ pub mod sync;
 pub mod system_requirements;
 pub mod tab_moves;
 pub mod tab_selection;
+pub mod tab_sleep;
 pub mod today_groups;
 pub mod toolbar;
 pub mod top_sites;

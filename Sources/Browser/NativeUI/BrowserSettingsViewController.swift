@@ -2302,6 +2302,23 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                 ),
             ]),
             section(BrowserStrings.settingsSitePermissionsTitle, body: sitePermissionsBody),
+            section(BrowserStrings.settingsPerformanceSection, rows: [
+                toggle(
+                    "tab-sleep-unload",
+                    BrowserStrings.settingsTabSleepUnload,
+                    detail: BrowserStrings.settingsTabSleepUnloadDetail,
+                    get: { preferences.tabSleepUnloadEnabled },
+                    set: { preferences.tabSleepUnloadEnabled = $0 },
+                ),
+                toggle(
+                    "tab-sleep-freeze",
+                    BrowserStrings.settingsTabSleepFreeze,
+                    detail: BrowserStrings.settingsTabSleepFreezeDetail,
+                    get: { preferences.tabSleepFreezeEnabled },
+                    set: { preferences.tabSleepFreezeEnabled = $0 },
+                ),
+                tabSleepExceptionsRow(),
+            ]),
             section(BrowserStrings.settingsBoostsTitle, rows: [
                 toggle(
                     "boosts",
@@ -2333,6 +2350,32 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                 row(BrowserStrings.settingsExportDataDetail, control: exportData),
             ]),
         ])
+    }
+
+    /// Sites whose tabs never sleep, typed as hosts or addresses; the list keeps them as hosts.
+    private func tabSleepExceptionsRow() -> NSView {
+        let preferences = preferences
+        let field = NSTextField(string: preferences.tabSleepExceptions.joined(separator: ", "))
+        field.placeholderString = BrowserStrings.settingsTabSleepExceptionsPlaceholder
+        field.cell?.usesSingleLineMode = true
+        field.lineBreakMode = .byTruncatingTail
+        field.cell?.sendsActionOnEndEditing = true
+        field.setAccessibilityLabel(BrowserStrings.settingsTabSleepExceptions)
+        field.setAccessibilityIdentifier("browser.settings.tab-sleep-exceptions")
+        field.widthAnchor.constraint(equalToConstant: 220).isActive = true
+        let commit = BrowserSettingsFieldAction { [weak field] in
+            guard let field else { return }
+            preferences.tabSleepExceptions = coreTabSleepParseExceptions(text: field.stringValue)
+            field.stringValue = preferences.tabSleepExceptions.joined(separator: ", ")
+        }
+        field.target = commit
+        field.action = #selector(BrowserSettingsFieldAction.perform)
+        objc_setAssociatedObject(field, &BrowserSettingsFieldAction.key, commit, .OBJC_ASSOCIATION_RETAIN)
+        return row(
+            BrowserStrings.settingsTabSleepExceptions,
+            detail: BrowserStrings.settingsTabSleepExceptionsDetail,
+            control: field,
+        )
     }
 
     /// The engine for the pages, among those this build carries: Chrome's engine, WebKit or Ladybird. Dimmed in a
@@ -3609,4 +3652,19 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
     func controlTextDidChange(_ notification: Notification) {
         if let field = notification.object as? NSTextField { save(field.stringValue) }
     }
+}
+
+// MARK: - BrowserSettingsFieldAction
+
+/// A text field's action as a closure, kept alive by the field.
+@MainActor private final class BrowserSettingsFieldAction: NSObject {
+    nonisolated(unsafe) static var key: UInt8 = 0
+
+    private let action: () -> Void
+
+    init(_ action: @escaping () -> Void) {
+        self.action = action
+    }
+
+    @objc func perform() { action() }
 }

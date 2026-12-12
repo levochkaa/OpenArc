@@ -20,6 +20,7 @@ pub(super) fn render(
     window: &mut Window,
     _cx: &mut Context<SettingsWindow>,
 ) -> Vec<AnyElement> {
+    let performance = performance_rows(view, colors, _cx);
     #[cfg(not(target_os = "macos"))]
     let _ = &window;
     let switch = |id: &str, title: &str, key: &'static str, default: bool| {
@@ -123,6 +124,7 @@ pub(super) fn render(
         )
         .into_any_element(),
         controls::section(t("browser.settings.site_permissions"), site_permissions(colors), colors).into_any_element(),
+        controls::section(t("browser.settings.performance"), performance, colors).into_any_element(),
         controls::section(
             t("browser.settings.boosts"),
             vec![toggle(
@@ -772,4 +774,46 @@ fn import_row(
             super::import::start(Some(source), cx)
         });
     controls::row(label, button).into_any_element()
+}
+
+/// Performance: background tabs unload under memory pressure and pause while they burn the CPU, but the sites listed
+/// (`crate::ui::window::tab_sleep`).
+fn performance_rows(view: &mut SettingsWindow, colors: &Colors, cx: &mut Context<SettingsWindow>) -> Vec<AnyElement> {
+    const EXCEPTIONS: &str = "browser.settings.tabSleepExceptions";
+    let field = view.field(
+        "tab-sleep-exceptions",
+        &prefs::text(EXCEPTIONS).unwrap_or_default(),
+        &t("browser.settings.tab_sleep.exceptions.placeholder"),
+        colors,
+        |text, _| prefs::set_text(EXCEPTIONS, Some(text)),
+        cx,
+    );
+    vec![
+        toggle(
+            "tab-sleep-unload",
+            "browser.settings.tab_sleep.unload",
+            Some("browser.settings.tab_sleep.unload.detail"),
+            "browser.settings.tabSleepUnloadEnabled",
+            true,
+            colors,
+            |_, _| {},
+        ),
+        toggle(
+            "tab-sleep-freeze",
+            "browser.settings.tab_sleep.freeze",
+            Some("browser.settings.tab_sleep.freeze.detail"),
+            "browser.settings.tabSleepFreezeEnabled",
+            true,
+            colors,
+            |_, _| {},
+        ),
+        controls::setting_row(
+            None,
+            t("browser.settings.tab_sleep.exceptions"),
+            Some(t("browser.settings.tab_sleep.exceptions.detail")),
+            super::links::field_box(field, Some(220.), colors),
+            colors,
+        )
+        .into_any_element(),
+    ]
 }
