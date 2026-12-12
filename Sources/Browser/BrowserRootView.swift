@@ -162,7 +162,10 @@ final class BrowserRootView: NSView {
         model.isContextReady && preferences.siteURLToolbarEnabled && !isPageFullscreen
     }
 
-    private var showsDeveloperToolbar: Bool { model.isContextReady && model.isDeveloperModeOn && !isPageFullscreen }
+    private var showsDeveloperToolbar: Bool {
+        model.isContextReady && !isPageFullscreen && model.splitPaneLayoutTabIDs.isEmpty && model.isDeveloperModeOn
+    }
+
     private var isExtensionSidePanelPresented: Bool {
         model.extensionSidePanel != nil && model.extensionSidePanelHostView != nil && !isPageFullscreen
     }
@@ -1136,6 +1139,10 @@ final class BrowserRootView: NSView {
     private func refresh() {
         sessionRecovery.update(model.sessionPersistenceFailure)
         followPageFullscreen()
+        // Navigation and site preferences can change a pane's bar without changing membership.
+        if model.appliedSplitLayout != nil {
+            model.syncSplitLayout()
+        }
         var state = [LayoutFlag: Bool]()
         state[.pageFullscreen] = isPageFullscreen
         state[.sidebarVisible] = model.isSidebarVisible

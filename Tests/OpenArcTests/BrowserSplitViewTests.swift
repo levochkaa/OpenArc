@@ -232,6 +232,38 @@ import Testing
         #expect(!f.model.focusAdjacentSplitPane(offset: 1))
     }
 
+    @Test func developerToolbarStaysWithItsPaneWhenFocusMoves() throws {
+        let f = SidebarDragFixture()
+        let x = f.id("x")
+        let y = f.id("y")
+        f.model.selectTab(id: x)
+        f.model.toggleDeveloperMode()
+        #expect(f.model.openInSplitView(tabID: y))
+        let bars = BrowserSplitPaneBarsView(frame: CGRect(x: 0, y: 0, width: 1000, height: 500))
+        bars.model = f.model
+        bars.hostView = bars
+        let left = CGRect(x: 0, y: 0, width: 496, height: 500)
+        f.model.handleSplitPaneLayout(tabIDs: [x, y], frames: [left, left.offsetBy(dx: 504, dy: 0)])
+        bars.refresh()
+        #expect(f.driver.visibleTabLayouts.last??.developerTabIDs == [x])
+        let developer = try #require(bars.bar(forTabID: x)?.developerToolbar)
+        #expect(developer.subviews.compactMap { $0 as? NSTextField }.first?.stringValue == "https://x.example")
+        #expect(bars.bar(forTabID: y)?.developerToolbar == nil)
+        #expect(bars.pageFrame(forTabID: x)?.minY == 40)
+        #expect(bars.pageFrame(forTabID: y)?.minY == 32)
+        let sent = f.driver.visibleTabLayouts.count
+        f.model.selectTab(id: x)
+        bars.refresh()
+        #expect(bars.bar(forTabID: x)?.developerToolbar === developer)
+        #expect(f.driver.visibleTabLayouts.count == sent)
+        f.model.toggleDeveloperMode()
+        f.model.syncSplitLayout()
+        bars.refresh()
+        #expect(f.driver.visibleTabLayouts.last??.developerTabIDs.isEmpty == true)
+        #expect(bars.bar(forTabID: x)?.developerToolbar == nil)
+        #expect(bars.pageFrame(forTabID: x)?.minY == 32)
+    }
+
     @Test func paneBarsSitOnEachPaneAndActOnTheirOwnPane() throws {
         let f = SidebarDragFixture(temporary: ["x", "y", "z"])
         f.model.selectTab(id: f.id("x"))
@@ -832,6 +864,10 @@ import Testing
 @Test func thePagePartOfAPaneSitsBelowItsBar() {
     let bar = BrowserSplitPaneLayout.paneBarHeight
     let pane = CGRect(x: 10, y: 20, width: 400, height: 300)
+    #expect(BrowserSplitPaneLayout.webContentFrame(forPaneFrame: pane, flipped: false, developer: true)
+        == CGRect(x: 10, y: 20, width: 400, height: 260))
+    #expect(BrowserSplitPaneLayout.webContentFrame(forPaneFrame: pane, flipped: true, developer: true)
+        == CGRect(x: 10, y: 60, width: 400, height: 260))
     #expect(BrowserSplitPaneLayout.webContentFrame(forPaneFrame: pane, flipped: true)
         == CGRect(x: 10, y: 20 + bar, width: 400, height: 300 - bar))
     #expect(BrowserSplitPaneLayout.webContentFrame(forPaneFrame: pane, flipped: false)

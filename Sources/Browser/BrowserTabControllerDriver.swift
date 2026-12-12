@@ -140,6 +140,7 @@ import Foundation
             withTabIDs: layout?.tabIDs,
             vertical: layout?.orientation == .vertical,
             fractions: layout?.fractions?.map { NSNumber(value: $0) },
+            developerTabIDs: layout?.developerTabIDs ?? [],
         )
     }
 

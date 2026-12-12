@@ -149,9 +149,7 @@ extension BrowserChromeModel {
     /// selected tab. Identical layouts are not resent to the engine.
     func syncSplitLayout() {
         if let layout = splitPlaceholderLayout {
-            guard layout != appliedSplitLayout else { return }
-            appliedSplitLayout = layout
-            sendVisibleTabLayout(layout)
+            applySplitLayout(layout)
             return
         }
         if expandedSplitPaneTabID != nil, expandedSplitPaneTabID != selectedTabID || selectedSplitGroup == nil {
@@ -168,6 +166,18 @@ extension BrowserChromeModel {
                 )
             }
             : nil
+        applySplitLayout(layout)
+    }
+
+    /// Both the page host and the bars use this set, even when focus moves to another pane.
+    private func applySplitLayout(_ proposed: BrowserTabVisibleLayout?) {
+        var layout = proposed
+        if let proposed, pageFullscreenTabID == nil {
+            layout?.developerTabIDs = Set(proposed.tabIDs.filter { id in
+                guard let tab = tabs.first(where: { $0.id == id }) else { return false }
+                return developerModeHost(forTabURLString: tab.urlString) != nil
+            })
+        }
         guard layout != appliedSplitLayout else { return }
         appliedSplitLayout = layout
         sendVisibleTabLayout(layout)
@@ -193,6 +203,10 @@ extension BrowserChromeModel {
 
     func handleSplitPaneLayout(tabIDs: [String], frames: [CGRect]) {
         guard tabIDs != splitPaneLayoutTabIDs || frames != splitPaneLayoutFrames else { return }
+        if splitPaneLayoutTabIDs.isEmpty != tabIDs.isEmpty {
+            // The window toolbar yields to the pane bars only when the host shows them.
+            objectWillChange.send()
+        }
         splitPaneLayoutTabIDs = tabIDs
         splitPaneLayoutFrames = frames
         onSplitPaneLayoutChange?()

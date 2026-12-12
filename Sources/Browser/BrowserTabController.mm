@@ -1506,6 +1506,7 @@ NSArray<NSDictionary<NSString *, id> *> *PageContextMenuItems(NSDictionary<NSStr
   // Tools windows the engine opened without a request, waiting for the title that names their page.
   NSHashTable<NSWindow *> *_unrequestedDevTools;
   NSArray<NSString *> *_visibleLayoutTabIDs;
+  NSSet<NSString *> *_developerPaneTabIDs;
   BOOL _visibleLayoutVertical;
   NSArray<NSNumber *> *_visibleLayoutFractions;
   BrowserSplitFocusRingView *_splitFocusRing;
@@ -3183,18 +3184,21 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 
 - (void)setVisibleTabLayoutWithTabIDs:(NSArray<NSString *> *)tabIDs
                              vertical:(BOOL)vertical
-                            fractions:(NSArray<NSNumber *> *)fractions {
+                            fractions:(NSArray<NSNumber *> *)fractions
+                      developerTabIDs:(NSSet<NSString *> *)developerTabIDs {
   NSArray<NSString *> *nextTabIDs = tabIDs.count >= 2 ? [tabIDs copy] : nil;
   NSArray<NSNumber *> *nextFractions =
       fractions.count == nextTabIDs.count ? [fractions copy] : nil;
   if ((_visibleLayoutTabIDs == nextTabIDs ||
        [_visibleLayoutTabIDs isEqualToArray:nextTabIDs]) &&
       _visibleLayoutVertical == vertical &&
+      [_developerPaneTabIDs isEqualToSet:developerTabIDs] &&
       (_visibleLayoutFractions == nextFractions ||
        [_visibleLayoutFractions isEqualToArray:nextFractions])) {
     return;
   }
   _visibleLayoutTabIDs = nextTabIDs;
+  _developerPaneTabIDs = [developerTabIDs copy];
   _visibleLayoutVertical = vertical;
   _visibleLayoutFractions = nextFractions;
   // Layout changes never move keyboard focus; selection does that.
@@ -3312,8 +3316,10 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     [paneTabIDs addObject:ToNSString(keys[index])];
     auto it = _tabRecords.find(keys[index]);
     if (it != _tabRecords.end()) {
-      NSRect pane = [BrowserSplitPaneLayout webContentFrameForPaneFrame:frames[index].rectValue
-                                                                flipped:hostView.isFlipped];
+      NSRect pane = [BrowserSplitPaneLayout
+          webContentFrameForPaneFrame:frames[index].rectValue
+                              flipped:hostView.isFlipped
+                            developer:[_developerPaneTabIDs containsObject:paneTabIDs.lastObject]];
       if ([self showsDockedDevToolsForKey:keys[index]]) {
         devToolsPanes[keys[index]] = pane;
         pane = [self pageFrameBesideDevToolsInPane:pane];

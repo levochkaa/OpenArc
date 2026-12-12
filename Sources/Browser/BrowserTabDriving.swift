@@ -25,6 +25,7 @@ struct BrowserTabVisibleLayout: Equatable {
     let tabIDs: [String]
     let orientation: BrowserTabSplitOrientation
     let fractions: [Double]?
+    var developerTabIDs = Set<String>()
 }
 
 // MARK: - BrowserPageContextCommand

@@ -1495,23 +1495,18 @@ impl AreaCaptureHost for BrowserWindow {
     /// area's.
     fn capture_page_frame(&self, tab: &str, window: &Window) -> Bounds<Pixels> {
         use openarc_core::sync::model::CoreTabSplitOrientation;
-        if let (Some(area), Some(group)) = (self.split_area, self.shown_split()) {
-            let expanded = self.expanded_split_pane.as_deref().filter(|pane| group.tab_ids.iter().any(|id| id == pane));
-            let (panes, fractions): (Vec<&str>, Option<&[f64]>) = match expanded {
-                Some(pane) => (vec![pane], None),
-                None => (group.tab_ids.iter().map(String::as_str).collect(), group.fractions.as_deref()),
-            };
-            if let Some(index) = panes.iter().position(|pane| *pane == tab) {
+        if let (Some(area), Some(group)) = (self.split_area, self.visible_split()) {
+            if let Some(index) = group.tab_ids.iter().position(|pane| pane == tab) {
                 let frames = super::split::pane_frames(
                     f32::from(area.size.width),
                     f32::from(area.size.height),
                     f32::from(theme::CONTENT_EDGE_INSET),
-                    panes.len(),
+                    group.tab_ids.len(),
                     group.orientation == CoreTabSplitOrientation::Vertical,
-                    fractions,
+                    group.fractions.as_deref(),
                 );
                 let frame = frames[index];
-                let bar = super::split::PANE_BAR;
+                let bar = self.pane_bar_height(tab);
                 return Bounds::new(
                     area.origin + point(px(frame.origin.x), px(frame.origin.y + bar)),
                     size(px(frame.size.width), px((frame.size.height - bar).max(0.))),

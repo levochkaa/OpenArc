@@ -1,6 +1,6 @@
 //! Split View in the window: the panes of the shown tab's group side by side, or one above the other, as the
 //! AppKit interface's `BrowserSplitPaneLayout` and `BrowserSplitPaneBarsView` lay them out: a content inset apart,
-//! each with a 32 pt bar over its page (back, forward, reload on the focused pane, the site in the middle that
+//! each with a 40 pt developer bar or a 32 pt bar over its page (back, forward, reload on the focused pane, the site in the middle that
 //! copies the link, close), the focused pane ringed; the dividers between them drag the sizes, snapping to equal
 //! halves within 14 pt and keeping panes at least 220 pt, and a double click evens a pair.
 
@@ -535,6 +535,14 @@ impl BrowserWindow {
         group
     }
 
+    /// Fullscreen pages and expanded panes use the single page layout, including for captures.
+    pub(super) fn visible_split(&self) -> Option<CoreTabSplitGroup> {
+        if self.is_page_fullscreen() || self.expanded_split_pane.as_deref() == Some(self.session.shown_tab()?.id()) {
+            return None;
+        }
+        self.displayed_split()
+    }
+
     /// The panes of the shown Split View in the content area, `width` by `height`, with their pages.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn render_split(
@@ -550,16 +558,6 @@ impl BrowserWindow {
         let gap = f32::from(theme::CONTENT_EDGE_INSET);
         let vertical = group.orientation == CoreTabSplitOrientation::Vertical;
         let (w, h) = (f32::from(width), f32::from(height));
-        // An expanded pane takes the whole area; the others wait hidden behind it.
-        let expanded = self.expanded_split_pane.clone().filter(|pane| group.tab_ids.contains(pane));
-        let alone;
-        let group = match expanded {
-            Some(pane) => {
-                alone = CoreTabSplitGroup { tab_ids: vec![pane], fractions: None, ..group.clone() };
-                &alone
-            }
-            None => group,
-        };
         let frames = pane_frames(w, h, gap, group.tab_ids.len(), vertical, group.fractions.as_deref());
         // The empty pane holds the focus while it shows.
         let focused = if group.tab_ids.iter().any(|id| id == PLACEHOLDER) {
@@ -567,6 +565,7 @@ impl BrowserWindow {
         } else {
             self.session.shown_tab().map(|tab| tab.id().to_owned())
         };
+        let bar_heights: Vec<_> = group.tab_ids.iter().map(|tab| self.pane_bar_height(tab)).collect();
         // Each pane's docked Developer Tools lie in its pane, under its bar, as the Mac app lays them.
         {
             let top = self.page_top();
@@ -574,11 +573,12 @@ impl BrowserWindow {
                 .tab_ids
                 .iter()
                 .zip(&frames)
-                .map(|(tab, frame)| super::devtools_dock::DevToolsPane {
+                .zip(&bar_heights)
+                .map(|((tab, frame), &bar)| super::devtools_dock::DevToolsPane {
                     tab: tab.clone(),
                     page: gpui::Bounds::new(
-                        point(left + px(frame.origin.x), top + px(frame.origin.y + PANE_BAR)),
-                        gpui::size(px(frame.size.width), px((frame.size.height - PANE_BAR).max(0.))),
+                        point(left + px(frame.origin.x), top + px(frame.origin.y + bar)),
+                        gpui::size(px(frame.size.width), px((frame.size.height - bar).max(0.))),
                     ),
                     ring: if focused.as_deref() == Some(tab.as_str()) && frames.len() > 1 { FOCUS_RING } else { 0. },
                     split: true,
@@ -588,6 +588,7 @@ impl BrowserWindow {
         }
         let mut area = div().id("browser.split").absolute().left(left).w(width).top(self.page_top()).h(height);
         for (index, (tab_id, frame)) in group.tab_ids.iter().zip(&frames).enumerate() {
+            let bar_height = bar_heights[index];
             let is_focused = focused.as_deref() == Some(tab_id.as_str());
             // A pane whose renderer went away shows the crash page under its bar.
             let crashed = self.sad_tab_element(tab_id, theme, cx);
@@ -598,7 +599,7 @@ impl BrowserWindow {
             let page = page.or(crashed);
             // A note's pane shows its editor under the pane's bar.
             let page = page.or_else(|| {
-                let size = gpui::size(px(frame.size.width), px((frame.size.height - PANE_BAR).max(0.)));
+                let size = gpui::size(px(frame.size.width), px((frame.size.height - bar_height).max(0.)));
                 self.note_element(tab_id, size, cx).or_else(|| self.easel_element(tab_id, size, cx))
             });
             let placeholder = tab_id == PLACEHOLDER;
@@ -615,6 +616,9 @@ impl BrowserWindow {
                     .text_color(theme.secondary_text)
                     .child(crate::ui::settings::strings::t("browser.command_bar.placeholder"))
                     .into_any_element()
+            } else if bar_height == super::developer_toolbar::HEIGHT {
+                let frame = Bounds::new(point(px(0.), px(0.)), size(px(frame.size.width), px(bar_height)));
+                self.render_developer_bar(tab_id, frame, true, window, cx)
             } else {
                 self.render_pane_bar(tab_id, is_focused, px(frame.size.width), theme, window, cx)
             };
@@ -663,7 +667,7 @@ impl BrowserWindow {
                     .child(bar)
                     .children(page.map(|page| {
                         let (page_width, page_height) =
-                            (px(frame.size.width), px((frame.size.height - PANE_BAR).max(0.)));
+                            (px(frame.size.width), px((frame.size.height - bar_height).max(0.)));
                         // Beside the pane's docked Developer Tools the page takes the rest of the pane.
                         let beside = self.pane_devtools_page(tab_id, page_width, page_height).unwrap_or_else(|| {
                             gpui::Bounds::new(point(px(0.), px(0.)), gpui::size(page_width, page_height))
@@ -671,7 +675,7 @@ impl BrowserWindow {
                         div()
                             .absolute()
                             .left(beside.origin.x)
-                            .top(px(PANE_BAR) + beside.origin.y)
+                            .top(px(bar_height) + beside.origin.y)
                             .w(beside.size.width)
                             .h(beside.size.height)
                             .child(page)

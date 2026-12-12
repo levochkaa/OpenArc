@@ -51,6 +51,7 @@ pub(super) const FLEXIBLE_MINIMUM: f32 = 28.;
 
 /// The toolbar's and the bookmarks bar's state in a window.
 pub(super) struct Bars {
+    pub(super) developer: bool,
     /// How far each bar has faded in; `None` before the window's first frame, which shows them at once.
     toolbar: Option<Animated>,
     bookmarks: Option<Animated>,
@@ -67,6 +68,7 @@ pub(super) struct Bars {
 impl Default for Bars {
     fn default() -> Self {
         Self {
+            developer: false,
             toolbar: None,
             bookmarks: None,
             customizing: false,
@@ -160,6 +162,7 @@ impl BrowserWindow {
         self.bars_top()
             + if self.shows_site_toolbar() { bar } else { px(0.) }
             + if self.shows_bookmarks_bar() { bar } else { px(0.) }
+            + if self.bars.developer { px(super::developer_toolbar::HEIGHT) } else { px(0.) }
     }
 
     /// The bookmarks bar's top, under the toolbar when it shows.

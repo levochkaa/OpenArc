@@ -5,7 +5,7 @@ import AppKit
 // MARK: - BrowserSplitPaneBarsView
 
 /// Per-pane top bars while a Split View is shown. The engine leaves the
-/// top `BrowserSplitPaneLayout.paneBarHeight` of every pane free and reports the
+/// top of every pane free for its normal or developer bar and reports the
 /// pane frames; this transparent layer above the engine host puts a bar there.
 /// Clicks pass through everywhere except on the bars.
 final class BrowserSplitPaneBarsView: NSView {
@@ -189,11 +189,16 @@ final class BrowserSplitPaneBarsView: NSView {
             let bar = bars[id] ?? makeBar()
             bars[id] = bar
             let pane = convert(paneFrame, from: hostView)
+            let developer = model.appliedSplitLayout?.developerTabIDs.contains(id) == true
+            bar.setDeveloperToolbar(developer, tabID: id, model: model)
             bar.frame = CGRect(
                 x: pane.minX,
                 y: pane.minY,
                 width: pane.width,
-                height: min(BrowserSplitPaneLayout.paneBarHeight, pane.height),
+                height: min(
+                    developer ? BrowserDeveloperToolbarView.height : BrowserSplitPaneLayout.paneBarHeight,
+                    pane.height,
+                ),
             )
             bar.update(
                 tab: tab,
@@ -212,7 +217,11 @@ final class BrowserSplitPaneBarsView: NSView {
 
     /// The page part of a shown pane, below its bar, or nil outside a split.
     func pageFrame(forTabID tabID: String) -> CGRect? {
-        paneRects[tabID].map { BrowserSplitPaneLayout.webContentFrame(forPaneFrame: $0, flipped: isFlipped) }
+        paneRects[tabID].map {
+            BrowserSplitPaneLayout.webContentFrame(
+                forPaneFrame: $0, flipped: isFlipped, developer: bars[tabID]?.developerToolbar != nil,
+            )
+        }
     }
 
     /// The pane that a pane dragged by its grip lands on at `point`, in this
@@ -399,6 +408,7 @@ final class BrowserSplitPaneBarView: NSView {
         style: .currentURL,
         action: {},
     )
+    private(set) var developerToolbar: BrowserDeveloperToolbarView?
     let hostButton = BrowserNativePressableView()
     let grip = BrowserSplitPaneGripView()
     let windowControls = BrowserWindowControlsHostView()
@@ -474,7 +484,14 @@ final class BrowserSplitPaneBarView: NSView {
         backButton.frame = NSRect(x: inset, y: y, width: size, height: size)
         forwardButton.frame = backButton.frame.offsetBy(dx: size, dy: 0)
         reloadButton.frame = forwardButton.frame.offsetBy(dx: size, dy: 0)
-        closeButton.frame = NSRect(x: bounds.width - inset - size, y: y, width: size, height: size)
+        let trailingInset = developerToolbar == nil ? inset : 4
+        closeButton.frame = NSRect(x: bounds.width - trailingInset - size, y: y, width: size, height: size)
+        if let developerToolbar {
+            let left = showsWindowControls ? inset : 0
+            developerToolbar.frame = CGRect(
+                x: left, y: 0, width: max(0, closeButton.frame.minX - left), height: bounds.height,
+            )
+        }
         let leading = (reloadButton.isHidden ? forwardButton.frame.maxX : reloadButton.frame.maxX) + 4
         let trailing = closeButton.frame.minX - 4
         let symmetric = max(leading, bounds.width - trailing)
@@ -523,8 +540,33 @@ final class BrowserSplitPaneBarView: NSView {
         )
         path.line(to: NSPoint(x: rect.maxX, y: rect.maxY))
         path.close()
-        BrowserChromeColors.contentBackground.setFill()
-        path.fill()
+        if let developerToolbar {
+            developerToolbar.drawBackground(in: path)
+        } else {
+            BrowserChromeColors.contentBackground.setFill()
+            path.fill()
+        }
+    }
+
+    func setDeveloperToolbar(_ enabled: Bool, tabID: String, model: BrowserChromeModel) {
+        if enabled, developerToolbar == nil {
+            let toolbar = BrowserDeveloperToolbarView(model: model, paneID: tabID)
+            addSubview(toolbar, positioned: .below, relativeTo: grip)
+            developerToolbar = toolbar
+        } else if !enabled {
+            developerToolbar?.removeFromSuperview()
+            developerToolbar = nil
+        }
+        if let developerToolbar {
+            developerToolbar.refresh()
+            needsDisplay = true
+        }
+        if backButton.isHidden != enabled {
+            backButton.isHidden = enabled
+            forwardButton.isHidden = enabled
+            hostButton.isHidden = enabled
+            needsDisplay = true
+        }
     }
 
     func update(tab: BrowserChromeModel.Tab, focused: Bool, ringed: Bool = true, canReorder: Bool = true) {
@@ -538,7 +580,7 @@ final class BrowserSplitPaneBarView: NSView {
         }
         backButton.isEnabled = tab.canGoBack
         forwardButton.isEnabled = tab.canGoForward
-        reloadButton.isHidden = !focused
+        reloadButton.isHidden = !focused || developerToolbar != nil
         reloadButton.configureSymbol(
             tab.isLoading ? "xmark" : "arrow.clockwise",
             title: tab.isLoading ? BrowserStrings.navigationStopLoading : BrowserStrings.navigationRefresh,

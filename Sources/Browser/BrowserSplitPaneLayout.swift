@@ -48,9 +48,8 @@ import AppKit
 
     // MARK: Pane bar
 
-    /// Each pane shows its own bar above the page while a split is visible
-    /// (32 pt).
-    @objc static let paneBarHeight: CGFloat = 32
+    static let paneBarHeight: CGFloat = 32
+    static let developerBarHeight: CGFloat = 40
 
     // MARK: Dividers
 
@@ -121,11 +120,12 @@ import AppKit
     }
 
     /// The page part of a pane, below its bar, in the host's coordinates.
-    @objc(webContentFrameForPaneFrame:flipped:) static func webContentFrame(
+    @objc(webContentFrameForPaneFrame:flipped:developer:) static func webContentFrame(
         forPaneFrame pane: CGRect,
         flipped: Bool,
+        developer: Bool = false,
     ) -> CGRect {
-        let bar = min(paneBarHeight, pane.height)
+        let bar = min(developer ? developerBarHeight : paneBarHeight, pane.height)
         return CGRect(
             x: pane.minX,
             y: flipped ? pane.minY + bar : pane.minY,

@@ -27,6 +27,7 @@ OUT = ROOT / "Desktop/openarc-shell/assets/symbols"
 MAP = """
 airplane plane
 app.badge app-window
+apple.terminal terminal
 archivebox archive
 archivebox.fill archive!
 arrow.backward arrow-left
@@ -242,6 +243,7 @@ person.crop.rectangle id
 phone phone
 phone.down.fill phone-end
 photo photo
+photo.artframe photo
 photo.on.rectangle photo
 pianokeys piano
 pin pin

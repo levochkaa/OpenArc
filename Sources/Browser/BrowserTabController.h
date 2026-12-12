@@ -288,7 +288,8 @@ typedef NS_ENUM(NSInteger, BrowserTabCloseRequestOutcome) {
 - (void)setVisibleTabLayoutWithTabIDs:(nullable NSArray<NSString *> *)tabIDs
                              vertical:(BOOL)vertical
                             fractions:(nullable NSArray<NSNumber *> *)fractions
-    NS_SWIFT_NAME(setVisibleTabLayout(withTabIDs:vertical:fractions:));
+                      developerTabIDs:(NSSet<NSString *> *)developerTabIDs
+    NS_SWIFT_NAME(setVisibleTabLayout(withTabIDs:vertical:fractions:developerTabIDs:));
 - (void)deselectActiveTab;
 // YES accepts the latest target for an existing tab, including one whose engine
 // is still creating or failed. It does not mean the page has loaded.

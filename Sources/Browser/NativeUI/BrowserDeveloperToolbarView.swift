@@ -7,7 +7,7 @@ import AppKit
 final class BrowserDeveloperToolbarView: NSView {
     // MARK: Internal
 
-    static let height: CGFloat = 40
+    static let height = BrowserSplitPaneLayout.developerBarHeight
 
     override var isFlipped: Bool { true }
 
@@ -23,13 +23,25 @@ final class BrowserDeveloperToolbarView: NSView {
     private let actions: [[BrowserNativeChromeButton]]
     private var separators = [NSView]()
 
+    private let paneID: String?
+
     // MARK: Private
+
+    private var visibleGroupCount: Int {
+        var available = bounds.width - 8 - 96
+        for (index, group) in actions.enumerated() {
+            available -= CGFloat(group.count) * BrowserChromeLayout.chromeButtonSize + (index == 0 ? 0 : 17)
+            if available < 0 { return index }
+        }
+        return actions.count
+    }
 
     private var tint: NSColor {
         model.selectedSpaceTheme?.palette?.accentFill ?? NSColor(white: 0.3, alpha: 1)
     }
 
-    init(model: BrowserChromeModel) {
+    init(model: BrowserChromeModel, paneID: String? = nil) {
+        self.paneID = paneID
         self.model = model
         func button(_ symbol: String, _ title: String, _ action: @escaping () -> Void) -> BrowserNativeChromeButton {
             BrowserNativeChromeButton(
@@ -37,13 +49,21 @@ final class BrowserDeveloperToolbarView: NSView {
                 title: title,
                 style: .chrome,
                 pressEffect: .compress,
-                action: action,
+                action: { [weak model] in
+                    if let paneID {
+                        model?.focusSplitPaneForBarAction(tabID: paneID)
+                        guard model?.selectedTabID == paneID else { return }
+                    }
+                    action()
+                },
             )
         }
         self.actions = [
             [button("link", BrowserStrings.tabCopyURLAction) { [weak model] in _ = model?.copySelectedTabLink() }],
             [
-                button("photo.artframe", BrowserStrings.captureInPortraitMode) {},
+                button("photo.artframe", BrowserStrings.captureInPortraitMode) { [weak model] in
+                    model?.beginPortraitCapture()
+                },
                 button("camera", BrowserCommands.captureArea.helpTitle) { [weak model] in model?.beginAreaCapture() },
             ],
             [
@@ -64,18 +84,21 @@ final class BrowserDeveloperToolbarView: NSView {
         ]
         super.init(frame: .zero)
         let portrait = actions[1][0]
+        let capture = portrait.onAction
         portrait.onAction = { [weak model, weak portrait] in
             model?.portraitCaptureAnchor = portrait
-            model?.beginPortraitCapture()
+            capture()
         }
         wantsLayer = true
         appearance = NSAppearance(named: .darkAqua)
         siteButton.isBordered = false
         siteButton.imagePosition = .imageOnly
-        siteButton.imageScaling = .scaleNone
+        siteButton.imageScaling = .scaleProportionallyDown
         siteButton.target = self
         siteButton.action = #selector(showSiteInfo)
-        siteButton.setAccessibilityIdentifier("browser.developer-toolbar.site")
+        siteButton.setAccessibilityIdentifier(
+            paneID.map { "browser.developer-toolbar.\($0).site" } ?? "browser.developer-toolbar.site",
+        )
         addSubview(siteButton)
         address.font = .monospacedSystemFont(ofSize: 13, weight: .medium)
         address.textColor = .white
@@ -94,34 +117,19 @@ final class BrowserDeveloperToolbarView: NSView {
         }
         setAccessibilityElement(true)
         setAccessibilityRole(.toolbar)
-        setAccessibilityIdentifier("browser.developer-toolbar")
+        setAccessibilityIdentifier(paneID.map { "browser.developer-toolbar.\($0)" } ?? "browser.developer-toolbar")
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func draw(_: NSRect) {
+        guard paneID == nil else { return }
         let path = NSBezierPath(
             roundedRect: bounds,
             xRadius: BrowserChromeLayout.leadingContentCornerRadius,
             yRadius: BrowserChromeLayout.leadingContentCornerRadius,
         )
-        tint.setFill()
-        path.fill()
-        path.addClip()
-        // Diagonal stripes mark the page as being in Developer Mode.
-        NSColor.white.withAlphaComponent(0.03).setFill()
-        let stripe: CGFloat = 26
-        var x = -bounds.height
-        while x < bounds.width {
-            let band = NSBezierPath()
-            band.move(to: NSPoint(x: x, y: bounds.height))
-            band.line(to: NSPoint(x: x + bounds.height, y: 0))
-            band.line(to: NSPoint(x: x + bounds.height + stripe, y: 0))
-            band.line(to: NSPoint(x: x + stripe, y: bounds.height))
-            band.close()
-            band.fill()
-            x += stripe * 2
-        }
+        drawBackground(in: path)
     }
 
     override func layout() {
@@ -130,28 +138,64 @@ final class BrowserDeveloperToolbarView: NSView {
         let barHeight = Self.height
         siteButton.frame = NSRect(x: 11, y: (barHeight - 24) / 2, width: 24, height: 24)
         var x = bounds.width - 8
-        var separatorIndex = separators.count - 1
+        // Leave room for the address on narrow panes. Keep Copy URL until the last group goes.
+        let visibleGroups = visibleGroupCount
         for (index, group) in actions.enumerated().reversed() {
+            let hidden = index >= visibleGroups
+            for button in group where button.isHidden != hidden {
+                button.isHidden = hidden
+            }
+            if index > 0 { separators[index - 1].isHidden = hidden }
+            if hidden { continue }
             for button in group.reversed() {
                 x -= size
                 button.frame = NSRect(x: x, y: (barHeight - size) / 2, width: size, height: size)
             }
             if index > 0 {
                 x -= 8
-                separators[separatorIndex].frame = NSRect(x: x, y: (barHeight - 16) / 2, width: 1, height: 16)
-                separatorIndex -= 1
+                separators[index - 1].frame = NSRect(x: x, y: (barHeight - 16) / 2, width: 1, height: 16)
                 x -= 9
             }
         }
         address.frame = NSRect(x: 38, y: (barHeight - 17) / 2, width: max(x - 46, 0), height: 17)
     }
 
+    override func mouseDown(with event: NSEvent) {
+        if let paneID {
+            model.focusSplitPaneForBarAction(tabID: paneID)
+        } else {
+            super.mouseDown(with: event)
+        }
+    }
+
+    func drawBackground(in path: NSBezierPath) {
+        let bounds = path.bounds
+        tint.setFill()
+        path.fill()
+        path.addClip()
+        // Diagonal stripes mark the page as being in Developer Mode.
+        NSColor.white.withAlphaComponent(0.03).setFill()
+        let stripe: CGFloat = 26
+        var x = bounds.minX - bounds.height
+        while x < bounds.maxX {
+            let band = NSBezierPath()
+            band.move(to: NSPoint(x: x, y: bounds.maxY))
+            band.line(to: NSPoint(x: x + bounds.height, y: bounds.minY))
+            band.line(to: NSPoint(x: x + bounds.height + stripe, y: bounds.minY))
+            band.line(to: NSPoint(x: x + stripe, y: bounds.maxY))
+            band.close()
+            band.fill()
+            x += stripe * 2
+        }
+    }
+
     func refresh() {
-        let urlString = model.currentTab?.urlString ?? ""
+        let tab = paneID.map { id in model.tabs.first { $0.id == id } } ?? model.currentTab
+        let urlString = tab?.urlString ?? ""
         if address.stringValue != urlString {
             address.stringValue = urlString
         }
-        let security = model.currentTab?.security ?? .none
+        let security = tab?.security ?? .none
         let symbol =
             switch security {
             case .secure: "lock.fill"
@@ -169,9 +213,17 @@ final class BrowserDeveloperToolbarView: NSView {
                 ? BrowserStrings.siteControlSecure
                 : security == .none ? BrowserStrings.siteControlCenterAction : BrowserStrings.siteControlNotSecure,
         )
-        siteButton.isEnabled = model.currentTab != nil
+        siteButton.isEnabled = tab != nil
         needsDisplay = true
     }
 
-    @objc private func showSiteInfo() { onShowSiteInfo() }
+    @objc private func showSiteInfo() {
+        if let paneID {
+            model.focusSplitPaneForBarAction(tabID: paneID)
+            guard model.selectedTabID == paneID else { return }
+            model.openExtensionsControlCenter()
+        } else {
+            onShowSiteInfo()
+        }
+    }
 }

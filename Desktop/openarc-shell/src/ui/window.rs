@@ -315,6 +315,7 @@ pub use list_commands::{
 pub(crate) use auto_archive::expiry_scheduling_state;
 mod control;
 mod chat_panel;
+mod developer_toolbar;
 mod chat_view;
 pub(crate) use chat_view::key_bindings as chat_view_key_bindings;
 #[cfg(target_os = "macos")]
@@ -3927,6 +3928,11 @@ impl Render for BrowserWindow {
         // A page in fullscreen fills the window alone: no sidebar, Library, bars or panels around it.
         self.follow_page_fullscreen(window);
         let page_fullscreen = self.is_page_fullscreen();
+        let split = self.visible_split();
+        self.bars.developer = !page_fullscreen
+            && self.space_draft.is_none()
+            && split.is_none()
+            && self.session.shown_tab().is_some_and(|tab| site_controls::developer_mode_on(tab.url()) == Some(true));
         let hidden = if page_fullscreen { 1. } else { self.sidebar_hidden.value() };
         let moving = !page_fullscreen && self.sidebar_hidden.is_running();
         if moving {
@@ -4092,15 +4098,15 @@ impl Render for BrowserWindow {
             gpui::size(content_width, window.viewport_size().height - self.page_top() - inset),
         );
         // The page's top moves the window while nothing lies above it (`pageTopDragRegion`).
-        let page_top_strip = (crate::ui::settings::prefs::flag(
-            crate::ui::settings::prefs::key::WINDOW_DRAGGING_FROM_PAGE_TOP,
-            true,
-        ) && !window.is_fullscreen()
-            && !self.shows_site_toolbar()
-            && !self.shows_bookmarks_bar()
-            && self.displayed_split().is_none()
-            && self.shown_page().is_some())
-        .then(|| gpui::Bounds::new(page_frame.origin, gpui::size(content_width, px(window_drag::PAGE_TOP_STRIP))));
+        let page_top_strip =
+            (crate::ui::settings::prefs::flag(crate::ui::settings::prefs::key::WINDOW_DRAGGING_FROM_PAGE_TOP, true)
+                && !window.is_fullscreen()
+                && !self.shows_site_toolbar()
+                && !self.shows_bookmarks_bar()
+                && !self.bars.developer
+                && split.is_none()
+                && self.shown_page().is_some())
+            .then(|| gpui::Bounds::new(page_frame.origin, gpui::size(content_width, px(window_drag::PAGE_TOP_STRIP))));
         window_drag::set_page_top(window, page_top_strip);
         sidebar_drag::forget_sidebar_bounds(window);
         if self.background_mode != Some((blurred, theme.dark)) {
@@ -4291,12 +4297,9 @@ impl Render for BrowserWindow {
                     cx,
                 ))
             })
-            // An expanded pane shows as a page alone, without its bar.
             .child(
-                match self.displayed_split().filter(|_| {
-                    !page_fullscreen && self.expanded_split_pane.is_none()
-                        || self.expanded_split_pane != self.session.shown_tab().map(|tab| tab.id().to_owned())
-                }) {
+                // An expanded pane shows as a page alone, without its split bar.
+                match split {
                     Some(group) => {
                         let height = window.viewport_size().height - self.page_top() - theme::CONTENT_EDGE_INSET;
                         self.split_area = Some(gpui::Bounds::new(
@@ -4352,7 +4355,12 @@ impl Render for BrowserWindow {
                             .into_any_element()
                     }
                     None => {
-                        window.set_titlebar_opaque_rect(None);
+                        window.set_titlebar_opaque_rect(self.bars.developer.then(|| {
+                            gpui::Bounds::new(
+                                point(content_left, self.page_top() - px(developer_toolbar::HEIGHT)),
+                                gpui::size(content_width, px(developer_toolbar::HEIGHT)),
+                            )
+                        }));
                         let height = window.viewport_size().height - self.page_top() - theme::CONTENT_EDGE_INSET;
                         self.split_area = Some(gpui::Bounds::new(
                             point(content_left, self.page_top()),
@@ -4421,6 +4429,13 @@ impl Render for BrowserWindow {
             // The site toolbar and the bookmarks bar over the page, along its frame.
             .children(self.render_site_toolbar(content_left, content_width, &theme, window, cx))
             .children(self.render_bookmarks_bar(content_left, content_width, &theme, window, cx))
+            .when(self.bars.developer, |root| {
+                let Some(tab) = self.session.shown_tab() else { return root };
+                let height = px(developer_toolbar::HEIGHT);
+                let frame =
+                    gpui::Bounds::new(point(content_left, self.page_top() - height), gpui::size(content_width, height));
+                root.child(self.render_developer_bar(tab.id(), frame, false, window, cx))
+            })
             .children(self.render_toolbar_palette(&theme, window, cx))
             .children(self.render_bookmark_panels(&theme, window, cx))
             .children(self.render_page_drop(cx))
