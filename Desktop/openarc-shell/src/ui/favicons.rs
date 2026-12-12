@@ -337,7 +337,7 @@ pub(crate) fn encode_png(image: image::DynamicImage, side: u32) -> Option<Vec<u8
     Some(png)
 }
 
-/// Fetches an icon's address off the main thread (macOS).
+/// Fetches an icon's address off the main thread.
 pub async fn fetch(icon_url: String, executor: gpui::BackgroundExecutor) -> Option<Vec<u8>> {
     executor.spawn(async move { openarc_native::fetch(&icon_url) }).await
 }

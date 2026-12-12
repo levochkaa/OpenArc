@@ -11,13 +11,13 @@ pub mod bookmarks;
 #[cfg(target_os = "linux")]
 mod default_browser_linux;
 #[cfg(windows)]
+mod default_browser_windows;
+#[cfg(windows)]
 mod files_windows;
 #[cfg(windows)]
 pub mod share_windows;
 #[cfg(any(target_os = "linux", test))]
 mod trash_linux;
-#[cfg(windows)]
-mod default_browser_windows;
 #[cfg(windows)]
 pub use default_browser_windows::app_id;
 #[cfg(target_os = "macos")]
@@ -534,8 +534,8 @@ pub unsafe fn perform_close(view: *mut std::ffi::c_void) {
     unsafe { ffi::oa_native_perform_close(view) }
 }
 
-/// Fetches an address and waits for it (macOS, through the system's URL loading): the body of a successful answer.
-/// Call it off the main thread. None elsewhere for now.
+/// Fetches an address and waits for it (the system's URL loading on macOS; elsewhere `request` for a web address and
+/// the address's own bytes for a `data:` one): the body of a successful answer. Call it off the main thread.
 pub fn fetch(url: &str) -> Option<Vec<u8>> {
     #[cfg(target_os = "macos")]
     {
@@ -553,9 +553,66 @@ pub fn fetch(url: &str) -> Option<Vec<u8>> {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = url;
-        None
+        if let Some(data) = data_url_bytes(url) {
+            return Some(data);
+        }
+        if !(url.starts_with("http://") || url.starts_with("https://")) {
+            return None;
+        }
+        request("GET", url, &[], None).filter(|(status, _)| (200..300).contains(status)).map(|(_, body)| body)
     }
+}
+
+/// The bytes a `data:` address holds, base64 or percent-encoded, as the system's URL loading reads one.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+fn data_url_bytes(url: &str) -> Option<Vec<u8>> {
+    let rest = url.get(..5).filter(|scheme| scheme.eq_ignore_ascii_case("data:")).map(|_| &url[5..])?;
+    let (header, payload) = rest.split_once(',')?;
+    let decoded = percent_decode(payload);
+    if !header.to_ascii_lowercase().ends_with(";base64") {
+        return Some(decoded);
+    }
+    let mut bytes = Vec::with_capacity(decoded.len() * 3 / 4);
+    let (mut buffer, mut bits) = (0u32, 0);
+    for byte in decoded {
+        let value = match byte {
+            b'A'..=b'Z' => byte - b'A',
+            b'a'..=b'z' => byte - b'a' + 26,
+            b'0'..=b'9' => byte - b'0' + 52,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
+            b'=' => break,
+            b' ' | b'\t' | b'\r' | b'\n' => continue,
+            _ => return None,
+        };
+        buffer = buffer << 6 | value as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            bytes.push((buffer >> bits) as u8);
+        }
+    }
+    Some(bytes)
+}
+
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+fn percent_decode(text: &str) -> Vec<u8> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        let hex = |at: usize| bytes.get(at).and_then(|byte| (*byte as char).to_digit(16));
+        if bytes[index] == b'%'
+            && let (Some(high), Some(low)) = (hex(index + 1), hex(index + 2))
+        {
+            out.push((high * 16 + low) as u8);
+            index += 3;
+        } else {
+            out.push(bytes[index]);
+            index += 1;
+        }
+    }
+    out
 }
 
 /// Sends an HTTP request and waits for it, through the system's URL loading on macOS, WinHTTP on Windows and libcurl
@@ -1622,5 +1679,19 @@ pub fn haptic_level_change() {
     // SAFETY: no arguments; AppKit's shared performer.
     unsafe {
         ffi::oa_native_haptic_level_change()
+    }
+}
+
+#[cfg(test)]
+mod data_url_tests {
+    use super::data_url_bytes;
+
+    #[test]
+    fn reads_a_data_address() {
+        assert_eq!(data_url_bytes("data:image/png;base64,aGVsbG8="), Some(b"hello".to_vec()));
+        assert_eq!(data_url_bytes("DATA:text/plain;base64,aGk"), Some(b"hi".to_vec()));
+        assert_eq!(data_url_bytes("data:image/svg+xml,<svg fill='%23f00'/>"), Some(b"<svg fill='#f00'/>".to_vec()));
+        assert_eq!(data_url_bytes("https://example.com/icon.png"), None);
+        assert_eq!(data_url_bytes("data:;base64,!!"), None);
     }
 }
