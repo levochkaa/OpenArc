@@ -115,6 +115,14 @@ struct BrowserEngineChoiceTests {
         #expect(BrowserEngineChoice.disabledChromeFeatures.contains("UseSCContentSharingPicker"))
     }
 
+    @Test(arguments: [false, true]) func iCloudKeychainPasskeysWaitForTheEntitlement(entitled: Bool) {
+        let disabled = BrowserEngineChoice.disabledFeatures(passkeysEntitled: entitled)
+        for feature in BrowserEngineChoice.iCloudKeychainPasskeyFeatures {
+            #expect(disabled.contains(feature) == !entitled)
+        }
+        #expect(disabled.contains("UseSCContentSharingPicker"))
+    }
+
     @Test func theLaunchsFeatureListsJoinTheEnginesOwn() {
         let arguments = BrowserEngineChoice.chromeArguments(
             executablePath: "OpenArc",

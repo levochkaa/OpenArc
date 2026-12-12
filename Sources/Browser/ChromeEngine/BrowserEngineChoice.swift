@@ -1,6 +1,7 @@
 // BrowserEngineChoice.swift
 
 import Foundation
+import Security
 
 // MARK: - BrowserEngine
 
@@ -64,8 +65,10 @@ import Foundation
     /// OpenArc's profiles stay loaded until it quits.
     /// A dangling `Unretained` pointer is reported, not a crash: Chrome ships that mode through its field
     /// trials, which this build has none of, and the parameter's own default stops the whole browser.
-    /// Passkeys are saved in OpenArc's keychain group: iCloud Keychain needs Apple's browser entitlement, and
-    /// Chromium, refused, would fall back to a phone's QR code.
+    /// Passkeys are saved in OpenArc's keychain group unless the app carries Apple's browser passkey entitlement
+    /// (`hasBrowserPasskeyEntitlement`): without it iCloud Keychain refuses Chromium, which would fall back to a
+    /// phone's QR code, so its iCloud Keychain features stay off; with it they stay on and new passkeys go to
+    /// iCloud Keychain (docs/passkeys.md).
     /// A page's screen share goes through OpenArc's own picker: from Chromium 160 on macOS 26.4 and later, Chrome
     /// captures a screen or window only through a session of the system's sharing picker, so the source OpenArc's
     /// picker names would not start.
@@ -73,21 +76,34 @@ import Foundation
         "DisableTabDiscarding",
         "PartitionAllocUnretainedDanglingPtr:mode/dump_without_crashing",
     ]
-    static let disabledChromeFeatures = [
-        "UrgentPageDiscarding",
-        "DestroyProfileOnBrowserClose",
+    /// Chromium's features that make iCloud Keychain the place for new passkeys.
+    static let iCloudKeychainPasskeyFeatures = [
         "WebAuthenticationICloudKeychainForGoogle",
         "WebAuthenticationICloudKeychainForActiveWithDrive",
         "WebAuthenticationICloudKeychainForActiveWithoutDrive",
         "WebAuthenticationICloudKeychainForInactiveWithDrive",
         "WebAuthenticationICloudKeychainForInactiveWithoutDrive",
-        "UseSCContentSharingPicker",
     ]
+
+    /// The entitlement Apple grants browsers for passkeys in iCloud Keychain
+    /// (`ASAuthorizationWebBrowserPublicKeyCredentialManager`).
+    static let browserPasskeyEntitlement = "com.apple.developer.web-browser.public-key-credential"
+
+    /// Whether this process was signed with `browserPasskeyEntitlement` set to true.
+    static let hasBrowserPasskeyEntitlement: Bool = {
+        guard let task = SecTaskCreateFromSelf(nil) else { return false }
+        let value = SecTaskCopyValueForEntitlement(task, browserPasskeyEntitlement as CFString, nil)
+        return (value as? Bool) == true
+    }()
 
     /// The engine the app's pages open on now, and the switch of the pages to another one, which returns false
     /// when this process cannot run it. BrowserApplicationController connects both to the engine bridge.
     @MainActor static var activeEngineProvider: () -> BrowserEngine = { .chrome }
     @MainActor static var pageEngineActivator: (BrowserEngine) -> Bool = { _ in false }
+
+    static var disabledChromeFeatures: [String] {
+        disabledFeatures(passkeysEntitled: hasBrowserPasskeyEntitlement)
+    }
 
     static var isChromeEngineAvailable: Bool {
         frameworkBinaryPath(bundlePath: Bundle.main.bundlePath) != nil
@@ -113,6 +129,12 @@ import Foundation
 
     static var availableEngines: [BrowserEngine] {
         availableEngines(chromeEngineAvailable: isChromeEngineAvailable, ladybirdAvailable: isLadybirdEngineAvailable)
+    }
+
+    static func disabledFeatures(passkeysEntitled: Bool) -> [String] {
+        ["UrgentPageDiscarding", "DestroyProfileOnBrowserClose"]
+            + (passkeysEntitled ? [] : iCloudKeychainPasskeyFeatures)
+            + ["UseSCContentSharingPicker"]
     }
 
     /// The engine the user chose, whatever this build carries: Ladybird or WebKit while its toggle is on, else the
