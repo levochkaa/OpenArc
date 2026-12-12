@@ -1679,6 +1679,23 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
 
 ### Over the page
 
+- Peek and small windows handle ⇧⌘C and ⌥⇧⌘C in `page_link.rs`. Both shortcuts remove tracking parameters. Markdown
+  uses the panel title. A blank panel leaves the clipboard alone. The `copy-panel-*` and `copy-small-*` steps
+  compare both implementations to the expected links on separate private pasteboards.
+- `window/page_note.rs` offers Undo after archiving, Go to Space after a move, and Show for a background tab. Chrome
+  on macOS reports `PageEvent::KeyOffered`. If a page keeps a shortcut for 0.6 seconds, the note offers Edit
+  Shortcut. Check `note-archived-undo`, `note-moved`, `shortcut-kept`.
+- Command-click (Control-click on Windows and Linux) or middle-click Back or Forward to open a history entry in a
+  background tab. Command-click or Control-click Reload to duplicate the tab. Check `nav-click-back` and
+  `nav-click-reload` (Windows and Linux).
+- Paste URL as New Tab (⌥⌘V) and sidebar text drops resolve an address or search. Patch 0042 delivers
+  `ExternalLinks` on Windows and X11. Check `paste-url-new-tab` and `sidebar-text-drop`.
+- Shift-Delete or the × removes a visited page from command bar suggestions until the next visit. Check
+  `suggestion-remove-typed` and `suggestion-removed`.
+- `SmallWindowSource` keeps the original session store and Space. A manual close or timeout archives the final page
+  there. Sign-in, incognito and handoff to a tab skip the archive. Check `small-window-archive-closed` and
+  `small-window-archive-section`.
+
 - Find in page (`BrowserFindBarNSView`), the tab switcher (⌃Tab, `BrowserTabSwitcherNSView`), link status pill
   (`BrowserLinkStatusView`, 0.45 s delay, 0.2 s in), the page loading bar (pulse and highlight cycle, spring open, 0.33 s close), the mini
   player (0.2 s grow, 0.17 s shrink), Capture Area and the capture card, the update toast (spring 0.6 / 0.4, open
