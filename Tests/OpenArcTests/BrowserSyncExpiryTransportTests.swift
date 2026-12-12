@@ -1,7 +1,6 @@
 // BrowserSyncExpiryTransportTests.swift
 
 import Foundation
-import Synchronization
 import Testing
 
 // MARK: - BrowserSyncExpiryTransportTests
@@ -195,7 +194,7 @@ private final class ExpiryURLProtocol: URLProtocol, @unchecked Sendable {
         var requests = [URLRequest]()
     }
 
-    static let state = Mutex(State(response: Data()))
+    static let state = BrowserMutex(State(response: Data()))
 
     override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "expiry-transport.example" }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }

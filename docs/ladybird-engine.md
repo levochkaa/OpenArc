@@ -165,6 +165,8 @@ The Mac's framework builds on the Mac, so `script/ladybird_engine.sh` builds the
 | Package | `./script/ladybird_engine.sh package` | Puts `OpenArc Ladybird.framework` together in `~/ladybird-engine/dist`: the layer, helpers, libraries, resources and licenses, with their load paths set for the framework, signed ad hoc. |
 | Copy | `./script/ladybird_engine.sh pull` | Copies it to `ThirdParty/ladybird-engine/export` of the primary checkout. |
 
+Ladybird's build sets macOS 14.4 as its minimum (`CMAKE_OSX_DEPLOYMENT_TARGET` in its `CMakeLists.txt`), above the app's 13.0. The app reads it from the framework's binary and leaves Ladybird out on older systems ([engine-switching.md](engine-switching.md)); the `ladybird` edition requires it ([releasing.md](releasing.md#editions)).
+
 `all` runs every step. Then `./build.sh build` stages the framework (`script/stage_engines.sh`; it also goes into
 a bundle without Chromium, `OPENARC_STAGE_CHROMIUM=0`; `OPENARC_STAGE_LADYBIRD_ENGINE=0` leaves it out) and signs its
 libraries, helpers and the framework with the app's identity; `script/sign_release_app.sh` signs them for release.

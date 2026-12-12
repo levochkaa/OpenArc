@@ -5,8 +5,6 @@ import Foundation
 /// Keeps AppKit's ordinary undo stack and responder routing. Tab operations
 /// preflight outside Foundation because a page may asynchronously cancel Close.
 @MainActor final class BrowserTabUndoManager: UndoManager {
-    // MARK: Internal
-
     struct Action {
         let name: String
         let perform: @MainActor (@escaping @MainActor (Outcome) -> Void) -> Void
@@ -91,7 +89,14 @@ import Foundation
 
     /// Foundation owns this metadata and the unique target with the registration.
     /// Keeping its key internal also permits inspecting/removing a specific entry.
-    static let tabActionKey = UndoManager.UserInfoKey(rawValue: "browser.tabUndo.action")
+    @available(macOS 15.0, *) static let tabActionKey = UndoManager.UserInfoKey(rawValue: "browser.tabUndo.action")
+
+    /// Before macOS 15 an entry carries no metadata: a tab action's name ends in this separator and its marker's
+    /// token, which the names AppKit reads leave out.
+    private static let tokenSeparator: Character = "\u{1F}"
+
+    override var undoActionName: String { displayName(super.undoActionName) }
+    override var redoActionName: String { displayName(super.redoActionName) }
 
     override var canUndo: Bool {
         if isInvokingFoundation {
@@ -121,12 +126,22 @@ import Foundation
     private var prepared: Prepared?
     private var isInvokingFoundation = false
     private var deferredActions = [Action]()
+    /// The markers by their tokens, before macOS 15; Foundation's entries keep them alive.
+    private let useActionMetadata: Bool
+    private let markersByToken = NSMapTable<NSString, Marker>.strongToWeakObjects()
 
     var isTabTransitionPending: Bool { pending != nil }
 
     /// Name of the tab action Undo would perform next, or nil when the top of
     /// the stack is text editing or another transition is running.
     var undoTabActionName: String? { pending == nil ? marker(on: .undo)?.action.name : nil }
+
+    // MARK: Internal
+
+    init(useActionMetadata: Bool = true) {
+        self.useActionMetadata = useActionMetadata
+        super.init()
+    }
 
     override func undo() { perform(.undo) }
     override func redo() { perform(.redo) }
@@ -182,8 +197,20 @@ import Foundation
         endUndoGrouping()
     }
 
+    private func displayName(_ name: String) -> String {
+        guard let separator = name.lastIndex(of: Self.tokenSeparator),
+              markersByToken.object(forKey: String(name[name.index(after: separator)...]) as NSString) != nil
+        else { return name }
+        return String(name[..<separator])
+    }
+
     private func marker(on direction: Direction) -> Marker? {
-        switch direction {
+        guard #available(macOS 15.0, *), useActionMetadata else {
+            let name = direction == .undo ? super.undoActionName : super.redoActionName
+            guard let separator = name.lastIndex(of: Self.tokenSeparator) else { return nil }
+            return markersByToken.object(forKey: String(name[name.index(after: separator)...]) as NSString)
+        }
+        return switch direction {
         case .undo: undoActionUserInfoValue(forKey: Self.tabActionKey) as? Marker
         case .redo: redoActionUserInfoValue(forKey: Self.tabActionKey) as? Marker
         }
@@ -259,8 +286,14 @@ import Foundation
                 installMarker(inverse)
             }
         }
-        setActionName(action.name)
-        setActionUserInfoValue(marker, forKey: Self.tabActionKey)
+        if #available(macOS 15.0, *), useActionMetadata {
+            setActionName(action.name)
+            setActionUserInfoValue(marker, forKey: Self.tabActionKey)
+        } else {
+            let token = UUID().uuidString
+            markersByToken.setObject(marker, forKey: token as NSString)
+            setActionName(action.name + String(Self.tokenSeparator) + token)
+        }
     }
 
     private func flushDeferredActions() {

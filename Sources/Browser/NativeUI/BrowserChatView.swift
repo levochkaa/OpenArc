@@ -778,7 +778,7 @@ final class BrowserChatComposer: BrowserNativeSurface, NSTextViewDelegate {
         effortButton.isHidden = levels.isEmpty
         effortButton.title = thinkingLevel.map(Self.effortTitle) ?? ""
         effortButton.menuItems = { [weak self] in
-            [NSMenuItem.sectionHeader(title: BrowserStrings.chatEffort)] + levels.map { level in
+            [NSMenuItem.browserSectionHeader(title: BrowserStrings.chatEffort)] + levels.map { level in
                 let item = BrowserNativeMenuItem(Self.effortTitle(level)) { self?.onSelectThinkingLevel(level) }
                 item.state = level == thinkingLevel ? .on : .off
                 return item

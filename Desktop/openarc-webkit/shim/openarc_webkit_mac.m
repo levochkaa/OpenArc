@@ -165,7 +165,13 @@ static WKWebsiteDataStore* DataStore(NSString* profileKey) {
   }
   WKWebsiteDataStore* store = g_stores[identifier];
   if (!store) {
-    store = [WKWebsiteDataStore dataStoreForIdentifier:identifier];
+    if (@available(macOS 14.0, *)) {
+      store = [WKWebsiteDataStore dataStoreForIdentifier:identifier];
+    } else {
+      // macOS 13 keeps one persistent store per app: another profile's pages get their own store for this run, so
+      // they never share its cookies, and sign in again after a restart.
+      store = WKWebsiteDataStore.nonPersistentDataStore;
+    }
     g_stores[identifier] = store;
   }
   return store;

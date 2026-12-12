@@ -210,10 +210,17 @@ impl EngineSetup {
         let binary = |framework: &str, name: &str| {
             frameworks.as_ref().map(|frameworks| frameworks.join(framework).join(name)).filter(|path| path.exists())
         };
-        let ladybird = binary("OpenArc Ladybird.framework", "OpenArc Ladybird");
+        // An engine built for a newer macOS than this one is left out, as when the bundle lacks it.
+        let ladybird =
+            binary("OpenArc Ladybird.framework", "OpenArc Ladybird").filter(|path| crate::platform::can_load(path));
         let chrome = frameworks.as_ref().is_some_and(|frameworks| {
             std::fs::read_dir(frameworks.join("OpenArc Framework.framework/Versions")).is_ok_and(|mut versions| {
-                versions.any(|version| version.is_ok_and(|version| version.path().join("OpenArc Framework").exists()))
+                versions.any(|version| {
+                    version.is_ok_and(|version| {
+                        let binary = version.path().join("OpenArc Framework");
+                        binary.exists() && crate::platform::can_load(&binary)
+                    })
+                })
             })
         });
         Self {

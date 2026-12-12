@@ -3,7 +3,6 @@
 import AppKit
 import Foundation
 import GRDB
-import Synchronization
 import Testing
 
 // MARK: - BrowserAccountDeletionTests
@@ -355,7 +354,7 @@ private final class DeletionURLProtocol: URLProtocol, @unchecked Sendable {
         var requests = [Recorded]()
     }
 
-    private static let state = Mutex(State())
+    private static let state = BrowserMutex(State())
 
     // MARK: Internal
 

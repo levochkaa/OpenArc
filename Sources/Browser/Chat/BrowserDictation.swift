@@ -4,6 +4,9 @@ import AVFAudio
 import Foundation
 import Security
 import Speech
+#if os(macOS)
+    import AVFoundation
+#endif
 
 // MARK: - BrowserDictationEngine
 
@@ -11,6 +14,20 @@ import Speech
 enum BrowserDictationEngine: String, CaseIterable {
     case system
     case openAI
+
+    /// The engines Settings offers: macOS's own transcriber needs macOS 26.
+    static var offeredHere: [BrowserDictationEngine] {
+        isSystemAvailable ? allCases : [.openAI]
+    }
+
+    static var isSystemAvailable: Bool {
+        guard #available(macOS 26.0, *) else { return false }
+        #if os(macOS)
+            return BrowserSystemVersion.isAtLeast(26)
+        #else
+            return true
+        #endif
+    }
 }
 
 // MARK: - BrowserDictationConfiguration
@@ -32,14 +49,13 @@ struct BrowserDictationConfiguration: Equatable {
     var openAIKey: String?
 
     /// The transcriber these settings ask for.
+    /// Before macOS 26 there is no transcriber of macOS's own, and Whisper takes its place.
     func transcriber() throws -> any BrowserDictationTranscriber {
-        switch engine {
-        case .system:
+        if engine == .system, #available(macOS 26.0, *), BrowserDictationEngine.isSystemAvailable {
             return BrowserSystemDictationTranscriber(language: language)
-        case .openAI:
-            guard let openAIKey, !openAIKey.isEmpty else { throw Failure.missingKey }
-            return BrowserWhisperTranscriber(apiKey: openAIKey, language: language)
         }
+        guard let openAIKey, !openAIKey.isEmpty else { throw Failure.missingKey }
+        return BrowserWhisperTranscriber(apiKey: openAIKey, language: language)
     }
 }
 
@@ -111,7 +127,7 @@ protocol BrowserDictationTranscriber: Sendable {
 // MARK: - BrowserSystemDictationTranscriber
 
 /// macOS's own dictation, on the Mac: the first time for a language, macOS downloads its model.
-struct BrowserSystemDictationTranscriber: BrowserDictationTranscriber {
+@available(macOS 26.0, *) struct BrowserSystemDictationTranscriber: BrowserDictationTranscriber {
     enum Failure: LocalizedError {
         case unsupportedLanguage(String)
 
@@ -266,9 +282,20 @@ struct BrowserWhisperTranscriber: BrowserDictationTranscriber {
         }
     }
 
+    private nonisolated static func requestMicrophone() async -> Bool {
+        if #available(macOS 14.0, *) {
+            return await AVAudioApplication.requestRecordPermission()
+        }
+        #if os(macOS)
+            return await AVCaptureDevice.requestAccess(for: .audio)
+        #else
+            return false
+        #endif
+    }
+
     /// Asks for the microphone the first time, then starts recording.
     func start() async throws {
-        guard await AVAudioApplication.requestRecordPermission() else { throw Failure.microphoneDenied }
+        guard await Self.requestMicrophone() else { throw Failure.microphoneDenied }
         let engine = AVAudioEngine()
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
@@ -368,7 +395,10 @@ private final class BrowserDictationFileWriter: @unchecked Sendable {
     func close() {
         lock.lock()
         defer { lock.unlock() }
-        file?.close()
+        // Before macOS 15 the file closes when it goes.
+        if #available(macOS 15.0, *) {
+            file?.close()
+        }
         file = nil
     }
 }

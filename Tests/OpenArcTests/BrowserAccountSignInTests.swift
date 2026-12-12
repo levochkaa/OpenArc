@@ -2,7 +2,6 @@
 
 import CryptoKit
 import Foundation
-import Synchronization
 import Testing
 
 // MARK: - BrowserAccountSignInTests
@@ -324,7 +323,7 @@ private final class SignInURLProtocol: URLProtocol, @unchecked Sendable {
         var request: URLRequest?
     }
 
-    private static let state = Mutex(State())
+    private static let state = BrowserMutex(State())
 
     // MARK: Internal
 

@@ -66,21 +66,43 @@ import CoreMedia
         super.init()
         display.videoGravity = .resizeAspect
         display.backgroundColor = NSColor.clear.cgColor
-        synchronizer.addRenderer(display.sampleBufferRenderer)
+        let videoRenderer = Self.videoRenderer(of: display)
+        synchronizer.addRenderer(videoRenderer)
         synchronizer.addRenderer(audio)
-        self.videoLane = BrowserProtectedVideoLane(renderer: display.sampleBufferRenderer, isVideo: true)
+        self.videoLane = BrowserProtectedVideoLane(renderer: videoRenderer, isVideo: true)
         self.audioLane = BrowserProtectedVideoLane(renderer: audio, isVideo: false)
         view.displayLayer = display
+        let (failure, errorKey): (Notification.Name, String) =
+            if #available(macOS 14.0, *) {
+                (
+                    AVSampleBufferVideoRenderer.didFailToDecodeNotification,
+                    AVSampleBufferVideoRenderer.didFailToDecodeNotificationErrorKey,
+                )
+            } else {
+                (
+                    .AVSampleBufferDisplayLayerFailedToDecode,
+                    AVSampleBufferDisplayLayerFailedToDecodeNotificationErrorKey,
+                )
+            }
         self.decodeFailure = NotificationCenter.default.addObserver(
-            forName: AVSampleBufferVideoRenderer.didFailToDecodeNotification,
-            object: display.sampleBufferRenderer,
+            forName: failure,
+            object: videoRenderer,
             queue: .main,
         ) { notification in
-            let error = notification.userInfo?[AVSampleBufferVideoRenderer.didFailToDecodeNotificationErrorKey]
+            let error = notification.userInfo?[errorKey]
             protectedVideoLog.error("Video decode failed: \(String(describing: error), privacy: .public)")
         }
         self.ticker = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
+        }
+    }
+
+    /// The layer's video renderer from macOS 14; before it the layer renders its samples itself.
+    private static func videoRenderer(of display: AVSampleBufferDisplayLayer) -> any AVQueuedSampleBufferRendering {
+        if #available(macOS 14.0, *) {
+            display.sampleBufferRenderer
+        } else {
+            display
         }
     }
 
@@ -213,7 +235,11 @@ import CoreMedia
         synchronizer.rate = 0
         videoLane.stop()
         audioLane.stop()
-        display.sampleBufferRenderer.flush(removingDisplayedImage: true) {}
+        if #available(macOS 14.0, *) {
+            display.sampleBufferRenderer.flush(removingDisplayedImage: true) {}
+        } else {
+            display.flushAndRemoveImage()
+        }
         audio.flush()
         buffers.removeAll()
         view.removeFromSuperview()

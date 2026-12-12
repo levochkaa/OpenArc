@@ -2,7 +2,6 @@
 
 import Foundation
 import os
-import Synchronization
 
 // MARK: - BrowserPageEngine
 
@@ -68,7 +67,7 @@ extension BrowserPageEngine {
     // MARK: Private
 
     /// The Rust core (`page_engine`) decides; it holds the settings until one changes.
-    private static let cachedPolicy = Mutex<CorePageEnginePolicy?>(nil)
+    private static let cachedPolicy = BrowserMutex<CorePageEnginePolicy?>(nil)
 
     nonisolated(unsafe) static var userDefaults = UserDefaults.standard {
         didSet { invalidatePolicy() }

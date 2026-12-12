@@ -12,6 +12,8 @@ Settings ▸ General ▸ Engine (Chrome, WebKit, Ladybird — whichever the bund
 | WebKit | Ladybird, back to WebKit | the Chrome engine |
 | Ladybird | WebKit, back to Ladybird | the Chrome engine |
 
+An engine whose framework needs a newer macOS than the Mac's counts as missing: `BrowserEngineChoice.frameworkBinaryPath` and `ladybirdFrameworkBinaryPath` read the version from the binary's build version load command (`core_macho_minimum_system_version`) and return nil, so the pop-up, the launch and the loaders leave it out, as for a bundle without it. Ladybird needs macOS 14.4; the Chrome engine and WebKit run on the app's macOS 13. The GPUI shell checks the same way (`platform::can_load`). `OPENARC_SYSTEM_VERSION=13.0` makes both behave as on that macOS ([BrowserSystemVersion](../Sources/Browser/BrowserSystemVersion.swift)).
+
 `--openarc-engine=` sets the launch engine for one launch; `cef` (the Chromium engine in earlier versions) maps to `chrome`.
 
 ## Shape

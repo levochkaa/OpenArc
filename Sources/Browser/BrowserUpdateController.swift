@@ -44,9 +44,10 @@ import Sparkle
         BrowserHostedService.isEnabled ? preferencesStore.updateChannel : .stable
     }
 
-    /// Like the channel, only the server serves another edition.
+    /// Like the channel, only the server serves another edition, and only one this Mac runs.
     private var updateEdition: BrowserEdition {
-        BrowserHostedService.isEnabled ? preferencesStore.updateEdition : .current
+        let chosen = preferencesStore.updateEdition
+        return BrowserHostedService.isEnabled && chosen.runsHere ? chosen : .current
     }
 
     private var configuredFeedURL: URL? {

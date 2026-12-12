@@ -82,7 +82,8 @@ import Foundation
     }
 
     static func gpuiShellAvailable(bundlePath: String, fileManager: FileManager = .default) -> Bool {
-        fileManager.fileExists(atPath: libraryPath(bundlePath: bundlePath))
+        let path = libraryPath(bundlePath: bundlePath)
+        return fileManager.fileExists(atPath: path) && BrowserSystemVersion.canLoad(binaryAt: path)
     }
 
     /// For main(): the interface this launch draws with. A GPUI choice in a build without the shell is logged.

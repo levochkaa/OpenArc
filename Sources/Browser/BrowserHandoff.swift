@@ -32,7 +32,9 @@ import AppKit
         activity.isEligibleForSearch = false
         activity.needsSave = true
         // Siri reads the page this names when asked about what is on the screen.
-        activity.appEntityIdentifier = tabID.map { EntityIdentifier(for: BrowserPageEntity.self, identifier: $0) }
+        if #available(macOS 15.2, *) {
+            activity.appEntityIdentifier = tabID.map { EntityIdentifier(for: BrowserPageEntity.self, identifier: $0) }
+        }
         if window.userActivity !== activity {
             window.userActivity = activity
         }

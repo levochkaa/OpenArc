@@ -1,7 +1,6 @@
 // BrowserContentBlocking.swift
 
 import Foundation
-import Synchronization
 
 // MARK: - BrowserFilterListKind
 
@@ -239,7 +238,7 @@ final class BrowserContentBlocker: Sendable {
     let core = CoreContentBlocker()
 
     /// Scripts by the core's key; an empty one hides nothing.
-    private let scripts = Mutex([String: String]())
+    private let scripts = BrowserMutex([String: String]())
 
     var settings: BrowserContentBlockingSettings {
         BrowserContentBlockingSettings(core.settings())

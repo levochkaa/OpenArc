@@ -93,11 +93,21 @@ import Foundation
             }
         }
         return try await withCheckedThrowingContinuation { continuation in
-            let session = ASWebAuthenticationSession(
-                url: url,
-                callback: .customScheme(callbackScheme),
-                completionHandler: Self.completionHandler { continuation.resume(with: $0) },
-            )
+            let completion = Self.completionHandler { continuation.resume(with: $0) }
+            let session =
+                if #available(macOS 14.4, *) {
+                    ASWebAuthenticationSession(
+                        url: url,
+                        callback: .customScheme(callbackScheme),
+                        completionHandler: completion,
+                    )
+                } else {
+                    ASWebAuthenticationSession(
+                        url: url,
+                        callbackURLScheme: callbackScheme,
+                        completionHandler: completion,
+                    )
+                }
             session.presentationContextProvider = self
             self.session = session
             if !session.start() {

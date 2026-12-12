@@ -33,9 +33,18 @@ pub enum Provider {
     ChatGPT,
 }
 
+/// Whether this system can have Apple Intelligence: macOS 26 and later. Elsewhere Max runs only on ChatGPT.
+pub fn apple_possible() -> bool {
+    #[cfg(target_os = "macos")]
+    return crate::platform::system_version()
+        .is_none_or(|system| system >= openarc_core::system_requirements::CoreSystemVersion::new(26, 0, 0));
+    #[cfg(not(target_os = "macos"))]
+    false
+}
+
 /// The model Max uses now.
 pub fn provider() -> Provider {
-    if !cfg!(target_os = "macos") {
+    if !apple_possible() {
         return Provider::ChatGPT;
     }
     match prefs::choice(PROVIDER_KEY, &["apple", "chatGPT"], "apple") {

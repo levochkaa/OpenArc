@@ -234,6 +234,13 @@ Debug app (about 58 MB), the release profile's stripped of local symbols and deb
 runtime like the rest of the app and stops without it ([releasing.md](releasing.md)). The library runs inside the
 app's process under the app's entitlements and needs none of its own.
 
+The library targets macOS 13, as the app does (`MACOSX_DEPLOYMENT_TARGET=13.0` and `arm64-apple-macos13.0` in
+`script/gpui_shell.sh`, here and on the build host). Its Objective-C shims guard what newer systems brought with
+`@available` (section headers in menus, per-profile WebKit stores, Writing Tools, WebKit extensions), and GPUI itself
+checks the system where it uses newer AppKit (a window's `CADisplayLink` from macOS 14, else the display's
+`CVDisplayLink`). Before macOS 26 Max runs on the ChatGPT plan ([max.md](max.md)), and an engine built for a newer
+macOS than the Mac's is left out ([engine-switching.md](engine-switching.md)).
+
 A panic in the shell aborts the app, and the crash report has no message. The shell also appends every panic, with
 its backtrace, to `Shell Panics.log` in the profile's session folder (`~/Library/Application Support/OpenArc/Session`
 on the Mac, `Session` in the data folder on Windows and Linux). The unstripped library in

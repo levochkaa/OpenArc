@@ -2,7 +2,6 @@
 
 import Combine
 import Foundation
-import Synchronization
 
 // MARK: - BrowserBoost
 
@@ -200,7 +199,7 @@ struct BrowserBoost: Codable, Equatable, Identifiable {
 // MARK: - Core catalogs
 
 /// The last few boost lists on the core's side, so asking about one again sends nothing across.
-private let boostCatalogs = Mutex([(boosts: [BrowserBoost], catalog: CoreBoostCatalog)]())
+private let boostCatalogs = BrowserMutex([(boosts: [BrowserBoost], catalog: CoreBoostCatalog)]())
 
 extension BrowserBoost {
     /// A core catalog holding `boosts`.

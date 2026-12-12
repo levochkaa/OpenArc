@@ -200,8 +200,8 @@ NSSearchFieldDelegate {
         actionTask = nil
         observation = nil
         pendingClearBoundary = nil
-        if let sheet = viewIfLoaded?.window?.attachedSheet {
-            viewIfLoaded?.window?.endSheet(sheet, returnCode: .cancel)
+        if isViewLoaded, let window = view.window, let sheet = window.attachedSheet {
+            window.endSheet(sheet, returnCode: .cancel)
         }
     }
 

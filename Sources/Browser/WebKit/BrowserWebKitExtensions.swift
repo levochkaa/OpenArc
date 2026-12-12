@@ -3,6 +3,25 @@
 import AppKit
 import WebKit
 
+// MARK: - BrowserWebKitPageExtensions
+
+/// What a WebKit page tells the extensions of its profile. WebKit runs extensions from macOS 15.4; a page holds its
+/// host through this, so it builds for older systems, where it has none.
+@MainActor protocol BrowserWebKitPageExtensions: AnyObject {
+    func register(_ page: BrowserWebKitPage)
+    func unregister(_ page: BrowserWebKitPage)
+    func focus(_ page: BrowserWebKitPage)
+    func pageDidChange(_ page: BrowserWebKitPage, _ change: BrowserWebKitPageChange)
+}
+
+// MARK: - BrowserWebKitPageChange
+
+enum BrowserWebKitPageChange {
+    case title
+    case url
+    case loading
+}
+
 // MARK: - BrowserWebKitExtensionHost
 
 /// One profile's extensions for its WebKit pages: the ones Chromium installed
@@ -11,7 +30,9 @@ import WebKit
 ///
 /// The profile's WebKit pages are the tabs of two extension windows, one for
 /// normal pages and one for private ones.
-@MainActor final class BrowserWebKitExtensionHost: NSObject, WKWebExtensionControllerDelegate {
+@available(macOS 15.4, iOS 18.4, *)
+@MainActor final class BrowserWebKitExtensionHost: NSObject, WKWebExtensionControllerDelegate,
+BrowserWebKitPageExtensions {
     // MARK: Private
 
     private final class WeakPage {
@@ -141,8 +162,14 @@ import WebKit
         controller.didFocusWindow(window(isPrivate: page.isEphemeral))
     }
 
-    func pageChanged(_ page: BrowserWebKitPage, _ properties: WKWebExtension.TabChangedProperties) {
+    func pageDidChange(_ page: BrowserWebKitPage, _ change: BrowserWebKitPageChange) {
         guard let tab = tab(for: page) else { return }
+        let properties: WKWebExtension.TabChangedProperties =
+            switch change {
+            case .title: .title
+            case .url: .URL
+            case .loading: .loading
+            }
         controller.didChangeTabProperties(properties, for: tab)
     }
 
@@ -270,6 +297,7 @@ import WebKit
 // MARK: - BrowserWebKitExtensionPageWindow
 
 /// A profile's WebKit pages, normal or private, as one extension window.
+@available(macOS 15.4, iOS 18.4, *)
 @MainActor final class BrowserWebKitExtensionPageWindow: NSObject, WKWebExtensionWindow {
     private weak var host: BrowserWebKitExtensionHost?
     private let isPrivateWindow: Bool
@@ -305,6 +333,7 @@ import WebKit
 // MARK: - BrowserWebKitExtensionPageTab
 
 /// One WebKit page, as extensions see a tab.
+@available(macOS 15.4, iOS 18.4, *)
 @MainActor final class BrowserWebKitExtensionPageTab: NSObject, WKWebExtensionTab {
     weak var page: BrowserWebKitPage?
 

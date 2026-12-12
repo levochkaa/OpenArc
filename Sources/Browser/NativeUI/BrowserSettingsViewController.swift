@@ -791,7 +791,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             "update-edition",
             BrowserStrings.settingsUpdateEdition,
             detail: BrowserStrings.settingsUpdateEditionDetail,
-            options: BrowserEdition.allCases,
+            options: BrowserEdition.offeredHere,
             title: { $0.title },
             get: { preferences.updateEdition },
             set: { preferences.updateEdition = $0 },
@@ -2063,12 +2063,12 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                     "dictation-engine",
                     BrowserStrings.settingsDictationEngine,
                     detail: BrowserStrings.settingsDictationEngineDetail,
-                    options: BrowserDictationEngine.allCases,
+                    options: BrowserDictationEngine.offeredHere,
                     title: { $0 == .system
                         ? BrowserStrings.settingsDictationSystem
                         : BrowserStrings.settingsDictationWhisper
                     },
-                    get: { preferences.dictationEngine },
+                    get: { BrowserDictationEngine.isSystemAvailable ? preferences.dictationEngine : .openAI },
                     set: { preferences.dictationEngine = $0 },
                 ),
                 picker(
@@ -2644,7 +2644,9 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             field.target = self
             field.setAccessibilityIdentifier("browser.settings.account.\(identifier)")
         }
-        accountEmailField.contentType = .emailAddress
+        if #available(macOS 14.0, *) {
+            accountEmailField.contentType = .emailAddress
+        }
         accountCodeField.contentType = .oneTimeCode
         accountEmailField.action = #selector(requestEmailCode)
         accountCodeField.action = #selector(signInWithEmailCode)

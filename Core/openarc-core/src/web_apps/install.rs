@@ -171,7 +171,7 @@ fn info_dictionary(
     let mut environment = plist::Dictionary::new();
     environment.insert("MallocNanoZone".to_owned(), text("0"));
     put("LSEnvironment", plist::Value::Dictionary(environment));
-    put("LSMinimumSystemVersion", text(host.minimum_system_version.as_deref().unwrap_or("26.0")));
+    put("LSMinimumSystemVersion", text(host.minimum_system_version.as_deref().unwrap_or("13.0")));
     put("NSHighResolutionCapable", plist::Value::Boolean(true));
     put("NSPrincipalClass", text("NSApplication"));
     if request.icon_icns.is_some() {

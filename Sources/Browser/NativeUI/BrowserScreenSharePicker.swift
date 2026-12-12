@@ -171,6 +171,8 @@ struct BrowserScreenShareSource: Equatable {
                 )
             }
             show(screens.map(\.0) + windows.map(\.0))
+            // Pictures of the sources need macOS 14's screenshots; before it the tiles show their names alone.
+            guard #available(macOS 14.0, *) else { return }
             for (source, filter, size) in screens + windows {
                 guard !Task.isCancelled else { return }
                 let configuration = SCStreamConfiguration()

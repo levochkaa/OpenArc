@@ -26,6 +26,11 @@ mod ffi {
         ) -> *mut u8;
         pub fn oa_settings_application_icon_png(points: f64, scale: f64, length: *mut usize) -> *mut u8;
         pub fn oa_settings_info_string(key: *const c_char) -> *mut c_char;
+        pub fn oa_settings_system_version(
+            major: *mut std::ffi::c_long,
+            minor: *mut std::ffi::c_long,
+            patch: *mut std::ffi::c_long,
+        );
         pub fn oa_settings_date_time(seconds_since_1970: f64) -> *mut c_char;
         pub fn oa_settings_is_default_browser() -> bool;
         pub fn oa_settings_set_default_browser();
@@ -292,6 +297,20 @@ pub fn info_string(key: &str) -> Option<String> {
         let _ = key;
         None
     }
+}
+
+/// macOS: the system's version, major, minor and patch; None elsewhere.
+pub fn system_version() -> Option<(u32, u32, u32)> {
+    #[cfg(target_os = "macos")]
+    {
+        let (mut major, mut minor, mut patch) = (0, 0, 0);
+        // SAFETY: three valid places for the answer.
+        unsafe { ffi::oa_settings_system_version(&mut major, &mut minor, &mut patch) };
+        let part = |value: std::ffi::c_long| u32::try_from(value).unwrap_or(0);
+        Some((part(major), part(minor), part(patch)))
+    }
+    #[cfg(not(target_os = "macos"))]
+    None
 }
 
 /// Whether the app is the system's default browser; true where the shell cannot tell.

@@ -20,6 +20,12 @@ enum BrowserEdition: String, CaseIterable, Identifiable {
 
     static let current = BrowserEdition(infoDictionary: Bundle.main.infoDictionary)
 
+    /// The editions Settings offers for updates: those this Mac runs (`coreEditionMinimumSystemVersion`), and the
+    /// installed one.
+    static var offeredHere: [BrowserEdition] {
+        allCases.filter { $0 == current || $0.runsHere }
+    }
+
     var id: String {
         rawValue
     }
@@ -31,6 +37,12 @@ enum BrowserEdition: String, CaseIterable, Identifiable {
         case .ladybird: BrowserStrings.updateEditionLadybird
         case .webkit: BrowserStrings.updateEditionWebKit
         }
+    }
+
+    /// Whether this Mac meets the macOS the edition needs: the Ladybird edition needs Ladybird's.
+    var runsHere: Bool {
+        let minimum = coreEditionMinimumSystemVersion(edition: rawValue)
+        return BrowserSystemVersion.isAtLeast(Int(minimum.major), Int(minimum.minor), Int(minimum.patch))
     }
 
     /// An unknown value reads as `full`, whose feed every bundle can install.

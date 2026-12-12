@@ -154,6 +154,14 @@ char* oa_settings_info_string(const char* key) {
   }
 }
 
+/// The running system's version, as `NSProcessInfo.operatingSystemVersion` has it.
+void oa_settings_system_version(long* major, long* minor, long* patch) {
+  NSOperatingSystemVersion version = NSProcessInfo.processInfo.operatingSystemVersion;
+  *major = (long)version.majorVersion;
+  *minor = (long)version.minorVersion;
+  *patch = (long)version.patchVersion;
+}
+
 /// A moment as `Date.formatted(.dateTime.month(.abbreviated).day().hour().minute())` writes it in the locale.
 char* oa_settings_date_time(double seconds_since_1970) {
   @autoreleasepool {

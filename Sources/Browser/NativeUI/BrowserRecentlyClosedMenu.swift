@@ -36,7 +36,7 @@ import AppKit
     static func menu(for model: BrowserChromeModel?) -> NSMenu {
         let menu = NSMenu(title: BrowserStrings.menuRecentlyClosed)
         menu.autoenablesItems = false
-        menu.addItem(.sectionHeader(title: BrowserStrings.menuRecentlyClosed))
+        menu.addItem(.browserSectionHeader(title: BrowserStrings.menuRecentlyClosed))
         for item in items(for: model) {
             menu.addItem(item)
         }

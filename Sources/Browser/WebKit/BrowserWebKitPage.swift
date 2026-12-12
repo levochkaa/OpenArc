@@ -131,7 +131,7 @@ import WebKit
     /// Whether the page runs Boosts and userscripts: a private page does not.
     private let runsBoosts: Bool
     /// The profile's extensions, which run in this page.
-    private weak var extensionHost: BrowserWebKitExtensionHost?
+    private weak var extensionHost: BrowserWebKitPageExtensions?
 
     @objc var view: NSView { webView }
 
@@ -183,7 +183,7 @@ import WebKit
         let configuration = Self.configuration(
             dataStore: ephemeral ? Self.ephemeralStore : Self.dataStore(forProfileKey: profileKey ?? ""),
         )
-        if let profileKey, !profileKey.isEmpty {
+        if #available(macOS 15.4, *), let profileKey, !profileKey.isEmpty {
             configuration.webExtensionController = BrowserWebKitExtensionHost.host(forProfileKey: profileKey).controller
         }
         self.init(configuration: configuration)
@@ -249,11 +249,18 @@ import WebKit
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsMagnification = true
-        webView.isInspectable = true
+        if #available(macOS 13.3, *) {
+            webView.isInspectable = true
+        } else {
+            // Before macOS 13.3 the inspector follows WebKit's developer extras preference.
+            webView.configuration.preferences.setValue(true, forKey: "developerExtrasEnabled")
+        }
         observe()
         // A popup's configuration carries its opener's controller.
-        self.extensionHost = BrowserWebKitExtensionHost.host(for: configuration.webExtensionController)
-        extensionHost?.register(self)
+        if #available(macOS 15.4, *) {
+            self.extensionHost = BrowserWebKitExtensionHost.host(for: configuration.webExtensionController)
+            extensionHost?.register(self)
+        }
     }
 
     /// A UUID made from the profile's data path, the same on every launch.
@@ -360,7 +367,14 @@ import WebKit
         if let store = dataStores[identifier] {
             return store
         }
-        let store = WKWebsiteDataStore(forIdentifier: identifier)
+        // macOS 13 keeps one persistent store per app: another profile's pages get their own store for this run, so
+        // they never share its cookies, and sign in again after a restart.
+        let store =
+            if #available(macOS 14.0, *) {
+                WKWebsiteDataStore(forIdentifier: identifier)
+            } else {
+                WKWebsiteDataStore.nonPersistent()
+            }
         dataStores[identifier] = store
         return store
     }
@@ -901,7 +915,7 @@ import WebKit
             webView.observe(\.title, options: [.new]) { [weak self] _, _ in
                 MainActor.assumeIsolated {
                     self.map {
-                        $0.extensionHost?.pageChanged($0, .title)
+                        $0.extensionHost?.pageDidChange($0, .title)
                         $0.delegate?.webKitPageDidChangeTitle($0)
                     }
                 }
@@ -909,7 +923,7 @@ import WebKit
             webView.observe(\.url, options: [.new]) { [weak self] _, _ in
                 MainActor.assumeIsolated {
                     self.map {
-                        $0.extensionHost?.pageChanged($0, .URL)
+                        $0.extensionHost?.pageDidChange($0, .url)
                         $0.delegate?.webKitPageDidChangeURL($0)
                     }
                 }
@@ -917,7 +931,7 @@ import WebKit
             webView.observe(\.isLoading, options: [.new]) { [weak self] _, _ in
                 MainActor.assumeIsolated {
                     self.map {
-                        $0.extensionHost?.pageChanged($0, .loading)
+                        $0.extensionHost?.pageDidChange($0, .loading)
                         $0.delegate?.webKitPageDidChangeLoading($0)
                     }
                 }

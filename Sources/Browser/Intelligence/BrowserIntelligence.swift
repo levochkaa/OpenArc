@@ -79,8 +79,10 @@ enum BrowserIntelligenceError: Error, Equatable {
         }
     }
 
+    /// Before macOS 26 there is no Apple Intelligence model: this Mac cannot run Max (`BrowserSystemVersion`).
     nonisolated static func currentAvailability() -> BrowserIntelligenceAvailability {
-        switch SystemLanguageModel.default.availability {
+        guard #available(macOS 26.0, *), BrowserSystemVersion.isAtLeast(26) else { return .notEligible }
+        return switch SystemLanguageModel.default.availability {
         case .available:
             .available
         case .unavailable(.appleIntelligenceNotEnabled):
@@ -94,8 +96,15 @@ enum BrowserIntelligenceError: Error, Equatable {
         }
     }
 
+    /// Throws `unavailable` before macOS 26, which has no model; then the typed requests can run.
+    nonisolated static func requireModelSystem() throws {
+        guard #available(macOS 26.0, *), BrowserSystemVersion.isAtLeast(26) else {
+            throw BrowserIntelligenceError.unavailable(.notEligible)
+        }
+    }
+
     /// The model asked for a typed answer.
-    nonisolated static func respond<Answer: Generable & Sendable>(
+    @available(macOS 26.0, *) nonisolated static func respond<Answer: Generable & Sendable>(
         instructions: String,
         prompt: String,
         generating type: Answer.Type,
@@ -122,6 +131,7 @@ enum BrowserIntelligenceError: Error, Equatable {
         prompt: String,
         temperature: Double? = nil,
     ) async throws -> String {
+        guard #available(macOS 26.0, *) else { throw BrowserIntelligenceError.unavailable(.notEligible) }
         let model = try availableModel(useCase: .general)
         let session = LanguageModelSession(model: model, instructions: instructions)
         do {
@@ -136,6 +146,9 @@ enum BrowserIntelligenceError: Error, Equatable {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
+                    guard #available(macOS 26.0, *) else {
+                        throw BrowserIntelligenceError.unavailable(.notEligible)
+                    }
                     let model = try availableModel(useCase: .general)
                     let session = LanguageModelSession(model: model, instructions: instructions)
                     for try await partial in session.streamResponse(to: prompt) {
@@ -150,6 +163,7 @@ enum BrowserIntelligenceError: Error, Equatable {
         }
     }
 
+    @available(macOS 26.0, *)
     private nonisolated static func availableModel(useCase: SystemLanguageModel.UseCase) throws
         -> SystemLanguageModel
     {
@@ -164,7 +178,7 @@ enum BrowserIntelligenceError: Error, Equatable {
         if error is BrowserIntelligenceError || error is CancellationError {
             return error
         }
-        if let generationError = error as? LanguageModelSession.GenerationError {
+        if #available(macOS 26.0, *), let generationError = error as? LanguageModelSession.GenerationError {
             switch generationError {
             case .guardrailViolation, .refusal:
                 return BrowserIntelligenceError.refused

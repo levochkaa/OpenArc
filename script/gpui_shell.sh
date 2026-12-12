@@ -91,7 +91,7 @@ done
 
 # Cargo runs without Xcode's environment, as script/rust_core.sh does.
 run_cargo() {
-  (cd "$DESKTOP_DIR" && env -u SDKROOT -u IPHONEOS_DEPLOYMENT_TARGET MACOSX_DEPLOYMENT_TARGET=14.0 cargo "$@")
+  (cd "$DESKTOP_DIR" && env -u SDKROOT -u IPHONEOS_DEPLOYMENT_TARGET MACOSX_DEPLOYMENT_TARGET=13.0 cargo "$@")
 }
 
 DESKTOP_HOST="${OPENARC_DESKTOP_HOST:-wsl}"
@@ -132,13 +132,13 @@ remote_mac_cargo() {
     [ -d \$sdk ] || sdk=\$HOME/cef-mac/xcode_binaries/\$sdks
     [ -d \$sdk ] || { echo 'no Mac SDK at '\$sdk' (script/chrome_engine.sh sets it up)' >&2; exit 1; }
     rustup target list --installed | grep -qx $MAC_TARGET || rustup target add $MAC_TARGET
-    flags=\"--target=arm64-apple-macos14.0 -isysroot \$sdk\"
-    export SDKROOT=\$sdk MACOSX_DEPLOYMENT_TARGET=14.0
+    flags=\"--target=arm64-apple-macos13.0 -isysroot \$sdk\"
+    export SDKROOT=\$sdk MACOSX_DEPLOYMENT_TARGET=13.0
     export CC_aarch64_apple_darwin=clang CXX_aarch64_apple_darwin=clang++ AR_aarch64_apple_darwin=llvm-ar
     export CFLAGS_aarch64_apple_darwin=\"\$flags\" CXXFLAGS_aarch64_apple_darwin=\"\$flags\"
     export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=clang
     # Warnings fail every build here, so build and check share one set of compiled crates.
-    export RUSTFLAGS=\"-D warnings -C link-arg=--target=arm64-apple-macos14.0 -C link-arg=-isysroot -C link-arg=\$sdk -C link-arg=-fuse-ld=lld\"
+    export RUSTFLAGS=\"-D warnings -C link-arg=--target=arm64-apple-macos13.0 -C link-arg=-isysroot -C link-arg=\$sdk -C link-arg=-fuse-ld=lld\"
     cd '$DESKTOP_DIR' && mkdir -p target
     exec 9>target/.openarc-mac-build
     flock 9

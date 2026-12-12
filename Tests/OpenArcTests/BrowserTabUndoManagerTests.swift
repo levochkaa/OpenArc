@@ -7,6 +7,25 @@ import Testing
 
 @Suite(.serialized)
 @MainActor struct BrowserTabUndoManagerTests {
+    @Test func legacyTabActionsRetainUndoAndRedoWithoutExposingTheirTokens() {
+        let manager = BrowserTabUndoManager(useActionMetadata: false)
+        manager.groupsByEvent = false
+        let redo = TabUndoGate()
+        manager.registerTabAction(.init(name: "Restore Tab") { completion in
+            completion(.committed(inverse: .init(name: "Close Tab", perform: redo.perform)))
+        })
+        #expect(manager.undoTabActionName == "Restore Tab")
+        #expect(manager.undoActionName == "Restore Tab")
+        #expect(!manager.undoMenuItemTitle.contains("\u{1F}"))
+        manager.undo()
+        #expect(manager.redoActionName == "Close Tab")
+        #expect(!manager.redoMenuItemTitle.contains("\u{1F}"))
+        manager.redo()
+        #expect(redo.calls == 1 && manager.isTabTransitionPending)
+        redo.complete(.cancelled)
+        #expect(manager.canRedo && manager.redoActionName == "Close Tab")
+    }
+
     @Test func heldUndoCancelAndRepeatedCommandsKeepOriginalHistory() {
         let manager = makeTabUndoManager()
         let gate = TabUndoGate()
@@ -14,7 +33,8 @@ import Testing
         manager.undo()
         #expect(gate.calls == 1 && manager.isTabTransitionPending)
         #expect(!manager.canUndo && !manager.canRedo)
-        #expect(manager.undoActionName == "Close Tab" && manager.undoCount == 1)
+        #expect(manager.undoActionName == "Close Tab")
+        if #available(macOS 14.4, *) { #expect(manager.undoCount == 1) }
         manager.undo()
         manager.redo()
         manager.undoNestedGroup()
@@ -41,7 +61,7 @@ import Testing
         manager.redo()
         manager.redo()
         #expect(redoGate.calls == 1 && manager.isTabTransitionPending)
-        #expect(manager.redoCount == 1 && manager.undoCount == 0)
+        if #available(macOS 14.4, *) { #expect(manager.redoCount == 1 && manager.undoCount == 0) }
         redoGate.complete(.cancelled)
         #expect(manager.canRedo && manager.redoActionName == "Close Tab")
         manager.redo()
@@ -66,7 +86,8 @@ import Testing
             completion(.committed(inverse: nil))
         })
         gate.complete(.committed(inverse: .init(name: "Obsolete Redo") { _ in Issue.record("Old redo revived") }))
-        #expect(manager.undoCount == 2 && !manager.canRedo)
+        #expect(!manager.canRedo)
+        if #available(macOS 14.4, *) { #expect(manager.undoCount == 2) }
         #expect(manager.undoActionName == "New Tab")
         manager.undo()
         #expect(newestTabUndone && native.value == 1)
@@ -86,12 +107,13 @@ import Testing
         manager.undo()
         manager.redo()
         registerNativeEdit(manager, target: native, value: 1)
-        #expect(manager.redoCount == 0)
+        if #available(macOS 14.4, *) { #expect(manager.redoCount == 0) }
         gate.complete(.committed(inverse: .init(name: "Restore After Close") { completion in
             redoInverseCalls += 1
             completion(.committed(inverse: nil))
         }))
-        #expect(manager.undoCount == 2 && !manager.canRedo)
+        #expect(!manager.canRedo)
+        if #available(macOS 14.4, *) { #expect(manager.undoCount == 2) }
         #expect(manager.undoActionName == "Restore After Close")
         manager.undo()
         #expect(redoInverseCalls == 1 && native.value == 1)
@@ -116,6 +138,7 @@ import Testing
         #expect(!manager.canUndo && !manager.canRedo && !manager.isTabTransitionPending)
     }
 
+    @available(macOS 15.0, *)
     @Test func targetedRemovalInvalidatesOnlyMatchingPendingMarker() throws {
         let manager = makeTabUndoManager()
         let native = NativeUndoValue()
@@ -171,7 +194,8 @@ import Testing
         native.set(2, manager: manager)
         manager.setActionName("Typing Group")
         manager.endUndoGrouping()
-        #expect(manager.groupingLevel == 0 && manager.undoCount == 2)
+        #expect(manager.groupingLevel == 0)
+        if #available(macOS 14.4, *) { #expect(manager.undoCount == 2) }
         #expect(manager.undoActionName == "Close")
         manager.undo()
         gate.complete(.committed(inverse: nil))
@@ -195,7 +219,8 @@ import Testing
         gate.complete(.committed(inverse: .init(name: "Restore") { $0(.committed(inverse: nil)) }))
         #expect(manager.groupingLevel == 1 && !manager.isTabTransitionPending)
         manager.endUndoGrouping()
-        #expect(manager.undoActionName == "Restore" && manager.undoCount == 2)
+        #expect(manager.undoActionName == "Restore")
+        if #available(macOS 14.4, *) { #expect(manager.undoCount == 2) }
         manager.undo()
         #expect(manager.undoActionName == "Typing" && native.value == 1)
         manager.undo()

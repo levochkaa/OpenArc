@@ -2,7 +2,6 @@
 
 import AppKit
 import Combine
-import Synchronization
 
 // MARK: - BrowserChromeTheme
 
@@ -47,7 +46,7 @@ enum BrowserChromeTheme {
     /// Posted on the main thread after the active theme changed; views that cache colours, sizes or fonts redo them.
     static let didChange = Notification.Name("BrowserChromeThemeDidChange")
 
-    private static let storage = Mutex(Snapshot())
+    private static let storage = BrowserMutex(Snapshot())
 
     static var current: Snapshot { storage.withLock { $0 } }
 

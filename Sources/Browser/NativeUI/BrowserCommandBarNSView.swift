@@ -435,7 +435,7 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
         guard model.activeSiteSearch == nil, let choice = model.searchEngineChoice else { return }
         let menu = NSMenu()
         menu.autoenablesItems = false
-        menu.addItem(.sectionHeader(title: BrowserStrings.commandBarSearchEngineSection))
+        menu.addItem(.browserSectionHeader(title: BrowserStrings.commandBarSearchEngineSection))
         let current = choice.current()
         for engine in BrowserSearchEngine.allCases {
             let item = BrowserNativeMenuItem(engine.title) { [weak model] in model?.selectSearchEngine(engine) }
@@ -445,7 +445,7 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
         let recent = model.recentSearchesProvider(8)
         if !recent.isEmpty {
             menu.addItem(.separator())
-            menu.addItem(.sectionHeader(title: BrowserStrings.commandBarRecentSearchesSection))
+            menu.addItem(.browserSectionHeader(title: BrowserStrings.commandBarRecentSearchesSection))
             for text in recent {
                 let item = BrowserNativeMenuItem(text) { [weak model] in model?.searchAgain(text) }
                 item.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)

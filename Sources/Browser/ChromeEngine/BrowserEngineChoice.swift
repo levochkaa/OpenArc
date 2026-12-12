@@ -217,7 +217,7 @@ import Foundation
     }
 
     /// The framework's binary in an app bundle, `Contents/Frameworks/OpenArc Framework.framework/Versions/<v>/…`,
-    /// or nil when the bundle doesn't carry the Chrome engine.
+    /// or nil when the bundle doesn't carry the Chrome engine or the engine needs a newer macOS than this one.
     static func frameworkBinaryPath(bundlePath: String, fileManager: FileManager = .default) -> String? {
         let versions = URL(fileURLWithPath: bundlePath, isDirectory: true)
             .appendingPathComponent("Contents/Frameworks/\(frameworkName).framework/Versions", isDirectory: true)
@@ -228,17 +228,18 @@ import Foundation
         let binary = versions.appendingPathComponent(version, isDirectory: true)
             .appendingPathComponent(frameworkName, isDirectory: false)
             .resolvingSymlinksInPath()
-        return fileManager.isExecutableFile(atPath: binary.path) ? binary.path : nil
+        return loadableBinary(binary.path, fileManager: fileManager)
     }
 
     /// The Ladybird framework's binary in an app bundle, `Contents/Frameworks/OpenArc Ladybird.framework/Versions/A/…`,
-    /// or nil when the bundle doesn't carry the Ladybird engine.
+    /// or nil when the bundle doesn't carry the Ladybird engine or the engine needs a newer macOS than this one
+    /// (Ladybird needs macOS 14.4).
     static func ladybirdFrameworkBinaryPath(bundlePath: String, fileManager: FileManager = .default) -> String? {
         let binary = URL(fileURLWithPath: bundlePath, isDirectory: true)
             .appendingPathComponent("Contents/Frameworks/\(ladybirdFrameworkName).framework", isDirectory: true)
             .appendingPathComponent(ladybirdFrameworkName, isDirectory: false)
             .resolvingSymlinksInPath()
-        return fileManager.isExecutableFile(atPath: binary.path) ? binary.path : nil
+        return loadableBinary(binary.path, fileManager: fileManager)
     }
 
     /// The Chromium version of the Chrome engine in an app bundle: its framework's version folder, which Chrome
@@ -302,5 +303,11 @@ import Foundation
             arguments: ProcessInfo.processInfo.arguments,
             userDataPath: userDataPath,
         )
+    }
+
+    /// An engine's binary this Mac can load: there, and not built for a newer macOS (`BrowserSystemVersion`). Settings
+    /// and the update editions then leave the engine out, as for a bundle without it.
+    private static func loadableBinary(_ path: String, fileManager: FileManager) -> String? {
+        fileManager.isExecutableFile(atPath: path) && BrowserSystemVersion.canLoad(binaryAt: path) ? path : nil
     }
 }

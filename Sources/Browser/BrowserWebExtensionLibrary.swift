@@ -62,6 +62,7 @@ struct BrowserWebExtensionRecord: Codable, Equatable, Identifiable {
 
 /// A downloaded, verified and unpacked extension waiting for the user's
 /// answer to its permissions prompt.
+@available(macOS 15.4, iOS 18.4, *)
 @MainActor final class BrowserWebExtensionPendingInstall {
     let item: BrowserWebExtensionStoreItem
     let id: String
@@ -127,6 +128,7 @@ enum BrowserWebExtensionLibraryError: Error, LocalizedError {
 /// Files live under `rootURL`: `Installed/<folder>` per extension,
 /// `Staging/` while an install waits for its prompt, and `extensions.json`
 /// with the records.
+@available(macOS 15.4, iOS 18.4, *)
 @MainActor final class BrowserWebExtensionLibrary {
     // MARK: Internal
 

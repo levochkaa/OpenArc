@@ -787,7 +787,15 @@ int32_t oa_native_popup_menu(void* view, double x, double y, const oa_native_men
         continue;
       }
       if (item.header) {
-        [menu addItem:[NSMenuItem sectionHeaderWithTitle:[NSString stringWithUTF8String:item.title]]];
+        NSString* title = [NSString stringWithUTF8String:item.title];
+        if (@available(macOS 14.0, *)) {
+          [menu addItem:[NSMenuItem sectionHeaderWithTitle:title]];
+        } else {
+          // Before macOS 14 a section's title is a disabled item.
+          NSMenuItem* header = [[NSMenuItem alloc] initWithTitle:title action:nil keyEquivalent:@""];
+          header.enabled = NO;
+          [menu addItem:header];
+        }
         last = nil;
         continue;
       }
@@ -1180,6 +1188,13 @@ static void OpenArcSetPopoverCornerMask(NSWindow* window, NSImage* mask) {
   }
 }
 
+/// Whether `OPENARC_SYSTEM_VERSION` names a macOS older than `major`, so the paths for older systems can be checked on
+/// a newer Mac (`BrowserSystemVersion` in the app reads the same variable).
+static BOOL OpenArcPretendsOlderThan(NSInteger major) {
+  const char* pretended = getenv("OPENARC_SYSTEM_VERSION");
+  return pretended && *pretended && atoi(pretended) > 0 && atoi(pretended) < major;
+}
+
 /// Behind a popover's card: the material `NSPopover` shows, in the card's outline with its arrow. On macOS 26 that is
 /// the glass `NSPopover` draws (an `NSGlassEffectView` of its variant, in the popover's outline); before, the
 /// popover material in a mask of the outline.
@@ -1195,7 +1210,7 @@ static void OpenArcSetPopoverCornerMask(NSWindow* window, NSImage* mask) {
   if ((self = [super initWithFrame:frame])) {
     self.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     Class glass = NSClassFromString(@"NSGlassEffectView");
-    if (glass && [glass instancesRespondToSelector:NSSelectorFromString(@"_setPath:")] &&
+    if (glass && !OpenArcPretendsOlderThan(26) && [glass instancesRespondToSelector:NSSelectorFromString(@"_setPath:")] &&
         [glass instancesRespondToSelector:NSSelectorFromString(@"set_variant:")]) {
       NSView* view = [[glass alloc] initWithFrame:self.bounds];
       // `NSPopover`'s own glass variant.

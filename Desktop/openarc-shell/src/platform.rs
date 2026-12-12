@@ -1088,3 +1088,31 @@ pub fn dismiss_on_outside_click(window: &Window, dismiss: impl FnOnce() + 'stati
     #[cfg(not(target_os = "macos"))]
     let _ = (window, dismiss);
 }
+
+/// The macOS version the shell's features check: the system's, or an older one `OPENARC_SYSTEM_VERSION` names (as
+/// the Mac app's `BrowserSystemVersion` reads it), so the paths for older systems can be checked on a newer Mac. None
+/// off macOS.
+#[cfg(target_os = "macos")]
+pub fn system_version() -> Option<openarc_core::system_requirements::CoreSystemVersion> {
+    use openarc_core::system_requirements::CoreSystemVersion;
+    let (major, minor, patch) = openarc_native::settings::system_version()?;
+    let actual = CoreSystemVersion::new(major, minor, patch);
+    let pretended = std::env::var("OPENARC_SYSTEM_VERSION").ok().and_then(|text| CoreSystemVersion::parse(&text));
+    Some(pretended.filter(|pretended| *pretended < actual).unwrap_or(actual))
+}
+
+/// Whether the Mach-O binary at `path` (an engine's framework) runs on this Mac's system.
+#[cfg(target_os = "macos")]
+pub fn can_load(path: &std::path::Path) -> bool {
+    system_version().is_none_or(|system| {
+        openarc_core::system_requirements::macho_runs_on(path.to_string_lossy().into_owned(), system)
+    })
+}
+
+/// Whether this Mac meets the macOS a release edition needs.
+#[cfg(target_os = "macos")]
+pub fn edition_runs_here(edition: &str) -> bool {
+    system_version().is_none_or(|system| {
+        openarc_core::system_requirements::edition_minimum_system_version(edition.to_owned()) <= system
+    })
+}

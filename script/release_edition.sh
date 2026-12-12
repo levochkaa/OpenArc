@@ -68,6 +68,17 @@ fi
 info_plist="$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :OpenArcEdition $edition" "$info_plist" 2>/dev/null ||
   /usr/libexec/PlistBuddy -c "Add :OpenArcEdition string $edition" "$info_plist"
+# The Ladybird edition needs the macOS Ladybird needs (14.4, above the app's 13.0): on an older Mac it would run only
+# WebKit, the WebKit edition's whole. Sparkle's generate_appcast copies LSMinimumSystemVersion into the appcast, so
+# updates there skip the edition too; Settings leaves it out there (core_edition_minimum_system_version).
+if [[ "$edition" == ladybird ]]; then
+  engine_minimum="$(xcrun vtool -show-build "$app/$OPENARC_LADYBIRD_ENGINE_PATH/OpenArc Ladybird" |
+    awk '/minos/ { print $2; exit }')"
+  app_minimum="$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$info_plist")"
+  if [[ -n "$engine_minimum" && "$(printf '%s\n' "$app_minimum" "$engine_minimum" | sort -V | tail -n 1)" != "$app_minimum" ]]; then
+    /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion $engine_minimum" "$info_plist"
+  fi
+fi
 # A stapled notarization ticket names the old signature; script/sign_release_app.sh --notarize staples a new one.
 rm -f "$app/Contents/CodeResources"
 

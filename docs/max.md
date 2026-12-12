@@ -2,6 +2,8 @@
 
 Max is OpenArc's set of on-device Apple Intelligence features (Foundation Models, macOS 26). Each request runs in its own `LanguageModelSession` on the Mac; page text, tab titles, and file names never leave the device. 5-Second Previews fetch the linked page without the user's cookies (`BrowserLinkFetch`, an ephemeral `URLSession`). Instant Links searches in a tab with the search engine chosen in Settings, like a typed search. The GPUI shell on Windows and Linux, and on the Mac when asked, runs the same tasks on the person's ChatGPT plan instead ([below](#the-gpui-shell)).
 
+Before macOS 26 there is no Foundation Models framework. The app still runs there (its deployment target is macOS 13): `BrowserIntelligence.currentAvailability()` answers `notEligible`, so the AppKit interface shows every feature as unavailable, with the note Macs without Apple Intelligence get, and the `@Generable` answer types (`BrowserMaxAnswers`, `BrowserGeneratedBoostAnswer`, `BrowserPageWatchVerdict`) exist only on macOS 26. The GPUI shell runs Max on the ChatGPT plan there, as on Windows and Linux, and Settings › Max has no Model choice (`intelligence::apple_possible`).
+
 All features are off by default in Settings › Max. "Automatically turn on future Max features" enables features added in later versions (`BrowserMaxSettings.addingNewFeatures`). Features run only when Apple Intelligence is available (`BrowserIntelligence.availability`); otherwise Settings explains why and links to System Settings when it is turned off. Incognito windows run no Max features.
 
 ## Code

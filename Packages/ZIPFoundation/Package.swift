@@ -5,7 +5,7 @@ import PackageDescription
 let package = Package(
     name: "ZIPFoundation",
     platforms: [
-        .macOS(.v14),
+        .macOS(.v13),
         .iOS(.v17),
     ],
     products: [
@@ -16,8 +16,8 @@ let package = Package(
             name: "ZIPFoundation",
             resources: [
                 .copy("Resources/PrivacyInfo.xcprivacy"),
-            ]
+            ],
         ),
     ],
-    swiftLanguageModes: [.v6]
+    swiftLanguageModes: [.v6],
 )

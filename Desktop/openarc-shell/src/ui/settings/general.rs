@@ -24,21 +24,23 @@ pub(super) fn render(
     // Editions are the Mac's.
     let updates = crate::ui::updates::available();
     let mut general = Vec::new();
-    general.extend(updates.then(|| toggle(
-        "automatic-updates",
-        "browser.settings.general.automatic_updates",
-        // The Mac's updater waits for Wi-Fi; Windows and Linux download on any connection.
-        Some(if cfg!(target_os = "macos") {
-            "browser.settings.general.automatic_updates.detail"
-        } else {
-            "browser.settings.general.automatic_updates.detail_desktop"
-        }),
-        key::AUTOMATIC_UPDATES,
-        true,
-        colors,
-        // The updater takes it at once, as the toast's checkbox does.
-        |on, cx| crate::ui::updates::set_automatic(on, cx),
-    )));
+    general.extend(updates.then(|| {
+        toggle(
+            "automatic-updates",
+            "browser.settings.general.automatic_updates",
+            // The Mac's updater waits for Wi-Fi; Windows and Linux download on any connection.
+            Some(if cfg!(target_os = "macos") {
+                "browser.settings.general.automatic_updates.detail"
+            } else {
+                "browser.settings.general.automatic_updates.detail_desktop"
+            }),
+            key::AUTOMATIC_UPDATES,
+            true,
+            colors,
+            // The updater takes it at once, as the toast's checkbox does.
+            |on, cx| crate::ui::updates::set_automatic(on, cx),
+        )
+    }));
     if hosted && updates {
         general.push(string_picker(
             "update-channel",
@@ -56,12 +58,7 @@ pub(super) fn render(
             "browser.settings.general.update_edition",
             Some("browser.settings.general.update_edition.detail"),
             key::UPDATE_EDITION,
-            &[
-                ("chrome", "browser.updates.edition.chrome"),
-                ("full", "browser.updates.edition.full"),
-                ("ladybird", "browser.updates.edition.ladybird"),
-                ("webkit", "browser.updates.edition.webkit"),
-            ],
+            &offered_editions(),
             &chosen_edition(),
             colors,
             window,
@@ -194,6 +191,22 @@ fn installed_edition() -> String {
         .map(|edition| edition.trim().to_lowercase())
         .filter(|edition| EDITIONS.contains(&edition.as_str()))
         .unwrap_or_else(|| "full".to_owned())
+}
+
+/// The editions the picker offers: those this Mac runs (the Ladybird edition needs Ladybird's macOS), and the
+/// installed one, as `BrowserEdition.offeredHere`.
+#[cfg(target_os = "macos")]
+fn offered_editions() -> Vec<(&'static str, &'static str)> {
+    let installed = installed_edition();
+    [
+        ("chrome", "browser.updates.edition.chrome"),
+        ("full", "browser.updates.edition.full"),
+        ("ladybird", "browser.updates.edition.ladybird"),
+        ("webkit", "browser.updates.edition.webkit"),
+    ]
+    .into_iter()
+    .filter(|(edition, _)| *edition == installed || crate::platform::edition_runs_here(edition))
+    .collect()
 }
 
 /// The edition the picker shows when the stored choice names none of [`EDITIONS`]: a stored "cef" (the edition of

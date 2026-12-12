@@ -795,7 +795,17 @@ struct BrowserDictationTests {
     }
 
     @Test func theSettingsPickTheTranscriber() throws {
-        #expect(try BrowserDictationConfiguration().transcriber() is BrowserSystemDictationTranscriber)
+        if #available(macOS 26.0, *), BrowserDictationEngine.isSystemAvailable {
+            #expect(try BrowserDictationConfiguration().transcriber() is BrowserSystemDictationTranscriber)
+            #expect(BrowserSystemDictationTranscriber
+                .join([" Hello,", "", "this is a test. "]) == "Hello, this is a test.")
+        } else {
+            #expect(throws: BrowserDictationConfiguration.Failure.self) {
+                try BrowserDictationConfiguration().transcriber()
+            }
+            let fallback = try BrowserDictationConfiguration(openAIKey: "sk-1").transcriber()
+            #expect(fallback is BrowserWhisperTranscriber)
+        }
         #expect(throws: BrowserDictationConfiguration.Failure.self) {
             try BrowserDictationConfiguration(engine: .openAI, openAIKey: nil).transcriber()
         }
@@ -803,7 +813,6 @@ struct BrowserDictationTests {
             .transcriber() as? BrowserWhisperTranscriber
         #expect(whisper?.apiKey == "sk-1")
         #expect(whisper?.language == "en-US")
-        #expect(BrowserSystemDictationTranscriber.join([" Hello,", "", "this is a test. "]) == "Hello, this is a test.")
     }
 
     @MainActor @Test func commandShiftDDictatesOnlyInTheMessageField() throws {

@@ -616,7 +616,7 @@ struct BrowserWebAppBundleInstaller {
             "CFBundleShortVersionString": hostInfoDictionary["CFBundleShortVersionString"] as? String ?? "0",
             "CFBundleVersion": hostInfoDictionary["CFBundleVersion"] as? String ?? "0",
             "LSEnvironment": ["MallocNanoZone": "0"],
-            "LSMinimumSystemVersion": hostInfoDictionary["LSMinimumSystemVersion"] as? String ?? "26.0",
+            "LSMinimumSystemVersion": hostInfoDictionary["LSMinimumSystemVersion"] as? String ?? "13.0",
             "NSHighResolutionCapable": true,
             "NSPrincipalClass": "NSApplication",
             BrowserWebAppConfiguration.hostBundlePathInfoKey: hostBundleURL.path,

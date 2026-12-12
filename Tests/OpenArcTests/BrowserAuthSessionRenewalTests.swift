@@ -1,7 +1,6 @@
 // BrowserAuthSessionRenewalTests.swift
 
 import Foundation
-import Synchronization
 import Testing
 
 // MARK: - BrowserAuthSessionRenewalTests
@@ -38,7 +37,7 @@ import Testing
         let ending = renewalSession(token: renewalToken(expiresAt: now.addingTimeInterval(86400)), refresh: "r1")
         let renewed = renewalSession(token: renewalToken(expiresAt: now.addingTimeInterval(30 * 86400)), refresh: "r2")
         let store = RenewalTestStorage(ending)
-        let calls = Mutex(0)
+        let calls = BrowserMutex(0)
         var told = [BrowserAuthSession]()
         let renewer = BrowserAuthSessionRenewer(store: store, now: { now }, didRenew: { told.append($0) }) { sent in
             calls.withLock { $0 += 1 }
@@ -65,7 +64,7 @@ import Testing
         var now = Date(timeIntervalSince1970: 1_800_000_000)
         let ending = renewalSession(token: renewalToken(expiresAt: now.addingTimeInterval(86400)), refresh: "r1")
         let store = RenewalTestStorage(ending)
-        let calls = Mutex(0)
+        let calls = BrowserMutex(0)
         let renewer = BrowserAuthSessionRenewer(store: store, now: { now }, didRenew: { _ in }) { _ in
             calls.withLock { $0 += 1 }
             throw URLError(.notConnectedToInternet)
@@ -231,7 +230,7 @@ private final class RenewalURLProtocol: URLProtocol, @unchecked Sendable {
         var requests = [Recorded]()
     }
 
-    private static let state = Mutex(State())
+    private static let state = BrowserMutex(State())
 
     // MARK: Internal
 

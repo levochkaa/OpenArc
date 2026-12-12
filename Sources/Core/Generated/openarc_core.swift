@@ -22229,6 +22229,67 @@ public func FfiConverterTypeCoreSyncTabPayload_lift(_ buf: RustBuffer) throws ->
 }
 
 
+/**
+ * A macOS version, as `OperatingSystemVersion` has it.
+ */
+public struct CoreSystemVersion: Equatable, Hashable {
+    public var major: UInt32
+    public var minor: UInt32
+    public var patch: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(major: UInt32, minor: UInt32, patch: UInt32) {
+        self.major = major
+        self.minor = minor
+        self.patch = patch
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSystemVersion: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSystemVersion: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSystemVersion {
+        return
+            try CoreSystemVersion(
+                major: FfiConverterUInt32.read(from: &buf), 
+                minor: FfiConverterUInt32.read(from: &buf), 
+                patch: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSystemVersion, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.major, into: &buf)
+        FfiConverterUInt32.write(value.minor, into: &buf)
+        FfiConverterUInt32.write(value.patch, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSystemVersion_lift(_ buf: RustBuffer) throws -> CoreSystemVersion {
+    return try FfiConverterTypeCoreSystemVersion.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSystemVersion_lower(_ value: CoreSystemVersion) -> RustBuffer {
+    return FfiConverterTypeCoreSystemVersion.lower(value)
+}
+
+
 public struct CoreTabArchiveCursor: Equatable, Hashable {
     public var archivedAt: Double
     public var id: String
@@ -35258,6 +35319,30 @@ fileprivate struct FfiConverterOptionTypeCoreSyncTabPayload: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreSystemVersion: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSystemVersion?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreSystemVersion.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreSystemVersion.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreTabArchiveCursor: FfiConverterRustBuffer {
     typealias SwiftType = CoreTabArchiveCursor?
 
@@ -45568,6 +45653,44 @@ public func coreSyncPushBody(mutation: CoreQueuedMutation, deviceId: String)thro
 })
 }
 /**
+ * The oldest macOS a release edition (docs/releasing.md) is offered on: the Ladybird edition's, Ladybird's, since
+ * on an older Mac it would run only WebKit, the WebKit edition's whole. The full edition runs there without
+ * Ladybird. `script/release_edition.sh` writes the same version into the edition's `LSMinimumSystemVersion`, so its
+ * appcast does not offer it there either.
+ */
+public func coreEditionMinimumSystemVersion(edition: String) -> CoreSystemVersion  {
+    return try!  FfiConverterTypeCoreSystemVersion_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_edition_minimum_system_version(
+        FfiConverterString.lower(edition),uniffiCallStatus
+    )
+})
+}
+/**
+ * The macOS version the binary at `path` needs, for the running architecture. None when it is not a Mach-O binary
+ * for macOS, has no slice for this architecture or names no version. Use `macho_runs_on` to also check the CPU.
+ */
+public func coreMachoMinimumSystemVersion(path: String) -> CoreSystemVersion?  {
+    return try!  FfiConverterOptionTypeCoreSystemVersion.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_macho_minimum_system_version(
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+})
+}
+/**
+ * A known Mach-O must have a slice for this CPU and meet the system requirement of that slice.
+ */
+public func coreMachoRunsOn(path: String, system: CoreSystemVersion) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_macho_runs_on(
+        FfiConverterString.lower(path),
+        FfiConverterTypeCoreSystemVersion_lower(system),uniffiCallStatus
+    )
+})
+}
+/**
  * Whether a tab may go to `to`: Favorites only where the window shows them, and a new Favorite only while
  * fewer than `capacity` are there.
  */
@@ -48027,6 +48150,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_sync_push_body() != 22417) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_edition_minimum_system_version() != 3250) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_macho_minimum_system_version() != 2415) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_macho_runs_on() != 48581) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_can_move_tab() != 19138) {

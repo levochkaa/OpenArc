@@ -3,7 +3,6 @@
 import AppKit
 import Combine
 import Foundation
-import Synchronization
 
 // MARK: - BrowserSettingsRoute
 
@@ -1370,7 +1369,7 @@ final class BrowserShortcutStore: ObservableObject, BrowserShortcutResolving {
     }
 
     /// The table of the last overrides any store read, shared while they stay the same.
-    private static let sharedTable = Mutex<(
+    private static let sharedTable = BrowserMutex<(
         overrides: [BrowserCommandID: BrowserKeyboardShortcut],
         table: CoreShortcutTable
     )?>(nil)

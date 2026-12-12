@@ -1093,6 +1093,22 @@ final class BrowserPictureInPictureOverlayView: NSView {
             }
             return
         }
+        isShowingResizeCursor = true
+        guard #available(macOS 15.0, *) else {
+            // Before macOS 15 AppKit has cursors only for the sides; a corner shows the crosshair.
+            let sides = (
+                edges.contains(.top) || edges.contains(.bottom),
+                edges.contains(.left) || edges.contains(.right),
+            )
+            let cursor: NSCursor =
+                switch sides {
+                case (true, true): .crosshair
+                case (true, false): .resizeUpDown
+                default: .resizeLeftRight
+                }
+            cursor.set()
+            return
+        }
         let position: NSCursor.FrameResizePosition =
             switch (
                 edges.contains(.top),
@@ -1109,7 +1125,6 @@ final class BrowserPictureInPictureOverlayView: NSView {
             case (_, _, true, _): .left
             default: .right
             }
-        isShowingResizeCursor = true
         NSCursor.frameResize(position: position, directions: .all).set()
     }
 

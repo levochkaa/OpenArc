@@ -72,7 +72,9 @@ import QuartzCore
     private var baseline = Set<UInt32>()
     /// Display frames left to wait for, or nil while waiting for a new context.
     private var framesLeft: Int?
-    private var displayLink: CADisplayLink?
+    /// The view's `CADisplayLink` (macOS 14), or before it a timer at 60 frames a second.
+    private var displayLink: AnyObject?
+    private var frameTimer: Timer?
     private var timeout: Timer?
     private var completion: (() -> Void)?
 
@@ -100,8 +102,12 @@ import QuartzCore
 
     /// Stops the watch without calling its completion.
     @objc func cancel() {
-        displayLink?.invalidate()
+        if #available(macOS 14.0, *) {
+            (displayLink as? CADisplayLink)?.invalidate()
+        }
         displayLink = nil
+        frameTimer?.invalidate()
+        frameTimer = nil
         timeout?.invalidate()
         timeout = nil
         completion = nil
@@ -116,9 +122,17 @@ import QuartzCore
         framesLeft = frames
         baseline = frames == nil ? view.layer.map { BrowserPageCover.contextIDs(in: $0) } ?? [] : []
         self.completion = completion
-        let link = view.displayLink(target: self, selector: #selector(tick(_:)))
-        link.add(to: .main, forMode: .common)
-        displayLink = link
+        if #available(macOS 14.0, *) {
+            let link = view.displayLink(target: self, selector: #selector(tick(_:)))
+            link.add(to: .main, forMode: .common)
+            displayLink = link
+        } else {
+            let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.tick(nil) }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            frameTimer = timer
+        }
         let timer = Timer(timeInterval: seconds, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.finish() }
         }
@@ -132,7 +146,7 @@ import QuartzCore
         completion?()
     }
 
-    @objc private func tick(_: CADisplayLink) {
+    @objc private func tick(_: AnyObject?) {
         if let framesLeft {
             self.framesLeft = framesLeft - 1
             if framesLeft <= 1 {

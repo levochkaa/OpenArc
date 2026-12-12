@@ -5,7 +5,19 @@ import FoundationModels
 
 // MARK: - BrowserGeneratedBoost
 
-@Generable struct BrowserGeneratedBoost {
+struct BrowserGeneratedBoost {
+    var name: String
+    var needsJavaScript: Bool
+    var css: String
+    var javaScript: String
+}
+
+// MARK: - BrowserGeneratedBoostAnswer
+
+/// The Boost as the model writes it (`@Generable`, macOS 26). Its name keeps "BrowserGenerated", which
+/// `BrowserBoostWriter.name` drops when the model names its own answer's type.
+@available(macOS 26.0, *)
+@Generable struct BrowserGeneratedBoostAnswer {
     @Guide(
         description: """
         A name for the Boost in one to three plain words, in the request's language, such as "Reading Time"
@@ -146,10 +158,12 @@ enum BrowserBoostWriter {
         Page outline:
         \((outline ?? "").prefix(1600))
         """
+        try BrowserIntelligence.requireModelSystem()
+        guard #available(macOS 26.0, *) else { throw BrowserIntelligenceError.unavailable(.notEligible) }
         let boost = try await BrowserIntelligence.respond(
             instructions: instructions,
             prompt: prompt,
-            generating: BrowserGeneratedBoost.self,
+            generating: BrowserGeneratedBoostAnswer.self,
             temperature: 0.2,
         )
         return BrowserGeneratedBoost(

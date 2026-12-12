@@ -118,6 +118,7 @@ struct BrowserPageWatch: Codable, Equatable, Identifiable {
 
 // MARK: - BrowserPageWatchVerdict
 
+@available(macOS 26.0, *)
 @Generable struct BrowserPageWatchVerdict {
     @Guide(description: "True only when the current page shows what the person waits for and the earlier one did not")
     var happened: Bool
@@ -159,7 +160,7 @@ struct BrowserPageWatch: Codable, Equatable, Identifiable {
     /// What to tell the person, or nil when what they wait for did not happen.
     /// The GPUI shell's checks ask it too (`BrowserGPUIIntelligence`).
     nonisolated static func verdict(condition: String, previous: String, current: String) async -> String? {
-        guard BrowserIntelligence.currentAvailability().isAvailable else {
+        guard #available(macOS 26.0, *), BrowserIntelligence.currentAvailability().isAvailable else {
             return BrowserStrings.pageWatchChanged
         }
         let prompt = """

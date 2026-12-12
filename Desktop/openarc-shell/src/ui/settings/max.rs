@@ -213,9 +213,10 @@ pub(super) fn render(
     .collect()
 }
 
-/// The Mac's choice of model: Apple Intelligence, or the ChatGPT plan. Windows and Linux have only the plan.
+/// The Mac's choice of model: Apple Intelligence, or the ChatGPT plan. Windows, Linux and Macs before macOS 26 have
+/// only the plan.
 fn provider_row(colors: &Colors, window: &Window) -> Option<AnyElement> {
-    if !cfg!(target_os = "macos") {
+    if !intelligence::apple_possible() {
         return None;
     }
     let chatgpt = intelligence::provider() == Provider::ChatGPT;

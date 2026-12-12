@@ -55,7 +55,7 @@ OpenArc is an open-source browser for macOS, with an app for iPhone and iPad. It
 
 ## Building
 
-You need an Apple Silicon Mac with macOS 26, Xcode 27.2 at `/Applications/Xcode-27.2.0.app` for the apps, Xcode 26.6 at `/Applications/Xcode-26.6.0.app` for the Chrome engine's macOS SDK, and [XcodeGen](https://github.com/yonaskolb/XcodeGen) and [SwiftFormat](https://github.com/nicklockwood/SwiftFormat) (`brew install xcodegen swiftformat`).
+The Mac app runs on macOS 13 and later; Ladybird needs macOS 14.4 and Max's Apple Intelligence macOS 26 ([docs/releasing.md](docs/releasing.md#editions)). To build it you need an Apple Silicon Mac with macOS 26, Xcode 27.2 at `/Applications/Xcode-27.2.0.app` for the apps, Xcode 26.6 at `/Applications/Xcode-26.6.0.app` for the Chrome engine's macOS SDK, and [XcodeGen](https://github.com/yonaskolb/XcodeGen) and [SwiftFormat](https://github.com/nicklockwood/SwiftFormat) (`brew install xcodegen swiftformat`).
 
 The Mac app needs OpenArc's Chrome engine, Chrome's own framework built from Chromium with OpenArc's layer. It builds on a Linux x64 build host, from a plain Chromium checkout of about 70 GB; the first build takes a few hours. It uses the macOS 26.5 SDK from Xcode 26.6, which its Chromium expects. [docs/chromium-build.md](docs/chromium-build.md) covers the host; from the Mac:
 

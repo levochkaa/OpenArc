@@ -60,6 +60,7 @@ pub mod space_theme;
 pub mod split_view;
 pub mod store;
 pub mod sync;
+pub mod system_requirements;
 pub mod tab_moves;
 pub mod tab_selection;
 pub mod today_groups;

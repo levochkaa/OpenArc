@@ -1578,7 +1578,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
     /// View › Add Add-on to WebKit Pages: installs the add-on an AMO page shows
     /// for the selected Space's profile.
     func addAddonToWebKitPages(_: Any?) {
-        guard let model = activeChromeModel, let item = model.webKitAddonStoreItem,
+        guard #available(macOS 15.4, *), let model = activeChromeModel, let item = model.webKitAddonStoreItem,
               let profileKey = model.webKitExtensionProfileKey else { return }
         // The prompt is a sheet on the browser window even while another app is in front, where an app-modal alert
         // would only ask for attention.
@@ -1587,7 +1587,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
     }
 
     func removeWebKitAddon(_ sender: Any?) {
-        guard let id = (sender as? NSMenuItem)?.representedObject as? String,
+        guard #available(macOS 15.4, *), let id = (sender as? NSMenuItem)?.representedObject as? String,
               let profileKey = activeChromeModel?.webKitExtensionProfileKey else { return }
         let window = NSApp.keyWindow
         Task { await BrowserWebKitExtensionHost.host(forProfileKey: profileKey).confirmRemoval(id: id, window: window) }
@@ -1688,7 +1688,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
     /// The selected Space's profile's WebKit add-ons, each removable.
     private func populateWebKitAddonsMenu(_ menu: NSMenu) {
         menu.removeAllItems()
-        guard let profileKey = activeChromeModel?.webKitExtensionProfileKey else { return }
+        guard #available(macOS 15.4, *), let profileKey = activeChromeModel?.webKitExtensionProfileKey else { return }
         let host = BrowserWebKitExtensionHost.host(forProfileKey: profileKey)
         guard !host.addons.isEmpty else {
             menu.addItem(NSMenuItem(title: BrowserStrings.menuWebKitAddonsEmpty, action: nil, keyEquivalent: ""))
@@ -2566,12 +2566,15 @@ NSMenuDelegate, NSUserInterfaceValidations {
             keyEquivalent: "",
         )
         addonItem.target = self
-        viewMenu.addItem(addonItem)
         let addonsItem = NSMenuItem(title: BrowserStrings.menuWebKitAddons, action: nil, keyEquivalent: "")
         let addonsMenu = NSMenu(title: BrowserStrings.menuWebKitAddons)
         addonsMenu.delegate = webKitAddonsMenuDelegate
         addonsItem.submenu = addonsMenu
-        viewMenu.addItem(addonsItem)
+        // WebKit runs add-ons from macOS 15.4.
+        if BrowserSystemVersion.isAtLeast(15, 4) {
+            viewMenu.addItem(addonItem)
+            viewMenu.addItem(addonsItem)
+        }
         viewMenu.addItem(makeMenuItem(
             descriptor: shortcutStore.descriptor(for: .editBoost),
             action: #selector(editBoost(_:)),
@@ -4980,7 +4983,11 @@ NSMenuDelegate, NSUserInterfaceValidations {
         BrowserPageWatchChecker.shared.openPage = { [weak self] url in
             let model = self?.activeProfileWindowSession?.chromeModel ?? self?.profileWindowSessions.first?.chromeModel
             guard let model, model.canCreateTab else { return }
-            NSApp.activate()
+            if #available(macOS 14.0, *) {
+                NSApp.activate()
+            } else {
+                NSApp.activate(ignoringOtherApps: true)
+            }
             model.openURLInNewTab(url)
         }
         BrowserPageWatchChecker.shared.installNotificationDelegate()
