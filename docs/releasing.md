@@ -178,6 +178,22 @@ without a signature is signed, then the installer and the uninstaller as NSIS wr
 `OPENARC_WINDOWS_TIMESTAMP_URL` (default DigiCert's). A new certificate starts without SmartScreen reputation, which
 grows with downloads; Trusted Signing and EV certificates start with more.
 
+### Microsoft Store
+
+Partner Center holds an individual developer account (publisher display name "Lev Poznyakov", seller ID 98010830)
+with the name OpenArc reserved on 2026-12-12 as an MSIX app, Store ID `9PJ5NL6V4GZB`. A reserved name lapses unless
+a submission follows within three months. The product identity an MSIX package declares in `AppxManifest.xml`
+(`Package/Identity/Name`, `Package/Identity/Publisher`, `Package/Properties/PublisherDisplayName`) is in
+`script/windows/msstore.env`, which a release script sources. The Store signs the MSIX packages it distributes, so a
+Store build needs no certificate of ours.
+
+Submissions go through the Store submission API with a Microsoft Entra application of the account: `MSSTORE_TENANT_ID`,
+`MSSTORE_CLIENT_ID`, `MSSTORE_CLIENT_SECRET` and `MSSTORE_SELLER_ID` in the maintainer's environment. Microsoft's
+Store Developer CLI ([msstore-cli](https://github.com/microsoft/msstore-cli)) takes them through
+`msstore reconfigure --tenantId … --sellerId … --clientId … --clientSecret …`; then `msstore apps list` lists the
+account's apps and `msstore publish` submits a package. The API needs a Microsoft Entra tenant associated with the
+account (Account settings ▸ Tenants) and only updates an app whose first submission went through Partner Center.
+
 ## Linux
 
 The Linux app is the GPUI shell ([gpui-shell.md](gpui-shell.md)) on the Chrome engine, with Ladybird
