@@ -174,6 +174,7 @@ class Copy:
         self.launched_suffix = self.suffix
         self.pid: int | None = None
         self.window: int | None = None
+        self.peek_windows: dict[str, int] = {}
 
     def make(self, source: Path) -> None:
         self.stop()
@@ -4099,12 +4100,24 @@ def web_app_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
 PEEK_STEPS: list[dict] = [
     {"name": "peek-page-open", "keys": ["cmd", "l"], "settle": 0.5},
     {"name": "peek-page", "type": "openarc-parity.localhost:47731/peek.html\n", "settle": 2.0},
-    {"name": "peek-open", "peek": "shift_click", "page": "peek.html", "at": [400, 300], "record": 1.0, "settle": 1.5},
+    {"name": "peek-open", "peek": "shift_click", "page": "peek.html", "at": [400, 300], "record": 1.0, "settle": 1.5,
+     "card_color": "green"},
     # Another tab puts the card away with its page; its tab shown again brings it back in place, without the motion.
     {"name": "peek-other-tab", "peek": "press", "press": "browser.sidebar.tab.", "label": "Orange", "record": 1.0,
-     "settle": 1.0},
+     "settle": 1.0, "no_card": True},
+    # A second Shift-click must open a different card, leaving Green's page in the first one.
+    {"name": "peek-second-page-open", "keys": ["cmd", "l"], "settle": 0.5},
+    {"name": "peek-second-page", "type": "openarc-parity.localhost:47731/peek-second.html\n", "settle": 2.0},
+    {"name": "peek-second-open", "peek": "shift_click", "page": "peek-second.html", "at": [400, 300],
+     "record": 1.0, "settle": 1.5, "card_color": "blue"},
     {"name": "peek-tab-back", "peek": "press", "press": "browser.sidebar.tab.", "label": "Peek", "record": 1.0,
-     "settle": 1.5},
+     "settle": 1.5, "card_color": "green"},
+    {"name": "peek-second-back", "peek": "press", "press": "browser.sidebar.tab.", "label": "Second", "record": 1.0,
+     "settle": 1.5, "card_color": "blue"},
+    {"name": "peek-second-closed", "peek": "keys", "keys": ["escape"], "record": 1.0, "settle": 1.0, "no_card": True},
+    {"name": "peek-second-page-back", "keys": ["cmd", "["], "settle": 1.5},
+    {"name": "peek-first-again", "peek": "press", "press": "browser.sidebar.tab.", "label": "Peek", "record": 1.0,
+     "settle": 1.5, "card_color": "green"},
     # Zoom and find in the card's page, as in a tab: the recording's last frame shows the card with them.
     {"name": "peek-zoomed", "peek": "keys", "keys": ["cmd", "="], "post_gpui": True, "record": 0.6, "settle": 0.5},
     {"name": "peek-zoom-reset", "peek": "keys", "keys": ["cmd", "0"], "post_gpui": True, "record": 0.6,
@@ -4329,6 +4342,28 @@ SCENARIO.append({"name": "window-zoom-fill", "window_move": [115, 22], "double_c
                  "launch_strings": {"AppleActionOnDoubleClick": "Fill"}, "drag_extras": True})
 
 
+def check_peek_card(copy: Copy, color: str, windows: list[int], frames: Path) -> str | None:
+    """Check the card's own window and its page. The main window capture alone only shows the dimmed tab."""
+    if len(windows) != 1:
+        return f"expected one {color} card, found {windows}"
+    if windows[0] != copy.peek_windows.setdefault(color, windows[0]):
+        return f"the {color} card was replaced"
+    if len(set(copy.peek_windows.values())) != len(copy.peek_windows):
+        return "two tabs share one Peek window"
+    last = max(frames.glob("*.png"), key=lambda path: float(path.stem), default=None)
+    if not last:
+        return "no frame showing the card"
+    image = load(last)
+    # The middle of the page, away from the sidebar and the card's header. Allow for display color profiles.
+    width, height = image.size
+    patch = image.crop((width // 2, height // 3, width * 3 // 4, height * 2 // 3))
+    rgb = ImageStat.Stat(patch).median
+    expected = {"green": (46, 158, 91), "blue": (47, 111, 222)}[color]
+    if any(abs(actual - target) > 40 for actual, target in zip(rgb, expected)):
+        return f"expected the {color} card, got RGB {rgb}"
+    return None
+
+
 def peek_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
@@ -4384,10 +4419,18 @@ def peek_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     time.sleep(step.get("settle", 1.0))
     # Whether the card shows: a window of the copy's on screen over the main one, besides its popovers.
     for copy in copies:
-        result[f"{copy.kind}_card"] = any(
-            w["window_id"] != copy.window and w.get("is_on_screen") and w.get("title") != "OpenArc Engine Host"
-            and w["bounds"]["width"] > 600 and w["bounds"]["height"] > 400
-            for w in cua("list_windows", {"pid": copy.pid}).get("windows", []))
+        cards = [w["window_id"] for w in cua("list_windows", {"pid": copy.pid}).get("windows", [])
+                 if w["window_id"] != copy.window and w.get("is_on_screen") and w.get("title") != "OpenArc Engine Host"
+                 and w["bounds"]["width"] > 600 and w["bounds"]["height"] > 400]
+        result[f"{copy.kind}_card"] = bool(cards)
+        if step.get("no_card") and cards:
+            result.setdefault(f"{copy.kind}_problem", f"unexpected Peek window {cards}")
+        if color := step.get("card_color"):
+            if step["name"] == "peek-open":
+                copy.peek_windows.clear()
+            result[f"{copy.kind}_card_windows"] = cards
+            if problem := check_peek_card(copy, color, cards, frames_dir / str(copy.window)):
+                result.setdefault(f"{copy.kind}_problem", problem)
     shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
     result.update(compare(name, shots["appkit"], shots["gpui"], out))
     return result
