@@ -17,6 +17,15 @@ final class BrowserInstantAnswerCardView: BrowserNativePressableView {
 
     private(set) var answer: BrowserInstantAnswer?
 
+    /// Chosen with the arrow keys: it shows the hover's fill, and Return activates it.
+    var isSelected = false {
+        didSet {
+            guard isSelected != oldValue else { return }
+            setAccessibilitySelected(isSelected)
+            interactionChanged()
+        }
+    }
+
     // MARK: Private
 
     private let tile = BrowserNativeSurface()
@@ -72,7 +81,7 @@ final class BrowserInstantAnswerCardView: BrowserNativePressableView {
     override func interactionChanged() {
         super.interactionChanged()
         let resting = BrowserCommandSuggestionNSView.badgeFill
-        fillColor = isHovered ? BrowserChromeColors.commandBarSuggestionSelected : resting
+        fillColor = isHovered || isSelected ? BrowserChromeColors.commandBarSuggestionSelected : resting
     }
 
     override func layout() {
@@ -161,7 +170,8 @@ final class BrowserInstantAnswerCardView: BrowserNativePressableView {
         needsLayout = true
     }
 
-    private func activate() {
+    /// What a click does: copies a sum or a conversion, or opens the answer's page.
+    func activate() {
         guard let answer else { return }
         if let copyText = answer.copyText {
             NSPasteboard.general.clearContents()

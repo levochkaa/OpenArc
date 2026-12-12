@@ -267,7 +267,16 @@ struct BrowserCommandBarAnswer: Equatable {
     /// The site the bar searches after Tab, shown as a chip before the query.
     @Published private(set) var activeSiteSearch: BrowserSiteSearch?
     /// The answer to the typed text, shown above the list.
-    @Published private(set) var instantAnswer: BrowserInstantAnswer?
+    @Published private(set) var instantAnswer: BrowserInstantAnswer? {
+        didSet {
+            // An answer that goes, or turns into one of another kind, gives the selection back to the rows.
+            guard isInstantAnswerSelected, instantAnswer == nil || instantAnswer?.kind != oldValue?.kind else { return }
+            deselectInstantAnswer()
+        }
+    }
+
+    /// The answer's card is the arrow keys' stop above the first row: Return then does what its click does.
+    @Published private(set) var isInstantAnswerSelected = false
     @Published var query = "" {
         didSet {
             handleQueryChange()
@@ -417,6 +426,7 @@ struct BrowserCommandBarAnswer: Equatable {
     /// group, as pages, searches and commands come in turn.
     func moveSelectionToGroup(forward: Bool) {
         guard !suggestions.isEmpty else { return }
+        isInstantAnswerSelected = false
         // The Rust core (`command_bar`) picks the row.
         let target = Int(coreCommandBarGroupTarget(
             groups: suggestions.map { UInt32($0.listGroup) },
@@ -548,9 +558,24 @@ struct BrowserCommandBarAnswer: Equatable {
         query = ""
         suggestions = []
         selectedSuggestionIndex = nil
+        isInstantAnswerSelected = false
     }
 
+    /// Up from the first row, or either arrow over an empty list, moves onto the answer's card above the list;
+    /// Down from the card comes back to the first row.
     func moveSelection(by offset: Int) {
+        if isInstantAnswerSelected {
+            guard offset > 0, !suggestions.isEmpty else { return }
+            isInstantAnswerSelected = false
+            selectionWasChosen = true
+            selectedSuggestionIndex = 0
+            return
+        }
+        if instantAnswer != nil, suggestions.isEmpty || (offset < 0 && (selectedSuggestionIndex ?? 0) == 0) {
+            isInstantAnswerSelected = true
+            selectedSuggestionIndex = nil
+            return
+        }
         guard !suggestions.isEmpty else {
             return
         }
@@ -565,12 +590,18 @@ struct BrowserCommandBarAnswer: Equatable {
             return
         }
 
+        isInstantAnswerSelected = false
         selectedSuggestionIndex = index
     }
 
     /// Command-Return: the chosen page opens in a tab behind and the bar stays,
     /// for the next one. Commands and tabs go as with Return.
     func submitSelectionInBackground() {
+        // The answer's card does what its click does, whatever the modifiers.
+        if isInstantAnswerSelected {
+            submitSelection()
+            return
+        }
         guard
             let backgroundSubmitHandler,
             let suggestion = selectedSuggestion ?? primarySuggestion(for: query),
@@ -587,6 +618,10 @@ struct BrowserCommandBarAnswer: Equatable {
     /// Option-Return: the chosen page opens in a Split View beside the one on
     /// screen. Commands and tabs go as with Return.
     func submitSelectionInSplitView() {
+        if isInstantAnswerSelected {
+            submitSelection()
+            return
+        }
         guard
             let splitSubmitHandler,
             let suggestion = selectedSuggestion ?? primarySuggestion(for: query),
@@ -604,6 +639,10 @@ struct BrowserCommandBarAnswer: Equatable {
     /// Shift-Return: a search opens its top result through Instant Links.
     /// Anything else goes as with Return.
     func submitSelectionWithInstantLinks() {
+        if isInstantAnswerSelected {
+            submitSelection()
+            return
+        }
         guard let suggestion = selectedSuggestion ?? primarySuggestion(for: query),
               [.search, .googleSuggestion].contains(suggestion.kind),
               let instantLinksHandler
@@ -621,6 +660,10 @@ struct BrowserCommandBarAnswer: Equatable {
     }
 
     func submitSelection() {
+        if isInstantAnswerSelected {
+            openInstantAnswer()
+            return
+        }
         guard let suggestion = selectedSuggestion ?? primarySuggestion(for: query) else {
             return
         }
@@ -653,6 +696,14 @@ struct BrowserCommandBarAnswer: Equatable {
     func waitForPendingSuggestionLoad() async {
         await suggestionLoadTask?.value
     }
+
+    /// The selection leaves the answer's card for the first row.
+    private func deselectInstantAnswer() {
+        isInstantAnswerSelected = false
+        if selectedSuggestionIndex == nil {
+            selectedSuggestionIndex = suggestions.isEmpty ? nil : 0
+        }
+    }
 }
 
 @MainActor private extension BrowserCommandBarModel {
@@ -660,6 +711,7 @@ struct BrowserCommandBarAnswer: Equatable {
         suggestionLoadTask?.cancel()
         suggestionLoadTask = nil
         selectionWasChosen = false
+        isInstantAnswerSelected = false
         updateInstantAnswer()
 
         guard isPresented else {
@@ -768,7 +820,8 @@ struct BrowserCommandBarAnswer: Equatable {
                 localSuggestions: localSuggestions,
                 remoteSuggestions: remoteSuggestions,
             )
-            // The chosen row stays chosen where it moved.
+            // The chosen row stays chosen where it moved; the answer's card, when chosen, stays so.
+            guard !isInstantAnswerSelected else { return }
             selectedSuggestionIndex = suggestions.isEmpty
                 ? nil
                 : previousSelection.flatMap { selected in suggestions.firstIndex { $0.id == selected.id } }

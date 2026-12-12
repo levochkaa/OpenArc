@@ -90,6 +90,83 @@ private struct FakeAnswers: BrowserInstantAnswerProviding {
     #expect(!model.isPresented)
 }
 
+@MainActor @Test func upFromTheFirstRowChoosesTheAnswerAndDownComesBack() {
+    let model = makeModel()
+    model.present()
+    model.query = "12*(3+4)"
+    #expect(model.selectedSuggestionIndex == 0)
+    #expect(!model.isInstantAnswerSelected)
+    model.moveSelection(by: -1)
+    #expect(model.isInstantAnswerSelected)
+    #expect(model.selectedSuggestionIndex == nil)
+    #expect(model.selectedSuggestion == nil)
+    #expect(model.previewDisplayText == nil)
+    // Up on the card stays there.
+    model.moveSelection(by: -1)
+    #expect(model.isInstantAnswerSelected)
+    model.moveSelection(by: 1)
+    #expect(!model.isInstantAnswerSelected)
+    #expect(model.selectedSuggestionIndex == 0)
+}
+
+@MainActor @Test func upWithoutAnAnswerStaysOnTheFirstRow() {
+    let model = makeModel()
+    model.present()
+    model.query = "plain words"
+    model.moveSelection(by: -1)
+    #expect(!model.isInstantAnswerSelected)
+    #expect(model.selectedSuggestionIndex == 0)
+}
+
+@MainActor @Test func returnOnTheChosenAnswerOpensItsPage() async {
+    var submitted = [String]()
+    let model = makeModel { submitted.append($0) }
+    model.present()
+    model.query = "weather"
+    await model.waitForPendingInstantAnswer()
+    model.moveSelection(by: -1)
+    #expect(model.isInstantAnswerSelected)
+    model.submitSelectionInBackground()
+    #expect(submitted.count == 1)
+    #expect(submitted.first?.contains("weather") == true)
+    #expect(!model.isPresented)
+    #expect(!model.isInstantAnswerSelected)
+}
+
+@MainActor @Test func typingOrAGoneAnswerGivesTheSelectionBackToTheRows() {
+    let model = makeModel()
+    model.present()
+    model.query = "12*(3+4)"
+    model.moveSelection(by: -1)
+    #expect(model.isInstantAnswerSelected)
+    model.query = "12*(3+4)+1"
+    #expect(!model.isInstantAnswerSelected)
+    #expect(model.selectedSuggestionIndex == 0)
+    model.moveSelection(by: -1)
+    model.query = "12*(3+4) apples"
+    #expect(model.instantAnswer == nil)
+    #expect(!model.isInstantAnswerSelected)
+    #expect(model.selectedSuggestionIndex == 0)
+}
+
+@MainActor @Test func choosingARowOrJumpingAGroupLeavesTheAnswer() {
+    let model = makeModel()
+    model.present()
+    model.query = "12*(3+4)"
+    model.moveSelection(by: -1)
+    let first = model.suggestions[0].id
+    model.selectSuggestion(id: first)
+    #expect(!model.isInstantAnswerSelected)
+    #expect(model.selectedSuggestionIndex == 0)
+    model.moveSelection(by: -1)
+    model.moveSelectionToGroup(forward: true)
+    #expect(!model.isInstantAnswerSelected)
+    #expect(model.selectedSuggestionIndex != nil)
+    model.moveSelection(by: -1)
+    model.dismiss()
+    #expect(!model.isInstantAnswerSelected)
+}
+
 @Test func expressionsReadAsWritten() {
     #expect(BrowserInstantAnswerService.displayExpression("-3+5") == "−3 + 5")
     #expect(BrowserInstantAnswerService.displayExpression("2*-3") == "2 × −3")

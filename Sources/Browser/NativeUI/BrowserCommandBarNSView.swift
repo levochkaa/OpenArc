@@ -398,6 +398,10 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
             return true
         case #selector(NSResponder.insertNewline(_:)),
              #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
+            if model.isInstantAnswerSelected {
+                answerCard.activate()
+                return true
+            }
             let modifiers = NSApp.currentEvent?.modifierFlags ?? []
             if modifiers.contains(.option) {
                 model.submitSelectionInSplitView()
@@ -413,6 +417,10 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
         case Selector(("noop:"))
             where NSApp.currentEvent?.type == .keyDown && [36, 76].contains(NSApp.currentEvent?.keyCode)
             && NSApp.currentEvent?.modifierFlags.contains(.command) == true:
+            if model.isInstantAnswerSelected {
+                answerCard.activate()
+                return true
+            }
             model.submitSelectionInBackground()
             return true
         case #selector(NSResponder.cancelOperation(_:)):
@@ -478,6 +486,7 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
             answerCard.update(answer)
         }
         answerCard.isHidden = model.instantAnswer == nil
+        answerCard.isSelected = model.isInstantAnswerSelected
         divider.isHidden = displayedSuggestions.isEmpty && answerCard.isHidden
         scrollView.isHidden = displayedSuggestions.isEmpty
         refreshSiteSearch()
