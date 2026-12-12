@@ -545,6 +545,15 @@ impl Render for PreviewList {
             .role(Role::Dialog)
             .accessibility_id("browser.folder-preview")
             .key_context(KEY_CONTEXT)
+            // The search field's Up and Down move the list's selection, not its caret.
+            .capture_action(cx.listener(|this, _: &crate::ui::text_input::MoveUp, _, cx| {
+                this.select(-1, cx);
+                cx.stop_propagation();
+            }))
+            .capture_action(cx.listener(|this, _: &crate::ui::text_input::MoveDown, _, cx| {
+                this.select(1, cx);
+                cx.stop_propagation();
+            }))
             .on_action(cx.listener(|this, _: &PreviewUp, _, cx| this.select(-1, cx)))
             .on_action(cx.listener(|this, _: &PreviewDown, _, cx| this.select(1, cx)))
             .on_action(cx.listener(|_, _: &PreviewCancel, _, cx| cx.emit(PreviewEvent::Cancel)))

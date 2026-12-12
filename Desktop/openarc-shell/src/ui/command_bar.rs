@@ -13,7 +13,7 @@ use crate::{
     ui::{
         favicons,
         symbols::{Weight, symbol},
-        text_input::{TextInput, TextInputEvent},
+        text_input::{self, TextInput, TextInputEvent},
         theme::{self, Theme},
         tooltip::{self, HasTooltips, TooltipContent, TooltipTarget},
     },
@@ -1020,6 +1020,29 @@ impl Render for CommandBar {
             .key_context(KEY_CONTEXT)
             .occlude()
             .on_mouse_down_out(cx.listener(|_, _, _, cx| cx.emit(CommandBarEvent::Dismissed)))
+            // The field's Up and Down (and Control-P and Control-N, Command-Up and Command-Down on the Mac) move
+            // the list's selection before the field moves its caret, as AppKit's command bar takes `moveUp:`.
+            .capture_action(cx.listener(|this, _: &text_input::MoveUp, _, cx| {
+                this.select(-1, cx);
+                cx.stop_propagation();
+            }))
+            .capture_action(cx.listener(|this, _: &text_input::MoveDown, _, cx| {
+                this.select(1, cx);
+                cx.stop_propagation();
+            }))
+            .capture_action(cx.listener(|this, _: &text_input::DocumentStart, _, cx| {
+                this.select_group(false, cx);
+                cx.stop_propagation();
+            }))
+            .capture_action(cx.listener(|this, _: &text_input::DocumentEnd, _, cx| {
+                this.select_group(true, cx);
+                cx.stop_propagation();
+            }))
+            // Control-O, `insertNewlineIgnoringFieldEditor:`, opens the selected row as Return does.
+            .capture_action(cx.listener(|this, _: &text_input::OpenLine, _, cx| {
+                this.confirm(cx);
+                cx.stop_propagation();
+            }))
             .on_action(cx.listener(|this, _: &SelectPreviousSuggestion, _, cx| this.select(-1, cx)))
             .on_action(cx.listener(|this, _: &SelectNextSuggestion, _, cx| this.select(1, cx)))
             .on_action(cx.listener(|this, _: &SelectPreviousGroup, _, cx| this.select_group(false, cx)))

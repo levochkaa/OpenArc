@@ -42,6 +42,7 @@ pub mod symbols;
 pub(crate) mod sync;
 pub mod tab_switcher;
 pub mod task_manager;
+pub mod text_edit;
 pub mod text_input;
 pub mod text_services;
 pub mod theme;

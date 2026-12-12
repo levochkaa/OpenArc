@@ -752,6 +752,15 @@ impl SmallWindow {
                 .bg(gpui::Rgba { r: 0.06, g: 0.06, b: 0.06, a: 1. })
                 .border_1()
                 .border_color(gpui::Rgba { r: 1., g: 1., b: 1., a: 0.1 })
+                // The search field's Up and Down move the highlight, not its caret.
+                .capture_action(cx.listener(|this, _: &crate::ui::text_input::MoveUp, _, cx| {
+                    this.move_highlight(-1, cx);
+                    cx.stop_propagation();
+                }))
+                .capture_action(cx.listener(|this, _: &crate::ui::text_input::MoveDown, _, cx| {
+                    this.move_highlight(1, cx);
+                    cx.stop_propagation();
+                }))
                 .on_action(cx.listener(|this, _: &SpacePickerUp, _, cx| this.move_highlight(-1, cx)))
                 .on_action(cx.listener(|this, _: &SpacePickerDown, _, cx| this.move_highlight(1, cx)))
                 // A click in the picker stays there; one elsewhere in the window closes it.

@@ -9,12 +9,61 @@ use gpui::{
     MouseUpEvent, PaintQuad, Pixels, Point, ShapedLine, SharedString, Style, TextRun, UTF16Selection, UnderlineStyle,
     Window, actions, div, fill, point, prelude::*, px, relative, size,
 };
-use unicode_segmentation::UnicodeSegmentation as _;
+use super::text_edit::{EditKind, History, Motion, TextEdit, WordEnd};
 
 actions!(
     text_input,
-    [Backspace, Delete, Left, Right, SelectLeft, SelectRight, SelectAll, Home, End, Paste, Cut, Copy, Confirm]
+    [
+        Backspace,
+        Delete,
+        Left,
+        Right,
+        SelectLeft,
+        SelectRight,
+        SelectAll,
+        Home,
+        End,
+        Paste,
+        Cut,
+        Copy,
+        Confirm,
+        WordLeft,
+        WordRight,
+        SelectWordLeft,
+        SelectWordRight,
+        SelectLineStart,
+        SelectLineEnd,
+        /// Up and Control-P: a one-line field's caret goes to its start on the Mac; a list over the field takes it
+        /// first (`capture_action`) to select its row above.
+        MoveUp,
+        /// Down and Control-N: the field's end on the Mac, or the row below.
+        MoveDown,
+        SelectUp,
+        SelectDown,
+        /// Command-Up and Command-Down on the Mac, Control-Home and Control-End elsewhere: the text's start and end.
+        DocumentStart,
+        DocumentEnd,
+        SelectDocumentStart,
+        SelectDocumentEnd,
+        DeleteWordBackward,
+        DeleteWordForward,
+        DeleteToLineStart,
+        DeleteBackwardDecomposing,
+        KillToEnd,
+        Yank,
+        Transpose,
+        /// Control-O, `insertNewlineIgnoringFieldEditor:`: a one-line field takes no line break; the command bar
+        /// opens its row, as AppKit's does.
+        OpenLine,
+    ]
 );
+
+/// A step Undo goes back to: the text (the caret goes after what comes back, `restore`).
+#[derive(Clone)]
+struct Snapshot {
+    content: SharedString,
+}
+
 
 /// The key context of every text field, for key bindings.
 pub const KEY_CONTEXT: &str = "TextInput";
@@ -35,6 +84,11 @@ pub struct TextInput {
     last_layout: Option<ShapedLine>,
     last_bounds: Option<Bounds<Pixels>>,
     is_selecting: bool,
+    /// A drag after a double click grows the selection by words from the word clicked; after a triple, the line.
+    drag_origin: Option<(Range<usize>, Granularity)>,
+    history: History<Snapshot>,
+    /// A paste in progress: what it types is not typing.
+    pasting: bool,
     pub text_color: Hsla,
     pub placeholder_color: Hsla,
     pub selection_color: Hsla,
@@ -44,6 +98,13 @@ pub struct TextInput {
     pub truncates: bool,
     /// A secure field, as `NSSecureTextField`: each character shows as a bullet, and nothing copies out of it.
     pub secure: bool,
+}
+
+/// What a drag selects by, after the click that started it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Granularity {
+    Word,
+    Line,
 }
 
 /// The bullet a secure field shows for each character.
@@ -63,6 +124,9 @@ impl TextInput {
             last_layout: None,
             last_bounds: None,
             is_selecting: false,
+            drag_origin: None,
+            history: History::default(),
+            pasting: false,
             secure: false,
             text_color: gpui::black(),
             placeholder_color: gpui::hsla(0., 0., 0., 0.35),
@@ -79,6 +143,7 @@ impl TextInput {
     /// Shows `text` in the field with the caret after it, without telling the field's owner: what a field shows for
     /// the row its list selects, which the owner keeps apart from what was typed.
     pub fn show_text(&mut self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.history.end_run();
         self.content = text.into();
         self.marked_range = None;
         self.selection_reversed = false;
@@ -89,6 +154,7 @@ impl TextInput {
     /// Shows `text` with what follows its first `from` bytes selected, without telling the field's owner: the
     /// address a field completes the typed text to, the part it adds selected so the next key replaces it.
     pub fn show_completion(&mut self, text: impl Into<SharedString>, from: usize, cx: &mut Context<Self>) {
+        self.history.end_run();
         self.content = text.into();
         self.marked_range = None;
         self.selection_reversed = false;
@@ -99,6 +165,8 @@ impl TextInput {
 
     /// Replaces the text; `select_all` selects it, as the address bar does with the current address.
     pub fn set_text(&mut self, text: impl Into<SharedString>, select_all: bool, cx: &mut Context<Self>) {
+        // Text set from outside starts the field's history over, as setting an `NSTextField`'s value does.
+        self.history.clear();
         self.content = text.into();
         self.marked_range = None;
         self.selection_reversed = false;
@@ -107,63 +175,168 @@ impl TextInput {
         cx.notify();
     }
 
-    fn left(&mut self, _: &Left, window: &mut Window, cx: &mut Context<Self>) {
-        if self.selected_range.is_empty() {
-            self.move_to(self.previous_boundary(self.cursor_offset()), window, cx);
-        } else {
-            self.move_to(self.selected_range.start, window, cx)
+    fn edit_state(&self) -> TextEdit {
+        TextEdit {
+            text: self.content.to_string(),
+            selection: self.selected_range.clone(),
+            reversed: self.selection_reversed,
         }
     }
 
-    fn right(&mut self, _: &Right, window: &mut Window, cx: &mut Context<Self>) {
-        if self.selected_range.is_empty() {
-            self.move_to(self.next_boundary(self.selected_range.end), window, cx);
-        } else {
-            self.move_to(self.selected_range.end, window, cx)
+    /// Moves the caret or the selection as `change` does to the field's state, ending an undo step's run.
+    fn change_selection(&mut self, change: impl FnOnce(&mut TextEdit), window: &Window, cx: &mut Context<Self>) {
+        let mut edit = self.edit_state();
+        change(&mut edit);
+        self.selected_range = edit.selection;
+        self.selection_reversed = edit.reversed;
+        self.history.end_run();
+        window.notify_text_selection_changed(&self.focus_handle);
+        cx.notify();
+    }
+
+    fn snapshot(&self) -> Snapshot {
+        Snapshot { content: self.content.clone() }
+    }
+
+    /// Keeps the text before an edit of `kind` for Undo, unless it continues the run of the edit before.
+    fn record(&mut self, kind: EditKind) {
+        let before = self.snapshot();
+        self.history.record(|| before, kind);
+    }
+
+    /// Applies an edit to the field's state; when it changed the text, it is an undo step and the owner hears of it.
+    fn apply_edit(
+        &mut self,
+        kind: EditKind,
+        change: impl FnOnce(&mut TextEdit) -> bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut edit = self.edit_state();
+        if !change(&mut edit) {
+            return;
+        }
+        self.record(kind);
+        self.content = edit.text.into();
+        self.selected_range = edit.selection;
+        self.selection_reversed = edit.reversed;
+        self.marked_range = None;
+        window.notify_text_input_changed(&self.focus_handle);
+        cx.emit(TextInputEvent::Changed);
+        cx.notify();
+    }
+
+    /// Puts a step of the history back, the caret after what came back, as `NSTextView` leaves it.
+    fn restore(&mut self, snapshot: Snapshot, window: &mut Window, cx: &mut Context<Self>) {
+        let caret = super::text_edit::caret_after_restore(&self.content, &snapshot.content);
+        self.content = snapshot.content;
+        self.selected_range = caret..caret;
+        self.selection_reversed = false;
+        self.marked_range = None;
+        window.notify_text_input_changed(&self.focus_handle);
+        cx.emit(TextInputEvent::Changed);
+        cx.notify();
+    }
+
+    fn undo(&mut self, _: &crate::ui::text_services::Undo, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(snapshot) = self.history.undo(self.snapshot()) {
+            self.restore(snapshot, window, cx);
         }
     }
 
-    fn select_left(&mut self, _: &SelectLeft, window: &mut Window, cx: &mut Context<Self>) {
-        self.select_to(self.previous_boundary(self.cursor_offset()), window, cx);
+    fn redo(&mut self, _: &crate::ui::text_services::Redo, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(snapshot) = self.history.redo(self.snapshot()) {
+            self.restore(snapshot, window, cx);
+        }
     }
 
-    fn select_right(&mut self, _: &SelectRight, window: &mut Window, cx: &mut Context<Self>) {
-        self.select_to(self.next_boundary(self.cursor_offset()), window, cx);
+    fn motion(&mut self, motion: Motion, window: &Window, cx: &mut Context<Self>) {
+        self.change_selection(|edit| edit.apply_motion(motion, WordEnd::PLATFORM), window, cx);
+    }
+
+    fn selection(&mut self, motion: Motion, window: &Window, cx: &mut Context<Self>) {
+        self.change_selection(|edit| edit.apply_selection(motion, WordEnd::PLATFORM), window, cx);
+    }
+
+    fn deletion(&mut self, motion: Motion, window: &mut Window, cx: &mut Context<Self>) {
+        self.apply_edit(EditKind::Deleting, |edit| edit.delete(motion, WordEnd::PLATFORM), window, cx);
+    }
+
+    /// The text commands a field takes from its keys (`key_bindings`).
+    fn editing_actions(root: gpui::Div, cx: &mut Context<Self>) -> gpui::Div {
+        let mac = cfg!(target_os = "macos");
+        root.on_action(cx.listener(|this, _: &Left, window, cx| this.motion(Motion::Left, window, cx)))
+            .on_action(cx.listener(|this, _: &Right, window, cx| this.motion(Motion::Right, window, cx)))
+            .on_action(cx.listener(|this, _: &WordLeft, window, cx| this.motion(Motion::WordLeft, window, cx)))
+            .on_action(cx.listener(|this, _: &WordRight, window, cx| this.motion(Motion::WordRight, window, cx)))
+            .on_action(cx.listener(|this, _: &Home, window, cx| this.motion(Motion::LineStart, window, cx)))
+            .on_action(cx.listener(|this, _: &End, window, cx| this.motion(Motion::LineEnd, window, cx)))
+            .on_action(cx.listener(|this, _: &DocumentStart, window, cx| this.motion(Motion::LineStart, window, cx)))
+            .on_action(cx.listener(|this, _: &DocumentEnd, window, cx| this.motion(Motion::LineEnd, window, cx)))
+            .on_action(cx.listener(move |this, _: &MoveUp, window, cx| {
+                // A one-line field's Up goes to its start in AppKit; elsewhere it does nothing in the field.
+                if mac { this.motion(Motion::LineStart, window, cx) } else { cx.propagate() }
+            }))
+            .on_action(cx.listener(move |this, _: &MoveDown, window, cx| {
+                if mac { this.motion(Motion::LineEnd, window, cx) } else { cx.propagate() }
+            }))
+            .on_action(cx.listener(|this, _: &SelectLeft, window, cx| this.selection(Motion::Left, window, cx)))
+            .on_action(cx.listener(|this, _: &SelectRight, window, cx| this.selection(Motion::Right, window, cx)))
+            .on_action(cx.listener(|this, _: &SelectWordLeft, window, cx| this.selection(Motion::WordLeft, window, cx)))
+            .on_action(
+                cx.listener(|this, _: &SelectWordRight, window, cx| this.selection(Motion::WordRight, window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &SelectLineStart, window, cx| this.selection(Motion::LineStart, window, cx)),
+            )
+            .on_action(cx.listener(|this, _: &SelectLineEnd, window, cx| this.selection(Motion::LineEnd, window, cx)))
+            .on_action(cx.listener(|this, _: &SelectUp, window, cx| this.selection(Motion::LineStart, window, cx)))
+            .on_action(cx.listener(|this, _: &SelectDown, window, cx| this.selection(Motion::LineEnd, window, cx)))
+            .on_action(
+                cx.listener(|this, _: &SelectDocumentStart, window, cx| this.selection(Motion::LineStart, window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &SelectDocumentEnd, window, cx| this.selection(Motion::LineEnd, window, cx)),
+            )
+            .on_action(cx.listener(|this, _: &Backspace, window, cx| this.deletion(Motion::Left, window, cx)))
+            .on_action(cx.listener(|this, _: &Delete, window, cx| this.deletion(Motion::Right, window, cx)))
+            .on_action(
+                cx.listener(|this, _: &DeleteWordBackward, window, cx| this.deletion(Motion::WordLeft, window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &DeleteWordForward, window, cx| this.deletion(Motion::WordRight, window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &DeleteToLineStart, window, cx| this.deletion(Motion::LineStart, window, cx)),
+            )
+            .on_action(cx.listener(|this, _: &DeleteBackwardDecomposing, window, cx| {
+                this.apply_edit(EditKind::Deleting, TextEdit::delete_decomposing, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &KillToEnd, window, cx| {
+                this.apply_edit(EditKind::Other, TextEdit::kill_to_end, window, cx)
+            }))
+            .on_action(
+                cx.listener(|this, _: &Yank, window, cx| this.apply_edit(EditKind::Other, TextEdit::yank, window, cx)),
+            )
+            .on_action(cx.listener(|this, _: &Transpose, window, cx| {
+                this.apply_edit(EditKind::Other, TextEdit::transpose, window, cx)
+            }))
+            .on_action(cx.listener(|_, _: &OpenLine, _, _| {}))
+            .on_action(cx.listener(Self::undo))
+            .on_action(cx.listener(Self::redo))
+            .on_action(cx.listener(Self::select_all))
     }
 
     fn select_all(&mut self, _: &SelectAll, window: &mut Window, cx: &mut Context<Self>) {
-        self.move_to(0, window, cx);
-        self.select_to(self.content.len(), window, cx)
-    }
-
-    fn home(&mut self, _: &Home, window: &mut Window, cx: &mut Context<Self>) {
-        self.move_to(0, window, cx);
-    }
-
-    fn end(&mut self, _: &End, window: &mut Window, cx: &mut Context<Self>) {
-        self.move_to(self.content.len(), window, cx);
-    }
-
-    fn backspace(&mut self, _: &Backspace, window: &mut Window, cx: &mut Context<Self>) {
-        if self.selected_range.is_empty() {
-            let previous = self.previous_boundary(self.cursor_offset());
-            if self.cursor_offset() == previous {
-                return;
-            }
-            self.select_to(previous, window, cx)
-        }
-        self.replace_text_in_range(None, "", window, cx)
-    }
-
-    fn delete(&mut self, _: &Delete, window: &mut Window, cx: &mut Context<Self>) {
-        if self.selected_range.is_empty() {
-            let next = self.next_boundary(self.cursor_offset());
-            if self.cursor_offset() == next {
-                return;
-            }
-            self.select_to(next, window, cx)
-        }
-        self.replace_text_in_range(None, "", window, cx)
+        let length = self.content.len();
+        self.change_selection(
+            |edit| {
+                edit.selection = 0..length;
+                edit.reversed = false;
+            },
+            window,
+            cx,
+        );
     }
 
     fn confirm(&mut self, _: &Confirm, _: &mut Window, cx: &mut Context<Self>) {
@@ -177,6 +350,7 @@ impl TextInput {
             return;
         }
         let changed = transformation.apply(&self.content[range.clone()]);
+        self.record(EditKind::Other);
         self.content = format!("{}{changed}{}", &self.content[..range.start], &self.content[range.end..]).into();
         self.selected_range = range.start..range.start + changed.len();
         self.marked_range = None;
@@ -188,9 +362,12 @@ impl TextInput {
     fn text_service_actions(root: gpui::Div, cx: &mut Context<Self>) -> gpui::Div {
         use crate::ui::text_services::{self as services, Transformation};
         root.on_action(cx.listener(|this, _: &services::Delete, window, cx| {
-            if !this.selected_range.is_empty() {
-                this.replace_text_in_range(None, "", window, cx);
-            }
+            this.apply_edit(
+                EditKind::Deleting,
+                |edit| !edit.selection.is_empty() && edit.delete(Motion::Left, WordEnd::End),
+                window,
+                cx,
+            );
         }))
         .on_action(cx.listener(|this, _: &services::PasteAndMatchStyle, window, cx| this.paste(&Paste, window, cx)))
         .on_action(cx.listener(|this, _: &services::UppercaseWord, _, cx| this.transform(Transformation::Upper, cx)))
@@ -209,13 +386,38 @@ impl TextInput {
         .on_action(cx.listener(|_, _: &services::StopSpeaking, _, _| openarc_native::commands::stop_speaking()))
     }
 
+    /// A click places the caret (Shift extends the selection), a double click selects the word and a triple click
+    /// the line, as in an `NSTextField`; a drag after one selects by the same unit.
     fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.is_selecting = true;
-        if event.modifiers.shift {
-            self.select_to(self.index_for_mouse_position(event.position), window, cx);
-        } else {
-            self.move_to(self.index_for_mouse_position(event.position), window, cx)
+        self.history.end_run();
+        let index = self.index_for_mouse_position(event.position);
+        match event.click_count {
+            2 if !self.secure => {
+                let word = self.edit_state().word_range_at(index);
+                self.drag_origin = Some((word.clone(), Granularity::Word));
+                self.select_range(word, window, cx);
+            }
+            2.. => {
+                self.drag_origin = Some((0..self.content.len(), Granularity::Line));
+                self.select_range(0..self.content.len(), window, cx);
+            }
+            _ => {
+                self.drag_origin = None;
+                if event.modifiers.shift {
+                    self.select_to(index, window, cx);
+                } else {
+                    self.move_to(index, window, cx)
+                }
+            }
         }
+    }
+
+    fn select_range(&mut self, range: Range<usize>, window: &Window, cx: &mut Context<Self>) {
+        self.selected_range = range;
+        self.selection_reversed = false;
+        window.notify_text_selection_changed(&self.focus_handle);
+        cx.notify();
     }
 
     fn on_mouse_up(&mut self, _: &MouseUpEvent, _: &mut Window, _: &mut Context<Self>) {
@@ -223,14 +425,30 @@ impl TextInput {
     }
 
     fn on_mouse_move(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_selecting {
-            self.select_to(self.index_for_mouse_position(event.position), window, cx);
+        if !self.is_selecting {
+            return;
+        }
+        let index = self.index_for_mouse_position(event.position);
+        match self.drag_origin.clone() {
+            Some((origin, Granularity::Word)) => {
+                let word = self.edit_state().word_range_at(index);
+                let reversed = word.start < origin.start;
+                self.selected_range = origin.start.min(word.start)..origin.end.max(word.end);
+                self.selection_reversed = reversed;
+                window.notify_text_selection_changed(&self.focus_handle);
+                cx.notify();
+            }
+            Some((_, Granularity::Line)) => {}
+            None => self.select_to(index, window, cx),
         }
     }
 
     fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+            self.record(EditKind::Other);
+            self.pasting = true;
             self.replace_text_in_range(None, &text.replace('\n', " "), window, cx);
+            self.pasting = false;
         }
     }
 
@@ -261,7 +479,7 @@ impl TextInput {
     fn cut(&mut self, _: &Cut, window: &mut Window, cx: &mut Context<Self>) {
         if !self.selected_range.is_empty() && !self.secure {
             cx.write_to_clipboard(ClipboardItem::new_string(self.content[self.selected_range.clone()].to_string()));
-            self.replace_text_in_range(None, "", window, cx)
+            self.apply_edit(EditKind::Other, |edit| edit.delete(Motion::Left, WordEnd::End), window, cx);
         }
     }
 
@@ -339,17 +557,6 @@ impl TextInput {
     fn range_from_utf16(&self, range_utf16: &Range<usize>) -> Range<usize> {
         self.offset_from_utf16(range_utf16.start)..self.offset_from_utf16(range_utf16.end)
     }
-
-    fn previous_boundary(&self, offset: usize) -> usize {
-        self.content.grapheme_indices(true).rev().find_map(|(index, _)| (index < offset).then_some(index)).unwrap_or(0)
-    }
-
-    fn next_boundary(&self, offset: usize) -> usize {
-        self.content
-            .grapheme_indices(true)
-            .find_map(|(index, _)| (index > offset).then_some(index))
-            .unwrap_or(self.content.len())
-    }
 }
 
 impl EntityInputHandler for TextInput {
@@ -407,6 +614,10 @@ impl EntityInputHandler for TextInput {
             .map(|range_utf16| self.range_from_utf16(range_utf16))
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
+        // Typing, and what an input method commits, undo in runs; a paste is a step of its own (`paste`).
+        if !self.pasting {
+            self.record(EditKind::Typing);
+        }
         self.content = (self.content[0..range.start].to_owned() + new_text + &self.content[range.end..]).into();
         self.selected_range = range.start + new_text.len()..range.start + new_text.len();
         self.selection_reversed = false;
@@ -429,6 +640,7 @@ impl EntityInputHandler for TextInput {
             .map(|range_utf16| self.range_from_utf16(range_utf16))
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
+        self.record(EditKind::Typing);
         self.content = (self.content[0..range.start].to_owned() + new_text + &self.content[range.end..]).into();
         self.marked_range = (!new_text.is_empty()).then(|| range.start..range.start + new_text.len());
         let insertion_start_utf16 = self.offset_to_utf16(range.start);
@@ -656,15 +868,7 @@ impl Render for TextInput {
             .track_focus(&self.focus_handle(cx))
             .cursor(CursorStyle::IBeam)
             .map(|root| Self::text_service_actions(root, cx))
-            .on_action(cx.listener(Self::backspace))
-            .on_action(cx.listener(Self::delete))
-            .on_action(cx.listener(Self::left))
-            .on_action(cx.listener(Self::right))
-            .on_action(cx.listener(Self::select_left))
-            .on_action(cx.listener(Self::select_right))
-            .on_action(cx.listener(Self::select_all))
-            .on_action(cx.listener(Self::home))
-            .on_action(cx.listener(Self::end))
+            .map(|root| Self::editing_actions(root, cx))
             .on_action(cx.listener(Self::paste))
             .on_action(cx.listener(Self::cut))
             .on_action(cx.listener(Self::copy))
@@ -683,28 +887,107 @@ impl Focusable for TextInput {
     }
 }
 
-/// The text fields' key bindings; `primary` is "cmd" on macOS and "ctrl" elsewhere.
+/// The text fields' key bindings; `primary` is "cmd" on macOS and "ctrl" elsewhere. On the Mac they are AppKit's
+/// standard key bindings for a field editor (`StandardKeyBinding.dict`); elsewhere the edit controls' keys. A key
+/// that is a menu item's shortcut in the Mac app (Control-D, Developer Mode) stays the menu's, as there.
 pub fn key_bindings(primary: &str) -> Vec<gpui::KeyBinding> {
     use gpui::KeyBinding;
     let context = Some(KEY_CONTEXT);
     let mut bindings = vec![
         KeyBinding::new("backspace", Backspace, context),
+        KeyBinding::new("shift-backspace", Backspace, context),
         KeyBinding::new("delete", Delete, context),
         KeyBinding::new("left", Left, context),
         KeyBinding::new("right", Right, context),
         KeyBinding::new("shift-left", SelectLeft, context),
         KeyBinding::new("shift-right", SelectRight, context),
+        KeyBinding::new("up", MoveUp, context),
+        KeyBinding::new("down", MoveDown, context),
         KeyBinding::new(crate::ui::keys(format!("{primary}-a")), SelectAll, context),
         KeyBinding::new(crate::ui::keys(format!("{primary}-v")), Paste, context),
         KeyBinding::new(crate::ui::keys(format!("{primary}-c")), Copy, context),
         KeyBinding::new(crate::ui::keys(format!("{primary}-x")), Cut, context),
-        KeyBinding::new("home", Home, context),
-        KeyBinding::new("end", End, context),
         KeyBinding::new("enter", Confirm, context),
     ];
     if cfg!(target_os = "macos") {
-        bindings.push(KeyBinding::new("cmd-left", Home, context));
-        bindings.push(KeyBinding::new("cmd-right", End, context));
+        bindings.extend([
+            KeyBinding::new("ctrl-h", Backspace, context),
+            KeyBinding::new("ctrl-backspace", DeleteBackwardDecomposing, context),
+            KeyBinding::new("alt-backspace", DeleteWordBackward, context),
+            KeyBinding::new("ctrl-alt-backspace", DeleteWordBackward, context),
+            KeyBinding::new("cmd-backspace", DeleteToLineStart, context),
+            KeyBinding::new("alt-delete", DeleteWordForward, context),
+            KeyBinding::new("ctrl-d", Delete, context),
+            KeyBinding::new("ctrl-k", KillToEnd, context),
+            KeyBinding::new("ctrl-y", Yank, context),
+            KeyBinding::new("ctrl-t", Transpose, context),
+            KeyBinding::new("ctrl-o", OpenLine, context),
+            KeyBinding::new("ctrl-b", Left, context),
+            KeyBinding::new("ctrl-f", Right, context),
+            KeyBinding::new("ctrl-shift-b", SelectLeft, context),
+            KeyBinding::new("ctrl-shift-f", SelectRight, context),
+            KeyBinding::new("alt-left", WordLeft, context),
+            KeyBinding::new("alt-right", WordRight, context),
+            KeyBinding::new("ctrl-alt-b", WordLeft, context),
+            KeyBinding::new("ctrl-alt-f", WordRight, context),
+            KeyBinding::new("alt-shift-left", SelectWordLeft, context),
+            KeyBinding::new("alt-shift-right", SelectWordRight, context),
+            KeyBinding::new("ctrl-alt-shift-b", SelectWordLeft, context),
+            KeyBinding::new("ctrl-alt-shift-f", SelectWordRight, context),
+            KeyBinding::new("cmd-left", Home, context),
+            KeyBinding::new("cmd-right", End, context),
+            KeyBinding::new("ctrl-a", Home, context),
+            KeyBinding::new("ctrl-e", End, context),
+            KeyBinding::new("ctrl-left", Home, context),
+            KeyBinding::new("ctrl-right", End, context),
+            KeyBinding::new("cmd-shift-left", SelectLineStart, context),
+            KeyBinding::new("cmd-shift-right", SelectLineEnd, context),
+            KeyBinding::new("ctrl-shift-a", SelectLineStart, context),
+            KeyBinding::new("ctrl-shift-e", SelectLineEnd, context),
+            KeyBinding::new("ctrl-shift-left", SelectLineStart, context),
+            KeyBinding::new("ctrl-shift-right", SelectLineEnd, context),
+            KeyBinding::new("ctrl-p", MoveUp, context),
+            KeyBinding::new("ctrl-n", MoveDown, context),
+            KeyBinding::new("alt-up", Home, context),
+            KeyBinding::new("alt-down", End, context),
+            KeyBinding::new("shift-up", SelectUp, context),
+            KeyBinding::new("shift-down", SelectDown, context),
+            KeyBinding::new("ctrl-shift-p", SelectUp, context),
+            KeyBinding::new("ctrl-shift-n", SelectDown, context),
+            KeyBinding::new("alt-shift-up", SelectUp, context),
+            KeyBinding::new("alt-shift-down", SelectDown, context),
+            KeyBinding::new("cmd-up", DocumentStart, context),
+            KeyBinding::new("cmd-down", DocumentEnd, context),
+            KeyBinding::new("cmd-shift-up", SelectDocumentStart, context),
+            KeyBinding::new("cmd-shift-down", SelectDocumentEnd, context),
+            // Home and End only scroll a field in AppKit, which leaves the caret; with Shift they select to the
+            // text's ends, as Page Up and Page Down do.
+            KeyBinding::new("shift-home", SelectDocumentStart, context),
+            KeyBinding::new("shift-end", SelectDocumentEnd, context),
+            KeyBinding::new("shift-pageup", SelectDocumentStart, context),
+            KeyBinding::new("shift-pagedown", SelectDocumentEnd, context),
+        ]);
+    } else {
+        bindings.extend([
+            KeyBinding::new("ctrl-backspace", DeleteWordBackward, context),
+            KeyBinding::new("ctrl-delete", DeleteWordForward, context),
+            KeyBinding::new("ctrl-left", WordLeft, context),
+            KeyBinding::new("ctrl-right", WordRight, context),
+            KeyBinding::new("ctrl-shift-left", SelectWordLeft, context),
+            KeyBinding::new("ctrl-shift-right", SelectWordRight, context),
+            KeyBinding::new("home", Home, context),
+            KeyBinding::new("end", End, context),
+            KeyBinding::new("shift-home", SelectLineStart, context),
+            KeyBinding::new("shift-end", SelectLineEnd, context),
+            KeyBinding::new("ctrl-home", DocumentStart, context),
+            KeyBinding::new("ctrl-end", DocumentEnd, context),
+            KeyBinding::new("ctrl-shift-home", SelectDocumentStart, context),
+            KeyBinding::new("ctrl-shift-end", SelectDocumentEnd, context),
+            KeyBinding::new("ctrl-y", crate::ui::text_services::Redo, context),
+            KeyBinding::new("shift-delete", Cut, context),
+            KeyBinding::new("ctrl-insert", Copy, context),
+            KeyBinding::new("shift-insert", Paste, context),
+        ]);
     }
     bindings
 }
