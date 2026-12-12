@@ -397,6 +397,8 @@ final class BrowserNativeChromeButton: NSButton {
     var menuProvider: (() -> NSMenu?)?
     /// A press held past half a second, instead of the action.
     var onLongPress: (() -> Void)?
+    /// A click of the middle button, released over the button.
+    var onMiddleClick: (() -> Void)?
     /// The pointer entered or left the button.
     var onHoverChanged: ((Bool) -> Void)?
     var tooltipPlacement = BrowserTooltipPlacement.belowLeading
@@ -549,6 +551,21 @@ final class BrowserNativeChromeButton: NSButton {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         menuProvider?() ?? super.menu(for: event)
+    }
+
+    override func otherMouseDown(with event: NSEvent) {
+        guard onMiddleClick == nil || event.buttonNumber != 2 else { return }
+        super.otherMouseDown(with: event)
+    }
+
+    override func otherMouseUp(with event: NSEvent) {
+        guard let onMiddleClick, event.buttonNumber == 2 else {
+            super.otherMouseUp(with: event)
+            return
+        }
+        if isEnabled, bounds.contains(convert(event.locationInWindow, from: nil)) {
+            onMiddleClick()
+        }
     }
 
     override func rightMouseDown(with event: NSEvent) {

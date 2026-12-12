@@ -24,6 +24,65 @@ use crate::ui::{
 pub(super) const STOP_DELAY: Duration = Duration::from_millis(500);
 
 impl BrowserWindow {
+    /// Back or Forward pressed: with Command (Control on Windows and Linux), or with the middle button, the step opens
+    /// in a new tab below the shown one, in the background as such a click on a link does; a plain click goes there.
+    pub(super) fn navigation_button_clicked(
+        &mut self,
+        going_back: bool,
+        event: &gpui::ClickEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if event.is_middle_click() || event.standard_click() && event.modifiers().secondary(cx) {
+            self.open_navigation_entry_in_new_tab(going_back, window, cx);
+        } else if event.standard_click() {
+            if going_back {
+                self.go_back(&GoBack, window, cx);
+            } else {
+                self.go_forward(&GoForward, window, cx);
+            }
+        }
+    }
+
+    /// Reload pressed: with Command (Control on Windows and Linux) it duplicates the tab, as Duplicate does.
+    pub(super) fn reload_button_clicked(&mut self, event: &gpui::ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if event.modifiers().secondary(cx) && !self.shows_stop() {
+            self.duplicate_shown_tab(&super::DuplicateTab, window, cx);
+        } else {
+            self.reload(&Reload, window, cx);
+        }
+    }
+
+    /// The page one step back or forward of the shown one, from the engine's history (`Page.getNavigationHistory`),
+    /// in a new background tab below it.
+    pub(super) fn open_navigation_entry_in_new_tab(&mut self, going_back: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(shown) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };
+        let Some(page) = self.shown_page() else { return };
+        let (sender, answer) = async_channel::bounded::<Option<String>>(1);
+        self.engine.devtools(
+            page,
+            "Page.getNavigationHistory",
+            "{}",
+            Box::new(move |value| {
+                sender.try_send(value).ok();
+            }),
+        );
+        cx.spawn_in(window, async move |this, cx| {
+            let url = answer.recv().await.ok().flatten().and_then(|text| navigation_entry_url(&text, going_back));
+            let Some(url) = url else { return };
+            this.update_in(cx, |this, window, cx| {
+                let tab = this.session.open_background_tab(&url);
+                this.load_page(&tab, true, window, cx);
+                this.session.place_tab_opened(&tab, &shown);
+                this.show_current_tab(window, cx);
+                this.schedule_save(cx);
+                this.note_opened_in_background(&tab, cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     pub(super) fn shows_stop(&self) -> bool {
         self.session
             .shown_tab()
@@ -108,7 +167,13 @@ impl BrowserWindow {
         .map(|button| if mirrored { button.left(reload_right) } else { button.right(reload_right + step * 2.) })
         .top(button_y)
         .when(can_go_back, |button| {
-            button.on_click(cx.listener(|this, _, window, cx| this.go_back(&GoBack, window, cx)))
+            button
+                .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+                    this.navigation_button_clicked(true, event, window, cx)
+                }))
+                .on_aux_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+                    this.navigation_button_clicked(true, event, window, cx)
+                }))
         });
         let forward_tip = self.button_tooltip(
             "browser.site.forward",
@@ -134,7 +199,13 @@ impl BrowserWindow {
         .map(|button| if mirrored { button.left(reload_right + step) } else { button.right(reload_right + step) })
         .top(button_y)
         .when(can_go_forward, |button| {
-            button.on_click(cx.listener(|this, _, window, cx| this.go_forward(&GoForward, window, cx)))
+            button
+                .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+                    this.navigation_button_clicked(false, event, window, cx)
+                }))
+                .on_aux_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+                    this.navigation_button_clicked(false, event, window, cx)
+                }))
         });
         let reload_tip = self.button_tooltip(
             "browser.site.reload",
@@ -164,7 +235,11 @@ impl BrowserWindow {
         .absolute()
         .map(|button| if mirrored { button.left(reload_right + step * 2.) } else { button.right(reload_right) })
         .top(button_y)
-        .when(has_tab, |button| button.on_click(cx.listener(|this, _, window, cx| this.reload(&Reload, window, cx))));
+        .when(has_tab, |button| {
+            button.on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+                this.reload_button_clicked(event, window, cx)
+            }))
+        });
 
         let buttons = div()
             .relative()
@@ -571,5 +646,27 @@ impl BrowserWindow {
             this.update(cx, |_, cx| cx.notify()).ok();
         })
         .detach();
+    }
+}
+
+/// The address one step back or forward in `Page.getNavigationHistory`'s answer (`currentIndex`, `entries[].url`).
+fn navigation_entry_url(answer: &str, going_back: bool) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(answer).ok()?;
+    let current = value.get("currentIndex")?.as_i64()?;
+    let index = if going_back { current - 1 } else { current + 1 };
+    let entry = value.get("entries")?.as_array()?.get(usize::try_from(index).ok()?)?;
+    entry.get("url")?.as_str().filter(|url| !url.is_empty()).map(str::to_owned)
+}
+
+#[cfg(test)]
+mod navigation_tests {
+    #[test]
+    fn the_step_back_or_forward_is_read_from_the_engines_history() {
+        let answer = r#"{"currentIndex":1,"entries":[{"url":"https://a.test/"},{"url":"https://b.test/"},{"url":"https://c.test/"}]}"#;
+        assert_eq!(super::navigation_entry_url(answer, true).as_deref(), Some("https://a.test/"));
+        assert_eq!(super::navigation_entry_url(answer, false).as_deref(), Some("https://c.test/"));
+        let first = r#"{"currentIndex":0,"entries":[{"url":"https://a.test/"}]}"#;
+        assert_eq!(super::navigation_entry_url(first, true), None);
+        assert_eq!(super::navigation_entry_url(first, false), None);
     }
 }

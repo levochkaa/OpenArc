@@ -177,8 +177,23 @@ final class BrowserSiteControlsNSView: NSView {
         backButton.setAccessibilityIdentifier("browser.site.back")
         forwardButton.setAccessibilityIdentifier("browser.site.forward")
         reloadButton.setAccessibilityIdentifier("browser.site.reload")
-        backButton.onAction = { [weak model] in model?.goBack() }
-        forwardButton.onAction = { [weak model] in model?.goForward() }
+        // With Command, or the middle button, the step opens in a new tab.
+        backButton.onAction = { [weak model] in
+            if NSApp.currentEvent?.modifierFlags.contains(.command) == true {
+                model?.openNavigationEntryInNewTab(goingBack: true)
+            } else {
+                model?.goBack()
+            }
+        }
+        forwardButton.onAction = { [weak model] in
+            if NSApp.currentEvent?.modifierFlags.contains(.command) == true {
+                model?.openNavigationEntryInNewTab(goingBack: false)
+            } else {
+                model?.goForward()
+            }
+        }
+        backButton.onMiddleClick = { [weak model] in model?.openNavigationEntryInNewTab(goingBack: true) }
+        forwardButton.onMiddleClick = { [weak model] in model?.openNavigationEntryInNewTab(goingBack: false) }
         backButton.onSecondaryClick = { [weak self] in
             if let self { model.showNavigationList(goingBack: true, below: backButton) }
         }
@@ -871,6 +886,11 @@ final class BrowserSiteControlsNSView: NSView {
     }
 
     private func reloadOrStop() {
+        // Command-click duplicates the tab.
+        if NSApp.currentEvent?.modifierFlags.contains(.command) == true, !reloadSymbol.showsStop {
+            model.duplicateTabFromReload()
+            return
+        }
         if reloadSymbol.showsStop {
             model.stopLoadingCurrentTab()
         } else {

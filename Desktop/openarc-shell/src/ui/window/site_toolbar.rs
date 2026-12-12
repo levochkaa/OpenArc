@@ -630,10 +630,22 @@ impl BrowserWindow {
             .accessibility_id(id)
             .aria_label(label)
             .when(enabled, |button| {
-                button.on_click(cx.listener(move |this, _, window, cx| {
-                    cx.stop_propagation();
-                    this.press_toolbar_item(&item, window, cx);
-                }))
+                let aux_item = item.clone();
+                button
+                    .on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                        cx.stop_propagation();
+                        // Back, Forward and Reload take Command and the middle button as the sidebar's do.
+                        match item.as_str() {
+                            "back" | "forward" => this.navigation_button_clicked(item == "back", event, window, cx),
+                            "reload" => this.reload_button_clicked(event, window, cx),
+                            _ => this.press_toolbar_item(&item, window, cx),
+                        }
+                    }))
+                    .when(matches!(aux_item.as_str(), "back" | "forward"), |button| {
+                        button.on_aux_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                            this.navigation_button_clicked(aux_item == "back", event, window, cx)
+                        }))
+                    })
             }),
         )
     }

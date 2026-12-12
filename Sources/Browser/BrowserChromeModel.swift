@@ -4122,6 +4122,34 @@ enum BrowserWindowMode: Equatable {
         }
     }
 
+    /// Command-click or middle-click on Back or Forward: the page one step back
+    /// or forward opens in a new tab below the shown one, in the background as a
+    /// Command-clicked link does; the shown tab stays where it is.
+    func openNavigationEntryInNewTab(goingBack: Bool) {
+        guard goingBack ? canGoBack : canGoForward, let sourceID = selectedTabID else { return }
+        tabDriver.navigationEntriesForActiveTab { [weak self] entries, currentIndex in
+            let index = currentIndex + (goingBack ? -1 : 1)
+            guard let self, entries.indices.contains(index), let url = URL(string: entries[index].urlString),
+                  let newID = openURLInBackgroundTab(url)
+            else { return }
+            placeBelow(tabID: newID, sourceID: sourceID)
+            noteTabOpenedInBackground(id: newID)
+        }
+    }
+
+    /// Command-click on Reload: the shown tab is duplicated, as Duplicate in its menu.
+    @discardableResult func duplicateTabFromReload() -> Bool {
+        duplicateSelectedTab()
+    }
+
+    /// The new tab goes right below a temporary source tab, else to the top of Today.
+    private func placeBelow(tabID newID: String, sourceID: String) {
+        guard let source = tabs.first(where: { $0.id == sourceID }) else { return }
+        let siblings = temporaryTabs.map(\.id).filter { $0 != newID }
+        let index = source.placement == .temporary ? siblings.firstIndex(of: sourceID).map { $0 + 1 } ?? 0 : 0
+        moveTab(withID: newID, toPlacement: .temporary, atSectionIndex: index)
+    }
+
     func goBack() {
         guard canGoBack else {
             return
