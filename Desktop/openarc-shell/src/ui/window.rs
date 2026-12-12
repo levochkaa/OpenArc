@@ -680,6 +680,9 @@ pub struct BrowserWindow {
     pointer_moving: bool,
     pointer_after_activation: bool,
     pointer_scrolled: Option<std::time::Instant>,
+    /// When a row's close button closed its tab: the rows sliding up under the still pointer take its hover, as
+    /// AppKit's rows moving under it do.
+    closed_under_pointer: Option<std::time::Instant>,
     /// A drag was under way at the last render.
     was_dragging: bool,
     /// The link preview a row's hover asked for while the hover rested, asked for again once the pointer moves.
@@ -856,6 +859,7 @@ impl BrowserWindow {
             pointer_moving: false,
             pointer_after_activation: false,
             pointer_scrolled: None,
+            closed_under_pointer: None,
             was_dragging: false,
             rested_preview: None,
             renaming: None,

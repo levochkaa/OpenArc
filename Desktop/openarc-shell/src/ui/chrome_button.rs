@@ -340,18 +340,76 @@ pub fn chrome_button_hovered(
     }
     transformation = transformation.with_scaling(size(scale, scale));
 
+    let hovered = std::rc::Rc::new(hovered);
     let on_hover = {
         let motion = motion.clone();
+        let hovered = hovered.clone();
         let curve = style.hover_curve;
         let press_curve = style.press_curve;
         move |is_hovered: &bool, window: &mut Window, cx: &mut App| {
-            motion.update(cx, |motion, cx| {
+            let follows = motion.update(cx, |motion, cx| {
+                // While held, GPUI reports no hover; the press follows the pointer instead (`tracking` below), and
+                // the hover fill and the tooltip stay as they were, as an `NSButton` tracking the mouse gets no hover
+                // events.
+                if motion.armed {
+                    return false;
+                }
                 motion.hover.set(if *is_hovered { 1. } else { 0. }, curve);
-                motion.press.set(if *is_hovered && motion.armed { 1. } else { 0. }, press_curve);
+                motion.press.set(0., press_curve);
                 cx.notify();
+                true
             });
-            hovered(is_hovered, window, cx);
+            if follows {
+                hovered(is_hovered, window, cx);
+            }
         }
+    };
+    // Held down, the press lets go as the pointer leaves the button and comes back as it returns. The hover fill a
+    // press kept goes with the next move off the button after the release, as AppKit's tracking reports the exit
+    // only then.
+    let tracks = {
+        let motion = motion.read(cx);
+        motion.armed || motion.hover.target() != 0.
+    };
+    let tracking = {
+        let motion = motion.clone();
+        let hovered = hovered.clone();
+        let hover_curve = style.hover_curve;
+        let press_curve = style.press_curve;
+        gpui::canvas(
+            |_, _, _| {},
+            move |bounds, _, window, _| {
+                let motion = motion.clone();
+                let hovered = hovered.clone();
+                window.on_mouse_event(move |event: &gpui::MouseMoveEvent, phase, window, cx| {
+                    if phase != gpui::DispatchPhase::Bubble {
+                        return;
+                    }
+                    let inside = bounds.contains(&event.position);
+                    let left = motion.update(cx, |motion, cx| {
+                        if motion.armed && event.pressed_button == Some(MouseButton::Left) {
+                            let target = if inside { 1. } else { 0. };
+                            if motion.press.target() != target {
+                                motion.press.set(target, press_curve);
+                                cx.notify();
+                            }
+                            false
+                        } else if !motion.armed && !inside && motion.hover.target() != 0. {
+                            motion.hover.set(0., hover_curve);
+                            cx.notify();
+                            true
+                        } else {
+                            false
+                        }
+                    });
+                    if left {
+                        hovered(&false, window, cx);
+                    }
+                });
+            },
+        )
+        .absolute()
+        .size_full()
     };
     let press_down = {
         let motion = motion.clone();
@@ -432,6 +490,7 @@ pub fn chrome_button_hovered(
         .on_hover(on_hover)
         .when(enabled, |button| {
             button
+                .when(tracks, |button| button.child(tracking))
                 .on_mouse_down(MouseButton::Left, press_down)
                 .on_mouse_up(MouseButton::Left, release(motion.clone(), style.press_curve))
                 .on_mouse_up_out(MouseButton::Left, release(motion.clone(), style.press_curve))

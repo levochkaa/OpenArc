@@ -1780,7 +1780,9 @@ impl BrowserWindow {
                 && self.pointer_moved.is_some_and(|(_, at)| at.elapsed() < std::time::Duration::from_millis(5));
             let by_scroll =
                 self.pointer_scrolled.is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(250));
-            if !by_move && !by_scroll && self.hover_rest.is_none() {
+            let by_close =
+                self.closed_under_pointer.is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(1000));
+            if !by_move && !by_scroll && !by_close && self.hover_rest.is_none() {
                 self.hover_rest = self.pointer_moved.map(|(at, _)| at);
             }
             self.hovered_row = Some(id.to_owned());
@@ -1873,6 +1875,7 @@ impl BrowserWindow {
             .top(pressed_y((theme::row_height() - theme::CLOSE_BUTTON_SIZE) / 2.))
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
+                this.closed_under_pointer = Some(std::time::Instant::now());
                 this.close_tab_id(&close_id, window, cx);
             }))
         });
