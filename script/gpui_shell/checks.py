@@ -335,6 +335,7 @@ def scenario(driver: Driver) -> list[Step]:
         ("library-spaces", press("action openarc::ManageSpaces"), dict(library="Spaces")),
         *engine_steps(driver, open_location, find),
         *input_method_steps(driver, open_location),
+        *capture_steps(driver, open_location),
         *agent_steps(driver),
         *import_steps(driver),
         *web_app_steps(driver, open_location),
@@ -1433,6 +1434,47 @@ def input_method_steps(driver: Driver, open_location) -> list[Step]:
              title_is("committed", lambda text: text.startswith("한") and any(ord(c) > 0x2000 for c in text[1:]))),
         ]
     return steps
+
+
+def capture_steps(driver: Driver, open_location) -> list[Step]:
+    """Capture… on a Chrome page: the overlay over the page with the page's gray picture, a part outlined (a drag over
+    it on Linux, the control file's outline on Windows, where the check's posted input reaches only the browser
+    window), the card with the part where it was outlined and its Send To menu, the part's picture from the engine
+    (DevTools' screenshot of the part), Save to Library, and Escape closing the card."""
+    site = driver.site
+    written: dict[str, str] = {}
+
+    def outline():
+        if driver.name == "linux":
+            # From the article's top left part, dragged across, as a person outlines it.
+            driver.drag_page((0.35, 0.2), (0.7, 0.45))
+        else:
+            driver.command("capture-outline 0.1 0.1 0.5 0.3")
+        time.sleep(2)
+
+    def picture(state: dict) -> list[str]:
+        problems = expect(state, capture_card=True, capture_overlay=False)
+        if problems:
+            return problems
+        shell_path, host_path = driver.data_file("capture-part.png")
+        answer = driver.command(f"capture-card write {shell_path}")
+        if answer != "ok":
+            return [f"capture-card write: {answer}"]
+        head = driver.host_file_head(host_path)
+        written["head"] = head
+        return [] if "89504e47" in head else [f"the part's picture is not a PNG ({head!r})"]
+
+    return [
+        ("capture-page", open_location(f"{site}/article.html"), dict(shown=lambda title: (title or "").startswith("A Long"))),
+        ("capture-overlay", lambda: (driver.command("action openarc::CaptureArea"), time.sleep(2.5)),
+         dict(capture_overlay=True, capture_card=False)),
+        ("capture-card", outline, picture),
+        ("capture-library", lambda: driver.command("capture-card library"), dict(capture_card=True)),
+        ("capture-closed", lambda: (driver.key("Escape"), time.sleep(1)), dict(capture_card=False, capture_overlay=False)),
+        ("capture-cancel-overlay", lambda: (driver.command("action openarc::CaptureArea"), time.sleep(2)),
+         dict(capture_overlay=True)),
+        ("capture-cancelled", lambda: (driver.key("Escape"), time.sleep(1)), dict(capture_overlay=False, capture_card=False)),
+    ]
 
 
 def ladybird_steps(driver: Driver, open_location, find) -> list[Step]:

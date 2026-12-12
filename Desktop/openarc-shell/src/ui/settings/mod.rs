@@ -17,7 +17,7 @@ pub mod import;
 pub(crate) mod links;
 mod max;
 mod max_pictures;
-mod passwords;
+pub(crate) mod passwords;
 pub use max::{feature_enabled as max_feature_enabled, set_features as set_max_features};
 pub mod prefs;
 mod profiles;

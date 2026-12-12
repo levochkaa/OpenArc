@@ -76,7 +76,7 @@ thread_local! {
     static CHECK_CLIPBOARD: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
-fn check_keeps_clipboard() -> bool {
+pub(crate) fn check_keeps_clipboard() -> bool {
     std::env::var("OPENARC_PARITY_CLIPBOARD").is_ok_and(|value| value == "off")
         && crate::session::runtime_suffix(crate::launch::args()).is_some()
 }

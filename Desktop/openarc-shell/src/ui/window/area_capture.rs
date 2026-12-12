@@ -61,7 +61,10 @@ pub(crate) enum CardAction {
     ToggleLibrary,
     Copy,
     Save,
+    // Messages and Preview's Markup: the Mac's alone.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     SendMessage,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Edit,
     Retake,
     NewEasel,
@@ -73,13 +76,25 @@ enum Entry {
     Divider,
 }
 
-const LAYOUT: [Entry; 9] = [
+#[cfg(target_os = "macos")]
+const LAYOUT: &[Entry] = &[
     Entry::Item(CardAction::ToggleLibrary),
     Entry::Item(CardAction::Copy),
     Entry::Item(CardAction::Save),
     Entry::Item(CardAction::SendMessage),
     Entry::Divider,
     Entry::Item(CardAction::Edit),
+    Entry::Item(CardAction::Retake),
+    Entry::Divider,
+    Entry::Item(CardAction::NewEasel),
+];
+/// Windows and Linux have neither Messages nor Preview's Markup.
+#[cfg(not(target_os = "macos"))]
+const LAYOUT: &[Entry] = &[
+    Entry::Item(CardAction::ToggleLibrary),
+    Entry::Item(CardAction::Copy),
+    Entry::Item(CardAction::Save),
+    Entry::Divider,
     Entry::Item(CardAction::Retake),
     Entry::Divider,
     Entry::Item(CardAction::NewEasel),
@@ -103,7 +118,8 @@ impl SendToMenu {
             return LAYOUT.to_vec();
         }
         LAYOUT
-            .into_iter()
+            .iter()
+            .copied()
             .filter(|entry| matches!(entry, Entry::Item(action) if self.title(*action).to_lowercase().contains(&query)))
             .collect()
     }
@@ -943,6 +959,39 @@ impl AreaCaptureState {
     pub(crate) fn card_open(&self) -> bool {
         self.card.is_some()
     }
+
+    /// Capture…'s overlay shows over the page.
+    pub(crate) fn overlay_open(&self) -> bool {
+        self.overlay.is_some()
+    }
+}
+
+impl BrowserWindow {
+    /// The control file's `capture-card`: a press on one of the card's rows, or its picture written to a file.
+    pub(super) fn control_capture_card(
+        &mut self,
+        argument: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> String {
+        let Some(card) = &self.area_capture.card else { return "error: no capture card shows".to_owned() };
+        if let Some(path) = argument.strip_prefix("write ") {
+            return match std::fs::write(path, &card.png) {
+                Ok(()) => "ok".to_owned(),
+                Err(error) => format!("error: {error}"),
+            };
+        }
+        let action = match argument {
+            "library" => CardAction::ToggleLibrary,
+            "copy" => CardAction::Copy,
+            "save" => CardAction::Save,
+            "retake" => CardAction::Retake,
+            "easel" => CardAction::NewEasel,
+            _ => return format!("error: no row {argument:?}"),
+        };
+        self.perform_card_action(action, window, cx);
+        "ok".to_owned()
+    }
 }
 
 /// A window Capture… works in: the browser window's tabs, an installed site's pages (as the Mac app's web-app
@@ -985,13 +1034,13 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
     ) {
     }
 
-    /// A page is shown and its engine pictures a part of it (on the Mac).
+    /// A page is shown and its engine pictures a part of it.
     fn can_capture_area(&self) -> bool {
-        // Chrome's, WebKit's and Ladybird's pages picture a part of themselves.
-        cfg!(target_os = "macos")
-            && self.capture_shown().is_some_and(|(_, page)| {
-                matches!(self.capture_engine().page_engine_name(page), "chrome" | "webkit" | "ladybird")
-            })
+        // Chrome's (through DevTools off the Mac), WebKit's or the system's web view's, and Ladybird's pages picture a
+        // part of themselves.
+        self.capture_shown().is_some_and(|(_, page)| {
+            matches!(self.capture_engine().page_engine_name(page), "chrome" | "webkit" | "ladybird")
+        })
     }
 
     /// Capture…: the person outlines part of the shown page, which opens in the capture card.
@@ -1013,14 +1062,31 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
         handle
             .update(cx, |_, popup, cx| {
                 // A click beside the page cancels.
-                let async_cx = cx.to_async();
-                crate::platform::dismiss_on_outside_click(popup, move || {
-                    async_cx
-                        .spawn(async move |cx| {
+                #[cfg(target_os = "macos")]
+                {
+                    let async_cx = cx.to_async();
+                    crate::platform::dismiss_on_outside_click(popup, move || {
+                        async_cx
+                            .spawn(async move |cx| {
+                                browser.update(cx, |this, cx| this.end_area_capture(cx)).ok();
+                            })
+                            .detach();
+                    });
+                }
+                // Windows and Linux: a click beside the overlay, in the browser window or another app's, takes the
+                // activation from it, as leaving the downloads tray closes it.
+                #[cfg(not(target_os = "macos"))]
+                {
+                    let was_active = std::cell::Cell::new(false);
+                    cx.observe_window_activation(popup, move |_, popup, cx| {
+                        if popup.is_window_active() {
+                            was_active.set(true);
+                        } else if was_active.get() {
                             browser.update(cx, |this, cx| this.end_area_capture(cx)).ok();
-                        })
-                        .detach();
-                });
+                        }
+                    })
+                    .detach();
+                }
             })
             .ok();
         let browser = cx.entity().downgrade();
@@ -1319,8 +1385,11 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
                 card.view.update(cx, |card, cx| card.set_saved_to_library(saved, cx));
             }
             CardAction::Copy => {
-                let image = gpui::Image::from_bytes(gpui::ImageFormat::Png, card.png.clone());
-                cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image));
+                // A check's copy on Windows, where the clipboard is the person's own, keeps it off the clipboard.
+                if !crate::ui::settings::passwords::check_keeps_clipboard() {
+                    let image = gpui::Image::from_bytes(gpui::ImageFormat::Png, card.png.clone());
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image));
+                }
                 // The sound macOS plays for its own screenshots, and the note with Save and Share.
                 if crate::ui::settings::prefs::flag(crate::ui::settings::prefs::key::SOUND_EFFECTS, true) {
                     openarc_native::play_sound(CAPTURE_SOUND);
@@ -1330,7 +1399,8 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
                 self.capture_copied(png, cx);
             }
             CardAction::Save => {
-                let directory = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default().join("Downloads");
+                let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
+                let directory = home.map(PathBuf::from).unwrap_or_default().join("Downloads");
                 let panel = crate::ui::dialogs::FilePanel { types: &["public.png"], title: "", message: "" };
                 let chosen = crate::ui::dialogs::save_path(window, cx, &format!("{FILE_NAME}.png"), &panel, &directory);
                 let png = card.png.clone();
@@ -1670,9 +1740,17 @@ fn open_over_page<T: 'static, V: Render + Focusable + 'static>(
         window_background: gpui::WindowBackgroundAppearance::Transparent,
         ..gpui::WindowOptions::default()
     };
+    // Windows and Linux: the page's own window covers the browser window's drawing, so the capture is a pop-up the
+    // browser window owns over the page, as the command bar is; it shows the page's picture, so it needs no clear
+    // background.
+    #[cfg(not(target_os = "macos"))]
+    let options = gpui::WindowOptions { window_background: gpui::WindowBackgroundAppearance::Opaque, ..options };
     let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
+    let owner = crate::platform::native_window(window);
+    let origin = frame.origin;
     let opened = cx.open_window(options, move |popup, cx| {
         crate::platform::attach_child_window(parent, popup);
+        crate::platform::own_popup(popup, owner, origin.x, origin.y);
         let view = build(popup, cx);
         popup.focus(&view.focus_handle(cx), cx);
         view

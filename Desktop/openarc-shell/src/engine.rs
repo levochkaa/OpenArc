@@ -1042,6 +1042,77 @@ impl EmbeddedChromeEngine {
     }
 }
 
+/// The clip of a part of the page for DevTools' `Page.captureScreenshot`, from `Page.getLayoutMetrics`' answer:
+/// `fraction` of the visible page (x, y, width, height, y downward) in the document's CSS pixels, and the scale that
+/// makes the picture `pixel_width` device pixels wide (at most its own size), or its own size without one.
+#[cfg(any(not(target_os = "macos"), test))]
+fn screenshot_clip(
+    metrics: &serde_json::Value,
+    fraction: [f64; 4],
+    pixel_width: Option<f64>,
+) -> Option<serde_json::Value> {
+    let css = metrics.get("cssVisualViewport")?;
+    let number = |value: &serde_json::Value, key: &str| value.get(key).and_then(serde_json::Value::as_f64);
+    let (page_x, page_y) = (number(css, "pageX").unwrap_or(0.), number(css, "pageY").unwrap_or(0.));
+    let (width, height) = (number(css, "clientWidth")?, number(css, "clientHeight")?);
+    if width <= 0. || height <= 0. {
+        return None;
+    }
+    // The device pixels of a CSS pixel: the deprecated device-pixel viewport over the CSS one.
+    let device_scale = metrics
+        .get("visualViewport")
+        .and_then(|viewport| number(viewport, "clientWidth"))
+        .map_or(1., |device_width| device_width / width)
+        .max(0.1);
+    let [x, y, part_width, part_height] = fraction;
+    let clip_width = (part_width * width).max(1.);
+    let scale = pixel_width.map_or(1., |pixels| (pixels / (clip_width * device_scale)).min(1.)).max(0.01);
+    Some(serde_json::json!({
+        "x": page_x + x * width,
+        "y": page_y + y * height,
+        "width": clip_width,
+        "height": (part_height * height).max(1.),
+        "scale": scale,
+    }))
+}
+
+/// A part of a Chrome page as PNG through DevTools (the page's own session): the layout's metrics, then a screenshot
+/// of the part. Pictures the page as it renders, so nothing asks for screen recording.
+#[cfg(not(target_os = "macos"))]
+fn devtools_capture(
+    page: PageId,
+    fraction: [f64; 4],
+    pixel_width: Option<f64>,
+    done: Box<dyn FnOnce(Option<Vec<u8>>)>,
+) {
+    openarc_chrome::embed::devtools(
+        page,
+        "Page.getLayoutMetrics",
+        "{}",
+        Box::new(move |metrics| {
+            let clip = metrics
+                .and_then(|metrics| serde_json::from_str::<serde_json::Value>(&metrics).ok())
+                .and_then(|metrics| screenshot_clip(&metrics, fraction, pixel_width));
+            let Some(clip) = clip else {
+                done(None);
+                return;
+            };
+            let params = serde_json::json!({ "format": "png", "clip": clip, "captureBeyondViewport": false });
+            openarc_chrome::embed::devtools(
+                page,
+                "Page.captureScreenshot",
+                &params.to_string(),
+                Box::new(move |result| {
+                    let data = result
+                        .and_then(|result| serde_json::from_str::<serde_json::Value>(&result).ok())
+                        .and_then(|result| result.get("data")?.as_str().map(str::to_owned));
+                    done(data.and_then(|data| openarc_core::base64::decode(&data)).filter(|png| !png.is_empty()));
+                }),
+            );
+        }),
+    );
+}
+
 #[cfg(not(target_os = "macos"))]
 impl PageEngine for EmbeddedChromeEngine {
     fn name(&self) -> &'static str {
@@ -1201,6 +1272,14 @@ impl PageEngine for EmbeddedChromeEngine {
         openarc_chrome::embed::devtools(page, method, params, done);
     }
 
+    fn capture_preview(&self, page: PageId, pixel_width: f64, done: Box<dyn FnOnce(Option<Vec<u8>>)>) {
+        devtools_capture(page, [0., 0., 1., 1.], Some(pixel_width), done);
+    }
+
+    fn capture_region(&self, page: PageId, fraction: [f64; 4], done: Box<dyn FnOnce(Option<Vec<u8>>)>) {
+        devtools_capture(page, fraction, None, done);
+    }
+
     fn renderer_process_id(&self, page: PageId) -> Option<u32> {
         openarc_chrome::embed::renderer_process_id(page)
     }
@@ -1296,7 +1375,21 @@ impl PageEngine for NoEngine {
 
 #[cfg(test)]
 mod tests {
-    use super::windows_key_code;
+    use super::{screenshot_clip, windows_key_code};
+
+    #[test]
+    fn screenshot_clips_take_the_scrolled_part_at_device_pixels() {
+        let metrics = serde_json::json!({
+            "cssVisualViewport": { "pageX": 0, "pageY": 300, "clientWidth": 1000, "clientHeight": 800 },
+            "visualViewport": { "clientWidth": 1500, "clientHeight": 1200 },
+        });
+        let part = screenshot_clip(&metrics, [0.1, 0.25, 0.5, 0.5], None).unwrap();
+        assert_eq!(part, serde_json::json!({ "x": 100., "y": 500., "width": 500., "height": 400., "scale": 1. }));
+        // A preview 750 device pixels wide of a page 1500 wide.
+        let preview = screenshot_clip(&metrics, [0., 0., 1., 1.], Some(750.)).unwrap();
+        assert_eq!(preview["scale"], serde_json::json!(0.5));
+        assert_eq!(screenshot_clip(&serde_json::json!({}), [0., 0., 1., 1.], None), None);
+    }
 
     #[test]
     fn key_names_map_to_windows_key_codes() {

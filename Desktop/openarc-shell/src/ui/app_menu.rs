@@ -127,6 +127,7 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         KeyBinding::new("ctrl-shift-e", NewEasel, None),
         KeyBinding::new(key(format!("{p}-shift-d")), super::window::ToggleSiteToolbar, None),
         KeyBinding::new(key(format!("{p}-shift-b")), super::window::ToggleBookmarksBar, None),
+        KeyBinding::new(key(format!("{p}-shift-2")), CaptureArea, None),
     ];
     bindings.extend(super::zoom::key_bindings(primary));
     if cfg!(target_os = "macos") {
@@ -136,7 +137,6 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
             KeyBinding::new("cmd-m", MinimizeWindow, None),
             KeyBinding::new("ctrl-cmd-f", EnterFullScreen, None),
             KeyBinding::new("ctrl-cmd-r", ToggleReader, None),
-            KeyBinding::new("cmd-shift-2", CaptureArea, None),
             KeyBinding::new("ctrl-shift-n", NewNote, None),
             KeyBinding::new("ctrl-alt-n", NewNoteInSplitView, None),
         ]);
@@ -259,7 +259,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                 MenuItem::action("Capture…", CaptureArea).disabled(!state.can_capture_area),
                 MenuItem::action("Capture Full Page", commands::CaptureFullPage).disabled(!extra.has_tab),
                 MenuItem::action("Capture in Portrait Mode", super::window::CaptureInPortraitMode)
-                    .disabled(!state.can_capture_area),
+                    .disabled(!state.can_capture_area || !cfg!(target_os = "macos")),
                 MenuItem::action("Save Page As", commands::SavePageAs).disabled(!extra.has_tab),
                 MenuItem::action("Print", commands::PrintPage).disabled(!extra.has_tab),
                 MenuItem::separator(),

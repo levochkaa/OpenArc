@@ -256,6 +256,13 @@ class Linux(Driver):
         listing = x(f"for w in $({search}); do xdotool getwindowname $w; done")
         return [line for line in listing.splitlines() if line.strip()]
 
+    def drag_page(self, start: tuple[float, float], end: tuple[float, float]) -> None:
+        left, top, width, height = self.window()
+        (x1, y1), (x2, y2) = [(left + int(width * fx), top + int(height * fy)) for fx, fy in (start, end)]
+        steps = " ".join(f"mousemove {x1 + (x2 - x1) * i // 10} {y1 + (y2 - y1) * i // 10} sleep 0.04"
+                         for i in range(1, 11))
+        x(f"xdotool mousemove {x1} {y1} mousedown 1 sleep 0.2 {steps} sleep 0.2 mouseup 1")
+
     def ime_compose(self, fx: float, fy: float, keys: str) -> None:
         """A click into the field, ibus switched to pinyin, the keys typed: the composition stays open. The caret
         places ibus is told meanwhile go to a log (`ime_spot`)."""

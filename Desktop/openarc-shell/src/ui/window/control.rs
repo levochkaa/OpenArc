@@ -45,6 +45,12 @@
 //!   zoom-level                 the shown page's zoom level as its engine reports it
 //!   certificates               how many certificates the shown page's engine gives for its chain
 //!   picture-in-picture         whether the shown tab's video plays in Picture in Picture (`yes`, `no`)
+//!   capture-outline <x> <y> <width> <height>
+//!                              outlines that part of the page (fractions of it, y down) on Capture…'s overlay, as a
+//!                              drag over it does
+//!   capture-card <row>|write <path>
+//!                              a row of the capture card's Send To menu (`library`, `copy`, `save`, `retake`,
+//!                              `easel`), as its click runs it, or its picture written to a PNG at the path
 //!   update-action              the update toast's button (Restart and Update, Download Update), as its click runs it
 //!   download-click <name>      a click on the finished download of this name (the Library's, else the download
 //!                              folder's file): `viewer` when the file viewer shows it, `system` when the app the
@@ -72,6 +78,7 @@
 //!   devtools-frame             the shown tab's docked Developer Tools as last laid out: `x y width height scale`, in
 //!                              the window's points from its top left, or `none`
 
+use super::area_capture::AreaCaptureHost as _;
 use super::boosts::BoostsHost as _;
 use std::{fmt::Write as _, path::PathBuf, time::Duration};
 
@@ -556,6 +563,18 @@ impl BrowserWindow {
                 self.boost_code_from_control(&target, css, cx);
                 "ok".to_owned()
             }
+            // A press on the capture card's Send To row: `library`, `copy`, `save`, `retake` or `easel`; with
+            // `write <path>` its picture goes to the file instead.
+            "capture-card" => self.control_capture_card(argument, window, cx),
+            "capture-outline" => {
+                let parts: Vec<f64> = argument.split_whitespace().filter_map(|part| part.parse().ok()).collect();
+                let [x, y, width, height] = parts[..] else { return "error: four fractions".to_owned() };
+                if !self.area_capture.overlay_open() {
+                    return "error: no capture overlay shows".to_owned();
+                }
+                self.capture_outlined_part([x, y, width, height], window, cx);
+                "ok".to_owned()
+            }
             "window-picture" => match window.render_to_image().map(|image| image.save(argument)) {
                 Ok(Ok(())) => "ok".to_owned(),
                 Ok(Err(error)) => format!("error: {error}"),
@@ -743,7 +762,7 @@ impl BrowserWindow {
         let menu: Option<Vec<String>> = None;
         let extras = format!(
             "{extras},\"menu\":{},\"dialog\":{},\"switcher\":{},\"side_panel\":{},\"link_status\":{},\
-             \"capture_card\":{}",
+             \"capture_card\":{},\"capture_overlay\":{}",
             menu.map_or("null".to_owned(), |titles| format!(
                 "[{}]",
                 titles.iter().map(|title| text(title)).collect::<Vec<_>>().join(",")
@@ -753,6 +772,7 @@ impl BrowserWindow {
             self.side_panel_open(),
             optional(self.link_status_text()),
             self.area_capture.card_open(),
+            self.area_capture.overlay_open(),
         );
         let extras = format!(
             "{extras},\"chat_shown\":{},\"chat\":{},\"chat_field\":{},\"chat_pages\":{}",

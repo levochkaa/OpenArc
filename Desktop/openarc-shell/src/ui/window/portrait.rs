@@ -76,7 +76,8 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.can_capture_area() {
+        // Its pictures are drawn by AppKit (`portrait_compose`), so it is the Mac's alone.
+        if !cfg!(target_os = "macos") || !self.can_capture_area() {
             return;
         }
         let Some(page) = self.shown_page_id() else { return };

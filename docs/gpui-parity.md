@@ -2922,11 +2922,20 @@ What the Mac app does and the shell on Windows and Linux had left out or stubbed
   (`WM_COPYDATA` with `OPENARC_LADYBIRD_TEST_INPUT=1`, `windows_check.ps1 ime-inject`), the path from the window's
   composition to the page's marked text, where no Korean input method is installed (`ladybird-ime-injected-*`). Steps
   pass on Linux and Windows (2026-12-12).
+- **Capture…** (part of a page) on Windows and Linux: the overlay and the card are pop-ups the browser window owns over
+  the page (`area_capture.rs`'s `open_over_page`, opaque there since they show the page's picture), and the Chrome
+  engine pictures the page and its part through DevTools' `Page.getLayoutMetrics` and `Page.captureScreenshot`
+  (`EmbeddedChromeEngine::capture_preview`, `capture_region`, at device pixels). A click in the browser window takes
+  the overlay away as a click beside it does on the Mac. The Send To menu has Save to Library, Copy, Save…, Retake
+  and New Easel (no Messages or Preview there); Capture in Portrait Mode stays the Mac's (AppKit draws its pictures).
+  Steps `capture-*` (the gray page with the hint, a part dragged out on Linux and outlined through the control file's
+  `capture-outline` on Windows, the card with the part where it was outlined, its PNG, Save to Library, Escape):
+  pass on Linux and Windows (2026-12-12). Every pop-up a window owns on Windows (`place_owned_popup`) now lands at its
+  point: the invisible resize border at its sides put each one 11 pixels (150 %) right of it.
 
 Left on Windows and Linux, most valuable first: imported passwords and Chromium's sealed cookies
 (Windows' DPAPI key and `v10`, Linux's `v10`/`v11` keys, and a password store the import writes into); the Windows
-share window checked live; Capture of part
-of a page (its overlay must be a pop-up over the page); Open Page in WebKit and the engine per site (the preferences
+share window checked live; Open Page in WebKit and the engine per site (the preferences
 file has no dictionaries off the Mac); plugins (no sandbox for the host); Picture in Picture's own controls window;
 Wayland; the calling app's icon in the agent's pill; sound effects; file-type icons, Quick Look and
 "Open in <app>" in the downloads tray.

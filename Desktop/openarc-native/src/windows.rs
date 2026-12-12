@@ -311,7 +311,15 @@ unsafe extern "system" fn place_pending_popups(_: HWND, _: u32, timer: usize, _:
             let scale = GetDpiForWindow(owner) as f32 / 96.;
             let mut point = POINT { x: (placement.x * scale).round() as i32, y: (placement.y * scale).round() as i32 };
             ClientToScreen(owner, &mut point);
-            SetWindowPos(popup, HWND_NOTOPMOST, point.x, point.y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
+            // The point is where the pop-up's content goes: its window rectangle starts that much before, by the
+            // invisible resize border DWM keeps at its sides (11 pixels at 150 %), which otherwise shifted every
+            // pop-up right of its place.
+            let mut frame = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+            windows_sys::Win32::UI::WindowsAndMessaging::GetWindowRect(popup, &mut frame);
+            let mut content = POINT { x: 0, y: 0 };
+            ClientToScreen(popup, &mut content);
+            let (x, y) = (point.x - (content.x - frame.left), point.y - (content.y - frame.top));
+            SetWindowPos(popup, HWND_NOTOPMOST, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
         }
     }
 }
