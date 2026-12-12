@@ -40,6 +40,7 @@ pub(crate) mod site_notifications;
 pub(crate) mod shortcut_text;
 pub(crate) mod shortcut_overrides;
 pub mod small_window;
+mod small_window_source;
 pub mod space_theme;
 pub mod symbols;
 pub(crate) mod sync;

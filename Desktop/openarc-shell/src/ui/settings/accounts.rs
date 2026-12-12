@@ -174,7 +174,7 @@ fn sign_in_with_web(provider: String, cx: &mut App) {
             watch_sign_in_tab(generation, handle, opened.clone(), cx);
             return Some(SignInPlace::Tab(handle, previous, opened));
         }
-        crate::ui::small_window::open(Some(url), cx).map(SignInPlace::Window)
+        crate::ui::small_window::open_sign_in(url, cx).map(SignInPlace::Window)
     });
     let state = model(cx);
     match place {

@@ -16,7 +16,7 @@ use crate::{
     engine::{PageEngine, PageEvent, PageId},
     platform::PageSurface,
     session::{Session, SessionStorage, TabId},
-    ui::theme::Theme,
+    ui::{small_window_source::SmallWindowSource, theme::Theme},
 };
 
 mod private_close;
@@ -1640,34 +1640,14 @@ pub(crate) fn open_url_as_tab(url: &str, cx: &mut App) {
         .ok();
 }
 
-/// A closed small window's page goes to the front window's Archive, as a closed tab's does, in its shown Space.
-pub(crate) fn archive_small_window_page(url: &str, title: &str, cx: &mut App) {
-    let Some(front) = front(cx) else { return };
-    front
-        .update(cx, |view, _, cx| {
-            let Some(storage) = view.storage.as_ref().filter(|_| !view.is_incognito()) else { return };
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0., |since| since.as_secs_f64());
-            let Some(entry) = openarc_core::sync::archive::small_window_archive_entry(
-                crate::session::new_id(),
-                crate::session::new_id(),
-                url.to_owned(),
-                Some(title.to_owned()),
-                Some(view.session.selected_space().id.clone()),
-                now,
-            ) else {
-                return;
-            };
-            match storage.archive_page(entry) {
-                Ok(()) => {
-                    view.library.archive_revision += 1;
-                    cx.notify();
-                }
-                Err(error) => log::error!("archiving the small window's page failed: {error:#}"),
-            }
-        })
-        .ok();
+impl BrowserWindow {
+    pub(super) fn small_window_source(&self) -> SmallWindowSource {
+        SmallWindowSource::browser(self.storage.clone(), &self.session.selected_space().id, self.is_incognito())
+    }
+}
+
+pub(crate) fn front_small_window_source(cx: &App) -> SmallWindowSource {
+    front(cx).and_then(|handle| handle.read(cx).ok()).map(BrowserWindow::small_window_source).unwrap_or_default()
 }
 
 /// The chat's sign-in page: a tab of the front window, shown; answers the window, the tab shown before and the new

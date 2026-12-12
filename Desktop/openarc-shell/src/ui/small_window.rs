@@ -18,6 +18,7 @@ use crate::{
         chrome_button::{ButtonStyle, PressEffect, chrome_button},
         find_bar::{self, FindBar, FindEvent},
         page_link,
+        small_window_source::SmallWindowSource,
         symbols::{Weight, symbol},
         text_input::{TextInput, TextInputEvent},
         theme::{self, Theme},
@@ -126,6 +127,7 @@ const LAUNCHER_MARGIN: Pixels = px(20.);
 /// first, as the AppKit interface's `BrowserLittleWindowLauncher`; what it opens goes to a small window. Escape or a
 /// click elsewhere closes it.
 pub fn launch(cx: &mut App) {
+    let source = crate::ui::window::windows::front_small_window_source(cx);
     let (visible, display_id) = visible_area(cx);
     let bar_height = crate::ui::command_bar::panel_height(0, false);
     let origin = point(visible.right() - LAUNCHER_MARGIN - LAUNCHER_WIDTH, visible.top() + LAUNCHER_MARGIN);
@@ -184,8 +186,9 @@ pub fn launch(cx: &mut App) {
                     };
                     close(cx);
                     if let Some(url) = url {
+                        let source = source.clone();
                         cx.defer(move |cx| {
-                            open(Some(url), cx);
+                            open_from(Some(url), source, cx);
                         });
                     }
                 }
@@ -200,8 +203,9 @@ pub fn launch(cx: &mut App) {
                     });
                     close(cx);
                     if let Some(url) = url {
+                        let source = source.clone();
                         cx.defer(move |cx| {
-                            open(Some(url), cx);
+                            open_from(Some(url), source, cx);
                         });
                     }
                 }
@@ -237,6 +241,19 @@ pub fn launch(cx: &mut App) {
 
 /// Opens a small window on `url`, or on an empty page with its address field taking the keyboard.
 pub fn open(url: Option<String>, cx: &mut App) -> Option<WindowHandle<SmallWindow>> {
+    open_from(url, crate::ui::window::windows::front_small_window_source(cx), cx)
+}
+
+/// A provider can redirect to any site. Keep the purpose of the window through the whole sign-in.
+pub fn open_sign_in(url: String, cx: &mut App) -> Option<WindowHandle<SmallWindow>> {
+    open_from(Some(url), SmallWindowSource::SignIn, cx)
+}
+
+pub(crate) fn open_from(
+    url: Option<String>,
+    source: SmallWindowSource,
+    cx: &mut App,
+) -> Option<WindowHandle<SmallWindow>> {
     if !crate::engine::switching::opens_small_windows() {
         crate::ui::window::windows::open_url_as_tab(url.as_deref().unwrap_or("about:blank"), cx);
         return None;
@@ -259,7 +276,9 @@ pub fn open(url: Option<String>, cx: &mut App) -> Option<WindowHandle<SmallWindo
     let (sender, receiver) = async_channel::unbounded();
     let focus_address = url.is_none();
     let opened = cx.open_window(options, |window, cx| {
-        cx.new(|cx| SmallWindow::new(engine, url.unwrap_or_else(|| "about:blank".to_owned()), receiver, window, cx))
+        cx.new(|cx| {
+            SmallWindow::new(engine, url.unwrap_or_else(|| "about:blank".to_owned()), source, receiver, window, cx)
+        })
     });
     let handle = match opened {
         Ok(handle) => handle,
@@ -273,14 +292,7 @@ pub fn open(url: Option<String>, cx: &mut App) -> Option<WindowHandle<SmallWindo
             crate::ui::window::windows::add_small_window(cx.entity().downgrade(), sender, cx);
             let entity = cx.entity();
             window.on_window_should_close(cx, move |_, cx| {
-                entity.update(cx, |view, cx| {
-                    // Closed by the person, its page goes to the Archive, as a closed tab's does; one handed to a tab
-                    // already has its place.
-                    if !view.handed_over {
-                        view.archive_page(cx);
-                    }
-                    view.close_page(cx)
-                });
+                entity.update(cx, |view, cx| view.finish_close(cx));
                 true
             });
             crate::platform::hide_system_window_buttons(window);
@@ -334,6 +346,7 @@ pub struct SmallWindow {
     last_used: std::time::Instant,
     /// Open In gave the page to a tab, so closing the window archives nothing.
     handed_over: bool,
+    source: SmallWindowSource,
     focus_handle: FocusHandle,
     _address_events: Subscription,
     _events: Task<()>,
@@ -344,6 +357,7 @@ impl SmallWindow {
     fn new(
         engine: Rc<dyn PageEngine>,
         url: String,
+        source: SmallWindowSource,
         events: async_channel::Receiver<PageEvent>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -379,8 +393,8 @@ impl SmallWindow {
                         crate::ui::settings::prefs::defaults_double(LIFETIME_KEY, DEFAULT_LIFETIME.as_secs_f64());
                     if window.is_window_active() {
                         this.last_used = std::time::Instant::now();
-                    } else if unused_too_long(this.last_used.elapsed(), lifetime) {
-                        crate::platform::perform_close(window, cx);
+                    } else if !this.source.is_sign_in() && unused_too_long(this.last_used.elapsed(), lifetime) {
+                        this.request_close(window, cx);
                     }
                 });
                 if swept.is_err() {
@@ -403,6 +417,7 @@ impl SmallWindow {
             zoom_note_task: None,
             last_used: std::time::Instant::now(),
             handed_over: false,
+            source,
             focus_handle: cx.focus_handle(),
             _address_events: address_events,
             _events: events,
@@ -429,13 +444,17 @@ impl SmallWindow {
         let size = window.viewport_size();
         // SAFETY: the surface's handle is live while the surface is.
         let page = unsafe {
-            self.engine.create_page_in_profile(
-                surface.parent(),
-                (f32::from(size.width) as i32, f32::from(size.height - BAR_HEIGHT) as i32),
-                url,
-                false,
-                None,
-            )
+            if matches!(self.source, SmallWindowSource::Incognito) {
+                self.engine.create_private_page(surface.parent(), url, false)
+            } else {
+                self.engine.create_page_in_profile(
+                    surface.parent(),
+                    (f32::from(size.width) as i32, f32::from(size.height - BAR_HEIGHT) as i32),
+                    url,
+                    false,
+                    None,
+                )
+            }
         };
         if let Some(page) = page {
             surface.set_page(page, self.engine.clone());
@@ -601,7 +620,7 @@ impl SmallWindow {
             crate::ui::window::windows::open_url_as_tab(&self.url, cx);
         }
         self.handed_over = true;
-        crate::platform::perform_close(window, cx);
+        self.request_close(window, cx);
     }
 
     /// Open in's chevron: the front window's Spaces in a picker with a search field, the shown one highlighted, as
@@ -683,7 +702,7 @@ impl SmallWindow {
             crate::ui::window::windows::open_url_in_space(&self.url, space, cx);
         }
         self.handed_over = true;
-        crate::platform::perform_close(window, cx);
+        self.request_close(window, cx);
     }
 
     fn render_picker(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
@@ -817,11 +836,22 @@ impl SmallWindow {
         window.remove_window();
     }
 
-    /// Its page into the front window's Archive, before the window goes.
-    fn archive_page(&mut self, cx: &mut Context<Self>) {
-        if self.page.is_some() {
-            crate::ui::window::windows::archive_small_window_page(&self.url, &self.title, cx);
+    fn request_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Outside macOS perform_close removes the window directly, bypassing on_window_should_close.
+        #[cfg(not(target_os = "macos"))]
+        self.finish_close(cx);
+        crate::platform::perform_close(window, cx);
+    }
+
+    fn finish_close(&mut self, cx: &mut Context<Self>) {
+        if self.page.is_some() && !self.handed_over {
+            match self.source.archive_page(&self.url, &self.title) {
+                Ok(true) => crate::ui::window::windows::archive_did_change(cx),
+                Ok(false) => {}
+                Err(error) => log::error!("archiving the small window's page failed: {error:#}"),
+            }
         }
+        self.close_page(cx);
     }
 
     /// The window is closing: its page goes with it.
