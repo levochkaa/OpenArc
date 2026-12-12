@@ -393,16 +393,64 @@ fn start(
     .detach();
 }
 
-/// The browser window highest on screen takes the keys when no window of the app has them.
-fn give_keys_to_front_browser_window(cx: &mut App) {
-    let Some(windows) = cx.try_global::<Windows>() else { return };
+/// The browser window's commands that make something new or move to another Space, while no browser window has the
+/// keys (Settings, the Task Manager, or none of the app's windows): they go to the browser window in front, which
+/// takes the keys without coming forward, as AppKit's menu items reach the main window whichever window has the keys
+/// (⌘T over Settings opens the command bar behind it). A browser window with the keys takes them first; these
+/// listeners keep the menu items enabled meanwhile. Commands about the page shown (Reload, Next Tab) stay with the
+/// window that has the keys.
+pub(super) fn install_command_fallbacks(cx: &mut App) {
+    use super::{NewEasel, NewNote, NewTab, NextSpace, PreviousSpace, ViewDownloads};
+    thread_local! {
+        /// While a forwarded command is dispatched: one the browser window leaves unhandled does not come back.
+        static FORWARDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    fn forward(action: &dyn gpui::Action, cx: &mut App) {
+        if FORWARDING.get() {
+            return;
+        }
+        let action = action.boxed_clone();
+        cx.defer(move |cx| {
+            let Some(handle) = front_browser_window(cx) else { return };
+            handle
+                .update(cx, |_, window, cx| {
+                    #[cfg(target_os = "macos")]
+                    if let Some(view) = crate::platform::native_view(window) {
+                        // SAFETY: the window's own view, on the main thread.
+                        unsafe { openarc_native::pip::make_key_window(view) };
+                    }
+                    #[cfg(not(target_os = "macos"))]
+                    window.activate_window();
+                    FORWARDING.set(true);
+                    window.dispatch_action(action, cx);
+                    FORWARDING.set(false);
+                })
+                .ok();
+        });
+    }
+    cx.on_action(|action: &NewTab, cx| forward(action, cx));
+    cx.on_action(|action: &NewNote, cx| forward(action, cx));
+    cx.on_action(|action: &NewEasel, cx| forward(action, cx));
+    cx.on_action(|action: &NextSpace, cx| forward(action, cx));
+    cx.on_action(|action: &PreviousSpace, cx| forward(action, cx));
+    cx.on_action(|action: &ViewDownloads, cx| forward(action, cx));
+}
+
+/// The browser window highest on screen, else the one in front last.
+fn front_browser_window(cx: &App) -> Option<WindowHandle<BrowserWindow>> {
+    let windows = cx.try_global::<Windows>()?;
     let browsers: Vec<WindowHandle<BrowserWindow>> = windows.entries.iter().map(|entry| entry.handle).collect();
     let stacked = cx
         .window_stack()
         .unwrap_or_default()
         .into_iter()
         .find_map(|stacked| browsers.iter().find(|browser| browser.window_id() == stacked.window_id()).copied());
-    if let Some(handle) = stacked.or_else(|| front(cx)) {
+    stacked.or_else(|| front(cx))
+}
+
+/// The browser window highest on screen takes the keys when no window of the app has them.
+fn give_keys_to_front_browser_window(cx: &mut App) {
+    if let Some(handle) = front_browser_window(cx) {
         handle
             .update(cx, |_, window, _| {
                 if let Some(view) = crate::platform::native_view(window) {

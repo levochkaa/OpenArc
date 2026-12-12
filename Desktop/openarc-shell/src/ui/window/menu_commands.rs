@@ -138,6 +138,7 @@ pub struct MenuExtras {
 
 /// The app's own commands, which work without a window.
 pub fn install(cx: &mut App) {
+    super::windows::install_command_fallbacks(cx);
     cx.on_action(|_: &DockDeveloperToolsAgain, cx| {
         super::devtools_dock::dock_again(cx);
         crate::ui::app_menu::refresh(cx);
