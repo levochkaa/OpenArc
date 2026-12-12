@@ -14,6 +14,7 @@
 
 - Keep a separate Codex action named `Build` that runs `./build.sh build`.
 - Keep a separate Codex action named `Test` that runs `./build.sh test`.
+- For desktop compatibility checks, keep each build's reports and update the [scenario matrix](docs/desktop-compatibility.md). Separate native, emulated and build-only results. Record skips and their reasons.
 - Use Xcode 27.2 for build and test verification. The repo scripts export `DEVELOPER_DIR=/Applications/Xcode-27.2.0.app/Contents/Developer` by default. The Chrome engine builds against the macOS 26.5 SDK of Xcode 26.6, which its Chromium expects.
 - Before running the `Build` action, run SwiftFormat on every `.swift` file changed in the current task, using the repository `.swiftformat` configuration.
 - Build the Chrome engine (Chromium with `Chromium/engine` and `Chromium/chromium_src`, the only Chromium engine on the Mac, Windows and Linux) on the Linux build host with `./script/chrome_engine.sh`, never on the Mac; `docs/chromium-build.md` has the steps and `docs/chrome-engine.md` the engine. A new Chrome stable is built automatically and handed to an agent thread; follow the `engine-update` skill (`.claude/skills/engine-update/SKILL.md`, also `.agents/skills`) for it, and see `docs/chromium-updates.md`. The app needs only the framework in `ThirdParty/chrome-engine/export` (`chrome_engine.sh pull`).

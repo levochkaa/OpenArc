@@ -1,0 +1,41 @@
+# Desktop compatibility
+
+Compare the same OpenArc scenario across AppKit and GPUI, engines, operating systems, macOS versions, Mac architectures and Windows architectures. Keep each attempt, including partial runs. Use a new directory for each build.
+
+## Collect the reports
+
+Run the [Mac UI comparison](gpui-shell.md) on isolated copies. Save its `results.json` with the captures, curves and strips. Run the pointer steps when the Mac is free. Repeat motion checks in Release. Inspect the same state, input, curve shape, onset within one frame and end within 16 ms. Record the observed frame rate.
+
+Keep the [smoke test](smoke-test.md) `report.json` for each engine. On Windows and Linux, save the [GPUI checks](gpui-shell.md) `results.json` and screenshots from `windows_check.py` and `linux_check.py` before the next invocation overwrites them. Record `--engine=webkit` as `webview2` on Windows and `webkitgtk` on Linux. Keep Xvfb and the live desktop separate.
+
+Put `runs.json` next to the reports. Use metadata from the tested binary and host. Set `build` to its commit plus build configuration or binary hash. For older evidence with no binary ID, use an explicit unknown label with the archive ID. Never substitute the current checkout. Reports can contain local paths, page data and account details. Keep inputs and output local.
+
+```json
+{
+  "runs": [
+    {"id":"mac-ui","platform":"macos","version":"26","arch":"arm64","ui":"appkit+gpui","engine":"chrome","mode":"native","build":"build-41-debug","kind":"ui","source":"ui/results.json"},
+    {"id":"mac-web","platform":"macos","version":"26","arch":"arm64","ui":"appkit","engine":"webkit","mode":"native","build":"build-41-debug","kind":"smoke","source":"webkit/report.json"},
+    {"id":"win","platform":"windows","version":"11","arch":"x86_64","ui":"gpui","engine":"chrome","mode":"native","build":"build-41-win","kind":"desktop","source":"win/results.json"},
+    {"id":"win-arm","platform":"windows","version":"11","arch":"arm64","ui":"gpui","engine":"chrome","mode":"native","build":"unbuilt","kind":"skip","reason":"No ARM64 device available"}
+  ]
+}
+```
+
+Each `id` identifies one attempt. `source` paths resolve from the manifest. Use `native` or `emulated` for runtime checks, including `emulated` for `x86_64` on Apple silicon with Rosetta. For `skip`, record the intended `mode` and `reason`.
+
+For a Mac `build.sh` log or the bundle architecture check, use `kind` `build`, `engine` `bundle` and `mode` `build-only`. A Debug or Release completion line gives `built` for `build` only. The separate Mach-O summary gives `built` or `fail` for `bundle-architecture`. A failed architecture check in `smoke` leaves other passing steps at `review`. Record missing hardware with `skip`, including after successful cross-compilation. Cover macOS 13 and later through 26 on `arm64` and `x86_64`, Windows `x86_64` and `arm64`, and Linux. Include `chrome`, `ladybird` and the system web view where targeted.
+
+## Generate the matrix
+
+```sh
+python3 script/desktop_compatibility.py .build/runs.json > .build/desktop.csv
+python3 -m unittest discover -s script -p 'test_desktop_compatibility.py'
+```
+
+Pivot the CSV by `scenario` and `(id, engine)`. Every cell keeps `build` and `mode`. For observed checks, `source` points to the log or to the exact JSON entry with a JSON Pointer. `sha256` identifies the original report. Keep old and new runs in one manifest to see missing coverage. A successful command means the input parsed. Read the `status` column for failures.
+
+Start with the shared steps in `script/gpui_shell/checks.py`. Select a favorite, pinned and temporary tab. Open New Tab, type `47731` and press Escape. Collapse and expand a folder, reload, find text, hide and show the sidebar, switch Spaces and open Downloads. Exercise the same steps on both Mac interfaces. Compare address clicks on both sides and in the toolbar, Open Location with the sidebar hidden, and Add Split View. Add regression steps to the relevant runner and keep their names stable. `COMMON` preserves shared rows in filtered runs. The union of all reported steps adds the others.
+
+The `check` column preserves the exact runner name. Related checks share a `scenario`, including `find-in-page`, `find-matches` and `ladybird-find`. Their assertions can differ. Desktop steps follow the engine under test, including switches back.
+
+Smoke checks keep `pass`, `warn`, `fail` and `skip`. Desktop checks use `ok` and `problems`. Missing activation evidence and captures without assertions need `review`. Mac UI comparisons get one joint result. Fields such as `run_problem` and explicit mismatches give `fail`. Screenshots, motion and background notices need `review`, including at zero pixel difference. A missing check is a `skip` with a `reason`. Inspect failures, warnings, reviews and skips before drawing conclusions.
