@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Keys</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='slateblue'/></svg>">
+<style>html,body{margin:0;height:100%;background:#5b5bb8;color:#fff;font:600 48px -apple-system,system-ui,sans-serif}
+body{display:flex;align-items:center;justify-content:center}</style>
+<body>Keys</body>
+<script>
+// Keeps Command-E (Control-E on Windows and Linux) for itself, as an editor keeps a shortcut.
+addEventListener('keydown', (event) => {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'e') {
+    event.preventDefault();
+    document.body.textContent = 'Kept';
+  }
+});
+</script>

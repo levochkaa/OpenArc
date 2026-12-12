@@ -2811,6 +2811,23 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         shots = {copy.kind: capture_step_window(step, copy, out / f"{name}.{copy.kind}.png") for copy in copies}
         result.update(compare(name, shots["appkit"], shots["gpui"], out))
         return result
+    if "nav_click" in step:
+        # A middle click on the button in each copy, in the background.
+        button = step["nav_click"]
+        for copy in copies:
+            target = next((e for e in copy.elements(f"browser.site.{button}") if e.get("frame")), None)
+            window = next((w for w in browser_windows(copy) if w["window_id"] == copy.window), None)
+            if not target or not window:
+                result[f"{copy.kind}_problem"] = f"no button browser.site.{button} in the browser window"
+                continue
+            x, y, width, height = target["frame"]
+            ox, oy, _, _ = copy.bounds()
+            click_in_window(copy, window, x - ox + width / 2, y - oy + height / 2, button="middle")
+        time.sleep(step.get("settle", 1.5))
+        settle_both(copies, out / f"{name}.settle", step)
+        shots = {copy.kind: capture_step_window(step, copy, out / f"{name}.{copy.kind}.png") for copy in copies}
+        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+        return result
     if "drag_url" in step:
         # A web address dragged in from another app (`parity/dragsource.swift`): its window shows at `from` in the
         # copy's window (points from its top left), the real pointer carries the address to `to` and lets go there.
@@ -2940,6 +2957,9 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         # An app menu item pressed over accessibility, in the background, and the popover it opens.
         for copy in copies:
             before = {window["window_id"] for window in cua("list_windows", {"pid": copy.pid}).get("windows", [])}
+            if "pasteboard" in step:
+                # Text on the copy's own pasteboard for the item to paste, never the person's clipboard.
+                run([str(BIN / "pasteboard"), "write", copy.pasteboard(), step["pasteboard"]])
             if copy.gpui and "gpui_action" in step:
                 # GPUI enables a menu item only for its active window; a background copy takes the action itself.
                 answer = copy.control(f"action {step['gpui_action']}")
@@ -3466,6 +3486,53 @@ TAB_MOVE_STEPS: list[dict] = [
 ]
 SCENARIO.extend(TAB_MOVE_STEPS)
 
+# Notes that follow up an action, Back, Forward and Reload with Command, Paste URL as New Tab, removing a visited page
+# from the command bar, a small window's page in the Archive, and text dropped on the sidebar (run by name).
+SMALL_GAPS_STEPS: list[dict] = [
+    # Archive (Command-W) on a Today tab: "Archived" with Undo at the page's top right; Undo brings the tab back.
+    {"name": "note-archived-select", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 1.5},
+    {"name": "note-archived", "keys": ["cmd", "w"], "settle": 1.0},
+    {"name": "note-archived-undo", "press": "browser.page-note.action", "settle": 1.5},
+    # The middle button on Back (Command-click alike) opens the page before in a background tab below the shown one,
+    # and the note offers Show, which shows it.
+    {"name": "nav-click-page-open", "keys": ["cmd", "l"], "settle": 0.5},
+    {"name": "nav-click-page", "type": "openarc-parity.localhost:47731/teal.html\n", "settle": 2.5},
+    {"name": "nav-click-back", "nav_click": "back", "settle": 2.5},
+    {"name": "nav-click-show", "press": "browser.page-note.action", "settle": 2.0},
+    # Edit ▸ Paste URL as New Tab: the copy's pasteboard holds an address, which opens in a new tab.
+    {"name": "paste-url-new-tab", "pasteboard": "openarc-parity.localhost:47731/green.html",
+     "menubar_press": "Edit > Paste URL as New Tab", "gpui_action": "openarc::PasteUrlAsNewTab", "capture": "window",
+     "settle": 2.5},
+    # A visited page in the command bar: selected, its × at the row's end; Shift-Delete takes it out of the list.
+    {"name": "suggestion-remove-visit-open", "keys": ["cmd", "l"], "settle": 0.5},
+    {"name": "suggestion-remove-visit", "type": "openarc-parity.localhost:47731/peek.html\n", "settle": 2.5},
+    {"name": "suggestion-remove-visit-back", "keys": ["cmd", "["], "settle": 2.0},
+    {"name": "suggestion-remove-open", "keys": ["cmd", "t"], "settle": 0.8},
+    {"name": "suggestion-remove-typed", "type": "peek", "settle": 1.5},
+    {"name": "suggestion-remove-selected", "keys": ["down"], "settle": 1.0},
+    {"name": "suggestion-removed", "keys": ["shift", "delete"], "settle": 1.2},
+    {"name": "suggestion-remove-closed", "keys": ["escape"], "settle": 0.6},
+    # A small window closed goes to the Archive: the Library's Archived Tabs list its page.
+    {"name": "small-window-archive", "windows": "small", "url": "openarc-parity.localhost:47731/teal.html",
+     "settle": 2.5},
+    {"name": "small-window-archive-closed", "windows": "close", "settle": 1.5},
+    {"name": "small-window-archive-library", "menubar_press": "Window > Open Library…",
+     "gpui_action": "openarc::ViewLibrary", "capture": "window", "settle": 1.0},
+    {"name": "small-window-archive-section", "press": "browser.library.section.archive", "settle": 1.5},
+    {"name": "small-window-archive-library-closed", "press": "browser.library.back", "settle": 1.0},
+    # A page that keeps Command-E for itself: the note says so once, with Edit Shortcut.
+    {"name": "shortcut-kept-page-open", "keys": ["cmd", "l"], "settle": 0.5},
+    {"name": "shortcut-kept-page", "type": "openarc-parity.localhost:47731/keys.html\n", "settle": 2.5},
+    {"name": "shortcut-kept", "keys": ["cmd", "e"], "post": True, "settle": 1.5},
+    # Move to from a tab's menu: "Moved to" the Space with Go to Space (the menu needs the pointer).
+    {"name": "note-moved", "menu": "browser.sidebar.tab.", "label": "Orange", "right_click": True,
+     "choose": "Move to > Work", "settle": 1.2, "pointer": True},
+    # Text dragged from another app onto the sidebar opens as a search (the drag needs the pointer).
+    {"name": "sidebar-text-drop", "drag_url": "rust ownership", "from": [600, 400], "to_element": "browser.sidebar.tab.",
+     "label": "Violet", "settle": 2.5, "pointer": True},
+]
+SCENARIO.extend(dict(step, by_name=True) for step in SMALL_GAPS_STEPS)
+
 # Where a window's close button sits, in points from its top left: both draw their controls in the sidebar.
 CLOSE_BUTTON = (22, 23)
 
@@ -3546,7 +3613,7 @@ def page_origin(copy: Copy, url_part: str) -> str | None:
     return answer.stdout.strip() or None if answer.returncode == 0 else None
 
 
-def click_in_window(copy: Copy, window: dict, x: float, y: float) -> None:
+def click_in_window(copy: Copy, window: dict, x: float, y: float, button: str = "left") -> None:
     """A background click at a point of the window, in points from its top left: cua-driver takes its screenshot's
     pixels."""
     bounds = window["bounds"]
@@ -3554,7 +3621,8 @@ def click_in_window(copy: Copy, window: dict, x: float, y: float) -> None:
                                     "include_accessibility_tree": False,
                                     "screenshot_out_file": str(WORK / "window-scale.png")})
     scale = shot.get("screenshot_width", bounds["width"]) / bounds["width"]
-    cua("click", {"pid": copy.pid, "window_id": window["window_id"], "x": x * scale, "y": y * scale})
+    cua("click", {"pid": copy.pid, "window_id": window["window_id"], "x": x * scale, "y": y * scale,
+                  "button": button})
     note_own_input()
 
 

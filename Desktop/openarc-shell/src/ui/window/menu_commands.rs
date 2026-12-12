@@ -769,7 +769,11 @@ impl BrowserWindow {
 
 /// The clipboard's text for Paste URL as New Tab, trimmed; `None` without text or with more than a page's worth.
 pub(super) fn pasted_navigation(cx: &App) -> Option<String> {
+    // On the Mac each test copy already has its own named pasteboard.
+    #[cfg(target_os = "macos")]
     let text = cx.read_from_clipboard()?.text()?;
+    #[cfg(not(target_os = "macos"))]
+    let text = crate::ui::settings::passwords::clipboard_text(cx)?;
     let text = text.trim();
     (!text.is_empty() && text.chars().count() <= 8192).then(|| text.to_owned())
 }

@@ -336,6 +336,8 @@ def scenario(driver: Driver) -> list[Step]:
         ("library-closed", press("action openarc::ViewLibrary"), dict(library=None)),
         ("library-open", press("action openarc::ViewLibrary"), dict(library="Downloads")),
         ("library-spaces", press("action openarc::ManageSpaces"), dict(library="Spaces")),
+        ("library-left", press("action openarc::ViewLibrary"), dict(library=None, sidebar=True)),
+        *small_gaps_steps(driver, open_location),
         *engine_steps(driver, open_location, find),
         *input_method_steps(driver, open_location),
         *capture_steps(driver, open_location),
@@ -358,6 +360,45 @@ def scenario(driver: Driver) -> list[Step]:
         *chat_steps(driver),
         *max_steps(driver),
         *sheet_steps(driver, open_location),
+    ]
+
+
+def small_gaps_steps(driver: Driver, open_location) -> list[Step]:
+    """Exercise the action notes and check that each modified click and paste opens one tab."""
+    press = lambda line: lambda: driver.command(line)  # noqa: E731
+    site = driver.site
+    before = 0
+
+    def opening(command: str):
+        def run():
+            nonlocal before
+            tabs = driver.state().get("tabs")
+            if tabs is None:
+                raise RuntimeError("cannot count tabs before opening")
+            before = len(tabs)
+            if command == "action openarc::PasteUrlAsNewTab":
+                answer = driver.command(f"set-check-clipboard {site}/teal.html")
+                if answer != "ok":
+                    raise RuntimeError(answer)
+            driver.command(command)
+        return run
+
+    def one_more_tab(**wanted):
+        def check(state: dict) -> list[str]:
+            return expect(state, tabs=lambda tabs: len(tabs or []) == before + 1, **wanted)
+        return check
+
+    return [
+        ("paste-url-new-tab", opening("action openarc::PasteUrlAsNewTab"),
+         one_more_tab(shown="Teal", url=lambda url: (url or "").endswith("/teal.html"))),
+        ("note-archived", press("action openarc::CloseTab"), dict(page_note="Archived")),
+        ("note-archived-undo", press("page-note-press"),
+         dict(shown="Teal", tabs=lambda tabs: "Teal" in (tabs or []))),
+        ("nav-click-page", open_location(f"{site}/keys.html"), dict(shown="Keys")),
+        ("nav-click-back", opening("nav-click back"),
+         one_more_tab(shown="Keys", page_note="Opened in Background")),
+        ("nav-click-show", press("page-note-press"), dict(shown="Teal")),
+        ("nav-click-reload", opening("nav-click reload"), one_more_tab(shown="Teal")),
     ]
 
 
@@ -384,8 +425,8 @@ MAX_PAGES = ["pasta", "ramen", "sourdough", "lisbon", "kyoto", "reykjavik"]
 
 def password_settings_steps(driver: Driver) -> list[Step]:
     """Settings ▸ Passwords over the two sign-ins the steps before kept in the run's own credential store: both listed,
-    Copy puts the first one's password on the clipboard (Xvfb's own on Linux; on Windows, where the clipboard is the
-    person's, the shell keeps it instead, `OPENARC_PARITY_CLIPBOARD`), Edit renames the other one and changes its
+    Copy puts the first one's password on the clipboard (the run's own on Linux and Windows,
+    `OPENARC_PARITY_CLIPBOARD`), Edit renames the other one and changes its
     password (typed into the editor), whose password Copy then gives, and the editor's Delete takes it away. The first
     stays for the Ladybird steps' fill. The run takes the system's question before a password shows as answered
     (`OPENARC_PARITY_AUTHENTICATION`); Linux asks none."""
@@ -1187,7 +1228,6 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         return problems
 
     return [
-        ("library-left", lambda: driver.command("action openarc::ViewLibrary"), dict(library=None, sidebar=True)),
         ("hidden-browser", lambda: None, lambda state: driver.hidden_browser()),
         ("extension-listed", lambda: None, extension_listed),
         ("extension-content", open_location(f"{local}/engine-extension.html"),

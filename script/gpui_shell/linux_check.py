@@ -121,7 +121,7 @@ class Linux(Driver):
             # Every engine finds the build host's sound server (WSLg's, which plays on the laptop) through the runtime
             # folder: pointed at none, the run makes no sound. WebKitGTK's GStreamer plays into its stand-in sink, in
             # time; Chrome falls back to a stand-in output stream, which still measures what the page plays.
-            "PULSE_SERVER=unix:/nonexistent "
+            "PULSE_SERVER=unix:/nonexistent OPENARC_PARITY_CLIPBOARD=off "
             # A download opened in the system's app is written here instead (`ui::downloads::open_with_system`).
             f"OPENARC_SYSTEM_OPEN_LOG={DATA}/system-open.log "
             f"OPENARC_SHELL_CONTROL={CONTROL} DBUS_SESSION_BUS_ADDRESS=unix:path={BUS} XDG_DATA_HOME={DATA} "

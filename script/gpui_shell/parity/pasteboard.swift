@@ -7,6 +7,7 @@
 //   pasteboard count        the general pasteboard's change count; its contents are never read or written
 //   pasteboard read NAME    the text on the pasteboard NAME, or nothing
 //   pasteboard clear NAME   empties the pasteboard NAME
+//   pasteboard write NAME TEXT  puts TEXT on the pasteboard NAME, for a copy to paste
 import AppKit
 
 let arguments = CommandLine.arguments
@@ -18,6 +19,10 @@ case "read" where arguments.count >= 3 && arguments[2] != NSPasteboard.Name.gene
     print(NSPasteboard(name: NSPasteboard.Name(arguments[2])).string(forType: .string) ?? "", terminator: "")
 case "clear" where arguments.count >= 3 && arguments[2] != NSPasteboard.Name.general.rawValue:
     NSPasteboard(name: NSPasteboard.Name(arguments[2])).clearContents()
+case "write" where arguments.count == 4 && arguments[2].hasPrefix("com.levochkaa.OpenArc.parity."):
+    let pasteboard = NSPasteboard(name: NSPasteboard.Name(arguments[2]))
+    pasteboard.clearContents()
+    guard pasteboard.setString(arguments[3], forType: .string) else { exit(1) }
 default:
     exit(2)
 }

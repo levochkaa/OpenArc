@@ -71,7 +71,7 @@ fn unlock(view: &SettingsWindow, reason: String, window: &Window, cx: &mut Conte
 }
 
 thread_local! {
-    /// `OPENARC_PARITY_CLIPBOARD=off` in a check's copy: what Copy Password copied last, kept here instead of on the
+    /// `OPENARC_PARITY_CLIPBOARD=off` in a check's copy: test text and copied passwords, kept here instead of on the
     /// clipboard, which on Windows is the person's own.
     static CHECK_CLIPBOARD: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
@@ -81,9 +81,16 @@ pub(crate) fn check_keeps_clipboard() -> bool {
         && crate::session::runtime_suffix(crate::launch::args()).is_some()
 }
 
+pub(crate) fn set_check_clipboard(text: &str) -> bool {
+    if !check_keeps_clipboard() {
+        return false;
+    }
+    CHECK_CLIPBOARD.with(|kept| *kept.borrow_mut() = Some(text.to_owned()));
+    true
+}
+
 fn copy_to_clipboard(text: &str, cx: &mut App) {
-    if check_keeps_clipboard() {
-        CHECK_CLIPBOARD.with(|kept| *kept.borrow_mut() = Some(text.to_owned()));
+    if set_check_clipboard(text) {
         return;
     }
     #[cfg(target_os = "macos")]
@@ -96,7 +103,7 @@ fn copy_to_clipboard(text: &str, cx: &mut App) {
 }
 
 /// The text on the clipboard, or what a check's copy keeps instead, for the control file.
-pub fn clipboard_text(cx: &mut App) -> Option<String> {
+pub fn clipboard_text(cx: &App) -> Option<String> {
     if check_keeps_clipboard() {
         return CHECK_CLIPBOARD.with(|kept| kept.borrow().clone());
     }

@@ -75,6 +75,9 @@
 //!   dialog-press <label>       the button so titled on the shell's dialog or sheet shown last (Windows, Linux), as
 //!                              its click; a sheet's menu items and choices by their titles too
 //!   clipboard                  the clipboard's text, or what a check's copy keeps instead (`OPENARC_PARITY_CLIPBOARD`)
+//!   set-check-clipboard <text> seed the private clipboard for Paste URL as New Tab on Windows and Linux
+//!   page-note-press            press the button in the current page note
+//!   nav-click back|forward|reload   run a navigation button's modified click
 //!   page-watches               Notify Me's watches, `address<TAB>condition<TAB>frequency<TAB>daily minute`, `; `
 //!                              between them (the frequency's place in the sheet's menu: hourly, every 6 hours, daily)
 //!   page-watch-check           checks every watch now as if its page had changed since its last check: what the model
@@ -363,6 +366,31 @@ impl BrowserWindow {
                 "ok".to_owned()
             }
             "clipboard" => crate::ui::settings::clipboard_text(cx).unwrap_or_default(),
+            "set-check-clipboard" => {
+                if crate::ui::settings::passwords::set_check_clipboard(argument) {
+                    "ok".to_owned()
+                } else {
+                    "error: private clipboard disabled".to_owned()
+                }
+            }
+            // `page-note-press` presses the button of the note at the page's corner.
+            "page-note-press" => {
+                if self.press_page_note(window, cx) {
+                    "ok".to_owned()
+                } else {
+                    "error: no note with a button".to_owned()
+                }
+            }
+            // `nav-click back|forward|reload`: a click with Command (Control off the Mac) on the header's button.
+            "nav-click" => {
+                match argument {
+                    "back" => self.open_navigation_entry_in_new_tab(true, window, cx),
+                    "forward" => self.open_navigation_entry_in_new_tab(false, window, cx),
+                    "reload" => self.duplicate_shown_tab(&super::DuplicateTab, window, cx),
+                    _ => return format!("error: no button {argument:?}"),
+                }
+                "ok".to_owned()
+            }
             // `settings <pane>` opens Settings on a pane by its id (`max`); `settings-close` closes it.
             "settings" => {
                 let title = argument.to_owned();
@@ -808,6 +836,7 @@ impl BrowserWindow {
             self.area_capture.overlay_open(),
             crate::ui::pip::describe(cx).iter().map(|row| text(row)).collect::<Vec<_>>().join(","),
         );
+        let extras = format!("{extras},\"page_note\":{}", optional(self.page_note_text()));
         let extras = format!(
             "{extras},\"chat_shown\":{},\"chat\":{},\"chat_field\":{},\"chat_pages\":{}",
             self.chat_shown(),
