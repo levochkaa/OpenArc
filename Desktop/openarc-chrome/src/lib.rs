@@ -133,6 +133,13 @@ pub enum PageEvent {
     },
     /// The link under the pointer, empty once it leaves one.
     StatusChanged(PageId, String),
+    /// The page's connection as Chromium's security_state::SecurityLevel numbers it (0 none, 3 secure, 5 dangerous,
+    /// 6 warning); `None` where the engine can't say, so the shell leaves the lock hidden.
+    SecurityChanged {
+        page: PageId,
+        url: String,
+        level: Option<i32>,
+    },
     /// The page's renderer crashed or was killed; `status` is Chromium's termination status.
     RenderProcessGone {
         page: PageId,
@@ -143,7 +150,7 @@ pub enum PageEvent {
         page: PageId,
         active: bool,
     },
-    /// The page started or stopped recording the camera or the microphone.
+    /// Video (camera or display) or microphone capture changed.
     CaptureChanged {
         page: PageId,
         video: bool,
@@ -180,7 +187,7 @@ pub enum PageEvent {
     DownloadUpdated(Download),
     Closed(PageId),
     AllClosed,
-    /// A key kept from pages (Windows and Linux, `embed::reserve_key`) was pressed in this page, which never saw it.
+    /// A reserved key was pressed before dispatch or after the page left it unhandled (`embed::reserve_key`).
     ReservedKey(PageId, u32),
     /// The page entered or left fullscreen through the Fullscreen API.
     FullscreenChanged {
@@ -217,6 +224,19 @@ pub enum PageEvent {
     NotificationShown(Notification),
     /// The site or Chrome took the notification away.
     NotificationClosed(u64),
+    /// The page's getDisplayMedia(): the shell shows its picker and answers with `display_media_answer`. `origin` is
+    /// the asking frame's.
+    DisplayMediaRequested {
+        page: PageId,
+        request: u64,
+        origin: String,
+    },
+    /// The page started, moved or stopped sharing a tab: `shared` is the page now shared, 0 once it shares none. The
+    /// shell offers Share This Tab Instead on its other tabs meanwhile (`share_tab_instead`).
+    TabShareChanged {
+        page: PageId,
+        shared: PageId,
+    },
 }
 
 /// A site's notification the engine hands the shell (`embed::notification_click` and `embed::notification_close`
@@ -245,7 +265,7 @@ mod mac;
 #[cfg(target_os = "macos")]
 pub use mac::*;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(any(not(target_os = "macos"), test))]
 pub mod embed;
 #[cfg(any(not(target_os = "macos"), test))]
 pub mod embed_version;

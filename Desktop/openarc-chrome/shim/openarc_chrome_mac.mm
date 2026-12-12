@@ -50,6 +50,9 @@ typedef struct oa_chrome_callbacks {
   void (*render_process_gone)(void* context, oa_page_id page, int status);
   /// The page entered or left fullscreen through the Fullscreen API; the shell gives it the whole window.
   void (*fullscreen_changed)(void* context, oa_page_id page, bool fullscreen);
+  /// The page's connection as Chromium's security_state::SecurityLevel numbers it (0 none, 3 secure, 5 dangerous,
+  /// 6 warning), -1 where the engine can't say.
+  void (*security_changed)(void* context, oa_page_id page, const char* url, int level);
 } oa_chrome_callbacks;
 
 static oa_chrome_callbacks g_callbacks;
@@ -112,9 +115,31 @@ static void* g_context_menu_context;
 static void (*g_devtools_shown)(void* context, oa_page_id page, void* window);
 static void* g_devtools_context;
 
+/// A page's getDisplayMedia() for the shell's picker, and the tab each page shares, which the shell offers Share This
+/// Tab Instead against. The picker's answer goes to the engine's completion, kept by request.
+static void (*g_display_media_requested)(void* context, oa_page_id page, uint64_t request, const char* origin);
+static void (*g_tab_share_changed)(void* context, oa_page_id page, oa_page_id shared);
+static void* g_display_share_context;
+static NSMutableDictionary<NSNumber*, void (^)(NSString* _Nullable)>* g_display_media_completions;
+static uint64_t g_next_display_media_request = 1;
+static NSMutableDictionary<NSNumber*, NSNumber*>* g_display_media_owners;
+
+static void CancelDisplayRequests(oa_page_id page) {
+  for (NSNumber* request in [g_display_media_owners allKeysForObject:@(page)]) {
+    void (^completion)(NSString* _Nullable) = g_display_media_completions[request];
+    [g_display_media_completions removeObjectForKey:request];
+    [g_display_media_owners removeObjectForKey:request];
+    if (completion) {
+      completion(nil);
+    }
+  }
+}
+
 /// Reports one page's changes to the shell.
 @interface OpenArcShellChromePageDelegate : NSObject <BrowserChromePageDelegate>
 @property(nonatomic) oa_page_id pageID;
+/// The level security_changed reported last; -2 before the first.
+@property(nonatomic) NSInteger reportedSecurityLevel;
 @end
 
 @implementation OpenArcShellChromePageDelegate
@@ -219,7 +244,21 @@ static void* g_devtools_context;
   });
 }
 
+- (void)webKitPageDidChangeSecurityState:(id)page {
+  [self reportSecurity:page];
+}
+
+- (void)reportSecurity:(id<BrowserPeerPage>)page {
+  const NSInteger level = [(id)page respondsToSelector:@selector(securityLevel)] ? page.securityLevel : -1;
+  if (level == self.reportedSecurityLevel || !g_callbacks.security_changed) {
+    return;
+  }
+  self.reportedSecurityLevel = level;
+  g_callbacks.security_changed(g_callbacks.context, self.pageID, Text(page.urlString), static_cast<int>(level));
+}
+
 - (void)reportLoading:(id<BrowserPeerPage>)page {
+  [self reportSecurity:page];
   if (g_callbacks.loading_changed) {
     // A page made blank and then loaded keeps the blank page as its first entry: Back from the first real page would
     // show about:blank, so it counts as no page to go back to, as the Mac app's tabs count it (`PeerPageCanGoBack`).
@@ -238,6 +277,8 @@ static void* g_devtools_context;
 }
 
 - (void)webKitPageDidChangeURL:(id)page {
+  // The shell clears the old verdict when the address changes.
+  self.reportedSecurityLevel = -2;
   if (g_callbacks.address_changed) {
     g_callbacks.address_changed(g_callbacks.context, self.pageID, Text([page urlString]));
   }
@@ -266,6 +307,7 @@ static void* g_devtools_context;
 
 - (void)webKitPageDidRequestClose:(id)page {
   oa_page_id page_id = self.pageID;
+  CancelDisplayRequests(page_id);
   [page close];
   [g_pages removeObjectForKey:@(page_id)];
   [g_delegates removeObjectForKey:@(page_id)];
@@ -458,6 +500,39 @@ static void AddDocumentScript(void* list, const char* script) {
   g_devtools_shown(g_devtools_context, self.pageID, (__bridge void*)window);
 }
 
+- (void)chromePage:(id)page
+    requestScreenShareForOrigin:(NSString*)origin
+                     completion:(void (^)(NSString* _Nullable mediaID))completion {
+  if (!g_display_media_requested) {
+    completion(nil);
+    return;
+  }
+  if (!g_display_media_completions) {
+    g_display_media_completions = [NSMutableDictionary dictionary];
+    g_display_media_owners = [NSMutableDictionary dictionary];
+  }
+  const uint64_t request = g_next_display_media_request++;
+  g_display_media_completions[@(request)] = [completion copy];
+  g_display_media_owners[@(request)] = @(self.pageID);
+  g_display_media_requested(g_display_share_context, self.pageID, request, Text(origin));
+}
+
+- (void)chromePage:(id)page didShareTab:(nullable id)sharedPage {
+  if (!g_tab_share_changed) {
+    return;
+  }
+  oa_page_id shared = 0;
+  if (sharedPage) {
+    for (NSNumber* key in g_pages) {
+      if (g_pages[key] == sharedPage) {
+        shared = key.unsignedLongLongValue;
+        break;
+      }
+    }
+  }
+  g_tab_share_changed(g_display_share_context, self.pageID, shared);
+}
+
 - (void)chromePage:(id)page didWithdrawSitePermissionPrompt:(uint64_t)promptID {
   const uint64_t prompt = promptID | (self.pageID & kLadybirdPageTag);
   if (!g_permission_decisions[@(prompt)]) {
@@ -474,6 +549,7 @@ static void AddDocumentScript(void* list, const char* script) {
 static OpenArcShellChromePageDelegate* NewDelegate(oa_page_id page_id) {
   OpenArcShellChromePageDelegate* delegate = [OpenArcShellChromePageDelegate new];
   delegate.pageID = page_id;
+  delegate.reportedSecurityLevel = -2;
   // The page holds its delegate weakly.
   g_delegates[@(page_id)] = delegate;
   return delegate;
@@ -841,11 +917,26 @@ char* oa_chrome_run_extension_action(const char* profile_path, const char* exten
   return run && profile_path && extension_id ? run(profile_path, extension_id) : nullptr;
 }
 
+/// Runs one of an extension's named commands (`OpenArcRunExtensionCommand`), as its shortcut does: whether it ran.
+/// Engines from before the command bar ran them lack the call.
+bool oa_chrome_run_extension_command(const char* profile_path, const char* extension_id, const char* command) {
+  using Run = int (*)(const char*, const char*, const char*);
+  auto run = g_framework ? reinterpret_cast<Run>(dlsym(g_framework, "OpenArcRunExtensionCommand")) : nullptr;
+  return run && profile_path && extension_id && command && run(profile_path, extension_id, command) != 0;
+}
+
 /// Remove from OpenArc (`OpenArcRemoveExtension`): whether it went.
 bool oa_chrome_remove_extension(const char* profile_path, const char* extension_id) {
   using Remove = int (*)(const char*, const char*);
   auto remove = g_framework ? reinterpret_cast<Remove>(dlsym(g_framework, "OpenArcRemoveExtension")) : nullptr;
   return remove && profile_path && extension_id && remove(profile_path, extension_id) != 0;
+}
+
+/// Turns an extension on or off (`OpenArcSetExtensionEnabled`): whether it did.
+bool oa_chrome_set_extension_enabled(const char* profile_path, const char* extension_id, bool enabled) {
+  using Set = int (*)(const char*, const char*, int);
+  auto set = g_framework ? reinterpret_cast<Set>(dlsym(g_framework, "OpenArcSetExtensionEnabled")) : nullptr;
+  return set && profile_path && extension_id && set(profile_path, extension_id, enabled ? 1 : 0) != 0;
 }
 
 void oa_chrome_free_string(char* value) {
@@ -1073,6 +1164,42 @@ void oa_chrome_page_set_media_volume(oa_page_id page, double volume) {
   [Page(page) setMediaVolume:volume];
 }
 
+/// Where pages' getDisplayMedia() and their tab shares go; set once.
+void oa_chrome_set_display_share(void (*requested)(void* context, oa_page_id page, uint64_t request,
+                                                   const char* origin),
+                                 void (*changed)(void* context, oa_page_id page, oa_page_id shared),
+                                 void* context) {
+  g_display_media_requested = requested;
+  g_tab_share_changed = changed;
+  g_display_share_context = context;
+}
+
+/// Answers a getDisplayMedia() request: `tab` shares that page as a tab; otherwise `media_id` names a screen or a
+/// window ("screen:<display>:0"), and NULL or empty refuses.
+void oa_chrome_display_media_answer(uint64_t request, const char* media_id, oa_page_id tab) {
+  void (^completion)(NSString* _Nullable) = g_display_media_completions[@(request)];
+  if (!completion) {
+    return;
+  }
+  [g_display_media_completions removeObjectForKey:@(request)];
+  [g_display_media_owners removeObjectForKey:@(request)];
+  NSString* source = nil;
+  if (tab) {
+    id<BrowserChromePage> shared = Page(tab);
+    source = [shared respondsToSelector:@selector(tabCaptureID)] ? shared.tabCaptureID : nil;
+  } else if (media_id && *media_id) {
+    source = [NSString stringWithUTF8String:media_id];
+  }
+  completion(source);
+}
+
+/// Shares `tab` in place of the tab `page` shares now.
+bool oa_chrome_page_share_tab_instead(oa_page_id page, oa_page_id tab) {
+  id<BrowserChromePage> capturer = Page(page);
+  id<BrowserChromePage> shared = Page(tab);
+  return shared && [capturer respondsToSelector:@selector(shareTabInstead:)] && [capturer shareTabInstead:shared];
+}
+
 /// Puts the page's playing video in Picture in Picture, or takes it out.
 void oa_chrome_page_set_picture_in_picture(oa_page_id page, bool active) {
   id<BrowserChromePage> chrome_page = Page(page);
@@ -1103,6 +1230,7 @@ void oa_chrome_page_close(oa_page_id page) {
   if (!chrome_page) {
     return;
   }
+  CancelDisplayRequests(page);
   [chrome_page close];
   [g_pages removeObjectForKey:@(page)];
   [g_delegates removeObjectForKey:@(page)];

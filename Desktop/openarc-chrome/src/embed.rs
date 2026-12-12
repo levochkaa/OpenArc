@@ -9,10 +9,15 @@ use std::{
     sync::OnceLock,
 };
 
-use crate::{Download, DownloadState, Notification, PageEvent, PageId};
+use crate::{Download, DownloadState, Notification, PageEvent, PageId, embed_version::member_available};
 
 /// `OA_CHROME_EMBED_VERSION` this side speaks; newer engines run it too (`embed_version`).
 pub use crate::embed_version::VERSION;
+
+/// OA_CHROME_SHELL_V14. The engine checks for this export before handing the shell
+/// any slots past v12. Keep it when appending future versions.
+#[unsafe(no_mangle)]
+pub extern "C" fn openarc_shell_embed_v14() {}
 
 pub mod key_modifiers {
     pub const SHIFT: u32 = 1 << 0;
@@ -68,6 +73,10 @@ struct MoreEvents {
     /// Added after version 11; an engine whose table ends before it leaves it out.
     devtools_will_show: extern "C" fn(*mut c_void, PageId, u64),
     picture_in_picture_state: extern "C" fn(*mut c_void, u64, *const RawPipState),
+    /// Version 14. Never offer these slots to an experimental v13 engine.
+    security_changed: extern "C" fn(*mut c_void, PageId, *const c_char, c_int),
+    display_media_requested: extern "C" fn(*mut c_void, PageId, u64, *const c_char),
+    tab_share_changed: extern "C" fn(*mut c_void, PageId, PageId),
 }
 
 /// Version 12's `oa_chrome_pip_state`.
@@ -205,20 +214,52 @@ pub struct Api {
     set_request_filter: extern "C" fn(Option<RequestFilterFunction>, *mut c_void),
     page_login_answer: extern "C" fn(u64, *const c_char, *const c_char),
     page_print: extern "C" fn(PageId),
-    page_devtools: extern "C" fn(PageId, *const c_char, *const c_char, Evaluated, *mut c_void),
-    page_create_in_profile: extern "C" fn(u64, c_int, c_int, *const c_char, bool, *const c_char, bool) -> PageId,
-    set_more_events: extern "C" fn(*const MoreEvents),
-    notification_click: extern "C" fn(u64, c_int),
-    notification_close: extern "C" fn(u64, bool),
-    pip_command: extern "C" fn(u64, *const c_char, f64),
-    pip_frames: extern "C" fn(u64, *mut f64, *mut f64) -> bool,
-    pip_set_frame: extern "C" fn(u64, f64, f64, f64, f64),
+    // Slots after v8 are null in our copy when the engine's table ends before them.
+    page_devtools: Option<extern "C" fn(PageId, *const c_char, *const c_char, Evaluated, *mut c_void)>,
+    page_create_in_profile:
+        Option<extern "C" fn(u64, c_int, c_int, *const c_char, bool, *const c_char, bool) -> PageId>,
+    set_more_events: Option<extern "C" fn(*const MoreEvents)>,
+    notification_click: Option<extern "C" fn(u64, c_int)>,
+    notification_close: Option<extern "C" fn(u64, bool)>,
+    pip_command: Option<extern "C" fn(u64, *const c_char, f64)>,
+    pip_frames: Option<extern "C" fn(u64, *mut f64, *mut f64) -> bool>,
+    pip_set_frame: Option<extern "C" fn(u64, f64, f64, f64, f64)>,
+    clear_reserved_keys: Option<extern "C" fn()>,
+    display_media_answer: Option<extern "C" fn(u64, *const c_char, PageId)>,
+    page_share_tab_instead: Option<extern "C" fn(PageId, PageId) -> bool>,
 }
 
-// SAFETY: the engine's table is immutable and lives for the process; it is only called on the UI thread.
-unsafe impl Sync for Api {}
+static API: OnceLock<Api> = OnceLock::new();
 
-static API: OnceLock<&'static Api> = OnceLock::new();
+fn api_size(version: u32) -> usize {
+    use std::mem::offset_of;
+    if member_available(version, 14) {
+        size_of::<Api>()
+    } else if member_available(version, 12) {
+        offset_of!(Api, clear_reserved_keys)
+    } else if member_available(version, 11) {
+        offset_of!(Api, pip_command)
+    } else if member_available(version, 10) {
+        offset_of!(Api, set_more_events)
+    } else if member_available(version, 9) {
+        offset_of!(Api, page_create_in_profile)
+    } else {
+        offset_of!(Api, page_devtools)
+    }
+}
+
+fn more_events_size(version: u32) -> usize {
+    use std::mem::offset_of;
+    if member_available(version, 14) {
+        size_of::<MoreEvents>()
+    } else if member_available(version, 12) {
+        offset_of!(MoreEvents, security_changed)
+    } else if member_available(version, 11) {
+        offset_of!(MoreEvents, picture_in_picture_state)
+    } else {
+        0
+    }
+}
 
 fn api() -> &'static Api {
     API.get().expect("the Chrome engine's table is installed when the shell attaches")
@@ -239,9 +280,16 @@ pub unsafe fn install(api: *const Api) -> bool {
     if !crate::embed_version::accepts(version) {
         return false;
     }
-    // SAFETY: as above; the fields an older table lacks are read only after checking the version.
-    let api = unsafe { &*api };
-    API.set(api).is_ok()
+    // Never form a reference to a full Api over a shorter allocation. Copy only
+    // the common prefix, even if the engine has one of the two v13 tails.
+    let mut copy = std::mem::MaybeUninit::<Api>::zeroed();
+    // SAFETY: the engine supplies all mandatory v8 functions and the prefix for
+    // this version. All remaining fields are nullable C functions (zero = None).
+    let table = unsafe {
+        std::ptr::copy_nonoverlapping(api.cast::<u8>(), copy.as_mut_ptr().cast(), api_size(version));
+        copy.assume_init()
+    };
+    API.set(table).is_ok()
 }
 
 /// Whether the shell runs in Chrome's process (it attached with the engine's table).
@@ -419,6 +467,9 @@ extern "C" fn page_dialog(
 extern "C" fn page_dialog_closed(context: *mut c_void, page: PageId, dialog: u64) {
     sink(context)(PageEvent::DialogClosed { page, dialog });
 }
+extern "C" fn security_changed(context: *mut c_void, page: PageId, url: *const c_char, level: c_int) {
+    sink(context)(PageEvent::SecurityChanged { page, url: text(url), level: (level >= 0).then_some(level) });
+}
 extern "C" fn page_activate(context: *mut c_void, page: PageId) {
     sink(context)(PageEvent::ActivateRequested(page));
 }
@@ -461,6 +512,12 @@ extern "C" fn devtools_will_show(_context: *mut c_void, page: PageId, window: u6
     if let Some(shown) = DEVTOOLS_SHOWN.with_borrow(Clone::clone) {
         shown(page, window as usize);
     }
+}
+extern "C" fn display_media_requested(context: *mut c_void, page: PageId, request: u64, origin: *const c_char) {
+    sink(context)(PageEvent::DisplayMediaRequested { page, request, origin: text(origin) });
+}
+extern "C" fn tab_share_changed(context: *mut c_void, page: PageId, shared: PageId) {
+    sink(context)(PageEvent::TabShareChanged { page, shared });
 }
 extern "C" fn picture_in_picture_state(_: *mut c_void, window: u64, raw: *const RawPipState) {
     if raw.is_null() {
@@ -628,17 +685,23 @@ pub fn set_events(sink: impl Fn(PageEvent) + 'static) {
     let context = events.context;
     // The engine copies the table; the sink stays leaked for the process.
     (api().set_events)(&events);
-    if has_notifications() {
-        let more = MoreEvents {
-            size: std::mem::size_of::<MoreEvents>(),
-            context,
-            page_activate,
-            notification_shown,
-            notification_closed,
-            devtools_will_show,
-            picture_in_picture_state,
-        };
-        (api().set_more_events)(&more);
+    if let Some(set_more_events) = api().set_more_events {
+        set_more_events(&more_events(api().version, context));
+    }
+}
+
+fn more_events(version: u32, context: *mut c_void) -> MoreEvents {
+    MoreEvents {
+        size: more_events_size(version),
+        context,
+        page_activate,
+        notification_shown,
+        notification_closed,
+        devtools_will_show,
+        picture_in_picture_state,
+        security_changed,
+        display_media_requested,
+        tab_share_changed,
     }
 }
 
@@ -662,28 +725,30 @@ pub fn set_devtools_dock_side(side: i32) {
 /// Whether the engine hands sites' notifications and page activations to the shell (a version 11 table); an older
 /// one shows its own popups.
 pub fn has_notifications() -> bool {
-    API.get().is_some_and(|api| crate::embed_version::member_available(api.version, 11))
+    API.get().is_some_and(|api| {
+        api.set_more_events.is_some() && api.notification_click.is_some() && api.notification_close.is_some()
+    })
 }
 
 /// The person clicked a notification [`PageEvent::NotificationShown`] reported: `button` is an action button's
 /// index, `None` the notification itself.
 pub fn notification_click(id: u64, button: Option<usize>) {
-    if has_notifications() {
-        (api().notification_click)(id, button.map_or(-1, |button| button as c_int));
+    if let Some(call) = API.get().and_then(|api| api.notification_click) {
+        call(id, button.map_or(-1, |button| button as c_int));
     }
 }
 
 /// The notification went from the screen; `by_user` when the person dismissed it.
 pub fn notification_close(id: u64, by_user: bool) {
-    if has_notifications() {
-        (api().notification_close)(id, by_user);
+    if let Some(call) = API.get().and_then(|api| api.notification_close) {
+        call(id, by_user);
     }
 }
 
 /// Whether the shell draws Picture in Picture's controls over the engine's video windows (a version 12 table); an
 /// older engine keeps its own.
 pub fn has_picture_in_picture_controls() -> bool {
-    API.get().is_some_and(|api| crate::embed_version::member_available(api.version, 12))
+    API.get().is_some_and(|api| api.pip_command.is_some() && api.pip_frames.is_some() && api.pip_set_frame.is_some())
 }
 
 /// Hands every video window's state to `callback` on the UI thread, from now on: the window's number and its state,
@@ -694,33 +759,68 @@ pub fn observe_picture_in_picture(callback: impl Fn(u64, PipState) + 'static) {
 
 /// Sends a command (`attach`, `playPause`, `seekTo`…, `openarc_embed.h` lists them) to the video window.
 pub fn pip_command(window: u64, command: &str, value: Option<f64>) {
-    if !has_picture_in_picture_controls() {
-        return;
-    }
+    let Some(call) = API.get().and_then(|api| api.pip_command) else { return };
     let Ok(command) = CString::new(command) else { return };
-    (api().pip_command)(window, command.as_ptr(), value.unwrap_or(0.));
+    call(window, command.as_ptr(), value.unwrap_or(0.));
 }
 
 /// The video window's frame and its screen's work area, each x, y, width and height in DIPs; none once it is gone.
 pub fn pip_frames(window: u64) -> Option<([f64; 4], [f64; 4])> {
-    if !has_picture_in_picture_controls() {
-        return None;
-    }
+    let frames = API.get()?.pip_frames?;
     let (mut frame, mut work_area) = ([0f64; 4], [0f64; 4]);
-    (api().pip_frames)(window, frame.as_mut_ptr(), work_area.as_mut_ptr()).then_some((frame, work_area))
+    frames(window, frame.as_mut_ptr(), work_area.as_mut_ptr()).then_some((frame, work_area))
 }
 
 /// Moves and sizes the video window, in DIPs.
 pub fn pip_set_frame(window: u64, frame: [f64; 4]) {
-    if has_picture_in_picture_controls() {
-        (api().pip_set_frame)(window, frame[0], frame[1], frame[2], frame[3]);
+    if let Some(call) = API.get().and_then(|api| api.pip_set_frame) {
+        call(window, frame[0], frame[1], frame[2], frame[3]);
     }
 }
 
+/// With [`reserve_key`]'s modifiers: the key is reported only when the page leaves it alone
+/// (`OA_CHROME_KEY_UNHANDLED`).
+pub const KEY_UNHANDLED: u32 = 1 << 30;
+
+/// Whether the engine hands pages' getDisplayMedia() to the shell's picker and lets it share another tab instead (a
+/// version 14 table); an older one shows Chrome's own picker.
+pub fn has_display_share() -> bool {
+    API.get().is_some_and(|api| api.display_media_answer.is_some() && api.page_share_tab_instead.is_some())
+}
+
+/// Answers [`PageEvent::DisplayMediaRequested`]: `tab` shares that page as a tab; otherwise `media_id` names a
+/// screen or a window as Chromium's DesktopMediaID writes it (`screen:-1:0` is every screen), and none refuses.
+pub fn display_media_answer(request: u64, media_id: Option<&str>, tab: Option<PageId>) {
+    let Some(call) = API.get().and_then(|api| api.display_media_answer) else { return };
+    let media_id = media_id.and_then(|id| CString::new(id).ok());
+    call(request, media_id.as_ref().map_or(std::ptr::null(), |id| id.as_ptr()), tab.unwrap_or(0));
+}
+
+/// Shares `tab` in place of the tab `page` shares now; false when it shares none, or `tab` is that tab or `page`.
+pub fn share_tab_instead(page: PageId, tab: PageId) -> bool {
+    API.get().and_then(|api| api.page_share_tab_instead).is_some_and(|share| share(page, tab))
+}
+
 /// Keeps a key from every page: `windows_key_code` with exactly `modifiers` ([`key_modifiers`]) reports
-/// [`PageEvent::ReservedKey`] with `id` instead.
+/// [`PageEvent::ReservedKey`] with `id` instead; with [`KEY_UNHANDLED`], only once the page left it alone.
 pub fn reserve_key(windows_key_code: i32, modifiers: u32, id: u32) {
+    // Older engines append every key and always report the first id. The shell keeps that id stable.
+    if api().clear_reserved_keys.is_none() {
+        thread_local! {
+            static INSTALLED: std::cell::RefCell<std::collections::HashSet<(i32, u32)>> = Default::default();
+        }
+        if !INSTALLED.with_borrow_mut(|keys| keys.insert((windows_key_code, modifiers))) {
+            return;
+        }
+    }
     (api().reserve_key)(windows_key_code, modifiers, id);
+}
+
+/// Releases both the shell's shortcuts and those the page handles first, where supported.
+pub fn clear_reserved_keys() {
+    if let Some(clear) = api().clear_reserved_keys {
+        clear();
+    }
 }
 
 /// A page filling `parent` (an X11 window id, or an HWND), loading `url`; [`PageEvent::Created`] follows.
@@ -807,6 +907,17 @@ pub fn installed_extensions(profile_path: &str) -> Option<String> {
 pub fn run_extension_action(profile_path: &str, extension_id: &str) -> Option<String> {
     let [profile, id] = [profile_path, extension_id].map(|value| CString::new(value).unwrap_or_default());
     take_string((api().extension_run_action)(profile.as_ptr(), id.as_ptr()))
+}
+
+/// Runs one of an extension's named commands on the page in use, as its shortcut does (`page_context_command`'s
+/// `extension_command`, which an engine built before it ignores): whether it was asked.
+pub fn run_extension_command(profile_path: &str, extension_id: &str, command: &str) -> bool {
+    if [profile_path, extension_id, command].iter().any(|part| part.contains('\n')) {
+        return false;
+    }
+    let Ok(argument) = CString::new(format!("{profile_path}\n{extension_id}\n{command}")) else { return false };
+    (api().page_context_command)(0, c"extension_command".as_ptr(), argument.as_ptr(), 0, 0);
+    true
 }
 
 /// Remove from OpenArc: whether the extension went.
@@ -926,7 +1037,7 @@ pub fn print(page: PageId) {
 
 /// Whether the engine makes pages in a profile of their own and off-the-record pages (a version 10 table).
 pub fn has_profiles() -> bool {
-    API.get().is_some_and(|api| crate::embed_version::member_available(api.version, 10))
+    API.get().is_some_and(|api| api.page_create_in_profile.is_some())
 }
 
 /// Makes a page as [`create_page`] does, in the profile whose folder is `profile_path` (`None`: the pages' own), or
@@ -939,20 +1050,10 @@ pub fn create_page_in_profile(
     profile_path: Option<&str>,
     off_the_record: bool,
 ) -> Option<PageId> {
-    if !has_profiles() {
-        return None;
-    }
+    let call = API.get()?.page_create_in_profile?;
     let url = CString::new(url).unwrap_or_default();
     let path = CString::new(profile_path.unwrap_or("")).unwrap_or_default();
-    let page = (api().page_create_in_profile)(
-        parent,
-        size.0.max(1),
-        size.1.max(1),
-        url.as_ptr(),
-        hidden,
-        path.as_ptr(),
-        off_the_record,
-    );
+    let page = call(parent, size.0.max(1), size.1.max(1), url.as_ptr(), hidden, path.as_ptr(), off_the_record);
     (page != 0).then_some(page)
 }
 
@@ -965,13 +1066,13 @@ pub fn devtools(page: PageId, method: &str, params: &str, done: Box<dyn FnOnce(O
         done((!result.is_null()).then(|| text(result)));
     }
     // An engine with a version 8 table has no DevTools call.
-    if !crate::embed_version::member_available(api().version, 9) {
+    let Some(call) = api().page_devtools else {
         done(None);
         return;
-    }
+    };
     let [method, params] = [method, params].map(|value| CString::new(value).unwrap_or_default());
     let done: Box<Box<dyn FnOnce(Option<String>)>> = Box::new(done);
-    (api().page_devtools)(page, method.as_ptr(), params.as_ptr(), finished, Box::into_raw(done) as *mut c_void);
+    call(page, method.as_ptr(), params.as_ptr(), finished, Box::into_raw(done) as *mut c_void);
 }
 
 /// Shows the engine's Cast dialog over the page, which lists and searches for devices to play it on. An engine
@@ -1021,7 +1122,51 @@ pub fn watch_fd(fd: i32, interval_ms: u32, ready: impl FnMut() + 'static) {
 
 #[cfg(test)]
 mod tests {
-    use super::is_sign_in_or_share;
+    use super::*;
+
+    #[test]
+    fn only_the_common_prefix_is_exchanged_with_both_experimental_v13_tables() {
+        use std::mem::offset_of;
+        // Counts include the aligned version or size word and the event context.
+        let word = size_of::<usize>();
+        for (version, calls, events) in
+            [(8, 40, 0), (9, 41, 0), (10, 42, 0), (11, 45, 6), (12, 48, 7), (13, 48, 7), (14, 51, 10), (15, 51, 10)]
+        {
+            assert_eq!(api_size(version), calls * word);
+            assert_eq!(more_events(version, std::ptr::null_mut()).size, events * word);
+        }
+        assert_eq!(size_of::<Events>(), 32 * word);
+        assert_eq!(offset_of!(Api, clear_reserved_keys), 48 * word);
+        assert_eq!(offset_of!(Api, display_media_answer), 49 * word);
+        assert_eq!(offset_of!(Api, page_share_tab_instead), 50 * word);
+        assert_eq!(offset_of!(MoreEvents, security_changed), 7 * word);
+        assert_eq!(offset_of!(MoreEvents, display_media_requested), 8 * word);
+        assert_eq!(offset_of!(MoreEvents, tab_share_changed), 9 * word);
+    }
+
+    #[test]
+    fn security_and_capture_events_reach_their_own_page() {
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let received = Rc::clone(&seen);
+        let sink: Box<Sink> = Box::new(Box::new(move |event| received.borrow_mut().push(event)));
+        let context = Box::into_raw(sink).cast();
+        let events = more_events(14, context);
+        (events.security_changed)(events.context, 3, c"https://test/".as_ptr(), 5);
+        (events.display_media_requested)(events.context, 4, 21, c"https://meet.test/".as_ptr());
+        (events.tab_share_changed)(events.context, 4, 8);
+        (events.tab_share_changed)(events.context, 4, 0);
+        // SAFETY: no engine retained the table and the callbacks above have returned.
+        drop(unsafe { Box::from_raw(context.cast::<Sink>()) });
+        assert_eq!(
+            *seen.borrow(),
+            [
+                PageEvent::SecurityChanged { page: 3, url: "https://test/".into(), level: Some(5) },
+                PageEvent::DisplayMediaRequested { page: 4, request: 21, origin: "https://meet.test/".into() },
+                PageEvent::TabShareChanged { page: 4, shared: 8 },
+                PageEvent::TabShareChanged { page: 4, shared: 0 },
+            ]
+        );
+    }
 
     #[test]
     fn sign_in_callbacks_and_share_links_are_handed_over() {

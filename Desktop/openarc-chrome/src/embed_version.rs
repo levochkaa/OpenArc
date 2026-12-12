@@ -6,10 +6,10 @@
 //! version has it (`member_available`), so an older engine keeps working as before.
 
 /// `OA_CHROME_EMBED_VERSION` this side speaks.
-pub const VERSION: u32 = 12;
+pub const VERSION: u32 = 14;
 
-/// The oldest table this side takes: versions 8 to 11 lack only the calls after them (`page_devtools`,
-/// `page_create_in_profile`, the notifications, Picture in Picture), which are read only from a table that has them.
+/// Versions 8–12 are common to both experimental v13 layouts. Version 14
+/// appends the first unambiguous slots after v12 for both calls and events.
 pub const OLDEST_VERSION: u32 = 8;
 
 /// Whether the shell runs on an engine whose table is `engine_version`: any from [`OLDEST_VERSION`] up, newer ones
@@ -20,7 +20,7 @@ pub fn accepts(engine_version: u32) -> bool {
 
 /// Whether a member added in `added_in` is in a table of `engine_version`.
 pub fn member_available(engine_version: u32, added_in: u32) -> bool {
-    engine_version >= added_in
+    added_in != 13 && engine_version >= added_in
 }
 
 #[cfg(test)]
@@ -37,6 +37,14 @@ mod tests {
         }
         // An older engine still runs, without the members it lacks.
         assert!(accepts(OLDEST_VERSION));
+        assert!(accepts(12));
+        assert!(!member_available(12, 13));
+        assert!(accepts(13));
+        assert!(member_available(13, 12));
+        assert!(!member_available(13, 13));
+        assert!(!member_available(13, 14));
+        assert!(!member_available(14, 13));
+        assert!(member_available(14, 14));
         assert!(accepts(11));
         assert!(!member_available(11, 12));
         assert!(member_available(11, 11));

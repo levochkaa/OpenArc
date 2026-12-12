@@ -34,6 +34,7 @@ struct Callbacks {
     status_changed: extern "C" fn(*mut c_void, PageId, *const c_char),
     render_process_gone: extern "C" fn(*mut c_void, PageId, i32),
     fullscreen_changed: extern "C" fn(*mut c_void, PageId, bool),
+    security_changed: extern "C" fn(*mut c_void, PageId, *const c_char, i32),
 }
 
 type DocumentScripts = extern "C" fn(
@@ -143,11 +144,25 @@ unsafe extern "C" {
     fn oa_chrome_page_control_media(page: PageId, action: *const c_char);
     fn oa_chrome_page_set_media_volume(page: PageId, volume: f64);
     fn oa_chrome_page_set_picture_in_picture(page: PageId, active: bool);
+    fn oa_chrome_set_display_share(
+        requested: extern "C" fn(*mut c_void, PageId, u64, *const c_char),
+        changed: extern "C" fn(*mut c_void, PageId, PageId),
+        context: *mut c_void,
+    );
+    fn oa_chrome_display_media_answer(request: u64, media_id: *const c_char, tab: PageId);
+    fn oa_chrome_page_share_tab_instead(page: PageId, tab: PageId) -> bool;
     fn oa_chrome_page_exit_fullscreen(page: PageId);
     fn oa_chrome_installed_extensions(profile_path: *const c_char) -> *mut c_char;
     fn oa_chrome_run_extension_action(profile_path: *const c_char, extension_id: *const c_char) -> *mut c_char;
+    fn oa_chrome_run_extension_command(
+        profile_path: *const c_char,
+        extension_id: *const c_char,
+        command: *const c_char,
+    ) -> bool;
     fn oa_chrome_free_string(value: *mut c_char);
     fn oa_chrome_remove_extension(profile_path: *const c_char, extension_id: *const c_char) -> bool;
+    fn oa_chrome_set_extension_enabled(profile_path: *const c_char, extension_id: *const c_char, enabled: bool)
+    -> bool;
     fn oa_chrome_page_evaluate(
         page: PageId,
         script: *const c_char,
@@ -275,8 +290,17 @@ extern "C" fn render_process_gone(context: *mut c_void, page: PageId, status: i3
 extern "C" fn fullscreen_changed(context: *mut c_void, page: PageId, fullscreen: bool) {
     sink(context)(PageEvent::FullscreenChanged { page, fullscreen });
 }
+extern "C" fn security_changed(context: *mut c_void, page: PageId, url: *const c_char, level: i32) {
+    sink(context)(PageEvent::SecurityChanged { page, url: text(url), level: (level >= 0).then_some(level) });
+}
 extern "C" fn picture_in_picture_changed(context: *mut c_void, page: PageId, active: bool) {
     sink(context)(PageEvent::PictureInPictureChanged { page, active });
+}
+extern "C" fn display_media_requested(context: *mut c_void, page: PageId, request: u64, origin: *const c_char) {
+    sink(context)(PageEvent::DisplayMediaRequested { page, request, origin: text(origin) });
+}
+extern "C" fn tab_share_changed(context: *mut c_void, page: PageId, shared: PageId) {
+    sink(context)(PageEvent::TabShareChanged { page, shared });
 }
 extern "C" fn capture_changed(context: *mut c_void, page: PageId, video: bool, audio: bool) {
     sink(context)(PageEvent::CaptureChanged { page, video, audio });
@@ -373,8 +397,11 @@ extern "C" fn ready_trampoline(context: *mut c_void) {
 /// The layer's callbacks into `sink`, which stays leaked for the rest of the process.
 fn callbacks(sink: impl Fn(PageEvent) + 'static) -> Callbacks {
     let sink: Box<Sink> = Box::new(Box::new(sink));
+    let context = Box::into_raw(sink) as *mut c_void;
+    // SAFETY: the sink lives for the process; the layer calls back on the main thread.
+    unsafe { oa_chrome_set_display_share(display_media_requested, tab_share_changed, context) };
     Callbacks {
-        context: Box::into_raw(sink) as *mut c_void,
+        context,
         page_created,
         address_changed,
         title_changed,
@@ -399,6 +426,7 @@ fn callbacks(sink: impl Fn(PageEvent) + 'static) -> Callbacks {
         status_changed,
         render_process_gone,
         fullscreen_changed,
+        security_changed,
     }
 }
 
@@ -772,11 +800,29 @@ pub fn run_extension_action(profile_path: &str, extension_id: &str) -> Option<St
     framework_text(unsafe { oa_chrome_run_extension_action(path.as_ptr(), id.as_ptr()) })
 }
 
+/// Runs one of an extension's named commands, as its shortcut does: whether it ran.
+pub fn run_extension_command(profile_path: &str, extension_id: &str, command: &str) -> bool {
+    let (Ok(path), Ok(id), Ok(command)) =
+        (CString::new(profile_path), CString::new(extension_id), CString::new(command))
+    else {
+        return false;
+    };
+    // SAFETY: valid C strings.
+    unsafe { oa_chrome_run_extension_command(path.as_ptr(), id.as_ptr(), command.as_ptr()) }
+}
+
 /// Remove from OpenArc: whether the extension went.
 pub fn remove_extension(profile_path: &str, extension_id: &str) -> bool {
     let (Ok(path), Ok(id)) = (CString::new(profile_path), CString::new(extension_id)) else { return false };
     // SAFETY: valid C strings.
     unsafe { oa_chrome_remove_extension(path.as_ptr(), id.as_ptr()) }
+}
+
+/// Turns the extension on or off: whether it did.
+pub fn set_extension_enabled(profile_path: &str, extension_id: &str, enabled: bool) -> bool {
+    let (Ok(path), Ok(id)) = (CString::new(profile_path), CString::new(extension_id)) else { return false };
+    // SAFETY: valid C strings.
+    unsafe { oa_chrome_set_extension_enabled(path.as_ptr(), id.as_ptr(), enabled) }
 }
 
 /// Runs `script` in the page's main frame; `done` gets its value as text, `None` for none or an error.
@@ -910,6 +956,32 @@ pub fn set_media_volume(page: PageId, volume: f64) {
 pub fn set_picture_in_picture(page: PageId, active: bool) {
     // SAFETY: an id the layer made, or one it ignores.
     unsafe { oa_chrome_page_set_picture_in_picture(page, active) }
+}
+
+/// Whether pages' getDisplayMedia() comes to the shell's picker ([`PageEvent::DisplayMediaRequested`]); on the Mac
+/// the layer always asks.
+pub fn has_display_share() -> bool {
+    true
+}
+
+/// Answers [`PageEvent::DisplayMediaRequested`]: `tab` shares that page as a tab; otherwise `media_id` names a
+/// screen or a window as Chromium's DesktopMediaID writes it (`screen:<display>:0`), and none refuses.
+pub fn display_media_answer(request: u64, media_id: Option<&str>, tab: Option<PageId>) {
+    let media_id = media_id.and_then(|id| CString::new(id).ok());
+    // SAFETY: the string lives through the call; on the main thread.
+    unsafe {
+        oa_chrome_display_media_answer(
+            request,
+            media_id.as_ref().map_or(std::ptr::null(), |id| id.as_ptr()),
+            tab.unwrap_or(0),
+        )
+    }
+}
+
+/// Shares `tab` in place of the tab `page` shares now; false when it shares none, or `tab` is that tab or `page`.
+pub fn share_tab_instead(page: PageId, tab: PageId) -> bool {
+    // SAFETY: ids the layer made, or ones it ignores; on the main thread.
+    unsafe { oa_chrome_page_share_tab_instead(page, tab) }
 }
 
 /// Takes the page out of fullscreen ([`PageEvent::FullscreenChanged`]) when it is in.
