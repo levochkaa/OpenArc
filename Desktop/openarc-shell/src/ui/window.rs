@@ -163,11 +163,9 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         KeyBinding::new(crate::ui::keys(format!("{primary}-shift-c")), CopyUrl, None),
         KeyBinding::new(crate::ui::keys(format!("{primary}-alt-shift-c")), CopyUrlAsMarkdown, None),
     ]);
-    bindings.extend(
-        (0..8).map(|index| {
-            KeyBinding::new(crate::ui::keys(format!("{primary}-{}", index + 1)), GoToSidebarItem(Some(index)), None)
-        }),
-    );
+    bindings.extend((0..8).map(|index| {
+        KeyBinding::new(crate::ui::keys(format!("{primary}-{}", index + 1)), GoToSidebarItem(Some(index)), None)
+    }));
     bindings
 }
 
@@ -311,19 +309,19 @@ pub(crate) mod area_capture;
 #[cfg(target_os = "macos")]
 mod automation;
 use area_capture::AreaCaptureHost as _;
-pub(crate) mod boosts;
 mod bookmarks_bar;
+pub(crate) mod boosts;
 use boosts::BoostsHost as _;
 pub(crate) mod auto_archive;
 mod list_commands;
+pub(crate) use auto_archive::expiry_scheduling_state;
 pub use list_commands::{
     AddBottomSplit, AddLeftSplit, AddRightSplit, AddTopSplit, MuteAllTabs, ShowMobileTabs, TranslatePage, UnmuteAllTabs,
 };
-pub(crate) use auto_archive::expiry_scheduling_state;
-mod control;
 mod chat_panel;
-mod developer_toolbar;
 mod chat_view;
+mod control;
+mod developer_toolbar;
 pub(crate) use chat_view::key_bindings as chat_view_key_bindings;
 #[cfg(target_os = "macos")]
 mod chrome_tab;
@@ -347,8 +345,8 @@ mod link_status;
 mod live;
 mod mail;
 mod max;
-pub(crate) use max::install as install_max;
 pub(crate) use devtools_dock::watch_unrequested as watch_unrequested_devtools;
+pub(crate) use max::install as install_max;
 pub(crate) mod media;
 pub(crate) mod menu_commands;
 mod mini_player;
@@ -357,30 +355,30 @@ mod notes;
 pub(crate) mod page_extras;
 mod page_fullscreen;
 mod page_menu;
+mod page_note;
 #[cfg(any(target_os = "linux", windows))]
 pub(crate) mod page_select;
-mod page_note;
 pub use page_extras::{
     BackToSearchResults, DescribeBoost, HideDistractingItems, HighlightSelection, ReopenClosedTab, WatchPage,
 };
 pub(crate) mod page_tools;
 use page_tools::PageToolsHost as _;
 mod peek;
+mod row_title;
 mod sad_tab;
 mod screen_frames;
 mod share;
 mod side_panel;
-mod row_title;
 mod sidebar;
-#[cfg(any(target_os = "windows", target_os = "linux", test))]
-mod space_wheel;
 mod sidebar_drag;
 mod sidebar_drop;
 mod sidebar_pick;
 pub(crate) mod site_controls;
 mod site_toolbar;
-pub use site_toolbar::{CustomizeToolbar, ToggleBookmark, ToggleBookmarksBar, ToggleSiteToolbar};
+#[cfg(any(target_os = "windows", target_os = "linux", test))]
+mod space_wheel;
 pub(crate) use site_toolbar::TOOLBAR_KEY as SITE_TOOLBAR_KEY;
+pub use site_toolbar::{CustomizeToolbar, ToggleBookmark, ToggleBookmarksBar, ToggleSiteToolbar};
 mod toolbar_customize;
 
 pub use area_capture::CaptureArea;
@@ -395,8 +393,8 @@ pub use webkit_addons::{AddAddonToWebKitPages, RemoveWebKitAddon};
 #[cfg(target_os = "macos")]
 pub(crate) use webkit_addons::{check_addon_updates, start_addon_updates};
 mod plugins;
-mod split;
 mod portrait;
+mod split;
 pub use portrait::CaptureInPortraitMode;
 mod scroll_gestures;
 mod switcher;
@@ -3890,13 +3888,9 @@ impl BrowserWindow {
         // the fraction goes in as padding.
         let whole = point(px(f32::from(x).floor()), px(f32::from(y).floor()));
         Some(
-            deferred(
-                anchored()
-                    .position(whole)
-                    .child(div().pl(x - whole.x).pt(y - whole.y).child(open.bar.clone())),
-            )
-            .with_priority(1)
-            .into_any_element(),
+            deferred(anchored().position(whole).child(div().pl(x - whole.x).pt(y - whole.y).child(open.bar.clone())))
+                .with_priority(1)
+                .into_any_element(),
         )
     }
 }
@@ -4068,7 +4062,8 @@ impl Render for BrowserWindow {
         // An extension's side panel takes the frame's trailing end, and the chat panel the window's edge across from
         // the sidebar.
         let content_width = (content_width - self.trailing_panel_reserve()).max(px(0.));
-        let (content_left, page_frame_left, content_width) = self.beside_chat(content_left, page_frame_left, content_width);
+        let (content_left, page_frame_left, content_width) =
+            self.beside_chat(content_left, page_frame_left, content_width);
         let selected_theme = self.shown_space_theme();
         // The sidebar's text and fills follow the selected Space's theme.
         let sidebar_theme = selected_theme.as_ref().map_or(theme, space_theme::sidebar_theme);
@@ -4349,10 +4344,11 @@ impl Render for BrowserWindow {
                         this.select_tab(&wanted, window, cx);
                     }
                 }
-                let over_page = single && this.split_area.is_some_and(|area| {
-                    let x = event.event.position.x;
-                    x >= area.origin.x && x <= area.right()
-                });
+                let over_page = single
+                    && this.split_area.is_some_and(|area| {
+                        let x = event.event.position.x;
+                        x >= area.origin.x && x <= area.right()
+                    });
                 let drop = over_page.then(|| this.page_drop_at(&tab, event.event.position)).flatten();
                 if this.page_drop != drop {
                     this.page_drop = drop;

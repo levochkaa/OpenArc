@@ -103,9 +103,7 @@ async fn present(cx: &mut AsyncWindowContext, ask: CoreDefaultBrowserAsk, previo
         Some(openarc_native::settings::alert_with_actions(&title, &message, &buttons, actions))
     };
     #[cfg(not(target_os = "macos"))]
-    let chosen = {
-        super::dialogs::choose(cx, &title, &message, &buttons, cancel).await
-    };
+    let chosen = { super::dialogs::choose(cx, &title, &message, &buttons, cancel).await };
     let answer = core::answered(ask, chosen.and_then(|index| index.try_into().ok()), now());
     match answer.change {
         CoreDefaultBrowserChange::StartTrial => {

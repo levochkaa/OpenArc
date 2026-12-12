@@ -57,7 +57,11 @@ fn launch_links(args: &[String], current_dir: Option<&std::path::Path>) -> Vec<S
     requests(args, current_dir)
         .into_iter()
         .filter_map(|request| match request {
-            Request::Open(url) if url.get(..5)?.eq_ignore_ascii_case("file:") || crate::protocol_handlers::is_email_link(&url) => Some(url),
+            Request::Open(url)
+                if url.get(..5)?.eq_ignore_ascii_case("file:") || crate::protocol_handlers::is_email_link(&url) =>
+            {
+                Some(url)
+            }
             _ => None,
         })
         .collect()

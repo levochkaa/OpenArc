@@ -249,8 +249,8 @@ pub fn text(value: impl Into<SharedString>, size: f32, weight: FontWeight, color
 /// every weight).
 pub fn line_height(size: f32) -> f32 {
     const MEASURED: [f32; 26] = [
-        11., 13., 14., 15., 16., 17., 19., 19., 20., 21., 23., 24., 25., 26., 27., 28., 29., 30., 32., 33., 34., 35., 37.,
-        38., 39., 40.,
+        11., 13., 14., 15., 16., 17., 19., 19., 20., 21., 23., 24., 25., 26., 27., 28., 29., 30., 32., 33., 34., 35.,
+        37., 38., 39., 40.,
     ];
     match size as usize {
         0..=8 => 11.,
