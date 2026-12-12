@@ -171,6 +171,54 @@ The whole scenario runs after each change to shared code, so a fix in one place 
 
 ## Where it stands
 
+**The front and pointer steps never played (2026-12-12, 01:45–04:30, fresh build, `--pointer` with the idle gate,
+`OPENARC_PARITY_ALLOW_FRONT=1`, `OPENARC_PARITY_FRONT_CURVES=1`).** The 45 steps the run below left out, each in a
+group from the fixture with the steps it builds on: the split's and Today's from `split-open` and `new-folder`, the
+Easel's from `easel-fixture`, the window moves and zooms from `site-toolbar`, the drags from the fixture, the picks and
+the Favorites' drags together, Picture in Picture from its page, the plugins from `userscript`, the share and the area
+capture from the welcome, the Peek clicks from their pages; `appearance-light`'s group in front three times. 44 of the
+45 have a result, 41 within 2 %. The Mac had no display of its own (closed, no monitor): a run's virtual display is
+then the only screen, at the origin, so nothing lands on another display; a macOS privacy prompt another copy raised
+stayed open over it all night.
+
+Found and fixed in the shell: a tab a page opens (a link with a target, a drop on a pinned tab's page) went to the end
+of Today; it goes under its opener, after the tabs that page opened before, and to the top of Today when a pinned tab or
+a Favorite opened it, as AppKit's `placeTabOpened` puts it (`drop-url-page` 1.5 % to 0.1 %, `favorites-empty` and
+`-empty-red` 1.6 % to 0.1 %). A tab dragged with Option held (a copy) showed nothing on its drag's start; it shows the
+tab as any drag does, as AppKit's `activateSingleDraggedTab` (`drag-copy` 80.5 % to 1.0 %). New Tab, New Note, New
+Easel, Next and Previous Space and the downloads did nothing while Settings, the Task Manager or no window had the keys:
+GPUI enables a menu item only for the window with the keys. They go to the browser window in front, which takes the keys
+without coming forward, as AppKit's menu items reach the main window (`plugin-command-bar` 4.4 % to 0.8 %,
+`plugin-toolbar` 4.1 % to 1.4 %, as the browser window then has the keys). In the harness: real-pointer presses whose
+points fall on a system prompt (a privacy or keychain prompt, `ax prompts`) are not sent and the step is reported
+skipped, as the prompt's buttons are the person's; a pinch or swipe waits until its copy is active and topmost at the
+point, as a drag does: the AppKit copy's pinch had gone to the GPUI window over it (`easel-fixture-zoomed` 32.8 % to
+2.4 %).
+
+| Steps | Before | After | Left |
+| --- | --- | --- | --- |
+| `window-move-page-top`, `-page`, `window-zoom-header`, `-margin`, `-sidebar`, `-fill` (and the other window moves) | not played, 100 % | frames match | |
+| `drag-split`, `drag-margin-space`, `link-dragged-in`, the picks, `drag-to-favorites`, `drag-favorites-leave`, `landing-folder`, `drop-url-sidebar` | not played | 0.1–1.0 % | |
+| `drop-url-page`, `favorites-empty-red`, `favorites-empty` | not played | 0.1 % | |
+| `drag-copy` | not played | 1.0 % | |
+| `favorites-guide`, `favorites-first` | not played | 1.9 %, 2.8 % | GPUI draws the held tab in its window, AppKit's drag image is a window of its own; the guide's room 2 pt lower |
+| `drag-page-split` | not played | 40.2 % | Two rows are named "Violet": the step's press found the pinned one in AppKit and its own shown tab in GPUI; not followed up |
+| `pip-key-held` to `pip-idle` | not played | 0.0–1.6 % | |
+| `export-data`, `plugin-toolbar`, `plugin-tab-menu` | not played | 0.1 %, 1.4 %, menus alike | |
+| `share`, `capture-area-outline-open`, `-card`, `-card-closed` | not played | 1.2 %, 0.3–0.7 % | |
+| `folder-preview` | not played | — | Played after `share`, Settings stays in front and the GPUI copy lists no folder row; within 2 % in the runs before |
+| `split-closed`, `today-folder`, `-named`, `easel-live-menu`, `auto-archive`, `pinned-peek-click`, `webkit-peek-click` | not played | 0.2–0.4 %, menus alike | |
+| `easel-fixture-zoomed` | not played | 2.4 % | Glyph edges |
+| `appearance-light`, `mini-player-volume-light` | 20.4 % (front) | 0.2–0.3 % (front, 3 of 3) | Not reproduced; the shell turned light each time |
+
+The page context menu's crash ("Popup menu is out of bounds", seen on 2026-12-11 in a copy on the parity display):
+72 right-clicks over DevTools and with the real pointer, in both copies, on the run's display alone, on a run's display
+beside another (off the screen's origin, as on a Mac with a display of its own) and on the remaining display after the
+run's went away: every one opened its menu (AppKit's 11 items, Chrome's own 15 in the GPUI copy, which lays out no menu
+of its own yet) and none aborted. Chromium positions the menu from `NSApp.currentEvent` whenever that is a mouse event,
+of whatever window, so a right-click that comes with none of its own (DevTools, an agent) can still place it off every
+screen; it was not reproduced on this build.
+
 **The front and pointer steps after the background run (2026-12-11, 10:58–13:30, fresh build, `--pointer` with the
 idle gate, `OPENARC_PARITY_ALLOW_FRONT=1`, `OPENARC_PARITY_FRONT_CURVES=1`).** The scenario in groups of 20 from the
 fixture, the groups with a front or pointer step (all but 9, 10, 26, 28, 32), until someone came back to the Mac at
