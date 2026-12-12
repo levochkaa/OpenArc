@@ -12,7 +12,7 @@ use std::{
 use crate::{Download, DownloadState, PageEvent, PageId};
 
 /// `OA_CHROME_EMBED_VERSION` this side speaks.
-pub const VERSION: u32 = 9;
+pub const VERSION: u32 = 10;
 
 pub mod key_modifiers {
     pub const SHIFT: u32 = 1 << 0;
@@ -109,6 +109,7 @@ pub struct Api {
     page_login_answer: extern "C" fn(u64, *const c_char, *const c_char),
     page_print: extern "C" fn(PageId),
     page_devtools: extern "C" fn(PageId, *const c_char, *const c_char, Evaluated, *mut c_void),
+    page_create_in_profile: extern "C" fn(u64, c_int, c_int, *const c_char, bool, *const c_char, bool) -> PageId,
 }
 
 // SAFETY: the engine's table is immutable and lives for the process; it is only called on the UI thread.
@@ -120,7 +121,8 @@ fn api() -> &'static Api {
     API.get().expect("the Chrome engine's table is installed when the shell attaches")
 }
 
-/// The oldest table this side takes: version 8 lacks only `page_devtools`, which is never read from it.
+/// The oldest table this side takes: versions 8 and 9 lack only the calls after them (`page_devtools`,
+/// `page_create_in_profile`), which are read only from a table that has them.
 const OLDEST_VERSION: u32 = 8;
 
 /// Keeps the engine's table for the rest of the process. False for a table of another version.
@@ -137,7 +139,7 @@ pub unsafe fn install(api: *const Api) -> bool {
     if !(OLDEST_VERSION..=VERSION).contains(&version) {
         return false;
     }
-    // SAFETY: as above; the fields a version 8 table lacks are read only after checking the version.
+    // SAFETY: as above; the fields an older table lacks are read only after checking the version.
     let api = unsafe { &*api };
     API.set(api).is_ok()
 }
@@ -646,6 +648,38 @@ pub fn answer_sign_in(dialog: u64, credentials: Option<(&str, &str)>) {
 /// Prints the page through the system's print dialog.
 pub fn print(page: PageId) {
     (api().page_print)(page);
+}
+
+/// Whether the engine makes pages in a profile of their own and off-the-record pages (a version 10 table).
+pub fn has_profiles() -> bool {
+    API.get().is_some_and(|api| api.version >= 10)
+}
+
+/// Makes a page as [`create_page`] does, in the profile whose folder is `profile_path` (`None`: the pages' own), or
+/// an off-the-record one of it that keeps nothing; `None` from an engine without profiles ([`has_profiles`]).
+pub fn create_page_in_profile(
+    parent: u64,
+    size: (i32, i32),
+    url: &str,
+    hidden: bool,
+    profile_path: Option<&str>,
+    off_the_record: bool,
+) -> Option<PageId> {
+    if !has_profiles() {
+        return None;
+    }
+    let url = CString::new(url).unwrap_or_default();
+    let path = CString::new(profile_path.unwrap_or("")).unwrap_or_default();
+    let page = (api().page_create_in_profile)(
+        parent,
+        size.0.max(1),
+        size.1.max(1),
+        url.as_ptr(),
+        hidden,
+        path.as_ptr(),
+        off_the_record,
+    );
+    (page != 0).then_some(page)
 }
 
 /// Sends the DevTools protocol `method` with `params` (a JSON object) to the page's own session; `done` gets the

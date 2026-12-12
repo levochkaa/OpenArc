@@ -63,6 +63,13 @@ void AnswerDialog(uint64_t dialog, bool accept, const char* text);
 // Version 8.
 void AnswerLogin(uint64_t dialog, const char* username, const char* password);
 void PrintPage(oa_chrome_page_id page);
+oa_chrome_page_id CreatePageInProfile(uint64_t parent,
+                                      int width,
+                                      int height,
+                                      const char* url,
+                                      bool hidden,
+                                      const char* profile_path,
+                                      bool off_the_record);
 void PageDevTools(oa_chrome_page_id page,
                   const char* method,
                   const char* params_json,

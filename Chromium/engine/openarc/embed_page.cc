@@ -36,11 +36,13 @@
 #include "chrome/browser/download/download_prefs.h"
 #include "chrome/browser/media/webrtc/media_capture_devices_dispatcher.h"
 #include "chrome/browser/media/webrtc/media_stream_capture_indicator.h"
+#include "chrome/browser/browser_process.h"
 #include "chrome/browser/lifetime/browser_shutdown.h"
 #include "chrome/browser/openarc_engine_hooks.h"
 #include "chrome/browser/openarc_permission_hooks.h"
 #include "chrome/common/chrome_isolated_world_ids.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/profiles/profile_manager.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
 #include "chrome/browser/ui/browser_window/public/create_browser_window.h"
@@ -1903,17 +1905,57 @@ void ReserveKey(int windows_key_code, uint32_t modifiers, uint32_t id) {
   ReservedKeys().push_back({windows_key_code, modifiers, id});
 }
 
-oa_chrome_page_id CreatePage(uint64_t parent, int width, int height, const char* url, bool hidden) {
-  if (!g_profile || g_quitting || !parent) {
+namespace {
+
+// The profile in `profile_path`, loaded now if Chrome has not loaded it yet; the pages' own for none.
+Profile* ProfileAt(const char* profile_path) {
+  if (!profile_path || !*profile_path || !g_browser_process || !g_browser_process->profile_manager()) {
+    return g_profile;
+  }
+  ProfileManager* profiles = g_browser_process->profile_manager();
+  const base::FilePath directory = base::FilePath::FromUTF8Unsafe(profile_path);
+  if (Profile* loaded = profiles->GetProfileByPath(directory)) {
+    return loaded;
+  }
+  return profiles->GetProfile(directory);
+}
+
+// An off-the-record profile lives while a page of its does, as Chrome's incognito profile lives while one of its
+// windows does: once the last one goes, its hidden window closes, and Chrome destroys the profile with its cookies,
+// storage and cache (as the macOS layer's ReleaseIdlePrivateHost).
+void ReleaseIdlePrivateHost(base::WeakPtr<Profile> profile) {
+  if (!profile || !profile->IsOffTheRecord() || g_quitting || browser_shutdown::IsTryingToQuit() ||
+      browser_shutdown::HasShutdownStarted()) {
+    return;
+  }
+  for (const auto& [contents, page] : PagesByContents()) {
+    if (contents->GetBrowserContext() == profile.get()) {
+      return;
+    }
+  }
+  auto it = Hosts().find(profile.get());
+  if (it == Hosts().end() || !it->second->browser() || it->second->browser()->IsDeleteScheduled()) {
+    return;
+  }
+  BrowserWindowInterface* browser = it->second->browser();
+  Hosts().erase(it);
+  browser->GetWindow()->Close();
+}
+
+oa_chrome_page_id CreatePageWith(Profile* profile, uint64_t parent, int width, int height, const char* url,
+                                 bool hidden) {
+  if (!profile || g_quitting || !parent) {
     return 0;
   }
-  PageHost* host = HostFor(g_profile);
+  // Downloads of every profile's pages are reported and go to the shell's folder.
+  Downloads().Watch(profile);
+  PageHost* host = HostFor(profile);
   if (!host) {
     return 0;
   }
   // The page starts hidden and counts as shown once its widget shows: Chromium otherwise counts a page as on
   // screen until it has been shown once.
-  content::WebContents::CreateParams params(g_profile);
+  content::WebContents::CreateParams params(profile);
   params.initially_hidden = true;
   std::unique_ptr<content::WebContents> made = content::WebContents::Create(params);
   content::WebContents* contents = made.get();
@@ -1937,6 +1979,29 @@ oa_chrome_page_id CreatePage(uint64_t parent, int width, int height, const char*
       },
       id));
   return id;
+}
+
+}  // namespace
+
+oa_chrome_page_id CreatePage(uint64_t parent, int width, int height, const char* url, bool hidden) {
+  return CreatePageWith(g_profile, parent, width, height, url, hidden);
+}
+
+oa_chrome_page_id CreatePageInProfile(uint64_t parent,
+                                      int width,
+                                      int height,
+                                      const char* url,
+                                      bool hidden,
+                                      const char* profile_path,
+                                      bool off_the_record) {
+  if (g_quitting) {
+    return 0;
+  }
+  Profile* profile = ProfileAt(profile_path);
+  if (profile && off_the_record) {
+    profile = profile->GetPrimaryOTRProfile(/*create_if_needed=*/true);
+  }
+  return CreatePageWith(profile, parent, width, height, url, hidden);
 }
 
 bool AttachPage(oa_chrome_page_id page, uint64_t parent, int width, int height, bool hidden) {
@@ -2014,14 +2079,20 @@ void ClosePage(oa_chrome_page_id page) {
   // Destroyed after the call that asked, never inside one of the page's own callbacks.
   std::unique_ptr<Page> closing = std::move(it->second);
   Pages().erase(it);
+  base::WeakPtr<Profile> profile;
+  if (content::WebContents* contents = closing->contents()) {
+    profile = Profile::FromBrowserContext(contents->GetBrowserContext())->GetWeakPtr();
+  }
   Later(base::BindOnce(
-      [](std::unique_ptr<Page> closing, oa_chrome_page_id page) {
+      [](std::unique_ptr<Page> closing, oa_chrome_page_id page, base::WeakPtr<Profile> profile) {
         closing.reset();
         CloseStandaloneDialogs(page);
         Notify(g_events.page_closed, page);
         ReportAllClosedIfQuitting();
+        // An off-the-record profile whose last page went closes with its hidden window.
+        Later(base::BindOnce(&ReleaseIdlePrivateHost, profile));
       },
-      std::move(closing), page));
+      std::move(closing), page, profile));
 }
 
 void CloseAllPages(void (*done)()) {

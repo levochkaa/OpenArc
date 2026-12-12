@@ -1030,6 +1030,43 @@ impl PageEngine for EmbeddedChromeEngine {
         openarc_chrome::embed::create_page(parent as usize as u64, size, &chrome_load_url(url), hidden)
     }
 
+    /// A Space's pages keep the data of its profile, from an engine that has profiles (a version 10 table).
+    unsafe fn create_page_in_profile(
+        &self,
+        parent: *mut c_void,
+        size: (i32, i32),
+        url: &str,
+        hidden: bool,
+        profile_path: Option<&str>,
+    ) -> Option<PageId> {
+        let parent = parent as usize as u64;
+        let url = chrome_load_url(url);
+        if profile_path.is_some() && openarc_chrome::embed::has_profiles() {
+            return openarc_chrome::embed::create_page_in_profile(parent, size, &url, hidden, profile_path, false);
+        }
+        openarc_chrome::embed::create_page(parent, size, &url, hidden)
+    }
+
+    /// An incognito window's pages: the off-the-record profile's, which keeps nothing.
+    unsafe fn create_private_page(&self, parent: *mut c_void, url: &str, hidden: bool) -> Option<PageId> {
+        let page = openarc_chrome::embed::create_page_in_profile(
+            parent as usize as u64,
+            (1, 1),
+            &chrome_load_url(url),
+            hidden,
+            None,
+            true,
+        );
+        if let Some(page) = page {
+            crate::userscripts::note_private_page(page);
+        }
+        page
+    }
+
+    fn has_private_pages(&self) -> bool {
+        openarc_chrome::embed::has_profiles()
+    }
+
     fn load(&self, page: PageId, url: &str) {
         openarc_chrome::embed::load(page, &chrome_load_url(url));
     }

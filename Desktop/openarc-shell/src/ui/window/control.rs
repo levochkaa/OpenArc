@@ -530,6 +530,8 @@ impl BrowserWindow {
         // How many tabs of the window have their Developer Tools docked beside the page.
         let extras = format!("{extras},\"devtools_docked\":{}", self.docked_devtools_count());
         let extras = format!("{extras},\"web_app_installable\":{}", self.can_install_site());
+        // An incognito window's state names it.
+        let extras = format!("{extras},\"incognito\":{}", self.windows.incognito);
         // The agent's pill while an agent acts in the window: who it names.
         let extras = format!(
             "{extras},\"agent\":{}",

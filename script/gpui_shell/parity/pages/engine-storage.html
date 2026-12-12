@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Storage</title>
+<style>html,body{margin:0;height:100%;background:#2d6a4f;color:#fff;font:600 28px system-ui,sans-serif}
+body{display:grid;place-items:center}</style>
+<body>Storage</body>
+<!-- What this site kept before (`Storage none` on a profile that never saw it), then it keeps a value: a page in an
+     off-the-record or another profile reads none. -->
+<script>
+const kept = localStorage.getItem("parity") || "none";
+localStorage.setItem("parity", "kept");
+document.title = document.body.textContent = `Storage ${kept}`;
+</script>

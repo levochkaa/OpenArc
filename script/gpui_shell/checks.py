@@ -303,6 +303,7 @@ def scenario(driver: Driver) -> list[Step]:
         *agent_steps(driver),
         *import_steps(driver),
         *web_app_steps(driver, open_location),
+        *profile_steps(driver, open_location),
         *(ladybird_steps(driver, open_location, find) if getattr(driver, "ladybird", False) else []),
         *chat_steps(driver),
     ]
@@ -494,6 +495,43 @@ def import_steps(driver: Driver) -> list[Step]:
     if driver.name == "windows":
         steps.append(("import-arc", start("arc"), imported("Imported 1 Spaces with 1 pinned tabs and 1 folders")))
     return steps
+
+
+def profile_steps(driver: Driver, open_location) -> list[Step]:
+    """The Chrome engine's profiles: an incognito window's pages keep nothing and see nothing the profile kept, and a
+    Space moved to a profile of its own keeps its sites' data apart (parity/pages/engine-storage.html names what the
+    site kept before it keeps a value)."""
+    site = driver.site
+    storage = f"{site}/engine-storage.html"
+
+    def incognito_window():
+        driver.command("action openarc::NewIncognitoWindow")
+        wait(lambda: driver.state().get("incognito") is True, 15)
+
+    def close_incognito():
+        driver.command("action openarc::CloseWindow")
+        wait(lambda: driver.state().get("incognito") is False, 15)
+
+    def own_profile():
+        driver.command("pref-flag browser.settings.confirmsProfileMoves 0")
+        driver.command("space-profile Parity Profile")
+        time.sleep(3)
+
+    return [
+        # The window's profile keeps the site's value: the second visit reads it.
+        ("profile-storage-first", open_location(storage), dict(shown=lambda title: (title or "").startswith("Storage"))),
+        ("profile-storage-kept", open_location(storage), dict(shown="Storage kept")),
+        # An incognito window reads none of it, and a second incognito window none of the first's.
+        ("incognito-window", incognito_window, dict(incognito=True)),
+        ("incognito-storage", open_location(storage), dict(incognito=True, shown="Storage none")),
+        ("incognito-closed", close_incognito, dict(incognito=False)),
+        ("incognito-again", lambda: (incognito_window(), open_location(storage)()),
+         dict(incognito=True, shown="Storage none")),
+        ("incognito-again-closed", close_incognito, dict(incognito=False)),
+        # A Space in a profile of its own reads none of the window profile's data.
+        ("profile-space", own_profile, lambda state: []),
+        ("profile-space-storage", open_location(storage), dict(shown="Storage none")),
+    ]
 
 
 # The fixture's site with a web app manifest (parity/pages/app.html), and its app's window title.

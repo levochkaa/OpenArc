@@ -14,7 +14,7 @@
 extern "C" {
 #endif
 
-#define OA_CHROME_EMBED_VERSION 9u
+#define OA_CHROME_EMBED_VERSION 10u
 
 /// A page the engine made, numbered from 1. 0 is no page.
 typedef uint64_t oa_chrome_page_id;
@@ -281,6 +281,16 @@ typedef struct oa_chrome_api {
                         const char* params_json,
                         void (*done)(void* context, const char* result_json),
                         void* context);
+  /// Version 10. As page_create, in the profile whose folder is `profile_path` (NULL or empty: the profile pages
+  /// open in; a folder Chrome has not loaded yet is loaded first), or with `off_the_record` in that profile's
+  /// off-the-record profile, which keeps nothing and goes once its last page has closed.
+  oa_chrome_page_id (*page_create_in_profile)(uint64_t parent,
+                                              int width,
+                                              int height,
+                                              const char* url,
+                                              bool hidden,
+                                              const char* profile_path,
+                                              bool off_the_record);
 } oa_chrome_api;
 
 /// The shell library's entry: starts the shell on Chrome's UI thread and returns 0, or not 0 when it cannot run.
