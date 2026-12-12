@@ -7,6 +7,10 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use jiff::{
+    Timestamp,
+    tz::{AmbiguousOffset, TimeZone},
+};
 use serde_json::{Map, Value, json};
 
 const KEY: &str = "browser.pageWatches";
@@ -77,23 +81,37 @@ pub fn minute_of_day_now() -> i64 {
     (local.rem_euclid(86_400.) / 60.) as i64
 }
 
+/// Calendar.nextDate's nextTime policy: the first occurrence on a repeated hour, or the first valid
+/// instant after a skipped wall time. Tomorrow can be 23 or 25 hours away.
+fn next_daily_minute(zone: &TimeZone, from: f64, minute: i64) -> Option<f64> {
+    if !(0..1440).contains(&minute) {
+        return None;
+    }
+    let start = Timestamp::from_second((from + REFERENCE_DATE).floor() as i64).ok()?;
+    let today = start.to_zoned(zone.clone()).date();
+    let at = |day: jiff::civil::Date| {
+        let local = day.at((minute / 60) as i8, (minute % 60) as i8, 0, 0);
+        let candidate = zone.to_ambiguous_timestamp(local);
+        if matches!(candidate.offset(), AmbiguousOffset::Gap { .. }) {
+            return Some(zone.following(candidate.earlier().ok()?).next()?.timestamp());
+        }
+        candidate.earlier().ok()
+    };
+    let mut next = at(today)?;
+    if next <= start {
+        next = at(today.tomorrow().ok()?)?;
+    }
+    Some(next.as_second() as f64 - REFERENCE_DATE)
+}
+
 impl PageWatch {
-    /// When the next check is due: an hour or six after the last, or the next daily minute after it in local time
-    /// (`offset` seconds from UTC).
-    pub fn next_check(&self, offset: i64) -> f64 {
+    /// The next hourly or six-hour check, or the next daily check at the chosen local time.
+    fn next_check(&self, zone: &TimeZone) -> f64 {
         let from = self.last_checked.unwrap_or(self.created_at);
         match self.frequency {
             Frequency::Hourly => from + 3600.,
             Frequency::EverySixHours => from + 6. * 3600.,
-            Frequency::Daily => {
-                let local = from + REFERENCE_DATE + offset as f64;
-                let day = (local / 86_400.).floor() * 86_400.;
-                let mut next = day + (self.daily_minute * 60) as f64;
-                if next <= local {
-                    next += 86_400.;
-                }
-                next - offset as f64 - REFERENCE_DATE
-            }
+            Frequency::Daily => next_daily_minute(zone, from, self.daily_minute).unwrap_or(from + 86_400.),
         }
     }
 
@@ -189,9 +207,9 @@ pub fn remove(id: &str) {
 
 /// The watches due now.
 pub fn due() -> Vec<PageWatch> {
-    let offset = openarc_native::utc_offset_seconds();
+    let zone = TimeZone::system();
     let now = now();
-    load().into_iter().filter(|watch| watch.next_check(offset) <= now).collect()
+    load().into_iter().filter(|watch| watch.next_check(&zone) <= now).collect()
 }
 
 /// Fetches the page and keeps its readable text. It blocks: run it off the main thread. What to tell the person,
@@ -239,13 +257,32 @@ mod tests {
     fn schedules_checks() {
         // 2001-01-01 10:00 UTC.
         let start = 10. * 3600.;
-        assert_eq!(watch(Frequency::Hourly, 0, start).next_check(0), start + 3600.);
-        assert_eq!(watch(Frequency::EverySixHours, 0, start).next_check(0), start + 6. * 3600.);
+        assert_eq!(watch(Frequency::Hourly, 0, start).next_check(&TimeZone::UTC), start + 3600.);
+        assert_eq!(watch(Frequency::EverySixHours, 0, start).next_check(&TimeZone::UTC), start + 6. * 3600.);
         // 16:10 the same day, then 09:00 the next.
-        assert_eq!(watch(Frequency::Daily, 16 * 60 + 10, start).next_check(0), 16. * 3600. + 600.);
-        assert_eq!(watch(Frequency::Daily, 9 * 60, start).next_check(0), 86_400. + 9. * 3600.);
+        assert_eq!(watch(Frequency::Daily, 16 * 60 + 10, start).next_check(&TimeZone::UTC), 16. * 3600. + 600.);
+        assert_eq!(watch(Frequency::Daily, 9 * 60, start).next_check(&TimeZone::UTC), 86_400. + 9. * 3600.);
         // At UTC+4, 10:00 UTC is 14:00 there: 16:10 there is 12:10 UTC.
-        assert_eq!(watch(Frequency::Daily, 16 * 60 + 10, start).next_check(4 * 3600), 12. * 3600. + 600.);
+        assert_eq!(
+            watch(Frequency::Daily, 16 * 60 + 10, start).next_check(&TimeZone::fixed(jiff::tz::offset(4))),
+            12. * 3600. + 600.
+        );
+    }
+
+    #[test]
+    fn daily_checks_use_local_wall_time() {
+        let east = TimeZone::fixed(jiff::tz::offset(4));
+        assert_eq!(watch(Frequency::Daily, 9 * 60, 0.).next_check(&east), 5. * 3600.);
+        let zone = TimeZone::get("America/New_York").unwrap();
+        let instant = |utc: &str| utc.parse::<Timestamp>().unwrap().as_second() as f64 - REFERENCE_DATE;
+        let check = |minute, from| watch(Frequency::Daily, minute, instant(from)).next_check(&zone);
+        // 09:00 on adjacent days either side of a clock change.
+        assert_eq!(check(540, "2025-03-08T14:00:00Z"), instant("2025-03-09T13:00:00Z"));
+        assert_eq!(check(540, "2025-11-01T13:00:00Z"), instant("2025-11-02T14:00:00Z"));
+        // A missing 02:30 runs at 03:00. A repeated 01:30 fires only once.
+        assert_eq!(check(150, "2025-03-09T06:00:00Z"), instant("2025-03-09T07:00:00Z"));
+        assert_eq!(check(90, "2025-11-02T05:00:00Z"), instant("2025-11-02T05:30:00Z"));
+        assert_eq!(check(90, "2025-11-02T05:30:00Z"), instant("2025-11-03T06:30:00Z"));
     }
 
     #[test]

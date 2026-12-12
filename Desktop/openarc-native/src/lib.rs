@@ -197,7 +197,6 @@ mod ffi {
             placeholder: *const std::ffi::c_char,
             confirm: *const std::ffi::c_char,
         ) -> *mut std::ffi::c_char;
-        pub fn oa_native_utc_offset() -> std::ffi::c_long;
         pub fn oa_native_seconds_since_input() -> f64;
         pub fn oa_native_copy_file(path: *const std::ffi::c_char);
         pub fn oa_native_space_creation_hero_png(scale: f64, length: *mut usize) -> *mut u8;
@@ -1360,13 +1359,16 @@ pub fn default_app_name(path: &str) -> Option<String> {
     }
 }
 
-/// The local time zone's offset from UTC now, in seconds: the system's on macOS, UTC elsewhere for now.
+/// The system offset east of UTC, in seconds. The system zone includes the daylight saving rules for the instant.
 pub fn utc_offset_seconds() -> i64 {
-    #[cfg(target_os = "macos")]
-    // SAFETY: no arguments; reads the current time zone.
-    return i64::from(unsafe { ffi::oa_native_utc_offset() });
-    #[cfg(not(target_os = "macos"))]
-    0
+    utc_offset_seconds_at(jiff::Timestamp::now().as_second())
+}
+
+/// A past date can have a different offset from today's, even in the same time zone.
+pub fn utc_offset_seconds_at(unix_seconds: i64) -> i64 {
+    jiff::Timestamp::from_second(unix_seconds)
+        .map(|instant| i64::from(jiff::tz::TimeZone::system().to_offset(instant).seconds()))
+        .unwrap_or_default()
 }
 
 /// macOS: the data the app's defaults hold under `key` (`NSUserDefaults`), as the AppKit interface stores it.
@@ -1812,5 +1814,41 @@ mod data_url_tests {
         assert_eq!(data_url_bytes("data:image/svg+xml,<svg fill='%23f00'/>"), Some(b"<svg fill='#f00'/>".to_vec()));
         assert_eq!(data_url_bytes("https://example.com/icon.png"), None);
         assert_eq!(data_url_bytes("data:;base64,!!"), None);
+    }
+}
+
+#[cfg(test)]
+mod local_time_tests {
+    use super::*;
+
+    #[test]
+    fn system_clock_and_past_events_use_local_time() {
+        // Run in a fresh process: changing TZ in this test process would affect concurrent tests.
+        if let Ok(zone) = std::env::var("OPENARC_TEST_CLOCK_ZONE") {
+            match zone.as_str() {
+                "Asia/Tbilisi" => {
+                    assert_eq!(utc_offset_seconds(), 4 * 3600);
+                    let midnight = 1_767_211_200; // 2025-12-31 20:00 UTC.
+                    let local_day = |seconds| (seconds + utc_offset_seconds_at(seconds)).div_euclid(86_400);
+                    assert_eq!(local_day(midnight - 1) + 1, local_day(midnight));
+                }
+                "America/New_York" => {
+                    assert_eq!(utc_offset_seconds_at(1_735_689_600), -5 * 3600);
+                    assert_eq!(utc_offset_seconds_at(1_751_328_000), -4 * 3600);
+                }
+                "Asia/Kathmandu" => assert_eq!(utc_offset_seconds(), 5 * 3600 + 45 * 60),
+                _ => panic!("unexpected clock fixture"),
+            }
+            return;
+        }
+        for zone in ["Asia/Tbilisi", "America/New_York", "Asia/Kathmandu"] {
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "local_time_tests::system_clock_and_past_events_use_local_time"])
+                .env("TZ", zone)
+                .env("OPENARC_TEST_CLOCK_ZONE", zone)
+                .status()
+                .unwrap();
+            assert!(status.success(), "local clock in {zone}");
+        }
     }
 }

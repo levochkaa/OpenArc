@@ -373,7 +373,8 @@ fn agent_approvals(colors: &Colors) -> Vec<AnyElement> {
 
 /// A date as `Date.formatted(date: .abbreviated, time: .omitted)` writes it in English: "Dec 6, 2026".
 pub(crate) fn short_date(seconds_since_epoch: f64) -> String {
-    let days = (seconds_since_epoch + openarc_native::utc_offset_seconds() as f64).div_euclid(86_400.) as i64;
+    let seconds = seconds_since_epoch.floor() as i64;
+    let days = (seconds + openarc_native::utc_offset_seconds_at(seconds)).div_euclid(86_400);
     // Days since 1970 to a civil date (Howard Hinnant's algorithm).
     let z = days + 719_468;
     let era = z.div_euclid(146_097);

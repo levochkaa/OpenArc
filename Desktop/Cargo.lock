@@ -3626,6 +3626,7 @@ name = "openarc-native"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "jiff",
  "windows 0.62.2",
  "windows-future 0.3.2",
  "windows-sys 0.61.2",
@@ -3641,6 +3642,7 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "image",
+ "jiff",
  "log",
  "oo7",
  "openarc-agent-cli",

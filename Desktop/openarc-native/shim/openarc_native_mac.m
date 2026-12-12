@@ -921,11 +921,6 @@ void oa_native_play_sound(const char* path) {
   }
 }
 
-/// The local time zone's offset from UTC now, in seconds.
-long oa_native_utc_offset(void) {
-  return (long)NSTimeZone.localTimeZone.secondsFromGMT;
-}
-
 /// Seconds since the last key, click, scroll or pointer move in the login session.
 double oa_native_seconds_since_input(void) {
   return CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateCombinedSessionState, kCGAnyInputEventType);

@@ -412,7 +412,7 @@ pub fn date_time_text(seconds_since_1970: f64) -> String {
             return text;
         }
     }
-    let local = seconds_since_1970 + crate::utc_offset_seconds() as f64;
+    let local = seconds_since_1970 + crate::utc_offset_seconds_at(seconds_since_1970.floor() as i64) as f64;
     let days = local.div_euclid(86_400.) as i64;
     let minute_of_day = (local.rem_euclid(86_400.) / 60.) as i64;
     // Days since 1970 to a month and day (Howard Hinnant's algorithm).

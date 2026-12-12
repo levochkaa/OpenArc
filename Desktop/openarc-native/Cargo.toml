@@ -7,6 +7,9 @@ publish.workspace = true
 description = "The platform views the GPUI shell puts pages in, whatever engine draws them."
 links = "openarc_native"
 
+[dependencies]
+jiff.workspace = true
+
 [build-dependencies]
 cc = "1.2"
 

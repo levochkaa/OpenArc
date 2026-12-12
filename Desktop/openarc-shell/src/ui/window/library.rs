@@ -247,8 +247,8 @@ fn line(size: f32) -> Pixels {
 fn day_header(time: SystemTime) -> String {
     let days = |time: SystemTime| {
         time.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |since| {
-            let offset = local_offset_seconds();
-            (since.as_secs() as i64 + offset).div_euclid(86_400)
+            let seconds = since.as_secs() as i64;
+            (seconds + openarc_native::utc_offset_seconds_at(seconds)).div_euclid(86_400)
         })
     };
     let (day, today) = (days(time), days(SystemTime::now()));
@@ -262,11 +262,6 @@ fn day_header(time: SystemTime) -> String {
             format!("{} {date}, {year}", MONTHS[(month - 1) as usize])
         }
     }
-}
-
-/// The local time zone's offset from UTC now, in seconds.
-fn local_offset_seconds() -> i64 {
-    openarc_native::utc_offset_seconds()
 }
 
 /// Year, month and day of a day count since 1970 (Howard Hinnant's `civil_from_days`).
