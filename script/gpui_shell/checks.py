@@ -607,12 +607,22 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         driver.system_dialog_shot("Print", "print-dialog-system")
         return []
 
+    # Chrome titles its Cast dialog in the system's language (Windows there is Russian).
+    cast_titles = ("Cast tab", "Трансляция содержимого вкладки")
+
+    def cast_title() -> str | None:
+        return next((title for title in cast_titles if driver.system_dialog(title)), None)
+
     def cast_dialog_shown(state: dict) -> list[str]:
-        if not wait(lambda: driver.system_dialog("Cast tab"), 10):
+        if not wait(lambda: cast_title() is not None, 10):
             return ["no Cast dialog"]
         time.sleep(2)
-        driver.system_dialog_shot("Cast tab", "cast-dialog-system")
+        driver.system_dialog_shot(cast_title() or cast_titles[0], "cast-dialog-system")
         return []
+
+    def close_cast_dialog() -> None:
+        if title := cast_title():
+            driver.close_system_dialog(title)
 
     def handle() -> tuple[float, ...] | None:
         answer = driver.command("anchor browser.devtools.handle")
@@ -775,8 +785,8 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         # Escape closes it.
         ("cast-page", open_location(f"{site}/video.html"), dict(shown=lambda title: bool(title))),
         ("cast-dialog", lambda: driver.command("action openarc::CastPage"), cast_dialog_shown),
-        ("cast-closed", lambda: driver.close_system_dialog("Cast tab"),
-         lambda state: ["the Cast dialog still shows"] if driver.system_dialog("Cast tab") else []),
+        ("cast-closed", close_cast_dialog,
+         lambda state: ["the Cast dialog still shows"] if cast_title() else []),
         # Developer Tools dock beside the page, in Chrome's own window made a child of the shell's; the same command
         # closes them.
         ("devtools-page", open_location(f"{site}/article.html"),

@@ -834,6 +834,10 @@ if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag
   exit
 }
 
+# A title in another script comes as base64 of its UTF-8 (windows_check.py's wire_text), decoded only
+# here, in the desktop session, so it crosses the scheduled task as base64 too.
+if ($A1 -like 'b64:*') { $A1 = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($A1.Substring(4))) }
+
 # Window rectangles and click points in device pixels, as the shell works in them.
 [ShellWindow]::SetProcessDpiAwarenessContext([IntPtr](-4)) | Out-Null
 

@@ -15,6 +15,7 @@ on the port the fixture's tabs name, as linux_check.py serves them: the two chec
 
 from __future__ import annotations
 
+import base64
 import subprocess
 import sys
 import time
@@ -61,6 +62,14 @@ def windows(action: str, *arguments: str, timeout: int = 60) -> str:
                     f"$env:OPENARC_CHAT_TOKEN_URL = '{CHAT_TOKEN_URL}'; "
                     f"powershell -NoProfile -ExecutionPolicy Bypass -File {FOLDER}\\windows_check.ps1 {action} {quoted}",
                check=False, timeout=timeout)
+
+
+def wire_text(text: str) -> str:
+    """Text for windows_check.ps1's arguments: a title in another script (Chrome's dialogs follow the system's
+    language) goes as base64 of its UTF-8, which ssh and the scheduled task pass unharmed."""
+    if text.isascii():
+        return text
+    return "b64:" + base64.b64encode(text.encode()).decode()
 
 
 class Windows(Driver):
@@ -193,16 +202,16 @@ class Windows(Driver):
                        check=False)
 
     def system_dialog(self, title: str) -> bool:
-        return windows("titled", title).strip().startswith("shown")
+        return windows("titled", wire_text(title)).strip().startswith("shown")
 
     def system_dialog_shot(self, title: str, name: str) -> None:
         self.report.mkdir(parents=True, exist_ok=True)
-        windows("titled-shot", title, f"{FOLDER}\\shot-{name}.png")
+        windows("titled-shot", wire_text(title), f"{FOLDER}\\shot-{name}.png")
         subprocess.run(["scp", "-q", f"{WIN}:C:/Users/lev/OpenArcGPUI/shot-{name}.png", str(self.report / f"{name}.png")],
                        check=False)
 
     def close_system_dialog(self, title: str) -> None:
-        windows("titled-close", title)
+        windows("titled-close", wire_text(title))
 
     def window(self) -> tuple[int, int]:
         """The shell's window's size in device pixels."""
