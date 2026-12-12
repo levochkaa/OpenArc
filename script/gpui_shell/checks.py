@@ -1730,6 +1730,40 @@ def ladybird_steps(driver: Driver, open_location, find) -> list[Step]:
             return problems
         return check
 
+    def history(state: dict) -> list[str]:
+        answer = driver.command("page-devtools-answer")
+        try:
+            snapshot = json.loads(answer)
+            index = snapshot["currentIndex"]
+            if isinstance(index, int) and index >= 0:
+                current = snapshot["entries"][index]
+                if current["url"] == state["url"] and current["title"] == "Blue":
+                    return []
+        except (ValueError, KeyError, IndexError, TypeError):
+            pass
+        return [f"unexpected Ladybird history for {state.get('url')!r}: {answer!r}"]
+
+    tabs_before_download = None
+
+    def direct_download():
+        nonlocal tabs_before_download
+        tabs_before_download = driver.state().get("tabs")
+        driver.take_keyboard()
+        driver.command("action openarc::NewTab")
+        time.sleep(1)
+        driver.type_text(f"http://127.0.0.1:{AUTH_PORT}/direct.txt")
+        driver.key("Return")
+
+    def direct_download_finished(state: dict) -> list[str]:
+        problems = expect(state, tabs=tabs_before_download, command_bar=False)
+        if tabs_before_download is None:
+            problems.append("missing tab list before the download")
+        path = next((item.split(" ", 2)[2] for item in state.get("download_items") or []
+                     if item.startswith("direct.txt Complete ")), None)
+        if not path or not path.startswith(driver.downloads_folder) or not driver.downloaded(path):
+            problems.append(f"missing direct download: {state.get('download_items')!r}")
+        return problems
+
     def downloaded(state: dict) -> list[str]:
         items = [item for item in state.get("download_items") or [] if item.split(" ", 1)[0].endswith(".pdf")]
         if not items:
@@ -1813,8 +1847,10 @@ def ladybird_steps(driver: Driver, open_location, find) -> list[Step]:
     return [
         ("ladybird-switch", switch("ladybird"), all_on("ladybird")),
         ("ladybird-page", open_location(f"{site}/blue.html"), shown_on_ladybird("Blue")),
+        ("ladybird-history", lambda: driver.command("page-devtools Page.getNavigationHistory {}"), history),
         ("ladybird-shortcut", lambda: driver.page_shortcut(0.6, 0.5, "ctrl+t"), dict(command_bar=True)),
         ("ladybird-shortcut-closed", lambda: (driver.key("Escape"), driver.release_front()), dict(command_bar=False)),
+        ("ladybird-direct-download", direct_download, direct_download_finished),
         ("ladybird-internal-page", open_location("openarc://extensions"),
          shown_on_ladybird(lambda title: "Ladybird" in title)),
         ("ladybird-find-page", open_location(f"{site}/article.html"),

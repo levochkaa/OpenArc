@@ -481,6 +481,33 @@ static ByteString display_url(Page const& page)
     return page.view->url().serialize().to_byte_string();
 }
 
+static JsonObject navigation_history(Page const& page)
+{
+    // Ladybird lists each direction nearest first, without titles, as on macOS.
+    JsonArray entries;
+    auto append_step = [&](URL::URL const& url) {
+        auto address = url.serialize();
+        JsonObject entry;
+        entry.set("url"sv, address);
+        entry.set("title"sv, address);
+        entries.must_append(move(entry));
+    };
+    auto back = page.view->session_history_traversal_items(-1);
+    for (size_t i = back.size(); i > 0; --i)
+        append_step(back[i - 1].url);
+    JsonObject current;
+    current.set("url"sv, text_value(display_url(page)));
+    current.set("title"sv, page.view->title().to_utf8_but_should_be_ported_to_utf16());
+    entries.must_append(move(current));
+    for (auto const& item : page.view->session_history_traversal_items(1))
+        append_step(item.url);
+
+    JsonObject history;
+    history.set("currentIndex"sv, static_cast<i64>(back.size()));
+    history.set("entries"sv, move(entries));
+    return history;
+}
+
 static void paint_page(Page& page)
 {
     if (!page.window || page.hidden)
@@ -2093,6 +2120,14 @@ static void handle_command(JsonObject const& command)
     }
 
     auto* page = page_with_id(page_id);
+    if (name == "history"sv) {
+        JsonObject answer;
+        answer.set("id"sv, id_value(get_id(command, "id"sv)));
+        if (page)
+            answer.set("history"sv, navigation_history(*page));
+        emit("history"sv, move(answer));
+        return;
+    }
     if (!page) {
         if (name == "console"sv)
             answer_console(get_id(command, "id"sv), {});
@@ -2354,6 +2389,7 @@ int main(int argc, char** argv)
     x11_timer->start();
 
     JsonObject ready;
+    ready.set("history"sv, true);
     ready.set("version"sv, StringView { OPENARC_LADYBIRD_VERSION "-" OPENARC_LADYBIRD_COMMIT, sizeof(OPENARC_LADYBIRD_VERSION "-" OPENARC_LADYBIRD_COMMIT) - 1 });
     emit("ready"sv, move(ready));
 

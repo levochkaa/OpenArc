@@ -87,6 +87,7 @@ struct Host {
     events: async_channel::Sender<PageEvent>,
     next_page: Cell<u64>,
     next_request: Cell<u64>,
+    history_supported: Cell<bool>,
     texts: RefCell<HashMap<u64, TextDone>>,
     pictures: RefCell<HashMap<u64, BytesDone>>,
     pages: RefCell<HashMap<PageId, PageState>>,
@@ -204,6 +205,7 @@ pub fn start(data: &Path, args: &[String], events: async_channel::Sender<PageEve
         events,
         next_page: Cell::new(0),
         next_request: Cell::new(0),
+        history_supported: Cell::new(false),
         texts: RefCell::new(HashMap::new()),
         pictures: RefCell::new(HashMap::new()),
         pages: RefCell::new(HashMap::new()),
@@ -618,7 +620,11 @@ pub fn dispatch(message: Value, cx: &mut gpui::App) {
     let flag = |key: &str| message.get(key).and_then(Value::as_bool).unwrap_or(false);
     let number = |key: &str| message.get(key).and_then(Value::as_f64).unwrap_or_default();
     match name {
-        "ready" => log::info!("Ladybird {} is ready", text("version")),
+        "ready" => {
+            // Older hosts silently ignore unknown commands.
+            host.history_supported.set(flag("history"));
+            log::info!("Ladybird {} is ready", text("version"));
+        }
         "later" => {
             if let (Some(run), Some(id)) = (RUN_LATER.with(Cell::get), message.get("id").and_then(Value::as_u64)) {
                 run(id);
@@ -643,12 +649,16 @@ pub fn dispatch(message: Value, cx: &mut gpui::App) {
                 child.wait().ok();
             }
         }
-        "console" => {
+        "console" | "history" => {
             let id = message.get("id").and_then(Value::as_u64).unwrap_or_default();
             // Taken out first: the answer may run the next console input, which waits here too.
             let done = host.texts.borrow_mut().remove(&id);
             if let Some(done) = done {
-                done(message.get("text").and_then(Value::as_str).map(str::to_owned));
+                if name == "history" {
+                    done(message.get("history").filter(|value| value.is_object()).map(Value::to_string));
+                } else {
+                    done(message.get("text").and_then(Value::as_str).map(str::to_owned));
+                }
             }
         }
         "picture" => {
@@ -1284,8 +1294,8 @@ impl PageEngine for LadybirdHostEngine {
     }
 
     /// The methods the agent socket and page tools use: `Runtime.evaluate`, `Page.captureScreenshot` (with
-    /// `captureBeyondViewport`, the whole page as Ladybird draws it), `Page.reload` and the input methods, which reach
-    /// the page as events of its own window.
+    /// `captureBeyondViewport`, the whole page as Ladybird draws it), `Page.getNavigationHistory`, `Page.reload` and
+    /// the input methods, which reach the page as events of its own window.
     fn devtools(&self, page: PageId, method: &str, params: &str, done: Box<dyn FnOnce(Option<String>)>) {
         let params: Value = serde_json::from_str(params).unwrap_or_else(|_| json!({}));
         match method {
@@ -1333,6 +1343,15 @@ impl PageEngine for LadybirdHostEngine {
                         done(png.map(|png| json!({ "data": openarc_core::base64::encode(&png) }).to_string()));
                     }),
                 );
+            }
+            "Page.getNavigationHistory" => {
+                let Some(host) = host().filter(|host| host.history_supported.get()) else {
+                    done(None);
+                    return;
+                };
+                let id = host.request();
+                host.texts.borrow_mut().insert(id, done);
+                host.send(json!({ "c": "history", "page": page, "id": id }));
             }
             "Page.reload" => {
                 let nocache = params.get("ignoreCache").and_then(Value::as_bool).unwrap_or(false);
