@@ -143,6 +143,36 @@ enum BrowserSidebarPosition: String, CaseIterable, Codable, Identifiable {
     var opposite: BrowserSidebarPosition { self == .left ? .right : .left }
 }
 
+// MARK: - BrowserMeetingReminder
+
+/// How long before a meeting on a pinned calendar OpenArc reminds of it.
+enum BrowserMeetingReminder: String, CaseIterable {
+    case off
+    case oneMinute = "1"
+    case fiveMinutes = "5"
+    case tenMinutes = "10"
+
+    // MARK: Internal
+
+    var seconds: Int64 {
+        switch self {
+        case .off: 0
+        case .oneMinute: 60
+        case .fiveMinutes: 300
+        case .tenMinutes: 600
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .off: BrowserStrings.settingsMeetingReminderOff
+        case .oneMinute: BrowserStrings.settingsMeetingReminderOne
+        case .fiveMinutes: BrowserStrings.settingsMeetingReminderFive
+        case .tenMinutes: BrowserStrings.settingsMeetingReminderTen
+        }
+    }
+}
+
 // MARK: - BrowserUserPreferencesStore
 
 final class BrowserUserPreferencesStore: ObservableObject {
@@ -204,6 +234,10 @@ final class BrowserUserPreferencesStore: ObservableObject {
         static let hiddenMediaSources = "browser.settings.hiddenMediaSources"
         static let recentPagesPreviewsEnabled = "browser.settings.recentPagesPreviewsEnabled"
         static let mailPreviewsEnabled = "browser.settings.mailPreviewsEnabled"
+        static let translationChoices = "browser.settings.translationChoices"
+        static let calendarPreviewsEnabled = "browser.settings.calendarPreviewsEnabled"
+        static let meetingReminder = "browser.settings.meetingReminder"
+        static let calendarFeeds = "browser.settings.calendarFeeds"
         static let appIcon = BrowserAppIcon.preferenceKey
         static let showsAISearchSuggestion = "browser.settings.showsAISearchSuggestion"
         static let developerReloadBehavior = "browser.settings.developerReloadBehavior"
@@ -374,6 +408,38 @@ final class BrowserUserPreferencesStore: ObservableObject {
     /// Off until asked for: it reads the subjects of unread mail, on this Mac only.
     @Published var mailPreviewsEnabled: Bool {
         didSet { userDefaults.set(mailPreviewsEnabled, forKey: Key.mailPreviewsEnabled) }
+    }
+
+    /// The translation offer's Never and Always choices, as the Rust core (`translation`) writes them; nil when none.
+    @Published var translationChoices: String? {
+        didSet {
+            if let translationChoices {
+                userDefaults.set(translationChoices, forKey: Key.translationChoices)
+            } else {
+                userDefaults.removeObject(forKey: Key.translationChoices)
+            }
+        }
+    }
+
+    /// Pinned calendar tabs show their next meeting, from the address kept in `calendarFeeds`.
+    @Published var calendarPreviewsEnabled: Bool {
+        didSet { userDefaults.set(calendarPreviewsEnabled, forKey: Key.calendarPreviewsEnabled) }
+    }
+
+    @Published var meetingReminder: BrowserMeetingReminder {
+        didSet { userDefaults.set(meetingReminder.rawValue, forKey: Key.meetingReminder) }
+    }
+
+    /// Each pinned calendar tab's private calendar address, by the tab's sync identity, as the Rust core
+    /// (`calendar`) writes them; on this Mac only.
+    @Published var calendarFeeds: String? {
+        didSet {
+            if let calendarFeeds {
+                userDefaults.set(calendarFeeds, forKey: Key.calendarFeeds)
+            } else {
+                userDefaults.removeObject(forKey: Key.calendarFeeds)
+            }
+        }
     }
 
     @Published var recentPagesPreviewsEnabled: Bool {
@@ -670,6 +736,11 @@ final class BrowserUserPreferencesStore: ObservableObject {
         )
         self.appIcon = userDefaults.string(forKey: Key.appIcon).flatMap(BrowserAppIcon.init(rawValue:)) ?? .standard
         self.mailPreviewsEnabled = Self.loadBool(userDefaults, key: Key.mailPreviewsEnabled, defaultValue: false)
+        self.translationChoices = userDefaults.string(forKey: Key.translationChoices)
+        self.calendarPreviewsEnabled = Self.loadBool(userDefaults, key: Key.calendarPreviewsEnabled, defaultValue: true)
+        self.meetingReminder = userDefaults.string(forKey: Key.meetingReminder)
+            .flatMap(BrowserMeetingReminder.init(rawValue:)) ?? .oneMinute
+        self.calendarFeeds = userDefaults.string(forKey: Key.calendarFeeds)
         self.recentPagesPreviewsEnabled = Self.loadBool(
             userDefaults,
             key: Key.recentPagesPreviewsEnabled,
@@ -928,6 +999,7 @@ enum BrowserCommandID: String, CaseIterable, Codable, Identifiable {
     case toggleChat
     case editSpaceTheme
     case togglePictureInPicture
+    case joinMeeting
     case muteAllTabs
     case unmuteAllTabs
     case javaScriptConsole
@@ -1100,6 +1172,8 @@ enum BrowserCommandID: String, CaseIterable, Codable, Identifiable {
             BrowserCommands.editSpaceTheme
         case .togglePictureInPicture:
             BrowserCommands.togglePictureInPicture
+        case .joinMeeting:
+            BrowserCommands.joinMeeting
         case .muteAllTabs:
             BrowserCommands.muteAllTabs
         case .unmuteAllTabs:
@@ -1348,6 +1422,8 @@ enum BrowserCommandID: String, CaseIterable, Codable, Identifiable {
             .editSpaceTheme
         case .togglePictureInPicture:
             .togglePictureInPicture
+        case .joinMeeting:
+            .joinMeeting
         case .muteAllTabs:
             .muteAllTabs
         case .unmuteAllTabs:

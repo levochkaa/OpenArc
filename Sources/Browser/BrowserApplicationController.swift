@@ -74,6 +74,8 @@ NSMenuDelegate, NSUserInterfaceValidations {
     private let undoCommandTarget = BrowserUndoCommandTarget()
     private var settingsWindowController: SettingsWindowController?
     private var lastLiveFolderRefresh = Date.distantPast
+    /// Pinned calendars' rows move on and remind of meetings on this clock.
+    private var calendarTimer: Timer?
     private var archiveWindowControllers = [ObjectIdentifier: BrowserArchiveWindowController]()
     private var webAppWindowSession: BrowserWebAppWindowSession?
     private var incognitoWindowSessions = [BrowserIncognitoWindowSession]()
@@ -2721,6 +2723,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
             descriptor: shortcutStore.descriptor(for: .togglePictureInPicture),
             action: #selector(togglePictureInPicture(_:)),
         ))
+        viewMenu.addItem(makeCommandMenuItem(.joinMeeting))
         let castItem = NSMenuItem(
             title: BrowserStrings.menuCast,
             action: #selector(castCurrentPage(_:)),
@@ -3977,6 +3980,8 @@ NSMenuDelegate, NSUserInterfaceValidations {
                 .flatMap { model in model.selectedSpaceID.map { model.onEditSpaceTheme?($0) } } != nil
         case .togglePictureInPicture:
             return activeChromeModel?.togglePictureInPicture() ?? false
+        case .joinMeeting:
+            return activeChromeModel?.joinMeeting() ?? false
         case .muteAllTabs:
             return activeChromeModel?.setAllTabsMuted(true) ?? false
         case .unmuteAllTabs:
@@ -4956,6 +4961,9 @@ NSMenuDelegate, NSUserInterfaceValidations {
         chromeModel.liveFolderFetcher = BrowserGitHubLiveFolderFetcher(
             browser: BrowserHiddenPageBrowser(profileCachePath: profileDirectoryURL.path),
         )
+        chromeModel.outlookMailFetcher = BrowserOutlookMailFetcher(
+            browser: BrowserHiddenPageBrowser(profileCachePath: profileDirectoryURL.path),
+        )
         if let source {
             let group = windowGroups[profile.id] ?? BrowserProfileWindowGroup()
             windowGroups[profile.id] = group
@@ -5207,6 +5215,23 @@ NSMenuDelegate, NSUserInterfaceValidations {
         return true
     }
 
+    /// Every 20 seconds the pinned calendars' rows move on, their addresses are read again when due, and meetings
+    /// about to start remind; the notification's click opens the call, as Notify Me's opens its page.
+    private func startCalendarClock() {
+        guard webAppConfiguration == nil, calendarTimer == nil else { return }
+        calendarTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tickCalendars() }
+        }
+        // The windows restored at launch read their calendars once they are up.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.tickCalendars() }
+    }
+
+    private func tickCalendars() {
+        for session in profileWindowSessions {
+            session.chromeModel.tickCalendars()
+        }
+    }
+
     /// Notify Me checks its pages while the browser runs, and a click on its
     /// notification opens the page. Web-app windows leave both to the browser.
     private func startPageWatches() {
@@ -5222,6 +5247,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
             model.openURLInNewTab(url)
         }
         BrowserPageWatchChecker.shared.installNotificationDelegate()
+        startCalendarClock()
         BrowserPageWatchChecker.shared.start()
     }
 

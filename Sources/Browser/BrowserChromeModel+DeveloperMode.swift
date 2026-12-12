@@ -98,7 +98,7 @@ extension BrowserChromeModel {
     static let recentPagesPreviewPrefix = "recent-pages:"
     /// Pinned tabs and Favorites on these sites list the latest pages visited there on hover.
     func recentPagesPreviewID(forTab tab: Tab) -> String? {
-        if isMailPreviewTab(tab) {
+        if isMailPreviewTab(tab) || isCalendarTab(tab) {
             return Self.recentPagesPreviewPrefix + tab.id
         }
         let address = tab.pinnedURLString ?? tab.urlString
@@ -112,6 +112,9 @@ extension BrowserChromeModel {
         let tabID = String(previewID.dropFirst(Self.recentPagesPreviewPrefix.count))
         if let tab = tabs.first(where: { $0.id == tabID }), isMailPreviewTab(tab) {
             return mailPreviewItems(tab: tab)
+        }
+        if let tab = tabs.first(where: { $0.id == tabID }), isCalendarTab(tab) {
+            return calendarPreviewItems(tab: tab)
         }
         guard let tab = tabs.first(where: { $0.id == tabID }),
               let host = URLComponents(string: tab.pinnedURLString ?? tab.urlString)?.host?.lowercased()
@@ -131,6 +134,10 @@ extension BrowserChromeModel {
         guard id.hasPrefix(Self.recentPagesPreviewPrefix) else { return false }
         let parts = id.dropFirst(Self.recentPagesPreviewPrefix.count).split(separator: "|", maxSplits: 1)
         guard parts.count == 2 else { return false }
+        if let tab = tabs.first(where: { $0.id == String(parts[0]) }), isCalendarTab(tab) {
+            openCalendarPreviewItem(tab: tab, urlString: String(parts[1]))
+            return true
+        }
         selectTab(id: String(parts[0]))
         navigateTab(id: String(parts[0]), toURLString: String(parts[1]))
         return true

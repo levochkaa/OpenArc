@@ -169,6 +169,8 @@ import Foundation
     var nextTranslationStart = BrowserPageTranslationStart.unavailable
     var revertedTranslations = [String]()
     var currentTranslationState = BrowserPageTranslationState.none
+    /// What a page answers a script with; nil answers nothing.
+    var javaScriptAnswer: ((String) -> String?)?
 
     var importedCookies = [BrowserImportedCookie]()
     var importedCookieProfilePaths = [String?]()
@@ -460,7 +462,7 @@ import Foundation
         completion: @escaping @MainActor (String?) -> Void,
     ) {
         evaluatedScripts.append((tabID, code))
-        completion(nil)
+        completion(javaScriptAnswer?(code))
     }
 
     func showNetworkInspectorForActiveTab() {}

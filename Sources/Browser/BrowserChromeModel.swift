@@ -465,6 +465,22 @@ enum BrowserWindowMode: Equatable {
     var passwordStore: BrowserPasswordStoring?
     var addressStore: BrowserAddressStoring?
     var mailPreviewFetcher: BrowserMailPreviewFetcher?
+    /// The language each tab's page was read as (`detectPageLanguage`), for the translation offer.
+    var readingLanguages = Locale.preferredLanguages
+    var pageLanguages = [String: String]()
+    var translationFallbacks = [String: Task<Void, Never>]()
+    /// Each pinned calendar tab's meetings and when its address was last read (`BrowserCalendars`).
+    var calendarStates = [String: BrowserCalendarState]()
+    var calendarFetchDates = [String: Date]()
+    var calendarSources = [String: String]()
+    var calendarFeedLoader: BrowserCalendarFeedLoading = BrowserCalendarFeedLoader()
+    /// A calendar tab's hover list asked for the calendar's address; the sidebar shows the prompt.
+    var onAskForCalendarFeed: ((String) -> Void)?
+    /// Each pinned Outlook tab's unread mail is read from its page, hidden (`BrowserOutlookMailFetcher`).
+    var outlookMailFetcher: BrowserOutlookMailFetcher?
+    var mailSources = [String: BrowserMailSource]()
+    var profileMailFetchers = [String: BrowserMailPreviewFetcher]()
+    var profileOutlookFetchers = [String: BrowserOutlookMailFetcher]()
     var mailPreviews = [String: BrowserMailPreview]()
     var mailPreviewDates = [String: Date]()
     var onMailPreviewChanged: (() -> Void)?
@@ -4343,14 +4359,26 @@ enum BrowserWindowMode: Equatable {
         tabDriver.fillPassword(username: username, password: password, frameID: frameID, origin: origin, tabID: tabID)
     }
 
+    /// Whether a tab's page is translated or translating, as its engine says.
+    func pageTranslationState(tabID: String) -> BrowserPageTranslationState {
+        tabDriver.translationState(ofTabWithID: tabID)
+    }
+
+    /// Starts translating a tab's page in place, without falling back to the web translator.
+    func startPageTranslation(tabID: String, language: String) -> BrowserPageTranslationStart {
+        tabDriver.translateTab(withID: tabID, toLanguage: language)
+    }
+
     /// Translates in place, or takes a translated page back to the original.
     /// Pages the engine cannot translate open in Google's translator instead.
     @discardableResult func translateCurrentPage() -> Bool {
         guard let tab = currentTab else { return false }
-        let language = Self.translationLanguage(forPreferredLanguage: Locale.preferredLanguages.first)
+        let language = Self.translationLanguage(forPreferredLanguage: readingLanguages.first)
         switch tabDriver.translationState(ofTabWithID: tab.id) {
         case .translated:
+            translationFallbacks.removeValue(forKey: tab.id)?.cancel()
             tabDriver.revertTranslation(ofTabWithID: tab.id)
+            watchTranslation(tabID: tab.id)
             return true
         case .translating:
             return true
@@ -4361,6 +4389,7 @@ enum BrowserWindowMode: Equatable {
         case .alreadyInLanguage:
             return true
         case .started:
+            watchTranslation(tabID: tab.id)
             fallBackToTranslatorIfNeeded(tabID: tab.id, urlString: tab.urlString, language: language, attempts: 2)
             return true
         case .unavailable:
@@ -5228,6 +5257,8 @@ enum BrowserWindowMode: Equatable {
             supportsSpaces
         case .togglePictureInPicture:
             canTogglePictureInPicture
+        case .joinMeeting:
+            meetingToJoin() != nil
         case .muteAllTabs:
             canCreateTab && tabs.contains { !mutedTabSyncIDs.contains($0.syncID) }
         case .unmuteAllTabs:
@@ -6169,9 +6200,11 @@ enum BrowserWindowMode: Equatable {
 
     /// An inline translation reports no failure, so check that it took effect.
     private func fallBackToTranslatorIfNeeded(tabID: String, urlString: String, language: String, attempts: Int) {
-        Task { @MainActor [weak self] in
+        translationFallbacks[tabID]?.cancel()
+        translationFallbacks[tabID] = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(15))
-            guard let self, tabs.first(where: { $0.id == tabID })?.urlString == urlString else { return }
+            guard !Task.isCancelled, let self,
+                  tabs.first(where: { $0.id == tabID })?.urlString == urlString else { return }
             switch tabDriver.translationState(ofTabWithID: tabID) {
             case .translated:
                 break
@@ -9357,9 +9390,11 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
             if pageTools.readerTabIDs.remove(id) != nil || pageTools.videoTabIDs.remove(id) != nil {
                 objectWillChange.send()
             }
+            forgetPageLanguage(tabID: id)
         } else {
             applyPageTools(tabID: id, urlString: tabs[index].urlString)
             restoreKeptPageStateIfNeeded(tabID: id)
+            detectPageLanguage(tabID: id)
         }
         updateTab(at: index) { $0.isLoading = isLoading }
         guard id == selectedTabID else {
@@ -9957,6 +9992,8 @@ extension BrowserCommandID {
             ["theme", "edit theme", "color"]
         case .togglePictureInPicture:
             ["picture in picture", "pip", "floating video"]
+        case .joinMeeting:
+            ["join meeting", "meeting", "call", "calendar", "zoom", "meet", "teams"]
         case .muteAllTabs:
             ["mute all tabs", "silence", "sound off"]
         case .unmuteAllTabs:
@@ -10206,6 +10243,8 @@ extension BrowserCommandID {
             "paintpalette"
         case .togglePictureInPicture:
             "pip"
+        case .joinMeeting:
+            "video"
         case .muteAllTabs:
             "speaker.slash"
         case .unmuteAllTabs:

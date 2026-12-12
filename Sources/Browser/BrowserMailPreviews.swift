@@ -4,7 +4,7 @@ import Foundation
 
 // MARK: - BrowserUnreadMail
 
-/// One unread message from Gmail's Atom feed.
+/// One unread message from Gmail's Atom feed or Outlook's page.
 struct BrowserUnreadMail: Equatable {
     let title: String
     let sender: String
@@ -13,7 +13,7 @@ struct BrowserUnreadMail: Equatable {
 
 // MARK: - BrowserMailPreview
 
-/// What a Gmail tab has to say. It stays in memory: nothing about mail is saved or sent anywhere.
+/// What a Gmail or Outlook tab has to say. It stays in memory: nothing about mail is saved or sent anywhere.
 enum BrowserMailPreview: Equatable {
     case loading
     case signedOut
@@ -33,7 +33,11 @@ enum BrowserMailFeed {
 
     /// nil text is a refused request: Gmail answers 401 without a session.
     static func preview(forFeedText text: String?) -> BrowserMailPreview {
-        switch coreMailPreview(feedText: text) {
+        preview(coreMailPreview(feedText: text))
+    }
+
+    static func preview(_ core: CoreMailPreview) -> BrowserMailPreview {
+        switch core {
         case .signedOut:
             .signedOut
         case .unread(let count, let messages):
@@ -132,18 +136,83 @@ protocol BrowserMailFeedBrowsing: BrowserLiveFolderBrowsing {
     }
 }
 
+// MARK: - BrowserOutlookMailFetcher
+
+/// Reads an Outlook tab's unread mail from its inbox page, opened hidden in the profile, one at a time: the page is
+/// asked once a second until it answers (`core_outlook_mail_preview`).
+@MainActor final class BrowserOutlookMailFetcher {
+    // MARK: Private
+
+    private let browser: BrowserLiveFolderBrowsing
+    private let pollInterval: TimeInterval
+    private var isFetching = false
+    private var waiting = [(String, @MainActor (BrowserMailPreview?) -> Void)]()
+
+    // MARK: Internal
+
+    init(browser: BrowserLiveFolderBrowsing, pollInterval: TimeInterval = 1) {
+        self.browser = browser
+        self.pollInterval = pollInterval
+    }
+
+    /// nil through `completion` when the page never answered.
+    func fetch(inboxURLString: String, completion: @escaping @MainActor (BrowserMailPreview?) -> Void) {
+        guard !isFetching else {
+            waiting.append((inboxURLString, completion))
+            return
+        }
+        isFetching = true
+        let page = browser.openPage(urlString: inboxURLString)
+        poll(id: page, attemptsLeft: 25, completion: completion)
+    }
+
+    private func poll(id: String, attemptsLeft: Int, completion: @escaping @MainActor (BrowserMailPreview?) -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + pollInterval) { [weak self] in
+            guard let self else { return }
+            browser.evaluate(coreOutlookMailExpression(), inPageWithID: id) { [weak self] value in
+                guard let self else { return }
+                if let preview = coreOutlookMailPreview(answer: value) {
+                    finish(id: id, BrowserMailFeed.preview(preview), completion)
+                } else if attemptsLeft > 0 {
+                    poll(id: id, attemptsLeft: attemptsLeft - 1, completion: completion)
+                } else {
+                    finish(id: id, nil, completion)
+                }
+            }
+        }
+    }
+
+    private func finish(
+        id: String,
+        _ preview: BrowserMailPreview?,
+        _ completion: @MainActor (BrowserMailPreview?) -> Void,
+    ) {
+        browser.closePage(id: id)
+        isFetching = false
+        completion(preview)
+        if !waiting.isEmpty {
+            let (inbox, next) = waiting.removeFirst()
+            fetch(inboxURLString: inbox, completion: next)
+        }
+    }
+}
+
+// MARK: - BrowserMailSource
+
+struct BrowserMailSource: Equatable {
+    enum Inbox: Equatable {
+        case gmail(String)
+        case outlook(String)
+    }
+
+    let inbox: Inbox
+    let profile: String?
+}
+
 // MARK: - BrowserChromeModel + mail previews
 
 extension BrowserChromeModel {
     private static let mailRefreshInterval: TimeInterval = 60
-
-    private func mailFeedURLString(forTab tab: Tab) -> String? {
-        let address = tab.pinnedURLString ?? tab.urlString
-        guard tab.placement != .temporary, let feed = BrowserMailFeed.feedURLString(forTabURLString: address),
-              userPreferencesStore.sidebarPreviewShows(urlString: address, tabID: tab.syncID)
-        else { return nil }
-        return feed
-    }
 
     /// A pinned tab or Favorite on a site with a hover preview: its menu offers Show Hover Preview.
     func hasSidebarPreviewChoice(forTab tab: Tab) -> Bool {
@@ -171,20 +240,38 @@ extension BrowserChromeModel {
         refreshMailPreviews()
     }
 
+    private func mailSource(for tab: Tab) -> BrowserMailSource? {
+        guard !isIncognito, tab.placement != .temporary else { return nil }
+        let address = tab.pinnedURLString ?? tab.urlString
+        let profile = tab.placement == .app ? nil : spaceProfilesByID[tab.spaceID]
+        if let feed = BrowserMailFeed.feedURLString(forTabURLString: address) {
+            return BrowserMailSource(inbox: .gmail(feed), profile: profile)
+        }
+        if let inbox = coreOutlookMailUrl(tabUrlString: address) {
+            return BrowserMailSource(inbox: .outlook(inbox), profile: profile)
+        }
+        return nil
+    }
+
     func isMailPreviewTab(_ tab: Tab) -> Bool {
-        mailFeedURLString(forTab: tab) != nil
+        mailSource(for: tab) != nil && showsSidebarPreview(forTab: tab)
+    }
+
+    private func mailPreview(for tab: Tab) -> BrowserMailPreview? {
+        guard isMailPreviewTab(tab), mailSources[tab.id] == mailSource(for: tab) else { return nil }
+        return mailPreviews[tab.id]
     }
 
     func unreadMailCount(forTabID tabID: String) -> Int {
-        guard let tab = tabs.first(where: { $0.id == tabID }), isMailPreviewTab(tab),
-              case .unread(let count, _)? = mailPreviews[tabID]
+        guard let tab = tabs.first(where: { $0.id == tabID }),
+              case .unread(let count, _)? = mailPreview(for: tab)
         else {
             return 0
         }
         return count
     }
 
-    /// Pinned Gmail tabs and Favorites, each no more than once a minute.
+    /// Pinned Gmail and Outlook tabs and Favorites, each no more than once a minute.
     func refreshMailPreviews(now: Date = Date()) {
         for tab in tabs where isMailPreviewTab(tab) {
             refreshMailPreview(forTabID: tab.id, now: now)
@@ -192,20 +279,47 @@ extension BrowserChromeModel {
     }
 
     func refreshMailPreview(forTabID tabID: String, now: Date = Date()) {
-        guard let tab = tabs.first(where: { $0.id == tabID }), let fetcher = mailPreviewFetcher,
-              let feed = mailFeedURLString(forTab: tab),
-              now.timeIntervalSince(mailPreviewDates[tabID] ?? .distantPast) >= Self.mailRefreshInterval
+        guard let tab = tabs.first(where: { $0.id == tabID }), showsSidebarPreview(forTab: tab),
+              let source = mailSource(for: tab),
+              source != mailSources[tabID] || now.timeIntervalSince(mailPreviewDates[tabID] ?? .distantPast) >= Self
+                .mailRefreshInterval
         else { return }
-        mailPreviewDates[tabID] = now
-        if mailPreviews[tabID] == nil {
-            mailPreviews[tabID] = .loading
+        if let profile = source.profile {
+            guard let path = profileDirectories?.cachePath(profile) else { return }
+            switch source.inbox {
+            case .gmail where profileMailFetchers[profile] == nil:
+                profileMailFetchers[profile] =
+                    BrowserMailPreviewFetcher(browser: BrowserHiddenPageBrowser(profileCachePath: path))
+            case .outlook where profileOutlookFetchers[profile] == nil:
+                profileOutlookFetchers[profile] =
+                    BrowserOutlookMailFetcher(browser: BrowserHiddenPageBrowser(profileCachePath: path))
+            default: break
+            }
         }
-        fetcher.fetch(feedURLString: feed) { [weak self] preview in
-            self?.applyMailPreview(preview, forTabID: tabID)
+        let receive: @MainActor (BrowserMailPreview?) -> Void = { [weak self] preview in
+            guard let self, let preview, mailPreviewDates[tabID] == now,
+                  let current = tabs.first(where: { $0.id == tabID }), isMailPreviewTab(current),
+                  mailSource(for: current) == source else { return }
+            applyMailPreview(preview, forTabID: tabID)
+        }
+        if mailSources[tabID] != source {
+            mailPreviews[tabID] = .loading
+            mailSources[tabID] = source
+        }
+        mailPreviewDates[tabID] = now
+        switch source.inbox {
+        case .gmail(let feed):
+            let fetcher = source.profile.map { profileMailFetchers[$0] } ?? mailPreviewFetcher
+            fetcher?.fetch(feedURLString: feed) { receive($0) }
+        case .outlook(let inbox):
+            let fetcher = source.profile.map { profileOutlookFetchers[$0] } ?? outlookMailFetcher
+            fetcher?.fetch(inboxURLString: inbox, completion: receive)
         }
     }
 
     func applyMailPreview(_ preview: BrowserMailPreview, forTabID tabID: String) {
+        guard let tab = tabs.first(where: { $0.id == tabID }), let source = mailSource(for: tab) else { return }
+        mailSources[tabID] = source
         mailPreviews[tabID] = preview
         onMailPreviewChanged?()
     }
@@ -220,11 +334,20 @@ extension BrowserChromeModel {
                 faviconURL: tab.faviconURL,
             )
         }
-        switch mailPreviews[tab.id] ?? .loading {
+        switch mailPreview(for: tab) ?? .loading {
         case .loading:
             return [item(BrowserStrings.mailPreviewLoading, url: home)]
         case .signedOut:
-            return [item(BrowserStrings.mailPreviewSignIn, url: home)]
+            let outlook =
+                if case .outlook? = mailSources[tab.id]?.inbox {
+                    true
+                } else {
+                    false
+                }
+            return [item(
+                outlook ? BrowserStrings.mailPreviewSignInOutlook : BrowserStrings.mailPreviewSignIn,
+                url: home,
+            )]
         case .unread(_, let messages) where messages.isEmpty:
             return [item(BrowserStrings.mailPreviewEmpty, url: home)]
         case .unread(_, let messages):

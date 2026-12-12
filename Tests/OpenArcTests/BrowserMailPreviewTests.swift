@@ -106,6 +106,7 @@ private let feedText = #"""
 // MARK: - FakeMailBrowser
 
 @MainActor private final class FakeMailBrowser: BrowserMailFeedBrowsing {
+    var answer = "READY"
     var feed: String?
     private(set) var opened = [String]()
     private(set) var closed = [String]()
@@ -121,7 +122,7 @@ private let feedText = #"""
     }
 
     func evaluate(_: String, inPageWithID _: String, completion: @escaping @MainActor (String?) -> Void) {
-        completion("READY")
+        completion(answer)
     }
 
     func fetchText(
@@ -179,5 +180,39 @@ private let feedText = #"""
     }
     #expect(answers.count == 2)
     #expect(browser.fetched == ["one", "two"])
+    #expect(browser.closed.count == 2)
+}
+
+@Test @MainActor func outlookPreviewsFollowThePinnedAccount() throws {
+    let fixture = SidebarDragFixture(apps: ["mail"])
+    let model = fixture.model
+    let id = fixture.id("mail")
+    model.userPreferencesStore.mailPreviewsEnabled = true
+    #expect(model.setPinnedURLString("https://outlook.live.com/mail/0/", forTabID: id))
+    model.applyMailPreview(.unread(count: 2, messages: []), forTabID: id)
+    #expect(model.unreadMailCount(forTabID: id) == 2)
+    #expect(model.setPinnedURLString("https://outlook.live.com/mail/1/", forTabID: id))
+    #expect(model.unreadMailCount(forTabID: id) == 0)
+    let tab = try #require(model.tabs.first { $0.id == id })
+    #expect(model.mailPreviewItems(tab: tab).first?.title == BrowserStrings.mailPreviewLoading)
+    model.applyMailPreview(.signedOut, forTabID: id)
+    #expect(model.mailPreviewItems(tab: tab).first?.title == BrowserStrings.mailPreviewSignInOutlook)
+}
+
+@Test @MainActor func outlookReadsTwoInboxesInOrderAndClosesBoth() async {
+    let browser = FakeMailBrowser()
+    browser.answer = #"{"messages":[]}"#
+    let fetcher = BrowserOutlookMailFetcher(browser: browser, pollInterval: 0.001)
+    let answers: [BrowserMailPreview?] = await withCheckedContinuation { continuation in
+        var results = [BrowserMailPreview?]()
+        for inbox in ["one", "two"] {
+            fetcher.fetch(inboxURLString: inbox) { preview in
+                results.append(preview)
+                if results.count == 2 { continuation.resume(returning: results) }
+            }
+        }
+    }
+    #expect(answers == [.unread(count: 0, messages: []), .unread(count: 0, messages: [])])
+    #expect(browser.opened == ["one", "two"])
     #expect(browser.closed.count == 2)
 }

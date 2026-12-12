@@ -2732,6 +2732,68 @@ enum BrowserStrings {
     static let mailPreviewLoading = NSLocalizedString("browser.mail_preview.loading", comment: "Preview row.")
     static let mailPreviewSignIn = NSLocalizedString("browser.mail_preview.sign_in", comment: "Preview row.")
     static let mailPreviewEmpty = NSLocalizedString("browser.mail_preview.empty", comment: "Preview row.")
+    /// "Translate to Deutsch": the person's language, named in that language.
+    static let translateTo = NSLocalizedString("browser.context.translate_to", comment: "Button and menu item.")
+    static let mailPreviewSignInOutlook = NSLocalizedString(
+        "browser.mail_preview.sign_in_outlook",
+        comment: "Preview row.",
+    )
+    static let calendarNow = NSLocalizedString("browser.calendar.now", comment: "Sidebar row caption.")
+    /// "in 12 min".
+    static let calendarInMinutes = NSLocalizedString("browser.calendar.in_minutes", comment: "Sidebar row caption.")
+    static let calendarJoin = NSLocalizedString("browser.calendar.join", comment: "Sidebar row button.")
+    static let calendarJoinMeeting = NSLocalizedString("browser.calendar.join_meeting", comment: "Command.")
+    static let calendarSetFeed = NSLocalizedString("browser.calendar.set_feed", comment: "Tab menu item.")
+    static let calendarRemoveFeed = NSLocalizedString("browser.calendar.remove_feed", comment: "Tab menu item.")
+    static let calendarFeedPrompt = NSLocalizedString("browser.calendar.feed_prompt", comment: "Prompt title.")
+    static let calendarFeedPromptDetail = NSLocalizedString(
+        "browser.calendar.feed_prompt_detail",
+        comment: "Prompt text.",
+    )
+    static let calendarNoFeed = NSLocalizedString("browser.calendar.no_feed", comment: "Preview row.")
+    static let calendarLoading = NSLocalizedString("browser.calendar.loading", comment: "Preview row.")
+    static let calendarEmpty = NSLocalizedString("browser.calendar.empty", comment: "Preview row.")
+    static let calendarFailed = NSLocalizedString("browser.calendar.failed", comment: "Preview row.")
+    static let calendarUntitled = NSLocalizedString("browser.calendar.untitled", comment: "A meeting without a title.")
+    /// "Starts in 5 min".
+    static let calendarReminderSoon = NSLocalizedString("browser.calendar.reminder_soon", comment: "Notification.")
+    static let calendarReminderNow = NSLocalizedString("browser.calendar.reminder_now", comment: "Notification.")
+    static let settingsCalendarPreviews = NSLocalizedString(
+        "browser.settings.calendar_previews",
+        comment: "Settings toggle.",
+    )
+    static let settingsMeetingReminder = NSLocalizedString("browser.settings.meeting_reminder", comment: "Settings.")
+    static let settingsMeetingReminderOff = NSLocalizedString(
+        "browser.settings.meeting_reminder.off",
+        comment: "Option.",
+    )
+    static let settingsMeetingReminderOne = NSLocalizedString("browser.settings.meeting_reminder.1", comment: "Option.")
+    static let settingsMeetingReminderFive = NSLocalizedString(
+        "browser.settings.meeting_reminder.5",
+        comment: "Option.",
+    )
+    static let settingsMeetingReminderTen = NSLocalizedString(
+        "browser.settings.meeting_reminder.10",
+        comment: "Option.",
+    )
+    static let translateShowOriginal = NSLocalizedString(
+        "browser.translate.show_original",
+        comment: "Button and menu item.",
+    )
+    static let translateTranslating = NSLocalizedString("browser.translate.translating", comment: "Button tooltip.")
+    static let translateNeverSite = NSLocalizedString("browser.translate.never_site", comment: "Menu item.")
+    /// "Never Translate German".
+    static let translateNeverLanguage = NSLocalizedString("browser.translate.never_language", comment: "Menu item.")
+    /// "Always Translate German".
+    static let translateAlwaysLanguage = NSLocalizedString("browser.translate.always_language", comment: "Menu item.")
+    static let settingsTranslationChoicesDetail = NSLocalizedString(
+        "browser.settings.translation_choices.detail",
+        comment: "Settings row.",
+    )
+    static let settingsTranslationChoicesReset = NSLocalizedString(
+        "browser.settings.translation_choices.reset",
+        comment: "Settings button.",
+    )
     static let taskManagerTask = NSLocalizedString("browser.task_manager.task", comment: "Column.")
     static let taskManagerMemory = NSLocalizedString("browser.task_manager.memory", comment: "Column.")
     static let taskManagerCPU = NSLocalizedString("browser.task_manager.cpu", comment: "Column.")

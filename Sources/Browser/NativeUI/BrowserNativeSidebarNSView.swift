@@ -257,6 +257,7 @@ final class BrowserNativeSidebarNSView: NSView {
             self?.refresh(animated: false)
             self?.folderPreview.refreshShown()
         }
+        state.model.onAskForCalendarFeed = { [weak self] tabID in self?.askForCalendarFeed(tabID: tabID) }
         folderPreview.isEnabled = { [weak state] in
             guard let state else { return false }
             return !state.isDraggingSidebarItem && !state.isSidebarResizing
@@ -907,6 +908,33 @@ final class BrowserNativeSidebarNSView: NSView {
         let appTabs = state.model.supportsAppTabs ? state.snapshot.appTabs : []
         for (index, tab) in appTabs.enumerated() {
             appTiles[tab.id]?.shortcutNumber = showsFavoriteNumbers && index < 8 ? index + 1 : nil
+        }
+    }
+
+    /// Asks for a calendar tab's private address, the one kept filled in, and keeps what is pasted.
+    func askForCalendarFeed(tabID: String) {
+        let model = state.model
+        guard let tab = model.tabs.first(where: { $0.id == tabID }) else { return }
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 360, height: 24))
+        field.stringValue = model.calendarFeedURLString(forTab: tab) ?? ""
+        field.placeholderString = "https://calendar.google.com/calendar/ical/…/basic.ics"
+        field.setAccessibilityIdentifier("browser.calendar.feed-field")
+        let alert = NSAlert()
+        alert.messageText = BrowserStrings.calendarFeedPrompt
+        alert.informativeText = BrowserStrings.calendarFeedPromptDetail
+        alert.accessoryView = field
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        let finish: (NSApplication.ModalResponse) -> Void = { response in
+            guard response == .alertFirstButtonReturn else { return }
+            let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            model.setCalendarFeed(text.isEmpty ? nil : text, forTabID: tabID)
+        }
+        if let window {
+            alert.beginSheetModal(for: window, completionHandler: finish)
+        } else {
+            finish(alert.runModal())
         }
     }
 
@@ -1652,10 +1680,25 @@ final class BrowserNativeSidebarNSView: NSView {
         row.onShareTabInstead = { model.shareTabInstead(tabID: tab.id) }
         let previewID = model.recentPagesPreviewID(forTab: tab)
         row.showsUnreadDot = model.unreadMailCount(forTabID: tab.id) > 0
+        // A pinned calendar names its next meeting, with Join while its call can be joined.
+        row.calendarMeeting = isApp
+            ? nil
+            : model.calendarNext(forTabID: tab.id).map { next in
+                BrowserNativeSidebarRowNSView.CalendarMeeting(
+                    title: next.event.title.isEmpty ? BrowserStrings.calendarUntitled : next.event.title,
+                    caption: BrowserChromeModel.calendarCaption(for: next),
+                    joinable: next.joinable,
+                )
+            }
+        row.onJoinMeeting = { [weak model] in
+            guard let url = model?.calendarNext(forTabID: tab.id)?.event.joinUrl else { return }
+            model?.openMeeting(urlString: url)
+        }
         row.onHoverChanged = { [weak self, weak row] hovered in
             guard let self, let row, let previewID else { return }
             if hovered {
                 state.model.refreshMailPreview(forTabID: tab.id)
+                state.model.refreshCalendar(forTabID: tab.id, minimumAge: 60)
             }
             folderPreview.rowHoverChanged(folderID: previewID, row: row, hovered: hovered)
         }
@@ -2060,6 +2103,19 @@ final class BrowserNativeSidebarNSView: NSView {
                 model.setShowsSidebarPreview(!shows, forTabID: tab.id)
             }
             item.state = shows ? .on : .off
+        }
+        // A pinned calendar shows its meetings from the private address pasted for it.
+        if model.isCalendarTab(tab) {
+            BrowserNativeMenus.add(BrowserStrings.calendarSetFeed, to: menu) { [weak self] in
+                RunLoop.main.perform(inModes: [.default]) {
+                    MainActor.assumeIsolated { self?.askForCalendarFeed(tabID: tab.id) }
+                }
+            }
+            if model.calendarFeedURLString(forTab: tab) != nil {
+                BrowserNativeMenus.add(BrowserStrings.calendarRemoveFeed, to: menu) {
+                    model.setCalendarFeed(nil, forTabID: tab.id)
+                }
+            }
         }
         let hasSplitItems = addSplitItems(for: tab, to: menu)
         addArrangeItems(for: tab, to: menu, startsGroup: !hasSplitItems)

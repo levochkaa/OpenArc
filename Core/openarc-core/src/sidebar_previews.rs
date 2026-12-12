@@ -1,4 +1,4 @@
-//! Hover previews of pinned tabs and Favorites: a Gmail tab lists its unread mail, a tab on a site with recent pages
+//! Hover previews of pinned tabs and Favorites: a Gmail or Outlook tab lists its unread mail, a tab on a site with recent pages
 //! (Linear, Notion, Figma) lists the pages visited there last. Settings turn each kind on or off for every site; a
 //! site's control center overrides that switch. A pinned tab's menu can override both for just that tab.
 //! Keys are hosts without `www.` and host-scoped stable tab IDs, shared by the desktop interfaces.
@@ -28,7 +28,7 @@ pub fn kind(url: String) -> Option<CoreSidebarPreviewKind> {
         return None;
     }
     let host = components.host()?.to_lowercase();
-    if host == "mail.google.com" {
+    if host == "mail.google.com" || crate::mail_feed::outlook_mail_url(url).is_some() {
         return Some(CoreSidebarPreviewKind::Mail);
     }
     RECENT_PAGES_HOSTS.contains(&host.as_str()).then_some(CoreSidebarPreviewKind::RecentPages)

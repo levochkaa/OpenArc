@@ -940,6 +940,20 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                     set: { preferences.mailPreviewsEnabled = $0 },
                 ),
                 toggle(
+                    "calendar-previews",
+                    BrowserStrings.settingsCalendarPreviews,
+                    get: { preferences.calendarPreviewsEnabled },
+                    set: { preferences.calendarPreviewsEnabled = $0 },
+                ),
+                picker(
+                    "meeting-reminder",
+                    BrowserStrings.settingsMeetingReminder,
+                    options: BrowserMeetingReminder.allCases,
+                    title: { $0.title },
+                    get: { preferences.meetingReminder },
+                    set: { preferences.meetingReminder = $0 },
+                ),
+                toggle(
                     "folder-previews",
                     BrowserStrings.settingsFolderPreviews,
                     get: { preferences.folderPreviewsEnabled },
@@ -2347,6 +2361,16 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             section(BrowserStrings.settingsAdvancedTab, rows: [
                 link(BrowserStrings.settingsMoreSettings, url: BrowserSettingsRoute.rootURL),
                 link(BrowserStrings.settingsTranslateSitePrompts, url: BrowserSettingsRoute.languageURL),
+                row(
+                    BrowserStrings.settingsTranslationChoicesDetail,
+                    control: {
+                        let button = BrowserActionButton(BrowserStrings.settingsTranslationChoicesReset) {
+                            preferences.translationChoices = nil
+                        }
+                        button.setAccessibilityIdentifier("browser.settings.translation-choices.reset")
+                        return button
+                    }(),
+                ),
                 row(BrowserStrings.settingsExportDataDetail, control: exportData),
             ]),
         ])

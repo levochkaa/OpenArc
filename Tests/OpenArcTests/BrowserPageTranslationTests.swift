@@ -21,6 +21,7 @@ import Testing
         windowTitleHandler: { _ in },
         allTabsClosedHandler: {},
     )
+    model.readingLanguages = ["en-US"]
     model.handleContextReady()
     driver.flushPendingCreateEvents()
     for tab in model.tabs {
@@ -36,10 +37,42 @@ import Testing
     #expect(model.translateCurrentPage())
     #expect(driver.translationRequests.map(\.tabID) == [tab.id])
     #expect(model.currentTab?.urlString == tab.urlString)
+    let fallback = try #require(model.translationFallbacks[tab.id])
     driver.currentTranslationState = .translated
     #expect(model.translateCurrentPage())
+    #expect(fallback.isCancelled)
     #expect(driver.revertedTranslations == [tab.id], "A second press shows the original")
     #expect(driver.translationRequests.count == 1)
+}
+
+private let thaiPage = #"{"lang":"th","text":"รัฐบาลประกาศเมื่อวันพุธว่ากฎจราจรใหม่ในเมืองจะมีผลบังคับใช้ตั้งแต่ปีหน้าเป็นต้นไป"}"#
+
+@Test @MainActor func aPageInAnotherLanguageIsOfferedForTranslation() throws {
+    let (model, driver) = makeModel()
+    let tab = try #require(model.currentTab)
+    model.userPreferencesStore.translationChoices = nil
+    #expect(model.translationButtonState == .hidden)
+    driver.javaScriptAnswer = { $0 == coreLanguageSampleScript() ? thaiPage : nil }
+    driver.emitLoadingStateChange(id: tab.id, isLoading: true)
+    driver.emitLoadingStateChange(id: tab.id, isLoading: false)
+    #expect(model.translationButtonState == .offered(language: "th"))
+    #expect(model.translationChoices()?.neverSite == false)
+
+    model.setTranslationChoice(.neverSite, on: true)
+    #expect(model.translationButtonState == .hidden, "Never Translate This Site takes the offer away")
+    model.resetTranslationChoices()
+    #expect(model.translationButtonState == .offered(language: "th"))
+
+    driver.nextTranslationStart = .started
+    model.setTranslationChoice(.alwaysLanguage, on: true)
+    #expect(driver.translationRequests.map(\.tabID) == [tab.id], "Always Translate translates the page")
+    driver.currentTranslationState = .translated
+    #expect(model.translationButtonState == .translated)
+    model.resetTranslationChoices()
+
+    driver.currentTranslationState = .none
+    driver.emitLoadingStateChange(id: tab.id, isLoading: true)
+    #expect(model.translationButtonState == .hidden, "A new page forgets the old one's language")
 }
 
 @Test func translationNamesChineseWithItsRegion() {

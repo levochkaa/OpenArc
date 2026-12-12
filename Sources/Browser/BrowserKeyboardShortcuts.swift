@@ -177,6 +177,12 @@ enum BrowserCommands {
         shortcut: .unassigned,
     )
 
+    static let joinMeeting = BrowserCommandDescriptor(
+        menuTitle: BrowserStrings.calendarJoinMeeting,
+        helpTitle: BrowserStrings.calendarJoinMeeting,
+        shortcut: BrowserKeyboardShortcut("j", modifiers: [.control, .command]),
+    )
+
     static let togglePictureInPicture = BrowserCommandDescriptor(
         menuTitle: BrowserStrings.menuOpenPictureInPicture,
         helpTitle: BrowserStrings.menuOpenPictureInPicture,
@@ -912,6 +918,7 @@ enum BrowserLayoutIndependentShortcutCommand: Equatable {
     case toggleChat
     case editSpaceTheme
     case togglePictureInPicture
+    case joinMeeting
     case muteAllTabs
     case unmuteAllTabs
     case javaScriptConsole

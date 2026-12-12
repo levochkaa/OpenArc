@@ -10,6 +10,14 @@ import QuartzCore
 final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFieldDelegate {
     enum Kind { case tab, appTab, folder, space, newTab, split }
 
+    /// The next meeting of a pinned calendar: its title stands in for the tab's, with when it starts under it.
+    struct CalendarMeeting: Equatable {
+        let title: String
+        let caption: String
+        /// Its call can be joined now: Join stays in place while the pointer moves onto it.
+        let joinable: Bool
+    }
+
     /// From the icon's trailing edge: the slash's middle 5 pt after it, the
     /// title 11.5 pt after it.
     private static let pinnedSlashOffset: CGFloat = 6
@@ -82,6 +90,16 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
         }
     }
 
+    var calendarMeeting: CalendarMeeting? {
+        didSet {
+            guard calendarMeeting != oldValue else { return }
+            titleLabel.stringValue = displayedTitle
+            refreshAppearance()
+        }
+    }
+
+    var onJoinMeeting: () -> Void = {}
+
     private(set) var isMuted = false
     private(set) var isAudible = false
     private(set) var isRecording = false
@@ -145,6 +163,7 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
     private let peekBadgeIcon = BrowserFaviconNSView()
 
     private let unreadDot = NSView()
+    private let joinButton = BrowserSidebarJoinButton()
 
     private let shortcutBadge = NSView()
     private let shortcutBadgeLabel = NSTextField(labelWithString: "")
@@ -227,6 +246,11 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
         return max(17, ceil(NSLayoutManager().defaultLineHeight(for: font)))
     }
 
+    /// The meeting's title on a calendar's row, else the row's own.
+    private var displayedTitle: String {
+        kind == .tab ? calendarMeeting?.title ?? title : title
+    }
+
     override init(frame: NSRect) {
         super.init(frame: frame)
         pressCurve = .rowPress
@@ -244,6 +268,7 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
             recordingDot,
             peekBadge,
             shareTabButton,
+            joinButton,
             closeButton,
         ] {
             addSubview(view)
@@ -251,6 +276,8 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
         muteButton.onAction = { [weak self] in self?.onToggleMute() }
         shareTabButton.onAction = { [weak self] in self?.onShareTabInstead() }
         shareTabButton.isHidden = true
+        joinButton.isHidden = true
+        joinButton.onClick = { [weak self] _ in self?.onJoinMeeting() }
         peekBadge.cornerRadius = 10
         peekBadge.fillColor = BrowserChromeColors.rowHover
         peekBadge.isHidden = true
@@ -347,6 +374,20 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
             height: closeSize,
         )
         peekBadge.frame = NSRect(x: closeButton.frame.midX - 10, y: (height - 20) / 2, width: 20, height: 20)
+        let joinSize = joinButton.fittingSize
+        // Keep the call target still. Close appears on its leading side on hover.
+        if !joinButton.isHidden {
+            closeButton.frame.origin.x = max(
+                bounds.width - BrowserChromeLayout.sidebarTabTrailingPadding - joinSize.width - 4 - closeSize,
+                0,
+            )
+        }
+        joinButton.frame = NSRect(
+            x: max(bounds.width - BrowserChromeLayout.sidebarTabTrailingPadding - joinSize.width, 0),
+            y: ((height - joinSize.height) / 2).rounded(),
+            width: joinSize.width,
+            height: joinSize.height,
+        )
         // Share This Tab Instead sits where the close button goes, and before it while the row is hovered.
         shareTabButton.frame = closeButton.isHidden
             ? closeButton.frame
@@ -415,6 +456,8 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
                 ? closeButton.frame.minX
                 : !peekBadge.isHidden
                     ? peekBadge.frame.minX - 4
+                    : !joinButton.isHidden
+                        ? joinButton.frame.minX - 6
                     : bounds.width - BrowserChromeLayout.sidebarTabTrailingPadding
         let titleWidth = max(trailing - titleX, 0)
         // Share the rename field's frame so the title glyphs stay centered and do not jump on rename.
@@ -637,6 +680,7 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
         closeButton.configureSymbol(selected && pinnedURLRow ? "minus" : "xmark", title: closeDescriptor.helpTitle)
         closeButton.tooltipShortcut = selected ? closeDescriptor.shortcut : nil
         setAccessibilityIdentifier("browser.sidebar.tab.\(tab.id)")
+        joinButton.setAccessibilityIdentifier("browser.sidebar.calendar-join.\(tab.id)")
         closeButton.setAccessibilityIdentifier("browser.sidebar.close-tab.\(tab.id)")
         renameField.setAccessibilityIdentifier("browser.sidebar.rename-tab.\(tab.id)")
         updateCommon(
@@ -1079,7 +1123,7 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
     }
 
     private func updateCommon(renaming: Bool, renameTitle: String, isResizing: Bool, resetID: Int) {
-        titleLabel.stringValue = title
+        titleLabel.stringValue = displayedTitle
         titleLabel.font = BrowserChromeTheme.font(
             ofSize: kind == .space ? BrowserChromeLayout.sidebarSpaceFontSize : BrowserChromeLayout.sidebarRowFontSize,
             weight: kind == .folder || kind == .space ? .semibold : .regular,
@@ -1131,7 +1175,8 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
             chip.isHidden = kind != .split
             chip.isInteractionEnabled = !isResizing
         }
-        let showCaption = kind == .tab && (pinnedIconHovered || developerHost != nil || showsRenameHint) && !isRenaming
+        let showCaption = kind == .tab
+            && (pinnedIconHovered || developerHost != nil || showsRenameHint || calendarMeeting != nil) && !isRenaming
         developerBorder.isHidden = kind != .tab || developerHost == nil || !selected
         if showCaption != captionTarget {
             captionTarget = showCaption
@@ -1157,15 +1202,21 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
             ? separateKeyHeld
                 ? BrowserStrings.pinnedTabSeparate
                 : BrowserStrings.pinnedTabBackToPinnedURL
-            : developerHost ?? (showsRenameHint ? BrowserStrings.maxRenameHint : "")
+            : developerHost ?? (showsRenameHint ? BrowserStrings.maxRenameHint : calendarMeeting?.caption ?? "")
         closeButton.isHidden = !(kind == .space || kind == .tab) || !isHovered || isRenaming || isResizing
         let showsShareTab = kind == .tab && offersShareTabInstead && !isRenaming && !isResizing
         if shareTabButton.isHidden == showsShareTab {
             shareTabButton.isHidden = !showsShareTab
             needsLayout = true
         }
+        let showsJoin = kind == .tab && calendarMeeting?.joinable == true && !isRenaming
+            && !isResizing
+        if joinButton.isHidden == showsJoin {
+            joinButton.isHidden = !showsJoin
+            needsLayout = true
+        }
         let showsPeekBadge = kind == .tab && peekPageURLString != nil && closeButton.isHidden && !isRenaming
-            && !showsShareTab
+            && !showsJoin && !showsShareTab
         if peekBadge.isHidden == showsPeekBadge {
             peekBadge.isHidden = !showsPeekBadge
             needsLayout = true
@@ -1192,6 +1243,58 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
         refreshTooltip()
         needsLayout = true
         needsDisplay = true
+    }
+}
+
+// MARK: - BrowserSidebarJoinButton
+
+/// A calendar row's Join: a small accent pill with its word, which joins the meeting's call.
+final class BrowserSidebarJoinButton: BrowserNativePressableView {
+    // MARK: Internal
+
+    override var fittingSize: NSSize {
+        let text = label.intrinsicContentSize
+        return NSSize(width: ceil(text.width) + 16, height: 20)
+    }
+
+    override var isFlipped: Bool { true }
+
+    // MARK: Private
+
+    private let label = BrowserNativeControls.label(
+        BrowserStrings.calendarJoin,
+        size: 11.5,
+        weight: .semibold,
+        color: .white,
+    )
+
+    init() {
+        super.init(frame: .zero)
+        cornerRadius = 6
+        fillColor = .controlAccentColor
+        addSubview(label)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(BrowserStrings.calendarJoin)
+        tooltipTitle = BrowserStrings.calendarJoinMeeting
+    }
+
+    @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layout() {
+        super.layout()
+        let text = label.intrinsicContentSize
+        label.frame = NSRect(
+            x: (bounds.width - text.width) / 2,
+            y: (bounds.height - text.height) / 2,
+            width: ceil(text.width),
+            height: ceil(text.height),
+        )
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        onClick(nil)
+        return true
     }
 }
 
