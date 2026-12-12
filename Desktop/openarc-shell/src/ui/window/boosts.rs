@@ -236,10 +236,8 @@ pub(crate) trait BoostsHost: Sized + 'static {
                 confirm: "Delete",
                 cancel: "Cancel",
                 suppression: None,
-                icon: Some("trash"),
-                destructive: true,
             };
-            if crate::ui::dialogs::confirm(cx, &question).await.0 {
+            if crate::ui::dialogs::confirm_removal(cx, &question, "trash").await.0 {
                 this.update(cx, |this, cx| {
                     this.remove_boost(&id, cx);
                     if this.boosts_state().editor.as_ref().is_some_and(|editor| editor.target.id == id) {

@@ -2128,8 +2128,6 @@ impl BrowserWindow {
                 confirm: "Change Profile",
                 cancel: "Cancel",
                 suppression: Some("Don’t ask again"),
-                icon: None,
-                destructive: false,
             };
             let (confirmed, suppressed) = crate::ui::dialogs::confirm(cx, &question).await;
             if !confirmed {

@@ -631,10 +631,8 @@ impl BrowserWindow {
                 confirm: &title,
                 cancel: &cancel,
                 suppression: None,
-                icon: Some("archivebox"),
-                destructive: true,
             };
-            if !crate::ui::dialogs::confirm(cx, &question).await.0 {
+            if !crate::ui::dialogs::confirm_removal(cx, &question, "archivebox").await.0 {
                 return;
             }
             if let Err(error) = store.clear_archive(boundary) {

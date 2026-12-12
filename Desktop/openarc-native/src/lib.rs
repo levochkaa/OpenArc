@@ -1751,6 +1751,11 @@ pub struct Confirmation<'a> {
     pub cancel: &'a str,
     /// The box that stops the question for good, when there is one.
     pub suppression: Option<&'a str>,
+}
+
+/// Presentation options are independent of what the question asks.
+#[derive(Clone, Copy, Default)]
+pub struct ConfirmationStyle<'a> {
     /// The symbol in the tile over the title (an SF Symbol name), when the question has one.
     pub icon: Option<&'a str>,
     /// The confirming button is red: the answer deletes something.
@@ -1759,7 +1764,7 @@ pub struct Confirmation<'a> {
 
 /// macOS: a warning sheet on `view`'s window (a modal alert while another sheet is up); `done` gets whether the
 /// first button was chosen and whether the box was ticked. An empty `cancel` shows the first button alone. Elsewhere
-/// `done` gets a yes at once.
+/// `done` gets a negative answer without showing anything.
 ///
 /// # Safety
 ///
@@ -1767,6 +1772,21 @@ pub struct Confirmation<'a> {
 pub unsafe fn confirm_sheet(
     view: *mut std::ffi::c_void,
     question: &Confirmation<'_>,
+    done: impl FnOnce(bool, bool) + 'static,
+) {
+    // SAFETY: the caller vouches for the same view.
+    unsafe { confirm_sheet_with_style(view, question, ConfirmationStyle::default(), done) }
+}
+
+/// As [`confirm_sheet`], with an optional symbol and a destructive button.
+///
+/// # Safety
+///
+/// `view` must be a live NSView.
+pub unsafe fn confirm_sheet_with_style(
+    view: *mut std::ffi::c_void,
+    question: &Confirmation<'_>,
+    style: ConfirmationStyle<'_>,
     done: impl FnOnce(bool, bool) + 'static,
 ) {
     #[cfg(target_os = "macos")]
@@ -1781,7 +1801,7 @@ pub unsafe fn confirm_sheet(
         let (title, message, confirm, cancel) =
             (text(question.title), text(question.message), text(question.confirm), text(question.cancel));
         let suppression = question.suppression.map(text);
-        let icon = question.icon.map(text);
+        let icon = style.icon.map(text);
         let done: Box<Box<dyn FnOnce(bool, bool)>> = Box::new(Box::new(done));
         // SAFETY: the caller vouches for `view`; the strings live through the call, which copies them; the box
         // comes back once through `finish`.
@@ -1794,7 +1814,7 @@ pub unsafe fn confirm_sheet(
                 cancel.as_ptr(),
                 suppression.as_ref().map_or(std::ptr::null(), |value| value.as_ptr()),
                 icon.as_ref().map_or(std::ptr::null(), |value| value.as_ptr()),
-                question.destructive,
+                style.destructive,
                 finish,
                 Box::into_raw(done).cast(),
             );
@@ -1802,8 +1822,8 @@ pub unsafe fn confirm_sheet(
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (view, question);
-        done(true, false);
+        let _ = (view, question, style);
+        done(false, false);
     }
 }
 

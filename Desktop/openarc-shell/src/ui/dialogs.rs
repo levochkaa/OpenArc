@@ -218,6 +218,23 @@ pub fn alert_then(
 /// where the question has one: whether it was confirmed and whether the box was ticked. On macOS a sheet on the
 /// window.
 pub async fn confirm(cx: &mut AsyncWindowContext, question: &openarc_native::Confirmation<'_>) -> (bool, bool) {
+    confirm_styled(cx, question, openarc_native::ConfirmationStyle::default()).await
+}
+
+/// A destructive confirmation keeps the same keyboard and fallback behavior as a plain question.
+pub async fn confirm_removal(
+    cx: &mut AsyncWindowContext,
+    question: &openarc_native::Confirmation<'_>,
+    icon: &str,
+) -> (bool, bool) {
+    confirm_styled(cx, question, openarc_native::ConfirmationStyle { icon: Some(icon), destructive: true }).await
+}
+
+async fn confirm_styled(
+    cx: &mut AsyncWindowContext,
+    question: &openarc_native::Confirmation<'_>,
+    style: openarc_native::ConfirmationStyle<'_>,
+) -> (bool, bool) {
     #[cfg(target_os = "macos")]
     {
         let Some(view) = cx.update(|window, _| crate::platform::native_view(window)).ok().flatten() else {
@@ -226,7 +243,7 @@ pub async fn confirm(cx: &mut AsyncWindowContext, question: &openarc_native::Con
         let (sender, receiver) = async_channel::bounded(1);
         // SAFETY: the window's view is live while the window is, and this runs on its thread outside any update.
         unsafe {
-            openarc_native::confirm_sheet(view, question, move |confirmed, suppressed| {
+            openarc_native::confirm_sheet_with_style(view, question, style, move |confirmed, suppressed| {
                 sender.try_send((confirmed, suppressed)).ok();
             });
         }
@@ -244,8 +261,8 @@ pub async fn confirm(cx: &mut AsyncWindowContext, question: &openarc_native::Con
             cancel: Some(buttons.len() - 1),
             buttons,
             suppression: question.suppression.map(str::to_owned),
-            icon: question.icon.map(str::to_owned),
-            destructive: question.destructive,
+            icon: style.icon.map(str::to_owned),
+            destructive: style.destructive,
             ..imp::Request::default()
         };
         let answer = imp::ask(cx, request).await;

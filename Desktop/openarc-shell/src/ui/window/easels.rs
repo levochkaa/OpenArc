@@ -106,10 +106,8 @@ impl BrowserWindow {
                 confirm: "Delete",
                 cancel: "Cancel",
                 suppression: None,
-                icon: Some("trash"),
-                destructive: true,
             };
-            if crate::ui::dialogs::confirm(cx, &question).await.0 {
+            if crate::ui::dialogs::confirm_removal(cx, &question, "trash").await.0 {
                 this.update_in(cx, |this, window, cx| this.delete_easel(&easel_id, window, cx)).ok();
             }
         })

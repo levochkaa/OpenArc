@@ -189,8 +189,6 @@ fn ask(title: &str, detail: &str, confirm: &str, cancel: Option<&str>, window: &
             confirm,
             cancel: cancel.unwrap_or(""),
             suppression: None,
-            icon: None,
-            destructive: false,
         };
         // SAFETY: the window's view is live while the window is.
         unsafe {
