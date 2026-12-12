@@ -183,12 +183,22 @@ private let defaultAISuggestionTitle = BrowserStrings.commandBarAskAI(BrowserAIS
     #expect(resolution?.resolvedURLString == "https://Google.co")
 }
 
-@Test func resolveRejectsExplicitHTTPURLWithSingleCharacterTopLevelDomain() throws {
+@Test func resolveOpensExplicitHTTPURLWhateverItsSuffix() {
     let resolver = BrowserNavigationResolver()
-    let resolution = try #require(resolver.resolve("https://Google.c"))
 
-    #expect(resolution.kind == .search)
-    #expect(queryValue(from: resolution.resolvedURLString, name: "q") == "https://Google.c")
+    for address in ["https://Google.c", "http://app.test/", "https://intranet/", "http://nas.lan:5000/"] {
+        let resolution = resolver.resolve(address)
+        #expect(resolution?.kind == .url)
+        #expect(resolution?.resolvedURLString == address)
+    }
+}
+
+@Test func resolveOpensPrivateNamesAndHostPortsOverHTTP() {
+    let resolver = BrowserNavigationResolver()
+
+    #expect(resolver.resolve("router.lan")?.resolvedURLString == "http://router.lan")
+    #expect(resolver.resolve("nas:5000")?.resolvedURLString == "http://nas:5000")
+    #expect(resolver.resolve("intranet")?.kind == .search)
 }
 
 @Test func resolveTreatsIPv4AddressAsURL() {

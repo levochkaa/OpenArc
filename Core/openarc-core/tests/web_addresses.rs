@@ -1,6 +1,7 @@
 //! Every function of `web` against `fixtures/web-addresses.json`: the answers of the Swift code the core
 //! replaced, recorded with Apple's Foundation, Network and the Public Suffix List. Android, Windows and Linux
-//! get the same answers as the Mac and iOS.
+//! get the same answers as the Mac and iOS. Typed `http(s)://` addresses with private hosts, private suffixes
+//! and `host:port` without a scheme have opened as addresses since; their cases record that.
 
 use openarc_core::web::display::{url_display_string, url_full_display_string};
 use openarc_core::web::domain::parse_host;

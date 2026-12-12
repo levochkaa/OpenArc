@@ -413,8 +413,8 @@
     {
       "displayText": "https://Google.c",
       "input": "https://Google.c",
-      "kind": "search",
-      "resolvedURLString": "https://www.google.com/search?q=https://Google.c"
+      "kind": "url",
+      "resolvedURLString": "https://Google.c"
     },
     {
       "displayText": "127.0.0.1:9222",
@@ -1056,13 +1056,13 @@
       "displayText": "a:1",
       "input": "a:1",
       "kind": "url",
-      "resolvedURLString": "a:1"
+      "resolvedURLString": "http://a:1"
     },
     {
       "displayText": "foo:123",
       "input": "foo:123",
       "kind": "url",
-      "resolvedURLString": "foo:123"
+      "resolvedURLString": "http://foo:123"
     },
     {
       "displayText": "foo.com:123",
@@ -1211,20 +1211,20 @@
     {
       "displayText": "my.server.internal",
       "input": "my.server.internal",
-      "kind": "search",
-      "resolvedURLString": "https://www.google.com/search?q=my.server.internal"
+      "kind": "url",
+      "resolvedURLString": "http://my.server.internal"
     },
     {
       "displayText": "router.lan",
       "input": "router.lan",
-      "kind": "search",
-      "resolvedURLString": "https://www.google.com/search?q=router.lan"
+      "kind": "url",
+      "resolvedURLString": "http://router.lan"
     },
     {
       "displayText": "nas.home.arpa",
       "input": "nas.home.arpa",
       "kind": "url",
-      "resolvedURLString": "https://nas.home.arpa"
+      "resolvedURLString": "http://nas.home.arpa"
     },
     {
       "displayText": "test.localhost",
@@ -1248,7 +1248,7 @@
       "displayText": "myhost:8080",
       "input": "myhost:8080",
       "kind": "url",
-      "resolvedURLString": "myhost:8080"
+      "resolvedURLString": "http://myhost:8080"
     },
     {
       "displayText": "myhost/path",
@@ -1651,6 +1651,72 @@
       "input": "\t",
       "kind": null,
       "resolvedURLString": null
+    },
+    {
+      "input": "http://app.test/",
+      "kind": "url",
+      "displayText": "http://app.test/",
+      "resolvedURLString": "http://app.test/"
+    },
+    {
+      "input": "https://intranet/",
+      "kind": "url",
+      "displayText": "https://intranet/",
+      "resolvedURLString": "https://intranet/"
+    },
+    {
+      "input": "http://wiki.corp/page",
+      "kind": "url",
+      "displayText": "http://wiki.corp/page",
+      "resolvedURLString": "http://wiki.corp/page"
+    },
+    {
+      "input": "https://my_service.docker:8443/",
+      "kind": "url",
+      "displayText": "https://my_service.docker:8443/",
+      "resolvedURLString": "https://my_service.docker:8443/"
+    },
+    {
+      "input": "http://nas.lan:5000",
+      "kind": "url",
+      "displayText": "http://nas.lan:5000",
+      "resolvedURLString": "http://nas.lan:5000"
+    },
+    {
+      "input": "app.test",
+      "kind": "url",
+      "displayText": "app.test",
+      "resolvedURLString": "http://app.test"
+    },
+    {
+      "input": "printer.home",
+      "kind": "url",
+      "displayText": "printer.home",
+      "resolvedURLString": "http://printer.home"
+    },
+    {
+      "input": "db.internal:5432",
+      "kind": "url",
+      "displayText": "db.internal:5432",
+      "resolvedURLString": "http://db.internal:5432"
+    },
+    {
+      "input": "intranet:8080/wiki",
+      "kind": "url",
+      "displayText": "intranet:8080/wiki",
+      "resolvedURLString": "http://intranet:8080/wiki"
+    },
+    {
+      "input": "tel:911",
+      "kind": "url",
+      "displayText": "tel:911",
+      "resolvedURLString": "tel:911"
+    },
+    {
+      "input": "intranet",
+      "kind": "search",
+      "displayText": "intranet",
+      "resolvedURLString": "https://www.google.com/search?q=intranet"
     }
   ],
   "search": [

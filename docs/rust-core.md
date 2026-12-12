@@ -21,7 +21,7 @@ engines and system services (Keychain, file pickers) stay native on each platfor
 
 What the core does today:
 
-- `web::navigation`: what the address bar does with typed text, an address or a search (`BrowserNavigationResolver`).
+- `web::navigation`: what the address bar does with typed text, an address or a search (`BrowserNavigationResolver`). Text with `http://` or `https://` always opens when its host is well-formed, public suffix or not (`https://intranet/`, `http://app.test/`). Without a scheme, a host with a port (`nas:5000`) and names under private suffixes (`.test`, `.example`, `.internal`, `.intranet`, `.lan`, `.corp`, `.home`, `.localdomain`, `.docker`, `.home.arpa`) are addresses and open over http, like local hosts; other text needs a public suffix.
 - `web::internal_urls`: `openarc://` pages and their `chrome://`, `arc://`, `dia://` aliases, and the addresses the
   Chrome engine loads and shows (`BrowserInternalURLNormalizer`, `BrowserChromeEngineInternalURLs`).
 - `instant_answers`: what the command bar's instant answers make of typed text: sums, unit conversions, currency, weather, flights and lookups, with the sums and conversions worked out ([page-tools.md](page-tools.md)).

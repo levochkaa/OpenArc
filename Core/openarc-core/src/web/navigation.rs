@@ -60,18 +60,28 @@ fn resolved_url(input: &str) -> Option<String> {
     if has_explicit_scheme(input) {
         let components = UrlComponents::parse(input)?;
         let scheme = components.scheme()?.to_lowercase();
-        if scheme.is_empty() || !is_valid_resolved_url(&components, &scheme, true) {
+        if scheme.is_empty() || components.string().is_none() {
+            return None;
+        }
+        // A typed scheme says the text is an address, so any well-formed host opens, public suffix or not:
+        // `http://intranet/`, `https://app.test/`, `http://nas.lan:5000/`.
+        if (scheme == "http" || scheme == "https") && !components.host().is_some_and(|host| is_typed_url_host(&host)) {
             return None;
         }
         return components.string();
     }
 
     let mut components = UrlComponents::parse(&format!("https://{input}"))?;
-    if !is_valid_resolved_url(&components, "https", false) {
+    // A port marks a host even without a dot: `nas:5000`.
+    let allow_single_label_host = components.port().is_some();
+    if !is_valid_resolved_url(&components, "https", allow_single_label_host) {
         return None;
     }
-    // Local servers rarely have a certificate, so typed local addresses use plain http, as other browsers do.
-    if components.host().is_some_and(is_local_host) {
+    // Local servers rarely have a certificate, so typed local and private-network addresses use plain http, as
+    // other browsers do.
+    if components.host().is_some_and(|host| is_local_host(host.clone()) || has_private_suffix(&host))
+        || allow_single_label_host && components.host().is_some_and(|host| !host.contains('.'))
+    {
         components.set_scheme("http");
     }
     components.string()
@@ -89,10 +99,23 @@ fn has_explicit_scheme(input: &str) -> bool {
     !is_likely_bare_host_port(candidate, remainder)
 }
 
-/// `localhost:3000` and `example.com:8080` are a host and a port, not a scheme.
+/// Schemes whose address is often only digits (`tel:911`), so `scheme:digits` stays that scheme.
+const DIGIT_SCHEMES: &[&str] = &["tel", "sms", "callto", "facetime", "facetime-audio", "fax", "geo", "urn", "news"];
+
+/// `localhost:3000`, `example.com:8080` and `nas:5000` are a host and a port, not a scheme.
 fn is_likely_bare_host_port(candidate: &str, remainder: &str) -> bool {
-    remainder.chars().next().is_some_and(char::is_numeric)
-        && (candidate.eq_ignore_ascii_case("localhost") || candidate.contains('.'))
+    let port: String = remainder.chars().take_while(char::is_ascii_digit).collect();
+    if port.is_empty() {
+        return false;
+    }
+    if candidate.eq_ignore_ascii_case("localhost") || candidate.contains('.') {
+        return true;
+    }
+    let rest = &remainder[port.len()..];
+    port.len() <= 5
+        && port.parse::<u32>().is_ok_and(|port| port <= 65_535)
+        && (rest.is_empty() || rest.starts_with(['/', '?', '#']))
+        && !DIGIT_SCHEMES.iter().any(|scheme| candidate.eq_ignore_ascii_case(scheme))
 }
 
 fn is_valid_resolved_url(components: &UrlComponents, scheme: &str, allow_single_label_host: bool) -> bool {
@@ -103,6 +126,19 @@ fn is_valid_resolved_url(components: &UrlComponents, scheme: &str, allow_single_
         return true;
     }
     components.host().is_some_and(|host| is_valid_web_host(&host, allow_single_label_host))
+}
+
+/// Suffixes no public suffix list has that name hosts on a private network or a developer's machine.
+const PRIVATE_SUFFIXES: &[&str] =
+    &["test", "example", "internal", "intranet", "lan", "corp", "home", "localdomain", "docker", "home.arpa"];
+
+fn has_private_suffix(host: &str) -> bool {
+    let lowered = host.to_lowercase();
+    PRIVATE_SUFFIXES.iter().any(|suffix| {
+        lowered.len() > suffix.len() + 1
+            && lowered.ends_with(suffix)
+            && lowered.as_bytes()[lowered.len() - suffix.len() - 1] == b'.'
+    })
 }
 
 fn is_valid_web_host(host: &str, allow_single_label_host: bool) -> bool {
@@ -121,11 +157,29 @@ fn is_valid_web_host(host: &str, allow_single_label_host: bool) -> bool {
     if (!allow_single_label_host && labels.len() < 2) || !labels.iter().all(|label| is_valid_domain_label(label)) {
         return false;
     }
-    if labels.len() == 1 {
+    if labels.len() == 1 || has_private_suffix(host) {
         return true;
     }
     parse_host(host.to_owned())
         .is_some_and(|parsed| parsed.registrable_domain.is_some() || parsed.public_suffix.eq_ignore_ascii_case(host))
+}
+
+/// A host typed after `http://` or `https://`: an IP address or dot-separated labels of letters, digits, `-`
+/// and `_` (container and service names), with an optional trailing dot.
+fn is_typed_url_host(host: &str) -> bool {
+    if is_local_host(host.to_owned()) {
+        return true;
+    }
+    let host = host.strip_suffix('.').unwrap_or(host);
+    !host.is_empty()
+        && host.split('.').all(|label| {
+            let bytes = label.as_bytes();
+            !bytes.is_empty()
+                && bytes.len() <= 63
+                && bytes[0] != b'-'
+                && bytes[bytes.len() - 1] != b'-'
+                && bytes.iter().all(|&byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+        })
 }
 
 fn is_valid_domain_label(label: &str) -> bool {
@@ -148,5 +202,30 @@ mod tests {
         assert_eq!(resolution.kind, CoreNavigationKind::Url);
         assert_eq!(resolution.display_text, "example.com");
         assert!(resolve_navigation("\u{200B}".to_owned(), CoreSearchEngine::Google).is_none());
+    }
+
+    fn resolved(input: &str) -> (CoreNavigationKind, String) {
+        let resolution = resolve_navigation(input.to_owned(), CoreSearchEngine::Google).unwrap();
+        (resolution.kind, resolution.resolved_url)
+    }
+
+    #[test]
+    fn a_typed_scheme_always_opens_the_address() {
+        for input in ["http://app.test/", "https://intranet/", "http://wiki.corp/a", "https://web_1.docker:8443/"] {
+            assert_eq!(resolved(input), (CoreNavigationKind::Url, input.to_owned()), "{input}");
+        }
+        assert_eq!(resolved("https://").0, CoreNavigationKind::Search);
+        assert_eq!(resolved("https://[invalid]/").0, CoreNavigationKind::Search);
+    }
+
+    #[test]
+    fn private_names_and_ports_open_over_http_without_a_scheme() {
+        assert_eq!(resolved("app.test"), (CoreNavigationKind::Url, "http://app.test".to_owned()));
+        assert_eq!(resolved("router.lan/admin"), (CoreNavigationKind::Url, "http://router.lan/admin".to_owned()));
+        assert_eq!(resolved("nas:5000"), (CoreNavigationKind::Url, "http://nas:5000".to_owned()));
+        assert_eq!(resolved("tel:911"), (CoreNavigationKind::Url, "tel:911".to_owned()));
+        assert_eq!(resolved("intranet").0, CoreNavigationKind::Search);
+        assert_eq!(resolved("foo.notatld").0, CoreNavigationKind::Search);
+        assert_eq!(resolved("example.com"), (CoreNavigationKind::Url, "https://example.com".to_owned()));
     }
 }
