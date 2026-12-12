@@ -1014,9 +1014,15 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   started with AppKit's frame and peaked within about 10 ms of it, settling some 60 ms sooner; close spanned 92 ms
   in both. Not measured again since the window animation became the system popover's own. Summarize streams Apple Intelligence's summary into
   Reader's head, or into a card over a page without an article, with the Mac app's prompt (**Apple Intelligence**
-  below; Notify Me and New Boost from Description open their sheets from `ui/window/page_extras.rs`). Left: on
-  Windows and Linux the panel shows without the Chrome engine's site
-  settings, DevTools or the native popover motion. AppKit's own popover fix from the comparison: its connection
+  below; Notify Me and New Boost from Description open their sheets from `ui/window/page_extras.rs`). On Windows and
+  Linux the Chrome engine's site settings show as on the Mac: the values Chrome remembered that differ from the
+  profile's default (`page_content_setting`), with camera and microphone read from Chrome too (the shell's prompts
+  answer Chrome's, which remembers them; the Mac keeps its own answers), and JavaScript and Cookies and Site Data
+  where the engine tells them (the core's `site_controls`; AppKit lists neither). The control file answered
+  `site-settings` on one line only, which once hid every row but the first; steps `site-settings-listed`
+  (Window Management Allowed, Notifications Blocked after the prompts), `-changed` (camera and JavaScript set from
+  the panel's menus, read back from the engine) and `-reset` pass on both. Left: on Windows and Linux DevTools and
+  the native popover motion. AppKit's own popover fix from the comparison: its connection
   chip cut the last letter of "Not Secure", and a popover shown again while it was still closing came back
   without its place in the accessibility tree (`BrowserNativePopover` now waits for the close to end).
 - The built-in blocker (`BrowserContentBlocking.swift`). GPUI: `content_blocking.rs` keeps the core's blocker with
@@ -2908,8 +2914,7 @@ Left on Windows and Linux, most valuable first: imported passwords and Chromium'
 (Windows' DPAPI key and `v10`, Linux's `v10`/`v11` keys, and a password store the import writes into); the Windows
 share window checked live; Capture of part
 of a page (its overlay must be a pop-up over the page); Open Page in WebKit and the engine per site (the preferences
-file has no dictionaries off the Mac); plugins (no sandbox for the host); the Chrome engine's site settings in the
-control center; Picture in Picture's own controls window;
+file has no dictionaries off the Mac); plugins (no sandbox for the host); Picture in Picture's own controls window;
 IME into pages; Wayland; the calling app's icon in the agent's pill; sound effects; file-type icons, Quick Look and
 "Open in <app>" in the downloads tray.
 

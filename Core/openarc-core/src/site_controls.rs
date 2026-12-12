@@ -60,8 +60,9 @@ impl SiteDarkMode {
 // MARK: - Site settings
 
 /// A setting the site control center lists for a site, in the order it lists them. Camera and microphone are the
-/// app's remembered answers, content blocking and Developer Mode its own features; the others are the engine's
-/// content settings.
+/// app's remembered answers (on Windows and Linux the Chrome engine's, which remembers them itself), content blocking
+/// and Developer Mode its own features; the others are the engine's content settings. JavaScript and cookies show
+/// where the engine tells them (the Chrome engine on Windows and Linux).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SiteSettingKind {
     ContentBlocking,
@@ -78,6 +79,8 @@ pub enum SiteSettingKind {
     LocalFonts,
     IdleDetection,
     AutoPictureInPicture,
+    JavaScript,
+    Cookies,
     DeveloperMode,
 }
 
@@ -94,7 +97,7 @@ pub enum SiteSettingValue {
 }
 
 impl SiteSettingKind {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 17] = [
         Self::ContentBlocking,
         Self::Camera,
         Self::Microphone,
@@ -109,6 +112,8 @@ impl SiteSettingKind {
         Self::LocalFonts,
         Self::IdleDetection,
         Self::AutoPictureInPicture,
+        Self::JavaScript,
+        Self::Cookies,
         Self::DeveloperMode,
     ];
 
@@ -129,6 +134,8 @@ impl SiteSettingKind {
             Self::LocalFonts => "localFonts",
             Self::IdleDetection => "idleDetection",
             Self::AutoPictureInPicture => "autoPictureInPicture",
+            Self::JavaScript => "javascript",
+            Self::Cookies => "cookies",
             Self::DeveloperMode => "developerMode",
         }
     }
@@ -158,17 +165,19 @@ impl SiteSettingKind {
             Self::LocalFonts => "textformat",
             Self::IdleDetection => "moon.zzz",
             Self::AutoPictureInPicture => "pip",
+            Self::JavaScript => "curlybraces",
+            Self::Cookies => "cylinder.split.1x2.fill",
             Self::DeveloperMode => "hammer",
         }
     }
 
-    /// The values its menu offers, in order; the engine has no Ask for pop-ups and sound.
+    /// The values its menu offers, in order; the engine has no Ask for pop-ups, sound, JavaScript and cookies.
     pub fn choices(self) -> &'static [SiteSettingValue] {
         use SiteSettingValue::*;
         match self {
             Self::ContentBlocking => &[Block, Allow],
             Self::DeveloperMode => &[On, Off],
-            Self::Popups | Self::Sound => &[Allow, Block],
+            Self::Popups | Self::Sound | Self::JavaScript | Self::Cookies => &[Allow, Block],
             _ => &[Allow, Block, Ask],
         }
     }
@@ -370,6 +379,32 @@ mod tests {
         assert!(SiteSettingKind::ContentBlocking.is_active(SiteSettingValue::Block));
         assert!(!SiteSettingKind::Location.is_active(SiteSettingValue::Ask));
         assert_eq!(SiteSettingKind::Sound.choices(), &[SiteSettingValue::Allow, SiteSettingValue::Block]);
+    }
+
+    #[test]
+    fn javascript_and_cookies_are_the_engine_s_and_list_before_developer_mode() {
+        let input = SiteSettingsInput {
+            camera: Some(false),
+            engine: vec![
+                (SiteSettingKind::Cookies, SiteSettingValue::Block),
+                (SiteSettingKind::JavaScript, SiteSettingValue::Block),
+            ],
+            developer_mode: Some(true),
+            ..SiteSettingsInput::default()
+        };
+        assert_eq!(
+            site_setting_rows(&input),
+            vec![
+                (SiteSettingKind::Camera, SiteSettingValue::Block),
+                (SiteSettingKind::JavaScript, SiteSettingValue::Block),
+                (SiteSettingKind::Cookies, SiteSettingValue::Block),
+                (SiteSettingKind::DeveloperMode, SiteSettingValue::On),
+            ]
+        );
+        assert_eq!(SiteSettingKind::JavaScript.engine_kind(), Some("javascript"));
+        assert_eq!(SiteSettingKind::Cookies.engine_kind(), Some("cookies"));
+        assert_eq!(SiteSettingKind::Camera.engine_kind(), None);
+        assert_eq!(SiteSettingKind::Cookies.choices(), &[SiteSettingValue::Allow, SiteSettingValue::Block]);
     }
 
     #[test]

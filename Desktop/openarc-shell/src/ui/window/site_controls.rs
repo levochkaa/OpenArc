@@ -718,6 +718,8 @@ fn setting_title(kind: SiteSettingKind) -> &'static str {
         SiteSettingKind::LocalFonts => "Fonts",
         SiteSettingKind::IdleDetection => "Idle Detection",
         SiteSettingKind::AutoPictureInPicture => "Automatic Picture in Picture",
+        SiteSettingKind::JavaScript => "JavaScript",
+        SiteSettingKind::Cookies => "Cookies and Site Data",
         SiteSettingKind::DeveloperMode => "Developer Mode",
     }
 }
@@ -881,6 +883,9 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
         let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
         let host = cx.entity().downgrade();
         let opened = cx.open_window(options, move |popup, cx| {
+            // Named, though it draws no title bar: a check captures the popover's window by it.
+            #[cfg(not(target_os = "macos"))]
+            popup.set_window_title("Site Controls");
             crate::platform::make_popover_window(popup);
             crate::platform::popover_material(popup, Some(tip_x), arrow(), Some(dark));
             crate::platform::attach_child_window(parent, popup);
@@ -1113,14 +1118,42 @@ pub(crate) fn site_setting_rows(
                 .collect()
         })
         .unwrap_or_default();
+    // Camera and microphone: the engine's own answers where it remembers them (the Chrome engine on Windows and
+    // Linux, whose prompts the shell answers), else the app's.
+    let media =
+        |kind: SiteSettingKind, permission| match page.and_then(|page| engine_media_value(engine, page, kind, url)) {
+            Some(value) => value.and_then(|value| match value {
+                SiteSettingValue::Allow => Some(true),
+                SiteSettingValue::Block => Some(false),
+                _ => None,
+            }),
+            None => remembered(permission),
+        };
     rules::site_setting_rows(&SiteSettingsInput {
         content_blocking: (blocks && developer_host.is_some())
             .then(|| openarc_core::content_blocking::content_blocking_is_allowed(blocking.clone(), url.to_owned())),
-        camera: remembered(openarc_core::site_permissions::CoreSitePermissionKind::Camera),
-        microphone: remembered(openarc_core::site_permissions::CoreSitePermissionKind::Microphone),
+        camera: media(SiteSettingKind::Camera, openarc_core::site_permissions::CoreSitePermissionKind::Camera),
+        microphone: media(
+            SiteSettingKind::Microphone,
+            openarc_core::site_permissions::CoreSitePermissionKind::Microphone,
+        ),
         engine: engine_values,
         developer_mode: developer_host.map(|host| rules::developer_mode_enabled(&developer_mode_hosts(), &host)),
     })
+}
+
+/// The engine's camera or microphone value for the site of `url`, when the engine remembers it (`None` where it
+/// does not): the value that differs from the profile's default, if one does.
+fn engine_media_value(
+    engine: &dyn PageEngine,
+    page: PageId,
+    kind: SiteSettingKind,
+    url: &str,
+) -> Option<Option<SiteSettingValue>> {
+    let name = kind.name();
+    let fallback = engine.content_setting(page, "", name)?;
+    let value = engine.content_setting(page, url, name)?;
+    Some(rules::engine_site_value(value, fallback))
 }
 
 /// Changes one of the site's settings, as the Mac app's `setSiteSetting(_:value:forURLString:)`.
@@ -1149,6 +1182,13 @@ pub(crate) fn set_site_setting(
         }
         SiteSettingKind::DeveloperMode => toggle_developer_mode(url, Some(value == SiteSettingValue::On)),
         SiteSettingKind::Camera | SiteSettingKind::Microphone => {
+            // The engine's own answer, where it remembers them.
+            if let Some(page) = page
+                && let Some(fallback) = engine.content_setting(page, "", kind.name())
+            {
+                engine.set_content_setting(page, url, kind.name(), rules::engine_value_to_store(value, fallback));
+                return;
+            }
             let Some(origin) = openarc_core::site_permissions::origin(url.to_owned()) else { return };
             let permission = if kind == SiteSettingKind::Camera {
                 CoreSitePermissionKind::Camera

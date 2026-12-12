@@ -1583,6 +1583,11 @@ std::optional<ContentSettingsType> ContentSettingsTypeOfKind(std::string_view ki
       {"localFonts", ContentSettingsType::LOCAL_FONTS},
       {"idleDetection", ContentSettingsType::IDLE_DETECTION},
       {"autoPictureInPicture", ContentSettingsType::AUTO_PICTURE_IN_PICTURE},
+      // Chrome remembers the camera and microphone answers of the shell's prompts itself (ShellPermissionPrompt).
+      {"camera", ContentSettingsType::MEDIASTREAM_CAMERA},
+      {"microphone", ContentSettingsType::MEDIASTREAM_MIC},
+      {"javascript", ContentSettingsType::JAVASCRIPT},
+      {"cookies", ContentSettingsType::COOKIES},
   };
   for (const auto& [name, type] : kKinds) {
     if (name == kind) {

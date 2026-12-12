@@ -1091,6 +1091,23 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         moved = held["x"] - found[0]
         return [] if 100 <= moved <= 140 else [f"the handle moved {moved:.0f} pt, not 120"]
 
+    def site_settings(name: str, *wanted: str):
+        def check(state: dict) -> list[str]:
+            listed = driver.command("site-settings").split("; ")
+            missing = [row for row in wanted if row not in listed]
+            if missing:
+                return [f"the site's settings are {listed!r}"]
+            driver.window_shot("Site Controls", name)
+            return []
+        return check
+
+    def site_settings_without(*kinds: str):
+        def check(state: dict) -> list[str]:
+            listed = driver.command("site-settings").split("; ")
+            left = [row for row in listed if row.split(" ")[0] in kinds]
+            return [f"the site's settings still list {left!r}"] if left else []
+        return check
+
     seen_alone: list[str] = []
 
     def open_tools_watched():
@@ -1177,6 +1194,18 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
          dict(permission=lambda text: "notifications" in (text or ""))),
         ("permission-blocked", lambda: driver.command("permission block"),
          dict(permission=None, shown="Notifications denied")),
+        # The site's own settings in the site control center: the answers Chrome remembered, then camera and
+        # JavaScript set from the panel's menus, read back from the engine.
+        ("site-settings-listed", lambda: (driver.command("action openarc::OpenExtensions"), time.sleep(1)),
+         site_settings("site-settings-listed", "windowmanagement allow", "notifications block")),
+        ("site-settings-closed", lambda: driver.key("Escape"), dict(shown="Notifications denied")),
+        ("site-settings-changed", lambda: (driver.command("site-setting camera allow"),
+                                           driver.command("site-setting javascript block"),
+                                           driver.command("action openarc::OpenExtensions"), time.sleep(1)),
+         site_settings("site-settings-changed", "camera allow", "javascript block", "notifications block")),
+        ("site-settings-reset", lambda: (driver.key("Escape"), driver.command("site-setting camera ask"),
+                                         driver.command("site-setting javascript allow")),
+         site_settings_without("camera", "javascript")),
         # A site's notification is the system's own, posted by the shell under OpenArc's name (no popup of Chrome's
         # shows), and a click on it shows the page's tab and runs the page's click handler. The site's own origin
         # blocked notifications above, so these run on the same pages at 127.0.0.1.

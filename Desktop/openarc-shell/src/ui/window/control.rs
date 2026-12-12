@@ -65,6 +65,10 @@
 //!                              between them (the frequency's place in the sheet's menu: hourly, every 6 hours, daily)
 //!   page-watch-check           checks every watch now as if its page had changed since its last check: what the model
 //!                              says is told in the system's notification
+//!   site-settings              the shown page's own settings as the site control center lists them, `kind value`
+//!                              each, `; ` between them
+//!   site-setting <kind> <allow|block|ask>
+//!                              sets one of them, as its menu in the site control center does
 //!   devtools-frame             the shown tab's docked Developer Tools as last laid out: `x y width height scale`, in
 //!                              the window's points from its top left, or `none`
 
@@ -496,6 +500,39 @@ impl BrowserWindow {
                 "ok".to_owned()
             }
             "devtools-frame" => self.docked_devtools_frame(window),
+            "site-settings" => {
+                let url = self.session.shown_tab().map(|tab| tab.url().to_owned()).unwrap_or_default();
+                super::site_controls::site_setting_rows(self.engine.as_ref(), self.shown_page_id(), &url)
+                    .iter()
+                    .map(|(kind, value)| format!("{} {value:?}", kind.name()).to_lowercase())
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            }
+            "site-setting" => {
+                use openarc_core::site_controls::{SiteSettingKind, SiteSettingValue};
+                let (kind, value) = argument.split_once(' ').unwrap_or((argument, ""));
+                let kind = SiteSettingKind::ALL.into_iter().find(|known| known.name().eq_ignore_ascii_case(kind));
+                let value = match value {
+                    "allow" => Some(SiteSettingValue::Allow),
+                    "block" => Some(SiteSettingValue::Block),
+                    "ask" => Some(SiteSettingValue::Ask),
+                    _ => None,
+                };
+                match (kind, value) {
+                    (Some(kind), Some(value)) => {
+                        let url = self.session.shown_tab().map(|tab| tab.url().to_owned()).unwrap_or_default();
+                        super::site_controls::set_site_setting(
+                            self.engine.as_ref(),
+                            self.shown_page_id(),
+                            kind,
+                            value,
+                            &url,
+                        );
+                        "ok".to_owned()
+                    }
+                    _ => format!("error: no setting {argument:?}"),
+                }
+            }
             "windows" => self.describe_windows(window, cx),
             "boosts" => self.control_boosts(),
             "edit-boost" => {

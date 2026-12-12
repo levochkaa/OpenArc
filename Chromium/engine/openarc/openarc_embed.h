@@ -289,8 +289,9 @@ typedef struct oa_chrome_api {
   double (*page_zoom_level)(oa_chrome_page_id page);
   void (*page_set_zoom_level)(oa_chrome_page_id page, double level);
   /// The page profile's content setting `kind` (location, notifications, clipboard, popups, sound,
-  /// automaticDownloads, midi, windowManagement, localFonts, idleDetection, autoPictureInPicture) for the site of
-  /// `url`, or the profile's default for an empty one, as Chromium's ContentSetting; -1 for an unknown kind.
+  /// automaticDownloads, midi, windowManagement, localFonts, idleDetection, autoPictureInPicture; an engine built
+  /// after version 11 also camera, microphone, javascript and cookies) for the site of `url`, or the profile's
+  /// default for an empty one, as Chromium's ContentSetting; -1 for an unknown kind.
   int (*page_content_setting)(oa_chrome_page_id page, const char* url, const char* kind);
   /// Sets it; 0 is the default.
   void (*page_set_content_setting)(oa_chrome_page_id page, const char* url, const char* kind, int value);
