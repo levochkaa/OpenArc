@@ -415,6 +415,14 @@ enum BrowserEaselContent: Codable, Equatable {
         }
     }
 
+    var image: BrowserEaselImage? {
+        if case .image(let image) = self {
+            image
+        } else {
+            nil
+        }
+    }
+
     var capture: BrowserEaselCapture? {
         if case .capture(let capture) = self {
             capture
@@ -1115,6 +1123,17 @@ enum BrowserEaselHandle: Equatable {
                 text.isTitle = document.objects[index].id == id
                 document.objects[index].content = .text(text)
             }
+        }
+    }
+
+    /// A picture's text description; an empty one removes it.
+    func setAltText(_ typed: String, of id: String) {
+        let altText = coreEaselAltText(typed: typed)
+        guard document.object(id)?.content.image.map({ $0.altText != altText }) == true else { return }
+        updateContent(of: id, actionName: BrowserStrings.easelUndoDescription) { content in
+            guard case .image(var image) = content else { return }
+            image.altText = altText
+            content = .image(image)
         }
     }
 

@@ -583,6 +583,22 @@ impl EaselEditor {
         });
     }
 
+    /// A picture's text description, as the core keeps one; an empty one removes it.
+    pub fn set_alt_text(&mut self, typed: &str, id: &str) {
+        let alt_text = core::easel_alt_text(typed.to_owned());
+        let changes = object(&self.document, id).is_some_and(
+            |object| matches!(&object.content, CoreEaselContent::Image { image } if image.alt_text != alt_text),
+        );
+        if !changes {
+            return;
+        }
+        self.update_content(id, "Text Description", |content| {
+            if let CoreEaselContent::Image { image } = content {
+                image.alt_text = alt_text;
+            }
+        });
+    }
+
     pub fn set_palette(&mut self, palette: CoreEaselPalette) {
         self.change("Color Palette", |document| document.palette = palette);
     }

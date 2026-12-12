@@ -638,6 +638,14 @@ impl BrowserWindow {
                     None => "error: the Easel was not drawn".to_owned(),
                 }
             }
+            // A picture's text description in the shown Easel: `<object id> <text>`, as Add Text Description… saves it.
+            "easel-describe" => {
+                let (id, text) = argument.split_once(' ').unwrap_or((argument, ""));
+                let editor =
+                    self.session.shown_tab().map(|tab| tab.id().to_owned()).and_then(|tab| self.easel_editor(&tab));
+                let Some(editor) = editor else { return "error: no Easel shows".to_owned() };
+                editor.update(cx, |editor, cx| editor.describe(id, text, cx))
+            }
             "engine" => {
                 use crate::engine::switching::{self, EngineKind};
                 let Some(kind) = EngineKind::from_key(argument) else {

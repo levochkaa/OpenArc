@@ -352,6 +352,17 @@ import WebKit
 
     override func acceptsFirstMouse(for _: NSEvent?) -> Bool { true }
 
+    // MARK: Accessibility
+
+    /// The canvas's pictures, texts, captures and link cards, back to front, for screen readers: a picture by its
+    /// text description.
+    override func accessibilityChildren() -> [Any]? {
+        let views = super.accessibilityChildren() ?? []
+        guard let editor else { return views }
+        let document = liveDocument ?? editor.document
+        return views + document.objects.compactMap { accessibilityElement(for: $0) }
+    }
+
     // MARK: Drawing
 
     override func draw(_ dirtyRect: NSRect) {
@@ -891,6 +902,53 @@ import WebKit
         }
         layoutAccessories()
         needsDisplay = true
+    }
+
+    /// Add or Edit Text Description…: a sheet with the picture's description; Save keeps what was typed, and an
+    /// empty field removes it.
+    func askForDescription(of id: String) {
+        guard let window, let image = editor?.document.object(id)?.content.image else { return }
+        let alert = NSAlert()
+        alert.messageText = BrowserStrings.easelDescriptionTitle
+        alert.informativeText = BrowserStrings.easelDescriptionMessage
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        field.placeholderString = BrowserStrings.easelDescriptionPlaceholder
+        field.stringValue = image.altText ?? ""
+        field.setAccessibilityIdentifier("browser.easel.description-field")
+        alert.accessoryView = field
+        alert.addButton(withTitle: BrowserStrings.easelDescriptionSave)
+        alert.addButton(withTitle: BrowserStrings.boostCancel)
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .alertFirstButtonReturn else { return }
+            editor?.setAltText(field.stringValue, of: id)
+            window.makeFirstResponder(self)
+        }
+    }
+
+    private func accessibilityElement(for object: BrowserEaselObject) -> NSAccessibilityElement? {
+        let element = NSAccessibilityElement()
+        switch object.content {
+        case .image(let image):
+            element.setAccessibilityRole(.image)
+            element.setAccessibilityLabel(image.altText ?? BrowserStrings.easelPicture)
+        case .capture(let capture):
+            element.setAccessibilityRole(.image)
+            element.setAccessibilityLabel(capture.title)
+        case .link(let link):
+            element.setAccessibilityRole(.link)
+            element.setAccessibilityLabel(link.title.isEmpty ? link.urlString : link.title)
+            element.setAccessibilityURL(URL(string: link.urlString))
+        case .text(let text) where !text.string.isEmpty:
+            element.setAccessibilityRole(.staticText)
+            element.setAccessibilityValue(text.string)
+        default:
+            return nil
+        }
+        element.setAccessibilityIdentifier("browser.easel.object.\(object.id)")
+        element.setAccessibilityParent(self)
+        element.setAccessibilityFrameInParentSpace(viewRect(object.frame))
+        return element
     }
 
     private func setTool(_ tool: BrowserEaselTool) {
@@ -1444,6 +1502,11 @@ import WebKit
         }
         if let text = object.content.text, !text.isTitle {
             BrowserNativeMenus.add(BrowserStrings.easelMakeTitle, to: menu) { [weak editor] in editor?.makeTitle(id) }
+            menu.addItem(.separator())
+        }
+        if let image = object.content.image {
+            let title = image.altText == nil ? BrowserStrings.easelAddDescription : BrowserStrings.easelEditDescription
+            BrowserNativeMenus.add(title, to: menu) { [weak self] in self?.askForDescription(of: id) }
             menu.addItem(.separator())
         }
         BrowserNativeMenus.add(BrowserStrings.easelBringToFront, to: menu) { [weak editor] in editor?.bringToFront(id) }

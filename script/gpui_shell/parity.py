@@ -1099,6 +1099,9 @@ def add_easel_fixture(session: Path) -> None:
              "The page's summary, which runs on for a while so that it takes more than one line of the card.",
              "card.png"),
         link(f"http://127.0.0.1:{PORT}/blue.html", "Blue", [[400, 360], [480, 340]], live=True),
+        # A picture with its text description, beside the title (`easel-picture-menu`).
+        {"frame": [[830, 20], [120, 70]], "content": {"image": {"_0": {"fileName": "card.png",
+                                                                       "altText": "Bands of color"}}}},
         # A live capture of the Orange tab's page, below the first screen: it starts gray and takes the page's
         # picture while the Easel shows and the page is open (`easel-live-capture`).
         {"frame": [[40, 900], [320, 200]], "content": {"capture": {"_0": {
@@ -1721,6 +1724,9 @@ SCENARIO: list[dict] = [
     {"name": "easel-card-menu", "menu": "browser.easel.canvas", "at": [416, 600, 40, 20], "right_click": True,
      "easel_fixture": True, "pointer": True},
     {"name": "easel-live-menu", "menu": "browser.easel.canvas", "at": [874, 390, 40, 16], "right_click": True,
+     "easel_fixture": True, "pointer": True},
+    # A picture's menu: Edit Text Description… for the fixture's described one.
+    {"name": "easel-picture-menu", "menu": "browser.easel.canvas", "at": [1140, 55, 20, 16], "right_click": True,
      "easel_fixture": True, "pointer": True},
     {"name": "easel-menus-done", "keys": ["escape"], "settle": 1.0, "easel_fixture": True},
     # The Easel's tab sent to a page by its address, then Back: the Easel again, its empty page first in the tab's

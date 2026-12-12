@@ -170,6 +170,46 @@ extension BrowserStrings {
         comment: "Easel text menu item: the text names the Easel.",
     )
 
+    static let easelAddDescription = NSLocalizedString(
+        "browser.easel.add_description",
+        comment: "Easel picture menu item: give the picture a text description.",
+    )
+
+    static let easelEditDescription = NSLocalizedString(
+        "browser.easel.edit_description",
+        comment: "Easel picture menu item: change the picture's text description.",
+    )
+
+    static let easelDescriptionTitle = NSLocalizedString(
+        "browser.easel.description_title",
+        comment: "Title of the sheet that asks for a picture's text description.",
+    )
+
+    static let easelDescriptionMessage = NSLocalizedString(
+        "browser.easel.description_message",
+        comment: "Explanation in the sheet that asks for a picture's text description.",
+    )
+
+    static let easelDescriptionPlaceholder = NSLocalizedString(
+        "browser.easel.description_placeholder",
+        comment: "Placeholder of the picture description field.",
+    )
+
+    static let easelDescriptionSave = NSLocalizedString(
+        "browser.easel.description_save",
+        comment: "Button that saves a picture's text description.",
+    )
+
+    static let easelUndoDescription = NSLocalizedString(
+        "browser.easel.undo_description",
+        comment: "Undo action name for changing a picture's text description.",
+    )
+
+    static let easelPicture = NSLocalizedString(
+        "browser.easel.picture",
+        comment: "Accessibility label of an Easel picture without a text description.",
+    )
+
     static let easelLiveCapture = NSLocalizedString(
         "browser.easel.live_capture",
         comment: "Easel capture menu item: refresh the picture from its open page while the Easel is shown.",

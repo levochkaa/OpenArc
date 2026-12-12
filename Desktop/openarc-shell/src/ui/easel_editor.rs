@@ -38,6 +38,7 @@ use crate::{
     notes::document::{byte_to_utf16, utf16_to_byte},
     platform::PageSurface,
     ui::{
+        settings::strings::t,
         symbols::{Weight, symbol},
         text_input, text_services,
         theme::{self, Theme},
@@ -2522,6 +2523,15 @@ impl EaselView {
                     items.push((live, MenuChoice::Live(!capture.is_live)));
                     items.push((MenuItem::separator(), MenuChoice::None));
                 }
+                if let CoreEaselContent::Image { image } = &object.content {
+                    let key = if image.alt_text.is_some() {
+                        "browser.easel.edit_description"
+                    } else {
+                        "browser.easel.add_description"
+                    };
+                    items.push((MenuItem::new(t(key), true), MenuChoice::Description));
+                    items.push((MenuItem::separator(), MenuChoice::None));
+                }
                 if editor::text_of(&object).is_some_and(|text| !text.is_title) {
                     items.push((MenuItem::new("Use as Easel Title", true), MenuChoice::MakeTitle));
                     items.push((MenuItem::separator(), MenuChoice::None));
@@ -2581,6 +2591,7 @@ impl EaselView {
             }
             MenuChoice::Live(live) => editor.set_live(live, id),
             MenuChoice::MakeTitle => editor.make_title(id),
+            MenuChoice::Description => return self.ask_for_description(id.to_owned(), window, cx),
             MenuChoice::BringToFront => editor.bring_to_front(id),
             MenuChoice::SendToBack => editor.send_to_back(id),
             MenuChoice::Delete => {
@@ -2597,6 +2608,60 @@ impl EaselView {
             MenuChoice::Guides(uses) => editor.set_uses_alignment_guides(uses),
         }
         self.saved(cx);
+    }
+
+    /// The control file's `easel-describe`: a picture's description as the sheet saves it; what it keeps now.
+    pub(crate) fn describe(&mut self, id: &str, text: &str, cx: &mut Context<Self>) -> String {
+        let Some(editor) = &mut self.editor else { return "error: no Easel".to_owned() };
+        editor.set_alt_text(text, id);
+        let kept = editor::object(&editor.document, id).and_then(|object| match &object.content {
+            CoreEaselContent::Image { image } => Some(image.alt_text.clone().unwrap_or_default()),
+            _ => None,
+        });
+        self.saved(cx);
+        kept.map_or_else(|| "error: no picture with that id".to_owned(), |text| format!("ok {text}"))
+    }
+
+    /// Add or Edit Text Description…: asks for the picture's description, as the Mac app's sheet; Save keeps what
+    /// was typed, and an empty field removes it.
+    pub(crate) fn ask_for_description(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(current) =
+            self.editor.as_ref().and_then(|editor| editor::object(&editor.document, &id)).and_then(|object| {
+                match &object.content {
+                    CoreEaselContent::Image { image } => Some(image.alt_text.clone().unwrap_or_default()),
+                    _ => None,
+                }
+            })
+        else {
+            return;
+        };
+        cx.spawn_in(window, async move |this, cx| {
+            let (title, placeholder, save) = (
+                t("browser.easel.description_title"),
+                t("browser.easel.description_placeholder"),
+                t("browser.easel.description_save"),
+            );
+            #[cfg(target_os = "macos")]
+            let typed = crate::ui::dialogs::name_prompt(cx, &title, &current, &placeholder, &save).await;
+            #[cfg(not(target_os = "macos"))]
+            let typed = crate::ui::dialogs::name_prompt_explained(
+                cx,
+                &title,
+                &t("browser.easel.description_message"),
+                &current,
+                &placeholder,
+                &save,
+            )
+            .await;
+            let Some(typed) = typed else { return };
+            this.update(cx, |this, cx| {
+                let Some(editor) = &mut this.editor else { return };
+                editor.set_alt_text(&typed, &id);
+                this.saved(cx);
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn show_share_menu(&mut self, position: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
@@ -3241,6 +3306,7 @@ enum MenuChoice {
     CopyLink(String),
     Live(bool),
     MakeTitle,
+    Description,
     BringToFront,
     SendToBack,
     Delete,
@@ -3469,6 +3535,48 @@ impl Render for EaselView {
                 live.surface.set_scale(zoom, cx);
             }
         }
+        // The pictures, texts, captures and link cards for screen readers, as AppKit's accessibility children: a
+        // picture by its text description. They draw nothing and take no clicks.
+        let readable: Vec<gpui::AnyElement> = self
+            .document()
+            .map(|document| {
+                document
+                    .objects
+                    .iter()
+                    .filter_map(|object| {
+                        let (role, label) = match &object.content {
+                            CoreEaselContent::Image { image } => {
+                                (Role::Image, image.alt_text.clone().unwrap_or_else(|| t("browser.easel.picture")))
+                            }
+                            CoreEaselContent::Capture { capture } => (Role::Image, capture.title.clone()),
+                            CoreEaselContent::Link { link } => (
+                                Role::Link,
+                                if link.title.is_empty() { link.url_string.clone() } else { link.title.clone() },
+                            ),
+                            CoreEaselContent::Text { text } if !text.string.is_empty() => {
+                                (Role::Label, text.string.clone())
+                            }
+                            _ => return None,
+                        };
+                        let rect = self.view_rect(object.frame);
+                        let id = SharedString::from(format!("browser.easel.object.{}", object.id));
+                        Some(
+                            div()
+                                .id(id.clone())
+                                .role(role)
+                                .accessibility_id(id)
+                                .aria_label(SharedString::from(label))
+                                .absolute()
+                                .left(rect.origin.x)
+                                .top(rect.origin.y)
+                                .w(rect.size.width)
+                                .h(rect.size.height)
+                                .into_any_element(),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         // Each live link card's page, under its bar.
         let live_pages: Vec<gpui::AnyElement> = self
             .document()
@@ -3662,6 +3770,7 @@ impl Render for EaselView {
                                 .absolute()
                                 .inset_0(),
                             )
+                            .children(readable)
                             .children(live_pages)
                             .when(typing, |content| {
                                 content.child(div().absolute().size(px(1.)).track_focus(&self.text_focus))

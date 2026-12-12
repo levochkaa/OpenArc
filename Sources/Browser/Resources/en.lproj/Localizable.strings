@@ -1453,6 +1453,14 @@
 "browser.easel.duplicate" = "Duplicate";
 "browser.easel.delete_object" = "Delete";
 "browser.easel.make_title" = "Use as Easel Title";
+"browser.easel.add_description" = "Add Text Description…";
+"browser.easel.edit_description" = "Edit Text Description…";
+"browser.easel.description_title" = "Text Description";
+"browser.easel.description_message" = "Describe the picture for people who can’t see it. Screen readers read it out, and an exported web page shows it when the picture doesn’t load.";
+"browser.easel.description_placeholder" = "What the picture shows";
+"browser.easel.description_save" = "Save";
+"browser.easel.undo_description" = "Text Description";
+"browser.easel.picture" = "Picture";
 "browser.easel.live_capture" = "Update from the Page";
 "browser.easel.open_page" = "Open Page";
 "browser.easel.copy_page_link" = "Copy Page Link";

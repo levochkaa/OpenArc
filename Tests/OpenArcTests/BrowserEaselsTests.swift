@@ -985,3 +985,27 @@ import WebKit
         #expect(labels.map(\.stringValue) == [BrowserStrings.easelMissing])
     }
 }
+
+// MARK: - BrowserEaselDescriptionTests
+
+@MainActor struct BrowserEaselDescriptionTests {
+    @Test func aPictureKeepsItsDescriptionAsOneParagraphAndUndoTakesItBack() throws {
+        var document = BrowserEaselDocument.new(id: "e", title: "Trip")
+        let picture = BrowserEaselObject(
+            frame: CGRect(x: 0, y: 200, width: 100, height: 100),
+            content: .image(BrowserEaselImage(fileName: "p.png")),
+        )
+        document.objects.append(picture)
+        let editor = BrowserEaselEditor(document: document)
+        editor.setAltText("  A red\n barn ", of: picture.id)
+        #expect(editor.document.object(picture.id)?.content.image?.altText == "A red barn")
+        editor.setAltText(" ", of: picture.id)
+        #expect(editor.document.object(picture.id)?.content.image?.altText == nil)
+        editor.undoManager.undo()
+        #expect(editor.document.object(picture.id)?.content.image?.altText == "A red barn")
+        // A text has no description to set.
+        let title = try #require(editor.document.titleObject)
+        editor.setAltText("Words", of: title.id)
+        #expect(editor.document.object(title.id) == title)
+    }
+}

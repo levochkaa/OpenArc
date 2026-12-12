@@ -2213,8 +2213,12 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   arrow ends dragged, arrows and Shift-arrows moving by 1 and 10 points, Delete, Return to type, Escape; a pinch
   zooms the canvas from 1× to 4× around the pinch, scrolling both ways. The color picker over a selected shape and
   the text menu (+, Aa, −) beside selected text; the object menu (Open <site>, Show Live Page, Open Page, Copy
-  Page Link, Update from the Page, Use as Easel Title, Bring to Front, Send to Back, Delete, Cut, Copy, Paste,
-  Duplicate) and the canvas menu (Paste, Color Palette, Use Alignment Guides). Every change is one
+  Page Link, Update from the Page, Add or Edit Text Description… on a picture, Use as Easel Title, Bring to Front,
+  Send to Back, Delete, Cut, Copy, Paste, Duplicate) and the canvas menu (Paste, Color Palette, Use Alignment
+  Guides). A picture's text description (`altText`, the core's `easel_alt_text`: one paragraph, at most 1,000
+  characters, empty removes it) is asked in the shell's name prompt (with the Mac app's explanation on Windows and
+  Linux), and the canvas lists its pictures (by their description), texts, captures and link cards to AccessKit as
+  the Mac app's canvas lists them to VoiceOver (`browser.easel.object.<id>`). Every change is one
   undo step (⌘Z, ⇧⌘Z; typing has its own while it lasts) and is saved at once. File ▸ New Easel, ⌃⇧E and the +
   menu pin a tab after the Space's last pinned tab with the title selected to type; the row takes the Easel's title
   and its symbol, a rename of the row renames the Easel; Window ▸ View Easels… opens the Library's Easels.
