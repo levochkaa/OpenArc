@@ -529,9 +529,9 @@ impl BrowserWindow {
         );
         // How many tabs of the window have their Developer Tools docked beside the page.
         let extras = format!("{extras},\"devtools_docked\":{}", self.docked_devtools_count());
+        let extras = format!("{extras},\"web_app_installable\":{}", self.can_install_site());
         // The agent's pill while an agent acts in the window: who it names.
         let extras = format!(
-        let extras = format!("{extras},\"web_app_installable\":{}", self.can_install_site());
             "{extras},\"agent\":{}",
             optional(
                 crate::agent::presence(cx.entity_id(), cx)
