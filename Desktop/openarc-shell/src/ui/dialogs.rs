@@ -64,6 +64,28 @@ pub async fn name_prompt(
     }
 }
 
+/// Windows and Linux: [`name_prompt`] with `message` under the title, as the Mac's sheets that explain the name.
+#[cfg(not(target_os = "macos"))]
+pub async fn name_prompt_explained(
+    cx: &mut AsyncWindowContext,
+    title: &str,
+    message: &str,
+    value: &str,
+    placeholder: &str,
+    confirm: &str,
+) -> Option<String> {
+    let request = imp::Request {
+        title: title.to_owned(),
+        message: message.to_owned(),
+        field: Some((value.to_owned(), placeholder.to_owned())),
+        buttons: vec![confirm.to_owned(), "Cancel".to_owned()],
+        cancel: Some(1),
+        ..imp::Request::default()
+    };
+    let answer = imp::ask(cx, request).await;
+    (answer.button == Some(0)).then_some(answer.text)
+}
+
 /// Asks for an address with `confirm`, Cancel and `remove` where `place` puts it, the field showing `placeholder`
 /// while empty; `None` when cancelled.
 pub async fn link_prompt(

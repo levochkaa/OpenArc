@@ -121,9 +121,10 @@ impl BrowserWindow {
             .unwrap_or_else(|| openarc_core::profiles::display_name(&profile, ""));
         let page_url = metadata.source_page_url.clone();
         cx.spawn_in(window, async move |_, cx| {
-            let chosen = crate::ui::dialogs::name_prompt(
+            let chosen = crate::ui::dialogs::name_prompt_explained(
                 cx,
                 &t("browser.web_app.install_prompt.title"),
+                &t("browser.web_app.install_prompt.message"),
                 &name,
                 &title,
                 &t("browser.web_app.install_prompt.install"),

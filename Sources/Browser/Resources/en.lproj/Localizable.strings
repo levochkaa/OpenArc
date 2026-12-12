@@ -447,11 +447,16 @@
 "browser.web_app.always_show_full_urls" = "Always Show Full URLs";
 "browser.web_app.install_prompt.title" = "Install Site as App";
 "browser.web_app.install_prompt.message" = "Choose the name that will appear in Applications and the Dock.";
+"browser.web_app.install_prompt.message.windows" = "Choose the name that will appear in Start and on the taskbar.";
+"browser.web_app.install_prompt.message.linux" = "Choose the name that will appear among your applications.";
 "browser.web_app.install_prompt.install" = "Install";
 "browser.web_app.operation_failed.title" = "Web App Error";
 "browser.web_app.uninstall_prompt.title" = "Uninstall Web App?";
 "browser.web_app.uninstall_prompt.message" = "Move %@ to the Trash? Its separate browsing data will remain on this Mac.";
+"browser.web_app.uninstall_prompt.message.windows" = "Move %@ to the Recycle Bin? Its separate browsing data will remain on this computer.";
+"browser.web_app.uninstall_prompt.message.linux" = "Move %@ to the Trash? Its separate browsing data will remain on this computer.";
 "browser.web_app.uninstall_prompt.uninstall" = "Move to Trash";
+"browser.web_app.uninstall_prompt.uninstall.windows" = "Uninstall";
 "browser.web_app.info.installed_with" = "Installed with OpenArc";
 "browser.web_app.info.done_action" = "Done";
 "browser.web_app.error.applications_directory_unavailable" = "Your Applications folder is unavailable.";
