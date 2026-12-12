@@ -118,6 +118,7 @@ impl Startup {
             crate::easels::set_directory(session.join("Easels"));
             ui::window::windows::set_records_file(session.join("windows.json"));
         }
+        ui::settings::prefs::publish_download_directory();
         let web_app = openarc_core::web_apps::web_app_bundle_configuration(&options.args);
         let storage: Option<Rc<dyn SessionStorage>> =
             if web_app.is_some() { None } else { options.session_directory.as_deref() }.and_then(|directory| {

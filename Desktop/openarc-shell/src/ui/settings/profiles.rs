@@ -40,38 +40,30 @@ pub(super) fn render(
     let mut sections = vec![
         controls::text(t("browser.settings.profiles.intro"), 13., FontWeight::NORMAL, colors.secondary)
             .into_any_element(),
-        controls::section(t("browser.settings.profiles"), profile_rows(colors), colors).into_any_element(),
+        controls::section(t("browser.settings.profiles"), profile_rows(colors, cx), colors).into_any_element(),
     ];
     if let Some(message) = &view.profile_message {
         sections.push(controls::text(message.clone(), 12., FontWeight::NORMAL, colors.secondary).into_any_element());
     }
+    sections.push(div().flex().flex_row().child(new_profile).into_any_element());
+    let profile = settings_profile(view);
+    if let Some(picker) = settings_profile_picker(&profile, colors, window, cx) {
+        sections.push(picker);
+    }
     sections.extend([
-        div().flex().flex_row().child(new_profile).into_any_element(),
-        controls::section(t("browser.settings.search"), search_rows(colors, window), colors).into_any_element(),
-        controls::section(t("browser.settings.site_search"), site_search_rows(view, colors, window, cx), colors)
-            .into_any_element(),
-        controls::section(t("browser.settings.temporary_tabs.title"), temporary_tab_rows(colors, window, cx), colors)
+        controls::section(t("browser.settings.search"), search_rows(&profile, colors, window), colors)
             .into_any_element(),
         controls::section(
             t("browser.settings.new_documents.title"),
-            vec![string_picker(
-                "new-documents-app",
-                "browser.settings.new_documents.app",
-                None,
-                key::NEW_DOCUMENTS_APP,
-                &[
-                    ("googleDocs", "browser.new_documents_app.google_docs"),
-                    ("word", "browser.new_documents_app.word"),
-                    ("notion", "browser.new_documents_app.notion"),
-                ],
-                "googleDocs",
-                colors,
-                window,
-            )],
+            vec![new_documents_row(&profile, colors, window)],
             colors,
         )
         .into_any_element(),
-        controls::section(t("browser.settings.downloads"), vec![download_location_row(colors)], colors)
+        controls::section(t("browser.settings.downloads"), vec![download_location_row(&profile, colors)], colors)
+            .into_any_element(),
+        controls::section(t("browser.settings.site_search"), site_search_rows(view, colors, window, cx), colors)
+            .into_any_element(),
+        controls::section(t("browser.settings.temporary_tabs.title"), temporary_tab_rows(colors, window, cx), colors)
             .into_any_element(),
         controls::section(t("browser.settings.addresses"), address_rows(colors), colors).into_any_element(),
         controls::section(t("browser.settings.cards"), card_rows(colors), colors).into_any_element(),
@@ -104,6 +96,108 @@ pub(super) fn render(
     sections
 }
 
+/// The profile whose search engine, new-documents app and download folder the tab shows: the one picked while it
+/// exists, else the active one, else the window's (`settingsProfileID`).
+fn settings_profile(view: &SettingsWindow) -> String {
+    let profiles = crate::profiles::profiles();
+    let exists = |directory: &String| profiles.iter().any(|profile| profile.directory_name == *directory);
+    view.settings_profile
+        .clone()
+        .filter(exists)
+        .or_else(|| Some(prefs::active_profile()).filter(exists))
+        .unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned())
+}
+
+/// With more than one profile, picks whose settings the sections below show (`settingsProfileSection`).
+fn settings_profile_picker(
+    shown: &str,
+    colors: &Colors,
+    window: &Window,
+    cx: &mut Context<SettingsWindow>,
+) -> Option<AnyElement> {
+    let profiles = crate::profiles::profiles();
+    if profiles.len() < 2 {
+        return None;
+    }
+    let titles: Vec<String> = profiles.iter().map(crate::profiles::name).collect();
+    let selected = profiles.iter().position(|profile| profile.directory_name == shown);
+    let directories: Vec<String> = profiles.iter().map(|profile| profile.directory_name.clone()).collect();
+    let this = cx.entity().downgrade();
+    let picker = controls::popup(
+        "browser.settings.profile-settings.profile",
+        t("browser.settings.profile_settings.profile"),
+        titles,
+        selected,
+        true,
+        colors,
+        window,
+        move |index, _, cx| {
+            let Some(directory) = directories.get(index).cloned() else { return };
+            this.update(cx, |view, cx| {
+                view.settings_profile = Some(directory);
+                cx.notify();
+            })
+            .ok();
+        },
+    );
+    let row = controls::setting_row(
+        None,
+        t("browser.settings.profile_settings.profile"),
+        Some(t("browser.settings.profile_settings.detail")),
+        picker,
+        colors,
+    );
+    Some(controls::card(vec![row.into_any_element()], colors).into_any_element())
+}
+
+/// A pop-up of one of the profile's own settings.
+#[allow(clippy::too_many_arguments)]
+fn profile_picker(
+    id: &str,
+    title_key: &str,
+    profile: &str,
+    options: &[(&str, &str)],
+    current: &str,
+    colors: &Colors,
+    window: &Window,
+    set: fn(&mut openarc_core::profile_settings::CoreProfileSettings, String),
+) -> AnyElement {
+    let profile = profile.to_owned();
+    let values: Vec<&str> = options.iter().map(|(value, _)| *value).collect();
+    let selected = values.iter().position(|value| *value == current).or(Some(0));
+    picker(
+        id,
+        title_key,
+        None,
+        options.iter().map(|(value, title)| ((*value).to_owned(), t(title))).collect(),
+        selected,
+        true,
+        colors,
+        window,
+        move |value, cx| {
+            prefs::update_profile_settings(&profile, |settings| set(settings, value.to_owned()));
+            refresh(cx);
+        },
+    )
+}
+
+fn new_documents_row(profile: &str, colors: &Colors, window: &Window) -> AnyElement {
+    profile_picker(
+        "new-documents-app",
+        "browser.settings.new_documents.app",
+        profile,
+        &[
+            ("googleDocs", "browser.new_documents_app.google_docs"),
+            ("word", "browser.new_documents_app.word"),
+            ("notion", "browser.new_documents_app.notion"),
+        ],
+        &prefs::profile_settings(profile).new_documents_app,
+        colors,
+        window,
+        |settings, value| settings.new_documents_app = value,
+    )
+}
+
 /// The next free "Profile N", as the core names a profile made without a name.
 fn next_profile_name() -> String {
     let taken: Vec<String> = crate::profiles::profiles().iter().map(crate::profiles::name).collect();
@@ -117,13 +211,10 @@ fn profile_store() -> Option<std::sync::Arc<CoreProfileStore>> {
 /// Whether a profile is in use by a Space of an open window, so it cannot go.
 fn profile_in_use(directory: &str, cx: &App) -> bool {
     directory == crate::profiles::WINDOW_PROFILE
-        || crate::ui::window::windows::front_spaces(cx)
-            .0
-            .iter()
-            .any(|space| space.profile_directory.as_deref() == Some(directory))
+        || crate::ui::window::windows::uses_profile(directory, cx)
 }
 
-fn profile_rows(colors: &Colors) -> Vec<AnyElement> {
+fn profile_rows(colors: &Colors, cx: &App) -> Vec<AnyElement> {
     let icon = symbols::symbol("person.crop.circle", 13., Weight::Regular);
     crate::profiles::profiles()
         .into_iter()
@@ -203,14 +294,16 @@ fn profile_rows(colors: &Colors) -> Vec<AnyElement> {
                 controls::button(
                     format!("browser.settings.profile.delete.{directory}"),
                     t("browser.settings.profiles.delete"),
-                    !current && directory != crate::profiles::WINDOW_PROFILE,
+                    !profile_in_use(&directory, cx),
                     colors,
                     move |_, cx| {
                         if profile_in_use(&deleted, cx) {
                             return;
                         }
                         if let Some(store) = profile_store() {
-                            store.delete_profile(deleted.clone());
+                            if store.delete_profile(deleted.clone()) {
+                                prefs::remove_profile_settings(&deleted);
+                            }
                             crate::profiles::refresh();
                         }
                         refresh(cx);
@@ -263,29 +356,38 @@ fn back_up(directory: &str, name: &str, cx: &mut App) {
     .detach();
 }
 
-fn search_rows(colors: &Colors, window: &Window) -> Vec<AnyElement> {
+fn search_rows(profile: &str, colors: &Colors, window: &Window) -> Vec<AnyElement> {
     let ai_default =
         if prefs::text(key::SEARCH_ENGINE).as_deref() == Some("perplexity") { "perplexity" } else { "chatGPT" };
-    vec![
-        string_picker(
-            "search-engine",
-            "browser.settings.search_engine",
-            None,
-            key::SEARCH_ENGINE,
-            prefs::SEARCH_ENGINES,
-            "google",
-            colors,
-            window,
-        ),
-        toggle(
-            "search-suggestions",
-            "browser.settings.search_suggestions",
-            None,
-            key::SEARCH_SUGGESTIONS,
+    let settings = prefs::profile_settings(profile);
+    let suggestions = {
+        let profile = profile.to_owned();
+        let title = t("browser.settings.search_suggestions");
+        let control = controls::switch(
+            "browser.settings.search-suggestions",
+            title.clone(),
+            settings.search_suggestions,
             true,
             colors,
-            |_, _| {},
+            move |on, _, cx| {
+                prefs::update_profile_settings(&profile, |settings| settings.search_suggestions = on);
+                refresh(cx);
+            },
+        );
+        controls::setting_row(Some("search-suggestions"), title, None, control, colors).into_any_element()
+    };
+    vec![
+        profile_picker(
+            "search-engine",
+            "browser.settings.search_engine",
+            profile,
+            prefs::SEARCH_ENGINES,
+            &settings.search_engine,
+            colors,
+            window,
+            |settings, value| settings.search_engine = value,
         ),
+        suggestions,
         toggle(
             "instant-answers",
             "browser.settings.instant_answers",
@@ -658,14 +760,16 @@ fn temporary_tab_rows(colors: &Colors, window: &Window, cx: &mut Context<Setting
     vec![picker, controls::note(t("browser.settings.temporary_tabs.description"), colors)]
 }
 
-/// The download folder: the chosen one while it exists, else Downloads (`BrowserDownloadLocation`).
-fn download_folder() -> (String, bool) {
-    let (folder, custom) = crate::ui::downloads::folder();
+/// The profile's download folder: the chosen one while it exists, else Downloads (`BrowserDownloadLocation`).
+fn download_folder(profile: &str) -> (String, bool) {
+    let (folder, custom) = crate::ui::downloads::folder_of(profile);
     (folder.to_string_lossy().into_owned(), custom)
 }
 
-fn download_location_row(colors: &Colors) -> AnyElement {
-    let (folder, custom) = download_folder();
+fn download_location_row(profile: &str, colors: &Colors) -> AnyElement {
+    let (folder, custom) = download_folder(profile);
+    let profile = profile.to_owned();
+    let reset_profile = profile.clone();
     let home = crate::ui::downloads::home().to_string_lossy().into_owned();
     let shown = match folder.strip_prefix(&home) {
         Some(rest) if !home.is_empty() => format!("~{rest}"),
@@ -685,8 +789,8 @@ fn download_location_row(colors: &Colors) -> AnyElement {
             t("browser.settings.download_location.reset"),
             true,
             colors,
-            |_, cx| {
-                prefs::set_text(key::DOWNLOAD_DIRECTORY, None);
+            move |_, cx| {
+                prefs::update_profile_settings(&reset_profile, |settings| settings.download_directory.clear());
                 refresh(cx);
             },
         ));
@@ -698,12 +802,13 @@ fn download_location_row(colors: &Colors) -> AnyElement {
         colors,
         move |_, cx| {
             let start = folder.clone();
+            let profile = profile.clone();
             cx.defer(move |cx| {
                 if let Some(path) = openarc_native::settings::choose_directory(
                     &start,
                     Some(&t("browser.settings.download_location.choose")),
                 ) {
-                    prefs::set_text(key::DOWNLOAD_DIRECTORY, Some(&path));
+                    prefs::update_profile_settings(&profile, |settings| settings.download_directory = path);
                 }
                 refresh(cx);
             });

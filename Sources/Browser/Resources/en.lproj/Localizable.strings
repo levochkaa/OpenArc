@@ -670,6 +670,8 @@
 "browser.settings.passwords" = "Passwords";
 "browser.settings.passwords.intro" = "Copying or editing a password asks for Touch ID or your Mac’s password once, until you leave this tab.";
 "browser.settings.passwords.profile" = "Profile";
+"browser.settings.profile_settings.profile" = "Settings for";
+"browser.settings.profile_settings.detail" = "Each profile has its own search engine, new documents app, and download folder.";
 "browser.settings.search" = "Search";
 "browser.settings.search_engine" = "Search Engine";
 "browser.settings.search_engine.google" = "Google";

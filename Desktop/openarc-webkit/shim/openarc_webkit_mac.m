@@ -195,7 +195,7 @@ static NSString* SafariApplicationName(void) {
 /// Where downloads go, as the Mac app's `BrowserDownloadLocation`: the folder chosen in Settings while it exists,
 /// else the user's Downloads folder.
 static NSString* DownloadDirectory(void) {
-  NSString* custom = [NSUserDefaults.standardUserDefaults stringForKey:@"browser.settings.downloadDirectoryPath"];
+  NSString* custom = [NSUserDefaults.standardUserDefaults stringForKey:@"browser.session.downloadDirectory"];
   BOOL isDirectory = NO;
   if (custom.length && [NSFileManager.defaultManager fileExistsAtPath:custom isDirectory:&isDirectory] && isDirectory) {
     return custom;

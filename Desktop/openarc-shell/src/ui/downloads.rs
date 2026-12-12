@@ -22,12 +22,16 @@ pub fn home() -> std::path::PathBuf {
     std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(Into::into).unwrap_or_default()
 }
 
-/// The folder downloads go to: the one chosen in Settings while it exists, else Downloads in the home folder (the
-/// Mac app's `BrowserDownloadLocation`), and whether Settings chose it.
+/// The folder downloads go to: the one the active profile chose in Settings while it exists, else Downloads in the
+/// home folder (the Mac app's `BrowserDownloadLocation`), and whether Settings chose it.
 pub fn folder() -> (std::path::PathBuf, bool) {
-    match openarc_native::defaults_string(None, "browser.settings.downloadDirectoryPath")
-        .filter(|path| !path.is_empty() && std::path::Path::new(path).is_dir())
-    {
+    folder_of(&crate::ui::settings::prefs::active_profile())
+}
+
+/// A profile's download folder, and whether Settings chose it.
+pub fn folder_of(profile: &str) -> (std::path::PathBuf, bool) {
+    let chosen = crate::ui::settings::prefs::profile_settings(profile).download_directory;
+    match Some(chosen).filter(|path| !path.is_empty() && std::path::Path::new(path).is_dir()) {
         Some(path) => (path.into(), true),
         None => (home().join("Downloads"), false),
     }

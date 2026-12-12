@@ -590,7 +590,7 @@ impl CommandBar {
     /// searches the typed text there from now on; a search chosen is searched again.
     fn show_search_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         use crate::ui::settings::{
-            prefs::{self, SEARCH_ENGINES, key},
+            prefs::{self, SEARCH_ENGINES},
             strings::t,
         };
         use openarc_native::MenuItem;
@@ -598,12 +598,8 @@ impl CommandBar {
             return;
         }
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
-        let current = prefs::choice(
-            key::SEARCH_ENGINE,
-            &SEARCH_ENGINES.iter().map(|(value, _)| *value).collect::<Vec<_>>(),
-            "google",
-        )
-        .to_owned();
+        let profile = prefs::active_profile();
+        let current = prefs::profile_settings(&profile).search_engine;
         let mut items = vec![MenuItem::header(t("browser.command_bar.search_engine_section"))];
         items.extend(
             SEARCH_ENGINES
@@ -624,7 +620,9 @@ impl CommandBar {
             let Some(chosen) = anchor.show(cx, position, &items).await else { return };
             this.update(cx, |this, cx| {
                 if let Some((value, _)) = chosen.checked_sub(1).and_then(|index| SEARCH_ENGINES.get(index)) {
-                    prefs::set_text(key::SEARCH_ENGINE, Some(value));
+                    prefs::update_profile_settings(&profile, |settings| {
+                        settings.search_engine = (*value).to_owned();
+                    });
                     let query = this.query(cx);
                     cx.emit(CommandBarEvent::QueryChanged(query));
                 } else if let Some(text) = chosen.checked_sub(engines + 3).and_then(|index| recent.get(index)) {

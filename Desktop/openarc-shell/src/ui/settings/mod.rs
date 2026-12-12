@@ -272,6 +272,9 @@ pub struct SettingsWindow {
     pub(crate) profile_message: Option<String>,
     /// The profile whose sign-ins Passwords lists, by folder; the window's at first.
     passwords_profile: Option<String>,
+    /// The profile whose search engine, new-documents app and download folder Profiles shows, by folder; the active
+    /// one at first.
+    settings_profile: Option<String>,
     /// The person proved it is them in this visit to Passwords (Touch ID or the Mac's password, Windows Hello).
     passwords_unlocked: bool,
     /// The sign-ins Passwords lists, once the store answered.
@@ -307,6 +310,7 @@ impl SettingsWindow {
             shortcut_message: None,
             profile_message: None,
             passwords_profile: None,
+            settings_profile: None,
             passwords_unlocked: false,
             passwords: None,
             recording_focus: None,

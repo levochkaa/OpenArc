@@ -1130,6 +1130,12 @@ enum BrowserWindowMode: Equatable {
         return item
     }
 
+    /// The profile of the shown Space's pages: its search engine, download folder and new-documents app apply.
+    var activeProfileID: String {
+        selectedSpaceID.flatMap(profileDirectory(forSpaceID:)) ?? profileDirectories?.windowProfile
+            ?? BrowserProfile.defaultDirectoryName
+    }
+
     private var canAdmitLocalAutomaticArchive: Bool {
         isContextReady && windowMode.persistsSession && isPersistenceEnabled && !isShuttingDown &&
             !hasDiscardedSessionForClosure && !hasUncommittedSessionWrites && !isRestoringSession &&

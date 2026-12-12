@@ -1528,6 +1528,14 @@ fn profile_windows(cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
         .unwrap_or_default()
 }
 
+pub(crate) fn uses_profile(directory: &str, cx: &App) -> bool {
+    profile_windows(cx).into_iter().any(|handle| {
+        handle.read(cx).is_ok_and(|view| {
+            view.session.spaces().iter().any(|space| space.profile_directory.as_deref() == Some(directory))
+        })
+    })
+}
+
 /// Saves at once the session a window was about to save, so what sync stores next cannot overwrite its changes.
 pub(crate) fn save_pending(cx: &mut App) {
     for handle in profile_windows(cx) {

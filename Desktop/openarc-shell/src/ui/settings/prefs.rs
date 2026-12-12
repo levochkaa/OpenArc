@@ -37,7 +37,73 @@ pub fn choice<'a>(key: &str, options: &[&'a str], default: &'a str) -> &'a str {
 /// Whether the command bar asks the search engine for suggestions: Settings ▸ Search ▸ Search Engine Suggestions, on
 /// Google, whose suggestions it reads (AppKit's `canLoadRemoteSearchSuggestions`).
 pub fn search_suggestions_enabled() -> bool {
-    remote_suggestions_allowed(flag(key::SEARCH_SUGGESTIONS, true), text(key::SEARCH_ENGINE).as_deref())
+    let settings = active_profile_settings();
+    remote_suggestions_allowed(settings.search_suggestions, Some(&settings.search_engine))
+}
+
+/// The profile of the Space in front, whose search engine, download folder and new-documents app apply: the window
+/// in front writes it as its Space changes, as the Mac app's does.
+pub fn active_profile() -> String {
+    text(key::ACTIVE_PROFILE).unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned())
+}
+
+pub fn set_active_profile(profile: &str) {
+    if active_profile() != profile {
+        set_text(key::ACTIVE_PROFILE, Some(profile));
+        publish_download_directory();
+    }
+}
+
+/// What a profile keeps for itself in Settings ▸ Profiles; where it has none, the values set before profiles kept
+/// their own (the core's `profile_settings`).
+pub fn profile_settings(profile: &str) -> openarc_core::profile_settings::CoreProfileSettings {
+    let app_wide = openarc_core::profile_settings::CoreProfileSettings {
+        search_engine: text(key::SEARCH_ENGINE)
+            .filter(|engine| SEARCH_ENGINES.iter().any(|(value, _)| engine == value))
+            .unwrap_or_else(|| "google".to_owned()),
+        search_suggestions: flag(key::SEARCH_SUGGESTIONS, true),
+        download_directory: text(key::DOWNLOAD_DIRECTORY).unwrap_or_default(),
+        new_documents_app: text(key::NEW_DOCUMENTS_APP).unwrap_or_else(|| "googleDocs".to_owned()),
+    };
+    openarc_core::profile_settings::read(text(key::PROFILE_SETTINGS), profile.to_owned(), app_wide)
+}
+
+pub fn update_profile_settings(
+    profile: &str,
+    change: impl FnOnce(&mut openarc_core::profile_settings::CoreProfileSettings),
+) {
+    let mut settings = profile_settings(profile);
+    change(&mut settings);
+    let stored = openarc_core::profile_settings::write(text(key::PROFILE_SETTINGS), profile.to_owned(), settings);
+    set_text(key::PROFILE_SETTINGS, Some(&stored));
+    if profile == active_profile() {
+        publish_download_directory();
+    }
+}
+
+/// The native Mac engines watch defaults for a single directory. Keep the legacy setting as the migration fallback.
+pub fn publish_download_directory() {
+    #[cfg(target_os = "macos")]
+    set_text("browser.session.downloadDirectory", Some(&active_profile_settings().download_directory));
+}
+
+/// Drops a deleted profile's own settings and the sites that opened in it.
+pub fn remove_profile_settings(profile: &str) {
+    if active_profile() == profile {
+        set_active_profile(crate::profiles::WINDOW_PROFILE);
+    }
+    if let Some(stored) = text(key::PROFILE_SETTINGS) {
+        let stored = openarc_core::profile_settings::remove(Some(stored), profile.to_owned());
+        set_text(key::PROFILE_SETTINGS, Some(&stored));
+    }
+    if let Some(stored) = text(key::SITE_PROFILES) {
+        let stored = openarc_core::site_profiles::forget_profile(Some(stored), profile.to_owned());
+        set_text(key::SITE_PROFILES, Some(&stored));
+    }
+}
+
+pub fn active_profile_settings() -> openarc_core::profile_settings::CoreProfileSettings {
+    profile_settings(&active_profile())
 }
 
 pub fn remote_suggestions_allowed(enabled: bool, engine: Option<&str>) -> bool {
@@ -67,15 +133,15 @@ pub const SEARCH_ENGINES: &[(&str, &str)] = &[
 /// each time, so a change shows at once.
 pub fn search_engine() -> openarc_core::web::search_engine::CoreSearchEngine {
     use openarc_core::web::search_engine::CoreSearchEngine::*;
-    match text(key::SEARCH_ENGINE).as_deref() {
-        Some("microsoftBing") => MicrosoftBing,
-        Some("yahoo") => Yahoo,
-        Some("duckDuckGo") => DuckDuckGo,
-        Some("ecosia") => Ecosia,
-        Some("brave") => Brave,
-        Some("qwant") => Qwant,
-        Some("yandex") => Yandex,
-        Some("baidu") => Baidu,
+    match active_profile_settings().search_engine.as_str() {
+        "microsoftBing" => MicrosoftBing,
+        "yahoo" => Yahoo,
+        "duckDuckGo" => DuckDuckGo,
+        "ecosia" => Ecosia,
+        "brave" => Brave,
+        "qwant" => Qwant,
+        "yandex" => Yandex,
+        "baidu" => Baidu,
         _ => Google,
     }
 }
@@ -138,6 +204,11 @@ pub mod key {
     pub const CONTENT_BLOCKING: &str = "browser.settings.contentBlocking";
     pub const MAX: &str = "browser.settings.max";
     pub const DOWNLOAD_DIRECTORY: &str = "browser.settings.downloadDirectoryPath";
+    /// Each profile's own search engine, suggestions, download folder and new-documents app.
+    pub const PROFILE_SETTINGS: &str = "browser.settings.profileSettings";
+    pub const ACTIVE_PROFILE: &str = "browser.session.activeProfile";
+    /// The profile each site's small windows open in, set by moving a small window's page to another profile.
+    pub const SITE_PROFILES: &str = "browser.settings.siteProfiles";
     pub const ADAPTIVE_DARK_MODE: &str = "browser.adaptiveDarkMode.enabled";
     /// `BrowserInterfaceChoice.defaultsKey`: AppKit or GPUI for the Mac app's windows.
     pub const INTERFACE: &str = "browser.settings.interface";

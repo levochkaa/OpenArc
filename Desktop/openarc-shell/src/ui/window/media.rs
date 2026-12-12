@@ -43,10 +43,7 @@ pub fn folders() -> Vec<PathBuf> {
             None => PathBuf::from(location),
         })
         .unwrap_or_else(|| home.join("Desktop"));
-    let downloads = openarc_native::defaults_string(None, "browser.settings.downloadDirectoryPath")
-        .filter(|path| !path.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home.join("Downloads"));
+    let downloads = crate::ui::downloads::folder().0;
     let sources = [
         ("documents", Some(home.join("Documents"))),
         ("desktop", Some(home.join("Desktop"))),

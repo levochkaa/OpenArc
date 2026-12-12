@@ -119,9 +119,9 @@ pub(crate) fn document_and_page_rows(query: &str) -> Vec<(String, String, Option
         (CoreNewDocument::FigJam, "browser.new_document.figjam"),
         (CoreNewDocument::Meeting, "browser.new_document.meeting"),
     ];
-    let preferred = match settings::prefs::text(settings::prefs::key::NEW_DOCUMENTS_APP).as_deref() {
-        Some("word") => CoreNewDocument::WordDocument,
-        Some("notion") => CoreNewDocument::NotionPage,
+    let preferred = match settings::prefs::active_profile_settings().new_documents_app.as_str() {
+        "word" => CoreNewDocument::WordDocument,
+        "notion" => CoreNewDocument::NotionPage,
         _ => CoreNewDocument::GoogleDoc,
     };
     let titles: Vec<String> = DOCUMENTS.iter().map(|(_, key)| t(key)).collect();

@@ -4077,6 +4077,16 @@ enum BrowserStrings {
         comment: "Intro above the saved passwords list in Settings.",
     )
 
+    static let settingsProfileSettingsProfile = NSLocalizedString(
+        "browser.settings.profile_settings.profile",
+        comment: "Label of the picker that chooses whose search engine, new-documents app and download folder the Profiles tab shows.",
+    )
+
+    static let settingsProfileSettingsDetail = NSLocalizedString(
+        "browser.settings.profile_settings.detail",
+        comment: "Note under the Profiles tab's profile picker: what each profile keeps for itself.",
+    )
+
     static let settingsPasswordsProfile = NSLocalizedString(
         "browser.settings.passwords.profile",
         comment: "Label of the picker that chooses whose saved passwords the Passwords tab lists.",

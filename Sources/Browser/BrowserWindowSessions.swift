@@ -1,6 +1,7 @@
 // BrowserWindowSessions.swift
 
 import AppKit
+import Combine
 
 // MARK: - BrowserWindowContentContainerView
 
@@ -164,6 +165,7 @@ final class BrowserProfileWindowSession {
     let accountStore: BrowserAccountStore
     let shareStore: BrowserShareStore
     let profile: BrowserProfile
+    var activeProfileObservation: AnyCancellable?
 
     init(
         window: NSWindow,

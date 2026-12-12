@@ -467,6 +467,12 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
     private var passwordProfiles = [BrowserProfile]()
     private let passwordsProfilePicker = BrowserActionPopUpButton(titles: [])
     private var passwordsProfileCard: NSView?
+    /// The profile whose search engine, new-documents app and download folder the Profiles tab shows: the one in
+    /// front at first.
+    private var settingsProfileID: BrowserProfile.ID
+    private var settingsProfiles = [BrowserProfile]()
+    private let settingsProfilePicker = BrowserActionPopUpButton(titles: [])
+    private var settingsProfileCard: NSView?
     /// Touch ID or the Mac's password, asked once while the Passwords tab stays on screen.
     private var passwordUnlock: Task<Bool, Never>?
     private let addressesBody = NSStackView()
@@ -516,6 +522,11 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         passwordsProfileID == currentProfileID ? model.passwordStore : passwordStoreForProfile(passwordsProfileID)
     }
 
+    /// The settings the profile picked here keeps for itself.
+    private var editedProfileSettings: BrowserProfileSettings {
+        preferences.profileSettings(for: settingsProfileID)
+    }
+
     init(
         model: BrowserChromeModel,
         profileStore: BrowserProfileStore,
@@ -541,6 +552,10 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         self.passwordStoreForProfile = passwordStoreForProfile
         self.authenticate = authenticate
         self.passwordsProfileID = currentProfileID
+        let activeProfileID = model.userPreferencesStore.activeProfileID
+        self.settingsProfileID = profileStore.profiles.contains { $0.id == activeProfileID }
+            ? activeProfileID
+            : currentProfileID
         self.openProfile = openProfile
         self.openURL = openURL
         super.init(nibName: nil, bundle: nil)
@@ -1508,25 +1523,27 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
     /// The chosen folder, abbreviated, with Choose… and, for a custom folder,
     /// Use Downloads. A folder that no longer exists shows the fallback.
     private func downloadLocationRow() -> NSView {
-        let preferences = preferences
         let path = BrowserNativeControls.label("", size: 12, color: .secondaryLabelColor)
         path.lineBreakMode = .byTruncatingMiddle
         path.setAccessibilityIdentifier("browser.settings.download-location.path")
-        let choose = BrowserActionButton(BrowserStrings.settingsDownloadLocationChoose) {
-            let current = BrowserDownloadLocation.directory(customPath: preferences.downloadDirectoryPath)
+        let choose = BrowserActionButton(BrowserStrings.settingsDownloadLocationChoose) { [weak self] in
+            guard let self else { return }
+            let current = BrowserDownloadLocation.directory(customPath: editedProfileSettings.downloadDirectoryPath)
             if let url = BrowserDownloadLocationPanel.chooseDirectory(startingAt: current) {
-                preferences.downloadDirectoryPath = url.path
+                updateEditedProfileSettings { $0.downloadDirectoryPath = url.path }
             }
         }
         choose.setAccessibilityIdentifier("browser.settings.download-location.choose")
-        let reset = BrowserActionButton(BrowserStrings.settingsDownloadLocationReset) {
-            preferences.downloadDirectoryPath = nil
+        let reset = BrowserActionButton(BrowserStrings.settingsDownloadLocationReset) { [weak self] in
+            self?.updateEditedProfileSettings { $0.downloadDirectoryPath = nil }
         }
         reset.setAccessibilityIdentifier("browser.settings.download-location.reset")
-        updateBindings.append { [weak path, weak reset] in
-            let directory = BrowserDownloadLocation.directory(customPath: preferences.downloadDirectoryPath)
+        updateBindings.append { [weak self, weak path, weak reset] in
+            guard let self else { return }
+            let custom = editedProfileSettings.downloadDirectoryPath
+            let directory = BrowserDownloadLocation.directory(customPath: custom)
             path?.stringValue = (directory.path as NSString).abbreviatingWithTildeInPath
-            reset?.isHidden = preferences.downloadDirectoryPath == nil
+            reset?.isHidden = custom == nil
         }
         let label = BrowserNativeControls.stack([
             BrowserNativeControls.label(BrowserStrings.settingsDownloadLocation, wraps: true),
@@ -1619,20 +1636,23 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             section(BrowserStrings.settingsProfilesTab, body: profilesBody),
             backupMessage,
             BrowserNativeControls.stack([newProfile], orientation: .horizontal),
+            settingsProfileSection(),
             section(BrowserStrings.settingsSearch, rows: [
                 picker(
                     "search-engine",
                     BrowserStrings.settingsSearchEngine,
                     options: BrowserSearchEngine.allCases,
                     title: { $0.title },
-                    get: { preferences.searchEngine },
-                    set: { preferences.searchEngine = $0 },
+                    get: { [weak self] in self?.editedProfileSettings.searchEngine ?? .google },
+                    set: { [weak self] engine in self?.updateEditedProfileSettings { $0.searchEngine = engine } },
                 ),
                 toggle(
                     "search-suggestions",
                     BrowserStrings.settingsSearchSuggestions,
-                    get: { preferences.searchEngineSuggestionsEnabled },
-                    set: { preferences.searchEngineSuggestionsEnabled = $0 },
+                    get: { [weak self] in self?.editedProfileSettings.searchEngineSuggestionsEnabled ?? true },
+                    set: { [weak self] on in
+                        self?.updateEditedProfileSettings { $0.searchEngineSuggestionsEnabled = on }
+                    },
                 ),
                 toggle(
                     "instant-answers",
@@ -1650,19 +1670,19 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                 ),
                 link(BrowserStrings.settingsManageSearch, url: BrowserSettingsRoute.searchEnginesURL),
             ]),
-            section(BrowserStrings.settingsSiteSearchTitle, body: siteSearchesBody),
-            section(BrowserStrings.settingsTemporaryTabsTitle, rows: automaticArchivalRows()),
             section(BrowserStrings.settingsNewDocumentsTitle, rows: [
                 picker(
                     "new-documents-app",
                     BrowserStrings.settingsNewDocumentsApp,
                     options: BrowserNewDocumentsApp.allCases,
                     title: { $0.title },
-                    get: { preferences.newDocumentsApp },
-                    set: { preferences.newDocumentsApp = $0 },
+                    get: { [weak self] in self?.editedProfileSettings.newDocumentsApp ?? .googleDocs },
+                    set: { [weak self] app in self?.updateEditedProfileSettings { $0.newDocumentsApp = app } },
                 ),
             ]),
             section(BrowserStrings.settingsDownloadsTitle, rows: [downloadLocationRow()]),
+            section(BrowserStrings.settingsSiteSearchTitle, body: siteSearchesBody),
+            section(BrowserStrings.settingsTemporaryTabsTitle, rows: automaticArchivalRows()),
             section(BrowserStrings.settingsAddresses, body: addressesBody),
             section(BrowserStrings.settingsCards, body: cardsBody),
             section(BrowserStrings.settingsYourData, rows: [
@@ -1675,6 +1695,45 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         refreshAddresses()
         refreshCards()
         refreshProfiles()
+    }
+
+    private func updateEditedProfileSettings(_ change: (inout BrowserProfileSettings) -> Void) {
+        preferences.updateProfileSettings(for: settingsProfileID, change)
+    }
+
+    /// With more than one profile, picks whose search engine, new-documents app and download folder the sections
+    /// below show.
+    private func settingsProfileSection() -> NSView {
+        settingsProfilePicker.setAccessibilityIdentifier("browser.settings.profile-settings.profile")
+        settingsProfilePicker.setAccessibilityLabel(BrowserStrings.settingsProfileSettingsProfile)
+        settingsProfilePicker.onChange = { [weak self] index in
+            guard let self, settingsProfiles.indices.contains(index) else { return }
+            settingsProfileID = settingsProfiles[index].id
+            syncControls()
+        }
+        let body = NSStackView()
+        let profileCard = card(body)
+        replaceRows(
+            [row(
+                BrowserStrings.settingsProfileSettingsProfile,
+                detail: BrowserStrings.settingsProfileSettingsDetail,
+                control: settingsProfilePicker,
+            )],
+            in: body,
+        )
+        settingsProfileCard = profileCard
+        return profileCard
+    }
+
+    private func refreshSettingsProfiles() {
+        settingsProfiles = profileStore.profiles
+        if !settingsProfiles.contains(where: { $0.id == settingsProfileID }) {
+            settingsProfileID = currentProfileID
+        }
+        settingsProfilePicker.removeAllItems()
+        settingsProfilePicker.addItems(withTitles: settingsProfiles.map(\.displayName))
+        settingsProfilePicker.selectItem(at: settingsProfiles.firstIndex { $0.id == settingsProfileID } ?? -1)
+        settingsProfileCard?.isHidden = settingsProfiles.count < 2
     }
 
     /// Each profile keeps its own sign-ins; the picker, shown with more than one profile, switches between them.
@@ -2781,6 +2840,8 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
 
     private func refreshProfiles() {
         guard pane == .profiles else { return }
+        refreshSettingsProfiles()
+        syncControls()
         profileDeleteButtons.removeAll()
         let rows = profileStore.profiles.map { profile -> NSView in
             let icon = NSImageView(image: NSImage(
@@ -2817,7 +2878,9 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             let delete = BrowserActionButton(BrowserStrings.settingsDeleteProfile) { [weak self] in
                 guard let self, profile.id != currentProfileID, !profile.isDefault,
                       canDeleteProfile(profile) else { return }
-                _ = profileStore.deleteProfile(profile)
+                if profileStore.deleteProfile(profile) {
+                    preferences.removeProfileSettings(for: profile.id)
+                }
             }
             delete.setAccessibilityIdentifier("browser.settings.profile.delete.\(profile.id)")
             delete.contentTintColor = .systemRed

@@ -126,6 +126,31 @@ import Testing
         try await waitUntil { popup.titleOfSelectedItem == BrowserSearchEngine.duckDuckGo.title }
     }
 
+    @Test func editingAnotherProfileLeavesTheActiveSearchEngineAlone() throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanup() }
+        let other = fixture.profiles.createProfile()
+        let controller = fixture.controller(.profiles)
+        let profiles = try #require(find(
+            "browser.settings.profile-settings.profile",
+            in: controller.view,
+        ) as? BrowserActionPopUpButton)
+        let engines = try #require(find(
+            "browser.settings.search-engine",
+            in: controller.view,
+        ) as? BrowserActionPopUpButton)
+        profiles.selectItem(withTitle: other.displayName)
+        _ = profiles.sendAction(profiles.action, to: profiles.target)
+        engines.selectItem(withTitle: BrowserSearchEngine.brave.title)
+        _ = engines.sendAction(engines.action, to: engines.target)
+        let preferences = fixture.model.userPreferencesStore
+        #expect(preferences.profileSettings(for: other.id).searchEngine == .brave)
+        #expect(preferences.searchEngine == .google)
+        profiles.selectItem(withTitle: BrowserProfile.defaultProfile.displayName)
+        _ = profiles.sendAction(profiles.action, to: profiles.target)
+        #expect(engines.titleOfSelectedItem == BrowserSearchEngine.google.title)
+    }
+
     @Test func downloadLocationShowsTheChosenFolderAndFallsBackToDownloads() async throws {
         let fixture = try Fixture()
         defer { fixture.cleanup() }

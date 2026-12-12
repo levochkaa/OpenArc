@@ -587,6 +587,9 @@ NSMenuDelegate, NSUserInterfaceValidations {
               profileWindowSessions.contains(where: { $0.window === window })
         else { return }
         lastKeyProfileWindow = window
+        if let model = profileWindowSessions.first(where: { $0.window === window })?.chromeModel {
+            userPreferencesStore.activeProfileID = model.activeProfileID
+        }
         window.userActivity?.becomeCurrent()
     }
 
@@ -4878,6 +4881,15 @@ NSMenuDelegate, NSUserInterfaceValidations {
         let mayWelcome = profileWindowSessions.isEmpty && webAppConfiguration == nil
             && (!userPreferencesStore.onboardingCompleted || Self.isOnboardingForced)
         profileWindowSessions.append(session)
+        // `@Published` tells before it sets, so the profile comes from the values it hands over.
+        session.activeProfileObservation = chromeModel.$selectedSpaceID
+            .combineLatest(chromeModel.$spaceProfilesByID)
+            .sink { [weak self, weak window] spaceID, spaceProfiles in
+                guard let self, let window,
+                      window.isKeyWindow || lastKeyProfileWindow == nil || lastKeyProfileWindow === window
+                else { return }
+                userPreferencesStore.activeProfileID = spaceID.flatMap { spaceProfiles[$0] } ?? profile.id
+            }
         BrowserUserScripts.shared.removeLeftoverExtension()
         window.contentView = contentView
         if mayWelcome || isHoldingWindowsForOnboarding {

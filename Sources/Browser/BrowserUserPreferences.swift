@@ -208,6 +208,11 @@ final class BrowserUserPreferencesStore: ObservableObject {
 
     /// Read by the engine through `BrowserDownloadLocation` on its own thread.
     static let downloadDirectoryKey = "browser.settings.downloadDirectoryPath"
+    /// Each profile's own search engine, suggestions, download folder and new-documents app, as the core writes them.
+    static let profileSettingsKey = "browser.settings.profileSettings"
+    /// The profile each site's small windows open in, set by moving a small window's page to another profile.
+    static let siteProfilesKey = "browser.settings.siteProfiles"
+    static let activeProfileKey = "browser.session.activeProfile"
     static let hiddenTrayDownloadsKey = "browser.downloads.hiddenTrayPaths"
     /// Read by the engine through `BrowserPeekSettings`.
     static let peekEnabledKey = "browser.settings.peekEnabled"
@@ -247,16 +252,8 @@ final class BrowserUserPreferencesStore: ObservableObject {
         didSet { userDefaults.set(warnBeforeQuitting, forKey: Key.warnBeforeQuitting) }
     }
 
-    @Published var searchEngine: BrowserSearchEngine {
-        didSet { userDefaults.set(searchEngine.rawValue, forKey: Key.searchEngine) }
-    }
-
     @Published var aiSearchProvider: BrowserAISearchProvider {
         didSet { userDefaults.set(aiSearchProvider.rawValue, forKey: Key.aiSearchProvider) }
-    }
-
-    @Published var searchEngineSuggestionsEnabled: Bool {
-        didSet { userDefaults.set(searchEngineSuggestionsEnabled, forKey: Key.searchEngineSuggestionsEnabled) }
     }
 
     /// The command bar's answer cards: sums, conversions, weather, encyclopedia entries and the rest.
@@ -443,10 +440,6 @@ final class BrowserUserPreferencesStore: ObservableObject {
         didSet { userDefaults.set(smallWindowLifetime.rawValue, forKey: Self.smallWindowLifetimeKey) }
     }
 
-    @Published var newDocumentsApp: BrowserNewDocumentsApp {
-        didSet { userDefaults.set(newDocumentsApp.rawValue, forKey: Key.newDocumentsApp) }
-    }
-
     @Published var opensLittleWindowFromAnyApp: Bool {
         didSet { userDefaults.set(opensLittleWindowFromAnyApp, forKey: Key.opensLittleWindowFromAnyApp) }
     }
@@ -505,17 +498,47 @@ final class BrowserUserPreferencesStore: ObservableObject {
         }
     }
 
-    /// Download location; nil saves to the user's Downloads folder.
-    @Published var downloadDirectoryPath: String? {
-        didSet { userDefaults.set(downloadDirectoryPath, forKey: Self.downloadDirectoryKey) }
-    }
-
     /// Files taken out of the sidebar's downloads tray; the files themselves stay.
     @Published private(set) var hiddenTrayDownloadPaths: [String] {
         didSet { userDefaults.set(hiddenTrayDownloadPaths, forKey: Self.hiddenTrayDownloadsKey) }
     }
 
     private let userDefaults: UserDefaults
+
+    /// The active profile's search engine (Settings ▸ Profiles).
+    var searchEngine: BrowserSearchEngine {
+        get { profileSettings(for: activeProfileID).searchEngine }
+        set { updateProfileSettings(for: activeProfileID) { $0.searchEngine = newValue } }
+    }
+
+    /// Whether the active profile's search engine suggests as one types.
+    var searchEngineSuggestionsEnabled: Bool {
+        get { profileSettings(for: activeProfileID).searchEngineSuggestionsEnabled }
+        set { updateProfileSettings(for: activeProfileID) { $0.searchEngineSuggestionsEnabled = newValue } }
+    }
+
+    /// The app the active profile's new documents start in.
+    var newDocumentsApp: BrowserNewDocumentsApp {
+        get { profileSettings(for: activeProfileID).newDocumentsApp }
+        set { updateProfileSettings(for: activeProfileID) { $0.newDocumentsApp = newValue } }
+    }
+
+    /// The active profile's download location; nil saves to the user's Downloads folder.
+    var downloadDirectoryPath: String? {
+        get { profileSettings(for: activeProfileID).downloadDirectoryPath }
+        set { updateProfileSettings(for: activeProfileID) { $0.downloadDirectoryPath = newValue } }
+    }
+
+    /// The profile of the Space in front: its search engine, download folder and new-documents app apply. The
+    /// window in front writes it as its Space changes; both interfaces and the engine's thread read it.
+    var activeProfileID: String {
+        get { Self.activeProfileID(userDefaults) }
+        set {
+            guard newValue != activeProfileID else { return }
+            objectWillChange.send()
+            userDefaults.set(newValue, forKey: Self.activeProfileKey)
+        }
+    }
 
     init(userDefaults: UserDefaults = .standard) {
         self.userDefaults = userDefaults
@@ -531,15 +554,9 @@ final class BrowserUserPreferencesStore: ObservableObject {
         self.sidebarPosition = userDefaults.string(forKey: Key.sidebarPosition)
             .flatMap(BrowserSidebarPosition.init(rawValue:)) ?? .left
         let rawSearchEngine = userDefaults.string(forKey: Key.searchEngine)
-        self.searchEngine = rawSearchEngine.flatMap(BrowserSearchEngine.init(rawValue:)) ?? .google
         let rawAISearchProvider = userDefaults.string(forKey: Key.aiSearchProvider)
         self.aiSearchProvider = rawAISearchProvider.flatMap(BrowserAISearchProvider.init(rawValue:))
             ?? (rawSearchEngine == "perplexity" ? .perplexity : .chatGPT)
-        self.searchEngineSuggestionsEnabled = Self.loadBool(
-            userDefaults,
-            key: Key.searchEngineSuggestionsEnabled,
-            defaultValue: true,
-        )
         self.instantAnswersEnabled = Self.loadBool(userDefaults, key: Key.instantAnswersEnabled, defaultValue: true)
         self.hapticFeedbackEnabled = Self.loadBool(userDefaults, key: Key.hapticFeedbackEnabled, defaultValue: true)
         self.restoreWindowsOnLaunch = Self.loadBool(userDefaults, key: Key.restoreWindowsOnLaunch, defaultValue: true)
@@ -618,10 +635,6 @@ final class BrowserUserPreferencesStore: ObservableObject {
             defaultValue: true,
         )
         self.pinnedExtensionIDs = Self.loadStringArray(userDefaults, key: Key.pinnedExtensionIDs)
-        self.downloadDirectoryPath = userDefaults.string(forKey: Self.downloadDirectoryKey).flatMap { $0.isEmpty
-            ? nil
-            : $0
-        }
         self.hiddenTrayDownloadPaths = Self.loadStringArray(userDefaults, key: Self.hiddenTrayDownloadsKey)
         self.peekEnabled = Self.loadBool(userDefaults, key: Self.peekEnabledKey, defaultValue: true)
         self.littleArcEnabled = Self.loadBool(userDefaults, key: Key.littleArcEnabled, defaultValue: true)
@@ -631,8 +644,6 @@ final class BrowserUserPreferencesStore: ObservableObject {
             ? .twelveHours
             : BrowserSmallWindowLifetime(rawValue: userDefaults.double(forKey: Self.smallWindowLifetimeKey)) ??
             .twelveHours
-        self.newDocumentsApp = userDefaults.string(forKey: Key.newDocumentsApp)
-            .flatMap(BrowserNewDocumentsApp.init(rawValue:)) ?? .googleDocs
         self.folderPreviewsEnabled = Self.loadBool(userDefaults, key: Key.folderPreviewsEnabled, defaultValue: true)
         self.peeksLinksToOtherSites = Self.loadBool(userDefaults, key: Key.peeksLinksToOtherSites, defaultValue: false)
         self.maxSettings = userDefaults.data(forKey: Key.max)
@@ -658,6 +669,29 @@ final class BrowserUserPreferencesStore: ObservableObject {
             .map(BrowserContentBlockingSettings.init) ?? .init()
     }
 
+    /// Thread-safe, as `UserDefaults` is: the engine asks for the download folder on its own thread.
+    static func activeProfileID(_ userDefaults: UserDefaults) -> String {
+        userDefaults.string(forKey: activeProfileKey).flatMap { $0.isEmpty ? nil : $0 }
+            ?? BrowserProfile.defaultDirectoryName
+    }
+
+    static func profileSettings(for profileID: String, userDefaults: UserDefaults) -> BrowserProfileSettings {
+        let appWide = BrowserProfileSettings(
+            searchEngine: userDefaults.string(forKey: Key.searchEngine)
+                .flatMap(BrowserSearchEngine.init(rawValue:)) ?? .google,
+            searchEngineSuggestionsEnabled: userDefaults.object(forKey: Key.searchEngineSuggestionsEnabled) == nil
+                || userDefaults.bool(forKey: Key.searchEngineSuggestionsEnabled),
+            downloadDirectoryPath: userDefaults.string(forKey: downloadDirectoryKey).flatMap { $0.isEmpty ? nil : $0 },
+            newDocumentsApp: userDefaults.string(forKey: Key.newDocumentsApp)
+                .flatMap(BrowserNewDocumentsApp.init(rawValue:)) ?? .googleDocs,
+        )
+        return BrowserProfileSettings(coreProfileSettingsRead(
+            stored: userDefaults.string(forKey: profileSettingsKey),
+            profile: profileID,
+            fallback: appWide.core,
+        ))
+    }
+
     private static func loadBool(_ userDefaults: UserDefaults, key: String, defaultValue: Bool) -> Bool {
         guard userDefaults.object(forKey: key) != nil else {
             return defaultValue
@@ -680,6 +714,65 @@ final class BrowserUserPreferencesStore: ObservableObject {
             seen.insert(value)
             return true
         }
+    }
+
+    /// The settings `profileID` keeps for itself; where it has none, the values set before profiles kept their own.
+    func profileSettings(for profileID: String) -> BrowserProfileSettings {
+        Self.profileSettings(for: profileID, userDefaults: userDefaults)
+    }
+
+    func updateProfileSettings(for profileID: String, _ change: (inout BrowserProfileSettings) -> Void) {
+        var settings = profileSettings(for: profileID)
+        change(&settings)
+        objectWillChange.send()
+        userDefaults.set(
+            coreProfileSettingsWrite(
+                stored: userDefaults.string(forKey: Self.profileSettingsKey),
+                profile: profileID,
+                settings: settings.core,
+            ),
+            forKey: Self.profileSettingsKey,
+        )
+    }
+
+    /// Drops a deleted profile's own settings and the sites that opened in it.
+    func removeProfileSettings(for profileID: String) {
+        if profileID == activeProfileID {
+            activeProfileID = BrowserProfile.defaultDirectoryName
+        }
+        if let stored = userDefaults.string(forKey: Self.profileSettingsKey) {
+            userDefaults.set(
+                coreProfileSettingsRemove(stored: stored, profile: profileID),
+                forKey: Self.profileSettingsKey,
+            )
+        }
+        if let stored = userDefaults.string(forKey: Self.siteProfilesKey) {
+            userDefaults.set(
+                coreSiteProfileForgetProfile(stored: stored, profile: profileID),
+                forKey: Self.siteProfilesKey,
+            )
+        }
+    }
+
+    /// The profile the site of the address opens in, of `profiles`, when one was chosen for it (the core's
+    /// `site_profiles`).
+    func siteProfile(forURLString urlString: String, among profiles: [String]) -> String? {
+        coreSiteProfileForUrl(
+            stored: userDefaults.string(forKey: Self.siteProfilesKey),
+            url: urlString,
+            profiles: profiles,
+        )
+    }
+
+    func rememberSiteProfile(_ profileID: String, forURLString urlString: String) {
+        userDefaults.set(
+            coreSiteProfileRemember(
+                stored: userDefaults.string(forKey: Self.siteProfilesKey),
+                url: urlString,
+                profile: profileID,
+            ),
+            forKey: Self.siteProfilesKey,
+        )
     }
 
     /// Takes a file out of the tray, keeping the newest few hundred so the list stays short.
@@ -1514,6 +1607,45 @@ extension BrowserKeyboardShortcut {
 
     var core: CoreShortcut {
         CoreShortcut(keyEquivalent: keyEquivalent, modifiers: UInt64(modifiers.rawValue))
+    }
+}
+
+// MARK: - BrowserProfileSettings
+
+/// What a profile keeps for itself in Settings ▸ Profiles. The rules and the stored form are in the core
+/// (`profile_settings`).
+struct BrowserProfileSettings: Equatable {
+    var searchEngine: BrowserSearchEngine
+    var searchEngineSuggestionsEnabled: Bool
+    var downloadDirectoryPath: String?
+    var newDocumentsApp: BrowserNewDocumentsApp
+
+    var core: CoreProfileSettings {
+        CoreProfileSettings(
+            searchEngine: searchEngine.rawValue,
+            searchSuggestions: searchEngineSuggestionsEnabled,
+            downloadDirectory: downloadDirectoryPath ?? "",
+            newDocumentsApp: newDocumentsApp.rawValue,
+        )
+    }
+
+    init(
+        searchEngine: BrowserSearchEngine,
+        searchEngineSuggestionsEnabled: Bool,
+        downloadDirectoryPath: String?,
+        newDocumentsApp: BrowserNewDocumentsApp,
+    ) {
+        self.searchEngine = searchEngine
+        self.searchEngineSuggestionsEnabled = searchEngineSuggestionsEnabled
+        self.downloadDirectoryPath = downloadDirectoryPath
+        self.newDocumentsApp = newDocumentsApp
+    }
+
+    init(_ core: CoreProfileSettings) {
+        self.searchEngine = BrowserSearchEngine(rawValue: core.searchEngine) ?? .google
+        self.searchEngineSuggestionsEnabled = core.searchSuggestions
+        self.downloadDirectoryPath = core.downloadDirectory.isEmpty ? nil : core.downloadDirectory
+        self.newDocumentsApp = BrowserNewDocumentsApp(rawValue: core.newDocumentsApp) ?? .googleDocs
     }
 }
 

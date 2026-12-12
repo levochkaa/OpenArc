@@ -4,14 +4,18 @@ import Foundation
 
 // MARK: - BrowserDownloadLocation
 
-/// Where the engine saves downloads: the folder chosen in Settings while it
-/// exists, otherwise the user's Downloads folder. OpenArc keeps one location
-/// for the app.
+/// Where the engine saves downloads: the folder the active profile chose in
+/// Settings while it exists, otherwise the user's Downloads folder. The
+/// engine keeps one folder at a time, so it follows the profile in front.
 @objc final class BrowserDownloadLocation: NSObject {
     /// Called by the engine on its own thread; `UserDefaults` is thread-safe.
     @objc static func directoryPath() -> String {
-        directory(customPath: UserDefaults.standard.string(forKey: BrowserUserPreferencesStore.downloadDirectoryKey))
-            .path
+        let defaults = UserDefaults.standard
+        let profile = BrowserUserPreferencesStore.activeProfileID(defaults)
+        return directory(
+            customPath: BrowserUserPreferencesStore.profileSettings(for: profile, userDefaults: defaults)
+                .downloadDirectoryPath,
+        ).path
     }
 
     static func directory(customPath: String?, fileManager: FileManager = .default) -> URL {

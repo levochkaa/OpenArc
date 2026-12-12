@@ -215,3 +215,38 @@ import Testing
     #expect(!BrowserQuitWarningPolicy(warnsBeforeQuitting: true, openTabCount: 0).shouldWarn)
     #expect(!BrowserQuitWarningPolicy(warnsBeforeQuitting: false, openTabCount: 3).shouldWarn)
 }
+
+@Test func eachProfileKeepsItsOwnSearchNewDocumentsAndDownloadsStartingFromTheAppWideOnes() throws {
+    let suiteName = BrowserTestDefaults.suiteName("OpenArcTests")
+    let userDefaults = try #require(UserDefaults(suiteName: suiteName))
+    defer { userDefaults.removePersistentDomain(forName: suiteName) }
+    // Set before profiles kept their own: every profile starts with them.
+    userDefaults.set("duckDuckGo", forKey: "browser.settings.searchEngine")
+    userDefaults.set("notion", forKey: "browser.settings.newDocumentsApp")
+    userDefaults.set("/tmp", forKey: "browser.settings.downloadDirectoryPath")
+
+    let store = BrowserUserPreferencesStore(userDefaults: userDefaults)
+    #expect(store.activeProfileID == BrowserProfile.defaultDirectoryName)
+    #expect(store.profileSettings(for: "Profile 2").searchEngine == .duckDuckGo)
+    #expect(store.profileSettings(for: "Profile 2").newDocumentsApp == .notion)
+    #expect(store.profileSettings(for: "Profile 2").downloadDirectoryPath == "/tmp")
+
+    store.updateProfileSettings(for: "Profile 2") {
+        $0.searchEngine = .brave
+        $0.downloadDirectoryPath = nil
+    }
+    #expect(store.profileSettings(for: "Profile 2").searchEngine == .brave)
+    #expect(store.profileSettings(for: "Profile 2").downloadDirectoryPath == nil)
+    #expect(store.searchEngine == .duckDuckGo, "The active profile keeps its own")
+
+    store.activeProfileID = "Profile 2"
+    #expect(store.searchEngine == .brave)
+    #expect(BrowserUserPreferencesStore.activeProfileID(userDefaults) == "Profile 2")
+    store.newDocumentsApp = .word
+    #expect(store.profileSettings(for: "Profile 2").newDocumentsApp == .word)
+    #expect(store.profileSettings(for: BrowserProfile.defaultDirectoryName).newDocumentsApp == .notion)
+
+    store.removeProfileSettings(for: "Profile 2")
+    #expect(store.activeProfileID == BrowserProfile.defaultDirectoryName)
+    #expect(store.profileSettings(for: "Profile 2").searchEngine == .duckDuckGo)
+}

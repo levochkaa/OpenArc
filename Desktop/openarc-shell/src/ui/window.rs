@@ -936,6 +936,7 @@ impl BrowserWindow {
                 .detach();
             }
             if window.is_window_active() {
+                this.publish_active_profile(window);
                 this.came_forward(cx);
                 this.refresh_live_folders_if_due(window, cx);
                 this.refresh_extensions(cx);
@@ -1026,6 +1027,7 @@ impl BrowserWindow {
     /// Shows the selected tab's page, creating it the first time, and hides the one shown before.
     fn show_current_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.select_download_profile(cx);
+        self.publish_active_profile(window);
         let leaving = self.shown_page.and_then(|page| self.tabs_by_page.get(&page).cloned());
         // The tab switcher shows the tab left, with its Split View's panes, as the window last showed it.
         if let Some(left) = &leaving {
@@ -2496,6 +2498,19 @@ impl BrowserWindow {
         }
         self.show_current_tab(window, cx);
         self.schedule_save(cx);
+    }
+
+    /// While the window is in front, its shown Space's profile is the active one, whose search engine, download
+    /// folder and new-documents app apply (Settings ▸ Profiles).
+    pub(super) fn publish_active_profile(&self, window: &Window) {
+        if !window.is_window_active() || self.is_spaceless() {
+            return;
+        }
+        let profile = self
+            .session
+            .space_profile(&self.session.selected_space().id)
+            .unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned());
+        crate::ui::settings::prefs::set_active_profile(&profile);
     }
 
     /// The theme shown now fades in over `from` 0.02 s after the pages start to slide, `slide_delay` from now.
