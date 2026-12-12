@@ -824,20 +824,92 @@ impl PageReply {
     }
 }
 
+/// A window owns its page dialogs for as long as the engine and the page are waiting for them.
+/// Dropping the task also dismisses its UI. Only a lost page needs a negative reply.
+struct PageDialog {
+    page: PageId,
+    dialog: u64,
+    reply: Option<PageReply>,
+    engine: Rc<dyn PageEngine>,
+}
+
+impl PageDialog {
+    fn keep(&mut self, event: &PageEvent) -> bool {
+        match event {
+            PageEvent::DialogClosed { page, dialog } if (*page, *dialog) == (self.page, self.dialog) => {
+                self.reply = None;
+                false
+            }
+            PageEvent::Closed(page) | PageEvent::RenderProcessGone { page, .. } => *page != self.page,
+            PageEvent::AllClosed => false,
+            _ => true,
+        }
+    }
+}
+
+impl Drop for PageDialog {
+    fn drop(&mut self) {
+        if let Some(reply) = self.reply.take() {
+            reply.dismiss(&*self.engine);
+        }
+    }
+}
+
+struct DialogTask {
+    task: Task<()>,
+    request: PageDialog,
+}
+
+impl Drop for DialogTask {
+    fn drop(&mut self) {
+        // A completed task has already sent its response.
+        if self.task.is_ready() {
+            self.request.reply = None;
+        }
+    }
+}
+
 /// Dispatch in the window where the task started. A different window may have drawn this entity since.
 pub(crate) fn listen<T: 'static>(
     receiver: async_channel::Receiver<PageEvent>,
     engine: Rc<dyn PageEngine>,
     window: &mut Window,
     cx: &mut Context<T>,
+    owns: fn(&T, PageId) -> bool,
     handle: fn(&mut T, PageEvent, &mut Window, &mut Context<T>),
 ) -> Task<()> {
     let events = WindowEvents::new(receiver, engine);
     cx.spawn_in(window, async move |this, cx| {
+        let mut dialogs = Vec::<DialogTask>::new();
         while let Ok(event) = events.events.recv().await {
+            dialogs.retain_mut(|dialog| !dialog.task.is_ready() && dialog.request.keep(&event));
             let reply = PageReply::for_event(&event);
-            if cx.update(|window, cx| this.update(cx, |owner, cx| handle(owner, event, window, cx))).flatten().is_err()
-            {
+            let result = cx.update(|window, cx| {
+                this.update(cx, |owner, cx| {
+                    if dismiss_stale(&event, &*events.engine, |page| owns(owner, page)) {
+                        return;
+                    }
+                    match event {
+                        PageEvent::DialogRequested { page, dialog, kind, message, default_text, origin } => {
+                            let engine = events.engine.clone();
+                            let task = crate::ui::dialogs::answer_page_dialog(
+                                engine.clone(),
+                                dialog,
+                                kind,
+                                message,
+                                default_text,
+                                origin,
+                                window,
+                                cx,
+                            );
+                            dialogs.push(DialogTask { task, request: PageDialog { page, dialog, engine, reply } });
+                        }
+                        PageEvent::DialogClosed { .. } => {}
+                        event => handle(owner, event, window, cx),
+                    }
+                })
+            });
+            if result.flatten().is_err() {
                 if let Some(reply) = reply {
                     reply.dismiss(&*events.engine);
                 }
@@ -870,14 +942,8 @@ impl Drop for WindowEvents {
     }
 }
 
-pub(crate) fn dismiss_unowned(event: &PageEvent, engine: &dyn PageEngine) {
-    if let Some(reply) = PageReply::for_event(event) {
-        reply.dismiss(engine);
-    }
-}
-
 /// Ownership can change after the router enqueues an event.
-pub(crate) fn dismiss_stale(event: &PageEvent, engine: &dyn PageEngine, owns: impl FnOnce(PageId) -> bool) -> bool {
+fn dismiss_stale(event: &PageEvent, engine: &dyn PageEngine, owns: impl FnOnce(PageId) -> bool) -> bool {
     if let Some(reply) = PageReply::for_event(event)
         && !event_page(event).is_some_and(owns)
     {
@@ -2292,7 +2358,7 @@ mod request_tests {
         deliver_request(dialog(PageDialogKind::SignIn), Some(&sender), |reply| reply.dismiss(&recorder));
         assert!(dismiss_stale(&permission(), &recorder, |page| page == 23));
         assert!(!dismiss_stale(&permission(), &recorder, |page| page == 17));
-        dismiss_unowned(&PageEvent::PermissionWithdrawn { page: 17, prompt: 5 }, &recorder);
+        dismiss_stale(&PageEvent::PermissionWithdrawn { page: 17, prompt: 5 }, &recorder, |_| false);
         assert_eq!(*recorder.0.borrow(), [PageReply::Dialog(3), PageReply::SignIn(3), PageReply::Permission(5)]);
     }
 
@@ -2312,6 +2378,22 @@ mod request_tests {
         permissions.event(&PageEvent::Closed(17), &engine);
         drop(permissions);
         assert_eq!(*recorder.0.borrow(), [PageReply::Permission(5)]);
+    }
+
+    #[test]
+    fn withdrawing_a_dialog_never_answers_it_or_closes_another_pages_question() {
+        let recorder = Rc::new(Recorder::default());
+        let pending =
+            |page| PageDialog { page, dialog: 3, engine: recorder.clone(), reply: Some(PageReply::SignIn(3)) };
+        let mut questions = vec![pending(17), pending(19)];
+        questions.retain_mut(|dialog| dialog.keep(&PageEvent::DialogClosed { page: 17, dialog: 4 }));
+        assert_eq!(questions.len(), 2);
+        questions.retain_mut(|dialog| dialog.keep(&PageEvent::DialogClosed { page: 17, dialog: 3 }));
+        assert_eq!(questions.len(), 1);
+        assert!(recorder.0.borrow().is_empty());
+        questions.retain_mut(|dialog| dialog.keep(&PageEvent::Closed(19)));
+        assert!(questions.is_empty());
+        assert_eq!(*recorder.0.borrow(), [PageReply::SignIn(3)]);
     }
 
     #[test]

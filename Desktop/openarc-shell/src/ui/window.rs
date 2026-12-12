@@ -719,7 +719,14 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) -> Self {
         cx.on_release(|this, cx| this.close_peeks(cx)).detach();
-        let events = crate::ui::window::windows::listen(events, engine.clone(), window, cx, Self::handle_page_event);
+        let events = crate::ui::window::windows::listen(
+            events,
+            engine.clone(),
+            window,
+            cx,
+            Self::owns_page,
+            Self::handle_page_event,
+        );
         let mut session = session;
         if let Some(storage) = &storage {
             session.set_today_groups(storage.load_today_groups());
@@ -1642,9 +1649,6 @@ impl BrowserWindow {
     }
 
     fn handle_page_event(&mut self, event: PageEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if crate::ui::window::windows::dismiss_stale(&event, &*self.engine, |page| self.owns_page(page)) {
-            return;
-        }
         log::debug!("page event {event:?}");
         let tab_of = |page: &PageId| self.tabs_by_page.get(page).cloned();
         match event {
@@ -1892,12 +1896,10 @@ impl BrowserWindow {
             PageEvent::FullscreenChanged { page, fullscreen } => {
                 self.page_fullscreen_changed(page, fullscreen, window, cx)
             }
-            // The page's context menu, a modifier's release and JavaScript dialogs (the Chrome engine on Windows and
-            // Linux).
+            // The page's context menu on Windows and Linux.
             PageEvent::ContextMenu(page, params) => self.show_page_context_menu(page, params, window, cx),
-            PageEvent::DialogRequested { dialog, kind, message, default_text, origin, .. } => {
-                self.show_page_dialog(dialog, kind, message, default_text, origin, window, cx);
-            }
+            // The shared window listener handles these before dispatching the page's other events.
+            PageEvent::DialogRequested { .. } | PageEvent::DialogClosed { .. } => {}
             // window.focus(), a notification's click handler: the tab shows and the window comes forward, unless the
             // app started in the background (`--no-activate`).
             PageEvent::ActivateRequested(page) => {
@@ -1913,9 +1915,8 @@ impl BrowserWindow {
             }
             // The app posts these itself (`ui::site_notifications`), before any window.
             PageEvent::NotificationShown(_) | PageEvent::NotificationClosed(_) => {}
-            // The tab switcher watches Control's state itself (`switcher.rs`); a withdrawn dialog's answer is
-            // ignored by the engine.
-            PageEvent::ModifierReleased(_) | PageEvent::DialogClosed { .. } => {}
+            // The tab switcher watches Control's state itself (`switcher.rs`).
+            PageEvent::ModifierReleased(_) => {}
             PageEvent::AllClosed => {}
         }
         cx.notify();

@@ -11,7 +11,7 @@ use openarc_core::page_menu::{EngineMenuItem, PageMenuContext, PageMenuItem, Pag
 use openarc_native::{MenuItem, modifiers};
 
 use super::BrowserWindow;
-use crate::engine::{ContextMenuParams, PageDialogKind, PageEngine, PageId};
+use crate::engine::{ContextMenuParams, PageEngine, PageId};
 
 /// What an item of the shell's own menu does.
 #[derive(Clone)]
@@ -327,30 +327,6 @@ impl BrowserWindow {
             .ok();
         })
         .detach();
-    }
-
-    /// A page's JavaScript dialog: the shell's dialog over the window, its answer back to the engine.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn show_page_dialog(
-        &mut self,
-        dialog: u64,
-        kind: PageDialogKind,
-        message: String,
-        default_text: String,
-        origin: String,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        crate::ui::dialogs::answer_page_dialog(
-            self.engine.clone(),
-            dialog,
-            kind,
-            message,
-            default_text,
-            origin,
-            window,
-            cx,
-        );
     }
 }
 

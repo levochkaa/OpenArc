@@ -277,7 +277,14 @@ impl WebApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let events = crate::ui::window::windows::listen(events, engine.clone(), window, cx, Self::page_event);
+        let events = crate::ui::window::windows::listen(
+            events,
+            engine.clone(),
+            window,
+            cx,
+            Self::owns_page,
+            Self::page_event,
+        );
         // Open pages turn dark or light with the appearance, as Adaptive Dark Mode and a site's exception decide.
         cx.observe_window_appearance(window, |this, window, cx| {
             this.apply_site_dark_mode(window);
@@ -363,9 +370,6 @@ impl WebApp {
     }
 
     fn page_event(&mut self, event: PageEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if crate::ui::window::windows::dismiss_stale(&event, &*self.engine, |page| self.owns_page(page)) {
-            return;
-        }
         self.permissions.event(&event, &self.engine);
         match event {
             PageEvent::AddressChanged(page, url) => {
@@ -426,20 +430,6 @@ impl WebApp {
                         None => crate::platform::perform_close(window, cx),
                     }
                 }
-            }
-            PageEvent::DialogRequested { page, dialog, kind, message, default_text, origin }
-                if self.owns_page(page) =>
-            {
-                crate::ui::dialogs::answer_page_dialog(
-                    self.engine.clone(),
-                    dialog,
-                    kind,
-                    message,
-                    default_text,
-                    origin,
-                    window,
-                    cx,
-                );
             }
             _ => {}
         }

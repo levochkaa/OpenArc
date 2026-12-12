@@ -149,7 +149,14 @@ impl PeekPanel {
         cx: &mut Context<Self>,
     ) -> Self {
         cx.on_release(|this, _| this.close_page()).detach();
-        let events = crate::ui::window::windows::listen(events, engine.clone(), window, cx, Self::page_event);
+        let events = crate::ui::window::windows::listen(
+            events,
+            engine.clone(),
+            window,
+            cx,
+            |owner, page| !owner.hidden && !owner.closing && owner.owns_page(page),
+            Self::page_event,
+        );
         let card = card_frame(placement.area);
         let progress = Animated::new(0.);
         let mut this = Self {
@@ -318,9 +325,6 @@ impl PeekPanel {
     }
 
     fn page_event(&mut self, event: PageEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if crate::ui::window::windows::dismiss_stale(&event, &*self.engine, |page| !self.closing && self.owns_page(page)) {
-            return;
-        }
         self.permissions.event(&event, &self.engine);
         match event {
             PageEvent::AddressChanged(page, url) if self.owns_page(page) && url != "about:blank" => {
@@ -361,28 +365,6 @@ impl PeekPanel {
                 {
                     bar.update(cx, |bar, cx| bar.set_matches(matches, active, cx));
                 }
-            }
-            PageEvent::DialogRequested { page, dialog, kind, message, default_text, origin }
-                if self.owns_page(page) =>
-            {
-                if self.hidden || self.closing {
-                    if kind == crate::engine::PageDialogKind::SignIn {
-                        self.engine.answer_sign_in(dialog, None);
-                    } else {
-                        self.engine.answer_dialog(dialog, false, None);
-                    }
-                    return;
-                }
-                crate::ui::dialogs::answer_page_dialog(
-                    self.engine.clone(),
-                    dialog,
-                    kind,
-                    message,
-                    default_text,
-                    origin,
-                    window,
-                    cx,
-                );
             }
             _ => {}
         }

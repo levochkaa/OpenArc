@@ -344,7 +344,14 @@ impl SmallWindow {
                 this.navigate(&text, window, cx);
             }
         });
-        let events = crate::ui::window::windows::listen(events, engine.clone(), window, cx, Self::page_event);
+        let events = crate::ui::window::windows::listen(
+            events,
+            engine.clone(),
+            window,
+            cx,
+            Self::owns_page,
+            Self::page_event,
+        );
         // Every minute: a window in front counts as used; one unused for longer than Settings ▸ Links ▸ Close
         // Unused Small Windows After closes, as the Mac app's `sweepSmallWindows`.
         let sweep = cx.spawn_in(window, async move |this, cx| {
@@ -422,9 +429,6 @@ impl SmallWindow {
     }
 
     fn page_event(&mut self, event: PageEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if crate::ui::window::windows::dismiss_stale(&event, &*self.engine, |page| self.owns_page(page)) {
-            return;
-        }
         self.permissions.event(&event, &self.engine);
         match event {
             PageEvent::AddressChanged(_, url) if url != "about:blank" || self.url.is_empty() => self.url = url,
@@ -455,20 +459,6 @@ impl SmallWindow {
                 {
                     bar.update(cx, |bar, cx| bar.set_matches(matches, active, cx));
                 }
-            }
-            PageEvent::DialogRequested { page, dialog, kind, message, default_text, origin }
-                if self.owns_page(page) =>
-            {
-                crate::ui::dialogs::answer_page_dialog(
-                    self.engine.clone(),
-                    dialog,
-                    kind,
-                    message,
-                    default_text,
-                    origin,
-                    window,
-                    cx,
-                );
             }
             _ => {}
         }

@@ -360,41 +360,16 @@ pub fn answer_page_dialog(
     origin: String,
     window: &mut gpui::Window,
     cx: &mut gpui::App,
-) {
-    let owner = window.window_handle().window_id();
-    let closed = std::rc::Rc::new(std::cell::Cell::new(false));
-    let subscription = cx.on_window_closed({
-        let engine = engine.clone();
-        let closed = closed.clone();
-        move |_, id| {
-            if id == owner && !closed.replace(true) {
-                if kind == crate::engine::PageDialogKind::SignIn {
-                    engine.answer_sign_in(dialog, None);
-                } else {
-                    engine.answer_dialog(dialog, false, None);
-                }
-            }
+) -> gpui::Task<()> {
+    window.spawn(cx, async move |cx| {
+        if kind == crate::engine::PageDialogKind::SignIn {
+            let credentials = sign_in(cx, &origin, &message).await;
+            engine.answer_sign_in(dialog, credentials);
+            return;
         }
-    });
-    window
-        .spawn(cx, async move |cx| {
-            let _subscription = subscription;
-            if closed.get() {
-                return;
-            }
-            if kind == crate::engine::PageDialogKind::SignIn {
-                let credentials = sign_in(cx, &origin, &message).await;
-                if !closed.replace(true) {
-                    engine.answer_sign_in(dialog, credentials);
-                }
-                return;
-            }
-            let (accepted, text) = page_dialog(cx, kind, &origin, &message, &default_text).await;
-            if !closed.replace(true) {
-                engine.answer_dialog(dialog, accepted, text);
-            }
-        })
-        .detach();
+        let (accepted, text) = page_dialog(cx, kind, &origin, &message, &default_text).await;
+        engine.answer_dialog(dialog, accepted, text);
+    })
 }
 
 /// What Settings ▸ Passwords' editor answers, as [`openarc_native::settings::LoginEdit`].
@@ -1311,7 +1286,8 @@ mod imp {
         };
         let owner = crate::platform::native_window(window);
         let request = Rc::new(request);
-        cx.open_window(options, move |popup, cx| {
+        let waiting = sender.clone();
+        let handle = cx.open_window(options, move |popup, cx| {
             crate::platform::own_popup(popup, owner, relative.x, relative.y);
             // Named as it asks, though it draws no title bar: a check finds the dialog's window by it.
             popup.set_window_title(&request.title);
@@ -1387,9 +1363,21 @@ mod imp {
                     _subscriptions: subscriptions,
                 }
             })
+        });
+        let handle = handle.map_err(|error| log::error!("cannot open a dialog: {error:#}")).ok()?;
+        // A navigation can withdraw a page's question before a button is pressed. Dropping the waiting task
+        // closes the receiver. Only remove the pop-up that belonged to that request.
+        cx.spawn(async move |cx| {
+            waiting.closed().await;
+            handle
+                .update(cx, |view, window, _| {
+                    if view.answer.is_some() {
+                        window.remove_window();
+                    }
+                })
+                .ok();
         })
-        .map_err(|error| log::error!("cannot open a dialog: {error:#}"))
-        .ok()?;
+        .detach();
         Some(receiver)
     }
 
