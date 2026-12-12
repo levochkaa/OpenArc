@@ -59,6 +59,21 @@ mod tests {
     }
 
     #[test]
+    fn markdown_uses_the_requested_pane_even_when_it_is_not_selected() {
+        let mut session = crate::session::Session::new(None);
+        let source = session.open_page_tab("https://b.example/(x)?utm_source=test", true);
+        let shown = session.open_page_tab("https://c.example/", true);
+        session.open_in_split(&shown, &source).unwrap();
+        session.set_user_title(&source, "A [link]");
+        let pane = session.tab(&source).unwrap();
+        assert_eq!(
+            text(pane.url(), Some(&pane.display_title())).as_deref(),
+            Some(r"[A \[link\]](https://b.example/%28x%29)")
+        );
+        assert_eq!(session.shown_tab().unwrap().id(), shown);
+    }
+
+    #[test]
     fn blank_panels_leave_the_clipboard_alone() {
         for url in ["", "about:blank"] {
             assert_eq!(text(url, None), None);

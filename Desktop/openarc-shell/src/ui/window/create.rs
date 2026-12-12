@@ -35,6 +35,7 @@ pub struct SpaceDraft {
     /// The profile it takes, by folder (`None` the window's), or a new one named after it.
     pub profile: Option<String>,
     pub creates_profile: bool,
+    moving_split_id: Option<String>,
 }
 
 /// A swipe past the last Space pulls in a new one: how far, in swipe points, until it is ready.
@@ -424,6 +425,15 @@ impl BrowserWindow {
 
     /// New Space: the page after the last Space slides in, its name field ready.
     pub(super) fn begin_creating_space(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.begin_space_draft(None, window, cx);
+    }
+
+    pub(super) fn begin_space_draft(
+        &mut self,
+        moving_split_id: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.space_draft.is_some() {
             return;
         }
@@ -442,7 +452,8 @@ impl BrowserWindow {
         window.focus(&name.focus_handle(cx), cx);
         // The window takes the new Space's theme, none until one is chosen.
         let from = self.shown_space_theme();
-        self.space_draft = Some(SpaceDraft { name, icon: None, theme: None, profile: None, creates_profile: false });
+        self.space_draft =
+            Some(SpaceDraft { name, icon: None, theme: None, profile: None, creates_profile: false, moving_split_id });
         self.fade_theme_from(from, std::time::Duration::ZERO);
         self.space_pager.set(self.session.spaces.len() as f32, Curve::SPACE_SELECT);
         cx.notify();
@@ -473,7 +484,11 @@ impl BrowserWindow {
         if let Some(directory) = profile.filter(|directory| directory != crate::profiles::WINDOW_PROFILE) {
             self.session.set_space_profile(&space, &directory);
         }
+        let moving = draft.moving_split_id.as_deref().and_then(|group| self.session.split_anchor(group));
         self.space_draft = None;
+        if let Some(first) = moving {
+            self.request_row_move(&first, &space, window, cx);
+        }
         self.space_selected(previous, window, cx);
         // The window already shows the new Space's theme.
         self.theme_from = None;

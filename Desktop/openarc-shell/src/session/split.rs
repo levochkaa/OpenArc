@@ -41,6 +41,57 @@ impl Session {
         self.split_group_of(tab_id).map_or_else(|| vec![tab_id.to_owned()], |group| group.tab_ids)
     }
 
+    /// Today treats a split as one row at its first sidebar slot, even after its panes were reordered.
+    pub fn temporary_neighbors(&self, tab_id: &str) -> (Vec<TabId>, Vec<TabId>) {
+        let Some(tab) = self.tab(tab_id) else { return Default::default() };
+        let mut today = self.rows(tab.space_id()).temporary;
+        let own = self.split_panes(tab_id);
+        let Some(index) = today.iter().position(|id| own.contains(id)) else { return Default::default() };
+        let mut below = today.split_off(index);
+        below.retain(|id| !own.contains(id));
+        (today, below)
+    }
+
+    /// A new Today row below the original (first in Today for pinned panes). Ask every opening hook
+    /// before creating any tabs, so cancellation cannot leave a partial copy.
+    pub fn duplicate_split(&mut self, tab_id: &str) -> bool {
+        let Some(mut copy) = self.split_group_of(tab_id) else { return false };
+        if !copy.tab_ids.iter().all(|id| self.can_duplicate(id)) {
+            return false;
+        }
+        let urls: Option<Vec<_>> =
+            copy.tab_ids.iter().map(|id| Self::opening_url(self.tab(id)?.url()).map(|url| url.into_owned())).collect();
+        let Some(urls) = urls else { return false };
+        let today = self.selected_rows().temporary;
+        let index = today.iter().rposition(|id| copy.tab_ids.contains(id)).map_or(0, |last| last + 1);
+        let focused = copy.tab_ids.iter().position(|id| Some(id) == copy.focused_tab_id.as_ref()).unwrap_or(0);
+        copy.id = new_id();
+        copy.tab_ids = urls
+            .iter()
+            .map(|url| {
+                self.creating(super::undo::NEW_TAB, |session| {
+                    let id = session.open_page_tab(url, true);
+                    if let Some(before) = today.get(index) {
+                        session.move_tab_before_now(&id, before);
+                    }
+                    Some(id)
+                })
+                .expect("preflighted pane")
+            })
+            .collect();
+        let focus = copy.tab_ids[focused].clone();
+        copy.focused_tab_id = Some(focus.clone());
+        self.split_groups.get_or_insert_default().push(copy);
+        self.prune_split_groups();
+        self.select_tab(&focus);
+        true
+    }
+
+    /// Find the row that requested the new Space. It may have dissolved while the form was open.
+    pub fn split_anchor(&self, group_id: &str) -> Option<TabId> {
+        self.split_groups.as_ref()?.iter().find(|group| group.id == group_id)?.tab_ids.first().cloned()
+    }
+
     /// The panes shown with a tab: its Split View's, without the pinned ones closed back to their rows, whose pages
     /// are gone; the tab itself always.
     pub fn shown_split_panes(&self, tab_id: &str) -> Vec<TabId> {
@@ -315,6 +366,80 @@ mod tests {
         assert_eq!(panes[1], third);
         assert!(!panes.contains(&"c".to_owned()));
         assert!(session.tab("c").is_some());
+    }
+
+    #[test]
+    fn duplicate_keeps_pane_order_sizes_and_focus_in_a_new_row() {
+        let mut session = sample();
+        session.open_in_split("c", "b").unwrap();
+        let original = session.split_group_of("b").unwrap();
+        session.set_split_orientation(&original.id, super::CoreTabSplitOrientation::Vertical);
+        session.set_split_fractions(&original.id, vec![0.4, 0.6]);
+        session.set_split_title(&original.id, Some("Reading"));
+        session.set_split_icon(&original.id, Some("book".into()));
+        session.move_split_pane("c", 0);
+        let after = session.open_tab("https://after.example/");
+        assert!(session.duplicate_split("b"));
+        let selected = session.shown_tab().unwrap();
+        let copy = session.split_group_of(selected.id()).unwrap();
+        assert_ne!(copy.id, original.id);
+        assert_eq!(copy.focused_tab_id.as_deref(), Some(selected.id()));
+        assert_eq!(selected.id(), copy.tab_ids[0]);
+        assert_eq!(copy.orientation, super::CoreTabSplitOrientation::Vertical);
+        assert_eq!(copy.fractions, Some(vec![0.6, 0.4]));
+        assert_eq!(copy.title.as_deref(), Some("Reading"));
+        assert_eq!(copy.system_image_name.as_deref(), Some("book"));
+        assert_eq!(
+            copy.tab_ids.iter().map(|id| session.tab(id).unwrap().url()).collect::<Vec<_>>(),
+            ["https://c.example/", "https://b.example/"]
+        );
+        assert_eq!(session.selected_rows().temporary, ["b", "c", &copy.tab_ids[0], &copy.tab_ids[1], &after]);
+        assert_eq!(session.split_panes("b"), ["c", "b"]);
+    }
+
+    #[test]
+    fn canceled_pane_leaves_no_partial_split() {
+        let mut session = sample();
+        session.open_in_split("c", "b").unwrap();
+        super::super::set_tab_opening_hook(Some(Box::new(|url| {
+            if url == "https://c.example/" { super::super::TabOpening::Cancel } else { super::super::TabOpening::Open }
+        })));
+        let duplicated = session.duplicate_split("b");
+        super::super::set_tab_opening_hook(None);
+        assert!(!duplicated);
+        assert_eq!(session.selected_rows().temporary, ["b", "c"]);
+    }
+
+    #[test]
+    fn archive_targets_skip_every_pane_even_in_reverse_order() {
+        let mut session = sample();
+        let third = session.open_tab("https://third.example/");
+        session.open_in_split(&third, "c").unwrap();
+        session.move_split_pane(&third, 0);
+        let after = session.open_tab("https://after.example/");
+        for pane in ["c", &third] {
+            let (above, below) = session.temporary_neighbors(pane);
+            assert_eq!(above, ["b"]);
+            assert_eq!(below, [after.as_str()]);
+        }
+        session.close_tab("b");
+        session.close_tab(&after);
+        assert_eq!(session.temporary_neighbors(&third), (vec![], vec![]));
+        assert!(session.tab("a").unwrap().is_pinned());
+        assert_eq!(session.tab("d").unwrap().space_id(), "home");
+    }
+
+    #[test]
+    fn new_space_takes_the_requested_group_only() {
+        let mut session = sample();
+        session.open_in_split("c", "b").unwrap();
+        let group = session.split_group_of("c").unwrap();
+        let space = session.create_space("Reading", None, None).unwrap();
+        assert_eq!(session.split_anchor("gone"), None);
+        let first = session.split_anchor(&group.id).unwrap();
+        assert!(session.move_split_to_space(&first, &space));
+        assert_eq!(session.selected_rows().temporary, ["b", "c"]);
+        assert_eq!(session.split_group_of("c").unwrap().id, group.id);
     }
 
     #[test]

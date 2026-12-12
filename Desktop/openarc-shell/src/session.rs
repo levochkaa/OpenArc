@@ -697,11 +697,14 @@ impl Session {
     /// Opens a new tab at the end of the selected Space's other tabs and shows it. A `tab.opening` hook may send it
     /// elsewhere, or stop it: then no tab opens and the id names none.
     pub(crate) fn open_tab_now(&mut self, url: &str) -> TabId {
-        let decided = TAB_OPENING.with(|hook| hook.borrow().as_ref().map(|hook| hook(url)));
-        match decided {
-            Some(TabOpening::Cancel) => new_id(),
-            Some(TabOpening::Redirect(url)) => self.open_page_tab(&url, true),
-            Some(TabOpening::Open) | None => self.open_page_tab(url, true),
+        Self::opening_url(url).map_or_else(new_id, |url| self.open_page_tab(&url, true))
+    }
+
+    fn opening_url(url: &str) -> Option<std::borrow::Cow<'_, str>> {
+        match TAB_OPENING.with(|hook| hook.borrow().as_ref().map(|hook| hook(url))) {
+            Some(TabOpening::Cancel) => None,
+            Some(TabOpening::Redirect(url)) => Some(url.into()),
+            Some(TabOpening::Open) | None => Some(url.into()),
         }
     }
 
@@ -2297,6 +2300,7 @@ impl Session {
         }
         let original = self.tab(id)?.clone();
         let copy = self.open_tab(original.url());
+        self.tab(&copy)?;
         let siblings: Vec<TabId> =
             self.selected_rows().temporary.into_iter().filter(|sibling| *sibling != copy).collect();
         let index = if original.record.placement == CoreTabPlacement::Temporary {

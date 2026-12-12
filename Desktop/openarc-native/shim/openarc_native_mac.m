@@ -717,8 +717,6 @@ typedef struct oa_native_menu_item {
 
 @interface OpenArcShellMenuTarget : NSObject
 @property(nonatomic) NSInteger chosen;
-@property(nonatomic, copy) NSArray* shareItems;
-@property(nonatomic, copy) NSString* shareSubject;
 @end
 
 @implementation OpenArcShellMenuTarget
@@ -727,9 +725,11 @@ typedef struct oa_native_menu_item {
 }
 
 - (void)share:(NSMenuItem*)item {
-  NSSharingService* service = item.representedObject;
-  service.subject = self.shareSubject;
-  [service performWithItems:self.shareItems];
+  // Each pane has its own Share submenu, all with this same target.
+  NSArray* choice = item.representedObject;
+  NSSharingService* service = choice[0];
+  service.subject = choice[2];
+  [service performWithItems:choice[1]];
 }
 
 - (void)shareFile:(NSMenuItem*)item {
@@ -852,17 +852,17 @@ int32_t oa_native_popup_menu(void* view, double x, double y, const oa_native_men
       if (item.share_url) {
         NSString* address = [NSString stringWithUTF8String:item.share_url];
         NSURL* url = [NSURL URLWithString:address];
-        target.shareItems = url ? @[ url ] : @[ address ];
-        target.shareSubject = item.share_subject ? [NSString stringWithUTF8String:item.share_subject] : @"";
+        NSArray* shareItems = url ? @[ url ] : @[ address ];
+        NSString* shareSubject = item.share_subject ? [NSString stringWithUTF8String:item.share_subject] : @"";
         NSMenu* submenu = [[NSMenu alloc] initWithTitle:entry.title];
         submenu.autoenablesItems = NO;
-        for (NSSharingService* service in oa_sharing_services(target.shareItems)) {
+        for (NSSharingService* service in oa_sharing_services(shareItems)) {
           NSMenuItem* shared = [[NSMenuItem alloc] initWithTitle:service.menuItemTitle
                                                           action:@selector(share:)
                                                    keyEquivalent:@""];
           shared.target = target;
           shared.image = service.image;
-          shared.representedObject = service;
+          shared.representedObject = @[ service, shareItems, shareSubject ];
           [submenu addItem:shared];
         }
         entry.submenu = submenu;
