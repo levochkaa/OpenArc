@@ -23,7 +23,7 @@ unsafe extern "C" {
     fn oa_native_x11_window_manager_name(name: *mut u8, capacity: i32) -> i32;
     fn oa_native_x11_set_mutter_hints(window: u64, hints: *const std::ffi::c_char);
     fn oa_native_x11_follow(overlay: u64, target: u64, geometry: *mut i32) -> i32;
-    fn oa_native_x11_unmap(window: u64);
+    fn oa_native_x11_set_visible(window: u64, visible: i32);
     fn oa_native_x11_pointer(x: *mut i32, y: *mut i32) -> i32;
     fn oa_native_x11_clip(window: u64, rects: *const i32, count: i32);
 }
@@ -53,10 +53,10 @@ pub fn follow_window(overlay: u64, target: u64) -> Option<Option<[i32; 4]>> {
     }
 }
 
-/// Takes `window` off the screen.
-pub fn hide_window(window: u64) {
+/// Maps or unmaps `window` without changing its geometry.
+pub fn set_window_visible(window: u64, visible: bool) {
     // SAFETY: as above.
-    unsafe { oa_native_x11_unmap(window) };
+    unsafe { oa_native_x11_set_visible(window, i32::from(visible)) };
 }
 
 /// The pointer's place on the screen, in pixels.

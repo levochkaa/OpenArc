@@ -90,10 +90,25 @@ pub mod overlay {
         #[cfg(windows)]
         // SAFETY: as above.
         unsafe {
-            super::windows::hide_window(overlay as usize as _)
+            super::windows::set_window_visible(overlay as usize as _, false)
         };
         #[cfg(target_os = "linux")]
-        super::x11::hide_window(overlay);
+        super::x11::set_window_visible(overlay, false);
+    }
+
+    /// Put a popup away or show it again without activating the app.
+    pub fn set_visible(window: u64, visible: bool) {
+        if window == 0 {
+            return;
+        }
+        #[cfg(windows)]
+        // Showing or hiding a window sends messages at once. Wait until GPUI has finished the update.
+        super::windows::on_message_loop(move || {
+            // SAFETY: this thread's popup, checked again in case it has since closed.
+            unsafe { super::windows::set_window_visible(window as usize as _, visible) };
+        });
+        #[cfg(target_os = "linux")]
+        super::x11::set_window_visible(window, visible);
     }
 
     /// The pointer's place on the screen, in pixels.

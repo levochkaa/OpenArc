@@ -524,16 +524,16 @@ pub unsafe fn follow_window(overlay: *mut c_void, target: *mut c_void) -> Option
     }
 }
 
-/// Takes `window` off the screen.
+/// Shows or hides `window` without activating it.
 ///
 /// # Safety
 ///
 /// `window` must be an HWND of this thread, or gone.
-pub unsafe fn hide_window(window: *mut c_void) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{IsWindow, SW_HIDE, ShowWindow};
+pub unsafe fn set_window_visible(window: *mut c_void, visible: bool) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{IsWindow, SW_HIDE, SW_SHOWNOACTIVATE, ShowWindow};
     unsafe {
         if IsWindow(window) != 0 {
-            ShowWindow(window, SW_HIDE);
+            ShowWindow(window, if visible { SW_SHOWNOACTIVATE } else { SW_HIDE });
         }
     }
 }

@@ -596,13 +596,17 @@ int oa_native_x11_follow(uint64_t overlay, uint64_t target, int* geometry) {
   return result;
 }
 
-void oa_native_x11_unmap(uint64_t window) {
+void oa_native_x11_set_visible(uint64_t window, int visible) {
   Display* display = HolderDisplay();
   if (!display) {
     return;
   }
   XErrorHandler previous = XSetErrorHandler(IgnoreErrors);
-  XUnmapWindow(display, (Window)window);
+  if (visible) {
+    XMapRaised(display, (Window)window);
+  } else {
+    XUnmapWindow(display, (Window)window);
+  }
   XSync(display, False);
   XSetErrorHandler(previous);
 }
