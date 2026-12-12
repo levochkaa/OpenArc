@@ -37,6 +37,7 @@ pub mod new_documents;
 pub mod notes;
 pub mod page_engine;
 pub mod page_highlights;
+pub mod page_menu;
 mod pattern;
 pub mod pinned_url;
 pub mod plugins;
