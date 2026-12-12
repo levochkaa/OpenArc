@@ -25,6 +25,7 @@ pub mod loading_indicator;
 pub mod motion;
 pub mod note_editor;
 pub mod onboarding;
+mod page_link;
 #[cfg(not(target_os = "macos"))]
 pub(crate) mod page_sheets;
 pub mod password_prompt;

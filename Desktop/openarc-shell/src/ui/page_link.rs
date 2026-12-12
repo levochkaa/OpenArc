@@ -1,0 +1,47 @@
+//! Copy URL and Copy URL as Markdown share the same address in a tab, Peek or a small window.
+
+use gpui::App;
+
+fn text(url: &str, markdown_title: Option<&str>) -> Option<String> {
+    if url.is_empty() || url == "about:blank" {
+        return None;
+    }
+    let address = openarc_core::web::tracking::remove_tracking_parameters(url.to_owned());
+    Some(match markdown_title {
+        Some(title) => openarc_core::web::links::markdown_link(title.to_owned(), address),
+        None => address,
+    })
+}
+
+pub(super) fn copy(url: &str, markdown_title: Option<&str>, cx: &mut App) -> bool {
+    let Some(link) = text(url, markdown_title) else { return false };
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string(link));
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::text;
+
+    #[test]
+    fn both_formats_keep_the_query_and_fragment_but_drop_tracking() {
+        let url = "https://child.test/(one)?utm_source=test&keep=2#ok";
+        assert_eq!(text(url, None).as_deref(), Some("https://child.test/(one)?keep=2#ok"));
+        assert_eq!(
+            text(url, Some("Page [one]")).as_deref(),
+            Some(r"[Page \[one\]](https://child.test/%28one%29?keep=2#ok)")
+        );
+        assert_eq!(
+            text("https://child.test/?gclid=a", Some("")).as_deref(),
+            Some("[https://child.test/](https://child.test/)")
+        );
+    }
+
+    #[test]
+    fn blank_panels_leave_the_clipboard_alone() {
+        for url in ["", "about:blank"] {
+            assert_eq!(text(url, None), None);
+            assert_eq!(text(url, Some("Previous")), None);
+        }
+    }
+}

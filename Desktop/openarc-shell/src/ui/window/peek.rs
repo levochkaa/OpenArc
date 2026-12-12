@@ -122,6 +122,10 @@ impl BrowserWindow {
             .filter(|card| !card.state.hidden && card.state.belongs_to(&self.session, tab, self.shown_page()))
     }
 
+    pub(super) fn shown_peek_panel(&self) -> Option<WindowHandle<PeekPanel>> {
+        self.shown_peek().filter(|card| !card.state.closing).map(|card| card.panel)
+    }
+
     /// The source tab of a link the visible card wants to open in this window.
     pub(super) fn peek_opener(&self, id: gpui::EntityId) -> Option<PageId> {
         let card = self.shown_peek()?;

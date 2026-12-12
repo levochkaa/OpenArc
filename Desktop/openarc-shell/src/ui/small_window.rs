@@ -17,10 +17,11 @@ use crate::{
     ui::{
         chrome_button::{ButtonStyle, PressEffect, chrome_button},
         find_bar::{self, FindBar, FindEvent},
+        page_link,
         symbols::{Weight, symbol},
         text_input::{TextInput, TextInputEvent},
         theme::{self, Theme},
-        window::FindInPage,
+        window::{CopyUrl, CopyUrlAsMarkdown, FindInPage, dispatch_reserved_key},
         window_controls,
         zoom::{self, ZoomNote},
     },
@@ -414,6 +415,8 @@ impl SmallWindow {
     fn create_page(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
         let surface = match PageSurface::new(window, cx, |view| {
             view.reserve_action::<FindInPage>();
+            view.reserve_action::<CopyUrl>();
+            view.reserve_action::<CopyUrlAsMarkdown>();
             zoom::reserve(view);
         }) {
             Ok(surface) => surface,
@@ -453,6 +456,7 @@ impl SmallWindow {
                 window.set_window_title(&title);
                 self.title = title;
             }
+            PageEvent::ReservedKey(_, id) => dispatch_reserved_key(id, window, cx),
             PageEvent::Created(page) => {
                 if let Some((own, surface)) = &self.page
                     && *own == page
@@ -564,6 +568,7 @@ impl SmallWindow {
             return;
         };
         self.url = resolved.resolved_url.clone();
+        self.title.clear();
         match &self.page {
             Some((page, _)) => self.engine.load(*page, &self.url),
             None => {
@@ -829,12 +834,10 @@ impl SmallWindow {
         crate::ui::window::windows::remove_small_window(cx.entity_id(), cx);
     }
 
-    fn copy_link(&mut self, cx: &mut Context<Self>) {
-        if self.url.is_empty() || self.url == "about:blank" {
+    fn copy_link(&mut self, markdown: bool, cx: &mut Context<Self>) {
+        if !page_link::copy(&self.url, markdown.then_some(self.title.as_str()), cx) {
             return;
         }
-        let link = openarc_core::web::tracking::remove_tracking_parameters(self.url.clone());
-        cx.write_to_clipboard(gpui::ClipboardItem::new_string(link));
         self.link_copied = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(std::time::Duration::from_millis(1200)).await;
             this.update(cx, |this, cx| {
@@ -945,7 +948,7 @@ impl SmallWindow {
         .absolute()
         .top(button_top)
         .right(px(4.))
-        .on_click(cx.listener(|this, _, _, cx| this.copy_link(cx)));
+        .on_click(cx.listener(|this, _, _, cx| this.copy_link(false, cx)));
         let split = chrome_button(
             "browser.peek.open-in-split",
             "rectangle.split.2x1",
@@ -1071,6 +1074,8 @@ impl Render for SmallWindow {
             .on_action(cx.listener(|this, _: &EditSmallWindowAddress, window, cx| this.edit_address(window, cx)))
             .on_action(cx.listener(Self::cancel_address))
             .on_action(cx.listener(|this, _: &ShowSmallWindowSpaces, window, cx| this.show_picker(window, cx)))
+            .on_action(cx.listener(|this, _: &CopyUrl, _, cx| this.copy_link(false, cx)))
+            .on_action(cx.listener(|this, _: &CopyUrlAsMarkdown, _, cx| this.copy_link(true, cx)))
             .on_action(cx.listener(Self::find_in_page))
             .when(self.page.is_some(), |root| {
                 root.on_action(cx.listener(|this, _: &zoom::ZoomIn, _, cx| this.zoom(zoom::Step::In, cx)))

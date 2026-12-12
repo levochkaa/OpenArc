@@ -17,7 +17,7 @@ use crate::{
         command_bar::{self, CommandBar, CommandBarEvent, CommandBarMode, OpenKind, Suggestion},
         downloads, favicons, find_bar, loading_indicator,
         motion::{Animated, Curve},
-        password_prompt, permission_prompt, space_theme,
+        page_link, password_prompt, permission_prompt, space_theme,
         theme::{self, Theme},
     },
 };
@@ -160,6 +160,8 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         KeyBinding::new(crate::ui::keys(format!("{primary}-q")), Quit, None),
         KeyBinding::new(crate::ui::keys(format!("{primary}-f")), FindInPage, None),
         KeyBinding::new(crate::ui::keys(format!("{primary}-e")), OpenExtensions, None),
+        KeyBinding::new(crate::ui::keys(format!("{primary}-shift-c")), CopyUrl, None),
+        KeyBinding::new(crate::ui::keys(format!("{primary}-alt-shift-c")), CopyUrlAsMarkdown, None),
     ]);
     bindings.extend(
         (0..8).map(|index| {
@@ -196,30 +198,35 @@ fn reserve_shortcuts(view: &NativeView) {
     crate::ui::zoom::reserve(view);
 }
 
-/// Keeps the window's shortcuts from pages through the engine, where the page's own window takes the keyboard
-/// and no native view of GPUI's sees the keys first (Linux, and WebView2's pages on Windows, whose keys go to
-/// WebView2's process). Returns each kept shortcut's action, by id.
-fn reserve_engine_shortcuts(engine: &dyn PageEngine) -> Vec<Box<dyn gpui::Action>> {
-    if !cfg!(any(target_os = "linux", target_os = "windows")) {
-        return Vec::new();
+/// The engine assigns the same shortcut ids to every page, including Peek and small windows.
+struct ReservedActions(Vec<Box<dyn gpui::Action>>);
+impl gpui::Global for ReservedActions {}
+
+pub(super) fn dispatch_reserved_key(id: u32, window: &mut Window, cx: &mut App) {
+    if let Some(action) = cx.try_global::<ReservedActions>().and_then(|actions| actions.0.get(id as usize)) {
+        window.dispatch_action(action.boxed_clone(), cx);
     }
-    static RESERVED: std::sync::Once = std::sync::Once::new();
+}
+
+/// Linux and WebView2 pages can take the keyboard without sending the keys through GPUI's native view.
+fn reserve_engine_shortcuts(engine: &dyn PageEngine, cx: &mut App) {
+    if !cfg!(any(target_os = "linux", target_os = "windows")) || cx.has_global::<ReservedActions>() {
+        return;
+    }
     let mut bindings = key_bindings(crate::ui::primary_modifier());
     // Control-Tab and Control-Shift-Tab open the tab switcher from a page too.
     bindings.extend(crate::ui::tab_switcher::key_bindings());
     // A binding for a context of the window's own (Escape while renaming a row) is not the page's to give up: it
     // would never reach the page.
     bindings.retain(|binding| binding.predicate().is_none());
-    RESERVED.call_once(|| {
-        for (id, binding) in bindings.iter().enumerate() {
-            if let [keystroke] = binding.keystrokes()
-                && !engine.reserve_key(keystroke.inner(), id as u32)
-            {
-                log::warn!("{} cannot keep {:?} from pages", engine.name(), keystroke.inner().key);
-            }
+    for (id, binding) in bindings.iter().enumerate() {
+        if let [keystroke] = binding.keystrokes()
+            && !engine.reserve_key(keystroke.inner(), id as u32)
+        {
+            log::warn!("{} cannot keep {:?} from pages", engine.name(), keystroke.inner().key);
         }
-    });
-    bindings.iter().map(|binding| binding.action().boxed_clone()).collect()
+    }
+    cx.set_global(ReservedActions(bindings.iter().map(|binding| binding.action().boxed_clone()).collect()));
 }
 
 struct LivePage {
@@ -711,8 +718,6 @@ pub struct BrowserWindow {
     keyboard_tab: Option<String>,
     save_task: Option<Task<()>>,
     renders: u64,
-    /// The actions of the shortcuts the engine keeps from pages, by the id it reports them with.
-    reserved_actions: Vec<Box<dyn gpui::Action>>,
     /// Its place among the app's windows (`window/windows.rs`).
     windows: windows::WindowRole,
     _events: Task<()>,
@@ -905,12 +910,11 @@ impl BrowserWindow {
             keyboard_tab: None,
             save_task: None,
             renders: 0,
-            reserved_actions: Vec::new(),
             windows: Default::default(),
             _events: events,
         };
         this.apply_opening(&opening);
-        this.reserved_actions = reserve_engine_shortcuts(this.engine.as_ref());
+        reserve_engine_shortcuts(this.engine.as_ref(), cx);
         this.install_boost_scripts();
         this.session.set_viewing(window.is_window_active());
         if Self::is_first_window(cx) {
@@ -1874,11 +1878,7 @@ impl BrowserWindow {
             PageEvent::KeyOffered { page, key_code, characters, modifiers, unhandled } => {
                 self.page_key_offered(page, key_code, &characters, modifiers, unhandled, window, cx);
             }
-            PageEvent::ReservedKey(_, id) => {
-                if let Some(action) = self.reserved_actions.get(id as usize) {
-                    window.dispatch_action(action.boxed_clone(), cx);
-                }
-            }
+            PageEvent::ReservedKey(_, id) => dispatch_reserved_key(id, window, cx),
             PageEvent::FaviconChanged(page, icon_url) => {
                 // The page's icon from its address, as the AppKit interface loads it; the engine's own record of it
                 // serves restored pages.
@@ -2311,20 +2311,22 @@ impl BrowserWindow {
         }
     }
 
-    /// Copy URL: the shown page's address without its tracking parameters, as the tab menu's Copy Link.
     fn copy_url(&mut self, _: &CopyUrl, _: &mut Window, cx: &mut Context<Self>) {
-        if let Some(tab) = self.session.shown_tab().filter(|tab| !tab.url().is_empty()) {
-            let link = openarc_core::web::tracking::remove_tracking_parameters(tab.url().to_owned());
-            cx.write_to_clipboard(gpui::ClipboardItem::new_string(link));
-        }
+        self.copy_page_link(false, cx);
     }
 
-    /// Copy URL as Markdown: `[title](address)`.
     fn copy_url_as_markdown(&mut self, _: &CopyUrlAsMarkdown, _: &mut Window, cx: &mut Context<Self>) {
-        if let Some(tab) = self.session.shown_tab().filter(|tab| !tab.url().is_empty()) {
-            let link = openarc_core::web::tracking::remove_tracking_parameters(tab.url().to_owned());
-            let title = tab.display_title().replace('[', "\\[").replace(']', "\\]");
-            cx.write_to_clipboard(gpui::ClipboardItem::new_string(format!("[{title}]({link})")));
+        self.copy_page_link(true, cx);
+    }
+
+    fn copy_page_link(&self, markdown: bool, cx: &mut Context<Self>) {
+        if let Some(panel) = self.shown_peek_panel() {
+            panel.update(cx, |panel, _, cx| panel.copy_link(markdown, cx)).ok();
+            return;
+        }
+        if let Some(tab) = self.session.shown_tab() {
+            let title = markdown.then(|| tab.display_title());
+            page_link::copy(tab.url(), title.as_deref(), cx);
         }
     }
 
@@ -4690,4 +4692,27 @@ pub(crate) fn rounded_corners(backgrounds: [gpui::Rgba; 4]) -> impl IntoElement 
     gpui::canvas(|_, _, _| {}, move |bounds, _, window, _| paint_corner_paths(bounds, backgrounds.map(Some), window))
         .absolute()
         .inset_0()
+}
+
+#[cfg(test)]
+mod copy_shortcut_tests {
+    use super::*;
+
+    #[test]
+    fn engine_shortcuts_include_plain_and_markdown_links() {
+        for primary in ["cmd", "ctrl"] {
+            let bindings = key_bindings(primary);
+            for (action, alt) in [(&CopyUrl as &dyn gpui::Action, false), (&CopyUrlAsMarkdown, true)] {
+                let binding = bindings.iter().find(|b| b.action().partial_eq(action)).unwrap();
+                assert!(binding.predicate().is_none());
+                let [key] = binding.keystrokes() else { panic!("expected one keystroke") };
+                let key = key.inner();
+                assert_eq!(key.key, "c");
+                assert!(key.modifiers.shift);
+                assert_eq!(key.modifiers.alt, alt);
+                assert_eq!(key.modifiers.platform, primary == "cmd");
+                assert_eq!(key.modifiers.control, primary == "ctrl");
+            }
+        }
+    }
 }

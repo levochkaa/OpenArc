@@ -19,9 +19,10 @@ use crate::{
     ui::{
         find_bar::{self, FindBar, FindEvent},
         motion::{Animated, Curve},
+        page_link,
         symbols::{Weight, symbol},
         theme::{self, Theme},
-        window::FindInPage,
+        window::{CopyUrl, CopyUrlAsMarkdown, FindInPage, dispatch_reserved_key},
         zoom::{self, ZoomNote},
     },
 };
@@ -110,6 +111,7 @@ pub struct PeekPanel {
     engine: Rc<dyn PageEngine>,
     page: Option<(PageId, PageSurface)>,
     url: String,
+    title: String,
     placement: Placement,
     card: Bounds<Pixels>,
     /// 0 the strip, 1 the card in place.
@@ -164,6 +166,7 @@ impl PeekPanel {
             engine,
             page: None,
             url: url.clone(),
+            title: String::new(),
             placement,
             card,
             progress,
@@ -232,6 +235,8 @@ impl PeekPanel {
             view.reserve_action::<OpenPeekInTab>();
             view.reserve_action::<ShowPeekSpaces>();
             view.reserve_action::<FindInPage>();
+            view.reserve_action::<CopyUrl>();
+            view.reserve_action::<CopyUrlAsMarkdown>();
             zoom::reserve(view);
         }) {
             Ok(surface) => surface,
@@ -318,6 +323,7 @@ impl PeekPanel {
             return;
         }
         self.url = url;
+        self.title.clear();
         if let Some((page, _)) = &self.page {
             self.engine.load(*page, &self.url);
         }
@@ -327,6 +333,7 @@ impl PeekPanel {
     fn page_event(&mut self, event: PageEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.permissions.event(&event, &self.engine);
         match event {
+            PageEvent::TitleChanged(page, title) if self.owns_page(page) => self.title = title,
             PageEvent::AddressChanged(page, url) if self.owns_page(page) && url != "about:blank" => {
                 self.url = url;
                 if self.waiting && self._opening.is_none() {
@@ -335,6 +342,9 @@ impl PeekPanel {
                         this.update_in(cx, |this, window, cx| this.start_opening(window, cx)).ok();
                     }));
                 }
+            }
+            PageEvent::ReservedKey(page, id) if self.owns_page(page) && !self.hidden && !self.closing => {
+                dispatch_reserved_key(id, window, cx);
             }
             PageEvent::Created(page) => {
                 if let Some((own, surface)) = &self.page
@@ -372,6 +382,12 @@ impl PeekPanel {
         let origin = self.card.origin + point(px(0.), px(BAR_HEIGHT));
         self.permissions.sync(shown, origin, window, cx, |owner| &mut owner.permissions);
         cx.notify();
+    }
+
+    pub(super) fn copy_link(&self, markdown: bool, cx: &mut App) {
+        if !self.closing {
+            page_link::copy(&self.url, markdown.then_some(self.title.as_str()), cx);
+        }
     }
 
     /// ⌘F: the find bar over the card's page, at its top trailing corner, or the keyboard back in it.
@@ -749,6 +765,8 @@ impl Render for PeekPanel {
                 // Under Open as Tab, as AppKit pops its menu up below the button.
                 this.show_open_in(open_in_at, window, cx);
             }))
+            .on_action(cx.listener(|this, _: &CopyUrl, _, cx| this.copy_link(false, cx)))
+            .on_action(cx.listener(|this, _: &CopyUrlAsMarkdown, _, cx| this.copy_link(true, cx)))
             .on_action(cx.listener(Self::find_in_page))
             .when(self.page.is_some(), |root| {
                 root.on_action(cx.listener(|this, _: &zoom::ZoomIn, _, cx| this.zoom(zoom::Step::In, cx)))
