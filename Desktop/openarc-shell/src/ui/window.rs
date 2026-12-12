@@ -3766,10 +3766,18 @@ impl BrowserWindow {
         let open = self.command_bar.as_ref().filter(|open| open.popup.is_none())?;
         let (x, width) = self.command_bar_frame(window);
         open.bar.update(cx, |bar, _| bar.width = width);
+        // Centered, the bar can start half a point in, as AppKit's panel does; `anchored` places on whole points, so
+        // the fraction goes in as padding.
+        let y = self.command_bar_top(window);
+        let whole = point(px(f32::from(x).floor()), px(f32::from(y).floor()));
         Some(
-            deferred(anchored().position(point(x, self.command_bar_top(window))).child(open.bar.clone()))
-                .with_priority(1)
-                .into_any_element(),
+            deferred(
+                anchored()
+                    .position(whole)
+                    .child(div().pl(x - whole.x).pt(y - whole.y).child(open.bar.clone())),
+            )
+            .with_priority(1)
+            .into_any_element(),
         )
     }
 }

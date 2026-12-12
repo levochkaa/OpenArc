@@ -21,6 +21,10 @@ use crate::{
 
 /// The magnifier's tooltip's anchor.
 const SEARCH_MENU_ID: &str = "browser.command.search-menu";
+/// The answer card's, whose hint says what a click does.
+const ANSWER_ID: &str = "browser.command.instant-answer";
+/// How far a press pulls the answer card in (`BrowserInstantAnswerCardView.pressedScale`).
+const ANSWER_PRESSED_SCALE: f32 = 0.985;
 
 actions!(
     command_bar,
@@ -161,6 +165,8 @@ pub struct CommandBar {
     answer: Option<InstantAnswer>,
     answer_picture: Option<std::sync::Arc<gpui::RenderImage>>,
     answer_copied: Option<gpui::Task<()>>,
+    /// The pointer holding the card down: it draws in about its middle, as the AppKit card's press scales it.
+    answer_press: crate::ui::motion::Animated,
     /// Up from the first row (or Up or Down with no rows) selects the answer, which Return then copies or opens, as
     /// AppKit's `isInstantAnswerSelected`; no row shows selected meanwhile.
     answer_selected: bool,
@@ -302,6 +308,7 @@ impl CommandBar {
             answer: None,
             answer_picture: None,
             answer_copied: None,
+            answer_press: crate::ui::motion::Animated::new(0.),
             answer_selected: false,
             search_menu: false,
             recent_searches: false,
@@ -360,6 +367,14 @@ impl CommandBar {
     }
 
     /// A click on the answer: it copies a sum or a conversion, saying so for 1.5 s, or opens its page.
+    /// The pointer let the card go, on it or off it.
+    fn release_answer(&mut self, cx: &mut Context<Self>) {
+        if self.answer_press.target() != 0. {
+            self.answer_press.set(0., crate::ui::motion::Curve::PRESS);
+            cx.notify();
+        }
+    }
+
     fn activate_answer(&mut self, cx: &mut Context<Self>) {
         let Some(answer) = &self.answer else { return };
         match &answer.copy {
@@ -909,7 +924,7 @@ impl CommandBar {
     /// The answer's card (`BrowserInstantAnswerCardView`): a tile with its symbol or picture, the answer in large
     /// type, what it answers below, and where it comes from at the end, with copy or open. A click copies a sum or
     /// opens the answer's page.
-    fn render_answer(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+    fn render_answer(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
         let answer = self.answer.as_ref()?;
         let theme = &self.theme;
         let copies = answer.copy.is_some();
@@ -928,12 +943,18 @@ impl CommandBar {
         );
         let glyph = symbol(answer.symbol, 20., Weight::Semibold);
         let resting = gpui::Rgba { a: theme.command_bar_panel_border.a * 0.55, ..theme.command_bar_panel_border };
+        // A press draws the card and what it holds in about its middle (0.985), as the AppKit card's layer scales.
+        if self.answer_press.is_running() {
+            window.request_animation_frame();
+        }
+        let k = 1. - (1. - ANSWER_PRESSED_SCALE) * self.answer_press.value();
+        let height = ANSWER_HEIGHT * k;
         let tile = div()
             .absolute()
-            .left(px(11.))
-            .top((ANSWER_HEIGHT - px(44.)) / 2.)
-            .size(px(44.))
-            .rounded(px(9.))
+            .left(px(11.) * k)
+            .top((height - px(44.) * k) / 2.)
+            .size(px(44.) * k)
+            .rounded(px(9.) * k)
             .overflow_hidden()
             .bg(answer_tile_color(answer.kind))
             .map(|tile| match &self.answer_picture {
@@ -942,42 +963,36 @@ impl CommandBar {
                     // Scaled into the tile's middle 22 pt, as the AppKit tile fits its symbol.
                     svg()
                         .path(glyph.path.clone())
-                        .w(fitted(glyph.size, 22.).width)
-                        .h(fitted(glyph.size, 22.).height)
+                        .w(fitted(glyph.size, 22.).width * k)
+                        .h(fitted(glyph.size, 22.).height * k)
                         .text_color(gpui::white()),
                 ),
             });
-        let text_left = px(11. + 44. + 12. + 2.);
+        let text_left = px(11. + 44. + 12. + 2.) * k;
         // AppKit sizes the source's label to its text plus 4 pt, at most 140, 8 pt before the action's symbol.
-        let source_right = px(14. + 14. + 8. + 2.);
-        let card = div()
-            .id("browser.command.instant-answer")
-            .role(Role::Button)
-            .accessibility_id("browser.command.instant-answer")
-            .aria_label(format!("{}, {}", answer.title, answer.subtitle))
-            .relative()
-            .mt(ANSWER_TOP_GAP)
-            .mx(OUTER_PADDING * 2.)
-            .h(ANSWER_HEIGHT)
-            .flex_none()
-            .rounded(px(10.))
-            .bg(resting)
-            .when(self.answer_selected(), |card| card.bg(theme.command_bar_suggestion_selected).aria_selected(true))
-            .hover(|style| style.bg(theme.command_bar_suggestion_selected))
-            .on_click(cx.listener(|this, _, _, cx| this.activate_answer(cx)))
+        let source_right = px(14. + 14. + 8. + 2.) * k;
+        let face = div()
+            .absolute()
+            .left(gpui::relative((1. - k) / 2.))
+            .right(gpui::relative((1. - k) / 2.))
+            .top((ANSWER_HEIGHT - height) / 2.)
+            .h(height)
+            .rounded(px(10.) * k)
+            .bg(if self.answer_selected() { theme.command_bar_suggestion_selected } else { resting })
+            .group_hover(ANSWER_ID, |style| style.bg(theme.command_bar_suggestion_selected))
             .child(tile)
             .child(
                 div()
                     .absolute()
                     .left(text_left)
-                    .right(source_right + px(12.))
-                    .top(ANSWER_HEIGHT / 2. - px(24.))
-                    .h(px(25.))
+                    .right(source_right + px(12.) * k)
+                    .top(height / 2. - px(24.) * k)
+                    .h(px(25.) * k)
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .text_ellipsis()
-                    .text_size(px(20.))
-                    .line_height(px(24.))
+                    .text_size(px(20.) * k)
+                    .line_height(px(24.) * k)
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_color(theme.primary_text)
                     .child(answer.title.clone()),
@@ -986,14 +1001,14 @@ impl CommandBar {
                 div()
                     .absolute()
                     .left(text_left)
-                    .right(source_right + px(12.))
-                    .top(ANSWER_HEIGHT / 2. + px(3.))
-                    .h(px(16.))
+                    .right(source_right + px(12.) * k)
+                    .top(height / 2. + px(3.) * k)
+                    .h(px(16.) * k)
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .text_ellipsis()
-                    .text_size(px(12.))
-                    .line_height(px(15.))
+                    .text_size(px(12.) * k)
+                    .line_height(px(15.) * k)
                     .font_weight(gpui::FontWeight::MEDIUM)
                     .text_color(theme.secondary_text)
                     .child(answer.subtitle.clone()),
@@ -1002,14 +1017,14 @@ impl CommandBar {
                 div()
                     .absolute()
                     .right(source_right)
-                    .top((ANSWER_HEIGHT - px(15.)) / 2.)
-                    .h(px(15.))
-                    .max_w(px(136.))
+                    .top((height - px(15.) * k) / 2.)
+                    .h(px(15.) * k)
+                    .max_w(px(136.) * k)
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .text_ellipsis()
-                    .text_size(px(11.))
-                    .line_height(px(14.))
+                    .text_size(px(11.) * k)
+                    .line_height(px(14.) * k)
                     .font_weight(gpui::FontWeight::MEDIUM)
                     .text_color(theme.secondary_text)
                     .child(source)
@@ -1017,20 +1032,55 @@ impl CommandBar {
             .child(
                 div()
                     .absolute()
-                    .right(px(14.))
-                    .top((ANSWER_HEIGHT - px(14.)) / 2.)
-                    .size(px(14.))
+                    .right(px(14.) * k)
+                    .top((height - px(14.) * k) / 2.)
+                    .size(px(14.) * k)
                     .flex()
                     .items_center()
                     .justify_center()
                     .child(
                         svg()
                             .path(action.path.clone())
-                            .w(fitted(action.size, 14.).width)
-                            .h(fitted(action.size, 14.).height)
+                            .w(fitted(action.size, 14.).width * k)
+                            .h(fitted(action.size, 14.).height * k)
                             .text_color(theme.secondary_text),
                     ),
             );
+        // Its hint shows as a button's tooltip does (`tooltipTitle`): what a click does.
+        let hint: gpui::SharedString = crate::ui::settings::strings::t(if copies {
+            "browser.instant_answer.copy_hint"
+        } else {
+            "browser.instant_answer.open_hint"
+        })
+        .into();
+        let card = div()
+            .id(ANSWER_ID)
+            .role(Role::Button)
+            .accessibility_id(ANSWER_ID)
+            .aria_label(format!("{}, {}", answer.title, answer.subtitle))
+            .when(self.answer_selected(), |card| card.aria_selected(true))
+            .group(ANSWER_ID)
+            .relative()
+            .mt(ANSWER_TOP_GAP)
+            .mx(OUTER_PADDING * 2.)
+            .h(ANSWER_HEIGHT)
+            .flex_none()
+            .child(face)
+            .child(tooltip::anchor(&self.tooltips.anchors, ANSWER_ID.into()))
+            .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
+                let content = TooltipContent::new(hint.clone());
+                tooltip::hover(this, ANSWER_ID.into(), TooltipTarget::Button, content, *hovered, window, cx);
+            }))
+            .on_mouse_down(
+                gpui::MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.answer_press.set(1., crate::ui::motion::Curve::PRESS);
+                    cx.notify();
+                }),
+            )
+            .on_mouse_up(gpui::MouseButton::Left, cx.listener(|this, _, _, cx| this.release_answer(cx)))
+            .on_mouse_up_out(gpui::MouseButton::Left, cx.listener(|this, _, _, cx| this.release_answer(cx)))
+            .on_click(cx.listener(|this, _, _, cx| this.activate_answer(cx)));
         Some(card.into_any_element())
     }
 }
@@ -1042,7 +1092,7 @@ impl Focusable for CommandBar {
 }
 
 impl Render for CommandBar {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
         // The field shows the selected row's symbol once something is typed.
         let field_symbol = match self.suggestions.get(self.selected) {
@@ -1056,7 +1106,7 @@ impl Render for CommandBar {
         };
         let magnifier = symbol(field_symbol, 18., Weight::Semibold);
         let rows_empty = self.suggestions.is_empty();
-        let answer = self.render_answer(cx);
+        let answer = self.render_answer(window, cx);
         let rows: Vec<_> = self
             .suggestions
             .clone()
@@ -1153,6 +1203,9 @@ impl Render for CommandBar {
                             .h(px(18.))
                             .flex()
                             .justify_center()
+                            // The symbol's picture is taller than its frame (22 pt at 18): it sits in the frame's
+                            // middle, as `NSImageView` centers it.
+                            .items_center()
                             .child(
                                 svg()
                                     .path(magnifier.path)
@@ -1222,8 +1275,7 @@ impl Render for CommandBar {
                             .absolute()
                             .left(FIELD_LEADING + SYMBOL_WIDTH + ROW_CONTENT_SPACING)
                             .right(FIELD_LEADING)
-                            // The field's text sits half a point above the middle, level with the AppKit field's.
-                            .top((FIELD_HEIGHT - px(28.)) / 2. - px(0.5))
+                            .top((FIELD_HEIGHT - px(28.)) / 2.)
                             .h(px(28.))
                             .flex()
                             .items_center()
