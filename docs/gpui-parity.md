@@ -2465,7 +2465,7 @@ window (`page-dialogs.patch` keeps `BrowserView::Show`, `ShowInactive` and `Acti
 tab would show it); each page's contents sit in a views widget that is a child window of the shell's page holder
 (`hosted-pages.patch`), and Chrome's active tab follows the page shown or focused, as permission prompts need; a
 page added to the hidden browser leaves the page in use active, and an extension's popup the shell shows never
-becomes it. Embedding table version 8 (`openarc_embed.h`): version 6 added the download folder and the extension
+becomes it. Embedding table version 9 (`openarc_embed.h`): version 6 added the download folder and the extension
 calls (`embed_extensions.cc`); version 7 gives Windows and Linux what the Mac's layer reports and takes: the built-in
 blocker's request filter (`embed_content_blocking.cc`) and each new document's scripts, what a page plays with its
 media controls, the page's renderer process, element fullscreen (Escape in the page ends it), the link under the
@@ -2474,7 +2474,8 @@ and before a link opened elsewhere (a Shift-click opens Peek), the page's contex
 prompt for the shell to draw (`embed-pages.patch`: Chrome's own would anchor to the hidden window), a modifier's
 release, evaluate, Save Page, zoom, content settings and Reload past the cache. Pages count as OpenArc's to Chrome
 (`g_is_page`) there too, so a page's popup becomes a tab and Developer Tools open in a window of their own.
-Version 8 hands the shell a page's beforeunload question (Chrome's app-modal dialog, `tab_modal_dialog_manager.cc`)
+Version 9 adds `page_devtools`, a DevTools protocol method sent to the page's own session (the agent's page commands,
+the web app manifest's script). Version 8 hands the shell a page's beforeunload question (Chrome's app-modal dialog, `tab_modal_dialog_manager.cc`)
 and its HTTP sign-in prompt (`login_handler_views.cc`, answered with `page_login_answer`; until the shell draws its
 form, the prompt is cancelled), and prints through the system's print dialog (`page_print`, Chrome's basic printing:
 Chrome's print preview is a dialog of the hidden window). Chrome on Linux asks the desktop portal for that dialog;
@@ -2628,14 +2629,15 @@ What the Mac app does and the shell on Windows and Linux had left out or stubbed
   (Return allows; `openarc tabs` then lists the window's tabs), `agent-opened` (`openarc open`, `select`, then an
   action that shows the pill, pictured as `agent-pill`) and `agent-off-again`; the control file's `pref-flag` turns
   the switch (2026-12-12: all pass on both). Windows' PowerShell waits for `openarc.exe`, a desktop program, and
-  takes what it prints only through a pipe (`… | Out-String`), as the check runs it. Found: on the Chrome engine on
-  Windows and Linux every DevTools call the agent makes answers nothing (`EmbeddedChromeEngine` has no
-  `PageEngine::devtools`; the embedding table has no DevTools call), so `snapshot`, `click`, `type`, `scroll`,
-  `screenshot` and the rest of the page commands fail there ("The page did not answer Input.insertText.") while
-  `tabs`, `open`, `select`, `close` and the data commands work. Ladybird's host and the system's web view answer
-  their subset. The fix is an embedding table call that hands a protocol message to the page's
-  `DevToolsAgentHost` and its answer back (an engine rebuild). The pill's rounded corners show the window's own
-  background in its square hole in the page holder, as the other pills over pages do.
+  takes what it prints only through a pipe (`… | Out-String`), as the check runs it. The page commands (`snapshot`,
+  `click`, `fill`, `type`, `scroll`, `screenshot` and the rest) send DevTools methods to the page; on the Chrome
+  engine on Windows and Linux they go through the embedding table's `page_devtools` (version 9: a protocol session of
+  the page's own `DevToolsAgentHost`, `Chromium/engine/openarc/embed_page_session.cc`, as the macOS layer's
+  `page_session.mm`); before it every one answered nothing there. The shell takes version 8 and 9 tables and answers
+  nothing for DevTools from a version 8 engine. Steps `agent-input-page`, `agent-snapshot` (an outline with the
+  field's ref), `agent-filled` (filled by its ref), `agent-scrolled` and `agent-screenshot`, all of them passing on
+  Linux and Windows with the 160 engines carrying version 9 (2026-12-12). The pill's rounded corners
+  show the window's own background in its square hole in the page holder, as the other pills over pages do.
 - **Importing from another browser**: the import looked for every browser under `~/Library/Application Support` on
   every system, so on Windows and Linux Settings ▸ Advanced ▸ Import Data and the welcome found nothing. The core now
   knows each system's folders (`CoreImportSource::data_directory_on`): Windows' `%LOCALAPPDATA%` (Chrome, Edge,
@@ -2651,12 +2653,29 @@ What the Mac app does and the shell on Windows and Linux had left out or stubbed
   it (`CF_HDROP`); Windows' Delete sends the file to the Recycle Bin (`SHFileOperationW` with undo), Linux's Move to
   Trash puts it in the home's trash of the freedesktop.org specification with its `.trashinfo` (unit tests).
   Copy File of a file that is no picture stays unavailable on Linux, whose clipboard here takes text and images only.
+- **Installing a site as an app** (File ▸ Install Current Site as App): Windows and Linux read the page's manifest
+  as the Mac does (through `page_devtools`), ask for the name in the shell's dialog and install the app as a folder
+  in the data folder's `Web Apps` (`<name>.webapp/Contents/Info.plist` with the keys a Mac app's bundle records, the
+  icon as PNG and ICO; `web_apps::install::install_folder`), with a launcher the system lists
+  (`openarc_native::web_app_launcher`): a Start menu shortcut in `OpenArc Apps` whose AppUserModelID is the app's own
+  (`OpenArc.WebApp.<id>`), or a desktop entry in the user's applications whose `StartupWMClass` is the app's window
+  class (`openarc-webapp-<id>`), `TryExec` hiding it once the program is gone. The launcher starts the program with
+  `--web-app-bundle=<folder>`; the program then runs a Chrome of its own on the app's own data (`Web App Data/<id>`
+  beside the browser's, as the Mac app's runtime suffix keeps it apart), whose windows take the app's
+  AppUserModelID, relaunch command and icon. The app's Uninstall sends its folder to the Trash or Recycle Bin and
+  removes its launcher; App Info shows in the shell's dialog; Open in Browser hands the address to the browser on
+  its own data. The Windows uninstaller removes the apps' shortcuts with the browser. Steps `webapp-page`,
+  `-asked`, `-installed` (the folder, the launcher, the app's own window), `-removed` (the control file's
+  `web-app-remove`, which takes both away): all pass on Linux (2026-12-12). On Windows the install, the shortcut and
+  the removal pass and the app's window opens (`Zed::Window` "Quill Notes" of the app's own Chrome, seen in the
+  window list), but the check did not find it by its title: `windows_check.ps1`'s scheduled task split a title with a
+  space into two arguments, so `wire_text` now sends such a title as base64; that run is still to be played (the
+  laptop's ssh refused the key from 10:15 on). The app's window on Xvfb has no title bar: no window manager draws
+  one there.
 - **Account sign-in on Windows**: with Ladybird or the system's web view as the active engine the provider's page
   opens in a tab, as on the Mac and Linux, instead of a small window those engines do not open.
 
-Left on Windows and Linux, most valuable first: the Chrome engine's DevTools call for the agent's page commands
-(above); installing a site as a web app (a launcher: a Start menu shortcut
-with its own app id, a `.desktop` file; the web-app window itself already runs there); incognito pages and a profile
+Left on Windows and Linux, most valuable first: incognito pages and a profile
 per page on the Chrome engine (the embedding table has neither); imported passwords and Chromium's sealed cookies
 (Windows' DPAPI key and `v10`, Linux's `v10`/`v11` keys, and a password store the import writes into); Share (Windows'
 share sheet); the Easel's Save and Copy as Image (GPUI renders a scene to a picture only with Metal); Capture of part
