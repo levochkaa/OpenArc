@@ -34,6 +34,16 @@ pub fn choice<'a>(key: &str, options: &[&'a str], default: &'a str) -> &'a str {
     options.iter().copied().find(|option| stored.as_deref() == Some(*option)).unwrap_or(default)
 }
 
+/// Whether the command bar asks the search engine for suggestions: Settings ▸ Search ▸ Search Engine Suggestions, on
+/// Google, whose suggestions it reads (AppKit's `canLoadRemoteSearchSuggestions`).
+pub fn search_suggestions_enabled() -> bool {
+    remote_suggestions_allowed(flag(key::SEARCH_SUGGESTIONS, true), text(key::SEARCH_ENGINE).as_deref())
+}
+
+pub fn remote_suggestions_allowed(enabled: bool, engine: Option<&str>) -> bool {
+    enabled && engine.is_none_or(|engine| engine == "google")
+}
+
 /// The search engines Settings and the command bar's magnifier offer: the stored value and its title's string key,
 /// in `BrowserSearchEngine`'s order.
 pub const SEARCH_ENGINES: &[(&str, &str)] = &[
@@ -134,4 +144,17 @@ pub mod key {
     pub const SHORTCUT_OVERRIDES: &str = "browser.settings.shortcutOverrides";
     pub const PROTECTED_VIDEO_SITES: &str = "browser.settings.protectedVideoSites";
     pub const TEMPORARY_TAB_LIFETIME: &str = "browser.settings.temporaryTabLifetime";
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn suggestions_come_only_with_the_switch_on_google() {
+        assert!(remote_suggestions_allowed(true, None));
+        assert!(remote_suggestions_allowed(true, Some("google")));
+        assert!(!remote_suggestions_allowed(false, Some("google")));
+        assert!(!remote_suggestions_allowed(true, Some("duckDuckGo")));
+    }
 }

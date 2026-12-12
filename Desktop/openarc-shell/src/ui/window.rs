@@ -3088,6 +3088,12 @@ impl BrowserWindow {
 
     /// Asks the search engine for suggestions for typed text, and lists them when they arrive.
     fn load_remote_suggestions(&mut self, query: String, cx: &mut Context<Self>) {
+        // With Settings ▸ Search ▸ Search Engine Suggestions off, or another engine, nothing is asked and none listed.
+        if !crate::ui::settings::prefs::search_suggestions_enabled() {
+            self.remote_task = None;
+            self.remote_suggestions = None;
+            return;
+        }
         if query.is_empty() || self.remote_suggestions.as_ref().is_some_and(|(asked, _)| *asked == query) {
             return;
         }
