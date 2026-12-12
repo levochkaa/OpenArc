@@ -58,8 +58,13 @@
 //!   file-viewer-close          closes it, as its Close button does
 //!   passwords                  Settings ▸ Passwords' rows, `host username` each, `; ` between them (`none` for none)
 //!   password-row copy|edit <n> Copy or Edit on Settings ▸ Passwords' nth row (from 0), as its button does
-//!   dialog-press <label>       the button so titled on the shell's dialog shown last (Windows, Linux), as its click
+//!   dialog-press <label>       the button so titled on the shell's dialog or sheet shown last (Windows, Linux), as
+//!                              its click; a sheet's menu items and choices by their titles too
 //!   clipboard                  the clipboard's text, or what a check's copy keeps instead (`OPENARC_PARITY_CLIPBOARD`)
+//!   page-watches               Notify Me's watches, `address<TAB>condition<TAB>frequency<TAB>daily minute`, `; `
+//!                              between them (the frequency's place in the sheet's menu: hourly, every 6 hours, daily)
+//!   page-watch-check           checks every watch now as if its page had changed since its last check: what the model
+//!                              says is told in the system's notification
 
 use super::boosts::BoostsHost as _;
 use std::{fmt::Write as _, path::PathBuf, time::Duration};
@@ -395,13 +400,17 @@ impl BrowserWindow {
             }
             "state" => self.control_state(cx),
             // A click on the newest posted notification with this title, as the system reports one.
-            "notification-click" => match crate::ui::site_notifications::find(argument) {
-                Some(id) => {
-                    crate::ui::site_notifications::clicked(id, None, cx);
-                    "ok".to_owned()
+            "notification-click" => {
+                if !crate::ui::site_notifications::titles().iter().any(|title| title == argument) {
+                    return "none".to_owned();
                 }
-                None => "none".to_owned(),
-            },
+                // Once this window's update is over: an app's notification opens its page in the front window.
+                let title = argument.to_owned();
+                cx.defer(move |cx| {
+                    crate::ui::site_notifications::click_titled(&title, cx);
+                });
+                "ok".to_owned()
+            }
             // A launch after `argument`, the last version run, as an update to this build starts: the card's version.
             "whats-new-launch" => {
                 crate::ui::whats_new::record_launch_after(argument);
@@ -455,6 +464,35 @@ impl BrowserWindow {
                 }
                 None => "error: no mini player".to_owned(),
             },
+            "page-watches" => crate::page_watches::load()
+                .iter()
+                .map(|watch| {
+                    let frequency = crate::page_watches::Frequency::ALL
+                        .iter()
+                        .position(|frequency| *frequency == watch.frequency)
+                        .unwrap_or_default();
+                    format!("{}\t{}\t{frequency}\t{}", watch.url, watch.condition, watch.daily_minute)
+                })
+                .collect::<Vec<_>>()
+                .join("; "),
+            "page-watch-check" => {
+                let watches = crate::page_watches::load();
+                cx.spawn(async move |_, cx| {
+                    for watch in watches {
+                        let mut stale = watch.clone();
+                        stale.last_text = Some("An earlier version of the page.".to_owned());
+                        crate::page_watches::save(stale.clone());
+                        let checked = stale.clone();
+                        let message =
+                            cx.background_executor().spawn(async move { crate::page_watches::check(&checked) }).await;
+                        if let Some(message) = message {
+                            cx.update(|cx| super::page_extras::notify_watch(&stale, &message, cx));
+                        }
+                    }
+                })
+                .detach();
+                "ok".to_owned()
+            }
             "windows" => self.describe_windows(window, cx),
             "boosts" => self.control_boosts(),
             "edit-boost" => {

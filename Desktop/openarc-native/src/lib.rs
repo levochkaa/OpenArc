@@ -673,8 +673,9 @@ pub fn seconds_since_input() -> f64 {
     f64::INFINITY
 }
 
-/// Fetches a page as a browser would ask for it (macOS): its body when the answer succeeds, its type contains `mime`
-/// and it is at most `limit` bytes. Call it off the main thread. None elsewhere for now.
+/// Fetches a page as a browser would ask for it: its body when the answer succeeds, its type contains `mime` and it is
+/// at most `limit` bytes. Call it off the main thread. Windows and Linux (WinHTTP, libcurl) tell the type from the
+/// body's first bytes.
 pub fn fetch_page(url: &str, user_agent: &str, accept: &str, mime: &str, limit: usize) -> Option<Vec<u8>> {
     #[cfg(target_os = "macos")]
     {
@@ -702,8 +703,36 @@ pub fn fetch_page(url: &str, user_agent: &str, accept: &str, mime: &str, limit: 
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (url, user_agent, accept, mime, limit);
-        None
+        if !(url.starts_with("http://") || url.starts_with("https://")) {
+            return None;
+        }
+        let (status, body) = request("GET", url, &[("User-Agent", user_agent), ("Accept", accept)], None)?;
+        let wanted = mime.to_ascii_lowercase();
+        ((200..300).contains(&status)
+            && !body.is_empty()
+            && body.len() <= limit
+            && (wanted.is_empty() || sniffed_type(&body).contains(&wanted)))
+        .then_some(body)
+    }
+}
+
+/// The type of a fetched body by its first bytes, for [`fetch_page`] where the answer's own type is not at hand.
+#[cfg(not(target_os = "macos"))]
+fn sniffed_type(body: &[u8]) -> &'static str {
+    let start = body.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(body);
+    let start = &start[start.iter().position(|byte| !byte.is_ascii_whitespace()).unwrap_or(start.len())..];
+    if start.starts_with(b"\x89PNG") {
+        "image/png"
+    } else if start.starts_with(b"\xFF\xD8") {
+        "image/jpeg"
+    } else if start.starts_with(b"GIF8") {
+        "image/gif"
+    } else if start.len() > 12 && start.starts_with(b"RIFF") && &start[8..12] == b"WEBP" {
+        "image/webp"
+    } else if start.starts_with(b"<") {
+        "text/html"
+    } else {
+        "application/octet-stream"
     }
 }
 

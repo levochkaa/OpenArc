@@ -274,13 +274,14 @@ class Linux(Driver):
         if best:
             x(f"xdotool windowfocus {best[0]}")
 
-    def system_notification(self, title: str) -> list[str]:
+    def system_notification(self, title: str, image: bool = True) -> list[str]:
         # A Notify call on the session bus: OpenArc's name, its icon and desktop entry, the title and the site's icon.
         calls = ssh(f"cat {DATA}/notifications.log", check=False).split("method call")
         call = next((call for call in reversed(calls) if "member=Notify" in call and f'"{title}"' in call), "")
         if not call:
             return [f"no Notify call for {title!r} on the session bus"]
-        wanted = ['string "OpenArc"', 'string "openarc"', 'string "desktop-entry"', 'string "image-path"']
+        wanted = ['string "OpenArc"', 'string "openarc"', 'string "desktop-entry"']
+        wanted += ['string "image-path"'] if image else []
         return [f"the Notify call lacks {part}" for part in wanted if part not in call]
 
     def hidden_browser(self) -> list[str]:

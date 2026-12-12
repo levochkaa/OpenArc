@@ -802,8 +802,37 @@ pub fn observe_defaults(changed: impl Fn() + Send + 'static) {
     observers.push(Box::new(changed));
 }
 
+/// Windows and Linux: runs work on the main thread, from [`set_main_thread_dispatch`].
+#[cfg(not(target_os = "macos"))]
+type Dispatch = Box<dyn Fn(Box<dyn FnOnce() + Send>) + Send + Sync>;
+
+#[cfg(not(target_os = "macos"))]
+static MAIN_THREAD: std::sync::OnceLock<(std::thread::ThreadId, Dispatch)> = std::sync::OnceLock::new();
+
+/// Windows and Linux: called on the main thread once, with a way to run work there: a change made on another thread
+/// (a watch's check writing its state) then reaches the observers on the main thread, as [`observe_defaults`]
+/// promises, instead of on the thread that wrote it. Before it, observers run on the writing thread. Nothing on the
+/// Mac, whose defaults tell their observers on the main thread.
+pub fn set_main_thread_dispatch(dispatch: impl Fn(Box<dyn FnOnce() + Send>) + Send + Sync + 'static) {
+    #[cfg(not(target_os = "macos"))]
+    MAIN_THREAD.set((std::thread::current().id(), Box::new(dispatch))).ok();
+    #[cfg(target_os = "macos")]
+    let _ = dispatch;
+}
+
 #[cfg(not(target_os = "macos"))]
 fn notify_changed() {
+    if let Some((main, dispatch)) = MAIN_THREAD.get()
+        && *main != std::thread::current().id()
+    {
+        dispatch(Box::new(notify_observers));
+        return;
+    }
+    notify_observers();
+}
+
+#[cfg(not(target_os = "macos"))]
+fn notify_observers() {
     for changed in CHANGED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).iter() {
         changed();
     }

@@ -1584,6 +1584,7 @@
 "browser.page_watch.checks_every_six_hours" = "Checks about every 6 hours";
 "browser.page_watch.checks_daily" = "Checks daily at about %@";
 "browser.page_watch.without_intelligence" = "Without Apple Intelligence, OpenArc lets you know whenever the page's text changes.";
+"browser.page_watch.without_intelligence.chatgpt" = "Without ChatGPT, OpenArc lets you know whenever the page's text changes.";
 "browser.page_watch.changed" = "The page changed since OpenArc last checked it.";
 "browser.page_watch.done" = "Done";
 "browser.page_watch.cancel" = "Cancel";
@@ -1591,6 +1592,7 @@
 "browser.menu.describe_boost" = "New Boost from Description…";
 "browser.boost_description.title" = "Describe a Boost";
 "browser.boost_description.intro" = "Tell OpenArc how %@ should look or work, and Apple Intelligence writes a Boost for it.";
+"browser.boost_description.intro.chatgpt" = "Tell OpenArc how %@ should look or work, and ChatGPT writes a Boost for it.";
 "browser.boost_description.placeholder" = "Describe something else…";
 "browser.boost_description.create" = "Create";
 "browser.boost_description.back" = "Back";

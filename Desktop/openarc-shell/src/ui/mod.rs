@@ -25,6 +25,8 @@ pub mod loading_indicator;
 pub mod motion;
 pub mod note_editor;
 pub mod onboarding;
+#[cfg(not(target_os = "macos"))]
+pub(crate) mod page_sheets;
 pub mod password_prompt;
 pub mod peek;
 pub mod permission_prompt;
@@ -147,6 +149,17 @@ pub fn install(cx: &mut App) {
     #[cfg(target_os = "macos")]
     pip::start(cx);
     window::watch_unrequested_devtools(cx);
+    // Preferences another thread changes reach their observers here, on the main thread (Windows, Linux).
+    let (sender, receiver) = async_channel::unbounded::<Box<dyn FnOnce() + Send>>();
+    openarc_native::settings::set_main_thread_dispatch(move |work| {
+        sender.try_send(work).ok();
+    });
+    cx.spawn(async move |_| {
+        while let Ok(work) = receiver.recv().await {
+            work();
+        }
+    })
+    .detach();
     // The app's own appearance from the start (the Mac's shim sets it as the app launches).
     #[cfg(not(target_os = "macos"))]
     crate::platform::set_app_appearance(

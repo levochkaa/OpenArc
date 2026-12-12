@@ -125,9 +125,9 @@ class Driver:
         """Problems with the renderers' sandbox."""
         raise NotImplementedError
 
-    def system_notification(self, title: str) -> list[str]:
+    def system_notification(self, title: str, image: bool = True) -> list[str]:
         """Problems with the system's own notification titled `title`, which the shell posted: Windows' toast history
-        for the app id, the notification calls on Linux's session bus."""
+        for the app id, the notification calls on Linux's session bus; `image` when it shows a site's icon."""
         return []
 
     def downloaded(self, path: str) -> bool:
@@ -345,6 +345,7 @@ def scenario(driver: Driver) -> list[Step]:
         ("settings-panes-closed", lambda: (driver.command("settings-close"), time.sleep(1)), dict(sidebar=True)),
         *chat_steps(driver),
         *max_steps(driver),
+        *sheet_steps(driver, open_location),
     ]
 
 
@@ -592,6 +593,80 @@ def max_steps(driver: Driver) -> list[Step]:
         ("max-done", lambda: (driver.command("settings-close"), driver.command("action openarc::ToggleReader"),
                               driver.command("max-features ")),
          dict(max=lambda value: (value or {}).get("available") is True)),
+    ]
+
+
+def sheet_steps(driver: Driver, open_location: Callable[[str], Callable[[], None]]) -> list[Step]:
+    """Notify Me's and New Boost from Description's sheets, the shell's own on Windows and Linux, after Max's sign-in:
+    a watch saved, changed and stopped from the sheet, its check telling the stand-in's verdict in the system's
+    notification, whose click opens the page; a Boost written from a kind's example opens in its editor."""
+    # At 127.0.0.1: the watch's check fetches the page itself, without Chrome, which reaches *.localhost names.
+    page = f"http://{driver.local_site}/article.html"
+    title = "A Long Article Title That Does Not Fit in the Sidebar Row"
+
+    def sheet(name: str, wanted: str):
+        def check(state: dict) -> list[str]:
+            problems = expect(state, dialog=wanted)
+            if not problems:
+                driver.window_shot(wanted, name)
+            return problems
+        return check
+
+    def watches(*wanted: str):
+        def check(state: dict) -> list[str]:
+            listed = driver.command("page-watches")
+            problems = expect(state, dialog=None)
+            if not all(part in listed for part in wanted) or (not wanted and listed.strip()):
+                problems.append(f"the watches are {listed!r}")
+            return problems
+        return check
+
+    def typed():
+        driver.type_text("the price drops below 60")
+        time.sleep(0.5)
+
+    def told(state: dict) -> list[str]:
+        if title not in (state.get("notifications") or []):
+            return [f"the shell posted {state.get('notifications')!r}"]
+        # The app's own notification: no site's icon, as the Mac's has none.
+        return driver.system_notification(title, image=False)
+
+    def boosted(state: dict) -> list[str]:
+        listed = driver.command("boosts")
+        problems = expect(state, dialog=None)
+        if "Gray" not in listed or "editor: none" in listed:
+            problems.append(f"the Boosts are {listed!r}")
+        return problems
+
+    return [
+        ("notify-me-page", open_location(page), dict(shown=title)),
+        ("notify-me-sheet", lambda: driver.command("action openarc::WatchPage"), sheet("notify-me-sheet", "Notify Me")),
+        ("notify-me-typed", typed, sheet("notify-me-typed", "Notify Me")),
+        ("notify-me-saved", lambda: driver.command("dialog-press Done"),
+         watches(f"{page}\tthe price drops below 60\t2")),
+        ("notify-me-existing", lambda: driver.command("action openarc::WatchPage"),
+         sheet("notify-me-existing", "Notify Me")),
+        ("notify-me-hourly", lambda: (driver.command("dialog-press Every 6 Hours"), time.sleep(0.5)),
+         sheet("notify-me-six-hours", "Notify Me")),
+        ("notify-me-changed", lambda: driver.command("dialog-press Done"),
+         watches(f"{page}\tthe price drops below 60\t1")),
+        ("notify-me-told", lambda: (driver.command("page-watch-check"),
+                                    wait(lambda: title in (driver.state().get("notifications") or []), 30)), told),
+        # A link from elsewhere opens in a small window unless Settings turned those off: a tab, here.
+        ("notify-me-clicked", lambda: (driver.command("pref-flag browser.settings.littleArcEnabled 0"),
+                                       driver.command("press-tab Red"), driver.command(f"notification-click {title}")),
+         dict(shown=title, notifications=lambda shown: title not in (shown or []))),
+        ("notify-me-stop-sheet", lambda: driver.command("action openarc::WatchPage"),
+         sheet("notify-me-stop-sheet", "Notify Me")),
+        ("notify-me-stopped", lambda: driver.command("dialog-press Stop Notifying"), watches()),
+        ("describe-boost-sheet", lambda: driver.command("action openarc::DescribeBoost"),
+         sheet("describe-boost-sheet", "Describe a Boost")),
+        ("describe-boost-idea", lambda: driver.command("dialog-press Improve Focus"),
+         sheet("describe-boost-idea", "Describe a Boost")),
+        ("describe-boost-example", lambda: (driver.command("dialog-press Make the site grayscale"), time.sleep(0.5)),
+         sheet("describe-boost-example", "Describe a Boost")),
+        ("describe-boost-created", lambda: (driver.command("dialog-press Create"),
+                                            wait(lambda: driver.state().get("dialog") is None, 30)), boosted),
     ]
 
 

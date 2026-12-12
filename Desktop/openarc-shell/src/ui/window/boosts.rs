@@ -177,8 +177,7 @@ pub(crate) trait BoostsHost: Sized + 'static {
 
     /// New Boost from Description wrote a Boost: its code goes into the shown page's Boost under its name, which the
     /// Boost takes when it has none, the Boost turns on (new JavaScript reloads the site's pages, as any edit of it
-    /// does) and its editor opens (`BrowserChromeModel.writeBoost`). Only the Mac has the model.
-    #[cfg(target_os = "macos")]
+    /// does) and its editor opens (`BrowserChromeModel.writeBoost`).
     fn add_written_boost(
         &mut self,
         written: &crate::intelligence::WrittenBoost,

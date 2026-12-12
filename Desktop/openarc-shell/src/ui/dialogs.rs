@@ -388,7 +388,7 @@ pub async fn message(cx: &mut AsyncWindowContext, title: &str) {
 /// file; false when no dialog shows one.
 pub fn press_shown(label: &str, cx: &mut gpui::App) -> bool {
     #[cfg(not(target_os = "macos"))]
-    return imp::press_shown(label, cx);
+    return imp::press_shown(label, cx) || crate::ui::page_sheets::press(label, cx);
     #[cfg(target_os = "macos")]
     {
         let _ = (label, cx);
@@ -491,6 +491,24 @@ pub fn open_paths(
 }
 
 /// Routes GPUI's `Window::prompt` to the shell's dialogs (Windows, Linux).
+/// Windows and Linux: the shell's other sheets ([`crate::ui::page_sheets`]) are listed with the dialogs while they
+/// show, for the control file's `state`.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn note_shown(title: &str, shown: bool) {
+    imp::SHOWN.with(|list| {
+        let mut list = list.borrow_mut();
+        if shown {
+            list.push(title.to_owned());
+        } else if let Some(index) = list.iter().rposition(|kept| kept == title) {
+            list.remove(index);
+        }
+    });
+}
+
+/// How the platform draws its dialogs, for the shell's other sheets.
+#[cfg(not(target_os = "macos"))]
+pub(crate) use imp::Style;
+
 pub fn install(cx: &mut gpui::App) {
     #[cfg(not(target_os = "macos"))]
     imp::install(cx);
@@ -575,35 +593,35 @@ mod imp {
 
     /// How the platform draws its dialogs.
     #[derive(Clone, Copy)]
-    struct Style {
-        width: f32,
-        padding: f32,
-        title_size: f32,
-        title_line: f32,
-        title_weight: FontWeight,
-        text_size: f32,
-        text_line: f32,
+    pub(crate) struct Style {
+        pub width: f32,
+        pub padding: f32,
+        pub title_size: f32,
+        pub title_line: f32,
+        pub title_weight: FontWeight,
+        pub text_size: f32,
+        pub text_line: f32,
         /// Between the title and the message.
-        gap: f32,
-        field_height: f32,
-        field_radius: f32,
-        button_height: f32,
-        button_radius: f32,
-        button_gap: f32,
-        radius: f32,
-        centered: bool,
+        pub gap: f32,
+        pub field_height: f32,
+        pub field_radius: f32,
+        pub button_height: f32,
+        pub button_radius: f32,
+        pub button_gap: f32,
+        pub radius: f32,
+        pub centered: bool,
         /// Windows: a footer of its own color under the text.
-        footer: Option<Rgba>,
-        background: Rgba,
-        border: Rgba,
-        text: Rgba,
-        secondary: Rgba,
-        field: Rgba,
-        field_border: Rgba,
-        button: Rgba,
-        button_border: Rgba,
-        accent: Rgba,
-        accent_text: Rgba,
+        pub footer: Option<Rgba>,
+        pub background: Rgba,
+        pub border: Rgba,
+        pub text: Rgba,
+        pub secondary: Rgba,
+        pub field: Rgba,
+        pub field_border: Rgba,
+        pub button: Rgba,
+        pub button_border: Rgba,
+        pub accent: Rgba,
+        pub accent_text: Rgba,
     }
 
     fn rgba(hex: u32, alpha: f32) -> Rgba {
@@ -613,7 +631,7 @@ mod imp {
     }
 
     impl Style {
-        fn new(dark: bool) -> Self {
+        pub(crate) fn new(dark: bool) -> Self {
             if cfg!(target_os = "windows") {
                 Self {
                     width: 420.,

@@ -2,7 +2,7 @@
 //! the command bar's instant answers (`crate::instant_answers`), Archive ▸ Recently Closed and New Tab's menu of
 //! closed tabs, Notify Me (`crate::page_watches`) with its sheet and its checks, New Boost from Description's sheet,
 //! Hide Distracting Items, and Handoff of the shown page. Sheets are AppKit's own on the Mac, as the Mac app shows
-//! them; elsewhere their items are unavailable.
+//! them; on Windows and Linux the shell draws them (`ui::page_sheets`).
 
 use super::boosts::BoostsHost as _;
 use std::{cell::RefCell, time::Duration};
@@ -74,12 +74,7 @@ impl BrowserWindow {
                     if let Some(message) =
                         cx.background_executor().spawn(async move { page_watches::check(&checked) }).await
                     {
-                        openarc_native::page_tools::notify(
-                            &format!("page-watch-{}", watch.id),
-                            &watch.title,
-                            &message,
-                            &watch.url,
-                        );
+                        cx.update(|cx| notify_watch(&watch, &message, cx));
                     }
                 }
                 cx.background_executor().timer(WATCH_INTERVAL).await;
@@ -304,9 +299,9 @@ impl BrowserWindow {
         })
     }
 
-    /// Notify Me works on a web page, in a sheet the Mac draws.
+    /// Notify Me works on a web page.
     pub(super) fn can_watch_page(&self) -> bool {
-        cfg!(target_os = "macos") && self.shown_page_is_web()
+        self.shown_page_is_web()
     }
 
     /// Notify Me: asks what to look for on the page and how often, or shows its watch with Stop Notifying.
@@ -314,22 +309,14 @@ impl BrowserWindow {
         if !self.can_watch_page() {
             return;
         }
-        #[cfg(target_os = "macos")]
-        self.show_watch_sheet(window, cx);
-        #[cfg(not(target_os = "macos"))]
-        let _ = (window, cx);
-    }
-
-    #[cfg(target_os = "macos")]
-    fn show_watch_sheet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tab) = self.session.shown_tab() else { return };
         let (url, title) = (tab.url().to_owned(), tab.display_title());
         show_watch_sheet(url, title, window, cx);
     }
 
-    /// New Boost from Description works where Edit Boost does, in a sheet the Mac draws.
+    /// New Boost from Description works where Edit Boost does.
     pub(super) fn can_describe_boost(&self) -> bool {
-        cfg!(target_os = "macos") && self.current_boost_host().is_some()
+        self.current_boost_host().is_some()
     }
 
     fn describe_boost(&mut self, _: &DescribeBoost, window: &mut Window, cx: &mut Context<Self>) {
@@ -533,21 +520,60 @@ impl BrowserWindow {
 
 /// Notify Me's sheet over `window` for the page at `url`: what to look for and how often, or its watch with Stop
 /// Notifying; `T`'s view draws again once it is answered.
-#[cfg(target_os = "macos")]
 pub(crate) fn show_watch_sheet<T: 'static>(url: String, title: String, window: &mut Window, cx: &mut Context<T>) {
     use crate::page_watches::{Frequency, PageWatch};
+    use openarc_native::page_tools::WatchSheetAnswer;
     let existing = page_watches::watch_for(&url);
+    let minute = existing.as_ref().map_or_else(|| page_watches::minute_of_day_now() + 1, |watch| watch.daily_minute);
+    let frequency = existing
+        .as_ref()
+        .and_then(|watch| Frequency::ALL.iter().position(|frequency| *frequency == watch.frequency))
+        .unwrap_or(2);
+    let condition = existing.as_ref().map(|watch| watch.condition.clone()).unwrap_or_default();
+    let had_watch = existing.is_some();
+    let browser = cx.entity().downgrade();
+    let answered = move |answer: WatchSheetAnswer, cx: &mut gpui::App| {
+        match answer {
+            WatchSheetAnswer::Cancel => {}
+            WatchSheetAnswer::Stop => {
+                if let Some(existing) = &existing {
+                    page_watches::remove(&existing.id);
+                }
+            }
+            WatchSheetAnswer::Save { condition, frequency, minute } => {
+                let watch = PageWatch {
+                    id: existing.as_ref().map_or_else(new_watch_id, |watch| watch.id.clone()),
+                    url: url.clone(),
+                    title: if title.is_empty() { url.clone() } else { title.clone() },
+                    condition,
+                    frequency: Frequency::ALL.get(frequency).copied().unwrap_or(Frequency::Daily),
+                    daily_minute: i64::from(minute),
+                    created_at: existing.as_ref().map_or_else(page_watches::now, |watch| watch.created_at),
+                    last_checked: existing.as_ref().and_then(|watch| watch.last_checked),
+                    last_text: existing.as_ref().and_then(|watch| watch.last_text.clone()),
+                    last_notified: existing.as_ref().and_then(|watch| watch.last_notified),
+                };
+                let first = watch.last_text.is_none();
+                page_watches::save(watch.clone());
+                // Asks for notifications now, while the person is here, and reads the page as it is today.
+                openarc_native::page_tools::request_notifications();
+                if first {
+                    cx.background_executor()
+                        .spawn(async move {
+                            page_watches::check(&watch);
+                        })
+                        .detach();
+                }
+            }
+        }
+        browser.update(cx, |_, cx| cx.notify()).ok();
+    };
+    let intelligence = crate::intelligence::is_available();
+    #[cfg(target_os = "macos")]
     {
         let Some(view) = crate::platform::native_view(window) else { return };
-        let minute =
-            existing.as_ref().map_or_else(|| page_watches::minute_of_day_now() + 1, |watch| watch.daily_minute);
-        let frequency = existing
-            .as_ref()
-            .and_then(|watch| Frequency::ALL.iter().position(|frequency| *frequency == watch.frequency))
-            .unwrap_or(2);
-        let condition = existing.as_ref().map(|watch| watch.condition.clone()).unwrap_or_default();
-        let browser = cx.entity().downgrade();
         let mut async_cx = window.to_async(cx);
+        let mut answered = Some(answered);
         // SAFETY: the window's own view, on the main thread.
         unsafe {
             openarc_native::page_tools::watch_sheet(
@@ -555,129 +581,126 @@ pub(crate) fn show_watch_sheet<T: 'static>(url: String, title: String, window: &
                 &condition,
                 frequency,
                 (minute % (24 * 60)) as i32,
-                existing.is_some(),
-                crate::intelligence::is_available(),
+                had_watch,
+                intelligence,
                 move |answer| {
-                    use openarc_native::page_tools::WatchSheetAnswer;
-                    match answer {
-                        WatchSheetAnswer::Cancel => {}
-                        WatchSheetAnswer::Stop => {
-                            if let Some(existing) = &existing {
-                                page_watches::remove(&existing.id);
-                            }
-                        }
-                        WatchSheetAnswer::Save { condition, frequency, minute } => {
-                            let watch = PageWatch {
-                                id: existing.as_ref().map_or_else(new_watch_id, |watch| watch.id.clone()),
-                                url: url.clone(),
-                                title: if title.is_empty() { url.clone() } else { title.clone() },
-                                condition,
-                                frequency: Frequency::ALL.get(frequency).copied().unwrap_or(Frequency::Daily),
-                                daily_minute: i64::from(minute),
-                                created_at: existing.as_ref().map_or_else(page_watches::now, |watch| watch.created_at),
-                                last_checked: existing.as_ref().and_then(|watch| watch.last_checked),
-                                last_text: existing.as_ref().and_then(|watch| watch.last_text.clone()),
-                                last_notified: existing.as_ref().and_then(|watch| watch.last_notified),
-                            };
-                            let first = watch.last_text.is_none();
-                            page_watches::save(watch.clone());
-                            // Asks for notifications now, while the person is here, and reads the page as it
-                            // is today.
-                            openarc_native::page_tools::request_notifications();
-                            if first {
-                                async_cx
-                                    .update(|_, cx| {
-                                        cx.background_executor()
-                                            .spawn(async move {
-                                                page_watches::check(&watch);
-                                            })
-                                            .detach();
-                                    })
-                                    .ok();
-                            }
-                        }
+                    if let Some(answered) = answered.take() {
+                        async_cx.update(|_, cx| answered(answer, cx)).ok();
                     }
-                    async_cx.update(|_, cx| browser.update(cx, |_, cx| cx.notify()).ok()).ok();
                 },
             );
         }
     }
+    #[cfg(not(target_os = "macos"))]
+    crate::ui::page_sheets::watch_sheet(
+        window,
+        condition,
+        frequency,
+        (minute % (24 * 60)) as i32,
+        had_watch,
+        intelligence,
+        answered,
+        cx,
+    );
 }
 
-/// New Boost from Description's sheet over `window` for the site `host`: Create has Apple Intelligence write the
-/// Boost from the request and the shown page's outline while the sheet shows it working, then the Boost goes into
-/// the page's Boost and its editor opens (`BrowserBoostDescriptionSheet`). Without Apple Intelligence the sheet says
-/// why and Create stays unavailable.
+/// New Boost from Description's sheet over `window` for the site `host`: Create has the model write the Boost from
+/// the request and the shown page's outline while the sheet shows it working, then the Boost goes into the page's
+/// Boost and its editor opens (`BrowserBoostDescriptionSheet`). Without the model the sheet says why and Create stays
+/// unavailable.
 pub(crate) fn show_boost_description_sheet<T: super::boosts::BoostsHost>(
     host: &str,
     private: bool,
     window: &mut Window,
     cx: &mut Context<T>,
 ) {
-    #[cfg(target_os = "macos")]
-    if let Some(view) = crate::platform::native_view(window) {
-        use crate::intelligence;
-        // An incognito window sends its page's outline to no model off this computer.
-        let unavailable = if private && !intelligence::stays_on_device() {
-            Some(crate::ui::settings::strings::t("browser.max.chatgpt.incognito"))
-        } else {
-            (!intelligence::is_available()).then(|| {
-                intelligence::unavailable_message()
-                    .unwrap_or_else(|| crate::ui::settings::strings::t("browser.max.unavailable.not_eligible"))
-            })
-        };
-        let entity = cx.entity().downgrade();
-        let async_cx = window.to_async(cx);
-        let site = host.to_owned();
-        let create = move |request: String, sheet: openarc_native::page_tools::BoostSheetRequest| {
-            let (entity, site) = (entity.clone(), site.clone());
-            async_cx
-                .spawn(async move |cx| {
-                    // The page's outline names what is there, as the Mac app reads it.
-                    let (sender, receiver) = async_channel::bounded(1);
-                    let asked = entity.update(cx, |this, _| {
-                        let shown = this.boost_shown();
-                        let script = intelligence::boost_outline_script();
-                        match (shown, script) {
-                            (Some((_, page, _)), Some(script)) => {
-                                this.boosts_engine().evaluate(
-                                    page,
-                                    &script,
-                                    Box::new(move |answer| {
-                                        let _ = sender.try_send(answer);
-                                    }),
-                                );
-                                true
-                            }
-                            _ => false,
+    use crate::intelligence;
+    // An incognito window sends its page's outline to no model off this computer.
+    let unavailable = if private && !intelligence::stays_on_device() {
+        Some(crate::ui::settings::strings::t("browser.max.chatgpt.incognito"))
+    } else {
+        (!intelligence::is_available()).then(|| {
+            intelligence::unavailable_message()
+                .unwrap_or_else(|| crate::ui::settings::strings::t("browser.max.unavailable.not_eligible"))
+        })
+    };
+    let entity = cx.entity().downgrade();
+    let async_cx = window.to_async(cx);
+    let site = host.to_owned();
+    // `finish` answers the sheet's Create: `None` closes it, an error shows there; false once the sheet closed.
+    let create = move |request: String, finish: Box<dyn FnOnce(Option<String>) -> bool>| {
+        let (entity, site) = (entity.clone(), site.clone());
+        async_cx
+            .spawn(async move |cx| {
+                // The page's outline names what is there, as the Mac app reads it.
+                let (sender, receiver) = async_channel::bounded(1);
+                let asked = entity.update(cx, |this, _| {
+                    let shown = this.boost_shown();
+                    let script = intelligence::boost_outline_script();
+                    match (shown, script) {
+                        (Some((_, page, _)), Some(script)) => {
+                            this.boosts_engine().evaluate(
+                                page,
+                                &script,
+                                Box::new(move |answer| {
+                                    let _ = sender.try_send(answer);
+                                }),
+                            );
+                            true
                         }
-                    });
-                    let outline = if asked.unwrap_or(false) { receiver.recv().await.ok().flatten() } else { None };
-                    match intelligence::write_boost(&request, &site, outline).await {
-                        Ok(written) => {
-                            if sheet.finish(None) {
-                                cx.update(|window, cx| {
-                                    entity.update(cx, |this, cx| this.add_written_boost(&written, window, cx)).ok();
-                                })
-                                .ok();
-                            }
-                        }
-                        Err(error) => {
-                            sheet.finish(Some(&error.unwrap_or_else(intelligence::failure_message)));
+                        _ => false,
+                    }
+                });
+                let outline = if asked.unwrap_or(false) { receiver.recv().await.ok().flatten() } else { None };
+                match intelligence::write_boost(&request, &site, outline).await {
+                    Ok(written) => {
+                        if finish(None) {
+                            cx.update(|window, cx| {
+                                entity.update(cx, |this, cx| this.add_written_boost(&written, window, cx)).ok();
+                            })
+                            .ok();
                         }
                     }
-                })
-                .detach();
+                    Err(error) => {
+                        finish(Some(error.unwrap_or_else(intelligence::failure_message)));
+                    }
+                }
+            })
+            .detach();
+    };
+    #[cfg(target_os = "macos")]
+    if let Some(view) = crate::platform::native_view(window) {
+        let create = move |request: String, sheet: openarc_native::page_tools::BoostSheetRequest| {
+            create(request, Box::new(move |error: Option<String>| sheet.finish(error.as_deref())));
         };
         // SAFETY: the window's own view, on the main thread.
         unsafe { openarc_native::page_tools::boost_description_sheet(view, host, unavailable.as_deref(), create) };
     }
     #[cfg(not(target_os = "macos"))]
-    let _ = (host, private, window, cx);
+    crate::ui::page_sheets::boost_description_sheet(
+        window,
+        host,
+        unavailable,
+        move |request: String, sheet: crate::ui::page_sheets::BoostSheetRequest| {
+            create(request, Box::new(move |error: Option<String>| sheet.finish(error.as_deref())));
+        },
+        cx,
+    );
+}
+
+/// Tells the person what Notify Me found on the watch's page: the system's notification, whose click opens the page.
+pub(crate) fn notify_watch(watch: &page_watches::PageWatch, message: &str, cx: &mut gpui::App) {
+    let tag = format!("page-watch-{}", watch.id);
+    #[cfg(target_os = "macos")]
+    {
+        let _ = cx;
+        openarc_native::page_tools::notify(&tag, &watch.title, message, &watch.url);
+    }
+    #[cfg(not(target_os = "macos"))]
+    crate::ui::site_notifications::post_link(&tag, &watch.title, message, &watch.url, cx);
 }
 
 /// A new watch's id, as a UUID.
-#[cfg(target_os = "macos")]
 fn new_watch_id() -> String {
     let mut bytes = [0u8; 16];
     let _ = getrandom::fill(&mut bytes);

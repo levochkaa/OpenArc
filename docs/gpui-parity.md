@@ -1483,8 +1483,22 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   (`ai-boost-create`, a grayscale Boost written in both, 0.2 %). `notify-me` and `describe-boost` 0.0 %. Windows and
   Linux have no such model: there every task runs on the person's ChatGPT plan instead, with the same prompts and
   answers (`openarc_core::max_chatgpt`, `crate::intelligence::chatgpt`; docs/max.md), and on the Mac Settings ▸ Max ▸
-  Model picks it over Apple Intelligence. The Notify Me and New Boost from Description sheets are AppKit's, so on
-  Windows and Linux those two commands still open nothing.
+  Model picks it over Apple Intelligence. On Windows and Linux the shell draws both sheets itself
+  (`ui/page_sheets.rs`), in a pop-up window over the browser window in the platform's dialog look (`dialogs::Style`),
+  with the Mac's fields, steps and answers: Notify Me's question, field, Frequency menu (the shell's pop-up menu),
+  Time field (hours and minutes, arrows and digits as `NSDatePicker`'s), schedule line, the note without a model
+  (naming ChatGPT there), Stop Notifying for a watched page, Cancel and Done (off while the field is empty); New Boost
+  from Description's four kinds, each kind's three examples that fill the field, Back, the field, the status line
+  and a turning ring while ChatGPT writes, Cancel and Create (off with the reason shown when signed out or in an
+  incognito window). Each sheet follows its content's height. A watch's notification is the system's own there
+  (`site_notifications::post_link`), its click opening the page; the page is read with WinHTTP or libcurl
+  (`openarc_native::fetch_page`, which returned nothing off the Mac, so Easels' link cards and Max's link summaries
+  read nothing there either before). Preferences written off the main thread (a watch's check) now reach their
+  observers on the main thread there (`settings::set_main_thread_dispatch`): the download folder's observer called
+  Chrome from a worker thread, which killed the process (a `CHECK` in `GetDownloadManager`). `linux_check.py` and
+  `windows_check.py` `notify-me-*` (sheet, typed, saved, changed to every 6 hours, told through the stand-in's
+  verdict, clicked, stopped) and `describe-boost-*` (the kinds, Improve Focus, an example, a Boost written and its
+  editor open) pass.
 - **Max** (`BrowserMaxCoordinator`, docs/max.md). GPUI: `ui/window/max.rs`, each feature while its switch in
   Settings ▸ Max is on, the window is not incognito and the model answers; the tasks are the Mac app's
   (`BrowserGPUIIntelligence.swift` on Apple Intelligence; on Windows and Linux, and on the Mac when Settings ▸ Max ▸
@@ -2887,8 +2901,9 @@ Left on Windows and Linux, most valuable first: imported passwords and Chromium'
 share window checked live; Capture of part
 of a page (its overlay must be a pop-up over the page); Open Page in WebKit and the engine per site (the preferences
 file has no dictionaries off the Mac); plugins (no sandbox for the host); the Chrome engine's site settings in the
-control center; Picture in Picture's own controls window; IME into pages; Wayland; the calling app's icon in the
-agent's pill; sound effects; file-type icons, Quick Look and "Open in <app>" in the downloads tray.
+control center; Picture in Picture's own controls window;
+IME into pages; Wayland; the calling app's icon in the agent's pill; sound effects; file-type icons, Quick Look and
+"Open in <app>" in the downloads tray.
 
 ## The system's web view on Windows and Linux
 

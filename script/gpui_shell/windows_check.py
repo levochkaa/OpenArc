@@ -359,7 +359,7 @@ class Windows(Driver):
         else:
             windows("key", KEYS[name])
 
-    def system_notification(self, title: str) -> list[str]:
+    def system_notification(self, title: str, image: bool = True) -> list[str]:
         # A toast of the app id in the notification center, under the app's name and icon (gpui-shell.md).
         toasts = windows("toasts", "OpenArc").splitlines()
         return [] if any(line.startswith(title + " | ") for line in toasts) else [f"no toast {title!r} in {toasts!r}"]

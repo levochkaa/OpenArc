@@ -74,10 +74,7 @@ impl WebApp {
     fn watch_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(page) = self.shown().filter(|page| page_tools::is_web(&page.url)) else { return };
         let (url, title) = (page.url.clone(), page.title.clone());
-        #[cfg(target_os = "macos")]
         crate::ui::window::page_extras::show_watch_sheet(url, title, window, cx);
-        #[cfg(not(target_os = "macos"))]
-        let _ = (url, title, window, cx);
     }
 
     /// The control center, an extension's popup, the Boost editor and Capture go with the window.
@@ -201,10 +198,7 @@ impl WebApp {
             // The Boosts' list is the browser window's Library.
             (MenuItem::new("Manage Boosts…", false), Choice::None),
             (MenuItem::new("New Boost…", can_edit_boost), Choice::NewBoost),
-            (
-                MenuItem::new("New Boost from Description…", can_edit_boost && cfg!(target_os = "macos")),
-                Choice::DescribeBoost,
-            ),
+            (MenuItem::new("New Boost from Description…", can_edit_boost), Choice::DescribeBoost),
             (MenuItem::separator(), Choice::None),
             (MenuItem::new("Show Video Viewer", self.can_use_page_tools()), Choice::VideoViewer),
             (MenuItem::new("Manage", true), Choice::Manage),
@@ -375,7 +369,7 @@ impl SiteControlsHost for WebApp {
         }
         if tools {
             enabled.extend([Key::Reader, Key::DarkMode, Key::Summarize]);
-            if cfg!(target_os = "macos") {
+            if web {
                 enabled.push(Key::NotifyMe);
             }
         }
