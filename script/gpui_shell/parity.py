@@ -1994,7 +1994,9 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
                         and "skipped" not in results[-1]):
                     results.append(easel_nudge_step(step, copies, out))
                 else:
-                    results.append(play_step(step, copies, out))
+                    result = play_step(step, copies, out)
+                    check_address_field(step, copies, result)
+                    results.append(result)
             except FrontRefused as refused:
                 # Stopped before it acted: nothing came to the front.
                 log(f"Step {step['name']} skipped: {refused}")
@@ -3092,25 +3094,6 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     for copy in copies:
         shots[copy.kind] = capture_step_window(step, copy, out / f"{name}.{copy.kind}.png")
     result.update(compare(name, shots["appkit"], shots["gpui"], out))
-    if field := step.get("address_field"):
-        for copy in copies:
-            matches = [e for e in copy.elements(field) if e["id"] == field]
-            if len(matches) != 1:
-                result[f"{copy.kind}_field_problem"] = f"expected one {field}, found {len(matches)}"
-                continue
-            x, y, w, h = matches[0]["frame"]
-            left, top, *_ = copy.bounds()
-            result[f"{copy.kind}_field"] = [x - left, y - top, w, h]
-        if "appkit_field" in result and "gpui_field" in result:
-            # The native text field includes its own insets. Its baseline and height differ by a few points.
-            delta = [abs(a - b) for a, b in zip(result["appkit_field"], result["gpui_field"])]
-            if any(d > limit for d, limit in zip(delta, (1, 3, 1, 2))):
-                result["placement_problem"] = f"address field frames differ by {delta} pt"
-    if step.get("address_closed"):
-        for copy in copies:
-            if any(e["id"] in ("browser.command.query", "browser.command.current-page-query")
-                   for e in copy.elements("browser.command.")):
-                result[f"{copy.kind}_field_problem"] = "address field still visible after Escape"
     if "ids" in step:
         # `ids`: the accessibility identifiers under this prefix in each copy, as both name them.
         def identifiers(copy: Copy) -> list[str]:
@@ -4865,6 +4848,28 @@ SCENARIO.extend(SIDEBAR_SIDE_STEPS)
 
 # The same page opens two different fields. Clicking its address edits it in place, while the keyboard
 # shortcut and New Tab open a centered bar. Run these on a fresh fixture so each address is available.
+def check_address_field(step: dict, copies: tuple[Copy, Copy], result: dict) -> None:
+    if field := step.get("address_field"):
+        for copy in copies:
+            matches = [e for e in copy.elements(field) if e["id"] == field]
+            if len(matches) != 1:
+                result[f"{copy.kind}_field_problem"] = f"expected one {field}, found {len(matches)}"
+                continue
+            x, y, w, h = matches[0]["frame"]
+            left, top, *_ = copy.bounds()
+            result[f"{copy.kind}_field"] = [x - left, y - top, w, h]
+        if "appkit_field" in result and "gpui_field" in result:
+            # The native text field includes its own insets. Its baseline and height differ by a few points.
+            delta = [abs(a - b) for a, b in zip(result["appkit_field"], result["gpui_field"])]
+            if any(d > limit for d, limit in zip(delta, (1, 3, 1, 2))):
+                result["placement_problem"] = f"address field frames differ by {delta} pt"
+    if step.get("address_closed"):
+        for copy in copies:
+            if any(e["id"] in ("browser.command.query", "browser.command.current-page-query")
+                   for e in copy.elements("browser.command.")):
+                result[f"{copy.kind}_field_problem"] = "address field still visible after Escape"
+
+
 def address_steps(location: str, address: str | None) -> list[dict]:
     triggers = [
         ("location", {"keys": ["cmd", "l"]}),
