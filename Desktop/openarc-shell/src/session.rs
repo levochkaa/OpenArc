@@ -457,6 +457,9 @@ pub struct Session {
     /// When the session was restored: a tab saved without a last use counts as used then, as the Mac app restores
     /// it.
     restored_at: f64,
+    /// The tab each tab a page opened came from, as the Mac app's `tabOpenerIDs`: a page's next tab goes after the
+    /// ones it opened before.
+    openers: HashMap<TabId, TabId>,
     /// Undo and Redo of the person's tab actions (`undo.rs`).
     undo: undo::UndoStack,
 }
@@ -500,6 +503,7 @@ impl Session {
             unloaded: Default::default(),
             today_seen: Vec::new(),
             restored_at: now(),
+            openers: HashMap::new(),
             undo: Default::default(),
         };
         session.restore_shown_tabs();
@@ -699,6 +703,41 @@ impl Session {
             self.select_tab(&shown);
         }
         id
+    }
+
+    /// A tab a page opened goes under its opener in Today, after the tabs that page opened before; one a pinned tab or
+    /// a Favorite opened goes to the top of Today, as the Mac app's `placeTabOpened` puts it.
+    pub fn place_tab_opened(&mut self, id: &str, opener_id: &str) {
+        let (Some(tab), Some(opener)) = (self.tab(id), self.tab(opener_id)) else { return };
+        if tab.record.placement != CoreTabPlacement::Temporary {
+            return;
+        }
+        let space = tab.space_id().to_owned();
+        let opener_temporary = opener.record.placement == CoreTabPlacement::Temporary;
+        if opener_temporary && opener.space_id() != space {
+            return;
+        }
+        let today = self.rows(&space).temporary;
+        let Some(index) = today.iter().position(|row| row == id) else { return };
+        let start = if opener_temporary {
+            match today.iter().position(|row| row == opener_id) {
+                Some(position) => position + 1,
+                None => return,
+            }
+        } else {
+            0
+        };
+        if start > index {
+            return;
+        }
+        let mut target = start;
+        while target < index && self.openers.get(&today[target]).is_some_and(|known| known == opener_id) {
+            target += 1;
+        }
+        self.openers.insert(id.to_owned(), opener_id.to_owned());
+        if target < index {
+            self.move_tab_before_now(id, &today[target]);
+        }
     }
 
     /// Opens a new tab at the top of the selected Space's other tabs and shows it, as a new note opens.
@@ -2556,6 +2595,21 @@ mod tests {
         let pinned_copy = session.duplicate_tab("a").unwrap();
         assert_eq!(session.rows("work").temporary.first(), Some(&pinned_copy));
         assert!(session.duplicate_tab("d").is_none());
+    }
+
+    #[test]
+    fn a_page_opened_tab_goes_under_its_opener() {
+        let mut session = sample();
+        // From a temporary tab: under it, after what it opened before.
+        let first = session.open_page_tab("https://first.example/", false);
+        session.place_tab_opened(&first, "b");
+        let second = session.open_page_tab("https://second.example/", false);
+        session.place_tab_opened(&second, "b");
+        assert_eq!(session.rows("work").temporary, vec!["b".to_owned(), first.clone(), second.clone(), "c".to_owned()]);
+        // From a pinned tab: at the top of Today.
+        let pinned = session.open_page_tab("https://pinned.example/", true);
+        session.place_tab_opened(&pinned, "a");
+        assert_eq!(session.rows("work").temporary.first(), Some(&pinned));
     }
 
     #[test]

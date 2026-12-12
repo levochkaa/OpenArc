@@ -1750,20 +1750,27 @@ impl BrowserWindow {
                     }
                 }
             }
-            PageEvent::OpenRequested { url, foreground, .. } => {
-                if foreground {
-                    self.session.open_tab(&url);
+            PageEvent::OpenRequested { opener, url, foreground } => {
+                let tab = if foreground {
+                    self.session.open_tab(&url)
                 } else {
                     // A link opened behind loads at once, hidden, as the Mac app's tab does: its title, icon and
                     // sound are there before it shows.
                     let tab = self.session.open_background_tab(&url);
                     self.load_page(&tab, true, window, cx);
+                    tab
+                };
+                if let Some(opener) = self.tabs_by_page.get(&opener).cloned() {
+                    self.session.place_tab_opened(&tab, &opener);
                 }
                 self.show_current_tab(window, cx);
                 self.schedule_save(cx);
             }
-            PageEvent::Opened { page, url, foreground, .. } => {
+            PageEvent::Opened { opener, page, url, foreground } => {
                 let tab = self.session.open_page_tab(share::opened_page_address(&url), foreground);
+                if let Some(opener) = self.tabs_by_page.get(&opener).cloned() {
+                    self.session.place_tab_opened(&tab, &opener);
+                }
                 match PageSurface::new(window, cx, reserve_shortcuts) {
                     // SAFETY: the surface's handle is live while the surface is.
                     Ok(surface) if unsafe { self.engine.attach_page(page, surface.parent()) } => {
