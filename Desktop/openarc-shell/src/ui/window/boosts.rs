@@ -917,12 +917,14 @@ impl BrowserWindow {
             .bg(gpui::Rgba { r: 0.9, g: 0.9, b: 0.9, a: 1. })
             .border(px(2.5))
             .border_color(gpui::white())
-            .child(div().absolute().left(px(17. - 6. - 2.5)).top(px(17. - 6. - 2.5)).size(px(22.)).child(
-                match crate::ui::favicons::page_or_site_icon(&url) {
-                    Some(image) => gpui::img(image).size_full().into_any_element(),
-                    None => super::sidebar::page_icon(&url, theme),
-                },
-            ))
+            .child(
+                div()
+                    .absolute()
+                    .left(px(17. - 6. - 2.5))
+                    .top(px(17. - 6. - 2.5))
+                    .size(px(22.))
+                    .child(super::library::recorded_icon(&url, theme)),
+            )
             .into_any_element();
         let hover_id = id.clone();
         let (menu_id, open_id, switch_boost) = (boost_id.clone(), boost_id.clone(), boost_id.clone());

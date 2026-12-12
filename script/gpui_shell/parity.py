@@ -4334,6 +4334,13 @@ SETTINGS_PANES = ["Accounts", "General", "Profiles", "Passwords", "Max", "Links"
 SETTINGS_STEPS: list[dict] = [
     {"name": f"settings-{pane.lower()}", "settings": pane, "settle": 1.5} for pane in SETTINGS_PANES
 ]
+# Passwords lists made-up sign-ins kept for the step alone: two on the fixture pages' site, whose icon the profile
+# recorded as the pages showed it, and one on a site that has none, which shows the globe.
+SETTINGS_LOGINS = [(f"http://{HOST}:{PORT}", "parity@example.com"), (f"http://{HOST}:{PORT}", "second"),
+                   ("https://no-icon.invalid", "tester")]
+for settings_step_entry in SETTINGS_STEPS:
+    if settings_step_entry["settings"] == "Passwords":
+        settings_step_entry.update(logins=SETTINGS_LOGINS, settle=3.0)
 SCENARIO.extend(SETTINGS_STEPS)
 # About OpenArc: a window of its own, centered on the screen. The copies' names differ ("OpenArc Parity AppKit",
 # "… GPUI"), which the name line shows.
@@ -4523,7 +4530,37 @@ def about_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     return result
 
 
+def password_service(copy: Copy) -> str:
+    """The keychain service of the copy's window profile's sign-ins (`BrowserKeychainPasswordStore`)."""
+    return f"com.levochkaa.OpenArc.passwords.Default.runtime-{copy.suffix}"
+
+
+def set_logins(copies: tuple[Copy, Copy], logins: list[tuple[str, str]], keep: bool) -> None:
+    """Writes the made-up sign-ins into each copy's own keychain service, or takes them out again. Only the copies'
+    services are touched; the item's account is the origin and username as the stores keep them."""
+    for copy in copies:
+        for origin, username in logins:
+            account = f"{origin}\n{username}"
+            if keep:
+                run(["/usr/bin/security", "add-generic-password", "-U", "-A", "-s", password_service(copy),
+                     "-a", account, "-l", f"OpenArc: {origin.split('://')[-1].split(':')[0]}", "-w", "parity"],
+                    check=False)
+            else:
+                run(["/usr/bin/security", "delete-generic-password", "-s", password_service(copy), "-a", account],
+                    check=False)
+
+
 def settings_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    if step.get("logins"):
+        set_logins(copies, step["logins"], True)
+        try:
+            return settings_pane_step(step, copies, out)
+        finally:
+            set_logins(copies, step["logins"], False)
+    return settings_pane_step(step, copies, out)
+
+
+def settings_pane_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
     shots = {}

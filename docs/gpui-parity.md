@@ -1804,8 +1804,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   A Today tab closed by hand goes to the profile's Archive in the same write as the session, as the Mac app archives
   it (a Space deleted takes its tabs without archiving); Archived Tabs lists them by day with a filter by Space, a
   click restoring the page as a new tab last in Today, shown, and the row's menu restores or deletes it; a row shows
-  the page's icon or its site's, as AppKit's (`archive-closed`, `archive-section` 0.4 %, `archive-restored`
-  0.2 %). A download row's menu, from a right click or its "…" while the pointer is over it, is the Mac app's (Open or Open Image, Copy File or Copy Image, Show in Finder, Remove from
+  the page's icon or its site's as the profile recorded them, else the plain square without asking the icon service,
+  as AppKit's (`archive-closed`, `archive-section` 0.4 %, `archive-restored` 0.2 %); a phone's tab and a Boost's tile
+  the same (AppKit's Boost tile showed only the square and now shows the recorded icon too), a Space card's rows
+  each tab's icon as its sidebar row has it (the icon service's included) or the globe. A download row's menu, from a right click or its "…" while the pointer is over it, is the Mac app's (Open or Open Image, Copy File or Copy Image, Show in Finder, Remove from
   List, Move to Trash; Cancel Download while it runs); a Space card's ✎ edits its theme and its "…" and right click
   show the Space's menu (`library-space-menu`); a card dragged sideways follows the pointer over the others and
   takes the place it is let go at, a card and its gap a place (`library-card-drag` 0.6 %, also with the pointer
@@ -2190,8 +2192,13 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 - Settings ▸ Passwords (`configurePasswords`). GPUI (`settings/passwords.rs`): a tab of its own after Profiles, its
   intro, a profile picker with more than one profile, the chosen profile's sign-ins (its own keychain service);
   Copy asks for Touch ID or the Mac's password once (`BrowserGPUIAuthentication.swift`, `OpenArcAuthentication`,
-  the AppKit interface's own check), until the tab is left or Settings closes; a refusal is not remembered. Step
-  `settings-passwords` 0.8 % (2026-12-08). AppKit's Advanced pane read the dictation key from the person's own
+  the AppKit interface's own check), until the tab is left or Settings closes; a refusal is not remembered. Each row
+  shows its site's icon at 20 pt before the site and username, as `BrowserFaviconNSView` does (`favicons::address_icon`:
+  the page's or its site's recorded icon, else the icon service's once it arrives, Settings drawn again then), or the
+  globe in the secondary text's color. `settings-passwords` lists three made-up sign-ins kept in the copies' own
+  keychain services for the step alone, two on the fixture pages' site and one on a site without an icon:
+  `settings-passwords` 0.8 % (2026-12-12; the site's icon is the one each profile recorded, teal or red). On Windows and Linux the pane lists no sign-ins yet: the shell keeps them in
+  Credential Manager and the Secret Service under keys it cannot list, so the rows, and their icons, wait for that. AppKit's Advanced pane read the dictation key from the person's own
   keychain item, which hung parity copies on a keychain prompt; the item is now per runtime suffix
   (`BrowserDictation.service`), and `settings-advanced` compares Advanced with Advanced again. Passwords on the
   WebKit and Ladybird engines: AppKit shows a page linking to Settings ▸ Passwords there

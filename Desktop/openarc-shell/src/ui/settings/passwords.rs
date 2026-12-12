@@ -3,7 +3,7 @@
 //! a password asks for Touch ID or the Mac's password once, until the tab is left or Settings closes; a refusal is
 //! not remembered.
 
-use gpui::{AnyElement, Context, FontWeight, SharedString, Window, div, prelude::*, px, svg};
+use gpui::{AnyElement, Context, FontWeight, SharedString, Window, div, img, prelude::*, px, svg};
 
 use super::{SettingsWindow, controls, controls::Colors, strings::t};
 use crate::ui::symbols::{self, Weight};
@@ -58,6 +58,25 @@ fn copy_password(profile: String, account: String, cx: &mut Context<SettingsWind
         }
     })
     .detach();
+}
+
+/// The site's icon at 20 pt, as `BrowserFaviconNSView` shows it before a sign-in: the icon its pages showed, its
+/// site's, or the icon service's once it arrives; a globe in the secondary text's color until then or without one.
+fn site_icon(origin: &str, colors: &Colors) -> AnyElement {
+    const SIDE: f32 = 20.;
+    let icon = div().flex_none().size(px(SIDE)).flex().items_center().justify_center();
+    if let Some(image) = crate::ui::favicons::address_icon(origin) {
+        return icon.child(img(image).size_full()).into_any_element();
+    }
+    let globe = symbols::symbol("globe", 13., Weight::Regular);
+    let scale = (SIDE / f32::from(globe.size.width)).min(SIDE / f32::from(globe.size.height));
+    let tint = if colors.dark {
+        gpui::Rgba { r: 1., g: 1., b: 1., a: 0.58 }
+    } else {
+        gpui::Rgba { r: 0., g: 0., b: 0., a: 0.5 }
+    };
+    icon.child(svg().path(globe.path).w(globe.size.width * scale).h(globe.size.height * scale).text_color(tint))
+        .into_any_element()
 }
 
 pub(super) fn render(
@@ -139,7 +158,13 @@ pub(super) fn render(
                 controls::keyed(
                     SharedString::from(format!("login-{origin}-{username}")),
                     controls::row(
-                        div().flex().flex_row().items_center().gap(px(10.)).child(div().size(px(20.))).child(label),
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(10.))
+                            .child(site_icon(&origin, colors))
+                            .child(label),
                         copy_button,
                     ),
                 )

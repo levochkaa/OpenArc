@@ -203,7 +203,7 @@ pub fn start_service(cx: &mut gpui::App) {
         while retries.recv().await.is_ok() {
             cx.background_executor().timer(MISS_RETRY + std::time::Duration::from_millis(100)).await;
             while retries.try_recv().is_ok() {}
-            cx.update(crate::ui::window::windows::redraw_all);
+            cx.update(redraw);
         }
     })
     .detach();
@@ -219,7 +219,7 @@ pub fn start_service(cx: &mut gpui::App) {
                 if let Some(data) = fetched.await
                     && store(&page_url, &data)
                 {
-                    cx.update(crate::ui::window::windows::redraw_all);
+                    cx.update(redraw);
                 } else {
                     SERVICE_FAILED.with(|failed| failed.borrow_mut().insert(page_url));
                 }
@@ -228,6 +228,12 @@ pub fn start_service(cx: &mut gpui::App) {
         }
     })
     .detach();
+}
+
+/// Draws the browser windows and Settings again, for an icon that arrived.
+fn redraw(cx: &mut gpui::App) {
+    crate::ui::window::windows::redraw_all(cx);
+    crate::ui::settings::redraw(cx);
 }
 
 /// The icon a row shows for a page (`Tab.faviconURL`): the page's own, else its site's from the profile's records,
@@ -240,10 +246,6 @@ pub fn shown_icon(page_url: &str) -> Option<Arc<RenderImage>> {
 /// one, or none for one that loaded naming none, as the Mac app's tab keeps its own `faviconURLString`; another tab
 /// of the same address that never loaded it shows its site's recorded icon. Without a tab, by address alone.
 pub fn tab_icon(page_url: &str, tab: Option<&str>) -> Option<Arc<RenderImage>> {
-    // The site's icon one of its pages showed in this run, which the engine records a little later: rows laid out
-    // right after an import (every Space's, for assistive technology) ask before then, and the icon service has
-    // none for a site it cannot reach, where the Mac app's rows, asking later, find the recorded one.
-    let site_shown = || site_of(page_url).and_then(|site| SITE_SHOWN.with(|shown| shown.borrow().get(&site).cloned()));
     // What a page named or did when it loaded is its own tab's: another tab of the same address, not loaded, shows
     // its site's recorded icon, as the Mac app's unloaded tab does (`faviconURLString` is per tab).
     let key = |tab: &str| (tab.to_owned(), page_url.to_owned());
@@ -258,11 +260,22 @@ pub fn tab_icon(page_url: &str, tab: Option<&str>) -> Option<Arc<RenderImage>> {
     if named {
         return icon(page_url);
     }
+    if loaded && !SERVICE_FAILED.with(|failed| failed.borrow().contains(page_url)) {
+        return None;
+    }
+    address_icon(page_url)
+}
+
+/// The icon a row shows for an address no tab of it decides, such as a saved sign-in's site
+/// (`BrowserFaviconCache.pageIconURL`): the page's own, else its site's from the profile's records, else the icon
+/// service's for a web page, which arrives later.
+pub fn address_icon(page_url: &str) -> Option<Arc<RenderImage>> {
+    // The site's icon one of its pages showed in this run, which the engine records a little later: rows laid out
+    // right after an import (every Space's, for assistive technology) ask before then, and the icon service has
+    // none for a site it cannot reach, where the Mac app's rows, asking later, find the recorded one.
+    let site_shown = || site_of(page_url).and_then(|site| SITE_SHOWN.with(|shown| shown.borrow().get(&site).cloned()));
     if SERVICE_FAILED.with(|failed| failed.borrow().contains(page_url)) {
         return icon(page_url).or_else(site_shown);
-    }
-    if loaded {
-        return None;
     }
     if let Some(image) = icon(page_url).or_else(|| page_or_site_icon(page_url)).or_else(site_shown) {
         return Some(image);

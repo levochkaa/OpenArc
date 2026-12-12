@@ -764,7 +764,9 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
     private func boostRows() -> [Row] {
         let model = model
         let defaultTitle = BrowserStrings.boostDefaultTitle
-        return model.userPreferencesStore.boosts.compactMap { boost -> Row? in
+        let boosts = model.userPreferencesStore.boosts
+        let icons = model.pageIcons(for: boosts.map { "https://\($0.host)/" })
+        return boosts.compactMap { boost -> Row? in
             let host = boost.host
             let id = boost.syncID
             let title = boost.displayTitle(defaultTitle: defaultTitle)
@@ -776,6 +778,7 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
                 title: title,
                 detail: isEnabled ? host : "\(host) · \(BrowserStrings.boostStateOff)",
                 faviconPageURL: "https://\(host)/",
+                faviconImage: archiveFavicon(for: "https://\(host)/", data: icons["https://\(host)/"]),
                 fileIcon: nil,
                 progress: nil,
                 onOpen: { [weak model] in model?.openBoostedSite(id: id) },

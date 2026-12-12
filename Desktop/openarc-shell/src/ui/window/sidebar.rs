@@ -391,7 +391,7 @@ pub(super) fn tab_page_icon(url: &str, tab: Option<&str>, theme: &Theme) -> AnyE
 }
 
 /// What a page without an icon shows in the sidebar: a plain rounded square.
-fn fallback_icon(theme: &Theme) -> AnyElement {
+pub(super) fn fallback_icon(theme: &Theme) -> AnyElement {
     let tint = if theme.dark {
         gpui::Rgba { r: 1., g: 1., b: 1., a: 0.13 }
     } else {

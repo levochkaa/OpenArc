@@ -300,11 +300,12 @@ impl BrowserWindow {
     }
 }
 
-/// A card's site icon; a page without one shows a globe, where the sidebar's row shows a plain square.
+/// A card's site icon (its own, its site's recorded one, or the icon service's, as the sidebar's row shows it); a page
+/// without one shows a globe, where the sidebar's row shows a plain square.
 fn card_icon(url: &str, theme: &Theme) -> AnyElement {
     if crate::easels::easel_id(url).is_some()
         || crate::notes::note_id(url).is_some()
-        || crate::ui::favicons::icon(url).is_some()
+        || crate::ui::favicons::shown_icon(url).is_some()
     {
         return super::sidebar::page_icon(url, theme);
     }

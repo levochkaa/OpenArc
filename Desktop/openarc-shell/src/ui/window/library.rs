@@ -1387,10 +1387,7 @@ impl BrowserWindow {
             .left(px(14.))
             .top(px((ROW_HEIGHT - 16.) / 2.))
             .size(px(16.))
-            .child(match crate::ui::favicons::page_or_site_icon(&url) {
-                Some(image) => gpui::img(image).size_full().into_any_element(),
-                None => super::sidebar::page_icon(&url, theme),
-            })
+            .child(recorded_icon(&url, theme))
             .into_any_element();
         let row = library_row(id, title, detail, icon, row_width, 33., 42., hovered, theme)
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)))
@@ -1429,10 +1426,7 @@ impl BrowserWindow {
             .left(px(14.))
             .top(px((ROW_HEIGHT - 16.) / 2.))
             .size(px(16.))
-            .child(match crate::ui::favicons::page_or_site_icon(&url) {
-                Some(image) => gpui::img(image).size_full().into_any_element(),
-                None => super::sidebar::page_icon(&url, theme),
-            })
+            .child(recorded_icon(&url, theme))
             .into_any_element();
         let (open_url, menu_url) = (url.clone(), url);
         let row = library_row(id, title, detail, icon, width - 17., 33., 42., hovered, theme)
@@ -1774,8 +1768,9 @@ impl BrowserWindow {
                 .into_any_element()
         };
         let fits = |top: f32, h: f32| top + h <= height - 44.;
-        // A page without its icon shows a globe on a card, as `BrowserFaviconNSView` draws it.
-        let card_icon = |url: &str| match crate::ui::favicons::icon(url) {
+        // A tab's icon by what its page did (its own, its site's recorded one, or the icon service's), or a globe
+        // without one, as `BrowserFaviconNSView` draws a tab's `faviconURL` on a card.
+        let card_icon = |url: &str, tab: &str| match crate::ui::favicons::tab_icon(url, Some(tab)) {
             Some(image) => gpui::img(image).size_full().into_any_element(),
             None => {
                 let globe = symbol("globe", 15., Weight::Regular);
@@ -1799,7 +1794,7 @@ impl BrowserWindow {
                 SidebarRow::Tab { id, depth: 0 } => {
                     let Some(tab) = self.session.tab(id) else { continue };
                     if fits(y, 20.) {
-                        lines.push(row_line(tab.display_title(), card_icon(tab.url()), false, y));
+                        lines.push(row_line(tab.display_title(), card_icon(tab.url(), tab.id()), false, y));
                     }
                     y += ROW_STEP;
                 }
@@ -1837,7 +1832,7 @@ impl BrowserWindow {
         for tab_id in &rows.temporary {
             let Some(tab) = self.session.tab(tab_id) else { continue };
             if fits(y, 20.) {
-                lines.push(row_line(tab.display_title(), card_icon(tab.url()), false, y));
+                lines.push(row_line(tab.display_title(), card_icon(tab.url(), tab.id()), false, y));
             }
             y += ROW_STEP;
         }
@@ -2024,6 +2019,16 @@ impl BrowserWindow {
 /// that brightens the name. Text stops `trailing` short of the row's end, where its controls sit.
 #[allow(clippy::too_many_arguments)]
 #[allow(clippy::too_many_arguments)]
+/// A row's site icon as `BrowserLibraryRow` shows it: the page's or its site's recorded icon; a web page without one
+/// shows the sidebar's plain square without asking the icon service, and another page its own symbol.
+pub(super) fn recorded_icon(url: &str, theme: &Theme) -> AnyElement {
+    match crate::ui::favicons::page_or_site_icon(url) {
+        Some(image) => gpui::img(image).size_full().into_any_element(),
+        None if openarc_core::share::is_web_address(url) => super::sidebar::fallback_icon(theme),
+        None => super::sidebar::page_icon(url, theme),
+    }
+}
+
 pub(super) fn library_row(
     id: SharedString,
     title: String,
