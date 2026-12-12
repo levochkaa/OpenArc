@@ -133,6 +133,22 @@ pub fn redraw(cx: &mut App) {
     }
 }
 
+/// Opens Settings on the pane with this id ("max"), for the checks; false for no such pane.
+pub fn open_named(id: &str, cx: &mut App) -> bool {
+    let Some(pane) = Pane::available().into_iter().find(|pane| pane.id() == id) else {
+        return false;
+    };
+    open(Some(pane), cx);
+    true
+}
+
+/// Closes the open Settings window, for the checks.
+pub fn close(cx: &mut App) {
+    if let Some(handle) = cx.try_global::<OpenWindow>().and_then(|open| open.0) {
+        handle.update(cx, |_, window, _| window.remove_window()).ok();
+    }
+}
+
 /// Binds ⌘, and the action that opens Settings.
 pub fn install(cx: &mut App) {
     cx.on_action(|_: &OpenSettings, cx| cx.defer(|cx| open(None, cx)));

@@ -320,6 +320,10 @@ def scenario(driver: Driver) -> list[Step]:
         *profile_steps(driver, open_location),
         *easel_steps(driver),
         *(ladybird_steps(driver, open_location, find) if getattr(driver, "ladybird", False) else []),
+        # Settings ▸ Max before the sign-in: the note and Sign in with OpenAI in place of the switches' warning.
+        ("max-settings-signed-out", lambda: (driver.command("settings max"), time.sleep(2)),
+         dict(max=lambda value: (value or {}).get("available") is False)),
+        ("max-settings-closed", lambda: (driver.command("settings-close"), time.sleep(1)), dict(sidebar=True)),
         *chat_steps(driver),
         *max_steps(driver),
     ]
@@ -500,7 +504,11 @@ def max_steps(driver: Driver) -> list[Step]:
         ("max-summary", summarize,
          dict(max=lambda value: str((value or {}).get("summary") or "").startswith("Parity summary: "),
               shown=lambda title: (title or "").startswith("A Week in Kyoto"))),
-        ("max-done", lambda: (driver.command("action openarc::ToggleReader"), driver.command("max-features ")),
+        # Settings ▸ Max signed in: it names the account the features run on.
+        ("max-settings-signed-in", lambda: (driver.command("settings max"), time.sleep(2)),
+         dict(max=lambda value: (value or {}).get("available") is True)),
+        ("max-done", lambda: (driver.command("settings-close"), driver.command("action openarc::ToggleReader"),
+                              driver.command("max-features ")),
          dict(max=lambda value: (value or {}).get("available") is True)),
     ]
 

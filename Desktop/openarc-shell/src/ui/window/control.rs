@@ -267,6 +267,18 @@ impl BrowserWindow {
                 crate::ui::window::windows::redraw_all(cx);
                 "ok".to_owned()
             }
+            // `settings <pane>` opens Settings on a pane by its id (`max`); `settings-close` closes it.
+            "settings" => {
+                let title = argument.to_owned();
+                cx.defer(move |cx| {
+                    crate::ui::settings::open_named(&title, cx);
+                });
+                "ok".to_owned()
+            }
+            "settings-close" => {
+                cx.defer(crate::ui::settings::close);
+                "ok".to_owned()
+            }
             // `max-features <name,…>`: the Max features Settings ▸ Max has on (`tidyTabs`, …; empty for none).
             "max-features" => {
                 let names: Vec<&str> = argument.split(',').map(str::trim).filter(|name| !name.is_empty()).collect();
