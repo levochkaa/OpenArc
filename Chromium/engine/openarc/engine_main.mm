@@ -160,6 +160,10 @@ __attribute__((visibility("default")))
   openarc::SetDownloadDirectory(path);
 }
 
++ (void)setDevToolsDockSide:(NSInteger)side {
+  openarc::SetDevToolsDockSide(side);
+}
+
 + (void)cancelDownloadWithID:(NSString*)downloadID {
   openarc::CancelDownload(downloadID);
 }

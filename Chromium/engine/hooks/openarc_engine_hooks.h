@@ -16,6 +16,7 @@
 #include "services/network/public/mojom/url_loader_factory.mojom-forward.h"
 #include "ui/base/window_open_disposition.h"
 
+class BrowserWindowInterface;
 class ChromeBrowserMainExtraParts;
 class NotificationPlatformBridge;
 class GURL;
@@ -195,6 +196,16 @@ inline PageLoginClosedHook g_page_login_closed = nullptr;
 // Chrome's activator, the desktop's notification server) or Chrome's own popups: OpenArc's shell posts them as the
 // system's own, under OpenArc's name (chrome/browser/notifications/notification_platform_bridge_delegator.cc).
 inline NotificationPlatformBridge* g_notification_bridge = nullptr;
+
+// Chrome is about to show the Developer Tools window `devtools` of `inspected`: OpenArc docks it beside the page
+// before it is on screen (chrome/browser/devtools/devtools_window.cc).
+using DevToolsWillShowHook = void (*)(content::WebContents* inspected, BrowserWindowInterface* devtools);
+inline DevToolsWillShowHook g_devtools_will_show = nullptr;
+
+// The frontend `frontend` of the Developer Tools of `inspected` has loaded: tools OpenArc docks show their close
+// button (chrome/browser/devtools/devtools_window.cc).
+using DevToolsLoadedHook = void (*)(content::WebContents* inspected, content::WebContents* frontend);
+inline DevToolsLoadedHook g_devtools_loaded = nullptr;
 
 }  // namespace openarc
 

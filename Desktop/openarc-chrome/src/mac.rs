@@ -89,6 +89,8 @@ unsafe extern "C" {
     );
     fn oa_chrome_page_create_ephemeral(parent: *mut c_void, url: *const c_char, hidden: bool) -> PageId;
     fn oa_chrome_set_small_window_link(handler: extern "C" fn(*mut c_void, *const c_char), context: *mut c_void);
+    fn oa_chrome_set_devtools_shown(shown: extern "C" fn(*mut c_void, PageId, *mut c_void), context: *mut c_void);
+    fn oa_chrome_set_devtools_dock_side(side: c_int);
     fn oa_chrome_set_peek_link(handler: extern "C" fn(*mut c_void, PageId, *const c_char), context: *mut c_void);
     fn oa_chrome_set_peeks_link(
         handler: extern "C" fn(*mut c_void, PageId, *const c_char, *const c_char) -> bool,
@@ -510,6 +512,28 @@ pub fn set_small_window_link(handler: impl Fn(&str) + 'static) {
     let handler: Box<Box<dyn Fn(&str)>> = Box::new(Box::new(handler));
     // SAFETY: the box lives for the process; the shim calls it on the main thread.
     unsafe { oa_chrome_set_small_window_link(trampoline, Box::into_raw(handler).cast()) }
+}
+
+/// Takes a page's Developer Tools as the engine is about to show them: `shown` gets the page and the tools' `NSWindow`,
+/// which comes on screen invisible as a child of the page's window until the shell docks it and lays it out. The
+/// tools ask for the side in `browser.devtools.dockSide` and show their close button while docked. Set once; it
+/// lives for the process.
+pub fn set_devtools_shown(shown: impl Fn(PageId, usize) + 'static) {
+    extern "C" fn trampoline(context: *mut c_void, page: PageId, window: *mut c_void) {
+        // SAFETY: the box `set_devtools_shown` leaked for the process.
+        let shown = unsafe { &*context.cast::<Box<dyn Fn(PageId, usize)>>() };
+        shown(page, window as usize);
+    }
+    let shown: Box<Box<dyn Fn(PageId, usize)>> = Box::new(Box::new(shown));
+    // SAFETY: the box lives for the process; the shim calls it on the main thread.
+    unsafe { oa_chrome_set_devtools_shown(trampoline, Box::into_raw(shown).cast()) }
+}
+
+/// The side the shell docks Developer Tools at now (0 right, 1 bottom, 2 left, 3 a window of their own): the open
+/// tools show their close button while docked.
+pub fn set_devtools_dock_side(side: i32) {
+    // SAFETY: plain value; main thread.
+    unsafe { oa_chrome_set_devtools_dock_side(side) }
 }
 
 /// Takes the links a Shift-click opens, which go to Peek over the page's window unless the person turned Peek off: the

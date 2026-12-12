@@ -317,6 +317,24 @@ NSHashTable<NSWindow *> *DockedDevToolsWindows() {
   return windows;
 }
 
+// A click in docked tools acts at once, as in one window with the page: the tools take the keyboard before the
+// click reaches them, where AppKit would spend it on making their window key.
+void WatchDockedDevToolsClicks() {
+  static id monitor;
+  if (monitor != nil) {
+    return;
+  }
+  monitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown
+                                                  handler:^NSEvent *(NSEvent *event) {
+    NSWindow *window = event.window;
+    if (window != nil && !window.isKeyWindow && window.parentWindow != nil &&
+        [DockedDevToolsWindows() containsObject:window] && window.canBecomeKeyWindow) {
+      [window makeKeyWindow];
+    }
+    return event;
+  }];
+}
+
 // Docked tools that closed, still on screen for a moment.
 NSHashTable<NSWindow *> *ClosedDevToolsWindows() {
   static NSHashTable<NSWindow *> *windows = [NSHashTable weakObjectsHashTable];
@@ -2423,6 +2441,26 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   return YES;
 }
 
+// The tools a Chrome engine page shows dock beside it before they are on screen; docked, they show their own close
+// button.
+- (NSInteger)chromePageDevToolsDockSide:(id)page {
+  return BrowserDevToolsDockMenu.currentSide;
+}
+
+- (void)chromePage:(id)page willShowDevToolsWindow:(NSWindow *)window {
+  NSString *tabID = [self tabIDForWebKitPage:page];
+  if (tabID == nil || window.parentWindow != nil ||
+      BrowserDevToolsDockMenu.currentSide == BrowserDevToolsDockSideWindow) {
+    return;
+  }
+  // A request waiting for these tools has them now.
+  if ([_pendingDevToolsTabID isEqualToString:tabID]) {
+    _pendingDevToolsTabID = nil;
+    _windowsBeforeDevTools = nil;
+  }
+  [self dockDevToolsWindow:window forTabID:tabID];
+}
+
 - (BOOL)chromePage:(id)page peeksLinkToURLString:(NSString *)urlString {
   NSString *tabID = [self tabIDForWebKitPage:page];
   if (tabID == nil || ![self shouldPeekNavigationFromTabID:tabID toURLString:urlString]) {
@@ -3152,6 +3190,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     return;
   }
   [DockedDevToolsWindows() addObject:window];
+  WatchDockedDevToolsClicks();
   if (_dockedDevTools == nil) {
     _dockedDevTools = [NSMutableDictionary dictionary];
     _dockedDevToolsObservers = [NSMutableDictionary dictionary];
@@ -3171,6 +3210,8 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   window.opaque = NO;
   window.backgroundColor = NSColor.clearColor;
   window.excludedFromWindowsMenu = YES;
+  // In place at once, without the zoom a new window shows with.
+  window.animationBehavior = NSWindowAnimationBehaviorNone;
   NSView *frameView = window.contentView.superview;
   BrowserSplitDividerView *handle = [self dockedDevToolsHandleForTabID:tabID];
   handle.frame = NSMakeRect(0, 0, kDockedDevToolsHandleWidth, NSHeight(frameView.bounds));
@@ -3220,11 +3261,16 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   // The engine shows them as a key window, or behind (a copy started with --no-activate).
   [center addObserverForName:NSWindowDidBecomeKeyNotification object:nil queue:nil usingBlock:shown];
   [center addObserverForName:NSWindowDidChangeOcclusionStateNotification object:nil queue:nil usingBlock:shown];
-  // Tools that opened in a window of their own dock when a side is chosen again.
+  // Tools that opened in a window of their own dock when a side is chosen again; docked tools show their own close
+  // button.
   [center addObserverForName:@"BrowserDevToolsDockSideDidChange"
                       object:nil
                        queue:NSOperationQueue.mainQueue
                   usingBlock:^(NSNotification *) {
+    Class<BrowserChromeEngine> engine = BrowserUsesChromium() ? BrowserChromeEngineClass() : nil;
+    if ([(Class)engine respondsToSelector:@selector(setDevToolsDockSide:)]) {
+      [engine setDevToolsDockSide:BrowserDevToolsDockMenu.currentSide];
+    }
     for (NSWindow *window in NSApp.windows) {
       [weakSelf considerUnrequestedDevToolsWindow:window attempt:0];
     }

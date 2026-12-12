@@ -163,10 +163,13 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
   - battery saver limits every page to 30 frames a second (`setBatterySaverActive:`), and Help ▸ Record Trace
     records through Chrome's tracing controller (`beginTracingWithCategories:`);
   - Developer Tools open in a window of their own for OpenArc's pages (`patches/devtools-undocked.patch`; docked,
-    they would sit in the hidden window), which the app docks beside the page, and the menu item
-    toggles them. The page menu's Inspect is Chrome's own and opens them without a request of the app's: the app
-    then docks the engine's tools window beside the page its title names (`DevTools - ` and the address), in both
-    interfaces;
+    they would sit in the hidden window), which the app docks beside the page before Chrome first shows it
+    (`chromePage:willShowDevToolsWindow:`, from the menu item, ⌥⌘I or the page menu's Inspect alike), and the menu
+    item toggles them. Docked (`chromePageDevToolsDockSide:` other than 3), their toolbar shows the frontend's close
+    button at its end, as Chrome's docked tools do, which closes their window; the frontend's own docked layout is
+    not used (it keeps room for the page and puts device mode's toolbar there). Tools that show without the
+    hand-over (a frontend that came after a request stopped waiting) still dock beside the page their title names
+    (`DevTools - ` and the address), in both interfaces;
   - Peek cards and small windows show a Chrome page in the card (`BrowserPeekChromePageDelegate` in
     `BrowserTabController.mm`): a shift-click opens Peek and an
     Option-Command-click a small window before Chrome turns the link into a tab (`chromePage:openURLString:…`,

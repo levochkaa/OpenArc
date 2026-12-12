@@ -40,6 +40,9 @@ NSInteger ImportCookies(NSArray<NSDictionary<NSString*, id>*>* cookies, NSString
 void CopyCookies(NSString* profilePath, BOOL ephemeral, void (^completion)(NSArray<NSDictionary<NSString*, id>*>*));
 // The folder downloads go to in every profile; empty leaves Chrome's own.
 void SetDownloadDirectory(NSString* path);
+// The side the app docks Developer Tools at now (0 right, 1 bottom, 2 left, 3 a window of their own): the open
+// tools of OpenArc's pages show their close button while docked.
+void SetDevToolsDockSide(NSInteger side);
 
 // What one of OpenArc's scripts in a frame posted over the page bridge (page_bridge.mm): to the page's delegate.
 void PageBridgeMessage(content::RenderFrameHost* frame, const std::string& channel, const std::string& json,

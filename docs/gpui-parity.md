@@ -1835,6 +1835,22 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
     where it was looked for two levels down and never docked (KWin 5.24 on Xvfb, 2026-12-11: docked at the right,
     the page's left corners and the tools' right corners rounded, the four between them square). Windows' page
     corners beside the tools are built but not yet seen live.
+  - Developer Tools dock before they first show (2026-12-12): the engine hands the tools' window to the app before
+    Chrome orders it in (`chromePage:willShowDevToolsWindow:`, `patches/devtools-undocked.patch`), from View ▸ Developer
+    ▸ Developer Tools, ⌥⌘I, Inspect Elements and the page menu's Inspect alike. AppKit docks and lays it out there; the
+    GPUI shim makes it an invisible child of the page's window (`openarc_chrome::set_devtools_shown`), and
+    `oa_devtools_place` shows it once laid out. Before, the engine showed a 640 by 640 titled window over the browser
+    window for 0.1–0.3 s (or until the frontend titled it, for Inspect) and the app restyled it after: the copy's window
+    list now has only the docked frame from the first sample (337 by 800 inside the browser window, both interfaces),
+    and neither zooms in (`animationBehavior` none). Chrome's own Show then makes the docked tools key and focuses the
+    frontend, as a second Inspect did, and a click in docked tools that are not key makes them key before it reaches
+    them (a local event monitor in both), so the first click on a tab acts. Docked tools show the frontend's close
+    button at the toolbar's end, which closes them (the frontend never docks itself: Chrome's docked layout keeps room
+    for the page and puts device mode's toolbar there). Steps over the engine's DevTools port (`devtools_step`;
+    background clicks and wheels do not reach a Chrome window of a background app): `devtools-right` 0.6 %
+    (`watch_windows`: no window outside the browser window for 2.5 s in either copy), `-scrolled` 0.1 % (the wheel over
+    Styles), `-computed` 0.1 % and `-styles` 0.1 % (the tabs under it), `-close-button` 0.1 % (both closed), `-again`
+    0.6 %, `-closed` 0.1 %.
   - Extension side panel (`window/side_panel.rs`), as `BrowserExtensionSidePanelNSView`: an action that asks for
     the panel (`chrome.sidePanel`, or one that ran by itself or failed with a `side_panel.default_path`) opens the
     extension's page beside the page's frame, 360 pt wide, 8 pt past it and as tall, a 38 pt header with its icon,

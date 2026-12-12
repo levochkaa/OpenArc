@@ -189,6 +189,12 @@ NS_ASSUME_NONNULL_BEGIN
                                                 chromeItems:(NSArray<NSDictionary<NSString *, id> *> *)chromeItems;
 /// One of the app's own items of the page's context menu was chosen.
 - (void)chromePage:(id)page performContextMenuCommand:(NSString *)command;
+/// The side the app docks the page's Developer Tools at: 0 right, 1 bottom, 2 left, 3 a window of their own. Docked
+/// tools show their own close button, as Chrome's docked tools do.
+- (NSInteger)chromePageDevToolsDockSide:(id)page;
+/// Chrome is about to show the page's Developer Tools in `window`, a window of their own: the app docks it beside
+/// the page now, before it is on screen. Chrome then orders it in and gives it the keyboard.
+- (void)chromePage:(id)page willShowDevToolsWindow:(NSWindow *)window;
 @end
 
 /// A Chrome engine page, as the layer makes it.
@@ -297,6 +303,9 @@ NS_ASSUME_NONNULL_BEGIN
 + (void)setBatterySaverActive:(BOOL)active;
 /// The folder downloads and saved pages go to, in every profile (Settings ▸ Downloads).
 + (void)setDownloadDirectory:(NSString *)path;
+/// The side the app docks Developer Tools at now (0 right, 1 bottom, 2 left, 3 a window of their own): the open
+/// tools of its pages show their close button while docked.
++ (void)setDevToolsDockSide:(NSInteger)side;
 /// The built-in blocker: YES when a page's request should not load. `sourceURLString` is the address of the frame
 /// that asked (nil when it is not on the web), `documentURLString` the page's, `resourceType` numbers resources as
 /// Chromium's blink::mojom::ResourceType does. Set before the engine starts; runs on the main thread for every request.

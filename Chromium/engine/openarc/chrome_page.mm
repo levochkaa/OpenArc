@@ -1262,7 +1262,70 @@ std::unique_ptr<permissions::PermissionPrompt> PagePermissionPrompt(content::Web
   return CreatePermissionPrompt(page, page.delegate, delegate);
 }
 
+// Developer Tools of OpenArc's pages (patches/devtools-undocked.patch): they open in Chrome's window of their own,
+// which the app docks beside the page before it shows. Docked, they show their frontend's close button, as Chrome's
+// docked tools do; the frontend, which never docks itself, hides it otherwise.
+bool DevToolsDocked(content::WebContents* inspected) {
+  OpenArcChromePage* page = PageFor(inspected);
+  id<BrowserChromePageDelegate> delegate = page.delegate;
+  return page && [delegate respondsToSelector:@selector(chromePageDevToolsDockSide:)] &&
+         [delegate chromePageDevToolsDockSide:page] != 3;
+}
+
+// The frontend's dock controller puts its close button in the main toolbar once its UI is up, which can be after
+// the load Chrome reports: the script waits for the root view (the controller can't be made before the frontend's
+// strings are), up to 10 s. A script run this way has no address of its own, so the module's is the page's.
+void ShowDevToolsCloseButton(content::WebContents* frontend, bool shown) {
+  const std::u16string script = base::UTF8ToUTF16(
+      std::string("import(new URL('ui/legacy/legacy.js', location.href).href).then(async (legacy) => {"
+                  "  for (let attempt = 0; attempt < 200; attempt++) {"
+                  "    if (document.querySelector('.root-view')) {"
+                  "      try {"
+                  "        const button = legacy.DockController.DockController.instance().closeButton;"
+                  "        if (button.element.isConnected) { button.setVisible(") +
+      (shown ? "true" : "false") +
+      "); return; }"
+      "      } catch {}"
+      "    }"
+      "    await new Promise((resolve) => setTimeout(resolve, 50));"
+      "  }"
+      "})");
+  frontend->GetPrimaryMainFrame()->ExecuteJavaScript(script, base::NullCallback());
+}
+
+void DevToolsWillShow(content::WebContents* inspected, BrowserWindowInterface* devtools) {
+  OpenArcChromePage* page = PageFor(inspected);
+  id<BrowserChromePageDelegate> delegate = page.delegate;
+  if (!page || !devtools || ![delegate respondsToSelector:@selector(chromePage:willShowDevToolsWindow:)]) {
+    return;
+  }
+  if (NSWindow* window = devtools->GetWindow()->GetNativeWindow().GetNativeNSWindow()) {
+    [delegate chromePage:page willShowDevToolsWindow:window];
+  }
+}
+
+void DevToolsLoaded(content::WebContents* inspected, content::WebContents* frontend) {
+  if (frontend && DevToolsDocked(inspected)) {
+    ShowDevToolsCloseButton(frontend, true);
+  }
+}
+
+void SetDevToolsDockSide(NSInteger side) {
+  GlobalBrowserCollection::GetInstance()->ForEach([side](BrowserWindowInterface* browser) {
+    DevToolsWindow* tools = browser->GetType() == BrowserWindowInterface::Type::TYPE_DEVTOOLS
+                                ? DevToolsWindow::AsDevToolsWindow(browser)
+                                : nullptr;
+    content::WebContents* frontend = tools ? browser->GetTabStripModel()->GetActiveWebContents() : nullptr;
+    if (frontend && PageFor(tools->GetInspectedWebContents())) {
+      ShowDevToolsCloseButton(frontend, side != 3);
+    }
+    return true;
+  });
+}
+
 void StartPages() {
+  g_devtools_will_show = &DevToolsWillShow;
+  g_devtools_loaded = &DevToolsLoaded;
   g_key_event = &KeyEvent;
   g_page_fullscreen = &PageFullscreen;
   g_page_is_fullscreen = &PageIsFullscreen;

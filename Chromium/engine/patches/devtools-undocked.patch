@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/devtools/devtools_window.cc b/chrome/browser/devtools/devtools_window.cc
-index e4b424d..0120597 100644
+index e4b424d..6a467bd 100644
 --- a/chrome/browser/devtools/devtools_window.cc
 +++ b/chrome/browser/devtools/devtools_window.cc
 @@ -41,6 +41,7 @@
@@ -10,11 +10,15 @@ index e4b424d..0120597 100644
  #include "chrome/browser/policy/developer_tools_policy_checker.h"
  #include "chrome/browser/policy/developer_tools_policy_checker_factory.h"
  #include "chrome/browser/profiles/keep_alive/profile_keep_alive_types.h"
-@@ -1189,7 +1190,12 @@ void DevToolsWindow::Show(const DevToolsToggleAction& action) {
+@@ -1189,7 +1190,16 @@ void DevToolsWindow::Show(const DevToolsToggleAction& action) {
    MaybeShowSharedProcessInfobar();
  
    if (should_show_window) {
 -    browser_->GetWindow()->Show();
++    // OpenArc docks the window beside the page before it first shows.
++    if (openarc::g_devtools_will_show) {
++      openarc::g_devtools_will_show(GetInspectedWebContents(), browser_.get());
++    }
 +    // A copy of OpenArc started with --no-activate never comes to the front.
 +    if (base::CommandLine::ForCurrentProcess()->HasSwitch("no-activate")) {
 +      browser_->GetWindow()->ShowInactive();
@@ -24,7 +28,7 @@ index e4b424d..0120597 100644
      main_web_contents_->SetInitialFocus();
    }
    if (toolbox_web_contents_) {
-@@ -1523,6 +1529,11 @@ DevToolsWindow* DevToolsWindow::Create(
+@@ -1523,6 +1533,11 @@ DevToolsWindow* DevToolsWindow::Create(
      if (!devtools_ui_controller || !devtools_ui_controller->CanDockDevtools()) {
        can_dock = false;
      }
@@ -36,3 +40,14 @@ index e4b424d..0120597 100644
    }
  #endif  // !BUILDFLAG(IS_ANDROID)
  
+@@ -2371,6 +2386,10 @@ WebContents* DevToolsWindow::GetInspectedWebContents() {
+ }
+ 
+ void DevToolsWindow::LoadCompleted() {
++  // Tools OpenArc docks show their close button, as Chrome's docked tools do.
++  if (openarc::g_devtools_loaded) {
++    openarc::g_devtools_loaded(GetInspectedWebContents(), main_web_contents_.get());
++  }
+   Show(action_on_load_);
+   action_on_load_ = DevToolsToggleAction::NoOp();
+   if (!load_completed_callback_.is_null()) {

@@ -2482,11 +2482,52 @@ def press_hold_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     return result
 
 
+def windows_outside(copy: Copy, before: set, seconds: float) -> list[str]:
+    """The copy's new windows on screen over `seconds` that lie outside its browser window, as a window of their own
+    does: each once, with the moment it was seen (from the action) and its frame."""
+    browser = copy.bounds()
+    start = time.monotonic()
+    seen: list[str] = []
+    while time.monotonic() - start < seconds:
+        for window in cua("list_windows", {"pid": copy.pid}).get("windows", []):
+            if window["window_id"] in before or not window.get("is_on_screen") or window.get("layer") != 0:
+                continue
+            b = window["bounds"]
+            x, y, width, height = b["x"], b["y"], b["width"], b["height"]
+            inside = browser and browser[0] <= x and browser[1] <= y and x + width <= browser[0] + browser[2] \
+                and y + height <= browser[1] + browser[3]
+            if not inside and not any(entry.startswith(f"{window['window_id']} ") for entry in seen):
+                seen.append(f"{window['window_id']} {window.get('title', '')!r} at {time.monotonic() - start:.2f} s: "
+                            f"{x:.0f},{y:.0f} {width:.0f}x{height:.0f}")
+        time.sleep(0.03)
+    return seen
+
+
+def devtools_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    """Input in each copy's docked Developer Tools over the engine's DevTools port (`parity/cdp.mjs`), as the
+    person's clicks and wheel reach the tools' page: `devtools_cdp` is cdp.mjs's command and its numbers, in CSS
+    pixels of the tools."""
+    name = step["name"]
+    result: dict = {"name": name}
+    for copy in copies:
+        answer = run(["node", str(HERE / "cdp.mjs"), str(copy.debugging_port()), "devtools://devtools",
+                      *[str(part) for part in step["devtools_cdp"]]], check=False)
+        if answer.returncode:
+            result[f"{copy.kind}_problem"] = (answer.stderr or answer.stdout).strip()[:200]
+    time.sleep(step.get("settle", 1.0))
+    settle_both(copies, out / f"{name}.settle", step)
+    shots = {copy.kind: capture_step_window(step, copy, out / f"{name}.{copy.kind}.png") for copy in copies}
+    result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    return result
+
+
 def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
     if "press_hold" in step:
         return press_hold_step(step, copies, out)
+    if "devtools_cdp" in step:
+        return devtools_step(step, copies, out)
     if "hover" in step:
         frame = hover_frame(step, copies)
         if frame is None:
@@ -2671,6 +2712,7 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     if "menubar_press" in step:
         # An app menu item pressed over accessibility, in the background, and the popover it opens.
         for copy in copies:
+            before = {window["window_id"] for window in cua("list_windows", {"pid": copy.pid}).get("windows", [])}
             if copy.gpui and "gpui_action" in step:
                 # GPUI enables a menu item only for its active window; a background copy takes the action itself.
                 answer = copy.control(f"action {step['gpui_action']}")
@@ -2678,6 +2720,11 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                     result[f"{copy.kind}_problem"] = answer
             elif run([str(BIN / "ax"), "menubarpress", str(copy.pid), step["menubar_press"]], check=False).returncode:
                 result[f"{copy.kind}_problem"] = f"no menu item {step['menubar_press']!r}"
+            if step.get("watch_windows"):
+                separate = windows_outside(copy, before, step["watch_windows"])
+                result[f"{copy.kind}_windows_outside"] = separate
+                if separate:
+                    result[f"{copy.kind}_problem"] = f"a window of its own showed: {separate[0]}"
         time.sleep(step.get("settle", 1.0))
         if step.get("capture") == "window":
             # The item changes the window, not a popover.
@@ -3058,8 +3105,18 @@ SCENARIO.extend(CRASH_CLOSES_STEPS)
 # to Right. Both copies start again with each side; the last step docks them to the right again.
 DEVTOOLS = {"menubar_press": "View > Developer > Developer Tools", "gpui_action": "openarc::ShowDeveloperTools",
             "capture": "window", "composite": "both"}
+# Input in the docked tools (`devtools_step`), at CSS pixels of tools docked at the right (337 pt wide, where the
+# panel tabs past Elements sit behind the overflow button): the wheel over the Styles pane, the Computed and Styles
+# tabs under it, and the close button at the toolbar's end, which docked tools show.
+DEVTOOLS_INPUT = {"capture": "window", "composite": "both"}
 DEVTOOLS_STEPS: list[dict] = [
-    {"name": "devtools-right", **DEVTOOLS, "settle": 3.0},
+    # Docked at once: no window of their own shows on the way (`watch_windows` seconds after the item).
+    {"name": "devtools-right", **DEVTOOLS, "watch_windows": 2.5, "settle": 1.0},
+    {"name": "devtools-right-scrolled", **DEVTOOLS_INPUT, "devtools_cdp": ["wheel", 170, 640, 400], "settle": 1.5},
+    {"name": "devtools-right-computed", **DEVTOOLS_INPUT, "devtools_cdp": ["click", 90, 495], "settle": 1.5},
+    {"name": "devtools-right-styles", **DEVTOOLS_INPUT, "devtools_cdp": ["click", 25, 495], "settle": 1.5},
+    {"name": "devtools-right-close-button", **DEVTOOLS_INPUT, "devtools_cdp": ["click", 317, 14], "settle": 2.0},
+    {"name": "devtools-right-again", **DEVTOOLS, "watch_windows": 2.5, "settle": 1.0},
     {"name": "devtools-right-closed", **DEVTOOLS, "settle": 2.0},
     {"name": "devtools-bottom-ready", "relaunch_defaults": {"browser.devtools.dockSide": 1}, "settle": 2.5},
     {"name": "devtools-bottom", **DEVTOOLS, "settle": 3.0},

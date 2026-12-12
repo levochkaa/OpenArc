@@ -1,7 +1,8 @@
 // Developer Tools docked beside the page, as the AppKit interface docks them (`BrowserTabController`'s "Docked
-// Developer Tools"): the engine opens the tools in a window of their own; the window that appears after a request
-// becomes a borderless child of the browser window, laid out beside the page, with a handle on its inner edge that
-// resizes the tools, resets them on a double click and docks them to another side from its menu.
+// Developer Tools"): the engine opens the tools in a window of their own, which it hands over before it shows it
+// (`openarc_chrome::set_devtools_shown`); the window becomes a borderless child of the browser window, laid out
+// beside the page, with a handle on its inner edge that resizes the tools, resets them on a double click and docks
+// them to another side from its menu.
 
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
@@ -193,9 +194,27 @@ void oa_devtools_rescan(void) {
   }
 }
 
+/// A click in docked tools acts at once, as in one window with the page: the tools take the keyboard before the click
+/// reaches them, where AppKit would spend it on making their window key.
+static void OpenArcDevToolsWatchClicks(void) {
+  static id monitor;
+  if (monitor) return;
+  monitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown
+                                                  handler:^NSEvent*(NSEvent* event) {
+                                                    NSWindow* window = event.window;
+                                                    if (window && !window.isKeyWindow && window.parentWindow &&
+                                                        objc_getAssociatedObject(window, &OpenArcDevToolsObserversKey) &&
+                                                        window.canBecomeKeyWindow) {
+                                                      [window makeKeyWindow];
+                                                    }
+                                                    return event;
+                                                  }];
+}
+
 /// Makes the tools window a borderless one with the handle on its edge; `event` hears of it from then on.
 void oa_devtools_dock(void* tools, OpenArcDevToolsEvent event, void* context) {
   NSWindow* window = (__bridge NSWindow*)tools;
+  OpenArcDevToolsWatchClicks();
   // The engine's frame view always draws a title bar; a full-size content view under a hidden one leaves only the
   // tools.
   window.styleMask = NSWindowStyleMaskBorderless | NSWindowStyleMaskFullSizeContentView;
@@ -244,6 +263,8 @@ void oa_devtools_dock(void* tools, OpenArcDevToolsEvent event, void* context) {
   id moved = [center addObserverForName:NSWindowDidMoveNotification object:window queue:nil usingBlock:keep];
   objc_setAssociatedObject(window, &OpenArcDevToolsObserversKey, @[ closed, main, resized, moved ],
                            OBJC_ASSOCIATION_RETAIN);
+  // The tools were main before they were docked.
+  if (window.isMainWindow) [window.parentWindow makeMainWindow];
 }
 
 /// Lays the tools at `x`, `y`, `width`, `height` of the window holding `view` (points from its content's top left),
@@ -261,6 +282,8 @@ void oa_devtools_place(void* tools, void* view, double x, double y, double width
   NSRect frame = [parent convertRectToScreen:[content convertRect:inContent toView:nil]];
   objc_setAssociatedObject(window, &OpenArcDevToolsFrameKey, [NSValue valueWithRect:frame], OBJC_ASSOCIATION_RETAIN);
   if (!NSEqualRects(window.frame, frame)) [window setFrame:frame display:YES];
+  // Tools the engine handed over before it showed them come on screen invisible until laid out here.
+  if (window.alphaValue < 1) window.alphaValue = 1;
   NSView* frameView = window.contentView.superview;
   OpenArcDevToolsHandle* handle = OpenArcDevToolsHandleOf(window);
   if (handle) {
@@ -336,6 +359,7 @@ void oa_devtools_undock(void* tools) {
   window.opaque = YES;
   window.backgroundColor = NSColor.windowBackgroundColor;
   window.excludedFromWindowsMenu = NO;
+  window.alphaValue = 1;
   CALayer* layer = window.contentView.superview.layer;
   layer.cornerRadius = 0;
   layer.masksToBounds = NO;

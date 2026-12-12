@@ -107,6 +107,11 @@ static void (*g_context_menu_free)(char* items);
 static void (*g_context_menu_command)(void* context, oa_page_id page, const char* command);
 static void* g_context_menu_context;
 
+/// Developer Tools the engine is about to show for a page (`window`, an NSWindow the shim hid and made a child of the
+/// page's window).
+static void (*g_devtools_shown)(void* context, oa_page_id page, void* window);
+static void* g_devtools_context;
+
 /// Reports one page's changes to the shell.
 @interface OpenArcShellChromePageDelegate : NSObject <BrowserChromePageDelegate>
 @property(nonatomic) oa_page_id pageID;
@@ -433,6 +438,26 @@ static void AddDocumentScript(void* list, const char* script) {
   }
 }
 
+/// The side the shell docks Developer Tools at (`browser.devtools.dockSide`, as `devtools_dock.rs` reads it); docked
+/// tools show their own close button.
+- (NSInteger)chromePageDevToolsDockSide:(id)page {
+  return [[NSUserDefaults.standardUserDefaults objectForKey:@"browser.devtools.dockSide"] integerValue];
+}
+
+/// The tools' window, before it first shows: it comes on screen invisible, as a child of the page's window, and
+/// shows once the shell has docked it and laid it out beside the page.
+- (void)chromePage:(id)page willShowDevToolsWindow:(NSWindow*)window {
+  NSWindow* parent = ((id<BrowserPeerPage>)page).view.window;
+  if (!g_devtools_shown || !parent || window.parentWindow || [self chromePageDevToolsDockSide:page] == 3) {
+    return;
+  }
+  window.alphaValue = 0;
+  // In place at once, without the zoom a new window shows with.
+  window.animationBehavior = NSWindowAnimationBehaviorNone;
+  [parent addChildWindow:window ordered:NSWindowAbove];
+  g_devtools_shown(g_devtools_context, self.pageID, (__bridge void*)window);
+}
+
 - (void)chromePage:(id)page didWithdrawSitePermissionPrompt:(uint64_t)promptID {
   const uint64_t prompt = promptID | (self.pageID & kLadybirdPageTag);
   if (!g_permission_decisions[@(prompt)]) {
@@ -479,6 +504,18 @@ extern "C" {
 void oa_chrome_set_small_window_link(void (*handler)(void* context, const char* url), void* context) {
   g_small_window_link = handler;
   g_small_window_link_context = context;
+}
+
+void oa_chrome_set_devtools_shown(void (*shown)(void* context, oa_page_id page, void* window), void* context) {
+  g_devtools_shown = shown;
+  g_devtools_context = context;
+}
+
+void oa_chrome_set_devtools_dock_side(int side) {
+  Class<BrowserChromeEngine> engine = Engine();
+  if ([engine respondsToSelector:@selector(setDevToolsDockSide:)]) {
+    [engine setDevToolsDockSide:side];
+  }
 }
 
 void oa_chrome_set_peek_link(void (*handler)(void* context, oa_page_id page, const char* url), void* context) {

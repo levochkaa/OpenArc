@@ -2,10 +2,12 @@
 // own, with modifier keys, without the pointer or the window coming forward.
 //
 //   node cdp.mjs PORT URL_PART click X Y [shift|cmd|alt|ctrl]
+//   node cdp.mjs PORT URL_PART wheel X Y DY
 //   node cdp.mjs PORT URL_PART origin
 //
-// Clicks at X, Y (CSS pixels of the page) in the page whose address contains URL_PART; `origin` prints when the page's
-// document started (`performance.timeOrigin`), which a reload changes.
+// Clicks at X, Y (CSS pixels of the page) in the page whose address contains URL_PART, or turns the wheel there by DY
+// pixels (down for a positive DY); `origin` prints when the page's document started (`performance.timeOrigin`), which a
+// reload changes. A page's Developer Tools are a page too (URL_PART `devtools_app`).
 const [port, urlPart, command, x, y, modifier = ""] = process.argv.slice(2);
 const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
 const target = targets.find((t) => t.type === "page" && t.url.includes(urlPart));
@@ -33,6 +35,14 @@ if (command === "click") {
   console.log((performance.timeOrigin + performance.now()).toFixed(3));
   await send("Input.dispatchMouseEvent", { type: "mousePressed", ...point });
   await send("Input.dispatchMouseEvent", { type: "mouseReleased", ...point });
+}
+if (command === "wheel") {
+  const point = { x: Number(x), y: Number(y) };
+  console.log((performance.timeOrigin + performance.now()).toFixed(3));
+  // In steps, as a trackpad turns it.
+  for (let step = 0; step < 6; step += 1) {
+    await send("Input.dispatchMouseEvent", { type: "mouseWheel", ...point, deltaX: 0, deltaY: Number(modifier) / 6 });
+  }
 }
 if (command === "origin") {
   const answer = await send("Runtime.evaluate", { expression: "performance.timeOrigin", returnByValue: true });

@@ -65,10 +65,14 @@ fn set_dock_side(side: i32, cx: &mut gpui::App) {
     crate::ui::settings::prefs::set_defaults_double(SIDE_KEY, f64::from(side));
     crate::ui::window::windows::redraw_all(cx);
     crate::ui::app_menu::refresh(cx);
-    // Tools in a window of their own dock beside their page again (Windows and Linux look again on their timer).
     #[cfg(target_os = "macos")]
-    if side != 3 {
-        openarc_native::devtools::rescan();
+    {
+        // The open tools show their close button while docked (the Chrome engine's).
+        openarc_chrome::set_devtools_dock_side(side);
+        // Tools in a window of their own dock beside their page again (Windows and Linux look again on their timer).
+        if side != 3 {
+            openarc_native::devtools::rescan();
+        }
     }
 }
 
@@ -111,6 +115,31 @@ pub(crate) fn watch_unrequested(cx: &mut gpui::App) {
         }
     })
     .detach();
+    // The Chrome engine hands its pages' tools over before they first show, invisible.
+    let (sender, receiver) = async_channel::unbounded::<(crate::engine::PageId, usize)>();
+    openarc_chrome::set_devtools_shown(move |page, tools| {
+        sender.try_send((page, tools)).ok();
+    });
+    cx.spawn(async move |cx| {
+        while let Ok((page, tools)) = receiver.recv().await {
+            cx.update(|cx| dock_handed_over(page, tools, cx));
+        }
+    })
+    .detach();
+}
+
+/// Docks the tools the engine handed over for `page` beside it, in the window that holds it; with none, they become a
+/// window of their own.
+#[cfg(target_os = "macos")]
+fn dock_handed_over(page: crate::engine::PageId, tools: usize, cx: &mut gpui::App) {
+    for handle in crate::ui::window::windows::browser_windows(cx) {
+        let docked = handle.update(cx, |this, _, cx| this.dock_page_devtools(page, tools, cx)).unwrap_or(false);
+        if docked {
+            return;
+        }
+    }
+    // SAFETY: the engine's tools window, shown and not closed; main thread.
+    unsafe { openarc_native::devtools::undock(tools) };
 }
 
 /// How often Windows and Linux look for tools windows of their own and for docked ones that closed.
@@ -426,6 +455,25 @@ impl BrowserWindow {
         // The next frame lays them out beside the page.
         cx.notify();
         true
+    }
+
+    /// The tools the engine handed over for `page` before they showed: docked beside it when this window holds it.
+    /// True once they are docked here.
+    #[cfg(target_os = "macos")]
+    fn dock_page_devtools(&mut self, page: crate::engine::PageId, tools: usize, cx: &mut Context<Self>) -> bool {
+        let Some(tab) = self.pages.iter().find(|(_, live)| live.page == page).map(|(tab, _)| tab.clone()) else {
+            return false;
+        };
+        // A request waiting for these tools has them now.
+        if self.docked_devtools.pending.as_ref() == Some(&tab) {
+            self.docked_devtools.pending = None;
+        }
+        // Shown again (an Inspect): the next frame lays them out and shows them.
+        if self.docked_devtools.tools.get(&tab) == Some(&tools) || self.dock_devtools(tab, tools, cx) {
+            cx.notify();
+            return true;
+        }
+        false
     }
 
     /// Tools the engine opened without a request, titled `title`: docked beside a page this window shows when the
