@@ -1407,10 +1407,23 @@ void oa_chrome_page_devtools(oa_page_id page,
   }
   NSString* name = @(method ?: "");
   NSString* params_json = @(params ?: "{}");
+  const bool ladybird = page & kLadybirdPageTag;
+  if (ladybird && [name isEqualToString:@"Page.getNavigationHistory"]) {
+    // Ladybird exposes its history on the page itself, outside its DevTools bridge.
+    NSArray* entries = target.navigationEntries;
+    if (!entries) {
+      done(context, NULL);
+      return;
+    }
+    NSDictionary* history = @{@"currentIndex" : @(target.currentNavigationIndex), @"entries" : entries};
+    NSData* data = [NSJSONSerialization dataWithJSONObject:history options:0 error:nil];
+    NSString* result = data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
+    done(context, result.UTF8String);
+    return;
+  }
   PeerDevTools devtools = ^(NSString* devtools_method, NSString* devtools_params, void (^answered)(NSString*)) {
     [target executeDevToolsMethod:devtools_method params:devtools_params completion:answered];
   };
-  const bool ladybird = page & kLadybirdPageTag;
   devtools(name, params_json, ^(NSString* result) {
     if (result != nil || !ladybird || !PeerInputHandles(name)) {
       done(context, result.UTF8String);
