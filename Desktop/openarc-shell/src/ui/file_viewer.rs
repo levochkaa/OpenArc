@@ -161,17 +161,7 @@ impl FileViewer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let events = cx.spawn_in(window, async move |this, cx| {
-            while let Ok(event) = events.recv().await {
-                if cx
-                    .update(|window, cx| this.update(cx, |this, cx| this.page_event(event, window, cx)))
-                    .flatten()
-                    .is_err()
-                {
-                    break;
-                }
-            }
-        });
+        let events = crate::ui::window::windows::listen(events, engine.clone(), window, cx, Self::page_event);
         let index = index.min(files.len().saturating_sub(1));
         let url = files.get(index).map(|file| file_url(&file.path)).unwrap_or_default();
         let application =
@@ -293,6 +283,8 @@ impl FileViewer {
     }
 
     fn page_event(&mut self, event: PageEvent, _window: &mut Window, cx: &mut Context<Self>) {
+        // A local preview has no permission or JavaScript UI.
+        crate::ui::window::windows::dismiss_unowned(&event, &*self.engine);
         match event {
             PageEvent::Created(page) => {
                 if let Some((own, surface)) = &self.page

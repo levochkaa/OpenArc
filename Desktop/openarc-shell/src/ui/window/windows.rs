@@ -791,6 +791,115 @@ pub(super) fn peers(this: EntityId, cx: &App) -> Vec<WindowHandle<BrowserWindow>
         .collect()
 }
 
+/// A request belongs only to its asking page. Never fall through to a different window or leave an engine
+/// callback outstanding if the asking window disappeared. Withdrawals already carry no callback.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PageReply {
+    Dialog(u64),
+    SignIn(u64),
+    Permission(u64),
+    Withdrawn,
+}
+
+impl PageReply {
+    fn for_event(event: &PageEvent) -> Option<Self> {
+        match event {
+            PageEvent::DialogRequested { dialog, kind: crate::engine::PageDialogKind::SignIn, .. } => {
+                Some(Self::SignIn(*dialog))
+            }
+            PageEvent::DialogRequested { dialog, .. } => Some(Self::Dialog(*dialog)),
+            PageEvent::PermissionRequested { prompt, .. } => Some(Self::Permission(*prompt)),
+            PageEvent::PermissionWithdrawn { .. } | PageEvent::DialogClosed { .. } => Some(Self::Withdrawn),
+            _ => None,
+        }
+    }
+
+    fn dismiss(self, engine: &dyn PageEngine) {
+        match self {
+            Self::Dialog(dialog) => engine.answer_dialog(dialog, false, None),
+            Self::SignIn(dialog) => engine.answer_sign_in(dialog, None),
+            Self::Permission(prompt) => engine.answer_permission(prompt, None),
+            Self::Withdrawn => {}
+        }
+    }
+}
+
+/// Dispatch in the window where the task started. A different window may have drawn this entity since.
+pub(crate) fn listen<T: 'static>(
+    receiver: async_channel::Receiver<PageEvent>,
+    engine: Rc<dyn PageEngine>,
+    window: &mut Window,
+    cx: &mut Context<T>,
+    handle: fn(&mut T, PageEvent, &mut Window, &mut Context<T>),
+) -> Task<()> {
+    let events = WindowEvents::new(receiver, engine);
+    cx.spawn_in(window, async move |this, cx| {
+        while let Ok(event) = events.events.recv().await {
+            let reply = PageReply::for_event(&event);
+            if cx.update(|window, cx| this.update(cx, |owner, cx| handle(owner, event, window, cx))).flatten().is_err()
+            {
+                if let Some(reply) = reply {
+                    reply.dismiss(&*events.engine);
+                }
+                break;
+            }
+        }
+    })
+}
+
+/// Keep an undelivered request from being dropped when a window closes with events still in its channel.
+struct WindowEvents {
+    events: async_channel::Receiver<PageEvent>,
+    engine: Rc<dyn PageEngine>,
+}
+
+impl WindowEvents {
+    fn new(events: async_channel::Receiver<PageEvent>, engine: Rc<dyn PageEngine>) -> Self {
+        Self { events, engine }
+    }
+}
+
+impl Drop for WindowEvents {
+    fn drop(&mut self) {
+        self.events.close();
+        while let Ok(event) = self.events.try_recv() {
+            if let Some(reply) = PageReply::for_event(&event) {
+                reply.dismiss(&*self.engine);
+            }
+        }
+    }
+}
+
+pub(crate) fn dismiss_unowned(event: &PageEvent, engine: &dyn PageEngine) {
+    if let Some(reply) = PageReply::for_event(event) {
+        reply.dismiss(engine);
+    }
+}
+
+/// Ownership can change after the router enqueues an event.
+pub(crate) fn dismiss_stale(event: &PageEvent, engine: &dyn PageEngine, owns: impl FnOnce(PageId) -> bool) -> bool {
+    if let Some(reply) = PageReply::for_event(event)
+        && !event_page(event).is_some_and(owns)
+    {
+        reply.dismiss(engine);
+        return true;
+    }
+    false
+}
+
+fn deliver_request(
+    event: PageEvent,
+    target: Option<&async_channel::Sender<PageEvent>>,
+    dismiss: impl FnOnce(PageReply),
+) {
+    let reply = PageReply::for_event(&event);
+    if !target.is_some_and(|target| target.try_send(event).is_ok())
+        && let Some(reply) = reply
+    {
+        dismiss(reply);
+    }
+}
+
 /// The page an event is about, or that asked for it.
 fn event_page(event: &PageEvent) -> Option<PageId> {
     match event {
@@ -809,6 +918,8 @@ fn event_page(event: &PageEvent) -> Option<PageId> {
         | PageEvent::StatusChanged(page, _)
         | PageEvent::CaptureChanged { page, .. }
         | PageEvent::FindResult { page, .. }
+        | PageEvent::DialogRequested { page, .. }
+        | PageEvent::DialogClosed { page, .. }
         | PageEvent::PermissionRequested { page, .. }
         | PageEvent::PermissionWithdrawn { page, .. }
         | PageEvent::PasswordSubmitted { page, .. }
@@ -869,7 +980,7 @@ fn route(event: PageEvent, cx: &mut App) {
         && (windows.entries.is_empty() || !matches!(event, PageEvent::OpenRequested { .. } | PageEvent::Opened { .. }))
         && let Some(small) = windows.small.iter().find(|entry| (entry.owns)(page, cx))
     {
-        small.events.try_send(event).ok();
+        deliver_request(event, Some(&small.events), |reply| reply.dismiss(&*windows.engine));
         return;
     }
     // Small windows have no Library. Use their browser fallback. Never infer a page from a download ID.
@@ -883,6 +994,9 @@ fn route(event: PageEvent, cx: &mut App) {
         _ => page.and_then(|page| owner_of(page, windows, cx)),
     };
     let targets: Vec<async_channel::Sender<PageEvent>> = match owner {
+        owner if PageReply::for_event(&event).is_some() => {
+            return deliver_request(event, owner.map(|owner| &owner.events), |reply| reply.dismiss(&*windows.engine));
+        }
         Some(owner) => vec![owner.events.clone()],
         None if to_all => windows.entries.iter().map(|entry| entry.events.clone()).collect(),
         None => windows
@@ -2092,6 +2206,124 @@ impl BrowserWindow {
             })
             .ok();
         }
+    }
+}
+
+#[cfg(test)]
+mod request_tests {
+    use std::{cell::RefCell, ffi::c_void};
+
+    use super::*;
+    use crate::engine::{PageCommand, PageDialogKind};
+
+    #[derive(Default)]
+    struct Recorder(RefCell<Vec<PageReply>>);
+
+    impl PageEngine for Recorder {
+        fn name(&self) -> &'static str {
+            "test"
+        }
+        unsafe fn create_page(&self, _: *mut c_void, _: (i32, i32), _: &str, _: bool) -> Option<PageId> {
+            None
+        }
+        fn load(&self, _: PageId, _: &str) {}
+        fn command(&self, _: PageId, _: PageCommand) {}
+        fn set_hidden(&self, _: PageId, _: bool) {}
+        fn set_focus(&self, _: PageId, _: bool) {}
+        fn set_bounds(&self, _: PageId, _: (i32, i32, i32, i32)) {}
+        fn close(&self, _: PageId) {}
+        fn quit(&self) {}
+        fn answer_dialog(&self, dialog: u64, accepted: bool, text: Option<String>) {
+            assert!(!accepted && text.is_none());
+            self.0.borrow_mut().push(PageReply::Dialog(dialog));
+        }
+        fn answer_sign_in(&self, dialog: u64, credentials: Option<(String, String)>) {
+            assert!(credentials.is_none());
+            self.0.borrow_mut().push(PageReply::SignIn(dialog));
+        }
+        fn answer_permission(&self, prompt: u64, allowed: Option<bool>) {
+            assert_eq!(allowed, None);
+            self.0.borrow_mut().push(PageReply::Permission(prompt));
+        }
+    }
+
+    fn dialog(kind: PageDialogKind) -> PageEvent {
+        PageEvent::DialogRequested {
+            page: 17,
+            dialog: 3,
+            kind,
+            message: "test".into(),
+            default_text: String::new(),
+            origin: "https://example.test".into(),
+        }
+    }
+
+    fn permission() -> PageEvent {
+        PageEvent::PermissionRequested {
+            page: 17,
+            prompt: 5,
+            origin: "https://example.test".into(),
+            kinds: vec!["camera".into()],
+        }
+    }
+
+    #[test]
+    fn page_dialogs_and_permissions_follow_the_asking_page() {
+        let (target, receiver) = async_channel::unbounded();
+        for event in [
+            dialog(PageDialogKind::Prompt),
+            dialog(PageDialogKind::SignIn),
+            permission(),
+            PageEvent::PermissionWithdrawn { page: 17, prompt: 5 },
+            PageEvent::DialogClosed { page: 17, dialog: 3 },
+        ] {
+            assert_eq!(event_page(&event), Some(17));
+            deliver_request(event.clone(), Some(&target), |_| panic!("a live owner must receive the event"));
+            assert_eq!(receiver.try_recv(), Ok(event));
+        }
+    }
+
+    #[test]
+    fn missing_stale_and_closed_owners_dismiss_without_consent() {
+        let recorder = Recorder::default();
+        let (sender, receiver) = async_channel::unbounded();
+        drop(receiver);
+        deliver_request(dialog(PageDialogKind::BeforeUnload), None, |reply| reply.dismiss(&recorder));
+        deliver_request(dialog(PageDialogKind::SignIn), Some(&sender), |reply| reply.dismiss(&recorder));
+        assert!(dismiss_stale(&permission(), &recorder, |page| page == 23));
+        assert!(!dismiss_stale(&permission(), &recorder, |page| page == 17));
+        dismiss_unowned(&PageEvent::PermissionWithdrawn { page: 17, prompt: 5 }, &recorder);
+        assert_eq!(*recorder.0.borrow(), [PageReply::Dialog(3), PageReply::SignIn(3), PageReply::Permission(5)]);
+    }
+
+    #[test]
+    fn a_withdrawal_finishes_silently_and_a_closed_page_dismisses_once() {
+        let recorder = Rc::new(Recorder::default());
+        let engine: Rc<dyn PageEngine> = recorder.clone();
+        let mut permissions = crate::ui::permission_prompt::Permissions::default();
+        permissions.event(&permission(), &engine);
+        permissions.event(&PageEvent::PermissionWithdrawn { page: 17, prompt: 5 }, &engine);
+        permissions.event(&PageEvent::Closed(17), &engine);
+        assert!(recorder.0.borrow().is_empty());
+
+        permissions.event(&permission(), &engine);
+        permissions.event(&permission(), &engine);
+        permissions.event(&PageEvent::PermissionWithdrawn { page: 23, prompt: 5 }, &engine);
+        permissions.event(&PageEvent::Closed(17), &engine);
+        drop(permissions);
+        assert_eq!(*recorder.0.borrow(), [PageReply::Permission(5)]);
+    }
+
+    #[test]
+    fn closing_an_owner_drains_pending_requests_once() {
+        let recorder = Rc::new(Recorder::default());
+        let (sender, receiver) = async_channel::unbounded();
+        let events = WindowEvents::new(receiver, recorder.clone());
+        sender.try_send(permission()).unwrap();
+        sender.try_send(dialog(PageDialogKind::Confirm)).unwrap();
+        drop(events);
+        assert_eq!(*recorder.0.borrow(), [PageReply::Permission(5), PageReply::Dialog(3)]);
+        assert!(sender.is_closed());
     }
 }
 

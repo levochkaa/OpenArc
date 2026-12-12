@@ -361,15 +361,38 @@ pub fn answer_page_dialog(
     window: &mut gpui::Window,
     cx: &mut gpui::App,
 ) {
+    let owner = window.window_handle().window_id();
+    let closed = std::rc::Rc::new(std::cell::Cell::new(false));
+    let subscription = cx.on_window_closed({
+        let engine = engine.clone();
+        let closed = closed.clone();
+        move |_, id| {
+            if id == owner && !closed.replace(true) {
+                if kind == crate::engine::PageDialogKind::SignIn {
+                    engine.answer_sign_in(dialog, None);
+                } else {
+                    engine.answer_dialog(dialog, false, None);
+                }
+            }
+        }
+    });
     window
         .spawn(cx, async move |cx| {
+            let _subscription = subscription;
+            if closed.get() {
+                return;
+            }
             if kind == crate::engine::PageDialogKind::SignIn {
                 let credentials = sign_in(cx, &origin, &message).await;
-                engine.answer_sign_in(dialog, credentials);
+                if !closed.replace(true) {
+                    engine.answer_sign_in(dialog, credentials);
+                }
                 return;
             }
             let (accepted, text) = page_dialog(cx, kind, &origin, &message, &default_text).await;
-            engine.answer_dialog(dialog, accepted, text);
+            if !closed.replace(true) {
+                engine.answer_dialog(dialog, accepted, text);
+            }
         })
         .detach();
 }

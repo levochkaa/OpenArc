@@ -86,21 +86,6 @@ actions!(
     ]
 );
 
-/// A page's permission request waiting for an answer.
-#[derive(Clone, Debug)]
-struct PermissionRequest {
-    page: PageId,
-    prompt: u64,
-    origin: String,
-    kinds: Vec<String>,
-}
-
-struct OpenPermissionPrompt {
-    view: Entity<permission_prompt::PermissionPrompt>,
-    popup: Option<WindowHandle<permission_prompt::PermissionPrompt>>,
-    _subscription: Subscription,
-}
-
 struct OpenDownloadsTray {
     view: Entity<downloads::DownloadsTray>,
     popup: Option<WindowHandle<downloads::DownloadsTray>>,
@@ -530,8 +515,7 @@ pub struct BrowserWindow {
     hover_sidebar_task: Option<Task<()>>,
     /// Pages' permission requests, oldest first, and the prompt showing the shown page's first one (with its pop-up
     /// window where pages cover the window).
-    permission_requests: Vec<PermissionRequest>,
-    permission_prompt: Option<OpenPermissionPrompt>,
+    permissions: permission_prompt::Permissions,
     /// Asking to keep a sign-in or to fill a kept one, over the page it is for.
     password_prompt: Option<OpenPasswordPrompt>,
     /// The selected profile's downloads, newest first, and the tray that lists them.
@@ -734,20 +718,8 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let events = cx.spawn_in(window, async move |this, cx| {
-            while let Ok(event) = events.recv().await {
-                // In the window the task started in: an entity's own window in `update_in` is the last one that
-                // drew it, which a small window reading this one becomes, and none once that window closes.
-                if cx
-                    .update(|window, cx| this.update(cx, |this, cx| this.handle_page_event(event, window, cx)))
-                    .flatten()
-                    .is_err()
-                {
-                    break;
-                }
-            }
-        });
         cx.on_release(|this, cx| this.close_peeks(cx)).detach();
+        let events = crate::ui::window::windows::listen(events, engine.clone(), window, cx, Self::handle_page_event);
         let mut session = session;
         if let Some(storage) = &storage {
             session.set_today_groups(storage.load_today_groups());
@@ -824,8 +796,7 @@ impl BrowserWindow {
             hover_sidebar_task: None,
             menu_state: None,
             _activation: None,
-            permission_requests: Vec::new(),
-            permission_prompt: None,
+            permissions: permission_prompt::Permissions::new(cx, |owner| &mut owner.permissions),
             password_prompt: None,
             download_history: Self::download_history(opening.incognito, cx),
             download_profile: String::new(),
@@ -1470,66 +1441,9 @@ impl BrowserWindow {
 
     /// Shows the shown page's first permission request, and takes away a prompt whose page or request is gone.
     fn sync_permission_prompt(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let wanted = self.permission_requests.iter().find(|request| Some(request.page) == self.shown_page).cloned();
-        let showing = self.permission_prompt.as_ref().map(|open| open.view.read(cx).prompt);
-        if showing == wanted.as_ref().map(|request| request.prompt) {
-            return;
-        }
-        if let Some(open) = self.permission_prompt.take()
-            && let Some(popup) = open.popup
-        {
-            popup.update(cx, |_, popup, _| popup.remove_window()).ok();
-        }
-        let Some(request) = wanted else {
-            cx.notify();
-            return;
-        };
-        let theme = Theme::for_window(window);
-        let view = cx.new(|_| {
-            permission_prompt::PermissionPrompt::new(request.prompt, &request.origin, request.kinds.clone(), theme)
-        });
-        let prompt = request.prompt;
-        let subscription =
-            cx.subscribe_in(&view, window, move |this, _, answer: &permission_prompt::PermissionAnswer, window, cx| {
-                this.engine.answer_permission(prompt, answer.0);
-                this.permission_requests.retain(|request| request.prompt != prompt);
-                this.sync_permission_prompt(window, cx);
-            });
-        let popup = if crate::platform::PAGES_COVER_THE_WINDOW {
-            let (content_left, _) = self.page_frame_at_rest(window.viewport_size().width);
-            let x = content_left + permission_prompt::INSET;
-            let y = self.page_top() + permission_prompt::INSET;
-            let height = view.read(cx).height();
-            let options = WindowOptions {
-                // On the browser window's display: GPUI places a window on the main one otherwise.
-                display_id: window.display(cx).map(|display| display.id()),
-                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                    window.bounds().origin + point(x, y),
-                    size(permission_prompt::WIDTH, height),
-                ))),
-                titlebar: None,
-                kind: WindowKind::PopUp,
-                focus: false,
-                show: true,
-                is_movable: false,
-                is_resizable: false,
-                is_minimizable: false,
-                window_background: WindowBackgroundAppearance::Opaque,
-                ..WindowOptions::default()
-            };
-            let owner = crate::platform::native_window(window);
-            let root = view.clone();
-            cx.open_window(options, move |popup, _| {
-                crate::platform::own_popup(popup, owner, x, y);
-                root
-            })
-            .map_err(|error| log::error!("cannot open the permission prompt: {error:#}"))
-            .ok()
-        } else {
-            None
-        };
-        self.permission_prompt = Some(OpenPermissionPrompt { view, popup, _subscription: subscription });
-        cx.notify();
+        let (left, _) = self.page_frame_at_rest(window.viewport_size().width);
+        let origin = point(left, self.page_top());
+        self.permissions.sync(self.shown_page, origin, window, cx, |owner| &mut owner.permissions);
     }
 
     /// Makes the tab's page if it has none yet, shown or hidden.
@@ -1728,6 +1642,9 @@ impl BrowserWindow {
     }
 
     fn handle_page_event(&mut self, event: PageEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if crate::ui::window::windows::dismiss_stale(&event, &*self.engine, |page| self.owns_page(page)) {
+            return;
+        }
         log::debug!("page event {event:?}");
         let tab_of = |page: &PageId| self.tabs_by_page.get(page).cloned();
         match event {
@@ -1854,12 +1771,8 @@ impl BrowserWindow {
                 self.show_current_tab(window, cx);
                 self.schedule_save(cx);
             }
-            PageEvent::PermissionRequested { page, prompt, origin, kinds } => {
-                self.permission_requests.push(PermissionRequest { page, prompt, origin, kinds });
-                self.sync_permission_prompt(window, cx);
-            }
-            PageEvent::PermissionWithdrawn { prompt, .. } => {
-                self.permission_requests.retain(|request| request.prompt != prompt);
+            PageEvent::PermissionRequested { .. } | PageEvent::PermissionWithdrawn { .. } => {
+                self.permissions.event(&event, &self.engine);
                 self.sync_permission_prompt(window, cx);
             }
             PageEvent::PasswordSubmitted { page, url, username, password } => {
@@ -1874,7 +1787,7 @@ impl BrowserWindow {
                 if self.password_prompt.as_ref().is_some_and(|open| open.page == page) {
                     self.close_password_prompt(cx);
                 }
-                self.permission_requests.retain(|request| request.page != page);
+                self.permissions.event(&event, &self.engine);
                 self.sync_permission_prompt(window, cx);
                 self.closing.remove(&page);
                 self.editor_exits.remove(&page);
@@ -1971,7 +1884,11 @@ impl BrowserWindow {
                 self.link_status_changed(page, &url, cx);
                 self.max_link_status(page, &url, cx);
             }
-            PageEvent::RenderProcessGone { page, status } => self.page_gone(page, status, window, cx),
+            PageEvent::RenderProcessGone { page, status } => {
+                self.permissions.event(&event, &self.engine);
+                self.sync_permission_prompt(window, cx);
+                self.page_gone(page, status, window, cx)
+            }
             PageEvent::FullscreenChanged { page, fullscreen } => {
                 self.page_fullscreen_changed(page, fullscreen, window, cx)
             }
@@ -4434,7 +4351,7 @@ impl Render for BrowserWindow {
             .children(hover_sidebar)
             .children(pinned)
             .children(indicator)
-            .children(self.permission_prompt.as_ref().filter(|open| open.popup.is_none()).map(|open| {
+            .children(self.permissions.open.as_ref().filter(|open| open.popup.is_none()).map(|open| {
                 // Over the top of the asking page, 12 pt in, as AppKit's prompt sits.
                 let x = content_left + permission_prompt::INSET;
                 let y = self.page_top() + permission_prompt::INSET;

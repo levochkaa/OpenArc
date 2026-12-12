@@ -2,10 +2,18 @@
 //! the asking page: "<site> wants to", a row for each thing it asks for, and Block or Allow. The engine keeps the
 //! answer for the site.
 
-use std::time::{Duration, Instant};
+use std::{
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
-use gpui::{Context, EventEmitter, FontWeight, Pixels, Role, SharedString, Window, div, prelude::*, px, svg};
+use gpui::{
+    App, Bounds, Context, Entity, EventEmitter, FontWeight, Pixels, Point, Role, SharedString, Subscription, Window,
+    WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions, div, point, prelude::*, px,
+    size, svg,
+};
 
+use crate::engine::{PageEngine, PageEvent, PageId};
 use crate::ui::{
     chrome_button::{ButtonStyle, PressEffect, chrome_button},
     symbols::{Weight, symbol},
@@ -26,6 +34,179 @@ const INPUT_DELAY: Duration = Duration::from_millis(500);
 /// Allow, Block, or closed without an answer.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PermissionAnswer(pub Option<bool>);
+
+/// The oldest pending request of the page on screen owns the prompt. An engine withdrawal is final;
+/// losing the window or failing to show its pop-up dismisses the request without storing a site decision.
+struct Request {
+    page: PageId,
+    prompt: u64,
+    origin: String,
+    kinds: Vec<String>,
+    answer: Option<Box<dyn FnOnce(Option<bool>)>>,
+}
+
+impl Drop for Request {
+    fn drop(&mut self) {
+        if let Some(answer) = self.answer.take() {
+            answer(None);
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Permissions {
+    pending: Vec<Request>,
+    pub(crate) open: Option<OpenPrompt>,
+}
+
+pub(crate) struct OpenPrompt {
+    pub(crate) view: Entity<PermissionPrompt>,
+    pub(crate) popup: Option<WindowHandle<PermissionPrompt>>,
+    _subscription: Subscription,
+}
+
+impl Permissions {
+    pub(crate) fn new<T: 'static>(cx: &mut Context<T>, get: fn(&mut T) -> &mut Self) -> Self {
+        cx.on_release(move |owner, cx| get(owner).clear(cx)).detach();
+        Self::default()
+    }
+
+    pub(crate) fn clear(&mut self, cx: &mut App) {
+        self.hide(cx);
+        self.pending.clear();
+    }
+
+    fn hide(&mut self, cx: &mut App) {
+        if let Some(open) = self.open.take()
+            && let Some(popup) = open.popup
+        {
+            popup.update(cx, |_, popup, _| popup.remove_window()).ok();
+        }
+    }
+
+    pub(crate) fn event(&mut self, event: &PageEvent, engine: &Rc<dyn PageEngine>) {
+        match event {
+            PageEvent::PermissionRequested { page, prompt, origin, kinds } => {
+                if self.pending.iter().any(|request| request.page == *page && request.prompt == *prompt) {
+                    return;
+                }
+                let (engine, prompt) = (engine.clone(), *prompt);
+                self.pending.push(Request {
+                    page: *page,
+                    prompt,
+                    origin: origin.clone(),
+                    kinds: kinds.clone(),
+                    answer: Some(Box::new(move |answer| engine.answer_permission(prompt, answer))),
+                });
+            }
+            PageEvent::PermissionWithdrawn { page, prompt } => self.withdraw(*page, *prompt),
+            PageEvent::Closed(page) | PageEvent::RenderProcessGone { page, .. } => {
+                self.pending.retain(|request| request.page != *page)
+            }
+            _ => {}
+        }
+    }
+
+    fn withdraw(&mut self, page: PageId, prompt: u64) {
+        if let Some(index) = self.pending.iter().position(|r| r.page == page && r.prompt == prompt) {
+            self.pending.remove(index).answer.take();
+        }
+    }
+
+    fn wanted(&self, shown: Option<PageId>) -> Option<&Request> {
+        self.pending.iter().find(|request| Some(request.page) == shown)
+    }
+
+    fn answer(&mut self, shown: Option<PageId>, prompt: u64, answer: Option<bool>) {
+        if let Some(index) = self.pending.iter().position(|request| Some(request.page) == shown)
+            && self.pending[index].prompt == prompt
+            && let Some(finish) = self.pending.remove(index).answer.take()
+        {
+            finish(answer);
+        }
+    }
+
+    /// Only a visible, still-pending prompt can answer. Changing pages hides the old prompt and keeps its
+    /// request queued until that page is shown again or the engine withdraws it.
+    pub(crate) fn sync<T: 'static>(
+        &mut self,
+        shown: Option<PageId>,
+        origin: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<T>,
+        get: fn(&mut T) -> &mut Self,
+    ) {
+        let showing = self.open.as_ref().map(|open| open.view.read(cx).prompt);
+        if showing == self.wanted(shown).map(|request| request.prompt) {
+            return;
+        }
+        self.hide(cx);
+        cx.notify();
+        while let Some(request) = self.wanted(shown) {
+            let prompt = request.prompt;
+            let view = cx.new(|_| {
+                PermissionPrompt::new(prompt, &request.origin, request.kinds.clone(), Theme::for_window(window))
+            });
+            let popup = if crate::platform::PAGES_COVER_THE_WINDOW {
+                let (x, y) = (origin.x + INSET, origin.y + INSET);
+                let options = WindowOptions {
+                    display_id: window.display(cx).map(|display| display.id()),
+                    window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                        window.bounds().origin + point(x, y),
+                        size(WIDTH, view.read(cx).height()),
+                    ))),
+                    titlebar: None,
+                    kind: WindowKind::PopUp,
+                    focus: false,
+                    show: true,
+                    is_movable: false,
+                    is_resizable: false,
+                    is_minimizable: false,
+                    window_background: WindowBackgroundAppearance::Opaque,
+                    ..WindowOptions::default()
+                };
+                let owner = crate::platform::native_window(window);
+                let root = view.clone();
+                match cx.open_window(options, move |popup, cx| {
+                    crate::platform::own_popup(popup, owner, x, y);
+                    let weak = root.downgrade();
+                    popup.on_window_should_close(cx, move |_, cx| {
+                        weak.update(cx, |_, cx| cx.emit(PermissionAnswer(None))).ok();
+                        true
+                    });
+                    root
+                }) {
+                    Ok(popup) => Some(popup),
+                    Err(error) => {
+                        log::error!("cannot open the permission prompt: {error:#}");
+                        self.answer(shown, prompt, None);
+                        continue;
+                    }
+                }
+            } else {
+                None
+            };
+            let subscription =
+                cx.subscribe_in(&view, window, move |owner, view, answer: &PermissionAnswer, window, cx| {
+                    let state = get(owner);
+                    if state.open.as_ref().is_some_and(|open| open.view == *view) {
+                        state.answer(shown, prompt, answer.0);
+                        state.sync(shown, origin, window, cx, get);
+                    }
+                });
+            self.open = Some(OpenPrompt { view, popup, _subscription: subscription });
+            break;
+        }
+    }
+
+    /// Mac pages sit under the window's content. Other platforms already have an owned pop-up above the page.
+    pub(crate) fn overlay(&self, left: Pixels, top: Pixels) -> Option<gpui::Div> {
+        self.open
+            .as_ref()
+            .filter(|open| open.popup.is_none())
+            .map(|open| div().absolute().left(left + INSET).top(top + INSET).child(open.view.clone()))
+    }
+}
 
 /// What one kind of request asks, as the AppKit interface's `BrowserSitePermissionKind` says it, and its symbol.
 fn kind(name: &str) -> (&'static str, &'static str) {
@@ -212,6 +393,36 @@ impl Render for PermissionPrompt {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_shown_pages_first_permission_can_be_answered() {
+        let answers = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let mut state = Permissions::default();
+        for (page, prompt) in [(17, 1), (19, 2), (17, 3), (17, 4)] {
+            let answers = answers.clone();
+            state.pending.push(Request {
+                page,
+                prompt,
+                origin: "https://example.test".into(),
+                kinds: vec!["camera".into()],
+                answer: Some(Box::new(move |choice| answers.borrow_mut().push((prompt, choice)))),
+            });
+        }
+        assert!(state.wanted(None).is_none());
+        assert_eq!(state.wanted(Some(19)).unwrap().prompt, 2);
+        state.answer(Some(17), 2, Some(true));
+        state.answer(Some(17), 3, Some(true));
+        state.withdraw(19, 1);
+        assert_eq!(state.wanted(Some(17)).unwrap().prompt, 1);
+        state.withdraw(17, 1);
+        state.answer(Some(17), 1, Some(true));
+        assert!(answers.borrow().is_empty());
+        state.answer(Some(17), 3, Some(false));
+        state.answer(Some(17), 3, Some(true));
+        assert_eq!(*answers.borrow(), [(3, Some(false))]);
+        drop(state);
+        assert_eq!(*answers.borrow(), [(3, Some(false)), (2, None), (4, None)]);
+    }
 
     #[test]
     fn names_the_site_by_its_host() {

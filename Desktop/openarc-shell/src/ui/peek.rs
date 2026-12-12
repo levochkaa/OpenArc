@@ -106,6 +106,7 @@ pub struct Placement {
 }
 
 pub struct PeekPanel {
+    permissions: crate::ui::permission_prompt::Permissions,
     engine: Rc<dyn PageEngine>,
     page: Option<(PageId, PageSurface)>,
     url: String,
@@ -148,21 +149,11 @@ impl PeekPanel {
         cx: &mut Context<Self>,
     ) -> Self {
         cx.on_release(|this, _| this.close_page()).detach();
-        let events = cx.spawn_in(window, async move |this, cx| {
-            while let Ok(event) = events.recv().await {
-                // In its own window, as `BrowserWindow::new`'s events.
-                if cx
-                    .update(|window, cx| this.update(cx, |this, cx| this.page_event(event, window, cx)))
-                    .flatten()
-                    .is_err()
-                {
-                    break;
-                }
-            }
-        });
+        let events = crate::ui::window::windows::listen(events, engine.clone(), window, cx, Self::page_event);
         let card = card_frame(placement.area);
         let progress = Animated::new(0.);
         let mut this = Self {
+            permissions: crate::ui::permission_prompt::Permissions::new(cx, |owner| &mut owner.permissions),
             engine,
             page: None,
             url: url.clone(),
@@ -327,6 +318,10 @@ impl PeekPanel {
     }
 
     fn page_event(&mut self, event: PageEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if crate::ui::window::windows::dismiss_stale(&event, &*self.engine, |page| !self.closing && self.owns_page(page)) {
+            return;
+        }
+        self.permissions.event(&event, &self.engine);
         match event {
             PageEvent::AddressChanged(page, url) if self.owns_page(page) && url != "about:blank" => {
                 self.url = url;
@@ -391,6 +386,9 @@ impl PeekPanel {
             }
             _ => {}
         }
+        let shown = self.page.as_ref().filter(|_| !self.closing).map(|(id, _)| *id);
+        let origin = self.card.origin + point(px(0.), px(BAR_HEIGHT));
+        self.permissions.sync(shown, origin, window, cx, |owner| &mut owner.permissions);
         cx.notify();
     }
 
@@ -491,6 +489,7 @@ impl PeekPanel {
             return;
         }
         self.closing = true;
+        self.permissions.clear(cx);
         cx.emit(PeekEvent::Closing);
         if self.hidden || crate::ui::motion::reduce_motion() {
             self.finish(cx);
@@ -844,6 +843,7 @@ impl Render for PeekPanel {
                             .child(page),
                     )
                     // Over the page's top trailing corner: the find bar, the zoom note.
+                    .children(self.permissions.overlay(px(0.), px(page_top)).filter(|_| settled))
                     .children(self.find_bar.as_ref().filter(|_| settled).map(|(bar, _)| {
                         div().absolute().top(px(page_top) + find_bar::INSET).right(find_bar::INSET).child(bar.clone())
                     }))

@@ -301,6 +301,7 @@ struct SpacePicker {
 }
 
 pub struct SmallWindow {
+    permissions: crate::ui::permission_prompt::Permissions,
     engine: Rc<dyn PageEngine>,
     picker: Option<SpacePicker>,
     page: Option<(PageId, PageSurface)>,
@@ -343,18 +344,7 @@ impl SmallWindow {
                 this.navigate(&text, window, cx);
             }
         });
-        let events = cx.spawn_in(window, async move |this, cx| {
-            while let Ok(event) = events.recv().await {
-                // In its own window, as `BrowserWindow::new`'s events.
-                if cx
-                    .update(|window, cx| this.update(cx, |this, cx| this.page_event(event, window, cx)))
-                    .flatten()
-                    .is_err()
-                {
-                    break;
-                }
-            }
-        });
+        let events = crate::ui::window::windows::listen(events, engine.clone(), window, cx, Self::page_event);
         // Every minute: a window in front counts as used; one unused for longer than Settings ▸ Links ▸ Close
         // Unused Small Windows After closes, as the Mac app's `sweepSmallWindows`.
         let sweep = cx.spawn_in(window, async move |this, cx| {
@@ -375,6 +365,7 @@ impl SmallWindow {
             }
         });
         let mut this = Self {
+            permissions: crate::ui::permission_prompt::Permissions::new(cx, |owner| &mut owner.permissions),
             engine,
             picker: None,
             page: None,
@@ -431,6 +422,10 @@ impl SmallWindow {
     }
 
     fn page_event(&mut self, event: PageEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if crate::ui::window::windows::dismiss_stale(&event, &*self.engine, |page| self.owns_page(page)) {
+            return;
+        }
+        self.permissions.event(&event, &self.engine);
         match event {
             PageEvent::AddressChanged(_, url) if url != "about:blank" || self.url.is_empty() => self.url = url,
             PageEvent::TitleChanged(_, title) => {
@@ -461,7 +456,9 @@ impl SmallWindow {
                     bar.update(cx, |bar, cx| bar.set_matches(matches, active, cx));
                 }
             }
-            PageEvent::DialogRequested { page, dialog, kind, message, default_text, origin } if self.owns_page(page) => {
+            PageEvent::DialogRequested { page, dialog, kind, message, default_text, origin }
+                if self.owns_page(page) =>
+            {
                 crate::ui::dialogs::answer_page_dialog(
                     self.engine.clone(),
                     dialog,
@@ -475,6 +472,9 @@ impl SmallWindow {
             }
             _ => {}
         }
+        let shown = self.page.as_ref().map(|(id, _)| *id);
+        let origin = point(px(0.), BAR_HEIGHT);
+        self.permissions.sync(shown, origin, window, cx, |owner| &mut owner.permissions);
         cx.notify();
     }
 
@@ -805,6 +805,7 @@ impl SmallWindow {
 
     /// The window is closing: its page goes with it.
     fn close_page(&mut self, cx: &mut Context<Self>) {
+        self.permissions.clear(cx);
         if let Some((page, surface)) = self.page.take() {
             surface.release();
             self.engine.close(page);
@@ -1104,6 +1105,7 @@ impl Render for SmallWindow {
                 div().absolute().top(BAR_HEIGHT + find_bar::INSET).right(find_bar::INSET).child(bar.clone())
             }))
             .children(zoom_note)
+            .children(self.permissions.overlay(px(0.), BAR_HEIGHT))
             .children(picker)
     }
 }

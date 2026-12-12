@@ -203,7 +203,7 @@ impl BrowserWindow {
                     "block" => Some(false),
                     _ => return format!("error: allow or block, not {argument}"),
                 };
-                let Some(open) = &self.permission_prompt else { return "error: no permission prompt".to_owned() };
+                let Some(open) = &self.permissions.open else { return "error: no permission prompt".to_owned() };
                 open.view.update(cx, |prompt, cx| prompt.answer(answer, cx));
                 "ok".to_owned()
             }
@@ -765,7 +765,7 @@ impl BrowserWindow {
         let extras = format!(
             ",\"permission\":{},\"password\":{},\"find_matches\":{},\"download_items\":[{}],\"extension_popup\":{},\
              \"mini_players\":[{}],\"page_fullscreen\":{},\"handed_over\":{}",
-            optional(self.permission_prompt.as_ref().map(|open| open.view.read(cx).describe())),
+            optional(self.permissions.open.as_ref().map(|open| open.view.read(cx).describe())),
             optional(self.password_prompt.as_ref().map(|open| open.view.read(cx).describe())),
             self.find_bar
                 .as_ref()

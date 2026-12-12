@@ -255,6 +255,7 @@ struct Page {
 
 pub struct WebApp {
     configuration: WebAppConfiguration,
+    permissions: crate::ui::permission_prompt::Permissions,
     engine: Rc<dyn PageEngine>,
     /// The pages, the one shown last.
     pages: Vec<Page>,
@@ -276,18 +277,7 @@ impl WebApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let events = cx.spawn_in(window, async move |this, cx| {
-            while let Ok(event) = events.recv().await {
-                // In its own window, as `BrowserWindow::new`'s events.
-                if cx
-                    .update(|window, cx| this.update(cx, |this, cx| this.page_event(event, window, cx)))
-                    .flatten()
-                    .is_err()
-                {
-                    break;
-                }
-            }
-        });
+        let events = crate::ui::window::windows::listen(events, engine.clone(), window, cx, Self::page_event);
         // Open pages turn dark or light with the appearance, as Adaptive Dark Mode and a site's exception decide.
         cx.observe_window_appearance(window, |this, window, cx| {
             this.apply_site_dark_mode(window);
@@ -304,6 +294,7 @@ impl WebApp {
         let start = configuration.start_url.clone();
         let mut this = Self {
             configuration,
+            permissions: crate::ui::permission_prompt::Permissions::new(cx, |owner| &mut owner.permissions),
             engine,
             pages: Vec::new(),
             focus_handle: cx.focus_handle(),
@@ -372,6 +363,10 @@ impl WebApp {
     }
 
     fn page_event(&mut self, event: PageEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if crate::ui::window::windows::dismiss_stale(&event, &*self.engine, |page| self.owns_page(page)) {
+            return;
+        }
+        self.permissions.event(&event, &self.engine);
         match event {
             PageEvent::AddressChanged(page, url) => {
                 if let Some(page) = self.page_mut(page) {
@@ -432,7 +427,9 @@ impl WebApp {
                     }
                 }
             }
-            PageEvent::DialogRequested { page, dialog, kind, message, default_text, origin } if self.owns_page(page) => {
+            PageEvent::DialogRequested { page, dialog, kind, message, default_text, origin }
+                if self.owns_page(page) =>
+            {
                 crate::ui::dialogs::answer_page_dialog(
                     self.engine.clone(),
                     dialog,
@@ -446,6 +443,11 @@ impl WebApp {
             }
             _ => {}
         }
+        let shown = self.shown().map(|page| page.id);
+        let inset = if window.is_fullscreen() { px(0.) } else { EDGE };
+        let top = if self.shows_toolbar(window) { EDGE + TOOLBAR_HEIGHT + EDGE } else { inset };
+        let origin = point(inset, top);
+        self.permissions.sync(shown, origin, window, cx, |owner| &mut owner.permissions);
         if let Some(shown) = self.pages.last() {
             let title =
                 if shown.title.trim().is_empty() { self.configuration.name.clone() } else { shown.title.clone() };
@@ -559,6 +561,7 @@ impl WebApp {
 
     /// The window is closing: its pages go with it, and the panels it opened beside it.
     fn close_pages(&mut self, cx: &mut Context<Self>) {
+        self.permissions.clear(cx);
         self.close_site_panels(cx);
         for page in self.pages.drain(..) {
             page.surface.release();
@@ -977,6 +980,7 @@ impl Render for WebApp {
                 ),
             )
             .children(toolbar)
+            .children(self.permissions.overlay(inset, top))
             .children(self.find_bar.as_ref().map(|(bar, _)| {
                 // 10 pt inside the page's top trailing corner, as in the browser window.
                 let x = window.viewport_size().width - inset - find_bar::INSET - find_bar::WIDTH;
