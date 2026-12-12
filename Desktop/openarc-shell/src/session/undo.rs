@@ -553,6 +553,10 @@ impl Session {
         self.recording(MOVE, |session| session.move_tab_to_space_now(id, space_id))
     }
 
+    pub fn move_tab_to_top(&mut self, id: &str, container: CoreSidebarContainer) -> bool {
+        self.recording(MOVE, |session| session.move_tab_to_top_now(id, container))
+    }
+
     pub fn pin(&mut self, id: &str) -> bool {
         self.recording(PIN_TAB, |session| session.pin_now(id))
     }

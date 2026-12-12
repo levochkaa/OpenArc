@@ -835,6 +835,23 @@ import Testing
         #expect(!f.model.toggleSelectedSplitOrientation())
     }
 
+    @Test func namedMovePinsBothPanesAndOpensTheDestinationFolder() throws {
+        let f = SidebarDragFixture(temporary: ["x", "y"], folders: [
+            .init(id: "root", spaceID: "t", title: "Root", isExpanded: false),
+            .init(id: "child", spaceID: "t", parentFolderID: "root", title: "Child", isExpanded: false),
+        ])
+        f.model.selectTab(id: f.id("x"))
+        #expect(f.model.openInSplitView(tabID: f.id("y")))
+        f.model.moveSelectedTab(to: .pinned("t", folderID: "child"))
+        let group = try #require(f.model.splitGroup(containingTabID: f.id("x")))
+        #expect(f.model.splitPaneTabIDs(of: group) == [f.id("x"), f.id("y")])
+        let tree = BrowserSidebarTabTree(snapshot: f.model.sidebarSnapshot)
+        #expect(tree.tabIDs(in: .pinned("t", folderID: "child")) == [f.id("x"), f.id("y")])
+        f.model.openPinnedFolder(id: "child")
+        #expect(f.model.selectedSpaceID == "t")
+        #expect(f.model.pinnedTabFolders.allSatisfy(\.isExpanded))
+    }
+
     @Test func splitCommandsAppearInTheCommandBarOnlyWhenTheyApply() {
         let f = SidebarDragFixture(temporary: ["x", "y"])
         f.model.selectTab(id: f.id("x"))

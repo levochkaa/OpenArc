@@ -1929,6 +1929,57 @@ impl Session {
         true
     }
 
+    /// A named move takes the selected tab or its whole Split View to the top of the destination.
+    pub(crate) fn move_tab_to_top_now(&mut self, id: &str, container: CoreSidebarContainer) -> bool {
+        let Some(tab) = self.tab(id) else { return false };
+        let source = tab.space_id().to_owned();
+        let Some(space_id) = container.space_id.clone() else { return false };
+        let panes = self.split_panes(id);
+        if container.section == CoreSidebarSection::App
+            || panes.iter().any(|pane| self.tab(pane).is_none_or(|tab| tab.is_favorite() || tab.space_id() != source))
+        {
+            return false;
+        }
+        let first = self
+            .tree()
+            .items(container.clone())
+            .into_iter()
+            .find(|item| !matches!(item, CoreSidebarItem::Tab { id } if panes.contains(id)));
+        // One drop plan validates the Space and folder and moves every pane, or none.
+        if !self.drop_tabs_into(id, &panes, container, first) {
+            return false;
+        }
+        self.touch(id);
+        if source != space_id {
+            if self.shown.get(&source).is_some_and(|shown| panes.contains(shown)) {
+                self.shown.remove(&source);
+                if let Some(next) = self.tab_list().space_shown_tab(source.clone(), None, Vec::new()) {
+                    self.shown.insert(source, next);
+                }
+            }
+            self.shown.insert(space_id, id.to_owned());
+        }
+        true
+    }
+
+    /// Open this folder and its ancestors. A malformed parent chain can loop or cross a Space boundary.
+    pub fn open_folder(&mut self, id: &str) {
+        let Some(space) = self.folders.iter().find(|folder| folder.id == id).map(|folder| folder.space_id.clone())
+        else {
+            return;
+        };
+        let mut visited = std::collections::HashSet::new();
+        let mut next = Some(id.to_owned());
+        while let Some(current) = next
+            && visited.insert(current.clone())
+            && let Some(folder) =
+                self.folders.iter_mut().find(|folder| folder.id == current && folder.space_id == space)
+        {
+            folder.is_expanded = true;
+            next = folder.parent_folder_id.clone();
+        }
+    }
+
     /// Change Icon: a symbol or emoji in place of the tab's site icon; `None` gives the site's icon back.
     pub fn set_tab_icon(&mut self, id: &str, icon: Option<String>) -> bool {
         match self.tab_mut(id) {
@@ -2608,6 +2659,64 @@ mod tests {
             ],
             split_groups: None,
         }))
+    }
+
+    #[test]
+    fn named_move_takes_the_whole_split_to_the_top_of_the_target_space() {
+        let mut session = sample();
+        session.open_in_split("c", "b").unwrap();
+        session.select_tab("c");
+        let today = CoreSidebarContainer {
+            section: CoreSidebarSection::Temporary,
+            space_id: Some("home".into()),
+            folder_id: None,
+        };
+        assert!(session.move_tab_to_top("c", today.clone()));
+        assert_eq!(session.rows("home").temporary, ["b", "c", "d"]);
+        assert_eq!(session.shown.get("home").map(String::as_str), Some("c"));
+        assert!(session.rows("work").temporary.is_empty());
+        assert_eq!(session.undo_name(false), Some(undo::MOVE));
+        session.prune_split_groups();
+        assert_eq!(session.split_panes("b"), ["b", "c"]);
+        assert!(!session.move_tab_to_top("f", today));
+        let folder = session.create_empty_folder("work");
+        let mut pinned = CoreSidebarContainer {
+            section: CoreSidebarSection::SpacePinned,
+            space_id: Some("home".into()),
+            folder_id: Some(folder.clone()),
+        };
+        assert!(!session.move_tab_to_top("b", pinned.clone()));
+        pinned.space_id = Some("work".into());
+        assert!(session.move_tab_to_top("b", pinned));
+        assert_eq!(session.folder_tabs(&folder), ["b", "c"]);
+        session.prune_split_groups();
+        assert_eq!(session.split_panes("c"), ["b", "c"]);
+        let entry = session.take_undo(false).unwrap();
+        let UndoStep::Arrange { target, changed } = entry.step.clone() else { panic!("expected one move") };
+        session.apply_arrangement(&target, &changed);
+        session.finish_undo(false, &entry, None);
+        assert_eq!(session.rows("home").temporary, ["b", "c", "d"]);
+        assert!(session.folder_tabs(&folder).is_empty());
+    }
+
+    #[test]
+    fn named_folder_stops_at_a_cycle_or_another_space() {
+        let mut session = sample();
+        let root = session.create_empty_folder("work");
+        let child = session.create_nested_folder(&root).unwrap();
+        let other = session.create_empty_folder("home");
+        for folder in &mut session.folders {
+            folder.is_expanded = false;
+        }
+        let parent = |session: &mut Session, id: &str| {
+            session.folders.iter_mut().find(|folder| folder.id == root).unwrap().parent_folder_id = Some(id.into());
+        };
+        parent(&mut session, &child);
+        session.open_folder(&child);
+        assert!(session.folders.iter().filter(|folder| folder.space_id == "work").all(|folder| folder.is_expanded));
+        parent(&mut session, &other);
+        session.open_folder(&child);
+        assert!(!session.folders.iter().find(|folder| folder.id == other).unwrap().is_expanded);
     }
 
     #[test]
