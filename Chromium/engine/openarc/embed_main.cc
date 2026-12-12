@@ -106,6 +106,7 @@ const oa_chrome_api kApi = {
     &embed::SetPictureInPicture, &embed::EvaluateInPage, &embed::ContextCommand, &embed::SavePage,
     &embed::ZoomLevel, &embed::SetZoomLevel, &embed::PageContentSetting, &embed::SetPageContentSetting,
     &embed::AnswerDialog, &embed::SetRequestFilter, &embed::AnswerLogin, &embed::PrintPage,
+    &embed::PageDevTools,
 };
 
 class EmbedParts : public ChromeBrowserMainExtraParts {

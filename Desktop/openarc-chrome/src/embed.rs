@@ -12,7 +12,7 @@ use std::{
 use crate::{Download, DownloadState, PageEvent, PageId};
 
 /// `OA_CHROME_EMBED_VERSION` this side speaks.
-pub const VERSION: u32 = 8;
+pub const VERSION: u32 = 9;
 
 pub mod key_modifiers {
     pub const SHIFT: u32 = 1 << 0;
@@ -108,6 +108,7 @@ pub struct Api {
     set_request_filter: extern "C" fn(Option<RequestFilterFunction>, *mut c_void),
     page_login_answer: extern "C" fn(u64, *const c_char, *const c_char),
     page_print: extern "C" fn(PageId),
+    page_devtools: extern "C" fn(PageId, *const c_char, *const c_char, Evaluated, *mut c_void),
 }
 
 // SAFETY: the engine's table is immutable and lives for the process; it is only called on the UI thread.
@@ -119,17 +120,26 @@ fn api() -> &'static Api {
     API.get().expect("the Chrome engine's table is installed when the shell attaches")
 }
 
+/// The oldest table this side takes: version 8 lacks only `page_devtools`, which is never read from it.
+const OLDEST_VERSION: u32 = 8;
+
 /// Keeps the engine's table for the rest of the process. False for a table of another version.
 ///
 /// # Safety
 ///
 /// `api` is the table the engine passed to the shell's attach entry, which lives for the process.
 pub unsafe fn install(api: *const Api) -> bool {
-    // SAFETY: the caller passes the engine's live table.
-    let Some(api) = (unsafe { api.as_ref() }) else {
+    if api.is_null() {
         return false;
-    };
-    api.version == VERSION && API.set(api).is_ok()
+    }
+    // SAFETY: the caller passes the engine's live table, which starts with its version.
+    let version = unsafe { *api.cast::<u32>() };
+    if !(OLDEST_VERSION..=VERSION).contains(&version) {
+        return false;
+    }
+    // SAFETY: as above; the fields a version 8 table lacks are read only after checking the version.
+    let api = unsafe { &*api };
+    API.set(api).is_ok()
 }
 
 /// Whether the shell runs in Chrome's process (it attached with the engine's table).
@@ -636,6 +646,24 @@ pub fn answer_sign_in(dialog: u64, credentials: Option<(&str, &str)>) {
 /// Prints the page through the system's print dialog.
 pub fn print(page: PageId) {
     (api().page_print)(page);
+}
+
+/// Sends the DevTools protocol `method` with `params` (a JSON object) to the page's own session; `done` gets the
+/// reply's "result" object as JSON, `None` when the method failed or the page went.
+pub fn devtools(page: PageId, method: &str, params: &str, done: Box<dyn FnOnce(Option<String>)>) {
+    extern "C" fn finished(context: *mut c_void, result: *const c_char) {
+        // SAFETY: the box `devtools` leaked, handed back once.
+        let done = unsafe { Box::from_raw(context as *mut Box<dyn FnOnce(Option<String>)>) };
+        done((!result.is_null()).then(|| text(result)));
+    }
+    // An engine with a version 8 table has no DevTools call.
+    if api().version < 9 {
+        done(None);
+        return;
+    }
+    let [method, params] = [method, params].map(|value| CString::new(value).unwrap_or_default());
+    let done: Box<Box<dyn FnOnce(Option<String>)>> = Box::new(done);
+    (api().page_devtools)(page, method.as_ptr(), params.as_ptr(), finished, Box::into_raw(done) as *mut c_void);
 }
 
 /// Shows the engine's Cast dialog over the page, which lists and searches for devices to play it on. An engine

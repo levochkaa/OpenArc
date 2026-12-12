@@ -18,6 +18,8 @@ if (is_win || is_linux) {
       "embed_main.h",
       "embed_page.cc",
       "embed_page.h",
+      "embed_page_session.cc",
+      "embed_page_session.h",
       "openarc_embed.h",
       "tab_pages.cc",
       "tab_pages.h",

@@ -63,6 +63,11 @@ void AnswerDialog(uint64_t dialog, bool accept, const char* text);
 // Version 8.
 void AnswerLogin(uint64_t dialog, const char* username, const char* password);
 void PrintPage(oa_chrome_page_id page);
+void PageDevTools(oa_chrome_page_id page,
+                  const char* method,
+                  const char* params_json,
+                  void (*done)(void* context, const char* result_json),
+                  void* context);
 // Closes every page and reports all_pages_closed; `done` runs after it.
 void CloseAllPages(void (*done)());
 

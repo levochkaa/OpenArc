@@ -1075,6 +1075,10 @@ impl PageEngine for EmbeddedChromeEngine {
         openarc_chrome::embed::evaluate(page, script, done);
     }
 
+    fn devtools(&self, page: PageId, method: &str, params: &str, done: Box<dyn FnOnce(Option<String>)>) {
+        openarc_chrome::embed::devtools(page, method, params, done);
+    }
+
     fn renderer_process_id(&self, page: PageId) -> Option<u32> {
         openarc_chrome::embed::renderer_process_id(page)
     }

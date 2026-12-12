@@ -3,6 +3,7 @@
 // (libcef/browser/native/native_widget_delegate.cc, BSD license).
 
 #include "openarc/embed_page.h"
+#include "openarc/embed_page_session.h"
 
 #include <algorithm>
 #include <map>
@@ -1995,7 +1996,17 @@ void SetPageMuted(oa_chrome_page_id page, bool muted) {
   }
 }
 
+void PageDevTools(oa_chrome_page_id page,
+                  const char* method,
+                  const char* params_json,
+                  void (*done)(void* context, const char* result_json),
+                  void* context) {
+  Page* found = Find(page);
+  SendDevToolsMethod(page, found ? found->contents() : nullptr, method, params_json, done, context);
+}
+
 void ClosePage(oa_chrome_page_id page) {
+  ForgetDevToolsSession(page);
   auto it = Pages().find(page);
   if (it == Pages().end()) {
     return;

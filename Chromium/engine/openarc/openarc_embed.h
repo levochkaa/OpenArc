@@ -14,7 +14,7 @@
 extern "C" {
 #endif
 
-#define OA_CHROME_EMBED_VERSION 8u
+#define OA_CHROME_EMBED_VERSION 9u
 
 /// A page the engine made, numbered from 1. 0 is no page.
 typedef uint64_t oa_chrome_page_id;
@@ -273,6 +273,14 @@ typedef struct oa_chrome_api {
   void (*page_login_answer)(uint64_t dialog, const char* username, const char* password);
   /// Prints the page through the system's print dialog.
   void (*page_print)(oa_chrome_page_id page);
+  /// Version 9. Sends a DevTools protocol method to the page's own session (Input, Runtime, Accessibility, Page,
+  /// DOM, …), as the macOS layer's executeDevToolsMethod does: `done` gets the reply's "result" object as JSON, or
+  /// NULL when the method failed or the page went, on the UI thread after the call returned.
+  void (*page_devtools)(oa_chrome_page_id page,
+                        const char* method,
+                        const char* params_json,
+                        void (*done)(void* context, const char* result_json),
+                        void* context);
 } oa_chrome_api;
 
 /// The shell library's entry: starts the shell on Chrome's UI thread and returns 0, or not 0 when it cannot run.
