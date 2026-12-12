@@ -1076,6 +1076,27 @@ def add_easel_fixture(session: Path) -> None:
         )
 
 
+def easel_nudge_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    """After Select All from the sidebar, verify the move even for objects below the fold.
+    The pictures can match when neither copy selected anything."""
+    def positions(copy: Copy) -> dict[str, tuple[float, float]]:
+        path = SUPPORT / f"Session-{copy.suffix}" / "Easels" / EASEL_FIXTURE_ID / "easel.json"
+        return {item["id"]: tuple(item["frame"][0]) for item in json.loads(path.read_text())["objects"]}
+
+    before = {copy.kind: positions(copy) for copy in copies}
+    result = play_step(step, copies, out)
+    for copy in copies:
+        expected = {key: (x + step["easel_nudge"], y) for key, (x, y) in before[copy.kind].items()}
+        actual = positions(copy)
+        if not expected or actual != expected:
+            moved = sum(actual.get(key) == point for key, point in expected.items())
+            result[f"{copy.kind}_move_problem"] = (
+                f"{moved} of {len(expected)} objects moved {step['easel_nudge']} points right, {len(actual)} saved")
+            result.setdefault("image_differs", result["differs"])
+            result["differs"] = 1.0
+    return result
+
+
 NOTE_FIXTURE_ID = "6B9F2D4E-8C3A-4F7B-8D2E-3A4C5B6D7E8F"
 
 
@@ -1586,7 +1607,8 @@ SCENARIO: list[dict] = [
      "settle": 3.0, "easel_fixture": True},
     {"name": "easel-fixture-all", "keys": ["cmd", "a"], "settle": 1.0, "easel_fixture": True, "activate": True,
      "pointer": True},
-    {"name": "easel-fixture-nudged", "keys": ["shift", "right"], "settle": 1.0, "easel_fixture": True},
+    {"name": "easel-fixture-nudged", "keys": ["shift", "right"], "settle": 1.0, "easel_fixture": True,
+     "easel_nudge": 10},
     {"name": "easel-fixture-cleared", "keys": ["escape"], "settle": 1.0, "easel_fixture": True},
     # The Easel's menus, at places in the window (its objects have no elements): the row's, Share's, the canvas's,
     # and each kind of object's (text with a link, a title, a link card, a picture card, a live card's bar). A
@@ -1968,7 +1990,11 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
             if str(WORK) not in path:
                 person_front = pid
             try:
-                results.append(play_step(step, copies, out))
+                if ("easel_nudge" in step and results and results[-1]["name"] == "easel-fixture-all"
+                        and "skipped" not in results[-1]):
+                    results.append(easel_nudge_step(step, copies, out))
+                else:
+                    results.append(play_step(step, copies, out))
             except FrontRefused as refused:
                 # Stopped before it acted: nothing came to the front.
                 log(f"Step {step['name']} skipped: {refused}")

@@ -660,6 +660,7 @@ impl BrowserWindow {
                             tooltip::dismiss(this, cx);
                             this.finish_rename(true, window, cx);
                             this.clear_pick();
+                            window.prevent_default();
                             this.select_tab(&select_id, window, cx);
                         })
                     })
@@ -1636,9 +1637,6 @@ impl BrowserWindow {
         .into_any_element()
     }
 
-    /// Whether the row with this id shows the pointer over it: only in the key window, as the AppKit rows track the
-    /// pointer (`activeInKeyWindow`), and not after a drag until the pointer moves, as AppKit's tracking areas see
-    /// nothing until then once its dragging session ends.
     /// A plain press on a tab not shown shows it at once, as the AppKit row's `selectOnPress` does; a press on the
     /// tab shown still renames it on release, and a picked row waits for the release, as a drag from it carries the
     /// pick.
@@ -1662,10 +1660,15 @@ impl BrowserWindow {
         }
         self.finish_rename(true, window, cx);
         self.shown_before_press = self.session.shown_tab().map(|shown| shown.id().to_owned());
+        // Keep the tab's keyboard focus when this press reaches the window root's track_focus listener.
+        window.prevent_default();
         self.select_tab(tab, window, cx);
         self.selected_on_press = Some(tab.to_owned());
     }
 
+    /// Whether the row with this id shows the pointer over it: only in the key window, as the AppKit rows track the
+    /// pointer (`activeInKeyWindow`), and not after a drag until the pointer moves, as AppKit's tracking areas see
+    /// nothing until then once its dragging session ends.
     fn row_hovered(&self, id: &str, window: &Window) -> bool {
         (window.is_window_active() || self.previews_row(id))
             && self.hover_rest.is_none()
@@ -4142,6 +4145,7 @@ impl BrowserWindow {
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _, window, cx| {
+                            window.prevent_default();
                             this.focus_split_pane(&pane, window, cx);
                         }),
                     ),

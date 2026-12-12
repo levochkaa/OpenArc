@@ -753,6 +753,7 @@ impl BrowserWindow {
                             if focus_tab != PLACEHOLDER
                                 && this.session.shown_tab().is_none_or(|tab| tab.id() != focus_tab)
                             {
+                                window.prevent_default();
                                 this.focus_split_pane(&focus_tab, window, cx);
                             }
                         }),
