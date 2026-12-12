@@ -12958,7 +12958,8 @@ public func FfiConverterTypeCoreHistorySuggestion_lift(_ buf: RustBuffer) throws
 
 
 /**
- * Where other browsers keep their data: the user's home and Application Support folders.
+ * Where other browsers keep their data: the user's home and the system's folder for applications' data
+ * (macOS: `~/Library/Application Support`; Windows: `%LOCALAPPDATA%`; Linux: `$XDG_CONFIG_HOME`, else `~/.config`).
  */
 public struct CoreImportLocations: Equatable, Hashable {
     public var home: String
