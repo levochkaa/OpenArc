@@ -1929,7 +1929,7 @@ void ReleaseIdlePrivateHost(base::WeakPtr<Profile> profile) {
     return;
   }
   for (const auto& [contents, page] : PagesByContents()) {
-    if (contents->GetBrowserContext() == profile.get()) {
+    if (page && page->contents() && page->contents()->GetBrowserContext() == profile.get()) {
       return;
     }
   }
