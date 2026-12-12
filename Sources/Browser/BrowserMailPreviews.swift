@@ -138,8 +138,37 @@ extension BrowserChromeModel {
     private static let mailRefreshInterval: TimeInterval = 60
 
     private func mailFeedURLString(forTab tab: Tab) -> String? {
-        guard userPreferencesStore.mailPreviewsEnabled, tab.placement != .temporary else { return nil }
-        return BrowserMailFeed.feedURLString(forTabURLString: tab.pinnedURLString ?? tab.urlString)
+        let address = tab.pinnedURLString ?? tab.urlString
+        guard tab.placement != .temporary, let feed = BrowserMailFeed.feedURLString(forTabURLString: address),
+              userPreferencesStore.sidebarPreviewShows(urlString: address, tabID: tab.syncID)
+        else { return nil }
+        return feed
+    }
+
+    /// A pinned tab or Favorite on a site with a hover preview: its menu offers Show Hover Preview.
+    func hasSidebarPreviewChoice(forTab tab: Tab) -> Bool {
+        tab.placement != .temporary && coreSidebarPreviewKind(url: tab.pinnedURLString ?? tab.urlString) != nil
+    }
+
+    func showsSidebarPreview(forTab tab: Tab) -> Bool {
+        hasSidebarPreviewChoice(forTab: tab)
+            && userPreferencesStore.sidebarPreviewShows(
+                urlString: tab.pinnedURLString ?? tab.urlString,
+                tabID: tab.syncID,
+            )
+    }
+
+    /// The menu changes just this pinned tab, even when another tab opens the same site.
+    func setShowsSidebarPreview(_ shows: Bool, forTabID tabID: String) {
+        guard let tab = tabs.first(where: { $0.id == tabID }), hasSidebarPreviewChoice(forTab: tab) else { return }
+        setShowsSidebarPreview(shows, forURLString: tab.pinnedURLString ?? tab.urlString, tabID: tab.syncID)
+    }
+
+    func setShowsSidebarPreview(_ shows: Bool, forURLString urlString: String, tabID: String? = nil) {
+        userPreferencesStore.setSidebarPreview(shows, forURLString: urlString, tabID: tabID)
+        objectWillChange.send()
+        onMailPreviewChanged?()
+        refreshMailPreviews()
     }
 
     func isMailPreviewTab(_ tab: Tab) -> Bool {
@@ -147,7 +176,9 @@ extension BrowserChromeModel {
     }
 
     func unreadMailCount(forTabID tabID: String) -> Int {
-        guard userPreferencesStore.mailPreviewsEnabled, case .unread(let count, _)? = mailPreviews[tabID] else {
+        guard let tab = tabs.first(where: { $0.id == tabID }), isMailPreviewTab(tab),
+              case .unread(let count, _)? = mailPreviews[tabID]
+        else {
             return 0
         }
         return count

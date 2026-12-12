@@ -31,9 +31,6 @@ const PADDING: f32 = 6.;
 const CORNER: f32 = 10.;
 /// A label's text cell insets its text this far from the label's frame on each side.
 const LABEL_INSET: f32 = 2.;
-/// The sites whose pinned tabs and Favorites list their recent pages (`recentPagesHosts`).
-const RECENT_PAGES_HOSTS: [&str; 7] =
-    ["linear.app", "notion.so", "www.notion.so", "notion.com", "www.notion.com", "figma.com", "www.figma.com"];
 const KEY_CONTEXT: &str = "FolderPreview";
 
 actions!(folder_preview, [PreviewUp, PreviewDown, PreviewCancel]);
@@ -139,11 +136,13 @@ impl BrowserWindow {
             return true;
         }
         let Some(tab) = self.session.tab(tab_id) else { return false };
-        if !tab.is_pinned() && !tab.is_favorite() || !prefs::flag(prefs::key::RECENT_PAGES_PREVIEWS, true) {
+        if !tab.is_pinned() && !tab.is_favorite() {
             return false;
         }
         let address = tab.record.pinned_url_string.as_deref().unwrap_or(tab.url());
-        host(address).is_some_and(|host| RECENT_PAGES_HOSTS.contains(&host.as_str()))
+        openarc_core::sidebar_previews::kind(address.to_owned())
+            == Some(openarc_core::sidebar_previews::CoreSidebarPreviewKind::RecentPages)
+            && prefs::sidebar_preview_shows(address, Some(tab_id))
     }
 
     fn preview_items(&self, source: &PreviewSource) -> Vec<PreviewItem> {

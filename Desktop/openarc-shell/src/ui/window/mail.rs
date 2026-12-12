@@ -67,10 +67,12 @@ impl BrowserWindow {
     /// The feed of a pinned Gmail tab or Favorite while Mail previews are on (`mailFeedURLString(forTab:)`).
     pub(super) fn mail_feed(&self, tab_id: &str) -> Option<String> {
         let tab = self.session.tab(tab_id)?;
-        if !prefs::flag(prefs::key::MAIL_PREVIEWS, false) || tab.record.placement == CoreTabPlacement::Temporary {
+        if tab.record.placement == CoreTabPlacement::Temporary {
             return None;
         }
-        mail_feed_url(tab.record.pinned_url_string.clone().unwrap_or_else(|| tab.url().to_owned()))
+        let address = tab.record.pinned_url_string.as_deref().unwrap_or(tab.url());
+        let feed = mail_feed_url(address.to_owned())?;
+        prefs::sidebar_preview_shows(address, Some(tab_id)).then_some(feed)
     }
 
     /// How many unread messages the tab's dot stands for (`unreadMailCount`).

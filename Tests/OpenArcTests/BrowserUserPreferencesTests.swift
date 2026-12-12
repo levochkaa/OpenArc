@@ -259,6 +259,18 @@ import Testing
     #expect(store.profileSettings(for: "Profile 2").searchEngine == .duckDuckGo)
 }
 
+@Test func aSiteSetApartShowsItsHoverPreviewWhateverTheSwitches() throws {
+    let suiteName = BrowserTestDefaults.suiteName("OpenArcTests")
+    let userDefaults = try #require(UserDefaults(suiteName: suiteName))
+    defer { userDefaults.removePersistentDomain(forName: suiteName) }
+    let store = BrowserUserPreferencesStore(userDefaults: userDefaults)
+    store.recentPagesPreviewsEnabled = false
+    #expect(!store.sidebarPreviewShows(urlString: "https://linear.app/team"))
+    store.setSidebarPreview(true, forURLString: "https://linear.app/team")
+    #expect(store.sidebarPreviewShows(urlString: "https://linear.app/other"))
+    #expect(!store.sidebarPreviewShows(urlString: "https://example.com"))
+}
+
 @Test func aSiteOpensInTheProfileItsSmallWindowMovedTo() throws {
     let suiteName = BrowserTestDefaults.suiteName("OpenArcTests")
     let userDefaults = try #require(UserDefaults(suiteName: suiteName))

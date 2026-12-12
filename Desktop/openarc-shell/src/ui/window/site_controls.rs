@@ -731,6 +731,7 @@ fn setting_title(kind: SiteSettingKind) -> &'static str {
         SiteSettingKind::AutoPictureInPicture => "Automatic Picture in Picture",
         SiteSettingKind::JavaScript => "JavaScript",
         SiteSettingKind::Cookies => "Cookies and Site Data",
+        SiteSettingKind::SidebarPreview => "Hover Preview",
         SiteSettingKind::DeveloperMode => "Developer Mode",
     }
 }
@@ -1033,6 +1034,16 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
             this.update_in(cx, |this, window, cx| {
                 if let Some(&value) = choices.get(chosen) {
                     set_site_setting(this.site_engine().as_ref(), this.site_page(), kind, value, &url);
+                    if kind == SiteSettingKind::SidebarPreview {
+                        cx.defer(|cx| {
+                            for handle in super::windows::handles(cx) {
+                                handle.update(cx, |view, window, cx| {
+                                    view.refresh_mail_previews(window, cx);
+                                    cx.notify();
+                                }).ok();
+                            }
+                        });
+                    }
                     this.refresh_site_panel(window, cx);
                 } else if chosen == choices.len() + 1 {
                     this.close_site_panel(cx);
@@ -1149,6 +1160,7 @@ pub(crate) fn site_setting_rows(
             openarc_core::site_permissions::CoreSitePermissionKind::Microphone,
         ),
         engine: engine_values,
+        sidebar_preview: crate::ui::settings::prefs::sidebar_preview_site(url),
         developer_mode: developer_host.map(|host| rules::developer_mode_enabled(&developer_mode_hosts(), &host)),
     })
 }
@@ -1192,6 +1204,9 @@ pub(crate) fn set_site_setting(
             }
         }
         SiteSettingKind::DeveloperMode => toggle_developer_mode(url, Some(value == SiteSettingValue::On)),
+        SiteSettingKind::SidebarPreview => {
+            crate::ui::settings::prefs::set_sidebar_preview(url, None, Some(value == SiteSettingValue::On));
+        }
         SiteSettingKind::Camera | SiteSettingKind::Microphone => {
             // The engine's own answer, where it remembers them.
             if let Some(page) = page

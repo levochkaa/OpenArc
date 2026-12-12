@@ -23,6 +23,8 @@ enum BrowserSiteSettingKind: String, CaseIterable {
     case localFonts
     case idleDetection
     case autoPictureInPicture
+    /// OpenArc's own: whether the site's pinned tabs show their hover preview, on sites that have one.
+    case sidebarPreview
     /// OpenArc's own, not Chromium's.
     case developerMode
 
@@ -35,7 +37,7 @@ enum BrowserSiteSettingKind: String, CaseIterable {
 
     /// Settings of OpenArc's own features, not of the site's permissions.
     var isOpenArcFeature: Bool {
-        self == .contentBlocking || self == .developerMode
+        self == .contentBlocking || self == .sidebarPreview || self == .developerMode
     }
 
     var permissionKind: BrowserSitePermissionKind? {
@@ -62,6 +64,7 @@ enum BrowserSiteSettingKind: String, CaseIterable {
         case .localFonts: BrowserStrings.siteSettingLocalFonts
         case .idleDetection: BrowserStrings.siteSettingIdleDetection
         case .autoPictureInPicture: BrowserStrings.siteSettingAutoPictureInPicture
+        case .sidebarPreview: BrowserStrings.siteSettingSidebarPreview
         case .developerMode: BrowserStrings.siteSettingDeveloperMode
         }
     }
@@ -82,6 +85,7 @@ enum BrowserSiteSettingKind: String, CaseIterable {
         case .localFonts: "textformat"
         case .idleDetection: "moon.zzz"
         case .autoPictureInPicture: "pip"
+        case .sidebarPreview: "rectangle.on.rectangle"
         case .developerMode: "hammer"
         }
     }
@@ -91,7 +95,8 @@ enum BrowserSiteSettingKind: String, CaseIterable {
     var choices: [BrowserSiteSettingValue] {
         switch self {
         case .contentBlocking: [.block, .allow]
-        case .developerMode: [.on, .off]
+        case .developerMode,
+             .sidebarPreview: [.on, .off]
         case .popups,
              .sound: [.allow, .block]
         default: [.allow, .block, .ask]
@@ -186,6 +191,9 @@ extension BrowserChromeModel {
         case .developerMode:
             guard let host else { return [] }
             return [preferences.developerModeHosts.isEnabled(host: host) ? .on : .off]
+        case .sidebarPreview:
+            guard host != nil, coreSidebarPreviewKind(url: urlString) != nil else { return [] }
+            return [preferences.sidebarPreviewShows(urlString: urlString) ? .on : .off]
         case .contentBlocking:
             let settings = preferences.contentBlocking
             guard settings.isEnabled, host != nil else { return [] }
@@ -209,6 +217,10 @@ extension BrowserChromeModel {
             if currentTab?.urlString == urlString {
                 reloadCurrentTab()
             }
+            return
+        }
+        if kind == .sidebarPreview {
+            setShowsSidebarPreview(value == .on, forURLString: urlString)
             return
         }
         if kind == .developerMode {

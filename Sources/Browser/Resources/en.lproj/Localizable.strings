@@ -996,6 +996,7 @@
 "browser.menu.close_library" = "Close Library";
 "browser.menu.manage_extensions" = "Manage Extensions…";
 "browser.pinned_tab.edit_page" = "Edit Pinned Page";
+"browser.tab.show_hover_preview" = "Show Hover Preview";
 "browser.tab.remove_pin" = "Remove Pin";
 "browser.space.export_into_folder" = "Export “%@” into Folder";
 "browser.menu.allow_javascript_from_apple_events" = "Allow JavaScript from Apple Events";
@@ -1034,6 +1035,7 @@
 "browser.capture.portrait" = "Capture in Portrait Mode";
 "browser.live_folders.menu" = "Live Folders";
 "browser.live_folders.github" = "GitHub";
+"browser.site_setting.sidebar_preview" = "Hover Preview";
 "browser.site_setting.developer_mode" = "Developer Mode";
 "browser.site_setting.on" = "On";
 "browser.site_setting.off" = "Off";

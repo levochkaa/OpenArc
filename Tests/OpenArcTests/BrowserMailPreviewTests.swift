@@ -78,6 +78,23 @@ private let feedText = #"""
     #expect(f.model.selectedTabID == id)
 }
 
+@Test @MainActor func previewChoiceOnlyChangesThePinnedTabThatMadeIt() throws {
+    let f = SidebarDragFixture(apps: ["personal", "work"])
+    let personal = f.id("personal")
+    let work = f.id("work")
+    #expect(f.model.setPinnedURLString("https://mail.google.com/mail/u/0/", forTabID: personal))
+    #expect(f.model.setPinnedURLString("https://mail.google.com/mail/u/1/", forTabID: work))
+    let first = try #require(f.model.tabs.first { $0.id == personal })
+    let second = try #require(f.model.tabs.first { $0.id == work })
+    f.model.setShowsSidebarPreview(true, forTabID: personal)
+    #expect(f.model.isMailPreviewTab(first))
+    #expect(!f.model.isMailPreviewTab(second))
+    f.model.applyMailPreview(.unread(count: 2, messages: []), forTabID: personal)
+    #expect(f.model.unreadMailCount(forTabID: personal) == 2)
+    f.model.setShowsSidebarPreview(false, forTabID: personal)
+    #expect(f.model.unreadMailCount(forTabID: personal) == 0)
+}
+
 @Test @MainActor func aTemporaryGmailTabHasNoPreview() throws {
     let f = SidebarDragFixture(temporary: ["x"])
     f.model.userPreferencesStore.mailPreviewsEnabled = true

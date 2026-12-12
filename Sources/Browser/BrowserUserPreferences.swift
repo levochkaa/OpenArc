@@ -210,6 +210,8 @@ final class BrowserUserPreferencesStore: ObservableObject {
     static let downloadDirectoryKey = "browser.settings.downloadDirectoryPath"
     /// Each profile's own search engine, suggestions, download folder and new-documents app, as the core writes them.
     static let profileSettingsKey = "browser.settings.profileSettings"
+    /// Sites whose hover previews are set apart from the mail and recent pages switches.
+    static let sidebarPreviewSitesKey = "browser.settings.sidebarPreviewSites"
     /// The profile each site's small windows open in, set by moving a small window's page to another profile.
     static let siteProfilesKey = "browser.settings.siteProfiles"
     static let activeProfileKey = "browser.session.activeProfile"
@@ -732,6 +734,32 @@ final class BrowserUserPreferencesStore: ObservableObject {
                 settings: settings.core,
             ),
             forKey: Self.profileSettingsKey,
+        )
+    }
+
+    /// Whether a pinned tab or Favorite on the address shows its hover preview: the site's own choice, else the
+    /// switch of its kind (the core's `sidebar_previews`).
+    func sidebarPreviewShows(urlString: String, tabID: String? = nil) -> Bool {
+        coreSidebarPreviewShows(
+            stored: userDefaults.string(forKey: Self.sidebarPreviewSitesKey),
+            url: urlString,
+            tab: tabID,
+            mailPreviews: mailPreviewsEnabled,
+            recentPagesPreviews: recentPagesPreviewsEnabled,
+        )
+    }
+
+    /// The site's own choice, or with nil the switches again.
+    func setSidebarPreview(_ shows: Bool?, forURLString urlString: String, tabID: String? = nil) {
+        objectWillChange.send()
+        userDefaults.set(
+            coreSidebarPreviewSet(
+                stored: userDefaults.string(forKey: Self.sidebarPreviewSitesKey),
+                url: urlString,
+                tab: tabID,
+                shows: shows,
+            ),
+            forKey: Self.sidebarPreviewSitesKey,
         )
     }
 

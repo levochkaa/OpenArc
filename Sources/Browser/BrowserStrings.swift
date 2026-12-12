@@ -2348,6 +2348,16 @@ enum BrowserStrings {
         comment: "Why the small window's page may look different after it moves to another profile.",
     )
 
+    static let tabShowHoverPreviewAction = NSLocalizedString(
+        "browser.tab.show_hover_preview",
+        comment: "Tab menu item, checked while the tab's site shows its preview on hover: unread mail or recent pages.",
+    )
+
+    static let siteSettingSidebarPreview = NSLocalizedString(
+        "browser.site_setting.sidebar_preview",
+        comment: "Site setting: whether the site's pinned tabs show their preview on hover.",
+    )
+
     static let pinnedTabEditPageAction = NSLocalizedString(
         "browser.pinned_tab.edit_page",
         comment: "Pinned tab submenu.",

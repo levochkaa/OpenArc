@@ -115,6 +115,35 @@ pub fn instant_answers_enabled() -> bool {
     flag(key::INSTANT_ANSWERS, true)
 }
 
+/// Whether a pinned tab or Favorite on `url` shows its hover preview: the site's own choice (Show Hover Preview, the
+/// site control center), else Settings' switch of its kind (the core's `sidebar_previews`).
+pub fn sidebar_preview_shows(url: &str, tab: Option<&str>) -> bool {
+    openarc_core::sidebar_previews::shows(
+        text(key::SIDEBAR_PREVIEW_SITES),
+        url.to_owned(),
+        tab.map(str::to_owned),
+        flag(key::MAIL_PREVIEWS, false),
+        flag(key::RECENT_PAGES_PREVIEWS, true),
+    )
+}
+
+/// Whether the site's tabs show their hover preview, on a site that has one.
+pub fn sidebar_preview_site(url: &str) -> Option<bool> {
+    openarc_core::sidebar_previews::kind(url.to_owned())?;
+    Some(sidebar_preview_shows(url, None))
+}
+
+/// The site's own choice, or with `None` Settings' switch again.
+pub fn set_sidebar_preview(url: &str, tab: Option<&str>, shows: Option<bool>) {
+    let stored = openarc_core::sidebar_previews::set(
+        text(key::SIDEBAR_PREVIEW_SITES),
+        url.to_owned(),
+        tab.map(str::to_owned),
+        shows,
+    );
+    set_text(key::SIDEBAR_PREVIEW_SITES, Some(&stored));
+}
+
 /// The search engines Settings and the command bar's magnifier offer: the stored value and its title's string key,
 /// in `BrowserSearchEngine`'s order.
 pub const SEARCH_ENGINES: &[(&str, &str)] = &[
@@ -199,6 +228,8 @@ pub mod key {
     pub const SOUND_EFFECTS: &str = "browser.settings.soundEffectsEnabled";
     pub const RECENT_PAGES_PREVIEWS: &str = "browser.settings.recentPagesPreviewsEnabled";
     pub const MAIL_PREVIEWS: &str = "browser.settings.mailPreviewsEnabled";
+    /// Sites whose hover previews are set apart from the switches above.
+    pub const SIDEBAR_PREVIEW_SITES: &str = "browser.settings.sidebarPreviewSites";
     pub const APP_ICON: &str = "browser.settings.appIcon";
     pub const NEW_DOCUMENTS_APP: &str = "browser.settings.newDocumentsApp";
     pub const CONTENT_BLOCKING: &str = "browser.settings.contentBlocking";

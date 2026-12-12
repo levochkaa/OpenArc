@@ -1957,6 +1957,13 @@ final class BrowserNativeSidebarNSView: NSView {
                 }
             }
         }
+        if model.hasSidebarPreviewChoice(forTab: tab) {
+            let shows = model.showsSidebarPreview(forTab: tab)
+            let item = BrowserNativeMenus.add(BrowserStrings.tabShowHoverPreviewAction, to: menu) {
+                model.setShowsSidebarPreview(!shows, forTabID: tab.id)
+            }
+            item.state = shows ? .on : .off
+        }
         let hasSplitItems = addSplitItems(for: tab, to: menu)
         addArrangeItems(for: tab, to: menu, startsGroup: !hasSplitItems)
         menu.addItem(.separator())

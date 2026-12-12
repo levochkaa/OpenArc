@@ -2735,6 +2735,8 @@ impl BrowserWindow {
 #[derive(Clone, Debug)]
 enum TabMenuAction {
     CopyLink,
+    /// Show Hover Preview for this pinned tab or Favorite.
+    SetSidebarPreview(bool),
     NewFolder(Vec<String>),
     NewTodayFolder(Vec<String>),
     AddSplitView,
@@ -2855,6 +2857,19 @@ impl BrowserWindow {
                 TabMenuAction::ReplacePinnedUrl,
             ));
             items.push((MenuItem::new("Edit Pinned URL…", true).nested(1), TabMenuAction::EditPinnedUrl));
+        }
+        // A tab can override the site default without changing another tab on the same site.
+        let address = tab.record.pinned_url_string.as_deref().unwrap_or(tab.url());
+        if (tab.is_pinned() || tab.is_favorite()) && openarc_core::sidebar_previews::kind(address.to_owned()).is_some()
+        {
+            let shows = crate::ui::settings::prefs::sidebar_preview_shows(address, Some(tab_id));
+            items.push((
+                MenuItem {
+                    checked: shows,
+                    ..MenuItem::new(crate::ui::settings::t("browser.tab.show_hover_preview"), true)
+                },
+                TabMenuAction::SetSidebarPreview(!shows),
+            ));
         }
         // Split View: the shown tab asks for a page beside it; another tab opens beside the shown one.
         let split_item = match shown.as_deref() {
@@ -3023,6 +3038,13 @@ impl BrowserWindow {
         let temporary = self.session.rows(tab.space_id()).temporary;
         let index = temporary.iter().position(|id| id == tab_id);
         let closing: Vec<String> = match action {
+            TabMenuAction::SetSidebarPreview(shows) => {
+                let address = tab.record.pinned_url_string.clone().unwrap_or_else(|| tab.url().to_owned());
+                crate::ui::settings::prefs::set_sidebar_preview(&address, Some(tab_id), Some(shows));
+                self.refresh_mail_previews(window, cx);
+                cx.notify();
+                return;
+            }
             TabMenuAction::CopyLink => {
                 if !tab.url().is_empty() {
                     let link = openarc_core::web::tracking::remove_tracking_parameters(tab.url().to_owned());

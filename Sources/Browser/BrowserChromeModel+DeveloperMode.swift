@@ -90,24 +90,14 @@ extension BrowserChromeModel {
 
 extension BrowserChromeModel {
     static let recentPagesPreviewPrefix = "recent-pages:"
-    private static let recentPagesHosts: Set = [
-        "linear.app",
-        "notion.so",
-        "www.notion.so",
-        "notion.com",
-        "www.notion.com",
-        "figma.com",
-        "www.figma.com",
-    ]
-
     /// Pinned tabs and Favorites on these sites list the latest pages visited there on hover.
     func recentPagesPreviewID(forTab tab: Tab) -> String? {
         if isMailPreviewTab(tab) {
             return Self.recentPagesPreviewPrefix + tab.id
         }
-        guard tab.placement != .temporary, userPreferencesStore.recentPagesPreviewsEnabled,
-              let host = URLComponents(string: tab.pinnedURLString ?? tab.urlString)?.host?.lowercased(),
-              Self.recentPagesHosts.contains(host)
+        let address = tab.pinnedURLString ?? tab.urlString
+        guard tab.placement != .temporary, coreSidebarPreviewKind(url: address) == .recentPages,
+              userPreferencesStore.sidebarPreviewShows(urlString: address, tabID: tab.syncID)
         else { return nil }
         return Self.recentPagesPreviewPrefix + tab.id
     }
