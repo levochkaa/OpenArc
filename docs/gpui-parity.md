@@ -178,10 +178,17 @@ Rust core (`openarc_core::page_menu`, the layout of `PageContextMenuItems`, so W
 titles from the Mac app's strings, Chrome running its own items and the shell the core's commands (Open Link in New
 Window, Split View, Small Window, Incognito, Search, Search Google for Image, Copy Link to Highlight, Highlight, Save
 As, View Source, Translate, Import Passwords, Language Settings; a Peek card's and a small window's links open in
-themselves). Capture Image is listed and does nothing yet: the shell's engine does not hand over the picture. New
-steps, run by name: `page-menu` and `page-menu-link` alike item for item, `page-menu-split` (Open Link in Split View
-chosen) 0.3 %. With `drag-page-split`, the Favorites' drags and `folder-preview` played as in the table below, all 45
-steps of that run have a result, 44 within 2 % (`easel-fixture-zoomed` 2.4 %, glyph edges).
+themselves). New steps, run by name: `page-menu` and `page-menu-link` alike item for item, `page-menu-split` (Open
+Link in Split View chosen) 0.3 %. Windows and Linux now take the same layout for the menu the shell draws there, with
+the Mac app's titles and OpenArc's own items; what their engine has no command for (Look Up, Emoji & Symbols, Speech,
+Writing Direction, a player's Loop, Show All Controls and video frames) stays out. Capture Image works on all three:
+`PageEngine::download_image` hands the picture over (the Mac engine's `downloadImageAtURLString`; elsewhere the page
+draws or reads it, else the shell loads the address), and the capture card shows it centered with its menu across the
+page and down the window, as `centeredPictureFrame` (`page-menu-image` alike, `page-menu-capture` 14.3 % to 0.4 %).
+On Linux `linux_check.py` plays the page's, a link's and an image's menu and Capture Image (10 of 10); the card shows
+over black there, as Windows' and Linux' engines picture no page for its gray backdrop, and it lists Send via
+Messages…, as Capture… does there. With `drag-page-split`, the Favorites' drags and `folder-preview` played as in
+the table below, all 45 steps of that run have a result, 44 within 2 % (`easel-fixture-zoomed` 2.4 %, glyph edges).
 
 **The front and pointer steps never played (2026-12-12, 01:45–04:30, fresh build, `--pointer` with the idle gate,
 `OPENARC_PARITY_ALLOW_FRONT=1`, `OPENARC_PARITY_FRONT_CURVES=1`).** The 45 steps the run below left out, each in a
