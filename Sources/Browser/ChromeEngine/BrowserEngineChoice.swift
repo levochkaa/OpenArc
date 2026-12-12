@@ -66,6 +66,9 @@ import Foundation
     /// trials, which this build has none of, and the parameter's own default stops the whole browser.
     /// Passkeys are saved in OpenArc's keychain group: iCloud Keychain needs Apple's browser entitlement, and
     /// Chromium, refused, would fall back to a phone's QR code.
+    /// A page's screen share goes through OpenArc's own picker: from Chromium 160 on macOS 26.4 and later, Chrome
+    /// captures a screen or window only through a session of the system's sharing picker, so the source OpenArc's
+    /// picker names would not start.
     static let enabledChromeFeatures = [
         "DisableTabDiscarding",
         "PartitionAllocUnretainedDanglingPtr:mode/dump_without_crashing",
@@ -78,6 +81,7 @@ import Foundation
         "WebAuthenticationICloudKeychainForActiveWithoutDrive",
         "WebAuthenticationICloudKeychainForInactiveWithDrive",
         "WebAuthenticationICloudKeychainForInactiveWithoutDrive",
+        "UseSCContentSharingPicker",
     ]
 
     /// The engine the app's pages open on now, and the switch of the pages to another one, which returns false

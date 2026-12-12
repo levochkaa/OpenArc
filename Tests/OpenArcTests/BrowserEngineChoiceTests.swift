@@ -112,6 +112,7 @@ struct BrowserEngineChoiceTests {
             "UrgentPageDiscarding",
             "DestroyProfileOnBrowserClose",
         ])
+        #expect(BrowserEngineChoice.disabledChromeFeatures.contains("UseSCContentSharingPicker"))
     }
 
     @Test func theLaunchsFeatureListsJoinTheEnginesOwn() {
