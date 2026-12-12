@@ -84,6 +84,7 @@ pub(crate) fn action(command: &str) -> Option<Box<dyn Action>> {
         "networkInspector" => Box::new(menu_commands::ShowNetworkInspector),
         "toggleDeveloperMode" => Box::new(menu_commands::ToggleDeveloperMode),
         "exportNotes" => Box::new(menu_commands::ExportNotes),
+        "whatsNew" => Box::new(menu_commands::WhatsNew),
         "importNotes" => Box::new(menu_commands::ImportNotes),
         "togglePictureInPicture" => Box::new(menu_commands::TogglePictureInPicture),
         "javaScriptConsole" => Box::new(menu_commands::ShowJavaScriptConsole),

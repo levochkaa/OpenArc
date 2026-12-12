@@ -272,6 +272,7 @@ fn available(id: &str, state: &MenuState, facts: &Facts) -> bool {
         "newNote" | "importNotes" => extra.supports_notes,
         "newNoteInSplitView" => extra.supports_notes && state.can_add_split,
         "exportNotes" => extra.can_export_notes,
+        "whatsNew" => true,
         "togglePictureInPicture" => extra.can_picture_in_picture,
         "viewSource" | "copyLinkAsQuote" => extra.web_page,
         "viewArchive" | "clearArchive" => extra.can_browse_archive,

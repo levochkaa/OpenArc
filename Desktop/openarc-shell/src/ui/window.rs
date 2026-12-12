@@ -387,6 +387,7 @@ mod scroll_gestures;
 mod switcher;
 mod undo;
 mod update_toast;
+mod whats_new_card;
 mod window_drag;
 pub mod windows;
 

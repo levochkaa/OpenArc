@@ -969,6 +969,11 @@
 "browser.menu.contact_team" = "Contact the Team";
 "browser.menu.privacy_policy" = "Privacy Policy";
 "browser.menu.terms_of_use" = "Terms of Use";
+"browser.menu.whats_new" = "What's New in OpenArc";
+"browser.whats_new.card_title" = "Updated to %@";
+"browser.whats_new.card_action" = "See what's new";
+"browser.whats_new.card_label" = "OpenArc updated to %@. See what's new.";
+"browser.whats_new.card_close" = "Close";
 "browser.menu.report_issue" = "Report an Issue";
 "browser.menu.reveal_data" = "Reveal OpenArc Data";
 "browser.menu.copy_info" = "Copy OpenArc Info";

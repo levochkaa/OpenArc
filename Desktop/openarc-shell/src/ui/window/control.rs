@@ -356,6 +356,22 @@ impl BrowserWindow {
                 }
                 None => "none".to_owned(),
             },
+            // A launch after `argument`, the last version run, as an update to this build starts: the card's version.
+            "whats-new-launch" => {
+                crate::ui::whats_new::record_launch_after(argument);
+                crate::ui::window::windows::redraw_all(cx);
+                crate::ui::whats_new::hint().unwrap_or_else(|| "none".to_owned())
+            }
+            // The card's click: the release notes' address it opened.
+            "whats-new-press" => match crate::ui::whats_new::hint() {
+                Some(version) => {
+                    let url = crate::ui::whats_new::release_notes_url(Some(version));
+                    self.open_in_new_tab(&url, window, cx);
+                    crate::ui::whats_new::dismiss(cx);
+                    url
+                }
+                None => "error: no card".to_owned(),
+            },
             "update-action" => {
                 crate::ui::updates::perform_toast_action(cx);
                 "ok".to_owned()
@@ -609,6 +625,8 @@ impl BrowserWindow {
         let extras = format!("{extras},\"web_app_installable\":{}", self.can_install_site());
         // An incognito window's state names it.
         let extras = format!("{extras},\"incognito\":{}", self.windows.incognito);
+        // The version the "See what's new" card offers.
+        let extras = format!("{extras},\"whats_new\":{}", optional(crate::ui::whats_new::hint()));
         // The agent's pill while an agent acts in the window: who it names.
         let extras = format!(
             "{extras},\"agent\":{}",

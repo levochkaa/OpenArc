@@ -1840,6 +1840,10 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
                 run(["/usr/bin/defaults", "delete", copy.bundle_id, key], check=False)
             else:
                 run(["/usr/bin/defaults", "write", copy.bundle_id, key, "-string", value])
+        # This build as the last version run and no "See what's new" card: only the card's own step shows it.
+        version = plistlib.loads((copy.app / "Contents" / "Info.plist").read_bytes())["CFBundleShortVersionString"]
+        run(["/usr/bin/defaults", "write", copy.bundle_id, "browser.whatsNew.lastRunVersion", "-string", f"{version} (999999)"])
+        run(["/usr/bin/defaults", "delete", copy.bundle_id, "browser.whatsNew.hintVersion"], check=False)
         overrides = next((step["shortcut_overrides"] for step in steps if "shortcut_overrides" in step), None)
         if overrides:
             run(["/usr/bin/defaults", "write", copy.bundle_id, "browser.settings.shortcutOverrides", "-data",
@@ -2783,6 +2787,8 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         return windows_step(step, copies, out)
     if step.get("relaunch_frames"):
         return relaunch_frames_step(step, copies, out)
+    if step.get("whats_new"):
+        return whats_new_step(step, copies, out)
     if "relaunch_defaults" in step:
         relaunch_with_defaults(step, copies)
     if "web_app" in step:
@@ -3017,6 +3023,14 @@ UPDATE_STEPS: list[dict] = [
     {"name": "update-toast-gone", "relaunch_defaults": {}, "settle": 2.5},
 ]
 SCENARIO.extend(UPDATE_STEPS)
+
+# After an update: both copies start again as the build's version with an older one stored as the last version run,
+# so the sidebar offers the new version's notes on a card above the dock. The card alone is compared (at most 2 %
+# apart), then pressed in both: the release notes page opens in a new tab at the version's anchor and the card goes.
+WHATS_NEW_STEPS: list[dict] = [
+    {"name": "whats-new-card", "whats_new": True, "settle": 2.5},
+]
+SCENARIO.extend(WHATS_NEW_STEPS)
 
 # A Peek card and a small window whose page's renderer ends (killed, as a crash ends it) close, as the Mac app closes
 # them rather than leave them empty; the window's own page behind shows the crash page, which Reload takes back. With
@@ -3465,6 +3479,10 @@ def relaunch_with_defaults(step: dict, copies: tuple[Copy, Copy]) -> None:
             elif isinstance(value, dict):
                 run(["/usr/bin/defaults", "write", copy.bundle_id, key, "-dict",
                      *(item for pair in value.items() for item in pair)])
+            elif isinstance(value, str):
+                run(["/usr/bin/defaults", "write", copy.bundle_id, key, "-string", value])
+            elif value is None:
+                run(["/usr/bin/defaults", "delete", copy.bundle_id, key], check=False)
             else:
                 run(["/usr/bin/defaults", "write", copy.bundle_id, key, "-array", *value])
     for copy in copies:
@@ -3475,6 +3493,59 @@ def relaunch_with_defaults(step: dict, copies: tuple[Copy, Copy]) -> None:
     for copy in copies:
         copy.place()
         copy.elements("browser.sidebar.")
+
+
+def whats_new_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    """The "See what's new" card after an update (`WHATS_NEW_STEPS`): `<name>-card.compare.png` holds the cards
+    alone, `card_differs` their share of differing pixels; `opened` the address each copy's new tab loaded."""
+    name = step["name"]
+    result: dict = {"name": name}
+    version = plistlib.loads((copies[0].app / "Contents" / "Info.plist").read_bytes())["CFBundleShortVersionString"]
+    relaunch_with_defaults({"relaunch_defaults": {
+        "browser.whatsNew.lastRunVersion": "0.5.11", "browser.whatsNew.hintVersion": None,
+        "browser.settings.onboardingCompleted": True}}, copies)
+    time.sleep(step.get("settle", 2.5))
+    shots, cards = {}, {}
+    for copy in copies:
+        shots[copy.kind] = copy.capture(out / f"{name}.{copy.kind}.png")
+        found = [e for e in copy.elements("browser.sidebar.whats-new")
+                 if e["id"] == "browser.sidebar.whats-new" and e.get("frame")]
+        if not found:
+            result[f"{copy.kind}_problem"] = "no card"
+            continue
+        x, y, width, height = found[0]["frame"]
+        window_x, window_y, window_width, _ = copy.bounds()
+        image = Image.open(shots[copy.kind])
+        scale = image.width / window_width
+        cards[copy.kind] = out / f"{name}-card.{copy.kind}.png"
+        image.crop(tuple(round(value * scale) for value in (
+            x - window_x, y - window_y, x - window_x + width, y - window_y + height))).save(cards[copy.kind])
+    result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    if len(cards) == 2:
+        card = compare(f"{name}-card", cards["appkit"], cards["gpui"], out)
+        result["card_differs"], result["card_compare"] = card["differs"], card["compare"]
+        if card["differs"] > 0.02:
+            result["card_problem"] = f"cards differ by {card['differs']:.1%}, more than 2 %"
+    # A press opens the notes at the version's entry and takes the card away.
+    for copy in copies:
+        if not copy.press("browser.sidebar.whats-new"):
+            result[f"{copy.kind}_problem"] = "card not pressed"
+    time.sleep(3.0)
+    opened = {}
+    for copy in copies:
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{copy.debugging_port()}/json", timeout=5) as answer:
+                pages = [t["url"] for t in json.load(answer) if t.get("type") == "page"]
+        except OSError:
+            pages = []
+        opened[copy.kind] = next((url for url in pages if url.startswith("https://openarc.su/releases")), None)
+        if opened[copy.kind] is None or not opened[copy.kind].endswith(f"#{version}"):
+            result[f"{copy.kind}_problem"] = f"no release notes at #{version}: {pages}"
+        if any(e["id"] == "browser.sidebar.whats-new" for e in copy.elements("browser.sidebar.whats-new")):
+            result[f"{copy.kind}_problem"] = "the card stayed after the press"
+        copy.capture(out / f"{name}-opened.{copy.kind}.png")
+    result["opened"] = opened
+    return result
 
 
 # MARK: - Web-app windows

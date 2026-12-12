@@ -27,6 +27,9 @@ final class BrowserNativeSidebarFooterNSView: NSView, NSPopoverDelegate, Browser
 
     private let toastFade = BrowserNativeAnimation()
     private var isToastShown = false
+    private let whatsNew: BrowserWhatsNew
+    private let whatsNewCard = BrowserWhatsNewCardView()
+    private var isWhatsNewShown = false
     private let scroll = NSScrollView()
     private let spacesContainer = BrowserSpaceDockNSView()
     private let downloadsButton = BrowserNativeChromeButton(
@@ -56,6 +59,7 @@ final class BrowserNativeSidebarFooterNSView: NSView, NSPopoverDelegate, Browser
     /// Update and download changes redraw their parts once per run loop pass.
     private lazy var toastRefresh = BrowserCoalescedRefresh { [weak self] in self?.refreshToast() }
     private lazy var downloadsRefresh = BrowserCoalescedRefresh { [weak self] in self?.refreshDownloadsButton() }
+    private lazy var whatsNewRefresh = BrowserCoalescedRefresh { [weak self] in self?.refreshWhatsNew() }
     private var isResizing = false
 
     private var libraryTracking: NSTrackingArea?
@@ -70,17 +74,33 @@ final class BrowserNativeSidebarFooterNSView: NSView, NSPopoverDelegate, Browser
 
     /// The room the toast keeps above the dock, taken at once so the list settles before it rises.
     private var reservedToastHeight: CGFloat {
-        isToastShown ? toast.displayHeight + Self.toastDockGap : 0
+        reservedWhatsNewHeight + (isToastShown ? toast.displayHeight + Self.toastDockGap : 0)
     }
 
-    init(state: BrowserNativeSidebarState, updateController: BrowserUpdateController) {
+    /// The "See what's new" card above the toast and the dock, after an update.
+    private var reservedWhatsNewHeight: CGFloat {
+        isWhatsNewShown ? BrowserWhatsNewCardView.height + Self.toastDockGap : 0
+    }
+
+    init(
+        state: BrowserNativeSidebarState,
+        updateController: BrowserUpdateController,
+        whatsNew: BrowserWhatsNew = .shared,
+    ) {
         self.state = state
         self.updateController = updateController
+        self.whatsNew = whatsNew
         self.downloadsController = BrowserDownloadsViewController(model: state.model.downloadsModel)
         super.init(frame: .zero)
-        for view in [toast, scroll, downloadsButton, libraryGlyph, createButton, downloadDot] {
+        for view in [whatsNewCard, toast, scroll, downloadsButton, libraryGlyph, createButton, downloadDot] {
             addSubview(view)
         }
+        whatsNewCard.isHidden = true
+        whatsNewCard.onOpen = { [weak self] in
+            guard let self else { return }
+            self.whatsNew.open(in: self.state.model)
+        }
+        whatsNewCard.onClose = { [weak whatsNew] in whatsNew?.dismiss() }
         downloadsButton.onPressScaleChanged = { [weak self] scale in self?.libraryGlyph.pressScale = scale }
         toast.isHidden = true
         scroll.drawsBackground = false
@@ -129,7 +149,9 @@ final class BrowserNativeSidebarFooterNSView: NSView, NSPopoverDelegate, Browser
         downloadsController.onSizeChanged = { [weak self] size in self?.popover.contentSize = size }
         toastRefresh.observe([updateController.objectWillChange.eraseToAnyPublisher()])
         downloadsRefresh.observe([state.model.downloadsModel.objectWillChange.eraseToAnyPublisher()])
+        whatsNewRefresh.observe([whatsNew.objectWillChange.eraseToAnyPublisher()])
         refreshToast()
+        refreshWhatsNew()
         refreshDownloadsButton()
     }
 
@@ -137,7 +159,8 @@ final class BrowserNativeSidebarFooterNSView: NSView, NSPopoverDelegate, Browser
 
     override func layout() {
         super.layout()
-        toast.frame = NSRect(x: 0, y: 0, width: bounds.width, height: toast.displayHeight)
+        whatsNewCard.frame = NSRect(x: 0, y: 0, width: bounds.width, height: BrowserWhatsNewCardView.height)
+        toast.frame = NSRect(x: 0, y: reservedWhatsNewHeight, width: bounds.width, height: toast.displayHeight)
         let y = reservedToastHeight + BrowserChromeLayout.sidebarDockTopInset
         let size = BrowserChromeLayout.sidebarChromeButtonSize
         let spacing = BrowserChromeLayout.sidebarChromeButtonSpacing
@@ -291,6 +314,7 @@ final class BrowserNativeSidebarFooterNSView: NSView, NSPopoverDelegate, Browser
         }
         scroll.isHidden = !model.supportsSpaces || BrowserChromeTheme.hides("spaces")
         refreshDownloadsButton()
+        refreshWhatsNew()
         needsLayout = true
     }
 
@@ -440,6 +464,20 @@ final class BrowserNativeSidebarFooterNSView: NSView, NSPopoverDelegate, Browser
                 }
             }
         }
+        needsLayout = true
+        onSizeChanged()
+    }
+
+    /// The card shows in a window with a Library (not in incognito or small windows) while an update's notes wait.
+    private func refreshWhatsNew() {
+        let version = state.model.hasLibrary ? whatsNew.hintVersion : nil
+        if let version {
+            whatsNewCard.update(version: version)
+        }
+        let visible = version != nil
+        guard visible != isWhatsNewShown else { return }
+        isWhatsNewShown = visible
+        whatsNewCard.isHidden = !visible
         needsLayout = true
         onSizeChanged()
     }

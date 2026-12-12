@@ -2659,9 +2659,11 @@ impl BrowserWindow {
         let hides_library = theme::hides("library");
         // The update toast stands over the dock, the list making room for it.
         let list_width = self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2.;
+        let whats_new = self.render_whats_new_card(list_width, theme, window, cx);
         let toast = self.render_update_toast(list_width, theme, window, cx);
         div()
             .flex_none()
+            .children(whats_new)
             .children(toast)
             .child(
                 div().pt(theme::SIDEBAR_DOCK_TOP_INSET).pb(theme::SIDEBAR_DOCK_BOTTOM_INSET).child(

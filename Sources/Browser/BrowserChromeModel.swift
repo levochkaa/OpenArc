@@ -4849,6 +4849,8 @@ enum BrowserWindowMode: Equatable {
             canCreateNote && canAddSplitView
         case .exportNotes:
             canExportNotes
+        case .whatsNew:
+            true
         case .importNotes:
             supportsNotes
         case .newChat, .toggleChat:
@@ -9151,6 +9153,8 @@ extension BrowserCommandID {
             ["note in split", "new note in split view", "split note", "note beside"]
         case .exportNotes:
             ["export notes", "notes export", "save notes", "markdown"]
+        case .whatsNew:
+            ["what's new", "whats new", "release notes", "changelog", "changes", "update", "new version"]
         case .importNotes:
             ["import notes", "notes import", "markdown"]
         case .newChat:
@@ -9398,6 +9402,8 @@ extension BrowserCommandID {
             "rectangle.split.2x1"
         case .exportNotes:
             "square.and.arrow.up"
+        case .whatsNew:
+            "newspaper"
         case .importNotes:
             "square.and.arrow.down"
         case .editSpaceTheme:

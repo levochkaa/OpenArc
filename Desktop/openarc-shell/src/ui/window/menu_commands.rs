@@ -55,6 +55,7 @@ actions!(
         ToggleStayOnTop,
         ShowWelcome,
         GettingStarted,
+        WhatsNew,
         KeyboardShortcuts,
         ContactTeam,
         ReportIssue,
@@ -667,6 +668,12 @@ impl BrowserWindow {
         cx.notify();
     }
 
+    /// Help ▸ What's New in OpenArc: the release notes at the running version, in a new tab; the card goes.
+    fn whats_new(&mut self, _: &WhatsNew, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_in_new_tab(&crate::ui::whats_new::release_notes_url(None), window, cx);
+        crate::ui::whats_new::dismiss(cx);
+    }
+
     fn getting_started(&mut self, _: &GettingStarted, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(url) = getting_started_url() {
             self.open_in_new_tab(&url, window, cx);
@@ -733,6 +740,7 @@ impl BrowserWindow {
             .on_action(cx.listener(Self::open_extension_from_menu))
             .on_action(cx.listener(Self::toggle_stay_on_top))
             .on_action(cx.listener(Self::getting_started))
+            .on_action(cx.listener(Self::whats_new))
             .on_action(cx.listener(|this, _: &PrivacyPolicy, window, cx| this.open_in_new_tab(PRIVACY_URL, window, cx)))
             .on_action(cx.listener(|this, _: &TermsOfUse, window, cx| this.open_in_new_tab(TERMS_URL, window, cx)))
             .on_action(cx.listener(|this, _: &text_services::Bold, _, _| this.format_page("bold")))

@@ -1648,6 +1648,16 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
     one, the previous page's (`favicons::note_loaded`). Then `http-sign-in` 0.2 %, `http-sign-in-filled` 0.3 %,
     `http-sign-in-back` 0.3 % (2026-12-08). The scenario has no other step with the prompt: Save would write the
     AppKit copy's sign-in into the login keychain.
+  - "See what's new" card after an update (`BrowserWhatsNewCardView` in the sidebar footer, above the update toast;
+    GPUI `window/whats_new_card.rs`), its state in the core (`whats_new`) and the defaults both read
+    (`browser.whatsNew.lastRunVersion`, `browser.whatsNew.hintVersion`): the app's icon (40 pt, drawn once at the
+    screen's pixels in AppKit), "Updated to 0.5.12" and "See what's new" laid out as a downloads tray row, a quiet fill
+    that deepens under the pointer, and a 20 pt row cross. A click opens `https://openarc.su/releases#<version>` in a
+    new tab and takes the card away in every window; Help ▸ What's New in OpenArc and its command (`whatsNew`) open
+    the same page. `whats-new-card` starts both copies again with 0.5.11 stored as the last version run: the window
+    0.2 %, the card alone 1.5 % (GPUI's text advances without SF's tracking), and both open the notes at `#0.5.12`
+    (2026-12-12). Windows and Linux: `checks.py`'s `whats-new-card` and `whats-new-opened` through the control
+    file's `whats-new-launch` and `whats-new-press`.
   - Update toast (`BrowserNativeUpdateToastView`, the sidebar footer). On the Mac the shell runs the AppKit
     interface's own `BrowserUpdateController` in the app it runs in (`BrowserGPUIUpdates.swift`, `OpenArcUpdates`,
     `openarc_native::updates`, `ui/updates.rs`): the same Sparkle feed, channel, edition and Wi-Fi policy. GPUI

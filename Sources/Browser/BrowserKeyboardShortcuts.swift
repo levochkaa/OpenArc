@@ -241,6 +241,12 @@ enum BrowserCommands {
         shortcut: .unassigned,
     )
 
+    static let whatsNew = BrowserCommandDescriptor(
+        menuTitle: BrowserStrings.whatsNewMenu,
+        helpTitle: BrowserStrings.whatsNewMenu,
+        shortcut: .unassigned,
+    )
+
     static let importNotes = BrowserCommandDescriptor(
         menuTitle: BrowserStrings.menuImportNotes,
         helpTitle: BrowserStrings.menuImportNotes,
@@ -916,6 +922,7 @@ enum BrowserLayoutIndependentShortcutCommand: Equatable {
     case newNoteInSplitView
     case exportNotes
     case importNotes
+    case whatsNew
     case newChat
     case toggleChat
     case editSpaceTheme

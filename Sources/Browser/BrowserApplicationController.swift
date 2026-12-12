@@ -289,6 +289,8 @@ NSMenuDelegate, NSUserInterfaceValidations {
     override public init() {
         self.webAppConfiguration = BrowserWebAppConfiguration.current()
         super.init()
+        // After an update, the sidebar offers the new version's notes; a fresh install offers none.
+        BrowserWhatsNew.shared.recordLaunch(returning: userPreferencesStore.onboardingCompleted)
         // A shared page's Add to OpenArc button, clicked in one of this app's tabs.
         NotificationCenter.default.addObserver(forName: BrowserShareLinkEvents.open, object: nil, queue: .main) {
             [weak self] note in
@@ -863,6 +865,11 @@ NSMenuDelegate, NSUserInterfaceValidations {
 
     public func exportNotes(_: Any?) {
         presentNotesExport()
+    }
+
+    /// Help ▸ What's New in OpenArc: the release notes at the running version, in a new tab.
+    public func showWhatsNew(_: Any?) {
+        _ = presentWhatsNew()
     }
 
     public func importNotes(_: Any?) {
@@ -1618,6 +1625,13 @@ NSMenuDelegate, NSUserInterfaceValidations {
     func searchSmallWindowAddress(_ sender: Any?) {
         guard let panel = (sender as? BrowserPeekPanel) ?? focusedSmallWindow else { return }
         _ = presentSmallWindowSearch(in: panel, initialQuery: panel.addressForEditing)
+    }
+
+    @discardableResult private func presentWhatsNew() -> Bool {
+        guard let model = activeChromeModel, let url = BrowserWhatsNew.releaseNotesURL() else { return false }
+        model.openURLInNewTab(url)
+        BrowserWhatsNew.shared.dismiss()
+        return true
     }
 
     /// The `quit` Apple event (the Dock's Quit, logout, an AppleScript `quit`) quits as the Quit command does.
@@ -2860,6 +2874,10 @@ NSMenuDelegate, NSUserInterfaceValidations {
                 self?.activeChromeModel?.openURLInNewTab(url)
             }
         })
+        menu.addItem(makeMenuItem(
+            descriptor: shortcutStore.descriptor(for: .whatsNew),
+            action: #selector(showWhatsNew(_:)),
+        ))
         menu.addItem(BrowserNativeMenuItem(BrowserStrings.menuKeyboardShortcuts) { [weak self] in
             self?.presentSettingsWindow(pane: .shortcuts)
         })
@@ -3693,6 +3711,8 @@ NSMenuDelegate, NSUserInterfaceValidations {
             return activeChromeModel?.toggleChatPanel() ?? false
         case .exportNotes:
             return presentNotesExport()
+        case .whatsNew:
+            return presentWhatsNew()
         case .importNotes:
             return presentNotesImport()
         case .editSpaceTheme:

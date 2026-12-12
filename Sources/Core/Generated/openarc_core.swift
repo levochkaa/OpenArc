@@ -24386,6 +24386,75 @@ public func FfiConverterTypeCoreWebExtensionVersion_lift(_ buf: RustBuffer) thro
 
 
 /**
+ * What a launch leaves stored.
+ */
+public struct CoreWhatsNewLaunch: Equatable, Hashable {
+    /**
+     * The version to store as the last one run: this launch's, as `0.5.12 (29)`.
+     */
+    public var lastRunVersion: String
+    /**
+     * The version the card offers, as `0.5.12`, or none.
+     */
+    public var hintVersion: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The version to store as the last one run: this launch's, as `0.5.12 (29)`.
+         */lastRunVersion: String, 
+        /**
+         * The version the card offers, as `0.5.12`, or none.
+         */hintVersion: String?) {
+        self.lastRunVersion = lastRunVersion
+        self.hintVersion = hintVersion
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreWhatsNewLaunch: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreWhatsNewLaunch: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreWhatsNewLaunch {
+        return
+            try CoreWhatsNewLaunch(
+                lastRunVersion: FfiConverterString.read(from: &buf), 
+                hintVersion: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreWhatsNewLaunch, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.lastRunVersion, into: &buf)
+        FfiConverterOptionString.write(value.hintVersion, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreWhatsNewLaunch_lift(_ buf: RustBuffer) throws -> CoreWhatsNewLaunch {
+    return try FfiConverterTypeCoreWhatsNewLaunch.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreWhatsNewLaunch_lower(_ value: CoreWhatsNewLaunch) -> RustBuffer {
+    return FfiConverterTypeCoreWhatsNewLaunch.lower(value)
+}
+
+
+/**
  * The elements zapped since the last poll, and whether zapping ended.
  */
 public struct CoreZapPoll: Equatable, Hashable {
@@ -46150,6 +46219,53 @@ public func coreWebAppManifestScript() -> String  {
     )
 })
 }
+/**
+ * How two versions compare, by their runs of digits as numbers: `0.5.10` is newer than `0.5.9`, `0.5.12 (29)` than
+ * `0.5.12 (28)` and `0.5.12`. Missing parts count as 0. Returns -1, 0 or 1.
+ */
+public func coreCompareAppVersions(left: String, right: String) -> Int32  {
+    return try!  FfiConverterInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_compare_app_versions(
+        FfiConverterString.lower(left),
+        FfiConverterString.lower(right),uniffiCallStatus
+    )
+})
+}
+/**
+ * The release notes page, at `version`'s anchor (`#0.5.12`) when one is given: digits and dots only, so a stored
+ * value never adds more to the address.
+ */
+public func coreReleaseNotesUrl(version: String?) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_release_notes_url(
+        FfiConverterOptionString.lower(version),uniffiCallStatus
+    )
+})
+}
+/**
+ * What to store after a launch of `version` (build `build`), given the last version run (`last_run`, none before
+ * the first launch of a build that stores it), the version a card still offers (`hint`) and whether the profile was
+ * used before (`returning`: the welcome was finished).
+ *
+ * A newer version than the last one run offers its own card, which replaces an older card still shown. A fresh
+ * install offers none. A profile used before this was stored is an update from a build that did not store it, so it
+ * offers the card too. A downgrade takes a card for a newer version away; the same version keeps the card until it is
+ * clicked or closed.
+ */
+public func coreWhatsNewAfterLaunch(version: String, build: String, lastRun: String?, hint: String?, returning: Bool) -> CoreWhatsNewLaunch  {
+    return try!  FfiConverterTypeCoreWhatsNewLaunch_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_whats_new_after_launch(
+        FfiConverterString.lower(version),
+        FfiConverterString.lower(build),
+        FfiConverterOptionString.lower(lastRun),
+        FfiConverterOptionString.lower(hint),
+        FfiConverterBool.lower(returning),uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -47898,6 +48014,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_web_app_manifest_script() != 8835) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_compare_app_versions() != 10276) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_release_notes_url() != 9006) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_whats_new_after_launch() != 12201) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coreagenttree_frame_elements() != 56187) {

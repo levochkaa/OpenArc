@@ -303,6 +303,11 @@ def scenario(driver: Driver) -> list[Step]:
         ("find-closed", lambda: driver.key("Escape"), dict(find_bar=False)),
         ("sidebar-hide", press("action openarc::ToggleSidebar"), dict(sidebar=False)),
         ("sidebar-show", press("action openarc::ToggleSidebar"), dict(sidebar=True)),
+        # After an update (a launch after 0.5.11): the "See what's new" card above the dock; its press opens the
+        # release notes at this version's anchor in a new tab and takes the card away.
+        ("whats-new-card", press("whats-new-launch 0.5.11"), dict(whats_new=lambda version: bool(version))),
+        ("whats-new-opened", press("whats-new-press"),
+         dict(whats_new=None, url=lambda url: (url or "").startswith("https://openarc.su/releases#"))),
         ("next-space", press("action openarc::NextSpace"), dict(space="Work", shown="Gray")),
         ("previous-space", press("action openarc::PreviousSpace"), dict(space=lambda title: title != "Work")),
         ("next-tab", press("action openarc::NextTab"), dict(shown=lambda title: bool(title))),

@@ -50,6 +50,7 @@ pub mod theme_editor;
 pub mod tooltip;
 pub mod updates;
 pub mod web_app;
+pub mod whats_new;
 pub mod window;
 pub mod window_controls;
 pub mod zoom;
@@ -192,6 +193,8 @@ pub fn open_window(
     activate: bool,
     cx: &mut App,
 ) -> anyhow::Result<()> {
+    // After an update the sidebar offers the new version's notes; asked before the welcome marks a new profile done.
+    whats_new::record_launch();
     // The welcome, for someone new: a session of a tab at most.
     let is_new = session.tabs().len() <= 1;
     window::windows::open_first(session, storage, engine, events, activate, cx)?;

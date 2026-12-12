@@ -528,6 +528,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
         Menu::new("Help").items([
             MenuItem::action("Welcome to OpenArc…", commands::ShowWelcome),
             MenuItem::action("Getting Started", commands::GettingStarted),
+            MenuItem::action(super::settings::strings::t("browser.menu.whats_new"), commands::WhatsNew),
             MenuItem::action("Essential Keyboard Shortcuts", commands::KeyboardShortcuts),
             MenuItem::action("Contact the Team", commands::ContactTeam),
             MenuItem::action("Report an Issue", commands::ReportIssue),

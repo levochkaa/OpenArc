@@ -169,7 +169,7 @@ enum BrowserImageThumbnailer {
         return image
     }
 
-    private static func rasterizedImage(_ image: NSImage, maximumPixelSize: CGFloat) -> NSImage? {
+    static func rasterizedImage(_ image: NSImage, maximumPixelSize: CGFloat) -> NSImage? {
         guard image.size.width > 0, image.size.height > 0 else { return nil }
         let scale = maximumPixelSize / max(image.size.width, image.size.height)
         let width = max(Int((image.size.width * scale).rounded()), 1)

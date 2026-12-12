@@ -219,6 +219,7 @@ moon.stars.fill moon-stars
 moon.zzz zzz
 music.note music
 network network
+newspaper news
 nosign ban
 note note
 note.text notes

@@ -815,6 +815,7 @@ enum BrowserCommandID: String, CaseIterable, Codable, Identifiable {
     case toggleBookmarksBar
     case toggleSiteToolbar
     case customizeToolbar
+    case whatsNew
 
     // MARK: Internal
 
@@ -880,6 +881,8 @@ enum BrowserCommandID: String, CaseIterable, Codable, Identifiable {
             BrowserCommands.toggleChat
         case .exportNotes:
             BrowserCommands.exportNotes
+        case .whatsNew:
+            BrowserCommands.whatsNew
         case .importNotes:
             BrowserCommands.importNotes
         case .editSpaceTheme:
@@ -1122,6 +1125,8 @@ enum BrowserCommandID: String, CaseIterable, Codable, Identifiable {
             .toggleChat
         case .exportNotes:
             .exportNotes
+        case .whatsNew:
+            .whatsNew
         case .importNotes:
             .importNotes
         case .editSpaceTheme:

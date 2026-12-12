@@ -128,6 +128,7 @@ pub const COMMANDS: &[(&str, &str, &str, &str, u64)] = &[
     ("toggleBookmarksBar", "browser.settings.content.show_bookmarks_bar", "", "b", 1179648),
     ("toggleSiteToolbar", "browser.menu.show_toolbar", "", "d", 1179648),
     ("customizeToolbar", "browser.menu.customize_toolbar", "", "", 0),
+    ("whatsNew", "browser.menu.whats_new", "", "", 0),
 ];
 
 /// What the command bar finds each command by and shows it with, in `COMMANDS`' order: its help title's string
@@ -257,4 +258,5 @@ pub const COMMAND_BAR: &[(&str, &str, &str, &[&str], &str)] = &[
     ("toggleBookmarksBar", "browser.settings.content.show_bookmarks_bar", "", &["bookmarks bar", "bookmark bar", "toggle bookmarks bar", "show bookmarks bar", "hide bookmarks bar"], "book"),
     ("toggleSiteToolbar", "browser.menu.show_toolbar", "", &["toolbar", "url bar", "address bar", "show toolbar", "hide toolbar"], "menubar.rectangle"),
     ("customizeToolbar", "browser.menu.customize_toolbar", "", &["customize toolbar", "edit toolbar", "toolbar buttons", "add button to toolbar"], "slider.horizontal.below.rectangle"),
+    ("whatsNew", "browser.menu.whats_new", "", &["what's new", "whats new", "release notes", "changelog", "changes", "update", "new version"], "newspaper"),
 ];
