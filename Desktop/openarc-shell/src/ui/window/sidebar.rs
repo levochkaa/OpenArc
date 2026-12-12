@@ -1635,6 +1635,32 @@ impl BrowserWindow {
     /// Whether the row with this id shows the pointer over it: only in the key window, as the AppKit rows track the
     /// pointer (`activeInKeyWindow`), and not after a drag until the pointer moves, as AppKit's tracking areas see
     /// nothing until then once its dragging session ends.
+    /// A plain press on a tab not shown shows it at once, as the AppKit row's `selectOnPress` does; a press on the
+    /// tab shown still renames it on release, and a picked row waits for the release, as a drag from it carries the
+    /// pick.
+    fn select_on_press(
+        &mut self,
+        tab: &str,
+        event: &gpui::MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.selected_on_press = None;
+        let modifiers = event.modifiers;
+        if event.click_count != 1 || modifiers.platform || modifiers.shift || modifiers.control || modifiers.alt {
+            return;
+        }
+        let renaming =
+            self.renaming.as_ref().is_some_and(|renaming| renaming.kind == RenameKind::Tab && renaming.tab == tab);
+        let shown = !self.opens_new_tab() && self.session.shown_tab().is_some_and(|shown| shown.id() == tab);
+        if renaming || shown || self.is_picked(tab) || self.pick_on_click(tab, &modifiers, cx) {
+            return;
+        }
+        self.finish_rename(true, window, cx);
+        self.select_tab(tab, window, cx);
+        self.selected_on_press = Some(tab.to_owned());
+    }
+
     fn row_hovered(&self, id: &str, window: &Window) -> bool {
         (window.is_window_active() || self.previews_row(id))
             && self.hover_rest.is_none()
@@ -2114,20 +2140,24 @@ impl BrowserWindow {
         }))
         .on_mouse_down(MouseButton::Left, {
             let motion = motion.clone();
-            let dismissing = cx.entity().downgrade();
-            move |_, _, cx| {
+            let press_id = tab_id.to_owned();
+            cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
                 set_press(&motion, true, cx);
-                dismissing.update(cx, |this, cx| tooltip::dismiss(this, cx)).ok();
-            }
+                tooltip::dismiss(this, cx);
+                this.select_on_press(&press_id, event, window, cx);
+            })
         })
         .on_mouse_up(MouseButton::Left, {
             let motion = motion.clone();
             move |_, _, cx| set_press(&motion, false, cx)
         })
         .on_mouse_up_out(MouseButton::Left, move |_, _, cx| set_press(&motion, false, cx))
-        // A click on the tab shown renames it, as a double click does; on any other it shows that tab. With Command
-        // or Shift held it picks the row instead.
+        // A click on the tab shown renames it, as a double click does; on any other it shows that tab (at the
+        // press, `select_on_press`). With Command or Shift held it picks the row instead.
         .on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+            if this.selected_on_press.take().as_deref() == Some(select_id.as_str()) {
+                return;
+            }
             if this
                 .renaming
                 .as_ref()

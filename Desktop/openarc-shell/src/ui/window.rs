@@ -475,6 +475,8 @@ pub struct BrowserWindow {
     clear_kept: Option<TabId>,
     /// The pinned tab away from its page whose icon the pointer is over, and each row's caption.
     pinned_icon_hovered: Option<TabId>,
+    /// The tab a plain press showed at once, whose release then does nothing more (`select_on_press`).
+    selected_on_press: Option<TabId>,
     row_captions: HashMap<TabId, Animated>,
     /// Tabs whose page makes sound now, and tabs silenced.
     audible: std::collections::HashSet<TabId>,
@@ -776,6 +778,7 @@ impl BrowserWindow {
             clear_hover: Animated::new(0.),
             clear_kept: None,
             pinned_icon_hovered: None,
+            selected_on_press: None,
             row_captions: HashMap::new(),
             audible: Default::default(),
             muted: Default::default(),
