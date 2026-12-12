@@ -1618,6 +1618,14 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   viewer. Linux desktop entries also offer PDF under Open With. Untitled file tabs show the decoded filename and
   keep the full URL in the address bar. Windows handles file arguments on the first launch, including paths handed
   through the Chrome engine. Forwarding from a second Windows launch is still missing.
+- **Sites that open links** (`BrowserProtocolHandlers` and the core `protocol_handlers`). A page can ask to open links
+  with `navigator.registerProtocolHandler`, and the front window asks for permission. Settings ▸ Links lists sites
+  with Remove. Email Links is off by default. Enabling it requests the `mailto` association on macOS, puts OpenArc
+  first in the user’s `mimeapps.list` on Linux, and adds `mailto` to the installed app’s `URLAssociations` and opens
+  Default apps on Windows. Turning it off on macOS returns the association to Mail if OpenArc still owns it. Chrome
+  and AppKit WebKit inject the script at document start, and registration requests pass through
+  `openarc://protocol-handler`. Ladybird handles only `openarc-auth` in its Mac external URL callback, so do not
+  assume other schemes work there.
 - Dragging the address out of the address row (`BrowserPageLinkDrag`). GPUI: past 4 pt the window starts an AppKit
   dragging session with the page's link, title and recorded icon in the same capsule; a click still opens the
   command bar.

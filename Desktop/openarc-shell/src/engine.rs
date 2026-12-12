@@ -940,6 +940,10 @@ impl PageEngine for ChromeEngine {
         openarc_chrome::set_document_scripts(move |page, frame_url, document_url, main_frame| {
             let mut scripts: Vec<String> =
                 crate::content_blocking::hiding_script(frame_url, document_url, main_frame).into_iter().collect();
+            // A page's registerProtocolHandler call goes to the shell (`protocol_handlers`).
+            if main_frame {
+                scripts.push(crate::protocol_handlers::page_script());
+            }
             scripts.extend(provider(frame_url));
             scripts.extend(crate::userscripts::page_scripts(page, main_frame));
             scripts
@@ -1356,6 +1360,10 @@ impl PageEngine for EmbeddedChromeEngine {
         openarc_chrome::embed::set_document_scripts(move |page, frame_url, document_url, main_frame| {
             let mut scripts: Vec<String> =
                 crate::content_blocking::hiding_script(frame_url, document_url, main_frame).into_iter().collect();
+            // A page's registerProtocolHandler call goes to the shell (`protocol_handlers`).
+            if main_frame {
+                scripts.push(crate::protocol_handlers::page_script());
+            }
             scripts.extend(provider(frame_url));
             scripts.extend(crate::userscripts::page_scripts(page, main_frame));
             scripts

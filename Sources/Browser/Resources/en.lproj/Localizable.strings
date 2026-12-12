@@ -1780,3 +1780,15 @@
 "browser.settings.chat.show_files" = "Show Files";
 "browser.chat.sign_in_denied" = "ChatGPT did not connect: %@";
 "browser.settings.chat.signed_in" = "Signed in to ChatGPT as %@";
+
+/* Websites that open a scheme's links. */
+"browser.protocol_handler.prompt_message" = "Its page will open %1$@ links on websites and, if you allow it in Settings, from other apps. You can remove %2$@ in Settings ▸ Links.";
+"browser.protocol_handler.allow" = "Allow";
+"browser.protocol_handler.deny" = "Don’t Allow";
+"browser.settings.email_links_section" = "Email Links";
+"browser.settings.email_links_from_other_apps" = "Open email links from other apps";
+"browser.settings.email_links_from_other_apps_detail" = "Makes OpenArc your email app, so mailto links open the site you chose to open email links. Off, they go to Mail.";
+"browser.settings.protocol_handlers_section" = "Sites That Open Links";
+"browser.settings.protocol_handlers_detail" = "Sites you allowed to open links of a kind, such as a webmail for email links.";
+"browser.settings.protocol_handlers_empty" = "No sites yet. A site asks when it wants to open links.";
+"browser.settings.protocol_handler_kind" = "Opens %@ links";

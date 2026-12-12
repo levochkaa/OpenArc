@@ -10,7 +10,7 @@ pub const DESKTOP_FILE: &str = "openarc.desktop";
 const TYPES: &[&str] = &["x-scheme-handler/http", "x-scheme-handler/https", "text/html", "application/xhtml+xml"];
 
 /// Types the desktop file opens without becoming their default: PDFs show up under Open With.
-const OTHER_TYPES: &[&str] = &["application/pdf", "x-scheme-handler/openarc"];
+const OTHER_TYPES: &[&str] = &["application/pdf", "x-scheme-handler/openarc", MAILTO];
 
 fn home() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
@@ -230,6 +230,79 @@ pub fn make_default() {
     }
 }
 
+const MAILTO: &str = "x-scheme-handler/mailto";
+
+/// Put OpenArc first for email links, keeping the previous apps in order for when the switch goes off.
+fn with_email_default(text: &str, on: bool) -> String {
+    let mut lines = Vec::new();
+    let mut in_defaults = false;
+    let mut section = None;
+    let mut apps = Vec::new();
+    if on {
+        apps.push(DESKTOP_FILE);
+    }
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') {
+            in_defaults = trimmed == "[Default Applications]";
+            if in_defaults {
+                section = Some(lines.len());
+            }
+        } else if in_defaults
+            && let Some((key, value)) = trimmed.split_once('=')
+            && key.trim() == MAILTO
+        {
+            apps.extend(value.split(';').map(str::trim).filter(|name| !name.is_empty() && *name != DESKTOP_FILE));
+            continue;
+        }
+        lines.push(line.to_owned());
+    }
+    if !apps.is_empty() {
+        let index = section.unwrap_or_else(|| {
+            if lines.last().is_some_and(|line| !line.trim().is_empty()) {
+                lines.push(String::new());
+            }
+            lines.push("[Default Applications]".to_owned());
+            lines.len() - 1
+        });
+        lines.insert(index + 1, format!("{MAILTO}={};", apps.join(";")));
+    }
+    lines.join("\n") + "\n"
+}
+
+/// Use the desktop-specific user file when it already controls email. Never edit a system file.
+pub fn set_email_app(on: bool) {
+    let config = config_home();
+    let file = mimeapps_files()
+        .into_iter()
+        .take_while(|path| path.parent() == Some(config.as_path()))
+        .find(|path| std::fs::read_to_string(path).is_ok_and(|text| default_in(&text, MAILTO).is_some()))
+        .unwrap_or_else(|| config.join("mimeapps.list"));
+    let text = match std::fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(_) => return,
+    };
+    if on {
+        if let Some(program) = launcher()
+            && !installed_system_wide(&program)
+        {
+            let applications = data_home().join("applications");
+            if std::fs::create_dir_all(&applications).is_err()
+                || std::fs::write(applications.join(DESKTOP_FILE), desktop_entry(&program)).is_err()
+            {
+                return;
+            }
+            run("update-desktop-database", &[&applications.to_string_lossy()]);
+        }
+    } else if default_in(&text, MAILTO).as_deref() != Some(DESKTOP_FILE) {
+        return;
+    }
+    if std::fs::create_dir_all(config).is_ok() {
+        std::fs::write(file, with_email_default(&text, on)).ok();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -259,13 +332,28 @@ mod tests {
     }
 
     #[test]
+    fn the_email_default_comes_and_goes_alone() {
+        let text = "[Default Applications]\ntext/html=other.desktop;\nx-scheme-handler/mailto=mail.desktop;\n";
+        let on = with_email_default(text, true);
+        assert_eq!(default_in(&on, MAILTO).as_deref(), Some(DESKTOP_FILE));
+        assert_eq!(default_in(&on, "text/html").as_deref(), Some("other.desktop"));
+        assert_eq!(with_email_default(&on, true), on);
+        let off = with_email_default(&on, false);
+        let fresh = with_email_default("", true);
+        assert_eq!(default_in(&fresh, MAILTO).as_deref(), Some(DESKTOP_FILE));
+        assert_eq!(default_in(&with_email_default(&fresh, false), MAILTO), None);
+        assert_eq!(default_in(&off, MAILTO).as_deref(), Some("mail.desktop"));
+        assert_eq!(default_in(&off, "text/html").as_deref(), Some("other.desktop"));
+    }
+
+    #[test]
     fn the_desktop_entry_quotes_its_program() {
         let entry = desktop_entry(Path::new("/home/a b/Web \"Browser\"$.AppImage"));
         assert!(entry.contains("Exec=\"/home/a b/Web \\\"Browser\\\"\\$.AppImage\" %U\n"), "{entry}");
         assert!(entry.contains("StartupWMClass=openarc"));
         assert!(entry.contains(
             "MimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;application/xhtml+xml;application/pdf;\
-             x-scheme-handler/openarc;\n"
+             x-scheme-handler/openarc;x-scheme-handler/mailto;\n"
         ));
     }
 
@@ -275,5 +363,6 @@ mod tests {
         let written = with_defaults(old, DESKTOP_FILE);
         assert_eq!(default_in(&written, "application/pdf").as_deref(), Some("viewer.desktop"));
         assert!(!with_defaults("", DESKTOP_FILE).contains("application/pdf"));
+        assert!(!TYPES.contains(&MAILTO));
     }
 }

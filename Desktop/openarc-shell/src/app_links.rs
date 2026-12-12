@@ -64,7 +64,14 @@ pub fn hand_over(page: crate::engine::PageId, url: &str) -> bool {
     thread_local! {
         static LAST_OPENED: RefCell<HashMap<crate::engine::PageId, Instant>> = RefCell::new(HashMap::new());
     }
+    // A page's registerProtocolHandler call, and a link a site the person chose opens.
+    if crate::protocol_handlers::take_handoff(url) {
+        return true;
+    }
     let Some(scheme) = app_scheme(url) else { return false };
+    if crate::protocol_handlers::open_with_handler(url) {
+        return true;
+    }
     note_handed_over(url);
     let now = Instant::now();
     let recent = LAST_OPENED.with_borrow_mut(|opened| {

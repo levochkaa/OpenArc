@@ -2294,7 +2294,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
       _usesEphemeralRequestContext) {
     return;
   }
-  NSMutableArray<NSString *> *scripts = [NSMutableArray array];
+  NSMutableArray<NSString *> *scripts = [NSMutableArray arrayWithObject:BrowserProtocolHandlers.pageScript];
   if (BrowserPageScripts.boostScriptsProvider != nil) {
     [scripts addObjectsFromArray:BrowserPageScripts.boostScriptsProvider(page.urlString ?: @"")];
   }
@@ -6413,6 +6413,9 @@ NSArray<NSString *> *DocumentStartScripts(BrowserTabController *controller,
     NSString *start = BrowserPageScripts.pageStartScript;
     if (start.length > 0) {
       [scripts addObject:start];
+    }
+    if (!controller.usesEphemeralRequestContext) {
+      [scripts addObject:BrowserProtocolHandlers.pageScript];
     }
     NSURLComponents *components = [NSURLComponents componentsWithString:frameURL];
     if ([components.host isEqualToString:@"chromewebstore.google.com"]) {

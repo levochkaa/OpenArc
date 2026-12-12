@@ -222,6 +222,29 @@ void oa_settings_set_default_browser(void) {
   }
 }
 
+/// Settings ▸ Links' opt-in: on, the app opens `mailto:` links; off, Mail takes them back if the app had them.
+void oa_settings_set_email_app(bool on) {
+  @autoreleasepool {
+    NSWorkspace* workspace = NSWorkspace.sharedWorkspace;
+    NSURL* app = NSBundle.mainBundle.bundleURL.URLByStandardizingPath;
+    if (on) {
+      [workspace setDefaultApplicationAtURL:app
+                       toOpenURLsWithScheme:@"mailto"
+                          completionHandler:^(NSError* _Nullable __unused error) {
+                          }];
+      return;
+    }
+    NSURL* current = [workspace URLForApplicationToOpenURL:[NSURL URLWithString:@"mailto:"]];
+    NSURL* mail = [workspace URLForApplicationWithBundleIdentifier:@"com.apple.mail"];
+    if (mail && [current.URLByStandardizingPath isEqual:app]) {
+      [workspace setDefaultApplicationAtURL:mail
+                       toOpenURLsWithScheme:@"mailto"
+                          completionHandler:^(NSError* _Nullable __unused error) {
+                          }];
+    }
+  }
+}
+
 /// A folder the person picks in an open panel that starts at `start`, or NULL when they cancel. Runs its own loop.
 char* oa_settings_choose_directory(const char* start, const char* prompt) {
   @autoreleasepool {

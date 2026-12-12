@@ -57,6 +57,37 @@ pub fn is_default() -> bool {
     choice.is_some_and(|choice| choice.eq_ignore_ascii_case(&format!("{}HTML", app_id())))
 }
 
+/// Settings ▸ Links' opt-in: on, OpenArc's Default apps registration offers it for `mailto:` (its HTML class
+/// opens links) and Default apps opens at its page, where the person picks it for email; off, the offer goes.
+pub fn set_email_app(on: bool) {
+    use windows_sys::Win32::System::Registry::{
+        HKEY, KEY_SET_VALUE, REG_SZ, RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegSetValueExW,
+    };
+    if !registered() {
+        return;
+    }
+    let key = wide(&format!("Software\\Clients\\StartMenuInternet\\{}\\Capabilities\\URLAssociations", app_id()));
+    let name = wide("mailto");
+    let mut handle: HKEY = std::ptr::null_mut();
+    // SAFETY: NUL-terminated names; the key opened is closed below.
+    if unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, key.as_ptr(), 0, KEY_SET_VALUE, &mut handle) } != 0 {
+        return;
+    }
+    if on {
+        let value = wide(&format!("{}HTML", app_id()));
+        // SAFETY: a NUL-terminated UTF-16 value of the given byte length.
+        unsafe { RegSetValueExW(handle, name.as_ptr(), 0, REG_SZ, value.as_ptr().cast(), (value.len() * 2) as u32) };
+    } else {
+        // SAFETY: an open key and a NUL-terminated name.
+        unsafe { RegDeleteValueW(handle, name.as_ptr()) };
+    }
+    // SAFETY: the key opened above.
+    unsafe { RegCloseKey(handle) };
+    if on {
+        make_default();
+    }
+}
+
 /// Opens Default apps at OpenArc's page, where the person makes it the browser.
 pub fn make_default() {
     let target = format!("ms-settings:defaultapps?registeredAppUser={}", app_id());

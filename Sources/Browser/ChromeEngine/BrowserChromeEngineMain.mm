@@ -44,6 +44,9 @@ void* gChromeEngineHandle = nullptr;
 /// the app and stops the navigation; other addresses get the app's own page for the host.
 NSString* SchemePage(NSString* urlString, NSInteger* statusCode) {
   NSString* host = [NSURLComponents componentsWithString:urlString].host.lowercaseString ?: @"";
+  if ([BrowserProtocolHandlers takeHandoff:urlString]) {
+    return nil;
+  }
   if ([host isEqualToString:@"share"]) {
     dispatch_async(dispatch_get_main_queue(), ^{
       [NSNotificationCenter.defaultCenter postNotificationName:BrowserShareLinkEvents.open

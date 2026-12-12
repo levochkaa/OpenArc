@@ -785,7 +785,8 @@ pub(super) fn route_link(url: String, target: Option<gpui::WindowHandle<BrowserW
         super::windows::open_share_link(id, cx);
         return;
     }
-    let mut url = url;
+    // An email link from another app opens the site the person chose for email links.
+    let mut url = crate::protocol_handlers::target(&url).unwrap_or(url);
     let web = |url: &str| {
         let lower = url.to_ascii_lowercase();
         lower.starts_with("http:") || lower.starts_with("https:")
@@ -850,6 +851,39 @@ pub(super) fn route_link(url: String, target: Option<gpui::WindowHandle<BrowserW
     }
     front.update(cx, |this, window, cx| this.open_link_in_new_tab(&url, window, cx)).ok();
     bring_forward(front, activate, cx);
+}
+
+/// A page asked to open a scheme's links (`protocol_handlers`): the front window asks, and Allow keeps the site.
+/// Private windows ask nothing, as their pages keep nothing.
+pub(crate) fn ask_protocol_handler(
+    handler: openarc_core::protocol_handlers::CoreProtocolHandler,
+    title: String,
+    detail: String,
+    cx: &mut gpui::App,
+) {
+    let Some(front) = BrowserWindow::front_window(cx) else { return };
+    front
+        .update(cx, |this, window, cx| {
+            if this.is_incognito() {
+                return;
+            }
+            cx.spawn_in(window, async move |_, cx| {
+                use crate::ui::settings::strings::t;
+                let (allow, deny) = (t("browser.protocol_handler.allow"), t("browser.protocol_handler.deny"));
+                let question = openarc_native::Confirmation {
+                    title: &title,
+                    message: &detail,
+                    confirm: &allow,
+                    cancel: &deny,
+                    suppression: None,
+                };
+                if crate::ui::dialogs::confirm(cx, &question).await.0 {
+                    crate::protocol_handlers::allow(handler);
+                }
+            })
+            .detach();
+        })
+        .ok();
 }
 
 /// The window a link opened in comes to the front with the keyboard, except after `--no-activate`.

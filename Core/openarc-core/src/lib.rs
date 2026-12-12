@@ -48,6 +48,7 @@ pub mod preferences;
 pub mod profile_document;
 pub mod profile_settings;
 pub mod profiles;
+pub mod protocol_handlers;
 pub mod quit_warning;
 pub mod remote_projection;
 pub mod search;

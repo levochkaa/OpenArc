@@ -143,6 +143,11 @@ pub(crate) fn take_handed_over_links(cx: &mut App) {
     cx.spawn(async move |cx| {
         while let Ok((page, url)) = receiver.recv().await {
             cx.update(|cx| {
+                // A page's registerProtocolHandler call, or its link to a scheme a chosen site opens (the Mac's
+                // engine hands both over here).
+                if crate::protocol_handlers::take_handoff(&url) || crate::protocol_handlers::open_with_handler(&url) {
+                    return;
+                }
                 crate::ui::window::windows::link_handed_over(page, &url, cx);
                 match openarc_core::share::link_id(&url) {
                     Some(id) => crate::ui::window::windows::open_share_link(id, cx),

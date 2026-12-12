@@ -209,6 +209,8 @@ pub(crate) fn open_first(
     restore_additional(cx);
     crate::ui::sync::start(storage.as_ref(), cx);
     crate::ui::favicons::start_service(cx);
+    // Pages' registerProtocolHandler calls and the links their chosen sites open.
+    crate::protocol_handlers::start(cx);
     // A Shift-clicked link, which opens in Peek over its page's window unless Peek is off (the Chrome engine on
     // Windows and Linux; the Mac's layer decides on its own below).
     #[cfg(not(target_os = "macos"))]

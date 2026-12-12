@@ -197,13 +197,34 @@ static void CancelDisplayRequests(oa_page_id page) {
   return YES;
 }
 
-/// An address a frame is about to load: a web sign-in's callback (`openarc-auth://callback?…`) and a shared page's Add
-/// to OpenArc link (`openarc://share/<id>`) go to the shell, after Chrome cancelled the navigation to them.
+/// Whether the person chose a site for `scheme`'s links (`navigator.registerProtocolHandler`): the shell's list in
+/// the app's defaults, `[{scheme, url, host}]`.
+static BOOL OpenArcSiteHandlesScheme(NSString* scheme) {
+  NSString* json = [NSUserDefaults.standardUserDefaults stringForKey:@"browser.settings.protocolHandlers"];
+  NSData* data = [json dataUsingEncoding:NSUTF8StringEncoding];
+  NSArray* handlers = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+  if (![handlers isKindOfClass:NSArray.class]) {
+    return NO;
+  }
+  for (NSDictionary* handler in handlers) {
+    if ([handler isKindOfClass:NSDictionary.class] && [handler[@"scheme"] isEqual:scheme]) {
+      return YES;
+    }
+  }
+  return NO;
+}
+
+/// An address a frame is about to load: a web sign-in's callback (`openarc-auth://callback?…`), a shared page's Add
+/// to OpenArc link (`openarc://share/<id>`), a page's `registerProtocolHandler` call (`openarc://protocol-handler?…`)
+/// and a link of a scheme the person chose a site for go to the shell, after Chrome cancelled the navigation to them.
 - (BOOL)chromePage:(id)page handsOverURLString:(NSString*)urlString mainFrame:(BOOL)mainFrame {
   NSURLComponents* components = [NSURLComponents componentsWithString:urlString];
   NSString* scheme = components.scheme.lowercaseString;
-  const BOOL shareLink = [scheme isEqualToString:@"openarc"] && [components.host.lowercaseString isEqualToString:@"share"];
-  if (!g_sign_in_callback || !([scheme isEqualToString:@"openarc-auth"] || shareLink)) {
+  NSString* host = components.host.lowercaseString;
+  const BOOL shareLink = [scheme isEqualToString:@"openarc"] &&
+                         ([host isEqualToString:@"share"] || [host isEqualToString:@"protocol-handler"]);
+  const BOOL siteHandles = scheme.length > 0 && OpenArcSiteHandlesScheme(scheme);
+  if (!g_sign_in_callback || !([scheme isEqualToString:@"openarc-auth"] || shareLink || siteHandles)) {
     return NO;
   }
   const oa_page_id pageID = self.pageID;

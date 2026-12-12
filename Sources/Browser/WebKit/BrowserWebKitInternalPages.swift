@@ -56,6 +56,9 @@ import WebKit
     /// Takes an address the app handles instead of a page (the passwords page's Open Settings link): true when it
     /// did, and the navigation should stop.
     @objc static func takeAppAddress(_ urlString: String) -> Bool {
+        if BrowserProtocolHandlers.takeHandoff(urlString) {
+            return true
+        }
         guard coreIsPasswordSettingsUrl(urlString: urlString) else { return false }
         DispatchQueue.main.async {
             NotificationCenter.default.post(name: openPasswordSettings, object: nil)

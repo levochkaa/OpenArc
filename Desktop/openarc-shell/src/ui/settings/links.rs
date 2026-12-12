@@ -103,7 +103,54 @@ pub(super) fn render(
         .into_any_element(),
         controls::section(t("browser.settings.link_routes"), link_routes(view, colors, window, cx), colors)
             .into_any_element(),
+        controls::section(
+            t("browser.settings.email_links_section"),
+            vec![toggle(
+                "email-links",
+                "browser.settings.email_links_from_other_apps",
+                Some("browser.settings.email_links_from_other_apps_detail"),
+                crate::protocol_handlers::EMAIL_LINKS_KEY,
+                false,
+                colors,
+                |on, _| crate::protocol_handlers::set_email_app(on),
+            )],
+            colors,
+        )
+        .into_any_element(),
+        controls::section(t("browser.settings.protocol_handlers_section"), protocol_handlers(colors), colors)
+            .into_any_element(),
     ]
+}
+
+/// The sites the person let open a scheme's links, each with Remove (`refreshProtocolHandlers`).
+fn protocol_handlers(colors: &Colors) -> Vec<AnyElement> {
+    let handlers = crate::protocol_handlers::handlers();
+    let mut rows = vec![controls::note(t("browser.settings.protocol_handlers_detail"), colors)];
+    if handlers.is_empty() {
+        rows.push(controls::note(t("browser.settings.protocol_handlers_empty"), colors));
+    }
+    for handler in handlers {
+        let detail = super::tf(
+            "browser.settings.protocol_handler_kind",
+            &[&crate::protocol_handlers::kind(&handler.scheme)],
+        );
+        let title = handler.host.clone();
+        let button = controls::button(
+            "browser.settings.protocol-handlers.remove",
+            t("browser.settings.privacy.allowed_sites.remove"),
+            true,
+            colors,
+            move |_, cx| {
+                crate::protocol_handlers::remove(handler.clone());
+                refresh(cx);
+            },
+        );
+        rows.push(controls::keyed(
+            format!("protocol-handler-{}", rows.len()),
+            controls::row(controls::title_detail(title, Some(detail), colors), button),
+        ));
+    }
+    rows
 }
 
 /// The link rules, as Settings keeps them.

@@ -214,10 +214,30 @@ static void OpenArcOpenHandedOver(NSURL* url) {
 }
 
 /// A link another app opens with OpenArc that the shell takes: a web page, a file, or OpenArc's own (a shared Space).
+/// Whether the person chose a site for email links (`browser.settings.protocolHandlers`, `[{scheme, url, host}]`).
+static BOOL OpenArcSiteHandlesEmail(void) {
+  NSString* json = [NSUserDefaults.standardUserDefaults stringForKey:@"browser.settings.protocolHandlers"];
+  NSData* data = [json dataUsingEncoding:NSUTF8StringEncoding];
+  NSArray* handlers = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+  if (![handlers isKindOfClass:NSArray.class]) {
+    return NO;
+  }
+  for (NSDictionary* handler in handlers) {
+    if ([handler isKindOfClass:NSDictionary.class] && [handler[@"scheme"] isEqual:@"mailto"]) {
+      return YES;
+    }
+  }
+  return NO;
+}
+
 static BOOL OpenArcTakesLink(NSURL* url) {
   NSString* scheme = url.scheme.lowercaseString;
+  // An email link, once Settings ▸ Links lets OpenArc take them and a site opens them: the shell opens that site.
   return [scheme isEqualToString:@"http"] || [scheme isEqualToString:@"https"] || [scheme isEqualToString:@"file"] ||
-         [scheme isEqualToString:@"openarc"];
+         [scheme isEqualToString:@"openarc"] ||
+         ([scheme isEqualToString:@"mailto"] &&
+          [NSUserDefaults.standardUserDefaults boolForKey:@"browser.settings.opensEmailLinksFromOtherApps"] &&
+          OpenArcSiteHandlesEmail());
 }
 
 /// Takes the links the `GetURL` and `OpenDocuments` Apple events bring, from before the app finishes launching: the

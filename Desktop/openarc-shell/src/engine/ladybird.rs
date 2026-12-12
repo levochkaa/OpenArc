@@ -132,6 +132,9 @@ pub fn install_scheme_pages(open_passwords: impl Fn() + 'static) {
         })
         .unwrap_or_default();
     let provider = move |url: &str| {
+        if crate::protocol_handlers::take_handoff(url) {
+            return SchemePage::Taken;
+        }
         if is_password_settings_url(url.to_owned()) {
             open_passwords();
             return SchemePage::Taken;

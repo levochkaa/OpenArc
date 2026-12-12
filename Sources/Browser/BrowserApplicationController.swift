@@ -311,6 +311,15 @@ NSMenuDelegate, NSUserInterfaceValidations {
                 if let id { self?.openShareLink(id: id) }
             }
         }
+        // A page's navigator.registerProtocolHandler call, handed over by its page script on every engine.
+        NotificationCenter.default.addObserver(forName: BrowserProtocolHandlers.requested, object: nil, queue: .main) {
+            [weak self] note in
+            let urlString = note.userInfo?["url"] as? String
+            MainActor.assumeIsolated {
+                if let urlString { self?.askAboutProtocolHandler(handoff: urlString) }
+            }
+        }
+        BrowserProtocolHandlers.shared.openPage = { [weak self] url in self?.openAboutLink(url) }
         // openarc://passwords on WebKit and Ladybird, which have no passwords page of their own.
         NotificationCenter.default.addObserver(
             forName: BrowserWebKitInternalPages.openPasswordSettings,
@@ -538,6 +547,20 @@ NSMenuDelegate, NSUserInterfaceValidations {
         for url in urls {
             if let shareID = BrowserShareLink.id(from: url) {
                 openShareLink(id: shareID)
+            } else if let target = BrowserProtocolHandlers.shared.targetFromOtherApp(for: url) {
+                // A mailto: link from another app, once Settings let OpenArc take them, opens the chosen site.
+                openAboutLink(target)
+            } else if url.scheme?.lowercased() == "mailto" {
+                // No site takes email links any more: Mail does.
+                if let mail = NSWorkspace.shared.urlForApplication(
+                    withBundleIdentifier: BrowserProtocolHandlers.mailBundleIdentifier,
+                ) {
+                    NSWorkspace.shared.open(
+                        [url],
+                        withApplicationAt: mail,
+                        configuration: NSWorkspace.OpenConfiguration(),
+                    )
+                }
             } else {
                 openAboutLink(url)
             }
@@ -5675,6 +5698,30 @@ NSMenuDelegate, NSUserInterfaceValidations {
         self.aboutWindow = aboutWindow
         aboutWindow.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// A page asked to open a scheme's links: the person allows or refuses it on the front window's sheet.
+    private func askAboutProtocolHandler(handoff urlString: String) {
+        guard webAppConfiguration == nil, activeIncognitoWindowSession == nil,
+              let handler = BrowserProtocolHandlers.shared.request(fromHandoff: urlString)
+        else { return }
+        let alert = NSAlert()
+        alert.messageText = coreProtocolHandlerPrompt(handler: handler)
+        alert.informativeText = BrowserStrings.protocolHandlerPromptMessage(
+            kind: coreProtocolHandlerKind(scheme: handler.scheme), host: handler.host,
+        )
+        alert.addButton(withTitle: BrowserStrings.protocolHandlerAllow)
+        alert.addButton(withTitle: BrowserStrings.protocolHandlerDeny)
+        let finish = { (response: NSApplication.ModalResponse) in
+            if response == .alertFirstButtonReturn {
+                BrowserProtocolHandlers.shared.allow(handler)
+            }
+        }
+        if let window = activeBrowserWindow {
+            alert.beginSheetModal(for: window, completionHandler: finish)
+        } else {
+            finish(alert.runModal())
+        }
     }
 
     private func openAboutLink(_ url: URL) {

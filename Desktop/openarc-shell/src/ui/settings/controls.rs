@@ -186,6 +186,7 @@ pub fn badge_of(id: &str) -> Option<(&'static str, SystemColor)> {
         "little-window-any-app" => ("square.on.square", Green),
         "small-window-lifetime" => ("timer", Green),
         "peek" => ("eye.fill", Purple),
+        "email-links" => ("envelope.fill", Blue),
         "peek-other-sites" => ("arrow.up.forward.square.fill", Purple),
         "temporary-tab-lifetime" | "automatic-tab-archival" => ("archivebox.fill", Orange),
         "search-engine" => ("magnifyingglass", Blue),

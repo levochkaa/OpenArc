@@ -34,6 +34,7 @@ mod ffi {
         pub fn oa_settings_date_time(seconds_since_1970: f64) -> *mut c_char;
         pub fn oa_settings_is_default_browser() -> bool;
         pub fn oa_settings_set_default_browser();
+        pub fn oa_settings_set_email_app(on: bool);
         pub fn oa_settings_choose_directory(start: *const c_char, prompt: *const c_char) -> *mut c_char;
         pub fn oa_settings_choose_file(
             extensions: *const c_char,
@@ -337,6 +338,20 @@ pub fn set_default_browser() {
     crate::default_browser_windows::make_default();
     #[cfg(target_os = "linux")]
     crate::default_browser_linux::make_default();
+}
+
+/// Settings ▸ Links' opt-in: on, OpenArc becomes the system's handler of `mailto:` links (Windows: its Default apps
+/// page, where the person picks it); off, the system's own mail app takes them back where OpenArc had them.
+pub fn set_email_app(on: bool) {
+    #[cfg(target_os = "macos")]
+    // SAFETY: AppKit on the main thread.
+    unsafe {
+        ffi::oa_settings_set_email_app(on)
+    };
+    #[cfg(windows)]
+    crate::default_browser_windows::set_email_app(on);
+    #[cfg(target_os = "linux")]
+    crate::default_browser_linux::set_email_app(on);
 }
 
 /// A folder the person picks, starting at `start`; `None` when they cancel or where there is no panel. Runs its own

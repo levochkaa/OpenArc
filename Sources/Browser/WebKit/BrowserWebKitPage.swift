@@ -220,6 +220,7 @@ import WebKit
         Self.installUserScripts(
             in: controller,
             mediaToken: mediaToken,
+            allowsProtocolHandlers: runsBoosts,
             boosts: runsBoosts ? BrowserBoostCatalog.shared.boosts : [],
             userScripts: runsBoosts ? BrowserUserScripts.shared.scripts : [],
         )
@@ -347,6 +348,7 @@ import WebKit
     private static func installUserScripts(
         in controller: WKUserContentController,
         mediaToken: String,
+        allowsProtocolHandlers: Bool,
         boosts: [BrowserBoost],
         userScripts: [CoreUserScript],
     ) {
@@ -359,6 +361,13 @@ import WebKit
                 injectionTime: .atDocumentStart,
                 forMainFrameOnly: false,
                 in: adaptiveDarkModeWorld,
+            ))
+        }
+        if allowsProtocolHandlers {
+            controller.addUserScript(WKUserScript(
+                source: BrowserProtocolHandlers.pageScript,
+                injectionTime: .atDocumentStart,
+                forMainFrameOnly: true,
             ))
         }
         let ownScripts = [mediaObserverScript(token: mediaToken), printScript]
@@ -909,6 +918,7 @@ import WebKit
         Self.installUserScripts(
             in: webView.configuration.userContentController,
             mediaToken: mediaToken,
+            allowsProtocolHandlers: runsBoosts,
             boosts: runsBoosts ? boosts ?? BrowserBoostCatalog.shared.boosts : [],
             userScripts: runsBoosts ? userScripts ?? BrowserUserScripts.shared.scripts : [],
         )
@@ -1032,9 +1042,19 @@ extension BrowserWebKitPage: WKNavigationDelegate {
             return .cancel
         }
         let servesInternalPages = BrowserUsesWebKitEngine() != 0 && BrowserWebKitInternalPages.schemes.contains(scheme)
+        // A page's registerProtocolHandler call, handed over by its page script.
+        if scheme == "openarc", url.host?.lowercased() == "protocol-handler" {
+            if !isEphemeral {
+                _ = BrowserProtocolHandlers.takeHandoff(url.absoluteString)
+            }
+            return .cancel
+        }
         if !["http", "https", "about", "blob", "data", "file", "javascript"].contains(scheme), !servesInternalPages {
-            // Another app's link, such as mailto: or an app's own scheme.
-            if navigationAction.navigationType == .linkActivated || navigationAction.targetFrame?.isMainFrame != false {
+            // Another app's link, such as mailto: or an app's own scheme; a site the person chose for the scheme
+            // takes it first.
+            if navigationAction.navigationType == .linkActivated || navigationAction.targetFrame?.isMainFrame != false,
+               !BrowserProtocolHandlers.shared.openWithHandler(url.absoluteString)
+            {
                 NSWorkspace.shared.open(url)
             }
             return .cancel

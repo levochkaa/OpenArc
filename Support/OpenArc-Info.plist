@@ -93,6 +93,17 @@
         <string>https</string>
       </array>
     </dict>
+    <!-- Declared so Settings ▸ Links can make OpenArc the email app on request; never the default by itself. -->
+    <dict>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>CFBundleURLName</key>
+      <string>Email links</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>mailto</string>
+      </array>
+    </dict>
     <dict>
       <key>CFBundleURLName</key>
       <string>com.levochkaa.OpenArc</string>

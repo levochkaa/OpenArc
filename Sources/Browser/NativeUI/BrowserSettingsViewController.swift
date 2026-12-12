@@ -79,6 +79,7 @@ struct BrowserSettingsIcon {
         "little-window-any-app": .init("square.on.square", .systemGreen),
         "small-window-lifetime": .init("timer", .systemGreen),
         "peek": .init("eye.fill", .systemPurple),
+        "email-links": .init("envelope.fill", .systemBlue),
         "peek-other-sites": .init("arrow.up.forward.square.fill", .systemPurple),
         // Profiles
         "temporary-tab-lifetime": .init("archivebox.fill", .systemOrange),
@@ -501,6 +502,8 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
     private var shownSitePermissions = [BrowserSitePermissionDecision]()
     private let allowedSitesBody = NSStackView()
     private var shownAllowedSites: [String]?
+    private let protocolHandlersBody = NSStackView()
+    private var shownProtocolHandlers: [CoreProtocolHandler]?
     private var siteSearchFields = [(
         field: NSTextField,
         id: UUID,
@@ -588,6 +591,15 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         searchField.delegate = self
         configureAccountFields()
         configureContent()
+        if pane == .links {
+            NotificationCenter.default
+                .publisher(
+                    for: BrowserProtocolHandlers.changed,
+                    object: BrowserProtocolHandlers.shared,
+                )
+                .sink { [weak self] _ in self?.refreshProtocolHandlers() }
+                .store(in: &observations)
+        }
         observe(preferences.objectWillChange) { [weak self] in self?.syncControls() }
         observe(model.objectWillChange) { [weak self] in self?.syncControls() }
         observe(shortcutStore.objectWillChange) { [weak self] in self?.refreshShortcuts() }
@@ -746,6 +758,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         refreshAgentApprovals()
         refreshChatAccount()
         refreshAllowedSites()
+        refreshProtocolHandlers()
         for (profile, button) in profileDeleteButtons {
             let isClosed = canDeleteProfile(profile)
             button.isEnabled = profile.id != currentProfileID && profile.id != profileBackupInProgressID && !profile
@@ -1433,8 +1446,56 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                 ),
             ]),
             section(BrowserStrings.settingsLinkRoutesTitle, body: linkRoutesBody),
+            section(BrowserStrings.settingsEmailLinksSection, rows: [
+                toggle(
+                    "email-links",
+                    BrowserStrings.settingsEmailLinksFromOtherApps,
+                    detail: BrowserStrings.settingsEmailLinksFromOtherAppsDetail,
+                    get: { BrowserProtocolHandlers.shared.opensEmailLinksFromOtherApps },
+                    set: { BrowserProtocolHandlers.shared.setOpensEmailLinksFromOtherApps($0) },
+                ),
+            ]),
+            section(BrowserStrings.settingsProtocolHandlersSection, body: protocolHandlersBody),
         ])
         refreshLinkRoutes()
+        refreshProtocolHandlers()
+    }
+
+    /// The sites the person let open a scheme's links, the default for each scheme first, each with Remove.
+    private func refreshProtocolHandlers() {
+        guard pane == .links else { return }
+        let handlers = BrowserProtocolHandlers.shared.handlers
+        guard handlers != shownProtocolHandlers else { return }
+        shownProtocolHandlers = handlers
+        let detail = BrowserNativeControls.label(
+            BrowserStrings.settingsProtocolHandlersDetail,
+            size: 12,
+            color: .secondaryLabelColor,
+            wraps: true,
+        )
+        let rows = handlers.map { handler -> NSView in
+            let remove = BrowserActionButton(BrowserStrings.settingsAllowedSitesRemove) {
+                BrowserProtocolHandlers.shared.remove(handler)
+            }
+            remove.setAccessibilityIdentifier("browser.settings.protocol-handlers.remove")
+            return row(
+                label: titleDetail(
+                    handler.host,
+                    detail: BrowserStrings.settingsProtocolHandlerKind(coreProtocolHandlerKind(scheme: handler.scheme)),
+                ),
+                control: remove,
+            )
+        }
+        let empty = BrowserNativeControls.label(
+            BrowserStrings.settingsProtocolHandlersEmpty,
+            size: 12,
+            color: .secondaryLabelColor,
+        )
+        replaceRows(
+            [BrowserNativeControls.padded(detail, vertical: 8)]
+                + (rows.isEmpty ? [BrowserNativeControls.padded(empty, vertical: 8)] : rows),
+            in: protocolHandlersBody,
+        )
     }
 
     // MARK: Link routes

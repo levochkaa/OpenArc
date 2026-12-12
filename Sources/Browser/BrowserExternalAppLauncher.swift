@@ -23,16 +23,19 @@ import AppKit
 
     // MARK: Private
 
+    private let handlers: BrowserProtocolHandlers
     private let appURL: @MainActor (URL) -> URL?
     private let open: @MainActor (URL) -> Void
     private let now: @MainActor () -> Date
     private var lastOpenedAt = [ObjectIdentifier?: Date]()
 
     init(
+        handlers: BrowserProtocolHandlers = .shared,
         appURL: @escaping @MainActor (URL) -> URL? = { NSWorkspace.shared.urlForApplication(toOpen: $0) },
         open: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) },
         now: @escaping @MainActor () -> Date = Date.init,
     ) {
+        self.handlers = handlers
         self.appURL = appURL
         self.open = open
         self.now = now
@@ -41,8 +44,12 @@ import AppKit
     /// Whether `urlString` belongs to an app other than the browser.
     @objc func handles(_ urlString: String) -> Bool {
         guard let url = URL(string: urlString), let scheme = url.scheme?.lowercased(),
-              !Self.browserSchemes.contains(scheme), let app = appURL(url)
+              !Self.browserSchemes.contains(scheme)
         else { return false }
+        if handlers.target(for: url) != nil {
+            return true
+        }
+        guard let app = appURL(url) else { return false }
         return app.standardizedFileURL != Bundle.main.bundleURL.standardizedFileURL
     }
 
@@ -55,6 +62,10 @@ import AppKit
             return
         }
         lastOpenedAt[key] = time
+        // A site the person chose for the scheme (`registerProtocolHandler`) opens it in a tab.
+        if handlers.openWithHandler(urlString) {
+            return
+        }
         open(url)
     }
 }
