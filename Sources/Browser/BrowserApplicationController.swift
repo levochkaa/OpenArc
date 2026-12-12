@@ -992,7 +992,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
     }
 
     public func copySelectedTabLinkAsMarkdown(_: Any?) {
-        activeChromeModel?.copyCurrentURLWithNote(asMarkdown: true)
+        copyCurrentURL(asMarkdown: true)
     }
 
     public func copySelectedTextAsQuoteLink(_: Any?) {
@@ -1164,12 +1164,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
     }
 
     public func copySelectedTabLink(_: Any?) {
-        // A card or small window with the keyboard copies its own page.
-        if let panel = NSApp.keyWindow as? BrowserPeekPanel, panel.canCopyLink {
-            panel.copyLink()
-            return
-        }
-        activeChromeModel?.copyCurrentURLWithNote()
+        copyCurrentURL(asMarkdown: false)
     }
 
     public func findInPage(_: Any?) {
@@ -1386,8 +1381,8 @@ NSMenuDelegate, NSUserInterfaceValidations {
         case #selector(printCurrentPage(_:)):
             if focusedNavigablePanel?.onPrint != nil { return true }
             return activeChromeModel?.canPrintPage ?? false
-        case #selector(copySelectedTabLink(_:)):
-            if (NSApp.keyWindow as? BrowserPeekPanel)?.canCopyLink == true { return true }
+        case #selector(copySelectedTabLink(_:)), #selector(copySelectedTabLinkAsMarkdown(_:)):
+            if let panel = NSApp.keyWindow as? BrowserPeekPanel { return panel.canCopyLink }
             return activeChromeModel?.canCopySelectedTabLink ?? false
         case #selector(findInPage(_:)):
             return focusedArchiveWindowController != nil || focusedFindablePanel != nil
@@ -1540,8 +1535,6 @@ NSMenuDelegate, NSUserInterfaceValidations {
             return activeChromeModel?.supportsSpaces ?? false
         case #selector(revealCurrentTab(_:)):
             return activeChromeModel?.canRevealSelectedTab ?? false
-        case #selector(copySelectedTabLinkAsMarkdown(_:)):
-            return activeChromeModel?.canCopySelectedTabLink ?? false
         case #selector(copySelectedTextAsQuoteLink(_:)):
             return activeChromeModel?.canCopySelectedTextAsQuoteLink ?? false
         case #selector(viewDownloads(_:)):
@@ -1664,6 +1657,14 @@ NSMenuDelegate, NSUserInterfaceValidations {
     func searchSmallWindowAddress(_ sender: Any?) {
         guard let panel = (sender as? BrowserPeekPanel) ?? focusedSmallWindow else { return }
         _ = presentSmallWindowSearch(in: panel, initialQuery: panel.addressForEditing)
+    }
+
+    @discardableResult private func copyCurrentURL(asMarkdown: Bool) -> Bool {
+        // A blank panel has no link. Never copy the tab behind it.
+        if let panel = NSApp.keyWindow as? BrowserPeekPanel {
+            return panel.copyLink(asMarkdown: asMarkdown)
+        }
+        return activeChromeModel?.copyCurrentURLWithNote(asMarkdown: asMarkdown) ?? false
     }
 
     @discardableResult private func presentWhatsNew() -> Bool {
@@ -3898,14 +3899,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
             printCurrentPage(nil)
             return true
         case .copyLink:
-            if let panel = NSApp.keyWindow as? BrowserPeekPanel, panel.canCopyLink {
-                return panel.copyLink()
-            }
-            guard activeChromeModel?.canCopySelectedTabLink ?? false else {
-                return false
-            }
-
-            return activeChromeModel?.copyCurrentURLWithNote() ?? false
+            return copyCurrentURL(asMarkdown: false)
         case .findInPage:
             if let archive = focusedArchiveWindowController {
                 archive.archiveController.focusSearch()
@@ -4062,7 +4056,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
             command == .selectNextSpace ? model.selectNextSpace() : model.selectPreviousSpace()
             return true
         case .copyLinkAsMarkdown:
-            return activeChromeModel?.copyCurrentURLWithNote(asMarkdown: true) ?? false
+            return copyCurrentURL(asMarkdown: true)
         case .copyLinkAsQuote:
             guard activeChromeModel?.canCopySelectedTextAsQuoteLink == true else { return false }
             copySelectedTextAsQuoteLink(nil)

@@ -133,11 +133,8 @@ import Combine
     let openInButton = BrowserPeekOpenInButton()
     /// "Copied Current URL" with Share, after Copy Link.
     let copiedToast = BrowserCaptureToastView()
-    /// Where Copy Link writes; tests give the panel a private pasteboard.
-    var pasteboard = NSPasteboard.general
     /// The address of the link under the pointer, at the page's bottom left.
     let linkStatus = BrowserLinkStatusView()
-
     /// The bar New Tab shows over the small window's page, if any.
     private(set) var searchBar: BrowserCommandBarNSView?
 
@@ -146,6 +143,9 @@ import Combine
 
     /// The small window's Space picker, over the top right, as Open in's chevron shows it.
     private(set) var spacePicker: BrowserPeekSpacePicker?
+
+    /// Where Copy Link writes; tests give the panel a private pasteboard.
+    private let pasteboard: NSPasteboard
 
     private var spacePickerMonitor: Any?
 
@@ -213,7 +213,8 @@ import Combine
         isStandalone && NSApp.target(forAction: Self.searchAddressAction, to: nil, from: self) != nil
     }
 
-    private init(contentRect: NSRect, standalone: Bool) {
+    init(contentRect: NSRect, standalone: Bool, pasteboard: NSPasteboard = .general) {
+        self.pasteboard = pasteboard
         self.isStandalone = standalone
         super.init(
             contentRect: contentRect,
@@ -810,11 +811,13 @@ import Combine
 
     /// Copy Link and Copy URL: the page's address, with the same note as in a
     /// browser window at the card's top right.
-    @discardableResult @objc func copyLink() -> Bool {
+    @discardableResult func copyLink(asMarkdown: Bool = false) -> Bool {
         guard canCopyLink else { return false }
+        let address = BrowserTrackingParameters.cleaned(currentURLString)
+        let text = asMarkdown ? BrowserMarkdownLink.text(title: title, urlString: address) : address
         pasteboard.clearContents()
-        pasteboard.setString(currentURLString, forType: .string)
-        if let url = URL(string: currentURLString) {
+        guard pasteboard.setString(text, forType: .string) else { return false }
+        if let url = URL(string: address) {
             // In the small window's colors, like its bar.
             let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             copiedToast.isDark = dark

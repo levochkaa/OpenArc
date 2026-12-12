@@ -1257,10 +1257,7 @@ NSArray<NSDictionary<NSString *, id> *> *PageContextMenuItems(NSDictionary<NSStr
 }
 
 - (void)webKitPageDidChangeTitle:(id<BrowserPeerPage>)page {
-  BrowserPeekPanel *panel = self.panel;
-  if (panel.isStandalone) {
-    panel.title = page.title;
-  }
+  self.panel.title = page.title ?: @"";
 }
 
 - (void)webKitPageDidChangeURL:(id<BrowserPeerPage>)page {

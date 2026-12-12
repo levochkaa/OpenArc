@@ -91,9 +91,38 @@ import Testing
         #expect(!panel.canStepThroughFindMatches)
     }
 
+    @Test(arguments: [false, true]) func copyUsesThePanelsOwnCleanLinkAndTitle(standalone: Bool) {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let panel = BrowserPeekPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 820, height: 640),
+            standalone: standalone,
+            pasteboard: pasteboard,
+        )
+        defer { panel.close() }
+        panel.update(urlString: "https://child.test/(one)?utm_source=test&keep=2#ok")
+        panel.title = "Page [one]"
+        #expect(panel.copyLink())
+        #expect(pasteboard.string(forType: .string) == "https://child.test/(one)?keep=2#ok")
+        #expect(panel.copyLink(asMarkdown: true))
+        #expect(pasteboard.string(forType: .string) == #"[Page \[one\]](https://child.test/%28one%29?keep=2#ok)"#)
+
+        let count = pasteboard.changeCount
+        panel.update(urlString: "about:blank")
+        #expect(!panel.copyLink())
+        #expect(!panel.copyLink(asMarkdown: true))
+        #expect(pasteboard.changeCount == count)
+    }
+
     @Test func theSmallWindowBarNamesTheSpaceItOpensIn() throws {
-        let panel = BrowserPeekPanel.presentStandalone()
-        defer { panel.dismiss() }
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let panel = BrowserPeekPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 820, height: 640),
+            standalone: true,
+            pasteboard: pasteboard,
+        )
+        defer { panel.close() }
         panel.spacesProvider = {
             [
                 BrowserPeekSpace(id: "a", title: "Home", systemImageName: "house"),
@@ -113,10 +142,7 @@ import Testing
             "Copy Link's tooltip names its keys",
         )
 
-        panel.update(urlString: "https://example.com/a")
-        let pasteboard = NSPasteboard.withUniqueName()
-        defer { pasteboard.releaseGlobally() }
-        panel.pasteboard = pasteboard
+        panel.update(urlString: "https://example.com/a?utm_source=test")
         panel.copyLinkButton.performClick(nil)
         #expect(pasteboard.string(forType: .string) == "https://example.com/a")
         #expect(!panel.copiedToast.isHidden, "Copying shows the note")
