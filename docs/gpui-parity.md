@@ -2408,7 +2408,11 @@ the laptop, which took the front. The full run then passed 164 of 166 (only the 
 `--engine=webkit` 50 of 50 (2026-12-12). A full Linux run the same day passed 159 of 159 (Chrome engine and Ladybird)
 and `--engine=webkit` 49 of 49. Chrome on Linux had kept its crash reports in `~/.config/chromium/Crash Reports`
 whatever `--user-data-dir` said; `openarc` now passes `--breakpad-dump-location`, so they stay in the engine's profile
-(`Chrome/Crash Reports`) and nothing is written outside OpenArc's folder. The release scripts' local packages install and start: the .deb in a Debian container (the sandbox
+(`Chrome/Crash Reports`) and nothing is written outside OpenArc's folder. The shell's own shortcut labels (tooltips'
+key caps, the floating and page menus, the small window's Open in, the welcome's tips, Ask on Page, the capture hint,
+Settings ▸ Shortcuts) showed the Mac's glyphs on Windows and Linux; they read "Ctrl+Shift+O" there now, Ctrl, Alt, Shift
+then the key (`ui/shortcut_text.rs`; Linux's page menus had written "Shift+Ctrl+C"), and the Mac's stay as they were.
+The release scripts' local packages install and start: the .deb in a Debian container (the sandbox
 setuid, the window on Xvfb, removed cleanly), the AppImage in clean `ubuntu:24.04` and `fedora:45` containers with
 the libraries a desktop has (mounted through FUSE, run as a user with a fresh profile: the main window, the welcome and
 a link's small window with its page drawn; Ctrl+Q quit with status 0, every process ended within seconds and the mount
