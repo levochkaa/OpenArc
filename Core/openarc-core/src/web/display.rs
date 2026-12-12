@@ -33,6 +33,24 @@ pub fn url_display_string(url: String) -> Option<String> {
     Some(display_host.to_owned())
 }
 
+/// A local file's name for an untitled tab. The address field keeps the full URL.
+pub fn file_tab_title(url: &str) -> Option<String> {
+    if !url.get(..5)?.eq_ignore_ascii_case("file:") {
+        return None;
+    }
+    let path = UrlComponents::parse(url)?.percent_encoded_path();
+    let name = path.trim_end_matches('/').rsplit('/').next().filter(|name| !name.is_empty())?;
+    super::components::percent_decode(name, b"/")
+}
+
+#[test]
+fn file_titles_use_the_last_component_without_the_fragment() {
+    assert_eq!(file_tab_title("file:///C:/a/Report%202026.pdf#page=3").as_deref(), Some("Report 2026.pdf"));
+    assert_eq!(file_tab_title("file:///tmp/%C3%A9%23.html?q=a").as_deref(), Some("é#.html"));
+    assert_eq!(file_tab_title("https://example.com/a.pdf"), None);
+    assert_eq!(file_tab_title("file:///"), None);
+}
+
 /// The whole address with a leading `www.` left out of the host, or `None` for a blank address.
 #[uniffi::export(name = "core_url_full_display_string")]
 pub fn url_full_display_string(url: String) -> Option<String> {

@@ -88,8 +88,9 @@ impl BrowserWindow {
         .detach();
     }
 
-    /// A link from elsewhere: a new tab, shown.
+    /// Show the incoming tab even when an empty window opened with its command bar up.
     fn open_link_in_new_tab(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_command_bar(cx);
         self.session.open_tab(url);
         self.show_current_tab(window, cx);
         self.focus_page(window, cx);

@@ -1613,6 +1613,10 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   `OpenDocuments` Apple events from `applicationWillFinishLaunching` on (before GPUI's delegate, and on the Chrome
   engine before any delegate) and keeps links until its first window opens them (`page_tools::capture_launch_links`;
   `link-starts-app` 0.3 %, both copies quit and started with the link, 2026-12-10; it was lost before).
+  Files opened from Finder or the Dock use the same new-tab path. Both Mac interfaces register HTML and XHTML as
+  web pages and OpenArc as an alternate PDF viewer. Make Default requests saved pages without changing the PDF
+  viewer. Linux desktop entries also offer PDF under Open With. Untitled file tabs show the decoded filename and
+  keep the full URL in the address bar.
 - Dragging the address out of the address row (`BrowserPageLinkDrag`). GPUI: past 4 pt the window starts an AppKit
   dragging session with the page's link, title and recorded icon in the same capsule; a click still opens the
   command bar.

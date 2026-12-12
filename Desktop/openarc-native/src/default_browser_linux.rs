@@ -9,6 +9,9 @@ pub const DESKTOP_FILE: &str = "openarc.desktop";
 
 const TYPES: &[&str] = &["x-scheme-handler/http", "x-scheme-handler/https", "text/html", "application/xhtml+xml"];
 
+/// Types the desktop file opens without becoming their default: PDFs show up under Open With.
+const OTHER_TYPES: &[&str] = &["application/pdf", "x-scheme-handler/openarc"];
+
 fn home() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
 }
@@ -166,11 +169,12 @@ fn desktop_entry(program: &Path) -> String {
     format!(
         "[Desktop Entry]\nVersion=1.5\nType=Application\nName=OpenArc\nGenericName=Web Browser\nComment=Browse the web\n\
          Exec={quoted} %U\nIcon=openarc\nTerminal=false\nCategories=Network;WebBrowser;\n\
-         MimeType={};x-scheme-handler/openarc;\nStartupNotify=true\nStartupWMClass=openarc\n\
+         MimeType={};{};\nStartupNotify=true\nStartupWMClass=openarc\n\
          Actions=new-window;new-private-window;\n\n\
          [Desktop Action new-window]\nName=New Window\nExec={quoted} --new-window\n\n\
          [Desktop Action new-private-window]\nName=New Incognito Window\nExec={quoted} --incognito\n",
-        TYPES.join(";")
+        TYPES.join(";"),
+        OTHER_TYPES.join(";")
     )
 }
 
@@ -259,5 +263,17 @@ mod tests {
         let entry = desktop_entry(Path::new("/home/a b/Web \"Browser\"$.AppImage"));
         assert!(entry.contains("Exec=\"/home/a b/Web \\\"Browser\\\"\\$.AppImage\" %U\n"), "{entry}");
         assert!(entry.contains("StartupWMClass=openarc"));
+        assert!(entry.contains(
+            "MimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;application/xhtml+xml;application/pdf;\
+             x-scheme-handler/openarc;\n"
+        ));
+    }
+
+    #[test]
+    fn becoming_the_default_browser_keeps_the_pdf_viewer() {
+        let old = "[Default Applications]\napplication/pdf=viewer.desktop;\n";
+        let written = with_defaults(old, DESKTOP_FILE);
+        assert_eq!(default_in(&written, "application/pdf").as_deref(), Some("viewer.desktop"));
+        assert!(!with_defaults("", DESKTOP_FILE).contains("application/pdf"));
     }
 }

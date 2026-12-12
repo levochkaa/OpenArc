@@ -176,21 +176,49 @@ char* oa_settings_date_time(double seconds_since_1970) {
 /// Whether the app opens web links, as the system's default browser.
 bool oa_settings_is_default_browser(void) {
   @autoreleasepool {
-    NSURL* handler = [NSWorkspace.sharedWorkspace URLForApplicationToOpenURL:[NSURL URLWithString:@"https://"]];
-    return handler && [[NSBundle bundleWithURL:handler].bundleIdentifier isEqual:NSBundle.mainBundle.bundleIdentifier];
+    for (NSString* scheme in @[ @"http", @"https" ]) {
+      NSURL* url = [NSURL URLWithString:[scheme stringByAppendingString:@"://openarc.default-handler-check"]];
+      NSURL* handler = [NSWorkspace.sharedWorkspace URLForApplicationToOpenURL:url];
+      if (!handler || ![[NSBundle bundleWithURL:handler].bundleIdentifier isEqual:NSBundle.mainBundle.bundleIdentifier]) {
+        return false;
+      }
+    }
+    return true;
   }
 }
 
 /// Asks the system to make the app the default browser; macOS confirms it with the person.
 void oa_settings_set_default_browser(void) {
   @autoreleasepool {
-    NSURL* app = NSBundle.mainBundle.bundleURL;
-    for (NSString* scheme in @[ @"http", @"https" ]) {
-      [NSWorkspace.sharedWorkspace setDefaultApplicationAtURL:app
-                                         toOpenURLsWithScheme:scheme
-                                            completionHandler:^(NSError* _Nullable __unused error) {
-                                            }];
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"--no-activate"]) {
+      return;
     }
+    NSURL* app = NSBundle.mainBundle.bundleURL;
+    NSWorkspace* workspace = NSWorkspace.sharedWorkspace;
+    dispatch_group_t pending = dispatch_group_create();
+    for (NSString* scheme in @[ @"http", @"https" ]) {
+      dispatch_group_enter(pending);
+      [workspace setDefaultApplicationAtURL:app
+                      toOpenURLsWithScheme:scheme
+                         completionHandler:^(NSError* _Nullable __unused error) {
+                           dispatch_group_leave(pending);
+                         }];
+    }
+    // Only ask for saved pages if the person accepted both web schemes.
+    dispatch_group_notify(pending, dispatch_get_main_queue(), ^{
+      if (!oa_settings_is_default_browser()) {
+        return;
+      }
+      for (NSString* type in @[ @"public.html", @"public.xhtml" ]) {
+        UTType* contentType = [UTType typeWithIdentifier:type];
+        if (contentType) {
+          [workspace setDefaultApplicationAtURL:app
+                              toOpenContentType:contentType
+                              completionHandler:^(NSError* _Nullable __unused error) {
+                              }];
+        }
+      }
+    });
   }
 }
 

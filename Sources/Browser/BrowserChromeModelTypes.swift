@@ -62,11 +62,11 @@ extension BrowserChromeModel {
                 return trimmedTitle
             }
 
-            if
-                let url = URL(string: urlString),
-                let host = url.host,
-                !host.isEmpty
-            {
+            guard let url = URL(string: urlString) else { return BrowserStrings.newTabTitle }
+            if url.isFileURL, !url.lastPathComponent.isEmpty, url.lastPathComponent != "/" {
+                return url.lastPathComponent
+            }
+            if let host = url.host, !host.isEmpty {
                 return BrowserURLDisplayFormatter.hostDisplayString(forHost: host)
             }
 

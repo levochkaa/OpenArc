@@ -3,6 +3,7 @@
 import CoreServices
 import Foundation
 import Testing
+import UniformTypeIdentifiers
 
 @Test func defaultBrowserServiceIsDefaultOnlyWhenAllWebSchemesUseTheAppBundleIdentifier() {
     let service = BrowserDefaultBrowserService(
@@ -46,9 +47,24 @@ import Testing
             requests.append((scheme: scheme, bundleIdentifier: bundleIdentifier))
             return scheme == "http" ? noErr : -1
         },
+        defaultViewerSetter: { _ in Issue.record("pages stay with their app while a scheme failed") },
     )
 
     #expect(!service.setAsDefaultBrowser())
     #expect(requests.map(\.scheme) == ["http", "https"])
     #expect(requests.map(\.bundleIdentifier) == ["com.example.Browser", "com.example.Browser"])
+}
+
+@Test func defaultBrowserServiceOpensSavedPagesOnceEverySchemeIsSet() {
+    var contentTypes = [String]()
+    let service = BrowserDefaultBrowserService(
+        bundleIdentifier: "com.example.Browser",
+        schemes: ["http", "https"],
+        defaultHandlerLookup: { _ in nil },
+        defaultHandlerSetter: { _, _ in noErr },
+        defaultViewerSetter: { contentTypes.append($0.identifier) },
+    )
+
+    #expect(service.setAsDefaultBrowser())
+    #expect(contentTypes == ["public.html", "public.xhtml"])
 }

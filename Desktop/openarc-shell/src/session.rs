@@ -124,6 +124,7 @@ impl Tab {
             |value: &Option<String>| value.as_deref().map(str::trim).filter(|text| !text.is_empty()).map(str::to_owned);
         named(&self.record.user_title_override)
             .or_else(|| named(&self.record.page_title))
+            .or_else(|| openarc_core::web::display::file_tab_title(self.url()))
             .or_else(|| url_display_string(self.record.url_string.clone()).filter(|text| !text.is_empty()))
             .unwrap_or_else(|| NEW_TAB_TITLE.to_owned())
     }
@@ -2397,6 +2398,18 @@ mod tests {
         assert!(storage.archived("", 10).is_empty());
         let saved = storage.load().unwrap().unwrap();
         assert!(saved.tabs.iter().any(|tab| tab.id.as_deref() == Some(id.as_str())));
+    }
+
+    #[test]
+    fn untitled_file_tabs_show_the_name_and_keep_the_full_address() {
+        let mut session = Session::new(None);
+        let url = "file:///tmp/Report%202026.pdf#page=3";
+        let id = session.open_page_tab(url, true);
+        let tab = session.tab_mut(&id).unwrap();
+        assert_eq!(tab.display_title(), "Report 2026.pdf");
+        assert_eq!(tab.display_url(), url);
+        tab.record.page_title = Some("Annual report".into());
+        assert_eq!(tab.display_title(), "Annual report");
     }
 
     #[test]

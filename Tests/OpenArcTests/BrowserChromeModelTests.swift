@@ -3572,3 +3572,17 @@ private enum BrowserChromeModelTestError: Error {
     #expect(!model.canEditBoost, "Incognito pages run and edit no Boosts")
     #expect(!model.isCommandBarActionAvailable(.viewDownloads))
 }
+
+/// A file opened from Finder without a title of its own, as a PDF in WebKit, goes by its name, not New Tab.
+@Test func aFileWithoutATitleGoesByItsName() {
+    var tab = BrowserChromeModel.Tab(
+        id: "a", syncID: "a", spaceID: "s", title: "", urlString: "file:///Users/someone/Report%202026.pdf#page=3",
+    )
+    #expect(tab.displayTitle == "Report 2026.pdf")
+    tab.title = "Annual report"
+    #expect(tab.displayTitle == "Annual report")
+    tab.userTitleOverride = "Mine"
+    #expect(tab.displayTitle == "Mine")
+    let page = BrowserChromeModel.Tab(id: "b", syncID: "b", spaceID: "s", title: "", urlString: "https://example.com/")
+    #expect(page.displayTitle == "example.com")
+}

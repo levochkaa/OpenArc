@@ -3,15 +3,19 @@
 import AppKit
 import CoreServices
 import Foundation
+import UniformTypeIdentifiers
 
 struct BrowserDefaultBrowserService {
     // MARK: Internal
 
     typealias DefaultHandlerLookup = (_ scheme: String) -> String?
     typealias DefaultHandlerSetter = (_ scheme: String, _ bundleIdentifier: String) -> OSStatus
+    typealias DefaultViewerSetter = (_ contentType: UTType) -> Void
 
     static let defaultBundleIdentifier = "com.levochkaa.OpenArc"
     static let webURLSchemes = ["http", "https"]
+    /// Pages saved to disk open in the default browser too, as the system's own browser picker sets them.
+    static let webPageContentTypes: [UTType] = [.html, UTType("public.xhtml")].compactMap(\.self)
 
     let bundleIdentifier: String
 
@@ -20,6 +24,7 @@ struct BrowserDefaultBrowserService {
     private let schemes: [String]
     private let defaultHandlerLookup: DefaultHandlerLookup
     private let defaultHandlerSetter: DefaultHandlerSetter
+    private let defaultViewerSetter: DefaultViewerSetter
 
     var isDefaultBrowser: Bool {
         schemes.allSatisfy { scheme in
@@ -34,11 +39,13 @@ struct BrowserDefaultBrowserService {
             .defaultHandlerBundleIdentifier(for:),
         defaultHandlerSetter: @escaping DefaultHandlerSetter = BrowserDefaultBrowserService
             .setDefaultHandler(for:bundleIdentifier:),
+        defaultViewerSetter: @escaping DefaultViewerSetter = BrowserDefaultBrowserService.setDefaultViewer(for:),
     ) {
         self.bundleIdentifier = bundleIdentifier
         self.schemes = schemes
         self.defaultHandlerLookup = defaultHandlerLookup
         self.defaultHandlerSetter = defaultHandlerSetter
+        self.defaultViewerSetter = defaultViewerSetter
     }
 
     private static func defaultHandlerBundleIdentifier(for scheme: String) -> String? {
@@ -61,6 +68,11 @@ struct BrowserDefaultBrowserService {
         return LSSetDefaultHandlerForURLScheme(scheme as CFString, bundleIdentifier as CFString)
     }
 
+    private static func setDefaultViewer(for contentType: UTType) {
+        guard BrowserWindowPresentation.current.activatesApplication else { return }
+        NSWorkspace.shared.setDefaultApplication(at: Bundle.main.bundleURL, toOpen: contentType) { _ in }
+    }
+
     @discardableResult func setAsDefaultBrowser() -> Bool {
         var didSetEveryScheme = true
 
@@ -71,6 +83,9 @@ struct BrowserDefaultBrowserService {
             }
         }
 
+        if didSetEveryScheme {
+            Self.webPageContentTypes.forEach(defaultViewerSetter)
+        }
         return didSetEveryScheme
     }
 }
