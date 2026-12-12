@@ -221,12 +221,43 @@ pub fn make_default() {
             run("update-desktop-database", &[&applications.to_string_lossy()]);
         }
     }
-    run("xdg-settings", &["set", "default-web-browser", DESKTOP_FILE]);
-    if !is_default() || TYPES.iter().any(|mime| default_application(mime).as_deref() != Some(DESKTOP_FILE)) {
+    set_handlers(DESKTOP_FILE);
+}
+
+/// Do not collapse distinct associations into one browser when switching back.
+fn common_handler(lookup: impl Fn(&str) -> Option<String>) -> Option<String> {
+    let first = lookup(TYPES[0])?;
+    TYPES[1..].iter().all(|mime| lookup(mime).as_ref() == Some(&first)).then_some(first)
+}
+
+pub fn current_browser() -> Option<String> {
+    common_handler(default_application).filter(|name| valid_desktop_id(name))
+}
+
+fn valid_desktop_id(name: &str) -> bool {
+    name.ends_with(".desktop")
+        && !name.starts_with(['-', '.'])
+        && !name.contains(['/', ';', '='])
+        && !name.chars().any(char::is_control)
+}
+
+pub fn make_default_to(desktop_file: &str) {
+    if valid_desktop_id(desktop_file) && current_browser().as_deref() == Some(DESKTOP_FILE) {
+        set_handlers(desktop_file);
+    }
+}
+
+fn set_handlers(desktop_file: &str) {
+    run("xdg-settings", &["set", "default-web-browser", desktop_file]);
+    if current_browser().as_deref() != Some(desktop_file) {
         let file = config_home().join("mimeapps.list");
-        let text = std::fs::read_to_string(&file).unwrap_or_default();
+        let text = match std::fs::read_to_string(&file) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(_) => return,
+        };
         std::fs::create_dir_all(config_home()).ok();
-        std::fs::write(&file, with_defaults(&text, DESKTOP_FILE)).ok();
+        std::fs::write(&file, with_defaults(&text, desktop_file)).ok();
     }
 }
 
@@ -306,6 +337,21 @@ pub fn set_email_app(on: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trial_never_assumes_mixed_or_missing_handlers_were_one_browser() {
+        let browser = "example.browser.desktop";
+        assert_eq!(common_handler(|_| Some(browser.into())).as_deref(), Some(browser));
+        assert_eq!(common_handler(|mime| (mime != "text/html").then(|| browser.into())), None);
+        assert_eq!(
+            common_handler(|mime| Some(if mime == "text/html" { "editor.desktop" } else { browser }.into())),
+            None
+        );
+        assert!(valid_desktop_id(browser));
+        for bad in ["-x.desktop", "a;b.desktop", "../b.desktop", "a\nx=y.desktop", "bad"] {
+            assert!(!valid_desktop_id(bad));
+        }
+    }
 
     #[test]
     fn the_first_default_counts() {

@@ -173,21 +173,44 @@ char* oa_settings_date_time(double seconds_since_1970) {
   }
 }
 
-/// Whether the app opens web links, as the system's default browser.
+/// Switch Back needs one browser that handled both schemes before the trial.
+static NSString* OpenArcWebHandler(void) {
+  NSString* identifier = nil;
+  for (NSString* scheme in @[ @"http", @"https" ]) {
+    NSURL* url = [NSURL URLWithString:[scheme stringByAppendingString:@"://openarc.default-handler-check"]];
+    NSURL* handler = [NSWorkspace.sharedWorkspace URLForApplicationToOpenURL:url];
+    NSString* current = handler ? [NSBundle bundleWithURL:handler].bundleIdentifier : nil;
+    if (!current.length || (identifier && [identifier caseInsensitiveCompare:current] != NSOrderedSame)) {
+      return nil;
+    }
+    identifier = current;
+  }
+  return identifier;
+}
+
 bool oa_settings_is_default_browser(void) {
   @autoreleasepool {
-    for (NSString* scheme in @[ @"http", @"https" ]) {
-      NSURL* url = [NSURL URLWithString:[scheme stringByAppendingString:@"://openarc.default-handler-check"]];
-      NSURL* handler = [NSWorkspace.sharedWorkspace URLForApplicationToOpenURL:url];
-      if (!handler || ![[NSBundle bundleWithURL:handler].bundleIdentifier isEqual:NSBundle.mainBundle.bundleIdentifier]) {
-        return false;
-      }
-    }
-    return true;
+    NSString* handler = OpenArcWebHandler();
+    return handler && [handler caseInsensitiveCompare:NSBundle.mainBundle.bundleIdentifier] == NSOrderedSame;
   }
 }
 
-/// Asks the system to make the app the default browser; macOS confirms it with the person.
+char* oa_settings_current_default_browser(void) {
+  @autoreleasepool {
+    NSString* handler = OpenArcWebHandler();
+    return handler ? strdup(handler.UTF8String) : NULL;
+  }
+}
+
+static void OpenArcSetWebHandler(NSURL* app) {
+  for (NSString* scheme in @[ @"http", @"https" ]) {
+    [NSWorkspace.sharedWorkspace setDefaultApplicationAtURL:app
+                                       toOpenURLsWithScheme:scheme
+                                          completionHandler:^(NSError* _Nullable __unused error) {
+                                          }];
+  }
+}
+
 void oa_settings_set_default_browser(void) {
   @autoreleasepool {
     if ([NSProcessInfo.processInfo.arguments containsObject:@"--no-activate"]) {
@@ -241,6 +264,18 @@ void oa_settings_set_email_app(bool on) {
                        toOpenURLsWithScheme:@"mailto"
                           completionHandler:^(NSError* _Nullable __unused error) {
                           }];
+    }
+  }
+}
+
+void oa_settings_set_default_browser_to(const char* bundle_identifier) {
+  @autoreleasepool {
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"--no-activate"] || !oa_settings_is_default_browser()) {
+      return;
+    }
+    NSURL* app = [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:OpenArcString(bundle_identifier)];
+    if (app) {
+      OpenArcSetWebHandler(app);
     }
   }
 }

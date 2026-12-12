@@ -35,6 +35,8 @@ mod ffi {
         pub fn oa_settings_is_default_browser() -> bool;
         pub fn oa_settings_set_default_browser();
         pub fn oa_settings_set_email_app(on: bool);
+        pub fn oa_settings_current_default_browser() -> *mut c_char;
+        pub fn oa_settings_set_default_browser_to(bundle_identifier: *const c_char);
         pub fn oa_settings_choose_directory(start: *const c_char, prompt: *const c_char) -> *mut c_char;
         pub fn oa_settings_choose_file(
             extensions: *const c_char,
@@ -352,6 +354,32 @@ pub fn set_email_app(on: bool) {
     crate::default_browser_windows::set_email_app(on);
     #[cfg(target_os = "linux")]
     crate::default_browser_linux::set_email_app(on);
+}
+
+/// The browser that opens web links now: its bundle identifier on macOS, its desktop file on Linux; none on Windows,
+/// where only the system's Default apps changes it.
+pub fn current_default_browser() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    // SAFETY: no arguments; the answer is ours to free.
+    return take_string(unsafe { ffi::oa_settings_current_default_browser() });
+    #[cfg(target_os = "linux")]
+    return crate::default_browser_linux::current_browser();
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    None
+}
+
+/// Makes `browser` ([`current_default_browser`]'s answer from before) the default browser again; macOS confirms it
+/// with the person.
+pub fn set_default_browser_to(browser: &str) {
+    #[cfg(target_os = "macos")]
+    // SAFETY: a valid C string; AppKit on the main thread.
+    unsafe {
+        ffi::oa_settings_set_default_browser_to(c(browser).as_ptr())
+    };
+    #[cfg(target_os = "linux")]
+    crate::default_browser_linux::make_default_to(browser);
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    let _ = browser;
 }
 
 /// A folder the person picks, starting at `start`; `None` when they cancel or where there is no panel. Runs its own

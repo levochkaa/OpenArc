@@ -32,6 +32,15 @@ struct BrowserDefaultBrowserService {
         }
     }
 
+    /// The app that opens web links now, by its bundle identifier.
+    var currentDefaultBrowser: String? {
+        guard let first = schemes.first, let browser = defaultHandlerLookup(first), !browser.isEmpty,
+              schemes.dropFirst()
+                .allSatisfy({ defaultHandlerLookup($0)?.caseInsensitiveCompare(browser) == .orderedSame })
+        else { return nil }
+        return browser
+    }
+
     init(
         bundleIdentifier: String = Bundle.main.bundleIdentifier ?? BrowserDefaultBrowserService.defaultBundleIdentifier,
         schemes: [String] = BrowserDefaultBrowserService.webURLSchemes,
@@ -74,18 +83,22 @@ struct BrowserDefaultBrowserService {
     }
 
     @discardableResult func setAsDefaultBrowser() -> Bool {
+        guard setDefaultBrowser(bundleIdentifier) else { return false }
+        Self.webPageContentTypes.forEach(defaultViewerSetter)
+        return true
+    }
+
+    /// Makes `browser` the default browser again; macOS confirms it with the person.
+    @discardableResult func setDefaultBrowser(_ browser: String) -> Bool {
         var didSetEveryScheme = true
 
         for scheme in schemes {
-            let status = defaultHandlerSetter(scheme, bundleIdentifier)
+            let status = defaultHandlerSetter(scheme, browser)
             if status != noErr {
                 didSetEveryScheme = false
             }
         }
 
-        if didSetEveryScheme {
-            Self.webPageContentTypes.forEach(defaultViewerSetter)
-        }
         return didSetEveryScheme
     }
 }
