@@ -533,10 +533,20 @@ def web_app_steps(driver: Driver, open_location) -> list[Step]:
             problems.append(f"apps left: {apps()!r}")
         return problems
 
+    def ask():
+        # The item stays unavailable until the page's manifest has been read.
+        wait(lambda: driver.state().get("web_app_installable") is True, 20)
+        driver.command("action openarc::InstallCurrentSiteAsApp")
+
+    def asked(state: dict) -> list[str]:
+        # Windows can take its time to show the dialog's window.
+        if wait(lambda: driver.state().get("dialog") == "Install Site as App", 20):
+            return []
+        return [f"dialog is {driver.state().get('dialog')!r}"]
+
     return [
         ("webapp-page", open_location(f"{site}/app.html"), dict(shown=WEB_APP_NAME, web_app_installable=True)),
-        ("webapp-asked", lambda: driver.command("action openarc::InstallCurrentSiteAsApp"),
-         dict(dialog=lambda title: bool(title))),
+        ("webapp-asked", ask, asked),
         ("webapp-installed", lambda: driver.key("Return"), installed),
         ("webapp-removed", remove, removed),
     ]

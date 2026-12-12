@@ -66,8 +66,9 @@ def windows(action: str, *arguments: str, timeout: int = 60) -> str:
 
 def wire_text(text: str) -> str:
     """Text for windows_check.ps1's arguments: a title in another script (Chrome's dialogs follow the system's
-    language) goes as base64 of its UTF-8, which ssh and the scheduled task pass unharmed."""
-    if text.isascii():
+    language) goes as base64 of its UTF-8, which ssh and the scheduled task pass unharmed; so does one with a space,
+    which the scheduled task would split into two arguments."""
+    if text.isascii() and " " not in text:
         return text
     return "b64:" + base64.b64encode(text.encode()).decode()
 
