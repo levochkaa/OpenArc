@@ -2270,6 +2270,15 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   access (the shell serves the agent socket), Warn Before Quitting (Quit OpenArc and ⌘Q ask in AppKit's sheet, "Quit
   OpenArc?" with Cancel and Quit, while tabs are open; checked in both copies, the sheets alike to 0.1 %, Cancel
   keeping the app), and:
+  - In `profile-second`, create a second profile and check the Settings for picker in Settings → Profiles. Check
+    search, suggestions, the app for new documents and the download folder separately.
+  - Run `quit-download-*` with Warn Before Quitting off. The server sends `slow-download.bin` for a minute. Cancel
+    should leave the download running.
+  - In `hover-preview-site-controls`, check Hover Preview on Linear. The step needs network access. A pinned tab’s
+    Show Hover Preview overrides this setting.
+  - Run `profile-relaunch` and `profile-small-window` after `profile-second`. Check the profile button beside Open
+    in. On Windows and Linux, switch Spaces with the wheel over the Space icons, Shift-wheel over the tab list or
+    the side buttons over the sidebar.
   - **Sidebar Position** and View ▸ Move Sidebar to the Right or Left (`ToggleSidebarPosition`), also the welcome's
     choice: every window mirrors its layout from the sidebar's edge (`from_sidebar_edge`: the sidebar, its resize
     edge, the page, the Library, the hover sidebar, the loading bar, the prompts, the theme editor) and the header

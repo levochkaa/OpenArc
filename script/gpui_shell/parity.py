@@ -688,6 +688,24 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
         if self.path.startswith("/slow.html"):
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
             time.sleep(float(query.get("s", ["4"])[0]))
+        # slow-download.bin trickles a file for a minute, or `?s=` seconds, for a download still under way.
+        if self.path.startswith("/slow-download.bin"):
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            seconds = float(query.get("s", ["60"])[0])
+            chunk, pause = 1024, 0.25
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition", 'attachment; filename="slow-download.bin"')
+            self.send_header("Content-Length", str(int(seconds / pause) * chunk))
+            self.end_headers()
+            try:
+                for _ in range(int(seconds / pause)):
+                    self.wfile.write(b"\0" * chunk)
+                    self.wfile.flush()
+                    time.sleep(pause)
+            except OSError:
+                pass
+            return
         # auth.html asks for HTTP Basic sign-in (parity / secret), as a router's or a staging site's page does.
         if self.path.startswith("/auth.html"):
             signed_in = self.headers.get("Authorization") == "Basic cGFyaXR5OnNlY3JldA=="
@@ -5316,6 +5334,33 @@ INPUT_STEPS: list[dict] = [
 ]
 SCENARIO.extend(INPUT_STEPS)
 
+# Quit while a download is under way (the page trickles its file for a minute): the warning names the downloads
+# whatever Warn Before Quitting says, and Escape (Cancel) keeps the app and the download. A site with a hover preview
+# (Linear's recent pages) lists Hover Preview among its settings in the site control center. A second profile brings
+# the Profiles pane's picker of whose search engine, new-documents app and download folder it shows, and the small
+# window's profile button beside Open in.
+PROFILE_STEPS: list[dict] = [
+    {"name": "quit-download-setup", "relaunch_defaults": {"browser.settings.warnBeforeQuitting": False}, "settle": 2.5},
+    {"name": "quit-download-open", "keys": ["cmd", "l"], "settle": 0.8},
+    {"name": "quit-download-start", "type": "openarc-parity.localhost:47731/download-slow.html\n", "settle": 3.0},
+    {"name": "quit-download-warning", "menubar_press": "OpenArc > Quit OpenArc", "gpui_action": "openarc::Quit",
+     "popup": True, "popup_inset": 0, "settle": 1.5},
+    {"name": "quit-download-kept", "settle": 1.0},
+    {"name": "hover-preview-site-open", "keys": ["cmd", "l"], "settle": 0.8},
+    {"name": "hover-preview-site", "type": "https://linear.app\n", "settle": 5.0},
+    {"name": "hover-preview-site-controls", "menubar_press": "View > Open Extensions",
+     "gpui_action": "openarc::OpenExtensions", "settle": 1.5, "popup_arrow": 11},
+    {"name": "profile-second", "settings": "Profiles", "settings_action": "browser.settings.new-profile", "settle": 2.5},
+    # Both copies start again, the Settings window gone, with both profiles.
+    {"name": "profile-relaunch", "relaunch_defaults": {}, "settle": 2.5},
+    {"name": "profile-small-window", "windows": "small", "url": "openarc-parity.localhost:47731/green.html",
+     "settle": 2.5},
+]
+# They run only when named: one reaches a site on the network and one makes a profile.
+for profile_step_entry in PROFILE_STEPS:
+    profile_step_entry["by_name"] = True
+SCENARIO.extend(PROFILE_STEPS)
+
 # The real pointer and the front on what other steps press over accessibility or post to the process (`--pointer`,
 # OPENARC_PARITY_ALLOW_FRONT=1): a tab row's close button hovered, held (it darkens), dragged off over the row's title
 # (it lets go), back (pressed again) and let go off it (nothing closes), then clicked (the tab closes); the answer card
@@ -5619,6 +5664,14 @@ def settings_pane_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict
         if not press_toolbar_item(copy, window, step["settings"]):
             result[f"{copy.kind}_problem"] = f"no toolbar item {step['settings']}"
     time.sleep(step.get("settle", 1.0))
+    if "settings_action" in step:
+        # New Profile updates the pane in place. It does not open a sheet.
+        for copy in copies:
+            if not copy.press(step["settings_action"]):
+                result[f"{copy.kind}_problem"] = f"no control {step['settings_action']}"
+            elif not wait_until(lambda: copy.elements("browser.settings.profile-settings.profile"), 5, 0.3):
+                result[f"{copy.kind}_problem"] = "no profile settings picker"
+        time.sleep(step.get("settle", 1.0))
     if "settings_press" in step:
         return settings_sheet_step(step, copies, out, result)
     # Settings activates the AppKit copy as it opens; both are captured inactive.
