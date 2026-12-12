@@ -28,6 +28,15 @@ struct BrowserLinkPreview: Equatable {
     let url: URL
     var title: String?
     var phase: Phase
+
+    var shareText: String? {
+        guard case .ready(let summary) = phase else { return nil }
+        return coreMaxLinkSummaryShareText(
+            url: url.absoluteString,
+            title: title,
+            summary: CoreMaxLinkSummary(headline: summary.headline, points: summary.points),
+        )
+    }
 }
 
 // MARK: - BrowserMaxCoordinator
@@ -250,7 +259,9 @@ struct BrowserLinkPreview: Equatable {
     /// The pointer is on the preview card, which keeps it open.
     func holdLinkPreview(_ isHeld: Bool) {
         isPreviewHeld = isHeld
-        if !isHeld {
+        if isHeld {
+            previewWork?.cancel()
+        } else {
             schedulePreview()
         }
     }
@@ -339,11 +350,12 @@ struct BrowserLinkPreview: Equatable {
             if linkPreview != nil { dismissLinkPreview() }
             return
         }
+        guard !isPreviewHeld else { return }
         let shift = isShiftDown || NSEvent.modifierFlags.contains(.shift)
         guard let link = hoveredLink, link != model.selectedPageURL,
               shift || Self.previewsOnRest(pageURL: model.selectedPageURL)
         else {
-            guard linkPreview != nil, !isPreviewHeld else { return }
+            guard linkPreview != nil else { return }
             let work = DispatchWorkItem { [weak self] in
                 guard let self, !isPreviewHeld, hoveredLink != linkPreview?.url else { return }
                 dismissLinkPreview()
@@ -354,7 +366,7 @@ struct BrowserLinkPreview: Equatable {
         }
         guard linkPreview?.url != link else { return }
         let work = DispatchWorkItem { [weak self] in
-            guard let self, hoveredLink == link else { return }
+            guard let self, !isPreviewHeld, hoveredLink == link else { return }
             startPreview(of: link)
         }
         previewWork = work
@@ -388,7 +400,8 @@ struct BrowserLinkPreview: Equatable {
     }
 
     private func finishPreview(_ url: URL, title: String?, summary: BrowserLinkSummary?) {
-        if let summary, !summary.headline.isEmpty {
+        let summary = summary.flatMap { $0.headline.isEmpty ? nil : $0 }
+        if let summary {
             previewCache[url] = (title, summary)
             previewCacheOrder.removeAll { $0 == url }
             previewCacheOrder.append(url)

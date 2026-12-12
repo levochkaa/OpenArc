@@ -1567,6 +1567,9 @@
 "browser.max.download_renamed.dismiss" = "Close";
 "browser.max.preview.loading" = "Summarizing the page…";
 "browser.max.preview.failed" = "This page couldn’t be summarized.";
+"browser.max.preview.share" = "Share Summary";
+"browser.max.preview.copy_summary" = "Copy Summary";
+"browser.max.preview.copy_image" = "Copy as Image";
 "browser.max.sidebar.tidy" = "Tidy";
 "browser.max.sidebar.tidy.help" = "Sort Today tabs into groups by topic";
 "browser.max.sidebar.ungroup" = "Ungroup";

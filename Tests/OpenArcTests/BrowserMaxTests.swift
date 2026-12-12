@@ -159,6 +159,37 @@ struct BrowserMaxTextTests {
         #expect(summary.points == ["Memory safe by default."])
     }
 
+    @MainActor @Test func onlyCompletedPreviewsCanBeShared() throws {
+        let url = try #require(URL(string: "about:blank"))
+        let card = BrowserLinkPreviewCard(frame: NSRect(x: 0, y: 0, width: BrowserLinkPreviewCard.width, height: 160))
+        var preview = BrowserLinkPreview(url: url, title: "Notes", phase: .loading)
+        var actions = [String]()
+        card.onShare = { _ in actions.append("share") }
+        card.onClick = { actions.append("open") }
+        card.show(preview)
+        #expect(preview.shareText == nil)
+        #expect(card.picturePNG() == nil)
+        preview.phase = .ready(BrowserLinkSummary(headline: "New release", points: ["Small", "Fast"]))
+        card.show(preview)
+        card.setFrameSize(NSSize(width: BrowserLinkPreviewCard.width, height: card.preferredHeight))
+        card.layoutSubtreeIfNeeded()
+        #expect(preview.shareText == "Notes\nNew release\n\n• Small\n• Fast\n\nabout:blank")
+        let children = (card.accessibilityChildren() ?? []).compactMap { $0 as? NSView }
+        let share = try #require(children.first { $0.accessibilityIdentifier() == "browser.max.link-preview.share" })
+        #expect(share.accessibilityPerformPress())
+        #expect(actions == ["share"])
+        let png = try #require(card.picturePNG())
+        let image = try #require(NSBitmapImageRep(data: png))
+        #expect(image.pixelsWide == Int(card.bounds.width * 2))
+        #expect(image.pixelsHigh == Int(card.bounds.height * 2))
+        #expect(!share.isHidden)
+        preview.phase = .failed
+        card.show(preview)
+        #expect(preview.shareText == nil)
+        #expect(share.isHidden)
+        #expect(card.picturePNG() == nil)
+    }
+
     @MainActor @Test func previewsOnRestOnlyOnSearchResultsAndLinkLists() {
         #expect(BrowserMaxCoordinator.previewsOnRest(pageURL: URL(string: "https://news.ycombinator.com/")))
         #expect(BrowserMaxCoordinator.previewsOnRest(pageURL: URL(string: "https://www.google.com/search?q=a")))

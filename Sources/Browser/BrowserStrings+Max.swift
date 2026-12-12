@@ -165,6 +165,21 @@ extension BrowserStrings {
         comment: "Link preview text when the page could not be summarized.",
     )
 
+    static let maxPreviewShare = NSLocalizedString(
+        "browser.max.preview.share",
+        comment: "Accessibility label and tooltip of the share button on a link preview's summary.",
+    )
+
+    static let maxPreviewCopySummary = NSLocalizedString(
+        "browser.max.preview.copy_summary",
+        comment: "Share menu item: copy a link preview's summary as text with its link.",
+    )
+
+    static let maxPreviewCopyImage = NSLocalizedString(
+        "browser.max.preview.copy_image",
+        comment: "Share menu item: copy a link preview's card as an image.",
+    )
+
     static let sidebarTidyTabs = NSLocalizedString(
         "browser.max.sidebar.tidy",
         comment: "Sidebar button left of Clear that sorts Today tabs into groups. Short, like Clear.",

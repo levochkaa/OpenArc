@@ -8,7 +8,23 @@ import Combine
 /// The Max cards over a window: Tidy Downloads' rename note at the sidebar's
 /// bottom and the 5-Second Preview beside the pointer.
 @MainActor final class BrowserMaxOverlays {
-    // MARK: Lifecycle
+    // MARK: Private
+
+    private weak var model: BrowserChromeModel?
+    private weak var host: NSView?
+    private let renameCard = BrowserDownloadRenameCard()
+    private let previewCard = BrowserLinkPreviewCard()
+    private var observations = Set<AnyCancellable>()
+    private var flagsMonitor: Any?
+    private var keyMonitor: Any?
+    private var sidebarFrame: CGRect?
+    private var contentFrame = CGRect.zero
+    /// The pointer in the host's coordinates when the shown preview began.
+    private var previewAnchor: NSPoint?
+    private var previewURL: URL?
+    private var isSharingPreview = false
+    private let renameMotion = BrowserNativeAnimation()
+    private let previewMotion = BrowserNativeAnimation()
 
     init(model: BrowserChromeModel, host: NSView) {
         self.model = model
@@ -17,25 +33,35 @@ import Combine
         renameCard.onUndo = { [weak max] in max?.undoDownloadRename() }
         renameCard.onClose = { [weak max] in max?.dismissDownloadRename() }
         renameCard.onHoverChanged = { [weak max] in max?.holdDownloadRename($0) }
-        previewCard.onHoverChanged = { [weak max] in max?.holdLinkPreview($0) }
+        previewCard.onHoverChanged = { [weak self, weak max] hovered in
+            guard self?.isSharingPreview == false else { return }
+            max?.holdLinkPreview(hovered)
+        }
         previewCard.onClick = { [weak self] in
             guard let self, let url = self.model?.maxFeatures.linkPreview?.url else { return }
             self.model?.maxFeatures.dismissLinkPreview()
             self.model?.openURLInNewTab(url, atTop: true)
         }
-        max.$downloadRename.receive(on: RunLoop.main)
+        previewCard.onShare = { [weak self] button in self?.showShareMenu(under: button) }
+        max.$downloadRename
+            .receive(on: RunLoop.main)
             .sink { [weak self] in self?.showRename($0) }
             .store(in: &observations)
-        max.$linkPreview.receive(on: RunLoop.main)
+        max.$linkPreview
+            .receive(on: RunLoop.main)
             .sink { [weak self] in self?.showPreview($0) }
             .store(in: &observations)
-        flagsMonitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged]) { [weak self] event in
+        self.flagsMonitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged]) { [weak self] event in
             if event.window === self?.host?.window {
                 self?.model?.maxFeatures.shiftDidChange(event.modifierFlags.contains(.shift))
             }
             return event
         }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel, .leftMouseDown]) { [weak self] event in
+        self.keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [
+            .keyDown,
+            .scrollWheel,
+            .leftMouseDown,
+        ]) { [weak self] event in
             self?.handlePreviewEvent(event) ?? event
         }
     }
@@ -59,26 +85,10 @@ import Combine
         placePreview()
     }
 
-    // MARK: Private
-
-    private weak var model: BrowserChromeModel?
-    private weak var host: NSView?
-    private let renameCard = BrowserDownloadRenameCard()
-    private let previewCard = BrowserLinkPreviewCard()
-    private var observations = Set<AnyCancellable>()
-    private var flagsMonitor: Any?
-    private var keyMonitor: Any?
-    private var sidebarFrame: CGRect?
-    private var contentFrame = CGRect.zero
-    /// The pointer in the host's coordinates when the shown preview began.
-    private var previewAnchor: NSPoint?
-    private var previewURL: URL?
-    private let renameMotion = BrowserNativeAnimation()
-    private let previewMotion = BrowserNativeAnimation()
-
     /// Escape closes the preview; a click elsewhere, a scroll or a key moves on from it.
     private func handlePreviewEvent(_ event: NSEvent) -> NSEvent? {
-        guard event.window === host?.window, let max = model?.maxFeatures, max.linkPreview != nil else { return event }
+        guard !isSharingPreview, event.window === host?.window, let max = model?.maxFeatures,
+              max.linkPreview != nil else { return event }
         if event.type == .keyDown, event.keyCode == 53 {
             max.dismissLinkPreview()
             return nil
@@ -167,6 +177,31 @@ import Combine
             previewCard.alphaValue = 1
         }
         placePreview()
+    }
+
+    /// The share button's menu: the summary as text with its link, or the card as a picture. The preview stays
+    /// while the menu is open.
+    private func showShareMenu(under button: NSView) {
+        guard !isSharingPreview, let max = model?.maxFeatures, let text = max.linkPreview?.shareText else { return }
+        let menu = BrowserNativeMenus.menu()
+        BrowserNativeMenus.add(BrowserStrings.maxPreviewCopySummary, to: menu) {
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            pasteboard.setString(text, forType: .string)
+        }
+        BrowserNativeMenus.add(BrowserStrings.maxPreviewCopyImage, to: menu) { [weak self] in
+            guard let png = self?.previewCard.picturePNG() else { return }
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            pasteboard.setData(png, forType: .png)
+        }
+        isSharingPreview = true
+        max.holdLinkPreview(true)
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + 4), in: button)
+        isSharingPreview = false
+        // The card's own hover goes on holding it when the pointer came back onto it.
+        let pointer = previewCard.window.map { previewCard.convert($0.mouseLocationOutsideOfEventStream, from: nil) }
+        max.holdLinkPreview(pointer.map { previewCard.bounds.contains($0) } ?? false)
     }
 
     /// Below and right of the pointer, flipped above or left where the page ends.
