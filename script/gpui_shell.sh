@@ -129,8 +129,9 @@ mac_targets() {
 REMOTE_LIBRARY_DIR="$DESKTOP_DIR/target/remote"
 UNIVERSAL_LIBRARY_DIR="$DESKTOP_DIR/target/universal"
 
-# The checkout's files the shell's build reads, for the build hosts.
-SYNC_PATHS=(Desktop ThirdParty/gpui Core Sources/Shared Sources/Browser/ChromeEngine/BrowserChromeEngine.h
+# The checkout's files the shell's build reads, for the build hosts. `project.yml` gives the version and build number
+# (Desktop/openarc-update/build.rs, the Windows program's resources); without it a build there reports 0.0.0.
+SYNC_PATHS=(project.yml Desktop ThirdParty/gpui Core Sources/Shared Sources/Browser/ChromeEngine/BrowserChromeEngine.h
   Support/ChatAgent/extensions/openarc-chat.ts
   Sources/Browser/LadybirdEngine/BrowserLadybirdEngine.h
   Sources/Browser/Resources/OpenArcPageTools.js Sources/Browser/Resources/en.lproj/Localizable.strings
