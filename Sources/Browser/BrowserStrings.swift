@@ -3951,6 +3951,11 @@ enum BrowserStrings {
         comment: "Search engine suggestions toggle title.",
     )
 
+    static let settingsInstantAnswers = NSLocalizedString(
+        "browser.settings.instant_answers",
+        comment: "Toggle title for the command bar's answer cards (sums, conversions, weather, encyclopedia).",
+    )
+
     static let settingsAISearchProvider = NSLocalizedString(
         "browser.settings.ai_search_provider",
         comment: "AI provider picker title.",

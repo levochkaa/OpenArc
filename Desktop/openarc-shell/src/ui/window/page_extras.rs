@@ -122,13 +122,21 @@ impl BrowserWindow {
             self.set_instant_answer(bar, None, cx);
             return;
         }
-        if let Some(local) = instant_answers::local_answer(&text) {
-            self.set_instant_answer(bar, Some(local), cx);
-            return;
-        }
-        let Some(kind) = instant_answers::network_kind(&text) else {
-            self.set_instant_answer(bar, None, cx);
-            return;
+        let plan = instant_answers::plan(
+            &text,
+            crate::ui::settings::prefs::instant_answers_enabled(),
+            crate::ui::settings::prefs::search_suggestions_enabled(),
+        );
+        let kind = match plan {
+            instant_answers::Plan::None => {
+                self.set_instant_answer(bar, None, cx);
+                return;
+            }
+            instant_answers::Plan::Local(local) => {
+                self.set_instant_answer(bar, Some(local), cx);
+                return;
+            }
+            instant_answers::Plan::Fetch(kind) => kind,
         };
         // An answer of another kind would answer other text.
         if bar.read(cx).answer().is_some_and(|answer| answer.kind != kind) {

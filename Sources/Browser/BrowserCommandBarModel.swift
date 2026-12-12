@@ -312,6 +312,8 @@ struct BrowserCommandBarAnswer: Equatable {
     private let suggestionDebounceNanoseconds: UInt64
     private let localSuggestionProvider: (String, Int) -> [BrowserCommandSuggestion]
     private let remoteSuggestionsEnabledProvider: () -> Bool
+    /// Settings ▸ Search ▸ Instant Answers: off, no answer card shows and none is asked for.
+    private let instantAnswersEnabledProvider: () -> Bool
     private let aiSearchEnabledProvider: () -> Bool
     private let recentPagesProvider: (Int) -> [BrowserCommandSuggestion]
     private let aiSearchProviderProvider: () -> BrowserAISearchProvider
@@ -379,6 +381,7 @@ struct BrowserCommandBarAnswer: Equatable {
         suggestionDebounceNanoseconds: UInt64 = 150_000_000,
         localSuggestionProvider: @escaping (String, Int) -> [BrowserCommandSuggestion] = { _, _ in [] },
         remoteSuggestionsEnabledProvider: @escaping () -> Bool = { true },
+        instantAnswersEnabledProvider: @escaping () -> Bool = { true },
         aiSearchProviderProvider: @escaping () -> BrowserAISearchProvider = { .chatGPT },
         aiSearchEnabledProvider: @escaping () -> Bool = { true },
         askChatProvider: @escaping () -> Bool = { false },
@@ -399,6 +402,7 @@ struct BrowserCommandBarAnswer: Equatable {
         self.suggestionDebounceNanoseconds = suggestionDebounceNanoseconds
         self.localSuggestionProvider = localSuggestionProvider
         self.remoteSuggestionsEnabledProvider = remoteSuggestionsEnabledProvider
+        self.instantAnswersEnabledProvider = instantAnswersEnabledProvider
         self.aiSearchProviderProvider = aiSearchProviderProvider
         self.aiSearchEnabledProvider = aiSearchEnabledProvider
         self.askChatProvider = askChatProvider
@@ -888,7 +892,8 @@ struct BrowserCommandBarAnswer: Equatable {
         instantAnswerTask?.cancel()
         instantAnswerTask = nil
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard isPresented, activeSiteSearch == nil, !text.isEmpty, let provider = instantAnswerProvider,
+        guard isPresented, activeSiteSearch == nil, !text.isEmpty, instantAnswersEnabledProvider(),
+              let provider = instantAnswerProvider,
               presentedPage.map({ query != $0.resolvedURLString }) ?? true
         else {
             instantAnswer = nil
@@ -911,6 +916,8 @@ struct BrowserCommandBarAnswer: Equatable {
             if debounce > 0 {
                 do { try await Task.sleep(nanoseconds: debounce) } catch { return }
             }
+            // The switch may have gone off while typing paused.
+            guard let enabled = self?.instantAnswersEnabledProvider(), enabled else { return }
             let answer = await provider.answer(for: text)
             guard !Task.isCancelled, let self, isPresented,
                   query.trimmingCharacters(in: .whitespacesAndNewlines) == text

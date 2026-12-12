@@ -190,6 +190,7 @@ pub fn badge_of(id: &str) -> Option<(&'static str, SystemColor)> {
         "temporary-tab-lifetime" | "automatic-tab-archival" => ("archivebox.fill", Orange),
         "search-engine" => ("magnifyingglass", Blue),
         "search-suggestions" => ("text.magnifyingglass", Blue),
+        "instant-answers" => ("bolt.fill", Orange),
         "ai-search-suggestion" => ("sparkles", Purple),
         "ai-search-provider" => ("sparkle.magnifyingglass", Purple),
         "new-documents-app" => ("doc.badge.plus", Gray),

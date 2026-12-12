@@ -44,6 +44,11 @@ pub fn remote_suggestions_allowed(enabled: bool, engine: Option<&str>) -> bool {
     enabled && engine.is_none_or(|engine| engine == "google")
 }
 
+/// Settings ▸ Search ▸ Instant Answers: the command bar's answer cards, on unless turned off.
+pub fn instant_answers_enabled() -> bool {
+    flag(key::INSTANT_ANSWERS, true)
+}
+
 /// The search engines Settings and the command bar's magnifier offer: the stored value and its title's string key,
 /// in `BrowserSearchEngine`'s order.
 pub const SEARCH_ENGINES: &[(&str, &str)] = &[
@@ -96,6 +101,7 @@ pub mod key {
     pub const SEARCH_ENGINE: &str = "browser.settings.searchEngine";
     pub const AI_SEARCH_PROVIDER: &str = "browser.settings.aiSearchProvider";
     pub const SEARCH_SUGGESTIONS: &str = "browser.settings.searchEngineSuggestionsEnabled";
+    pub const INSTANT_ANSWERS: &str = "browser.settings.instantAnswersEnabled";
     pub const HAPTIC_FEEDBACK: &str = "browser.settings.hapticFeedbackEnabled";
     pub const CONFIRMS_PROFILE_MOVES: &str = "browser.settings.confirmsProfileMoves";
     pub const RESTORE_WINDOWS: &str = "browser.settings.restoreWindowsOnLaunch";

@@ -676,6 +676,7 @@
 "browser.settings.search_engine.baidu" = "Baidu";
 "browser.settings.manage_search" = "Manage Search";
 "browser.settings.search_suggestions" = "Search Engine Suggestions";
+"browser.settings.instant_answers" = "Instant Answers";
 "browser.settings.ai_search_provider" = "AI Search";
 "browser.settings.ai_search_provider.chatgpt" = "ChatGPT";
 "browser.settings.ai_search_provider.claude" = "Claude";

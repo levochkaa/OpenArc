@@ -26,15 +26,40 @@ private struct FakeAnswers: BrowserInstantAnswerProviding {
     }
 }
 
+// MARK: - CountingAnswers
+
+/// Answers as `FakeAnswers` does and counts every question it is asked.
+private final class CountingAnswers: BrowserInstantAnswerProviding, @unchecked Sendable {
+    private(set) var questions = 0
+
+    func localAnswer(for query: String) -> BrowserInstantAnswer? {
+        questions += 1
+        return FakeAnswers().localAnswer(for: query)
+    }
+
+    func networkAnswerKind(for query: String) -> BrowserInstantAnswer.Kind? {
+        questions += 1
+        return FakeAnswers().networkAnswerKind(for: query)
+    }
+
+    func answer(for query: String) -> BrowserInstantAnswer? {
+        questions += 1
+        return FakeAnswers().answer(for: query)
+    }
+}
+
 @MainActor private func makeModel(
     remote: Bool = true,
+    answers: Bool = true,
+    provider: BrowserInstantAnswerProviding = FakeAnswers(),
     submitted: @escaping (String) -> Void = { _ in },
 ) -> BrowserCommandBarModel {
     BrowserCommandBarModel(
         suggestionProvider: EmptySuggestions(),
         suggestionDebounceNanoseconds: 0,
         remoteSuggestionsEnabledProvider: { remote },
-        instantAnswerProvider: FakeAnswers(),
+        instantAnswersEnabledProvider: { answers },
+        instantAnswerProvider: provider,
         instantAnswerDebounceNanoseconds: 0,
         submitHandler: submitted,
     )
@@ -76,6 +101,32 @@ private struct FakeAnswers: BrowserInstantAnswerProviding {
     model.query = "weather"
     await model.waitForPendingInstantAnswer()
     #expect(model.instantAnswer == nil)
+}
+
+@MainActor @Test func instantAnswersOffShowNoCardAndAskNothing() async {
+    let provider = CountingAnswers()
+    let model = makeModel(answers: false, provider: provider)
+    model.present()
+    for text in ["12*(3+4)", "10 km in miles", "weather in Paris"] {
+        model.query = text
+        await model.waitForPendingInstantAnswer()
+        #expect(model.instantAnswer == nil)
+    }
+    #expect(provider.questions == 0)
+    model.moveSelection(by: -1)
+    #expect(!model.isInstantAnswerSelected)
+}
+
+@MainActor @Test func instantAnswersOnAnswerAsBefore() async {
+    let provider = CountingAnswers()
+    let model = makeModel(provider: provider)
+    model.present()
+    model.query = "12*(3+4)"
+    #expect(model.instantAnswer?.title == "84")
+    model.query = "weather in Paris"
+    await model.waitForPendingInstantAnswer()
+    #expect(model.instantAnswer?.subtitle == "weather in Paris")
+    #expect(provider.questions > 0)
 }
 
 @MainActor @Test func anAnswerWithoutAPageSearchesTheText() async {

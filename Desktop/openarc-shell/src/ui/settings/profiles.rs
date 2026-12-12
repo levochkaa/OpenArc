@@ -286,6 +286,15 @@ fn search_rows(colors: &Colors, window: &Window) -> Vec<AnyElement> {
             colors,
             |_, _| {},
         ),
+        toggle(
+            "instant-answers",
+            "browser.settings.instant_answers",
+            None,
+            key::INSTANT_ANSWERS,
+            true,
+            colors,
+            |_, _| {},
+        ),
         string_picker(
             "ai-search-provider",
             "browser.settings.ai_search_provider",

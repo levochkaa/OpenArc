@@ -159,6 +159,7 @@ final class BrowserUserPreferencesStore: ObservableObject {
         static let searchEngine = "browser.settings.searchEngine"
         static let aiSearchProvider = "browser.settings.aiSearchProvider"
         static let searchEngineSuggestionsEnabled = "browser.settings.searchEngineSuggestionsEnabled"
+        static let instantAnswersEnabled = "browser.settings.instantAnswersEnabled"
         static let hapticFeedbackEnabled = "browser.settings.hapticFeedbackEnabled"
         static let confirmsProfileMoves = "browser.settings.confirmsProfileMoves"
         static let restoreWindowsOnLaunch = "browser.settings.restoreWindowsOnLaunch"
@@ -257,6 +258,11 @@ final class BrowserUserPreferencesStore: ObservableObject {
 
     @Published var searchEngineSuggestionsEnabled: Bool {
         didSet { userDefaults.set(searchEngineSuggestionsEnabled, forKey: Key.searchEngineSuggestionsEnabled) }
+    }
+
+    /// The command bar's answer cards: sums, conversions, weather, encyclopedia entries and the rest.
+    @Published var instantAnswersEnabled: Bool {
+        didSet { userDefaults.set(instantAnswersEnabled, forKey: Key.instantAnswersEnabled) }
     }
 
     @Published var hapticFeedbackEnabled: Bool {
@@ -535,6 +541,7 @@ final class BrowserUserPreferencesStore: ObservableObject {
             key: Key.searchEngineSuggestionsEnabled,
             defaultValue: true,
         )
+        self.instantAnswersEnabled = Self.loadBool(userDefaults, key: Key.instantAnswersEnabled, defaultValue: true)
         self.hapticFeedbackEnabled = Self.loadBool(userDefaults, key: Key.hapticFeedbackEnabled, defaultValue: true)
         self.restoreWindowsOnLaunch = Self.loadBool(userDefaults, key: Key.restoreWindowsOnLaunch, defaultValue: true)
         self.confirmsProfileMoves = Self.loadBool(userDefaults, key: Key.confirmsProfileMoves, defaultValue: true)

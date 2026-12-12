@@ -84,6 +84,30 @@ pub fn network_kind(query: &str) -> Option<Kind> {
     }
 }
 
+/// What the command bar does for typed text: shows an answer it works out, asks a service, or shows none.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Plan {
+    None,
+    Local(InstantAnswer),
+    Fetch(Kind),
+}
+
+/// The plan for `query`. With Settings ▸ Search ▸ Instant Answers off (`answers`) there is no answer at all and no
+/// request; without the engine's suggestions (`network`, as AppKit's `remoteSuggestionsEnabledProvider`) only the
+/// answers worked out here.
+pub fn plan(query: &str, answers: bool, network: bool) -> Plan {
+    if !answers {
+        return Plan::None;
+    }
+    if let Some(local) = local_answer(query) {
+        return Plan::Local(local);
+    }
+    match network_kind(query) {
+        Some(kind) if network => Plan::Fetch(kind),
+        _ => Plan::None,
+    }
+}
+
 /// Asks the service the text calls for. It blocks: run it off the main thread.
 pub fn fetch(query: &str) -> Option<InstantAnswer> {
     if let Some(local) = local_answer(query) {
@@ -200,5 +224,16 @@ mod tests {
         assert!(conversion.title.ends_with(" mi"));
         assert_eq!(network_kind("weather in Paris"), Some(Kind::Weather));
         assert_eq!(network_kind("12*3"), None);
+    }
+
+    #[test]
+    fn instant_answers_off_shows_none_and_asks_nothing() {
+        assert_eq!(plan("12*3", false, true), Plan::None);
+        assert_eq!(plan("weather in Paris", false, true), Plan::None);
+        assert!(matches!(plan("12*3", true, true), Plan::Local(_)));
+        assert_eq!(plan("weather in Paris", true, true), Plan::Fetch(Kind::Weather));
+        // Without the engine's suggestions, only the answers worked out here, as in AppKit.
+        assert!(matches!(plan("10 km in miles", true, false), Plan::Local(_)));
+        assert_eq!(plan("weather in Paris", true, false), Plan::None);
     }
 }

@@ -85,6 +85,7 @@ struct BrowserSettingsIcon {
         "automatic-tab-archival": .init("archivebox.fill", .systemOrange),
         "search-engine": .init("magnifyingglass", .systemBlue),
         "search-suggestions": .init("text.magnifyingglass", .systemBlue),
+        "instant-answers": .init("bolt.fill", .systemOrange),
         "ai-search-suggestion": .init("sparkles", .systemPurple),
         "ai-search-provider": .init("sparkle.magnifyingglass", .systemPurple),
         "new-documents-app": .init("doc.badge.plus", .systemGray),
@@ -1632,6 +1633,12 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                     BrowserStrings.settingsSearchSuggestions,
                     get: { preferences.searchEngineSuggestionsEnabled },
                     set: { preferences.searchEngineSuggestionsEnabled = $0 },
+                ),
+                toggle(
+                    "instant-answers",
+                    BrowserStrings.settingsInstantAnswers,
+                    get: { preferences.instantAnswersEnabled },
+                    set: { preferences.instantAnswersEnabled = $0 },
                 ),
                 picker(
                     "ai-search-provider",

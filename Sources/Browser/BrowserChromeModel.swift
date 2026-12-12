@@ -5467,6 +5467,9 @@ enum BrowserWindowMode: Equatable {
             remoteSuggestionsEnabledProvider: { [weak self] in
                 self?.canLoadRemoteSearchSuggestions ?? false
             },
+            instantAnswersEnabledProvider: { [weak self] in
+                self?.userPreferencesStore.instantAnswersEnabled ?? false
+            },
             aiSearchProviderProvider: { [weak self] in
                 self?.userPreferencesStore.aiSearchProvider ?? .chatGPT
             },
