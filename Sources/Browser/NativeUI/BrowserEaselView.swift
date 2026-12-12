@@ -1356,9 +1356,9 @@ import WebKit
 
     private func askForLink(range: NSRange) {
         guard let view = textView, let storage = view.textStorage, let window else { return }
-        let alert = NSAlert()
+        let alert = BrowserAlert()
         alert.messageText = BrowserStrings.easelLinkTitle
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        let field = BrowserAlert.textField(value: "")
         field.placeholderString = "https://"
         if let current = storage.attribute(.link, at: range.location, effectiveRange: nil) {
             field.stringValue = (current as? URL)?.absoluteString ?? (current as? String) ?? ""
@@ -2097,7 +2097,8 @@ private extension NSColor {
 @MainActor enum BrowserEaselDialogs {
     /// Delete Easel asks first: the drawing cannot come back.
     static func confirmDelete(in window: NSWindow?, delete: @escaping () -> Void) {
-        let alert = NSAlert()
+        let alert = BrowserAlert()
+        alert.symbolName = "trash"
         alert.messageText = BrowserStrings.easelDeleteTitle
         alert.informativeText = BrowserStrings.easelDeleteMessage
         let confirm = alert.addButton(withTitle: BrowserStrings.easelDeleteConfirm)

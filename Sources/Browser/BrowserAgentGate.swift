@@ -50,7 +50,7 @@ struct BrowserAgentApproval: Codable, Equatable {
         if BrowserWindowPresentation.current.activatesApplication {
             NSApp.activate(ignoringOtherApps: true)
         }
-        let alert = NSAlert()
+        let alert = BrowserAlert()
         alert.messageText = BrowserStrings.agentConsentTitle(caller.title)
         alert.informativeText = BrowserStrings.agentConsentDetail
         if let icon = caller.icon {

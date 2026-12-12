@@ -96,12 +96,11 @@ void SetBrowserViewCornerRadius(NSView *browserView, CGFloat radius,
 
 void PresentSavePageError(NSString *message) {
   dispatch_async(dispatch_get_main_queue(), ^{
-    NSAlert *alert = [[NSAlert alloc] init];
-    alert.alertStyle = NSAlertStyleWarning;
-    alert.messageText = LocalizedBrowserString(@"browser.save_page.error.title");
-    alert.informativeText =
-        message ?: LocalizedBrowserString(@"browser.save_page.error.default");
-    [alert runModal];
+    [BrowserAlert
+        presentWithTitle:LocalizedBrowserString(@"browser.save_page.error.title")
+                 message:message
+                             ?: LocalizedBrowserString(
+                                    @"browser.save_page.error.default")];
   });
 }
 

@@ -130,7 +130,7 @@ final class BrowserSessionPersistenceStatusView: NSView {
                 encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
                 try encoder.encode(model.sessionRecoverySnapshot()).write(to: url, options: .atomic)
             } catch {
-                let alert = NSAlert(error: error)
+                let alert = BrowserAlert(error: error)
                 alert.messageText = BrowserStrings.sessionRecoveryExportFailed
                 alert.beginSheetModal(for: window)
             }

@@ -1380,13 +1380,12 @@ final class BrowserBoostCodeViewController: NSViewController, NSTextViewDelegate
 /// Renaming and deleting a Boost, as sheets on its window.
 @MainActor enum BrowserBoostDialogs {
     static func rename(title: String, in window: NSWindow?, done: @escaping (String) -> Void) {
-        let alert = NSAlert()
+        let alert = BrowserAlert()
         alert.messageText = BrowserStrings.boostRenameTitle
         alert.addButton(withTitle: BrowserStrings.boostRenameDone)
         alert.addButton(withTitle: BrowserStrings.boostCancel)
-        let field = NSTextField(string: title)
+        let field = BrowserAlert.textField(value: title)
         field.placeholderString = BrowserStrings.boostDefaultTitle
-        field.frame = NSRect(x: 0, y: 0, width: 240, height: 22)
         field.setAccessibilityIdentifier("browser.boost.rename-field")
         alert.accessoryView = field
         alert.window.initialFirstResponder = field
@@ -1403,7 +1402,8 @@ final class BrowserBoostCodeViewController: NSViewController, NSTextViewDelegate
     }
 
     static func confirmDelete(in window: NSWindow?, delete: @escaping () -> Void) {
-        let alert = NSAlert()
+        let alert = BrowserAlert()
+        alert.symbolName = "trash"
         alert.messageText = BrowserStrings.boostDeleteTitle
         alert.informativeText = BrowserStrings.boostDeleteDetail
         let confirm = alert.addButton(withTitle: BrowserStrings.boostDeleteConfirm)

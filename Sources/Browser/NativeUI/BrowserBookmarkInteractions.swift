@@ -146,7 +146,7 @@ enum BrowserBookmarkDrop: Equatable {
         grid.column(at: 0).xPlacement = .trailing
         grid.frame = NSRect(origin: .zero, size: grid.fittingSize)
 
-        let alert = NSAlert()
+        let alert = BrowserAlert()
         alert.messageText = title
         alert.accessoryView = grid
         alert.addButton(withTitle: BrowserStrings.bookmarksSave)

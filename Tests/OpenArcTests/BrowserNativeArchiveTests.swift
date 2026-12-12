@@ -294,13 +294,13 @@ import Testing
 @MainActor private final class NativeArchiveAlerts {
     // MARK: Internal
 
-    private(set) var alert: NSAlert?
+    private(set) var alert: BrowserAlert?
 
     // MARK: Private
 
     private var completion: (@MainActor (NSApplication.ModalResponse) -> Void)?
 
-    func present(_ alert: NSAlert, completion: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
+    func present(_ alert: BrowserAlert, completion: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
         self.alert = alert
         self.completion = completion
     }

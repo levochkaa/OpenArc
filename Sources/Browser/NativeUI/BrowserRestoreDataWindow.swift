@@ -77,7 +77,7 @@ import AppKit
     @objc private func restorePressed() {
         guard dates.indexOfSelectedItem >= 0, dates.indexOfSelectedItem < files.count, let window else { return }
         let file = files[dates.indexOfSelectedItem]
-        let alert = NSAlert()
+        let alert = BrowserAlert()
         alert.messageText = String(format: BrowserStrings.restoreDataConfirm, dates.titleOfSelectedItem ?? "")
         alert.informativeText = BrowserStrings.restoreDataConfirmDetail
         alert.addButton(withTitle: BrowserStrings.restoreDataRestart)
@@ -88,7 +88,7 @@ import AppKit
                 try snapshots.scheduleRestore(of: file)
                 relaunch()
             } catch {
-                NSAlert(error: error).runModal()
+                BrowserAlert(error: error).runModal()
             }
         }
     }

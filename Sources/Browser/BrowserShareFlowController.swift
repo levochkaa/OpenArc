@@ -187,7 +187,7 @@ import Foundation
     }
 
     private func tell(_ message: String, detail: String?, in window: NSWindow?) {
-        let alert = NSAlert()
+        let alert = BrowserAlert()
         alert.messageText = message
         alert.informativeText = detail ?? ""
         present(alert, in: window) { _ in }
@@ -202,7 +202,7 @@ import Foundation
         onAlternate: @escaping () -> Void = {},
         onConfirm: @escaping () -> Void,
     ) {
-        let alert = NSAlert()
+        let alert = BrowserAlert()
         alert.messageText = message
         alert.informativeText = detail
         alert.addButton(withTitle: confirm)
@@ -217,7 +217,7 @@ import Foundation
     }
 
     private func present(
-        _ alert: NSAlert,
+        _ alert: BrowserAlert,
         in window: NSWindow?,
         completion: @escaping (NSApplication.ModalResponse) -> Void,
     ) {

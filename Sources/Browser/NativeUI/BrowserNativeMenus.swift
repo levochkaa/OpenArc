@@ -64,13 +64,13 @@ import AppKit
     }
 
     static func prompt(title: String, defaultValue: String) -> String? {
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
+        let field = BrowserAlert.textField(value: "")
         field.stringValue = defaultValue
-        let alert = NSAlert()
+        let alert = BrowserAlert()
         alert.messageText = title
         alert.accessoryView = field
         alert.addButton(withTitle: "OK")
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Cancel", role: .cancel)
         alert.window.initialFirstResponder = field
         guard alert.runModal() == .alertFirstButtonReturn else { return nil }
         let value = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)

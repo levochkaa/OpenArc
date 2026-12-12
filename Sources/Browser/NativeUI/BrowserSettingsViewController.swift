@@ -623,8 +623,8 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
     /// What deletion removes and what stays, with Cancel as the default.
     /// Clearing browsing data is the user's choice: the checkbox opens its
     /// page once the account is gone.
-    static func accountDeletionAlert() -> (alert: NSAlert, clearBrowsingData: NSButton) {
-        let alert = NSAlert()
+    static func accountDeletionAlert() -> (alert: BrowserAlert, clearBrowsingData: NSButton) {
+        let alert = BrowserAlert()
         alert.alertStyle = .warning
         alert.messageText = BrowserStrings.syncAccountDeleteTitle
         alert.informativeText = BrowserStrings.syncAccountDeleteMessage
@@ -1214,7 +1214,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         } else {
             message = BrowserStrings.settingsSiteSearchImportMissing
         }
-        let alert = NSAlert()
+        let alert = BrowserAlert()
         alert.messageText = BrowserStrings.settingsSiteSearchTitle
         alert.informativeText = message
         if let window = view.window {
@@ -1895,7 +1895,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         grid.rowAlignment = .firstBaseline
         grid.frame.size = grid.fittingSize
 
-        let alert = NSAlert()
+        let alert = BrowserAlert()
         alert.messageText = String(format: BrowserStrings.passwordEditTitle, login.host)
         alert.accessoryView = grid
         alert.addButton(withTitle: BrowserStrings.passwordSave)
@@ -1910,7 +1910,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                 let newPassword = toggle.isShowing ? plain.stringValue : secure.stringValue
                 let newUsername = username.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
                 if store.update(login, username: newUsername, password: newPassword) == nil {
-                    let failure = NSAlert()
+                    let failure = BrowserAlert()
                     failure.messageText = BrowserStrings.passwordUsernameTaken
                     failure.beginSheetModal(for: window)
                 }
@@ -2210,7 +2210,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
 
     private func offerRelaunchForInterfaceChange() {
         guard let window = view.window else { return }
-        let alert = NSAlert()
+        let alert = BrowserAlert()
         alert.messageText = BrowserStrings.settingsInterfaceRelaunchTitle
         alert.informativeText = BrowserStrings.settingsInterfaceRelaunchMessage
         alert.addButton(withTitle: BrowserStrings.settingsChromeEngineRelaunch)
@@ -2231,7 +2231,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
 
     private func offerRelaunchForEngineChange() {
         guard let window = view.window else { return }
-        let alert = NSAlert()
+        let alert = BrowserAlert()
         alert.messageText = BrowserStrings.settingsChromeEngineRelaunchTitle
         alert.informativeText = BrowserStrings.settingsChromeEngineRelaunchMessage
         alert.addButton(withTitle: BrowserStrings.settingsChromeEngineRelaunch)
@@ -2247,7 +2247,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         let button = BrowserActionButton(BrowserStrings.settingsImport) { [weak self] in
             guard let self, let url = BrowserBookmarksHTMLImportPanel.chooseSourceURL() else { return }
             let count = model.bookmarksModel.importBookmarksHTML(from: url)
-            let alert = NSAlert()
+            let alert = BrowserAlert()
             alert.messageText = BrowserStrings.settingsImportBookmarksHTML
             alert.informativeText = count > 0
                 ? BrowserStrings.settingsImportBookmarksHTMLResult(count)
@@ -2411,7 +2411,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
     }
 
     private func confirmStopSharing(_ link: BrowserSharedLink, store: BrowserShareStore) {
-        let alert = NSAlert()
+        let alert = BrowserAlert()
         alert.messageText = BrowserStrings.settingsSharedLinksStopTitle(link.title)
         alert.informativeText = BrowserStrings.settingsSharedLinksStopDetail
         alert.addButton(withTitle: BrowserStrings.settingsSharedLinksStop)
@@ -2421,7 +2421,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                 do {
                     try await store.remove(link)
                 } catch {
-                    let failure = NSAlert()
+                    let failure = BrowserAlert()
                     failure.messageText = BrowserStrings.shareFailed
                     failure.informativeText = BrowserShareStore.message(for: error)
                     if let window = self?.view.window {
@@ -2565,7 +2565,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
     }
 
     private func showAccountDeleted(clearingBrowsingData: Bool) {
-        let alert = NSAlert()
+        let alert = BrowserAlert()
         alert.messageText = BrowserStrings.syncAccountDeletedTitle
         alert.informativeText = BrowserStrings.syncAccountDeletedMessage
         let finish: (NSApplication.ModalResponse) -> Void = { [weak self] _ in
@@ -2834,11 +2834,10 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
 
     private func promptRenaming(_ profile: BrowserProfile) {
         guard let window = view.window else { return }
-        let field = NSTextField(string: profile.displayName)
+        let field = BrowserAlert.textField(value: profile.displayName)
         field.placeholderString = profile.displayName
-        field.frame = NSRect(x: 0, y: 0, width: 280, height: 24)
         field.setAccessibilityIdentifier("browser.settings.profile.rename-field")
-        let alert = NSAlert()
+        let alert = BrowserAlert()
         alert.messageText = BrowserStrings.settingsRenameProfileTitle
         alert.accessoryView = field
         alert.addButton(withTitle: BrowserStrings.settingsRenameProfileConfirm)

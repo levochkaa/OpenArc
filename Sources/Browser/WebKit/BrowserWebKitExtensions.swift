@@ -93,7 +93,7 @@ import WebKit
         return host
     }
 
-    private static func run(_ alert: NSAlert, window: NSWindow?) async -> NSApplication.ModalResponse {
+    private static func run(_ alert: BrowserAlert, window: NSWindow?) async -> NSApplication.ModalResponse {
         guard let window else { return alert.runModal() }
         return await withCheckedContinuation { continuation in
             alert.beginSheetModal(for: window) { continuation.resume(returning: $0) }
@@ -171,7 +171,7 @@ import WebKit
     func installAddon(_ item: BrowserWebExtensionStoreItem, window: NSWindow?) async {
         do {
             let pending = try await library.prepareInstall(item)
-            let alert = NSAlert()
+            let alert = BrowserAlert()
             alert.messageText = String(format: BrowserStrings.webKitAddonPromptTitle, pending.name)
             var lines = [BrowserStrings.webKitAddonPartiallyCompatible]
             lines += pending.permissionLines.map { "• " + $0 }
@@ -189,7 +189,7 @@ import WebKit
                 library.discard(pending)
             }
         } catch {
-            let alert = NSAlert(error: error)
+            let alert = BrowserAlert(error: error)
             alert.messageText = BrowserStrings.webKitAddonFailed
             alert.informativeText = error.localizedDescription
             _ = await Self.run(alert, window: window)
@@ -199,9 +199,10 @@ import WebKit
     /// Asks before removing an add-on.
     func confirmRemoval(id: String, window: NSWindow?) async {
         guard let record = library.record(id: id) else { return }
-        let alert = NSAlert()
+        let alert = BrowserAlert()
+        alert.symbolName = "trash"
         alert.messageText = String(format: BrowserStrings.webKitAddonRemoveTitle, record.name)
-        alert.addButton(withTitle: BrowserStrings.webKitAddonRemove)
+        alert.addButton(withTitle: BrowserStrings.webKitAddonRemove, role: .destructive)
         alert.addButton(withTitle: BrowserStrings.cancelAction)
         if await Self.run(alert, window: window) == .alertFirstButtonReturn {
             library.remove(id: id)

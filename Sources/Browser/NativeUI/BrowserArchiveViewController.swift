@@ -12,7 +12,8 @@ NSSearchFieldDelegate {
     // MARK: Internal
 
     typealias PageLoader = @MainActor (String, BrowserTabArchiveCursor?, Int) async throws -> BrowserTabArchivePage
-    typealias AlertPresenter = @MainActor (NSAlert, @escaping @MainActor (NSApplication.ModalResponse) -> Void) -> Void
+    typealias AlertPresenter = @MainActor (BrowserAlert, @escaping @MainActor (NSApplication.ModalResponse) -> Void)
+        -> Void
 
     // MARK: Private
 
@@ -408,7 +409,8 @@ NSSearchFieldDelegate {
             updateControls()
             return
         }
-        let alert = NSAlert()
+        let alert = BrowserAlert()
+        alert.symbolName = "archivebox"
         alert.messageText = BrowserStrings.archiveDestinationTitle
         alert.informativeText = BrowserStrings.archiveDestinationMessage
         alert.addButton(withTitle: BrowserStrings.archiveRestore)
@@ -473,11 +475,12 @@ NSSearchFieldDelegate {
                     guard !isClosed else { return }
                     isWorking = false
                     pendingClearBoundary = boundary
-                    let alert = NSAlert()
+                    let alert = BrowserAlert()
+                    alert.symbolName = "archivebox"
                     alert.messageText = BrowserStrings.archiveClearConfirm
                     alert.informativeText = BrowserStrings.archiveClearMessage
                     alert.alertStyle = .warning
-                    alert.addButton(withTitle: BrowserStrings.archiveClearConfirm)
+                    alert.addButton(withTitle: BrowserStrings.archiveClearConfirm, role: .destructive)
                     alert.addButton(withTitle: BrowserStrings.cancelAction)
                     present(alert) { [weak self] response in
                         guard let self, !isClosed, pendingClearBoundary == boundary else { return }
@@ -511,7 +514,10 @@ NSSearchFieldDelegate {
         }
     }
 
-    private func present(_ alert: NSAlert, completion: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
+    private func present(
+        _ alert: BrowserAlert,
+        completion: @escaping @MainActor (NSApplication.ModalResponse) -> Void,
+    ) {
         if let alertPresenter {
             alertPresenter(alert, completion)
         } else if let window = view.window {

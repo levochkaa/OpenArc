@@ -1474,7 +1474,7 @@ final class BrowserRootView: NSView {
         guard let window else { return }
         let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String
             ?? BrowserStrings.applicationName
-        let alert = NSAlert()
+        let alert = BrowserAlert()
         alert.messageText = BrowserStrings.systemNotificationsOffTitle(appName: appName)
         alert.informativeText = BrowserStrings.systemNotificationsOffMessage(origin: origin, appName: appName)
         alert.addButton(withTitle: BrowserStrings.systemNotificationsOffOpenSettings)

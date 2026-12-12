@@ -5,6 +5,37 @@ import AppKit
 // MARK: - BrowserChromeLayout
 
 enum BrowserChromeLayout {
+    // Alerts (`BrowserAlert`): a 450-point card, its text column inset 38, its buttons 28 from the corner.
+    static let alertWidth: CGFloat = 450
+    static let alertContentInset: CGFloat = 38
+    static let alertContentWidth: CGFloat = alertWidth - alertContentInset * 2
+    static let alertIconSize: CGFloat = 62
+    static let alertIconCornerRadius: CGFloat = 13
+    static let alertSymbolPointSize: CGFloat = 26
+    static let alertIconTitleSpacing: CGFloat = 17
+    static let alertTitleMessageSpacing: CGFloat = 16
+    static let alertTitleFieldSpacing: CGFloat = 24
+    static let alertMessageButtonsSpacing: CGFloat = 38
+    static let alertFieldButtonsSpacing: CGFloat = 22
+    static let alertTitleFontSize: CGFloat = 17
+    static let alertMessageFontSize: CGFloat = 14
+    static let alertTitleLineHeight: CGFloat = 21
+    static let alertMessageLineHeight: CGFloat = 17
+    static let alertFieldHeight: CGFloat = 36
+    static let alertFieldCornerRadius: CGFloat = 5
+    static let alertFieldTextInset: CGFloat = 8
+    static let alertButtonInset: CGFloat = 28
+    static let alertButtonSpacing: CGFloat = 8
+    static let alertButtonHeight: CGFloat = 36
+    static let alertButtonCornerRadius: CGFloat = 6
+    static let alertButtonPadding: CGFloat = 12
+    static let alertButtonFontSize: CGFloat = 13
+    static let alertHintSpacing: CGFloat = 8
+    static let alertHintCornerRadius: CGFloat = 4
+    static let alertEscapeHintSize = NSSize(width: 35, height: 20)
+    static let alertEscapeHintFontSize: CGFloat = 11
+    static let alertReturnHintSize = NSSize(width: 27, height: 19)
+    static let alertReturnGlyphPointSize: CGFloat = 10
     static let sidebarSpaceTitleXWithoutIcon: CGFloat = 5
     static let spaceCreationRowCornerRadius: CGFloat = 8
     /// Where the theme editor attaches beside the sidebar: the Space title's height.

@@ -141,7 +141,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
             },
             approveSignIn: { username, host in
                 NSApp.activate(ignoringOtherApps: true)
-                let alert = NSAlert()
+                let alert = BrowserAlert()
                 alert.messageText = BrowserStrings.agentSignInPrompt(username: username, host: host)
                 alert.informativeText = BrowserStrings.agentSignInDetail
                 alert.addButton(withTitle: BrowserStrings.agentSignInAllow)
@@ -2008,7 +2008,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         guard !isSessionClosureConfirmationPresented else { return .cancel }
         isSessionClosureConfirmationPresented = true
         defer { isSessionClosureConfirmationPresented = false }
-        let alert = NSAlert()
+        let alert = BrowserAlert()
         alert.alertStyle = .warning
         alert.messageText = BrowserStrings.sessionRecoveryCloseTitle
         alert.informativeText = BrowserStrings.sessionRecoveryCloseMessage
@@ -4070,7 +4070,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
     private func presentQuitWarning(_ sender: Any?) {
         isQuitWarningPresented = true
 
-        let alert = NSAlert()
+        let alert = BrowserAlert()
         alert.alertStyle = .warning
         alert.messageText = BrowserStrings.settingsQuitWarningTitle
         alert.informativeText = BrowserStrings.settingsQuitWarningMessage
@@ -4187,7 +4187,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         preferences: BrowserUserPreferencesStore,
         proceed: @escaping @MainActor () -> Void,
     ) {
-        let alert = NSAlert()
+        let alert = BrowserAlert()
         alert.alertStyle = .warning
         switch confirmation {
         case .tabs(let space, let count):
@@ -4879,7 +4879,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         let finish: (NSApplication.ModalResponse) -> Void = { [weak model] response in
             guard response == .OK, let folder = panel.url, let model else { return }
             let store = model.notesStore
-            let alert = NSAlert()
+            let alert = BrowserAlert()
             do {
                 let files = try BrowserNotesExport.export(store.notes, imageData: store.imageData(id:), to: folder)
                 alert.messageText = BrowserStrings.notesExported(files.count)
@@ -4910,7 +4910,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         panel.message = BrowserStrings.notesImportPanelMessage
         let finish: (NSApplication.ModalResponse) -> Void = { [weak model] response in
             guard response == .OK, let model else { return }
-            let alert = NSAlert()
+            let alert = BrowserAlert()
             do {
                 let imported = try BrowserNotesImport.notes(from: panel.urls)
                 let before = Set(model.notesStore.notes.map(\.id))
@@ -5351,7 +5351,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         metadata: BrowserWebAppInstallMetadata,
         window: NSWindow,
     ) {
-        let alert = NSAlert()
+        let alert = BrowserAlert()
         alert.alertStyle = .informational
         alert.messageText = BrowserStrings.webAppInstallPromptTitle
         alert.informativeText = BrowserStrings.webAppInstallPromptMessage
@@ -5441,7 +5441,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         }
 
         let currentURL = session.chromeModel.currentTab?.pageURL ?? session.configuration.startURL
-        let alert = NSAlert()
+        let alert = BrowserAlert()
         alert.alertStyle = .informational
         alert.messageText = session.configuration.name
         alert.informativeText = [
@@ -5481,11 +5481,12 @@ NSMenuDelegate, NSUserInterfaceValidations {
             return
         }
 
-        let alert = NSAlert()
+        let alert = BrowserAlert()
+        alert.symbolName = "trash"
         alert.alertStyle = .warning
         alert.messageText = BrowserStrings.webAppUninstallPromptTitle
         alert.informativeText = BrowserStrings.webAppUninstallPromptMessage(session.configuration.name)
-        alert.addButton(withTitle: BrowserStrings.webAppUninstallButton)
+        alert.addButton(withTitle: BrowserStrings.webAppUninstallButton, role: .destructive)
         alert.addButton(withTitle: BrowserStrings.cancelAction)
         alert.beginSheetModal(for: session.window) { [weak self] response in
             guard response == .alertFirstButtonReturn, let self else {
@@ -5510,7 +5511,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
     }
 
     private func presentWebAppOperationError(_ error: Error) {
-        let alert = NSAlert(error: error)
+        let alert = BrowserAlert(error: error)
         alert.alertStyle = .warning
         alert.messageText = BrowserStrings.webAppOperationFailedTitle
         if let window = activeBrowserWindow, window.isVisible {

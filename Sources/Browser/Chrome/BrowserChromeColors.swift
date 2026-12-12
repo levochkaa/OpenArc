@@ -372,6 +372,38 @@ enum BrowserChromeColors {
         dark: rgba(255, 255, 255, 0.035),
     )
 
+    // MARK: Alerts
+
+    // Alerts keep their own palette under every interface theme.
+
+    static let alertBackground = fixed(light: rgb(250, 251, 255), dark: rgb(21, 28, 48))
+    static let alertTitle = fixed(light: rgb(24, 27, 31), dark: rgb(255, 255, 255))
+    static let alertMessage = fixed(light: rgb(67, 72, 96), dark: rgb(184, 186, 197))
+    static let alertIconTile = fixed(light: rgba(16, 19, 77, 0.1), dark: rgba(195, 194, 253, 0.2))
+    static let alertIconSymbol = fixed(light: rgb(24, 27, 31), dark: rgb(255, 255, 255))
+    static let alertSecondaryFill = fixed(light: rgb(255, 255, 255), dark: rgb(48, 47, 99))
+    static let alertSecondaryBorder = fixed(light: rgb(219, 219, 219), dark: rgb(99, 98, 174))
+    static let alertSecondaryShadow = fixed(light: rgb(226, 226, 226), dark: rgba(0, 0, 0, 0))
+    static let alertSecondaryText = fixed(light: rgb(23, 23, 23), dark: rgb(235, 235, 240))
+    static let alertEscapeHintFill = fixed(
+        light: rgba(0, 0, 0, 0.1),
+        dark: rgba(199, 192, 215, 0.2),
+    )
+    static let alertEscapeHintText = fixed(light: rgb(114, 114, 114), dark: rgb(183, 183, 224))
+    static let alertPrimaryFill = fixed(light: rgb(49, 57, 251), dark: rgb(49, 57, 251))
+    static let alertPrimaryRing = fixed(light: rgba(255, 255, 255, 0), dark: rgba(255, 255, 255, 0.2))
+    static let alertPrimaryShadow = fixed(light: rgb(52, 56, 178), dark: rgba(90, 97, 252, 0.5))
+    static let alertDestructiveFill = fixed(light: rgb(245, 55, 20), dark: rgb(245, 55, 20))
+    static let alertDestructiveShadow = fixed(
+        light: rgba(180, 37, 10, 0.3),
+        dark: rgba(180, 37, 10, 0.3),
+    )
+    static let alertReturnHintFill = fixed(light: rgba(255, 255, 255, 0.1), dark: rgba(255, 255, 255, 0.1))
+    static let alertReturnHintRing = fixed(light: rgba(255, 255, 255, 0.2), dark: rgba(255, 255, 255, 0.2))
+    static let alertReturnHintGlyph = fixed(light: rgba(255, 255, 255, 0.9), dark: rgba(255, 255, 255, 0.9))
+    static let alertFieldFill = fixed(light: rgb(255, 255, 255), dark: rgba(255, 255, 255, 0.15))
+    static let alertFieldBorder = fixed(light: rgb(219, 219, 219), dark: rgba(255, 255, 255, 0.3))
+
     // MARK: Private
 
     /// A colour role: the active theme's colour for the appearance when it sets one, else OpenArc's own.
@@ -379,6 +411,12 @@ enum BrowserChromeColors {
         NSColor(name: nil) { appearance in
             let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             return BrowserChromeTheme.color(role, dark: isDark) ?? (isDark ? dark : light)
+        }
+    }
+
+    private static func fixed(light: NSColor, dark: NSColor) -> NSColor {
+        NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
         }
     }
 

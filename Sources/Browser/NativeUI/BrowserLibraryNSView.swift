@@ -1520,7 +1520,8 @@ private final class BrowserLibraryMediaTile: BrowserNativePressableView {
             }
         }
         BrowserNativeMenus.add(BrowserStrings.libraryCaptureDelete, to: menu) { [weak self] in
-            let alert = NSAlert()
+            let alert = BrowserAlert()
+            alert.symbolName = "trash"
             alert.messageText = BrowserStrings.libraryCaptureDeleteTitle
             alert.informativeText = BrowserStrings.libraryCaptureDeleteDetail
             alert.addButton(withTitle: BrowserStrings.menuDelete).hasDestructiveAction = true

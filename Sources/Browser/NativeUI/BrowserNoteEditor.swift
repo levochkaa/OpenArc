@@ -201,14 +201,14 @@ final class BrowserNoteEditorView: NSView, NSTextViewDelegate, NSTextFieldDelega
         let range = textView.selectedRange()
         guard range.length > 0, let storage = textView.textStorage, let window else { return }
         let current = storage.attribute(.link, at: range.location, effectiveRange: nil)
-        let alert = NSAlert()
+        let alert = BrowserAlert()
         alert.messageText = BrowserStrings.noteLinkPrompt
         alert.addButton(withTitle: BrowserStrings.noteLinkApply)
         alert.addButton(withTitle: BrowserStrings.noteCancelButton)
         if current != nil {
             alert.addButton(withTitle: BrowserStrings.noteLinkRemove)
         }
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        let field = BrowserAlert.textField(value: "")
         field.placeholderString = "https://"
         field.stringValue = (current as? URL)?.absoluteString ?? (current as? String) ?? ""
         alert.accessoryView = field
@@ -754,14 +754,15 @@ final class BrowserNoteEditorView: NSView, NSTextViewDelegate, NSTextFieldDelega
                     _ = try? FileManager.default.replaceItemAt(url, withItemAt: file)
                 }
             } catch {
-                NSAlert(error: error).beginSheetModal(for: window)
+                BrowserAlert(error: error).beginSheetModal(for: window)
             }
         }
     }
 
     private func confirmDelete() {
         guard let window, let note = store?.note(id: noteID) else { return }
-        let alert = NSAlert()
+        let alert = BrowserAlert()
+        alert.symbolName = "trash"
         alert.messageText = String(format: BrowserStrings.noteDeleteConfirmTitle, note.displayTitle)
         alert.informativeText = BrowserStrings.noteDeleteConfirmMessage
         alert.alertStyle = .warning
