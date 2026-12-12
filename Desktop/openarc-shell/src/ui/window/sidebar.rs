@@ -2130,22 +2130,20 @@ impl BrowserWindow {
                 this.show_tab_menu(&menu_tab, event.position, window, cx);
             })
         })
-        // Starting to drag a tab shows it, as AppKit's press does; a cancelled drop leaves it shown. A press with a
-        // modifier key held selects nothing there, so such a drag leaves the page shown, which then moves aside for
-        // the tab.
+        // Starting to drag a tab shows it, as AppKit's drag does whatever keys are held (an Option drag that copies
+        // the tab too); a cancelled drop leaves it shown.
         // Picked tabs travel together and leave the page shown; a tab outside the pick drops it.
         .on_drag(dragged, {
             let browser = cx.entity().downgrade();
             let keeps_pick = carried.keeps_pick;
             move |dragged, _, window, cx| {
                 let tab = dragged.tab.clone();
-                let modified = window.modifiers().modified();
                 browser
                     .update(cx, |this, cx| {
                         if !keeps_pick {
                             this.clear_pick();
                         }
-                        if !keeps_pick && !modified && this.session.shown_tab().is_none_or(|shown| shown.id() != tab) {
+                        if !keeps_pick && this.session.shown_tab().is_none_or(|shown| shown.id() != tab) {
                             // The page shown before comes back while the tab is held past the sidebar.
                             this.tab_before_drag = this.session.shown_tab().map(|shown| shown.id().to_owned());
                             this.select_tab(&tab, window, cx);
