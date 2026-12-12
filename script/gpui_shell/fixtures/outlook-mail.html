@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<title>Mail - Outlook</title>
+<style>
+  body { font: 14px -apple-system, sans-serif; margin: 0; }
+  [role="option"] { padding: 8px 12px; border-bottom: 1px solid #ddd; }
+  .unread .from, .unread .subject { font-weight: 600; }
+</style>
+<!-- A stand-in for an Outlook inbox: a message list whose rows carry their conversation ids, two of them unread. -->
+<div role="listbox" aria-label="Message list">
+  <div role="option" data-convid="AQQkADAwATM0MDAAMS1" aria-label="Unread Ann Lee Lunch on Friday? 11:02 AM" class="unread">
+    <div><span class="from" title="ann@example.com">Ann Lee</span></div>
+    <div><span class="subject">Lunch on Friday?</span> <span>11:02 AM</span></div>
+    <div><span>Shall we try the new place?</span></div>
+  </div>
+  <div role="option" data-convid="AQQkADAwATM0MDAAMS2" aria-label="Bob Stone Invoice 10:15 AM">
+    <div><span class="from" title="bob@example.com">Bob Stone</span></div>
+    <div><span class="subject">Invoice</span> <span>10:15 AM</span></div>
+  </div>
+  <div role="option" data-convid="AQQkADAwATM0MDAAMS3" class="unread">
+    <div><span class="from" title="team@example.com">Design Team</span></div>
+    <div><span class="subject">Review notes</span> <span>9:40 AM</span></div>
+  </div>
+</div>

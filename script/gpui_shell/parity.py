@@ -6405,6 +6405,34 @@ LIST_COMMAND_STEPS: list[dict] = [
     {"name": "list-translate", "agent": "run", "args": ["command", "translatePage"], "settle": 8.0},
 ]
 SCENARIO.extend(LIST_COMMAND_STEPS)
+# The translation offer (run by name): a German page shows the translate button at the address's end; pressing it
+# translates the page in place (the button highlighted), pressing it again shows the original.
+TRANSLATION_OFFER_STEPS: list[dict] = [
+    {"by_name": True, "name": "translate-offer", "agent": "run", "args": ["navigate", "PAGE:german.html"], "settle": 2.5},
+    {"by_name": True, "name": "translate-offer-translated", "press": "browser.site.translate", "settle": 8.0},
+    {"by_name": True, "name": "translate-offer-original", "press": "browser.site.translate", "settle": 3.0},
+]
+SCENARIO.extend(TRANSLATION_OFFER_STEPS)
+# A live calendar (run by name): the pinned Green tab becomes a Google Calendar tab whose private address is the
+# fixture's calendar.ics (a meeting all day long with a Meet call); its row names the meeting, says Now and shows
+# Join, which opens the call in a tab; ⌃⌘J joins it again.
+LIVE_CALENDAR_STEPS: list[dict] = [
+    {"by_name": True, "name": "calendar-row", "relaunch_defaults": {
+        "browser.settings.calendarFeeds":
+            json.dumps({"fixture-calendar": f"http://{HOST}:{PORT}/calendar.ics"}, separators=(",", ":")),
+        "browser.settings.meetingReminder": "off"},
+     "relaunch_sql": [
+         "update browser_tabs set id = 'fixture-calendar', "
+         "url_string = 'https://calendar.google.com/calendar/u/0/r', "
+         "pinned_url_string = 'https://calendar.google.com/calendar/u/0/r', page_title = 'Google Calendar' "
+         "where url_string like '%/green.html'"],
+     "settle": 5.0},
+    {"by_name": True, "name": "calendar-join-hover", "hover": "browser.sidebar.calendar-join.", "label": "Join",
+     "wait": 0.3, "pointer": True},
+    {"by_name": True, "name": "calendar-join", "press": "browser.sidebar.calendar-join.", "label": "Join", "settle": 3.0},
+    {"by_name": True, "name": "calendar-join-shortcut", "keys": ["ctrl", "cmd", "j"], "settle": 2.0},
+]
+SCENARIO.extend(LIVE_CALENDAR_STEPS)
 # View ▸ Add Add-on to WebKit Pages on an AMO add-on's page (run by name after `agent-consent`; it reads AMO): the
 # prompt with the add-on's icon, what it can do, Add and Cancel; Escape cancels it, installing nothing.
 WEBKIT_ADDON_STEPS: list[dict] = [
