@@ -313,17 +313,29 @@ pub(crate) fn open_first(
     Ok(())
 }
 
+/// Earlier versions of the shell saved the index in defaults. Once either interface has saved the
+/// profile, its SQLite value takes precedence, including an explicit return to the first Space.
+fn initial_space_index(stored: Option<&str>, count: usize, legacy: impl FnOnce() -> f64) -> Option<usize> {
+    let last = count.checked_sub(1)?;
+    let index = match stored {
+        Some(value) => value.parse::<isize>().unwrap_or(0).max(0) as usize,
+        None => legacy() as usize,
+    };
+    Some(index.min(last))
+}
+
 /// The profile's first window on `session`: where the profile's first window was left (the frame the Mac app keeps
 /// under its autosave name), else at 1360 x 860 centered on the primary display (the run's own in a check), as
 /// `NSWindow.center` places a window made at the screen's origin. It keeps its frame from then on.
 fn open_profile_first(mut session: Session, cx: &mut App) -> anyhow::Result<WindowHandle<BrowserWindow>> {
     // It opens on the Space it was left on.
     use crate::ui::settings::prefs;
-    if prefs::defaults_has(prefs::key::SELECTED_SPACE_INDEX) {
-        let index = prefs::defaults_double(prefs::key::SELECTED_SPACE_INDEX, 0.);
-        if index >= 0. {
-            session.restore_selected_space(index as usize);
-        }
+    let key = prefs::key::SELECTED_SPACE_INDEX;
+    let stored = cx.global::<Windows>().storage.as_ref().and_then(|storage| storage.preference(key));
+    if let Some(index) =
+        initial_space_index(stored.as_deref(), session.spaces().len(), || prefs::defaults_double(key, 0.))
+    {
+        session.restore_selected_space(index);
     }
     let (display, bounds) = match screen_frames::saved_first_frame(DEFAULT_PROFILE_ID, cx) {
         Some((display, bounds)) => (Some(display), bounds),
@@ -2017,6 +2029,19 @@ impl BrowserWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn switching_interfaces_prefers_the_profile_even_when_its_index_is_zero() {
+        let legacy = || 1.;
+        assert_eq!(initial_space_index(None, 2, legacy), Some(1));
+        assert_eq!(initial_space_index(Some("0"), 2, legacy), Some(0));
+        assert_eq!(initial_space_index(Some("1"), 2, || 0.), Some(1));
+        // Match BrowserSQLiteSessionStore when Spaces were deleted or the preference is invalid.
+        assert_eq!(initial_space_index(Some("12"), 3, legacy), Some(2));
+        assert_eq!(initial_space_index(Some("-1"), 2, legacy), Some(0));
+        assert_eq!(initial_space_index(Some("bad"), 2, legacy), Some(0));
+        assert_eq!(initial_space_index(Some("0"), 0, legacy), None);
+    }
 
     fn rect(x: f32, y: f32, width: f32, height: f32) -> Bounds<Pixels> {
         Bounds { origin: point(px(x), px(y)), size: size(px(width), px(height)) }

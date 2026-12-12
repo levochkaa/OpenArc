@@ -990,16 +990,17 @@ impl BrowserWindow {
         // A window besides the first hands its session to that one, which saves it.
         if let Some(storage) = self.storage.as_ref().filter(|_| !self.windows.additional) {
             match storage.save(self.session.snapshot()) {
-                // The write queued what changed for sync, which sends it after a pause.
-                Ok(()) => crate::sync::send(crate::sync::SyncCommand::LocalSaved),
+                Ok(()) => {
+                    // The index belongs to this snapshot's ordered Spaces, in the same profile as AppKit.
+                    storage.set_preference(
+                        crate::ui::settings::prefs::key::SELECTED_SPACE_INDEX,
+                        Some(&self.session.selected_space_index().to_string()),
+                    );
+                    crate::sync::send(crate::sync::SyncCommand::LocalSaved);
+                }
                 Err(error) => log::error!("saving the session failed: {error:#}"),
             }
             storage.save_today_groups(self.session.today_groups());
-            // The Space it shows, apart from the session, as the Mac app keeps it.
-            crate::ui::settings::prefs::set_defaults_double(
-                crate::ui::settings::prefs::key::SELECTED_SPACE_INDEX,
-                self.session.selected_space_index() as f64,
-            );
         }
     }
 
