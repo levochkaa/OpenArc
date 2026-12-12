@@ -3163,7 +3163,13 @@ impl BrowserWindow {
                     self.show_current_tab(window, cx);
                 }
                 CommandBarMode::NewTab => {
-                    let opened = self.session.open_tab(&url);
+                    // At the top of Today, as AppKit's command bar places it (`placesAtTop`); beside a split's tab
+                    // where Add Split View asked.
+                    let opened = if self.pending_split_anchor.is_some() {
+                        self.session.open_tab(&url)
+                    } else {
+                        self.session.open_tab_at_top(&url)
+                    };
                     // Add Split View: the page joins the tab it was asked beside, on the side asked for.
                     let place = self.pending_split_place.take();
                     if let Some(anchor) = self.pending_split_anchor.take() {
