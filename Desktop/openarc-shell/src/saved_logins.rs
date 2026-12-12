@@ -60,6 +60,41 @@ fn account(login: &SavedLogin) -> String {
     format!("{}\n{}", login.origin, login.username)
 }
 
+/// macOS: a site's sign-ins in the profile with their passwords, for the shell's save and fill prompts, which keep
+/// them where Settings ▸ Passwords and the AppKit interface read them.
+#[cfg(target_os = "macos")]
+pub fn site_sign_ins(origin: &str, profile: &str) -> Vec<(String, Vec<u8>)> {
+    let service = keychain_service(profile);
+    let mut usernames: Vec<String> = openarc_native::settings::keychain_accounts(&service)
+        .into_iter()
+        .filter_map(|account| {
+            let (site, username) = account.split_once('\n')?;
+            (site == origin).then(|| username.to_owned())
+        })
+        .collect();
+    usernames.sort();
+    usernames
+        .into_iter()
+        .filter_map(|username| {
+            let secret = openarc_native::settings::keychain_data(&service, &format!("{origin}\n{username}"))?;
+            Some((username, secret))
+        })
+        .collect()
+}
+
+/// macOS: keeps a sign-in in the profile as the AppKit interface does (`BrowserKeychainPasswordStore.save`).
+#[cfg(target_os = "macos")]
+pub fn keep(origin: &str, username: &str, password: &str, profile: &str) -> bool {
+    let login = SavedLogin { origin: origin.to_owned(), username: username.to_owned(), key: String::new() };
+    let label = format!("OpenArc: {}", login.host());
+    openarc_native::settings::set_keychain_data(
+        &keychain_service(profile),
+        &account(&login),
+        &label,
+        Some(password.as_bytes()),
+    )
+}
+
 /// The sign-ins kept under `prefix` from the credential store's names and usernames: a site's first is
 /// `<prefix><origin>` with its username in the item, a further one `<prefix><origin>#<username>`. A username kept
 /// under both shows once, under the site's key.

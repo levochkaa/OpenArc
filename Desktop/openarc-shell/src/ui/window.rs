@@ -1300,7 +1300,8 @@ impl BrowserWindow {
         if password.is_empty() || self.never_save_passwords.contains(&origin) {
             return;
         }
-        let kept = Self::kept_sign_ins(&origin, cx);
+        let profile = self.page_profile(page);
+        let kept = Self::kept_sign_ins(&origin, &profile, cx);
         cx.spawn_in(window, async move |this, cx| {
             let kept = kept.await;
             if kept.iter().any(|(user, secret)| *user == username && secret.as_slice() == password.as_bytes()) {
@@ -1324,7 +1325,17 @@ impl BrowserWindow {
                     page,
                     ask,
                     move |this, choice, cx| match choice {
+                        // On macOS where Settings ▸ Passwords and the AppKit interface keep theirs, by profile.
+                        #[cfg(target_os = "macos")]
                         password_prompt::PasswordChoice::Save => {
+                            let _ = (&key, &cx);
+                            if !crate::saved_logins::keep(&origin, &username, &password, &profile) {
+                                log::error!("cannot keep the sign-in for {origin}");
+                            }
+                        }
+                        #[cfg(not(target_os = "macos"))]
+                        password_prompt::PasswordChoice::Save => {
+                            let _ = &profile;
                             if key != password_prompt::credential_key(&origin) {
                                 password_prompt::add_further_account(&origin, &username);
                             }
@@ -1351,8 +1362,25 @@ impl BrowserWindow {
         .detach();
     }
 
-    /// The site's kept sign-ins, its first one first: username and password.
-    fn kept_sign_ins(origin: &str, cx: &mut Context<Self>) -> Task<Vec<(String, Vec<u8>)>> {
+    /// The profile whose data the page keeps: its Space's, or the window's for a Favorite.
+    fn page_profile(&self, page: PageId) -> String {
+        self.pages
+            .iter()
+            .find(|(_, live)| live.page == page)
+            .and_then(|(tab_id, _)| self.session.tab(tab_id))
+            .filter(|tab| !tab.is_favorite())
+            .and_then(|tab| self.session.space_profile(tab.space_id()))
+            .unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned())
+    }
+
+    /// The site's kept sign-ins, its first one first: username and password. On macOS the profile's, where Settings
+    /// ▸ Passwords and the AppKit interface keep them, then any the shell kept in the keychain's internet passwords
+    /// before it kept them there.
+    fn kept_sign_ins(origin: &str, profile: &str, cx: &mut Context<Self>) -> Task<Vec<(String, Vec<u8>)>> {
+        #[cfg(target_os = "macos")]
+        let saved = crate::saved_logins::site_sign_ins(origin, profile);
+        #[cfg(not(target_os = "macos"))]
+        let (saved, _) = (Vec::<(String, Vec<u8>)>::new(), profile);
         let mut reads = vec![cx.read_credentials(&password_prompt::credential_key(origin))];
         reads.extend(
             password_prompt::further_accounts(origin)
@@ -1360,9 +1388,10 @@ impl BrowserWindow {
                 .map(|username| cx.read_credentials(&password_prompt::account_key(origin, username))),
         );
         cx.background_executor().spawn(async move {
-            let mut kept = Vec::new();
+            let mut kept = saved;
             for read in reads {
                 match read.await {
+                    Ok(Some(account)) if kept.iter().any(|(username, _)| *username == account.0) => {}
                     Ok(Some(account)) => kept.push(account),
                     Ok(None) => {}
                     Err(error) => log::warn!("cannot read a kept sign-in: {error:#}"),
@@ -1382,7 +1411,7 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) {
         let Some(origin) = password_prompt::origin_of(&url) else { return };
-        let kept = Self::kept_sign_ins(&origin, cx);
+        let kept = Self::kept_sign_ins(&origin, &self.page_profile(page), cx);
         cx.spawn_in(window, async move |this, cx| {
             let kept = kept.await;
             if kept.is_empty() {

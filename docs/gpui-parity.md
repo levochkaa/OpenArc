@@ -2355,9 +2355,10 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   (`openarc://password-manager/open-settings`); the GPUI shell runs on the Chrome engine
   (`BrowserGPUIShellMain`), where the
   engine's own password manager answers as in AppKit; its WebKit pages show the same page linking to Settings ▸
-  Passwords. Left: Windows Hello and the credential dialog are unchecked live (they would ask on the person's screen),
-  and on macOS the shell's own save prompt keeps sign-ins in the keychain's internet passwords
-  (`cx.write_credentials`), which this tab, reading AppKit's items, does not list.
+  Passwords. On macOS the shell's own save and fill prompt (`ui/password_prompt.rs`) keeps and reads the page's
+  profile's sign-ins in AppKit's items too (`saved_logins::keep`, `site_sign_ins`), so this tab and the AppKit
+  interface show what it saved; sign-ins it kept before in the keychain's internet passwords are still offered to
+  fill. Left: Windows Hello and the credential dialog are unchecked live (they would ask on the person's screen).
 - Import Data (`BrowserBookmarkImportSource`, `BrowserBookmarksHTMLImportPanel`): Settings ▸ Advanced lists every
   browser with a profile here, the core's list giving Zen, Orion, Opera GX and Yandex Browser, and Safari; each row
   opens the import with that browser chosen (`onboarding::open_import_from`), and the separate sidebar import row is
