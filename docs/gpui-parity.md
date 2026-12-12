@@ -2674,13 +2674,25 @@ What the Mac app does and the shell on Windows and Linux had left out or stubbed
   scheduled task split a window title with a space into two arguments, so `wire_text` sends such a title as base64;
   `OPENARC_WINDOWS_CHECK_DATA` names another data folder for a run when a scanner holds a file of the usual one. The
   app's window on Xvfb has no title bar: no window manager draws one there.
+- **Incognito and a profile per Space** on the Chrome engine: embedding table version 10 adds
+  `page_create_in_profile` (a profile folder, loaded if Chrome has not yet, or its off-the-record profile, whose
+  hidden window closes with its last page, as the macOS layer does). Steps `profile-storage-*`, `incognito-*`
+  (an incognito window reads none of the profile's site data, nor a second one the first's) and `profile-space*`
+  (a Space moved to another profile loads its pages there with none of the window profile's data): all pass on
+  Linux and Windows (2026-12-12).
+- **Easel Save as Image… and Copy as Image** on Windows and Linux: GPUI patch 0039 renders a scene into a texture of
+  its own with the window's DirectX or wgpu (X11) renderer and reads it back, as patch 0017 does with Metal. Steps
+  `easel-new`, `easel-picture` (a PNG of the Easel): pass on Linux and Windows.
+- **Share on Windows**: File ▸ Share…, the control center's Share and an Easel's Share via… show the system's share
+  window (`DataTransferManager`, `openarc_native::share_windows`): a page as a web link, an Easel as a picture.
+  Unchecked live: the share window needs the person in front of the laptop. Linux has no share picker; the items stay
+  unavailable there.
 - **Account sign-in on Windows**: with Ladybird or the system's web view as the active engine the provider's page
   opens in a tab, as on the Mac and Linux, instead of a small window those engines do not open.
 
-Left on Windows and Linux, most valuable first: incognito pages and a profile
-per page on the Chrome engine (the embedding table has neither); imported passwords and Chromium's sealed cookies
-(Windows' DPAPI key and `v10`, Linux's `v10`/`v11` keys, and a password store the import writes into); Share (Windows'
-share sheet); the Easel's Save and Copy as Image (GPUI renders a scene to a picture only with Metal); Capture of part
+Left on Windows and Linux, most valuable first: imported passwords and Chromium's sealed cookies
+(Windows' DPAPI key and `v10`, Linux's `v10`/`v11` keys, and a password store the import writes into); the Windows
+share window checked live; Capture of part
 of a page (its overlay must be a pop-up over the page); Open Page in WebKit and the engine per site (the preferences
 file has no dictionaries off the Mac); plugins (no sandbox for the host); the Chrome engine's site settings in the
 control center; Picture in Picture's own controls window; IME into pages; Wayland; the calling app's icon in the
