@@ -351,8 +351,12 @@ impl BrowserWindow {
 
     pub(super) fn track_peek(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.sync_peeks(window, cx);
-        if !self.peek.is_empty() && self.shown_peek().is_some_and(|card| card.state.back.is_running()) {
-            window.request_animation_frame();
+        if let Some(card) = self.shown_peek() {
+            if card.state.back.is_running() {
+                window.request_animation_frame();
+            }
+            // The parent link no longer has the pointer. Cancel its delayed pill too.
+            self.link_status = Default::default();
         }
     }
 
