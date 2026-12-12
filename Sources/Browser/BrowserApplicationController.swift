@@ -1801,7 +1801,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
             return false
         }
         panel.presentSearch(
-            model: chromeModel.makeLittleWindowSearchModel { [weak panel] urlString in
+            model: chromeModel.makeLittleWindowSearchModel(profile: panel.searchProfile) { [weak panel] urlString in
                 panel?.onNavigate?(urlString)
             },
             initialQuery: initialQuery,

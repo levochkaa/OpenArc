@@ -225,6 +225,11 @@ import Combine
         onNavigate != nil && currentURLString.hasPrefix("http")
     }
 
+    var searchProfile: BrowserProfileSettings? {
+        guard let profile = profilesProvider?().first(where: { $0.cachePath == profileCachePath }) else { return nil }
+        return profilePreferences?.profileSettings(for: profile.directory)
+    }
+
     /// The app answers with a search over the page; without it the field edits inline.
     private var canSearchAddress: Bool {
         isStandalone && NSApp.target(forAction: Self.searchAddressAction, to: nil, from: self) != nil
@@ -481,10 +486,7 @@ import Combine
 
     /// Typed text becomes a URL or a search with the chosen search engine.
     func resolvedURLString(for input: String) -> String? {
-        let preferences = profilePreferences ?? BrowserUserPreferencesStore()
-        let profile = profilesProvider?().first { $0.cachePath == profileCachePath }
-        let engine = profile.map { preferences.profileSettings(for: $0.directory).searchEngine } ?? preferences
-            .searchEngine
+        let engine = searchProfile?.searchEngine ?? BrowserUserPreferencesStore().searchEngine
         let resolver = BrowserNavigationResolver(searchEngineProvider: { engine })
         return resolver.resolve(input).map { resolution in
             BrowserInternalURLNormalizer.canonicalURLString(for: resolution.resolvedURLString)

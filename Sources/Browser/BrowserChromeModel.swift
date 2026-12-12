@@ -5337,8 +5337,11 @@ enum BrowserWindowMode: Equatable {
     }
 
     /// New Tab in a small window: the same results as its bar, going to `navigate`.
-    func makeLittleWindowSearchModel(navigate: @escaping (String) -> Void) -> BrowserCommandBarModel {
-        makeCommandBarModel(forLittleWindow: true, submit: navigate)
+    func makeLittleWindowSearchModel(
+        profile: BrowserProfileSettings? = nil,
+        navigate: @escaping (String) -> Void,
+    ) -> BrowserCommandBarModel {
+        makeCommandBarModel(forLittleWindow: true, profile: profile, submit: navigate)
     }
 
     /// Saves a tab switch once the new page has had time to show: the write reads and
@@ -5619,17 +5622,24 @@ enum BrowserWindowMode: Equatable {
     /// tabs are pages to open there, not tabs to switch to.
     private func makeCommandBarModel(
         forLittleWindow: Bool = false,
+        profile: BrowserProfileSettings? = nil,
         submit: @escaping (String) -> Void,
     ) -> BrowserCommandBarModel {
+        let resolver = profile.map { settings in
+            BrowserNavigationResolver(searchEngineProvider: { settings.searchEngine })
+        } ?? navigationResolver
         let model = BrowserCommandBarModel(
             suggestionProvider: commandBarSuggestionProvider,
-            navigationResolver: navigationResolver,
+            navigationResolver: resolver,
             localSuggestionProvider: { [weak self] query, maximumCount in
                 let suggestions = self?.localCommandSuggestions(for: query, maximumCount: maximumCount) ?? []
                 return forLittleWindow ? suggestions.map(Self.pageSuggestion(forTabSuggestion:)) : suggestions
             },
             remoteSuggestionsEnabledProvider: { [weak self] in
-                self?.canLoadRemoteSearchSuggestions ?? false
+                if let profile {
+                    return profile.searchEngineSuggestionsEnabled && profile.searchEngine == .google
+                }
+                return self?.canLoadRemoteSearchSuggestions ?? false
             },
             instantAnswersEnabledProvider: { [weak self] in
                 self?.userPreferencesStore.instantAnswersEnabled ?? false

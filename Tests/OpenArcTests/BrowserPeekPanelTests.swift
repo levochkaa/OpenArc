@@ -301,7 +301,13 @@ import Testing
         }
         panel.profileCachePath = "/test/Profile 2"
         let query = "synthetic test"
-        #expect(panel.resolvedURLString(for: query) == BrowserSearchEngine.brave.searchURLString(for: query))
+        let expected = BrowserSearchEngine.brave.searchURLString(for: query)
+        #expect(panel.resolvedURLString(for: query) == expected)
+        var submitted: String?
+        let model = f.model.makeLittleWindowSearchModel(profile: panel.searchProfile) { submitted = $0 }
+        model.present(initialQuery: query)
+        model.submitSelection()
+        #expect(submitted == expected)
         #expect(preferences.searchEngine == .google)
     }
 
