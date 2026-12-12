@@ -1043,9 +1043,23 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   keeps its pages out of Developer Mode). A crashed page shows on the page itself, not in its row: see the sad tab
   under **Over the page**.
 - Press scale to 0.985 with a bounce (spring 0.2 s / 0.5); hover and selection backgrounds at once. GPUI: the same
-  spring on every row and tile (`row_press`), the backgrounds at once.
+  spring on every row and tile (`row_press`), the backgrounds at once. AppKit scales the row's layer, so the title
+  keeps the cut it has at rest and the row's subviews (close button, speaker, Peek badge, unread dot) shrink with it;
+  the shell cuts the title at the row's width at rest and draws it smaller (`row_title.rs`) and scales the controls
+  about the row's middle. Laid out again at the smaller size, the title used to cut at another character while held
+  ("Shopping Cart - Cert…" to "…Cer…") and the controls stood still. A plain press on a tab not shown shows it at once, as AppKit's
+  `selectOnPress` (the shell showed it on release); the tab shown still renames on release and a picked row waits.
+  `tab-row-press` (a press held 2.5 s in the background through cua-driver's window-scoped drag, `press_hold`, on a
+  long title playing sound): 0.2 % held, the cut the same at rest and held in both copies and the speaker shrinking
+  with the row (`tab-row-press.band.png`), both curves reaching the press in one frame with the same small settle
+  (2026-12-12). At rest AppKit's label still cuts that title one character sooner ("…Ce…" against "…Cer…").
 - Close button: cross on temporary rows, minus on pinned ones; the cross-to-minus turn (spring 0.3 s / 0.6);
-  title truncation beside it. GPUI: two bars turning between the cross and the minus on AppKit's spring; the minus
+  title truncation beside it; pressed, its fill darkens and it shrinks to 0.92, it lets go when the pointer is dragged
+  off and closes the tab on a release over it. GPUI: the same press (`ButtonStyle::sidebar_close`), which never
+  showed: the row's listener that keeps the press from the row ran first and stopped the button's own; a chrome
+  button now takes its press from its holder itself (`swallows_press`) and presses again when dragged back over
+  (`armed`). The close button shows only under the pointer in the key window, so its press is a pointer-tier check.
+  GPUI: two bars turning between the cross and the minus on AppKit's spring; the minus
   on the pinned tab shown with a page of its own, the cross on every other row; none while the row is renamed
   (`pinned-close-hover`, 0.6 %).
 - Pinned rows away from their pinned URL: the slash and the URL caption (ease-in-out 0.1 s). GPUI: the slash, and the
@@ -1359,7 +1373,83 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   (`instant_answers.rs`); the core reads the services' answers and the Mac's locale writes the numbers and amounts
   (`openarc-native` `page_tools`). A click copies a sum, saying Copied for 1.5 s, or opens the answer's page
   (`answer-sum` 0.6 %, `answer-conversion` 1.0 %). Network answers need `openarc_native::fetch`, which is the Mac's
-  only for now.
+  only for now. Both interfaces make the card a stop of the arrow keys: Up from the top row (or Up or Down with no
+  rows) selects it with the hover's fill, Down goes back to the top row, Return copies or opens it as a click does;
+  new text, another kind of answer or a row clicked gives the selection back to the rows (`isInstantAnswerSelected`,
+  `CommandBar::answer_selected`). Settings ▸ Search ▸ Instant Answers (on by default) turns the cards off: no card and
+  no request (`instant_answers::plan`). Answers from a service come only with Search Engine Suggestions on, which in
+  both interfaces asks Google alone, and in the shell now asks nothing with the switch off
+  (`prefs::search_suggestions_enabled`; it used to ask on every key whatever the switch said). A page opened from the
+  command bar opens at the top of Today, as AppKit's `placesAtTop` (it went to the end).
+
+### Text fields
+
+Every one-line field of the shell is `ui/text_input.rs` (`TextInput`): the command bar and the address it edits, the
+find bar, renaming a tab, folder or Space, the small window's address and Space search, the folder preview's and the
+Library's search, Settings' fields, dialogs and the plugin views. What its keys do is `ui/text_edit.rs` (`TextEdit`,
+unit-tested), the commands of `NSTextView` in a field editor with AppKit's standard key bindings
+(`StandardKeyBinding.dict`), checked against a field editor command by command (word stops, what each deleting key
+takes, Transpose, the kill buffer, how Shift grows a selection). Keys go by the key's position under any layout:
+with Command or Control GPUI reads the key's US letter when the layout's is not Latin (GPUI patch 0021), and
+Delete, the arrows and Return have no letter. A key that is a menu item's shortcut in the Mac app stays the menu's,
+as there (⌃D Developer Mode, ⌃⇧E New Easel, ⌃⇧N New Note). A list over a field takes Up and Down first
+(`capture_action` on `MoveUp`, `MoveDown`): the command bar's rows (⌃P and ⌃N too, and ⌘↑ ⌘↓ for its groups, as
+AppKit's command bar takes `moveUp:`), the folder preview's and the small window's Space picker. The note editor and
+the Easel's text are editors of their own with their own keys.
+
+| Keys (Mac) | AppKit (`NSTextView` command) | GPUI before | GPUI now |
+| --- | --- | --- | --- |
+| ⌫, ⇧⌫, ⌃H | `deleteBackward:` (a whole character) | ⌫ only | all three |
+| ⌥⌫, ⌃⌥⌫ | `deleteWordBackward:`, to the word's start | none | same |
+| ⌘⌫ | `deleteToBeginningOfLine:` | none | same |
+| ⌃⌫ | `deleteBackwardByDecomposingPreviousCharacter:` | none | a combining mark goes; a precomposed letter goes whole (no Unicode decomposition in the shell) |
+| ⌦ (fn-⌫), ⌃D | `deleteForward:`; ⌃D is Developer Mode's in both | ⌦ | ⌦ |
+| ⌥⌦ | `deleteWordForward:`, to the word's end | none | same |
+| ⌘⌦ | nothing | nothing | nothing |
+| ⌃K, ⌃Y | `deleteToEndOfParagraph:` into the kill buffer (the selection, if any), `yank:` | none | same, one kill buffer for the process |
+| ⌃T | `transpose:`; at the end the last two; nothing with a selection | none | same |
+| ⌃O | `insertNewlineIgnoringFieldEditor:`: a line break in a plain field; the command bar opens its row | none | the command bar opens its row; a plain field takes no line break |
+| ←, →, ⌃B, ⌃F | `moveLeft:`/`moveBackward:`; a selection collapses to its edge | ← → | all |
+| ⌥←, ⌥→, ⌃⌥B, ⌃⌥F | `moveWordLeft:`, `moveWordRight:` (UAX #29 words; from a selection's edge) | none | same |
+| ⌘←, ⌘→, ⌃A, ⌃E, ⌃←, ⌃→ | the line's start and end | ⌘← ⌘→ | all |
+| ↑, ↓, ⌃P, ⌃N, ⌥↑, ⌥↓ | `moveUp:`, `moveDown:`: the field's start and end | none (the command bar's rows only) | same; lists over a field take them first |
+| ⌘↑, ⌘↓ | `moveToBeginningOfDocument:`, `…End…` | none | same (the command bar's groups) |
+| Home, End, Page Up, Page Down | scroll only: the caret stays | Home and End moved the caret | the caret stays |
+| ⇧ with ←, →, ⌃B, ⌃F, ⌥←, ⌥→ | the selection's moving end goes; the other stays | ⇧← ⇧→ | all |
+| ⇧ with ⌘←, ⌘→, ⌃A, ⌃E, ↑, ↓, ⌘↑, ⌘↓, Home, End, Page Up, Page Down | the selection grows to the line's end, keeping its far end | none | same |
+| ⌘A | Select All | yes | yes |
+| ⌘Z, ⇧⌘Z | Undo, Redo: typing in runs, deleting in runs, every other edit a step | none (Edit ▸ Undo unavailable) | same, 100 steps; text set from outside starts over |
+| ⌘C, ⌘X, ⌘V | Copy, Cut, Paste (a line break pasted as a space) | yes | yes; Cut and Paste undo |
+| ⇧⌘V | Edit ▸ Paste and Match Style | yes | yes |
+| ⌥⇧⌘V | nothing (no menu item has it) | nothing | nothing |
+| Double click, triple click | the word (or the space or mark) under the pointer; the line | none | same; a drag after a double click grows by words |
+| Click, ⇧-click, drag | caret, extend, select | yes | yes |
+| Input method | marked text underlined, committed by the input method | yes | yes (marked text goes to the input method first, so ⌘⌫ and the arrows act on it there) |
+| The Russian layout | ⌘⌫ and every shortcut above by the key's position | ⌘ letters by position | all, ⌃ letters too |
+
+| Keys (Windows, Linux) | Edit control | GPUI before | GPUI now |
+| --- | --- | --- | --- |
+| Backspace, Delete | a character | yes | yes |
+| Ctrl+Backspace, Ctrl+Delete | to the word's start, end | none | same |
+| Ctrl+←, Ctrl+→ (⇧ to select) | the word's start; the next word's start on Windows, the word's end on Linux | none | same |
+| Home, End (⇧ to select) | the line's start, end | moved, no ⇧ | both |
+| Ctrl+Home, Ctrl+End (⇧) | the text's start, end | none | same |
+| Ctrl+A | Select All | yes | yes |
+| Ctrl+Z, Ctrl+Y, Ctrl+⇧Z | Undo, Redo | none | same |
+| Ctrl+C, Ctrl+X, Ctrl+V, ⇧Delete, Ctrl+Insert, ⇧Insert | Copy, Cut, Paste | Ctrl only | all |
+
+Checked live in the background copies (`text-*` steps of `INPUT_STEPS`, the keys posted to each copy, the Russian
+layout's letters on the event for `text-russian-*`): `text-*` 0.5–1.1 %, the Russian layout's ⌘⌫ 1.0 % and
+⌃A (ф) 0.6 % (2026-12-12). With the Russian letters on the event AppKit's copy ignores ⌃K (л) and ⌃E (у) where the
+shell takes them by the key's position (`text-russian-control-k`, `-end` 15.1 %): the Russian layout itself maps ⌃
+with those keys to the Latin control characters (⌃ф gives U+0001, as ⌃A), so the shell does what the layout says.
+⌃O, ⌃Y and the mouse's double and triple click are unit-tested only.
+
+The command bar's answer: `answer-arrow-up` (Up from the top row to the Wikipedia card), `-down`, `-up-again` (⌃P)
+0.9–1.0 %, `answer-arrow-opened` 0.1 % (Return opened the article in both), `answer-copy-up` 0.5 % and
+`answer-copied` 0.5 % (Return on a sum copies it, Copied on the card). Settings ▸ Search ▸ Instant Answers and
+Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and none of the engine's suggestions,
+0.2–1.0 %, the pane with both switches off 1.2 %.
 
 ### Page tools and other devices
 

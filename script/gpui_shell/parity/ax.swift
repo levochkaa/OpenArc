@@ -35,6 +35,7 @@ let keyCodes: [String: CGKeyCode] = [
     "7": 26, "-": 27, "8": 28, "0": 29, "]": 30, "o": 31, "u": 32, "[": 33, "i": 34, "p": 35, "return": 36, "l": 37,
     "j": 38, "'": 39, "k": 40, ";": 41, "\\": 42, ",": 43, "/": 44, "n": 45, "m": 46, ".": 47, "tab": 48, "space": 49,
     "`": 50, "delete": 51, "escape": 53, "left": 123, "right": 124, "down": 125, "up": 126,
+    "forwarddelete": 117, "home": 115, "end": 119, "pageup": 116, "pagedown": 121,
 ]
 let modifierFlags: [String: CGEventFlags] = [
     "cmd": .maskCommand, "shift": .maskShift, "alt": .maskAlternate, "ctrl": .maskControl,
@@ -45,6 +46,17 @@ func milliseconds() -> Double { Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) 
 
 /// Posts one combo to the process; false when a part is unknown.
 func post(_ combo: String, to pid: pid_t) -> Bool {
+    // `cmd+t@е`: the key's event carries those characters instead of its Latin one, as under another keyboard layout
+    // (the Russian one's letter on that key), so shortcuts are checked by the key's position.
+    if let at = combo.range(of: "@", options: .backwards), at.lowerBound != combo.startIndex,
+       combo.index(after: at.lowerBound) != combo.endIndex
+    {
+        return post(String(combo[..<at.lowerBound]), to: pid, characters: String(combo[at.upperBound...]))
+    }
+    return post(combo, to: pid, characters: nil)
+}
+
+func post(_ combo: String, to pid: pid_t, characters layoutCharacters: String?) -> Bool {
     // Characters typed with Shift, by the key under them.
     let shifted: [String: String] = [
         ":": ";",
@@ -86,7 +98,7 @@ func post(_ combo: String, to pid: pid_t) -> Bool {
         guard let flag = modifierFlags[part] else { return false }
         flags.insert(flag)
     }
-    let text = characters[key] ?? (shift ? typed : key.count == 1 ? key : "")
+    let text = layoutCharacters ?? characters[key] ?? (shift ? typed : key.count == 1 ? key : "")
     for down in [true, false] {
         guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { return false }
         event.flags = flags

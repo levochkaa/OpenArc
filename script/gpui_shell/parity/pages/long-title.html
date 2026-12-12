@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Shopping Cart - Certificate of Authenticity and Warranty</title>
+<style>html,body{margin:0;height:100%;background:#2f8f6a;color:#fff;font:600 40px -apple-system,system-ui,sans-serif}
+body{display:flex;align-items:center;justify-content:center}</style>
+<body>Shopping Cart
+<script>
+// A tone far below what a speaker plays audibly, as audio.html's: the row shows its speaker.
+const context = new AudioContext();
+const tone = context.createOscillator();
+const level = context.createGain();
+level.gain.value = 0.0004;
+tone.connect(level).connect(context.destination);
+tone.start();
+</script>

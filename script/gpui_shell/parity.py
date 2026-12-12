@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import functools
+import hashlib
 import html
 import http.server
 import json
@@ -87,7 +88,10 @@ def refuse_front(command: list[str]) -> None:
         raise FrontRefused("brings a copy to the front or moves the pointer (OPENARC_PARITY_ALLOW_FRONT=1)")
     # cua-driver's click goes to the window's process without the pointer; on the run's own display it shows nothing.
     # So does its scroll at a point of a window.
-    background_click = DISPLAY[0] is not None and len(command) > 2 and command[2] in ("click", "scroll")
+    # So does its drag posted to a window in the background, which holds a press without the pointer (`press_hold`).
+    background_click = DISPLAY[0] is not None and len(command) > 2 and (
+        command[2] in ("click", "scroll")
+        or (command[2] == "drag" and len(command) > 3 and '"delivery_mode": "background"' in command[3]))
     if command[:2] == ["cua-driver", "call"] and len(command) > 2 and command[2] in FRONT_CUA_TOOLS \
             and not background_click:
         raise FrontRefused(f"cua-driver {command[2]} (OPENARC_PARITY_ALLOW_FRONT=1)")
@@ -685,9 +689,14 @@ def build_tools() -> None:
     for tool in ("ax", "frames", "pasteboard", "dragsource", "shot"):
         source = HERE / f"{tool}.swift"
         binary = BIN / tool
-        if not binary.exists() or binary.stat().st_mtime < source.stat().st_mtime:
+        # By the source's contents, not its time: checkouts share the folder, and one's older source may be newer on
+        # disk than the binary another built.
+        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+        stamp = BIN / f"{tool}.source-sha256"
+        if not binary.exists() or not stamp.exists() or stamp.read_text().strip() != digest:
             log(f"Compiling {tool} …")
             run(["/usr/bin/xcrun", "swiftc", "-O", "-o", str(binary), str(source)], timeout=600, env=env)
+            stamp.write_text(digest)
     source, binary = HERE / "display.m", BIN / "display"
     if not binary.exists() or binary.stat().st_mtime < source.stat().st_mtime:
         log("Compiling display …")
@@ -2327,9 +2336,153 @@ def capture_popups(name: str, copies: tuple, out: Path, inset: float = MARGIN_OF
     return result
 
 
+def press_hold_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    """A press held on an element and let go, in each copy's window in the background: cua-driver posts the press,
+    the rest and the release to the window, so neither the pointer nor the front moves. Each copy presses its own
+    element (the two lists may order rows apart). The window is recorded frame by frame meanwhile, and captured whole
+    every moment of the hold; the step compares the captures `held_at` ms after each window's own first moving frame
+    (the press at rest), shows the element's band at rest and held in both (`<step>.band.png`), and plots how far
+    each window is from its picture before the press, frame by frame (0 at rest, 1 at the deepest), as the press goes
+    down, rests and comes back. `inside` places the press that far into the element from its leading edge,
+    `inside_from_end` from its trailing edge; `drag_by` carries it that far (points) before the release."""
+    name = step["name"]
+    result: dict = {"name": name}
+    hold = step.get("hold_for", 1.0)
+    bx, by = step.get("drag_by", (0, 0))
+    frames_dir = out / "frames" / name
+    shutil.rmtree(frames_dir, ignore_errors=True)
+    held_dir = out / "frames" / f"{name}-held"
+    shutil.rmtree(held_dir, ignore_errors=True)
+    sent: dict = {}
+    bands: dict = {}
+    for copy in copies:
+        frame = hover_frame({"hover": step["press_hold"], "label": step.get("label", ""),
+                             **{key: step[key] for key in ("at", "pick") if key in step}}, (copy,))
+        if frame is None:
+            result[f"{copy.kind}_problem"] = f"no element {step['press_hold']}*"
+            continue
+        x, y, width, height = frame
+        px_ = x + width - step["inside_from_end"] if "inside_from_end" in step else x + step.get("inside", width / 2)
+        py_ = y + height / 2
+        wx, wy, ww, _ = copy.bounds()
+        bands[copy.kind] = (x - wx, y - wy, width, height)
+        shot = cua("get_window_state", {"pid": copy.pid, "window_id": copy.window, "include_accessibility_tree": False,
+                                        "screenshot_out_file": str(WORK / "window-scale.png")})
+        scale = shot.get("screenshot_width", ww) / ww
+        copy.capture(out / f"{name}.{copy.kind}.rest.png")
+        recorder = subprocess.Popen([str(BIN / "frames"), str(hold + 3.0), str(frames_dir), str(copy.window)],
+                                    stdout=subprocess.PIPE, text=True)
+        if recorder.stdout.readline().strip() != "START":
+            recorder.kill()
+            result[f"{copy.kind}_problem"] = "the frame recorder did not start"
+            continue
+        sent[copy.kind] = time.clock_gettime_ns(time.CLOCK_UPTIME_RAW) / 1e6
+        failure: list = []
+
+        def press(copy=copy, scale=scale, px_=px_, py_=py_, wx=wx, wy=wy):
+            try:
+                cua("drag", {"pid": copy.pid, "window_id": copy.window, "from_x": (px_ - wx) * scale,
+                             "from_y": (py_ - wy) * scale, "to_x": (px_ + bx - wx) * scale,
+                             "to_y": (py_ + by - wy) * scale, "duration_ms": int(hold * 1000),
+                             "steps": max(2, int(hold * 20)), "delivery_mode": "background",
+                             "post_action_wait": "none"})
+            except RuntimeError as error:
+                failure.append(str(error)[:300])
+
+        presser = threading.Thread(target=press)
+        presser.start()
+        # Whole captures through the hold, named by when they were taken, for the held picture at full size.
+        (held_dir / copy.kind).mkdir(parents=True, exist_ok=True)
+        while presser.is_alive():
+            moment = time.clock_gettime_ns(time.CLOCK_UPTIME_RAW) / 1e6
+            copy.capture(held_dir / copy.kind / f"{moment:.1f}.png")
+        presser.join()
+        if failure:
+            result[f"{copy.kind}_problem"] = failure[0]
+        note_own_input()
+        recorder.wait(timeout=hold + 60)
+        time.sleep(step.get("settle", 1.0))
+    held_at = step.get("held_at", 600)
+    curves: dict = {}
+    shots: dict = {}
+    for copy in copies:
+        files = sorted((frames_dir / str(copy.window)).glob("*.png"), key=lambda f: float(f.stem))
+        if len(files) < 2 or copy.kind not in sent:
+            result[f"{copy.kind}_problem"] = result.get(f"{copy.kind}_problem") or f"{len(files)} frames"
+            continue
+        # Measured on the pressed element's band: a page the press shows changes far more of the window.
+        band = bands.get(copy.kind)
+        window_width = copy.bounds()[2]
+
+        def measured(path: Path) -> Image.Image:
+            image = Image.open(path).convert("L")
+            if band:
+                factor = image.width / window_width
+                image = image.crop((round(band[0] * factor), round(band[1] * factor),
+                                    round((band[0] + band[2]) * factor), round((band[1] + band[3]) * factor)))
+            return image
+
+        images = [measured(f) for f in files]
+        times = [float(f.stem) - sent[copy.kind] for f in files]
+        rest = images[0]
+        depth = [ImageStat.Stat(ImageChops.difference(image, rest)).mean[0] for image in images]
+        deepest = max(depth) or 1e-6
+        moved = next((t for t, d in zip(times, depth) if d > deepest * 0.05), None)
+        if moved is None:
+            result[f"{copy.kind}_problem"] = "the window did not change"
+            continue
+        curves[copy.kind] = [(t - moved, d / deepest) for t, d in zip(times, depth)]
+        result[f"{copy.kind}_motion"] = {"frames": len(files), "moved_ms": round(moved, 1),
+                                         "deepest": round(deepest / 255, 4),
+                                         "back_ms": next((round(t - moved, 1) for t, d in zip(times, depth)
+                                                          if t > moved + hold * 1000 and d < deepest * 0.05), None)}
+        captures = sorted((held_dir / copy.kind).glob("*.png"), key=lambda f: float(f.stem))
+        target = sent[copy.kind] + moved + held_at
+        if captures:
+            held = min(captures, key=lambda f: abs(float(f.stem) - target))
+            result[f"{copy.kind}_held_ms"] = round(float(held.stem) - sent[copy.kind] - moved, 1)
+            path = out / f"{name}.{copy.kind}.png"
+            shutil.copyfile(held, path)
+            shots[copy.kind] = path
+    if curves:
+        plot_curves(curves, out / f"{name}.curve.png", name)
+        result["curve"] = f"{name}.curve.png"
+    if len(bands) == 2 and len(shots) == 2:
+        # The pressed element's band, at rest and held, in both copies, twice as large: the title's cut and the
+        # controls with it.
+        pieces = []
+        for copy in copies:
+            bx_, by_, bw, bh = bands[copy.kind]
+            for state in ("rest", "held"):
+                path = out / f"{name}.{copy.kind}.rest.png" if state == "rest" else shots[copy.kind]
+                image = Image.open(path).convert("RGB")
+                factor = image.width / copy.bounds()[2]
+                box = (round((bx_ - 4) * factor), round((by_ - 4) * factor), round((bx_ + bw + 4) * factor),
+                       round((by_ + bh + 4) * factor))
+                piece = image.crop(box)
+                pieces.append((f"{copy.kind} {state}", piece.resize((piece.width * 2, piece.height * 2), Image.NEAREST)))
+        width = max(piece.width for _, piece in pieces) + 140
+        sheet = Image.new("RGB", (width, sum(piece.height + 8 for _, piece in pieces)), (24, 24, 24))
+        draw = ImageDraw.Draw(sheet)
+        top = 0
+        for label, piece in pieces:
+            draw.text((8, top + piece.height // 2 - 6), label, fill=(235, 235, 235))
+            sheet.paste(piece, (140, top))
+            top += piece.height + 8
+        sheet.save(out / f"{name}.band.png")
+        result["band"] = f"{name}.band.png"
+    if len(shots) == 2:
+        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    else:
+        result["differs"] = 1.0
+    return result
+
+
 def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
+    if "press_hold" in step:
+        return press_hold_step(step, copies, out)
     if "hover" in step:
         frame = hover_frame(step, copies)
         if frame is None:
@@ -4341,6 +4494,69 @@ SETTINGS_LOGINS = [(f"http://{HOST}:{PORT}", "parity@example.com"), (f"http://{H
 for settings_step_entry in SETTINGS_STEPS:
     if settings_step_entry["settings"] == "Passwords":
         settings_step_entry.update(logins=SETTINGS_LOGINS, settle=3.0)
+# MARK: - Text fields and the command bar's answer
+
+# A long title cut at a row's end keeps its cut while the row is held, frame by frame, and the row's speaker (the
+# page plays a tone too faint to hear) shrinks with the row. The close button shows only under the pointer in the key
+# window, so its press needs the pointer tier. Then the text field's keys as in an `NSTextField`, the Russian
+# layout's letters on the keys included, and the command bar's answer reached with the arrows.
+INPUT_STEPS: list[dict] = [
+    {"name": "long-title-open", "keys": ["cmd", "t"], "settle": 0.8},
+    {"name": "long-title-page", "type": "openarc-parity.localhost:47731/long-title.html\n", "settle": 2.5},
+    {"name": "long-title-away", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 1.0},
+    {"name": "tab-row-press", "press_hold": "browser.sidebar.tab.", "label": "Shopping Cart", "inside": 120,
+     "hold_for": 2.5, "settle": 1.0},
+    {"name": "text-open", "keys": ["cmd", "t"], "settle": 0.8},
+    {"name": "text-typed", "type": "hello wide world", "settle": 1.0},
+    {"name": "text-option-delete", "keys": ["alt+delete"], "settle": 0.8},
+    {"name": "text-option-left", "keys": ["alt+left"], "type": "big ", "settle": 0.8},
+    {"name": "text-transpose", "keys": ["ctrl+t"], "settle": 0.8},
+    # Edit ▸ Undo: the menu item in AppKit, its action in the GPUI copy, whose menus a window in the background
+    # leaves disabled.
+    {"name": "text-undo", "keys": ["cmd+z"], "gpui_control": "action text_services::Undo", "settle": 0.8},
+    {"name": "text-command-delete", "keys": ["cmd+delete"], "settle": 0.8},
+    {"name": "text-control-a", "keys": ["ctrl+a"], "type": "Q", "settle": 0.8},
+    {"name": "text-select-word", "keys": ["alt+shift+right"], "settle": 0.8},
+    {"name": "text-select-to-end", "keys": ["cmd+shift+right"], "settle": 0.8},
+    {"name": "text-left", "keys": ["left"], "settle": 0.6},
+    {"name": "text-option-forward-delete", "keys": ["alt+forwarddelete"], "settle": 0.8},
+    # The Russian layout's letters on the keys: Command-Delete, then Control-A (ф) and Control-K (л).
+    {"name": "text-russian-typed", "type": " one two", "settle": 0.8},
+    {"name": "text-russian-control-a", "keys": ["ctrl+a@ф"], "type": "Z", "settle": 0.8},
+    {"name": "text-russian-control-k", "keys": ["ctrl+k@л"], "settle": 0.8},
+    {"name": "text-russian-end", "keys": ["ctrl+e@у"], "settle": 0.6},
+    {"name": "text-russian-command-delete", "keys": ["cmd+delete"], "settle": 0.8},
+    {"name": "text-closed", "keys": ["escape"], "settle": 0.6},
+    # Up from the top row selects the answer above the list, Down comes back, Return opens or copies the answer.
+    {"name": "answer-arrow-open", "keys": ["cmd", "t"], "settle": 0.8},
+    {"name": "answer-arrow-typed", "type": "brad pitt", "settle": 3.0},
+    {"name": "answer-arrow-up", "keys": ["up"], "settle": 0.8},
+    {"name": "answer-arrow-down", "keys": ["down"], "settle": 0.8},
+    {"name": "answer-arrow-up-again", "keys": ["ctrl+p"], "settle": 0.8},
+    {"name": "answer-arrow-opened", "keys": ["return"], "settle": 3.0},
+    {"name": "answer-arrow-closed", "keys": ["cmd", "w"], "settle": 1.5},
+    {"name": "answer-copy-open", "keys": ["cmd", "t"], "settle": 0.8},
+    {"name": "answer-copy-typed", "type": "12*(3+4)", "settle": 1.2},
+    {"name": "answer-copy-up", "keys": ["up"], "settle": 0.8},
+    {"name": "answer-copied", "keys": ["return"], "settle": 0.5},
+    {"name": "answer-copy-closed", "keys": ["escape"], "settle": 0.6},
+    # Settings ▸ Search with Search Engine Suggestions and Instant Answers off: the command bar shows no answer for a
+    # sum or a name and lists none of the engine's suggestions; then both on again.
+    {"name": "answers-off", "relaunch_defaults": {"browser.settings.instantAnswersEnabled": False,
+                                                  "browser.settings.searchEngineSuggestionsEnabled": False},
+     "settle": 2.5},
+    {"name": "answers-off-open", "keys": ["cmd", "t"], "settle": 0.8},
+    {"name": "answers-off-sum", "type": "12*(3+4)", "settle": 1.5},
+    {"name": "answers-off-sum-closed", "keys": ["escape"], "settle": 0.6},
+    {"name": "answers-off-lookup-open", "keys": ["cmd", "t"], "settle": 0.8},
+    {"name": "answers-off-lookup", "type": "tom hanks", "settle": 3.0},
+    {"name": "answers-off-closed", "keys": ["escape"], "settle": 0.6},
+    {"name": "answers-off-settings", "settings": "Profiles", "settle": 1.5},
+    {"name": "answers-on", "relaunch_defaults": {"browser.settings.instantAnswersEnabled": True,
+                                                 "browser.settings.searchEngineSuggestionsEnabled": True},
+     "settle": 2.5},
+]
+SCENARIO.extend(INPUT_STEPS)
 SCENARIO.extend(SETTINGS_STEPS)
 # About OpenArc: a window of its own, centered on the screen. The copies' names differ ("OpenArc Parity AppKit",
 # "… GPUI"), which the name line shows.
