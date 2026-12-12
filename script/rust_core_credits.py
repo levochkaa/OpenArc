@@ -31,7 +31,7 @@ CORE = {
 GPUI_SHELL = {
     "workspace": ROOT / "Desktop",
     "packages": ["openarc-desktop"],
-    "targets": ["aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"],
+    "targets": ["aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc", "x86_64-unknown-linux-gnu"],
     "marker": "gpui-shell-credits",
     "heading": "Rust crates of the GPUI shell",
     "intro": "The GPUI shell (macOS, Windows and Linux) links these crates beyond the core's, from",

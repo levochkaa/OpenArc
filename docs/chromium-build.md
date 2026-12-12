@@ -41,10 +41,11 @@ WAIT=1 ./script/chrome_engine.sh package
 ./build.sh build                      # stages the framework from ThirdParty/chrome-engine/export and signs it
 OPENARC_CHROME_ENGINE_TARGET=linux WAIT=1 ./script/chrome_engine.sh all   # then script/gpui_shell.sh linux-build
 OPENARC_CHROME_ENGINE_TARGET=win WAIT=1 ./script/chrome_engine.sh all     # then script/gpui_shell.sh windows-build
+OPENARC_CHROME_ENGINE_TARGET=win-arm64 WAIT=1 ./script/chrome_engine.sh all   # Windows on ARM
 ```
 
 The Linux and Windows engines stay on the host (`~/chrome-engine-linux/artifacts/dist`,
-`~/chrome-engine-win/artifacts/dist`), where `script/gpui_shell.sh linux-build` and `windows-build` and the release
+`~/chrome-engine-win/artifacts/dist`, `~/chrome-engine-win-arm64/artifacts/dist`), where `script/gpui_shell.sh linux-build` and `windows-build` and the release
 scripts take them.
 
 On the WSL host (24 threads, 52 GB) a first build of a tag takes about 80 minutes per target; a layer rebuild with
@@ -76,6 +77,7 @@ applies the difference to the new tag's file. The engine's credits page comes fr
 | `~/chrome-engine-linux/` | the linux engine; its `chromium/` checkout has `target_os = ['linux', 'win']` and serves Windows too (out dir `src/out/OpenArc_x64`) |
 | `~/chrome-engine-win/` | the win engine: `chromium` links to the Linux checkout (out dir `src/out/OpenArc_win_x64`) |
 | `~/chrome-engine-mac-x64/` | the macOS x86_64 engine: `chromium` links to the mac checkout (out dir `src/out/OpenArc_x64`) |
+| `~/chrome-engine-win-arm64/` | the win-arm64 engine (Windows on ARM): `chromium` links to the Linux checkout too (out dir `src/out/OpenArc_win_arm64`), with the same layer and patches as win. |
 
 `src/.openarc-engine-base` records a checkout's tag, `src/.openarc-applied/` the patches and overrides `apply.sh`
 put in (a changed patch replaces its previous version; a dropped override gets its upstream file back). `fetch`
@@ -101,7 +103,9 @@ grows: when C: filled, WSL's disk returned I/O errors and the host stopped. Run 
   downloads from Microsoft and packs for depot_tools (the owner accepted Microsoft's licence for it; Ardia's recipe,
   Apache-2.0). Chromium's toolchain is read through its case-insensitive `ciopfs` mount, which needs `libfuse2` and
   `/dev/fuse` on the host; a reboot unmounts it and the next step mounts it again. chrome.exe carries its side-by-side
-  `<version>.manifest`.
+  `<version>.manifest`. The same toolchain carries the arm64 libraries (`vsdownload.py --architecture x64 x86 arm64`),
+  so win-arm64 (`target_cpu="arm64"`) needs nothing more; Chromium's `win-arm64` PGO profile comes with the
+  checkout's hooks.
 - Only Release is built.
 
 ## Universal framework
@@ -131,7 +135,7 @@ change minutes plus the ThinLTO link. Its out dir adds about 15 GB.
 ```sh
 OPENARC_CHROME_ENGINE_TARGET=mac ./script/chrome_engine.sh xcode
 for target in mac linux; do OPENARC_CHROME_ENGINE_TARGET=$target WAIT=1 ./script/chrome_engine.sh fetch; done
-for target in mac mac-x64 linux win; do OPENARC_CHROME_ENGINE_TARGET=$target WAIT=1 ./script/chrome_engine.sh all; done
+for target in mac mac-x64 linux win win-arm64; do OPENARC_CHROME_ENGINE_TARGET=$target WAIT=1 ./script/chrome_engine.sh all; done
 ./script/chrome_engine.sh pull
 ```
 

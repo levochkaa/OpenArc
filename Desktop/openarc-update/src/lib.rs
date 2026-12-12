@@ -419,6 +419,26 @@ mod tests {
     }
 
     #[test]
+    fn a_windows_feed_gives_each_processor_its_own_installer() {
+        let key = key();
+        let mut feed = release(&key, 32, b"x64 setup");
+        let mut arm = release(&key, 32, b"arm64 setup").assets.remove(0);
+        arm.arch = "aarch64".into();
+        arm.name = "OpenArc-Windows-0.5.10-32-arm64-setup.exe".into();
+        arm.url = format!("https://example.test/{}", arm.name);
+        feed.assets.push(arm);
+        let feed = Feed::parse(&serde_json::to_vec(&feed).unwrap()).unwrap().unwrap();
+        let x64 = feed.asset(&["exe"], "x86_64").unwrap();
+        let arm64 = feed.asset(&["exe"], "aarch64").unwrap();
+        assert_eq!(x64.name, "OpenArc-32-setup.exe");
+        assert_eq!(arm64.name, "OpenArc-Windows-0.5.10-32-arm64-setup.exe");
+        assert_ne!(arm64.url, x64.url);
+        assert!(verify_signature(b"x64 setup", &x64.signature, &key.public_key()).is_ok());
+        assert!(verify_signature(b"arm64 setup", &arm64.signature, &key.public_key()).is_ok());
+        assert!(verify_signature(b"x64 setup", &arm64.signature, &key.public_key()).is_err());
+    }
+
+    #[test]
     fn an_update_downloads_once_checks_and_stays_staged() {
         let key = key();
         let directory = temporary_directory("download");

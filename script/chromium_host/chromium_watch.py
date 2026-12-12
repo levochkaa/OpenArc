@@ -53,7 +53,7 @@ from pathlib import Path
 VERSION_HISTORY_URL = "https://versionhistory.googleapis.com/v1/chrome/platforms/{platform}/channels/stable/versions?page_size=5"
 # OpenArc's engine targets and their VersionHistory platforms. mac-x64 is the Mac framework's x86_64 build, which
 # script/chrome_engine.sh pull merges into a universal framework.
-PLATFORMS = {"mac": "mac", "mac-x64": "mac", "linux": "linux", "win": "win64"}
+PLATFORMS = {"mac": "mac", "mac-x64": "mac", "linux": "linux", "win": "win64", "win-arm64": "win_arm64"}
 CHROMIUM_GIT_URL = "https://chromium.googlesource.com/chromium/src.git"
 USER_AGENT = "openarc-chromium-watch/2"
 
@@ -64,7 +64,7 @@ REMOTE_HOST = os.environ.get("OPENARC_BUILD_HOST", "wsl")
 # The Mac engine's root on the host holds the update's logs and main's copy; relative to the host's home unless
 # absolute.
 REMOTE_ROOT = os.environ.get("OPENARC_ENGINE_UPDATE_ROOT", "chrome-engine")
-ENGINE_TARGETS = os.environ.get("OPENARC_ENGINE_TARGETS", "mac mac-x64 linux win").split()
+ENGINE_TARGETS = os.environ.get("OPENARC_ENGINE_TARGETS", "mac mac-x64 linux win win-arm64").split()
 # The branch whose committed engine the automation builds; another one only to try the automation itself.
 MAIN_REF = os.environ.get("OPENARC_AUTOMATION_REF", "main")
 # The files of the repository the host needs: the engine (Chromium/), its build tools, and the headers
@@ -107,14 +107,14 @@ def update_root() -> Path:
 
 def engine_root(target: str) -> Path:
     """A target's engine root (docs/chromium-build.md): ~/chrome-engine, ~/chrome-engine-mac-x64, ~/chrome-engine-linux,
-    ~/chrome-engine-win."""
+    ~/chrome-engine-win, ~/chrome-engine-win-arm64."""
     default = "chrome-engine" if target == "mac" else f"chrome-engine-{target}"
     return host_path(os.environ.get(f"OPENARC_ENGINE_ROOT_{target.upper().replace('-', '_')}", default))
 
 
 def layer_target(target: str) -> str:
-    """The target whose patches (Chromium/engine/patches/series) a target takes: both Mac builds take mac's."""
-    return "mac" if target == "mac-x64" else target
+    """The target whose patches (Chromium/engine/patches/series) a target takes: CPU variants take the same patches."""
+    return {"mac-x64": "mac", "win-arm64": "win"}.get(target, target)
 
 
 def automation_dir() -> Path:
@@ -255,12 +255,12 @@ def load_baseline(explicit: str | None) -> str:
 def stable_versions() -> dict[str, str]:
     """Each target platform's newest stable Chrome, from Chrome's VersionHistory API."""
     found = {}
-    for target in ENGINE_TARGETS:
-        with http_get(VERSION_HISTORY_URL.format(platform=PLATFORMS[target]), timeout=30) as response:
+    for platform in dict.fromkeys(PLATFORMS[target] for target in ENGINE_TARGETS):
+        with http_get(VERSION_HISTORY_URL.format(platform=platform), timeout=30) as response:
             versions = [entry["version"] for entry in json.load(response).get("versions", [])]
         if versions:
-            found[target] = max(versions, key=version_tuple)
-    return found
+            found[platform] = max(versions, key=version_tuple)
+    return {target: found[PLATFORMS[target]] for target in ENGINE_TARGETS if PLATFORMS[target] in found}
 
 
 def tag_exists(tag: str) -> bool:
@@ -767,9 +767,11 @@ def run_pipeline(work: Path, dry_run: bool) -> int:
                               "patches": {p["patch"]: p["state"] for p in report["patches"]}}, indent=2))
             return 0
         # Linux and Windows share one checkout, as do the two Mac builds.
-        checkouts = [t for t in ENGINE_TARGETS
-                     if not (t == "win" and "linux" in ENGINE_TARGETS) and not (t == "mac-x64" and "mac" in ENGINE_TARGETS)]
-        for engine_target in checkouts:
+        checkouts = {}
+        for engine_target in ENGINE_TARGETS:
+            group = "mac" if layer_target(engine_target) == "mac" else "linux"
+            checkouts.setdefault(group, engine_target)
+        for engine_target in checkouts.values():
             with phase(f"fetch-{engine_target}"):
                 engine("fetch", engine_target)
         if report["patch_conflicts"]:
@@ -954,7 +956,7 @@ You own this update from start to finish. Follow the engine-update skill
 (.claude/skills/engine-update/SKILL.md) and its Chromium part
 (.claude/skills/engine-update/chromium.md): resolve the conflicts as soon as
 the merge phase lists them, while the host syncs and builds; fix every failure
-of the host pipeline (fetch, prepare, build, package for mac, linux and win)
+of the host pipeline (fetch, prepare, build, package for mac, mac-x64, linux, win and win-arm64)
 and of the app build; then verify, publish a Beta release and message the
 owner. The Mac sends the pipeline's milestones (merge done, build failed,
 build finished) to this thread. Message the owner on Telegram only when the

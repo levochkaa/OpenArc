@@ -112,25 +112,27 @@ A Mac Release app includes arm64 and x86_64 slices for the app, helpers, GPUI, a
 ## Windows
 
 The Windows app is the GPUI shell ([gpui-shell.md](gpui-shell.md)) on the Chrome engine, with Ladybird
-([ladybird-engine.md](ladybird-engine.md#windows)), shipped as a per-user installer:
-`OpenArc-Windows-<version>-<build>-x64-setup.exe`, uploaded to the same GitHub release as the Mac's archives, with the
-update feed `desktop-windows.json` beside it. Version and build number are the Mac's (`MARKETING_VERSION`,
+([ladybird-engine.md](ladybird-engine.md#windows)), shipped as a per-user installer for each processor:
+`OpenArc-Windows-<version>-<build>-x64-setup.exe` and, for Windows on ARM, `OpenArc-Windows-<version>-<build>-arm64-setup.exe`,
+uploaded to the same GitHub release as the Mac's archives, with the update feed `desktop-windows.json` beside them. Version and build number are the Mac's (`MARKETING_VERSION`,
 `CURRENT_PROJECT_VERSION`).
 
 ```bash
 ./script/release_windows.sh --notes notes.md --upload v0.5.10-27 --repo levochkaa/OpenArc
 ```
 
-Without `--upload` the installer and feed stay in `.build/releases/windows/<version>-<build>`. The script:
+Without `--upload` the installers and feed stay in `.build/releases/windows/<version>-<build>`. `--arch x64` or
+`--arch arm64` builds only that one. The script, for each processor:
 
 1. Has GPUI's Direct3D shaders compiled: an optimized Windows build embeds them, and `fxc.exe` runs only on Windows,
    so `script/windows/gpui_shaders.ps1` runs on a Windows machine with the Windows SDK (`OPENARC_WINDOWS_HOST`,
    default `win`) once per version of the shaders; the result stays on the build host (`GPUI_SHADERS_BYTES` gives
    one instead).
 2. Builds the optimized program and the shell's library and lays them out on the Linux build host
-   (`script/gpui_shell.sh windows-package`): `openarc.exe`, the Chrome engine in `chrome-engine\`
-   (`~/chrome-engine-win/artifacts/dist`, with the library as `openarc_chrome_shell.dll`) and Ladybird in `ladybird\`;
-   it stops without the Chrome engine. No CEF release takes part, so a Chrome stable ships the day it is built. The
+   (`script/gpui_shell.sh windows-package` with `OPENARC_WINDOWS_ARCH`): `openarc.exe`, the Chrome engine in
+   `chrome-engine\` (`~/chrome-engine-win/artifacts/dist`, or `~/chrome-engine-win-arm64/artifacts/dist` for arm64,
+   with the library as `openarc_chrome_shell.dll`) and, on x64, Ladybird in `ladybird\`; it stops without the Chrome
+   engine. GPUI's compiled shaders serve both processors. No CEF release takes part, so a Chrome stable ships the day it is built. The
    executable carries the app icon (`Desktop/openarc-desktop/windows/openarc.ico`) and its version; `openarc --version`
    prints it. `chromium-version` beside it, which About reads, is the engine's `.chromium-version` (else the
    checkout's `Chromium/VERSION`).
@@ -138,7 +140,7 @@ Without `--upload` the installer and feed stay in `.build/releases/windows/<vers
 4. Writes the installer with NSIS (`script/windows/installer.nsi`; `makensis` from Debian's package, unpacked into
    `~/openarc-desktop/tools` on the build host without root), signs it and its uninstaller, and deletes the layout.
 5. Writes `desktop-windows.json` with `openarc-update-tool` (`Desktop/openarc-update`): the version, build, notes,
-   and the installer's size, SHA-256 and Ed25519 signature with the release key, the same key Sparkle signs the
+   and each installer (`arch` `x86_64` or `aarch64`) with its size, SHA-256 and Ed25519 signature with the release key, the same key Sparkle signs the
    Mac's archives with (`SPARKLE_ED_KEY_FILE`, `SPARKLE_ED_PRIVATE_KEY`, or the keychain's, exported for the run).
    The download link goes through the server's `/downloads/` proxy.
 
@@ -153,6 +155,11 @@ person pick the default browser: Set as Default Browser opens Settings ▸ Apps 
 MSIX was the other choice; it must always be signed, even to test, and packages a browser's child processes and
 sandbox in a container with its own rules. WiX's Linux port (`wixl`) builds per-user MSIs but lacks the custom
 actions an update needs.
+
+Each processor has its own installer (`-DARCH=x64|arm64`), so neither download carries the other's engine. Both are
+x64 NSIS programs, which Windows 11 on ARM runs; the arm64 one stops on a PC that is not ARM64. Windows 10 on ARM,
+which runs no x64 programs, is not supported. The x64 build also runs on ARM under Windows' emulation and keeps
+updating to x64.
 
 The installer lists what it installs in `installed-files.txt`; the next version's installer and the uninstaller
 delete exactly those files, so nothing else in the folder is touched. An update runs the new installer silently in
@@ -174,7 +181,7 @@ OPENARC_UPDATE_PUBLIC_KEY=$(cat /tmp/test.pub) SPARKLE_ED_KEY_FILE=/tmp/test.key
 
 The app reads `https://api.openarc.su/v1/desktop/windows/<channel>.json` (the newest release in the channel with a
 `desktop-windows.json`, served by `Backend`) at launch and every six hours while Automatic Updates is on, downloads
-the installer into `%LOCALAPPDATA%\OpenArc\Updates`, and checks its size, SHA-256 and signature against the key the
+the installer for its own processor into `%LOCALAPPDATA%\OpenArc\Updates`, and checks its size, SHA-256 and signature against the key the
 build trusts (`OPENARC_SPARKLE_PUBLIC_KEY` in `project.yml`). Then the update toast offers Restart and Update; the app
 also installs it when it quits. Settings ▸ General shows Automatic Updates and the channel, as on the Mac; editions
 are the Mac's. A build run from where it was built (`script/gpui_shell.sh windows-build`) has no updater.

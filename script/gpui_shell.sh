@@ -25,10 +25,12 @@ Actions:
   stop         Stop the copy `run` started.
   windows-build  Cross-build the Windows shell on the Linux build host (OPENARC_DESKTOP_HOST, default wsl) with
                cargo-xwin and lay it out with the Chrome engine and Ladybird on the Windows disk (OPENARC_WINDOWS_DIR,
-               default /mnt/c/Users/lev/OpenArcGPUI as the build host sees it).
+               default /mnt/c/Users/lev/OpenArcGPUI as the build host sees it). OPENARC_WINDOWS_ARCH=arm64 builds
+               for Windows on ARM instead of x64 and only compiles: the laptop cannot run it.
   windows-package DIR  The same, optimized, as a fresh layout in DIR on the build host, for
                script/release_windows.sh; OPENARC_MARKETING_VERSION, OPENARC_BUILD_NUMBER, OPENARC_UPDATE_PUBLIC_KEY
-               and OPENARC_APP_ID reach the build there.
+               and OPENARC_APP_ID reach the build there. OPENARC_WINDOWS_ARCH (x64, the default, or arm64) picks
+               the processor, with that processor's Chrome engine and, on x64 only, Ladybird.
   linux-build  Build the Linux shell on the Linux build host and lay it out with the Chrome engine and Ladybird
                in ~/openarc-desktop/linux there.
   linux-run    Start it there on a virtual X display (Xvfb :91, or DISPLAY=:0 with --wslg for WSLg's real
@@ -405,6 +407,26 @@ REMOTE_ROOT="openarc-desktop"
 WINDOWS_LLVM='$HOME/chrome-engine-linux/chromium/src/third_party/llvm-build/Release+Asserts/bin'
 WINDOWS_DIR="${OPENARC_WINDOWS_DIR:-/mnt/c/Users/lev/OpenArcGPUI}"
 WINDOWS_DIR_NATIVE='C:\Users\lev\OpenArcGPUI'
+# The Windows processor: x64, or arm64 (Windows on ARM), each with its own Chrome engine
+# (OPENARC_CHROME_ENGINE_TARGET=win or win-arm64). Ladybird (script/ladybird_windows.sh) is built for x64 only; on
+# arm64 the layout has none and Settings offers no Ladybird.
+WINDOWS_ARCH="${OPENARC_WINDOWS_ARCH:-x64}"
+case "$WINDOWS_ARCH" in
+  x64)
+    WINDOWS_TARGET="x86_64-pc-windows-msvc"
+    WINDOWS_ENGINE='$HOME/chrome-engine-win/artifacts/dist'
+    WINDOWS_LADYBIRD='/mnt/c/lb/dist'
+    ;;
+  arm64)
+    WINDOWS_TARGET="aarch64-pc-windows-msvc"
+    WINDOWS_ENGINE='$HOME/chrome-engine-win-arm64/artifacts/dist'
+    WINDOWS_LADYBIRD=''
+    ;;
+  *)
+    echo "error: OPENARC_WINDOWS_ARCH is x64 or arm64, not $WINDOWS_ARCH" >&2
+    exit 2
+    ;;
+esac
 
 sync_sources() {
   # By content, not size and time: a crash on the build host can leave a file with its old size and time but other
@@ -431,10 +453,13 @@ forwarded_build_env() {
 # PACKAGE_DIR on the build host for script/release_windows.sh, which leaves running copies alone.
 windows_build() {
   local package="${1:-}"
+  # The laptop runs x64 only: a development arm64 build stops after compiling.
+  local compile_only=""
+  [[ -n "$package" || "$WINDOWS_ARCH" == x64 ]] || compile_only=1
   if [[ -n "$package" ]]; then
     local WINDOWS_DIR="$package"
     ssh "$DESKTOP_HOST" "rm -rf '$package'"
-  else
+  elif [[ -z "$compile_only" ]]; then
     # A running copy keeps its executable locked, and the new one would not replace it.
     windows_check stop >/dev/null 2>&1 || true
   fi
@@ -444,33 +469,35 @@ windows_build() {
     # A release's icon and version resource (openarc-desktop/build.rs): its build script runs again even where
     # rsync kept an older time on it than its last run.
     [ -z '$package' ] || touch openarc-desktop/build.rs
+    rustup target list --installed | grep -qx $WINDOWS_TARGET || rustup target add $WINDOWS_TARGET
     # The program and the shell's library, which the Chrome engine loads.
-    nice cargo xwin build -p openarc-desktop --target x86_64-pc-windows-msvc ${cargo_profile[*]:-}
+    nice cargo xwin build -p openarc-desktop --target $WINDOWS_TARGET ${cargo_profile[*]:-}
+    [ -z '$compile_only' ] || exit 0
     mkdir -p '$WINDOWS_DIR'
     # What builds that also carried CEF laid out beside the program.
     (cd '$WINDOWS_DIR' && rm -rf libcef.dll chrome_elf.dll d3dcompiler_47.dll dxcompiler.dll dxil.dll libEGL.dll \
       libGLESv2.dll vk_swiftshader.dll vulkan-1.dll vk_swiftshader_icd.json icudtl.dat ./*.pak ./*.bin locales)
-    cp target/x86_64-pc-windows-msvc/$profile/openarc.exe '$WINDOWS_DIR/'
+    cp target/$WINDOWS_TARGET/$profile/openarc.exe '$WINDOWS_DIR/'
     # The built-in blocker's lists, beside the program (content_blocking.rs), for a launch on the system's web view.
     cp -u ../Sources/Browser/Resources/filter-list-*.txt '$WINDOWS_DIR/'
-    # OpenArc's Chrome engine (script/chrome_engine.sh with OPENARC_CHROME_ENGINE_TARGET=win) and the shell library
-    # it loads. Without it the program runs the shell on WebView2 alone.
-    engine=\$HOME/chrome-engine-win/artifacts/dist
+    # OpenArc's Chrome engine (script/chrome_engine.sh with OPENARC_CHROME_ENGINE_TARGET=win or win-arm64) and the
+    # shell library it loads. Without it the program runs the shell on WebView2 alone.
+    engine=$WINDOWS_ENGINE
     if [ -f \$engine/chrome.dll ]; then
       mkdir -p '$WINDOWS_DIR/chrome-engine'
       cp -ru \$engine/. '$WINDOWS_DIR/chrome-engine/'
-      cp target/x86_64-pc-windows-msvc/$profile/openarc_desktop.dll '$WINDOWS_DIR/chrome-engine/openarc_chrome_shell.dll'
+      cp target/$WINDOWS_TARGET/$profile/openarc_desktop.dll '$WINDOWS_DIR/chrome-engine/openarc_chrome_shell.dll'
       # The built-in blocker's lists, beside the program that loads the shell (content_blocking.rs).
       cp -u ../Sources/Browser/Resources/filter-list-*.txt '$WINDOWS_DIR/chrome-engine/'
     else
       echo \"no Chrome engine in \$engine: the layout runs on WebView2 alone\" >&2
     fi
     # OpenArc's Ladybird engine (script/ladybird_windows.sh), once it is packaged: ladybird/ beside the program.
-    if [ -f /mnt/c/lb/dist/bin/openarc-ladybird.exe ]; then
+    if [ -n '$WINDOWS_LADYBIRD' ] && [ -f '$WINDOWS_LADYBIRD/bin/openarc-ladybird.exe' ]; then
       mkdir -p '$WINDOWS_DIR/ladybird'
-      rsync -rt --delete /mnt/c/lb/dist/ '$WINDOWS_DIR/ladybird/'
+      rsync -rt --delete '$WINDOWS_LADYBIRD/' '$WINDOWS_DIR/ladybird/'
     fi"
-  [[ -n "$package" ]] ||
+  [[ -n "$package" || -n "$compile_only" ]] ||
     scp -q "$ROOT_DIR/script/gpui_shell/windows_check.ps1" "win:C:/Users/lev/OpenArcGPUI/windows_check.ps1"
 }
 

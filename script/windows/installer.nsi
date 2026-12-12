@@ -3,7 +3,11 @@
 ; script/release_windows.sh builds it with makensis on the Linux build host (docs/releasing.md).
 ;
 ; makensis -DAPP_ID=OpenArc -DAPP_NAME=OpenArc -DVERSION=0.5.10 -DBUILD=27 -DSOURCE=<layout>
-;          -DOUTPUT=<setup.exe> -DICON=<openarc.ico> [-DSIGN_COMMAND=<script taking a file>] installer.nsi
+;          -DOUTPUT=<setup.exe> -DICON=<openarc.ico> [-DARCH=x64|arm64] [-DSIGN_COMMAND=<script taking a file>]
+;          installer.nsi
+;
+; ARCH is the processor the layout is built for: x64 (the default) or arm64. The installer itself is x64 either way,
+; which Windows 11 on ARM runs; an arm64 installer stops on a machine that is not ARM64.
 ;
 ; The layout holds `installed-files.txt`: every file and folder it installs, which the next version's installer
 ; and the uninstaller remove, so nothing else in the folder is touched.
@@ -31,6 +35,9 @@ SetCompressorDictSize 64
 !insertmacro REQUIRE SOURCE
 !insertmacro REQUIRE OUTPUT
 !insertmacro REQUIRE ICON
+!ifndef ARCH
+  !define ARCH "x64"
+!endif
 
 ; Authenticode: SIGN_COMMAND signs the installer and the uninstaller as makensis writes them.
 !ifdef SIGN_COMMAND
@@ -65,6 +72,7 @@ VIAddVersionKey "ProductVersion" "${VERSION} (${BUILD})"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
 !include "TextFunc.nsh"
+!include "x64.nsh"
 
 ; The welcome and finish pages' picture: the icon on the window's gray, drawn at twice the size so it stays sharp
 ; when Windows scales the page.
@@ -223,6 +231,15 @@ FunctionEnd
 
 Function .onInit
   SetShellVarContext current
+  !if "${ARCH}" == "arm64"
+    ${IfNot} ${IsNativeARM64}
+      ${IfNot} ${Silent}
+        MessageBox MB_OK|MB_ICONSTOP "This ${APP_NAME} is for Windows on ARM. Download the x64 version for this PC."
+      ${EndIf}
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
+  !endif
   ${GetParameters} $R0
   ClearErrors
   ${GetOptions} $R0 "/UPDATE" $R1

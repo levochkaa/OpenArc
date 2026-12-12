@@ -2,7 +2,7 @@
 # Builds OpenArc's Chrome engine from a plain Chromium checkout on the Linux x64 build host: Chrome's framework with
 # Chromium/engine for macOS arm64 (CHROME_ENGINE_TARGET=mac, the default) or macOS x86_64 (mac-x64, merged with the
 # arm64 one into a universal framework by the Mac's pull), or for the GPUI shell the chrome executable
-# (Linux x64) or chrome.exe and chrome.dll (Windows x64) with OpenArc's embedding layer
+# (Linux x64) or chrome.exe and chrome.dll (Windows x64 or arm64) with OpenArc's embedding layer
 # (Chromium/engine/openarc/openarc_embed.h).
 #
 # Runs on the build host. script/chrome_engine.sh on the Mac copies this directory, Chromium/ and the headers
@@ -13,9 +13,9 @@
 #   ENGINE_TOOLS_ROOT (~/chrome-engine-tools): depot_tools/, xcode_binaries/ (the macOS SDK, from the Mac's
 #     `chrome_engine.sh xcode`), win-toolchain/ (Microsoft's toolchain packed for depot_tools, win_toolchain.sh)
 #   CHROME_ENGINE_ROOT (one per target: ~/chrome-engine, ~/chrome-engine-mac-x64, ~/chrome-engine-linux,
-#     ~/chrome-engine-win):
+#     ~/chrome-engine-win, ~/chrome-engine-win-arm64):
 #     chromium/        the gclient checkout (.gclient, src/). Linux and Windows share one checkout
-#                      (target_os linux and win): the Windows root's chromium/ links to the Linux root's. The two
+#                      (target_os linux and win): the Windows roots' chromium/ links to the Linux root's. The two
 #                      macOS targets share the mac root's the same way, each with its own out dir.
 #     openarc/tools/   this directory; openarc/repo/ Chromium/ and the headers apply.sh copies, at their
 #                      repository paths
@@ -39,13 +39,14 @@ MAC_ROOT="${CHROME_ENGINE_MAC_ROOT:-$HOME/chrome-engine}"
 REPO="${OPENARC_ENGINE_REPO:-$ROOT/openarc/repo}"
 ARTIFACTS="$ROOT/artifacts"
 TARGET="${CHROME_ENGINE_TARGET:-mac}"
-# LAYER_TARGET picks the patches of Chromium/engine/patches/series: both macOS targets take the mac ones.
+# LAYER_TARGET picks the patches of Chromium/engine/patches/series: both CPUs take the same patches for their OS.
 case "$TARGET" in
   mac) OUT="out/OpenArc_arm64" TARGET_OS="'mac'" LAYER_TARGET=mac ;;
   mac-x64) OUT="out/OpenArc_x64" TARGET_OS="'mac'" LAYER_TARGET=mac ;;
   linux) OUT="out/OpenArc_x64" TARGET_OS="'linux', 'win'" LAYER_TARGET=linux ;;
   win) OUT="out/OpenArc_win_x64" TARGET_OS="'linux', 'win'" LAYER_TARGET=win ;;
-  *) echo "error: CHROME_ENGINE_TARGET is mac, mac-x64, linux or win, not $TARGET" >&2; exit 1 ;;
+  win-arm64) OUT="out/OpenArc_win_arm64" TARGET_OS="'linux', 'win'" LAYER_TARGET=win ;;
+  *) echo "error: CHROME_ENGINE_TARGET is mac, mac-x64, linux, win or win-arm64, not $TARGET" >&2; exit 1 ;;
 esac
 is_mac() { [[ "$LAYER_TARGET" == mac ]]; }
 CHECKOUT="$ROOT/chromium"
@@ -71,7 +72,7 @@ require_tag() {
 link_shared_checkout() {
   local owner
   case "$TARGET" in
-    win) owner="$LINUX_ROOT" ;;
+    win | win-arm64) owner="$LINUX_ROOT" ;;
     mac-x64) owner="$MAC_ROOT" ;;
     *) return 0 ;;
   esac
@@ -239,8 +240,9 @@ gen() {
     mac-x64) platform=$'target_os = "mac"\ntarget_cpu = "x64"\nuse_system_xcode = false' ;;
     linux) platform=$'target_os = "linux"\ntarget_cpu = "x64"\nuse_sysroot = true' ;;
     win) platform=$'target_os = "win"\ntarget_cpu = "x64"' ;;
+    win-arm64) platform=$'target_os = "win"\ntarget_cpu = "arm64"' ;;
   esac
-  [[ "$TARGET" == win ]] && win_env
+  [[ "$LAYER_TARGET" == win ]] && win_env
   local wanted
   wanted="$(cat <<EOF
 $platform
@@ -291,7 +293,7 @@ prepare() {
 build() {
   [[ -f "$SRC/$OUT/args.gn" ]] || die "no $OUT; run prepare"
   apply_layer
-  [[ "$TARGET" == win ]] && win_env
+  [[ "$LAYER_TARGET" == win ]] && win_env
   is_mac && link_xcode
   local -a targets=(chrome_framework)
   is_mac || targets=(chrome)
@@ -345,7 +347,7 @@ package_files() {
   [[ -f "$ARTIFACTS/dist/chrome_sandbox" ]] && mv "$ARTIFACTS/dist/chrome_sandbox" "$ARTIFACTS/dist/chrome-sandbox"
   cp -L "$out"/*.pak "$ARTIFACTS/dist/"
   # Windows: chrome.exe's side-by-side manifest names the version's assembly (<version>.manifest).
-  [[ "$TARGET" == win ]] && cp -L "$out"/*.manifest "$ARTIFACTS/dist/"
+  [[ "$LAYER_TARGET" == win ]] && cp -L "$out"/*.manifest "$ARTIFACTS/dist/"
   rsync -a --copy-links "$out/locales" "$ARTIFACTS/dist/"
   [[ -d "$out/MEIPreload" ]] && rsync -a --copy-links "$out/MEIPreload" "$ARTIFACTS/dist/"
   package_credits

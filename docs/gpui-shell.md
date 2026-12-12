@@ -265,6 +265,12 @@ script/gpui_shell.sh windows-shot /tmp/shot.png
 script/gpui_shell.sh windows-close      # as the window's close button; windows-stop ends the process
 ```
 
+Windows on ARM: `OPENARC_WINDOWS_ARCH=arm64` builds `aarch64-pc-windows-msvc` with the same tools and takes the
+engine from `~/chrome-engine-win-arm64/artifacts/dist` (`OPENARC_CHROME_ENGINE_TARGET=win-arm64`). The laptop is x64,
+so `windows-build` only compiles it; `windows-package` lays it out for a release. GPUI's Direct3D shaders are the
+same bytecode on both. Ladybird is built for x64 only: the arm64 layout has no `ladybird\`, so Settings offers no
+Ladybird there.
+
 `script/gpui_shell/windows_check.py` plays the scenario of `checks.py` there (60 steps, the parity scenario's and the
 Chrome engine's; [gpui-parity.md](gpui-parity.md)), from `parity.py prepare`'s fixture, with the pages served from
 the Linux build host over the shared loopback (`networkingMode=mirrored`), its own data and download folders under
@@ -335,10 +341,12 @@ automation are untouched ([chromium-build.md](chromium-build.md), [chrome-engine
 ```sh
 OPENARC_CHROME_ENGINE_TARGET=linux script/chrome_engine.sh fetch   # then all: ~/chrome-engine-linux
 OPENARC_CHROME_ENGINE_TARGET=win script/chrome_engine.sh all       # ~/chrome-engine-win, with Microsoft's toolchain
+OPENARC_CHROME_ENGINE_TARGET=win-arm64 script/chrome_engine.sh all # ~/chrome-engine-win-arm64, Windows on ARM
 ```
 
 The Windows engine shares the Linux engine's checkout (`~/chrome-engine-linux/chromium`, `target_os` linux and win;
-`~/chrome-engine-win/chromium` links to it) and builds in an out dir of its own. depot_tools, the hermetic Xcode and
+`~/chrome-engine-win/chromium` and `~/chrome-engine-win-arm64/chromium` link to it) and each builds in an out dir of
+its own. depot_tools, the hermetic Xcode and
 the Windows toolchain, which `script/chromium_host/win_toolchain.sh` downloads from Microsoft and packs for depot_tools
 (the owner accepted Microsoft's licence for it; Ardia's recipe, Apache-2.0), live in `~/chrome-engine-tools`. The
 distributions stay on the host (`artifacts/dist`, with the Chromium version they were built from in

@@ -8,12 +8,12 @@ COMMAND="${1:-help}"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REMOTE_HOST="${OPENARC_BUILD_HOST:-wsl}"
-# mac (the app's framework for arm64, the default) or mac-x64 (its x86_64 build, which pull merges in), or linux or
-# win: the GPUI shell's Chrome engine (docs/gpui-shell.md), kept on the host.
+# mac (the app's framework for arm64, the default) or mac-x64 (its x86_64 build, which pull merges in), or linux,
+# win or win-arm64: the GPUI shell's Chrome engine (docs/gpui-shell.md), kept on the host.
 ENGINE_TARGET="${OPENARC_CHROME_ENGINE_TARGET:-mac}"
 case "$ENGINE_TARGET" in
-  mac | mac-x64 | linux | win) ;;
-  *) echo "error: OPENARC_CHROME_ENGINE_TARGET is mac, mac-x64, linux or win, not $ENGINE_TARGET" >&2; exit 2 ;;
+  mac | mac-x64 | linux | win | win-arm64) ;;
+  *) echo "error: OPENARC_CHROME_ENGINE_TARGET is mac, mac-x64, linux, win or win-arm64, not $ENGINE_TARGET" >&2; exit 2 ;;
 esac
 SUFFIX=""
 [[ "$ENGINE_TARGET" == mac ]] || SUFFIX="-$ENGINE_TARGET"
@@ -242,13 +242,13 @@ Usage: ./script/chrome_engine.sh <command>
 Builds the Chrome engine from a plain Chromium checkout on the Linux build host,
 at the Chromium of Chromium/VERSION: the framework for macOS arm64 (default),
 with OPENARC_CHROME_ENGINE_TARGET=mac-x64 for macOS x86_64 (in the arm64
-checkout, out dir out/OpenArc_x64), or with linux or win the GPUI shell's
+checkout, out dir out/OpenArc_x64), or with linux, win or win-arm64 the GPUI shell's
 engine.
 
   xcode          copy the macOS SDK of OPENARC_ENGINE_XCODE to the host's
                  engine tools (once per Xcode; mac only)
   fetch          sync the target's checkout to the tag (the first time about an
-                 hour; linux and win share one checkout)
+                 hour; linux, win and win-arm64 share one checkout)
   win-toolchain  download and pack Microsoft's toolchain (fetch does it when
                  Chromium asks for a new one)
   prepare        cross-build fixes, OpenArc's layer, gn gen
@@ -265,16 +265,17 @@ engine.
                  layer
 
 Remote commands push Chromium/, script/chromium_host and the engine's headers
-first and run in tmux (openarc-chrome-engine[-mac-x64|-linux|-win]); set
+first and run in tmux (openarc-chrome-engine[-mac-x64|-linux|-win|-win-arm64]); set
 WAIT=1 to wait.
 They refuse to start while the update pipeline (chromium_watch.py) runs.
 
 Environment:
   OPENARC_BUILD_HOST                  ssh host (default wsl)
-  OPENARC_CHROME_ENGINE_TARGET        mac (default), mac-x64, linux or win
+  OPENARC_CHROME_ENGINE_TARGET        mac (default), mac-x64, linux, win or win-arm64
   OPENARC_CHROME_ENGINE_REMOTE_ROOT   the target's root on the host (default
                                       ~/chrome-engine, ~/chrome-engine-mac-x64,
-                                      ~/chrome-engine-linux, ~/chrome-engine-win)
+                                      ~/chrome-engine-linux, ~/chrome-engine-win,
+                                      ~/chrome-engine-win-arm64)
   OPENARC_CHROME_ENGINE_ARCHS         pull: auto (default: universal when the
                                       host's x86_64 build matches), arm64, or
                                       universal (fail without a matching one)

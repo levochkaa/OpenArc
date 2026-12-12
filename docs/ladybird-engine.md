@@ -327,6 +327,10 @@ its build instructions call that build experimental. `script/ladybird_windows.sh
 `script/gpui_shell.sh windows-build` copies the package to `ladybird\` beside the shell. The tree takes about 9 GB
 once vcpkg's build trees and Rust's intermediate files are gone.
 
+The package is x64 only. Windows on ARM ships without Ladybird: Ladybird has no arm64 Windows build, and this one
+would cross-compile vcpkg's ports and Ladybird's code generators for arm64 on the x64 laptop. The arm64 layout has
+no `ladybird\`, so Settings offers no Ladybird there.
+
 Not on Windows, beyond **Not on Ladybird** and Linux's GPU presentation: Ladybird's renderer sandbox
 (`RendererSandboxUnimplemented.cpp`: WebContent runs with the user's rights), a camera backend and the audio device
 list (FIXMEs in CameraServer and AudioServer), and a page's own `drop` handler seeing the text or link dragged from
