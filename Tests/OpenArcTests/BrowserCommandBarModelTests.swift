@@ -482,6 +482,46 @@ private let defaultAISuggestionTitle = BrowserStrings.commandBarAskAI(BrowserAIS
     #expect(!model.isPresented)
 }
 
+@MainActor @Test func aNamedActionFollowsItsSpaceAcrossSuggestionRefreshes() throws {
+    var performed = [String]()
+    var submitted = [String]()
+    let model = BrowserCommandBarModel(
+        suggestionProvider: BrowserEmptySuggestionProviderForTests(),
+        localSuggestionProvider: { query, _ in
+            let target = query == "wo" ? "first" : "second"
+            let action = CoreNamedAction(
+                kind: .goToSpace, target: target, argument: nil, title: "Focus on Work",
+                label: "Focus on", chipIcon: "briefcase", name: "Work", detail: nil, namesTarget: true,
+            )
+            var row = BrowserCommandSuggestion(
+                kind: .command, displayText: action.title,
+                resolvedURLString: coreCommandBarNamedActionRow(index: 0),
+            )
+            row.isAction = true
+            row.namedAction = action
+            return [row]
+        },
+        aiSearchEnabledProvider: { false },
+        submitHandler: { submitted.append($0) },
+    )
+    model.namedActionHandler = { performed.append($0.target) }
+    model.present()
+    model.query = "wo"
+    let old = try #require(model.suggestions.first { $0.namedAction != nil })
+    model.query = "work"
+    let current = try #require(model.suggestions.first { $0.namedAction != nil })
+    #expect(old.id != current.id)
+    #expect(model.selectedSuggestion?.kind == .search)
+    model.submitSuggestion(id: old.id)
+    #expect(model.isPresented)
+    #expect(performed.isEmpty)
+    #expect(submitted.isEmpty)
+    model.submitSuggestion(id: current.id)
+    #expect(performed == ["second"])
+    #expect(submitted.isEmpty)
+    #expect(!model.isPresented)
+}
+
 @Test
 @MainActor func arrowNavigationUpdatesSelectedSuggestionAndInlineSuffix() async {
     let suggestionProvider = FakeSuggestionProvider(

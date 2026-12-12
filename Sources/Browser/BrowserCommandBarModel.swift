@@ -42,8 +42,11 @@ struct BrowserCommandSuggestion: Identifiable, Equatable {
     /// settings page: listed with the commands, after pages and searches,
     /// and, like a command, it leaves the typed text in the field.
     var isAction = false
-    /// A plugin command's symbol; its `resolvedURLString` names the plugin and command.
+    /// The symbol of a command row without a command ID: a plugin's command, whose `resolvedURLString` names
+    /// the plugin and command, or an action on a thing by name.
     var pluginSymbol: String?
+    /// An action on a thing by name (Go to a Space, Pin to a folder…), which the window performs.
+    var namedAction: CoreNamedAction?
 
     var tabID: String? {
         tabIDs.first
@@ -59,7 +62,8 @@ struct BrowserCommandSuggestion: Identifiable, Equatable {
     }
 
     var id: String {
-        "\(kind.rawValue)|\(commandID?.rawValue ?? "")|\(displayText)|\(resolvedURLString)|\(tabIDs.joined(separator: ","))"
+        let address = namedAction.map { coreCommandBarNamedActionIdentity(action: $0) } ?? resolvedURLString
+        return "\(kind.rawValue)|\(commandID?.rawValue ?? "")|\(displayText)|\(address)|\(tabIDs.joined(separator: ","))"
     }
 
     var systemImageName: String {
@@ -298,6 +302,9 @@ struct BrowserCommandBarAnswer: Equatable {
     var recentSearchesProvider: (Int) -> [String] = { _ in [] }
     /// Takes a visited page out of the history's suggestions, for Shift-Delete or a row's ×; nil offers neither.
     var removeSuggestionHandler: ((BrowserCommandSuggestion) -> Void)?
+
+    /// Performs a row that acts on a thing by name.
+    var namedActionHandler: ((CoreNamedAction) -> Void)?
 
     /// The person moved to the selected suggestion; until then the field only
     /// completes what was typed and never replaces it.
@@ -708,6 +715,9 @@ struct BrowserCommandBarAnswer: Equatable {
         if suggestion.kind == .command, let commandID = suggestion.commandID {
             dismiss()
             commandHandler(commandID)
+        } else if suggestion.kind == .command, let namedAction = suggestion.namedAction {
+            dismiss()
+            namedActionHandler?(namedAction)
         } else if suggestion.kind == .command,
                   suggestion.resolvedURLString.hasPrefix(BrowserPlugins.commandURLPrefix)
         {
@@ -728,6 +738,8 @@ struct BrowserCommandBarAnswer: Equatable {
 
     func submitSuggestion(id: String) {
         selectSuggestion(id: id)
+        // A press can arrive after the list changed. Never submit another row in its place.
+        guard selectedSuggestion?.id == id else { return }
         submitSelection()
     }
 
@@ -867,11 +879,7 @@ struct BrowserCommandBarAnswer: Equatable {
         }
     }
 
-    /// One top hit, the search for the text, then pages: those that start
-    /// with the text first, then the others taking turns with the search
-    /// engine's suggestions. Commands and actions that did not make the top
-    /// come last. The Rust core (`command_bar`) orders the list; this hands it
-    /// the candidates.
+    /// The Rust core (`command_bar`) ranks the search, matching actions, pages and engine suggestions.
     func assembledSuggestions(
         for query: String,
         localSuggestions: [BrowserCommandSuggestion],

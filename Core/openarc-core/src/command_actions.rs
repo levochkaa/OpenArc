@@ -321,6 +321,12 @@ pub fn command_bar_named_actions(query: String, context: CoreNamedActionContext,
     named_actions(&query, &context, maximum as usize)
 }
 
+/// Selection survives a refresh by target, not by the temporary slot in the current list.
+#[uniffi::export(name = "core_command_bar_named_action_identity")]
+pub fn named_action_identity(action: CoreNamedAction) -> String {
+    format!("{ROW_PREFIX}{:?}/{}/{}", action.kind, action.target, action.argument.as_deref().unwrap_or_default())
+}
+
 /// The row address of the platform's `index`-th named action.
 #[uniffi::export(name = "core_command_bar_named_action_row")]
 pub fn named_action_row(index: u32) -> String {
@@ -533,6 +539,17 @@ mod tests {
         );
         assert_eq!(named_actions("pin rese", &context, 1)[0].kind, CoreNamedActionKind::MoveToPinned);
         assert!(named_actions("rese", &context, 0).is_empty());
+    }
+
+    #[test]
+    fn a_reused_slot_does_not_identify_the_previous_target() {
+        let mut context = context();
+        let original = named_actions("work", &context, 1).remove(0);
+        context.spaces[1].id = "replacement".into();
+        let replacement = named_actions("work", &context, 1).remove(0);
+        assert_eq!(original.title, replacement.title);
+        assert_eq!(named_action_identity(original), "openarc-named-action:GoToSpace/s2/");
+        assert_eq!(named_action_identity(replacement), "openarc-named-action:GoToSpace/replacement/");
     }
 
     #[test]
