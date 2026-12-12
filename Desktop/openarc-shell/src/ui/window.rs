@@ -2666,36 +2666,47 @@ impl BrowserWindow {
     }
 
     fn quit(&mut self, _: &Quit, window: &mut Window, cx: &mut Context<Self>) {
-        use crate::ui::settings::prefs;
+        use crate::ui::settings::{prefs, t};
+        use openarc_core::quit_warning::{CoreQuitWarning, quit_warning};
         thread_local! {
             /// Whether the quit warning shows, so another Quit waits for its answer.
             static ASKING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
         }
-        // Settings' Warn Before Quitting asks first while tabs are open, as the Mac app's quit warning does, in a
-        // sheet on the window.
-        if prefs::flag(prefs::key::WARN_BEFORE_QUITTING, true) && !self.session.tabs().is_empty() {
-            if ASKING.get() {
-                return;
-            }
-            ASKING.set(true);
-            let answer = window.prompt(
-                gpui::PromptLevel::Warning,
-                "Quit OpenArc?",
-                Some("You still have open tabs. Quit anyway?"),
-                &["Quit", "Cancel"],
-                cx,
-            );
-            cx.spawn(async move |this, cx| {
-                let quits = answer.await == Ok(0);
-                ASKING.set(false);
-                if quits {
-                    this.update(cx, |this, cx| this.quit_now(cx)).ok();
-                }
-            })
-            .detach();
+        if ASKING.get() {
             return;
         }
-        self.quit_now(cx);
+        // Downloads under way in any window would be cancelled, so Quit asks about them first; Settings' Warn Before
+        // Quitting asks while tabs are open. One sheet on the window, as the Mac app's quit warning.
+        let warning = quit_warning(
+            prefs::flag(prefs::key::WARN_BEFORE_QUITTING, true),
+            self.session.tabs().len() as u64,
+            u64::from(self.has_active_downloads() || windows::downloads_active(cx)),
+        );
+        let (title, message) = match warning {
+            CoreQuitWarning::None => {
+                self.quit_now(cx);
+                return;
+            }
+            CoreQuitWarning::Downloads => {
+                (t("browser.quit_warning.downloads.title"), t("browser.quit_warning.downloads.message"))
+            }
+            CoreQuitWarning::OpenTabs => {
+                (t("browser.settings.quit_warning.title"), t("browser.settings.quit_warning.message"))
+            }
+        };
+        ASKING.set(true);
+        let quit = t("browser.settings.quit_warning.quit");
+        let cancel = t("browser.settings.quit_warning.cancel");
+        let answer =
+            window.prompt(gpui::PromptLevel::Warning, &title, Some(&message), &[quit.as_str(), cancel.as_str()], cx);
+        cx.spawn(async move |this, cx| {
+            let quits = answer.await == Ok(0);
+            ASKING.set(false);
+            if quits {
+                this.update(cx, |this, cx| this.quit_now(cx)).ok();
+            }
+        })
+        .detach();
     }
 
     pub(super) fn quit_now(&mut self, cx: &mut Context<Self>) {

@@ -4257,6 +4257,16 @@ enum BrowserStrings {
         comment: "Cancel button title in quit warning alert.",
     )
 
+    static let quitWarningDownloadsTitle = NSLocalizedString(
+        "browser.quit_warning.downloads.title",
+        comment: "Title of the alert Quit shows while downloads are running.",
+    )
+
+    static let quitWarningDownloadsMessage = NSLocalizedString(
+        "browser.quit_warning.downloads.message",
+        comment: "Message of the alert Quit shows while downloads are running: quitting cancels them.",
+    )
+
     static let settingsTemporaryTabsDescription = NSLocalizedString(
         "browser.settings.temporary_tabs.description",
         comment: "Description for the temporary tab settings section.",

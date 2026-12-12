@@ -1654,9 +1654,19 @@ struct BrowserProfileSettings: Equatable {
 struct BrowserQuitWarningPolicy {
     let warnsBeforeQuitting: Bool
     let openTabCount: Int
+    var activeDownloadCount = 0
+
+    /// The question Quit asks first; the rules are in the core (`quit_warning`).
+    var warning: CoreQuitWarning {
+        coreQuitWarning(
+            warnsBeforeQuitting: warnsBeforeQuitting,
+            openTabCount: UInt64(max(openTabCount, 0)),
+            activeDownloadCount: UInt64(max(activeDownloadCount, 0)),
+        )
+    }
 
     var shouldWarn: Bool {
-        warnsBeforeQuitting && openTabCount > 0
+        warning != .none
     }
 }
 

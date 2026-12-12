@@ -125,7 +125,16 @@ pub fn install(cx: &mut App) {
         let url = action.0.clone();
         cx.defer(move |cx| window::windows::open_url_as_tab(&url, cx));
     });
-    cx.on_action(|_: &Quit, cx| cx.quit());
+    cx.on_action(|_: &Quit, cx| {
+        // A Settings or small window may have the keyboard while a browser window downloads a file.
+        cx.defer(|cx| {
+            if window::windows::handles(cx).is_empty() {
+                cx.quit();
+            } else {
+                window::windows::quit_on_request(cx);
+            }
+        });
+    });
     let app = cx.to_async();
     openarc_native::on_quit_event(move || {
         app.spawn(async move |cx| cx.update(window::windows::quit_on_request)).detach();

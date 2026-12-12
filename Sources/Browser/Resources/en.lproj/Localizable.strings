@@ -715,6 +715,8 @@
 "browser.settings.quit_warning.message" = "You still have open tabs. Quit anyway?";
 "browser.settings.quit_warning.quit" = "Quit";
 "browser.settings.quit_warning.cancel" = "Cancel";
+"browser.quit_warning.downloads.title" = "Downloads in progress";
+"browser.quit_warning.downloads.message" = "Quitting will cancel them.";
 "browser.settings.temporary_tabs.title" = "Temporary Tabs";
 "browser.settings.temporary_tabs.description" = "Pinned tabs stay until you close them. Temporary tabs archive automatically after:";
 "browser.settings.temporary_tabs.lifetime_label" = "Archive tabs after";

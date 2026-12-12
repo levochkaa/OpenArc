@@ -216,6 +216,14 @@ import Testing
     #expect(!BrowserQuitWarningPolicy(warnsBeforeQuitting: false, openTabCount: 3).shouldWarn)
 }
 
+@Test func quitWarningAsksAboutRunningDownloadsFirstWhateverTheSetting() {
+    #expect(BrowserQuitWarningPolicy(warnsBeforeQuitting: false, openTabCount: 0, activeDownloadCount: 1)
+        .warning == .downloads)
+    #expect(BrowserQuitWarningPolicy(warnsBeforeQuitting: true, openTabCount: 2, activeDownloadCount: 1)
+        .warning == .downloads)
+    #expect(BrowserQuitWarningPolicy(warnsBeforeQuitting: true, openTabCount: 2).warning == .openTabs)
+}
+
 @Test func eachProfileKeepsItsOwnSearchNewDocumentsAndDownloadsStartingFromTheAppWideOnes() throws {
     let suiteName = BrowserTestDefaults.suiteName("OpenArcTests")
     let userDefaults = try #require(UserDefaults(suiteName: suiteName))

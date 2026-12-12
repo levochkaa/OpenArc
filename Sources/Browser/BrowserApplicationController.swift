@@ -166,18 +166,22 @@ NSMenuDelegate, NSUserInterfaceValidations {
     /// The application's tabs only take new ones, which open in the small window.
     var appleScriptTabs: [BrowserScriptTab] { [] }
 
-    private var shouldPresentQuitWarning: Bool {
+    /// What Quit asks first: running downloads, then open tabs while Warn Before Quitting is on.
+    private var pendingQuitWarning: CoreQuitWarning {
         // Installing an update already asked: its Restart or Install and Relaunch quits.
         guard webAppConfiguration == nil, !didConfirmTerminationWarning, !isQuitWarningPresented,
               updateController?.isInstallingUpdate != true
         else {
-            return false
+            return .none
         }
 
         return BrowserQuitWarningPolicy(
             warnsBeforeQuitting: userPreferencesStore.warnBeforeQuitting,
             openTabCount: allChromeModels.reduce(0) { $0 + $1.tabs.count },
-        ).shouldWarn
+            activeDownloadCount: allChromeModels.reduce(0) { count, model in
+                count + model.downloadsModel.items.count(where: { !$0.state.isFinished })
+            },
+        ).warning
     }
 
     private var allChromeModels: [BrowserChromeModel] {
@@ -719,12 +723,13 @@ NSMenuDelegate, NSUserInterfaceValidations {
     }
 
     public func requestApplicationTermination(_ sender: Any?) {
-        guard !isTerminationRequested else {
+        guard !isTerminationRequested, !isQuitWarningPresented else {
             return
         }
 
-        if shouldPresentQuitWarning {
-            presentQuitWarning(sender)
+        let warning = pendingQuitWarning
+        if warning != .none {
+            presentQuitWarning(warning, sender: sender)
             return
         }
 
@@ -4142,13 +4147,18 @@ NSMenuDelegate, NSUserInterfaceValidations {
         return activeChromeModel?.pasteAndMatchStyleCurrentTab() ?? false
     }
 
-    private func presentQuitWarning(_ sender: Any?) {
+    private func presentQuitWarning(_ warning: CoreQuitWarning, sender: Any?) {
         isQuitWarningPresented = true
 
         let alert = BrowserAlert()
         alert.alertStyle = .warning
-        alert.messageText = BrowserStrings.settingsQuitWarningTitle
-        alert.informativeText = BrowserStrings.settingsQuitWarningMessage
+        if warning == .downloads {
+            alert.messageText = BrowserStrings.quitWarningDownloadsTitle
+            alert.informativeText = BrowserStrings.quitWarningDownloadsMessage
+        } else {
+            alert.messageText = BrowserStrings.settingsQuitWarningTitle
+            alert.informativeText = BrowserStrings.settingsQuitWarningMessage
+        }
         alert.addButton(withTitle: BrowserStrings.settingsQuitWarningQuit)
         alert.addButton(withTitle: BrowserStrings.settingsQuitWarningCancel)
 
