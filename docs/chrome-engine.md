@@ -307,6 +307,21 @@ supported CEF: a stored `BrowserChromiumEngine` of `cef` (or none) becomes `chro
 - The layer is based on Cra's engine bridge (github.com/VictorKildahl/cra, MIT License), credited in
   `Sources/Browser/Resources/Credits.html`.
 
+## Safe Browsing
+
+Use a Google API key restricted to the Safe Browsing API on the Linux build host. Store it in
+`~/.config/openarc-release/google-api-key` as a regular file owned by the build user with mode 600. The host script
+accepts `OPENARC_GOOGLE_API_KEY_FILE` for a different path. Never put the key in `EXTRA_GN_ARGS` or publish GN
+output files.
+
+`engine_args.py` sets `google_api_key` in the build directory's private `args.gn` without passing the key through
+shell arguments or tracing. The compiled engine contains the key. If the default file is absent, builds continue
+without a built-in key. An invalid, shared, or explicitly selected but missing file stops the build.
+
+Test each packaged engine with the phishing and malware pages at
+[Safe Browsing tests](https://testsafebrowsing.appspot.com/). A configured key alone does not confirm that the browser warns. On
+macOS, both WebKit implementations enable `isFraudulentWebsiteWarningEnabled` independently of the Chrome engine.
+
 ## The embedding table's versions (Windows and Linux)
 
 The GPUI shell and the engine on Windows and Linux meet through `Chromium/engine/openarc/openarc_embed.h`, whose

@@ -1,0 +1,79 @@
+"""Exercise the host build script on a temporary checkout with no real GN, compiler or key."""
+
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+
+class EngineBuild(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.src = self.root / "chromium/src"
+        self.src.mkdir(parents=True)
+        (self.src / ".openarc-engine-base").write_text("test")
+        self.key = self.root / ".config/openarc-release/google-api-key"
+        self.key.parent.mkdir(parents=True)
+        for name in ("flock", "gn", "autoninja", "ionice", "nice", "openarc/repo/Chromium/engine/apply.sh",
+                     "chrome-engine-tools/win-toolchain/env.sh"):
+            stub = self.root / name
+            stub.parent.mkdir(parents=True, exist_ok=True)
+            stub.write_text("#!/bin/sh\ntrue\n")
+            stub.chmod(0o700)
+
+    def invoke(self, command, target="linux", success=True, **options):
+        env = dict(HOME=str(self.root), PATH=f"{self.root}:/usr/bin:/bin", CHROMIUM_TAG="test", NINJA_JOBS="1",
+                   CHROME_ENGINE_ROOT=str(self.root), CHROME_ENGINE_LINUX_ROOT=str(self.root),
+                   CHROME_ENGINE_TARGET=target, **options)
+        if command == "gen":
+            env["EXTRA_GN_ARGS"] = "custom_option = true"
+        result = subprocess.run(["bash", "-x", Path(__file__).with_name("engine_build.sh"), command],
+                                env=env, capture_output=True)
+        self.assertEqual(result.returncode == 0, success)
+        self.assertFalse(b"test_marker" in result.stdout + result.stderr)
+
+    def test_generation(self):
+        self.key.write_text("test_marker-1\n")
+        self.key.chmod(0o600)
+        for target, out in (("mac", "OpenArc_arm64"), ("linux", "OpenArc_x64"), ("win", "OpenArc_win_x64")):
+            with self.subTest(target=target):
+                self.invoke("gen", target)
+                args = self.src / "out" / out / "args.gn"
+                self.assertEqual(args.stat().st_mode & 0o777, 0o600)
+                self.assertTrue(args.read_text().splitlines().count('google_api_key = "test_marker-1"') == 1)
+                modified = args.stat().st_mtime_ns
+                self.invoke("gen", target)
+                self.assertEqual(args.stat().st_mtime_ns, modified)
+
+    def test_incremental_build_preserves_settings(self):
+        self.invoke("gen")
+        args = self.src / "out/OpenArc_x64/args.gn"
+        initial = args.read_bytes()
+        self.assertFalse(b"google_api_key" in initial)
+        for version in ("1", "2"):
+            self.key.write_text(f"test_marker-{version}")
+            self.key.chmod(0o600)
+            self.invoke("build")
+            self.assertTrue(args.read_bytes() == initial + f'google_api_key = "test_marker-{version}"\n'.encode())
+        self.key.unlink()
+        self.invoke("build")
+        self.assertTrue(args.read_bytes() == initial)
+
+    def test_invalid_input_leaves_configuration_intact(self):
+        self.invoke("gen")
+        args = self.src / "out/OpenArc_x64/args.gn"
+        initial = args.read_bytes()
+        self.invoke("gen", success=False, OPENARC_GOOGLE_API_KEY_FILE=str(self.key))
+        for value, mode in (("", 0o600), ("test_marker\nsecond", 0o600), ('test_marker"', 0o600),
+                            ("test_marker", 0o644)):
+            self.key.write_text(value)
+            self.key.chmod(mode)
+            self.invoke("gen", success=False)
+            self.assertTrue(args.read_bytes() == initial)
+
+
+if __name__ == "__main__":
+    unittest.main()

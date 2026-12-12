@@ -212,6 +212,8 @@ sessions. OpenArc's own data (Spaces, tabs, notes, Easels, boosts, bookmarks, sy
 - Passkeys on security keys and phones, and passkeys kept by iCloud Keychain or another browser: Ladybird uses only
   the passkeys it keeps itself.
 - Screen sharing: Ladybird has no `getDisplayMedia`.
+- [Safe Browsing](chrome-engine.md#safe-browsing). The Chrome engine's key does not add phishing or malware
+  warnings to Ladybird.
 - Notification actions.
 - Developer Tools docked beside the page; Ladybird's open in Firefox.
 - A page's certificate chain in the site info.

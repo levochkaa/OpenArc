@@ -25,6 +25,10 @@ host side is `script/chromium_host/engine_build.sh`.
 | Package | `./script/chrome_engine.sh package` | The engine in the host's `artifacts/dist`, with `.chromium-version` and Chrome's credits page `about_credits.html`. |
 | Copy | `./script/chrome_engine.sh pull` | mac: rsyncs the framework, `.chromium-version` and `about_credits.html` to this checkout's `ThirdParty/chrome-engine/export` (`OPENARC_CHROME_ENGINE_EXPORT` elsewhere) and strips local symbols with Xcode 26.6's `strip -x`. Refuses an engine of another Chromium than `Chromium/VERSION`. When the host's `mac-x64` package is of the same Chromium and layer, merges it in: the export is then universal ([Universal framework](#universal-framework)). |
 
+`gen`, `prepare`, and `build` read the host's optional [Safe Browsing key](chrome-engine.md#safe-browsing). An
+incremental build picks up key changes or removal without resetting other GN options.
+Run `python3 script/chromium_host/test_engine_build.py` to check the setup with dummy tools and test data.
+
 `all` runs prepare, build and package. Remote steps run in a tmux session on the host (`openarc-chrome-engine`,
 `-mac-x64`, `-linux`, `-win`), so a dropped connection does not stop them: `status` shows the end of the log, `wait` waits for the
 step, `WAIT=1` makes the step itself wait. They refuse to start while the update pipeline runs

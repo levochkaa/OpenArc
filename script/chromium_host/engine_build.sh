@@ -243,8 +243,8 @@ gen() {
     win-arm64) platform=$'target_os = "win"\ntarget_cpu = "arm64"' ;;
   esac
   [[ "$LAYER_TARGET" == win ]] && win_env
-  local wanted
-  wanted="$(cat <<EOF
+  mkdir -p "$SRC/$OUT"
+  python3 "$TOOLS_DIR/engine_args.py" "$args" gen <<EOF
 $platform
 is_official_build = true
 is_debug = false
@@ -264,12 +264,6 @@ enable_precompiled_headers = false
 enable_resource_allowlist_generation = false
 ${EXTRA_GN_ARGS:-}
 EOF
-)"
-  mkdir -p "$SRC/$OUT"
-  # Rewritten only when different: a new args.gn reruns gn for the whole tree.
-  if [[ ! -f "$args" || "$(cat "$args")" != "$wanted" ]]; then
-    printf '%s\n' "$wanted" > "$args"
-  fi
   step "gn gen $OUT"
   (cd "$SRC" && gn gen "$OUT")
   (cd "$SRC" && gn args "$OUT" --list --short) |
@@ -292,6 +286,8 @@ prepare() {
 
 build() {
   [[ -f "$SRC/$OUT/args.gn" ]] || die "no $OUT; run prepare"
+  # Pick up a key added, rotated or removed since prepare, keeping the other GN settings.
+  python3 "$TOOLS_DIR/engine_args.py" "$SRC/$OUT/args.gn" build
   apply_layer
   [[ "$LAYER_TARGET" == win ]] && win_env
   is_mac && link_xcode
