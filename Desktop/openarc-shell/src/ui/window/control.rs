@@ -45,6 +45,11 @@
 //!   zoom-level                 the shown page's zoom level as its engine reports it
 //!   certificates               how many certificates the shown page's engine gives for its chain
 //!   picture-in-picture         whether the shown tab's video plays in Picture in Picture (`yes`, `no`)
+//!   pip-press <command> [value]
+//!                              a key of the newest Picture in Picture window's controls (`playPause`, `seekBy 10`,
+//!                              `backToTab`, `minimize`, `close`…), as its click sends it
+//!   pip-frame                  the newest Picture in Picture window's frame, `x y width height`, or `none`
+//!   pip-move <dx> <dy>         moves it by that much as a drag let go there does, kept inside its screen
 //!   capture-outline <x> <y> <width> <height>
 //!                              outlines that part of the page (fractions of it, y down) on Capture…'s overlay, as a
 //!                              drag over it does
@@ -642,6 +647,26 @@ impl BrowserWindow {
                 Some(page) => self.engine.certificate_chain(page).len().to_string(),
                 None => "error: no page".to_owned(),
             },
+            // A press on a key of the newest Picture in Picture window's controls: `<command> [value]`.
+            "pip-press" => {
+                let mut parts = argument.split_whitespace();
+                let command = parts.next().unwrap_or_default().to_owned();
+                let value = parts.next().and_then(|value| value.parse().ok());
+                cx.defer(move |cx| {
+                    crate::ui::pip::press(&command, value, cx);
+                });
+                "ok".to_owned()
+            }
+            "pip-frame" => crate::ui::pip::newest_frame(cx)
+                .map_or_else(|| "none".to_owned(), |(x, y, w, h)| format!("{x:.0} {y:.0} {w:.0} {h:.0}")),
+            "pip-move" => {
+                let mut parts = argument.split_whitespace().map(|part| part.parse::<f64>().unwrap_or(0.));
+                let (dx, dy) = (parts.next().unwrap_or(0.), parts.next().unwrap_or(0.));
+                cx.defer(move |cx| {
+                    crate::ui::pip::move_newest(dx, dy, cx);
+                });
+                "ok".to_owned()
+            }
             "picture-in-picture" => match self.session.shown_tab() {
                 Some(tab) if self.tab_media.in_picture_in_picture(tab.id()) => "yes".to_owned(),
                 Some(_) => "no".to_owned(),
@@ -762,7 +787,7 @@ impl BrowserWindow {
         let menu: Option<Vec<String>> = None;
         let extras = format!(
             "{extras},\"menu\":{},\"dialog\":{},\"switcher\":{},\"side_panel\":{},\"link_status\":{},\
-             \"capture_card\":{},\"capture_overlay\":{}",
+             \"capture_card\":{},\"capture_overlay\":{},\"pip_controls\":[{}]",
             menu.map_or("null".to_owned(), |titles| format!(
                 "[{}]",
                 titles.iter().map(|title| text(title)).collect::<Vec<_>>().join(",")
@@ -773,6 +798,7 @@ impl BrowserWindow {
             optional(self.link_status_text()),
             self.area_capture.card_open(),
             self.area_capture.overlay_open(),
+            crate::ui::pip::describe(cx).iter().map(|row| text(row)).collect::<Vec<_>>().join(","),
         );
         let extras = format!(
             "{extras},\"chat_shown\":{},\"chat\":{},\"chat_field\":{},\"chat_pages\":{}",

@@ -476,14 +476,17 @@ class VideoOverlayWindowViews : public content::VideoOverlayWindow,
   base::OneShotTimer volume_slider_show_timer_;
   base::OneShotTimer volume_slider_hide_timer_;
 
-  // OpenArc: on the Mac the app draws the controls over the video, and these
-  // views stay hidden once it has taken over. See
-  // video_overlay_window_native_widget_mac.mm.
+  // OpenArc: the app draws the controls over the video, and these views stay
+  // hidden once it has taken over: on the Mac through
+  // video_overlay_window_native_widget_mac.mm, on Windows and Linux through
+  // the shell's embedding layer (openarc_engine_hooks.h).
   void StartOpenArcControls();
   void HandleOpenArcCommand(const std::string& command, double value);
   // Sends the state to the app soon; changes in one task go out once.
   void ScheduleOpenArcState();
   void PostOpenArcState();
+  // The last state, `closed`, for the controls that leave with the window.
+  void PostOpenArcClosed();
   void SeekOpenArc(base::TimeDelta time);
   bool openarc_controls_ = false;
   bool openarc_state_scheduled_ = false;
@@ -496,6 +499,8 @@ class VideoOverlayWindowViews : public content::VideoOverlayWindow,
   gfx::ImageSkia openarc_favicon_;
 #if BUILDFLAG(IS_MAC)
   raw_ptr<VideoOverlayWindowNativeWidgetMac> openarc_native_widget_ = nullptr;
+#else
+  bool openarc_embedded_ = false;
 #endif
 
   // Automatically hides the title view a few seconds after the window is first

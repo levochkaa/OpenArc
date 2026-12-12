@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-#define OA_CHROME_EMBED_VERSION 11u
+#define OA_CHROME_EMBED_VERSION 12u
 
 /// A page the engine made, numbered from 1. 0 is no page.
 typedef uint64_t oa_chrome_page_id;
@@ -178,6 +178,45 @@ typedef struct oa_chrome_events {
   void (*page_dialog_closed)(void* context, oa_chrome_page_id page, uint64_t dialog);
 } oa_chrome_events;
 
+/// Version 12. What a Picture in Picture window plays and offers (picture_in_picture_state). Strings live only for
+/// the call.
+typedef struct oa_chrome_pip_state {
+  bool visible;
+  /// The window went: the last state of this window.
+  bool closed;
+  bool playing;
+  bool ended;
+  bool play_pause;
+  bool playback_controls;
+  bool live;
+  bool muted;
+  bool mute_control;
+  bool previous_track;
+  bool next_track;
+  bool skip_ad;
+  bool microphone;
+  bool microphone_muted;
+  bool camera;
+  bool camera_on;
+  bool hang_up;
+  /// The site's origin stays on screen until the window has been used.
+  bool title_required;
+  /// Chrome's own prompt (automatic Picture in Picture) is in the window and takes the clicks.
+  bool prompt_shown;
+  bool has_volume;
+  double position;
+  double duration;
+  double rate;
+  /// From 0 to 1, when has_volume.
+  double volume;
+  double natural_width;
+  double natural_height;
+  /// The site's origin.
+  const char* source_title;
+  /// The window's own: its HWND on Windows, its X11 window on Linux; 0 once closed.
+  uint64_t native_window;
+} oa_chrome_pip_state;
+
 /// Version 11. Events added after oa_chrome_events, which the engine copies whole and so cannot grow: `size` is the
 /// shell's sizeof(oa_chrome_more_events), and the engine reads only the members it covers. Set with set_more_events.
 typedef struct oa_chrome_more_events {
@@ -209,6 +248,10 @@ typedef struct oa_chrome_more_events {
   /// without a new version: an engine whose table ends before it never calls it, and an older shell's `size` leaves
   /// it out.
   void (*devtools_will_show)(void* context, oa_chrome_page_id page, uint64_t window);
+  /// Version 12. A Picture in Picture window (`window`, numbered from 1) opened or changed: the shell draws its
+  /// controls over it (Chrome's own hide once it sends "attach" through pip_command) until a state says `closed`.
+  /// Without this member Chrome's own controls stay.
+  void (*picture_in_picture_state)(void* context, uint64_t window, const oa_chrome_pip_state* state);
 } oa_chrome_more_events;
 
 typedef struct oa_chrome_api {
@@ -336,6 +379,16 @@ typedef struct oa_chrome_api {
   void (*notification_click)(uint64_t notification, int button);
   /// The notification went from the screen: `by_user` when the person dismissed it.
   void (*notification_close)(uint64_t notification, bool by_user);
+  /// Version 12. A command from the controls over a Picture in Picture window: "attach" (Chrome's own controls hide
+  /// for good), "playPause", "seekBy" and "seekTo" (seconds in `value`), "previousTrack", "nextTrack", "skipAd",
+  /// "toggleMicrophone", "toggleCamera", "hangUp", "toggleMute", "setVolume" (0 to 1), "backToTab", "minimize",
+  /// "close" and "refresh".
+  void (*pip_command)(uint64_t window, const char* command, double value);
+  /// The window's frame and its screen's work area, each x, y, width and height in DIPs from the screen's top left;
+  /// false once it is gone.
+  bool (*pip_frames)(uint64_t window, double* frame, double* work_area);
+  /// Moves and sizes the window, in DIPs.
+  void (*pip_set_frame)(uint64_t window, double x, double y, double width, double height);
 } oa_chrome_api;
 
 /// The shell library's entry: starts the shell on Chrome's UI thread and returns 0, or not 0 when it cannot run.

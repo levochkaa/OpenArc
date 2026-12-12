@@ -15,6 +15,8 @@ namespace openarc::embed {
 void InstallNotificationBridge();
 
 void SetMoreEvents(const oa_chrome_more_events* events);
+// The shell's table as SetMoreEvents copied it; members past its `size` are null.
+const oa_chrome_more_events& MoreEvents();
 void ClickNotification(uint64_t notification, int button);
 void CloseNotification(uint64_t notification, bool by_user);
 

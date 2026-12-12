@@ -12,7 +12,7 @@ use std::{
 use crate::{Download, DownloadState, Notification, PageEvent, PageId};
 
 /// `OA_CHROME_EMBED_VERSION` this side speaks.
-pub const VERSION: u32 = 11;
+pub const VERSION: u32 = 12;
 
 pub mod key_modifiers {
     pub const SHIFT: u32 = 1 << 0;
@@ -67,6 +67,78 @@ struct MoreEvents {
     notification_closed: extern "C" fn(*mut c_void, u64),
     /// Added after version 11; an engine whose table ends before it leaves it out.
     devtools_will_show: extern "C" fn(*mut c_void, PageId, u64),
+    picture_in_picture_state: extern "C" fn(*mut c_void, u64, *const RawPipState),
+}
+
+/// Version 12's `oa_chrome_pip_state`.
+#[repr(C)]
+struct RawPipState {
+    visible: bool,
+    closed: bool,
+    playing: bool,
+    ended: bool,
+    play_pause: bool,
+    playback_controls: bool,
+    live: bool,
+    muted: bool,
+    mute_control: bool,
+    previous_track: bool,
+    next_track: bool,
+    skip_ad: bool,
+    microphone: bool,
+    microphone_muted: bool,
+    camera: bool,
+    camera_on: bool,
+    hang_up: bool,
+    title_required: bool,
+    prompt_shown: bool,
+    has_volume: bool,
+    position: f64,
+    duration: f64,
+    rate: f64,
+    volume: f64,
+    natural_width: f64,
+    natural_height: f64,
+    source_title: *const c_char,
+    native_window: u64,
+}
+
+/// What a Picture in Picture window plays and offers, as the engine reports it (the Mac's `openarc_native::pip::State`
+/// with the window's own handle).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PipState {
+    pub visible: bool,
+    pub closed: bool,
+    pub playing: bool,
+    pub ended: bool,
+    pub play_pause: bool,
+    pub playback_controls: bool,
+    pub live: bool,
+    pub muted: bool,
+    pub mute_control: bool,
+    pub previous_track: bool,
+    pub next_track: bool,
+    pub skip_ad: bool,
+    pub microphone: bool,
+    pub microphone_muted: bool,
+    pub camera: bool,
+    pub camera_on: bool,
+    pub hang_up: bool,
+    /// The site's address stays on screen until the window has been used.
+    pub title_required: bool,
+    /// The engine's own prompt is in the window and takes the clicks.
+    pub prompt_shown: bool,
+    pub position: f64,
+    pub duration: f64,
+    pub rate: f64,
+    /// From 0 to 1, or none while unknown.
+    pub volume: Option<f64>,
+    /// Seconds between the engine taking `position` and the state reaching the shell.
+    pub position_age: f64,
+    pub natural_size: (f64, f64),
+    pub source_title: String,
+    /// The video window's HWND (Windows) or X11 window (Linux); 0 once closed.
+    pub native_window: u64,
 }
 
 type NotificationShown = extern "C" fn(
@@ -138,6 +210,9 @@ pub struct Api {
     set_more_events: extern "C" fn(*const MoreEvents),
     notification_click: extern "C" fn(u64, c_int),
     notification_close: extern "C" fn(u64, bool),
+    pip_command: extern "C" fn(u64, *const c_char, f64),
+    pip_frames: extern "C" fn(u64, *mut f64, *mut f64) -> bool,
+    pip_set_frame: extern "C" fn(u64, f64, f64, f64, f64),
 }
 
 // SAFETY: the engine's table is immutable and lives for the process; it is only called on the UI thread.
@@ -390,6 +465,47 @@ extern "C" fn devtools_will_show(_context: *mut c_void, page: PageId, window: u6
         shown(page, window as usize);
     }
 }
+extern "C" fn picture_in_picture_state(_: *mut c_void, window: u64, raw: *const RawPipState) {
+    if raw.is_null() {
+        return;
+    }
+    // SAFETY: the engine's state lives for the call.
+    let raw = unsafe { &*raw };
+    let state = PipState {
+        visible: raw.visible,
+        closed: raw.closed,
+        playing: raw.playing,
+        ended: raw.ended,
+        play_pause: raw.play_pause,
+        playback_controls: raw.playback_controls,
+        live: raw.live,
+        muted: raw.muted,
+        mute_control: raw.mute_control,
+        previous_track: raw.previous_track,
+        next_track: raw.next_track,
+        skip_ad: raw.skip_ad,
+        microphone: raw.microphone,
+        microphone_muted: raw.microphone_muted,
+        camera: raw.camera,
+        camera_on: raw.camera_on,
+        hang_up: raw.hang_up,
+        title_required: raw.title_required,
+        prompt_shown: raw.prompt_shown,
+        position: raw.position,
+        duration: raw.duration,
+        rate: raw.rate,
+        volume: raw.has_volume.then_some(raw.volume.clamp(0., 1.)),
+        position_age: 0.,
+        natural_size: (raw.natural_width, raw.natural_height),
+        source_title: text(raw.source_title),
+        native_window: raw.native_window,
+    };
+    PIP_OBSERVER.with(|observer| {
+        if let Some(observer) = observer.borrow().as_ref() {
+            observer(window, state);
+        }
+    });
+}
 
 type HandsOver = Rc<dyn Fn(PageId, &str, bool) -> bool>;
 type SignInCallback = Rc<dyn Fn(PageId, &str)>;
@@ -403,6 +519,7 @@ thread_local! {
     static OPENS_ELSEWHERE: RefCell<Option<OpensElsewhere>> = const { RefCell::new(None) };
     static DOCUMENT_SCRIPTS: RefCell<Option<ScriptsProvider>> = const { RefCell::new(None) };
     static DEVTOOLS_SHOWN: RefCell<Option<Rc<dyn Fn(PageId, usize)>>> = const { RefCell::new(None) };
+    static PIP_OBSERVER: RefCell<Option<Rc<dyn Fn(u64, PipState)>>> = const { RefCell::new(None) };
 }
 
 /// A web sign-in's callback (`openarc-auth:`, in any frame) or a shared page's Add to OpenArc link
@@ -522,6 +639,7 @@ pub fn set_events(sink: impl Fn(PageEvent) + 'static) {
             notification_shown,
             notification_closed,
             devtools_will_show,
+            picture_in_picture_state,
         };
         (api().set_more_events)(&more);
     }
@@ -562,6 +680,43 @@ pub fn notification_click(id: u64, button: Option<usize>) {
 pub fn notification_close(id: u64, by_user: bool) {
     if has_notifications() {
         (api().notification_close)(id, by_user);
+    }
+}
+
+/// Whether the shell draws Picture in Picture's controls over the engine's video windows (a version 12 table); an
+/// older engine keeps its own.
+pub fn has_picture_in_picture_controls() -> bool {
+    API.get().is_some_and(|api| api.version >= 12)
+}
+
+/// Hands every video window's state to `callback` on the UI thread, from now on: the window's number and its state,
+/// the last one `closed`. Nothing comes from an engine without [`has_picture_in_picture_controls`].
+pub fn observe_picture_in_picture(callback: impl Fn(u64, PipState) + 'static) {
+    PIP_OBSERVER.with(|observer| *observer.borrow_mut() = Some(Rc::new(callback)));
+}
+
+/// Sends a command (`attach`, `playPause`, `seekTo`…, `openarc_embed.h` lists them) to the video window.
+pub fn pip_command(window: u64, command: &str, value: Option<f64>) {
+    if !has_picture_in_picture_controls() {
+        return;
+    }
+    let Ok(command) = CString::new(command) else { return };
+    (api().pip_command)(window, command.as_ptr(), value.unwrap_or(0.));
+}
+
+/// The video window's frame and its screen's work area, each x, y, width and height in DIPs; none once it is gone.
+pub fn pip_frames(window: u64) -> Option<([f64; 4], [f64; 4])> {
+    if !has_picture_in_picture_controls() {
+        return None;
+    }
+    let (mut frame, mut work_area) = ([0f64; 4], [0f64; 4]);
+    (api().pip_frames)(window, frame.as_mut_ptr(), work_area.as_mut_ptr()).then_some((frame, work_area))
+}
+
+/// Moves and sizes the video window, in DIPs.
+pub fn pip_set_frame(window: u64, frame: [f64; 4]) {
+    if has_picture_in_picture_controls() {
+        (api().pip_set_frame)(window, frame[0], frame[1], frame[2], frame[3]);
     }
 }
 

@@ -5,7 +5,8 @@
 //! the time and the sound at the bottom. A drag moves the video window and a fast release throws it into a corner;
 //! its edges, a pinch and Command-scroll resize it; two fingers move it.
 //!
-//! The engine's window and the GPUI window are tied together by `openarc_native::pip` (macOS only).
+//! The engine's window and the GPUI window are tied together by `openarc_native::pip` on macOS, and on Windows and
+//! Linux by the Chrome engine's embedding table and `openarc_native::overlay` (`pip_native.rs`).
 
 use std::{
     collections::HashMap,
@@ -16,7 +17,21 @@ use gpui::{
     AnyElement, App, Bounds, Context, CursorStyle, FontWeight, Global, MouseButton, Pixels, Point, Role, SharedString,
     Task, Window, WindowHandle, canvas, div, point, prelude::*, px, svg,
 };
+#[cfg(target_os = "macos")]
 use openarc_native::pip::{self as native, Frame, State};
+#[cfg(not(target_os = "macos"))]
+#[path = "pip_native.rs"]
+mod native;
+#[cfg(not(target_os = "macos"))]
+use native::{Frame, State};
+
+/// The handle `native::attach` and `native::detach` take for the controls' window.
+fn overlay_view(window: &Window) -> Option<*mut std::ffi::c_void> {
+    #[cfg(target_os = "macos")]
+    return crate::platform::native_view(window);
+    #[cfg(not(target_os = "macos"))]
+    return native::overlay_view(window);
+}
 
 use super::{
     motion::{Animated, Curve},
@@ -335,6 +350,64 @@ pub fn start(cx: &mut App) {
     .detach();
 }
 
+/// Each shown video window with controls, for the control file: the site's host, playing or paused, and whether
+/// the controls are attached over it, as `<host> <playing|paused> <attached|detached>`. The engine keeps a window it
+/// hid for the page's next Picture in Picture; such a window is left out.
+pub fn describe(cx: &App) -> Vec<String> {
+    let Some(overlays) = cx.try_global::<Overlays>() else { return Vec::new() };
+    overlays
+        .0
+        .values()
+        .filter_map(|handle| {
+            handle
+                .read_with(cx, |overlay, _| {
+                    if !overlay.state.visible {
+                        return None;
+                    }
+                    Some(format!(
+                        "{} {} {}",
+                        display_host(&overlay.state.source_title),
+                        if overlay.state.playing { "playing" } else { "paused" },
+                        if overlay.attached { "attached" } else { "detached" }
+                    ))
+                })
+                .ok()
+                .flatten()
+        })
+        .collect()
+}
+
+/// A press on a key of the newest video window's controls, for the control file: `command` as the keys send it
+/// (`playPause`, `seekBy` with a value, `backToTab`, `minimize`, `close`…). Whether a window took it.
+pub fn press(command: &str, value: Option<f64>, cx: &mut App) -> bool {
+    let Some(handle) = cx
+        .try_global::<Overlays>()
+        .and_then(|overlays| overlays.0.iter().max_by_key(|(video, _)| **video).map(|(_, handle)| *handle))
+    else {
+        return false;
+    };
+    handle.update(cx, |overlay, _, _| overlay.send(command, value)).is_ok()
+}
+
+/// The newest video window's frame (x, y, width, height), for the control file.
+pub fn newest_frame(cx: &App) -> Option<Frame> {
+    let video = *cx.try_global::<Overlays>()?.0.keys().max()?;
+    native::frames(video).map(|(frame, _)| frame)
+}
+
+/// Moves the newest video window by `dx`, `dy` as a drag let go there does, kept inside its screen (the control
+/// file's `pip-move`). Whether a window moved.
+pub fn move_newest(dx: f64, dy: f64, cx: &mut App) -> bool {
+    let Some(video) = cx.try_global::<Overlays>().and_then(|overlays| overlays.0.keys().max().copied()) else {
+        return false;
+    };
+    let Some((frame, visible)) = native::frames(video) else { return false };
+    let (frame, visible) = (Rect::from_frame(frame), Rect::from_frame(visible));
+    let (x, y) = snapping::origin((frame.x + dx, frame.y + dy), (frame.width, frame.height), visible, false);
+    native::set_frame(video, Rect { x, y, ..frame }.frame(), false);
+    true
+}
+
 fn changed(video: usize, state: State, cx: &mut App) {
     let existing = cx.global::<Overlays>().0.get(&video).copied();
     if state.closed {
@@ -343,7 +416,7 @@ fn changed(video: usize, state: State, cx: &mut App) {
             handle
                 .update(cx, |overlay, window, cx| {
                     overlay.motion = None;
-                    if let Some(view) = crate::platform::native_view(window) {
+                    if let Some(view) = overlay_view(window) {
                         // SAFETY: the overlay's own live window, on the main thread.
                         unsafe { native::detach(video, view, true) };
                     }
@@ -368,7 +441,9 @@ fn changed(video: usize, state: State, cx: &mut App) {
         titlebar: None,
         kind: gpui::WindowKind::PopUp,
         focus: false,
-        show: false,
+        // macOS shows it as the video window's child once attached; Windows and Linux at once, where it opens over
+        // the video window.
+        show: cfg!(not(target_os = "macos")),
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,
@@ -378,6 +453,18 @@ fn changed(video: usize, state: State, cx: &mut App) {
     let opened = cx.open_window(options, move |_, cx| cx.new(|_| PipOverlay::new(video)));
     let Ok(handle) = opened else { return };
     cx.global_mut::<Overlays>().0.insert(video, handle);
+    // Windows and Linux: no child windows move along with the video window, so the controls follow it each frame,
+    // from outside any update of their window (moving a window sends it messages at once).
+    #[cfg(not(target_os = "macos"))]
+    cx.spawn(async move |cx| {
+        loop {
+            cx.background_executor().timer(Duration::from_millis(16)).await;
+            if !cx.update(|cx| cx.global::<Overlays>().0.contains_key(&video)) || !native::follow(video) {
+                break;
+            }
+        }
+    })
+    .detach();
     // The engine hides its own controls for good.
     native::send(video, "attach", None);
     handle.update(cx, |overlay, window, cx| overlay.set_state(state, window, cx)).ok();
@@ -513,7 +600,7 @@ impl PipOverlay {
         self.received = Instant::now();
         // The engine's own prompt is in the window: the controls step aside for it.
         let shows = self.state.visible && !self.state.prompt_shown;
-        if let Some(view) = crate::platform::native_view(window) {
+        if let Some(view) = overlay_view(window) {
             if shows {
                 // SAFETY: the overlay's own live window, on the main thread.
                 unsafe { native::attach(self.video, view) };
@@ -1228,6 +1315,20 @@ impl Render for PipOverlay {
         root = root.child(div().absolute().left_0().top_0().size_full().opacity(top).children(bar));
         let mut layer = self.render_middle(width, height, window, cx);
         layer.extend(self.render_bottom(width, height, window, cx));
+        #[cfg(not(target_os = "macos"))]
+        {
+            // While only the top bar shows (the site's name until the window has been used), only its keys.
+            let all = controls > 0.01;
+            let shown: Vec<Bounds<Pixels>> = self
+                .control_rects
+                .iter()
+                .chain(self.progress_rect.iter())
+                .chain(self.volume_rect.iter())
+                .filter(|rect| all || f32::from(rect.origin.y) < 48.)
+                .copied()
+                .collect();
+            native::clip(window, &shown, all || top > 0.01);
+        }
         root.child(div().absolute().left_0().top_0().size_full().opacity(controls).children(layer))
     }
 }

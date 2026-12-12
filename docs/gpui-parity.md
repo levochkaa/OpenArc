@@ -2932,12 +2932,17 @@ What the Mac app does and the shell on Windows and Linux had left out or stubbed
   `capture-outline` on Windows, the card with the part where it was outlined, its PNG, Save to Library, Escape):
   pass on Linux and Windows (2026-12-12). Every pop-up a window owns on Windows (`place_owned_popup`) now lands at its
   point: the invisible resize border at its sides put each one 11 pixels (150 %) right of it.
+- **Picture in Picture's own controls** on Windows and Linux, as on the Mac: Chrome's video window hides its own and
+  the shell's `ui/pip.rs` draws them over it (embedding table version 12, [picture-in-picture.md](picture-in-picture.md)):
+  the site's host, Back to Tab, Minimize and Close, play, ten seconds either way, the seek bar, the time, mute and the
+  level, with the same fade, drag, throw, edge resize and Back to Tab; the controls' pop-up follows the video window
+  each frame. Steps `pip-controls-*` (the controls attached over the window, play, pause, ten seconds on, a move past
+  the screen's corner kept inside it, Back to Tab closing the window).
 
 Left on Windows and Linux, most valuable first: imported passwords and Chromium's sealed cookies
 (Windows' DPAPI key and `v10`, Linux's `v10`/`v11` keys, and a password store the import writes into); the Windows
 share window checked live; Open Page in WebKit and the engine per site (the preferences
-file has no dictionaries off the Mac); plugins (no sandbox for the host); Picture in Picture's own controls window;
-Wayland; the calling app's icon in the agent's pill; sound effects; file-type icons, Quick Look and
+file has no dictionaries off the Mac); plugins (no sandbox for the host); Wayland; the calling app's icon in the agent's pill; sound effects; file-type icons, Quick Look and
 "Open in <app>" in the downloads tray.
 
 ## The system's web view on Windows and Linux

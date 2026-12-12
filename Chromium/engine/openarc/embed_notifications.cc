@@ -221,6 +221,10 @@ void InstallNotificationBridge() {
   g_notification_bridge = &Bridge();
 }
 
+const oa_chrome_more_events& MoreEvents() {
+  return g_more_events;
+}
+
 void SetMoreEvents(const oa_chrome_more_events* events) {
   g_more_events = {};
   if (events) {

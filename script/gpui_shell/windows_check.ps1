@@ -60,6 +60,8 @@
 #                                                          panel (Win+.), capture the window with it into the PNG,
 #                                                          insert its first emoji and close it; only while the user
 #                                                          has been away for two minutes
+#   powershell -File windows_check.ps1 pip-shot <png>      capture Picture in Picture's video window with the shell's
+#                                                          controls over it, as the screen shows it
 #   powershell -File windows_check.ps1 close               close the shell's window, as its close button does
 #   powershell -File windows_check.ps1 all-windows         every top-level window of the shell's processes, shown
 #                                                          or not: handle, visible, class, title
@@ -768,6 +770,28 @@ public static class ShellWindow {
 
   // The browser window: the largest shown top-level window of these processes that no other window owns (an
   // extension's popup, for one, is a window of its own too).
+  // Picture in Picture as the screen shows it: the video window a shell pop-up is owned by (the controls over it), its
+  // rectangle captured from the screen, where it stays over every window; "none" without one.
+  public static string PipShot(uint[] pids, string path) {
+    IntPtr video = IntPtr.Zero;
+    EnumWindows((window, data) => {
+      uint owner; GetWindowThreadProcessId(window, out owner);
+      IntPtr parent = GetWindow(window, 4);  // GW_OWNER
+      if (Array.IndexOf(pids, owner) >= 0 && IsWindowVisible(window) && parent != IntPtr.Zero) {
+        var name = new System.Text.StringBuilder(128); GetClassName(parent, name, 128);
+        if (name.ToString() == "Chrome_WidgetWin_1" && IsWindowVisible(parent)) { video = parent; return false; }
+      }
+      return true;
+    }, IntPtr.Zero);
+    if (video == IntPtr.Zero) return "none";
+    RECT r; GetWindowRect(video, out r);
+    using (var bitmap = new Bitmap(r.Right - r.Left, r.Bottom - r.Top)) {
+      using (var g = Graphics.FromImage(bitmap)) g.CopyFromScreen(r.Left, r.Top, 0, 0, bitmap.Size);
+      bitmap.Save(path, ImageFormat.Png);
+    }
+    return "saved " + path;
+  }
+
   public static IntPtr Browser(uint[] pids) {
     IntPtr best = IntPtr.Zero; long area = 0;
     EnumWindows((window, data) => {
@@ -910,7 +934,7 @@ function Invoke-InDesktopSession {
   if (Test-Path $result) { Get-Content $result }
 }
 
-if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "real-input", "front-restore", "close", "wheel", "wheel-delta", "drag-in", "ime-compose", "ime-commit", "ime-restore", "emoji", "ime-inject", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-capture", "titled-close", "desktop-windows", "window-info", "file-dialog", "file-dialog-choose") -and
+if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "real-input", "front-restore", "close", "wheel", "wheel-delta", "drag-in", "ime-compose", "ime-commit", "ime-restore", "emoji", "ime-inject", "pip-shot", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-capture", "titled-close", "desktop-windows", "window-info", "file-dialog", "file-dialog-choose") -and
     (Get-Process -Id $PID).SessionId -eq 0) {
   Invoke-InDesktopSession
   exit
@@ -1050,6 +1074,7 @@ switch ($Action) {
     }
   }
   "window-info" { if ($A1) { [ShellWindow]::Info([IntPtr][long]$A1) } else { [ShellWindow]::Info((Shell-Window)) } }
+  "pip-shot" { [ShellWindow]::PipShot([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id }), $A1) }
   "all-windows" { [ShellWindow]::All([uint32[]](@(Shell-Processes) | ForEach-Object { $_.Id })) }
   "processes" {
     $ids = @(Shell-Processes | ForEach-Object { $_.Id })

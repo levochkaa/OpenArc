@@ -71,6 +71,55 @@ pub use http::{download, stream_request};
 #[cfg(windows)]
 pub use windows::{reclaim_activation, take_keyboard};
 
+/// Windows and Linux: a window of the shell kept over another of the process's (Picture in Picture's controls over
+/// the engine's video window), by their handles (HWND, X11 window).
+#[cfg(any(windows, target_os = "linux"))]
+pub mod overlay {
+    /// Keeps `overlay` over `target`, at its place and size, without taking the activation: the target's frame on
+    /// the screen in pixels while it shows, `Some(None)` while it exists unshown (the overlay hides too), `None` once
+    /// it is gone. Call it from outside the overlay's own handlers: moving a window sends it messages at once.
+    pub fn follow(overlay: u64, target: u64) -> Option<Option<[i32; 4]>> {
+        #[cfg(windows)]
+        // SAFETY: handles of this thread's windows, which the call checks are alive.
+        return unsafe { super::windows::follow_window(overlay as usize as _, target as usize as _) };
+        #[cfg(target_os = "linux")]
+        return super::x11::follow_window(overlay, target);
+    }
+
+    pub fn hide(overlay: u64) {
+        #[cfg(windows)]
+        // SAFETY: as above.
+        unsafe {
+            super::windows::hide_window(overlay as usize as _)
+        };
+        #[cfg(target_os = "linux")]
+        super::x11::hide_window(overlay);
+    }
+
+    /// The pointer's place on the screen, in pixels.
+    pub fn pointer() -> Option<(i32, i32)> {
+        #[cfg(windows)]
+        return super::windows::pointer();
+        #[cfg(target_os = "linux")]
+        return super::x11::pointer();
+    }
+
+    /// Linux without a compositing manager: limits what `overlay` shows to `rects` (pixels in it), as X draws its
+    /// clear pixels black there; `None` shows all of it. Nothing on Windows or with a compositing manager.
+    pub fn clip(overlay: u64, rects: Option<&[[i32; 4]]>) {
+        #[cfg(target_os = "linux")]
+        super::x11::clip_window(overlay, rects);
+        #[cfg(windows)]
+        let _ = (overlay, rects);
+    }
+
+    /// Hides the pointer over the process's windows until it moves on (Windows); Linux keeps it.
+    pub fn hide_cursor() {
+        #[cfg(windows)]
+        super::windows::hide_cursor();
+    }
+}
+
 #[cfg(target_os = "macos")]
 mod ffi {
     use std::ffi::c_void;

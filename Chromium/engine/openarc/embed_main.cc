@@ -29,6 +29,7 @@
 #include "openarc/embed_extensions.h"
 #include "openarc/embed_notifications.h"
 #include "openarc/embed_page.h"
+#include "openarc/embed_picture_in_picture.h"
 #include "openarc/openarc_embed.h"
 
 #if BUILDFLAG(IS_POSIX)
@@ -108,7 +109,8 @@ const oa_chrome_api kApi = {
     &embed::ZoomLevel, &embed::SetZoomLevel, &embed::PageContentSetting, &embed::SetPageContentSetting,
     &embed::AnswerDialog, &embed::SetRequestFilter, &embed::AnswerLogin, &embed::PrintPage,
     &embed::PageDevTools, &embed::CreatePageInProfile, &embed::SetMoreEvents, &embed::ClickNotification,
-    &embed::CloseNotification,
+    &embed::CloseNotification, &embed::PictureInPictureCommand, &embed::PictureInPictureFrames,
+    &embed::SetPictureInPictureFrame,
 };
 
 class EmbedParts : public ChromeBrowserMainExtraParts {
@@ -167,6 +169,7 @@ void PrepareEmbedding() {
     return;
   }
   embed::InstallNotificationBridge();
+  embed::InstallPictureInPicture();
   g_extra_parts_factory = []() -> std::unique_ptr<ChromeBrowserMainExtraParts> {
     return std::make_unique<EmbedParts>();
   };

@@ -346,6 +346,13 @@ class Windows(Driver):
         self.log(f"ime-inject: {windows('ime-inject', str(int(width * fx)), str(int(height * fy)), encode(preedit), encode(committed)).strip()}")
         time.sleep(1)
 
+    def pip_shot(self, name: str) -> None:
+        """Picture in Picture's window with the controls over it, as the screen shows it, into the report."""
+        self.report.mkdir(parents=True, exist_ok=True)
+        self.log(f"pip-shot: {windows('pip-shot', f'{FOLDER}\\shot-pip.png').strip()}")
+        subprocess.run(["scp", "-q", f"{WIN}:C:/Users/lev/OpenArcGPUI/shot-pip.png", str(self.report / f"{name}.png")],
+                       check=False)
+
     def emoji_panel(self, fx: float, fy: float) -> None:
         """The emoji panel opened at a click into the page's field, its first emoji inserted; its picture with the panel
         at the caret goes to the report as `ime-emoji-panel-screen`."""

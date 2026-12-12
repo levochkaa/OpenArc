@@ -60,3 +60,17 @@ the panel steps aside so the prompt takes the clicks. The app's side is
 `Sources/Browser/NativeUI/BrowserPictureInPictureWindow.swift`; the panel is a child window of Chromium's, so it moves
 with it, never takes the keyboard and does not activate the app. Keyboard control stays with Chromium's window when
 it is key (Space, the arrows).
+
+## Windows and Linux
+
+The GPUI shell does the same over the Chrome engine's video window there. The override's non-Mac branch reports the
+window to OpenArc's embedding layer (`openarc_engine_hooks.h`'s `g_picture_in_picture_opened` and
+`g_picture_in_picture_state`, `Chromium/engine/openarc/embed_picture_in_picture.cc`), which numbers the window and
+hands its state to the shell (embedding table version 12: `oa_chrome_more_events`' `picture_in_picture_state`, with
+the window's HWND or X11 window) and takes the same commands (`pip_command`), the window's frame and its screen's work
+area in DIPs (`pip_frames`) and its moves (`pip_set_frame`). The shell's controls are `Desktop/openarc-shell/src/ui/pip.rs`,
+the Mac's, over `ui/pip_native.rs` in place of `openarc_native::pip`: no child windows move with another there, so
+the controls' pop-up follows the video window each frame (`openarc_native::overlay::follow`), owned by it on Windows
+so it stays over it without taking the activation. An engine before version 12, or a shell that takes no state,
+keeps Chrome's own controls. On Linux the controls' clear background needs a compositing manager; without one (a
+bare Xvfb) X draws it black.

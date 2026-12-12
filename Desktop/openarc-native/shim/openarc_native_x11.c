@@ -552,3 +552,94 @@ void oa_native_x11_set_blur_behind(uint64_t window, int on) {
   XSync(display, False);
   XSetErrorHandler(previous);
 }
+
+// Picture in Picture's controls (Linux): a window of the shell kept over the engine's video window.
+
+static int RootGeometry(Display* display, Window window, int* geometry) {
+  XWindowAttributes attributes;
+  if (!XGetWindowAttributes(display, window, &attributes)) {
+    return 0;
+  }
+  Window child;
+  int x = 0, y = 0;
+  XTranslateCoordinates(display, window, attributes.root, 0, 0, &x, &y, &child);
+  geometry[0] = x;
+  geometry[1] = y;
+  geometry[2] = attributes.width;
+  geometry[3] = attributes.height;
+  return attributes.map_state == IsViewable ? 1 : 2;
+}
+
+/// Puts `overlay` where `target` is on the screen, the same size, and over it: 1 while the target shows, 2 while it
+/// exists unshown (the overlay is unmapped), 0 once it is gone. `geometry` gets the target's root x, y, width and
+/// height in pixels.
+int oa_native_x11_follow(uint64_t overlay, uint64_t target, int* geometry) {
+  Display* display = HolderDisplay();
+  if (!display) {
+    return 0;
+  }
+  XErrorHandler previous = XSetErrorHandler(IgnoreErrors);
+  int result = RootGeometry(display, (Window)target, geometry);
+  if (result == 1) {
+    int current[4] = {0, 0, 0, 0};
+    int shown = RootGeometry(display, (Window)overlay, current);
+    if (shown != 1 || memcmp(current, geometry, sizeof current) != 0) {
+      XMoveResizeWindow(display, (Window)overlay, geometry[0], geometry[1], (unsigned)geometry[2],
+                        (unsigned)geometry[3]);
+      XMapRaised(display, (Window)overlay);
+    }
+  } else if (result == 2) {
+    XUnmapWindow(display, (Window)overlay);
+  }
+  XSync(display, False);
+  XSetErrorHandler(previous);
+  return result;
+}
+
+void oa_native_x11_unmap(uint64_t window) {
+  Display* display = HolderDisplay();
+  if (!display) {
+    return;
+  }
+  XErrorHandler previous = XSetErrorHandler(IgnoreErrors);
+  XUnmapWindow(display, (Window)window);
+  XSync(display, False);
+  XSetErrorHandler(previous);
+}
+
+/// The pointer's place on the screen, in pixels.
+int oa_native_x11_pointer(int* x, int* y) {
+  Display* display = HolderDisplay();
+  if (!display) {
+    return 0;
+  }
+  Window root, child;
+  int window_x, window_y;
+  unsigned mask;
+  return XQueryPointer(display, DefaultRootWindow(display), &root, &child, x, y, &window_x, &window_y, &mask);
+}
+
+/// Limits what `window` shows to `count` rectangles (x, y, width, height in pixels), or shows all of it again with a
+/// negative count. Only the bounding shape: where no compositing manager draws a clear window as such.
+void oa_native_x11_clip(uint64_t window, const int* rects, int count) {
+  Display* display = HolderDisplay();
+  if (!display) {
+    return;
+  }
+  XErrorHandler previous = XSetErrorHandler(IgnoreErrors);
+  if (count < 0) {
+    XShapeCombineMask(display, (Window)window, ShapeBounding, 0, 0, None, ShapeSet);
+  } else {
+    XRectangle* shapes = count > 0 ? calloc((size_t)count, sizeof(XRectangle)) : NULL;
+    for (int i = 0; i < count; i++) {
+      shapes[i].x = (short)rects[i * 4];
+      shapes[i].y = (short)rects[i * 4 + 1];
+      shapes[i].width = (unsigned short)(rects[i * 4 + 2] > 0 ? rects[i * 4 + 2] : 0);
+      shapes[i].height = (unsigned short)(rects[i * 4 + 3] > 0 ? rects[i * 4 + 3] : 0);
+    }
+    XShapeCombineRectangles(display, (Window)window, ShapeBounding, 0, 0, shapes, count, ShapeSet, Unsorted);
+    free(shapes);
+  }
+  XSync(display, False);
+  XSetErrorHandler(previous);
+}

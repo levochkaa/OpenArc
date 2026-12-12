@@ -457,3 +457,98 @@ pub fn on_message_loop(work: impl FnOnce() + 'static) {
     // SAFETY: a thread timer with a procedure that lives for the process.
     unsafe { SetTimer(std::ptr::null_mut(), 0, 0, Some(run_later)) };
 }
+
+/// Keeps the window `overlay` over `target`, at its place and size (Picture in Picture's controls), owned by it so
+/// it stays above it, and shown without taking the activation: the target's screen frame in pixels while it shows,
+/// `Some(None)` while it exists unshown, `None` once it is gone. Call it from no handler of `overlay`'s messages:
+/// moving a window sends it messages at once.
+///
+/// # Safety
+///
+/// Both must be HWNDs of this thread, or gone.
+pub unsafe fn follow_window(overlay: *mut c_void, target: *mut c_void) -> Option<Option<[i32; 4]>> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GWL_EXSTYLE, GWLP_HWNDPARENT, GetWindowRect, HWND_TOPMOST, IsWindow, IsWindowVisible, SW_HIDE, SWP_SHOWWINDOW,
+        ShowWindow, WS_EX_NOACTIVATE,
+    };
+    unsafe {
+        if IsWindow(target) == 0 || IsWindow(overlay) == 0 {
+            return None;
+        }
+        if IsWindowVisible(target) == 0 {
+            ShowWindow(overlay, SW_HIDE);
+            return Some(None);
+        }
+        // The target's content (its client area, without the invisible resize border DWM keeps at its sides), and
+        // the overlay's window rectangle around a content of that place and size.
+        let mut client = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        GetClientRect(target, &mut client);
+        let mut origin = windows_sys::Win32::Foundation::POINT { x: 0, y: 0 };
+        windows_sys::Win32::Graphics::Gdi::ClientToScreen(target, &mut origin);
+        let content =
+            RECT { left: origin.x, top: origin.y, right: origin.x + client.right, bottom: origin.y + client.bottom };
+        let mut outer = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        let mut inner = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        GetWindowRect(overlay, &mut outer);
+        GetClientRect(overlay, &mut inner);
+        let mut inner_origin = windows_sys::Win32::Foundation::POINT { x: 0, y: 0 };
+        windows_sys::Win32::Graphics::Gdi::ClientToScreen(overlay, &mut inner_origin);
+        let (left_inset, top_inset) = (inner_origin.x - outer.left, inner_origin.y - outer.top);
+        let (right_inset, bottom_inset) =
+            (outer.right - (inner_origin.x + inner.right), outer.bottom - (inner_origin.y + inner.bottom));
+        let frame = RECT {
+            left: content.left - left_inset,
+            top: content.top - top_inset,
+            right: content.right + right_inset,
+            bottom: content.bottom + bottom_inset,
+        };
+        if GetWindowLongPtrW(overlay, GWLP_HWNDPARENT) != target as isize {
+            SetWindowLongPtrW(overlay, GWLP_HWNDPARENT, target as isize);
+            let style = GetWindowLongPtrW(overlay, GWL_EXSTYLE);
+            SetWindowLongPtrW(overlay, GWL_EXSTYLE, style | WS_EX_NOACTIVATE as isize);
+        }
+        let same =
+            (outer.left, outer.top, outer.right, outer.bottom) == (frame.left, frame.top, frame.right, frame.bottom);
+        if !same || IsWindowVisible(overlay) == 0 {
+            SetWindowPos(
+                overlay,
+                HWND_TOPMOST,
+                frame.left,
+                frame.top,
+                frame.right - frame.left,
+                frame.bottom - frame.top,
+                SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            );
+        }
+        Some(Some([content.left, content.top, content.right - content.left, content.bottom - content.top]))
+    }
+}
+
+/// Takes `window` off the screen.
+///
+/// # Safety
+///
+/// `window` must be an HWND of this thread, or gone.
+pub unsafe fn hide_window(window: *mut c_void) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{IsWindow, SW_HIDE, ShowWindow};
+    unsafe {
+        if IsWindow(window) != 0 {
+            ShowWindow(window, SW_HIDE);
+        }
+    }
+}
+
+/// The pointer's place on the screen, in pixels.
+pub fn pointer() -> Option<(i32, i32)> {
+    use windows_sys::Win32::{Foundation::POINT, UI::WindowsAndMessaging::GetCursorPos};
+    let mut point = POINT { x: 0, y: 0 };
+    // SAFETY: a point the call writes.
+    (unsafe { GetCursorPos(&mut point) } != 0).then_some((point.x, point.y))
+}
+
+/// Hides the pointer until it moves over another window, as over a video whose controls faded.
+pub fn hide_cursor() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::SetCursor;
+    // SAFETY: no cursor; affects this thread's windows under the pointer.
+    unsafe { SetCursor(std::ptr::null_mut()) };
+}

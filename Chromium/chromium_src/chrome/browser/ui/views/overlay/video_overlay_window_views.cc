@@ -111,6 +111,8 @@
 
 #if BUILDFLAG(IS_MAC)
 #include "chrome/browser/ui/views/overlay/video_overlay_window_native_widget_mac.h"
+#else
+#include "chrome/browser/openarc_engine_hooks.h"
 #endif  // BUILDFLAG(IS_MAC)
 
 namespace {
@@ -1874,14 +1876,8 @@ bool VideoOverlayWindowViews::IsActive() const {
 }
 
 void VideoOverlayWindowViews::Close() {
-#if BUILDFLAG(IS_MAC)
   // OpenArc: the app's controls leave with the window.
-  if (openarc_native_widget_) {
-    OpenArcPictureInPictureState state;
-    state.closed = true;
-    openarc_native_widget_->PostOpenArcState(state);
-  }
-#endif  // BUILDFLAG(IS_MAC)
+  PostOpenArcClosed();
   views::Widget::Close();
   MaybeUnregisterFrameSinkHierarchy();
   if (fade_animator_) {
@@ -2197,13 +2193,7 @@ void VideoOverlayWindowViews::SetImmersiveVideoOptions(
 }
 
 void VideoOverlayWindowViews::OnNativeWidgetDestroying() {
-#if BUILDFLAG(IS_MAC)
-  if (openarc_native_widget_) {
-    OpenArcPictureInPictureState state;
-    state.closed = true;
-    openarc_native_widget_->PostOpenArcState(state);
-  }
-#endif  // BUILDFLAG(IS_MAC)
+  PostOpenArcClosed();
   views::Widget::OnNativeWidgetDestroying();
   MaybeUnregisterFrameSinkHierarchy();
 }
@@ -2861,6 +2851,40 @@ void VideoOverlayWindowViews::StartOpenArcControls() {
       weak_factory_.GetWeakPtr()));
   // The app finds the window by this first state.
   ScheduleOpenArcState();
+#else
+  // Windows and Linux: OpenArc's shell draws the controls over the window as
+  // the Mac app does, through its embedding layer.
+  if (!openarc::g_picture_in_picture_opened ||
+      !openarc::g_picture_in_picture_opened(
+          this, base::BindRepeating(
+                    [](base::WeakPtr<VideoOverlayWindowViews> overlay,
+                       const std::string& command, double value) {
+                      if (overlay) {
+                        overlay->HandleOpenArcCommand(command, value);
+                      }
+                    },
+                    weak_factory_.GetWeakPtr()))) {
+    return;
+  }
+  openarc_embedded_ = true;
+  ScheduleOpenArcState();
+#endif  // BUILDFLAG(IS_MAC)
+}
+
+void VideoOverlayWindowViews::PostOpenArcClosed() {
+#if BUILDFLAG(IS_MAC)
+  if (openarc_native_widget_) {
+    OpenArcPictureInPictureState state;
+    state.closed = true;
+    openarc_native_widget_->PostOpenArcState(state);
+  }
+#else
+  if (openarc_embedded_ && openarc::g_picture_in_picture_state) {
+    openarc_embedded_ = false;
+    openarc::PictureInPictureState state;
+    state.closed = true;
+    openarc::g_picture_in_picture_state(this, state);
+  }
 #endif  // BUILDFLAG(IS_MAC)
 }
 
@@ -2958,14 +2982,17 @@ void VideoOverlayWindowViews::SeekOpenArc(base::TimeDelta time) {
 
 void VideoOverlayWindowViews::ScheduleOpenArcState() {
 #if BUILDFLAG(IS_MAC)
-  if (openarc_state_scheduled_ || !openarc_native_widget_) {
+  const bool controls = !!openarc_native_widget_;
+#else
+  const bool controls = openarc_embedded_;
+#endif  // BUILDFLAG(IS_MAC)
+  if (openarc_state_scheduled_ || !controls) {
     return;
   }
   openarc_state_scheduled_ = true;
   base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE, base::BindOnce(&VideoOverlayWindowViews::PostOpenArcState,
                                 weak_factory_.GetWeakPtr()));
-#endif  // BUILDFLAG(IS_MAC)
 }
 
 void VideoOverlayWindowViews::PostOpenArcState() {
@@ -3006,5 +3033,42 @@ void VideoOverlayWindowViews::PostOpenArcState() {
   state.favicon = openarc_favicon_;
   state.natural_size = natural_size_;
   openarc_native_widget_->PostOpenArcState(state);
+#else
+  if (!openarc_embedded_ || !openarc::g_picture_in_picture_state ||
+      !native_widget() || IsClosed()) {
+    return;
+  }
+  openarc::PictureInPictureState state;
+  state.visible = IsVisible();
+  state.playing = openarc_playing_;
+  state.ended = openarc_ended_;
+  state.play_pause = show_play_pause_button_;
+  state.playback_controls = show_playback_controls_;
+  state.muted = openarc_muted_;
+  state.mute_control = !!toggle_mute_button_;
+  state.previous_track =
+      show_previous_track_button_ || show_previous_slide_button_;
+  state.next_track = show_next_track_button_ || show_next_slide_button_;
+  state.skip_ad = show_skip_ad_button_;
+  state.microphone = show_toggle_microphone_button_;
+  state.microphone_muted = openarc_microphone_muted_;
+  state.camera = show_toggle_camera_button_;
+  state.camera_on = openarc_camera_on_;
+  state.hang_up = show_hang_up_button_;
+  state.title_required =
+      !IsTrustedForMediaPlayback() && !meets_user_interaction_;
+  state.prompt_shown = IsOverlayViewShown();
+  const base::TimeDelta duration = position_.duration();
+  state.live = is_live_ || duration.is_max();
+  if (!state.live) {
+    state.position = position_.GetPosition().InSecondsF();
+    state.duration = duration.InSecondsF();
+    state.rate = position_.playback_rate();
+  }
+  state.volume = openarc_volume_;
+  state.source_title = origin_ ? origin_->GetText() : std::u16string();
+  state.natural_width = natural_size_.width();
+  state.natural_height = natural_size_.height();
+  openarc::g_picture_in_picture_state(this, state);
 #endif  // BUILDFLAG(IS_MAC)
 }

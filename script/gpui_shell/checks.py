@@ -336,6 +336,7 @@ def scenario(driver: Driver) -> list[Step]:
         *engine_steps(driver, open_location, find),
         *input_method_steps(driver, open_location),
         *capture_steps(driver, open_location),
+        *pip_controls_steps(driver, open_location),
         *agent_steps(driver),
         *import_steps(driver),
         *web_app_steps(driver, open_location),
@@ -1474,6 +1475,61 @@ def capture_steps(driver: Driver, open_location) -> list[Step]:
         ("capture-cancel-overlay", lambda: (driver.command("action openarc::CaptureArea"), time.sleep(2)),
          dict(capture_overlay=True)),
         ("capture-cancelled", lambda: (driver.key("Escape"), time.sleep(1)), dict(capture_overlay=False, capture_card=False)),
+    ]
+
+
+def pip_controls_steps(driver: Driver, open_location) -> list[Step]:
+    """Picture in Picture's own controls over the Chrome engine's video window, as on the Mac: the shell's controls
+    window over it (Chrome's own hidden), play and pause, ten seconds on, the window moved and kept inside its screen,
+    and Back to Tab, which closes the window and shows the tab."""
+    site = driver.site
+    seen: dict[str, str] = {}
+
+    def controls(*words: str):
+        def check(state: dict) -> list[str]:
+            rows = state.get("pip_controls") or []
+            if len(rows) != 1 or not all(word in rows[0] for word in words):
+                return [f"the controls are {rows!r}, not one with {words!r}"]
+            return []
+        return check
+
+    def picture_in_picture(wanted: str):
+        def check(state: dict) -> list[str]:
+            answer = driver.command("picture-in-picture")
+            return [] if answer == wanted else [f"Picture in Picture is {answer!r}, not {wanted!r}"]
+        return check
+
+    def window_shot(name: str):
+        # Windows: the step's own picture is the browser window's; the video window with the controls over it too.
+        if driver.name == "windows":
+            driver.pip_shot(name)
+
+    def remember_frame(state: dict) -> list[str]:
+        problems = controls("attached")(state)
+        window_shot("pip-controls-shown-window")
+        seen["frame"] = driver.command("pip-frame")
+        return problems + ([] if seen["frame"] != "none" else ["no frame for the video window"])
+
+    def moved_inside(state: dict) -> list[str]:
+        before, after = seen.get("frame", "none"), driver.command("pip-frame")
+        if after == "none" or after == before:
+            return [f"the video window stayed at {after!r} (was {before!r})"]
+        x, y, width, height = (float(part) for part in after.split())
+        return [] if x >= 0 and y >= 0 else [f"the video window went off its screen: {after}"]
+
+    return [
+        ("pip-controls-page", open_location(f"{site}/video.html"), dict(shown=lambda title: bool(title))),
+        ("pip-controls-shown", lambda: (driver.click_page(0.6, 0.5), time.sleep(1.5),
+                                        driver.command("action openarc::TogglePictureInPicture"), time.sleep(3)),
+         remember_frame),
+        ("pip-controls-play", lambda: (driver.command("pip-press playPause"), time.sleep(1.5)),
+         lambda state: (window_shot("pip-controls-play-window"), controls("playing")(state))[1]),
+        ("pip-controls-pause", lambda: (driver.command("pip-press playPause"), time.sleep(1.5)), controls("paused")),
+        ("pip-controls-seek", lambda: (driver.command("pip-press seekBy 10"), time.sleep(1)), controls("attached")),
+        ("pip-controls-moved", lambda: (driver.command("pip-move -5000 -5000"), time.sleep(1.5)), moved_inside),
+        ("pip-controls-back", lambda: (driver.command("pip-press backToTab"), time.sleep(2)),
+         lambda state: picture_in_picture("no")(state) + (
+             [] if not state.get("pip_controls") else [f"controls left: {state.get('pip_controls')!r}"])),
     ]
 
 

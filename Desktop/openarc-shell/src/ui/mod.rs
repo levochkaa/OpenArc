@@ -30,7 +30,6 @@ pub(crate) mod page_sheets;
 pub mod password_prompt;
 pub mod peek;
 pub mod permission_prompt;
-#[cfg(target_os = "macos")]
 pub mod pip;
 pub mod plugin_view;
 #[cfg(not(target_os = "macos"))]
@@ -146,7 +145,6 @@ pub fn install(cx: &mut App) {
     #[cfg(target_os = "macos")]
     window::start_addon_updates(cx);
     app_menu::set(&app_menu::MenuState { sidebar_visible: true, ..Default::default() }, cx);
-    #[cfg(target_os = "macos")]
     pip::start(cx);
     window::watch_unrequested_devtools(cx);
     // Preferences another thread changes reach their observers here, on the main thread (Windows, Linux).

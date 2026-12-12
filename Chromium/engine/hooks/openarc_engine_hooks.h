@@ -8,7 +8,7 @@
 #include <optional>
 #include <string>
 
-#include "base/functional/callback_forward.h"
+#include "base/functional/callback.h"
 #include "base/memory/weak_ptr.h"
 #include "content/public/browser/javascript_dialog_manager.h"
 #include "content/public/browser/media_stream_request.h"
@@ -43,6 +43,9 @@ class SimpleMenuModel;
 }
 namespace input {
 struct NativeWebKeyboardEvent;
+}
+namespace views {
+class Widget;
 }
 
 namespace openarc {
@@ -206,6 +209,51 @@ inline DevToolsWillShowHook g_devtools_will_show = nullptr;
 // button (chrome/browser/devtools/devtools_window.cc).
 using DevToolsLoadedHook = void (*)(content::WebContents* inspected, content::WebContents* frontend);
 inline DevToolsLoadedHook g_devtools_loaded = nullptr;
+
+// Windows and Linux: a Picture in Picture window whose controls OpenArc's shell draws over it, as the Mac app does
+// (chrome/browser/ui/views/overlay/video_overlay_window_views.cc). What it plays and offers:
+struct PictureInPictureState {
+  bool visible = false;
+  // The window went: the last state.
+  bool closed = false;
+  bool playing = false;
+  bool ended = false;
+  bool play_pause = false;
+  bool playback_controls = true;
+  bool live = false;
+  bool muted = false;
+  bool mute_control = false;
+  bool previous_track = false;
+  bool next_track = false;
+  bool skip_ad = false;
+  bool microphone = false;
+  bool microphone_muted = false;
+  bool camera = false;
+  bool camera_on = false;
+  bool hang_up = false;
+  // The origin stays on screen until the window has been used.
+  bool title_required = false;
+  // Chrome's own prompt (automatic Picture in Picture) takes the clicks.
+  bool prompt_shown = false;
+  double position = 0;
+  double duration = 0;
+  double rate = 0;
+  // From 0 to 1, or negative while unknown.
+  double volume = -1;
+  std::u16string source_title;
+  int natural_width = 0;
+  int natural_height = 0;
+};
+// A command from the shell's controls ("attach", which hides Chrome's own for good, then "playPause", "seekBy",
+// "seekTo", "previousTrack", "nextTrack", "skipAd", "toggleMicrophone", "toggleCamera", "hangUp", "toggleMute",
+// "setVolume", "backToTab", "minimize", "close", "refresh"), with its number when it has one.
+using PictureInPictureCommand = base::RepeatingCallback<void(const std::string& command, double value)>;
+// The window opened: true when OpenArc draws its controls and takes `command`; its states follow, the first soon.
+using PictureInPictureOpenedHook = bool (*)(views::Widget* window, PictureInPictureCommand command);
+inline PictureInPictureOpenedHook g_picture_in_picture_opened = nullptr;
+// What the window plays changed, or it went (`closed`, after which it reports nothing).
+using PictureInPictureStateHook = void (*)(views::Widget* window, const PictureInPictureState& state);
+inline PictureInPictureStateHook g_picture_in_picture_state = nullptr;
 
 }  // namespace openarc
 
