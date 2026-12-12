@@ -458,10 +458,11 @@ fn poll(page: PageId, read: String, deadline: std::time::Instant, done: TextDone
         page,
         &read,
         Box::new(move |answer| {
-            let text = answer.and_then(|answer| serde_json::from_str::<Value>(&answer).ok()).and_then(|value| match value {
-                Value::String(text) => Some(text),
-                _ => None,
-            });
+            let text =
+                answer.and_then(|answer| serde_json::from_str::<Value>(&answer).ok()).and_then(|value| match value {
+                    Value::String(text) => Some(text),
+                    _ => None,
+                });
             if let Some(text) = text.filter(|text| text != "__openArcPending__") {
                 done(Some(text));
                 return;
@@ -679,7 +680,8 @@ pub fn dispatch(message: Value, cx: &mut gpui::App) {
         "favicon" => host.event(PageEvent::FaviconChanged(page, text("url"))),
         "loading" => {
             let loading = flag("loading");
-            let was_loading = host.pages.borrow_mut().get_mut(&page).map(|state| std::mem::replace(&mut state.loading, loading));
+            let was_loading =
+                host.pages.borrow_mut().get_mut(&page).map(|state| std::mem::replace(&mut state.loading, loading));
             host.event(PageEvent::LoadingChanged {
                 page,
                 loading,
@@ -728,7 +730,12 @@ pub fn dispatch(message: Value, cx: &mut gpui::App) {
         "permission" => {
             let prompt = message.get("prompt").and_then(Value::as_u64).unwrap_or_default();
             host.prompts.borrow_mut().insert(prompt, text("key"));
-            host.event(PageEvent::PermissionRequested { page, prompt, origin: text("origin"), kinds: vec![text("kind")] });
+            host.event(PageEvent::PermissionRequested {
+                page,
+                prompt,
+                origin: text("origin"),
+                kinds: vec![text("kind")],
+            });
         }
         "dialog" => {
             let dialog = message.get("dialog").and_then(Value::as_u64).unwrap_or_default() | PAGE_TAG;
@@ -884,12 +891,7 @@ fn context_menu_params(message: &Value) -> super::ContextMenuParams {
 fn select_row(item: &Value) -> crate::ui::window::page_select::SelectRow {
     let flag = |key: &str| item.get(key).and_then(Value::as_bool).unwrap_or(false);
     crate::ui::window::page_select::SelectRow {
-        label: item
-            .get("label")
-            .or_else(|| item.get("header"))
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned(),
+        label: item.get("label").or_else(|| item.get("header")).and_then(Value::as_str).unwrap_or_default().to_owned(),
         id: item.get("id").and_then(Value::as_u64).map(|id| id as u32),
         selected: flag("selected"),
         disabled: flag("disabled"),
@@ -922,10 +924,9 @@ fn choose_files(page: PageId, multiple: bool, cx: &mut gpui::App) {
         let paths: Vec<String> = match answer {
             Some(Some(paths)) => paths.iter().map(|path| path.to_string_lossy().into_owned()).collect(),
             Some(None) => Vec::new(),
-            None => crate::ui::dialogs::prompt(cx, "Choose a File", "")
-                .await
-                .map(|path| vec![path])
-                .unwrap_or_default(),
+            None => {
+                crate::ui::dialogs::prompt(cx, "Choose a File", "").await.map(|path| vec![path]).unwrap_or_default()
+            }
         };
         send(json!({ "c": "files", "page": page, "paths": paths }));
     });
@@ -967,14 +968,19 @@ fn choose_color(page: PageId, current: String, cx: &mut gpui::App) {
 /// Prints the page as Ladybird draws it whole, as the Mac app's Ladybird tabs do: a PDF of it in the download folder,
 /// which the system's viewer opens to print.
 fn print_page(page: PageId, cx: &mut gpui::App) {
-    let title = host()
-        .and_then(|host| host.pages.borrow().get(&page).map(|state| state.url.clone()))
-        .unwrap_or_default();
+    let title =
+        host().and_then(|host| host.pages.borrow().get(&page).map(|state| state.url.clone())).unwrap_or_default();
     let (folder, _) = crate::ui::downloads::folder();
     let (sender, receiver) = async_channel::bounded::<Option<Vec<u8>>>(1);
-    picture(page, true, [0., 0., 1., 1.], 0., Box::new(move |png| {
-        sender.try_send(png).ok();
-    }));
+    picture(
+        page,
+        true,
+        [0., 0., 1., 1.],
+        0.,
+        Box::new(move |png| {
+            sender.try_send(png).ok();
+        }),
+    );
     cx.spawn(async move |cx| {
         let Ok(Some(png)) = receiver.recv().await else {
             log::warn!("Ladybird drew no picture of the page to print");
@@ -1414,7 +1420,9 @@ fn picture(page: PageId, full: bool, fraction: [f64; 4], pixel_width: f64, done:
     };
     let id = host.request();
     host.pictures.borrow_mut().insert(id, done);
-    host.send(json!({ "c": "picture", "page": page, "id": id, "full": full, "fraction": fraction, "width": pixel_width }));
+    host.send(
+        json!({ "c": "picture", "page": page, "id": id, "full": full, "fraction": fraction, "width": pixel_width }),
+    );
 }
 
 #[cfg(test)]
