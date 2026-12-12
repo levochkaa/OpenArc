@@ -826,7 +826,7 @@ BOOL CloseChromePageRunningUnloadHandlers(const TabRecord &record) {
 - (void)closePeekBrowserForSession:(BrowserPeekSession *)session;
 - (BOOL)isPeekSessionStandalone:(int)sessionID;
 - (BOOL)isPeekSessionEditingAddress:(int)sessionID;
-- (void)presentPeekWithURLString:(NSString *)urlString standalone:(BOOL)standalone;
+- (void)presentPeekWithURLString:(NSString *)urlString standalone:(BOOL)standalone signIn:(BOOL)signIn;
 - (void)navigatePeekSession:(int)sessionID toURLString:(NSString *)urlString;
 - (BOOL)shouldPeekNavigationFromTabID:(NSString *)tabID toURLString:(NSString *)urlString;
 - (void)notifyCloseRequestForTabID:(NSString *)tabID
@@ -1227,6 +1227,11 @@ NSArray<NSDictionary<NSString *, id> *> *PageContextMenuItems(NSDictionary<NSStr
   __weak BrowserTabController *_controller;
   int _sessionID;
   NSString *_contextMenuLink;
+}
+
+/// The page left the card for a page in another profile: what it still reports goes nowhere.
+- (void)retire {
+  _controller = nil;
 }
 
 - (instancetype)initWithController:(BrowserTabController *)controller sessionID:(int)sessionID {
@@ -4634,7 +4639,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     [self createTabWithURLString:urlString makeActive:YES];
     return;
   }
-  [self presentPeekWithURLString:urlString standalone:NO];
+  [self presentPeekWithURLString:urlString standalone:NO signIn:NO];
 }
 
 - (void)showLittleWindowWithURLString:(NSString *)urlString {
@@ -4642,7 +4647,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     [self createTabWithURLString:urlString makeActive:YES];
     return;
   }
-  [self presentPeekWithURLString:urlString standalone:YES];
+  [self presentPeekWithURLString:urlString standalone:YES signIn:NO];
 }
 
 - (void)showSignInWindowWithURLString:(NSString *)urlString {
@@ -4656,8 +4661,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     NSLog(@"OpenArc: web sign-in needs a Chromium engine or Ladybird; WebKit has no sign-in window yet");
     return;
   }
-  [self presentPeekWithURLString:urlString standalone:YES];
-  _peekSessions[@(_nextPeekSessionID)].signIn = YES;
+  [self presentPeekWithURLString:urlString standalone:YES signIn:YES];
 }
 
 - (void)showNewLittleWindow {
@@ -4665,7 +4669,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     [self createTabWithURLString:@"about:blank" makeActive:YES];
     return;
   }
-  [self presentPeekWithURLString:@"about:blank" standalone:YES];
+  [self presentPeekWithURLString:@"about:blank" standalone:YES signIn:NO];
   [_peekSessions[@(_nextPeekSessionID)].panel focusAddressField];
 }
 
@@ -4730,7 +4734,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 
 /// A window has one Peek card; each link from another app gets its own
 /// small window.
-- (void)presentPeekWithURLString:(NSString *)urlString standalone:(BOOL)standalone {
+- (void)presentPeekWithURLString:(NSString *)urlString standalone:(BOOL)standalone signIn:(BOOL)signIn {
   NSString *resolved = urlString.length > 0 ? [urlString copy] : @"about:blank";
   NSWindow *window = _hostView.window;
   if (!standalone) {
@@ -4759,6 +4763,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   session.urlString = resolved;
   session.initialURLString = resolved;
   session.standalone = standalone;
+  session.signIn = signIn;
   session.lastUsed = NSDate.date;
   session.ownerTabID = standalone ? nil : _activeTabID;
   auto activeRecord = _tabRecords.find(ToStdString(_activeTabID));
@@ -4766,6 +4771,15 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
       activeRecord != _tabRecords.end() && activeRecord->second.profileCachePath != nil
           ? activeRecord->second.profileCachePath
           : _profileCachePath;
+  // A small window opens in the profile its site was last moved to.
+  id<BrowserTabControllerDelegate> profileDelegate = self.delegate;
+  if (standalone && !signIn &&
+      [profileDelegate respondsToSelector:@selector(browserTabController:profileCachePathForSmallWindowURLString:)]) {
+    NSString *remembered = [profileDelegate browserTabController:self profileCachePathForSmallWindowURLString:resolved];
+    if (remembered.length > 0) {
+      session.profileCachePath = remembered;
+    }
+  }
   session.panel = standalone ? [BrowserPeekPanel presentStandalone] : [BrowserPeekPanel presentOverWindow:window page:_hostView];
   [session.panel updateWithURLString:resolved];
   _peekSessions[@(sessionID)] = session;
@@ -4799,6 +4813,14 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     }
   }
   [session.panel refreshOpenInTitle];
+  if (standalone && !signIn &&
+      [profileDelegate respondsToSelector:@selector(browserTabController:configureSmallWindow:)]) {
+    [profileDelegate browserTabController:self configureSmallWindow:session.panel];
+    session.panel.profileCachePath = session.profileCachePath;
+    session.panel.onChangeProfile = ^(BrowserPeekProfile *profile) {
+      [weakSelf movePeekSession:sessionID toProfile:profile];
+    };
+  }
   session.panel.onOpenInSplitView = ^{
     BrowserTabController *strongSelf = weakSelf;
     if (strongSelf == nil) {
@@ -4960,6 +4982,9 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     [page loadWithUrlString:urlString];
   }
   if (page == nil) {
+    if (session.chromePage != nil) {
+      return;  // A failed profile change keeps the original page.
+    }
     [session.panel dismiss];
     [_peekSessions removeObjectForKey:@(sessionID)];
     if (_peekCardSessionID == sessionID) {
@@ -4967,6 +4992,11 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     }
     [self createTabWithURLString:urlString makeActive:YES];
     return;
+  }
+  if (session.chromePage != nil) {
+    [(BrowserPeekChromePageDelegate *)session.chromeDelegate retire];
+    [session.chromePage.view removeFromSuperview];
+    [session.chromePage close];
   }
   session.chromeDelegate = peekDelegate;
   session.chromePage = page;
@@ -4976,6 +5006,31 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   [hostView addSubview:view];
   [page setPageVisible:YES];
+}
+
+/// A small window's page reloads in another profile, since a page cannot change where it keeps its data, and its
+/// site opens there from now on.
+- (void)movePeekSession:(int)sessionID toProfile:(BrowserPeekProfile *)profile {
+  BrowserPeekSession *session = _peekSessions[@(sessionID)];
+  if (session == nil || session.closing || session.signIn || !session.standalone || profile.cachePath.length == 0 ||
+      [session.profileCachePath isEqualToString:profile.cachePath]) {
+    return;
+  }
+  NSString *urlString = session.urlString.length > 0 ? session.urlString : @"about:blank";
+  id<BrowserChromePage> page = session.chromePage;
+  NSString *previousPath = session.profileCachePath;
+  session.profileCachePath = profile.cachePath;
+  [self startChromePeekPageForSession:session sessionID:sessionID urlString:urlString];
+  if (session.chromePage == nil || session.chromePage == page) {
+    session.profileCachePath = previousPath;
+    return;
+  }
+  session.panel.profileCachePath = profile.cachePath;
+  id<BrowserTabControllerDelegate> delegate = self.delegate;
+  if (![urlString isEqualToString:@"about:blank"] &&
+      [delegate respondsToSelector:@selector(browserTabController:didMoveSmallWindowURLString:toProfileDirectory:)]) {
+    [delegate browserTabController:self didMoveSmallWindowURLString:urlString toProfileDirectory:profile.directory];
+  }
 }
 
 - (nullable NSString *)peekProfileCachePathForSessionID:(int)sessionID {

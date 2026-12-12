@@ -250,3 +250,16 @@ import Testing
     #expect(store.activeProfileID == BrowserProfile.defaultDirectoryName)
     #expect(store.profileSettings(for: "Profile 2").searchEngine == .duckDuckGo)
 }
+
+@Test func aSiteOpensInTheProfileItsSmallWindowMovedTo() throws {
+    let suiteName = BrowserTestDefaults.suiteName("OpenArcTests")
+    let userDefaults = try #require(UserDefaults(suiteName: suiteName))
+    defer { userDefaults.removePersistentDomain(forName: suiteName) }
+    let store = BrowserUserPreferencesStore(userDefaults: userDefaults)
+    let profiles = ["Default", "Profile 2"]
+    #expect(store.siteProfile(forURLString: "https://github.com", among: profiles) == nil)
+    store.rememberSiteProfile("Profile 2", forURLString: "https://www.github.com/a")
+    #expect(store.siteProfile(forURLString: "https://gist.github.com/b", among: profiles) == "Profile 2")
+    store.removeProfileSettings(for: "Profile 2")
+    #expect(store.siteProfile(forURLString: "https://github.com", among: profiles + ["Profile 3"]) == nil)
+}

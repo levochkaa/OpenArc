@@ -106,6 +106,12 @@ enum BrowserPageTranslationState: Int {
     var shouldPeekNavigation: ((String, String) -> Bool)? { get set }
     /// The Spaces a Peek card or small window can open in.
     var peekSpaces: (() -> [BrowserPeekSpace])? { get set }
+    /// The profiles a small window's page can move to.
+    var configureSmallWindow: ((BrowserPeekPanel) -> Void)? { get set }
+    /// The data path of the profile a small window on the address opens in, when its site has one.
+    var smallWindowProfileCachePath: ((String) -> String?)? { get set }
+    /// A small window's page moved to the profile, by its folder: its site opens there from now on.
+    var onSmallWindowMovedToProfile: ((String, String) -> Void)? { get set }
     /// The user closed a Peek card, or a small window when true, at this URL.
     var onPeekClosedByUser: ((String, Bool) -> Void)? { get set }
     /// The closed small window’s address, title and original Space for the Archive.

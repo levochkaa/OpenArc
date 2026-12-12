@@ -87,6 +87,16 @@ import Combine
     @objc var spacesProvider: (() -> [BrowserPeekSpace])?
     /// Open In: the page becomes a tab of the chosen Space.
     @objc var onOpenInSpace: ((String) -> Void)?
+    /// The profiles a small window's page can move to.
+    weak var profilePreferences: BrowserUserPreferencesStore?
+    var profilesProvider: (() -> [BrowserPeekProfile])?
+    /// The profile the page keeps its data in, by its folder's path.
+    @objc var profileCachePath: String? {
+        didSet { refreshProfileButton() }
+    }
+
+    /// The page moves to another profile, which its site then opens in.
+    @objc var onChangeProfile: ((BrowserPeekProfile) -> Void)?
     /// Open as Tab's right-click menu and `⇧⌘O`.
     let openInMenu = NSMenu()
     /// The page's permission request over the top of the page, as in a tab.
@@ -131,6 +141,13 @@ import Combine
     )
     /// "Open in <Space> ⌘O" and a chevron for the other Spaces.
     let openInButton = BrowserPeekOpenInButton()
+    /// The small window's profile, with more than one: its menu moves the page to another.
+    let profileButton = BrowserNativeChromeButton(
+        symbol: "person.crop.circle",
+        title: BrowserStrings.smallWindowProfileTitle,
+        style: .currentURL,
+        action: {},
+    )
     /// "Copied Current URL" with Share, after Copy Link.
     let copiedToast = BrowserCaptureToastView()
     /// The address of the link under the pointer, at the page's bottom left.
@@ -287,6 +304,10 @@ import Combine
             copyLinkButton.setAccessibilityIdentifier("browser.peek.copy-link")
             copyLinkButton.tooltipShortcut = BrowserShortcutStore().shortcut(for: .copyLink)
             card.addSubview(openInButton)
+            card.addSubview(profileButton)
+            profileButton.isHidden = true
+            profileButton.onAction = { [weak self] in self?.showProfileMenu() }
+            profileButton.setAccessibilityIdentifier("browser.peek.profile")
             card.addSubview(windowControls)
             openInButton.onOpen = { [weak self] in self?.onOpenInTab?() }
             openInButton.onShowMenu = { [weak self] in self?.showOpenInMenu() }
@@ -597,6 +618,38 @@ import Combine
         layoutCard()
     }
 
+    /// Shown with more than one profile; its tooltip names the page's.
+    @objc func refreshProfileButton() {
+        guard isStandalone else { return }
+        let profiles = profilesProvider?() ?? []
+        let hidden = profiles.count < 2
+        let current = profiles.first { $0.cachePath == profileCachePath }
+        profileButton.tooltipTitle = current.map { BrowserStrings.smallWindowProfileTooltip($0.name) }
+        profileButton.setAccessibilityValue(current?.name)
+        if profileButton.isHidden != hidden {
+            profileButton.isHidden = hidden
+            layoutCard()
+        }
+    }
+
+    /// The profiles, the page's checked; another one asks first while Settings say so, then moves the page.
+    func showProfileMenu() {
+        let profiles = profilesProvider?() ?? []
+        guard profiles.count > 1 else { return }
+        let menu = BrowserNativeMenus.menu()
+        let header = NSMenuItem(title: BrowserStrings.smallWindowProfileMenuTitle, action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        menu.addItem(header)
+        for profile in profiles {
+            let item = BrowserNativeMenus.add(profile.name, to: menu) { [weak self] in
+                self?.confirmProfileChange(to: profile)
+            }
+            item.state = profile.cachePath == profileCachePath ? .on : .off
+        }
+        let anchor = profileButton
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.isFlipped ? anchor.bounds.height + 4 : -4), in: anchor)
+    }
+
     func menuNeedsUpdate(_ menu: NSMenu) {
         guard menu === openInMenu else { return }
         menu.removeAllItems()
@@ -844,6 +897,31 @@ import Combine
         )
         linkStatus.cornerRadius = Self.linkStatusHeight / 2
         linkStatus.autoresizingMask = [.maxXMargin, .maxYMargin]
+    }
+
+    private func confirmProfileChange(to profile: BrowserPeekProfile) {
+        guard let preferences = profilePreferences, profile.cachePath != profileCachePath else { return }
+        let address = currentURLString
+        guard preferences.confirmsProfileMoves else {
+            onChangeProfile?(profile)
+            return
+        }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = BrowserStrings.smallWindowProfileChangeTitle(profile.name)
+        alert.informativeText = BrowserStrings.smallWindowProfileChangeMessage
+        alert.addButton(withTitle: BrowserStrings.profileMoveSpaceConfirm)
+        alert.addButton(withTitle: BrowserStrings.profileMoveCancel)
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = BrowserStrings.profileMoveDontAsk
+        alert.beginSheetModal(for: self) { [weak self] response in
+            guard response == .alertFirstButtonReturn, let self, currentURLString == address,
+                  profilesProvider?().contains(where: { $0.cachePath == profile.cachePath }) == true else { return }
+            if alert.suppressionButton?.state == .on {
+                preferences.confirmsProfileMoves = false
+            }
+            onChangeProfile?(profile)
+        }
     }
 
     private func searchAddress() {
@@ -1158,6 +1236,15 @@ import Combine
         let buttonWidth = openInButton.preferredWidth
         openInButton.frame = NSRect(x: bounds.width - 8 - buttonWidth, y: top + 10, width: buttonWidth, height: 29)
         openInButton.autoresizingMask = [.minXMargin, .minYMargin]
+        let profileSize = BrowserChromeLayout.sidebarCurrentURLButtonSize
+        profileButton.frame = NSRect(
+            x: openInButton.frame.minX - 6 - profileSize,
+            y: top + 10 + (29 - profileSize) / 2,
+            width: profileSize,
+            height: profileSize,
+        )
+        profileButton.autoresizingMask = [.minXMargin, .minYMargin]
+        let pillEnd = profileButton.isHidden ? openInButton.frame.minX : profileButton.frame.minX
         // Level with the address, where a browser window's sidebar has them.
         windowControls.frame = NSRect(
             x: Self.standaloneWindowControlsLeading,
@@ -1170,7 +1257,7 @@ import Combine
         addressPill.frame = NSRect(
             x: pillX,
             y: top + 9,
-            width: max(openInButton.frame.minX - 9 - pillX, 0),
+            width: max(pillEnd - 9 - pillX, 0),
             height: 31,
         )
         addressPill.autoresizingMask = [.width, .minYMargin]
@@ -1254,6 +1341,23 @@ import Combine
         self.systemImageName = systemImageName
         self.isSelected = isSelected
         self.tint = tint
+    }
+}
+
+// MARK: - BrowserPeekProfile
+
+/// A profile a small window's page can move to.
+@objc final class BrowserPeekProfile: NSObject, Sendable {
+    /// The profile's folder name, which identifies it.
+    @objc let directory: String
+    @objc let name: String
+    /// Where the engine keeps the profile's data.
+    @objc let cachePath: String
+
+    init(directory: String, name: String, cachePath: String) {
+        self.directory = directory
+        self.name = name
+        self.cachePath = cachePath
     }
 }
 

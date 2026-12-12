@@ -66,6 +66,9 @@ import Foundation
     var onSplitPaneLayout: (([String], [CGRect]) -> Void)?
     var shouldPeekNavigation: ((String, String) -> Bool)?
     var peekSpaces: (() -> [BrowserPeekSpace])?
+    var configureSmallWindow: ((BrowserPeekPanel) -> Void)?
+    var smallWindowProfileCachePath: ((String) -> String?)?
+    var onSmallWindowMovedToProfile: ((String, String) -> Void)?
     var onOpenPeekInSpace: ((String, String) -> Void)?
     var onOpenPeekInSplitView: ((String) -> Void)?
     var onPageContextCommand: ((BrowserPageContextCommand, String) -> Void)?

@@ -2333,6 +2333,21 @@ enum BrowserStrings {
         comment: "Detail of the empty Mobile section of the Library.",
     )
 
+    static let smallWindowProfileTitle = NSLocalizedString(
+        "browser.small_window.profile",
+        comment: "Small window's profile button: its menu moves the page to another profile.",
+    )
+
+    static let smallWindowProfileMenuTitle = NSLocalizedString(
+        "browser.small_window.profile_menu",
+        comment: "Header of the small window's profile menu, over the profiles the page can move to.",
+    )
+
+    static let smallWindowProfileChangeMessage = NSLocalizedString(
+        "browser.small_window.profile_change_message",
+        comment: "Why the small window's page may look different after it moves to another profile.",
+    )
+
     static let pinnedTabEditPageAction = NSLocalizedString(
         "browser.pinned_tab.edit_page",
         comment: "Pinned tab submenu.",
@@ -4680,6 +4695,26 @@ enum BrowserStrings {
         "browser.library.download_kind.audio",
         comment: "Library download row: the file's kind, before \"from\" and the site.",
     )
+
+    static func smallWindowProfileTooltip(_ profile: String) -> String {
+        String(
+            format: NSLocalizedString(
+                "browser.small_window.profile_tooltip",
+                comment: "Tooltip of the small window's profile button. %@ is the profile.",
+            ),
+            profile,
+        )
+    }
+
+    static func smallWindowProfileChangeTitle(_ profile: String) -> String {
+        String(
+            format: NSLocalizedString(
+                "browser.small_window.profile_change_title",
+                comment: "Asks before the small window's page moves to another profile. %@ is the profile.",
+            ),
+            profile,
+        )
+    }
 
     static func agentConsentTitle(_ caller: String) -> String {
         String(

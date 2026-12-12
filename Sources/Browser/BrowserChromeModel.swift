@@ -1332,6 +1332,31 @@ enum BrowserWindowMode: Equatable {
                 )
             }
         }
+        tabDriver.configureSmallWindow = { [weak self] panel in
+            guard let self, !isIncognito else { return }
+            panel.profilePreferences = userPreferencesStore
+            panel.profilesProvider = { [weak self] in
+                guard let directories = self?.profileDirectories else { return [] }
+                return directories.profiles().compactMap { profile in
+                    directories.cachePath(profile.id).map {
+                        BrowserPeekProfile(directory: profile.id, name: profile.displayName, cachePath: $0)
+                    }
+                }
+            }
+        }
+        tabDriver.smallWindowProfileCachePath = { [weak self] urlString in
+            guard let self, let directories = profileDirectories, !isIncognito,
+                  let profile = userPreferencesStore.siteProfile(
+                      forURLString: urlString,
+                      among: directories.profiles().map(\.id),
+                  )
+            else { return nil }
+            return directories.cachePath(profile)
+        }
+        tabDriver.onSmallWindowMovedToProfile = { [weak self] urlString, directory in
+            guard self?.isIncognito != true else { return }
+            self?.userPreferencesStore.rememberSiteProfile(directory, forURLString: urlString)
+        }
         tabDriver.onPeekClosedByUser = { [weak self] urlString, standalone in
             self?.registerPeekReopenUndo(urlString: urlString, standalone: standalone)
         }

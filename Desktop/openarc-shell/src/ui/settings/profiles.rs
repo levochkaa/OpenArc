@@ -212,6 +212,7 @@ fn profile_store() -> Option<std::sync::Arc<CoreProfileStore>> {
 fn profile_in_use(directory: &str, cx: &App) -> bool {
     directory == crate::profiles::WINDOW_PROFILE
         || crate::ui::window::windows::uses_profile(directory, cx)
+        || crate::ui::small_window::uses_profile(directory, cx)
 }
 
 fn profile_rows(colors: &Colors, cx: &App) -> Vec<AnyElement> {

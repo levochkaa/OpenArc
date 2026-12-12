@@ -18,6 +18,7 @@ use crate::{
         chrome_button::{ButtonStyle, PressEffect, chrome_button},
         find_bar::{self, FindBar, FindEvent},
         page_link,
+        settings::{prefs, t, tf},
         small_window_source::SmallWindowSource,
         symbols::{Weight, symbol},
         text_input::{TextInput, TextInputEvent},
@@ -73,7 +74,7 @@ const MIN_SIZE: (f32, f32) = (480., 360.);
 /// How often unused small windows are looked for, the setting of how long one stays open (seconds, 0 for ever),
 /// shared with the Mac app, and its default.
 const SWEEP_INTERVAL: std::time::Duration = std::time::Duration::from_secs(60);
-const LIFETIME_KEY: &str = crate::ui::settings::prefs::key::SMALL_WINDOW_LIFETIME;
+const LIFETIME_KEY: &str = prefs::key::SMALL_WINDOW_LIFETIME;
 const DEFAULT_LIFETIME: std::time::Duration = std::time::Duration::from_secs(12 * 60 * 60);
 
 /// Whether a small window last in front `unused` ago has outlived `lifetime` seconds; 0 keeps it open.
@@ -195,11 +196,8 @@ pub fn launch(cx: &mut App) {
                 CommandBarEvent::OpenAnswer(url) => {
                     let url = url.clone().or_else(|| {
                         let query = bar.read(cx).query(cx);
-                        openarc_core::web::navigation::resolve_navigation(
-                            query,
-                            crate::ui::settings::prefs::search_engine(),
-                        )
-                        .map(|resolved| resolved.resolved_url)
+                        openarc_core::web::navigation::resolve_navigation(query, prefs::search_engine())
+                            .map(|resolved| resolved.resolved_url)
                     });
                     close(cx);
                     if let Some(url) = url {
@@ -247,6 +245,13 @@ pub fn open(url: Option<String>, cx: &mut App) -> Option<WindowHandle<SmallWindo
 /// A provider can redirect to any site. Keep the purpose of the window through the whole sign-in.
 pub fn open_sign_in(url: String, cx: &mut App) -> Option<WindowHandle<SmallWindow>> {
     open_from(Some(url), SmallWindowSource::SignIn, cx)
+}
+
+pub fn uses_profile(directory: &str, cx: &App) -> bool {
+    cx.windows()
+        .iter()
+        .filter_map(|handle| handle.downcast::<SmallWindow>())
+        .any(|handle| handle.read(cx).is_ok_and(|view| view.profile == directory))
 }
 
 pub(crate) fn open_from(
@@ -330,6 +335,8 @@ struct SpacePicker {
 pub struct SmallWindow {
     permissions: crate::ui::permission_prompt::Permissions,
     engine: Rc<dyn PageEngine>,
+    /// The profile the page keeps its data in, by folder: the one its site was moved to last, else the active one.
+    profile: String,
     picker: Option<SpacePicker>,
     page: Option<(PageId, PageSurface)>,
     url: String,
@@ -389,8 +396,7 @@ impl SmallWindow {
             loop {
                 cx.background_executor().timer(SWEEP_INTERVAL).await;
                 let swept = this.update_in(cx, |this, window, cx| {
-                    let lifetime =
-                        crate::ui::settings::prefs::defaults_double(LIFETIME_KEY, DEFAULT_LIFETIME.as_secs_f64());
+                    let lifetime = prefs::defaults_double(LIFETIME_KEY, DEFAULT_LIFETIME.as_secs_f64());
                     if window.is_window_active() {
                         this.last_used = std::time::Instant::now();
                     } else if !this.source.is_sign_in() && unused_too_long(this.last_used.elapsed(), lifetime) {
@@ -402,9 +408,20 @@ impl SmallWindow {
                 }
             }
         });
+        let profiles: Vec<String> =
+            crate::profiles::profiles().into_iter().map(|profile| profile.directory_name).collect();
+        let active = Some(prefs::active_profile()).filter(|active| profiles.contains(active));
+        let profile = if !source.allows_profile_selection() {
+            crate::profiles::WINDOW_PROFILE.to_owned()
+        } else {
+            openarc_core::site_profiles::profile_for_url(prefs::text(prefs::key::SITE_PROFILES), url.clone(), profiles)
+                .or(active)
+                .unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned())
+        };
         let mut this = Self {
             permissions: crate::ui::permission_prompt::Permissions::new(cx, |owner| &mut owner.permissions),
             engine,
+            profile,
             picker: None,
             page: None,
             url: url.clone(),
@@ -452,7 +469,7 @@ impl SmallWindow {
                     (f32::from(size.width) as i32, f32::from(size.height - BAR_HEIGHT) as i32),
                     url,
                     false,
-                    None,
+                    crate::profiles::path(Some(&self.profile)).as_deref(),
                 )
             }
         };
@@ -460,6 +477,137 @@ impl SmallWindow {
             surface.set_page(page, self.engine.clone());
             self.page = Some((page, surface));
         }
+    }
+
+    /// The profile button's menu, with more than one profile: the page's checked; another one asks first while
+    /// Settings say so, then moves the page there (the AppKit small window's `showProfileMenu`).
+    fn show_profile_menu(&mut self, position: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        use openarc_native::MenuItem;
+        let profiles = crate::profiles::profiles();
+        if !self.source.allows_profile_selection() || profiles.len() < 2 {
+            return;
+        }
+        let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
+        let address = self.url.clone();
+        let mut items = vec![MenuItem::header(t("browser.small_window.profile_menu"))];
+        items.extend(profiles.iter().map(|profile| MenuItem {
+            checked: profile.directory_name == self.profile,
+            ..MenuItem::new(crate::profiles::name(profile), true)
+        }));
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(chosen) = anchor.show(cx, position, &items).await else { return };
+            let Some(profile) = chosen.checked_sub(1).and_then(|index| profiles.get(index)) else { return };
+            let directory = profile.directory_name.clone();
+            let name = crate::profiles::name(profile);
+            if this.read_with(cx, |this, _| this.profile == directory).unwrap_or(true) {
+                return;
+            }
+            let confirms = prefs::flag(prefs::key::CONFIRMS_PROFILE_MOVES, true);
+            if confirms {
+                let title = tf("browser.small_window.profile_change_title", &[&name]);
+                let message = t("browser.small_window.profile_change_message");
+                let confirm = t("browser.profile_move.space_confirm");
+                let cancel = t("browser.profile_move.cancel");
+                let suppression = t("browser.profile_move.dont_ask");
+                let question = openarc_native::Confirmation {
+                    title: &title,
+                    message: &message,
+                    confirm: &confirm,
+                    cancel: &cancel,
+                    suppression: Some(&suppression),
+                };
+                let (confirmed, suppressed) = crate::ui::dialogs::confirm(cx, &question).await;
+                if !confirmed {
+                    return;
+                }
+                if suppressed {
+                    prefs::set_flag(prefs::key::CONFIRMS_PROFILE_MOVES, false);
+                }
+            }
+            this.update_in(cx, |this, window, cx| {
+                if this.url == address && crate::profiles::profiles().iter().any(|p| p.directory_name == directory) {
+                    this.move_to_profile(directory, window, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// The page loads again in another profile, since a page cannot change where it keeps its data, and its site
+    /// opens there from now on.
+    fn move_to_profile(&mut self, profile: String, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.source.allows_profile_selection() || profile == self.profile {
+            return;
+        }
+        let previous = self.page.take();
+        let old_profile = std::mem::replace(&mut self.profile, profile);
+        let url = if self.url.is_empty() { "about:blank".to_owned() } else { self.url.clone() };
+        self.create_page(&url, window, cx);
+        if self.page.is_none() {
+            self.profile = old_profile;
+            self.page = previous;
+            return;
+        }
+        if let Some((page, surface)) = previous {
+            surface.release();
+            self.engine.close(page);
+        }
+        if url != "about:blank" {
+            let stored = openarc_core::site_profiles::remember(
+                prefs::text(prefs::key::SITE_PROFILES),
+                url.clone(),
+                self.profile.clone(),
+            );
+            prefs::set_text(prefs::key::SITE_PROFILES, Some(&stored));
+        }
+        self.focus_page(window, cx);
+        cx.notify();
+    }
+
+    fn render_profile_button(
+        &self,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        let profiles = crate::profiles::profiles();
+        if !self.source.allows_profile_selection() || profiles.len() < 2 {
+            return None;
+        }
+        let name = profiles
+            .iter()
+            .find(|profile| profile.directory_name == self.profile)
+            .map(crate::profiles::name)
+            .unwrap_or_default();
+        let button = chrome_button(
+            "browser.peek.profile",
+            "person.crop.circle",
+            ButtonStyle::current_url(theme),
+            PressEffect::Compress,
+            true,
+            theme,
+            window,
+            cx,
+        )
+        .role(Role::Button)
+        .accessibility_id("browser.peek.profile")
+        .aria_label(t("browser.small_window.profile"))
+        .flex_none()
+        .ml(px(9.))
+        .mt(OPEN_IN_TOP + (OPEN_IN_HEIGHT - PILL_BUTTON) / 2.)
+        .aria_description(tf("browser.small_window.profile_tooltip", &[&name]))
+        .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+            // Under the button's leading edge, as AppKit's menu pops up 4 points below it; a press without a pointer
+            // takes the place left of Open in.
+            let x = match event.position().x {
+                x if x > px(0.) => x - PILL_BUTTON / 2.,
+                _ => window.viewport_size().width - px(240.),
+            };
+            let position = gpui::point(x, OPEN_IN_TOP + (OPEN_IN_HEIGHT + PILL_BUTTON) / 2. + px(4.));
+            this.show_profile_menu(position, window, cx);
+        }));
+        Some(button.into_any_element())
     }
 
     /// Whether an engine event about `page` is this window's.
@@ -475,7 +623,7 @@ impl SmallWindow {
                 window.set_window_title(&title);
                 self.title = title;
             }
-            PageEvent::ReservedKey(_, id) => dispatch_reserved_key(id, window, cx),
+            PageEvent::ReservedKey(page, id) if self.owns_page(page) => dispatch_reserved_key(id, window, cx),
             PageEvent::Created(page) => {
                 if let Some((own, surface)) = &self.page
                     && *own == page
@@ -580,10 +728,8 @@ impl SmallWindow {
 
     /// Typed text goes to its address, or to a search with it.
     fn navigate(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(resolved) = openarc_core::web::navigation::resolve_navigation(
-            text.to_owned(),
-            crate::ui::settings::prefs::search_engine(),
-        ) else {
+        let Some(resolved) = openarc_core::web::navigation::resolve_navigation(text.to_owned(), prefs::search_engine())
+        else {
             return;
         };
         self.url = resolved.resolved_url.clone();
@@ -890,7 +1036,7 @@ impl SmallWindow {
         )
     }
 
-    fn render_open_in(&self, theme: &Theme, cx: &mut Context<Self>) -> gpui::AnyElement {
+    fn render_open_in(&self, theme: &Theme, after_profile: bool, cx: &mut Context<Self>) -> gpui::AnyElement {
         let space = crate::ui::window::windows::front_space_title(cx);
         let secondary = theme.secondary_text;
         let title = match space {
@@ -911,7 +1057,7 @@ impl SmallWindow {
             .flex_none()
             .mt(OPEN_IN_TOP)
             .mr(OPEN_IN_TRAILING)
-            .ml(px(9.))
+            .ml(px(if after_profile { 6. } else { 9. }))
             .h(OPEN_IN_HEIGHT)
             .flex()
             .items_center()
@@ -1078,7 +1224,8 @@ impl Render for SmallWindow {
         let background = if theme.dark { rgba(0x1b1b1bff) } else { rgba(0xececebff) };
         let controls = window_controls::window_controls(window, cx);
         let pill = self.render_pill(&theme, window, cx);
-        let open_in = self.render_open_in(&theme, cx);
+        let profile_button = self.render_profile_button(&theme, window, cx);
+        let open_in = self.render_open_in(&theme, profile_button.is_some(), cx);
         let picker = self.render_picker(cx);
         let page = self.page.as_ref().map(|(_, surface)| surface.element());
         if self.zoom_note.is_some_and(|note| note.fading()) {
@@ -1150,6 +1297,7 @@ impl Render for SmallWindow {
                     .flex()
                     .items_start()
                     .child(pill)
+                    .children(profile_button)
                     .child(open_in),
             )
             .children(self.find_bar.as_ref().map(|(bar, _)| {

@@ -129,6 +129,16 @@ typedef NS_ENUM(NSInteger, BrowserTabCloseRequestOutcome) {
                              outcome:(BrowserTabCloseRequestOutcome)outcome;
 // The window's Spaces for a Peek card's or small window's Open In menu.
 - (NSArray<BrowserPeekSpace *> *)peekSpacesForBrowserTabController:(BrowserTabController *)controller;
+// The profiles a small window's page can move to.
+- (void)browserTabController:(BrowserTabController *)controller configureSmallWindow:(BrowserPeekPanel *)panel;
+// The profile a small window opening on the address uses, by its data's path: the one its site was moved to last;
+// nil for the shown tab's.
+- (nullable NSString *)browserTabController:(BrowserTabController *)controller
+    profileCachePathForSmallWindowURLString:(NSString *)urlString;
+// A small window's page moved to another profile, which its site opens in from now on.
+- (void)browserTabController:(BrowserTabController *)controller
+    didMoveSmallWindowURLString:(NSString *)urlString
+             toProfileDirectory:(NSString *)directory;
 // The user closed a Peek card or small window, which Undo can reopen.
 - (void)browserTabController:(BrowserTabController *)controller
     didClosePeekWithURLString:(NSString *)urlString

@@ -29,6 +29,9 @@ import Foundation
     var onSplitPaneLayout: (([String], [CGRect]) -> Void)?
     var shouldPeekNavigation: ((String, String) -> Bool)?
     var peekSpaces: (() -> [BrowserPeekSpace])?
+    var configureSmallWindow: ((BrowserPeekPanel) -> Void)?
+    var smallWindowProfileCachePath: ((String) -> String?)?
+    var onSmallWindowMovedToProfile: ((String, String) -> Void)?
     var onOpenPeekInSpace: ((String, String) -> Void)?
     var onOpenPeekInSplitView: ((String) -> Void)?
     var onPageContextCommand: ((BrowserPageContextCommand, String) -> Void)?
@@ -575,6 +578,25 @@ import Foundation
 extension BrowserTabControllerDriver: BrowserTabControllerDelegate {
     nonisolated func peekSpaces(for _: BrowserTabController) -> [BrowserPeekSpace] {
         MainActor.assumeIsolated { peekSpaces?() ?? [] }
+    }
+
+    nonisolated func browserTabController(_: BrowserTabController, configureSmallWindow panel: BrowserPeekPanel) {
+        MainActor.assumeIsolated { configureSmallWindow?(panel) }
+    }
+
+    nonisolated func browserTabController(
+        _: BrowserTabController,
+        profileCachePathForSmallWindowURLString urlString: String,
+    ) -> String? {
+        MainActor.assumeIsolated { smallWindowProfileCachePath?(urlString) }
+    }
+
+    nonisolated func browserTabController(
+        _: BrowserTabController,
+        didMoveSmallWindowURLString urlString: String,
+        toProfileDirectory directory: String,
+    ) {
+        MainActor.assumeIsolated { onSmallWindowMovedToProfile?(urlString, directory) }
     }
 
     nonisolated func browserTabController(

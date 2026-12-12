@@ -1328,6 +1328,11 @@
 "browser.profile_move.space_confirm" = "Change Profile";
 "browser.profile_move.dont_ask" = "Don’t ask again";
 "browser.profile_move.cancel" = "Cancel";
+"browser.small_window.profile" = "Profile";
+"browser.small_window.profile_menu" = "Open with Profile";
+"browser.small_window.profile_tooltip" = "Profile: %@";
+"browser.small_window.profile_change_title" = "Open This Page with %@?";
+"browser.small_window.profile_change_message" = "Each profile has different browser data, so this page may look different. Future small windows for this site will open with this profile. Links opened in tabs won't change.";
 "browser.settings.confirm_profile_moves" = "Ask before moving tabs or Spaces to another profile";
 
 "browser.menu.new_easel" = "New Easel";

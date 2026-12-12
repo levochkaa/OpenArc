@@ -28,6 +28,10 @@ impl SmallWindowSource {
         }
     }
 
+    pub(crate) fn allows_profile_selection(&self) -> bool {
+        !matches!(self, Self::SignIn | Self::Incognito)
+    }
+
     pub(crate) fn is_sign_in(&self) -> bool {
         matches!(self, Self::SignIn)
     }

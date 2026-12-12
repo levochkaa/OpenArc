@@ -4376,9 +4376,10 @@ NSMenuDelegate, NSUserInterfaceValidations {
                 pane: pane,
                 canDeleteProfile: { [weak self] profile in
                     guard let self else { return false }
+                    let path = profileStore.profileDirectoryURL(for: profile).path
                     return !profileWindowSessions.contains {
                         $0.profile.id == profile.id || $0.chromeModel.spaceProfilesByID.values.contains(profile.id)
-                    }
+                    } && !NSApp.windows.contains { ($0 as? BrowserPeekPanel)?.profileCachePath == path }
                 },
                 openProfile: { [weak self] profile in self?.openProfile(profile) },
                 openURL: { [weak self] url in self?.openBrowserInternalPage(url) },
@@ -5243,6 +5244,9 @@ NSMenuDelegate, NSUserInterfaceValidations {
 
     private func updateProfilePresentationForOpenWindows() {
         let profileCount = profileStore?.profiles.count ?? 1
+        for case let panel as BrowserPeekPanel in NSApp.windows {
+            panel.refreshProfileButton()
+        }
         for session in profileWindowSessions {
             let profile = profileStore?.profile(withID: session.profile.id) ?? session.profile
             session.chromeModel.updateProfilePresentation(profile: profile, availableProfileCount: profileCount)

@@ -114,6 +114,27 @@ import Testing
         #expect(pasteboard.changeCount == count)
     }
 
+    @Test func theProfileButtonFitsBetweenAddressAndOpenInOnlyWithMultipleProfiles() {
+        let panel = BrowserPeekPanel.presentStandalone()
+        defer { panel.dismiss() }
+        let home = BrowserPeekProfile(directory: "Default", name: "Home", cachePath: "/test/Default")
+        let work = BrowserPeekProfile(directory: "Profile 2", name: "Work", cachePath: "/test/Profile 2")
+        panel.profilesProvider = { [home] in [home] }
+        panel.profileCachePath = home.cachePath
+        #expect(panel.profileButton.isHidden)
+        let width = panel.addressPill.frame.width
+        panel.profilesProvider = { [home, work] in [home, work] }
+        panel.profileCachePath = work.cachePath
+        #expect(!panel.profileButton.isHidden)
+        #expect(panel.profileButton.tooltipTitle == BrowserStrings.smallWindowProfileTooltip("Work"))
+        #expect(panel.addressPill.frame.maxX < panel.profileButton.frame.minX)
+        #expect(panel.profileButton.frame.maxX < panel.openInButton.frame.minX)
+        panel.profilesProvider = { [home] in [home] }
+        panel.refreshProfileButton()
+        #expect(panel.profileButton.isHidden)
+        #expect(panel.addressPill.frame.width == width)
+    }
+
     @Test func theSmallWindowBarNamesTheSpaceItOpensIn() throws {
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
