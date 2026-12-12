@@ -586,6 +586,7 @@
 "browser.extensions.view_web_permissions" = "View Web Permissions";
 "browser.extensions.inspect_popup" = "Inspect Popup";
 "browser.tab.rename_action" = "Rename…";
+"browser.tab.customize_page_action" = "Customize Page…";
 "browser.tab.rename_prompt.title" = "Rename Tab";
 "browser.tab.change_icon_action" = "Change Icon";
 "browser.tab.site_icon_action" = "Use Site Icon";

@@ -330,6 +330,21 @@ mod tests {
     }
 
     #[test]
+    fn choosing_an_editor_target_does_not_enable_synced_javascript() {
+        let mut boost = new_boost("example.com");
+        boost.java_script = "run()".into();
+        boost.is_enabled = false;
+        boost.script_held = true;
+        let store = BoostStore::with(vec![boost.clone()], true);
+        let url = "https://docs.example.com/";
+        assert_eq!(store.editable_host(url).as_deref(), Some("example.com"));
+        let target = store.page_target(url).unwrap();
+        assert_eq!(target, BoostTarget::of(&boost));
+        assert!(store.boost_or_new(&target).holds_script());
+        assert!(store.document_scripts(url).is_empty());
+    }
+
+    #[test]
     fn an_edit_restyles_the_sites_pages_and_new_javascript_reloads_them() {
         let mut store = BoostStore::with(Vec::new(), true);
         let urls = vec![PAGE.to_owned(), "https://example.com/".to_owned()];

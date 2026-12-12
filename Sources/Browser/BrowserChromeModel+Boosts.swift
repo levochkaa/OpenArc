@@ -82,6 +82,21 @@ extension BrowserChromeModel {
         return true
     }
 
+    /// Whether Customize Page… can open the Boost editor for a tab's site.
+    func canCustomizePage(ofTabID tabID: String) -> Bool {
+        !isIncognito && tabs.first { $0.id == tabID }
+            .flatMap { userPreferencesStore.boosts.editableHost(forURLString: $0.urlString) } != nil
+    }
+
+    /// Customize Page…: shows the tab and opens the Boost editor for its site, which belongs to the shown page.
+    func customizePage(ofTabID tabID: String) {
+        guard canCustomizePage(ofTabID: tabID), let tab = tabs.first(where: { $0.id == tabID }) else { return }
+        // Reopening a dormant pin or Favorite assigns a new engine ID.
+        selectTab(id: tabID)
+        guard currentTab?.syncID == tab.syncID else { return }
+        editCurrentSiteBoost()
+    }
+
     /// New Boost: one more Boost for the current site, beside those it has.
     @discardableResult func newCurrentSiteBoost() -> Bool {
         guard canEditBoost, let host = currentBoostHost, let onEditBoost else { return false }

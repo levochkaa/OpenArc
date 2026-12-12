@@ -3655,6 +3655,11 @@ enum BrowserStrings {
         comment: "Context menu title for renaming a tab.",
     )
 
+    static let tabCustomizePageAction = NSLocalizedString(
+        "browser.tab.customize_page_action",
+        comment: "Tab context menu item; it opens the Boost editor for the tab's site.",
+    )
+
     static let tabRenamePromptTitle = NSLocalizedString(
         "browser.tab.rename_prompt.title",
         comment: "Prompt title for renaming an icon-only tab.",

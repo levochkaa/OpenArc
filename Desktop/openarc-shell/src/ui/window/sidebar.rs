@@ -2903,6 +2903,7 @@ impl BrowserWindow {
 /// What a tab's menu item does.
 #[derive(Clone, Debug)]
 enum TabMenuAction {
+    CustomizePage,
     MoveToNewSpace,
     CopyLink,
     /// Show Hover Preview for this pinned tab or Favorite.
@@ -3031,6 +3032,11 @@ impl BrowserWindow {
             }
         }
         items.push((MenuItem::new("Rename…", true), TabMenuAction::Rename));
+        if !self.is_incognito() {
+            let enabled = self.boosts.borrow().editable_host(tab.url()).is_some();
+            let title = crate::ui::settings::strings::t("browser.tab.customize_page_action");
+            items.push((MenuItem::new(title, enabled), TabMenuAction::CustomizePage));
+        }
         // Only a tab that plays sound, or one already silenced, has anything to mute.
         let muted = self.muted.contains(tab_id);
         items.push((
@@ -3399,6 +3405,14 @@ impl BrowserWindow {
                 self.session.duplicate_tab(tab_id);
                 self.show_current_tab(window, cx);
                 self.schedule_save(cx);
+                return;
+            }
+            TabMenuAction::CustomizePage => {
+                if self.is_incognito() || self.boosts.borrow().editable_host(tab.url()).is_none() {
+                    return;
+                }
+                self.select_tab(tab_id, window, cx);
+                self.edit_current_site_boost(&super::EditBoost, window, cx);
                 return;
             }
             TabMenuAction::MoveToNewSpace => {

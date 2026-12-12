@@ -2026,6 +2026,13 @@ final class BrowserNativeSidebarNSView: NSView {
             }
         }
         BrowserNativeMenus.add(BrowserStrings.tabRenameAction, to: menu, action: row.onBeginRename)
+        if !model.isIncognito {
+            BrowserNativeMenus.add(
+                BrowserStrings.tabCustomizePageAction,
+                to: menu,
+                enabled: model.canCustomizePage(ofTabID: tab.id),
+            ) { model.customizePage(ofTabID: tab.id) }
+        }
         addMuteItem(for: tab, to: menu)
         if tab.placement.keepsPinnedURL {
             let pinned = BrowserNativeMenus.submenu(BrowserStrings.pinnedTabEditPageAction, in: menu)

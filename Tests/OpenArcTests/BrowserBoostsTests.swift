@@ -555,6 +555,40 @@ import Testing
         #expect(painting.evaluateScript(meta)?.isUndefined == true)
     }
 
+    @Test func customizePageEditsTheClickedTabsSite() throws {
+        let (model, _) = makeBoostModel(urls: ["https://first.example/", "https://second.example/"])
+        let clicked = try #require(model.tabs.first { $0.urlString == "https://second.example/" })
+        var edited = [String]()
+        model.onEditBoost = { edited.append($0.host) }
+        #expect(model.selectedTabID != clicked.id)
+        #expect(model.canCustomizePage(ofTabID: clicked.id))
+        model.customizePage(ofTabID: clicked.id)
+        #expect(model.selectedTabID == clicked.id)
+        #expect(edited == ["second.example"])
+        model.customizePage(ofTabID: "removed")
+        #expect(edited.count == 1)
+    }
+
+    @Test func customizeDormantPinKeepsSyncedScriptOnHold() throws {
+        let f = SidebarDragFixture()
+        let oldID = f.id("b")
+        if f.model.closePinnedTabProcessOrReset(id: oldID) {
+            f.driver.emitClose(id: oldID)
+        }
+        var boost = BrowserBoost(host: "b.example", isEnabled: false, javaScript: "run()")
+        boost.scriptHeld = true
+        f.model.userPreferencesStore.boosts = [boost]
+        var edited = [BrowserBoostTarget]()
+        f.model.onEditBoost = { edited.append($0) }
+        f.model.customizePage(ofTabID: oldID)
+        let selected = try #require(f.model.currentTab)
+        #expect(selected.id != oldID)
+        #expect(selected.syncID == "b")
+        #expect(edited == [BrowserBoostTarget(id: boost.syncID, host: boost.host)])
+        let target = try #require(edited.first)
+        #expect(f.model.boost(target).holdsScript)
+    }
+
     @Test func aSiteKeepsSeveralBoostsEachOnItsOwn() throws {
         let (model, _) = makeBoostModel(urls: ["https://news.example.com/a"])
         var edited = [BrowserBoostTarget]()
