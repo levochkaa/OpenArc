@@ -161,6 +161,9 @@ pub struct CommandBar {
     answer: Option<InstantAnswer>,
     answer_picture: Option<std::sync::Arc<gpui::RenderImage>>,
     answer_copied: Option<gpui::Task<()>>,
+    /// Up from the first row (or Up or Down with no rows) selects the answer, which Return then copies or opens, as
+    /// AppKit's `isInstantAnswerSelected`; no row shows selected meanwhile.
+    answer_selected: bool,
     /// The magnifier opens the search engines and the latest searches (the browser window's bar, not the small
     /// window's), and whether those searches are listed (not in an incognito window).
     pub search_menu: bool,
@@ -281,6 +284,7 @@ impl CommandBar {
                 this.chosen = false;
                 // The new list starts at its top row, as AppKit's `handleQueryChange` selects it.
                 this.selected = 0;
+                this.answer_selected = false;
                 let query = text.trim().to_owned();
                 cx.emit(CommandBarEvent::QueryChanged(query));
             }
@@ -298,6 +302,7 @@ impl CommandBar {
             answer: None,
             answer_picture: None,
             answer_copied: None,
+            answer_selected: false,
             search_menu: false,
             recent_searches: false,
             magnifier_bounds: Default::default(),
@@ -330,6 +335,10 @@ impl CommandBar {
     pub fn set_answer(&mut self, answer: Option<InstantAnswer>, cx: &mut Context<Self>) {
         if self.answer == answer {
             return;
+        }
+        // Another kind of answer answers other text: the selection goes back to the rows.
+        if answer.as_ref().map(|answer| answer.kind) != self.answer.as_ref().map(|answer| answer.kind) {
+            self.answer_selected = false;
         }
         self.answer = answer;
         self.answer_picture = None;
@@ -385,7 +394,12 @@ impl CommandBar {
     /// Chat leave the typed text.
     fn show_chosen(&mut self, cx: &mut Context<Self>) {
         let typed = self.typed.clone().unwrap_or_else(|| self.input.read(cx).text().to_owned());
-        let row_text = self.suggestions.get(self.selected).filter(|_| !typed.is_empty()).and_then(field_text);
+        // The answer selected shows the typed text.
+        let row_text = self
+            .suggestions
+            .get(self.selected)
+            .filter(|_| !typed.is_empty() && !self.answer_selected())
+            .and_then(field_text);
         let suffix = row_text
             .as_ref()
             .filter(|_| self.completion_removed.as_deref() != Some(typed.as_str()))
@@ -440,13 +454,39 @@ impl CommandBar {
     }
 
     fn confirm(&mut self, cx: &mut Context<Self>) {
-        if let Some(suggestion) = self.suggestions.get(self.selected).cloned() {
+        if self.answer_selected && self.answer.is_some() {
+            self.activate_answer(cx);
+        } else if let Some(suggestion) = self.suggestions.get(self.selected).cloned() {
             cx.emit(CommandBarEvent::Confirmed(suggestion));
         }
     }
 
-    /// Up and Down move the selection a row, stopping at the list's ends as AppKit's `moveSelection` does.
+    pub fn answer_selected(&self) -> bool {
+        self.answer_selected && self.answer.is_some()
+    }
+
+    /// Up and Down move the selection a row, stopping at the list's ends as AppKit's `moveSelection` does. Up from
+    /// the top row goes on to the answer above the list, and Down from the answer comes back to the top row.
     fn select(&mut self, offset: isize, cx: &mut Context<Self>) {
+        if self.answer.is_some() {
+            let to_answer = moves_to_answer(self.answer_selected, self.selected, self.suggestions.len(), offset);
+            if to_answer {
+                self.answer_selected = true;
+                self.show_chosen(cx);
+                cx.notify();
+                return;
+            }
+            if self.answer_selected {
+                // Down from the answer: the top row.
+                self.answer_selected = false;
+                self.selected = 0;
+                self.chosen = true;
+                self.reveal_selected();
+                self.show_chosen(cx);
+                cx.notify();
+                return;
+            }
+        }
         if !self.suggestions.is_empty() {
             let last = self.suggestions.len() as isize - 1;
             self.selected = (self.selected as isize + offset).clamp(0, last) as usize;
@@ -472,6 +512,7 @@ impl CommandBar {
             return;
         }
         let groups = list_groups(&self.suggestions);
+        self.answer_selected = false;
         self.selected =
             openarc_core::command_bar::command_bar_group_target(groups, self.selected as u32, forward) as usize;
         self.chosen = true;
@@ -541,7 +582,7 @@ impl CommandBar {
 
     fn render_row(&self, index: usize, suggestion: &Suggestion, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = &self.theme;
-        let selected = index == self.selected;
+        let selected = index == self.selected && !self.answer_selected();
         let white: gpui::Rgba = gpui::white().into();
         let page_icon = match suggestion {
             Suggestion::SwitchToTab { url, .. } => favicons::shown_icon(url),
@@ -610,6 +651,7 @@ impl CommandBar {
             .when(!selected, |row| row.hover(|style| style.bg(theme.command_bar_suggestion_selected)))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.selected = index;
+                this.answer_selected = false;
                 this.confirm(cx);
             }))
             // A command sits on a tile, white on the selected row.
@@ -748,6 +790,12 @@ impl CommandBar {
                 )
             })
     }
+}
+
+/// Whether Up or Down (`offset`) selects the answer above the list, or keeps it selected: Up from the top row, either
+/// with no rows, Up on the answer. Down from the answer goes to the top row.
+fn moves_to_answer(answer_selected: bool, selected: usize, rows: usize, offset: isize) -> bool {
+    if answer_selected { offset < 0 || rows == 0 } else { rows == 0 || (offset < 0 && selected == 0) }
 }
 
 /// The panel's height with `rows` suggestions, and an answer above them or not.
@@ -914,6 +962,7 @@ impl CommandBar {
             .flex_none()
             .rounded(px(10.))
             .bg(resting)
+            .when(self.answer_selected(), |card| card.bg(theme.command_bar_suggestion_selected).aria_selected(true))
             .hover(|style| style.bg(theme.command_bar_suggestion_selected))
             .on_click(cx.listener(|this, _, _, cx| this.activate_answer(cx)))
             .child(tile)
@@ -997,7 +1046,7 @@ impl Render for CommandBar {
         let theme = self.theme;
         // The field shows the selected row's symbol once something is typed.
         let field_symbol = match self.suggestions.get(self.selected) {
-            _ if self.query(cx).is_empty() => "magnifyingglass",
+            _ if self.query(cx).is_empty() || self.answer_selected() => "magnifyingglass",
             Some(Suggestion::Open { kind, .. }) if kind.is_search() => "magnifyingglass",
             None => "magnifyingglass",
             Some(Suggestion::Note { .. }) => "note.text",
@@ -1048,7 +1097,9 @@ impl Render for CommandBar {
             .on_action(cx.listener(|this, _: &SelectPreviousGroup, _, cx| this.select_group(false, cx)))
             .on_action(cx.listener(|this, _: &SelectNextGroup, _, cx| this.select_group(true, cx)))
             .on_action(cx.listener(|this, _: &ConfirmWithInstantLinks, _, cx| {
-                if let Some(suggestion) = this.suggestions.get(this.selected).cloned() {
+                if this.answer_selected() {
+                    this.activate_answer(cx);
+                } else if let Some(suggestion) = this.suggestions.get(this.selected).cloned() {
                     cx.emit(CommandBarEvent::ConfirmedWithInstantLinks(suggestion));
                 }
             }))
@@ -1256,8 +1307,22 @@ mod group_tests {
 
 #[cfg(test)]
 mod reveal_tests {
-    use super::{LIST_INSET, ROW_HEIGHT, ROW_SPACING, list_height, revealed_top};
+    use super::{LIST_INSET, ROW_HEIGHT, ROW_SPACING, list_height, moves_to_answer, revealed_top};
     use gpui::px;
+
+    #[test]
+    fn up_from_the_top_row_reaches_the_answer() {
+        // Up from the top row selects the answer; from a lower row it moves up a row.
+        assert!(moves_to_answer(false, 0, 5, -1));
+        assert!(!moves_to_answer(false, 2, 5, -1));
+        assert!(!moves_to_answer(false, 0, 5, 1));
+        // On the answer, Up stays and Down leaves for the top row.
+        assert!(moves_to_answer(true, 0, 5, -1));
+        assert!(!moves_to_answer(true, 0, 5, 1));
+        // With no rows, the answer is the only stop.
+        assert!(moves_to_answer(false, 0, 0, 1));
+        assert!(moves_to_answer(true, 0, 0, 1));
+    }
 
     #[test]
     fn the_list_scrolls_the_least_that_shows_the_selected_row() {
