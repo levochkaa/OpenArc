@@ -57,7 +57,7 @@ struct Events {
     page_dialog_closed: extern "C" fn(*mut c_void, PageId, u64),
 }
 
-/// Version 11's events, which the engine copies up to `size`.
+/// Version 11's events and later ones, which the engine copies up to `size`.
 #[repr(C)]
 struct MoreEvents {
     size: usize,
@@ -65,6 +65,8 @@ struct MoreEvents {
     page_activate: extern "C" fn(*mut c_void, PageId),
     notification_shown: NotificationShown,
     notification_closed: extern "C" fn(*mut c_void, u64),
+    /// Added after version 11; an engine whose table ends before it leaves it out.
+    devtools_will_show: extern "C" fn(*mut c_void, PageId, u64),
 }
 
 type NotificationShown = extern "C" fn(
@@ -382,6 +384,12 @@ extern "C" fn notification_shown(
 extern "C" fn notification_closed(context: *mut c_void, id: u64) {
     sink(context)(PageEvent::NotificationClosed(id));
 }
+extern "C" fn devtools_will_show(_context: *mut c_void, page: PageId, window: u64) {
+    // Called while Chrome waits, maybe inside one of the shell's own calls: the handler hides the window at once.
+    if let Some(shown) = DEVTOOLS_SHOWN.with_borrow(Clone::clone) {
+        shown(page, window as usize);
+    }
+}
 
 type HandsOver = Rc<dyn Fn(PageId, &str, bool) -> bool>;
 type SignInCallback = Rc<dyn Fn(PageId, &str)>;
@@ -394,6 +402,7 @@ thread_local! {
     static SIGN_IN_CALLBACK: RefCell<Option<SignInCallback>> = const { RefCell::new(None) };
     static OPENS_ELSEWHERE: RefCell<Option<OpensElsewhere>> = const { RefCell::new(None) };
     static DOCUMENT_SCRIPTS: RefCell<Option<ScriptsProvider>> = const { RefCell::new(None) };
+    static DEVTOOLS_SHOWN: RefCell<Option<Rc<dyn Fn(PageId, usize)>>> = const { RefCell::new(None) };
 }
 
 /// A web sign-in's callback (`openarc-auth:`, in any frame) or a shared page's Add to OpenArc link
@@ -512,9 +521,27 @@ pub fn set_events(sink: impl Fn(PageEvent) + 'static) {
             page_activate,
             notification_shown,
             notification_closed,
+            devtools_will_show,
         };
         (api().set_more_events)(&more);
     }
+}
+
+/// Takes the Developer Tools windows of the shell's pages before Chrome shows them (an HWND on Windows, an X11
+/// window on Linux), as the Mac's `set_devtools_shown` does; an engine built before the hand-over never calls it.
+/// `shown` runs while Chrome waits, possibly inside one of the shell's own calls: it must hide the window at once and
+/// leave the rest for later. Set once.
+pub fn set_devtools_shown(shown: impl Fn(PageId, usize) + 'static) {
+    DEVTOOLS_SHOWN.set(Some(Rc::new(shown)));
+}
+
+/// The side the shell docks Developer Tools at now (0 right, 1 bottom, 2 left, 3 a window of their own): the open
+/// tools show their close button while docked (`page_context_command`'s `devtools_dock_side`, which an older engine
+/// ignores).
+pub fn set_devtools_dock_side(side: i32) {
+    let [command, argument] =
+        ["devtools_dock_side".to_owned(), side.to_string()].map(|value| CString::new(value).unwrap_or_default());
+    (api().page_context_command)(0, command.as_ptr(), argument.as_ptr(), 0, 0);
 }
 
 /// Whether the engine hands sites' notifications and page activations to the shell (a version 11 table); an older

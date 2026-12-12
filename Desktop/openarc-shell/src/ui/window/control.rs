@@ -65,6 +65,8 @@
 //!                              between them (the frequency's place in the sheet's menu: hourly, every 6 hours, daily)
 //!   page-watch-check           checks every watch now as if its page had changed since its last check: what the model
 //!                              says is told in the system's notification
+//!   devtools-frame             the shown tab's docked Developer Tools as last laid out: `x y width height scale`, in
+//!                              the window's points from its top left, or `none`
 
 use super::boosts::BoostsHost as _;
 use std::{fmt::Write as _, path::PathBuf, time::Duration};
@@ -493,6 +495,7 @@ impl BrowserWindow {
                 .detach();
                 "ok".to_owned()
             }
+            "devtools-frame" => self.docked_devtools_frame(window),
             "windows" => self.describe_windows(window, cx),
             "boosts" => self.control_boosts(),
             "edit-boost" => {

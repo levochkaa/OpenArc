@@ -151,6 +151,12 @@ class Driver:
         """A screenshot of the system's window with this title, into the report."""
         raise NotImplementedError
 
+    def tools_windows_shown(self) -> list[str]:
+        """The titles of Developer Tools windows on screen as windows of their own, where the platform can tell
+        (Linux: top-level windows; on Windows tools handed over show with an empty region until docked, which the
+        window list does not tell apart)."""
+        return []
+
     def close_system_dialog(self, title: str) -> None:
         """Closes the system's window with this title, as its Cancel does."""
         raise NotImplementedError
@@ -1085,6 +1091,34 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         moved = held["x"] - found[0]
         return [] if 100 <= moved <= 140 else [f"the handle moved {moved:.0f} pt, not 120"]
 
+    seen_alone: list[str] = []
+
+    def open_tools_watched():
+        seen_alone.clear()
+        driver.command("action openarc::ShowDeveloperTools")
+        deadline = time.monotonic() + 2.5
+        while time.monotonic() < deadline:
+            seen_alone.extend(title for title in driver.tools_windows_shown() if title not in seen_alone)
+            time.sleep(0.1)
+
+    def tools_never_alone(state: dict) -> list[str]:
+        problems = expect(state, devtools_docked=1)
+        if seen_alone:
+            problems.append(f"the tools showed on their own as {seen_alone!r}")
+        return problems
+
+    def click_tools_close():
+        # The frontend's close button: the last of its main toolbar's buttons, at the tools' top right. An infobar of
+        # the frontend's (DevTools offering the system's language, on a Windows of another language) can sit above
+        # the toolbar: its own close button goes first, and the toolbar comes up to the top.
+        for right, down in [(14, 13), (25, 18), (14, 13)]:
+            answer = driver.command("devtools-frame")
+            if answer.startswith("none"):
+                return
+            x, y, width, height, scale = (float(value) for value in answer.split())
+            driver.click_point(x + width - right, y + down, scale)
+            time.sleep(1.5)
+
     def handle_menu(state: dict) -> list[str]:
         menu = state.get("menu") or []
         wanted = ["Dock to Right", "Dock to Bottom", "Dock to Left", "Undock into Separate Window"]
@@ -1240,6 +1274,10 @@ def engine_steps(driver: Driver, open_location, find) -> list[Step]:
         ("devtools-handle-right", choose(1), handle_lies(vertical=False)),
         ("devtools-handle-dragged", drag_handle, handle_moved),
         ("devtools-closed", lambda: driver.command("action openarc::ShowDeveloperTools"), dict(devtools_docked=0)),
+        # Opened again: the engine hands the window over before it shows, so it never shows on its own; docked, it
+        # shows the frontend's close button at the toolbar's end, which closes it.
+        ("devtools-again", open_tools_watched, tools_never_alone),
+        ("devtools-close-button", click_tools_close, dict(devtools_docked=0)),
         ("sandbox", lambda: None, lambda state: driver.sandbox()),
     ]
 

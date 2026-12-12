@@ -364,6 +364,56 @@ void oa_native_x11_tools_dock(uint64_t tools, uint64_t holder, int x, int y, int
   XSetErrorHandler(previous);
 }
 
+/// A window of the shell's that never shows: tools the Chrome engine hands over wait in it, mapped by Chrome but out
+/// of sight and out of the window manager's hands, until the shell docks them.
+static Window ParkingWindow(Display* display) {
+  static Window parking = 0;
+  if (!parking) {
+    XSetWindowAttributes attributes;
+    memset(&attributes, 0, sizeof attributes);
+    attributes.override_redirect = True;
+    parking = XCreateWindow(display, DefaultRootWindow(display), -10, -10, 1, 1, 0, CopyFromParent, InputOutput,
+                            CopyFromParent, CWOverrideRedirect, &attributes);
+  }
+  return parking;
+}
+
+/// Moves tools the Chrome engine is about to show into the parking window, before Chrome maps them.
+void oa_native_x11_tools_park(uint64_t tools) {
+  Display* display = HolderDisplay();
+  if (!display || !tools) {
+    return;
+  }
+  int (*previous)(Display*, XErrorEvent*) = XSetErrorHandler(IgnoreErrors);
+  XReparentWindow(display, (Window)tools, ParkingWindow(display), 0, 0);
+  XSync(display, False);
+  XSetErrorHandler(previous);
+}
+
+/// Gives parked tools back to the root window, as a window of their own.
+void oa_native_x11_tools_unpark(uint64_t tools) {
+  Display* display = HolderDisplay();
+  if (!display || !tools) {
+    return;
+  }
+  int (*previous)(Display*, XErrorEvent*) = XSetErrorHandler(IgnoreErrors);
+  Window root = 0;
+  Window parent = 0;
+  Window* children = NULL;
+  unsigned count = 0;
+  if (XQueryTree(display, (Window)tools, &root, &parent, &children, &count)) {
+    if (children) {
+      XFree(children);
+    }
+    if (parent == ParkingWindow(display)) {
+      XReparentWindow(display, (Window)tools, root, 80, 80);
+      XMapWindow(display, (Window)tools);
+    }
+  }
+  XSync(display, False);
+  XSetErrorHandler(previous);
+}
+
 /// Puts the holder of docked tools away while their tab does not show.
 void oa_native_x11_tools_hide(uint64_t holder) {
   Display* display = HolderDisplay();

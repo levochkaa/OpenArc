@@ -21,6 +21,10 @@ void CloseNotification(uint64_t notification, bool by_user);
 // The page asks to be shown: true when the shell takes it (version 11's page_activate).
 bool ReportPageActivate(oa_chrome_page_id page);
 
+// Chrome is about to show the window of the page's Developer Tools: true when the shell takes it
+// (oa_chrome_more_events' devtools_will_show).
+bool ReportDevToolsWillShow(oa_chrome_page_id page, uint64_t window);
+
 }  // namespace openarc::embed
 
 #endif  // OPENARC_EMBED_NOTIFICATIONS_H_

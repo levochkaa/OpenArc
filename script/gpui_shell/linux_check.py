@@ -240,6 +240,11 @@ class Linux(Driver):
     def key(self, name: str) -> None:
         x(f"xdotool key {shlex.quote(name)}")
 
+    def tools_windows_shown(self) -> list[str]:
+        search = "xdotool search --maxdepth 2 --onlyvisible --name '^(DevTools|Web Inspector)' 2>/dev/null"
+        listing = x(f"for w in $({search}); do xdotool getwindowname $w; done")
+        return [line for line in listing.splitlines() if line.strip()]
+
     def system_dialog(self, title: str) -> bool:
         return bool(x(f"xdotool search --onlyvisible --name {shlex.quote('^' + title + '$')}").strip())
 

@@ -203,6 +203,12 @@ typedef struct oa_chrome_more_events {
                              bool silent);
   /// The site or Chrome took the notification away.
   void (*notification_closed)(void* context, uint64_t notification);
+  /// Chrome is about to show the window of `page`'s Developer Tools (`window`: an HWND on Windows, an X11 window on
+  /// Linux), the first time or again: the shell docks it beside the page, out of sight until laid out. Called while
+  /// Chrome waits, possibly inside one of the shell's own calls (page_context_command). Added after version 11
+  /// without a new version: an engine whose table ends before it never calls it, and an older shell's `size` leaves
+  /// it out.
+  void (*devtools_will_show)(void* context, oa_chrome_page_id page, uint64_t window);
 } oa_chrome_more_events;
 
 typedef struct oa_chrome_api {
@@ -272,7 +278,10 @@ typedef struct oa_chrome_api {
   /// address; into the download folder, with the page as referrer), undo, redo, cut, copy, paste, paste_plain,
   /// delete, select_all, replace_misspelling and add_to_dictionary (`argument` the word), devtools (opens or closes
   /// the page's Developer Tools, in a window of their own), cast (Chrome's Cast dialog over the page; an engine
-  /// without it ignores the command).
+  /// without it ignores the command). devtools_dock_side, for any `page` (0 too), tells the side the shell docks
+  /// Developer Tools at, `argument` "0" right, "1" bottom, "2" left, "3" a window of their own: the open tools of the
+  /// shell's pages show their frontend's close button while docked, as Chrome's docked tools do, and so do tools that
+  /// load later (right until told otherwise; an engine built before it ignores the command).
   void (*page_context_command)(oa_chrome_page_id page, const char* command, const char* argument, int x, int y);
   /// Saves the page to `path`: `format` 0 the complete page with its files, 1 one MHTML file, 2 the HTML alone.
   bool (*page_save)(oa_chrome_page_id page, const char* path, int format);

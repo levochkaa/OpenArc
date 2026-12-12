@@ -11,7 +11,9 @@
 //!
 //! On Windows and Linux the Chrome engine opens the tools in Chrome's own window as well (`devtools-undocked.patch`);
 //! `openarc_native::devtools` there makes it a child of the browser window with Chrome's title bar and edges cut
-//! away. The shell looks for new tools windows, and for docked ones that closed, on a timer of its own. Their handle
+//! away. The engine hands the window over before it shows it (`openarc_chrome::embed::set_devtools_shown`), out of
+//! sight until laid out, and the docked tools show their frontend's close button; the shell also looks for new tools
+//! windows (the system web views'), and for docked ones that closed, on a timer of its own. Their handle
 //! is the window's own: the tools leave its 5 pt on their inner edge to the window (their window covers whatever the
 //! window draws), where it drags, resets on a double click and offers the Mac's menu.
 
@@ -74,6 +76,10 @@ fn set_dock_side(side: i32, cx: &mut gpui::App) {
             openarc_native::devtools::rescan();
         }
     }
+    #[cfg(not(target_os = "macos"))]
+    if openarc_chrome::embed::attached() {
+        openarc_chrome::embed::set_devtools_dock_side(side);
+    }
 }
 
 /// Whether a tools window's title names the page at `url`: once loaded, the tools title their window "DevTools - "
@@ -128,28 +134,56 @@ pub(crate) fn watch_unrequested(cx: &mut gpui::App) {
     .detach();
 }
 
-/// Docks the tools the engine handed over for `page` beside it, in the window that holds it; with none, they become a
-/// window of their own.
-#[cfg(target_os = "macos")]
+/// Docks the tools the engine handed over for `page` beside it, in the window that holds it; with none (or while the
+/// tools open in a window of their own), they become a window of their own.
 fn dock_handed_over(page: crate::engine::PageId, tools: usize, cx: &mut gpui::App) {
-    for handle in crate::ui::window::windows::browser_windows(cx) {
-        let docked = handle.update(cx, |this, _, cx| this.dock_page_devtools(page, tools, cx)).unwrap_or(false);
-        if docked {
-            return;
+    if dock_side() != DockSide::Window {
+        for handle in crate::ui::window::windows::browser_windows(cx) {
+            let docked = handle.update(cx, |this, _, cx| this.dock_page_devtools(page, tools, cx)).unwrap_or(false);
+            if docked {
+                return;
+            }
         }
     }
     // SAFETY: the engine's tools window, shown and not closed; main thread.
-    unsafe { openarc_native::devtools::undock(tools) };
+    #[cfg(target_os = "macos")]
+    unsafe {
+        openarc_native::devtools::undock(tools)
+    };
+    // SAFETY: as above.
+    #[cfg(not(target_os = "macos"))]
+    unsafe {
+        openarc_native::devtools::show_alone(tools)
+    };
 }
 
 /// How often Windows and Linux look for tools windows of their own and for docked ones that closed.
 #[cfg(not(target_os = "macos"))]
 const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_millis(400);
 
-/// Windows and Linux: every [`LOOK_AGAIN`], tools windows of their own dock beside the page their title names (a
-/// request's tools that came after it stopped waiting among them), and docked ones that closed leave their tab.
+/// Windows and Linux: the Chrome engine hands its pages' tools over before it shows them, and they dock beside their
+/// page without showing on their own first; every [`LOOK_AGAIN`], tools windows of their own dock beside the page
+/// their title names (WebView2's and WebKitGTK's, and tools of an engine without the hand-over), and docked ones that
+/// closed leave their tab.
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn watch_unrequested(cx: &mut gpui::App) {
+    if openarc_chrome::embed::attached() {
+        // The tools show their close button while docked.
+        openarc_chrome::embed::set_devtools_dock_side(dock_side() as i32);
+        let (sender, receiver) = async_channel::unbounded::<(crate::engine::PageId, usize)>();
+        openarc_chrome::embed::set_devtools_shown(move |page, tools| {
+            // Out of sight at once, while Chrome waits; docked from the shell's loop.
+            // SAFETY: the engine's tools window, about to show; Chrome's UI thread, the shell's main thread.
+            unsafe { openarc_native::devtools::hand_over(tools) };
+            sender.try_send((page, tools)).ok();
+        });
+        cx.spawn(async move |cx| {
+            while let Ok((page, tools)) = receiver.recv().await {
+                cx.update(|cx| dock_handed_over(page, tools, cx));
+            }
+        })
+        .detach();
+    }
     cx.spawn(async move |cx| {
         loop {
             cx.background_executor().timer(LOOK_AGAIN).await;
@@ -216,6 +250,8 @@ pub(super) struct DockedDevTools {
     /// Windows and Linux: each shown tab's handle in the window, laid out with its tools.
     #[cfg(not(target_os = "macos"))]
     handles: Vec<(TabId, Bounds<Pixels>)>,
+    /// Each shown tab's tools frame in the window, as last laid out, for the checks.
+    frames: HashMap<TabId, Bounds<Pixels>>,
     /// Windows and Linux: the tab whose handle the pointer holds.
     #[cfg(not(target_os = "macos"))]
     dragging: Option<TabId>,
@@ -459,7 +495,6 @@ impl BrowserWindow {
 
     /// The tools the engine handed over for `page` before they showed: docked beside it when this window holds it.
     /// True once they are docked here.
-    #[cfg(target_os = "macos")]
     fn dock_page_devtools(&mut self, page: crate::engine::PageId, tools: usize, cx: &mut Context<Self>) -> bool {
         let Some(tab) = self.pages.iter().find(|(_, live)| live.page == page).map(|(tab, _)| tab.clone()) else {
             return false;
@@ -509,6 +544,25 @@ impl BrowserWindow {
         }
     }
 
+    /// The shown tab's docked tools as last laid out, for the checks: their frame in the window's points and the
+    /// window's pixels a point, "none" without.
+    pub(super) fn docked_devtools_frame(&self, window: &Window) -> String {
+        let frame = self.session.shown_tab().and_then(|tab| self.docked_devtools.frames.get(tab.id()));
+        frame.map_or_else(
+            || "none".to_owned(),
+            |frame| {
+                format!(
+                    "{} {} {} {} {}",
+                    f32::from(frame.origin.x),
+                    f32::from(frame.origin.y),
+                    f32::from(frame.size.width),
+                    f32::from(frame.size.height),
+                    window.scale_factor()
+                )
+            },
+        )
+    }
+
     /// How many of the window's tabs have docked tools, for the checks' state.
     pub(super) fn docked_devtools_count(&self) -> usize {
         self.docked_devtools.tools.len()
@@ -545,6 +599,7 @@ impl BrowserWindow {
     pub(super) fn place_pane_devtools(&mut self, panes: &[DevToolsPane], rounded: bool, window: &mut Window) {
         #[cfg(not(target_os = "macos"))]
         self.docked_devtools.handles.clear();
+        self.docked_devtools.frames.clear();
         if self.docked_devtools.tools.is_empty() {
             return;
         }
@@ -574,6 +629,7 @@ impl BrowserWindow {
                         self.docked_devtools.handles.push((tab.clone(), handle));
                         rest
                     };
+                    self.docked_devtools.frames.insert(tab.clone(), frame);
                     let (code, corners) = match (side, pane.split) {
                         (DockSide::Bottom, _) => (1, 4 | 8),
                         (DockSide::Left, false) => (2, 1 | 4),

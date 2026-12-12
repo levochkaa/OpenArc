@@ -18,6 +18,7 @@
 
 #include "base/compiler_specific.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/files/file_path.h"
 #include "base/json/json_writer.h"
 #include "base/process/kill.h"
@@ -1617,6 +1618,75 @@ void DownloadFromFrame(content::RenderFrameHost* frame, const GURL& url) {
   frame->GetBrowserContext()->GetDownloadManager()->DownloadUrl(std::move(parameters));
 }
 
+// The side the shell docks Developer Tools at (page_context_command's devtools_dock_side): 0 right, 1 bottom, 2 left,
+// 3 a window of their own.
+int g_devtools_dock_side = 0;
+
+// The frontend's dock controller puts its close button in the main toolbar once its UI is up, which can be after
+// the load Chrome reports: the script waits for the root view (the controller can't be made before the frontend's
+// strings are), up to 10 s. A script run this way has no address of its own, so the module's is the page's. As the
+// macOS layer shows it (chrome_page.mm).
+void ShowDevToolsCloseButton(content::WebContents* frontend, bool shown) {
+  const std::u16string script = base::UTF8ToUTF16(
+      std::string("import(new URL('ui/legacy/legacy.js', location.href).href).then(async (legacy) => {"
+                  "  for (let attempt = 0; attempt < 200; attempt++) {"
+                  "    if (document.querySelector('.root-view')) {"
+                  "      try {"
+                  "        const button = legacy.DockController.DockController.instance().closeButton;"
+                  "        if (button.element.isConnected) { button.setVisible(") +
+      (shown ? "true" : "false") +
+      "); return; }"
+      "      } catch {}"
+      "    }"
+      "    await new Promise((resolve) => setTimeout(resolve, 50));"
+      "  }"
+      "})");
+  frontend->GetPrimaryMainFrame()->ExecuteJavaScript(script, base::NullCallback());
+}
+
+// Chrome is about to show the Developer Tools window of one of the shell's pages (devtools-undocked.patch): the shell
+// docks it beside the page before it is on screen.
+void DevToolsWillShow(content::WebContents* inspected, BrowserWindowInterface* devtools) {
+  Page* page = PageFor(inspected);
+  if (!page || !devtools || !devtools->GetWindow()) {
+    return;
+  }
+  gfx::NativeWindow window = devtools->GetWindow()->GetNativeWindow();
+  aura::WindowTreeHost* host = window ? window->GetHost() : nullptr;
+  if (!host) {
+    return;
+  }
+#if BUILDFLAG(IS_WIN)
+  const uint64_t handle = reinterpret_cast<uintptr_t>(host->GetAcceleratedWidget());
+#else
+  const uint64_t handle = static_cast<uint64_t>(host->GetAcceleratedWidget());
+#endif
+  ReportDevToolsWillShow(page->id(), handle);
+}
+
+// Tools the shell docks show their frontend's close button, as Chrome's docked tools do; the frontend, which never
+// docks itself, hides it otherwise.
+void DevToolsLoaded(content::WebContents* inspected, content::WebContents* frontend) {
+  if (frontend && PageFor(inspected) && g_devtools_dock_side != 3) {
+    ShowDevToolsCloseButton(frontend, true);
+  }
+}
+
+// The side the shell docks Developer Tools at now (page_context_command's devtools_dock_side).
+void SetDevToolsDockSide(int side) {
+  g_devtools_dock_side = side;
+  GlobalBrowserCollection::GetInstance()->ForEach([side](BrowserWindowInterface* browser) {
+    DevToolsWindow* tools = browser->GetType() == BrowserWindowInterface::Type::TYPE_DEVTOOLS
+                                ? DevToolsWindow::AsDevToolsWindow(browser)
+                                : nullptr;
+    content::WebContents* frontend = tools ? browser->GetTabStripModel()->GetActiveWebContents() : nullptr;
+    if (frontend && PageFor(tools->GetInspectedWebContents())) {
+      ShowDevToolsCloseButton(frontend, side != 3);
+    }
+    return true;
+  });
+}
+
 // The page's Developer Tools open, or close when they are, in a window of their own (devtools-undocked.patch).
 void ToggleDevTools(content::WebContents* contents) {
   DevToolsWindow* open = DevToolsWindow::GetInstanceForInspectedWebContents(contents);
@@ -1639,6 +1709,8 @@ void ToggleDevTools(content::WebContents* contents) {
 
 void SetProfile(Profile* profile) {
   g_profile = profile;
+  g_devtools_will_show = &DevToolsWillShow;
+  g_devtools_loaded = &DevToolsLoaded;
   g_key_event = &KeyEvent;
   g_page_fullscreen = &PageFullscreen;
   g_page_is_fullscreen = &PageIsFullscreen;
@@ -1835,6 +1907,13 @@ void EvaluateInPage(oa_chrome_page_id page,
 }
 
 void ContextCommand(oa_chrome_page_id page, const char* command, const char* argument, int x, int y) {
+  if (command && std::string_view(command) == "devtools_dock_side") {
+    int side = 0;
+    if (argument && base::StringToInt(argument, &side)) {
+      SetDevToolsDockSide(side);
+    }
+    return;
+  }
   Page* found = Find(page);
   content::WebContents* contents = found ? found->contents() : nullptr;
   if (!contents || !command) {

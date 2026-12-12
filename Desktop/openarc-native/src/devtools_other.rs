@@ -4,7 +4,8 @@
 //! it; they stay outside the frame the tools are given, cut away.
 //!
 //! Unlike the Mac's, this side does not wait or watch by itself: the shell asks for the tools windows now open
-//! ([`tool_windows`]) and whether a docked one is still open ([`is_open`]) on its own timer.
+//! ([`tool_windows`]) and whether a docked one is still open ([`is_open`]) on its own timer. The Chrome engine also
+//! hands its pages' tools over before it shows them ([`hand_over`]), so they dock without showing on their own first.
 
 use std::ffi::c_void;
 
@@ -255,6 +256,23 @@ mod platform {
         unsafe { ShowWindow(tools as HWND, SW_HIDE) };
     }
 
+    pub unsafe fn hand_over(tools: usize) {
+        if DOCKED.with(|docked| docked.borrow().contains_key(&tools)) {
+            return;
+        }
+        // An empty region: shown, the window draws nothing and takes no clicks until `place` gives it its own.
+        // SAFETY: the caller vouches for the window; it owns the region once set.
+        unsafe { SetWindowRgn(tools as HWND, CreateRectRgn(0, 0, 0, 0), 0) };
+    }
+
+    pub unsafe fn show_alone(tools: usize) {
+        if DOCKED.with(|docked| docked.borrow().contains_key(&tools)) {
+            return;
+        }
+        // SAFETY: the caller vouches for the window.
+        unsafe { SetWindowRgn(tools as HWND, std::ptr::null_mut(), 1) };
+    }
+
     pub fn forget(tools: usize) {
         INSETS.with(|insets| insets.borrow_mut().remove(&tools));
         DOCKED.with(|docked| docked.borrow_mut().remove(&tools));
@@ -300,6 +318,8 @@ mod platform {
         fn oa_native_x11_tools_insets(tools: u64, insets: *mut i32);
         fn oa_native_x11_tools_hide(holder: u64);
         fn oa_native_x11_tools_undock(tools: u64, holder: u64);
+        fn oa_native_x11_tools_park(tools: u64);
+        fn oa_native_x11_tools_unpark(tools: u64);
     }
 
     /// A docked window's holder (made with the browser window it lies in) and its page insets.
@@ -396,6 +416,22 @@ mod platform {
         DOCKED.with(|docked| docked.borrow_mut().remove(&(tools as u64)));
     }
 
+    pub unsafe fn hand_over(tools: usize) {
+        if DOCKED.with(|docked| docked.borrow().contains_key(&(tools as u64))) {
+            return;
+        }
+        // SAFETY: a window id the server knows, not yet mapped.
+        unsafe { oa_native_x11_tools_park(tools as u64) };
+    }
+
+    pub unsafe fn show_alone(tools: usize) {
+        if DOCKED.with(|docked| docked.borrow().contains_key(&(tools as u64))) {
+            return;
+        }
+        // SAFETY: a window id the server knows.
+        unsafe { oa_native_x11_tools_unpark(tools as u64) };
+    }
+
     pub unsafe fn undock(tools: usize) {
         if let Some(entry) = DOCKED.with(|docked| docked.borrow_mut().remove(&(tools as u64))) {
             // SAFETY: the tools go back to the root window before their holder goes.
@@ -449,6 +485,29 @@ pub fn forget(tools: usize) {
 pub unsafe fn hide(tools: usize) {
     // SAFETY: the caller vouches for the window.
     unsafe { platform::hide(tools) };
+}
+
+/// The Chrome engine is about to show the tools window `tools` (`openarc_chrome::embed::set_devtools_shown`): it stays
+/// out of sight until [`place`] docks it, or [`show_alone`] lets it show as a window of its own. Windows: shown with an
+/// empty region. Linux: kept unmapped inside a window of the shell's that never shows, out of the window manager's
+/// hands. Tools already docked are left as they are.
+///
+/// # Safety
+///
+/// `tools` must be the engine's tools window, on the main thread.
+pub unsafe fn hand_over(tools: usize) {
+    // SAFETY: the caller vouches for the window.
+    unsafe { platform::hand_over(tools) };
+}
+
+/// Lets tools handed over and not docked show as a window of their own.
+///
+/// # Safety
+///
+/// `tools` must be the engine's tools window, on the main thread.
+pub unsafe fn show_alone(tools: usize) {
+    // SAFETY: the caller vouches for the window.
+    unsafe { platform::show_alone(tools) };
 }
 
 /// Gives a docked window back its own frame, on the screen where it lay.

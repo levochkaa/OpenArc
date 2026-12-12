@@ -248,4 +248,13 @@ bool ReportPageActivate(oa_chrome_page_id page) {
   return true;
 }
 
+bool ReportDevToolsWillShow(oa_chrome_page_id page, uint64_t window) {
+  auto will_show = OA_MORE_EVENT(devtools_will_show);
+  if (!will_show) {
+    return false;
+  }
+  NotifyShell(will_show, page, window);
+  return true;
+}
+
 }  // namespace openarc::embed

@@ -1848,7 +1848,15 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
     tools window is found three levels below the root (KWin puts a wrapper window between its frame and the client),
     where it was looked for two levels down and never docked (KWin 5.24 on Xvfb, 2026-12-11: docked at the right,
     the page's left corners and the tools' right corners rounded, the four between them square). Windows' page
-    corners beside the tools are built but not yet seen live.
+    corners beside the tools are built but not yet seen live. As on the Mac, the Chrome engine now hands the tools'
+    window over before it shows it (`oa_chrome_more_events`' `devtools_will_show`, appended after version 11 without
+    a new version; `openarc_chrome::embed::set_devtools_shown`): Windows gives it an empty region and Linux keeps it
+    unmapped in a parking window of the shell's, out of the window manager's hands, until the next frame docks it
+    (`openarc_native::devtools::hand_over`), so it no longer shows as a window of its own for up to the 400 ms timer.
+    Docked tools show the frontend's close button, which closes them (`page_context_command`'s
+    `devtools_dock_side`, which the shell sends at start and with each side). Steps `devtools-again` (no top-level
+    tools window in 2.5 s of samples on Linux; Windows' list cannot tell the empty region apart) and
+    `devtools-close-button` (a click on the button closes the docked tools) pass.
   - Developer Tools dock before they first show (2026-12-12): the engine hands the tools' window to the app before
     Chrome orders it in (`chromePage:willShowDevToolsWindow:`, `patches/devtools-undocked.patch`), from View ▸ Developer
     ▸ Developer Tools, ⌥⌘I, Inspect Elements and the page menu's Inspect alike. AppKit docks and lays it out there; the

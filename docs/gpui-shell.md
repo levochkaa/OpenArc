@@ -105,6 +105,8 @@ Ladybird pages sit beside the Chromium engine's in one process (`PageEngines`, `
   starts `openarc.exe`. The windows also carry `openarc.exe` as their relaunch command and its icon
   (`GPUI_RELAUNCH_COMMAND`, `GPUI_ICON_MODULE`; GPUI patches 0036 and 0037), for a layout without the shortcut.
   Chrome's own windows (undocked DevTools) take the process's AppUserModelID too (`patches/app-user-model-id.patch`).
+  A page's Developer Tools window is handed to the shell before Chrome shows it (`devtools_will_show`, appended to
+  `oa_chrome_more_events` after version 11), which keeps it out of sight until it docks it beside the page.
   Sites' notifications on Chrome's pages go to the shell instead of Chrome's own popups (`patches/notification-bridge.patch`,
   `openarc/embed_notifications.cc`, embedding table version 11), which posts them with GPUI as Ladybird's
   (`ui/site_notifications.rs`): Windows toasts and Linux's desktop notifications. GPUI's toasts show the app's
