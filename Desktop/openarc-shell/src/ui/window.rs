@@ -481,6 +481,8 @@ pub struct BrowserWindow {
     pinned_icon_hovered: Option<TabId>,
     /// The tab a plain press showed at once, whose release then does nothing more (`select_on_press`).
     selected_on_press: Option<TabId>,
+    /// The tab shown before that press, which comes back while the pressed tab is dragged past the sidebar.
+    shown_before_press: Option<TabId>,
     row_captions: HashMap<TabId, Animated>,
     /// Tabs whose page makes sound now, and tabs silenced.
     audible: std::collections::HashSet<TabId>,
@@ -788,6 +790,7 @@ impl BrowserWindow {
             clear_kept: None,
             pinned_icon_hovered: None,
             selected_on_press: None,
+            shown_before_press: None,
             row_captions: HashMap::new(),
             audible: Default::default(),
             muted: Default::default(),

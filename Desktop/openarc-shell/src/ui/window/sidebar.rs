@@ -1661,6 +1661,7 @@ impl BrowserWindow {
             return;
         }
         self.finish_rename(true, window, cx);
+        self.shown_before_press = self.session.shown_tab().map(|shown| shown.id().to_owned());
         self.select_tab(tab, window, cx);
         self.selected_on_press = Some(tab.to_owned());
     }
@@ -2207,6 +2208,10 @@ impl BrowserWindow {
                             // The page shown before comes back while the tab is held past the sidebar.
                             this.tab_before_drag = this.session.shown_tab().map(|shown| shown.id().to_owned());
                             this.select_tab(&tab, window, cx);
+                        } else if !keeps_pick && this.selected_on_press.as_deref() == Some(tab.as_str()) {
+                            // The press already showed the tab: the page before it is the one to come back, as
+                            // AppKit's `activateSingleDraggedTab` keeps it.
+                            this.tab_before_drag = this.shown_before_press.clone().filter(|previous| *previous != tab);
                         }
                     })
                     .ok();
