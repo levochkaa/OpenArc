@@ -157,6 +157,13 @@ struct Entry {
     key: u64,
 }
 
+/// Kept until the engine confirms closure, even while the card is off screen.
+struct PeekOwner {
+    browser: EntityId,
+    card: EntityId,
+    profile: String,
+}
+
 /// The app's browser windows, in the order they opened, and what they share.
 pub(crate) struct Windows {
     engine: Rc<dyn PageEngine>,
@@ -164,9 +171,7 @@ pub(crate) struct Windows {
     activate: bool,
     entries: Vec<Entry>,
     small: Vec<SmallEntry>,
-    /// Browser window and card until the engine confirms the page closed. A delayed popup must not
-    /// fall through to the front window after the card has gone.
-    peek_owners: HashMap<PageId, (EntityId, EntityId)>,
+    peek_owners: HashMap<PageId, PeekOwner>,
     forward: u64,
     /// Not on the Mac: where the record of the windows besides the first is kept.
     records_file: Option<std::path::PathBuf>,
@@ -845,6 +850,17 @@ fn route(event: PageEvent, cx: &mut App) {
         return;
     }
     let Some(windows) = cx.try_global::<Windows>() else { return };
+    // A download may first arrive after switching Spaces or opening a public window over a
+    // private one. The card has no Library. Only its own browser may record this download.
+    if let PageEvent::DownloadUpdated(download) = &event
+        && let Some(owner) = windows.peek_owners.get(&download.page)
+    {
+        if let Some(browser) = browser_handle(owner.browser, cx) {
+            let profile = owner.profile.clone();
+            browser.update(cx, |view, _, cx| view.download_updated_from(download.clone(), &profile, cx)).ok();
+        }
+        return;
+    }
     let to_all = matches!(event, PageEvent::AllClosed | PageEvent::Created(_) | PageEvent::Closed(_));
     let page = event_page(&event);
     // A small window's own page reports to it; what it opens becomes a tab of the front window, or shows in the
@@ -1150,9 +1166,10 @@ fn dropped_frame(point: gpui::Point<Pixels>, size: gpui::Size<Pixels>, visible: 
     Bounds::new(gpui::point(x, y), gpui::size(width, height))
 }
 
-pub(super) fn note_peek_owner(page: PageId, browser: EntityId, card: EntityId, cx: &mut App) {
+pub(super) fn note_peek_owner(page: PageId, browser: EntityId, card: EntityId, directory: Option<&str>, cx: &mut App) {
     if cx.has_global::<Windows>() {
-        cx.global_mut::<Windows>().peek_owners.insert(page, (browser, card));
+        let profile = directory.unwrap_or(crate::profiles::WINDOW_PROFILE).to_owned();
+        cx.global_mut::<Windows>().peek_owners.insert(page, PeekOwner { browser, card, profile });
     }
 }
 
@@ -1160,7 +1177,7 @@ pub(super) fn note_peek_owner(page: PageId, browser: EntityId, card: EntityId, c
 /// Recheck the card and profile in that window before loading the URL or attaching an engine page.
 fn open_from_peek(page: PageId, event: &PageEvent, cx: &mut App) -> bool {
     let Some(windows) = cx.try_global::<Windows>() else { return false };
-    let Some(&(browser, card)) = windows.peek_owners.get(&page) else { return false };
+    let Some(&PeekOwner { browser, card, .. }) = windows.peek_owners.get(&page) else { return false };
     let engine = windows.engine.clone();
     let opened = browser_handle(browser, cx).is_some_and(|handle| {
         handle

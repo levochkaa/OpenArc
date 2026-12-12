@@ -73,14 +73,17 @@ impl BrowserWindow {
         !matches!(self.download_history.read(cx).source(download), store::Origin::New)
     }
 
-    pub(super) fn download_updated(&mut self, mut download: Download, cx: &mut Context<Self>) {
+    pub(super) fn download_updated(&mut self, download: Download, cx: &mut Context<Self>) {
         let fallback = if self.tabs_by_page.contains_key(&download.page) {
             self.page_profile(download.page)
         } else {
             self.download_profile.clone()
         };
-        let Some(profile) = self.download_history.update(cx, |store, _| store.identify(&fallback, &mut download))
-        else {
+        self.download_updated_from(download, &fallback, cx);
+    }
+
+    pub(super) fn download_updated_from(&mut self, mut download: Download, fallback: &str, cx: &mut Context<Self>) {
+        let Some(profile) = self.download_history.update(cx, |store, _| store.identify(fallback, &mut download)) else {
             return;
         };
         let visible = profile == self.download_profile;

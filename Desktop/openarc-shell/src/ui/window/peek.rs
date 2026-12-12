@@ -240,7 +240,7 @@ impl BrowserWindow {
             handle.update(cx, |_, popup, _| popup.remove_window()).ok();
             return;
         };
-        windows::note_peek_owner(page, cx.entity_id(), panel.entity_id(), cx);
+        windows::note_peek_owner(page, cx.entity_id(), panel.entity_id(), state.directory.as_deref(), cx);
         let weak = panel.downgrade();
         windows::add_page_owner(
             panel.entity_id(),
