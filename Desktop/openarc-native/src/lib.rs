@@ -12,6 +12,8 @@ pub mod bookmarks;
 mod default_browser_linux;
 #[cfg(windows)]
 mod files_windows;
+#[cfg(windows)]
+pub mod share_windows;
 #[cfg(any(target_os = "linux", test))]
 mod trash_linux;
 #[cfg(windows)]

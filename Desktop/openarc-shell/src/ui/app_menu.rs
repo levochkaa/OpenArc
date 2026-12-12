@@ -255,7 +255,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                 MenuItem::action("Close Window", CloseWindow),
                 MenuItem::action("Close Tab", CloseTab),
                 MenuItem::separator(),
-                MenuItem::action("Share…", commands::ShareTab).disabled(!extra.has_tab || !cfg!(target_os = "macos")),
+                MenuItem::action("Share…", commands::ShareTab).disabled(!extra.has_tab || !crate::platform::SHARES),
                 MenuItem::action("Capture…", CaptureArea).disabled(!state.can_capture_area),
                 MenuItem::action("Capture Full Page", commands::CaptureFullPage).disabled(!extra.has_tab),
                 MenuItem::action("Capture in Portrait Mode", super::window::CaptureInPortraitMode)

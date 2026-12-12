@@ -902,9 +902,20 @@ pub fn share(window: &Window, bounds: gpui::Bounds<gpui::Pixels>, url: &str) {
         // SAFETY: the window's own view, on the main thread.
         unsafe { openarc_native::share(view, rect, url) };
     }
-    #[cfg(not(target_os = "macos"))]
+    // Windows: the system's share window, which places itself.
+    #[cfg(windows)]
+    {
+        let _ = bounds;
+        if let Err(error) = openarc_native::share_windows::share(native_window(window), url, "") {
+            log::error!("cannot show the share window: {error}");
+        }
+    }
+    #[cfg(target_os = "linux")]
     let _ = (window, bounds, url);
 }
+
+/// Whether the system has a share picker the shell can show ([`share`]): the Mac's and Windows'.
+pub const SHARES: bool = cfg!(any(target_os = "macos", windows));
 
 /// The system's certificate panel over the window for a chain of DER certificates, leaf first, where the platform
 /// has one.

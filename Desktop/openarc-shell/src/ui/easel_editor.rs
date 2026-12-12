@@ -2602,9 +2602,9 @@ impl EaselView {
     fn show_share_menu(&mut self, position: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         use openarc_native::MenuItem;
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
-        // The Easel is drawn into a picture off screen on every system; the system's share picker is the Mac's.
+        // The Easel is drawn into a picture off screen on every system; Linux has no share picker.
         let items = [
-            MenuItem::new("Share via…", cfg!(target_os = "macos")),
+            MenuItem::new("Share via…", crate::platform::SHARES),
             MenuItem::new("Save as Image…", true),
             MenuItem::new("Copy as Image", true),
         ];

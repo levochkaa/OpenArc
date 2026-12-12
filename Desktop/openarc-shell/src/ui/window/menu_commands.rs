@@ -302,8 +302,7 @@ impl BrowserWindow {
         }
     }
 
-    /// File ▸ Share…: the system's share picker for the page's address, under the window's toolbar. The Mac's only:
-    /// elsewhere the item shows unavailable.
+    /// File ▸ Share…: the system's share picker for the page's address, under the window's toolbar.
     #[cfg(target_os = "macos")]
     fn share_tab(&mut self, _: &ShareTab, window: &mut Window, _: &mut Context<Self>) {
         let Some(url) = self.session.shown_tab().map(|tab| tab.url().to_owned()).filter(|url| !url.is_empty()) else {
@@ -316,8 +315,14 @@ impl BrowserWindow {
         unsafe { openarc_native::share(view, (left, 0., (width - left).max(1.), 1.), &url) };
     }
 
+    /// Windows: the system's share window for the page's address; Linux has none, and the item shows unavailable.
     #[cfg(not(target_os = "macos"))]
-    fn share_tab(&mut self, _: &ShareTab, _: &mut Window, _: &mut Context<Self>) {}
+    fn share_tab(&mut self, _: &ShareTab, window: &mut Window, _: &mut Context<Self>) {
+        let Some(url) = self.session.shown_tab().map(|tab| tab.url().to_owned()).filter(|url| !url.is_empty()) else {
+            return;
+        };
+        crate::platform::share(window, gpui::Bounds::default(), &url);
+    }
 
     /// File ▸ Capture Full Page: the whole page, as tall as its content, on the clipboard. A page whose engine reports
     /// no layout (Ladybird) is asked for its whole content as it draws it ([`FULL_PAGE_WITHOUT_LAYOUT`]).

@@ -30,8 +30,12 @@ windows-sys = { version = "0.61", features = [
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",
 ] }
-# A web app's Start menu shortcut, with its AppUserModelID (COM's IShellLinkW and IPropertyStore).
+# A web app's Start menu shortcut, with its AppUserModelID (COM's IShellLinkW and IPropertyStore), and the
+# system's share window (DataTransferManager).
 windows = { version = "0.62", features = [
+  "ApplicationModel_DataTransfer",
+  "Foundation",
+  "Storage_Streams",
   "Win32_Foundation",
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
