@@ -204,6 +204,13 @@ pub fn launch(cx: &mut App) {
                         });
                     }
                 }
+                CommandBarEvent::RemovedSuggestion(suggestion) => {
+                    if let Suggestion::Open { url, .. } = suggestion {
+                        crate::ui::favicons::remove_history_page(url);
+                    }
+                    let height = bar.read(cx).height();
+                    handle.update(cx, |_, popup, _| popup.resize(size(LAUNCHER_WIDTH, height))).ok();
+                }
                 CommandBarEvent::Dismissed => close(cx),
             }
         })

@@ -1613,6 +1613,10 @@ enum BrowserStrings {
         "browser.command_bar.switch_to_tab",
         comment: "Trailing label on a command bar row for an open tab.",
     )
+    static let commandBarRemoveSuggestion = NSLocalizedString(
+        "browser.command_bar.remove_suggestion",
+        comment: "The × on a visited page's row in the command bar, which removes it from the suggestions.",
+    )
 
     static let onboardingWelcomeTitle = NSLocalizedString(
         "browser.onboarding.welcome_title",

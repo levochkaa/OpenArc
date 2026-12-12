@@ -18,6 +18,8 @@ final class BrowserCommandSuggestionNSView: NSButton {
     override var isFlipped: Bool { true }
 
     var onPress: () -> Void = {}
+    /// The row's ×, on a visited page under the pointer or selected: takes the page out of the suggestions.
+    var onRemove: (() -> Void)?
 
     // MARK: Private
 
@@ -30,7 +32,12 @@ final class BrowserCommandSuggestionNSView: NSButton {
     private let detail = NSTextField(labelWithString: "")
     private let badge = BrowserNativeSurface()
     private let badgeLabel = NSTextField(labelWithString: "")
-    private var hovered = false
+    private let removeButton = BrowserCommandSuggestionRemoveButton()
+    private var isRemovable = false
+    private var hovered = false {
+        didSet { updateRemoveButton() }
+    }
+
     private var isSelectedSuggestion = false
     private var selectionColor: NSColor?
     private var tracking: NSTrackingArea?
@@ -70,11 +77,20 @@ final class BrowserCommandSuggestionNSView: NSButton {
         for label in [primary, detail, badgeLabel] {
             label.lineBreakMode = .byTruncatingTail
         }
+        removeButton.isHidden = true
+        removeButton.onPress = { [weak self] in self?.onRemove?() }
+        addSubview(removeButton)
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    override func hitTest(_ point: NSPoint) -> NSView? { bounds.contains(convert(point, from: superview)) ? self : nil }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let local = convert(point, from: superview)
+        if !removeButton.isHidden, removeButton.frame.contains(local) {
+            return removeButton
+        }
+        return bounds.contains(local) ? self : nil
+    }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let tracking {
@@ -132,6 +148,7 @@ final class BrowserCommandSuggestionNSView: NSButton {
         badgeLabel.frame = NSRect(x: 7, y: 4, width: max(badgeWidth - 14, 0), height: 14)
         switchTile.frame = NSRect(x: bounds.width - 12 - 24, y: (bounds.height - 24) / 2, width: 24, height: 24)
         switchArrow.frame = switchTile.bounds.insetClamped(dx: 4, dy: 4)
+        removeButton.frame = NSRect(x: bounds.width - 10 - 24, y: (bounds.height - 24) / 2, width: 24, height: 24)
         let switchWidth = switchLabel.isHidden ? 0 : textWidth(switchLabel) + 2
         switchLabel.frame = NSRect(
             x: switchTile.frame.minX - 9 - switchWidth,
@@ -139,7 +156,7 @@ final class BrowserCommandSuggestionNSView: NSButton {
             width: switchWidth,
             height: 18,
         )
-        let trailingWidth = switchLabel.isHidden ? badgeWidth : switchWidth + 9 + 24
+        let trailingWidth = !removeButton.isHidden ? 24 : switchLabel.isHidden ? badgeWidth : switchWidth + 9 + 24
         let x: CGFloat = 41
         let available = max(bounds.width - padding - x - (trailingWidth > 0 ? trailingWidth + spacing : 0), 0)
         let hasDetail = !detail.stringValue.isEmpty
@@ -215,6 +232,10 @@ final class BrowserCommandSuggestionNSView: NSButton {
                     BrowserChromeColors.commandBarRowIcon
                 }
         }
+        isRemovable = suggestion.kind == .history && !suggestion.isAction && onRemove != nil
+        removeButton.ink = tinted ? .white : selected ? BrowserChromeColors.commandBarRowSelectedText : BrowserChromeColors
+            .commandBarRowIcon
+        updateRemoveButton()
         setAccessibilityLabel(suggestion.displayText)
         setAccessibilityHelp(suggestion.detailText)
         setAccessibilityIdentifier("browser.command.suggestion.\(suggestion.id)")
@@ -229,4 +250,74 @@ final class BrowserCommandSuggestionNSView: NSButton {
     }
 
     @objc private func pressed() { onPress() }
+
+    private func updateRemoveButton() {
+        let shows = isRemovable && (hovered || isSelectedSuggestion)
+        guard removeButton.isHidden == shows else { return }
+        removeButton.isHidden = !shows
+        needsLayout = true
+    }
+}
+
+// MARK: - BrowserCommandSuggestionRemoveButton
+
+/// The × at a visited page's row end, which removes it from the suggestions.
+private final class BrowserCommandSuggestionRemoveButton: NSView {
+    var onPress: () -> Void = {}
+    var ink = NSColor.secondaryLabelColor { didSet { image.contentTintColor = ink } }
+
+    private let image = NSImageView()
+    private var hovered = false { didSet { needsDisplay = true } }
+    private var tracking: NSTrackingArea?
+
+    init() {
+        super.init(frame: .zero)
+        image.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 11, weight: .semibold))
+        image.imageScaling = .scaleNone
+        image.setAccessibilityElement(false)
+        addSubview(image)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(BrowserStrings.commandBarRemoveSuggestion)
+        setAccessibilityIdentifier("browser.command.suggestion.remove")
+        toolTip = BrowserStrings.commandBarRemoveSuggestion
+    }
+
+    @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layout() {
+        super.layout()
+        image.frame = bounds
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(
+            rect: .zero,
+            options: [.activeInKeyWindow, .inVisibleRect, .mouseEnteredAndExited],
+            owner: self,
+        )
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    override func mouseEntered(with _: NSEvent) { hovered = true }
+    override func mouseExited(with _: NSEvent) { hovered = false }
+    override func mouseDown(with _: NSEvent) {}
+    override func mouseUp(with event: NSEvent) {
+        if bounds.contains(convert(event.locationInWindow, from: nil)) { onPress() }
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        onPress()
+        return true
+    }
+
+    override func draw(_: NSRect) {
+        guard hovered else { return }
+        ink.withAlphaComponent(0.15).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
+    }
 }

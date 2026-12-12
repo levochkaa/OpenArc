@@ -2761,6 +2761,14 @@ impl BrowserWindow {
                 this.load_remote_suggestions(query.clone(), cx);
             }
             CommandBarEvent::OpenAnswer(url) => this.open_instant_answer(url.clone(), window, cx),
+            CommandBarEvent::RemovedSuggestion(suggestion) => {
+                if !this.is_incognito()
+                    && let crate::ui::command_bar::Suggestion::Open { url, .. } = suggestion
+                {
+                    favicons::remove_history_page(url);
+                }
+                this.fit_command_bar_popup(cx);
+            }
             CommandBarEvent::Confirmed(suggestion) => this.confirm_suggestion(suggestion.clone(), window, cx),
             CommandBarEvent::ConfirmedWithInstantLinks(suggestion) => {
                 this.confirm_with_instant_links(suggestion.clone(), window, cx)

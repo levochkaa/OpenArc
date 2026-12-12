@@ -2162,8 +2162,15 @@ public protocol CoreHistoryStoreProtocol: AnyObject, Sendable {
     func recentSuggestionsWithPrefix(prefix: String, maximum: UInt32)  -> [CoreHistorySuggestion]
     
     /**
+     * Takes a page out of the command bar's suggestions, as Shift-Delete or a row's × does, until it is visited
+     * again. The engine's own history keeps it.
+     */
+    func removePage(urlString: String) 
+    
+    /**
      * The pages best matching the typed text: this session's first, then the stored ones. Pages whose address
-     * starts with `excluded_prefix`, such as the search engine's results, are left out before the count.
+     * starts with `excluded_prefix`, such as the search engine's results, are left out before the count; so are
+     * pages taken out of the suggestions.
      */
     func suggestions(query: String, maximum: UInt32, excludedPrefix: String?)  -> [CoreHistorySuggestion]
     
@@ -2362,8 +2369,22 @@ open func recentSuggestionsWithPrefix(prefix: String, maximum: UInt32) -> [CoreH
 }
     
     /**
+     * Takes a page out of the command bar's suggestions, as Shift-Delete or a row's × does, until it is visited
+     * again. The engine's own history keeps it.
+     */
+open func removePage(urlString: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corehistorystore_remove_page(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(urlString),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * The pages best matching the typed text: this session's first, then the stored ones. Pages whose address
-     * starts with `excluded_prefix`, such as the search engine's results, are left out before the count.
+     * starts with `excluded_prefix`, such as the search engine's results, are left out before the count; so are
+     * pages taken out of the suggestions.
      */
 open func suggestions(query: String, maximum: UInt32, excludedPrefix: String?) -> [CoreHistorySuggestion]  {
     return try!  FfiConverterSequenceTypeCoreHistorySuggestion.lift(try! rustCall() {
@@ -49166,7 +49187,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_method_corehistorystore_recent_suggestions_with_prefix() != 56438) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_method_corehistorystore_suggestions() != 53516) {
+    if (uniffi_openarc_core_checksum_method_corehistorystore_remove_page() != 45158) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corehistorystore_suggestions() != 3843) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_corehistorystore_wait_for_search_index() != 34270) {

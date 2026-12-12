@@ -26,6 +26,8 @@ const MAXIMUM_SESSION_PAGES: usize = 500;
 /// How many more pages are read so that left-out ones don't empty the list.
 pub const EXCLUDED_PAGE_ALLOWANCE: usize = 40;
 const IMPORTED_FILE: &str = "OpenArcImportedHistory.json";
+/// The pages the person took out of the command bar's suggestions.
+const REMOVED_FILE: &str = "OpenArcRemovedSuggestions.json";
 /// Seconds from 1601, Chromium's epoch, to 1970.
 const WINDOWS_EPOCH_OFFSET: f64 = 11_644_473_600.0;
 const HIDDEN_ADDRESSES: &str = "AND url NOT LIKE 'chrome://%'
@@ -213,6 +215,8 @@ struct State {
     session_index: Option<Arc<CoreSearchIndex>>,
     /// Icons of pages shown recently, so typing doesn't reopen the icon database.
     icons: HashMap<String, Option<Vec<u8>>>,
+    /// Pages taken out of the suggestions, by canonical address; read from their file when first needed.
+    removed: Option<HashSet<String>>,
 }
 
 /// A profile's history.
@@ -244,6 +248,118 @@ impl CoreHistoryStore {
             None => self.profile_directories.first().cloned(),
         };
         directory.map(|directory| directory.join(IMPORTED_FILE))
+    }
+
+    /// The pages best matching the typed text: this session's first, then the stored ones. Pages whose address
+    /// starts with `excluded_prefix`, such as the search engine's results, are left out before the count.
+    fn all_suggestions(
+        &self,
+        query: String,
+        maximum: u32,
+        excluded_prefix: Option<String>,
+    ) -> Vec<CoreHistorySuggestion> {
+        let query = f::trim(&query);
+        let maximum = maximum as usize;
+        if query.is_empty() || maximum == 0 {
+            return Vec::new();
+        }
+        let include = |url: &str| excluded_prefix.as_deref().is_none_or(|prefix| !url.starts_with(prefix));
+        let read_count = if excluded_prefix.is_none() { maximum } else { maximum + EXCLUDED_PAGE_ALLOWANCE };
+        let session_index = self.lock().session_index.clone();
+        let session: Vec<CoreHistorySuggestion> = match session_index {
+            Some(index) => index
+                .search_where(query, maximum, now(), |document| include(&document.url_string))
+                .into_iter()
+                .map(|position| suggestion(&index.documents()[position]))
+                .collect(),
+            None => Vec::new(),
+        };
+        let session_urls: HashSet<String> =
+            session.iter().map(|suggestion| canonical(&suggestion.url_string)).collect();
+        let stored: Vec<CoreHistorySuggestion> = self
+            .stored_suggestions(query, maximum, read_count, &include)
+            .into_iter()
+            .filter(|suggestion| !session_urls.contains(&canonical(&suggestion.url_string)))
+            .collect();
+        self.with_icons(session.into_iter().chain(stored).take(maximum).collect())
+    }
+
+    /// The pages to offer before anything is typed, latest first.
+    fn all_recent_suggestions(&self, maximum: u32) -> Vec<CoreHistorySuggestion> {
+        let maximum = maximum as usize;
+        if maximum == 0 {
+            return Vec::new();
+        }
+        let stored = self.stored_recent(maximum);
+        let pages = self.with_session_pages(stored, |_| true, maximum);
+        self.with_icons(pages)
+    }
+
+    /// Recent pages whose address starts with `prefix`, latest first, one per title: a site search's earlier
+    /// results.
+    fn all_recent_suggestions_with_prefix(&self, prefix: String, maximum: u32) -> Vec<CoreHistorySuggestion> {
+        let maximum = maximum as usize;
+        if maximum == 0 || prefix.is_empty() {
+            return Vec::new();
+        }
+        let stored = self.stored_recent_with_prefix(&prefix, maximum);
+        let mut titles = HashSet::new();
+        let pages = self.with_session_pages(
+            stored,
+            |document| {
+                document.url_string.starts_with(&prefix)
+                    && titles.insert(canonical(&page_title(&document.title, &document.url_string)))
+            },
+            maximum,
+        );
+        self.with_icons(pages)
+    }
+
+    fn removed_file(&self) -> Option<PathBuf> {
+        self.imported_file().map(|file| file.with_file_name(REMOVED_FILE))
+    }
+
+    /// The pages taken out of the suggestions, read from their file the first time.
+    fn removed(&self) -> HashSet<String> {
+        let file = self.removed_file();
+        let mut state = self.lock();
+        state
+            .removed
+            .get_or_insert_with(|| {
+                file.and_then(|file| fs::read(file).ok())
+                    .and_then(|bytes| serde_json::from_slice::<Vec<String>>(&bytes).ok())
+                    .map(|urls| urls.into_iter().collect())
+                    .unwrap_or_default()
+            })
+            .clone()
+    }
+
+    fn save_removed(&self, removed: &HashSet<String>) {
+        let Some(file) = self.removed_file() else { return };
+        let mut urls: Vec<&String> = removed.iter().collect();
+        urls.sort();
+        let Ok(bytes) = serde_json::to_vec(&urls) else { return };
+        let temporary = file.with_extension("json.saving");
+        if fs::write(&temporary, bytes).is_ok() {
+            fs::rename(&temporary, &file).ok();
+        }
+    }
+
+    /// `rows` without the pages taken out of the suggestions, at most `maximum`.
+    fn without_removed(
+        &self,
+        maximum: usize,
+        rows: impl FnOnce(usize) -> Vec<CoreHistorySuggestion>,
+    ) -> Vec<CoreHistorySuggestion> {
+        let removed = self.removed();
+        if removed.is_empty() {
+            return rows(maximum);
+        }
+        rows(maximum + removed.len().min(EXCLUDED_PAGE_ALLOWANCE))
+            .into_iter()
+            .filter(|row| !removed.contains(&canonical(&row.url_string)))
+            .take(maximum)
+            .collect()
     }
 
     fn with_icons(&self, mut suggestions: Vec<CoreHistorySuggestion>) -> Vec<CoreHistorySuggestion> {
@@ -550,68 +666,51 @@ impl CoreHistoryStore {
     }
 
     /// The pages best matching the typed text: this session's first, then the stored ones. Pages whose address
-    /// starts with `excluded_prefix`, such as the search engine's results, are left out before the count.
+    /// starts with `excluded_prefix`, such as the search engine's results, are left out before the count; so are
+    /// pages taken out of the suggestions.
     pub fn suggestions(
         &self,
         query: String,
         maximum: u32,
         excluded_prefix: Option<String>,
     ) -> Vec<CoreHistorySuggestion> {
-        let query = f::trim(&query);
-        let maximum = maximum as usize;
-        if query.is_empty() || maximum == 0 {
-            return Vec::new();
-        }
-        let include = |url: &str| excluded_prefix.as_deref().is_none_or(|prefix| !url.starts_with(prefix));
-        let read_count = if excluded_prefix.is_none() { maximum } else { maximum + EXCLUDED_PAGE_ALLOWANCE };
-        let session_index = self.lock().session_index.clone();
-        let session: Vec<CoreHistorySuggestion> = match session_index {
-            Some(index) => index
-                .search_where(query, maximum, now(), |document| include(&document.url_string))
-                .into_iter()
-                .map(|position| suggestion(&index.documents()[position]))
-                .collect(),
-            None => Vec::new(),
-        };
-        let session_urls: HashSet<String> =
-            session.iter().map(|suggestion| canonical(&suggestion.url_string)).collect();
-        let stored: Vec<CoreHistorySuggestion> = self
-            .stored_suggestions(query, maximum, read_count, &include)
-            .into_iter()
-            .filter(|suggestion| !session_urls.contains(&canonical(&suggestion.url_string)))
-            .collect();
-        self.with_icons(session.into_iter().chain(stored).take(maximum).collect())
+        self.without_removed(maximum as usize, |maximum| {
+            self.all_suggestions(query, maximum as u32, excluded_prefix)
+        })
     }
 
     /// The pages to offer before anything is typed, latest first.
     pub fn recent_suggestions(&self, maximum: u32) -> Vec<CoreHistorySuggestion> {
-        let maximum = maximum as usize;
-        if maximum == 0 {
-            return Vec::new();
-        }
-        let stored = self.stored_recent(maximum);
-        let pages = self.with_session_pages(stored, |_| true, maximum);
-        self.with_icons(pages)
+        self.without_removed(maximum as usize, |maximum| self.all_recent_suggestions(maximum as u32))
     }
 
     /// Recent pages whose address starts with `prefix`, latest first, one per title: a site search's earlier
     /// results.
     pub fn recent_suggestions_with_prefix(&self, prefix: String, maximum: u32) -> Vec<CoreHistorySuggestion> {
-        let maximum = maximum as usize;
-        if maximum == 0 || prefix.is_empty() {
-            return Vec::new();
+        self.without_removed(maximum as usize, |maximum| {
+            self.all_recent_suggestions_with_prefix(prefix, maximum as u32)
+        })
+    }
+
+    /// Takes a page out of the command bar's suggestions, as Shift-Delete or a row's × does, until it is visited
+    /// again. The engine's own history keeps it.
+    pub fn remove_page(&self, url_string: String) {
+        let key = canonical(&url_string);
+        if key.is_empty() {
+            return;
         }
-        let stored = self.stored_recent_with_prefix(&prefix, maximum);
-        let mut titles = HashSet::new();
-        let pages = self.with_session_pages(
-            stored,
-            |document| {
-                document.url_string.starts_with(&prefix)
-                    && titles.insert(canonical(&page_title(&document.title, &document.url_string)))
-            },
-            maximum,
-        );
-        self.with_icons(pages)
+        let mut removed = self.removed();
+        removed.insert(key.clone());
+        {
+            let mut state = self.lock();
+            state.removed = Some(removed.clone());
+            let before = state.session.len();
+            state.session.retain(|document| canonical(&document.url_string) != key);
+            if state.session.len() != before {
+                state.session_index = Some(Arc::new(CoreSearchIndex::build(state.session.clone())));
+            }
+        }
+        self.save_removed(&removed);
     }
 
     /// The latest searches with `engine`, newest first and each once whatever its case: the search text of the
@@ -697,6 +796,14 @@ impl CoreHistoryStore {
         let scheme = f::url_scheme(&url_string).map(|scheme| f::lowercased(&scheme));
         if !matches!(scheme.as_deref(), Some("https" | "http")) {
             return;
+        }
+        // A page visited again may be suggested again.
+        let key = canonical(&url_string);
+        if self.removed().contains(&key) {
+            let mut removed = self.removed();
+            removed.remove(&key);
+            self.lock().removed = Some(removed.clone());
+            self.save_removed(&removed);
         }
         let mut state = self.lock();
         let mut document = state
@@ -823,6 +930,44 @@ mod tests {
         let titles: Vec<String> = store.recent_suggestions(5).into_iter().map(|page| page.title).collect();
         assert_eq!(titles, ["Newer", "Older"]);
         drop(engine);
+        let _ = fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_removed_page_leaves_the_suggestions_until_it_is_visited_again() {
+        let directory = std::env::temp_dir().join(format!("openarc-removed-pages-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&directory);
+        fs::create_dir_all(&directory).unwrap();
+        let history = directory.join("History");
+        let engine = Connection::open(&history).unwrap();
+        engine
+            .execute_batch(
+                "CREATE TABLE urls (id INTEGER PRIMARY KEY, url TEXT, title TEXT, visit_count INTEGER,
+                    typed_count INTEGER, last_visit_time INTEGER, hidden INTEGER DEFAULT 0);
+                INSERT INTO urls (url, title, visit_count, typed_count, last_visit_time)
+                    VALUES ('https://example.com/kept', 'Example kept', 1, 0, 13300000000000000),
+                           ('https://example.com/gone', 'Example gone', 1, 0, 13300000000000001);",
+            )
+            .unwrap();
+        drop(engine);
+        let paths = vec![directory.to_string_lossy().into_owned()];
+        let store = CoreHistoryStore::new(paths.clone());
+        store.note_visit("Session page".into(), "https://session.example/page".into());
+        let urls = |pages: Vec<CoreHistorySuggestion>| -> Vec<String> {
+            pages.into_iter().map(|page| page.url_string).collect()
+        };
+        assert_eq!(urls(store.recent_suggestions(5)).len(), 3);
+        store.remove_page("https://example.com/gone".into());
+        store.remove_page("https://session.example/page".into());
+        assert_eq!(urls(store.recent_suggestions(5)), ["https://example.com/kept"]);
+        assert_eq!(urls(store.suggestions("example".into(), 5, None)), ["https://example.com/kept"]);
+        assert!(store.suggestions("session".into(), 5, None).is_empty());
+        // Kept in the profile, so the next launch still leaves them out.
+        let again = CoreHistoryStore::new(paths);
+        assert_eq!(urls(again.recent_suggestions(5)), ["https://example.com/kept"]);
+        // A visit brings a page back.
+        again.note_visit("Example gone".into(), "https://example.com/gone".into());
+        assert!(urls(again.recent_suggestions(5)).contains(&"https://example.com/gone".to_owned()));
         let _ = fs::remove_dir_all(&directory);
     }
 

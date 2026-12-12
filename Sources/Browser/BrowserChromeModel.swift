@@ -5614,6 +5614,11 @@ enum BrowserWindowMode: Equatable {
                 self?.recentSearches(maximumCount: maximumCount) ?? []
             }
         }
+        if !isIncognito {
+            model.removeSuggestionHandler = { [weak self] suggestion in
+                self?.historyStore.removePage(urlString: suggestion.resolvedURLString)
+            }
+        }
         return model
     }
 

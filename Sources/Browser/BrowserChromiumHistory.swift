@@ -27,6 +27,8 @@ protocol BrowserHistorySearching {
     func noteVisit(title: String, urlString: String)
     /// The engine's saved icons of these pages, by address; pages without one are left out.
     func pageIcons(for urlStrings: [String]) -> [String: Data]
+    /// Takes a page out of the command bar's suggestions until it is visited again.
+    func removePage(urlString: String)
     /// Visited pages with their visit counts and times, for agents: the best
     /// matches of `query`, or the latest pages when it is empty.
     func pages(matching query: String, maximumCount: Int) -> [BrowserSearchDocument]
@@ -49,6 +51,7 @@ extension BrowserHistorySearching {
 }
 
 extension BrowserHistorySearching {
+    func removePage(urlString _: String) {}
     func pages(matching _: String, maximumCount _: Int) -> [BrowserSearchDocument] { [] }
     func noteVisit(title _: String, urlString _: String) {}
     func recentSuggestions(maximumCount _: Int) -> [BrowserCommandSuggestion] { [] }
@@ -126,6 +129,10 @@ final class BrowserChromiumHistoryStore: BrowserHistorySearching, Sendable {
 
     func noteVisit(title: String, urlString: String) {
         core.noteVisit(title: title, urlString: urlString)
+    }
+
+    func removePage(urlString: String) {
+        core.removePage(urlString: urlString)
     }
 
     func pages(matching query: String, maximumCount: Int) -> [BrowserSearchDocument] {

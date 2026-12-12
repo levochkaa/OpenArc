@@ -295,6 +295,8 @@ struct BrowserCommandBarAnswer: Equatable {
     var searchEngineChoice: (current: () -> BrowserSearchEngine, select: (BrowserSearchEngine) -> Void)?
     /// The person's latest searches with the search engine, newest first.
     var recentSearchesProvider: (Int) -> [String] = { _ in [] }
+    /// Takes a visited page out of the history's suggestions, for Shift-Delete or a row's ×; nil offers neither.
+    var removeSuggestionHandler: ((BrowserCommandSuggestion) -> Void)?
 
     /// The person moved to the selected suggestion; until then the field only
     /// completes what was typed and never replaces it.
@@ -346,6 +348,31 @@ struct BrowserCommandBarAnswer: Equatable {
 
     var selectedSuggestionID: String? {
         selectedSuggestion?.id
+    }
+
+    /// A visited page can leave the suggestions; open tabs, bookmarks, searches and commands cannot.
+    func canRemoveSuggestion(_ suggestion: BrowserCommandSuggestion) -> Bool {
+        removeSuggestionHandler != nil && suggestion.kind == .history && !suggestion.isAction
+            && !suggestion.resolvedURLString.isEmpty
+    }
+
+    /// Removes the row and its page from the history's suggestions; the selection stays at its place.
+    @discardableResult func removeSuggestion(id: String) -> Bool {
+        guard let index = suggestions.firstIndex(where: { $0.id == id }), canRemoveSuggestion(suggestions[index])
+        else { return false }
+        let removed = suggestions.remove(at: index)
+        removeSuggestionHandler?(removed)
+        if let selected = selectedSuggestionIndex {
+            selectedSuggestionIndex = suggestions.isEmpty ? nil : min(selected > index ? selected - 1 : selected,
+                                                                      suggestions.count - 1)
+        }
+        return true
+    }
+
+    /// Shift-Delete over a selected visited page.
+    @discardableResult func removeSelectedSuggestion() -> Bool {
+        guard let selectedSuggestion else { return false }
+        return removeSuggestion(id: selectedSuggestion.id)
     }
 
     /// The site Tab would search, offered at the end of the field.

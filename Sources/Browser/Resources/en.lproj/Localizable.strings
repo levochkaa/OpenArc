@@ -103,6 +103,7 @@
 "browser.settings.agent_approvals_forget" = "Forget";
 "browser.agent.signin_deny" = "Don't Allow";
 "browser.command_bar.switch_to_tab" = "Switch to Tab";
+"browser.command_bar.remove_suggestion" = "Remove from Suggestions";
 "browser.onboarding.welcome_title" = "The browser you loved, still open.";
 "browser.onboarding.welcome_subtitle" = "Bring your Spaces, pinned tabs and sign-ins over, set the sidebar your way, and keep browsing.";
 "browser.onboarding.get_started" = "Set Up OpenArc";

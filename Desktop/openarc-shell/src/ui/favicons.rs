@@ -69,6 +69,13 @@ pub fn history_suggestions(query: &str, maximum: u32) -> Vec<openarc_core::searc
     store.suggestions(query.to_owned(), maximum, Some(openarc_core::web::search_engine::search_results_prefix(engine)))
 }
 
+/// Takes a visited page out of the command bar's suggestions until it is visited again (Shift-Delete, a row's ×).
+pub fn remove_history_page(url: &str) {
+    if let Some(store) = STORE.get() {
+        store.remove_page(url.to_owned());
+    }
+}
+
 /// The latest searches with the search engine, newest first, for the menu on the command bar's magnifier.
 pub fn recent_searches(maximum: u32) -> Vec<String> {
     let Some(store) = STORE.get() else { return Vec::new() };

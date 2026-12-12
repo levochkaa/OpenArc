@@ -156,6 +156,8 @@ pub enum CommandBarEvent {
     ConfirmedWithInstantLinks(Suggestion),
     /// A click on an answer that opens a page: its own, or a search for the typed text.
     OpenAnswer(Option<String>),
+    /// Shift-Delete or a row's × took a visited page out of the list: the history's suggestions leave it out too.
+    RemovedSuggestion(Suggestion),
     Dismissed,
 }
 
@@ -494,6 +496,28 @@ impl CommandBar {
             .ceil()
     }
 
+    /// Whether the row can leave the suggestions: a visited page can, open tabs, bookmarks, searches and commands
+    /// cannot, as the Mac app's `canRemoveSuggestion`.
+    pub fn removable(suggestion: &Suggestion) -> bool {
+        matches!(suggestion, Suggestion::Open { kind: OpenKind::History, url, .. } if !url.is_empty())
+    }
+
+    /// Takes the row out of the list and tells the window, which leaves its page out of the history's suggestions;
+    /// the selection stays at its place.
+    fn remove(&mut self, index: usize, cx: &mut Context<Self>) -> bool {
+        if !self.suggestions.get(index).is_some_and(Self::removable) {
+            return false;
+        }
+        let removed = self.suggestions.remove(index);
+        if self.selected > index {
+            self.selected -= 1;
+        }
+        self.selected = self.selected.min(self.suggestions.len().saturating_sub(1));
+        cx.emit(CommandBarEvent::RemovedSuggestion(removed));
+        cx.notify();
+        true
+    }
+
     fn confirm(&mut self, cx: &mut Context<Self>) {
         if self.answer_selected && self.answer.is_some() {
             self.activate_answer(cx);
@@ -671,6 +695,9 @@ impl CommandBar {
         };
         let glyph = symbol(symbol_name, 14., Weight::Regular);
         let arrow = symbol("arrow.right", 13., Weight::Medium);
+        let removable = Self::removable(suggestion);
+        let group: gpui::SharedString = format!("browser.command.suggestion-row.{index}").into();
+        let cross = symbol("xmark", 11., Weight::Semibold);
         // The row's detail, which AppKit gives as its help.
         let help = match suggestion {
             Suggestion::Open { detail, .. } | Suggestion::Note { detail, .. } => detail.clone(),
@@ -690,11 +717,39 @@ impl CommandBar {
             .rounded(px(6.))
             .when(selected, |row| row.bg(self.selection))
             .when(!selected, |row| row.hover(|style| style.bg(theme.command_bar_suggestion_selected)))
+            .group(group.clone())
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.selected = index;
                 this.answer_selected = false;
                 this.confirm(cx);
             }))
+            // A visited page's ×, at the row's end on the selected row and under the pointer.
+            .when(removable, |row| {
+                let ink = if selected { white } else { theme.command_bar_row_icon };
+                row.child(
+                    div()
+                        .id(("suggestion-remove", index))
+                        .role(Role::Button)
+                        .accessibility_id("browser.command.suggestion.remove")
+                        .aria_label(crate::ui::settings::strings::t("browser.command_bar.remove_suggestion"))
+                        .absolute()
+                        .right(px(10.))
+                        .top((ROW_HEIGHT - px(24.)) / 2.)
+                        .size(px(24.))
+                        .rounded(px(6.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .when(!selected, |cross| cross.opacity(0.).group_hover(group.clone(), |style| style.opacity(1.)))
+                        .hover(|style| style.bg(gpui::Rgba { a: 0.15, ..ink }))
+                        .child(svg().path(cross.path).w(cross.size.width).h(cross.size.height).text_color(ink))
+                        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.remove(index, cx);
+                        })),
+                )
+            })
             // A command sits on a tile, white on the selected row.
             .when(tiled, |row| {
                 row.child(
@@ -1206,6 +1261,12 @@ impl Render for CommandBar {
             .capture_action(cx.listener(|this, _: &text_input::OpenLine, _, cx| {
                 this.confirm(cx);
                 cx.stop_propagation();
+            }))
+            // Shift-Delete over a selected visited page takes it out of the suggestions, before the field deletes.
+            .capture_action(cx.listener(|this, _: &text_input::Backspace, window, cx| {
+                if window.modifiers().shift && !this.answer_selected() && this.remove(this.selected, cx) {
+                    cx.stop_propagation();
+                }
             }))
             .on_action(cx.listener(|this, _: &SelectPreviousSuggestion, _, cx| this.select(-1, cx)))
             .on_action(cx.listener(|this, _: &SelectNextSuggestion, _, cx| this.select(1, cx)))

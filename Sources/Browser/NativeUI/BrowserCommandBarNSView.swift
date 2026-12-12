@@ -345,6 +345,11 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
             return true
         case #selector(NSResponder.deleteBackward(_:)):
             guard !textView.hasMarkedText() else { return false }
+            // Shift-Delete takes the selected visited page out of the suggestions.
+            if NSApp.currentEvent?.modifierFlags.contains(.shift) == true, model.removeSelectedSuggestion() {
+                refresh()
+                return true
+            }
             if textView.string.isEmpty, model.endSiteSearch(restoringQuery: true) {
                 refresh()
                 return true
@@ -577,6 +582,12 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
         if let url = suggestion.faviconURL, faviconCache.image(for: url) == nil {
             Task { [faviconCache] in await faviconCache.loadImageIfNeeded(from: url) }
         }
+        view.onRemove = model.canRemoveSuggestion(suggestion)
+            ? { [weak self] in
+                guard let self, model.removeSuggestion(id: suggestion.id) else { return }
+                refresh()
+            }
+            : nil
         view.update(
             suggestion: suggestion,
             selected: model.selectedSuggestionID == suggestion.id,
