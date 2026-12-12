@@ -2,6 +2,7 @@
 // the Mac app's `BrowserBookmarkEditor` asks.
 
 #import <Cocoa/Cocoa.h>
+#import "openarc_native_alert_mac.h"
 
 static NSString* Text(const char* text) {
   return text ? [NSString stringWithUTF8String:text] ?: @"" : @"";
@@ -54,7 +55,7 @@ char* oa_native_bookmark_editor(const char* title,
   [grid columnAtIndex:0].xPlacement = NSGridCellPlacementTrailing;
   grid.frame = (NSRect){NSZeroPoint, grid.fittingSize};
 
-  NSAlert* alert = [[NSAlert alloc] init];
+  OAAlert* alert = [[OAAlert alloc] init];
   alert.messageText = Text(title);
   alert.accessoryView = grid;
   [alert addButtonWithTitle:words[4]];

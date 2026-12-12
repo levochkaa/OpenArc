@@ -1132,6 +1132,8 @@ impl NoteEditor {
                         confirm: "Delete",
                         cancel: "Cancel",
                         suppression: None,
+                        icon: Some("trash"),
+                        destructive: true,
                     };
                     if crate::ui::dialogs::confirm(cx, &question).await.0 {
                         this.update(cx, |_, cx| cx.emit(NoteEditorEvent::Delete)).ok();

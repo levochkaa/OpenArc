@@ -639,6 +639,8 @@ impl WebApp {
                 confirm: &confirm,
                 cancel: &cancel,
                 suppression: None,
+                icon: Some("trash"),
+                destructive: true,
             };
             if crate::ui::dialogs::confirm(cx, &question).await.0 && openarc_native::move_to_trash(&bundle) {
                 // Windows and Linux: its Start menu shortcut or desktop entry goes with it.

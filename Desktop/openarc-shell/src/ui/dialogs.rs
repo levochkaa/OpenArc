@@ -1,10 +1,10 @@
-//! Alerts and questions over a window: on macOS the system's alerts and sheets (`openarc_native`), on Windows and
-//! Linux the shell's own, drawn in a pop-up window over the browser window as the platform draws its dialogs
-//! (Windows 11's content dialog: the title and text over a footer of equal buttons, the default one in the accent
-//! color; GNOME's alert dialog: centered text over a row of buttons, the suggested one last). A page there is a child
-//! window that covers whatever GPUI draws in the window, so nothing drawn in the window itself could show over it.
-//! While one is up the window under it takes no clicks, as a sheet keeps them; Return chooses the default button and
-//! Escape cancels.
+//! Alerts and questions over a window, in OpenArc's own card (the AppKit interface's `BrowserAlert`): on macOS the
+//! native shim's `OAAlert`, a sheet on the window; on Windows and Linux the shell's own, drawn in a pop-up window over
+//! the browser window: a 450-point card, an optional icon tile, a bold title over the message and any fields, and the
+//! buttons at the bottom trailing corner, the default one last (blue, or red when it deletes) with a Return key drawn
+//! after its title and the cancel one with an Esc key. A page there is a child window that covers whatever GPUI draws
+//! in the window, so nothing drawn in the window itself could show over it. While one is up the window under it takes
+//! no clicks, as a sheet keeps them; Return chooses the default button and Escape cancels.
 //!
 //! [`install`] also routes GPUI's own `Window::prompt` here on Windows and Linux, where GPUI would draw the question
 //! inside the window (Linux) or show a task dialog titled "Info" (Windows).
@@ -244,6 +244,8 @@ pub async fn confirm(cx: &mut AsyncWindowContext, question: &openarc_native::Con
             cancel: Some(buttons.len() - 1),
             buttons,
             suppression: question.suppression.map(str::to_owned),
+            icon: question.icon.map(str::to_owned),
+            destructive: question.destructive,
             ..imp::Request::default()
         };
         let answer = imp::ask(cx, request).await;
@@ -580,6 +582,10 @@ mod imp {
         pub cancel: Option<usize>,
         /// A "don't ask again" box with this label.
         pub suppression: Option<String>,
+        /// A symbol in a tile over the title (an SF Symbol name).
+        pub icon: Option<String>,
+        /// The default button is red: the answer deletes something.
+        pub destructive: bool,
     }
 
     pub(super) struct Answer {
@@ -591,25 +597,19 @@ mod imp {
         pub suppressed: bool,
     }
 
-    /// How the platform draws its dialogs.
+    /// How the platform draws its dialogs, for the shell's other sheets ([`crate::ui::page_sheets`]); the alerts
+    /// draw OpenArc's own card ([`Look`]).
     #[derive(Clone, Copy)]
     pub(crate) struct Style {
-        pub width: f32,
-        pub padding: f32,
         pub title_size: f32,
-        pub title_line: f32,
         pub title_weight: FontWeight,
         pub text_size: f32,
-        pub text_line: f32,
-        /// Between the title and the message.
-        pub gap: f32,
         pub field_height: f32,
         pub field_radius: f32,
         pub button_height: f32,
         pub button_radius: f32,
         pub button_gap: f32,
         pub radius: f32,
-        pub centered: bool,
         /// Windows: a footer of its own color under the text.
         pub footer: Option<Rgba>,
         pub background: Rgba,
@@ -634,21 +634,15 @@ mod imp {
         pub(crate) fn new(dark: bool) -> Self {
             if cfg!(target_os = "windows") {
                 Self {
-                    width: 420.,
-                    padding: 24.,
                     title_size: 20.,
-                    title_line: 28.,
                     title_weight: FontWeight::SEMIBOLD,
                     text_size: 14.,
-                    text_line: 20.,
-                    gap: 12.,
                     field_height: 32.,
                     field_radius: 4.,
                     button_height: 32.,
                     button_radius: 4.,
                     button_gap: 8.,
                     radius: 8.,
-                    centered: false,
                     footer: Some(if dark { rgba(0x202020, 1.) } else { rgba(0xf3f3f3, 1.) }),
                     background: if dark { rgba(0x2b2b2b, 1.) } else { rgba(0xffffff, 1.) },
                     border: if dark { rgba(0x000000, 0.4) } else { rgba(0x000000, 0.12) },
@@ -663,21 +657,15 @@ mod imp {
                 }
             } else {
                 Self {
-                    width: 372.,
-                    padding: 24.,
                     title_size: 18.,
-                    title_line: 24.,
                     title_weight: FontWeight::BOLD,
                     text_size: 14.,
-                    text_line: 20.,
-                    gap: 10.,
                     field_height: 36.,
                     field_radius: 6.,
                     button_height: 36.,
                     button_radius: 8.,
                     button_gap: 12.,
                     radius: 12.,
-                    centered: true,
                     footer: None,
                     background: if dark { rgba(0x383838, 1.) } else { rgba(0xffffff, 1.) },
                     border: if dark { rgba(0x000000, 0.5) } else { rgba(0x000000, 0.14) },
@@ -692,6 +680,117 @@ mod imp {
                 }
             }
         }
+    }
+
+    /// The alerts' own look, the same on every system and as the Mac's (`BrowserAlert`): a 450-point card, the
+    /// text column inset 38, an optional icon tile, a bold title, the message, fields, and the buttons 28 points from
+    /// the bottom trailing corner, the default last and showing a Return key, the cancel one an Esc key.
+    #[derive(Clone, Copy)]
+    struct Look {
+        background: Rgba,
+        title: Rgba,
+        message: Rgba,
+        tile: Rgba,
+        symbol: Rgba,
+        secondary_fill: Rgba,
+        secondary_border: Rgba,
+        secondary_shadow: Rgba,
+        secondary_text: Rgba,
+        escape_fill: Rgba,
+        escape_text: Rgba,
+        primary_ring: Rgba,
+        primary_shadow: Rgba,
+        field_fill: Rgba,
+        field_border: Rgba,
+        dark: bool,
+    }
+
+    const WIDTH: f32 = 450.;
+    const INSET: f32 = 38.;
+    const ICON: f32 = 62.;
+    const ICON_RADIUS: f32 = 13.;
+    const SYMBOL: f32 = 26.;
+    const ICON_TITLE: f32 = 17.;
+    const TITLE_MESSAGE: f32 = 16.;
+    const TITLE_FIELD: f32 = 24.;
+    const MESSAGE_BUTTONS: f32 = 38.;
+    const FIELD_BUTTONS: f32 = 22.;
+    const TITLE_SIZE: f32 = 17.;
+    const TITLE_LINE: f32 = 21.;
+    const TEXT_SIZE: f32 = 14.;
+    const TEXT_LINE: f32 = 17.;
+    const FIELD_HEIGHT: f32 = 36.;
+    const FIELD_RADIUS: f32 = 5.;
+    const FIELD_INSET: f32 = 8.;
+    const BUTTON_INSET: f32 = 28.;
+    const BUTTON_GAP: f32 = 8.;
+    const BUTTON_HEIGHT: f32 = 36.;
+    const BUTTON_RADIUS: f32 = 6.;
+    const BUTTON_PADDING: f32 = 12.;
+    const BUTTON_TEXT: f32 = 13.;
+    const HINT_GAP: f32 = 8.;
+    const HINT_RADIUS: f32 = 4.;
+    const CHECK_ROW: f32 = 20.;
+    /// The card's corner where the system leaves it to the window (Linux; Windows rounds the window itself).
+    const RADIUS: f32 = 26.;
+    const PRIMARY: u32 = 0x3139fb;
+    const DESTRUCTIVE: u32 = 0xf53714;
+
+    impl Look {
+        fn new(dark: bool) -> Self {
+            let pick = |light: Rgba, night: Rgba| if dark { night } else { light };
+            Self {
+                background: pick(rgba(0xfafbff, 1.), rgba(0x151c30, 1.)),
+                title: pick(rgba(0x181b1f, 1.), rgba(0xffffff, 1.)),
+                message: pick(rgba(0x434860, 1.), rgba(0xb8bac5, 1.)),
+                tile: pick(rgba(0x10134d, 0.1), rgba(0xc3c2fd, 0.2)),
+                symbol: pick(rgba(0x181b1f, 1.), rgba(0xffffff, 1.)),
+                secondary_fill: pick(rgba(0xffffff, 1.), rgba(0x302f63, 1.)),
+                secondary_border: pick(rgba(0xdbdbdb, 1.), rgba(0x6362ae, 1.)),
+                secondary_shadow: pick(rgba(0xe2e2e2, 1.), rgba(0x000000, 0.)),
+                secondary_text: pick(rgba(0x171717, 1.), rgba(0xebebf0, 1.)),
+                escape_fill: pick(rgba(0x000000, 0.1), rgba(0xc7c0d7, 0.2)),
+                escape_text: pick(rgba(0x727272, 1.), rgba(0xb7b7e0, 1.)),
+                primary_ring: pick(rgba(0xffffff, 0.), rgba(0xffffff, 0.2)),
+                primary_shadow: pick(rgba(0x3438b2, 1.), rgba(0x5a61fc, 0.5)),
+                field_fill: pick(rgba(0xffffff, 1.), rgba(0xffffff, 0.15)),
+                field_border: pick(rgba(0xdbdbdb, 1.), rgba(0xffffff, 0.3)),
+                dark,
+            }
+        }
+    }
+
+    /// `fill` with `amount` of `over` laid on it, as a hover or press darkens or lightens a button.
+    fn blend(fill: Rgba, over: Rgba, amount: f32) -> Rgba {
+        let mix = |a: f32, b: f32| a + (b - a) * amount;
+        Rgba { r: mix(fill.r, over.r), g: mix(fill.g, over.g), b: mix(fill.b, over.b), a: fill.a }
+    }
+
+    /// The card's height for `request`, as its layout stacks it.
+    fn card_height(request: &Request, window: &mut Window) -> f32 {
+        let width = WIDTH - INSET * 2.;
+        let title = lines(&request.title, TITLE_SIZE, FontWeight::BOLD, width, window).max(1) as f32;
+        let message = lines(&request.message, TEXT_SIZE, FontWeight::NORMAL, width, window) as f32;
+        let mut height = INSET + if request.icon.is_some() { ICON + ICON_TITLE } else { ICON_TITLE };
+        height += title * TITLE_LINE;
+        if message > 0. {
+            height += TITLE_MESSAGE + message * TEXT_LINE;
+        }
+        let mut gap = MESSAGE_BUTTONS;
+        if request.field.is_some() {
+            height += if message > 0. { TITLE_MESSAGE } else { TITLE_FIELD } + FIELD_HEIGHT;
+            gap = FIELD_BUTTONS;
+        }
+        if request.password.is_some() {
+            height += BUTTON_GAP + FIELD_HEIGHT;
+        }
+        for check in [&request.reveal, &request.suppression] {
+            if check.is_some() {
+                height += TITLE_MESSAGE + CHECK_ROW;
+                gap = FIELD_BUTTONS;
+            }
+        }
+        height + gap + BUTTON_HEIGHT + BUTTON_INSET
     }
 
     fn lines(text: &str, size: f32, weight: FontWeight, width: f32, window: &mut Window) -> usize {
@@ -716,7 +815,7 @@ mod imp {
     /// The dialog's pop-up window.
     pub(super) struct DialogView {
         request: Rc<Request>,
-        style: Style,
+        look: Look,
         field: Option<Entity<TextInput>>,
         password: Option<Entity<TextInput>>,
         suppressed: bool,
@@ -724,6 +823,7 @@ mod imp {
         focus: FocusHandle,
         answer: Option<async_channel::Sender<Answer>>,
         hovered: Option<usize>,
+        pressed: Option<usize>,
         _subscriptions: Vec<gpui::Subscription>,
     }
 
@@ -769,27 +869,113 @@ mod imp {
         }
 
         fn button(&self, index: usize, label: &str, cx: &mut Context<Self>) -> impl IntoElement {
-            let style = self.style;
+            let look = self.look;
+            let request = &self.request;
             let default = index == 0;
-            let hovered = self.hovered == Some(index);
-            let (fill, color) = if default { (style.accent, style.accent_text) } else { (style.button, style.text) };
-            let fill = if hovered { Rgba { a: fill.a * 0.9, ..fill } } else { fill };
+            let cancel = request.cancel == Some(index) && request.buttons.len() > 1;
+            let white = rgba(0xffffff, 1.);
+            let (fill, text, border, shadow) = if default && request.destructive {
+                (rgba(DESTRUCTIVE, 1.), white, None, rgba(0xb4250a, 0.3))
+            } else if default {
+                (rgba(PRIMARY, 1.), white, Some(look.primary_ring), look.primary_shadow)
+            } else {
+                (look.secondary_fill, look.secondary_text, Some(look.secondary_border), look.secondary_shadow)
+            };
+            let secondary = !default;
+            let fill = if self.pressed == Some(index) {
+                blend(fill, rgba(0x000000, 1.), if secondary { 0.1 } else { 0.15 })
+            } else if self.hovered == Some(index) {
+                let over = if secondary && look.dark { rgba(0xffffff, 1.) } else { rgba(0x000000, 1.) };
+                blend(fill, over, 0.1)
+            } else {
+                fill
+            };
+            let hint = if default {
+                let glyph = crate::ui::symbols::symbol("drawn.return", 10., crate::ui::symbols::Weight::Semibold);
+                Some(
+                    div()
+                        .flex_none()
+                        .w(px(29.))
+                        .h(px(21.))
+                        .rounded(px(HINT_RADIUS + 1.))
+                        .border_2()
+                        .border_color(rgba(0xffffff, 0.2))
+                        .bg(rgba(0xffffff, 0.1))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(
+                            gpui::svg()
+                                .path(glyph.path)
+                                .w(glyph.size.width)
+                                .h(glyph.size.height)
+                                .text_color(rgba(0xffffff, 0.9)),
+                        )
+                        .into_any_element(),
+                )
+            } else if cancel {
+                Some(
+                    div()
+                        .flex_none()
+                        .w(px(35.))
+                        .h(px(20.))
+                        .rounded(px(HINT_RADIUS))
+                        .bg(look.escape_fill)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(look.escape_text)
+                        .child("ESC")
+                        .into_any_element(),
+                )
+            } else {
+                None
+            };
             div()
                 .id(("dialog-button", index))
-                .flex_1()
-                .h(px(style.button_height))
+                .flex_none()
+                .h(px(BUTTON_HEIGHT))
+                .pl(px(BUTTON_PADDING))
+                // The Return key's ring stands a point past its chip.
+                .pr(px(if default { BUTTON_PADDING - 1. } else { BUTTON_PADDING }))
                 .flex()
+                .flex_row()
                 .items_center()
-                .justify_center()
-                .rounded(px(style.button_radius))
+                .gap(px(if default { HINT_GAP - 1. } else { HINT_GAP }))
+                .rounded(px(BUTTON_RADIUS))
                 .bg(fill)
-                .when(!default, |button| button.border_1().border_color(style.button_border))
-                .text_size(px(style.text_size))
-                .font_weight(if cfg!(target_os = "linux") { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
-                .text_color(color)
+                .when_some(border.filter(|border| border.a > 0.), |button, border| {
+                    button.border_1().border_color(border)
+                })
+                .when(shadow.a > 0., |button| {
+                    button.shadow(vec![gpui::BoxShadow {
+                        color: shadow.into(),
+                        offset: gpui::point(px(0.), px(2.)),
+                        blur_radius: px(0.),
+                        spread_radius: px(0.),
+                        inset: false,
+                    }])
+                })
+                .text_size(px(BUTTON_TEXT))
+                .line_height(px(16.))
+                .text_color(text)
                 .child(label.to_owned())
+                .children(hint)
                 .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                     this.hovered = hovered.then_some(index).or(this.hovered.filter(|&shown| shown != index));
+                    if !hovered {
+                        this.pressed = this.pressed.filter(|&held| held != index);
+                    }
+                    cx.notify();
+                }))
+                .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, _, cx| {
+                    this.pressed = Some(index);
+                    cx.notify();
+                }))
+                .on_mouse_up(MouseButton::Left, cx.listener(move |this, _, _, cx| {
+                    this.pressed = None;
                     cx.notify();
                 }))
                 .on_click(cx.listener(move |this, _, window, cx| this.finish(Some(index), window, cx)))
@@ -804,60 +990,57 @@ mod imp {
 
     impl Render for DialogView {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-            let style = self.style;
+            let look = self.look;
             let request = self.request.clone();
-            let mut buttons: Vec<gpui::AnyElement> = request
+            // Right to left in the order added: the default at the trailing edge.
+            let buttons: Vec<gpui::AnyElement> = request
                 .buttons
                 .iter()
                 .enumerate()
+                .rev()
                 .map(|(index, label)| self.button(index, label, cx).into_any_element())
                 .collect();
-            if cfg!(target_os = "linux") {
-                // GNOME puts the suggested answer last.
-                buttons.reverse();
-            }
-            let buttons = div().flex().flex_row().gap(px(style.button_gap)).children(buttons);
             let boxed = |field: Entity<TextInput>, top: f32| {
                 div()
                     .mt(px(top))
-                    .h(px(style.field_height))
-                    .px(px(10.))
+                    .h(px(FIELD_HEIGHT))
+                    .px(px(FIELD_INSET))
                     .flex()
                     .items_center()
-                    .rounded(px(style.field_radius))
-                    .bg(style.field)
+                    .rounded(px(FIELD_RADIUS))
+                    .bg(look.field_fill)
                     .border_1()
-                    .border_color(style.field_border)
-                    .text_size(px(style.text_size))
+                    .border_color(look.field_border)
+                    .text_size(px(TEXT_SIZE))
                     .child(field)
             };
-            let field = self.field.clone().map(|field| boxed(field, 16.));
-            let password = self.password.clone().map(|field| boxed(field, 8.));
+            let field_top = if request.message.is_empty() { TITLE_FIELD } else { TITLE_MESSAGE };
+            let field = self.field.clone().map(|field| boxed(field, field_top));
+            let password = self.password.clone().map(|field| boxed(field, BUTTON_GAP));
             let check_box = |id: &'static str, label: String, ticked: bool| {
                 div()
                     .id(id)
-                    .mt(px(12.))
-                    .h(px(20.))
+                    .mt(px(TITLE_MESSAGE))
+                    .h(px(CHECK_ROW))
                     .flex()
                     .flex_row()
                     .items_center()
-                    .when(style.centered, |row| row.justify_center())
                     .gap(px(8.))
                     .child(
                         div()
                             .size(px(16.))
-                            .rounded(px(3.))
+                            .rounded(px(4.))
                             .border_1()
-                            .border_color(if ticked { style.accent } else { style.field_border })
-                            .bg(if ticked { style.accent } else { style.field })
+                            .border_color(if ticked { rgba(PRIMARY, 1.) } else { look.field_border })
+                            .bg(if ticked { rgba(PRIMARY, 1.) } else { look.field_fill })
                             .flex()
                             .items_center()
                             .justify_center()
                             .text_size(px(12.))
-                            .text_color(style.accent_text)
+                            .text_color(rgba(0xffffff, 1.))
                             .when(ticked, |check| check.child("✓")),
                     )
-                    .child(div().text_size(px(style.text_size)).text_color(style.text).child(label))
+                    .child(div().text_size(px(TEXT_SIZE)).text_color(look.message).child(label))
             };
             let reveal = request.reveal.clone().map(|label| {
                 check_box("dialog-reveal", label, self.revealed).on_click(cx.listener(|this, _, _, cx| {
@@ -878,28 +1061,42 @@ mod imp {
                     cx.notify();
                 }))
             });
+            let icon = request.icon.as_deref().map(|name| {
+                let symbol = crate::ui::symbols::symbol(name, SYMBOL, crate::ui::symbols::Weight::Regular);
+                div()
+                    .size(px(ICON))
+                    .mb(px(ICON_TITLE))
+                    .rounded(px(ICON_RADIUS))
+                    .bg(look.tile)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(gpui::svg().path(symbol.path).w(symbol.size.width).h(symbol.size.height).text_color(look.symbol))
+            });
+            let below_text = request.field.is_some() || request.reveal.is_some() || request.suppression.is_some();
             let text = div()
-                .p(px(style.padding))
+                .px(px(INSET))
+                .pt(px(if icon.is_some() { INSET } else { INSET + ICON_TITLE }))
                 .flex()
                 .flex_col()
-                .when(style.centered, |text| text.items_center().text_center())
+                .children(icon)
                 .child(
                     div()
                         .w_full()
-                        .text_size(px(style.title_size))
-                        .line_height(px(style.title_line))
-                        .font_weight(style.title_weight)
-                        .text_color(style.text)
+                        .text_size(px(TITLE_SIZE))
+                        .line_height(px(TITLE_LINE))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(look.title)
                         .child(request.title.clone()),
                 )
                 .when(!request.message.is_empty(), |text| {
                     text.child(
                         div()
                             .w_full()
-                            .mt(px(style.gap))
-                            .text_size(px(style.text_size))
-                            .line_height(px(style.text_line))
-                            .text_color(style.secondary)
+                            .mt(px(TITLE_MESSAGE))
+                            .text_size(px(TEXT_SIZE))
+                            .line_height(px(TEXT_LINE))
+                            .text_color(look.message)
                             .child(request.message.clone()),
                     )
                 })
@@ -907,10 +1104,15 @@ mod imp {
                 .children(password.map(|field| div().w_full().child(field)))
                 .children(reveal)
                 .children(suppression);
-            let footer = match style.footer {
-                Some(fill) => div().p(px(style.padding)).bg(fill).child(buttons),
-                None => div().px(px(style.padding)).pb(px(style.padding)).child(buttons),
-            };
+            let footer = div()
+                .mt(px(if below_text { FIELD_BUTTONS } else { MESSAGE_BUTTONS }))
+                .pr(px(BUTTON_INSET))
+                .pb(px(BUTTON_INSET))
+                .flex()
+                .flex_row()
+                .justify_end()
+                .gap(px(BUTTON_GAP))
+                .children(buttons);
             div()
                 .id("dialog")
                 .track_focus(&self.focus)
@@ -919,10 +1121,8 @@ mod imp {
                 .flex()
                 .flex_col()
                 .justify_between()
-                .bg(style.background)
-                .border_1()
-                .border_color(style.border)
-                .rounded(crate::platform::popup_card_corner(px(style.radius)))
+                .bg(look.background)
+                .rounded(crate::platform::popup_card_corner(px(RADIUS)))
                 .overflow_hidden()
                 .font_family(theme::ui_font_family())
                 .child(text)
@@ -934,33 +1134,10 @@ mod imp {
     fn open(window: &mut Window, request: Request, cx: &mut App) -> Option<async_channel::Receiver<Answer>> {
         let (sender, receiver) = async_channel::bounded(1);
         let dark = matches!(window.appearance(), gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark);
-        let style = Style::new(dark);
-        let inner = style.width - style.padding * 2.;
-        let title = lines(&request.title, style.title_size, style.title_weight, inner, window) as f32;
-        let message = lines(&request.message, style.text_size, FontWeight::NORMAL, inner, window) as f32;
-        let mut height = style.padding * 2. + title * style.title_line;
-        if message > 0. {
-            height += style.gap + message * style.text_line;
-        }
-        if request.field.is_some() {
-            height += 16. + style.field_height;
-        }
-        if request.password.is_some() {
-            height += 8. + style.field_height;
-        }
-        if request.reveal.is_some() {
-            height += 12. + 20.;
-        }
-        if request.suppression.is_some() {
-            height += 12. + 20.;
-        }
-        height += match style.footer {
-            Some(_) => style.padding * 2. + style.button_height,
-            None => style.padding + style.button_height,
-        };
-        height += 2.;
+        let look = Look::new(dark);
+        let height = card_height(&request, window);
         let bounds = window.bounds();
-        let card = size(px(style.width), px(height));
+        let card = size(px(WIDTH), px(height));
         let origin = gpui::point(
             bounds.origin.x + (bounds.size.width - card.width) / 2.,
             bounds.origin.y + ((bounds.size.height - card.height) / 2.).max(px(0.)),
@@ -996,10 +1173,10 @@ mod imp {
                     let mut field = TextInput::new(placeholder, cx);
                     field.set_text(value, selected, cx);
                     field.secure = secure;
-                    field.text_color = style.text.into();
-                    field.placeholder_color = style.secondary.into();
-                    field.cursor_color = style.text.into();
-                    field.selection_color = Rgba { a: 0.35, ..style.accent }.into();
+                    field.text_color = look.title.into();
+                    field.placeholder_color = look.message.into();
+                    field.cursor_color = look.title.into();
+                    field.selection_color = Rgba { a: 0.35, ..rgba(PRIMARY, 1.) }.into();
                     field
                 })
             };
@@ -1045,7 +1222,7 @@ mod imp {
                 .detach();
                 DialogView {
                     request,
-                    style,
+                    look,
                     field,
                     password,
                     suppressed: false,
@@ -1053,6 +1230,7 @@ mod imp {
                     focus,
                     answer: Some(sender),
                     hovered: None,
+                    pressed: None,
                     _subscriptions: subscriptions,
                 }
             })

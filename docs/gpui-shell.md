@@ -367,7 +367,7 @@ message hook, since Chrome's loop has no call for GPUI. Nothing of Helium's or u
 | Engines switched while running (WebKit, Ladybird beside a Chromium engine) | done | — | — |
 | Ladybird beside the Chromium engine, switched while running | done (in the app's process) | done (its own process, built natively; `windows_check.py`'s `ladybird-*` steps) | done (its own process, `linux_check.py`'s `ladybird-*` steps) |
 | Quit: pages close, the engine's loop ends, no helper left | done | done (closing the window) | done |
-| Context menus, dialogs, panels over pages | the system's (`NSMenu`, `NSAlert`) | the shell's pop-ups (Windows 11 look, acrylic menus) | the shell's pop-ups (GNOME look) |
+| Context menus, dialogs, panels over pages | the system's menus (`NSMenu`); alerts are OpenArc's cards as sheets (`OAAlert`, as `BrowserAlert`) | the shell's pop-ups (Windows 11 look, acrylic menus); alerts in OpenArc's card look | the shell's pop-ups (GNOME look); alerts in OpenArc's card look |
 
 Checked live on the Mac (cua-driver, isolated copy): the window opens with the saved session; ⌘T opens the command
 bar over the page; typed text resolves through the core; Return opens the page in a new tab; titles and loading

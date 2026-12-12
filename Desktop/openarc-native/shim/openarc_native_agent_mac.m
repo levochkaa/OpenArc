@@ -3,6 +3,7 @@
 // (`BrowserAgentCaller`, `BrowserAgentGate`).
 
 #import <AppKit/AppKit.h>
+#import "openarc_native_alert_mac.h"
 #import <Security/Security.h>
 
 #include <libproc.h>
@@ -137,7 +138,7 @@ void oa_agent_ask(const char* title,
       if (activate) {
         [NSApp activateIgnoringOtherApps:YES];
       }
-      NSAlert* alert = [[NSAlert alloc] init];
+      OAAlert* alert = [[OAAlert alloc] init];
       alert.messageText = message;
       alert.informativeText = information;
       if (path.length) {

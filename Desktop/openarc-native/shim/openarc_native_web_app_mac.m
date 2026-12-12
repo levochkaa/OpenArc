@@ -1,13 +1,13 @@
 // An installed site's own app (docs/gpui-shell.md): what its window asks of the system beyond GPUI.
 
 #import <Cocoa/Cocoa.h>
+#import "openarc_native_alert_mac.h"
 #import <CoreServices/CoreServices.h>
 #import <ImageIO/ImageIO.h>
 
 /// An informational sheet on `view`'s window with one button (a modal alert while another sheet is up).
 void oa_native_info_sheet(void* view, const char* title, const char* message, const char* button) {
-  NSAlert* alert = [[NSAlert alloc] init];
-  alert.alertStyle = NSAlertStyleInformational;
+  OAAlert* alert = [[OAAlert alloc] init];
   alert.messageText = [NSString stringWithUTF8String:title];
   alert.informativeText = [NSString stringWithUTF8String:message];
   [alert addButtonWithTitle:[NSString stringWithUTF8String:button]];
@@ -61,16 +61,13 @@ void oa_native_web_app_install_prompt(void* view,
                                       const char* placeholder,
                                       void (*done)(void* context, const char* name),
                                       void* context) {
-  NSAlert* alert = [[NSAlert alloc] init];
-  alert.alertStyle = NSAlertStyleInformational;
+  OAAlert* alert = [[OAAlert alloc] init];
   alert.messageText = [NSString stringWithUTF8String:title];
   alert.informativeText = [NSString stringWithUTF8String:message];
   [alert addButtonWithTitle:[NSString stringWithUTF8String:install]];
   [alert addButtonWithTitle:[NSString stringWithUTF8String:cancel]];
-  NSTextField* field = [NSTextField textFieldWithString:[NSString stringWithUTF8String:name]];
-  field.placeholderString = [NSString stringWithUTF8String:placeholder];
-  field.frame = NSMakeRect(0, 0, 320, 24);
-  [field selectText:nil];
+  NSTextField* field = [OAAlert textFieldWithValue:[NSString stringWithUTF8String:name]
+                                       placeholder:[NSString stringWithUTF8String:placeholder]];
   alert.accessoryView = field;
   void (^finish)(NSModalResponse) = ^(NSModalResponse response) {
     done(context, response == NSAlertFirstButtonReturn ? field.stringValue.UTF8String : NULL);

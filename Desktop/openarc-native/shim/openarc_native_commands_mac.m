@@ -2,6 +2,7 @@
 // Stay On Top, and the find pasteboard.
 
 #import <Cocoa/Cocoa.h>
+#import "openarc_native_alert_mac.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/runtime.h>
 
@@ -580,7 +581,7 @@ static void OpenArcRestoreDataShow(NSWindow* window) {
   if (index < 0 || self.window == nil) {
     return;
   }
-  NSAlert* alert = [[NSAlert alloc] init];
+  OAAlert* alert = [[OAAlert alloc] init];
   alert.messageText = [self.confirmFormat stringByReplacingOccurrencesOfString:@"%@"
                                                                     withString:self.dates.titleOfSelectedItem ?: @""];
   alert.informativeText = self.confirmDetail;
@@ -818,7 +819,7 @@ void oa_native_file_panel_sheet(void* view, bool multiple, const char* types, co
 
 /// An informational alert as a sheet over the window holding `view`, with OK.
 void oa_native_alert_sheet(void* view, const char* title, const char* message) {
-  NSAlert* alert = [[NSAlert alloc] init];
+  OAAlert* alert = [[OAAlert alloc] init];
   alert.messageText = @(title ?: "");
   alert.informativeText = @(message ?: "");
   NSWindow* window = OpenArcCommandsWindow(view);

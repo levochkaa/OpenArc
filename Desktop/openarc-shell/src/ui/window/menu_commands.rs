@@ -631,6 +631,8 @@ impl BrowserWindow {
                 confirm: &title,
                 cancel: &cancel,
                 suppression: None,
+                icon: Some("archivebox"),
+                destructive: true,
             };
             if !crate::ui::dialogs::confirm(cx, &question).await.0 {
                 return;

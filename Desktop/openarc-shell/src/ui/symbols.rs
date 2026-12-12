@@ -86,6 +86,10 @@ fn drawn(name: &str) -> Option<Entry> {
         "drawn.blank" => {
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14"><rect width="14" height="14" fill-opacity="0"/></svg>"#
         }
+        // The Return key on an alert's default button: a hooked arrow pointing back.
+        "drawn.return" => {
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="13" height="11" viewBox="0 0 13 11"><path d="M10.8 0.5a0.8 0.8 0 0 1 0.8 0.8v4.3c0 1.6-0.9 2.5-2.4 2.5H3.4l1.4 1.4a0.75 0.75 0 0 1-1.06 1.06L0.95 7.8a0.75 0.75 0 0 1 0-1.06L3.74 3.95a0.75 0.75 0 0 1 1.06 1.06L3.4 6.4h5.8c0.6 0 0.8-0.2 0.8-0.8V1.3a0.8 0.8 0 0 1 0.8-0.8z"/></svg>"#
+        }
         "drawn.minus" => {
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14"><rect x="0" y="6" width="14" height="2" rx="1"/></svg>"#
         }
@@ -106,6 +110,7 @@ fn drawn(name: &str) -> Option<Entry> {
         "space.dot" => (8., 8.),
         "drawn.site-controls" => (16., 16.),
         "drawn.slash" => (4., 15.),
+        "drawn.return" => (13., 11.),
         _ => (14., 14.),
     };
     Some(Entry { svg: svg.as_bytes().to_vec(), size: size(px(width), px(height)) })

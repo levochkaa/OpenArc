@@ -269,6 +269,8 @@ mod ffi {
             confirm: *const std::ffi::c_char,
             cancel: *const std::ffi::c_char,
             suppression: *const std::ffi::c_char,
+            icon: *const std::ffi::c_char,
+            destructive: bool,
             done: extern "C" fn(*mut c_void, bool, bool),
             context: *mut c_void,
         );
@@ -1740,6 +1742,10 @@ pub struct Confirmation<'a> {
     pub cancel: &'a str,
     /// The box that stops the question for good, when there is one.
     pub suppression: Option<&'a str>,
+    /// The symbol in the tile over the title (an SF Symbol name), when the question has one.
+    pub icon: Option<&'a str>,
+    /// The confirming button is red: the answer deletes something.
+    pub destructive: bool,
 }
 
 /// macOS: a warning sheet on `view`'s window (a modal alert while another sheet is up); `done` gets whether the
@@ -1766,6 +1772,7 @@ pub unsafe fn confirm_sheet(
         let (title, message, confirm, cancel) =
             (text(question.title), text(question.message), text(question.confirm), text(question.cancel));
         let suppression = question.suppression.map(text);
+        let icon = question.icon.map(text);
         let done: Box<Box<dyn FnOnce(bool, bool)>> = Box::new(Box::new(done));
         // SAFETY: the caller vouches for `view`; the strings live through the call, which copies them; the box
         // comes back once through `finish`.
@@ -1777,6 +1784,8 @@ pub unsafe fn confirm_sheet(
                 confirm.as_ptr(),
                 cancel.as_ptr(),
                 suppression.as_ref().map_or(std::ptr::null(), |value| value.as_ptr()),
+                icon.as_ref().map_or(std::ptr::null(), |value| value.as_ptr()),
+                question.destructive,
                 finish,
                 Box::into_raw(done).cast(),
             );

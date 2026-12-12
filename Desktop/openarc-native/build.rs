@@ -10,6 +10,7 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         cc::Build::new()
             .file("shim/openarc_native_mac.m")
+            .file("shim/openarc_native_alert_mac.m")
             .file("shim/openarc_native_page_tools_mac.m")
             .file("shim/openarc_native_pip_mac.m")
             .file("shim/openarc_native_windows_mac.m")

@@ -1335,6 +1335,10 @@ SCENARIO: list[dict] = [
     {"name": "favorite-rename", "menu": "browser.sidebar.tab.", "label": "Teal", "right_click": True,
      "choose": "Rename…", "settle": 1.0, "pointer": True},
     {"name": "favorite-renamed", "alert_text": "Sea", "settle": 1.0, "pointer": True},
+    # Archive ▸ Clear Archive… asks first in the alert card, the Archive's symbol in its tile, the red button showing
+    # Return and Cancel showing Esc; Escape answers Cancel.
+    {"name": "alert-clear-archive", "menubar_item": "Archive > Clear Archive…", "settle": 1.2},
+    {"name": "alert-clear-archive-cancelled", "keys": ["escape"], "settle": 1.0},
     # Sidebar drags with the real pointer, captured while held and after: a Today tab over the top quarter of a pinned
     # row shows the insertion line with its ring above it and lands there pinned (resting on a row's middle makes a
     # Split View in AppKit); another over a folder's row lights the folder and goes in at its top.

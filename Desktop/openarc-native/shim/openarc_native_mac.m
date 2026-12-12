@@ -1,6 +1,7 @@
 // The views a page sits in inside a GPUI window on macOS, for any engine.
 
 #import <Cocoa/Cocoa.h>
+#import "openarc_native_alert_mac.h"
 #import <ImageIO/ImageIO.h>
 #import <QuickLookThumbnailing/QuickLookThumbnailing.h>
 #import <Quartz/Quartz.h>
@@ -1537,13 +1538,17 @@ void oa_native_confirm_sheet(void* view,
                              const char* confirm,
                              const char* cancel,
                              const char* suppression,
+                             const char* icon,
+                             bool destructive,
                              void (*done)(void* context, bool confirmed, bool suppressed),
                              void* context) {
-  NSAlert* alert = [[NSAlert alloc] init];
-  alert.alertStyle = NSAlertStyleWarning;
+  OAAlert* alert = [[OAAlert alloc] init];
   alert.messageText = [NSString stringWithUTF8String:title];
   alert.informativeText = [NSString stringWithUTF8String:message];
-  [alert addButtonWithTitle:[NSString stringWithUTF8String:confirm]];
+  if (icon) {
+    alert.symbolName = [NSString stringWithUTF8String:icon];
+  }
+  [alert addButtonWithTitle:[NSString stringWithUTF8String:confirm]].hasDestructiveAction = destructive;
   // An empty second button leaves the alert with the first alone, as a message to acknowledge.
   if (cancel[0]) {
     [alert addButtonWithTitle:[NSString stringWithUTF8String:cancel]];
@@ -1585,13 +1590,12 @@ void oa_native_set_defaults_strings(const char* key, const char* lines) {
 /// or NULL when cancelled or left empty. The caller frees it with `oa_native_free`.
 char* oa_native_prompt(const char* title, const char* value) {
   @autoreleasepool {
-    NSTextField* field = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 320, 24)];
-    field.stringValue = [NSString stringWithUTF8String:value];
-    NSAlert* alert = [[NSAlert alloc] init];
+    NSTextField* field = [OAAlert textFieldWithValue:[NSString stringWithUTF8String:value] placeholder:@""];
+    OAAlert* alert = [[OAAlert alloc] init];
     alert.messageText = [NSString stringWithUTF8String:title];
     alert.accessoryView = field;
     [alert addButtonWithTitle:@"OK"];
-    [alert addButtonWithTitle:@"Cancel"];
+    [alert addCancelButtonWithTitle:@"Cancel"];
     alert.window.initialFirstResponder = field;
     if ([alert runModal] != NSAlertFirstButtonReturn) {
       return NULL;
@@ -1606,10 +1610,9 @@ char* oa_native_prompt(const char* title, const char* value) {
 char* oa_native_link_prompt(const char* title, const char* value, const char* placeholder, const char* confirm,
                             const char* remove, int32_t remove_last, int32_t* chosen) {
   @autoreleasepool {
-    NSTextField* field = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 280, 24)];
-    field.stringValue = [NSString stringWithUTF8String:value];
-    field.placeholderString = [NSString stringWithUTF8String:placeholder];
-    NSAlert* alert = [[NSAlert alloc] init];
+    NSTextField* field = [OAAlert textFieldWithValue:[NSString stringWithUTF8String:value]
+                                         placeholder:[NSString stringWithUTF8String:placeholder]];
+    OAAlert* alert = [[OAAlert alloc] init];
     alert.messageText = [NSString stringWithUTF8String:title];
     alert.accessoryView = field;
     // The buttons in order, each with what it answers: 0 confirms, 1 removes, 2 cancels. An empty `remove` leaves
@@ -1639,10 +1642,9 @@ char* oa_native_link_prompt(const char* title, const char* value, const char* pl
 /// typed, "" when left empty, or NULL when cancelled. The caller frees it with `oa_native_free`.
 char* oa_native_name_prompt(const char* title, const char* value, const char* placeholder, const char* confirm) {
   @autoreleasepool {
-    NSTextField* field = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 240, 22)];
-    field.stringValue = [NSString stringWithUTF8String:value];
-    field.placeholderString = [NSString stringWithUTF8String:placeholder];
-    NSAlert* alert = [[NSAlert alloc] init];
+    NSTextField* field = [OAAlert textFieldWithValue:[NSString stringWithUTF8String:value]
+                                         placeholder:[NSString stringWithUTF8String:placeholder]];
+    OAAlert* alert = [[OAAlert alloc] init];
     alert.messageText = [NSString stringWithUTF8String:title];
     alert.accessoryView = field;
     [alert addButtonWithTitle:[NSString stringWithUTF8String:confirm]];

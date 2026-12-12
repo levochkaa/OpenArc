@@ -2,6 +2,7 @@
 // pictures (its icon choices, other browsers' icons), the default browser, folders to choose and files to show.
 
 #import <Cocoa/Cocoa.h>
+#import "openarc_native_alert_mac.h"
 #import <Security/Security.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
@@ -246,7 +247,7 @@ void oa_settings_reveal(const char* path) {
 /// A modal alert with these buttons (a line each, the first the default): the index of the one pressed.
 int oa_settings_alert(const char* title, const char* message, const char* buttons) {
   @autoreleasepool {
-    NSAlert* alert = [[NSAlert alloc] init];
+    OAAlert* alert = [[OAAlert alloc] init];
     alert.messageText = OpenArcString(title) ?: @"";
     alert.informativeText = OpenArcString(message) ?: @"";
     for (NSString* button in [OpenArcString(buttons) componentsSeparatedByString:@"\n"]) {
@@ -473,7 +474,7 @@ void oa_settings_edit_login(void* view,
   grid.rowAlignment = NSGridRowAlignmentFirstBaseline;
   [grid setFrameSize:grid.fittingSize];
 
-  NSAlert* alert = [[NSAlert alloc] init];
+  OAAlert* alert = [[OAAlert alloc] init];
   alert.messageText = OpenArcString(title) ?: @"";
   alert.accessoryView = grid;
   [alert addButtonWithTitle:words[3]];
@@ -498,7 +499,7 @@ void oa_settings_edit_login(void* view,
 /// A message with OK as a sheet on `view`'s window (a modal alert while another sheet is up), as the AppKit interface
 /// tells a failed password edit.
 void oa_settings_message_sheet(void* view, const char* title) {
-  NSAlert* alert = [[NSAlert alloc] init];
+  OAAlert* alert = [[OAAlert alloc] init];
   alert.messageText = OpenArcString(title) ?: @"";
   NSWindow* window = ((__bridge NSView*)view).window;
   if (window && !window.attachedSheet) {
