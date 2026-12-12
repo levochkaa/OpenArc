@@ -48,7 +48,8 @@ pub const ROW_ANCHOR_X: f32 = 0.49;
 pub struct TooltipContent {
     pub title: SharedString,
     pub caption: Option<SharedString>,
-    /// The shortcut's keys, as AppKit's key caps show them (⌃, ⌥, ⇧, ⌘, then the key).
+    /// The shortcut's keys, as AppKit's key caps show them (⌃, ⌥, ⇧, ⌘, then the key); Windows and Linux show their
+    /// names (`shortcut_text::caps_from_mac`).
     pub keys: Vec<SharedString>,
     pub placement: Placement,
 }
@@ -295,8 +296,7 @@ fn measure(content: &TooltipContent, window: &mut Window) -> gpui::Size<Pixels> 
     let title = width_of(&content.title, TITLE_SIZE, FontWeight::MEDIUM, window);
     let caption =
         content.caption.as_ref().map_or(0., |caption| width_of(caption, CAPTION_SIZE, FontWeight::NORMAL, window));
-    let keys: Vec<f32> = content
-        .keys
+    let keys: Vec<f32> = crate::ui::shortcut_text::caps_from_mac(&content.keys)
         .iter()
         .map(|key| (width_of(key, KEY_SIZE, FontWeight::MEDIUM, window).ceil() + KEY_PADDING * 2.).max(KEY_HEIGHT))
         .collect();
@@ -337,7 +337,7 @@ impl Render for TooltipView {
             window.request_animation_frame();
         }
         let theme = self.theme;
-        let keys = self.content.keys.iter().map(|key| {
+        let keys = crate::ui::shortcut_text::caps_from_mac(&self.content.keys).into_iter().map(|key| {
             // AppKit's key cap: the base, darkening to 10 % black at its foot, and the face over it a point in from
             // its top and sides, the key's text centered on the face. The padding sizes the cap around its text only.
             div()
@@ -374,7 +374,7 @@ impl Render for TooltipView {
                         .text_size(px(KEY_SIZE))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme.tooltip_key_text)
-                        .child(key.clone()),
+                        .child(key),
                 )
         });
         div().size_full().opacity(self.opacity.value()).child(

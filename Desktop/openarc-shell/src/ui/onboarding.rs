@@ -1096,7 +1096,8 @@ impl Onboarding {
                 .items_center()
                 .gap(px(16.))
                 .child(
-                    div().w(px(64.)).flex().justify_end().child(
+                    // Windows' and Linux's names ("Ctrl+Shift+D") are wider than the Mac's glyphs.
+                    div().w(px(if cfg!(target_os = "macos") { 64. } else { 120. })).flex().justify_end().child(
                         div()
                             .h(px(28.))
                             .min_w(px(44.))
@@ -1107,7 +1108,12 @@ impl Onboarding {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .child(label(*keys, 14., FontWeight::SEMIBOLD, palette::CREAM)),
+                            .child(label(
+                                crate::ui::shortcut_text::from_mac(keys),
+                                14.,
+                                FontWeight::SEMIBOLD,
+                                palette::CREAM,
+                            )),
                     ),
                 )
                 .child(label(t(tip), 14., FontWeight::NORMAL, palette::CREAM))

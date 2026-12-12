@@ -19,7 +19,7 @@ use gpui::{
     SharedString, StatefulInteractiveElement as _, Styled as _, TextRun, Window, WindowBackgroundAppearance,
     WindowBounds, WindowHandle, WindowKind, WindowOptions, div, point, px, size,
 };
-use openarc_native::{MenuItem, modifiers};
+use openarc_native::MenuItem;
 
 use super::theme;
 
@@ -184,39 +184,9 @@ impl Style {
     }
 }
 
-/// A shortcut as the platform writes it: Windows "Ctrl+Shift+C", GNOME "Shift+Ctrl+C". The Mac's Command is the
-/// primary modifier, Control elsewhere.
+/// A menu item's shortcut as the platform writes it ("Ctrl+Shift+C").
 fn shortcut_label((key, flags): &(String, u32)) -> String {
-    let control = flags & (modifiers::COMMAND | modifiers::CONTROL) != 0;
-    let shift = flags & modifiers::SHIFT != 0;
-    let alt = flags & modifiers::OPTION != 0;
-    let mut parts: Vec<&str> = Vec::new();
-    if cfg!(target_os = "windows") {
-        parts.extend(control.then_some("Ctrl"));
-        parts.extend(alt.then_some("Alt"));
-        parts.extend(shift.then_some("Shift"));
-    } else {
-        parts.extend(shift.then_some("Shift"));
-        parts.extend(control.then_some("Ctrl"));
-        parts.extend(alt.then_some("Alt"));
-    }
-    let name = match key.as_str() {
-        "\r" | "\n" => "Enter".to_owned(),
-        "\t" => "Tab".to_owned(),
-        "\u{1b}" => "Esc".to_owned(),
-        " " => "Space".to_owned(),
-        "\u{8}" | "\u{7f}" => "Backspace".to_owned(),
-        "\u{f728}" => "Delete".to_owned(),
-        "\u{f700}" => "Up".to_owned(),
-        "\u{f701}" => "Down".to_owned(),
-        "\u{f702}" => "Left".to_owned(),
-        "\u{f703}" => "Right".to_owned(),
-        "\u{f729}" => "Home".to_owned(),
-        "\u{f72b}" => "End".to_owned(),
-        key => key.to_uppercase(),
-    };
-    parts.push(&name);
-    parts.join("+")
+    super::shortcut_text::from_flags(key, *flags)
 }
 
 fn text_width(text: &str, font_size: f32, weight: FontWeight, window: &mut Window) -> f32 {
@@ -801,6 +771,7 @@ pub(crate) async fn show(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use openarc_native::modifiers;
 
     fn titles(entries: &[Entry]) -> Vec<String> {
         entries.iter().map(|entry| entry.item.title.clone().unwrap_or_else(|| "-".to_owned())).collect()
@@ -842,10 +813,6 @@ mod tests {
     #[test]
     fn writes_shortcuts_as_the_platform_does() {
         let label = shortcut_label(&("c".to_owned(), modifiers::COMMAND | modifiers::SHIFT));
-        if cfg!(target_os = "windows") {
-            assert_eq!(label, "Ctrl+Shift+C");
-        } else {
-            assert_eq!(label, "Shift+Ctrl+C");
-        }
+        assert_eq!(label, "Ctrl+Shift+C");
     }
 }

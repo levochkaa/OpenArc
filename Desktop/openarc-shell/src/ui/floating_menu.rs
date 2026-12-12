@@ -180,7 +180,7 @@ impl Render for FloatingMenu {
                                 .text_size(px(13.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(gpui::hsla(0., 0., 1., 0.4 * alpha))
-                                .child(keys)
+                                .child(crate::ui::shortcut_text::from_mac(keys))
                         }))
                         .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                             if *hovered {

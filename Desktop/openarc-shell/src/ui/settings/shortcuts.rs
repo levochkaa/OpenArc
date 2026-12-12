@@ -110,8 +110,13 @@ fn title(index: usize) -> String {
     if argument.is_empty() { t(key) } else { tf(key, &[argument]) }
 }
 
-/// `BrowserKeyboardShortcut.displayText`: ⌃⌥⇧⌘ then the key, arrows as arrows.
+/// A shortcut as the platform writes it: the Mac's glyphs there ([`mac_display`]), "Ctrl+Alt+Down" elsewhere.
 pub(super) fn display(shortcut: &CoreShortcut) -> String {
+    crate::ui::shortcut_text::from_mac(&mac_display(shortcut))
+}
+
+/// `BrowserKeyboardShortcut.displayText`: ⌃⌥⇧⌘ then the key, arrows as arrows.
+fn mac_display(shortcut: &CoreShortcut) -> String {
     let mut text = String::new();
     for (bit, cap) in [(CONTROL, "⌃"), (OPTION, "⌥"), (SHIFT, "⇧"), (COMMAND, "⌘")] {
         if shortcut.modifiers & bit != 0 {
@@ -411,10 +416,10 @@ mod tests {
     #[test]
     fn shows_shortcuts_as_the_mac_app_does() {
         let shortcut = |key: &str, modifiers| CoreShortcut { key_equivalent: key.to_owned(), modifiers };
-        assert_eq!(display(&shortcut(",", COMMAND)), "⌘,");
-        assert_eq!(display(&shortcut("i", COMMAND | OPTION)), "⌥⌘I");
-        assert_eq!(display(&shortcut("n", COMMAND | CONTROL)), "⌃⌘N");
-        assert_eq!(display(&shortcut("\u{f701}", COMMAND | OPTION)), "⌥⌘↓");
+        assert_eq!(mac_display(&shortcut(",", COMMAND)), "⌘,");
+        assert_eq!(mac_display(&shortcut("i", COMMAND | OPTION)), "⌥⌘I");
+        assert_eq!(mac_display(&shortcut("n", COMMAND | CONTROL)), "⌃⌘N");
+        assert_eq!(mac_display(&shortcut("\u{f701}", COMMAND | OPTION)), "⌥⌘↓");
     }
 
     #[test]

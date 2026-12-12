@@ -495,7 +495,7 @@ impl AreaCaptureOverlay {
                         .items_center()
                         .rounded(px(5.))
                         .bg(Rgba { a: 0.1, ..black })
-                        .child(label("⇧⌘".into())),
+                        .child(label(crate::ui::shortcut_text::from_mac("⇧⌘").into())),
                 )
                 .child(label(t("browser.capture.toast_hint_trailing").into()))
                 .into_any_element(),

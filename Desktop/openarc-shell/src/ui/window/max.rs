@@ -1484,7 +1484,8 @@ impl BrowserWindow {
                         div()
                             .absolute()
                             .left(px(36.))
-                            .right(px(12. + 26. + 8.))
+                            // The shortcut's room: "⌘↩" on the Mac, "Ctrl+Enter" elsewhere.
+                            .right(px(12. + if cfg!(target_os = "macos") { 26. } else { 60. } + 8.))
                             .top((px(ASK_ROW_HEIGHT) - px(17.)) / 2.)
                             .h(px(17.))
                             .text_size(px(13.))
@@ -1504,7 +1505,7 @@ impl BrowserWindow {
                             .text_size(px(11.))
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(theme.find_bar_symbol)
-                            .child("⌘↩"),
+                            .child(crate::ui::shortcut_text::from_mac("⌘↩")),
                     )
                     .into_any_element()
             }

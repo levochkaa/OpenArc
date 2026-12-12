@@ -33,6 +33,7 @@ pub mod plugin_view;
 #[cfg(not(target_os = "macos"))]
 pub(crate) mod popup_menu;
 pub mod settings;
+pub(crate) mod shortcut_text;
 pub(crate) mod shortcut_overrides;
 pub mod small_window;
 pub mod space_theme;

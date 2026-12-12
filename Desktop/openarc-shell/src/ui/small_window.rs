@@ -882,7 +882,7 @@ impl SmallWindow {
                     .text_size(px(12.))
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_color(secondary)
-                    .child("⌘O"),
+                    .child(crate::ui::shortcut_text::from_mac("⌘O")),
             )
             .child(div().ml(px(8.)).w(px(1.)).h(OPEN_IN_HEIGHT - px(12.)).bg(tint(0.12)))
             .child(
