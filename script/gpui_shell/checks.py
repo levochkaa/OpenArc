@@ -584,8 +584,7 @@ def agent_steps(driver: Driver) -> list[Step]:
         tab = next((line.split("\t")[0].split()[-1] for line in str(asked["tabs"]).splitlines()
                     if "violet.html?agent=1" in line and line.split("\t")[0].split()), "")
         driver.agent_cli(f"select {tab}")
-        # An action (text typed into the page) shows the pill, which fades 4 s after it. On Windows and Linux the
-        # Chrome engine's table has no DevTools call yet, so the typing itself fails there (gpui-parity.md).
+        # An action (text typed into the page) shows the pill, which fades 4 s after it.
         asked["acted"] = driver.agent_cli("type parity")
         # Read and pictured at once, before the pill fades.
         asked["pill"] = driver.state().get("agent")
@@ -600,12 +599,53 @@ def agent_steps(driver: Driver) -> list[Step]:
             problems.append(f"no tab of the agent's among {output.strip()[:300]!r}")
         return problems
 
+    def page_title() -> str:
+        line = next((line for line in str(driver.agent_cli("tabs")).splitlines()
+                     if "engine-input.html" in line), "")
+        parts = line.split("\t")
+        return parts[1] if len(parts) > 2 else ""
+
+    def snapshot():
+        asked["snapshot"] = driver.agent_cli("snapshot -i")
+
+    def snapshot_lists_the_field(state: dict) -> list[str]:
+        output = str(asked.get("snapshot", ""))
+        ref = next((line.split("[ref=")[1].split("]")[0] for line in output.splitlines()
+                    if "textbox" in line and "[ref=" in line), None)
+        asked["field"] = ref or ""
+        return [] if ref else [f"no field in the snapshot {output.strip()[:300]!r}"]
+
+    def titled(check: Callable[[str], bool], what: str):
+        def run(state: dict) -> list[str]:
+            title = page_title()
+            return [] if check(title) else [f"the page is titled {title!r}, not {what} ({str(asked.get('answer'))[:200]!r})"]
+        return run
+
+    def act(command: Callable[[], str]):
+        def run():
+            asked["answer"] = driver.agent_cli(command())
+        return run
+
+    def screenshot_written(state: dict) -> list[str]:
+        output = str(asked.get("answer", "")).strip()
+        return [] if output.endswith(".png") and "error" not in output.lower() else [f"screenshot answered {output[:200]!r}"]
+
     return [
         ("agent-off", lambda: driver.command(f"pref-flag {AGENT_ACCESS} 0"), unreachable),
         ("agent-asked", ask, dict(dialog=lambda title: "OpenArc" in (title or ""))),
         ("agent-allowed", lambda: driver.key("Return"), allowed),
         # An action in its tab shows the agent's pill (reading and opening show none).
         ("agent-opened", open_and_act, opened),
+        # The page commands, through the engine's DevTools call (on Windows and Linux its table's page_devtools): an
+        # outline with refs, a field filled by its ref, the wheel, a screenshot.
+        ("agent-input-page", act(lambda: f"navigate http://{site}/engine-input.html"),
+         titled(lambda title: title.startswith("Input"), "the input page")),
+        ("agent-snapshot", snapshot, snapshot_lists_the_field),
+        ("agent-filled", act(lambda: f"fill '@{asked.get('field', 'e1')}' 'agent text'"),
+         titled(lambda title: title.endswith("[agent text]"), "filled")),
+        ("agent-scrolled", act(lambda: "scroll 300"),
+         titled(lambda title: title.startswith("Input 0,") and not title.startswith("Input 0,0 "), "scrolled")),
+        ("agent-screenshot", act(lambda: "screenshot"), screenshot_written),
         ("agent-off-again", lambda: (driver.command(f"pref-flag {AGENT_ACCESS} 0"), time.sleep(1)), unreachable),
     ]
 
