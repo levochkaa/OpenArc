@@ -876,11 +876,12 @@ fn shared_link_detail(link: &SharedLink) -> String {
 /// Stop Sharing asks first; the link then stops working for everyone (`confirmStopSharing`).
 fn confirm_stop_sharing(link: &SharedLink, cx: &mut App) {
     let link = link.clone();
-    crate::ui::dialogs::alert_then(
+    crate::ui::dialogs::alert_then_with_actions(
         cx,
         &crate::ui::settings::strings::tf("browser.settings.shared_links.stop.title", &[&link.title]),
         &t("browser.settings.shared_links.stop.detail"),
         &[&t("browser.settings.shared_links.stop"), &t("browser.share.cancel")],
+        openarc_native::settings::AlertActions { cancel: 1, destructive: Some(0) },
         move |answer, cx| {
             if answer == 0 {
                 stop_sharing(&link, cx);
@@ -934,13 +935,14 @@ pub(crate) fn shares_changed(cx: &mut App) {
 
 /// Delete Account…, which asks first; the server deletes the account, then this profile forgets it.
 fn confirm_deletion(cx: &mut App) {
-    crate::ui::dialogs::alert_then(
+    crate::ui::dialogs::alert_then_with_actions(
         cx,
         &t("browser.sync.account.delete_title"),
         &t("browser.sync.account.delete_message"),
-        &[&t("browser.sync.account.delete_confirm"), &t("browser.sync.account.delete_cancel")],
+        &[&t("browser.sync.account.delete_cancel"), &t("browser.sync.account.delete_confirm")],
+        openarc_native::settings::AlertActions { cancel: 0, destructive: Some(1) },
         |answer, cx| {
-            if answer == 0 {
+            if answer == 1 {
                 delete_account(cx);
             }
         },

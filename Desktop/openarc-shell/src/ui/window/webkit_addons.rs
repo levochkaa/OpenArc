@@ -124,7 +124,10 @@ impl BrowserWindow {
             gpui::PromptLevel::Warning,
             &tf("browser.webkit_addon.remove.title", &[&addon.name]),
             None,
-            &[t("browser.webkit_addon.remove").as_str(), t("browser.action.cancel").as_str()],
+            &[
+                gpui::PromptButton::ok(t("browser.webkit_addon.remove")),
+                gpui::PromptButton::cancel(t("browser.action.cancel")),
+            ],
             cx,
         );
         cx.spawn(async move |_, _| {

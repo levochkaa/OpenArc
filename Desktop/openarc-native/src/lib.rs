@@ -1829,7 +1829,7 @@ pub unsafe fn confirm_sheet_with_style(
 
 /// macOS: an alert with `buttons` (the first the default; the one at `cancel` answers Escape) as a sheet on `view`'s
 /// window, a modal alert while another sheet is up; `done` gets the index of the button chosen. Elsewhere `done` gets
-/// 0 at once.
+/// the cancel index at once.
 ///
 /// # Safety
 ///
@@ -1842,6 +1842,7 @@ pub unsafe fn choice_sheet(
     cancel: Option<usize>,
     done: impl FnOnce(usize) + 'static,
 ) {
+    let cancel = settings::AlertActions::cancel_last(buttons.len()).resolve(cancel, buttons.len());
     #[cfg(target_os = "macos")]
     {
         use std::ffi::{CString, c_void};
@@ -1851,8 +1852,8 @@ pub unsafe fn choice_sheet(
             done(usize::try_from(index).unwrap_or(0));
         }
         let text = |value: &str| CString::new(value.replace('\0', "")).unwrap_or_default();
-        let (title, message, buttons) = (text(title), text(message), text(&buttons.join("\n")));
-        let cancel = cancel.and_then(|index| i32::try_from(index).ok()).unwrap_or(-1);
+        let (title, message, buttons) = (text(title), text(message), text(&settings::button_lines(buttons)));
+        let cancel = i32::try_from(cancel).unwrap_or(-1);
         let done: Box<Box<dyn FnOnce(usize)>> = Box::new(Box::new(done));
         // SAFETY: the caller vouches for `view`; the strings live through the call, which copies them; the box
         // comes back once through `finish`.
@@ -1870,8 +1871,8 @@ pub unsafe fn choice_sheet(
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (view, title, message, buttons, cancel);
-        done(0);
+        let _ = (view, title, message);
+        done(cancel);
     }
 }
 

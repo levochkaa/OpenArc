@@ -11,6 +11,7 @@
 
 use gpui::AsyncWindowContext;
 
+use openarc_native::settings::AlertActions;
 /// What a link prompt gave, as [`openarc_native::LinkAnswer`].
 pub use openarc_native::{LinkAnswer, RemoveButton};
 
@@ -135,7 +136,7 @@ pub async fn link_prompt(
     }
 }
 
-/// An alert with `buttons`, the first the default: the index of the one chosen (0 where there is none).
+/// The first button answers Return. The last answers Escape or a closed window.
 pub async fn alert(cx: &mut AsyncWindowContext, title: &str, message: &str, buttons: &[&str]) -> usize {
     #[cfg(target_os = "macos")]
     {
@@ -144,18 +145,32 @@ pub async fn alert(cx: &mut AsyncWindowContext, title: &str, message: &str, butt
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let buttons: Vec<String> =
-            if buttons.is_empty() { vec!["OK".to_owned()] } else { buttons.iter().map(|&b| b.to_owned()).collect() };
-        let cancel = buttons.iter().position(|button| button == "Cancel").or((buttons.len() == 1).then_some(0));
-        let request = imp::Request {
-            title: title.to_owned(),
-            message: message.to_owned(),
-            buttons,
-            cancel,
-            ..Default::default()
-        };
-        imp::ask(cx, request).await.button.unwrap_or(0)
+        let actions = AlertActions::cancel_last(buttons.len());
+        alert_with_actions(cx, title, message, buttons, actions).await
     }
+}
+
+#[cfg(not(target_os = "macos"))]
+async fn alert_with_actions(
+    cx: &mut AsyncWindowContext,
+    title: &str,
+    message: &str,
+    buttons: &[&str],
+    actions: AlertActions,
+) -> usize {
+    let request = imp::Request {
+        title: title.to_owned(),
+        message: message.to_owned(),
+        buttons: if buttons.is_empty() {
+            vec!["OK".to_owned()]
+        } else {
+            buttons.iter().map(|&b| b.to_owned()).collect()
+        },
+        cancel: Some(actions.cancel),
+        destructive: actions.destructive,
+        ..Default::default()
+    };
+    actions.resolve(imp::ask(cx, request).await.button, buttons.len())
 }
 
 /// Windows and Linux: a question with `buttons`, the first the default and the one at `cancel` what Escape
@@ -187,15 +202,27 @@ pub fn alert_then(
     buttons: &[&str],
     done: impl FnOnce(usize, &mut gpui::App) + 'static,
 ) {
+    alert_then_with_actions(cx, title, message, buttons, AlertActions::cancel_last(buttons.len()), done)
+}
+
+/// As [`alert_then`], with explicit roles for Settings questions that can remove data.
+pub fn alert_then_with_actions(
+    cx: &mut gpui::App,
+    title: &str,
+    message: &str,
+    buttons: &[&str],
+    actions: AlertActions,
+    done: impl FnOnce(usize, &mut gpui::App) + 'static,
+) {
     #[cfg(target_os = "macos")]
     {
-        let answer = openarc_native::settings::alert(title, message, buttons);
+        let answer = openarc_native::settings::alert_with_actions(title, message, buttons, actions);
         done(answer, cx);
     }
     #[cfg(not(target_os = "macos"))]
     {
         let Some(window) = cx.active_window().or_else(|| cx.windows().into_iter().next()) else {
-            done(0, cx);
+            done(actions.resolve(None, buttons.len()), cx);
             return;
         };
         let (title, message) = (title.to_owned(), message.to_owned());
@@ -205,7 +232,7 @@ pub fn alert_then(
                 window
                     .spawn(cx, async move |cx| {
                         let buttons: Vec<&str> = buttons.iter().map(String::as_str).collect();
-                        let answer = alert(cx, &title, &message, &buttons).await;
+                        let answer = alert_with_actions(cx, &title, &message, &buttons, actions).await;
                         cx.update(|_, cx| done(answer, cx)).ok();
                     })
                     .detach();
@@ -262,7 +289,7 @@ async fn confirm_styled(
             buttons,
             suppression: question.suppression.map(str::to_owned),
             icon: style.icon.map(str::to_owned),
-            destructive: style.destructive,
+            destructive: style.destructive.then_some(0),
             ..imp::Request::default()
         };
         let answer = imp::ask(cx, request).await;
@@ -378,6 +405,7 @@ pub async fn edit_login(cx: &mut AsyncWindowContext, editor: &LoginEditor<'_>) -
             reveal: Some(editor.show_label.to_owned()),
             focus_password: true,
             buttons: vec![editor.save.to_owned(), editor.cancel.to_owned(), editor.delete.to_owned()],
+            destructive: Some(2),
             cancel: Some(1),
             ..imp::Request::default()
         };
@@ -566,7 +594,7 @@ mod mac {
     pub(super) fn install(cx: &mut App) {
         cx.set_prompt_builder(|_, message, detail, buttons, handle, window, cx| {
             let labels: Vec<String> = buttons.iter().map(|button| button.label().to_string()).collect();
-            let cancel = buttons.iter().position(|button| button.is_cancel());
+            let cancel = buttons.iter().position(|button| button.is_cancel()).or_else(|| buttons.len().checked_sub(1));
             let pending = cx.new(|cx| Pending { focus: cx.focus_handle() });
             let answer = pending.downgrade();
             let (sender, receiver) = async_channel::bounded::<usize>(1);
@@ -592,7 +620,7 @@ mod mac {
                 }
             }
             cx.spawn(async move |cx| {
-                let index = receiver.recv().await.unwrap_or(0);
+                let index = receiver.recv().await.ok().or(cancel).unwrap_or(0);
                 answer.update(cx, |_, cx| cx.emit(PromptResponse(index))).ok();
             })
             .detach();
@@ -667,8 +695,8 @@ mod imp {
         pub suppression: Option<String>,
         /// A symbol in a tile over the title (an SF Symbol name).
         pub icon: Option<String>,
-        /// The default button is red: the answer deletes something.
-        pub destructive: bool,
+        /// The button that deletes something, shown in red.
+        pub destructive: Option<usize>,
     }
 
     pub(super) struct Answer {
@@ -933,6 +961,13 @@ mod imp {
         }
 
         fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+            let mut modifiers = event.keystroke.modifiers;
+            if event.keystroke.key == "tab" {
+                modifiers.shift = false;
+            }
+            if modifiers.modified() {
+                return;
+            }
             match event.keystroke.key.as_str() {
                 "escape" => {
                     if let Some(cancel) = self.request.cancel {
@@ -957,7 +992,7 @@ mod imp {
             let default = index == 0;
             let cancel = request.cancel == Some(index) && request.buttons.len() > 1;
             let white = rgba(0xffffff, 1.);
-            let (fill, text, border, shadow) = if default && request.destructive {
+            let (fill, text, border, shadow) = if request.destructive == Some(index) {
                 (rgba(DESTRUCTIVE, 1.), white, None, rgba(0xb4250a, 0.3))
             } else if default {
                 (rgba(PRIMARY, 1.), white, Some(look.primary_ring), look.primary_shadow)
@@ -1252,12 +1287,12 @@ mod imp {
             ..WindowOptions::default()
         };
         let owner = crate::platform::native_window(window);
-        SHOWN.with(|shown| shown.borrow_mut().push(request.title.clone()));
         let request = Rc::new(request);
         cx.open_window(options, move |popup, cx| {
             crate::platform::own_popup(popup, owner, relative.x, relative.y);
             // Named as it asks, though it draws no title bar: a check finds the dialog's window by it.
             popup.set_window_title(&request.title);
+            SHOWN.with(|shown| shown.borrow_mut().push(request.title.clone()));
             OPEN.with(|open| open.borrow_mut().push(popup.window_handle()));
             // The keyboard, also when the app is not in front (Windows shows the window without it then): a
             // page's beforeunload question that a reload asked takes its Escape and Return.
@@ -1376,12 +1411,12 @@ mod imp {
         cx.set_prompt_builder(|level, message, detail, buttons, handle, window, cx| {
             let _ = level;
             let labels: Vec<String> = buttons.iter().map(|button| button.label().to_string()).collect();
-            let cancel = buttons.iter().position(|button| button.is_cancel());
+            let cancel = buttons.iter().position(|button| button.is_cancel()).or_else(|| buttons.len().checked_sub(1));
             let request = Request {
                 title: message.to_owned(),
                 message: detail.unwrap_or_default().to_owned(),
                 buttons: labels,
-                cancel: cancel.or((buttons.len() == 1).then_some(0)),
+                cancel,
                 ..Request::default()
             };
             let blocker = cx.new(|cx| Blocker { focus: cx.focus_handle() });

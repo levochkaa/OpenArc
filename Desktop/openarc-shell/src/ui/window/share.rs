@@ -202,7 +202,7 @@ fn ask(title: &str, detail: &str, confirm: &str, cancel: Option<&str>, window: &
     } else {
         let mut buttons = vec![gpui::PromptButton::ok(confirm.to_owned())];
         if let Some(cancel) = cancel {
-            buttons.push(gpui::PromptButton::new(cancel.to_owned()));
+            buttons.push(gpui::PromptButton::cancel(cancel.to_owned()));
         }
         let answer = window.prompt(gpui::PromptLevel::Info, title, Some(detail), &buttons, cx);
         cx.spawn(async move |_| {
@@ -344,19 +344,21 @@ impl BrowserWindow {
             let Ok(answer) = this.update_in(cx, |_, window, cx| {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(link.share_url.clone()));
                 crate::ui::settings::accounts::shares_changed(cx);
-                ask(
+                window.prompt(
+                    gpui::PromptLevel::Info,
                     &tf("browser.share.copied.title", &[&link.title]),
-                    &format!("{}\n\n{}", link.share_url, t("browser.share.confirm.stop")),
-                    &t("browser.share.done"),
-                    Some(&t("browser.share.open_link")),
-                    window,
+                    Some(&format!("{}\n\n{}", link.share_url, t("browser.share.confirm.stop"))),
+                    &[
+                        gpui::PromptButton::cancel(t("browser.share.done")),
+                        gpui::PromptButton::new(t("browser.share.open_link")),
+                    ],
                     cx,
                 )
             }) else {
                 return;
             };
-            // The second button opens the shared page in a new tab.
-            if answer.recv().await == Ok(false) {
+            // Only an explicit choice opens the shared page. Done takes both Return and Escape.
+            if answer.await == Ok(1) {
                 this.update_in(cx, |this, window, cx| {
                     this.session.open_tab(&link.share_url);
                     this.show_current_tab(window, cx);

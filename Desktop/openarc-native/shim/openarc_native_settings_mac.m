@@ -245,14 +245,17 @@ void oa_settings_reveal(const char* path) {
 }
 
 /// A modal alert with these buttons (a line each, the first the default): the index of the one pressed.
-int oa_settings_alert(const char* title, const char* message, const char* buttons) {
+int oa_settings_alert(const char* title, const char* message, const char* buttons, int32_t cancel,
+                      int32_t destructive) {
   @autoreleasepool {
     OAAlert* alert = [[OAAlert alloc] init];
     alert.messageText = OpenArcString(title) ?: @"";
     alert.informativeText = OpenArcString(message) ?: @"";
     for (NSString* button in [OpenArcString(buttons) componentsSeparatedByString:@"\n"]) {
       if (button.length) {
-        [alert addButtonWithTitle:button];
+        NSInteger index = alert.buttons.count;
+        NSButton* action = index == cancel ? [alert addCancelButtonWithTitle:button] : [alert addButtonWithTitle:button];
+        action.hasDestructiveAction = index == destructive;
       }
     }
     return (int)([alert runModal] - NSAlertFirstButtonReturn);

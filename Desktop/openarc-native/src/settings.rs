@@ -36,7 +36,13 @@ mod ffi {
             prompt: *const c_char,
         ) -> *mut c_char;
         pub fn oa_settings_reveal(path: *const c_char);
-        pub fn oa_settings_alert(title: *const c_char, message: *const c_char, buttons: *const c_char) -> i32;
+        pub fn oa_settings_alert(
+            title: *const c_char,
+            message: *const c_char,
+            buttons: *const c_char,
+            cancel: i32,
+            destructive: i32,
+        ) -> i32;
         pub fn oa_settings_observe(changed: extern "C" fn());
         pub fn oa_settings_set_app_icon(name: *const c_char);
         pub fn oa_settings_keychain_accounts(service: *const c_char) -> *mut c_char;
@@ -361,17 +367,83 @@ pub fn reveal(path: &str) {
     let _ = path;
 }
 
-/// A modal alert with `buttons`, the first the default: the index of the one pressed (0 where there is none). Runs
-/// its own event loop: call it outside any GPUI update.
+/// Roles are independent of the button text, including after localization.
+#[derive(Clone, Copy)]
+pub struct AlertActions {
+    pub cancel: usize,
+    pub destructive: Option<usize>,
+}
+
+impl AlertActions {
+    /// A conventional OK or OK/Cancel alert.
+    pub fn cancel_last(count: usize) -> Self {
+        Self { cancel: count.saturating_sub(1), destructive: None }
+    }
+
+    /// Neither a window closing nor a failure to show it is consent.
+    pub fn resolve(self, answer: Option<usize>, count: usize) -> usize {
+        answer.filter(|&index| index < count).unwrap_or_else(|| self.cancel.min(count.saturating_sub(1)))
+    }
+}
+
+/// The native shim takes one label per line. Keep button indices stable even for empty or multiline labels.
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn button_lines(buttons: &[&str]) -> String {
+    buttons
+        .iter()
+        .map(|button| if button.is_empty() { " ".to_owned() } else { button.replace(['\n', '\r', '\0'], " ") })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// A modal alert with the first button as the default and the last as Cancel. Runs its own event loop:
+/// call it outside any GPUI update.
 pub fn alert(title: &str, message: &str, buttons: &[&str]) -> usize {
+    alert_with_actions(title, message, buttons, AlertActions::cancel_last(buttons.len()))
+}
+
+/// As [`alert`], with explicit roles for the cancel and destructive buttons.
+pub fn alert_with_actions(title: &str, message: &str, buttons: &[&str], actions: AlertActions) -> usize {
     #[cfg(target_os = "macos")]
-    // SAFETY: valid C strings.
-    return unsafe { ffi::oa_settings_alert(c(title).as_ptr(), c(message).as_ptr(), c(&buttons.join("\n")).as_ptr()) }
-        .max(0) as usize;
+    // SAFETY: valid C strings, copied before the modal session.
+    let answer = unsafe {
+        ffi::oa_settings_alert(
+            c(title).as_ptr(),
+            c(message).as_ptr(),
+            c(&button_lines(buttons)).as_ptr(),
+            actions.cancel as i32,
+            actions.destructive.map_or(-1, |index| index as i32),
+        )
+    };
+    #[cfg(target_os = "macos")]
+    let answer = usize::try_from(answer).ok();
     #[cfg(not(target_os = "macos"))]
-    {
-        let _ = (title, message, buttons);
-        0
+    let answer = {
+        let _ = (title, message);
+        None
+    };
+    actions.resolve(answer, buttons.len())
+}
+
+#[cfg(test)]
+mod alert_tests {
+    use super::{AlertActions, button_lines};
+
+    #[test]
+    fn no_answer_cancels_regardless_of_button_order() {
+        for cancel in [0, 1] {
+            let actions = AlertActions { cancel, destructive: Some(1 - cancel) };
+            assert_eq!(actions.resolve(None, 2), cancel);
+            assert_eq!(actions.resolve(Some(2), 2), cancel);
+            assert_eq!(actions.resolve(Some(1 - cancel), 2), 1 - cancel);
+        }
+        assert_eq!(AlertActions::cancel_last(2).resolve(None, 2), 1);
+        assert_eq!(AlertActions::cancel_last(0).resolve(None, 0), 0);
+    }
+
+    #[test]
+    fn native_labels_cannot_shift_the_cancel_index() {
+        assert_eq!(button_lines(&["One\nTwo", "", "Abbrechen\0"]), "One Two\n \nAbbrechen ");
     }
 }
 
