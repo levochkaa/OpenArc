@@ -480,8 +480,12 @@ import Combine
     }
 
     /// Typed text becomes a URL or a search with the chosen search engine.
-    static func resolvedURLString(for input: String) -> String? {
-        let resolver = BrowserNavigationResolver(searchEngineProvider: { BrowserUserPreferencesStore().searchEngine })
+    func resolvedURLString(for input: String) -> String? {
+        let preferences = profilePreferences ?? BrowserUserPreferencesStore()
+        let profile = profilesProvider?().first { $0.cachePath == profileCachePath }
+        let engine = profile.map { preferences.profileSettings(for: $0.directory).searchEngine } ?? preferences
+            .searchEngine
+        let resolver = BrowserNavigationResolver(searchEngineProvider: { engine })
         return resolver.resolve(input).map { resolution in
             BrowserInternalURLNormalizer.canonicalURLString(for: resolution.resolvedURLString)
                 ?? resolution.resolvedURLString
@@ -668,7 +672,7 @@ import Combine
         case #selector(NSResponder.insertNewline(_:)):
             let input = hostLabel.stringValue
             endEditingAddress()
-            if let urlString = Self.resolvedURLString(for: input) {
+            if let urlString = resolvedURLString(for: input) {
                 update(urlString: urlString)
                 onNavigate?(urlString)
             }

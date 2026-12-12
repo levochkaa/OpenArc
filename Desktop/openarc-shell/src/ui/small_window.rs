@@ -618,8 +618,12 @@ impl SmallWindow {
     fn page_event(&mut self, event: PageEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.permissions.event(&event, &self.engine);
         match event {
-            PageEvent::AddressChanged(_, url) if url != "about:blank" || self.url.is_empty() => self.url = url,
-            PageEvent::TitleChanged(_, title) => {
+            PageEvent::AddressChanged(page, url)
+                if self.owns_page(page) && (url != "about:blank" || self.url.is_empty()) =>
+            {
+                self.url = url;
+            }
+            PageEvent::TitleChanged(page, title) if self.owns_page(page) => {
                 window.set_window_title(&title);
                 self.title = title;
             }
@@ -728,8 +732,10 @@ impl SmallWindow {
 
     /// Typed text goes to its address, or to a search with it.
     fn navigate(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(resolved) = openarc_core::web::navigation::resolve_navigation(text.to_owned(), prefs::search_engine())
-        else {
+        let Some(resolved) = openarc_core::web::navigation::resolve_navigation(
+            text.to_owned(),
+            prefs::profile_search_engine(&self.profile),
+        ) else {
             return;
         };
         self.url = resolved.resolved_url.clone();

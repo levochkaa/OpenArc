@@ -161,8 +161,12 @@ pub const SEARCH_ENGINES: &[(&str, &str)] = &[
 /// The search engine the address field and the command bar search with (Settings ▸ Profiles ▸ Search Engine), read
 /// each time, so a change shows at once.
 pub fn search_engine() -> openarc_core::web::search_engine::CoreSearchEngine {
+    profile_search_engine(&active_profile())
+}
+
+pub fn profile_search_engine(profile: &str) -> openarc_core::web::search_engine::CoreSearchEngine {
     use openarc_core::web::search_engine::CoreSearchEngine::*;
-    match active_profile_settings().search_engine.as_str() {
+    match profile_settings(profile).search_engine.as_str() {
         "microsoftBing" => MicrosoftBing,
         "yahoo" => Yahoo,
         "duckDuckGo" => DuckDuckGo,

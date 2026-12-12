@@ -288,6 +288,23 @@ import Testing
         #expect(closes == 1)
     }
 
+    @Test func aSmallWindowSearchesWithItsOwnProfile() {
+        let f = SidebarDragFixture(temporary: ["x"])
+        let preferences = f.model.userPreferencesStore
+        preferences.searchEngine = .google
+        preferences.updateProfileSettings(for: "Profile 2") { $0.searchEngine = .brave }
+        let panel = BrowserPeekPanel.presentStandalone()
+        defer { panel.dismiss() }
+        panel.profilePreferences = preferences
+        panel.profilesProvider = {
+            [BrowserPeekProfile(directory: "Profile 2", name: "Work", cachePath: "/test/Profile 2")]
+        }
+        panel.profileCachePath = "/test/Profile 2"
+        let query = "synthetic test"
+        #expect(panel.resolvedURLString(for: query) == BrowserSearchEngine.brave.searchURLString(for: query))
+        #expect(preferences.searchEngine == .google)
+    }
+
     @Test func theSmallWindowsAddressFieldEditsAndLoadsTheAddress() throws {
         let panel = BrowserPeekPanel.presentStandalone()
         defer { panel.dismiss() }
