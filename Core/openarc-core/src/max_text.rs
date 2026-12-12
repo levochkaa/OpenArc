@@ -441,6 +441,32 @@ pub fn cleaned_summary(summary: CoreMaxLinkSummary) -> CoreMaxLinkSummary {
     CoreMaxLinkSummary { headline, points }
 }
 
+/// A 5-Second Preview's summary as text to share: the page's title, the headline, the points as a list and the link,
+/// in blocks apart.
+#[uniffi::export(name = "core_max_link_summary_share_text")]
+pub fn link_summary_share_text(url: String, title: Option<String>, summary: CoreMaxLinkSummary) -> String {
+    let mut lead = Vec::new();
+    if let Some(title) = title.as_deref().map(str::trim).filter(|title| !title.is_empty()) {
+        lead.push(title.to_owned());
+    }
+    let headline = summary.headline.trim();
+    if !headline.is_empty() {
+        lead.push(headline.to_owned());
+    }
+    let points: Vec<String> = summary
+        .points
+        .iter()
+        .map(|point| point.trim())
+        .filter(|point| !point.is_empty())
+        .map(|point| format!("• {point}"))
+        .collect();
+    [lead.join("\n"), points.join("\n"), url.trim().to_owned()]
+        .into_iter()
+        .filter(|block| !block.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
 /// The model's Instant Links plan, checked: queries without addresses or repeats, at most five pages in all, the
 /// typed text when nothing is left.
 #[uniffi::export(name = "core_max_instant_links_plan")]
@@ -475,6 +501,30 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+
+    #[test]
+    fn a_summary_shares_as_text_with_its_link() {
+        let summary = CoreMaxLinkSummary {
+            headline: " Rust 2.0 ships. ".into(),
+            points: vec!["Faster builds".into(), " ".into(), "New editions".into()],
+        };
+        assert_eq!(
+            link_summary_share_text("https://example.com/a".into(), Some("Release notes".into()), summary),
+            "Release notes\nRust 2.0 ships.\n\n• Faster builds\n• New editions\n\nhttps://example.com/a"
+        );
+        let bare = CoreMaxLinkSummary { headline: "Only this.".into(), points: Vec::new() };
+        assert_eq!(
+            link_summary_share_text("https://example.com".into(), None, bare),
+            "Only this.\n\nhttps://example.com"
+        );
+    }
+
+    #[test]
+    fn sharing_skips_empty_sections_and_keeps_unicode_and_url_fragments() {
+        let summary = CoreMaxLinkSummary { headline: "  ".into(), points: vec!["  Кофе ☕  ".into()] };
+        let url = "https://example.test/a#section";
+        assert_eq!(link_summary_share_text(url.into(), Some("  ".into()), summary), format!("• Кофе ☕\n\n{url}"));
+    }
 
     fn strings(value: &Value) -> Vec<String> {
         value.as_array().unwrap().iter().map(|item| item.as_str().unwrap().to_owned()).collect()
