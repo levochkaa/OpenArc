@@ -1568,6 +1568,37 @@ void oa_native_confirm_sheet(void* view,
   }
 }
 
+/// An alert with `buttons` (a line each, the first the default) as a sheet on the window holding `view` (a modal
+/// alert while another sheet is up); the button at `cancel` (-1: none) answers Escape. `done` gets the index chosen.
+void oa_native_choice_sheet(void* view, const char* title, const char* message, const char* buttons, int32_t cancel,
+                           void (*done)(void* context, int32_t index), void* context) {
+  OAAlert* alert = [[OAAlert alloc] init];
+  alert.messageText = [NSString stringWithUTF8String:title];
+  alert.informativeText = [NSString stringWithUTF8String:message];
+  NSInteger index = 0;
+  for (NSString* button in [[NSString stringWithUTF8String:buttons] componentsSeparatedByString:@"\n"]) {
+    if (!button.length) {
+      continue;
+    }
+    if (index == cancel && index > 0) {
+      [alert addCancelButtonWithTitle:button];
+    } else {
+      [alert addButtonWithTitle:button];
+    }
+    index++;
+  }
+  void (^finish)(NSModalResponse) = ^(NSModalResponse response) {
+    NSInteger chosen = response - NSAlertFirstButtonReturn;
+    done(context, (int32_t)(chosen >= 0 && chosen < index ? chosen : (cancel >= 0 ? cancel : 0)));
+  };
+  NSWindow* window = ((__bridge NSView*)view).window;
+  if (window && !window.attachedSheet) {
+    [alert beginSheetModalForWindow:window completionHandler:finish];
+  } else {
+    finish([alert runModal]);
+  }
+}
+
 /// The app's defaults' list of strings under `key`, one a line ("" for none); the caller frees it with
 /// `oa_native_free`.
 char* oa_native_defaults_strings(const char* key) {

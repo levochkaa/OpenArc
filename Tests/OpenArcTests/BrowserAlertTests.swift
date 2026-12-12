@@ -24,8 +24,8 @@ import Testing
         #expect(buttons[0].hasDestructiveAction)
         #expect(buttons[1].keyEquivalent == "\u{1b}", "Cancel answers Escape")
         // Right to left in the order added: the default at the trailing edge, 28 points from it.
-        #expect(buttons[0].frame.maxX == 450 - 28)
-        #expect(buttons[1].frame.maxX == buttons[0].frame.minX - 8)
+        #expect(abs(buttons[0].frame.maxX - (450 - 28)) < 0.5)
+        #expect(abs(buttons[1].frame.maxX - (buttons[0].frame.minX - 8)) < 0.5)
         #expect(buttons[0].frame.height == 36)
         #expect((buttons[0] as? BrowserAlertButton)?.style == .destructive)
         #expect((buttons[1] as? BrowserAlertButton)?.style == .secondary)

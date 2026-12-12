@@ -515,7 +515,73 @@ pub fn install(cx: &mut gpui::App) {
     #[cfg(not(target_os = "macos"))]
     imp::install(cx);
     #[cfg(target_os = "macos")]
-    let _ = cx;
+    mac::install(cx);
+}
+
+/// macOS: GPUI's own `Window::prompt` shows the shell's alert card as a sheet on the window, as the AppKit interface's
+/// alerts do, instead of the system's alert.
+#[cfg(target_os = "macos")]
+mod mac {
+    use gpui::{
+        App, AppContext as _, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement as _, IntoElement,
+        PromptResponse, Render, Styled as _, Window, div,
+    };
+
+    /// Stands in the window for the sheet while it is up: draws nothing and keeps the prompt's answer.
+    struct Pending {
+        focus: FocusHandle,
+    }
+
+    impl EventEmitter<PromptResponse> for Pending {}
+
+    impl Focusable for Pending {
+        fn focus_handle(&self, _: &App) -> FocusHandle {
+            self.focus.clone()
+        }
+    }
+
+    impl Render for Pending {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().id("dialog-pending").track_focus(&self.focus).size_full()
+        }
+    }
+
+    pub(super) fn install(cx: &mut App) {
+        cx.set_prompt_builder(|_, message, detail, buttons, handle, window, cx| {
+            let labels: Vec<String> = buttons.iter().map(|button| button.label().to_string()).collect();
+            let cancel = buttons.iter().position(|button| button.is_cancel());
+            let pending = cx.new(|cx| Pending { focus: cx.focus_handle() });
+            let answer = pending.downgrade();
+            let (sender, receiver) = async_channel::bounded::<usize>(1);
+            match crate::platform::native_view(window) {
+                Some(view) => {
+                    let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+                    // SAFETY: the window's own view, on the main thread.
+                    unsafe {
+                        openarc_native::choice_sheet(
+                            view,
+                            message,
+                            detail.unwrap_or_default(),
+                            &labels,
+                            cancel,
+                            move |index| {
+                                sender.try_send(index).ok();
+                            },
+                        );
+                    }
+                }
+                None => {
+                    sender.try_send(cancel.unwrap_or(0)).ok();
+                }
+            }
+            cx.spawn(async move |cx| {
+                let index = receiver.recv().await.unwrap_or(0);
+                answer.update(cx, |_, cx| cx.emit(PromptResponse(index))).ok();
+            })
+            .detach();
+            handle.with_view(pending, window, cx)
+        });
+    }
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -970,14 +1036,20 @@ mod imp {
                     }
                     cx.notify();
                 }))
-                .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, _, cx| {
-                    this.pressed = Some(index);
-                    cx.notify();
-                }))
-                .on_mouse_up(MouseButton::Left, cx.listener(move |this, _, _, cx| {
-                    this.pressed = None;
-                    cx.notify();
-                }))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _, _, cx| {
+                        this.pressed = Some(index);
+                        cx.notify();
+                    }),
+                )
+                .on_mouse_up(
+                    MouseButton::Left,
+                    cx.listener(move |this, _, _, cx| {
+                        this.pressed = None;
+                        cx.notify();
+                    }),
+                )
                 .on_click(cx.listener(move |this, _, window, cx| this.finish(Some(index), window, cx)))
         }
     }
@@ -1071,7 +1143,13 @@ mod imp {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(gpui::svg().path(symbol.path).w(symbol.size.width).h(symbol.size.height).text_color(look.symbol))
+                    .child(
+                        gpui::svg()
+                            .path(symbol.path)
+                            .w(symbol.size.width)
+                            .h(symbol.size.height)
+                            .text_color(look.symbol),
+                    )
             });
             let below_text = request.field.is_some() || request.reveal.is_some() || request.suppression.is_some();
             let text = div()

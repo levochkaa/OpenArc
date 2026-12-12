@@ -262,6 +262,15 @@ mod ffi {
         pub fn oa_native_preview_files(paths: *const std::ffi::c_char, selected: std::ffi::c_long);
         pub fn oa_native_set_space_preview(paths: *const std::ffi::c_char, selected: std::ffi::c_long);
         pub fn oa_native_set_defaults_bool(key: *const std::ffi::c_char, value: bool);
+        pub fn oa_native_choice_sheet(
+            view: *mut c_void,
+            title: *const std::ffi::c_char,
+            message: *const std::ffi::c_char,
+            buttons: *const std::ffi::c_char,
+            cancel: i32,
+            done: extern "C" fn(*mut c_void, i32),
+            context: *mut c_void,
+        );
         pub fn oa_native_confirm_sheet(
             view: *mut c_void,
             title: *const std::ffi::c_char,
@@ -1795,6 +1804,54 @@ pub unsafe fn confirm_sheet(
     {
         let _ = (view, question);
         done(true, false);
+    }
+}
+
+/// macOS: an alert with `buttons` (the first the default; the one at `cancel` answers Escape) as a sheet on `view`'s
+/// window, a modal alert while another sheet is up; `done` gets the index of the button chosen. Elsewhere `done` gets
+/// 0 at once.
+///
+/// # Safety
+///
+/// `view` must be a live NSView.
+pub unsafe fn choice_sheet(
+    view: *mut std::ffi::c_void,
+    title: &str,
+    message: &str,
+    buttons: &[&str],
+    cancel: Option<usize>,
+    done: impl FnOnce(usize) + 'static,
+) {
+    #[cfg(target_os = "macos")]
+    {
+        use std::ffi::{CString, c_void};
+        extern "C" fn finish(context: *mut c_void, index: i32) {
+            // SAFETY: the box `choice_sheet` leaked, handed back once.
+            let done = unsafe { Box::from_raw(context.cast::<Box<dyn FnOnce(usize)>>()) };
+            done(usize::try_from(index).unwrap_or(0));
+        }
+        let text = |value: &str| CString::new(value.replace('\0', "")).unwrap_or_default();
+        let (title, message, buttons) = (text(title), text(message), text(&buttons.join("\n")));
+        let cancel = cancel.and_then(|index| i32::try_from(index).ok()).unwrap_or(-1);
+        let done: Box<Box<dyn FnOnce(usize)>> = Box::new(Box::new(done));
+        // SAFETY: the caller vouches for `view`; the strings live through the call, which copies them; the box
+        // comes back once through `finish`.
+        unsafe {
+            ffi::oa_native_choice_sheet(
+                view,
+                title.as_ptr(),
+                message.as_ptr(),
+                buttons.as_ptr(),
+                cancel,
+                finish,
+                Box::into_raw(done).cast(),
+            );
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (view, title, message, buttons, cancel);
+        done(0);
     }
 }
 
