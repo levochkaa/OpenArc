@@ -70,7 +70,7 @@ impl BrowserWindow {
             }
         })
         .detach();
-        // Linux: links on the command line, and later launches' (`instance.rs`).
+        // Documents on Windows and Linux, plus later launches on Linux.
         crate::instance::listen(cx);
         cx.spawn(async move |cx| {
             loop {

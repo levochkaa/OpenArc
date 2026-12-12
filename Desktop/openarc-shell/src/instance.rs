@@ -1,9 +1,9 @@
 //! Linux: one shell per profile. A second `openarc` (a link another app opens, the desktop file's actions) hands what
 //! it was asked for to the shell already running on the profile, over a Unix socket in the profile's folder, and
 //! ends, as desktop browsers do. Links on the first launch's command line open once its first window is up. macOS
-//! has Launch Services for both; Windows has neither yet.
+//! has Launch Services for both; Windows handles documents on the first launch here.
 
-// Off Linux the parts only `forward` and `listen` use stay unused; both do nothing there.
+// Only Linux uses the socket protocol.
 #![cfg_attr(not(target_os = "linux"), allow(dead_code))]
 
 /// What a launch asks the shell for.
@@ -51,6 +51,18 @@ pub(crate) fn requests(args: &[String], current_dir: Option<&std::path::Path>) -
     requests
 }
 
+/// Only file arguments reach the first window through the Windows document handler.
+#[cfg(any(windows, test))]
+fn launch_documents(args: &[String], current_dir: Option<&std::path::Path>) -> Vec<String> {
+    requests(args, current_dir)
+        .into_iter()
+        .filter_map(|request| match request {
+            Request::Open(url) if url.get(..5)?.eq_ignore_ascii_case("file:") => Some(url),
+            _ => None,
+        })
+        .collect()
+}
+
 /// A command line's argument as an address: an existing file's `file://` address, else the argument as it is.
 fn address(arg: &str, current_dir: Option<&std::path::Path>) -> String {
     if arg.contains("://") || arg.starts_with("about:") || arg.starts_with("openarc:") {
@@ -63,9 +75,33 @@ fn address(arg: &str, current_dir: Option<&std::path::Path>) -> String {
     };
     if path.exists() {
         let path = path.canonicalize().unwrap_or(path);
-        return format!("file://{}", encode_path(&path.to_string_lossy()));
+        let path = path.to_string_lossy();
+        #[cfg(windows)]
+        return windows_file_url(&path);
+        #[cfg(not(windows))]
+        return format!("file://{}", encode_path(&path));
     }
     arg.into()
+}
+
+/// Windows canonical paths include a verbatim prefix. A UNC share supplies the URL's host.
+#[cfg(any(windows, test))]
+fn windows_file_url(path: &str) -> String {
+    let path = path.replace('\\', "/");
+    if let Some(share) = path.strip_prefix("//?/UNC/") {
+        return format!("file://{}", encode_path(share));
+    }
+    let path = path.strip_prefix("//?/").unwrap_or(&path);
+    if let Some(share) = path.strip_prefix("//") {
+        return format!("file://{}", encode_path(share));
+    }
+    if let Some((drive, rest)) = path.split_once(':')
+        && drive.len() == 1
+        && drive.as_bytes()[0].is_ascii_alphabetic()
+    {
+        return format!("file:///{drive}:{}", encode_path(rest));
+    }
+    format!("file:///{}", encode_path(path))
 }
 
 /// A path's bytes that a `file://` address cannot carry as they are, percent-encoded.
@@ -152,7 +188,18 @@ pub(crate) fn listen(cx: &mut gpui::App) {
         })
         .detach();
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
+    {
+        let current_dir = std::env::current_dir().ok();
+        let documents = launch_documents(&crate::launch::args(), current_dir.as_deref());
+        // The first window is still being constructed. Route documents once it has a handle.
+        cx.defer(move |cx| {
+            for url in documents {
+                crate::ui::window::page_extras::open_link_from_elsewhere(url, cx);
+            }
+        });
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
     let _ = cx;
 }
 
@@ -241,8 +288,29 @@ mod tests {
         std::fs::write(dir.join("a page.html"), "<p>").unwrap();
         let found = requests(&strings(&["openarc", "a page.html"]), Some(&dir));
         let canonical = dir.canonicalize().unwrap().join("a page.html");
-        assert_eq!(found, vec![Request::Open(format!("file://{}", canonical.to_string_lossy().replace(' ', "%20")))]);
+        #[cfg(windows)]
+        let expected = windows_file_url(&canonical.to_string_lossy());
+        #[cfg(not(windows))]
+        let expected = format!("file://{}", canonical.to_string_lossy().replace(' ', "%20"));
+        assert_eq!(found, vec![Request::Open(expected)]);
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn windows_file_arguments_survive_the_chrome_handoff() {
+        for (path, expected) in [
+            (r"\\?\C:\Reports\A #1.pdf", "file:///C:/Reports/A%20%231.pdf"),
+            (r"C:\é\100%.html", "file:///C:/%C3%A9/100%25.html"),
+            (r"\\?\UNC\server\docs\a.xhtml", "file://server/docs/a.xhtml"),
+            (r"\\server\docs\a.xhtml", "file://server/docs/a.xhtml"),
+        ] {
+            let url = windows_file_url(path);
+            assert_eq!(url, expected);
+            let mut args = strings(&["chrome.exe"]);
+            args.extend(chrome_switches(&strings(&["openarc.exe", &url])));
+            args.extend(strings(&["--openarc-shell-open=https://example.org", "--no-activate"]));
+            assert_eq!(launch_documents(&args, None), [expected]);
+        }
     }
 
     #[test]

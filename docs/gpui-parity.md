@@ -1616,7 +1616,8 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   Files opened from Finder or the Dock use the same new-tab path. Both Mac interfaces register HTML and XHTML as
   web pages and OpenArc as an alternate PDF viewer. Make Default requests saved pages without changing the PDF
   viewer. Linux desktop entries also offer PDF under Open With. Untitled file tabs show the decoded filename and
-  keep the full URL in the address bar.
+  keep the full URL in the address bar. Windows handles file arguments on the first launch, including paths handed
+  through the Chrome engine. Forwarding from a second Windows launch is still missing.
 - Dragging the address out of the address row (`BrowserPageLinkDrag`). GPUI: past 4 pt the window starts an AppKit
   dragging session with the page's link, title and recorded icon in the same capsule; a click still opens the
   command bar.
