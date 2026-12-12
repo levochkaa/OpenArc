@@ -1,11 +1,13 @@
-//! Shared links: a snapshot of a Space's or folder's pinned tabs, or a quote
-//! from a page, published by a signed-in account and readable by anyone with
-//! the link. Sharing the same Space, folder or quote again updates its link.
+//! Shared links: a snapshot of a Space's or folder's pinned tabs, a quote from
+//! a page, an Easel with its pictures or a Boost, published by a signed-in
+//! account and readable by anyone with the link. Sharing the same Space,
+//! folder, quote, Easel or Boost again updates its link.
 
 mod content;
 pub mod page;
+pub mod storage;
 
-pub use content::{Kind, Normalized, normalize};
+pub use content::{Kind, Normalized, is_image_name, normalize};
 
 use crate::error::{ApiError, ApiResult};
 use crate::time::js_iso;
@@ -15,8 +17,11 @@ use serde_json::{Map, Value, json};
 use tokio_postgres::Row;
 use uuid::Uuid;
 
-/// Publishes per account in the last hour, updates included.
+/// Publishes per account in the last hour and the last day, updates included.
 pub const PUBLISHES_PER_HOUR: i64 = 60;
+pub const PUBLISHES_PER_DAY: i64 = 200;
+/// The pictures of an account's shared Easels together, at most this large.
+pub const IMAGE_BYTES_PER_ACCOUNT: i64 = 50 * 1024 * 1024;
 /// Live links per account.
 pub const MAX_SHARES: i64 = 1000;
 pub const ID_LENGTH: usize = 10;
@@ -34,12 +39,14 @@ pub struct Share {
 pub struct ShareService {
     pool: Pool,
     base_url: String,
+    /// The bucket of shared Easels' pictures; without one an Easel shares without pictures.
+    objects: Option<storage::ObjectStore>,
 }
 
 impl ShareService {
     /// `base_url` is where the public pages live, such as `https://openarc.su`.
-    pub fn new(pool: Pool, base_url: &str) -> Self {
-        Self { pool, base_url: base_url.trim_end_matches('/').to_string() }
+    pub fn new(pool: Pool, base_url: &str, objects: Option<storage::ObjectStore>) -> Self {
+        Self { pool, base_url: base_url.trim_end_matches('/').to_string(), objects }
     }
 
     pub fn page_url(&self, kind: Kind, id: &str) -> String {
@@ -57,14 +64,22 @@ impl ShareService {
         // Publishes of one account take turns, so the limits hold.
         tx.execute("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", &[&format!("shares:{user_id}")]).await?;
         tx.execute(
-            "DELETE FROM share_publishes WHERE user_id = $1 AND published_at <= now() - interval '1 hour'",
+            "DELETE FROM share_publishes WHERE user_id = $1 AND published_at <= now() - interval '1 day'",
             &[&user_id],
         )
         .await?;
-        let recent: i64 =
-            tx.query_one("SELECT count(*) FROM share_publishes WHERE user_id = $1", &[&user_id]).await?.get(0);
-        if recent >= PUBLISHES_PER_HOUR {
+        let counts = tx
+            .query_one(
+                "SELECT count(*) FILTER (WHERE published_at > now() - interval '1 hour'), count(*)
+                 FROM share_publishes WHERE user_id = $1",
+                &[&user_id],
+            )
+            .await?;
+        if counts.get::<_, i64>(0) >= PUBLISHES_PER_HOUR {
             return Err(ApiError::status(429, "Too many shared links this hour; try again later"));
+        }
+        if counts.get::<_, i64>(1) >= PUBLISHES_PER_DAY {
+            return Err(ApiError::status(429, "Too many shared links today; try again tomorrow"));
         }
         let kind = share.kind.name();
         let updated = tx
@@ -89,8 +104,57 @@ impl ShareService {
                 self.insert(&tx, user_id, &share).await?
             }
         };
+        // An Easel's pictures are those of its latest publish, within the account's room for pictures.
+        let id: String = row.get("id");
+        if !share.images.is_empty() {
+            let Some(objects) = &self.objects else {
+                return Err(ApiError::status(503, "This server keeps no pictures of shared Easels"));
+            };
+            let others: i64 = tx
+                .query_one(
+                    "SELECT coalesce(sum(i.size), 0)::bigint FROM share_images i
+                     JOIN shares s ON s.id = i.share_id WHERE s.user_id = $1 AND s.id <> $2",
+                    &[&user_id, &id],
+                )
+                .await?
+                .get(0);
+            let these: i64 = share.images.iter().map(|image| image.data.len() as i64).sum();
+            if others + these > IMAGE_BYTES_PER_ACCOUNT {
+                return Err(ApiError::status(
+                    413,
+                    format!(
+                        "Your shared Easels' pictures would pass {} MB; stop sharing some Easels in Settings first",
+                        IMAGE_BYTES_PER_ACCOUNT / 1024 / 1024
+                    ),
+                ));
+            }
+            // The old pictures' objects are queued for removal by the rows going.
+            tx.execute("DELETE FROM share_images WHERE share_id = $1", &[&id]).await?;
+            let mut stored: Vec<String> = Vec::new();
+            for image in &share.images {
+                // A key of its own each time, so a queued removal never meets a picture published again.
+                let key = format!("shares/{id}/{}", random_id().map_err(ApiError::Internal)?);
+                let put = objects.put(&key, image.data.clone(), image.content_type).await;
+                if let Err(error) = put {
+                    tracing::warn!(error = format!("{error:#}"), "storing a shared Easel's picture failed");
+                    for key in stored {
+                        let _ = objects.delete(&key).await;
+                    }
+                    return Err(ApiError::status(502, "The pictures could not be stored; try again later"));
+                }
+                tx.execute(
+                    "INSERT INTO share_images (share_id, name, content_type, size, object_key) VALUES ($1, $2, $3, $4, $5)",
+                    &[&id, &image.name, &image.content_type, &(image.data.len() as i64), &key],
+                )
+                .await?;
+                stored.push(key);
+            }
+        } else {
+            tx.execute("DELETE FROM share_images WHERE share_id = $1", &[&id]).await?;
+        }
         tx.execute("INSERT INTO share_publishes (user_id) VALUES ($1)", &[&user_id]).await?;
         tx.commit().await?;
+        self.remove_queued_objects_soon();
         Ok(self.summary(&row))
     }
 
@@ -148,7 +212,11 @@ impl ShareService {
         }
         let client = self.pool.get().await?;
         let deleted = client.execute("DELETE FROM shares WHERE id = $1 AND user_id = $2", &[&id, &user_id]).await?;
-        if deleted == 0 { Err(not_found()) } else { Ok(()) }
+        if deleted == 0 {
+            return Err(not_found());
+        }
+        self.remove_queued_objects_soon();
+        Ok(())
     }
 
     pub async fn find(&self, id: &str) -> ApiResult<Option<Share>> {
@@ -169,16 +237,74 @@ impl ShareService {
         }))
     }
 
+    /// A shared Easel's picture: its type and its object's answer, to stream.
+    pub async fn image(&self, id: &str, name: &str) -> ApiResult<Option<(String, reqwest::Response)>> {
+        let Some(objects) = &self.objects else { return Ok(None) };
+        if !is_share_id(id) || !is_image_name(name) {
+            return Ok(None);
+        }
+        let client = self.pool.get().await?;
+        let row = client
+            .query_opt(
+                "SELECT content_type, object_key FROM share_images WHERE share_id = $1 AND name = $2",
+                &[&id, &name],
+            )
+            .await?;
+        let Some(row) = row else { return Ok(None) };
+        let key: String = row.get("object_key");
+        let object = objects.get(&key).await.map_err(|error| {
+            tracing::warn!(error = format!("{error:#}"), "reading a shared Easel's picture failed");
+            ApiError::status(502, "The picture could not be read")
+        })?;
+        Ok(object.map(|object| (row.get("content_type"), object)))
+    }
+
+    /// Removes the objects queued for removal, in the background.
+    pub fn remove_queued_objects_soon(&self) {
+        let (pool, objects) = (self.pool.clone(), self.objects.clone());
+        tokio::spawn(async move {
+            if let Err(error) = remove_queued_objects(&pool, objects.as_ref()).await {
+                tracing::warn!(error = format!("{error:#}"), "removing shared pictures will be retried");
+            }
+        });
+    }
+
+    /// Every ten minutes, the objects whose rows went with a link or an account, or whose removal failed.
+    pub fn remove_queued_objects_periodically(&self) -> impl std::future::Future<Output = ()> + Send + 'static {
+        let (pool, objects) = (self.pool.clone(), self.objects.clone());
+        async move {
+            let mut interval = tokio::time::interval(std::time::Duration::from_secs(600));
+            loop {
+                interval.tick().await;
+                if let Err(error) = remove_queued_objects(&pool, objects.as_ref()).await {
+                    tracing::warn!(error = format!("{error:#}"), "removing shared pictures will be retried");
+                }
+            }
+        }
+    }
+
     /// The content anyone with the link can read, for importing.
     pub fn public_json(&self, share: &Share) -> Value {
         let mut object = Map::new();
         object.insert("id".to_string(), json!(share.id));
         object.insert("kind".to_string(), json!(share.kind.name()));
         object.insert("shareURL".to_string(), json!(self.page_url(share.kind, &share.id)));
-        if let Value::Object(content) = &share.content {
-            for (key, value) in content {
-                object.insert(key.clone(), value.clone());
+        match (&share.content, share.kind) {
+            // A Boost reads back as the sync protocol's, on for whoever adds it.
+            (Value::Object(content), Kind::Boost) => {
+                let mut boost = content.clone();
+                boost.insert("isEnabled".to_string(), json!(true));
+                if let Some(title) = content.get("title") {
+                    object.insert("title".to_string(), title.clone());
+                }
+                object.insert("boost".to_string(), Value::Object(boost));
             }
+            (Value::Object(content), _) => {
+                for (key, value) in content {
+                    object.insert(key.clone(), value.clone());
+                }
+            }
+            _ => {}
         }
         object.insert("createdAt".to_string(), json!(js_iso(share.created_at)));
         object.insert("updatedAt".to_string(), json!(js_iso(share.updated_at)));
@@ -199,6 +325,29 @@ impl ShareService {
             "createdAt": js_iso(row.get("created_at")),
             "updatedAt": js_iso(row.get("updated_at")),
         })
+    }
+}
+
+/// Removes queued objects from the bucket, a batch at a time; a row goes only once its object is gone.
+pub async fn remove_queued_objects(pool: &Pool, objects: Option<&storage::ObjectStore>) -> anyhow::Result<usize> {
+    let Some(objects) = objects else { return Ok(0) };
+    let client = pool.get().await?;
+    let mut removed = 0;
+    loop {
+        let keys: Vec<String> = client
+            .query("SELECT object_key FROM share_object_deletions ORDER BY queued_at LIMIT 100", &[])
+            .await?
+            .iter()
+            .map(|row| row.get(0))
+            .collect();
+        if keys.is_empty() {
+            return Ok(removed);
+        }
+        for key in &keys {
+            objects.delete(key).await?;
+            client.execute("DELETE FROM share_object_deletions WHERE object_key = $1", &[key]).await?;
+            removed += 1;
+        }
     }
 }
 

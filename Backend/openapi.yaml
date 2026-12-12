@@ -290,8 +290,10 @@ paths:
     post:
       operationId: publishShare
       description: >-
-        Publishes a Space, a folder or a quote as a public link. Sharing the same Space or folder (`sourceID`) or the
-        same quote again updates its link. An account can publish 60 times an hour and keep 1,000 links.
+        Publishes a Space, a folder, a quote, an Easel or a Boost as a public link. Sharing the same Space, folder,
+        Easel or Boost (`sourceID`) or the same quote again updates its link. An Easel's link shows the drawing to
+        anyone with it; a Boost's offers to add it to OpenArc. An account can publish 60 times an hour and 200 times a
+        day (429), keep 1,000 links, and keep 50 MB of pictures in its shared Easels (413).
       tags: [Shares]
       security:
         - bearerAuth: []
@@ -524,16 +526,127 @@ components:
           type: integer
           nullable: true
           minimum: 0
+    ShareEaselTextFormat:
+      type: object
+      required: [location, length]
+      properties:
+        location:
+          type: integer
+          description: Where the formatting starts, in UTF-16 code units.
+        length:
+          type: integer
+        bold:
+          type: boolean
+        italic:
+          type: boolean
+        underline:
+          type: boolean
+        strikethrough:
+          type: boolean
+        link:
+          type: string
+          nullable: true
+          description: A web or mail address; the server drops any other.
+    ShareEaselObject:
+      type: object
+      required: [type, frame]
+      description: >-
+        One object of a shared Easel, back to front. Each type takes its own fields: text (string, style, font,
+        formats), shape (kind, color, points, arrowStart, arrowEnd), image (image, alt), capture (image, url, title)
+        and link (image, url, title, summary).
+      properties:
+        type:
+          type: string
+          enum: [text, shape, image, capture, link]
+        frame:
+          type: array
+          description: "[x, y, width, height] in Easel points; the Easel is 1,000 points wide."
+          minItems: 4
+          maxItems: 4
+          items:
+            type: number
+        string:
+          type: string
+          maxLength: 20000
+        style:
+          type: string
+          enum: [ultra, h0, h1, h2, body]
+        font:
+          type: string
+          enum: [clean, hip, fancy, mono]
+        formats:
+          type: array
+          maxItems: 2000
+          items:
+            $ref: "#/components/schemas/ShareEaselTextFormat"
+        kind:
+          type: string
+          enum: [rectangle, circle, arrow, freehand]
+        color:
+          type: string
+          enum: [black, yellow, pink, red, lightGreen, darkGreen, white, gray, purple, lightBlue, darkBlue]
+        points:
+          type: array
+          description: A drawing's points, each [x, y] from 0 to 1 within the frame.
+          maxItems: 10000
+          items:
+            type: array
+            minItems: 2
+            maxItems: 2
+            items:
+              type: number
+        arrowStart:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items:
+            type: number
+        arrowEnd:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items:
+            type: number
+        image:
+          type: string
+          nullable: true
+          description: The name of one of the request's images.
+        alt:
+          type: string
+          nullable: true
+          description: A picture's text description.
+          maxLength: 1000
+        url:
+          type: string
+          maxLength: 4096
+        title:
+          type: string
+          maxLength: 300
+        summary:
+          type: string
+          nullable: true
+          maxLength: 1000
+    ShareEaselImage:
+      type: object
+      required: [name, data]
+      properties:
+        name:
+          type: string
+          description: Letters, digits, dots, dashes and underscores.
+          maxLength: 100
+        data:
+          type: string
+          description: A PNG, JPEG, GIF or WebP data URL of at most 1.5 MiB; 5 MiB for all of an Easel's.
     SharePublishRequest:
       type: object
       required: [kind]
       properties:
         kind:
           type: string
-          enum: [space, folder, quote]
+          enum: [space, folder, quote, easel, boost]
         sourceID:
           type: string
-          description: The shared Space or folder; required for both.
+          description: The shared Space, folder, Easel or Boost; required for each.
           minLength: 1
           maxLength: 200
         title:
@@ -572,6 +685,24 @@ components:
           type: string
           nullable: true
           description: The quoted site's icon as a PNG data URL; quote only.
+        palette:
+          type: string
+          enum: [vibrant, chill]
+          description: Easel only.
+        objects:
+          type: array
+          description: Easel only.
+          maxItems: 2000
+          items:
+            $ref: "#/components/schemas/ShareEaselObject"
+        images:
+          type: array
+          description: The pictures an Easel's objects name; Easel only.
+          maxItems: 60
+          items:
+            $ref: "#/components/schemas/ShareEaselImage"
+        boost:
+          $ref: "#/components/schemas/SyncBoostData"
     ShareSummary:
       type: object
       required: [id, kind, url, sourceID, title, itemCount, createdAt, updatedAt]
@@ -580,7 +711,7 @@ components:
           type: string
         kind:
           type: string
-          enum: [space, folder, quote]
+          enum: [space, folder, quote, easel, boost]
         url:
           type: string
           description: The public page.
@@ -591,10 +722,10 @@ components:
         excerpt:
           type: string
           nullable: true
-          description: A quote's opening words.
+          description: A quote's opening words, or a Boost's site.
         itemCount:
           type: integer
-          description: The tabs a Space or folder shares.
+          description: The tabs a Space or folder shares, or the objects of an Easel.
         createdAt:
           type: string
           format: date-time
@@ -617,7 +748,7 @@ components:
           type: string
         kind:
           type: string
-          enum: [space, folder, quote]
+          enum: [space, folder, quote, easel, boost]
         shareURL:
           type: string
           description: The public page.
@@ -642,6 +773,18 @@ components:
           type: string
         favicon:
           type: string
+        palette:
+          type: string
+          enum: [vibrant, chill]
+          description: Easel only.
+        objects:
+          type: array
+          description: >-
+            An Easel's objects, back to front; a picture's `image` is served at `/s/{id}/images/{image}`. Easel only.
+          items:
+            $ref: "#/components/schemas/ShareEaselObject"
+        boost:
+          $ref: "#/components/schemas/SyncBoostData"
         createdAt:
           type: string
           format: date-time

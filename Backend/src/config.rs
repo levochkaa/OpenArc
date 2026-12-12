@@ -24,6 +24,61 @@ pub struct Config {
     pub share_base_url: String,
     pub update_appcast_asset: String,
     pub sign_in: SignInConfig,
+    /// The bucket a shared Easel's pictures go to; without it Easels share without pictures.
+    pub shares_storage: Option<SharesStorageConfig>,
+}
+
+/// An S3-compatible bucket, addressed path-style: `OPENARC_SHARES_S3_ENDPOINT` (such as
+/// `https://fra1.digitaloceanspaces.com`), `_BUCKET`, `_KEY_ID`, `_SECRET`, and `_REGION`, by default the endpoint
+/// host's first label (`fra1`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SharesStorageConfig {
+    pub endpoint: url::Url,
+    pub bucket: String,
+    pub region: String,
+    pub key_id: String,
+    pub secret: String,
+}
+
+fn shares_storage_config(
+    value: &dyn Fn(&str) -> Option<String>,
+    issues: &mut Vec<String>,
+) -> Option<SharesStorageConfig> {
+    let names = [
+        "OPENARC_SHARES_S3_ENDPOINT",
+        "OPENARC_SHARES_S3_BUCKET",
+        "OPENARC_SHARES_S3_KEY_ID",
+        "OPENARC_SHARES_S3_SECRET",
+    ];
+    let values: Vec<Option<String>> = names.iter().map(|name| value(name)).collect();
+    if values.iter().all(Option::is_none) {
+        return None;
+    }
+    if let Some(index) = values.iter().position(Option::is_none) {
+        issues.push(format!("{}: required with the other OPENARC_SHARES_S3_ settings", names[index]));
+        return None;
+    }
+    let [endpoint, bucket, key_id, secret] =
+        <[Option<String>; 4]>::try_from(values).ok()?.map(Option::unwrap_or_default);
+    let Some(endpoint) = url::Url::parse(&endpoint)
+        .ok()
+        .filter(|url| matches!(url.scheme(), "http" | "https") && url.host_str().is_some())
+    else {
+        issues.push("OPENARC_SHARES_S3_ENDPOINT: Invalid URL".to_string());
+        return None;
+    };
+    if bucket.is_empty()
+        || !bucket.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'.'))
+    {
+        issues.push("OPENARC_SHARES_S3_BUCKET: Invalid bucket name".to_string());
+        return None;
+    }
+    let region = value("OPENARC_SHARES_S3_REGION").unwrap_or_else(|| {
+        let first = endpoint.host_str().unwrap_or_default().split('.').next().unwrap_or_default();
+        let looks_like_region = first.len() > 2 && first.bytes().any(|byte| byte.is_ascii_digit());
+        if looks_like_region { first.to_owned() } else { "us-east-1".to_owned() }
+    });
+    Some(SharesStorageConfig { endpoint, bucket, region, key_id, secret })
 }
 
 /// Sign-in methods besides native Sign in with Apple. A method is offered
@@ -171,6 +226,7 @@ impl Config {
         }
 
         let sign_in = sign_in_config(&value, public_base_url.is_some(), &mut issues);
+        let shares_storage = shares_storage_config(&value, &mut issues);
 
         if !issues.is_empty() {
             return Err(issues.join("; "));
@@ -190,6 +246,7 @@ impl Config {
             share_base_url,
             update_appcast_asset,
             sign_in,
+            shares_storage,
         })
     }
 }

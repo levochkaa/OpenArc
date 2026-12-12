@@ -1,5 +1,8 @@
 //! Constants of OpenArc's sync protocol. The server (`Backend`) and every client read them from here, so both
-//! sides agree on versions and limits. `docs/sync-protocol.md` describes the protocol.
+//! sides agree on versions and limits. `docs/sync-protocol.md` describes the protocol. `easel` holds what both
+//! sides draw alike: an Easel's look and its web page, which the apps export and the server serves for a shared link.
+
+pub mod easel;
 
 /// Push protocol versions the server accepts and every client may send.
 pub const SUPPORTED_PUSH_VERSIONS: [u8; 6] = [2, 3, 4, 5, 6, 7];

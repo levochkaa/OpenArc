@@ -686,11 +686,118 @@ fn share_collection(kind: &'static str) -> Schema {
     ])
 }
 
+/// Easel points, within a range no drawing reaches.
+fn easel_number() -> Schema {
+    number_within(-100_000.0, 100_000.0)
+}
+
+fn easel_point() -> Schema {
+    array(easel_number(), Some(2), Some(2))
+}
+
+/// A picture the share carries, by its name in `images`.
+fn easel_image_name() -> Schema {
+    optional(nullable(string_between(Some(1), Some(100))))
+}
+
+fn easel_text_format() -> Schema {
+    strict(vec![
+        ("location", integer(Some((0.0, true)), Some((1_000_000.0, true)))),
+        ("length", integer(Some((0.0, true)), Some((1_000_000.0, true)))),
+        ("bold", with_default(Schema::Boolean, json!(false))),
+        ("italic", with_default(Schema::Boolean, json!(false))),
+        ("underline", with_default(Schema::Boolean, json!(false))),
+        ("strikethrough", with_default(Schema::Boolean, json!(false))),
+        ("link", optional(nullable(string_between(Some(1), Some(4096))))),
+    ])
+}
+
+const EASEL_STYLES: &[&str] = &["ultra", "h0", "h1", "h2", "body"];
+const EASEL_FONTS: &[&str] = &["clean", "hip", "fancy", "mono"];
+const EASEL_SHAPES: &[&str] = &["rectangle", "circle", "arrow", "freehand"];
+const EASEL_COLORS: &[&str] = &protocol::easel::COLORS;
+pub const EASEL_PALETTES: &[&str] = &["vibrant", "chill"];
+
+/// One object of a shared Easel, back to front: `frame` is `[x, y, width, height]` in Easel points.
+fn easel_object() -> Schema {
+    let frame = || ("frame", array(easel_number(), Some(4), Some(4)));
+    Schema::Discriminated {
+        key: "type",
+        options: vec![
+            strict(vec![
+                ("type", literal(json!("text"))),
+                frame(),
+                ("string", string_between(None, Some(20_000))),
+                ("style", options(EASEL_STYLES)),
+                ("font", options(EASEL_FONTS)),
+                ("formats", with_default(array(easel_text_format(), None, Some(2000)), json!([]))),
+            ]),
+            strict(vec![
+                ("type", literal(json!("shape"))),
+                frame(),
+                ("kind", options(EASEL_SHAPES)),
+                ("color", options(EASEL_COLORS)),
+                ("points", with_default(array(easel_point(), None, Some(10_000)), json!([]))),
+                ("arrowStart", with_default(easel_point(), json!([0.0, 0.0]))),
+                ("arrowEnd", with_default(easel_point(), json!([1.0, 1.0]))),
+            ]),
+            strict(vec![
+                ("type", literal(json!("image"))),
+                frame(),
+                ("image", easel_image_name()),
+                ("alt", optional(nullable(string_between(None, Some(1000))))),
+            ]),
+            strict(vec![
+                ("type", literal(json!("capture"))),
+                frame(),
+                ("image", easel_image_name()),
+                ("url", string_between(Some(1), Some(4096))),
+                ("title", with_default(string_between(None, Some(300)), json!(""))),
+            ]),
+            strict(vec![
+                ("type", literal(json!("link"))),
+                frame(),
+                ("image", easel_image_name()),
+                ("url", string_between(Some(1), Some(4096))),
+                ("title", with_default(string_between(None, Some(300)), json!(""))),
+                ("summary", optional(nullable(string_between(None, Some(1000))))),
+            ]),
+        ],
+    }
+}
+
 pub static SHARE_PUBLISH_REQUEST: LazyLock<Schema> = LazyLock::new(|| Schema::Discriminated {
     key: "kind",
     options: vec![
         share_collection("space"),
         share_collection("folder"),
+        object(vec![
+            ("kind", literal(json!("easel"))),
+            ("sourceID", string_between(Some(1), Some(200))),
+            ("title", string_between(Some(1), Some(300))),
+            ("palette", options(EASEL_PALETTES)),
+            ("objects", array(easel_object(), None, Some(2000))),
+            (
+                "images",
+                with_default(
+                    array(
+                        strict(vec![
+                            ("name", string_between(Some(1), Some(100))),
+                            // A data URL of at most 1.5 MiB of picture.
+                            ("data", string_between(Some(1), Some(2_100_000))),
+                        ]),
+                        None,
+                        Some(60),
+                    ),
+                    json!([]),
+                ),
+            ),
+        ]),
+        object(vec![
+            ("kind", literal(json!("boost"))),
+            ("sourceID", string_between(Some(1), Some(200))),
+            ("boost", boost_data()),
+        ]),
         object(vec![
             ("kind", literal(json!("quote"))),
             ("text", string_between(Some(1), Some(2000))),

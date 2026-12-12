@@ -24,7 +24,7 @@ use crate::account::{AccountService, AppleTokens};
 use crate::app::{AppState, router};
 use crate::auth::AuthService;
 use crate::config::Config;
-use crate::shares::ShareService;
+use crate::shares::{ShareService, storage::ObjectStore};
 use crate::signin::SignInService;
 use crate::sync::SyncService;
 use crate::updates::{GITHUB_API_URL, UpdatesService};
@@ -95,17 +95,20 @@ async fn serve() -> anyhow::Result<()> {
     let auth = AuthService::with_apple_keys_url(&config, http.clone(), &config.sign_in.endpoints.apple_keys);
     let apple = AppleTokens::new(&config, http.clone());
     let account = AccountService::new(pool.clone(), apple.clone());
+    let objects = config.shares_storage.as_ref().map(|storage| ObjectStore::new(storage, http.clone()));
+    let shares = Arc::new(ShareService::new(pool.clone(), &config.share_base_url, objects));
     let state = AppState {
         sync: Arc::new(SyncService::new(pool.clone(), auth.clone(), apple)),
         account: account.clone(),
         sign_in: SignInService::new(pool.clone(), auth.clone(), config.clone(), http.clone())?,
-        shares: Arc::new(ShareService::new(pool.clone(), &config.share_base_url)),
+        shares: shares.clone(),
         updates: UpdatesService::new(config.clone(), http, GITHUB_API_URL),
         auth,
         config: config.clone(),
     };
     tokio::spawn(signin::clean_up_periodically(pool.clone()));
     tokio::spawn(account.revoke_pending_periodically());
+    tokio::spawn(shares.remove_queued_objects_periodically());
     let listener = TcpListener::bind((config.host.as_str(), config.port)).await?;
     let address = listener.local_addr()?;
     // Test harnesses read this line to find an ephemeral port.

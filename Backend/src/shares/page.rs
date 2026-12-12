@@ -1,9 +1,11 @@
 //! The public pages of shared links, in the site's look: a blue field with
 //! grain, cream rounded type, a paper card and one red action. The pages run
-//! no script and load nothing from elsewhere: icons come inline as data URLs.
+//! no script and load nothing from elsewhere: icons come inline as data URLs,
+//! and an Easel's pictures from beside its page.
 
 use super::content::{excerpt, host};
 use super::{Kind, Share};
+use openarc_sync_protocol::easel::page as easel;
 use serde_json::Value;
 use std::fmt::Write;
 
@@ -13,6 +15,9 @@ const REPORT_ADDRESS: &str = "support@openarc.su";
 /// What the page headers allow: inline styles and images, nothing fetched.
 pub const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; \
      base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+/// An Easel's page also shows the pictures served beside it.
+pub const EASEL_CONTENT_SECURITY_POLICY: &str = "default-src 'none'; img-src 'self' data:; \
+     style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 /// The arch mark from the site's top bar.
 const MARK: &str = r#"<svg class="mark" viewBox="0 0 40 36" aria-hidden="true"><path d="M20 3c4 0 6 3 7.5 7l7.5 18c1 2.5-.5 5-3 5-2 0-3-1.2-4-3.4L20 12l-8 17.6c-1 2.2-2 3.4-4 3.4-2.5 0-4-2.5-3-5l7.5-18C14 6 16 3 20 3Z"/></svg>"#;
@@ -190,6 +195,8 @@ struct Head<'a> {
     title: &'a str,
     description: &'a str,
     url: Option<&'a str>,
+    /// Rules the page adds to the site's.
+    style: &'a str,
 }
 
 fn document(head: &Head, body: &str) -> String {
@@ -210,7 +217,7 @@ fn document(head: &Head, body: &str) -> String {
     let _ = writeln!(html, "<meta name=\"twitter:card\" content=\"summary\">");
     let _ = writeln!(html, "<meta name=\"theme-color\" content=\"#3139fb\">");
     let _ = writeln!(html, "<link rel=\"icon\" href=\"{FAVICON}\">");
-    let _ = writeln!(html, "<style>{STYLE}</style>\n</head>\n<body>");
+    let _ = writeln!(html, "<style>{STYLE}{}</style>\n</head>\n<body>", head.style);
     let _ = writeln!(html, "<header><a class=\"home\" href=\"{SITE}\" aria-label=\"OpenArc home\">{MARK}</a></header>");
     html.push_str(body);
     html.push_str("</body>\n</html>\n");
@@ -296,7 +303,10 @@ pub fn collection(share: &Share, url: &str) -> String {
     render_list(&mut body, &items, &children, &roots);
     body.push_str("</section>\n</main>\n");
     body.push_str(&footer(Some(url)));
-    document(&Head { title: &format!("{title} · OpenArc"), description: &description, url: Some(url) }, &body)
+    document(
+        &Head { title: &format!("{title} · OpenArc"), description: &description, url: Some(url), style: "" },
+        &body,
+    )
 }
 
 fn badge(content: &Value, title: &str) -> String {
@@ -407,7 +417,202 @@ pub fn quote(share: &Share, url: &str) -> String {
     body.push_str(&footer(Some(url)));
     let title = format!("“{}”", excerpt(text, 90));
     let description = format!("From {page_title} ({site}). Shared from OpenArc.");
-    document(&Head { title: &title, description: &description, url: Some(url) }, &body)
+    document(&Head { title: &title, description: &description, url: Some(url), style: "" }, &body)
+}
+
+fn easel_point(value: Option<&Value>, fallback: (f64, f64)) -> (f64, f64) {
+    let items: Vec<f64> = value
+        .and_then(Value::as_array)
+        .map(|items| items.iter().filter_map(Value::as_f64).collect())
+        .unwrap_or_default();
+    match items.as_slice() {
+        [x, y] => (*x, *y),
+        _ => fallback,
+    }
+}
+
+/// A shared Easel's objects as the shared page draws them, its pictures at `/s/<id>/images/<name>`.
+fn easel_page(share: &Share) -> easel::Page {
+    let content = &share.content;
+    let string = |value: &Value, key: &str| str_field(value, key).unwrap_or_default().to_string();
+    let image = |object: &Value| str_field(object, "image").map(|name| format!("/s/{}/images/{}", share.id, name));
+    let objects = content
+        .get("objects")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|object| {
+            let frame: Vec<f64> = object.get("frame")?.as_array()?.iter().filter_map(Value::as_f64).collect();
+            let [x, y, width, height] = frame.as_slice() else { return None };
+            let content = match str_field(object, "type")? {
+                "text" => easel::Content::Text {
+                    string: string(object, "string"),
+                    style: string(object, "style"),
+                    font: string(object, "font"),
+                    formats: object
+                        .get("formats")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .map(|format| easel::Format {
+                            location: format.get("location").and_then(Value::as_u64).unwrap_or(0) as u32,
+                            length: format.get("length").and_then(Value::as_u64).unwrap_or(0) as u32,
+                            bold: format.get("bold").and_then(Value::as_bool).unwrap_or(false),
+                            italic: format.get("italic").and_then(Value::as_bool).unwrap_or(false),
+                            underline: format.get("underline").and_then(Value::as_bool).unwrap_or(false),
+                            strikethrough: format.get("strikethrough").and_then(Value::as_bool).unwrap_or(false),
+                            link: str_field(format, "link").map(str::to_owned),
+                        })
+                        .collect(),
+                },
+                "shape" => easel::Content::Shape {
+                    kind: string(object, "kind"),
+                    color: string(object, "color"),
+                    points: object
+                        .get("points")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .map(|point| easel_point(Some(point), (0.0, 0.0)))
+                        .collect(),
+                    arrow_start: easel_point(object.get("arrowStart"), (0.0, 0.0)),
+                    arrow_end: easel_point(object.get("arrowEnd"), (1.0, 1.0)),
+                },
+                "image" => {
+                    easel::Content::Image { src: image(object), alt: str_field(object, "alt").map(str::to_owned) }
+                }
+                "capture" => easel::Content::Capture {
+                    src: image(object),
+                    url: string(object, "url"),
+                    title: string(object, "title"),
+                },
+                "link" => easel::Content::Link {
+                    url: string(object, "url"),
+                    title: string(object, "title"),
+                    summary: str_field(object, "summary").map(str::to_owned),
+                    src: image(object),
+                },
+                _ => return None,
+            };
+            Some(easel::Object { frame: easel::Rect { x: *x, y: *y, width: *width, height: *height }, content })
+        })
+        .collect();
+    easel::Page {
+        title: str_field(content, "title").unwrap_or("Easel").to_string(),
+        palette: str_field(content, "palette").unwrap_or("vibrant").to_string(),
+        objects,
+    }
+}
+
+const EASEL_STYLE: &str = r#"
+main.easel-main { max-width: 1080px; }
+.easel-card { margin: 32px 0 0; padding: 0; border-radius: 14px; overflow: hidden; background: #fefdfe; }
+@media (prefers-color-scheme: dark) { .easel-card { background: #0e0e0f; } }
+.easel-intro { margin-top: 32px; text-align: center; }
+.easel-intro h1 { font-size: clamp(28px, 5vw, 40px); }
+"#;
+
+/// The page of a shared Easel: the drawing itself, which anyone with the link can view.
+pub fn easel(share: &Share, url: &str) -> String {
+    let page = easel_page(share);
+    let shared_on = share.updated_at.format("%b %-d, %Y");
+    let mut body =
+        String::from("<main class=\"easel-main\">\n<section class=\"easel-intro\" aria-labelledby=\"title\">\n");
+    let _ = writeln!(body, "<h1 id=\"title\">{}</h1>", escape(&page.title));
+    let _ = writeln!(body, "<p class=\"meta\">Easel · Shared {shared_on}</p>\n</section>");
+    let _ = writeln!(body, "<section class=\"easel-card\">{}</section>\n</main>", easel::canvas(&page));
+    body.push_str(&footer(Some(url)));
+    let style = format!("{EASEL_STYLE}{}{}", easel::style(None), easel::palette_style(&page.palette));
+    let description = "An Easel shared from OpenArc.";
+    document(&Head { title: &format!("{} · OpenArc", page.title), description, url: Some(url), style: &style }, &body)
+}
+
+fn lines(code: &str) -> usize {
+    code.lines().filter(|line| !line.trim().is_empty()).count()
+}
+
+/// The page of a shared Boost: the site it is for, what it changes there, and the action that adds it to OpenArc.
+pub fn boost(share: &Share, url: &str) -> String {
+    let content = &share.content;
+    let site = str_field(content, "host").unwrap_or_default();
+    let title = str_field(content, "title").map_or_else(|| format!("Boost for {site}"), str::to_owned);
+    let style = content.get("style");
+    let mut rows: Vec<String> = Vec::new();
+    let row = |label: &str, value: String| {
+        format!(
+            "<li class=\"row\"><span class=\"label\"><span class=\"name\">{}</span><span class=\"where\">{}</span></span></li>",
+            escape(label),
+            escape(&value)
+        )
+    };
+    if let Some(colors) = style.and_then(|style| style.get("colors")) {
+        let tint = colors.get("tint");
+        let value = match tint.and_then(|tint| tint.get("hue")).and_then(Value::as_f64) {
+            Some(hue) => format!("Tinted, hue {}°", hue.round()),
+            None if colors.get("invertsLightness").and_then(Value::as_bool) == Some(true) => {
+                "Light and dark swapped".to_string()
+            }
+            None => "Contrast and brightness".to_string(),
+        };
+        rows.push(row("Colors", value));
+    }
+    if let Some(font) = style.and_then(|style| str_field(style, "fontFamily")) {
+        rows.push(row("Font", font.to_string()));
+    }
+    if let Some(zoom) = style.and_then(|style| style.get("textZoom")).and_then(Value::as_f64) {
+        rows.push(row("Text size", format!("{}%", (zoom * 100.0).round())));
+    }
+    if let Some(case) = style.and_then(|style| str_field(style, "textCase")) {
+        rows.push(row("Text case", case.to_string()));
+    }
+    let hidden = content.get("zappedSelectors").and_then(Value::as_array).map_or(0, Vec::len);
+    if hidden > 0 {
+        rows.push(row("Hidden", plural(hidden, "element", "elements")));
+    }
+    let css = lines(str_field(content, "css").unwrap_or_default());
+    if css > 0 {
+        rows.push(row("CSS", plural(css, "line", "lines")));
+    }
+    let script = lines(str_field(content, "javaScript").unwrap_or_default());
+    if script > 0 {
+        rows.push(row("JavaScript", plural(script, "line", "lines")));
+    }
+    let shared_on = share.updated_at.format("%b %-d, %Y");
+    let mut body = String::from("<main>\n<section class=\"intro\" aria-labelledby=\"title\">\n");
+    body.push_str("<span class=\"badge\" aria-hidden=\"true\">B</span>\n");
+    let _ = writeln!(body, "<h1 id=\"title\">{}</h1>", escape(&title));
+    let _ = writeln!(body, "<p class=\"meta\">Boost · {} · Shared {shared_on}</p>", escape(site));
+    let warning = if script > 0 {
+        format!(
+            " It runs its own JavaScript on {}, so OpenArc asks before it adds it. Add Boosts only from people you trust.",
+            escape(site)
+        )
+    } else {
+        String::new()
+    };
+    let _ = writeln!(
+        body,
+        "<div class=\"actions\"><a class=\"action\" href=\"openarc://share/{id}\">Add to OpenArc</a>\
+         <p class=\"hint\">Adds this Boost to OpenArc for {site}.{warning} No OpenArc yet? \
+         <a href=\"{SITE}\">Download it for Mac</a>.</p></div>",
+        id = escape(&share.id),
+        site = escape(site),
+    );
+    body.push_str("</section>\n");
+    if !rows.is_empty() {
+        let _ = writeln!(
+            body,
+            "<section class=\"card\" aria-label=\"What it changes\">\n<ul>\n{}\n</ul>\n</section>",
+            rows.join("\n")
+        );
+    }
+    body.push_str("</main>\n");
+    body.push_str(&footer(Some(url)));
+    let description = format!("A Boost for {site}, shared from OpenArc.");
+    document(
+        &Head { title: &format!("{title} · OpenArc"), description: &description, url: Some(url), style: "" },
+        &body,
+    )
 }
 
 /// The page of a link that was removed or never existed.
@@ -418,7 +623,10 @@ pub fn missing() -> String {
          <div class=\"actions\"><a class=\"action\" href=\"{SITE}\">Go to openarc.su</a></div>\n</section>\n</main>\n{}",
         footer(None),
     );
-    document(&Head { title: "Link removed · OpenArc", description: "This shared link was removed.", url: None }, &body)
+    document(
+        &Head { title: "Link removed · OpenArc", description: "This shared link was removed.", url: None, style: "" },
+        &body,
+    )
 }
 
 #[cfg(test)]
@@ -430,6 +638,55 @@ mod tests {
     fn share(kind: Kind, content: Value) -> Share {
         let date = chrono::Utc.with_ymd_and_hms(2026, 11, 19, 12, 0, 0).unwrap();
         Share { id: "AbCdEfGh12".to_string(), kind, content, created_at: date, updated_at: date }
+    }
+
+    #[test]
+    fn an_easel_page_draws_its_objects_with_pictures_beside_it_and_no_action() {
+        let page = easel(
+            &share(
+                Kind::Easel,
+                json!({
+                    "title": "Trip <plans>", "palette": "chill",
+                    "objects": [
+                        {"type": "text", "frame": [200, 35, 600, 72], "string": "Trip", "style": "h2", "font": "hip",
+                         "formats": [{"location": 0, "length": 4, "link": "https://example.com/"}]},
+                        {"type": "image", "frame": [0, 200, 300, 200], "image": "p.png", "alt": "A red barn"},
+                        {"type": "shape", "frame": [10, 120, 100, 50], "kind": "rectangle", "color": "red"},
+                    ],
+                }),
+            ),
+            "https://openarc.su/s/AbCdEfGh12",
+        );
+        assert!(page.contains("<h1 id=\"title\">Trip &lt;plans&gt;</h1>"));
+        assert!(page.contains("<img src=\"/s/AbCdEfGh12/images/p.png\" alt=\"A red barn\""));
+        assert!(page.contains("href=\"https://example.com/\""));
+        assert!(page.contains("--easel-red:#D74807;"));
+        assert!(page.contains("Easel · Shared Nov 19, 2026"));
+        assert!(!page.contains("class=\"action\""));
+        assert!(!page.contains("<script"));
+    }
+
+    #[test]
+    fn a_boost_page_says_what_it_changes_and_warns_of_its_script() {
+        let page = boost(
+            &share(
+                Kind::Boost,
+                json!({"host": "example.com", "css": "a {}\n\nb {}", "javaScript": "alert(1)",
+                       "zappedSelectors": ["#ad"], "style": {"fontFamily": "Georgia", "textZoom": 1.1}}),
+            ),
+            "https://openarc.su/s/AbCdEfGh12",
+        );
+        assert!(page.contains("<h1 id=\"title\">Boost for example.com</h1>"));
+        assert!(page.contains("href=\"openarc://share/AbCdEfGh12\""));
+        assert!(page.contains("runs its own JavaScript on example.com"));
+        for line in ["Georgia", "110%", "1 element", "2 lines", "1 line"] {
+            assert!(page.contains(line), "{line}");
+        }
+        let plain = boost(
+            &share(Kind::Boost, json!({"host": "example.com", "css": "", "javaScript": "", "zappedSelectors": []})),
+            "u",
+        );
+        assert!(!plain.contains("JavaScript"));
     }
 
     #[test]

@@ -111,31 +111,7 @@ impl CoreEaselRect {
 /// The color as 0xRRGGBB. Black and white trade places in dark mode.
 #[uniffi::export(name = "core_easel_color_rgb")]
 pub fn color_rgb(color: CoreEaselColor, palette: CoreEaselPalette, is_dark: bool) -> u32 {
-    use CoreEaselColor::*;
-    match color {
-        Black => return if is_dark { 0xFFFFFF } else { 0x000000 },
-        White => return if is_dark { 0x000000 } else { 0xFFFFFF },
-        Gray => return 0xBBBBBB,
-        _ => {}
-    }
-    match (palette, color) {
-        (CoreEaselPalette::Chill, Pink) => 0xF2C2AC,
-        (CoreEaselPalette::Chill, Red) => 0xD74807,
-        (CoreEaselPalette::Chill, Yellow) => 0xC2A12A,
-        (CoreEaselPalette::Chill, LightGreen) => 0xD0D87F,
-        (CoreEaselPalette::Chill, DarkGreen) => 0x1D5914,
-        (CoreEaselPalette::Chill, LightBlue) => 0x55A2BD,
-        (CoreEaselPalette::Chill, DarkBlue) => 0x3139FB,
-        (CoreEaselPalette::Chill, _) => 0xA6729D,
-        (CoreEaselPalette::Vibrant, Pink) => 0xFF994E,
-        (CoreEaselPalette::Vibrant, Red) => 0xF53714,
-        (CoreEaselPalette::Vibrant, Yellow) => 0xFFD335,
-        (CoreEaselPalette::Vibrant, LightGreen) => 0x34E895,
-        (CoreEaselPalette::Vibrant, DarkGreen) => 0x107A00,
-        (CoreEaselPalette::Vibrant, LightBlue) => 0x00C7F3,
-        (CoreEaselPalette::Vibrant, DarkBlue) => 0x3139FB,
-        (CoreEaselPalette::Vibrant, _) => 0xC0009F,
-    }
+    openarc_sync_protocol::easel::color_rgb(palette.raw(), color.raw(), is_dark).unwrap_or_default()
 }
 
 /// The color picker's two rows.
@@ -171,38 +147,14 @@ pub fn default_color(kind: CoreEaselShapeKind) -> CoreEaselColor {
 /// The type of a paragraph style in a font.
 #[uniffi::export(name = "core_easel_font_metrics")]
 pub fn font_metrics(font: CoreEaselFont, style: CoreEaselTextStyle) -> CoreEaselFontMetrics {
-    use CoreEaselFont::*;
-    use CoreEaselFontWeight::*;
-    use CoreEaselTextStyle::*;
-    let (size, weight) = match (font, style) {
-        (Mono, Ultra) => (80., Bold),
-        (Mono, H0) => (60., Bold),
-        (Mono, H1) => (44., Bold),
-        (Mono, H2) => (24., Bold),
-        (Mono, Body) => (15., Regular),
-        (Fancy, Ultra) => (80., Regular),
-        (Fancy, H0) => (60., Regular),
-        (Fancy, H1) => (48., Regular),
-        (Fancy, H2) => (28., Regular),
-        (Fancy, Body) => (16., Regular),
-        (Hip, Ultra) => (80., Black),
-        (Hip, H0) => (60., Black),
-        (Hip, H1) => (44., Black),
-        (Hip, H2) => (21., Bold),
-        (Hip, Body) => (18., Regular),
-        (Clean, Ultra) => (80., Heavy),
-        (Clean, H0) => (60., Heavy),
-        (Clean, H1) => (44., Heavy),
-        (Clean, H2) => (24., Bold),
-        (Clean, Body) => (15., Regular),
+    let metrics = openarc_sync_protocol::easel::font_metrics(font.raw(), style.raw()).unwrap_or_default();
+    let weight = match metrics.weight {
+        700 => CoreEaselFontWeight::Bold,
+        800 => CoreEaselFontWeight::Heavy,
+        900 => CoreEaselFontWeight::Black,
+        _ => CoreEaselFontWeight::Regular,
     };
-    let line_height = match font {
-        Clean => 1.2,
-        Hip => 1.28,
-        Fancy => 1.32,
-        Mono => 1.48,
-    };
-    CoreEaselFontMetrics { size, weight, line_height }
+    CoreEaselFontMetrics { size: metrics.size, weight, line_height: metrics.line_height }
 }
 
 const STYLES: [CoreEaselTextStyle; 5] = [
@@ -474,15 +426,9 @@ pub fn drawing(points: Vec<CoreEaselPoint>) -> Option<CoreEaselDrawing> {
 /// Easel point: 32 at that scale, at most 0.3 of the arrow, at 45° either side.
 #[uniffi::export(name = "core_easel_arrow_head")]
 pub fn arrow_head(start: CoreEaselPoint, end: CoreEaselPoint, scale: f64) -> Vec<CoreEaselPoint> {
-    let (dx, dy) = (start.x - end.x, start.y - end.y);
-    let length = dx.hypot(dy).max(1.);
-    let flare = (32. * scale).min(0.3 * length) / length;
-    [std::f64::consts::FRAC_PI_4, -std::f64::consts::FRAC_PI_4]
+    openarc_sync_protocol::easel::arrow_head((start.x, start.y), (end.x, end.y), scale)
         .into_iter()
-        .map(|angle| CoreEaselPoint {
-            x: end.x + (dx * angle.cos() - dy * angle.sin()) * flare,
-            y: end.y + (dx * angle.sin() + dy * angle.cos()) * flare,
-        })
+        .map(|(x, y)| CoreEaselPoint { x, y })
         .collect()
 }
 

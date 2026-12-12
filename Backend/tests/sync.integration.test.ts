@@ -5,7 +5,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { after, before, describe, it } from "node:test";
 import pg from "pg";
 import type { SyncChange, SyncOperation } from "./sync-types.js";
-import { issueAccessToken, migrate, startSyncServer, type SyncServer } from "./sync-server.js";
+import { integrationEnvironment, issueAccessToken, migrate, startSyncServer, type SyncServer } from "./sync-server.js";
+import { startS3Stub, type S3Stub } from "./s3-stub.js";
 import { registerFolderSyncTests } from "./sync-folders.js";
 import { registerActivitySyncTests } from "./sync-activity.js";
 import { registerExpirySyncTests } from "./sync-expiry.js";
@@ -45,6 +46,8 @@ describe("PostgreSQL sync convergence over authenticated localhost HTTP", {
   let server: SyncServer | undefined;
   let baseURL: string;
   let pool: pg.Pool;
+  // The shares bucket every server of the suite uses, in memory.
+  let bucket: S3Stub;
   const startServerProcess = () => startSyncServer(testDatabaseURL!);
   const legacy = { userID: randomUUID(), deletedSpace: randomUUID(), liveSpace: randomUUID(), orphan: randomUUID(), moved: randomUUID() };
 
@@ -76,12 +79,15 @@ describe("PostgreSQL sync convergence over authenticated localhost HTTP", {
       `, [legacy.userID, change.entityType, change.entityID, change.op, JSON.stringify({ id: change.entityID, ...change.data })]);
     }
     await migrate(testDatabaseURL);
+    bucket = await startS3Stub();
+    Object.assign(integrationEnvironment, bucket.environment);
     server = await startServerProcess();
     baseURL = server.url;
   });
 
   after(async () => {
     await server?.stop();
+    await bucket?.stop();
     await pool?.end();
   });
 
@@ -126,7 +132,7 @@ describe("PostgreSQL sync convergence over authenticated localhost HTTP", {
   registerBoostSyncTests({ pool: () => pool, account, post });
   registerMobileTabSyncTests({ pool: () => pool, account, post });
   registerSignInTests({ pool: () => pool, startServer: (extra) => startSyncServer(testDatabaseURL!, extra) });
-  registerShareTests({ pool: () => pool, baseURL: () => baseURL, account, post });
+  registerShareTests({ pool: () => pool, baseURL: () => baseURL, bucket: () => bucket, account, post });
   registerAccountDeletionTests({ pool: () => pool, startServer: (extra) => startSyncServer(testDatabaseURL!, extra) });
 
   async function storedTabs(userID: string): Promise<StoredTab[]> {

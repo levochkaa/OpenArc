@@ -20,6 +20,8 @@ pub enum Kind {
     Space,
     Folder,
     Quote,
+    Easel,
+    Boost,
 }
 
 impl Kind {
@@ -28,6 +30,8 @@ impl Kind {
             "space" => Some(Self::Space),
             "folder" => Some(Self::Folder),
             "quote" => Some(Self::Quote),
+            "easel" => Some(Self::Easel),
+            "boost" => Some(Self::Boost),
             _ => None,
         }
     }
@@ -37,16 +41,26 @@ impl Kind {
             Self::Space => "space",
             Self::Folder => "folder",
             Self::Quote => "quote",
+            Self::Easel => "easel",
+            Self::Boost => "boost",
         }
     }
 
-    /// The page's path segment: `/s/` for tabs, `/q/` for quotes.
+    /// The page's path segment: `/q/` for quotes, `/s/` for the rest.
     pub fn path(self) -> &'static str {
         match self {
-            Self::Space | Self::Folder => "s",
+            Self::Space | Self::Folder | Self::Easel | Self::Boost => "s",
             Self::Quote => "q",
         }
     }
+}
+
+/// A shared Easel's picture, served beside its page.
+#[derive(Debug, PartialEq)]
+pub struct Image {
+    pub name: String,
+    pub content_type: &'static str,
+    pub data: Vec<u8>,
 }
 
 /// A share ready to store.
@@ -58,6 +72,8 @@ pub struct Normalized {
     pub excerpt: Option<String>,
     pub item_count: i32,
     pub content: Value,
+    /// An Easel's pictures; empty for the other kinds.
+    pub images: Vec<Image>,
 }
 
 /// Checks a parsed publish request and returns what to store, or why not.
@@ -66,6 +82,8 @@ pub fn normalize(request: &Value) -> Result<Normalized, String> {
     let normalized = match kind {
         Kind::Quote => quote(request)?,
         Kind::Space | Kind::Folder => collection(kind, request)?,
+        Kind::Easel => easel(request)?,
+        Kind::Boost => boost(request)?,
     };
     if normalized.content.to_string().len() > MAX_CONTENT_BYTES {
         return Err("body: Shared content is too large".to_string());
@@ -161,6 +179,7 @@ fn collection(kind: Kind, request: &Value) -> Result<Normalized, String> {
         excerpt: None,
         item_count: tab_count,
         content: Value::Object(content),
+        images: Vec::new(),
     })
 }
 
@@ -186,6 +205,169 @@ fn quote(request: &Value) -> Result<Normalized, String> {
         excerpt: Some(excerpt(&quote, 140)),
         item_count: 0,
         content: Value::Object(content),
+        images: Vec::new(),
+    })
+}
+
+/// A shared Easel's pictures, each at most this large, and all together.
+pub use openarc_sync_protocol::easel::{
+    SHARE_IMAGE_LIMIT as MAX_EASEL_IMAGE_BYTES, SHARE_IMAGES_LIMIT as MAX_EASEL_IMAGES_BYTES,
+};
+
+/// A picture's name as the page links it: letters, digits, dots, dashes and underscores.
+pub fn is_image_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 100
+        && !name.starts_with('.')
+        && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'))
+}
+
+/// A data URL of a PNG, JPEG, GIF or WebP picture whose bytes say so: its type and bytes.
+fn picture(value: &str) -> Option<(&'static str, Vec<u8>)> {
+    let (header, encoded) = value.strip_prefix("data:")?.split_once(";base64,")?;
+    let bytes = STANDARD.decode(encoded).ok()?;
+    let content_type = match header {
+        "image/png" if bytes.starts_with(PNG_SIGNATURE) => "image/png",
+        "image/jpeg" if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) => "image/jpeg",
+        "image/gif" if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") => "image/gif",
+        "image/webp" if bytes.len() > 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" => "image/webp",
+        _ => return None,
+    };
+    Some((content_type, bytes))
+}
+
+/// An address an Easel's text may link to: a web address or mail.
+fn text_link(value: &str) -> Option<String> {
+    if let Some(url) = web_url(value) {
+        return Some(url);
+    }
+    let url = url::Url::parse(value.trim()).ok()?;
+    (url.scheme() == "mailto").then(|| url.to_string())
+}
+
+fn numbers(value: Option<&Value>) -> Vec<f64> {
+    value.and_then(Value::as_array).map(|items| items.iter().filter_map(Value::as_f64).collect()).unwrap_or_default()
+}
+
+/// A shared Easel: its objects as the request lists them, links checked, pictures the request does not carry left
+/// out, and the pictures themselves checked against their types and sizes.
+fn easel(request: &Value) -> Result<Normalized, String> {
+    let title = line(text(request, "title")).ok_or("title: Required")?;
+    let mut images = Vec::new();
+    let mut total = 0;
+    for (index, image) in request.get("images").and_then(Value::as_array).into_iter().flatten().enumerate() {
+        let name = text(image, "name").unwrap_or_default();
+        if !is_image_name(name) {
+            return Err(format!("images.{index}.name: Expected a plain file name"));
+        }
+        if images.iter().any(|kept: &Image| kept.name == name) {
+            return Err(format!("images.{index}.name: Named twice"));
+        }
+        let (content_type, data) = picture(text(image, "data").unwrap_or_default())
+            .ok_or(format!("images.{index}.data: Expected a PNG, JPEG, GIF or WebP data URL"))?;
+        if data.len() > MAX_EASEL_IMAGE_BYTES {
+            return Err(format!("images.{index}.data: The picture is too large"));
+        }
+        total += data.len();
+        if total > MAX_EASEL_IMAGES_BYTES {
+            return Err("images: The pictures are too large together".to_string());
+        }
+        images.push(Image { name: name.to_string(), content_type, data });
+    }
+    let has_image =
+        |name: Option<&str>| name.filter(|name| images.iter().any(|image| image.name == *name)).map(str::to_owned);
+    let mut objects = Vec::new();
+    for (index, object) in request.get("objects").and_then(Value::as_array).into_iter().flatten().enumerate() {
+        let frame = numbers(object.get("frame"));
+        if frame.len() != 4 || frame[2] < 0.0 || frame[3] < 0.0 {
+            return Err(format!("objects.{index}.frame: Expected [x, y, width, height]"));
+        }
+        let mut entry = Map::new();
+        let kind = text(object, "type").unwrap_or_default();
+        entry.insert("type".to_string(), json!(kind));
+        entry.insert("frame".to_string(), json!(frame));
+        match kind {
+            "text" => {
+                for key in ["string", "style", "font"] {
+                    entry.insert(key.to_string(), json!(text(object, key).unwrap_or_default()));
+                }
+                let formats: Vec<Value> = object
+                    .get("formats")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .map(|format| {
+                        let mut format = format.clone();
+                        if let Some(link) = format.get("link").and_then(Value::as_str).map(text_link) {
+                            format["link"] = link.map_or(Value::Null, Value::String);
+                        }
+                        format
+                    })
+                    .collect();
+                entry.insert("formats".to_string(), Value::Array(formats));
+            }
+            "shape" => {
+                for key in ["kind", "color", "points", "arrowStart", "arrowEnd"] {
+                    entry.insert(key.to_string(), object.get(key).cloned().unwrap_or(Value::Null));
+                }
+            }
+            _ => {
+                if let Some(name) = has_image(text(object, "image")) {
+                    entry.insert("image".to_string(), json!(name));
+                }
+                if kind == "image" {
+                    if let Some(alt) = line(text(object, "alt")) {
+                        entry.insert("alt".to_string(), json!(alt));
+                    }
+                } else {
+                    let url = web_url(text(object, "url").unwrap_or_default())
+                        .ok_or(format!("objects.{index}.url: Expected a web address"))?;
+                    entry.insert("url".to_string(), json!(url));
+                    entry.insert("title".to_string(), json!(line(text(object, "title")).unwrap_or_default()));
+                    if let Some(summary) = line(text(object, "summary")) {
+                        entry.insert("summary".to_string(), json!(summary));
+                    }
+                }
+            }
+        }
+        objects.push(Value::Object(entry));
+    }
+    let count = i32::try_from(objects.len()).unwrap_or(i32::MAX);
+    Ok(Normalized {
+        kind: Kind::Easel,
+        source_id: text(request, "sourceID").unwrap_or_default().to_string(),
+        title: title.clone(),
+        excerpt: None,
+        item_count: count,
+        content: json!({"title": title, "palette": text(request, "palette").unwrap_or("vibrant"), "objects": objects}),
+        images,
+    })
+}
+
+/// A shared Boost: the site it is for and what it changes there, without whether it is on.
+fn boost(request: &Value) -> Result<Normalized, String> {
+    let mut boost = request.get("boost").and_then(Value::as_object).cloned().ok_or("boost: Required")?;
+    boost.remove("isEnabled");
+    let host = text(request.get("boost").unwrap_or(&Value::Null), "host")
+        .map(|host| host.trim().trim_end_matches('.').to_lowercase())
+        .filter(|host| {
+            !host.is_empty() && host.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-'))
+        })
+        .ok_or("boost.host: Expected a site's host")?;
+    boost.insert("host".to_string(), json!(host));
+    match boost.get("title").and_then(Value::as_str).and_then(|title| line(Some(title))) {
+        Some(title) => boost.insert("title".to_string(), json!(title)),
+        None => boost.remove("title"),
+    };
+    let title = boost.get("title").and_then(Value::as_str).map_or_else(|| host.clone(), str::to_owned);
+    Ok(Normalized {
+        kind: Kind::Boost,
+        source_id: text(request, "sourceID").unwrap_or_default().to_string(),
+        title,
+        excerpt: Some(host),
+        item_count: 1,
+        content: Value::Object(boost),
+        images: Vec::new(),
     })
 }
 
@@ -343,6 +525,83 @@ mod tests {
         assert_eq!(untitled.title, "example.com");
         assert!(parse(json!({"kind": "quote", "text": " \n ", "url": "https://example.com/"})).is_err());
         assert!(parse(json!({"kind": "quote", "text": "Words", "url": "data:text/html,hi"})).is_err());
+    }
+
+    fn data_url(kind: &str, bytes: &[u8]) -> String {
+        format!("data:{kind};base64,{}", STANDARD.encode(bytes))
+    }
+
+    #[test]
+    fn an_easel_keeps_its_objects_checks_links_and_carries_only_its_pictures() {
+        let share = parse(json!({
+            "kind": "easel", "sourceID": "E1", "title": " Trip\nplans ", "palette": "chill",
+            "objects": [
+                {"type": "text", "frame": [200, 35, 600, 72], "string": "Hi", "style": "h2", "font": "hip",
+                 "formats": [{"location": 0, "length": 2, "link": "javascript:alert(1)"},
+                             {"location": 0, "length": 1, "bold": true, "link": "https://example.com"}]},
+                {"type": "image", "frame": [0, 200, 300, 200], "image": "p.png", "alt": " A  barn "},
+                {"type": "image", "frame": [0, 500, 300, 200], "image": "gone.png"},
+                {"type": "link", "frame": [400, 200, 300, 300], "url": "https://example.com/post", "title": "Post"},
+                {"type": "shape", "frame": [10, 120, 100, 50], "kind": "arrow", "color": "red"},
+            ],
+            "images": [{"name": "p.png", "data": data_url("image/png", b"\x89PNG\r\n\x1a\nrest")}],
+        }))
+        .unwrap();
+        assert_eq!(share.kind, Kind::Easel);
+        assert_eq!(share.title, "Trip plans");
+        assert_eq!(share.item_count, 5);
+        let objects = &share.content["objects"];
+        assert_eq!(objects[0]["formats"][0]["link"], Value::Null);
+        assert_eq!(objects[0]["formats"][1]["link"], "https://example.com/");
+        assert_eq!(objects[1]["image"], "p.png");
+        assert_eq!(objects[1]["alt"], "A barn");
+        assert!(objects[2].get("image").is_none());
+        assert_eq!(objects[4]["arrowEnd"], json!([1.0, 1.0]));
+        assert_eq!(share.images.len(), 1);
+        assert_eq!(share.images[0].content_type, "image/png");
+    }
+
+    #[test]
+    fn an_easel_refuses_pictures_that_are_not_what_they_say() {
+        let easel = |images: Value| {
+            parse(json!({"kind": "easel", "sourceID": "E1", "title": "T", "palette": "vibrant", "objects": [],
+                         "images": images}))
+        };
+        assert!(
+            easel(json!([{"name": "a.png", "data": data_url("image/png", b"GIF89a")}]))
+                .unwrap_err()
+                .contains("images.0.data")
+        );
+        assert!(
+            easel(json!([{"name": "../a.png", "data": data_url("image/gif", b"GIF89a")}]))
+                .unwrap_err()
+                .contains("images.0.name")
+        );
+        assert!(easel(json!([{"name": "a.svg", "data": data_url("image/svg+xml", b"<svg/>")}])).is_err());
+        let big = [b"\xFF\xD8\xFF".as_slice(), &vec![0; MAX_EASEL_IMAGE_BYTES]].concat();
+        assert!(easel(json!([{"name": "a.jpg", "data": data_url("image/jpeg", &big)}])).is_err());
+        let link = parse(json!({"kind": "easel", "sourceID": "E1", "title": "T", "palette": "vibrant",
+                                "objects": [{"type": "link", "frame": [0, 0, 1, 1], "url": "file:///etc/passwd"}]}));
+        assert!(link.unwrap_err().contains("objects.0.url"));
+    }
+
+    #[test]
+    fn a_boost_keeps_its_site_and_changes_without_whether_it_is_on() {
+        let share = parse(json!({
+            "kind": "boost", "sourceID": "B1",
+            "boost": {"host": "Example.COM.", "isEnabled": false, "css": "a {}", "javaScript": "", "zappedSelectors": ["#ad"],
+                      "title": "  ", "style": {"fontFamily": "Georgia"}},
+        }))
+        .unwrap();
+        assert_eq!(share.kind, Kind::Boost);
+        assert_eq!(share.title, "example.com");
+        assert_eq!(share.content["host"], "example.com");
+        assert!(share.content.get("isEnabled").is_none());
+        assert!(share.content.get("title").is_none());
+        assert_eq!(share.content["style"]["fontFamily"], "Georgia");
+        let bad = parse(json!({"kind": "boost", "sourceID": "B1",
+                               "boost": {"host": "a b", "isEnabled": true, "css": "", "javaScript": "", "zappedSelectors": []}}));
+        assert!(bad.unwrap_err().contains("boost.host"));
     }
 
     #[test]

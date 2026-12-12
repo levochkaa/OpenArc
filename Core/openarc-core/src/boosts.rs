@@ -1118,6 +1118,80 @@ impl CoreBoostCatalog {
     }
 }
 
+// MARK: - Sharing
+
+/// The request that shares a boost by link (`POST /v1/shares`, kind `boost`), as JSON: the site and everything the
+/// boost changes there, on for whoever adds it.
+#[uniffi::export(name = "core_boost_share_request")]
+pub fn boost_share_request(boost: CoreBoost) -> String {
+    let mut record = sync_record(&boost);
+    record.is_enabled = true;
+    let request = Object::new()
+        .put("kind", Json::string("boost"))
+        .put("sourceID", Json::string(&boost.sync_id))
+        .put("boost", crate::sync::codec::boost_record_json(&record))
+        .build();
+    String::from_utf8(request.write(Format::SORTED).unwrap_or_default()).unwrap_or_default()
+}
+
+/// A shared boost (the link's `boost`, as JSON) as this device keeps it under `sync_id`: on, and without its
+/// JavaScript unless `keeps_java_script`. `None` when it does not read or names no site.
+#[uniffi::export(name = "core_boost_from_share")]
+pub fn boost_from_share(boost_json: String, sync_id: String, keeps_java_script: bool) -> Option<CoreBoost> {
+    let value = crate::sync::json::parse(boost_json.as_bytes()).ok()?;
+    let record = crate::sync::codec::boost_record(&value).ok()?;
+    let host = normalized_host(record.host)?;
+    let style = record.style.unwrap_or_default();
+    Some(CoreBoost {
+        sync_id,
+        host,
+        is_enabled: true,
+        css: record.css,
+        java_script: if keeps_java_script { record.java_script } else { String::new() },
+        zapped_selectors: record.zapped_selectors,
+        title: record.title.filter(|title| !is_blank(title)),
+        colors: style.colors,
+        font_family: style.font_family,
+        text_case: style.text_case,
+        text_zoom: style.text_zoom,
+    })
+}
+
+/// Shuffle: a new tint at a random hue and saturation, and a random font other than the boost's, from `seed`; the
+/// rest of the boost stays.
+#[uniffi::export(name = "core_boost_shuffled")]
+pub fn boost_shuffled(boost: CoreBoost, seed: u64) -> CoreBoost {
+    // SplitMix64: a few well-spread numbers from one seed.
+    let mut state = seed;
+    let mut next = || {
+        state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let current = boost.colors.clone().unwrap_or(CoreBoostColors {
+        tint: None,
+        inverts_lightness: false,
+        contrast: 1.0,
+        brightness: 1.0,
+        original_saturation: 0.0,
+    });
+    let offset = current.tint.as_ref().map_or(DEFAULT_SECONDARY_HUE_OFFSET, |tint| tint.secondary_hue_offset);
+    let tint = boost_tint(next() * 360.0, 0.45 + next() * 0.5, offset);
+    let choices: Vec<&str> = FONTS
+        .iter()
+        .map(|(family, _)| *family)
+        .filter(|family| !boost.font_family.as_deref().is_some_and(|current| same(current, family)))
+        .collect();
+    let font = choices[((next() * choices.len() as f64) as usize).min(choices.len() - 1)];
+    CoreBoost {
+        colors: Some(CoreBoostColors { tint: Some(tint), ..current }),
+        font_family: Some(font.to_owned()),
+        ..boost
+    }
+}
+
 // MARK: - Sync
 
 fn bounded(value: f64, low: f64, high: f64, fallback: f64) -> f64 {
@@ -1840,5 +1914,54 @@ mod tests {
             failures.len(),
             failures[..failures.len().min(12)].join("\n")
         );
+    }
+}
+
+#[cfg(test)]
+mod share_tests {
+    use super::*;
+
+    fn boost() -> CoreBoost {
+        CoreBoost {
+            sync_id: "B".into(),
+            host: "example.com".into(),
+            is_enabled: false,
+            css: "a { color: red }".into(),
+            java_script: "console.log(1)".into(),
+            zapped_selectors: vec!["#ad".into()],
+            title: Some("Calm".into()),
+            colors: None,
+            font_family: Some("Georgia".into()),
+            text_case: None,
+            text_zoom: Some(1.1),
+        }
+    }
+
+    #[test]
+    fn a_shared_boost_comes_back_on_and_without_script_unless_kept() {
+        let request: serde_json::Value = serde_json::from_str(&boost_share_request(boost())).unwrap();
+        assert_eq!(request["kind"], "boost");
+        assert_eq!(request["sourceID"], "B");
+        assert_eq!(request["boost"]["isEnabled"], true);
+        let shared = request["boost"].to_string();
+        let kept = boost_from_share(shared.clone(), "N".into(), true).unwrap();
+        assert_eq!((kept.sync_id.as_str(), kept.is_enabled, kept.java_script.as_str()), ("N", true, "console.log(1)"));
+        assert_eq!(kept.font_family.as_deref(), Some("Georgia"));
+        assert_eq!(kept.zapped_selectors, vec!["#ad".to_owned()]);
+        assert_eq!(boost_from_share(shared, "N".into(), false).unwrap().java_script, "");
+        assert!(boost_from_share("{\"host\": 1}".into(), "N".into(), true).is_none());
+    }
+
+    #[test]
+    fn shuffle_picks_a_new_tint_and_another_font_and_keeps_the_rest() {
+        let shuffled = boost_shuffled(boost(), 7);
+        let tint = shuffled.colors.as_ref().unwrap().tint.as_ref().unwrap();
+        assert!((0.0..360.0).contains(&tint.hue) && (0.45..=0.95).contains(&tint.saturation));
+        assert_ne!(shuffled.font_family.as_deref(), Some("Georgia"));
+        assert_eq!(shuffled.css, boost().css);
+        assert_eq!(shuffled.colors.as_ref().unwrap().contrast, 1.0);
+        let again = boost_shuffled(boost(), 7);
+        assert_eq!(again.font_family, shuffled.font_family);
+        assert_ne!(boost_shuffled(boost(), 8).colors, shuffled.colors);
     }
 }

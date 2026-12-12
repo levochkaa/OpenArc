@@ -74,6 +74,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/shares", post(publish_share).get(list_shares))
         .route("/v1/shares/{id}", get(read_share).delete(delete_share))
         .route("/s/{id}", get(share_page))
+        .route("/s/{id}/images/{name}", get(share_image))
         .route("/q/{id}", get(quote_page))
         .route("/appcast.xml", get(appcast))
         .route("/updates/appcast.xml", get(appcast))
@@ -208,6 +209,8 @@ fn no_store(mut response: Response) -> Response {
 async fn delete_account(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Response> {
     let user_id = authorized_user(&state, &headers)?;
     state.account.delete(user_id).await?;
+    // The account's shared Easels went with it; their pictures leave the bucket.
+    state.shares.remove_queued_objects_soon();
     Ok(no_store(StatusCode::NO_CONTENT.into_response()))
 }
 
@@ -299,8 +302,42 @@ async fn public_page(
     let html = match share.kind {
         Kind::Quote => page::quote(&share, &url),
         Kind::Space | Kind::Folder => page::collection(&share, &url),
+        Kind::Boost => page::boost(&share, &url),
+        Kind::Easel => {
+            let mut response = html_response(StatusCode::OK, page::easel(&share, &url));
+            response
+                .headers_mut()
+                .insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(page::EASEL_CONTENT_SECURITY_POLICY));
+            return Ok(response);
+        }
     };
     Ok(html_response(StatusCode::OK, html))
+}
+
+/// A shared Easel's picture, for its page.
+async fn share_image(
+    State(state): State<AppState>,
+    path: Result<Path<(String, String)>, PathRejection>,
+) -> ApiResult<Response> {
+    let Ok(Path((id, name))) = path else { return Err(ApiError::status(404, "Not found")) };
+    let Some((content_type, object)) = state.shares.image(&id, &name).await? else {
+        return Err(ApiError::status(404, "Not found"));
+    };
+    // Streamed from the bucket, which stays private, so the page shows only pictures of its own origin.
+    let length = object.content_length();
+    let mut response = axum::body::Body::from_stream(object.bytes_stream()).into_response();
+    if let Some(length) = length {
+        response.headers_mut().insert(header::CONTENT_LENGTH, HeaderValue::from(length));
+    }
+    let headers = response.headers_mut();
+    if let Ok(value) = HeaderValue::from_str(&content_type) {
+        headers.insert(header::CONTENT_TYPE, value);
+    }
+    headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox"));
+    headers.insert("x-robots-tag", HeaderValue::from_static("noindex"));
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=300"));
+    Ok(response)
 }
 
 fn html_response(status: StatusCode, html: String) -> Response {

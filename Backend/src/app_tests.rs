@@ -56,7 +56,7 @@ fn app_with(github_api: &str, extra: &[(&str, &str)]) -> Router {
         account: crate::account::AccountService::new(pool.clone(), apple.clone()),
         sync: Arc::new(SyncService::new(pool.clone(), auth.clone(), apple)),
         sign_in: SignInService::new(pool.clone(), auth.clone(), config.clone(), http.clone()).unwrap(),
-        shares: Arc::new(ShareService::new(pool, &config.share_base_url)),
+        shares: Arc::new(ShareService::new(pool, &config.share_base_url, None)),
         updates: UpdatesService::new(config.clone(), http, github_api),
         auth,
         config,

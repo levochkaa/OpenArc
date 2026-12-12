@@ -10,7 +10,9 @@ use crate::sync::json::{self, Json, Keyed, Object};
 use crate::sync::mobile_tabs::{date, date_string};
 use crate::sync::text::trim;
 
+pub mod export;
 mod geometry;
+pub mod share;
 mod text;
 pub use geometry::*;
 pub use text::*;
@@ -182,7 +184,7 @@ pub struct CoreEaselDocument {
 macro_rules! raw_names {
     ($type:ty, $($case:ident => $name:literal),+ $(,)?) => {
         impl $type {
-            fn raw(self) -> &'static str {
+            pub(crate) fn raw(self) -> &'static str {
                 match self { $(Self::$case => $name),+ }
             }
 
@@ -299,6 +301,29 @@ pub fn easel_title(title_text: Option<String>, default_title: String) -> String 
     if title.is_empty() { default_title } else { title.to_owned() }
 }
 
+/// A picture's text description holds at most this many characters.
+const ALT_TEXT_LIMIT: usize = 1000;
+
+/// A picture's text description as typed: one paragraph, its whitespace runs single spaces, at most 1,000
+/// characters; `None` when nothing is left, which removes the description.
+#[uniffi::export(name = "core_easel_alt_text")]
+pub fn easel_alt_text(typed: String) -> Option<String> {
+    let words: Vec<&str> =
+        typed.split(|c: char| c.is_whitespace() || c.is_control()).filter(|w| !w.is_empty()).collect();
+    let joined = words.join(" ");
+    let text: String = joined.chars().take(ALT_TEXT_LIMIT).collect();
+    let text = text.trim_end().to_owned();
+    (!text.is_empty()).then_some(text)
+}
+
+/// The picture's text description, `None` for anything that is not a picture or has none.
+pub fn easel_object_alt_text(object: &CoreEaselObject) -> Option<&str> {
+    match &object.content {
+        CoreEaselContent::Image { image } => image.alt_text.as_deref().filter(|text| !text.is_empty()),
+        _ => None,
+    }
+}
+
 fn file_names(content: &CoreEaselContent) -> Vec<&str> {
     match content {
         CoreEaselContent::Image { image } => vec![image.file_name.as_str()],
@@ -377,7 +402,8 @@ fn text_format(value: &Value) -> json::Decoded<CoreEaselTextFormat> {
     let keys = Keyed::of(value)?;
     let flag = |key: &str| keys.decode_if_present(key, json::boolean).map(Option::unwrap_or_default);
     let count = |key: &str| {
-        keys.decode(key, json::integer).and_then(|value| u32::try_from(value).map_or_else(|_| json::error("bad range"), Ok))
+        keys.decode(key, json::integer)
+            .and_then(|value| u32::try_from(value).map_or_else(|_| json::error("bad range"), Ok))
     };
     Ok(CoreEaselTextFormat {
         location: count("location")?,
@@ -412,7 +438,9 @@ fn content(value: &Value) -> json::Decoded<CoreEaselContent> {
                 style: keys.decode("style", raw(CoreEaselTextStyle::of))?,
                 font: keys.decode("font", raw(CoreEaselFont::of))?,
                 is_title: keys.decode("isTitle", json::boolean)?,
-                formats: keys.decode_if_present("formats", |value| json::array(value, text_format))?.unwrap_or_default(),
+                formats: keys
+                    .decode_if_present("formats", |value| json::array(value, text_format))?
+                    .unwrap_or_default(),
             },
         },
         "shape" => CoreEaselContent::Shape {
@@ -500,7 +528,8 @@ fn content_json(content: &CoreEaselContent) -> Json {
                 .put("isTitle", Json::Bool(text.is_title))
                 .put_some(
                     "formats",
-                    (!text.formats.is_empty()).then(|| Json::Array(text.formats.iter().map(text_format_json).collect())),
+                    (!text.formats.is_empty())
+                        .then(|| Json::Array(text.formats.iter().map(text_format_json).collect())),
                 )
                 .build(),
         ),
@@ -573,3 +602,31 @@ pub fn easel_document_write(document: CoreEaselDocument) -> Option<Bytes> {
 
 #[cfg(test)]
 mod fixture_tests;
+
+#[cfg(test)]
+mod alt_text_tests {
+    use super::*;
+
+    #[test]
+    fn descriptions_are_one_trimmed_paragraph_or_none() {
+        assert_eq!(easel_alt_text("  A red\n\tbarn  ".into()).as_deref(), Some("A red barn"));
+        assert_eq!(easel_alt_text(" \n ".into()), None);
+        assert_eq!(easel_alt_text("é".repeat(1200)).map(|text| text.chars().count()), Some(1000));
+    }
+
+    #[test]
+    fn descriptions_survive_the_stored_format() {
+        let mut document = easel_new("E".into(), "T".into(), Some("Title".into()), 0., "Untitled".into());
+        document.objects.push(CoreEaselObject {
+            id: "P".into(),
+            frame: CoreEaselRect { x: 0., y: 200., width: 100., height: 100. },
+            content: CoreEaselContent::Image {
+                image: CoreEaselImage { file_name: "p.png".into(), alt_text: Some("A barn".into()) },
+            },
+        });
+        let read = easel_document_read(easel_document_write(document.clone()).unwrap()).unwrap();
+        assert_eq!(read, document);
+        assert_eq!(easel_object_alt_text(&read.objects[1]), Some("A barn"));
+        assert_eq!(easel_object_alt_text(&read.objects[0]), None);
+    }
+}
