@@ -81,6 +81,8 @@ pub enum SiteSettingKind {
     AutoPictureInPicture,
     JavaScript,
     Cookies,
+    /// The hover preview of the site's pinned tabs and Favorites, on sites that have one.
+    SidebarPreview,
     DeveloperMode,
 }
 
@@ -97,7 +99,7 @@ pub enum SiteSettingValue {
 }
 
 impl SiteSettingKind {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::ContentBlocking,
         Self::Camera,
         Self::Microphone,
@@ -114,6 +116,7 @@ impl SiteSettingKind {
         Self::AutoPictureInPicture,
         Self::JavaScript,
         Self::Cookies,
+        Self::SidebarPreview,
         Self::DeveloperMode,
     ];
 
@@ -136,6 +139,7 @@ impl SiteSettingKind {
             Self::AutoPictureInPicture => "autoPictureInPicture",
             Self::JavaScript => "javascript",
             Self::Cookies => "cookies",
+            Self::SidebarPreview => "sidebarPreview",
             Self::DeveloperMode => "developerMode",
         }
     }
@@ -143,7 +147,9 @@ impl SiteSettingKind {
     /// The engine's content setting behind it, by the name the engines take; none for the app's own.
     pub fn engine_kind(self) -> Option<&'static str> {
         match self {
-            Self::ContentBlocking | Self::Camera | Self::Microphone | Self::DeveloperMode => None,
+            Self::ContentBlocking | Self::Camera | Self::Microphone | Self::SidebarPreview | Self::DeveloperMode => {
+                None
+            }
             other => Some(other.name()),
         }
     }
@@ -167,6 +173,7 @@ impl SiteSettingKind {
             Self::AutoPictureInPicture => "pip",
             Self::JavaScript => "curlybraces",
             Self::Cookies => "cylinder.split.1x2.fill",
+            Self::SidebarPreview => "rectangle.on.rectangle",
             Self::DeveloperMode => "hammer",
         }
     }
@@ -176,7 +183,7 @@ impl SiteSettingKind {
         use SiteSettingValue::*;
         match self {
             Self::ContentBlocking => &[Block, Allow],
-            Self::DeveloperMode => &[On, Off],
+            Self::SidebarPreview | Self::DeveloperMode => &[On, Off],
             Self::Popups | Self::Sound | Self::JavaScript | Self::Cookies => &[Allow, Block],
             _ => &[Allow, Block, Ask],
         }
@@ -241,6 +248,8 @@ pub struct SiteSettingsInput {
     pub microphone: Option<bool>,
     /// The engine's values that differ from the profile's default, by kind.
     pub engine: Vec<(SiteSettingKind, SiteSettingValue)>,
+    /// Whether the site's tabs show their hover preview, on a site that has one.
+    pub sidebar_preview: Option<bool>,
     /// Developer Mode for the site, when the address has a web host.
     pub developer_mode: Option<bool>,
 }
@@ -258,6 +267,9 @@ pub fn site_setting_rows(input: &SiteSettingsInput) -> Vec<(SiteSettingKind, Sit
                 SiteSettingKind::ContentBlocking => answer(input.content_blocking),
                 SiteSettingKind::Camera => answer(input.camera),
                 SiteSettingKind::Microphone => answer(input.microphone),
+                SiteSettingKind::SidebarPreview => {
+                    input.sidebar_preview.map(|on| if on { SiteSettingValue::On } else { SiteSettingValue::Off })
+                }
                 SiteSettingKind::DeveloperMode => {
                     input.developer_mode.map(|on| if on { SiteSettingValue::On } else { SiteSettingValue::Off })
                 }
@@ -359,6 +371,7 @@ mod tests {
         let input = SiteSettingsInput {
             content_blocking: Some(false),
             microphone: Some(true),
+            sidebar_preview: Some(true),
             engine: vec![
                 (SiteSettingKind::Sound, SiteSettingValue::Block),
                 (SiteSettingKind::Location, SiteSettingValue::Allow),
@@ -373,6 +386,7 @@ mod tests {
                 (SiteSettingKind::Microphone, SiteSettingValue::Allow),
                 (SiteSettingKind::Location, SiteSettingValue::Allow),
                 (SiteSettingKind::Sound, SiteSettingValue::Block),
+                (SiteSettingKind::SidebarPreview, SiteSettingValue::On),
                 (SiteSettingKind::DeveloperMode, SiteSettingValue::Off),
             ]
         );
