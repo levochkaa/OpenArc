@@ -79,7 +79,7 @@ pub struct OpenExtensionFromMenu(pub String);
 const FULL_PAGE_WITHOUT_LAYOUT: &str = r#"{"format":"png","fromSurface":true,"captureBeyondViewport":true}"#;
 
 const APPEARANCE: &str = "browser.settings.appearancePreference";
-const JAVASCRIPT_FROM_APPLE_EVENTS: &str = "browser.settings.allowsJavaScriptFromAppleEvents";
+pub(super) const JAVASCRIPT_FROM_APPLE_EVENTS: &str = "browser.settings.allowsJavaScriptFromAppleEvents";
 const HISTORY_URL: &str = "openarc://history/";
 const EXTENSIONS_URL: &str = "openarc://extensions/";
 const WEB_STORE_URL: &str = "https://chromewebstore.google.com/";

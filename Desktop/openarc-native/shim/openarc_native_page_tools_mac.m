@@ -79,14 +79,95 @@ char* oa_page_tools_short_time(int minute_of_day) {
   }
 }
 
+// MARK: - AppleScript and App Intents
+
+typedef void (^OpenArcReply)(NSString* value);
+typedef void (^OpenArcRequest)(NSString* operation, NSString* target, NSString* value, OpenArcReply reply);
+
+@protocol OpenArcAutomationBridge
++ (void)registerWindow:(NSWindow*)window incognito:(BOOL)incognito request:(OpenArcRequest)request;
++ (void)updateActivity:(NSWindow*)window title:(NSString*)title url:(NSString*)url tabID:(NSString*)tabID;
++ (NSArray*)appleScriptWindows;
++ (void)insertInAppleScriptWindows:(id)window;
++ (void)insertInAppleScriptTabs:(id)tab;
+@end
+
+static Class<OpenArcAutomationBridge> OpenArcAutomationClass(void) {
+  return (Class<OpenArcAutomationBridge>)NSClassFromString(@"OpenArcAutomation");
+}
+
+// GPUI owns the application delegate. Let Cocoa Scripting route only the dictionary's two collections to Swift.
+static void OpenArcInstallScripting(Class<OpenArcAutomationBridge> bridge) {
+  Class delegate = [NSApp.delegate class];
+  if (!delegate || class_getInstanceMethod(delegate, @selector(appleScriptWindows))) {
+    return;
+  }
+  SEL handles = @selector(application:delegateHandlesKey:);
+  Method existing = class_getInstanceMethod(delegate, handles);
+  typedef BOOL (*HandlesKey)(id, SEL, NSApplication*, NSString*);
+  HandlesKey previous = existing ? (HandlesKey)method_getImplementation(existing) : NULL;
+  IMP handlesKey = imp_implementationWithBlock(^BOOL(id self, NSApplication* app, NSString* key) {
+    return [key isEqualToString:@"appleScriptWindows"] || [key isEqualToString:@"appleScriptTabs"] ||
+           (previous && previous(self, handles, app, key));
+  });
+  const char* signature = protocol_getMethodDescription(@protocol(NSApplicationDelegate), handles, NO, YES).types;
+  class_replaceMethod(delegate, handles, handlesKey, signature ?: (@encode(BOOL)[0] == 'B' ? "B@:@@" : "c@:@@"));
+  class_addMethod(delegate, @selector(appleScriptWindows), imp_implementationWithBlock(^NSArray*(__unused id self) {
+    return [bridge appleScriptWindows];
+  }), "@@:");
+  class_addMethod(delegate, NSSelectorFromString(@"appleScriptTabs"), imp_implementationWithBlock(^NSArray*(__unused id self) {
+    return @[];
+  }), "@@:");
+  class_addMethod(delegate, @selector(insertInAppleScriptWindows:), imp_implementationWithBlock(^(__unused id self, id window) {
+    [bridge insertInAppleScriptWindows:window];
+  }), "v@:@");
+  class_addMethod(delegate, @selector(insertInAppleScriptTabs:), imp_implementationWithBlock(^(__unused id self, id tab) {
+    [bridge insertInAppleScriptTabs:tab];
+  }), "v@:@");
+}
+
+static void OpenArcAnswer(void* context, const char* value) {
+  OpenArcReply reply = (__bridge_transfer OpenArcReply)context;
+  reply(value ? [NSString stringWithUTF8String:value] : nil);
+}
+
+typedef void (*OpenArcDispatch)(uint64_t key, const char*, const char*, const char*, void (*)(void*, const char*), void*);
+
+void oa_page_tools_automation(void* view, uint64_t key, bool incognito, OpenArcDispatch send) {
+  NSWindow* window = ((__bridge NSView*)view).window;
+  Class<OpenArcAutomationBridge> bridge = OpenArcAutomationClass();
+  if (!window || !bridge) {
+    return;
+  }
+  OpenArcInstallScripting(bridge);
+  [bridge registerWindow:window incognito:incognito request:^(NSString* op, NSString* target, NSString* value,
+                                                              OpenArcReply reply) {
+    // Let the current script command suspend before the engine can resume it, even on synchronous failure.
+    OpenArcReply finish = reply;
+    if ([op isEqualToString:@"execute"] || [op isEqualToString:@"reader"]) {
+      finish = ^(NSString* answer) {
+        dispatch_async(dispatch_get_main_queue(), ^{ reply(answer); });
+      };
+    }
+    send(key, op.UTF8String, target.UTF8String, value.UTF8String, OpenArcAnswer, (__bridge_retained void*)[finish copy]);
+  }];
+}
+
 // MARK: - Handoff
 
 /// The window holding `view` offers `url` with `title` to the person's other devices; a NULL address offers
 /// nothing. The key window's activity is the current one, as AppKit's `BrowserHandoff` keeps it.
-void oa_page_tools_set_activity(void* view, const char* url, const char* title) {
+void oa_page_tools_set_activity(void* view, const char* url, const char* title, const char* tab) {
   @autoreleasepool {
     NSWindow* window = ((__bridge NSView*)view).window;
     if (!window) {
+      return;
+    }
+    Class<OpenArcAutomationBridge> bridge = OpenArcAutomationClass();
+    if (bridge) {
+      [bridge updateActivity:window title:[NSString stringWithUTF8String:title]
+                         url:url ? [NSString stringWithUTF8String:url] : nil
+                       tabID:tab ? [NSString stringWithUTF8String:tab] : nil];
       return;
     }
     NSURL* address = url ? [NSURL URLWithString:[NSString stringWithUTF8String:url]] : nil;

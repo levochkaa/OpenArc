@@ -15,7 +15,12 @@ mod ffi {
         pub fn oa_page_tools_time_zone() -> *mut c_char;
         pub fn oa_page_tools_language() -> *mut c_char;
         pub fn oa_page_tools_short_time(minute_of_day: i32) -> *mut c_char;
-        pub fn oa_page_tools_set_activity(view: *mut c_void, url: *const c_char, title: *const c_char);
+        pub fn oa_page_tools_set_activity(
+            view: *mut c_void,
+            url: *const c_char,
+            title: *const c_char,
+            tab: *const c_char,
+        );
         pub fn oa_page_tools_handle_links(open: extern "C" fn(*const c_char));
         pub fn oa_page_tools_capture_links();
         pub fn oa_page_tools_capture_launch_links();
@@ -179,6 +184,111 @@ pub fn short_time(minute_of_day: i32) -> String {
     format!("{}:{:02}", minute_of_day / 60, minute_of_day % 60)
 }
 
+/// Cocoa Scripting needs immediate answers. Keep a weak GPUI window handle per registration on the main
+/// thread. The key is the entity id, not an OS window number that may be reused after a window closes.
+#[cfg(target_os = "macos")]
+pub mod automation {
+    use std::{
+        cell::RefCell,
+        collections::HashMap,
+        ffi::{CStr, c_char, c_void},
+        rc::Rc,
+    };
+
+    type Answer = extern "C" fn(*mut c_void, *const c_char);
+    type Dispatch = extern "C" fn(u64, *const c_char, *const c_char, *const c_char, Answer, *mut c_void);
+    type Handler = dyn Fn(&str, &str, &str, Reply);
+    thread_local! {
+        static WINDOWS: RefCell<HashMap<u64, Rc<Handler>>> = RefCell::default();
+    }
+
+    unsafe extern "C" {
+        fn oa_page_tools_automation(view: *mut c_void, key: u64, incognito: bool, send: Dispatch);
+    }
+
+    /// A failed request, including a stale window or a dropped engine callback, must still resume its caller.
+    pub struct Reply {
+        answer: Answer,
+        context: *mut c_void,
+    }
+
+    impl Reply {
+        pub fn send(mut self, value: &str) {
+            let value = super::c_string(value);
+            (self.answer)(std::mem::take(&mut self.context), value.as_ptr());
+        }
+    }
+
+    impl Drop for Reply {
+        fn drop(&mut self) {
+            if !self.context.is_null() {
+                (self.answer)(self.context, std::ptr::null());
+            }
+        }
+    }
+
+    extern "C" fn dispatch(
+        key: u64,
+        op: *const c_char,
+        target: *const c_char,
+        value: *const c_char,
+        answer: Answer,
+        context: *mut c_void,
+    ) {
+        let reply = Reply { answer, context };
+        if let Some(handler) = WINDOWS.with(|windows| windows.borrow().get(&key).cloned()) {
+            // SAFETY: the shim keeps the three NSStrings alive through the call.
+            let text = |ptr| unsafe { CStr::from_ptr(ptr) }.to_string_lossy();
+            handler(&text(op), &text(target), &text(value), reply);
+        }
+    }
+
+    /// # Safety
+    /// The view must be the window's live NSView on the main thread. Remove the registration on release.
+    pub unsafe fn register(
+        view: *mut c_void,
+        key: u64,
+        incognito: bool,
+        handler: impl Fn(&str, &str, &str, Reply) + 'static,
+    ) {
+        WINDOWS.with(|windows| windows.borrow_mut().insert(key, Rc::new(handler)));
+        // SAFETY: the caller vouches for the view. The block keeps only the key and a static function pointer.
+        unsafe { oa_page_tools_automation(view, key, incognito, dispatch) }
+    }
+
+    pub fn remove(key: u64) {
+        WINDOWS.with(|windows| windows.borrow_mut().remove(&key));
+    }
+
+    #[test]
+    fn a_request_answers_once_even_if_its_window_is_gone() {
+        extern "C" fn answer(context: *mut c_void, value: *const c_char) {
+            // SAFETY: these synchronous dispatches all pass the same live vector.
+            let answers = unsafe { &mut *context.cast::<Vec<Option<String>>>() };
+            answers.push((!value.is_null()).then(|| unsafe { CStr::from_ptr(value) }.to_string_lossy().into_owned()));
+        }
+
+        let mut answers = Vec::<Option<String>>::new();
+        let context = std::ptr::from_mut(&mut answers).cast();
+        let ask = |op: &CStr| dispatch(1, op.as_ptr(), c"tab".as_ptr(), c"".as_ptr(), answer, context);
+        WINDOWS.with(|windows| {
+            windows.borrow_mut().insert(
+                1,
+                Rc::new(|op, id, _, reply| {
+                    if op == "state" {
+                        reply.send(id);
+                    }
+                }),
+            )
+        });
+        ask(c"state");
+        ask(c"unknown");
+        remove(1);
+        ask(c"state");
+        assert_eq!(answers, [Some("tab".to_owned()), None, None]);
+    }
+}
+
 /// macOS: the window holding `view` offers `page` (address and title) to the person's other devices through
 /// Handoff, or nothing for `None`.
 ///
@@ -186,12 +296,14 @@ pub fn short_time(minute_of_day: i32) -> String {
 ///
 /// `view` must be a live NSView in a window, on the main thread.
 #[cfg(target_os = "macos")]
-pub unsafe fn set_activity(view: *mut std::ffi::c_void, page: Option<(&str, &str)>) {
-    let strings = page.map(|(url, title)| (c_string(url), c_string(title)));
-    let (url, title) =
-        strings.as_ref().map_or((std::ptr::null(), c"".as_ptr()), |(url, title)| (url.as_ptr(), title.as_ptr()));
+pub unsafe fn set_activity(view: *mut std::ffi::c_void, page: Option<(&str, &str, &str)>) {
+    let strings = page.map(|(url, title, tab)| (c_string(url), c_string(title), c_string(tab)));
+    let (url, title, tab) =
+        strings.as_ref().map_or((std::ptr::null(), c"".as_ptr(), std::ptr::null()), |(url, title, tab)| {
+            (url.as_ptr(), title.as_ptr(), tab.as_ptr())
+        });
     // SAFETY: the caller vouches for the view; the strings outlive the call.
-    unsafe { ffi::oa_page_tools_set_activity(view, url, title) }
+    unsafe { ffi::oa_page_tools_set_activity(view, url, title, tab) }
 }
 
 type LinkHandler = Box<dyn Fn(String) + Send + Sync>;

@@ -298,6 +298,8 @@ impl Render for DraggedTab {
 }
 
 pub(crate) mod agent;
+#[cfg(target_os = "macos")]
+mod automation;
 pub(crate) mod area_capture;
 use area_capture::AreaCaptureHost as _;
 pub(crate) mod boosts;

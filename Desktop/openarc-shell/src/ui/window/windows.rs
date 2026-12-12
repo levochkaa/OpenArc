@@ -564,6 +564,8 @@ fn open(
             crate::platform::send_to_back(window);
         }
     })?;
+    #[cfg(target_os = "macos")]
+    super::automation::register(handle, cx);
     Ok(handle)
 }
 
@@ -1623,6 +1625,10 @@ pub(crate) fn close_sign_in_tab(
 /// Opens `url` as a tab of the front window's Space `space`, which it shows, as the small window's Open in does.
 pub(crate) fn open_url_in_space(url: &str, space: &str, cx: &mut App) {
     let Some(front) = front(cx) else { return };
+    open_url_in_window_space(front, url, space, cx);
+}
+
+pub(super) fn open_url_in_window_space(front: WindowHandle<BrowserWindow>, url: &str, space: &str, cx: &mut App) {
     front
         .update(cx, |view, window, cx| {
             if view.session.selected_space().id != space {

@@ -31,6 +31,11 @@ const ANSWER_DEBOUNCE: Duration = Duration::from_millis(250);
 /// How often due watches are looked for.
 const WATCH_INTERVAL: Duration = Duration::from_secs(300);
 
+/// A private window or a tab whose page lives in another window offers no activity.
+fn offers_activity(spaceless: bool, loaded: bool, web: bool) -> bool {
+    !spaceless && loaded && web
+}
+
 #[derive(Default)]
 pub(super) struct PageExtrasState {
     answer_task: Option<Task<()>>,
@@ -38,7 +43,7 @@ pub(super) struct PageExtrasState {
     /// at.
     recently_closed: RefCell<Option<(u64, Vec<(String, String)>)>>,
     /// The page the window last offered through Handoff, and whether it was the key window then.
-    handoff: Option<(Option<(String, String)>, bool)>,
+    handoff: Option<(Option<(String, String, String)>, bool)>,
     /// A press on New Tab held long enough lists the closed tabs instead of opening the command bar.
     new_tab_hold: Option<Task<()>>,
     new_tab_held: bool,
@@ -339,8 +344,8 @@ impl BrowserWindow {
         let page = self
             .session
             .shown_tab()
-            .filter(|_| self.shown_page_is_web())
-            .map(|tab| (tab.url().to_owned(), tab.display_title()));
+            .filter(|tab| offers_activity(self.is_spaceless(), self.pages.contains_key(tab.id()), self.shown_page_is_web()))
+            .map(|tab| (tab.url().to_owned(), tab.display_title(), tab.id().to_owned()));
         let state = (page, window.is_window_active());
         if self.page_extras.handoff.as_ref() == Some(&state) {
             return;
@@ -351,7 +356,7 @@ impl BrowserWindow {
             unsafe {
                 openarc_native::page_tools::set_activity(
                     view,
-                    state.0.as_ref().map(|(url, title)| (url.as_str(), title.as_str())),
+                    state.0.as_ref().map(|(url, title, tab)| (url.as_str(), title.as_str(), tab.as_str())),
                 )
             };
         }
@@ -735,6 +740,10 @@ fn latest_results_page(history: &str) -> Option<i64> {
 /// window for links from other apps on, a web link opens there; anything else opens as a new tab of the front
 /// window, which comes forward unless the app started with `--no-activate`.
 pub(crate) fn open_link_from_elsewhere(url: String, cx: &mut gpui::App) {
+    route_link(url, BrowserWindow::front_window(cx), cx);
+}
+
+pub(super) fn route_link(url: String, target: Option<gpui::WindowHandle<BrowserWindow>>, cx: &mut gpui::App) {
     use crate::ui::settings::prefs::{self, key};
     use openarc_core::preferences::CoreLinkRouteDestination;
     if let Some(id) = openarc_core::share::link_id(&url) {
@@ -755,7 +764,7 @@ pub(crate) fn open_link_from_elsewhere(url: String, cx: &mut gpui::App) {
             _ => {}
         }
     }
-    let Some(front) = BrowserWindow::front_window(cx) else { return };
+    let Some(front) = target else { return };
     let (spaces, small_window) = front
         .read(cx)
         .map(|view| {
@@ -781,7 +790,7 @@ pub(crate) fn open_link_from_elsewhere(url: String, cx: &mut gpui::App) {
     match routed.map(|route| &route.destination) {
         // A rule's Space that is gone, or a small window this window cannot open, leaves the link to open as usual.
         Some(CoreLinkRouteDestination::Space { space_id, .. }) if spaces.contains(space_id) => {
-            super::windows::open_url_in_space(&url, space_id, cx);
+            super::windows::open_url_in_window_space(front, &url, space_id, cx);
             bring_forward(front, activate, cx);
             return;
         }
@@ -809,6 +818,14 @@ fn bring_forward(front: gpui::WindowHandle<BrowserWindow>, activate: bool, cx: &
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn handoff_needs_a_live_web_page_in_a_profile_window() {
+        assert!(super::offers_activity(false, true, true));
+        assert!(!super::offers_activity(true, true, true));
+        assert!(!super::offers_activity(false, false, true));
+        assert!(!super::offers_activity(false, true, false));
+    }
+
     #[test]
     fn back_to_search_results_finds_the_latest_results_page_behind_the_page() {
         let history = r#"{"currentIndex": 3, "entries": [

@@ -1593,9 +1593,13 @@ Search Engine Suggestions off (`answers-off-*`): no card for a sum or a name and
   Tabs finds nothing to group (the checks play no sound).
 - Handoff. GPUI: the window offers its shown web page as an `NSUserActivityTypeBrowsingWeb` activity, current while
   the window is key, and a page handed over from another device opens in a new tab (the app delegate, GPUI's or the
-  Chrome engine's, learns `application:continueUserActivity:restorationHandler:`). Siri and Shortcuts
-  (`BrowserAppIntents.swift`) cannot come from the shell: App Intents are Swift types the Mac app's target declares,
-  so the shell's pages are not entities and its activity names none.
+  Chrome engine's, learns `application:continueUserActivity:restorationHandler:`).
+  The Mac app's `BrowserAppIntents.swift` supplies Siri and Shortcuts for both interfaces. GPUI offers loaded
+  HTTP(S) pages from profile windows and names the tab in Handoff where supported. Reader supplies the page text.
+  Open Page uses link rules.
+- AppleScript. GPUI uses the app's `OpenArc.sdef` and `BrowserScripting.swift` through `BrowserGPUIAutomation.swift`
+  and `ui/window/automation.rs`. Cocoa Scripting handles windows, Spaces, and tabs. JavaScript requires Allow
+  JavaScript from Apple Events.
 - **Links from other apps** (`application:openURLs:` and `openAboutLink` in the Mac app's app controller). GPUI: the
   app delegate (GPUI's or the Chrome engine's) hands web pages, files and OpenArc's own links to the shell
   (`oa_page_tools_handle_links`), which opens them as the Mac app does (`open_link_from_elsewhere`,

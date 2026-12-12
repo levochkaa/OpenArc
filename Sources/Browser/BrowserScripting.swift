@@ -3,6 +3,128 @@
 import AppKit
 import Foundation
 
+// MARK: - BrowserScriptState
+
+/// Both interfaces use the same scripting dictionary, object specifiers and Apple Events permission check.
+struct BrowserScriptState: Decodable {
+    struct Tab: Decodable {
+        let id: String
+        let spaceID: String
+        let displayTitle: String
+        let urlString: String
+        let location: String
+        let isLoading: Bool
+        let hasPage: Bool
+    }
+
+    struct Space: Decodable {
+        let id: String
+        let title: String
+    }
+
+    let tabs: [Tab]
+    let spaces: [Space]
+    let selectedTabID: String?
+    let selectedSpaceID: String?
+}
+
+// MARK: - BrowserScriptAction
+
+enum BrowserScriptAction: String {
+    case select, back, forward, reload, stop, close, togglePin, focus
+}
+
+// MARK: - BrowserScriptModel
+
+@MainActor protocol BrowserScriptModel: AnyObject {
+    var isIncognito: Bool { get }
+    var scriptTabs: [BrowserScriptState.Tab] { get }
+    var scriptSpaces: [BrowserScriptState.Space] { get }
+    var scriptSelectedTabID: String? { get }
+    var scriptSelectedSpaceID: String? { get }
+    var scriptAllowsJavaScript: Bool { get }
+    func scriptTab(id: String) -> BrowserScriptState.Tab?
+    func scriptOpen(url: URL?, spaceID: String?) -> String?
+    func scriptNavigate(id: String, url: String)
+    func scriptAction(_ action: BrowserScriptAction, id: String)
+    func scriptEvaluate(_ code: String, id: String, completion: @escaping @MainActor (String?) -> Void)
+}
+
+// MARK: - BrowserChromeModel + BrowserScriptModel
+
+extension BrowserChromeModel: BrowserScriptModel {
+    var scriptTabs: [BrowserScriptState.Tab] { tabs.map(scriptTabState) }
+
+    func scriptTab(id: String) -> BrowserScriptState.Tab? {
+        tabs.first { $0.id == id }.map(scriptTabState)
+    }
+
+    private func scriptTabState(_ tab: Tab) -> BrowserScriptState.Tab {
+        let location =
+            switch tab.placement {
+            case .app: "topApp"
+            case .spacePinned: "pinned"
+            case .temporary: "unpinned"
+            }
+        return .init(
+            id: tab.id,
+            spaceID: tab.spaceID,
+            displayTitle: tab.displayTitle,
+            urlString: tab.urlString,
+            location: location,
+            isLoading: tab.isLoading,
+            hasPage: !hasNoPage(tab.id),
+        )
+    }
+
+    var scriptSpaces: [BrowserScriptState.Space] { spaces.map { .init(id: $0.id, title: $0.title) } }
+    var scriptSelectedTabID: String? { currentTab?.id }
+    var scriptSelectedSpaceID: String? { selectedSpaceID }
+    var scriptAllowsJavaScript: Bool { userPreferencesStore.allowsJavaScriptFromAppleEvents }
+
+    func scriptOpen(url: URL?, spaceID: String?) -> String? {
+        if let url {
+            if let spaceID {
+                openURL(url, inSpaceWithID: spaceID)
+            } else {
+                openURLInNewTab(url)
+            }
+        } else {
+            createNewTab()
+        }
+        return selectedTabID
+    }
+
+    func scriptNavigate(id: String, url: String) {
+        navigateTab(id: id, toURLString: url)
+    }
+
+    func scriptAction(_ action: BrowserScriptAction, id: String) {
+        switch action {
+        case .focus: selectSpace(id: id)
+        case .togglePin: togglePinned(forTabID: id)
+        case .close: closeTab(id: id)
+        case .select: selectTab(id: id)
+        case .back:
+            selectTab(id: id)
+            goBack()
+        case .forward:
+            selectTab(id: id)
+            goForward()
+        case .reload:
+            selectTab(id: id)
+            reloadCurrentTab()
+        case .stop:
+            selectTab(id: id)
+            stopLoadingCurrentTab()
+        }
+    }
+
+    func scriptEvaluate(_ code: String, id: String, completion: @escaping @MainActor (String?) -> Void) {
+        evaluateJavaScript(code, inTabWithID: id, completion: completion)
+    }
+}
+
 // MARK: - BrowserScriptWindow
 
 /// A browser window as AppleScript sees it. `make new window` creates one
@@ -23,7 +145,7 @@ import Foundation
     @objc var mode = "normal"
 
     private(set) var window: NSWindow?
-    private(set) var model: BrowserChromeModel?
+    private(set) var model: (any BrowserScriptModel)?
 
     /// Apple events arrive on the main thread, but the specifier's override is not isolated.
     private nonisolated(unsafe) var scriptID: String?
@@ -64,37 +186,37 @@ import Foundation
     }
 
     @objc var activeTab: BrowserScriptTab? {
-        guard let model, let tab = model.currentTab else { return nil }
-        return BrowserScriptTab(window: self, model: model, tabID: tab.id)
+        guard let model, let tabID = model.scriptSelectedTabID else { return nil }
+        return BrowserScriptTab(window: self, model: model, tabID: tabID)
     }
 
     @objc var activeSpace: BrowserScriptSpace? {
-        guard let model, let spaceID = model.selectedSpaceID else { return nil }
+        guard let model, let spaceID = model.scriptSelectedSpaceID else { return nil }
         return BrowserScriptSpace(window: self, model: model, spaceID: spaceID)
     }
 
     @objc var appleScriptTabs: [BrowserScriptTab] {
         guard let model else { return [] }
-        return model.tabs.map { BrowserScriptTab(window: self, model: model, tabID: $0.id) }
+        return model.scriptTabs.map { BrowserScriptTab(window: self, model: model, tabID: $0.id) }
     }
 
     @objc var appleScriptSpaces: [BrowserScriptSpace] {
         guard let model else { return [] }
-        return model.spaces.map { BrowserScriptSpace(window: self, model: model, spaceID: $0.id) }
+        return model.scriptSpaces.map { BrowserScriptSpace(window: self, model: model, spaceID: $0.id) }
     }
 
     override init() {
         super.init()
     }
 
-    init(window: NSWindow, model: BrowserChromeModel) {
+    init(window: NSWindow, model: any BrowserScriptModel) {
         self.window = window
         self.model = model
         self.scriptID = String(window.windowNumber)
         super.init()
     }
 
-    func attach(window: NSWindow, model: BrowserChromeModel) {
+    func attach(window: NSWindow, model: any BrowserScriptModel) {
         self.window = window
         self.model = model
         scriptID = String(window.windowNumber)
@@ -135,20 +257,24 @@ import Foundation
     // MARK: Internal
 
     private let window: BrowserScriptWindow
-    private let model: BrowserChromeModel
+    private let model: any BrowserScriptModel
     private let spaceID: String
     private nonisolated let scriptID: String
     private nonisolated(unsafe) let containerSpecifier: NSScriptObjectSpecifier?
 
     @objc var id: String { spaceID }
     @objc var uniqueID: String { spaceID }
-    @objc var title: String { model.spaces.first { $0.id == spaceID }?.title ?? "" }
+    @objc var title: String { model.scriptSpaces.first { $0.id == spaceID }?.title ?? "" }
 
     @objc var appleScriptTabs: [BrowserScriptTab] {
-        model.tabs.filter { $0.spaceID == spaceID }.map { BrowserScriptTab(window: window, model: model, tabID: $0.id) }
+        model.scriptTabs.filter { $0.spaceID == spaceID }.map { BrowserScriptTab(
+            window: window,
+            model: model,
+            tabID: $0.id,
+        ) }
     }
 
-    init(window: BrowserScriptWindow, model: BrowserChromeModel, spaceID: String) {
+    init(window: BrowserScriptWindow, model: any BrowserScriptModel, spaceID: String) {
         self.window = window
         self.model = model
         self.spaceID = spaceID
@@ -169,7 +295,7 @@ import Foundation
     }
 
     @objc(focus:) func focus(_: NSScriptCommand) -> Any? {
-        model.selectSpace(id: spaceID)
+        model.scriptAction(.focus, id: spaceID)
         return nil
     }
 }
@@ -198,7 +324,7 @@ import Foundation
     private(set) var pendingURLString: String?
 
     private var window: BrowserScriptWindow?
-    private var model: BrowserChromeModel?
+    private var model: (any BrowserScriptModel)?
     private var tabID: String? {
         didSet { scriptID = tabID }
     }
@@ -218,36 +344,30 @@ import Foundation
                 pendingURLString = newValue
                 return
             }
-            model.navigateTab(id: tabID, toURLString: newValue)
+            model.scriptNavigate(id: tabID, url: newValue)
         }
     }
 
     @objc var location: String {
-        get {
-            switch tab?.placement {
-            case .app: "topApp"
-            case .spacePinned: "pinned"
-            case nil, .temporary: "unpinned"
-            }
-        }
+        get { tab?.location ?? "unpinned" }
         set {
-            guard let model, let tabID, let tab, tab.placement != .app else { return }
-            if (newValue == "pinned") != (tab.placement == .spacePinned) {
-                model.togglePinned(forTabID: tabID)
+            guard let model, let tabID, let tab, tab.location != "topApp" else { return }
+            if (newValue == "pinned") != (tab.location == "pinned") {
+                model.scriptAction(.togglePin, id: tabID)
             }
         }
     }
 
-    private var tab: BrowserChromeModel.Tab? {
+    private var tab: BrowserScriptState.Tab? {
         guard let model, let tabID else { return nil }
-        return model.tabs.first { $0.id == tabID }
+        return model.scriptTab(id: tabID)
     }
 
     override init() {
         super.init()
     }
 
-    init(window: BrowserScriptWindow, model: BrowserChromeModel, tabID: String) {
+    init(window: BrowserScriptWindow, model: any BrowserScriptModel, tabID: String) {
         self.window = window
         self.model = model
         self.tabID = tabID
@@ -257,57 +377,43 @@ import Foundation
     }
 
     /// Opens the page of a tab made by `make new tab`.
-    func open(window: BrowserScriptWindow, model: BrowserChromeModel, spaceID: String? = nil) {
+    func open(window: BrowserScriptWindow, model: any BrowserScriptModel, spaceID: String? = nil) {
         let url = pendingURLString.flatMap { Foundation.URL(string: $0) }
-        if let url {
-            if let spaceID {
-                model.openURL(url, inSpaceWithID: spaceID)
-            } else {
-                model.openURLInNewTab(url)
-            }
-        } else {
-            model.createNewTab()
-        }
+        let opened = model.scriptOpen(url: url, spaceID: spaceID)
         self.window = window
         self.model = model
         containerSpecifier = window.objectSpecifier
-        tabID = model.selectedTabID
+        tabID = opened
         pendingURLString = nil
     }
 
     @objc(select:) func select(_: NSScriptCommand) -> Any? {
-        selectTab()
+        perform(.select)
         return nil
     }
 
     @objc(goBack:) func goBack(_: NSScriptCommand) -> Any? {
-        selectTab()
-        model?.goBack()
+        perform(.back)
         return nil
     }
 
     @objc(goForward:) func goForward(_: NSScriptCommand) -> Any? {
-        selectTab()
-        model?.goForward()
+        perform(.forward)
         return nil
     }
 
     @objc(reload:) func reload(_: NSScriptCommand) -> Any? {
-        selectTab()
-        model?.reloadCurrentTab()
+        perform(.reload)
         return nil
     }
 
     @objc(stopLoading:) func stopLoading(_: NSScriptCommand) -> Any? {
-        selectTab()
-        model?.stopLoadingCurrentTab()
+        perform(.stop)
         return nil
     }
 
     @objc(close:) func close(_: NSScriptCommand) -> Any? {
-        if let tabID {
-            model?.closeTab(id: tabID)
-        }
+        perform(.close)
         return nil
     }
 
@@ -316,21 +422,21 @@ import Foundation
         guard let model, let tabID, let code = command.evaluatedArguments?["javascript"] as? String else {
             return nil
         }
-        guard model.userPreferencesStore.allowsJavaScriptFromAppleEvents else {
+        guard model.scriptAllowsJavaScript else {
             command.scriptErrorNumber = errAEEventNotPermitted
             command.scriptErrorString = Self.javaScriptTurnedOffMessage
             return nil
         }
         command.suspendExecution()
-        model.evaluateJavaScript(code, inTabWithID: tabID) { value in
+        model.scriptEvaluate(code, id: tabID) { value in
             command.resumeExecution(withResult: value ?? "")
         }
         return nil
     }
 
-    private func selectTab() {
+    private func perform(_ action: BrowserScriptAction) {
         if let tabID {
-            model?.selectTab(id: tabID)
+            model?.scriptAction(action, id: tabID)
         }
     }
 }
