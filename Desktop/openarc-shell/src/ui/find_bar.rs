@@ -157,6 +157,8 @@ impl Render for FindBar {
             compresses_background: true,
             hover_curve: Curve::HOVER,
             press_curve: Curve::PRESS,
+            scale: 1.,
+            swallows_press: false,
         };
         let centered = |center_inset: f32| WIDTH - px(center_inset) - px(11.);
         let shows_matches = matches!(self.result, FindResult::Matches { .. });

@@ -43,6 +43,12 @@ pub struct ButtonStyle {
     pub compresses_background: bool,
     pub hover_curve: Curve,
     pub press_curve: Curve,
+    /// The scale of a press on what holds the button, as a superview's layer transform scales its subviews: the
+    /// button, its fill and its symbol shrink with it about the button's middle.
+    pub scale: f32,
+    /// A press on the button is the button's alone, as an `NSButton` takes its mouse down from its superview: what
+    /// holds it does not see it.
+    pub swallows_press: bool,
 }
 
 impl ButtonStyle {
@@ -62,6 +68,8 @@ impl ButtonStyle {
             compresses_background: true,
             hover_curve: Curve::HOVER,
             press_curve: Curve::PRESS,
+            scale: 1.,
+            swallows_press: false,
         }
     }
 
@@ -145,6 +153,9 @@ pub struct ButtonMotion {
     dissolve: Animated,
     /// The close glyph's bars' turn: a quarter turn apart for the cross, level for the minus.
     close_turn: Animated,
+    /// Held down since a press on the button: the pointer dragged out lets the button go, and back in presses it
+    /// again, as `NSButton` tracks the mouse until it comes up.
+    armed: bool,
 }
 
 fn is_close_glyph(name: &str) -> bool {
@@ -204,6 +215,7 @@ pub fn press_scale(id: impl Into<ElementId>, style: &ButtonStyle, window: &mut W
         previous_symbol: None,
         dissolve: Animated::new(1.),
         close_turn: Animated::new(0.),
+        armed: false,
     });
     1. - (1. - style.pressed_scale) * motion.read(cx).press.value()
 }
@@ -245,6 +257,7 @@ pub fn chrome_button_hovered(
         previous_symbol: None,
         dissolve: Animated::new(1.),
         close_turn: Animated::new(close_turn(symbol_name)),
+        armed: false,
     });
     motion.update(cx, |motion, _| {
         // The close glyph's bars turn between the cross and the minus (spring 0.3 s / 0.6), as AppKit's do.
@@ -299,7 +312,10 @@ pub fn chrome_button_hovered(
     } else {
         1. - style.pressed_scale
     };
-    let inset = style.size * (compression / 2. * press);
+    let outer = style.scale;
+    let button_size = style.size * outer;
+    let corner_radius = style.corner_radius * outer;
+    let inset = button_size * (compression / 2. * press);
 
     let tint = if !enabled {
         // A disabled `NSButton` draws its tinted image at half its opacity again.
@@ -309,7 +325,7 @@ pub fn chrome_button_hovered(
         mix(style.foreground, style.pressed_foreground.unwrap_or(theme.chrome_button_pressed_foreground), press)
     };
     let glyph = symbol(&crate::ui::theme::themed_symbol(symbol_name), style.symbol_size, style.symbol_weight);
-    let mut scale = 1. - (1. - style.pressed_scale) * press;
+    let mut scale = (1. - (1. - style.pressed_scale) * press) * outer;
     let mut transformation = Transformation::default();
     match effect {
         PressEffect::Up => transformation = transformation.with_translation(point(px(0.), px(-2. * press))),
@@ -331,27 +347,31 @@ pub fn chrome_button_hovered(
         move |is_hovered: &bool, window: &mut Window, cx: &mut App| {
             motion.update(cx, |motion, cx| {
                 motion.hover.set(if *is_hovered { 1. } else { 0. }, curve);
-                if !*is_hovered {
-                    motion.press.set(0., press_curve);
-                }
+                motion.press.set(if *is_hovered && motion.armed { 1. } else { 0. }, press_curve);
                 cx.notify();
             });
             hovered(is_hovered, window, cx);
         }
     };
-    let press_to = |target: f32| {
+    let press_down = {
         let motion = motion.clone();
         let curve = style.press_curve;
+        let swallows = style.swallows_press;
         move |_: &gpui::MouseDownEvent, _: &mut Window, cx: &mut App| {
             motion.update(cx, |motion, cx| {
-                motion.press.set(target, curve);
+                motion.armed = true;
+                motion.press.set(1., curve);
                 cx.notify();
             });
+            if swallows {
+                cx.stop_propagation();
+            }
         }
     };
     let release = |motion: gpui::Entity<ButtonMotion>, curve: Curve| {
         move |_: &gpui::MouseUpEvent, _: &mut Window, cx: &mut App| {
             motion.update(cx, |motion, cx| {
+                motion.armed = false;
                 motion.press.set(0., curve);
                 cx.notify();
             });
@@ -362,9 +382,9 @@ pub fn chrome_button_hovered(
         .id(id)
         .relative()
         .flex_none()
-        .size(style.size)
-        .when_some(style.resting_background, |button, resting| button.bg(resting).rounded(style.corner_radius))
-        .child(div().absolute().top(inset).left(inset).right(inset).bottom(inset).rounded(style.corner_radius).bg(fill))
+        .size(button_size)
+        .when_some(style.resting_background, |button, resting| button.bg(resting).rounded(corner_radius))
+        .child(div().absolute().top(inset).left(inset).right(inset).bottom(inset).rounded(corner_radius).bg(fill))
         .when_some(previous_symbol, |button, previous| {
             let (gone, _) = dissolve_amounts(symbol_name, dissolve);
             let old = symbol(&crate::ui::theme::themed_symbol(&previous), style.symbol_size, style.symbol_weight);
@@ -372,8 +392,8 @@ pub fn chrome_button_hovered(
                 svg()
                     .path(old.path)
                     .absolute()
-                    .left((style.size - old.size.width) / 2.)
-                    .top((style.size - old.size.height) / 2.)
+                    .left((button_size - old.size.width) / 2.)
+                    .top((button_size - old.size.height) / 2.)
                     .w(old.size.width)
                     .h(old.size.height)
                     .text_color(tint)
@@ -389,8 +409,8 @@ pub fn chrome_button_hovered(
                     svg()
                         .path(bar.path.clone())
                         .absolute()
-                        .left((style.size - bar.size.width) / 2.)
-                        .top((style.size - bar.size.height) / 2.)
+                        .left((button_size - bar.size.width) / 2.)
+                        .top((button_size - bar.size.height) / 2.)
                         .w(bar.size.width)
                         .h(bar.size.height)
                         .text_color(tint)
@@ -401,8 +421,8 @@ pub fn chrome_button_hovered(
                 svg()
                     .path(glyph.path)
                     .absolute()
-                    .left((style.size - glyph.size.width) / 2.)
-                    .top((style.size - glyph.size.height) / 2.)
+                    .left((button_size - glyph.size.width) / 2.)
+                    .top((button_size - glyph.size.height) / 2.)
                     .w(glyph.size.width)
                     .h(glyph.size.height)
                     .text_color(tint)
@@ -412,7 +432,7 @@ pub fn chrome_button_hovered(
         .on_hover(on_hover)
         .when(enabled, |button| {
             button
-                .on_mouse_down(MouseButton::Left, press_to(1.))
+                .on_mouse_down(MouseButton::Left, press_down)
                 .on_mouse_up(MouseButton::Left, release(motion.clone(), style.press_curve))
                 .on_mouse_up_out(MouseButton::Left, release(motion.clone(), style.press_curve))
         })

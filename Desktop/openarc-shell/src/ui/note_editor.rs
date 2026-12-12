@@ -1780,6 +1780,8 @@ impl NoteEditor {
             compresses_background: true,
             hover_curve: crate::ui::motion::Curve::HOVER,
             press_curve: crate::ui::motion::Curve::PRESS,
+            scale: 1.,
+            swallows_press: false,
         };
         let mut x = px(4.);
         let mut children = Vec::new();
@@ -2188,6 +2190,8 @@ impl Render for NoteEditor {
             compresses_background: true,
             hover_curve: crate::ui::motion::Curve::HOVER,
             press_curve: crate::ui::motion::Curve::PRESS,
+            scale: 1.,
+            swallows_press: false,
         };
         let menu =
             chrome_button("browser.note.menu", "ellipsis", menu_style, PressEffect::None, true, &theme, window, cx)

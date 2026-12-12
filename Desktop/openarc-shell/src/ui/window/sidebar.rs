@@ -162,6 +162,9 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::D
     let surface_top = height / 2. - height / 2. * scale;
     let title_left = scaled(look.title_x);
     let title_right = width - scaled(look.trailing);
+    // The title's width at rest, where it is cut: to `trailing`, less the 2 pt a label keeps inside its frame's end
+    // as at its start.
+    let title_width = look.trailing - look.title_x - px(2.);
     div()
         .id(look.id)
         .relative()
@@ -231,16 +234,13 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::D
                     .left(title_left)
                     .right(title_right)
                     .top((height - px(17.) * scale) / 2. - px(7.5) * progress + px(17.) + px(13.) * (1. - progress))
-                    .h(px(13.))
+                    .h(px(13.) * scale)
                     .opacity(progress)
-                    .overflow_hidden()
                     .whitespace_nowrap()
-                    .text_ellipsis()
                     .text_size(px(10.5))
-                    .line_height(px(13.))
                     .font_weight(gpui::FontWeight::MEDIUM)
                     .text_color(look.caption_color)
-                    .child(caption),
+                    .child(super::row_title::row_title(caption, title_width, scale, px(13.) * scale)),
             )
         })
         .child(
@@ -250,16 +250,23 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::D
                 .right(title_right)
                 .top((height - px(17.) * scale) / 2. - px(7.5) * caption_progress)
                 .h(px(17.) * scale)
-                .overflow_hidden()
                 .whitespace_nowrap()
-                .text_size(look.title_size * scale)
-                .line_height(px(17.) * scale)
                 .when_some(theme::row_font_family(), |title, family| title.font_family(family))
                 .when(look.semibold, |title| title.font_weight(gpui::FontWeight::SEMIBOLD))
                 .text_color(look.title_color)
                 .map(|title| match look.title_field {
-                    Some(field) => title.child(field),
-                    None => title.text_ellipsis().child(look.title),
+                    Some(field) => title
+                        .overflow_hidden()
+                        .text_size(look.title_size * scale)
+                        .line_height(px(17.) * scale)
+                        .child(field),
+                    // Cut where it is cut at rest and drawn smaller with the row, as the row's layer scales it.
+                    None => title.text_size(look.title_size).child(super::row_title::row_title(
+                        look.title,
+                        title_width,
+                        scale,
+                        px(17.) * scale,
+                    )),
                 }),
         )
 }
@@ -1774,6 +1781,9 @@ impl BrowserWindow {
         let away = tab.is_away_from_pinned();
         let close_x = width - theme::CLOSE_BUTTON_TRAILING_PADDING - theme::CLOSE_BUTTON_SIZE;
         let (motion, scale) = row_press(&id, window, cx);
+        // The row's controls are its subviews in AppKit: its press scales them with it about its middle.
+        let pressed_x = move |x: Pixels| width / 2. + (x - width / 2.) * scale;
+        let pressed_y = move |y: Pixels| theme::row_height() / 2. + (y - theme::row_height() / 2.) * scale;
         // A pinned tab away from its page splits its hover in two: over its icon, "Back to Pinned URL" and a press
         // that goes back there; over its title, the row. The slash between them goes while hovered, except over the
         // title of the tab shown.
@@ -1816,7 +1826,7 @@ impl BrowserWindow {
                 } else {
                     "drawn.xmark"
                 },
-                ButtonStyle::sidebar_close(theme),
+                ButtonStyle { scale, swallows_press: true, ..ButtonStyle::sidebar_close(theme) },
                 PressEffect::None,
                 true,
                 theme,
@@ -1829,9 +1839,8 @@ impl BrowserWindow {
             .aria_label("Close Tab")
             .child(tooltip::anchor(&self.tooltips.anchors, close_tip_id.clone()))
             .absolute()
-            .left(close_x)
-            .top((theme::row_height() - theme::CLOSE_BUTTON_SIZE) / 2.)
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .left(pressed_x(close_x))
+            .top(pressed_y((theme::row_height() - theme::CLOSE_BUTTON_SIZE) / 2.))
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
                 this.close_tab_id(&close_id, window, cx);
@@ -1885,7 +1894,12 @@ impl BrowserWindow {
             chrome_button(
                 SharedString::from(format!("browser.sidebar.{name}-tab.{tab_id}")),
                 if muted { "speaker.slash.fill" } else { "speaker.wave.2.fill" },
-                ButtonStyle { size: MUTE_BUTTON_SIZE, ..ButtonStyle::sidebar_close(theme) },
+                ButtonStyle {
+                    size: MUTE_BUTTON_SIZE,
+                    scale,
+                    swallows_press: true,
+                    ..ButtonStyle::sidebar_close(theme)
+                },
                 PressEffect::None,
                 true,
                 theme,
@@ -1896,9 +1910,8 @@ impl BrowserWindow {
             .accessibility_id(format!("browser.sidebar.{name}-tab.{tab_id}"))
             .aria_label(if muted { "Unmute Tab" } else { "Mute Tab" })
             .absolute()
-            .left(label_x - px(1.))
-            .top((theme::row_height() - MUTE_BUTTON_SIZE) / 2.)
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .left(pressed_x(label_x - px(1.)))
+            .top(pressed_y((theme::row_height() - MUTE_BUTTON_SIZE) / 2.))
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
                 this.set_tab_muted(&speaker_id, !muted, cx);
@@ -2009,18 +2022,28 @@ impl BrowserWindow {
             };
             div()
                 .absolute()
-                .left(close_x + PEEK_BADGE_INSET)
-                .top((theme::row_height() - PEEK_BADGE_SIZE) / 2.)
-                .size(PEEK_BADGE_SIZE)
-                .rounded(PEEK_BADGE_SIZE / 2.)
+                .left(pressed_x(close_x + PEEK_BADGE_INSET))
+                .top(pressed_y((theme::row_height() - PEEK_BADGE_SIZE) / 2.))
+                .size(PEEK_BADGE_SIZE * scale)
+                .rounded(PEEK_BADGE_SIZE * scale / 2.)
                 .bg(theme.row_hover)
-                .child(div().absolute().left(px(3.)).top(px(3.)).size(PEEK_BADGE_SIZE - px(6.)).child(icon))
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(3.) * scale)
+                        .top(px(3.) * scale)
+                        .size((PEEK_BADGE_SIZE - px(6.)) * scale)
+                        .child(icon),
+                )
         }))
         // A drag resting on the row's middle offers a split: the half the tab will take shows.
         .children(self.split_drop_halves(tab_id, indent, width, theme))
         // Unread mail on a Gmail tab: a red dot 8 pt across, 4 pt in from the row's trailing and bottom edges.
         .when(self.unread_mail(tab_id) > 0, |row| {
-            row.child(div().absolute().right(px(4.)).bottom(px(4.)).size(px(8.)).rounded(px(4.)).bg(if theme.dark {
+            let dot = px(8.) * scale;
+            let inset = width - pressed_x(width - px(4.));
+            let bottom = theme::row_height() - pressed_y(theme::row_height() - px(4.));
+            row.child(div().absolute().right(inset).bottom(bottom).size(dot).rounded(dot / 2.).bg(if theme.dark {
                 gpui::rgb(0xFF453A)
             } else {
                 gpui::rgb(0xFF3B30)

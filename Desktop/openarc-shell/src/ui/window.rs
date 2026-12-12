@@ -357,6 +357,7 @@ mod sad_tab;
 mod screen_frames;
 mod share;
 mod side_panel;
+mod row_title;
 mod sidebar;
 mod sidebar_drag;
 mod sidebar_drop;
