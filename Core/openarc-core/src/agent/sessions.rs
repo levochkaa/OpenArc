@@ -176,9 +176,7 @@ pub fn caller_title(
         (Some(agent), Some(app)) if !app.to_lowercase().contains(&agent.to_lowercase()) => in_app(agent, app),
         (Some(agent), _) => agent.to_owned(),
         (None, Some(app)) => app.to_owned(),
-        (None, None) => {
-            program.map_or_else(|| unknown.to_owned(), |path| path.rsplit('/').next().unwrap_or(path).into())
-        }
+        (None, None) => program.map_or_else(|| unknown.to_owned(), |path| super::caller::program_name(path).into()),
     }
 }
 
@@ -264,6 +262,10 @@ mod tests {
         assert_eq!(caller_title(Some("Codex"), Some("Codex"), None, "A program", in_app), "Codex");
         assert_eq!(caller_title(None, Some("T3 Code"), None, "A program", in_app), "T3 Code");
         assert_eq!(caller_title(None, None, Some("/usr/bin/python3"), "A program", in_app), "python3");
+        assert_eq!(
+            caller_title(None, None, Some("C:\\Windows\\System32\\OpenSSH\\sshd.exe"), "A program", in_app),
+            "sshd"
+        );
         assert_eq!(caller_title(None, None, None, "A program", in_app), "A program");
         assert_eq!(app_name("/System/Applications/Utilities/Terminal.app"), "Terminal");
     }

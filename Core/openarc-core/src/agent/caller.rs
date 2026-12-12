@@ -40,7 +40,7 @@ const RUNNERS: [&str; 18] = [
 ];
 
 /// A program's name from its path, Unix or Windows: the last part, without Windows' `.exe`.
-fn program_name(path: &str) -> &str {
+pub(crate) fn program_name(path: &str) -> &str {
     let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
     match name.len().checked_sub(4) {
         Some(end) if name.is_char_boundary(end) && name[end..].eq_ignore_ascii_case(".exe") => &name[..end],

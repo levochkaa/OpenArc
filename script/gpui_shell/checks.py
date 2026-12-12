@@ -526,9 +526,25 @@ def agent_steps(driver: Driver) -> list[Step]:
             problems.append(f"openarc tabs listed {output.strip()[:300]!r}, not {shown!r}")
         return problems
 
+    def open_and_act():
+        driver.agent_cli(f"open http://{site}/violet.html?agent=1")
+        asked["tabs"] = driver.agent_cli("tabs")
+        # Shown first, so the step's picture has the pill over the agent's page.
+        tab = next((line.split("\t")[0].split()[-1] for line in str(asked["tabs"]).splitlines()
+                    if "violet.html?agent=1" in line and line.split("\t")[0].split()), "")
+        driver.agent_cli(f"select {tab}")
+        # An action (text typed into the page) shows the pill, which fades 4 s after it. On Windows and Linux the
+        # Chrome engine's table has no DevTools call yet, so the typing itself fails there (gpui-parity.md).
+        asked["acted"] = driver.agent_cli("type parity")
+        # Read and pictured at once, before the pill fades.
+        asked["pill"] = driver.state().get("agent")
+        time.sleep(0.4)
+        driver.shot("agent-pill")
+
     def opened(state: dict) -> list[str]:
-        problems = expect(state, agent=lambda label: bool(label))
-        output = driver.agent_cli("tabs")
+        problems = [] if asked.get("pill") else [
+            f"no pill after type answered {str(asked.get('acted', '')).strip()[:200]!r}"]
+        output = str(asked.get("tabs", ""))
         if "violet.html?agent=1" not in output:
             problems.append(f"no tab of the agent's among {output.strip()[:300]!r}")
         return problems
@@ -538,8 +554,7 @@ def agent_steps(driver: Driver) -> list[Step]:
         ("agent-asked", ask, dict(dialog=lambda title: "OpenArc" in (title or ""))),
         ("agent-allowed", lambda: driver.key("Return"), allowed),
         # An action in its tab shows the agent's pill (reading and opening show none).
-        ("agent-opened", lambda: (driver.agent_cli(f"open http://{site}/violet.html?agent=1"),
-                                  driver.agent_cli("scroll 300")), opened),
+        ("agent-opened", open_and_act, opened),
         ("agent-off-again", lambda: (driver.command(f"pref-flag {AGENT_ACCESS} 0"), time.sleep(1)), unreachable),
     ]
 

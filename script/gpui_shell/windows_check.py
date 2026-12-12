@@ -186,7 +186,8 @@ class Windows(Driver):
     def agent_command(self, arguments: str) -> list[str]:
         return ["ssh", WIN, f"$env:OPENARC_AGENT_SOCKET = '{FOLDER}\\{DATA}\\agent-{SUFFIX}.sock'; "
                             "$env:OPENARC_SESSION = 'parity-check'; "
-                            f"& '{FOLDER}\\openarc.exe' {arguments}"]
+                            # A desktop program: PowerShell waits for it and takes what it prints only through a pipe.
+                            f"& '{FOLDER}\\openarc.exe' {arguments} 2>&1 | Out-String"]
 
     def append_control(self, line: str) -> None:
         ssh(WSL, f"printf '%s\\r\\n' '{line.replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}' "

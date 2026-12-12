@@ -510,7 +510,11 @@ impl BrowserWindow {
         // The agent's pill while an agent acts in the window: who it names.
         let extras = format!(
             "{extras},\"agent\":{}",
-            optional(crate::agent::presence(cx.entity_id(), cx).map(|presence| presence.label))
+            optional(
+                crate::agent::presence(cx.entity_id(), cx)
+                    .filter(|presence| presence.opacity.target() > 0.)
+                    .map(|presence| presence.label)
+            )
         );
         format!(
             "{{\"space\":{},\"shown\":{},\"url\":{},\"sidebar\":{},\"pinned_collapsed\":{},\"command_bar\":{},\"find_bar\":{},\"favorites\":{},\"pinned\":[{}],\"tabs\":{},\"downloads\":{},\"theme\":{},\"library\":{}{extras}}}",
