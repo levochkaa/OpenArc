@@ -1926,7 +1926,7 @@ final class BrowserNativeSidebarNSView: NSView {
             }
             submenu.addItem(.separator())
             BrowserNativeMenus.add(BrowserStrings.menuNewSpaceEllipsis, to: submenu) { [weak state] in
-                state?.withSidebarAnimation { model.beginCreatingSpace(movingSplitID: group.id) }
+                state?.withSidebarAnimation { model.beginCreatingSpace(moving: .split(group.id)) }
             }
         }
         menu.addItem(.separator())
@@ -2164,11 +2164,12 @@ final class BrowserNativeSidebarNSView: NSView {
         return menu
     }
 
-    /// Duplicate and Move to.
+    /// Duplicate and Move to: every Space, the tab's own checked, then New Space… to make one and move the tab there.
     private func addArrangeItems(for tab: BrowserChromeModel.Tab, to menu: NSMenu, startsGroup: Bool) {
         let model = state.model
         let state = state
-        let spaces = model.spacesForMovingTab(id: tab.id)
+        let canMove = !model.spacesForMovingTab(id: tab.id).isEmpty || model.canCreateSpaceForMovingTab(id: tab.id)
+        let spaces = canMove ? model.spaces : []
         let canDuplicate = tab.placement == .app || tab.spaceID == state.snapshot.selectedSpaceID
         guard canDuplicate || !spaces.isEmpty else { return }
         if startsGroup {
@@ -2182,10 +2183,19 @@ final class BrowserNativeSidebarNSView: NSView {
         guard !spaces.isEmpty else { return }
         let submenu = BrowserNativeMenus.submenu(BrowserStrings.tabMoveToSpaceAction, in: menu)
         for space in spaces {
+            let isCurrent = space.id == tab.spaceID
             let item = BrowserNativeMenus.add(space.title, to: submenu) { [weak state] in
+                guard !isCurrent else { return }
                 state?.withSidebarAnimation { _ = model.moveTabToSpace(id: tab.id, spaceID: space.id) }
             }
             item.image = NSImage(systemSymbolName: space.systemImageName, accessibilityDescription: nil)
+            item.state = isCurrent ? .on : .off
+        }
+        if model.canCreateSpaceForMovingTab(id: tab.id) {
+            submenu.addItem(.separator())
+            BrowserNativeMenus.add(BrowserStrings.menuNewSpaceEllipsis, to: submenu) {
+                model.beginCreatingSpace(moving: .tab(tab.id))
+            }
         }
     }
 

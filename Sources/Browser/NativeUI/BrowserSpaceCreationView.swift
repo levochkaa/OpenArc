@@ -6,14 +6,19 @@ import AppKit
 
 /// A Space being set up in the sidebar, before it exists.
 struct BrowserSpaceCreationDraft: Equatable {
+    enum Move: Equatable {
+        case tab(String)
+        case split(String)
+    }
+
     var title = ""
     var icon: String?
     var theme: BrowserSpaceTheme?
     var profileDirectory: String?
     /// Makes a profile named after the Space when it is created.
     var createsProfile = false
-    /// Only the split that started Move to → New Space, if it still exists at commit.
-    var movingSplitID: String?
+    /// Only the row that started Move to → New Space, if it still exists at commit.
+    var moving: Move?
 }
 
 // MARK: - BrowserSpaceCreationView

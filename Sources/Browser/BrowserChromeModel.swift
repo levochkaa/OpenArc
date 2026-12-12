@@ -2465,6 +2465,7 @@ enum BrowserWindowMode: Equatable {
         }
 
         let space = makeSpace()
+        spaceThemesByID[space.id] = fallbackSpaceTheme()
         spaces.append(space)
         selectSpace(id: space.id)
         BrowserTelemetry.captureUsage(.spaceCreated, properties: telemetryProperties)
@@ -2520,10 +2521,14 @@ enum BrowserWindowMode: Equatable {
         setProfile(created, forSpaceID: spaceID)
     }
 
-    /// Opens the sidebar page that sets up a Space. Nothing changes until it is created.
-    func beginCreatingSpace(movingSplitID: String? = nil) {
+    /// Preview the next gradient and defer the move until the Space exists.
+    func beginCreatingSpace(moving: BrowserSpaceCreationDraft.Move? = nil) {
         guard supportsSpaces, !isShuttingDown, spaceCreationDraft == nil else { return }
-        spaceCreationDraft = BrowserSpaceCreationDraft(movingSplitID: movingSplitID)
+        spaceCreationDraft = BrowserSpaceCreationDraft(theme: fallbackSpaceTheme(), moving: moving)
+    }
+
+    func fallbackSpaceTheme() -> BrowserSpaceTheme {
+        BrowserSpaceTheme(coreSpaceThemeFallback(index: Int64(spaces.count)))
     }
 
     func updateSpaceCreationDraft(_ change: (inout BrowserSpaceCreationDraft) -> Void) {
@@ -2542,6 +2547,7 @@ enum BrowserWindowMode: Equatable {
               let title = sanitizedSpaceTitle(from: draft.title)
         else { return false }
         spaceCreationDraft = nil
+        let previous = selectedSpaceID
         var space = makeSpace()
         space.title = title
         if let icon = draft.icon {
@@ -2554,11 +2560,21 @@ enum BrowserWindowMode: Equatable {
         } else if draft.profileDirectory != profileDirectories?.windowProfile {
             spaceProfilesByID[space.id] = draft.profileDirectory
         }
-        if let splitID = draft.movingSplitID,
-           let group = validatedSplitGroups().first(where: { $0.id == splitID }),
-           let first = splitPaneTabIDs(of: group).first
-        {
-            moveSplitToSpace(containingTabID: first, spaceID: space.id)
+        // A move must be undone before its destination can be removed.
+        registerSpaceCreationUndo(spaceID: space.id, previous: previous)
+        switch draft.moving {
+        case .split(let splitID):
+            if let group = validatedSplitGroups().first(where: { $0.id == splitID }),
+               let first = splitPaneTabIDs(of: group).first
+            {
+                moveSplitToSpace(containingTabID: first, spaceID: space.id)
+            }
+        case .tab(let tabID):
+            if canCreateSpaceForMovingTab(id: tabID), splitGroup(containingTabID: tabID) == nil {
+                moveTabToSpace(id: tabID, spaceID: space.id)
+            }
+        case nil:
+            break
         }
         selectSpace(id: space.id)
         BrowserTelemetry.captureUsage(.spaceCreated, properties: telemetryProperties)
@@ -8043,6 +8059,26 @@ enum BrowserWindowMode: Equatable {
             wasSelectedInSpace: spaces.first { $0.id == tab.spaceID }?.selectedTabID == tab.id,
             creationUndoReference: tabCreationUndoReferences[tab.id],
         )
+    }
+
+    /// Edit › Undo New Space removes the Space just made.
+    private func registerSpaceCreationUndo(spaceID: String, previous: String?) {
+        guard canRegisterTabUndo else { return }
+        undoManager.registerTabAction(.init(name: BrowserStrings.spaceNewAction) { [weak self] completion in
+            // A sync or another window may have populated the Space without adding an Undo step.
+            // Consume a stale action so it cannot block older steps or discard those rows.
+            defer { completion(.committed(inverse: nil)) }
+            guard let self, canDeleteSpace(id: spaceID),
+                  !tabs.contains(where: { $0.spaceID == spaceID && $0.placement != .app }),
+                  !pinnedTabFolders.contains(where: { $0.spaceID == spaceID }),
+                  !pendingRemoteTabCreations.values.contains(where: {
+                      $0.snapshot.spaceID == spaceID && $0.snapshot.placement != .app
+                  }) else { return }
+            let wasSelected = selectedSpaceID == spaceID
+            if deleteSpace(id: spaceID), wasSelected, let previous {
+                selectSpace(id: previous)
+            }
+        })
     }
 
     /// Undo for a closed Peek: Undo, or Restore Last Closed Tab, reopens it.

@@ -27,6 +27,7 @@ const LIMIT: usize = 100;
 pub const NEW_TAB: &str = "browser.menu.new_tab";
 pub const ARCHIVE_TAB: &str = "browser.tab.archive_action";
 pub const CLEAR: &str = "browser.sidebar.clear_temporary_tabs";
+pub const NEW_SPACE: &str = "browser.space.new_action";
 pub const MOVE: &str = "browser.undo.move_action";
 pub const RENAME: &str = "browser.undo.rename_action";
 pub const PIN_TAB: &str = "browser.menu.pin_tab";
@@ -91,6 +92,8 @@ pub struct ClosedTab {
 
 #[derive(Clone, Debug)]
 pub enum UndoStep {
+    /// Creation can only be undone while the Space is empty. Moving a tab to it has its own Undo.
+    RemoveEmptySpace { space: String, previous: String },
     /// Closes the tab again: one that was opened, or brought back by an Undo. `archives` puts it in the Archive.
     Close { tab: TabId, archives: bool },
     /// Brings a closed tab back.
@@ -154,6 +157,28 @@ impl UndoStack {
 }
 
 impl Session {
+    pub fn record_space_created(&mut self, space: &str, previous: &str) {
+        if self.undo.records() {
+            let step = UndoStep::RemoveEmptySpace { space: space.to_owned(), previous: previous.to_owned() };
+            self.undo.push(UndoEntry { name: NEW_SPACE, step, batch: None });
+        }
+    }
+
+    /// Never discard rows that appeared outside the Undo stack, for example through sync.
+    pub fn undo_space_creation(&mut self, space: &str, previous: &str) -> bool {
+        let selected = self.selected_space().id == space;
+        if !self.space_tabs(space).is_empty()
+            || self.folders.iter().any(|folder| folder.space_id == space)
+            || !self.delete_space(space)
+        {
+            return false;
+        }
+        if selected {
+            self.select_space(previous);
+        }
+        true
+    }
+
     /// Runs a person's edit of the sidebar and records its Undo, named `name`, when it changed the arrangement.
     /// Edits inside it belong to it.
     pub(crate) fn recording<T>(&mut self, name: &'static str, edit: impl FnOnce(&mut Self) -> T) -> T {
@@ -655,6 +680,31 @@ mod tests {
 
     fn order(session: &Session) -> Vec<String> {
         session.selected_rows().temporary.iter().map(|id| session.tab(id).unwrap().url().to_owned()).collect()
+    }
+
+    #[test]
+    fn undo_moves_the_tab_back_before_removing_the_new_space() {
+        let mut session = session();
+        let previous = session.selected_space().id.clone();
+        let tab = session.selected_rows().temporary[0].clone();
+        let space = session.create_space("Work", None, None).unwrap();
+        session.record_space_created(&space, &previous);
+        assert!(session.move_tab_to_space(&tab, &space));
+        assert_eq!(session.undo_name(false), Some(MOVE));
+        assert!(!session.undo_space_creation(&space, &previous));
+        assert_eq!(session.tab(&tab).unwrap().space_id(), space);
+        let entry = session.take_undo(false).unwrap();
+        let UndoStep::Arrange { target, changed } = &entry.step else { panic!("expected tab move") };
+        session.apply_arrangement(target, changed);
+        session.finish_undo(false, &entry, None);
+        assert_eq!(session.tab(&tab).unwrap().space_id(), previous);
+        assert_eq!(session.undo_name(false), Some(NEW_SPACE));
+        let entry = session.take_undo(false).unwrap();
+        let UndoStep::RemoveEmptySpace { space, previous } = &entry.step else { panic!("expected new space") };
+        assert!(session.undo_space_creation(space, previous));
+        assert_eq!(&session.selected_space().id, previous);
+        assert!(!session.spaces.iter().any(|candidate| candidate.id == *space));
+        session.finish_undo(false, &entry, None);
     }
 
     #[test]

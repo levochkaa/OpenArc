@@ -2727,7 +2727,7 @@ impl BrowserWindow {
         self.theme_fade.set_after(1., Curve::SPACE_THEME, slide_delay + Duration::from_millis(20));
     }
 
-    /// The window's theme: the selected Space's, or while a new Space is set up the one chosen for it, none at first.
+    /// The window's theme: the selected Space's, or while a new Space is set up its draft theme.
     pub(super) fn shown_space_theme(&self) -> Option<openarc_core::space_theme::CoreSpaceTheme> {
         match &self.space_draft {
             Some(draft) => draft.theme.clone().filter(|theme| !theme.colors.is_empty()),
@@ -4658,6 +4658,18 @@ impl Render for BrowserWindow {
             .child(
                 // An expanded pane shows as a page alone, without its split bar.
                 match split {
+                    _ if self.space_draft.is_some() => {
+                        window.set_titlebar_opaque_rect(None);
+                        self.split_area = None;
+                        self.place_devtools(None, false, window);
+                        // On Windows and Linux the previous page could otherwise cover the theme preview.
+                        for page in self.shown_page.iter().chain(self.pane_pages.iter()) {
+                            if let Some(live) = self.tabs_by_page.get(page).and_then(|tab| self.pages.get(tab)) {
+                                live.surface.hide();
+                            }
+                        }
+                        div().into_any_element()
+                    }
                     Some(group) => {
                         let height = window.viewport_size().height - self.page_top() - theme::CONTENT_EDGE_INSET;
                         self.split_area = Some(gpui::Bounds::new(

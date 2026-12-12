@@ -276,6 +276,14 @@ extension BrowserChromeModel {
         return spaces.filter { $0.id != tab.spaceID }
     }
 
+    /// Move to › New Space…: a tab that belongs to a Space can go to one made for it.
+    func canCreateSpaceForMovingTab(id: String) -> Bool {
+        guard supportsSpaces, !isShuttingDown, spaceCreationDraft == nil,
+              let tab = tabs.first(where: { $0.id == id })
+        else { return false }
+        return tab.placement != .app
+    }
+
     /// Move to: the tab goes to the top of the same section in another Space.
     @discardableResult func moveTabToSpace(id: String, spaceID: String) -> Bool {
         confirmingProfileMove(tabIDs: [id], toSpaceID: spaceID) { [weak self] in

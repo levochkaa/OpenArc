@@ -1325,7 +1325,8 @@ final class BrowserRootView: NSView {
         content.update(
             hostView: model.hostView,
             isContextReady: model.isContextReady,
-            hasSelectedTab: model.selectedTabID != nil && !model.showsMovedPage,
+            // While a Space is being set up, the page area is the new Space's empty page in its theme.
+            hasSelectedTab: model.selectedTabID != nil && !model.showsMovedPage && model.spaceCreationDraft == nil,
             isSidebarVisible: isSidebarDocked,
             usesWindowContentInsets: usesWindowContentInsets,
             sidebarPosition: preferences.sidebarPosition,

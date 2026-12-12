@@ -395,10 +395,10 @@ import Testing
         f.model.selectTab(id: x)
         #expect(f.model.openInSplitView(tabID: y))
         let group = try #require(f.model.selectedSplitGroup)
-        f.model.beginCreatingSpace(movingSplitID: group.id)
+        f.model.beginCreatingSpace(moving: .split(group.id))
         f.model.cancelCreatingSpace()
         #expect(f.model.temporaryTabs.map(\.id) == [x, y, f.id("z")])
-        f.model.beginCreatingSpace(movingSplitID: group.id)
+        f.model.beginCreatingSpace(moving: .split(group.id))
         f.model.updateSpaceCreationDraft { $0.title = "Reading" }
         #expect(f.model.commitCreatingSpace())
         #expect(f.model.temporaryTabs.map(\.id) == [x, y])

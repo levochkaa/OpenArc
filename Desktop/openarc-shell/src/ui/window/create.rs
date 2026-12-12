@@ -27,6 +27,12 @@ use crate::ui::{
 /// The theme editor's and icon picker's target while a Space is being set up, before it has an id.
 pub const DRAFT_SPACE: &str = "draft:new-space";
 
+/// Resolve the original row again when the draft is committed.
+pub(super) enum SpaceMove {
+    Tab(String),
+    Split(String),
+}
+
 /// A Space being set up in the sidebar, before it exists.
 pub struct SpaceDraft {
     pub name: Entity<TextInput>,
@@ -35,7 +41,7 @@ pub struct SpaceDraft {
     /// The profile it takes, by folder (`None` the window's), or a new one named after it.
     pub profile: Option<String>,
     pub creates_profile: bool,
-    moving_split_id: Option<String>,
+    moving: Option<SpaceMove>,
 }
 
 /// A swipe past the last Space pulls in a new one: how far, in swipe points, until it is ready.
@@ -428,13 +434,8 @@ impl BrowserWindow {
         self.begin_space_draft(None, window, cx);
     }
 
-    pub(super) fn begin_space_draft(
-        &mut self,
-        moving_split_id: Option<String>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.space_draft.is_some() {
+    pub(super) fn begin_space_draft(&mut self, moving: Option<SpaceMove>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_spaceless() || self.space_draft.is_some() {
             return;
         }
         let theme = Theme::for_window(window);
@@ -450,10 +451,15 @@ impl BrowserWindow {
         })
         .detach();
         window.focus(&name.focus_handle(cx), cx);
-        // The window takes the new Space's theme, none until one is chosen.
         let from = self.shown_space_theme();
-        self.space_draft =
-            Some(SpaceDraft { name, icon: None, theme: None, profile: None, creates_profile: false, moving_split_id });
+        self.space_draft = Some(SpaceDraft {
+            name,
+            icon: None,
+            theme: Some(openarc_core::space_theme::fallback(self.session.spaces.len() as i64)),
+            profile: None,
+            creates_profile: false,
+            moving,
+        });
         self.fade_theme_from(from, std::time::Duration::ZERO);
         self.space_pager.set(self.session.spaces.len() as f32, Curve::SPACE_SELECT);
         cx.notify();
@@ -484,12 +490,17 @@ impl BrowserWindow {
         if let Some(directory) = profile.filter(|directory| directory != crate::profiles::WINDOW_PROFILE) {
             self.session.set_space_profile(&space, &directory);
         }
-        let moving = draft.moving_split_id.as_deref().and_then(|group| self.session.split_anchor(group));
+        let moving = match &draft.moving {
+            Some(SpaceMove::Split(group)) => self.session.split_anchor(group),
+            Some(SpaceMove::Tab(tab)) if self.session.split_group_of(tab).is_none() => Some(tab.clone()),
+            _ => None,
+        };
         self.space_draft = None;
-        if let Some(first) = moving {
-            self.request_row_move(&first, &space, window, cx);
-        }
+        self.session.record_space_created(&space, &previous);
         self.space_selected(previous, window, cx);
+        if let Some(tab) = moving {
+            self.request_row_move(&tab, &space, window, cx);
+        }
         // The window already shows the new Space's theme.
         self.theme_from = None;
         self.theme_fade.jump(1.);

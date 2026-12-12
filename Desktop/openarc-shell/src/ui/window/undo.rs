@@ -100,6 +100,13 @@ impl BrowserWindow {
     /// Performs a step; its inverse, for the other stack.
     fn perform_undo_step(&mut self, step: UndoStep, window: &mut Window, cx: &mut Context<Self>) -> Option<UndoStep> {
         match step {
+            UndoStep::RemoveEmptySpace { space, previous } => {
+                let leaving = self.session.selected_space().id.clone();
+                if self.session.undo_space_creation(&space, &previous) {
+                    self.space_selected(leaving, window, cx);
+                }
+                None
+            }
             UndoStep::Close { tab, archives } => {
                 self.session.tab(&tab)?;
                 if archives {

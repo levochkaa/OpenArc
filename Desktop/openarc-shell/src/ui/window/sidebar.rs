@@ -2903,6 +2903,7 @@ impl BrowserWindow {
 /// What a tab's menu item does.
 #[derive(Clone, Debug)]
 enum TabMenuAction {
+    MoveToNewSpace,
     CopyLink,
     /// Show Hover Preview for this pinned tab or Favorite.
     SetSidebarPreview(bool),
@@ -3073,26 +3074,7 @@ impl BrowserWindow {
             items.push((MenuItem::separator(), TabMenuAction::None));
             items.push(item);
         }
-        let spaces = self.session.spaces_for_moving(tab_id);
-        let can_duplicate = self.session.can_duplicate(tab_id);
-        if can_duplicate || !spaces.is_empty() {
-            if split_item.is_none() {
-                items.push((MenuItem::separator(), TabMenuAction::None));
-            }
-            if can_duplicate {
-                items.push((MenuItem::new("Duplicate", true), TabMenuAction::Duplicate));
-            }
-            if !spaces.is_empty() {
-                items.push((MenuItem::new("Move to", true), TabMenuAction::None));
-                for space in spaces {
-                    let title = if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() };
-                    items.push((
-                        MenuItem::new(title, true).nested(1).symbol(&space.system_image_name),
-                        TabMenuAction::MoveTo(space.id.clone()),
-                    ));
-                }
-            }
-        }
+        self.add_arrange_items(tab_id, split_item.is_none(), &mut items);
         items.push((MenuItem::separator(), TabMenuAction::None));
         if tab.is_pinned() {
             items.push((MenuItem::new("Remove Pin", true), TabMenuAction::RemovePin));
@@ -3175,26 +3157,7 @@ impl BrowserWindow {
             items.push((MenuItem::separator(), TabMenuAction::None));
             items.push(item);
         }
-        let spaces = self.session.spaces_for_moving(tab_id);
-        let can_duplicate = self.session.can_duplicate(tab_id);
-        if can_duplicate || !spaces.is_empty() {
-            if split_item.is_none() {
-                items.push((MenuItem::separator(), TabMenuAction::None));
-            }
-            if can_duplicate {
-                items.push((MenuItem::new("Duplicate", true), TabMenuAction::Duplicate));
-            }
-            if !spaces.is_empty() {
-                items.push((MenuItem::new("Move to", true), TabMenuAction::None));
-                for space in spaces {
-                    let title = if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() };
-                    items.push((
-                        MenuItem::new(title, true).nested(1).symbol(&space.system_image_name),
-                        TabMenuAction::MoveTo(space.id.clone()),
-                    ));
-                }
-            }
-        }
+        self.add_arrange_items(tab_id, split_item.is_none(), &mut items);
         items.push((MenuItem::separator(), TabMenuAction::None));
         items.push((MenuItem::new("Remove Easel from Sidebar", true), TabMenuAction::RemoveEasel));
         items.push((MenuItem::new("Delete Easel", true), TabMenuAction::DeleteEasel(easel.to_owned())));
@@ -3213,6 +3176,38 @@ impl BrowserWindow {
             .ok();
         })
         .detach();
+    }
+
+    fn add_arrange_items(
+        &self,
+        tab_id: &str,
+        starts_group: bool,
+        items: &mut Vec<(openarc_native::MenuItem, TabMenuAction)>,
+    ) {
+        use crate::ui::settings::strings::t;
+        use openarc_native::MenuItem;
+        let Some(tab) = self.session.tab(tab_id) else { return };
+        let can_move = !tab.is_favorite() && !self.is_spaceless();
+        let can_duplicate = self.session.can_duplicate(tab_id);
+        if starts_group && (can_duplicate || can_move) {
+            items.push((MenuItem::separator(), TabMenuAction::None));
+        }
+        if can_duplicate {
+            items.push((MenuItem::new(t("browser.tab.duplicate_action"), true), TabMenuAction::Duplicate));
+        }
+        if !can_move {
+            return;
+        }
+        items.push((MenuItem::new(t("browser.tab.move_to_space_action"), true), TabMenuAction::None));
+        for space in &self.session.spaces {
+            let title = if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() };
+            let mut item = MenuItem::new(title, true).nested(1).symbol(&space.system_image_name);
+            item.checked = space.id == tab.space_id();
+            items.push((item, TabMenuAction::MoveTo(space.id.clone())));
+        }
+        items.push((MenuItem::separator().nested(1), TabMenuAction::None));
+        let title = t("browser.menu.new_space_ellipsis");
+        items.push((MenuItem::new(title, true).nested(1), TabMenuAction::MoveToNewSpace));
     }
 
     /// A page cannot change its data store in place. Ask before moving a row across profiles
@@ -3404,6 +3399,10 @@ impl BrowserWindow {
                 self.session.duplicate_tab(tab_id);
                 self.show_current_tab(window, cx);
                 self.schedule_save(cx);
+                return;
+            }
+            TabMenuAction::MoveToNewSpace => {
+                self.begin_space_draft(Some(super::create::SpaceMove::Tab(tab_id.to_owned())), window, cx);
                 return;
             }
             TabMenuAction::MoveTo(space) => {
@@ -5153,7 +5152,7 @@ impl BrowserWindow {
                 false
             }
             SplitMenuAction::NewSpace => {
-                self.begin_space_draft(Some(group_id.to_owned()), window, cx);
+                self.begin_space_draft(Some(super::create::SpaceMove::Split(group_id.to_owned())), window, cx);
                 false
             }
             SplitMenuAction::Rename => match renamed {

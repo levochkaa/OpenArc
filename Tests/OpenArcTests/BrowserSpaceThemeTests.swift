@@ -374,6 +374,64 @@ import Testing
         #expect(f.model.selectedSpaceTheme == theme)
     }
 
+    @Test func aNewSpaceKeepsThePreviewGradientAndUndoReturnsToThePreviousSpace() throws {
+        let f = SidebarDragFixture(pinned: [], temporary: ["x"])
+        let previous = f.model.selectedSpaceID
+        let spaces = f.model.spaces
+        f.model.beginCreatingSpace()
+        let draft = try #require(f.model.selectedSpaceTheme)
+        #expect(draft.colors.count == 2)
+        f.model.updateSpaceCreationDraft { $0.title = "Work" }
+        #expect(f.model.commitCreatingSpace())
+        #expect(f.model.selectedSpaceTheme == draft)
+        f.model.undoManager.undo()
+        #expect(f.model.spaces.map(\.id) == spaces.map(\.id))
+        #expect(f.model.selectedSpaceID == previous)
+    }
+
+    @Test func undoMovesTheTabBackBeforeRemovingItsNewSpace() throws {
+        let f = SidebarDragFixture(pinned: [], temporary: ["x"])
+        let id = f.id("x")
+        let original = try #require(f.model.tabs.first { $0.id == id }?.spaceID)
+        f.model.beginCreatingSpace(moving: .tab(id))
+        f.model.updateSpaceCreationDraft { $0.title = "Work" }
+        #expect(f.model.commitCreatingSpace())
+        let created = try #require(f.model.selectedSpaceID)
+        #expect(f.model.tabs.first { $0.id == id }?.spaceID == created)
+        f.model.undoManager.undo()
+        #expect(f.model.tabs.first { $0.id == id }?.spaceID == original)
+        f.model.undoManager.undo()
+        #expect(!f.model.spaces.contains { $0.id == created })
+        #expect(f.model.tabs.first { $0.id == id }?.spaceID == original)
+    }
+
+    @Test func undoNewSpacePreservesTabsAddedOutsideTheUndoStack() throws {
+        let f = SidebarDragFixture(pinned: [], temporary: ["x"])
+        let id = f.id("x")
+        f.model.beginCreatingSpace()
+        f.model.updateSpaceCreationDraft { $0.title = "Work" }
+        #expect(f.model.commitCreatingSpace())
+        let created = try #require(f.model.selectedSpaceID)
+        f.model.undoManager.disableUndoRegistration()
+        let moved = f.model.moveTabToSpace(id: id, spaceID: created)
+        f.model.undoManager.enableUndoRegistration()
+        #expect(moved)
+        f.model.undoManager.undo()
+        #expect(f.model.spaces.contains { $0.id == created })
+        #expect(f.model.tabs.first { $0.id == id }?.spaceID == created)
+    }
+
+    @Test func cancellingMoveToNewSpaceForgetsThePendingTab() {
+        let f = SidebarDragFixture(pinned: [], temporary: ["x"])
+        let id = f.id("x")
+        f.model.beginCreatingSpace(moving: .tab(id))
+        f.model.cancelCreatingSpace()
+        f.model.beginCreatingSpace()
+        f.model.updateSpaceCreationDraft { $0.title = "Other" }
+        #expect(f.model.commitCreatingSpace())
+        #expect(f.model.tabs.first { $0.id == id }?.spaceID == "s")
+    }
+
     @Test func aSpaceOnAnotherProfileOpensItsPagesThere() throws {
         let f = SidebarDragFixture(pinned: [], temporary: ["x"])
         f.model.profileDirectories = BrowserSpaceProfileDirectories(
