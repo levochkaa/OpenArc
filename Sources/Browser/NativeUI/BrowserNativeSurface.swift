@@ -518,6 +518,9 @@ final class BrowserNativeChromeButton: NSButton {
         setButtonType(.momentaryChange)
         isBordered = false
         imagePosition = .imageOnly
+        // At 1× .scaleNone clips symbols to their fractional alignment rect.
+        // Keep their natural size while letting the cell draw the full glyph.
+        imageScaling = .scaleProportionallyDown
         image = Self.image(symbol: symbol, title: title, style: style)
         self.symbolImage = image.map { ($0, title) }
         self.tooltipTitle = title
