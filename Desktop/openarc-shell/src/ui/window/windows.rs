@@ -833,11 +833,10 @@ fn route(event: PageEvent, cx: &mut App) {
     // Small windows have no Library. Use their browser fallback. Never infer a page from a download ID.
     let owner = match &event {
         PageEvent::DownloadUpdated(download) => owner_of(download.page, windows, cx).or_else(|| {
-            windows.entries.iter().find(|entry| {
-                entry.view.upgrade().is_some_and(|view| {
-                    view.read(cx).downloads.iter().any(|old| old.id == download.id && old.url == download.url)
-                })
-            })
+            windows
+                .entries
+                .iter()
+                .find(|entry| entry.view.upgrade().is_some_and(|view| view.read(cx).has_download(download, cx)))
         }),
         _ => page.and_then(|page| owner_of(page, windows, cx)),
     };
@@ -1744,6 +1743,7 @@ impl BrowserWindow {
         let shown_before = self.session.shown_tab().map(|tab| tab.id().to_owned());
         let space_before = self.session.selected_space().id.clone();
         self.session.follow_peer(snapshot, today);
+        self.select_download_profile(cx);
         // Max acts on the person's changes in this window, not on what another window or device changed.
         self.max_note_placements();
         let gone: Vec<TabId> = self.pages.keys().filter(|tab| self.session.tab(tab).is_none()).cloned().collect();

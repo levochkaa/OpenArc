@@ -494,7 +494,11 @@ impl BrowserWindow {
         }
         self.max.renamed_downloads.insert(download.id);
         let (id, path, url) = (download.id, download.path.clone(), download.url.clone());
-        let page_title = self.session.shown_tab().and_then(|tab| tab.record.page_title.clone());
+        let page_title = self
+            .tabs_by_page
+            .get(&download.page)
+            .and_then(|tab| self.session.tab(tab))
+            .and_then(|tab| tab.record.page_title.clone());
         let task = cx.spawn(async move |this, cx| {
             let name = file_name(&path);
             let answer = intelligence::tidy_download_name(&name, &url, page_title.as_deref()).await;
@@ -534,14 +538,7 @@ impl BrowserWindow {
 
     fn set_download_path(&mut self, id: u32, from: &str, to: &str, cx: &mut Context<Self>) {
         self.max.moved_downloads.insert(id, (from.to_owned(), to.to_owned()));
-        if let Some(download) = self.downloads.iter_mut().find(|download| download.id == id) {
-            download.path = to.to_owned();
-            download.file_name = file_name(to);
-        }
-        if let Some(open) = &self.downloads_tray {
-            let downloads = self.downloads.clone();
-            open.view.update(cx, |tray, cx| tray.set_downloads(downloads, cx));
-        }
+        self.rename_download(id, from, to, cx);
     }
 
     fn undo_download_rename(&mut self, cx: &mut Context<Self>) {
@@ -1102,6 +1099,9 @@ impl BrowserWindow {
             return None;
         }
         let rename = self.max.download_rename.clone().or_else(|| self.max.rename_shown.clone())?;
+        if !self.downloads.iter().any(|row| row.id == rename.id) {
+            return None;
+        }
         self.max.rename_shown = Some(rename.clone());
         let viewport = window.viewport_size();
         let height = px(RENAME_CARD_HEIGHT);

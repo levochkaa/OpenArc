@@ -40,8 +40,15 @@ impl LibraryState {
 }
 
 impl BrowserWindow {
-    pub(in crate::ui::window) fn note_download_update(&mut self, download: &Download, cx: &mut Context<Self>) {
-        self.library.note_download(download.id, download.state);
+    pub(in crate::ui::window) fn note_download_update(
+        &mut self,
+        download: &Download,
+        visible: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if visible {
+            self.library.note_download(download.id, download.state);
+        }
         // Once the transfer ends, the engine no longer needs the page to report its progress.
         let page = download.page;
         if download.state == DownloadState::InProgress || page == 0 {

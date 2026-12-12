@@ -16,7 +16,7 @@ use gpui::{AnyElement, Context, MouseButton, Pixels, Role, SharedString, Window,
 
 use super::BrowserWindow;
 use crate::{
-    engine::{Download, DownloadState},
+    engine::DownloadState,
     ui::{
         downloads::detail,
         motion::{Animated, Curve},
@@ -200,14 +200,14 @@ fn entrance_offset(row_mid: f32, tray_height: f32, entrance: f32, spread: f32) -
 impl BrowserWindow {
     /// The entries the tray shows now: the folder's newest files with the engine's downloads.
     fn tray_entries(&self) -> Vec<TrayEntry> {
-        let entry = |download: &Download| TrayEntry {
+        let entry = |download: &super::download_history::Row| TrayEntry {
             path: if download.path.is_empty() {
                 PathBuf::from(&download.file_name)
             } else {
                 PathBuf::from(&download.path)
             },
             title: download.file_name.clone(),
-            date: self.library.seen.get(&download.id).copied().unwrap_or_else(SystemTime::now),
+            date: download.started,
             progress: None,
             fraction: None,
             cancel: None,
@@ -590,7 +590,7 @@ impl BrowserWindow {
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
-                            this.engine.cancel_download(download);
+                            this.cancel_download(download);
                         })),
                 )
             })
@@ -805,7 +805,7 @@ impl BrowserWindow {
                 }
                 5 => {
                     if let Some(download) = entry.cancel {
-                        this.engine.cancel_download(download);
+                        this.cancel_download(download);
                     }
                 }
                 6 => this.remove_from_tray(&path, cx),

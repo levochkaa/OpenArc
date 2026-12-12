@@ -330,6 +330,7 @@ mod chat_view;
 pub(crate) use chat_view::key_bindings as chat_view_key_bindings;
 mod create;
 mod devtools_dock;
+mod download_history;
 mod easels;
 mod engine_switch;
 pub(crate) mod extensions;
@@ -533,8 +534,10 @@ pub struct BrowserWindow {
     permission_prompt: Option<OpenPermissionPrompt>,
     /// Asking to keep a sign-in or to fill a kept one, over the page it is for.
     password_prompt: Option<OpenPasswordPrompt>,
-    /// This run's downloads, newest first, and the tray that lists them.
-    downloads: Vec<crate::engine::Download>,
+    /// The selected profile's downloads, newest first, and the tray that lists them.
+    download_history: Entity<download_history::Histories>,
+    download_profile: String,
+    downloads: Vec<download_history::Row>,
     downloads_tray: Option<OpenDownloadsTray>,
     /// The Library button's picture: a box whose star stands up on hover.
     library_glyph: crate::ui::library_glyph::LibraryGlyph,
@@ -823,6 +826,8 @@ impl BrowserWindow {
             permission_requests: Vec::new(),
             permission_prompt: None,
             password_prompt: None,
+            download_history: Self::download_history(opening.incognito, cx),
+            download_profile: String::new(),
             downloads: Vec::new(),
             downloads_tray: None,
             library_glyph: Default::default(),
@@ -1024,6 +1029,7 @@ impl BrowserWindow {
 
     /// Shows the selected tab's page, creating it the first time, and hides the one shown before.
     fn show_current_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.select_download_profile(cx);
         let leaving = self.shown_page.and_then(|page| self.tabs_by_page.get(&page).cloned());
         // The tab switcher shows the tab left, with its Split View's panes, as the window last showed it.
         if let Some(left) = &leaving {
@@ -1134,23 +1140,21 @@ impl BrowserWindow {
             return;
         }
         let theme = Theme::for_window(window);
-        let view = cx.new(|_| downloads::DownloadsTray::new(self.downloads.clone(), theme));
-        let mut subscriptions =
-            vec![cx.subscribe_in(&view, window, |this, _, event: &downloads::DownloadsEvent, window, cx| match event {
+        let view = cx.new(|_| downloads::DownloadsTray::new(self.tray_downloads(), theme));
+        let mut subscriptions = vec![cx.subscribe_in(
+            &view,
+            window,
+            |this, _, event: &downloads::DownloadsEvent, window, cx| match event {
                 downloads::DownloadsEvent::Open(path) => {
                     let files = this.library_viewer_files();
                     this.open_download(std::path::Path::new(path), &files, window, cx);
                 }
                 downloads::DownloadsEvent::Reveal(path) => cx.reveal_path(std::path::Path::new(path)),
                 downloads::DownloadsEvent::ClearFinished => {
-                    this.downloads.retain(|download| download.state == crate::engine::DownloadState::InProgress);
-                    let downloads = this.downloads.clone();
-                    if let Some(open) = &this.downloads_tray {
-                        open.view.update(cx, |tray, cx| tray.set_downloads(downloads, cx));
-                    }
-                    this.fit_downloads_popup(cx);
+                    this.remove_downloads(None, cx);
                 }
-            })];
+            },
+        )];
         let (x, y) = self.downloads_origin(view.read(cx).height(), window);
         let popup = if crate::platform::PAGES_COVER_THE_WINDOW {
             let height = view.read(cx).height();
@@ -1862,20 +1866,7 @@ impl BrowserWindow {
             PageEvent::PasswordFormFound { page, frame, url } => {
                 self.password_form_found(page, frame, url, window, cx);
             }
-            PageEvent::DownloadUpdated(mut download) => {
-                self.note_download_update(&download, cx);
-                self.max_download_updated(&mut download, cx);
-                self.library.seen.entry(download.id).or_insert_with(std::time::SystemTime::now);
-                match self.downloads.iter_mut().find(|known| known.id == download.id) {
-                    Some(known) => *known = download,
-                    None => self.downloads.insert(0, download),
-                }
-                if let Some(open) = &self.downloads_tray {
-                    let downloads = self.downloads.clone();
-                    open.view.update(cx, |tray, cx| tray.set_downloads(downloads, cx));
-                }
-                cx.notify();
-            }
+            PageEvent::DownloadUpdated(download) => self.download_updated(download, cx),
             PageEvent::Closed(page) => {
                 self.side_panel_page_closed(page);
                 if self.password_prompt.as_ref().is_some_and(|open| open.page == page) {

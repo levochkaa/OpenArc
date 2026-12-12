@@ -259,18 +259,21 @@ impl BrowserWindow {
         self.notes.note(id).map(|note| AgentNote::of(note, String::new()))
     }
 
-    /// This run's downloads, newest first, each with when it started (seconds since 1970) and the engine's name.
+    /// The profile's downloads, newest first, each with when it started (seconds since 1970) and the engine's name.
     pub(crate) fn agent_downloads(&self) -> Vec<(crate::engine::Download, Option<f64>, &'static str)> {
         self.downloads
             .iter()
             .map(|download| {
                 let started =
-                    self.library.seen.get(&download.id).and_then(|seen| {
-                        seen.duration_since(std::time::UNIX_EPOCH).ok().map(|since| since.as_secs_f64())
-                    });
-                let engine =
-                    if download.page == 0 { self.engine.name() } else { self.engine.page_engine_name(download.page) };
-                (download.clone(), started, engine)
+                    download.started.duration_since(std::time::UNIX_EPOCH).ok().map(|time| time.as_secs_f64());
+                let mut item = download.download.clone();
+                let engine = if let Some(id) = download.engine {
+                    item.id = id;
+                    if item.page == 0 { self.engine.name() } else { self.engine.page_engine_name(item.page) }
+                } else {
+                    "kept"
+                };
+                (item, started, engine)
             })
             .collect()
     }

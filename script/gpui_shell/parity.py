@@ -1692,7 +1692,11 @@ SCENARIO: list[dict] = [
     {"name": "direct-typed", "type": Pages.url("direct.txt") + "\n", "settle": 3.0, "by_name": True,
      "download_file": "direct.txt"},
     {"name": "direct-library", "menubar_press": "Window > Open Library…", "gpui_action": "openarc::ViewLibrary",
-     "capture": "window", "settle": 1.2, "by_name": True},
+     "capture": "window", "settle": 1.2, "by_name": True, "download_row": "direct.txt"},
+    # Run last. Each interface reopens the profile the other just wrote.
+    {"name": "direct-history", "relaunch_defaults": {}, "swap_profiles": True, "by_name": True,
+     "menubar_press": "Window > View Downloads…", "gpui_action": "openarc::ViewDownloads",
+     "capture": "window", "settle": 2.0, "download_row": "direct.txt"},
     # Two downloads, a picture and a document, each page starting its own.
     {"name": "download-picture-open", "keys": ["cmd", "l"], "settle": 0.8},
     {"name": "download-picture", "type": "openarc-parity.localhost:47731/download-picture.html\n", "settle": 3.0},
@@ -2011,6 +2015,7 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
                 else:
                     result = play_step(step, copies, out)
                     check_address_field(step, copies, result)
+                    check_download_row(step, copies, result)
                     results.append(result)
             except FrontRefused as refused:
                 # Stopped before it acted: nothing came to the front.
@@ -2891,6 +2896,9 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         return result
     if "record_popup" in step:
         return record_popup_step(step, copies, out)
+    if step.get("swap_profiles"):
+        relaunch_with_defaults(step, copies)
+        settle_both(copies, out / f"{name}.relaunch")
     if "menubar_press" in step:
         # An app menu item pressed over accessibility, in the background, and the popover it opens.
         for copy in copies:
@@ -3735,10 +3743,11 @@ def relaunch_with_defaults(step: dict, copies: tuple[Copy, Copy]) -> None:
                 run(["/usr/bin/defaults", "delete", copy.bundle_id, key], check=False)
             else:
                 run(["/usr/bin/defaults", "write", copy.bundle_id, key, "-array", *value])
-    for copy in copies:
+    profiles = reversed(copies) if step.get("swap_profiles") else copies
+    for copy, source in zip(copies, profiles):
         # `relaunch_urls`: fixture pages the copy starts with, as a link another app opens starts it.
         urls = tuple(Pages.url(page) for page in step.get("relaunch_urls", []))
-        copy.launch(extra=step.get("relaunch_args"), env=step.get("relaunch_env"), urls=urls)
+        copy.launch(suffix=source.suffix, extra=step.get("relaunch_args"), env=step.get("relaunch_env"), urls=urls)
         copy.find_window()
     for copy in copies:
         copy.place()
@@ -4870,6 +4879,23 @@ SCENARIO.extend(SIDEBAR_SIDE_STEPS)
 
 # The same page opens two different fields. Clicking its address edits it in place, while the keyboard
 # shortcut and New Tab open a centered bar. Run these on a fresh fixture so each address is available.
+def check_download_row(step: dict, copies: tuple[Copy, Copy], result: dict) -> None:
+    """Two empty lists look identical. Check both the saved path and the visible row."""
+    if filename := step.get("download_row"):
+        for copy in copies:
+            profile = SUPPORT / f"CEF-{copy.launched_suffix}" / "Default"
+            source = next(other for other in copies if other.suffix == copy.launched_suffix)
+            try:
+                items = json.loads((profile / "OpenArc Downloads.json").read_bytes())
+                row = items[0]
+                if row["state"] != "completed" or row["fullPath"] != str(source.downloads() / filename):
+                    result[f"{copy.kind}_history_problem"] = "unexpected first download"
+            except (OSError, ValueError, IndexError, TypeError, KeyError) as error:
+                result[f"{copy.kind}_history_problem"] = str(error)
+            if run([str(BIN / "ax"), "haslabel", str(copy.pid), filename], check=False).returncode:
+                result[f"{copy.kind}_row_problem"] = f"missing download row {filename}"
+
+
 def check_address_field(step: dict, copies: tuple[Copy, Copy], result: dict) -> None:
     if field := step.get("address_field"):
         for copy in copies:

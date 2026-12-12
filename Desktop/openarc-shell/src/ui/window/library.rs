@@ -183,7 +183,7 @@ pub struct LibraryState {
     pub archive_revision: u64,
     /// The archived tabs last read, for the query and revision they were read for.
     archived: Option<(String, u64, Vec<CoreTabArchiveEntry>)>,
-    /// When each download was first seen, for its day.
+    /// Starts of the visible downloads, so progress never replays the launch animation.
     pub seen: HashMap<u32, SystemTime>,
     flight: Option<download::Flight>,
     reveal_download: bool,
@@ -679,12 +679,12 @@ impl BrowserWindow {
                 {
                     continue;
                 }
-                let day = day_header(self.library.seen.get(&download.id).copied().unwrap_or_else(SystemTime::now));
+                let day = day_header(download.date);
                 if last.as_ref() != Some(&day) {
                     rows.push(Row::Header(day.clone()));
                     last = Some(day);
                 }
-                rows.push(Row::Download(download.clone()));
+                rows.push(Row::Download(download.download.clone()));
             }
         }
         rows
@@ -1337,7 +1337,7 @@ impl BrowserWindow {
             .map(|download| crate::ui::file_viewer::ViewerFile {
                 path: std::path::PathBuf::from(&download.path),
                 title: download.file_name.clone(),
-                date: self.library.seen.get(&download.id).copied().unwrap_or_else(std::time::SystemTime::now),
+                date: download.date,
             })
             .collect()
     }
@@ -1598,13 +1598,13 @@ impl BrowserWindow {
                         crate::platform::copy_file(file, image, cx);
                     }
                     Choice::Reveal => cx.reveal_path(file),
-                    Choice::Remove => this.downloads.retain(|download| download.id != id),
+                    Choice::Remove => this.remove_downloads(Some(id), cx),
                     Choice::Trash => {
                         if openarc_native::move_to_trash(&path) {
-                            this.downloads.retain(|download| download.id != id);
+                            this.remove_downloads(Some(id), cx);
                         }
                     }
-                    Choice::Cancel => this.engine.cancel_download(id),
+                    Choice::Cancel => this.cancel_download(id),
                     Choice::None => {}
                 }
                 cx.notify();

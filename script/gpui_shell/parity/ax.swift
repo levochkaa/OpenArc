@@ -18,6 +18,7 @@
 //   ax menubar PID         the app menus, one item a line: its path of titles, then its shortcut (`⇧⌘N`)
 //   ax fillfield PID TEXT  sets an alert's text field to TEXT
 //   ax presslabel PID LABEL  presses the first button labelled LABEL in any window
+//   ax haslabel PID LABEL    checks for that button without pressing it
 //   ax topat PID X Y       the pid owning the topmost window at that screen point (top-left origin), or nothing
 //   ax prompts 0           the system's prompts on screen (privacy, keychain): owner and frame (top-left origin)
 //
@@ -448,14 +449,21 @@ case "topat":
 case "prompts":
     // Prompts whose buttons are the person's: a privacy prompt (UserNotificationCenter), a password or keychain
     // prompt (SecurityAgent, coreautha), an app's first-launch warning (CoreServicesUIAgent).
-    let owners: Set<String> = ["UserNotificationCenter", "SecurityAgent", "coreautha", "CoreServicesUIAgent",
-                               "universalAccessAuthWarn", "AuthenticationServicesAgent"]
+    let owners: Set = [
+        "UserNotificationCenter",
+        "SecurityAgent",
+        "coreautha",
+        "CoreServicesUIAgent",
+        "universalAccessAuthWarn",
+        "AuthenticationServicesAgent",
+    ]
     let listed = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
     for info in listed {
         var frame = CGRect.zero
         guard let owner = info[kCGWindowOwnerName as String] as? String, owners.contains(owner),
               let bounds = info[kCGWindowBounds as String] as? NSDictionary,
-              CGRectMakeWithDictionaryRepresentation(bounds, &frame), frame.width > 40, frame.height > 40 else { continue }
+              CGRectMakeWithDictionaryRepresentation(bounds, &frame), frame.width > 40,
+              frame.height > 40 else { continue }
         print(owner, Int(frame.minX), Int(frame.minY), Int(frame.width), Int(frame.height))
     }
 case "raiseall":
@@ -535,7 +543,7 @@ case "focus":
         exit(1)
     }
     exit(AXUIElementSetAttributeValue(target, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success ? 0 : 1)
-case "presslabel":
+case "haslabel", "presslabel":
     // Presses the first button labelled so in any of the app's windows, popovers included: for controls AppKit
     // gives no identifier, as the theme editor's.
     guard arguments.count > 3 else { exit(2) }
@@ -556,6 +564,7 @@ case "presslabel":
         FileHandle.standardError.write("no button \(arguments[3])\n".data(using: .utf8)!)
         exit(1)
     }
+    if arguments[1] == "haslabel" { exit(0) }
     exit(AXUIElementPerformAction(labelled, kAXPressAction as CFString) == .success ? 0 : 1)
 case "pressradio":
     // Presses the first radio button whose label is this or starts with it and a comma: the welcome's browser

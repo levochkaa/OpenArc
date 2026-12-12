@@ -1,0 +1,119 @@
+//! Share profile history across windows, keeping private windows entirely in memory.
+
+mod store;
+
+use super::BrowserWindow;
+use crate::engine::{Download, DownloadState};
+use gpui::{App, Context, Entity, EventEmitter, Global, prelude::*};
+pub(super) use store::{Histories, Row};
+
+struct Shared(Entity<Histories>);
+impl Global for Shared {}
+
+struct Change {
+    profile: String,
+    progress: Option<Row>,
+}
+impl EventEmitter<Change> for Histories {}
+
+impl BrowserWindow {
+    pub(super) fn download_history(private: bool, cx: &mut Context<Self>) -> Entity<Histories> {
+        let history = if private {
+            cx.new(|_| Histories::default())
+        } else if let Some(shared) = cx.try_global::<Shared>() {
+            shared.0.clone()
+        } else {
+            let history = cx.new(|_| Histories::new(crate::profiles::root()));
+            cx.set_global(Shared(history.clone()));
+            history
+        };
+        cx.subscribe(&history, |this, _, change: &Change, cx| {
+            if change.profile == this.download_profile {
+                this.refresh_downloads(change.progress.as_ref(), cx);
+            }
+        })
+        .detach();
+        history
+    }
+
+    pub(super) fn select_download_profile(&mut self, cx: &mut Context<Self>) {
+        let name =
+            self.session.selected_space().profile_directory.as_deref().unwrap_or(crate::profiles::WINDOW_PROFILE);
+        if name != self.download_profile {
+            self.download_profile = name.to_owned();
+            self.refresh_downloads(None, cx);
+        }
+    }
+
+    fn refresh_downloads(&mut self, progress: Option<&Row>, cx: &mut Context<Self>) {
+        if let Some(row) = progress {
+            self.library.seen.insert(row.id, row.started);
+            if let Some(old) = self.downloads.iter_mut().find(|old| old.id == row.id) {
+                *old = row.clone();
+            } else {
+                self.downloads.insert(0, row.clone());
+            }
+        } else {
+            self.downloads = self.download_history.update(cx, |store, _| store.rows(&self.download_profile));
+            self.library.seen = self.downloads.iter().map(|row| (row.id, row.started)).collect();
+        }
+        if let Some(open) = &self.downloads_tray {
+            let downloads = self.tray_downloads();
+            open.view.update(cx, |tray, cx| tray.set_downloads(downloads, cx));
+            self.fit_downloads_popup(cx);
+        }
+        cx.notify();
+    }
+
+    pub(super) fn tray_downloads(&self) -> Vec<Download> {
+        self.downloads.iter().map(|row| row.download.clone()).collect()
+    }
+
+    pub(super) fn has_download(&self, download: &Download, cx: &App) -> bool {
+        !matches!(self.download_history.read(cx).source(download), store::Origin::New)
+    }
+
+    pub(super) fn download_updated(&mut self, mut download: Download, cx: &mut Context<Self>) {
+        let fallback = if self.tabs_by_page.contains_key(&download.page) {
+            self.page_profile(download.page)
+        } else {
+            self.download_profile.clone()
+        };
+        let Some(profile) = self.download_history.update(cx, |store, _| store.identify(&fallback, &mut download))
+        else {
+            return;
+        };
+        let visible = profile == self.download_profile;
+        self.note_download_update(&download, visible, cx);
+        self.max_download_updated(&mut download, cx);
+        self.download_history.update(cx, |store, cx| {
+            let row = store.apply(&profile, &download, std::time::SystemTime::now());
+            let progress = (row.state == DownloadState::InProgress).then_some(row);
+            cx.emit(Change { profile, progress });
+        });
+    }
+
+    pub(super) fn remove_downloads(&self, row: Option<u32>, cx: &mut Context<Self>) {
+        let profile = self.download_profile.clone();
+        self.download_history.update(cx, |store, cx| {
+            store.remove(&profile, row);
+            cx.emit(Change { profile, progress: None });
+        });
+    }
+
+    pub(super) fn rename_download(&self, id: u32, from: &str, to: &str, cx: &mut Context<Self>) {
+        self.download_history.update(cx, |store, cx| {
+            if let Some(profile) = store.rename(id, from, to) {
+                cx.emit(Change { profile, progress: None });
+            }
+        });
+    }
+
+    pub(super) fn cancel_download(&self, id: u32) {
+        if let Some(row) = self.downloads.iter().find(|row| row.id == id && row.state == DownloadState::InProgress)
+            && let Some(engine) = row.engine
+        {
+            self.engine.cancel_download(engine);
+        }
+    }
+}
