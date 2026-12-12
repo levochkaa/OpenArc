@@ -502,6 +502,12 @@ pub fn translation_language(preferred: Option<String>) -> String {
     let Some(language) = preferred.filter(|language| !language.is_empty()) else {
         return "en".to_owned();
     };
+    // Normalize system language tags. Keep the old fallback for free-form values.
+    if language.split(['-', '_']).next().is_some_and(|primary| primary.bytes().all(|byte| byte.is_ascii_lowercase()))
+        && let Some(code) = crate::translation::base_language(language.clone())
+    {
+        return code;
+    }
     if has_prefix(&language, "zh") {
         let traditional = ["Hant", "TW", "HK"].iter().any(|region| contains(&language, region));
         return if traditional { "zh-TW" } else { "zh-CN" }.to_owned();
