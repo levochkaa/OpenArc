@@ -338,6 +338,24 @@ class Windows(Driver):
         width, height = self.window()
         self.person_input("ime-compose", str(int(width * fx)), str(int(height * fy)), keys)
 
+    def ime_inject(self, fx: float, fy: float, preedit: str, committed: str) -> None:
+        """A composition handed to the Ladybird page window there through its host's test hook (no input method with
+        one is installed on the laptop)."""
+        width, height = self.window()
+        encode = lambda text: base64.b64encode(text.encode()).decode() if text else "none"  # noqa: E731
+        self.log(f"ime-inject: {windows('ime-inject', str(int(width * fx)), str(int(height * fy)), encode(preedit), encode(committed)).strip()}")
+        time.sleep(1)
+
+    def emoji_panel(self, fx: float, fy: float) -> None:
+        """The emoji panel opened at a click into the page's field, its first emoji inserted; its picture with the panel
+        at the caret goes to the report as `ime-emoji-panel-screen`."""
+        width, height = self.window()
+        self.person_input("emoji", str(int(width * fx)), str(int(height * fy)), f"{FOLDER}\\shot-emoji.png")
+        self.report.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["scp", "-q", f"{WIN}:C:/Users/lev/OpenArcGPUI/shot-emoji.png",
+                        str(self.report / "ime-emoji-panel-screen.png")], check=False)
+        time.sleep(1)
+
     def ime_commit(self, key: str) -> None:
         self.log(f"ime-commit: {windows('ime-commit', KEYS[key]).strip()}")
 

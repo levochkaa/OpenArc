@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>IME idle []</title>
+<style>html,body{margin:0;background:#eef2e8;color:#243;font:600 22px system-ui,sans-serif}
+#field{position:fixed;left:10%;top:8%;width:50%;height:30%;font:inherit;box-sizing:border-box}</style>
+<body>
+<!-- A text field (top left) whose title follows an input method: `IME <composing|committed|idle> [<text>]`, the
+     text with the marked text while composing. -->
+<textarea id="field"></textarea>
+</body>
+<script>
+const field = document.getElementById("field");
+let phase = "idle";
+const show = () => (document.title = `IME ${phase} [${field.value}]`);
+field.addEventListener("compositionstart", () => { phase = "composing"; show(); });
+field.addEventListener("compositionupdate", () => { phase = "composing"; show(); });
+field.addEventListener("compositionend", () => { phase = "committed"; show(); });
+field.addEventListener("input", show);
+</script>

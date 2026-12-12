@@ -52,6 +52,14 @@
 #   powershell -File windows_check.ps1 ime-commit <vk>     press the key that ends the composition, then put the
 #                                                          keyboard, the window in front and the pointer back
 #   powershell -File windows_check.ps1 ime-restore         put them back if ime-compose left them changed
+#   powershell -File windows_check.ps1 ime-inject <x> <y> <preedit> <committed>
+#                                                          hand the Ladybird page window at window pixels a composition
+#                                                          as an input method leaves it (base64 of UTF-8, none for none),
+#                                                          through its host's test hook; no system input
+#   powershell -File windows_check.ps1 emoji <x> <y> <png>  click there with the system's pointer, open the emoji
+#                                                          panel (Win+.), capture the window with it into the PNG,
+#                                                          insert its first emoji and close it; only while the user
+#                                                          has been away for two minutes
 #   powershell -File windows_check.ps1 close               close the shell's window, as its close button does
 #   powershell -File windows_check.ps1 all-windows         every top-level window of the shell's processes, shown
 #                                                          or not: handle, visible, class, title
@@ -600,6 +608,74 @@ public static class ShellWindow {
     return "composing";
   }
 
+  // Clicks at window pixels with the system's pointer, opens the emoji panel there (Win+.), captures the window as the
+  // screen shows it with the panel at the caret into `png`, inserts the panel's first emoji (Return) and closes it,
+  // then puts the pointer and the window in front back.
+  public static string Emoji(IntPtr hwnd, int x, int y, string png) {
+    string busy = Busy();
+    if (busy != null) return busy + "; not typing";
+    IntPtr before = GetForegroundWindow();
+    POINT cursor; GetCursorPos(out cursor);
+    Front(hwnd);
+    System.Threading.Thread.Sleep(300);
+    if (GetForegroundWindow() != hwnd) return "the shell's window did not come to the front (" + Describe(GetForegroundWindow()) + " is)";
+    POINT point = new POINT { X = x, Y = y };
+    ClientToScreen(hwnd, ref point);
+    if (GetAncestor(WindowFromPoint(point), 2) != hwnd) return "the point is not the shell's window";  // GA_ROOT
+    SetCursorPos(point.X, point.Y);
+    System.Threading.Thread.Sleep(100);
+    mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);  // MOUSEEVENTF_LEFTDOWN
+    System.Threading.Thread.Sleep(60);
+    mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);  // MOUSEEVENTF_LEFTUP
+    System.Threading.Thread.Sleep(800);
+    keybd_event(0x5B, 0, 0, UIntPtr.Zero);  // VK_LWIN
+    System.Threading.Thread.Sleep(60);
+    keybd_event(0xBE, 0, 0, UIntPtr.Zero);  // VK_OEM_PERIOD
+    System.Threading.Thread.Sleep(60);
+    keybd_event(0xBE, 0, 2, UIntPtr.Zero);
+    keybd_event(0x5B, 0, 2, UIntPtr.Zero);
+    System.Threading.Thread.Sleep(2000);
+    RECT r; GetWindowRect(hwnd, out r);
+    using (var bitmap = new Bitmap(r.Right - r.Left, r.Bottom - r.Top)) {
+      using (var g = Graphics.FromImage(bitmap)) g.CopyFromScreen(r.Left, r.Top, 0, 0, bitmap.Size);
+      bitmap.Save(png, ImageFormat.Png);
+    }
+    Key(0x0D);  // Return: the panel's selected emoji
+    System.Threading.Thread.Sleep(500);
+    Key(0x1B);  // Escape closes the panel if it stayed
+    System.Threading.Thread.Sleep(300);
+    SetCursorPos(cursor.X, cursor.Y);
+    if (before != IntPtr.Zero && before != hwnd) Front(before);
+    return "inserted";
+  }
+
+  [StructLayout(LayoutKind.Sequential)] struct COPYDATASTRUCT { public IntPtr dwData; public int cbData; public IntPtr lpData; }
+  [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")] static extern IntPtr SendCopyData(IntPtr hwnd, uint message,
+    IntPtr wparam, ref COPYDATASTRUCT data, uint flags, uint timeout, out IntPtr result);
+
+  // A composition handed to the Ladybird page window at window pixels as its input method would leave it (the
+  // host's WM_COPYDATA test hook, OPENARC_LADYBIRD_TEST_INPUT): `preedit` marked, `committed` committed, each base64
+  // of UTF-8. No system input: the page window gets the keyboard from a posted click first.
+  public static string ImeInject(IntPtr hwnd, int x, int y, string preedit, string committed) {
+    Click(hwnd, x, y);
+    System.Threading.Thread.Sleep(400);
+    POINT point = new POINT { X = x, Y = y };
+    IntPtr target = Target(hwnd, ref point);
+    Func<string, string> decode = text => text == "none" ? "" : System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(text));
+    string payload = decode(preedit) + "\0" + decode(committed);
+    IntPtr buffer = Marshal.StringToHGlobalUni(payload);
+    try {
+      var data = new COPYDATASTRUCT { dwData = (IntPtr)0x4F41494D, cbData = payload.Length * 2, lpData = buffer };
+      IntPtr answer;
+      // WM_COPYDATA, given up after five seconds (SMTO_ABORTIFHUNG).
+      if (SendCopyData(target, 0x004A, hwnd, ref data, 0x0002, 5000, out answer) == IntPtr.Zero)
+        return "no answer from " + Describe(target) + " (" + Marshal.GetLastWin32Error() + ")";
+      return answer != IntPtr.Zero ? "injected into " + Describe(target) : "refused by " + Describe(target);
+    } finally {
+      Marshal.FreeHGlobal(buffer);
+    }
+  }
+
   public static string ImeCommit(IntPtr hwnd, int vk, string state) {
     // Only into the composition ImeCompose opened: the key goes to whatever window is in front.
     if (!System.IO.File.Exists(state)) return "no composition open";
@@ -834,7 +910,7 @@ function Invoke-InDesktopSession {
   if (Test-Path $result) { Get-Content $result }
 }
 
-if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "real-input", "front-restore", "close", "wheel", "wheel-delta", "drag-in", "ime-compose", "ime-commit", "ime-restore", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-capture", "titled-close", "desktop-windows", "window-info", "file-dialog", "file-dialog-choose") -and
+if ($Action -in @("shot", "windows", "tree", "focused", "click", "rclick", "drag", "move", "pointer", "text", "key", "real-input", "front-restore", "close", "wheel", "wheel-delta", "drag-in", "ime-compose", "ime-commit", "ime-restore", "emoji", "ime-inject", "all-windows", "forget-credentials", "screen-shot", "titled", "titled-shot", "titled-capture", "titled-close", "desktop-windows", "window-info", "file-dialog", "file-dialog-choose") -and
     (Get-Process -Id $PID).SessionId -eq 0) {
   Invoke-InDesktopSession
   exit
@@ -897,6 +973,8 @@ switch ($Action) {
     }
     # A panic's message goes to the standard error, which the log file never sees.
     $lines += "`$env:RUST_BACKTRACE = '1'"
+    # Ladybird's page windows take a check's composition (ime-inject), where no input method with one is installed.
+    $lines += "`$env:OPENARC_LADYBIRD_TEST_INPUT = '1'"
     # WebView2's pages make no sound either: they play into a stand-in output stream, as Chrome's do with the
     # same switch on the shell's command line. The system's volume stays as it is.
     $lines += "`$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--disable-audio-output'"
@@ -931,6 +1009,8 @@ switch ($Action) {
   "drag-in" { [ShellWindow]::DragIn((Shell-Window), [int]$A1, [int]$A2, $A3, $A4) }
   "ime-compose" { [ShellWindow]::ImeCompose((Shell-Window), [int]$A1, [int]$A2, $A3, (Join-Path (Split-Path $PSCommandPath) "ime-state.txt")) }
   "ime-commit" { [ShellWindow]::ImeCommit((Shell-Window), [int]$A1, (Join-Path (Split-Path $PSCommandPath) "ime-state.txt")) }
+  "ime-inject" { [ShellWindow]::ImeInject((Shell-Window), [int]$A1, [int]$A2, $A3, $A4) }
+  "emoji" { [ShellWindow]::Emoji((Shell-Window), [int]$A1, [int]$A2, $A3) }
   "ime-restore" { [ShellWindow]::ImeRestore((Shell-Window), (Join-Path (Split-Path $PSCommandPath) "ime-state.txt")) }
   "close" { [ShellWindow]::Close((Shell-Window)); "closing" }
   # A system dialog of the shell's processes by its title (the print dialog): whether it shows, its picture, closing it.

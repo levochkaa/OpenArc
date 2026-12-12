@@ -2909,13 +2909,26 @@ What the Mac app does and the shell on Windows and Linux had left out or stubbed
   has no share picker; the items stay unavailable there.
 - **Account sign-in on Windows**: with Ladybird or the system's web view as the active engine the provider's page
   opens in a tab, as on the Mac and Linux, instead of a small window those engines do not open.
+- **Typing with an input method into pages** on the Chrome engine: Chrome's page window has the keyboard and takes
+  the system's input method itself (Windows' text services, Linux's GTK input method module), so the composition
+  shows as the page's marked text and its candidates go to the caret. `checks.py`'s `input_method_steps`
+  (`engine-ime.html`, whose title follows the field's composition events): DevTools' `Input.imeSetComposition` and
+  `Input.insertText` (Chrome's own path from a composition to the page), then on Linux ibus's pinyin typed 你好
+  marked and committed with Space, ibus told the caret's place inside the field (`ime-pinyin-composing`, from the
+  run's own ibus bus), and on Windows the emoji panel opened at the caret inserting its emoji (`ime-emoji-panel`, its
+  picture with the panel beside the field). On Linux the check gives Chrome the run's own ibus address
+  (`IBUS_ADDRESS`): with a stale address file for the display, GTK's ibus module found no ibus and Chrome typed plain
+  letters, in a plain Chrome too. Ladybird's Windows host takes a check's composition through a test hook
+  (`WM_COPYDATA` with `OPENARC_LADYBIRD_TEST_INPUT=1`, `windows_check.ps1 ime-inject`), the path from the window's
+  composition to the page's marked text, where no Korean input method is installed (`ladybird-ime-injected-*`). Steps
+  pass on Linux and Windows (2026-12-12).
 
 Left on Windows and Linux, most valuable first: imported passwords and Chromium's sealed cookies
 (Windows' DPAPI key and `v10`, Linux's `v10`/`v11` keys, and a password store the import writes into); the Windows
 share window checked live; Capture of part
 of a page (its overlay must be a pop-up over the page); Open Page in WebKit and the engine per site (the preferences
 file has no dictionaries off the Mac); plugins (no sandbox for the host); Picture in Picture's own controls window;
-IME into pages; Wayland; the calling app's icon in the agent's pill; sound effects; file-type icons, Quick Look and
+Wayland; the calling app's icon in the agent's pill; sound effects; file-type icons, Quick Look and
 "Open in <app>" in the downloads tray.
 
 ## The system's web view on Windows and Linux

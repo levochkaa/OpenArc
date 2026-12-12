@@ -334,6 +334,7 @@ def scenario(driver: Driver) -> list[Step]:
         ("library-open", press("action openarc::ViewLibrary"), dict(library="Downloads")),
         ("library-spaces", press("action openarc::ManageSpaces"), dict(library="Spaces")),
         *engine_steps(driver, open_location, find),
+        *input_method_steps(driver, open_location),
         *agent_steps(driver),
         *import_steps(driver),
         *web_app_steps(driver, open_location),
@@ -1374,6 +1375,66 @@ def download_open_steps(driver: Driver, open_location) -> list[Step]:
     ]
 
 
+def input_method_steps(driver: Driver, open_location) -> list[Step]:
+    """An input method's composition in a Chrome page (`engine-ime.html`, whose title follows the field's composition
+    events): Chrome's own input method path, through DevTools' `Input.imeSetComposition` and `Input.insertText` (the
+    renderer's marked text and its commit), then the system's. Linux: ibus's pinyin through XIM on the run's display
+    types 你好 marked, Space commits it, and ibus is told the caret's place for its candidates. Windows: the emoji panel
+    (Win+.) inserts its first emoji through the text services, placed at the caret (no input method with a
+    composition is installed on the laptop)."""
+    site = driver.site
+
+    def title_is(phase: str, check=lambda text: True):
+        def matches(title):
+            title = title or ""
+            if not title.startswith(f"IME {phase} [") or not title.endswith("]"):
+                return False
+            return check(title[len(f"IME {phase} ["):-1])
+        return dict(shown=matches)
+
+    def devtools(method: str, params: str):
+        def run():
+            driver.command(f"page-devtools {method} {params}")
+            time.sleep(1)
+        return run
+
+    steps: list[Step] = [
+        ("ime-page", open_location(f"{site}/engine-ime.html"), title_is("idle")),
+        ("ime-devtools-composing", lambda: (driver.click_page(0.45, 0.25), time.sleep(0.5),
+                                            devtools("Input.imeSetComposition",
+                                                     '{"text":"한","selectionStart":1,"selectionEnd":1}')()),
+         title_is("composing", lambda text: text == "한")),
+        ("ime-devtools-committed", devtools("Input.insertText", '{"text":"한"}'),
+         title_is("committed", lambda text: text == "한")),
+    ]
+    if driver.name == "linux":
+        def candidates_at_caret(state: dict) -> list[str]:
+            # Where ibus was told the caret is, on the screen: inside the page's field, at the window's top left.
+            spot = driver.ime_spot()
+            left, top, width, height = driver.window()
+            if spot is None:
+                return ["ibus was told no caret place"]
+            x, y = spot
+            if not (left + width * 0.2 < x < left + width * 0.75 and top + height * 0.05 < y < top + height * 0.45):
+                return [f"ibus places its candidates at {spot}, outside the field (window {left},{top} {width}x{height})"]
+            return []
+
+        def composing(state: dict) -> list[str]:
+            return expect(state, **title_is("composing", lambda text: text.startswith("한") and len(text) > 1)) or \
+                candidates_at_caret(state)
+
+        steps += [
+            ("ime-pinyin-composing", lambda: driver.ime_compose(0.45, 0.25, "nihao"), composing),
+            ("ime-pinyin-committed", driver.ime_commit, title_is("committed", lambda text: text == "한你好")),
+        ]
+    elif driver.name == "windows":
+        steps += [
+            ("ime-emoji-panel", lambda: driver.emoji_panel(0.45, 0.25),
+             title_is("committed", lambda text: text.startswith("한") and any(ord(c) > 0x2000 for c in text[1:]))),
+        ]
+    return steps
+
+
 def ladybird_steps(driver: Driver, open_location, find) -> list[Step]:
     """Ladybird beside the Chrome engine (docs/engine-switching.md): the tabs move to it at their address and back, and
     its pages do what the Mac app's Ladybird pages do: the app's openarc:// pages, find, kept sign-ins, dialogs, the
@@ -1475,6 +1536,9 @@ def ladybird_steps(driver: Driver, open_location, find) -> list[Step]:
         def field(text: str):
             return dict(shown=lambda title: (title or "").startswith("Input ") and (title or "").endswith(f"[{text}]"))
 
+        def field_ending(text: str):
+            return dict(shown=lambda title: (title or "").startswith("Input ") and (title or "").endswith(f"{text}]"))
+
         link = f"http://{site}/blue.html"
         return [
             ("ladybird-input-page", open_location(f"{site}/engine-input.html"),
@@ -1485,6 +1549,11 @@ def ladybird_steps(driver: Driver, open_location, find) -> list[Step]:
             ("ladybird-drop-text", lambda: driver.drag_in(0.45, 0.25, "dropped"), field("dropped")),
             ("ladybird-ime-composing", lambda: driver.ime_compose(0.45, 0.25, "71,75,83"), field("dropped한")),
             ("ladybird-ime-committed", lambda: driver.ime_commit("space"), field("dropped한 ")),
+            # The same composition handed to the page window as the input method leaves it, through the host's test
+            # hook: the path from the window's composition to the page's marked text, with no Korean input method.
+            ("ladybird-ime-injected-composing", lambda: driver.ime_inject(0.45, 0.25, "가", ""), field_ending("가")),
+            ("ladybird-ime-injected-committed", lambda: driver.ime_inject(0.45, 0.25, "", "나"), dict(shown=lambda title: (title or "").startswith("Input ") and (title or "").endswith("나]")
+                                                  and "가" not in (title or ""))),
             ("ladybird-drop-link", lambda: driver.drag_in(0.6, 0.75, link, link), shown_on_ladybird("Blue")),
         ]
 

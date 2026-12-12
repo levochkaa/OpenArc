@@ -310,7 +310,10 @@ keyring. WSL mounts `/tmp/.X11-unix` read-only,
 and Xvfb still listens on its abstract socket. Under WSLg, `xdotool type` follows the Windows keyboard layout, which
 can turn punctuation into other characters; words type as they are. For an input method, start ibus with its XIM
 bridge on the display (`ibus-daemon --daemonize --xim --panel=disable`, then `ibus engine libpinyin`) and the
-shell with `XMODIFIERS=@im=ibus`: typed pinyin shows marked in the command bar and Space commits it.
+shell with `XMODIFIERS=@im=ibus`: typed pinyin shows marked in the command bar and Space commits it. Chrome's pages
+take the input method through GTK's (`GTK_IM_MODULE=ibus`), which finds ibus by the address file of the display, or
+by `IBUS_ADDRESS`: `linux_check.py` starts an ibus of its own on a fixed address and hands it to the shell, as a
+stale address file (another ibus on the same display number) left Chrome typing plain letters.
 
 ## OpenArc's Chrome engine for Windows and Linux
 
@@ -357,6 +360,7 @@ message hook, since Chrome's loop has no call for GPUI. Nothing of Helium's or u
 | Session from and to the profile database | done | done | done |
 | Keyboard between page and UI, scrolling, resizing | done | done (scrolling not checked) | done |
 | IME in GPUI fields | marked text checked (a dead key); a full composition needs the app active | — | done (XIM; ibus pinyin checked) |
+| IME into Chrome engine pages | Chrome's own | done (Chrome's text services: the emoji panel inserts at the caret, `windows_check.py`'s `ime-*`; no input method with a composition is installed to check one) | done (Chrome's GTK input method: ibus pinyin marked, committed, its candidates told the caret; `linux_check.py`'s `ime-*`) |
 | Chrome engine (`ChromeMain`) under the shell | done | done (hidden browser; extensions, passwords, permissions, downloads, find, `window.opener`, sandbox, the built-in blocker, sign-in and app-link hand-over, element fullscreen, mini players checked) | done (the same, `linux_check.py`) |
 | WebKit or the system's web view alone, on GPUI's own loop | done (WKWebView, as the Mac app's WebKit tabs; `--openarc-engine=webkit`) | started (a bundle without the Chrome engine): pages load but do not show | done (WebKitGTK, Ladybird beside it; a bundle without the Chrome engine) |
 | Engine per site (`browser.settings.siteEngines`, streaming sites) | done | — | — |
@@ -389,11 +393,7 @@ slot.
 
 ## Not done yet
 
-- Windows: IME into pages. (Windows sends a window its activation and focus messages at once,
-  which GPUI dropped while one of its updates ran, "RefCell already borrowed": the shell's own activation and focus
-  calls run from the message loop, `openarc_native::on_message_loop`, and GPUI patch 0031 sends an activated window's
-  modifiers from the executor; a click run logs none.)
-- Linux: native Wayland, IME into pages, and fonts beyond the first installed of a short list of desktop faces (`theme::choose_ui_font`).
+- Linux: native Wayland, and fonts beyond the first installed of a short list of desktop faces (`theme::choose_ui_font`).
 - What of the AppKit interface the shell still lacks or draws differently is listed feature by feature in
   [gpui-parity.md](gpui-parity.md) (its inventory, and **Where it stands** for the measured differences).
 - Sync: the shell runs the core's sync service with the account ([gpui-parity.md](gpui-parity.md), **Sync**); on

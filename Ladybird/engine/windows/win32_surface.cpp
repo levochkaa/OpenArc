@@ -1026,6 +1026,29 @@ LRESULT CALLBACK page_procedure(HWND window, UINT message, WPARAM wparam, LPARAM
     case WM_IME_CHAR:
         // Committed text came in WM_IME_COMPOSITION already.
         return 0;
+    case WM_COPYDATA: {
+        // A check's composition, where no input method with one is installed (OPENARC_LADYBIRD_TEST_INPUT=1 only):
+        // the marked text, a NUL, then the committed text, in UTF-16, as WM_IME_COMPOSITION would read them.
+        static bool const accepted = [] {
+            wchar_t value[2] {};
+            return GetEnvironmentVariableW(L"OPENARC_LADYBIRD_TEST_INPUT", value, 2) == 1 && value[0] == L'1';
+        }();
+        auto const* data = reinterpret_cast<COPYDATASTRUCT const*>(lparam);
+        if (!accepted || !data || data->dwData != 0x4F41494D || !data->lpData)
+            break;
+        std::wstring const payload(static_cast<wchar_t const*>(data->lpData), data->cbData / sizeof(wchar_t));
+        auto const split = payload.find(L'\0');
+        std::wstring const preedit = payload.substr(0, split);
+        std::wstring const committed = split == std::wstring::npos ? std::wstring {} : payload.substr(split + 1);
+        {
+            std::lock_guard lock { s_windows_lock };
+            if (auto* state = state_for(window))
+                state->composing = !preedit.empty();
+        }
+        post_input_method(window, committed, preedit);
+        place_candidates(window);
+        return TRUE;
+    }
     case caret_message:
         place_candidates(window);
         return 0;

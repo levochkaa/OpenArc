@@ -31,6 +31,9 @@ DISPLAY = ":91"
 PORT = 47731
 # The run's own Secret Service, which keeps the sign-ins it saves.
 BUS = "/tmp/openarc-parity-bus"
+# The run's own input method's bus (ibus), and where the input method steps log the caret places it is told.
+IBUS = "/tmp/openarc-parity-ibus"
+IBUS_CURSOR_LOG = "/tmp/openarc-parity-ibus-cursor.log"
 
 
 def ssh(command: str, check: bool = True, timeout: int = 120) -> str:
@@ -107,7 +110,14 @@ class Linux(Driver):
             f"setsid -f ~/.cargo/bin/oo7-daemon --login >{DATA}/oo7.log 2>&1; sleep 1; "
             # Anchored, so pgrep does not find the shell running this command, whose line names Xvfb too.
             f"pgrep -f '^Xvfb {DISPLAY}( |$)' >/dev/null || (setsid -f Xvfb {DISPLAY} -screen 0 1600x1000x24 >/dev/null 2>&1; sleep 1); "
+            # An input method of the run's own on its display: ibus with its XIM bridge, on plain English keys until the
+            # input method steps switch it to pinyin. GTK in Chrome talks to it over its own bus, GPUI through XIM.
+            f"pkill -f '^ibus-daemon --xim --panel=disable --replace --daemonize --address=unix:path={IBUS}'; "
+            f"rm -f {IBUS}; DISPLAY={DISPLAY} DBUS_SESSION_BUS_ADDRESS=unix:path={BUS} "
+            f"ibus-daemon --xim --panel=disable --replace --daemonize --address=unix:path={IBUS}; sleep 2; "
+            f"IBUS_ADDRESS=unix:path={IBUS} timeout 10 ibus engine xkb:us::eng; "
             f"cd {REMOTE}/linux && env DISPLAY={DISPLAY} NODEVICE_SELECT=1 OPENARC_DATA_DIR={DATA} "
+            f"GTK_IM_MODULE=ibus IBUS_ADDRESS=unix:path={IBUS} XMODIFIERS=@im=ibus "
             # Every engine finds the build host's sound server (WSLg's, which plays on the laptop) through the runtime
             # folder: pointed at none, the run makes no sound. WebKitGTK's GStreamer plays into its stand-in sink, in
             # time; Chrome falls back to a stand-in output stream, which still measures what the page plays.
@@ -127,7 +137,8 @@ class Linux(Driver):
         time.sleep(3)
 
     def stop(self) -> None:
-        ssh(f"pkill -f '^python3 -m http.server {PORT}'; pkill -f '^python3 auth_server.py {AUTH_PORT}'; "
+        ssh(f"pkill -f '^ibus-daemon --xim --panel=disable --replace --daemonize --address=unix:path={IBUS}'; "
+            f"pkill -f '^python3 -m http.server {PORT}'; pkill -f '^python3 auth_server.py {AUTH_PORT}'; "
             f"pkill -x oo7-daemon; pkill -f '^dbus-monitor --address unix:path={BUS}'; "
             f"pkill -f '^python3 {REMOTE.replace('$HOME', '/home/[^/]*')}/chat_stub.py'; "
             f"pkill -f '^dbus-daemon --config-file=/usr/share/dbus-1/session.conf --address=unix:path={BUS}'",
@@ -244,6 +255,34 @@ class Linux(Driver):
         search = "xdotool search --maxdepth 2 --onlyvisible --name '^(DevTools|Web Inspector)' 2>/dev/null"
         listing = x(f"for w in $({search}); do xdotool getwindowname $w; done")
         return [line for line in listing.splitlines() if line.strip()]
+
+    def ime_compose(self, fx: float, fy: float, keys: str) -> None:
+        """A click into the field, ibus switched to pinyin, the keys typed: the composition stays open. The caret
+        places ibus is told meanwhile go to a log (`ime_spot`)."""
+        self.click_page(fx, fy)
+        time.sleep(0.5)
+        ssh(f"pkill -f '^dbus-monitor --address unix:path={IBUS}'; "
+            f"(setsid -f dbus-monitor --address unix:path={IBUS} \"member='SetCursorLocation'\" "
+            f"\"member='SetCursorLocationRelative'\" > {IBUS_CURSOR_LOG} 2>&1); "
+            f"IBUS_ADDRESS=unix:path={IBUS} timeout 10 ibus engine libpinyin", check=False)
+        time.sleep(0.5)
+        x(f"xdotool type --delay 80 {shlex.quote(keys)}")
+        time.sleep(1.5)
+
+    def ime_spot(self) -> tuple[int, int] | None:
+        """The last caret place ibus was told for its candidates, on the screen."""
+        log = ssh(f"cat {IBUS_CURSOR_LOG}", check=False)
+        calls = [call for call in log.split("method call") if "SetCursorLocation" in call]
+        if not calls:
+            return None
+        numbers = [int(line.split()[-1]) for line in calls[-1].splitlines() if line.strip().startswith("int32")]
+        return (numbers[0], numbers[1]) if len(numbers) >= 2 else None
+
+    def ime_commit(self) -> None:
+        x("xdotool key space")
+        time.sleep(1)
+        ssh(f"pkill -f '^dbus-monitor --address unix:path={IBUS}'; "
+            f"IBUS_ADDRESS=unix:path={IBUS} timeout 10 ibus engine xkb:us::eng", check=False)
 
     def system_dialog(self, title: str) -> bool:
         return bool(x(f"xdotool search --onlyvisible --name {shlex.quote('^' + title + '$')}").strip())
