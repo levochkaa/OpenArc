@@ -1391,10 +1391,17 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Description offers Create while the model is there: the request and the page's outline (the Mac app's script) go
   to `BrowserBoostWriter`, the sheet shows it working, and the Boost goes into the page's Boost with its editor open
   (`ai-boost-create`, a grayscale Boost written in both, 0.2 %). `notify-me` and `describe-boost` 0.0 %. Windows and
-  Linux have no such model: there each feature says so.
+  Linux have no such model: there every task runs on the person's ChatGPT plan instead, with the same prompts and
+  answers (`openarc_core::max_chatgpt`, `crate::intelligence::chatgpt`; docs/max.md), and on the Mac Settings ▸ Max ▸
+  Model picks it over Apple Intelligence. The Notify Me and New Boost from Description sheets are AppKit's, so on
+  Windows and Linux those two commands still open nothing.
 - **Max** (`BrowserMaxCoordinator`, docs/max.md). GPUI: `ui/window/max.rs`, each feature while its switch in
-  Settings ▸ Max is on, the window is not incognito and the model answers (Windows and Linux: none, as Settings ▸
-  Max says); the tasks are the Mac app's (`BrowserGPUIIntelligence.swift`). Tidy Tabs: Tidy (brush, "Tidy") before
+  Settings ▸ Max is on, the window is not incognito and the model answers; the tasks are the Mac app's
+  (`BrowserGPUIIntelligence.swift` on Apple Intelligence; on Windows and Linux, and on the Mac when Settings ▸ Max ▸
+  Model says ChatGPT, the same prompts on the lightest model of the person's ChatGPT plan at low reasoning, through the
+  chat's sign-in; Settings ▸ Max offers Sign in with OpenAI until then). `linux_check.py` and `windows_check.py` play
+  `max-signed-in`, `max-tidy-tabs` (six fixture pages under the stand-in's two headings, on `gpt-6-luna`) and
+  `max-summary` (Summarize streams into Reader) against `chat_stub.py`. Tidy Tabs: Tidy (brush, "Tidy") before
   Clear with a bar between them while the pointer is over the sidebar and Today has six tabs, fading in and out where
   it stands beside Clear (it moves aside only while shown, as Clear comes or goes; both interfaces), and the divider's line
   as a sine wave sliding a period every 0.45 s while the model sorts; the headings go under the tabs it leaves, in one

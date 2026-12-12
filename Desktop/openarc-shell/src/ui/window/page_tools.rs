@@ -2,10 +2,11 @@
 //! Summarize, the video viewer and Dark Mode for This Site. The page side is the Mac app's own
 //! `OpenArcPageTools.js` with Readability, evaluated before each call as the Mac app does; the window asks the page
 //! what its buttons did while Reader or the video viewer shows. Adaptive Dark Mode and a site's exception are kept
-//! where the Mac app keeps them, and the core decides them (`site_controls`). Summaries stream from Apple
-//! Intelligence (`crate::intelligence`) with the Mac app's prompt: the article in Reader with its summary on top, or a
-//! card over a page without an article; without Apple Intelligence Reader offers no Summarize, and Summarize says why
-//! in the summary's place.
+//! where the Mac app keeps them, and the core decides them (`site_controls`). Summaries stream from the model Max uses
+//! (`crate::intelligence`: Apple Intelligence, or the ChatGPT plan) with the Mac app's prompt: the article in Reader
+//! with its summary on top, or a card over a page without an article; without the model, or in an incognito window
+//! while the model is not on this computer, Reader offers no Summarize, and Summarize says why in the summary's
+//! place.
 
 use std::{collections::HashSet, rc::Rc, time::Duration};
 
@@ -38,8 +39,6 @@ pub(super) fn page_highlights(url: &str) -> Vec<String> {
 }
 /// How often the shown page is asked what Reader's or the video viewer's buttons did.
 const POLL_INTERVAL: Duration = Duration::from_millis(400);
-/// What the summary says where there is no Apple Intelligence at all (Windows, Linux).
-const SUMMARY_UNAVAILABLE: &str = "Summaries use Apple Intelligence, which this computer doesn't have.";
 
 /// Which of the window's pages show Reader, the video viewer or dark mode, by what tells the window's pages apart,
 /// and the summary being written, with the page it is for.
@@ -57,14 +56,15 @@ impl<K> Default for PageToolsState<K> {
     }
 }
 
-/// Why Apple Intelligence cannot summarize now, or `None` while it can.
-fn summary_unavailable() -> Option<String> {
+/// Why the model cannot summarize now, or `None` while it can: an incognito window (`private`) sends nothing off
+/// this computer.
+fn summary_unavailable(private: bool) -> Option<String> {
     use crate::intelligence;
-    match intelligence::availability() {
-        intelligence::Availability::Available => None,
-        intelligence::Availability::Unsupported => Some(SUMMARY_UNAVAILABLE.to_owned()),
-        _ => Some(intelligence::unavailable_message().unwrap_or_else(intelligence::failure_message)),
+    if private && !intelligence::stays_on_device() {
+        return Some(crate::ui::settings::strings::t("browser.max.chatgpt.incognito"));
     }
+    (!intelligence::is_available())
+        .then(|| intelligence::unavailable_message().unwrap_or_else(intelligence::failure_message))
 }
 
 /// Shows `update` (`BrowserPageSummaryUpdate`) in the page's summary.
@@ -181,6 +181,11 @@ pub(crate) trait PageToolsHost: Sized + 'static {
         true
     }
 
+    /// An incognito window, whose pages go to no model off this computer.
+    fn is_private_window(&self) -> bool {
+        false
+    }
+
     /// The shown page is a website the tools can work in.
     fn can_use_page_tools(&self) -> bool {
         self.shown_tool_page().is_some_and(|(_, _, url)| is_web(&url))
@@ -237,7 +242,7 @@ pub(crate) trait PageToolsHost: Sized + 'static {
         cx: &mut Context<Self>,
     ) {
         let dark = Theme::for_window(window).dark;
-        let can_summarize = summary_unavailable().is_none();
+        let can_summarize = summary_unavailable(self.is_private_window()).is_none();
         let script =
             call(&format!("window.__openArcMacTools.openReader({})", reader_options(can_summarize, dark)), true);
         let done = answer_to(window, cx, move |this: &mut Self, answer, window, cx| {
@@ -271,16 +276,16 @@ pub(crate) trait PageToolsHost: Sized + 'static {
         self.tools_engine().evaluate(page, &script, done);
     }
 
-    /// Reads the article, or the page's text, and streams Apple Intelligence's summary of it into the page.
+    /// Reads the article, or the page's text, and streams the model's summary of it into the page.
     fn start_summary(&mut self, key: Self::Key, page: PageId, window: &mut Window, cx: &mut Context<Self>) {
         self.page_tools().summary = None;
         let engine = self.tools_engine();
-        if let Some(unavailable) = summary_unavailable() {
+        if let Some(unavailable) = summary_unavailable(self.is_private_window()) {
             push_summary(engine.as_ref(), page, "", true, Some(&unavailable));
             return;
         }
         push_summary(engine.as_ref(), page, "", false, None);
-        let done = answer_to(window, cx, move |this: &mut Self, answer, _, _| {
+        let done = answer_to(window, cx, move |this: &mut Self, answer, _, cx| {
             let article = answer.and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
             let field = |name: &str| {
                 article.as_ref().and_then(|article| article.get(name)).and_then(|value| value.as_str()).map(str::to_owned)
@@ -289,18 +294,26 @@ pub(crate) trait PageToolsHost: Sized + 'static {
             let engine = this.tools_engine();
             let shown = engine.clone();
             let mut written = String::new();
-            let stream = crate::intelligence::stream_summary(title.as_deref(), &text, move |event| match event {
-                crate::intelligence::StreamEvent::Partial(text) => {
-                    push_summary(shown.as_ref(), page, &text, false, None);
-                    written = text;
-                }
-                crate::intelligence::StreamEvent::Finished(error) => {
-                    push_summary(shown.as_ref(), page, &written, true, error.as_deref());
-                }
-            });
+            let stream = crate::intelligence::stream_summary(
+                title.as_deref(),
+                &text,
+                move |event| match event {
+                    crate::intelligence::StreamEvent::Partial(text) => {
+                        push_summary(shown.as_ref(), page, &text, false, None);
+                        written = text;
+                    }
+                    crate::intelligence::StreamEvent::Finished(error) => {
+                        push_summary(shown.as_ref(), page, &written, true, error.as_deref());
+                    }
+                },
+                cx,
+            );
             match stream {
                 Some(stream) => this.page_tools().summary = Some((key, stream)),
-                None => push_summary(engine.as_ref(), page, "", true, Some(SUMMARY_UNAVAILABLE)),
+                None => {
+                    let unavailable = summary_unavailable(false).unwrap_or_else(crate::intelligence::failure_message);
+                    push_summary(engine.as_ref(), page, "", true, Some(&unavailable));
+                }
             }
         });
         self.tools_engine().evaluate(page, &call("window.__openArcMacTools.readerText()", true), done);
@@ -495,6 +508,10 @@ pub(crate) trait PageToolsHost: Sized + 'static {
 impl PageToolsHost for BrowserWindow {
     fn keeps_highlights(&self) -> bool {
         !self.is_incognito()
+    }
+
+    fn is_private_window(&self) -> bool {
+        self.is_incognito()
     }
 
     type Key = TabId;

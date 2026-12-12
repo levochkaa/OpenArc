@@ -1,7 +1,7 @@
 //! Notify Me (`BrowserPageWatches.swift` in the Mac app): pages checked now and then, and what the person waits for
 //! on each, kept where the Mac app keeps them (`browser.pageWatches` in the app's defaults, as its encoder writes
 //! them), so both interfaces share the watches. The window checks the due ones while it runs: it fetches the page
-//! without cookies, keeps its readable text (the core's), and when the text changed asks Apple Intelligence whether
+//! without cookies, keeps its readable text (the core's), and when the text changed asks the model Max uses whether
 //! what the person waits for happened (`intelligence::page_watch_verdict`, the Mac app's own prompt); without it any
 //! change is told, as the Mac app does.
 

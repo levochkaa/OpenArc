@@ -1,9 +1,9 @@
-//! Max: the Apple Intelligence features of the window, as the Mac app's `BrowserMaxCoordinator` runs them: Tidy Tabs
-//! (the divider's Tidy and its wave, Tidy Today Tabs), Instant Links (Shift-Return on a search), 5-Second Previews,
-//! Ask on Page (under Find), Tidy Tab Titles and Tidy Downloads. Each runs while its switch in Settings ▸ Max is on,
-//! the window is not incognito and the model on this Mac can answer (`crate::intelligence`); where there is no such
-//! model (Windows, Linux) none runs and Settings says why. Page text, titles and file names go to the model on this
-//! Mac only; a preview fetches the linked page without the person's cookies.
+//! Max: the features of the window, as the Mac app's `BrowserMaxCoordinator` runs them: Tidy Tabs (the divider's Tidy
+//! and its wave, Tidy Today Tabs), Instant Links (Shift-Return on a search), 5-Second Previews, Ask on Page (under
+//! Find), Tidy Tab Titles and Tidy Downloads. Each runs while its switch in Settings ▸ Max is on, the window is not
+//! incognito and the model Max uses can answer (`crate::intelligence`: Apple Intelligence on this Mac, or the person's
+//! ChatGPT plan, which Windows and Linux use); without it none runs and Settings says why. Each task sends what the
+//! Mac app's sends; a preview fetches the linked page without the person's cookies.
 
 use std::{
     cell::{Cell, RefCell},
@@ -836,9 +836,15 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) {
         let (sender, receiver) = async_channel::unbounded::<StreamEvent>();
-        let stream = intelligence::stream_page_answer(&question, title.as_deref(), &text, move |event| {
-            let _ = sender.try_send(event);
-        });
+        let stream = intelligence::stream_page_answer(
+            &question,
+            title.as_deref(),
+            &text,
+            move |event| {
+                let _ = sender.try_send(event);
+            },
+            cx,
+        );
         let Some(stream) = stream else {
             if let Some(answer) = &mut self.max.page_answer {
                 answer.finished = true;
@@ -1515,8 +1521,11 @@ impl BrowserWindow {
                     (None, true) => (t("browser.max.answer.thinking"), theme.secondary_text),
                     (None, false) => (answer.text.clone(), theme.primary_text),
                 };
-                let caption =
-                    t(if answer.finished { "browser.max.answer.caption" } else { "browser.max.answer.writing" });
+                let caption = intelligence::text(if answer.finished {
+                    "browser.max.answer.caption"
+                } else {
+                    "browser.max.answer.writing"
+                });
                 let sparkles = symbol("sparkles", 10., Weight::Semibold);
                 let _ = window;
                 div()

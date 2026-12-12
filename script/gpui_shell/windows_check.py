@@ -24,8 +24,8 @@ import time
 import json
 import shlex
 
-from checks import (AUTH_PORT, CHAT_MODELS, CHAT_SETTINGS, CHAT_STUB_PORT, CHAT_TOKEN_URL, EXTENSION, FIXTURE, HERE, PAGES,
-                    SIDE_PANEL_EXTENSION, WORK, Driver, run, wait)
+from checks import (AUTH_PORT, CHAT_MODELS, CHAT_SETTINGS, CHAT_STUB_PORT, CHAT_TOKEN_URL, EXTENSION, FIXTURE, HERE,
+                    MAX_OPENAI_URL, PAGES, SIDE_PANEL_EXTENSION, WORK, Driver, run, wait)
 
 WSL = "wsl"
 WIN = "win"
@@ -62,6 +62,7 @@ def windows(action: str, *arguments: str, timeout: int = 60) -> str:
                     f"$env:OPENARC_SHELL_CONTROL = '{FOLDER}\\{CONTROL}'; "
                     f"$env:OPENARC_CHAT_ROOT = '{FOLDER}\\{CHAT}'; "
                     f"$env:OPENARC_CHAT_TOKEN_URL = '{CHAT_TOKEN_URL}'; "
+                    f"$env:OPENARC_MAX_OPENAI_URL = '{MAX_OPENAI_URL}'; "
                     f"powershell -NoProfile -ExecutionPolicy Bypass -File {FOLDER}\\windows_check.ps1 {action} {quoted}",
                check=False, timeout=timeout)
 

@@ -1,27 +1,151 @@
-//! Apple Intelligence in the shell: the Mac app's own tasks (`openarc_native::intelligence`), with their requests and
-//! answers as JSON, for Summarize, New Boost from Description, Notify Me and the Max features. Every task runs on the
-//! model on this Mac; where there is none (Windows, Linux) each feature shows what happens without it, as the Mac app
-//! does without Apple Intelligence.
+//! The model behind Summarize, New Boost from Description, Notify Me and the Max features, with the Mac app's tasks:
+//! their requests and answers as JSON, whichever model writes them. Two serve:
+//!
+//! - Apple Intelligence on the Mac: the Mac app's own tasks on the model on this Mac (`openarc_native::intelligence`).
+//! - The person's ChatGPT plan, signed in as in the chat (`chatgpt`, docs/max.md): the same prompts on a light model
+//!   of the plan, through OpenAI's Responses API. Windows and Linux always use it; on the Mac Settings ▸ Max picks it.
+//!
+//! Where the chosen model cannot answer (Apple Intelligence off, no sign-in) each feature shows what happens without
+//! it, as the Mac app does.
 
+mod chatgpt;
+
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
+};
+
+use gpui::App;
 use serde_json::Value;
 
-pub use openarc_native::intelligence::{
-    Availability, InputEvent, Stream, StreamEvent, availability, shift_down, unavailable_message, watch_input,
-};
+pub use openarc_native::intelligence::{InputEvent, StreamEvent, shift_down, watch_input};
+
+use crate::ui::settings::{prefs, strings::t};
+
+/// Which model Max uses on the Mac (`apple` or `chatGPT`); Windows and Linux have only ChatGPT.
+pub const PROVIDER_KEY: &str = "browser.settings.maxProvider";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Provider {
+    /// Apple Intelligence, on this Mac.
+    Apple,
+    /// The person's ChatGPT plan.
+    ChatGPT,
+}
+
+/// The model Max uses now.
+pub fn provider() -> Provider {
+    if !cfg!(target_os = "macos") {
+        return Provider::ChatGPT;
+    }
+    match prefs::choice(PROVIDER_KEY, &["apple", "chatGPT"], "apple") {
+        "chatGPT" => Provider::ChatGPT,
+        _ => Provider::Apple,
+    }
+}
+
+pub fn set_provider(provider: Provider) {
+    prefs::set_text(PROVIDER_KEY, Some(if provider == Provider::ChatGPT { "chatGPT" } else { "apple" }));
+}
+
+/// Whether the model can answer now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Availability {
+    Available,
+    /// Apple Intelligence is off in System Settings.
+    NotEnabled,
+    /// Apple Intelligence is still downloading or getting ready.
+    NotReady,
+    /// This Mac cannot run Apple Intelligence.
+    NotEligible,
+    /// No Apple Intelligence here: a shell outside the Mac app.
+    Unsupported,
+    /// ChatGPT: nobody signed in.
+    SignedOut,
+}
+
+/// Whether the chosen model can answer now; asked each time, as Apple Intelligence or the sign-in can change
+/// meanwhile.
+pub fn availability() -> Availability {
+    use openarc_native::intelligence::Availability as Apple;
+    match provider() {
+        Provider::ChatGPT if chatgpt::signed_in() => Availability::Available,
+        Provider::ChatGPT => Availability::SignedOut,
+        Provider::Apple => match openarc_native::intelligence::availability() {
+            Apple::Available => Availability::Available,
+            Apple::NotEnabled => Availability::NotEnabled,
+            Apple::NotReady => Availability::NotReady,
+            Apple::NotEligible => Availability::NotEligible,
+            Apple::Unsupported => Availability::Unsupported,
+        },
+    }
+}
 
 /// The model is there and ready.
 pub fn is_available() -> bool {
-    availability().is_available()
+    availability() == Availability::Available
 }
 
-/// Runs `task` and waits for its answer, off the main thread (which delivers it): the answer, or why there is none.
+/// What Settings and the sheets say while the model cannot run; `None` while it can.
+pub fn unavailable_message() -> Option<String> {
+    match availability() {
+        Availability::Available => None,
+        Availability::SignedOut => Some(t("browser.max.chatgpt.signed_out")),
+        Availability::Unsupported => Some(t("browser.max.unavailable.not_eligible")),
+        _ => openarc_native::intelligence::unavailable_message(),
+    }
+}
+
+/// Whether what the model reads stays on this computer: incognito windows send nothing anywhere else.
+pub fn stays_on_device() -> bool {
+    provider() == Provider::Apple
+}
+
+/// The text of `key` in the words of the model in use: `key.chatgpt` beside it names ChatGPT instead of Apple
+/// Intelligence.
+pub fn text(key: &str) -> String {
+    if provider() == Provider::ChatGPT {
+        let chatgpt = format!("{key}.chatgpt");
+        let text = t(&chatgpt);
+        if text != chatgpt {
+            return text;
+        }
+    }
+    t(key)
+}
+
+/// The model ChatGPT tasks use, once one was chosen; for the checks' control file.
+pub fn chosen_model() -> Option<String> {
+    (provider() == Provider::ChatGPT).then(chatgpt::chosen_model).flatten()
+}
+
+/// The last summary Summarize wrote in full, for the checks' control file.
+pub fn last_summary() -> Option<String> {
+    LAST_SUMMARY.lock().ok().and_then(|summary| summary.clone())
+}
+
+static LAST_SUMMARY: Mutex<Option<String>> = Mutex::new(None);
+
+/// Runs `task` and waits for its answer: the answer, or why there is none. It blocks: run it off the main thread
+/// (which delivers Apple Intelligence's answer).
 pub fn ask_blocking(task: &str, request: &Value) -> Result<Value, Option<String>> {
+    if provider() == Provider::ChatGPT {
+        return chatgpt::run(task, request);
+    }
     let answer = openarc_native::intelligence::run_blocking(task, &request.to_string())?;
     serde_json::from_str(&answer).map_err(|_| None)
 }
 
 /// Runs `task`; the answer, or why there is none, comes on the main thread.
 pub async fn ask(task: &str, request: &Value) -> Result<Value, Option<String>> {
+    if provider() == Provider::ChatGPT {
+        let (sender, receiver) = async_channel::bounded(1);
+        let (task, request) = (task.to_owned(), request.clone());
+        std::thread::spawn(move || {
+            let _ = sender.try_send(chatgpt::run(&task, &request));
+        });
+        return receiver.recv().await.unwrap_or(Err(None));
+    }
     let (sender, receiver) = async_channel::bounded(1);
     openarc_native::intelligence::run(task, &request.to_string(), move |answer| {
         let _ = sender.try_send(answer);
@@ -30,10 +154,57 @@ pub async fn ask(task: &str, request: &Value) -> Result<Value, Option<String>> {
     serde_json::from_str(&answer).map_err(|_| None)
 }
 
+/// A streamed answer; dropping it stops the model.
+pub struct Stream {
+    _apple: Option<openarc_native::intelligence::Stream>,
+    stopped: Option<Arc<AtomicBool>>,
+}
+
+impl Drop for Stream {
+    fn drop(&mut self) {
+        if let Some(stopped) = &self.stopped {
+            stopped.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+/// Streams the text `task` writes for `request` to `event`, on the main thread: `Partial`s, then one `Finished`.
+/// `None` where there is no model. Call it on the main thread.
+fn stream(task: &str, request: Value, mut event: impl FnMut(StreamEvent) + 'static, cx: &App) -> Option<Stream> {
+    if provider() == Provider::Apple {
+        let apple = openarc_native::intelligence::stream(task, &request.to_string(), event)?;
+        return Some(Stream { _apple: Some(apple), stopped: None });
+    }
+    if !chatgpt::signed_in() {
+        return None;
+    }
+    let stopped = Arc::new(AtomicBool::new(false));
+    let (sender, receiver) = async_channel::unbounded::<StreamEvent>();
+    {
+        let (task, stopped) = (task.to_owned(), stopped.clone());
+        std::thread::spawn(move || chatgpt::stream(&task, &request, &stopped, &sender));
+    }
+    let shown = stopped.clone();
+    cx.spawn(async move |_| {
+        while let Ok(next) = receiver.recv().await {
+            if shown.load(Ordering::Relaxed) {
+                break;
+            }
+            let finished = matches!(next, StreamEvent::Finished(_));
+            event(next);
+            if finished {
+                break;
+            }
+        }
+    })
+    .detach();
+    Some(Stream { _apple: None, stopped: Some(stopped) })
+}
+
 /// Notify Me: what to tell the person about a watched page whose text changed, or `None` when what they wait for did
 /// not happen. Without the model any change is told. It blocks: run it off the main thread.
 pub fn page_watch_verdict(condition: &str, previous: &str, current: &str) -> Option<String> {
-    if availability() == Availability::Unsupported {
+    if !is_available() {
         return Some(crate::page_watches::CHANGED.to_owned());
     }
     let request = serde_json::json!({ "condition": condition, "previous": previous, "current": current });
@@ -42,7 +213,7 @@ pub fn page_watch_verdict(condition: &str, previous: &str, current: &str) -> Opt
         .and_then(|answer| answer.get("message").and_then(Value::as_str).map(str::to_owned))
 }
 
-/// A Boost Apple Intelligence wrote.
+/// A Boost the model wrote.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WrittenBoost {
     pub name: String,
@@ -52,23 +223,43 @@ pub struct WrittenBoost {
 
 /// New Boost from Description: the Boost for `request` on `host`, from the page's outline.
 pub async fn write_boost(request: &str, host: &str, outline: Option<String>) -> Result<WrittenBoost, Option<String>> {
-    let answer =
-        ask("boost", &serde_json::json!({ "request": request, "host": host, "outline": outline })).await?;
+    let answer = ask("boost", &serde_json::json!({ "request": request, "host": host, "outline": outline })).await?;
     let text = |key: &str| answer.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
     Ok(WrittenBoost { name: text("name"), css: text("css"), java_script: text("javaScript") })
 }
 
-/// The script New Boost from Description reads the page's outline with.
+/// The script New Boost from Description reads the page's outline with, as the Mac app runs it.
 pub fn boost_outline_script() -> Option<String> {
-    openarc_native::intelligence::script("boostOutline")
+    match provider() {
+        Provider::Apple => openarc_native::intelligence::script("boostOutline"),
+        Provider::ChatGPT => Some(openarc_core::max_chatgpt::BOOST_OUTLINE_SCRIPT.to_owned()),
+    }
 }
 
 /// Streams the summary of a page's `text` (Summarize). Call it on the main thread.
-pub fn stream_summary(title: Option<&str>, text: &str, event: impl FnMut(StreamEvent) + 'static) -> Option<Stream> {
-    openarc_native::intelligence::stream(
+pub fn stream_summary(
+    title: Option<&str>,
+    text: &str,
+    mut event: impl FnMut(StreamEvent) + 'static,
+    cx: &App,
+) -> Option<Stream> {
+    let mut written = String::new();
+    stream(
         "summary",
-        &serde_json::json!({ "title": title, "text": text }).to_string(),
-        event,
+        serde_json::json!({ "title": title, "text": text }),
+        move |next| {
+            match &next {
+                StreamEvent::Partial(text) => written.clone_from(text),
+                StreamEvent::Finished(None) => {
+                    if let Ok(mut summary) = LAST_SUMMARY.lock() {
+                        *summary = Some(written.clone());
+                    }
+                }
+                StreamEvent::Finished(Some(_)) => {}
+            }
+            event(next);
+        },
+        cx,
     )
 }
 
@@ -78,17 +269,14 @@ pub fn stream_page_answer(
     title: Option<&str>,
     text: &str,
     event: impl FnMut(StreamEvent) + 'static,
+    cx: &App,
 ) -> Option<Stream> {
-    openarc_native::intelligence::stream(
-        "askOnPage",
-        &serde_json::json!({ "question": question, "title": title, "text": text }).to_string(),
-        event,
-    )
+    stream("askOnPage", serde_json::json!({ "question": question, "title": title, "text": text }), event, cx)
 }
 
 /// The Mac app's message for a task that failed without one of its own.
 pub fn failure_message() -> String {
-    crate::ui::settings::strings::t("browser.max.answer.failed")
+    text("browser.max.answer.failed")
 }
 
 /// Tidy Tabs: headings for Today tabs, each a name and the places of its tabs in `tabs` (title, host).

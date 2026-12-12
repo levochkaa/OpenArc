@@ -1,11 +1,14 @@
-//! Max: the Apple Intelligence features, one switch each, with Turn On All, future features and the command bar's
-//! Ask row (`BrowserMaxSettingsViewController`); while Apple Intelligence cannot run them a note says why, with a way
-//! to turn it on. The switches keep the choice both interfaces read.
+//! Max: the features, one switch each, with Turn On All, future features and the command bar's Ask row
+//! (`BrowserMaxSettingsViewController`). On the Mac they run on Apple Intelligence, or on the person's ChatGPT plan
+//! when the Model choice says so; Windows and Linux use the ChatGPT plan (`crate::intelligence`). While the model
+//! cannot run them a note says why, with a way to turn it on: Open System Settings, or Sign in with OpenAI through the
+//! chat's sign-in. The switches keep the choice both interfaces read.
 
-use gpui::{AnyElement, Context, FontWeight, Rgba, Window, div, prelude::*, px, svg};
+use gpui::{AnyElement, App, Context, FontWeight, Rgba, Window, div, prelude::*, px, svg};
 use openarc_core::preferences::CoreMaxSettings;
 
 use super::{SettingsWindow, controls, controls::Colors, prefs, prefs::key, refresh, t, tf};
+use crate::intelligence::{self, Provider};
 
 /// `BrowserMaxFeature`: stored name, title key and the symbol on its picture.
 const FEATURES: [(&str, &str, &str); 6] = [
@@ -36,6 +39,14 @@ pub fn feature_enabled(name: &str) -> bool {
     settings().enabled_features.iter().any(|enabled| enabled == name)
 }
 
+/// Turns on exactly these Max features, by their stored names, as their switches would (for the checks).
+pub fn set_features(names: &[&str]) {
+    let mut settings = settings();
+    settings.enabled_features =
+        FEATURES.iter().map(|(name, ..)| *name).filter(|name| names.contains(name)).map(str::to_owned).collect();
+    save(settings);
+}
+
 fn save(settings: CoreMaxSettings) {
     let data = openarc_core::preferences::max_settings_write(settings);
     prefs::set_data(key::MAX, Some(&data));
@@ -44,8 +55,8 @@ fn save(settings: CoreMaxSettings) {
 pub(super) fn render(
     view: &mut SettingsWindow,
     colors: &Colors,
-    _window: &mut Window,
-    _cx: &mut Context<SettingsWindow>,
+    window: &mut Window,
+    cx: &mut Context<SettingsWindow>,
 ) -> Vec<AnyElement> {
     let current = settings();
     let all_enabled = FEATURES.iter().all(|(name, ..)| current.enabled_features.iter().any(|enabled| enabled == name));
@@ -151,18 +162,21 @@ pub(super) fn render(
             .pl(px(4.))
             .pr(px(8.))
             .py(px(2.))
-            .child(controls::text(t("browser.max.intro"), 13., FontWeight::NORMAL, colors.label))
+            .child(controls::text(intelligence::text("browser.max.intro"), 13., FontWeight::NORMAL, colors.label))
             .into_any_element(),
     ]
     .into_iter()
-    .chain(availability_note(colors))
+    .chain(availability_note(colors, cx))
     .chain([
         controls::card(
-            vec![
-                row(enable_label, turn_on_all, 28.).into_any_element(),
-                row(controls::title_detail(t("browser.max.future_features"), None, colors), future, SWITCH_HEIGHT)
-                    .into_any_element(),
-            ],
+            provider_row(colors, window)
+                .into_iter()
+                .chain([
+                    row(enable_label, turn_on_all, 28.).into_any_element(),
+                    row(controls::title_detail(t("browser.max.future_features"), None, colors), future, SWITCH_HEIGHT)
+                        .into_any_element(),
+                ])
+                .collect(),
             colors,
         )
         .into_any_element(),
@@ -171,7 +185,7 @@ pub(super) fn render(
             .px(px(24.))
             .py(px(4.))
             .text_center()
-            .child(controls::text(t("browser.max.privacy"), 12., FontWeight::NORMAL, colors.secondary))
+            .child(controls::text(intelligence::text("browser.max.privacy"), 12., FontWeight::NORMAL, colors.secondary))
             .into_any_element(),
         controls::card(
             vec![feature_row(
@@ -195,18 +209,49 @@ pub(super) fn render(
     .collect()
 }
 
-/// What Settings says where there is no Apple Intelligence at all (Windows, Linux).
-const UNSUPPORTED: &str = "Max needs Apple Intelligence, which this computer doesn't have.";
+/// The Mac's choice of model: Apple Intelligence, or the ChatGPT plan. Windows and Linux have only the plan.
+fn provider_row(colors: &Colors, window: &Window) -> Option<AnyElement> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    let chatgpt = intelligence::provider() == Provider::ChatGPT;
+    let popup = controls::popup(
+        "browser.settings.max.provider",
+        t("browser.max.provider"),
+        vec![t("browser.max.provider.apple"), t("browser.max.provider.chatgpt")],
+        Some(usize::from(chatgpt)),
+        true,
+        colors,
+        window,
+        |index, _, cx| {
+            intelligence::set_provider(if index == 1 { Provider::ChatGPT } else { Provider::Apple });
+            refresh(cx);
+        },
+    );
+    Some(
+        row(
+            controls::title_detail(t("browser.max.provider"), Some(t("browser.max.provider.detail")), colors),
+            popup,
+            controls::CONTROL_HEIGHT,
+        )
+        .into_any_element(),
+    )
+}
 
-/// Shown while Apple Intelligence cannot run the features (`availabilityNote`): a warning, why, and Open System
-/// Settings while it is only turned off.
-fn availability_note(colors: &Colors) -> Option<AnyElement> {
-    use crate::intelligence::{self, Availability};
+/// Shown while the model cannot run the features (`availabilityNote`): a warning, why, and Open System Settings while
+/// Apple Intelligence is only turned off, or Sign in with OpenAI while nobody signed in for ChatGPT. Signed in, it
+/// names the account the features run on.
+fn availability_note(colors: &Colors, cx: &App) -> Option<AnyElement> {
+    use crate::intelligence::Availability;
     let availability = intelligence::availability();
-    let message = match availability {
-        Availability::Available => return None,
-        Availability::Unsupported => UNSUPPORTED.to_owned(),
-        _ => intelligence::unavailable_message().unwrap_or_else(|| t("browser.max.unavailable.not_eligible")),
+    if availability == Availability::Available {
+        return (intelligence::provider() == Provider::ChatGPT).then(|| account_note(colors));
+    }
+    let signing_in = availability == Availability::SignedOut && crate::chat::signing_in(cx);
+    let message = if signing_in {
+        t("browser.max.chatgpt.signing_in")
+    } else {
+        intelligence::unavailable_message().unwrap_or_else(|| t("browser.max.unavailable.not_eligible"))
     };
     // `NSColor.systemOrange`.
     let orange = if colors.dark {
@@ -234,6 +279,22 @@ fn availability_note(colors: &Colors) -> Option<AnyElement> {
             .flex_none(),
         );
     }
+    if availability == Availability::SignedOut {
+        row = row.child(
+            controls::button(
+                "browser.settings.max.sign-in",
+                t("browser.max.chatgpt.sign_in"),
+                !signing_in,
+                colors,
+                |_, cx| {
+                    // The Mac app's chats serve the sign-in there once the chat is set up.
+                    crate::ui::chat::available(cx);
+                    crate::ui::chat::command("signIn", cx);
+                },
+            )
+            .flex_none(),
+        );
+    }
     Some(
         div()
             .id("browser.settings.max.availability")
@@ -248,6 +309,24 @@ fn availability_note(colors: &Colors) -> Option<AnyElement> {
             .child(row)
             .into_any_element(),
     )
+}
+
+/// The ChatGPT account the features run on.
+fn account_note(colors: &Colors) -> AnyElement {
+    let message = match crate::chat::files().account().and_then(|account| account.email) {
+        Some(email) => tf("browser.max.chatgpt.account", &[&email]),
+        None => t("browser.max.chatgpt.account_unnamed"),
+    };
+    div()
+        .id("browser.settings.max.account")
+        .accessibility_id("browser.settings.max.account")
+        .w_full()
+        .rounded(px(controls::CARD_RADIUS))
+        .bg(colors.card_fill)
+        .px(px(14.))
+        .py(px(10.))
+        .child(controls::text(message, 12., FontWeight::NORMAL, colors.secondary))
+        .into_any_element()
 }
 
 /// A switch's height, which its row keeps 6 pt above and below at least.

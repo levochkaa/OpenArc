@@ -321,6 +321,7 @@ def scenario(driver: Driver) -> list[Step]:
         *easel_steps(driver),
         *(ladybird_steps(driver, open_location, find) if getattr(driver, "ladybird", False) else []),
         *chat_steps(driver),
+        *max_steps(driver),
     ]
 
 
@@ -339,6 +340,10 @@ CHAT_MODELS = {"providers": {"stub": {
     "models": [{"id": "stub-model", "name": "Stub Model"}],
 }}}
 CHAT_SETTINGS = {"defaultProvider": "stub", "defaultModel": "stub-model", "defaultThinkingLevel": "off"}
+# Max's tasks go to the stand-in's Responses API (`OPENARC_MAX_OPENAI_URL`) with the chat's sign-in.
+MAX_OPENAI_URL = f"http://127.0.0.1:{CHAT_STUB_PORT}/v1"
+# The fixture's pages Tidy Tabs sorts: three of cooking, three of travel.
+MAX_PAGES = ["pasta", "ramen", "sourdough", "lisbon", "kyoto", "reykjavik"]
 
 
 def chat_steps(driver: Driver) -> list[Step]:
@@ -448,6 +453,55 @@ def chat_steps(driver: Driver) -> list[Step]:
         # A command asks the person first: a card with the extension's three answers.
         ("chat-question", ask, asked),
         ("chat-hide", press("action openarc::ToggleChat"), dict(chat_shown=False)),
+    ]
+
+
+def max_steps(driver: Driver) -> list[Step]:
+    """Max on the ChatGPT plan (docs/max.md), after the chat's sign-in: Tidy Tabs sorts six Today tabs under the
+    stand-in's headings, on the lightest model of the plan's list at low reasoning (the stand-in refuses any other),
+    and Summarize streams the stand-in's summary into Reader without its lead-in."""
+    site = driver.site
+
+    def max_state(state: dict) -> dict:
+        return state.get("max") or {}
+
+    def tidy():
+        driver.command("max-features tidyTabs")
+        for page in MAX_PAGES:
+            driver.take_keyboard()
+            driver.command("action openarc::NewTab")
+            time.sleep(1.0)
+            driver.type_text(f"http://{site}/max/{page}.html")
+            driver.key("Return")
+            time.sleep(1.5)
+        time.sleep(2)
+        driver.command("action openarc::TidyTodayTabs")
+        wait(lambda: len(max_state(driver.state()).get("groups") or []) >= 2, 30)
+
+    def tidied(state: dict) -> list[str]:
+        problems = []
+        groups = max_state(state).get("groups") or []
+        if not {"Cooking", "Travel"} <= set(groups):
+            problems.append(f"the headings are {groups!r}")
+        if max_state(state).get("model") != "gpt-6-luna":
+            problems.append(f"the model is {max_state(state).get('model')!r}")
+        return problems
+
+    def summarize():
+        driver.command("press-tab A Week in Kyoto")
+        time.sleep(2)
+        driver.command("action openarc::SummarizePage")
+        wait(lambda: str(max_state(driver.state()).get("summary") or "").startswith("Parity summary"), 30)
+
+    return [
+        ("max-signed-in", lambda: None,
+         dict(max=lambda value: (value or {}).get("provider") == "chatgpt" and (value or {}).get("available") is True)),
+        ("max-tidy-tabs", tidy, tidied),
+        ("max-summary", summarize,
+         dict(max=lambda value: str((value or {}).get("summary") or "").startswith("Parity summary: "),
+              shown=lambda title: (title or "").startswith("A Week in Kyoto"))),
+        ("max-done", lambda: (driver.command("action openarc::ToggleReader"), driver.command("max-features ")),
+         dict(max=lambda value: (value or {}).get("available") is True)),
     ]
 
 

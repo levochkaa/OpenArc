@@ -35,6 +35,8 @@ Dictation Language is Automatic (the system's language for macOS; Whisper recogn
 2. OpenAI's page asks the person to connect "OpenArc" and to let it use their plan's limits, then sends the tab to `http://127.0.0.1:1455/auth/callback` with the code and the client it registered. OpenArc listens there only during a sign-in; another sign-in holding the port, such as the Codex app's, is reported.
 3. The code, the verifier and the issued client ID go to `https://auth.openai.com/api/accounts/oauth/token`. The answer must grant `chatgpt.tokens.use.direct`. The sign-in tab closes and the tab shown before it shows again.
 
+Max's tasks on Windows and Linux (and on the Mac when Settings › Max picks ChatGPT) use the same sign-in: the GPUI shell reads the access token from `auth.json` and renews it there with the refresh token when it expired ([max.md](max.md)).
+
 The tokens are written to the agent's `auth.json` under `openai`, as pi stores its own sign-in (`type: oauth`, `access`, `refresh`, `expires` three minutes early, `clientId`, `scopes`), under the lock directory pi uses (`auth.json.lock`). The agent renews the token itself. The account's email, read from the ID token's claims, goes to `account.json` for Settings. Sign Out removes only the `openai` entry.
 
 ## The agent

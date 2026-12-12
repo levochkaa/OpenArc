@@ -140,18 +140,29 @@ pub fn enabled() -> bool {
     !cfg!(target_os = "macos") || std::env::var_os("OPENARC_GPUI_CHAT").is_some_and(|value| value == "1")
 }
 
+/// The chat's folder and where its agent is installed. A check's copy keeps everything of the chat in a folder of its
+/// own (`OPENARC_CHAT_ROOT`).
+fn folders() -> (PathBuf, PathBuf) {
+    let suffix = crate::session::runtime_suffix(crate::launch::args());
+    let places = Places::current();
+    match std::env::var_os("OPENARC_CHAT_ROOT").filter(|root| !root.is_empty()) {
+        Some(root) => (PathBuf::from(&root).join("Chat"), PathBuf::from(root).join("ChatAgent")),
+        None => (ChatFiles::root_for(&places, os(), suffix.as_deref()), ChatFiles::agent_root_for(&places, os())),
+    }
+}
+
+/// The chat's files, wherever the chats serve from: Max reads its sign-in there, on the Mac the AppKit interface's
+/// (the same folder).
+pub fn files() -> ChatFiles {
+    ChatFiles::new(folders().0)
+}
+
 /// Sets the chats up, once, at launch.
 pub fn install(cx: &mut App) {
     if cx.has_global::<Chats>() {
         return;
     }
-    let suffix = crate::session::runtime_suffix(crate::launch::args());
-    let places = Places::current();
-    // A check's copy keeps everything of the chat in a folder of its own.
-    let (root, agent_root) = match std::env::var_os("OPENARC_CHAT_ROOT").filter(|root| !root.is_empty()) {
-        Some(root) => (PathBuf::from(&root).join("Chat"), PathBuf::from(root).join("ChatAgent")),
-        None => (ChatFiles::root_for(&places, os(), suffix.as_deref()), ChatFiles::agent_root_for(&places, os())),
-    };
+    let (root, agent_root) = folders();
     let files = ChatFiles::new(root);
     let release = release::current(os(), std::env::consts::ARCH);
     let installed = release.as_ref().is_some_and(|release| release.is_installed(&agent_root));
@@ -752,7 +763,7 @@ pub fn reset_shown_models(cx: &mut App) {
 // MARK: - Sign in with ChatGPT
 
 /// The token endpoint: OpenAI's, or `OPENARC_CHAT_TOKEN_URL` for a check against a stand-in.
-fn token_url() -> String {
+pub(crate) fn token_url() -> String {
     std::env::var("OPENARC_CHAT_TOKEN_URL")
         .ok()
         .filter(|url| !url.is_empty())
@@ -872,6 +883,11 @@ fn failure_text(failure: &Failure) -> String {
         Failure::PortInUse => t("browser.chat.sign_in_port_in_use"),
         Failure::Unreachable => "OpenAI did not answer.".to_owned(),
     }
+}
+
+/// Whether a sign-in waits for the person on OpenAI's page.
+pub fn signing_in(cx: &App) -> bool {
+    chats(cx).is_some_and(|chats| chats.account == Account::SigningIn)
 }
 
 pub fn cancel_sign_in(cx: &mut App) {

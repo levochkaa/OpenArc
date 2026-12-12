@@ -197,6 +197,222 @@ pub fn request(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&
     }
 }
 
+/// Sends an HTTP request and hands its answer to `chunk` as it arrives, with the answer's status: an answer that
+/// streams (server-sent events) is read while it comes. `chunk` stops the transfer by answering false. No limit on the
+/// whole transfer but 60 s without a byte. Answers the final status, or why no answer came. Call it off the main
+/// thread.
+#[cfg(windows)]
+pub fn stream_request(
+    method: &str,
+    url: &str,
+    headers: &[(&str, &str)],
+    body: Option<&[u8]>,
+    chunk: &mut dyn FnMut(u16, &[u8]) -> bool,
+) -> Result<u16, String> {
+    use std::ffi::c_void;
+
+    use windows_sys::Win32::Networking::WinHttp::*;
+
+    fn wide(text: &str) -> Vec<u16> {
+        text.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+    struct Handle(*mut c_void);
+    impl Drop for Handle {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                // SAFETY: a handle WinHTTP returned, closed once.
+                unsafe { WinHttpCloseHandle(self.0) };
+            }
+        }
+    }
+    let failed = || format!("WinHTTP error {}", std::io::Error::last_os_error());
+    let address = wide(url);
+    let mut parts = URL_COMPONENTS {
+        dwStructSize: std::mem::size_of::<URL_COMPONENTS>() as u32,
+        dwHostNameLength: u32::MAX,
+        dwUrlPathLength: u32::MAX,
+        dwExtraInfoLength: u32::MAX,
+        dwSchemeLength: u32::MAX,
+        ..Default::default()
+    };
+    // SAFETY: a NUL-terminated wide string and a sized structure; the parts point into `address`.
+    if unsafe { WinHttpCrackUrl(address.as_ptr(), 0, 0, &mut parts) } == 0 {
+        return Err(failed());
+    }
+    let slice = |pointer: *mut u16, length: u32| -> Vec<u16> {
+        if pointer.is_null() {
+            return vec![0];
+        }
+        // SAFETY: WinHTTP's part of `address`, `length` characters long.
+        let mut part = unsafe { std::slice::from_raw_parts(pointer, length as usize) }.to_vec();
+        part.push(0);
+        part
+    };
+    let host = slice(parts.lpszHostName, parts.dwHostNameLength);
+    let mut path = slice(parts.lpszUrlPath, parts.dwUrlPathLength);
+    path.pop();
+    path.extend(slice(parts.lpszExtraInfo, parts.dwExtraInfoLength));
+    if path.len() == 1 {
+        path = wide("/");
+    }
+    let secure = parts.nScheme == 2;
+    let agent = wide("OpenArc");
+    let verb = wide(method);
+    // SAFETY: valid wide strings; every handle closes as it goes out of scope.
+    unsafe {
+        let session = Handle(WinHttpOpen(
+            agent.as_ptr(),
+            WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+            std::ptr::null(),
+            std::ptr::null(),
+            0,
+        ));
+        if session.0.is_null() {
+            return Err(failed());
+        }
+        let timeout = CONNECT_TIMEOUT_SECONDS * 1000;
+        WinHttpSetTimeouts(session.0, timeout, timeout, 60_000, 60_000);
+        let decompression = WINHTTP_DECOMPRESSION_FLAG_GZIP | WINHTTP_DECOMPRESSION_FLAG_DEFLATE;
+        WinHttpSetOption(
+            session.0,
+            WINHTTP_OPTION_DECOMPRESSION,
+            (&decompression as *const u32).cast(),
+            std::mem::size_of::<u32>() as u32,
+        );
+        let connection = Handle(WinHttpConnect(session.0, host.as_ptr(), parts.nPort, 0));
+        if connection.0.is_null() {
+            return Err(failed());
+        }
+        let request = Handle(WinHttpOpenRequest(
+            connection.0,
+            verb.as_ptr(),
+            path.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            std::ptr::null(),
+            if secure { WINHTTP_FLAG_SECURE } else { 0 },
+        ));
+        if request.0.is_null() {
+            return Err(failed());
+        }
+        let lines: String = headers.iter().map(|(name, value)| format!("{name}: {value}\r\n")).collect();
+        let lines = wide(&lines);
+        let (data, length) = body.map_or((std::ptr::null(), 0), |body| (body.as_ptr().cast(), body.len() as u32));
+        if WinHttpSendRequest(request.0, lines.as_ptr(), u32::MAX, data, length, length, 0) == 0
+            || WinHttpReceiveResponse(request.0, std::ptr::null_mut()) == 0
+        {
+            return Err(failed());
+        }
+        let mut status = 0u32;
+        let mut size = std::mem::size_of::<u32>() as u32;
+        if WinHttpQueryHeaders(
+            request.0,
+            WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+            std::ptr::null(),
+            (&mut status as *mut u32).cast(),
+            &mut size,
+            std::ptr::null_mut(),
+        ) == 0
+        {
+            return Err(failed());
+        }
+        let mut buffer = vec![0u8; 1 << 14];
+        loop {
+            let mut read = 0u32;
+            if WinHttpReadData(request.0, buffer.as_mut_ptr().cast(), buffer.len() as u32, &mut read) == 0 {
+                return Err(failed());
+            }
+            if read == 0 {
+                break;
+            }
+            if !chunk(status as u16, &buffer[..read as usize]) {
+                return Err("cancelled".into());
+            }
+        }
+        Ok(status as u16)
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub fn stream_request(
+    method: &str,
+    url: &str,
+    headers: &[(&str, &str)],
+    body: Option<&[u8]>,
+    chunk: &mut dyn FnMut(u16, &[u8]) -> bool,
+) -> Result<u16, String> {
+    use std::ffi::{CString, c_char, c_long, c_void};
+
+    struct Sink<'a> {
+        chunk: &'a mut dyn FnMut(u16, &[u8]) -> bool,
+        curl: &'static curl::Curl,
+        handle: *mut c_void,
+        stopped: bool,
+    }
+
+    extern "C" fn write(data: *const c_char, size: usize, count: usize, sink: *mut c_void) -> usize {
+        let length = size * count;
+        // SAFETY: libcurl hands `length` readable bytes and the `Sink` given as its write data; the status is read
+        // from the handle the sink names, which libcurl knows once the headers are in.
+        let sink = unsafe { &mut *sink.cast::<Sink>() };
+        let bytes = unsafe { std::slice::from_raw_parts(data.cast::<u8>(), length) };
+        let mut status: c_long = 0;
+        unsafe { (sink.curl.easy_getinfo)(sink.handle, curl::INFO_RESPONSE_CODE, &mut status as *mut c_long) };
+        if (sink.chunk)(status as u16, bytes) {
+            length
+        } else {
+            sink.stopped = true;
+            // Fewer bytes than handed ends the transfer.
+            0
+        }
+    }
+
+    let curl = curl::library().ok_or("no libcurl")?;
+    let [Ok(method), Ok(url)] = [method, url].map(CString::new) else { return Err("invalid request".into()) };
+    let lines: Vec<CString> =
+        headers.iter().filter_map(|(name, value)| CString::new(format!("{name}: {value}")).ok()).collect();
+    // SAFETY: the functions come from libcurl with their documented signatures; every option's value outlives
+    // `perform`, and the handle and header list are freed after it.
+    unsafe {
+        let handle = (curl.easy_init)();
+        if handle.is_null() {
+            return Err("no curl handle".into());
+        }
+        let mut sink = Sink { chunk, curl, handle, stopped: false };
+        let mut list: *mut c_void = std::ptr::null_mut();
+        for line in &lines {
+            list = (curl.slist_append)(list, line.as_ptr());
+        }
+        let set = curl.easy_setopt;
+        set(handle, curl::OPT_URL, url.as_ptr());
+        set(handle, curl::OPT_CUSTOMREQUEST, method.as_ptr());
+        set(handle, curl::OPT_HTTPHEADER, list);
+        set(handle, curl::OPT_NOSIGNAL, 1 as c_long);
+        set(handle, curl::OPT_CONNECTTIMEOUT, CONNECT_TIMEOUT_SECONDS as c_long);
+        set(handle, curl::OPT_LOW_SPEED_LIMIT, 1 as c_long);
+        set(handle, curl::OPT_LOW_SPEED_TIME, 60 as c_long);
+        set(handle, curl::OPT_ACCEPT_ENCODING, c"".as_ptr());
+        set(handle, curl::OPT_USERAGENT, c"OpenArc".as_ptr());
+        set(handle, curl::OPT_WRITEFUNCTION, write as extern "C" fn(*const c_char, usize, usize, *mut c_void) -> usize);
+        set(handle, curl::OPT_WRITEDATA, (&mut sink as *mut Sink).cast::<c_void>());
+        if let Some(body) = body {
+            set(handle, curl::OPT_POSTFIELDSIZE_LARGE, body.len() as i64);
+            set(handle, curl::OPT_POSTFIELDS, body.as_ptr());
+        }
+        let performed = (curl.easy_perform)(handle);
+        let mut status: c_long = 0;
+        (curl.easy_getinfo)(handle, curl::INFO_RESPONSE_CODE, &mut status as *mut c_long);
+        (curl.slist_free_all)(list);
+        (curl.easy_cleanup)(handle);
+        match performed {
+            0 => Ok(status as u16),
+            // CURLE_WRITE_ERROR: the sink stopped it.
+            23 if sink.stopped => Err("cancelled".into()),
+            code => Err(format!("libcurl error {code}")),
+        }
+    }
+}
+
 /// Downloads `url` into `destination`, following redirects, with no limit on the whole transfer but 60 s without a
 /// byte; `progress` hears the bytes written so far and stops the download by answering false. Answers the final
 /// status (a 2xx one with the file complete), or why no answer came. Call it off the main thread.
@@ -511,6 +727,31 @@ mod tests {
         assert!(request.starts_with("POST /v1/sync/pull?x=1 HTTP/1.1\r\n"), "{request}");
         assert!(request.contains("Authorization: Bearer token\r\n"), "{request}");
         assert!(request.ends_with(r#"{"cursor":0}"#), "{request}");
+    }
+
+    #[test]
+    fn a_streamed_answer_comes_in_pieces_with_its_status() {
+        let (url, served) = serve_once(
+            b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\ndata: one\n\ndata: two\n\n",
+        );
+        let mut received = Vec::new();
+        let mut statuses = Vec::new();
+        let status = super::stream_request(
+            "POST",
+            &url,
+            &[("Content-Type", "application/json")],
+            Some(b"{}"),
+            &mut |status, bytes| {
+                statuses.push(status);
+                received.extend_from_slice(bytes);
+                true
+            },
+        );
+        assert_eq!(status, Ok(200));
+        assert_eq!(received, b"data: one\n\ndata: two\n\n");
+        assert!(statuses.iter().all(|status| *status == 200));
+        let request = String::from_utf8(served.join().unwrap()).unwrap();
+        assert!(request.starts_with("POST /v1/sync/pull?x=1 HTTP/1.1\r\n"), "{request}");
     }
 
     #[test]

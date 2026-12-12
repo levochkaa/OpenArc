@@ -267,6 +267,13 @@ impl BrowserWindow {
                 crate::ui::window::windows::redraw_all(cx);
                 "ok".to_owned()
             }
+            // `max-features <name,…>`: the Max features Settings ▸ Max has on (`tidyTabs`, …; empty for none).
+            "max-features" => {
+                let names: Vec<&str> = argument.split(',').map(str::trim).filter(|name| !name.is_empty()).collect();
+                crate::ui::settings::set_max_features(&names);
+                cx.notify();
+                "ok".to_owned()
+            }
             // `pref-flag <key> <0|1>`: a switch as Settings would turn it (agent access, for one).
             "pref-flag" => match argument.rsplit_once(' ') {
                 Some((key, value @ ("0" | "1"))) => {
@@ -534,6 +541,27 @@ impl BrowserWindow {
             crate::chat::describe(self.chat_panel_chat(), cx),
             optional(self.chat_field_text(cx)),
             self.chat_page_count(cx),
+        );
+        // Max: the model in use and whether it answers, the shown Space's Today headings, and the last summary.
+        let space_id = &space.id;
+        let groups: Vec<String> = self
+            .session
+            .today_groups()
+            .iter()
+            .filter(|group| group.space_id == *space_id && group.is_folder != Some(true))
+            .map(|group| text(&group.title))
+            .collect();
+        let extras = format!(
+            "{extras},\"max\":{{\"provider\":{},\"available\":{},\"model\":{},\"groups\":[{}],\"summary\":{}}}",
+            text(if crate::intelligence::provider() == crate::intelligence::Provider::ChatGPT {
+                "chatgpt"
+            } else {
+                "apple"
+            }),
+            crate::intelligence::is_available(),
+            optional(crate::intelligence::chosen_model()),
+            groups.join(","),
+            optional(crate::intelligence::last_summary()),
         );
         // How many tabs of the window have their Developer Tools docked beside the page.
         let extras = format!("{extras},\"devtools_docked\":{}", self.docked_devtools_count());

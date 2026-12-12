@@ -19,8 +19,8 @@ import time
 
 import json
 
-from checks import (AUTH_PORT, CHAT_MODELS, CHAT_SETTINGS, CHAT_STUB_PORT, CHAT_TOKEN_URL, EXTENSION, FIXTURE, HERE, PAGES,
-                    SIDE_PANEL_EXTENSION, WORK, Driver, run, wait)
+from checks import (AUTH_PORT, CHAT_MODELS, CHAT_SETTINGS, CHAT_STUB_PORT, CHAT_TOKEN_URL, EXTENSION, FIXTURE, HERE,
+                    MAX_OPENAI_URL, PAGES, SIDE_PANEL_EXTENSION, WORK, Driver, run, wait)
 
 HOST = "wsl"
 REMOTE = "$HOME/openarc-desktop"
@@ -113,6 +113,7 @@ class Linux(Driver):
             "PULSE_SERVER=unix:/nonexistent "
             f"OPENARC_SHELL_CONTROL={CONTROL} DBUS_SESSION_BUS_ADDRESS=unix:path={BUS} XDG_DATA_HOME={DATA} "
             f"OPENARC_CHAT_TOKEN_URL={CHAT_TOKEN_URL} OPENARC_CHAT_ROOT={DATA}/chat "
+            f"OPENARC_MAX_OPENAI_URL={MAX_OPENAI_URL} "
             f"setsid -f ./openarc --no-activate --openarc-engine={self.engine} --runtime-suffix=parity-check "
             # Chrome loads one unpacked extension from the command line: the side panel's when its step runs.
             f"--load-extension={self.home}/openarc-desktop/"

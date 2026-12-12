@@ -326,7 +326,8 @@ impl BrowserWindow {
 
     fn describe_boost(&mut self, _: &DescribeBoost, window: &mut Window, cx: &mut Context<Self>) {
         let Some(host) = self.current_boost_host().filter(|_| self.can_describe_boost()) else { return };
-        show_boost_description_sheet(&host, window, cx);
+        let private = self.is_incognito();
+        show_boost_description_sheet(&host, private, window, cx);
     }
 
     // MARK: Handoff
@@ -601,16 +602,22 @@ pub(crate) fn show_watch_sheet<T: 'static>(url: String, title: String, window: &
 /// why and Create stays unavailable.
 pub(crate) fn show_boost_description_sheet<T: super::boosts::BoostsHost>(
     host: &str,
+    private: bool,
     window: &mut Window,
     cx: &mut Context<T>,
 ) {
     #[cfg(target_os = "macos")]
     if let Some(view) = crate::platform::native_view(window) {
         use crate::intelligence;
-        let unavailable = (!intelligence::is_available()).then(|| {
-            intelligence::unavailable_message()
-                .unwrap_or_else(|| crate::ui::settings::strings::t("browser.max.unavailable.not_eligible"))
-        });
+        // An incognito window sends its page's outline to no model off this computer.
+        let unavailable = if private && !intelligence::stays_on_device() {
+            Some(crate::ui::settings::strings::t("browser.max.chatgpt.incognito"))
+        } else {
+            (!intelligence::is_available()).then(|| {
+                intelligence::unavailable_message()
+                    .unwrap_or_else(|| crate::ui::settings::strings::t("browser.max.unavailable.not_eligible"))
+            })
+        };
         let entity = cx.entity().downgrade();
         let async_cx = window.to_async(cx);
         let site = host.to_owned();
@@ -658,7 +665,7 @@ pub(crate) fn show_boost_description_sheet<T: super::boosts::BoostsHost>(
         unsafe { openarc_native::page_tools::boost_description_sheet(view, host, unavailable.as_deref(), create) };
     }
     #[cfg(not(target_os = "macos"))]
-    let _ = (host, window, cx);
+    let _ = (host, private, window, cx);
 }
 
 /// A new watch's id, as a UUID.

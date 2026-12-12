@@ -65,7 +65,7 @@ pub fn control_down() -> Option<bool> {
     None
 }
 mod http;
-pub use http::download;
+pub use http::{download, stream_request};
 #[cfg(windows)]
 pub use windows::{reclaim_activation, take_keyboard};
 
