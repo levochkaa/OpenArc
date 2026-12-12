@@ -3,7 +3,7 @@
 //! the recorded ones.
 
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::HashMap,
     path::PathBuf,
     sync::{Arc, OnceLock},
@@ -263,7 +263,51 @@ pub fn tab_icon(page_url: &str, tab: Option<&str>) -> Option<Arc<RenderImage>> {
     if loaded && !SERVICE_FAILED.with(|failed| failed.borrow().contains(page_url)) {
         return None;
     }
-    address_icon(page_url)
+    let Some(store) = STORE.get() else { return address_icon(page_url) };
+    // Rows out of sight (another Space's page, laid out for assistive technology) ask nothing: the Mac app's rows ask
+    // as they draw.
+    if OUT_OF_SIGHT.get() {
+        return None;
+    }
+    // A page no tab of it decides shows what the Mac app's `BrowserFaviconCache` shows for an unloaded tab
+    // (`pageIconURL`): the page's own icon once it shows one or the icon service sends it, else the profile's
+    // recorded icon of the page or its site as the core first read it, a miss kept as the core keeps it. A site's
+    // icon the engine records later, from another of its pages, does not reach it.
+    if let Some(image) = icon(page_url) {
+        return Some(image);
+    }
+    if let Some(image) = RECORDED.with(|recorded| recorded.borrow().get(page_url).cloned()) {
+        return Some(image);
+    }
+    let pages = vec![page_url.to_owned()];
+    if let Some(image) = store.page_icons(pages).get(page_url).and_then(|data| decode(&data.0)) {
+        RECORDED.with(|recorded| recorded.borrow_mut().insert(page_url.to_owned(), image.clone()));
+        return Some(image);
+    }
+    if openarc_core::share::is_web_address(page_url)
+        && !SERVICE_FAILED.with(|failed| failed.borrow().contains(page_url))
+        && let Some(service) = SERVICE.get()
+        && REQUESTED.with(|requested| requested.borrow_mut().insert(page_url.to_owned()))
+    {
+        service.try_send(page_url.to_owned()).ok();
+    }
+    None
+}
+
+thread_local! {
+    /// Whether the rows drawn now are out of sight (another Space's page, laid out for assistive technology).
+    static OUT_OF_SIGHT: Cell<bool> = const { Cell::new(false) };
+    /// By page address: the recorded icon of the page or its site a row in sight read (`tab_icon`).
+    static RECORDED: RefCell<HashMap<String, Arc<RenderImage>>> = RefCell::default();
+}
+
+/// Lays out rows out of sight, such as another Space's page that assistive technology reads: their icons are asked
+/// for once they come into sight, as the Mac app's rows ask only as they draw.
+pub fn out_of_sight<R>(lay_out: impl FnOnce() -> R) -> R {
+    let before = OUT_OF_SIGHT.replace(true);
+    let result = lay_out();
+    OUT_OF_SIGHT.set(before);
+    result
 }
 
 /// The icon a row shows for an address no tab of it decides, such as a saved sign-in's site

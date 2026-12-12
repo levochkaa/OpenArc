@@ -885,7 +885,11 @@ impl BrowserWindow {
             if distance.abs() >= 1. && !lays_out_all {
                 continue;
             }
-            let page = self.render_space_page(space, theme, window, cx);
+            let page = if distance.abs() >= 1. {
+                crate::ui::favicons::out_of_sight(|| self.render_space_page(space, theme, window, cx))
+            } else {
+                self.render_space_page(space, theme, window, cx)
+            };
             pager = pager.child(
                 div().absolute().top(px(0.)).bottom(px(0.)).left(inset + stride * distance).w(width).child(page),
             );
