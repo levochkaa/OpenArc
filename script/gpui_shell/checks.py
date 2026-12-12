@@ -14,6 +14,7 @@ its tabs, and the renderers run sandboxed.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import time
@@ -321,8 +322,10 @@ def scenario(driver: Driver) -> list[Step]:
         # After an update (a launch after 0.5.11): the "See what's new" card above the dock; its press opens the
         # release notes at this version's anchor in a new tab and takes the card away.
         ("whats-new-card", press("whats-new-launch 0.5.11"), dict(whats_new=lambda version: bool(version))),
+        # The site answers /releases with a redirect to /releases/, which keeps the anchor.
         ("whats-new-opened", press("whats-new-press"),
-         dict(whats_new=None, url=lambda url: (url or "").startswith("https://openarc.su/releases#"))),
+         dict(whats_new=None,
+              url=lambda url: re.fullmatch(r"https://openarc\.su/releases/?#\d+(\.\d+)*", url or "") is not None)),
         ("next-space", press("action openarc::NextSpace"), dict(space="Work", shown="Gray")),
         ("previous-space", press("action openarc::PreviousSpace"), dict(space=lambda title: title != "Work")),
         ("next-tab", press("action openarc::NextTab"), dict(shown=lambda title: bool(title))),
@@ -757,10 +760,18 @@ def easel_steps(driver: Driver) -> list[Step]:
             return [f"the picture is {head!r}"]
         return []
 
+    def new_easel():
+        written["before"] = driver.state().get("shown") or ""
+        driver.command("action openarc::NewEasel")
+
     return [
-        ("easel-new", lambda: driver.command("action openarc::NewEasel"),
-         dict(url=lambda url: (url or "").startswith("openarc://easel/"))),
+        ("easel-new", new_easel, dict(url=lambda url: (url or "").startswith("openarc://easel/"))),
         ("easel-picture", picture, a_png),
+        # Back on the page shown before: the steps after open their addresses in the shown tab, and the Easel's tab
+        # keeps its Easel's title on any page it is taken to.
+        ("easel-left", lambda: driver.command(f"press-tab {written.get('before')}"),
+         lambda state: [] if state.get("shown") == written.get("before") and not (state.get("url") or "").startswith(
+             "openarc://easel/") else [f"shown is {state.get('shown')!r} at {state.get('url')!r}"]),
     ]
 
 
@@ -785,6 +796,9 @@ def profile_steps(driver: Driver, open_location) -> list[Step]:
         time.sleep(3)
 
     return [
+        # On one of the Space's own tabs: a Favorite stays with the window's profile when the Space moves (the web app
+        # steps leave the Red Favorite shown).
+        ("profile-space-tab", lambda: driver.command("press-tab Orange"), dict(shown="Orange")),
         # The window's profile keeps the site's value: the second visit reads it.
         ("profile-storage-first", open_location(storage), dict(shown=lambda title: (title or "").startswith("Storage"))),
         ("profile-storage-kept", open_location(storage), dict(shown="Storage kept")),
