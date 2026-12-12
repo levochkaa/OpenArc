@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Local edits so a mac/arm64 or win/x64 Chrome engine tree generates and builds
-on a Linux x64 host.
+"""Local edits so a mac (arm64 and x86_64) or win/x64 Chrome engine tree
+generates and builds on a Linux x64 host.
 
-Usage: crossfix.py CHROMIUM_SRC
+Usage: crossfix.py CHROMIUM_SRC [TARGET]
+
+TARGET is mac, linux or win (default mac); some edits are for one target.
 
 Idempotent; engine_build.sh runs it before gn gen. These edits only make the
 cross build possible; they are not OpenArc changes, so they stay out of
@@ -13,6 +15,7 @@ import pathlib
 import sys
 
 src = pathlib.Path(sys.argv[1])
+target = sys.argv[2] if len(sys.argv) > 2 else "mac"
 
 
 def edit(relative, old, new, marker, count=1, needed_while=None):
@@ -44,4 +47,47 @@ for relative in ["chrome/BUILD.gn", "content/shell/BUILD.gn"]:
         snapshot,
         snapshot + '\n        public_deps += [ "//v8:run_mksnapshot_default" ]',
         "//v8:run_mksnapshot_default",
+    )
+
+# A native Mac build names its context snapshot per architecture
+# (v8_context_snapshot.arm64.bin, v8_context_snapshot.x86_64.bin), so the arm64
+# and x86_64 frameworks merge into one universal framework. The cross build's
+# snapshot_blob.bin gets the same treatment: the framework bundles it as
+# snapshot_blob.<arch>.bin, and gin loads the one of its own architecture.
+if target == "mac":
+    edit(
+        "gin/v8_initializer.cc",
+        'const char kSnapshotFileName[] = "snapshot_blob.bin";',
+        """#if BUILDFLAG(IS_MAC) && defined(ARCH_CPU_ARM64)
+const char kSnapshotFileName[] = "snapshot_blob.arm64.bin";
+#elif BUILDFLAG(IS_MAC) && defined(ARCH_CPU_X86_64)
+const char kSnapshotFileName[] = "snapshot_blob.x86_64.bin";
+#else
+const char kSnapshotFileName[] = "snapshot_blob.bin";
+#endif""",
+        "snapshot_blob.x86_64.bin",
+    )
+    edit(
+        "chrome/BUILD.gn",
+        """      if (!use_v8_context_snapshot || include_both_v8_snapshots) {
+        sources += [ "$root_out_dir/snapshot_blob.bin" ]""",
+        """      if (!use_v8_context_snapshot || include_both_v8_snapshots) {
+        public_deps += [ ":chrome_framework_snapshot_blob" ]""",
+        ":chrome_framework_snapshot_blob",
+    )
+    edit(
+        "chrome/BUILD.gn",
+        """  bundle_data("chrome_framework_resources") {""",
+        """  bundle_data("chrome_framework_snapshot_blob") {
+    sources = [ "$root_out_dir/snapshot_blob.bin" ]
+    if (current_cpu == "x64") {
+      outputs = [ "{{bundle_resources_dir}}/snapshot_blob.x86_64.bin" ]
+    } else {
+      outputs = [ "{{bundle_resources_dir}}/snapshot_blob.${current_cpu}.bin" ]
+    }
+    public_deps = [ "//v8:run_mksnapshot_default" ]
+  }
+
+  bundle_data("chrome_framework_resources") {""",
+        'bundle_data("chrome_framework_snapshot_blob")',
     )

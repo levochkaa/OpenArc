@@ -11,6 +11,7 @@ import glob
 import http.server
 import json
 import os
+import platform
 import plistlib
 import random
 import re
@@ -90,12 +91,15 @@ What it does:
   docs/ladybird-engine.md) and checks that its pages run in Ladybird's
   WebContent helpers and no Chromium loads. Every engine runs every check; one
   that needs a feature the engine lacks (ENGINE_GAPS) skips with the reason.
+  --arch x86_64 starts a universal build's Intel slice (under Rosetta on
+  Apple silicon), and the architecture check sees every process of the copy
+  run as x86_64.
   Afterwards the copy is killed with
   SIGKILL, and its app copy, CEF- and Session- data and defaults are deleted.
   One run at a time: a run waits while another holds {RUN_LOCK} (--wait).
 
 Checks:
-  chromium-engine, sandbox, no-notification-request-at-launch, engine-version, page-load-js-navigation,
+  architecture, chromium-engine, sandbox, no-notification-request-at-launch, engine-version, page-load-js-navigation,
   webassembly, proprietary-codecs, agent-actions, extension-sees-tabs, passkeys, media-devices, history,
   adaptive-dark-mode, webkit-engine, print-preview, cast-dialog, screen-share-picker, extension-popup,
   notification-after-site-permission, translate-in-place, background-launch,
@@ -426,10 +430,26 @@ class RunLock:
 # MARK: - The isolated copy
 
 
+def process_architecture(pid: int, native: str) -> str:
+    """The architecture a process runs as: x86_64 when Rosetta translates it (kinfo_proc's P_TRANSLATED), else the
+    host's."""
+    libc = ctypes.CDLL("/usr/lib/libSystem.B.dylib", use_errno=True)
+    # CTL_KERN, KERN_PROC, KERN_PROC_PID; struct kinfo_proc is 648 bytes, kp_proc.p_flag an int at offset 32.
+    mib = (ctypes.c_int * 4)(1, 14, 1, pid)
+    info = ctypes.create_string_buffer(648)
+    size = ctypes.c_size_t(len(info))
+    if libc.sysctl(mib, 4, info, ctypes.byref(size), None, 0) != 0 or size.value < 36:
+        return "unknown"
+    flags = int.from_bytes(info.raw[32:36], "little")
+    return "x86_64" if flags & 0x00020000 else native
+
+
 class Instance:
-    def __init__(self, source_app: Path, out_dir: Path, identity: str | None, extension: Path, engine: str):
+    def __init__(self, source_app: Path, out_dir: Path, identity: str | None, extension: Path, engine: str,
+                 arch: str = "native"):
         self.source_app = source_app
         self.engine = engine
+        self.arch = arch
         self.out_dir = out_dir
         self.identity = identity
         self.extension = extension
@@ -529,8 +549,12 @@ class Instance:
         # LaunchServices with -g starts the app in the background. Started directly,
         # macOS makes a new GUI process frontmost even though it never activates itself.
         # Apps it starts get launchd's environment, so no OPENARC_SYNC_BASE_URL reaches the copy.
-        run(["/usr/bin/open", "-g", "-n", "-a", str(self.app), "--stdout", str(log_path), "--stderr", str(log_path),
-             "--args", *arguments], timeout=60)
+        # --arch x86_64 starts a universal build's Intel slice, under Rosetta on Apple silicon.
+        arch = [] if self.arch == "native" else ["--arch", self.arch]
+        override = os.environ.get("OPENARC_SYSTEM_VERSION")
+        system_version = ["--env", f"OPENARC_SYSTEM_VERSION={override}"] if override else []
+        run(["/usr/bin/open", "-g", "-n", "-a", str(self.app), *arch, *system_version,
+             "--stdout", str(log_path), "--stderr", str(log_path), "--args", *arguments], timeout=60)
         executable = str(self.app / "Contents" / "MacOS" / "OpenArc")
 
         def main_pid():
@@ -848,7 +872,8 @@ class SmokeTest:
         self.cua = Cua(session=f"oa-smoke-{random_token()}")
         self.server = FixtureServer(FIXTURES)
         self.webkit_server = FixtureServer(FIXTURES)
-        self.instance = Instance(options.app, self.out_dir, options.identity, FIXTURES / "extension", options.engine)
+        self.instance = Instance(options.app, self.out_dir, options.identity, FIXTURES / "extension", options.engine,
+                                 options.arch)
         self.tabs: dict[str, str] = {}
         # Steps that bring the copy forward by design (Settings activates OpenArc, a context menu shows in front):
         # (start, end, why). background-launch lists their samples apart and fails only on the rest.
@@ -942,7 +967,7 @@ class SmokeTest:
         major = None if self.options.engine in ("webkit", "ladybird") else (self.options.expect_chrome_major
                                                               or expected_chrome_major(self.options.app))
         self.facts.update(app=str(self.options.app), engine=self.options.engine, expected_chrome_major=major,
-                          bundle_id=COPY_BUNDLE_ID,
+                          bundle_id=COPY_BUNDLE_ID, system_version_override=os.environ.get("OPENARC_SYSTEM_VERSION"),
                           fixture_port=self.server.port, webkit_port=self.webkit_server.port,
                           started=dt.datetime.now().isoformat(timespec="seconds"))
         screen_capture_before = tcc_state("kTCCServiceScreenCapture", COPY_BUNDLE_ID)
@@ -965,6 +990,7 @@ class SmokeTest:
             self.finish()
             return 2
 
+        self.check("architecture", self.check_architecture)
         self.check("chromium-engine", self.check_chromium_engine)
         self.check("sandbox", self.check_sandbox)
         self.check("no-notification-request-at-launch", self.check_notifications_at_launch)
@@ -1104,6 +1130,30 @@ class SmokeTest:
         return {"evidence": f"Notification.permission={permission}, permissions.query={query}; no permission "
                             f"request from the copy in the system log during the first 10 s; {watched}",
                 **details}
+
+    def check_architecture(self) -> dict:
+        """The copy and every process it started run as --arch asks: x86_64 under Rosetta on Apple silicon."""
+        app = str(self.instance.app) + "/"
+        native = platform.machine()
+        wanted = native if self.options.arch == "native" else self.options.arch
+        processes, wrong = {}, []
+        for line in run(["/bin/ps", "-axww", "-o", "pid=,command="], check=False).stdout.splitlines():
+            pid, _, command = line.strip().partition(" ")
+            if not command.startswith(app):
+                continue
+            arch = process_architecture(int(pid), native)
+            name = command[len(app):].split(" --", 1)[0]
+            processes.setdefault(f"{name} ({arch})", 0)
+            processes[f"{name} ({arch})"] += 1
+            if arch != wanted:
+                wrong.append(f"{pid} {name}: {arch}")
+        details = {"wanted": wanted, "host": native, "processes": processes,
+                   "method": "kinfo_proc P_TRANSLATED of every process running from the copy"}
+        if not processes:
+            raise CheckFailed("no process runs from the copy", details)
+        if wrong:
+            raise CheckFailed(f"{len(wrong)} processes do not run as {wanted}: {'; '.join(wrong[:5])}", details)
+        return {"evidence": f"{sum(processes.values())} processes run as {wanted}", **details}
 
     def check_chromium_engine(self) -> dict:
         """Pages run where --engine says: renderers from the Chrome engine's framework, WebKit, or Ladybird."""
@@ -2826,6 +2876,9 @@ def main() -> int:
                         help="run only this check (repeat for more), e.g. --only find-in-page")
     parser.add_argument("--wait", type=float, default=30, metavar="MINUTES",
                         help="how long to wait while a run from another checkout uses the copy (default 30)")
+    parser.add_argument("--arch", choices=("native", "arm64", "x86_64"), default="native",
+                        help="the architecture the copy runs as (default this Mac's); x86_64 runs a universal "
+                             "build's Intel slice, under Rosetta on Apple silicon")
     parser.add_argument("--engine", choices=("chrome", "webkit", "ladybird"), default="chrome",
                         help="the engine the copy runs pages on (default chrome, which needs a build that "
                              f"carries {CHROME_ENGINE_FRAMEWORK}); webkit loads no Chromium; ladybird needs a build "

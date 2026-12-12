@@ -27,7 +27,8 @@ Actions:
               (ad hoc when none). The Mac app's "Stage Plugin Host" phase runs it.
 
 The library lands in .build/rust-core/PLATFORM/libopenarc_core.a, and on macOS the tool's beside it in
-libopenarc_agent_cli.a.
+libopenarc_agent_cli.a. On macOS each library and the plugin host are built for every architecture in ARCHS
+(Xcode's; the host architecture when unset) and merged with lipo.
 EOF
 }
 
@@ -44,7 +45,6 @@ fi
 
 rust_target() {
   case "$1" in
-    macosx) echo aarch64-apple-darwin ;;
     iphoneos) echo aarch64-apple-ios ;;
     iphonesimulator) echo aarch64-apple-ios-sim ;;
     *)
@@ -65,7 +65,7 @@ run_cargo() {
     "IPHONEOS_DEPLOYMENT_TARGET=${IPHONEOS_DEPLOYMENT_TARGET:-26.0}"
   )
   local name
-  for name in DEVELOPER_DIR CARGO_HOME RUSTUP_HOME RUSTUP_TOOLCHAIN USER; do
+  for name in DEVELOPER_DIR CARGO_BUILD_JOBS CARGO_HOME RUSTUP_HOME RUSTUP_TOOLCHAIN USER; do
     if [[ -n "${!name:-}" ]]; then
       environment+=("$name=${!name}")
     fi
@@ -91,28 +91,82 @@ install_if_changed() {
   mv -f "$staged" "$destination"
 }
 
-build_library() {
-  local platform="$1" target
-  target="$(rust_target "$platform")"
-  if ! rustup target list --installed 2>/dev/null | grep -qx "$target"; then
-    rustup target add "$target" >&2
+# The Rust targets for a platform: on macOS one per architecture in ARCHS (Xcode's), arm64 first.
+rust_targets() {
+  if [[ "$1" != macosx ]]; then
+    rust_target "$1"
+    return
   fi
-  local packages=(-p openarc-core)
+  local arch archs="${ARCHS:-$(uname -m)}"
+  for arch in $archs; do
+    case "$arch" in
+      arm64) echo aarch64-apple-darwin ;;
+    esac
+  done
+  for arch in $archs; do
+    case "$arch" in
+      arm64) ;;
+      x86_64) echo x86_64-apple-darwin ;;
+      *)
+        echo "error: unsupported macOS architecture '$arch'" >&2
+        exit 2
+        ;;
+    esac
+  done
+}
+
+ensure_targets() {
+  local target
+  for target in "$@"; do
+    if ! rustup target list --installed 2>/dev/null | grep -qx "$target"; then
+      rustup target add "$target" >&2
+    fi
+  done
+}
+
+# Installs file $1 of every target's release folder to $2, merged into one universal file when there are several.
+install_built() {
+  local name="$1" destination="$2" target
+  shift 2
+  if [[ $# -eq 1 ]]; then
+    install_if_changed "$OUTPUT_DIR/target/$1/release/$name" "$destination"
+    return
+  fi
+  local merged slices=()
+  merged="$(mktemp -d)"
+  for target in "$@"; do
+    slices+=("$OUTPUT_DIR/target/$target/release/$name")
+  done
+  xcrun lipo -create "${slices[@]}" -output "$merged/$name"
+  install_if_changed "$merged/$name" "$destination"
+  rm -rf "$merged"
+}
+
+build_library() {
+  local platform="$1" targets=() target selected
+  selected="$(rust_targets "$platform")"
+  while IFS= read -r target; do targets+=("$target"); done <<< "$selected"
+  ensure_targets "${targets[@]}"
+  local packages=(-p openarc-core) target_flags=()
   [[ "$platform" == macosx ]] && packages+=(-p openarc-agent-cli)
-  run_cargo build --quiet --locked --release "${packages[@]}" --target "$target" >&2
-  install_if_changed "$OUTPUT_DIR/target/$target/release/$LIBRARY_NAME" "$OUTPUT_DIR/$platform/$LIBRARY_NAME"
+  for target in "${targets[@]}"; do target_flags+=(--target "$target"); done
+  run_cargo build --quiet --locked --release "${packages[@]}" "${target_flags[@]}" >&2
+  install_built "$LIBRARY_NAME" "$OUTPUT_DIR/$platform/$LIBRARY_NAME" "${targets[@]}"
   if [[ "$platform" == macosx ]]; then
-    install_if_changed "$OUTPUT_DIR/target/$target/release/$CLI_LIBRARY_NAME" "$OUTPUT_DIR/$platform/$CLI_LIBRARY_NAME"
+    install_built "$CLI_LIBRARY_NAME" "$OUTPUT_DIR/$platform/$CLI_LIBRARY_NAME" "${targets[@]}"
   fi
 }
 
 # Writes the bindings of the libraries for platform $1 to $2: the core's, and on macOS the tool's in
 # $2/AgentCLI. Every platform has the same core bindings.
 generate_bindings() {
-  local platform="$1" destination="$2"
-  generate_library_bindings "$OUTPUT_DIR/$platform/$LIBRARY_NAME" openarc_core "$destination"
+  local platform="$1" destination="$2" release selected
+  # One architecture's library: the bindings are the same for all, and uniffi reads no universal archive.
+  selected="$(rust_targets "$platform")"
+  release="$OUTPUT_DIR/target/${selected%%$'\n'*}/release"
+  generate_library_bindings "$release/$LIBRARY_NAME" openarc_core "$destination"
   if [[ "$platform" == macosx ]]; then
-    generate_library_bindings "$OUTPUT_DIR/macosx/$CLI_LIBRARY_NAME" openarc_agent_cli "$destination/AgentCLI"
+    generate_library_bindings "$release/$CLI_LIBRARY_NAME" openarc_agent_cli "$destination/AgentCLI"
   fi
 }
 
@@ -140,13 +194,18 @@ shift || true
 if [[ "$action" == plugin-host ]]; then
   destination="${1:?plugin-host needs a destination}"
   identity="${2:--}"
-  target="$(rust_target macosx)"
+  targets=()
+  selected="$(rust_targets macosx)"
+  while IFS= read -r target; do targets+=("$target"); done <<< "$selected"
+  ensure_targets "${targets[@]}"
+  target_flags=()
+  for target in "${targets[@]}"; do target_flags+=(--target "$target"); done
   # QuickJS is C: its build script compiles against the macOS SDK, which Xcode's environment doesn't reach.
   HOST_SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
   export HOST_SDKROOT
-  run_cargo build --quiet --locked --release -p openarc-plugin-host --target "$target" >&2
+  run_cargo build --quiet --locked --release -p openarc-plugin-host "${target_flags[@]}" >&2
   mkdir -p "$(dirname "$destination")"
-  install_if_changed "$OUTPUT_DIR/target/$target/release/openarc-plugin-host" "$destination"
+  install_built openarc-plugin-host "$destination" "${targets[@]}"
   chmod 755 "$destination"
   /usr/bin/codesign --force --sign "$identity" --timestamp=none --options runtime "$destination"
   exit 0

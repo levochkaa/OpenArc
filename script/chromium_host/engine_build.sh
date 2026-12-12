@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds OpenArc's Chrome engine from a plain Chromium checkout on the Linux x64 build host: Chrome's framework with
-# Chromium/engine for macOS arm64 (CHROME_ENGINE_TARGET=mac, the default), or for the GPUI shell the chrome executable
+# Chromium/engine for macOS arm64 (CHROME_ENGINE_TARGET=mac, the default) or macOS x86_64 (mac-x64, merged with the
+# arm64 one into a universal framework by the Mac's pull), or for the GPUI shell the chrome executable
 # (Linux x64) or chrome.exe and chrome.dll (Windows x64) with OpenArc's embedding layer
 # (Chromium/engine/openarc/openarc_embed.h).
 #
@@ -11,9 +12,11 @@
 # Layout:
 #   ENGINE_TOOLS_ROOT (~/chrome-engine-tools): depot_tools/, xcode_binaries/ (the macOS SDK, from the Mac's
 #     `chrome_engine.sh xcode`), win-toolchain/ (Microsoft's toolchain packed for depot_tools, win_toolchain.sh)
-#   CHROME_ENGINE_ROOT (one per target: ~/chrome-engine, ~/chrome-engine-linux, ~/chrome-engine-win):
+#   CHROME_ENGINE_ROOT (one per target: ~/chrome-engine, ~/chrome-engine-mac-x64, ~/chrome-engine-linux,
+#     ~/chrome-engine-win):
 #     chromium/        the gclient checkout (.gclient, src/). Linux and Windows share one checkout
-#                      (target_os linux and win): the Windows root's chromium/ links to the Linux root's.
+#                      (target_os linux and win): the Windows root's chromium/ links to the Linux root's. The two
+#                      macOS targets share the mac root's the same way, each with its own out dir.
 #     openarc/tools/   this directory; openarc/repo/ Chromium/ and the headers apply.sh copies, at their
 #                      repository paths
 #     artifacts/dist/  the last packaged engine; logs/ one log per step
@@ -30,17 +33,21 @@ ENGINE_TOOLS="${ENGINE_TOOLS_ROOT:-$HOME/chrome-engine-tools}"
 DEPOT_TOOLS="$ENGINE_TOOLS/depot_tools"
 XCODE_DIR="$ENGINE_TOOLS/xcode_binaries"
 WIN_TOOLCHAIN_DIR="$ENGINE_TOOLS/win-toolchain"
-# Linux and Windows build in one checkout, the Linux root's.
+# Linux and Windows build in one checkout, the Linux root's; macOS arm64 and x86_64 in the mac root's.
 LINUX_ROOT="${CHROME_ENGINE_LINUX_ROOT:-$HOME/chrome-engine-linux}"
+MAC_ROOT="${CHROME_ENGINE_MAC_ROOT:-$HOME/chrome-engine}"
 REPO="${OPENARC_ENGINE_REPO:-$ROOT/openarc/repo}"
 ARTIFACTS="$ROOT/artifacts"
 TARGET="${CHROME_ENGINE_TARGET:-mac}"
+# LAYER_TARGET picks the patches of Chromium/engine/patches/series: both macOS targets take the mac ones.
 case "$TARGET" in
-  mac) OUT="out/OpenArc_arm64" TARGET_OS="'mac'" ;;
-  linux) OUT="out/OpenArc_x64" TARGET_OS="'linux', 'win'" ;;
-  win) OUT="out/OpenArc_win_x64" TARGET_OS="'linux', 'win'" ;;
-  *) echo "error: CHROME_ENGINE_TARGET is mac, linux or win, not $TARGET" >&2; exit 1 ;;
+  mac) OUT="out/OpenArc_arm64" TARGET_OS="'mac'" LAYER_TARGET=mac ;;
+  mac-x64) OUT="out/OpenArc_x64" TARGET_OS="'mac'" LAYER_TARGET=mac ;;
+  linux) OUT="out/OpenArc_x64" TARGET_OS="'linux', 'win'" LAYER_TARGET=linux ;;
+  win) OUT="out/OpenArc_win_x64" TARGET_OS="'linux', 'win'" LAYER_TARGET=win ;;
+  *) echo "error: CHROME_ENGINE_TARGET is mac, mac-x64, linux or win, not $TARGET" >&2; exit 1 ;;
 esac
+is_mac() { [[ "$LAYER_TARGET" == mac ]]; }
 CHECKOUT="$ROOT/chromium"
 SRC="$CHECKOUT/src"
 FRAMEWORK="OpenArc Framework.framework"
@@ -60,16 +67,21 @@ require_tag() {
   [[ -n "$CHROMIUM_TAG" ]] || die "set CHROMIUM_TAG (Chromium/VERSION)"
 }
 
-# The Windows root has no checkout of its own.
+# The Windows and macOS x86_64 roots have no checkout of their own.
 link_shared_checkout() {
-  [[ "$TARGET" == win ]] || return 0
-  [[ "$ROOT" != "$LINUX_ROOT" ]] || return 0
-  mkdir -p "$LINUX_ROOT/chromium" "$ROOT"
+  local owner
+  case "$TARGET" in
+    win) owner="$LINUX_ROOT" ;;
+    mac-x64) owner="$MAC_ROOT" ;;
+    *) return 0 ;;
+  esac
+  [[ "$ROOT" != "$owner" ]] || return 0
+  mkdir -p "$owner/chromium" "$ROOT"
   if [[ ! -e "$CHECKOUT" ]]; then
-    ln -s "$LINUX_ROOT/chromium" "$CHECKOUT"
+    ln -s "$owner/chromium" "$CHECKOUT"
   fi
-  [[ "$(readlink -f "$CHECKOUT")" == "$(readlink -f "$LINUX_ROOT/chromium")" ]] ||
-    die "$CHECKOUT is not the Linux root's checkout $LINUX_ROOT/chromium"
+  [[ "$(readlink -f "$CHECKOUT")" == "$(readlink -f "$owner/chromium")" ]] ||
+    die "$CHECKOUT is not the shared checkout $owner/chromium"
 }
 
 # One command at a time per checkout: Linux and Windows share theirs, and apply.sh, fetch and gn write into it.
@@ -180,7 +192,7 @@ GCLIENT
   fi
   step "gclient sync"
   gclient_sync
-  if [[ "$TARGET" != mac ]]; then
+  if ! is_mac; then
     win_toolchain_current || win_toolchain
     win_env
   fi
@@ -208,7 +220,14 @@ link_xcode() {
 apply_layer() {
   require_checkout
   step "OpenArc's engine layer"
-  CHROME_ENGINE_TARGET="$TARGET" bash "$REPO/Chromium/engine/apply.sh" "$SRC"
+  CHROME_ENGINE_TARGET="$LAYER_TARGET" bash "$REPO/Chromium/engine/apply.sh" "$SRC"
+}
+
+# What the layer was built from: Chromium/, the headers apply.sh copies and the cross-build fixes. pull on the Mac
+# merges an arm64 and an x86_64 framework only when both were built from the same.
+layer_hash() {
+  (cd "$REPO" && find Chromium Sources -type f ! -name .DS_Store -print0 | sort -z | xargs -0 sha256sum
+    sha256sum "$TOOLS_DIR/crossfix.py" | cut -d' ' -f1) | sha256sum | cut -c1-16
 }
 
 # The shape of a shipped Chrome (official, PGO, ThinLTO, Chrome's codecs), cross-compiled for mac and win.
@@ -217,6 +236,7 @@ gen() {
   local platform
   case "$TARGET" in
     mac) platform=$'target_os = "mac"\ntarget_cpu = "arm64"\nuse_system_xcode = false' ;;
+    mac-x64) platform=$'target_os = "mac"\ntarget_cpu = "x64"\nuse_system_xcode = false' ;;
     linux) platform=$'target_os = "linux"\ntarget_cpu = "x64"\nuse_sysroot = true' ;;
     win) platform=$'target_os = "win"\ntarget_cpu = "x64"' ;;
   esac
@@ -230,7 +250,7 @@ is_component_build = false
 symbol_level = 0
 blink_symbol_level = 0
 v8_symbol_level = 0
-$([[ "$TARGET" == mac ]] && echo "enable_dsyms = false" || true)
+$(is_mac && echo "enable_dsyms = false" || true)
 dcheck_always_on = false
 enable_expensive_dchecks = false
 proprietary_codecs = true
@@ -256,12 +276,12 @@ EOF
 
 prepare() {
   require_checkout
-  if [[ "$TARGET" == mac ]]; then
+  if is_mac; then
     link_xcode
   fi
   if [[ "$TARGET" != linux ]]; then
     step "cross-build fixes"
-    python3 "$TOOLS_DIR/crossfix.py" "$SRC"
+    python3 "$TOOLS_DIR/crossfix.py" "$SRC" "$LAYER_TARGET"
   fi
   apply_layer
   gen
@@ -272,9 +292,9 @@ build() {
   [[ -f "$SRC/$OUT/args.gn" ]] || die "no $OUT; run prepare"
   apply_layer
   [[ "$TARGET" == win ]] && win_env
-  [[ "$TARGET" == mac ]] && link_xcode
+  is_mac && link_xcode
   local -a targets=(chrome_framework)
-  [[ "$TARGET" == mac ]] || targets=(chrome)
+  is_mac || targets=(chrome)
   # Linux: Chrome's setuid sandbox helper, for systems that keep unprivileged user namespaces from Chrome's own
   # sandbox (docs/gpui-shell.md).
   [[ "$TARGET" == linux ]] && targets+=(chrome_sandbox)
@@ -285,7 +305,10 @@ build() {
   local idle=(nice -n 19) jobs=()
   command -v ionice >/dev/null && idle=(ionice -c3 nice -n 19)
   [[ -n "${NINJA_JOBS:-}" ]] && jobs=(-j "$NINJA_JOBS")
+  local layer
+  layer="$(layer_hash)"
   (cd "$SRC" && "${idle[@]}" autoninja -C "$OUT" -k 0 "${jobs[@]}" "${targets[@]}") || die "build"
+  printf '%s\n' "$layer" > "$SRC/$OUT/.openarc-layer"
   echo "build exit 0"
 }
 
@@ -327,13 +350,14 @@ package_files() {
   [[ -d "$out/MEIPreload" ]] && rsync -a --copy-links "$out/MEIPreload" "$ARTIFACTS/dist/"
   package_credits
   printf '%s\n' "$CHROMIUM_TAG" > "$ARTIFACTS/dist/.chromium-version"
+  cp "$SRC/$OUT/.openarc-layer" "$ARTIFACTS/dist/.openarc-layer" 2>/dev/null || true
   du -sh "$ARTIFACTS/dist"
   echo "package exit 0"
 }
 
 package() {
   require_checkout
-  if [[ "$TARGET" != mac ]]; then
+  if ! is_mac; then
     package_files
     return
   fi
@@ -346,6 +370,7 @@ package() {
   rsync -a --copy-unsafe-links "$framework" "$ARTIFACTS/dist/"
   package_credits
   printf '%s\n' "$CHROMIUM_TAG" > "$ARTIFACTS/dist/.chromium-version"
+  cp "$SRC/$OUT/.openarc-layer" "$ARTIFACTS/dist/.openarc-layer" 2>/dev/null || true
   du -sh "$ARTIFACTS/dist/$FRAMEWORK"
   echo "package exit 0"
 }
@@ -367,7 +392,7 @@ case "$COMMAND" in
     esac
     ;;
   help | -h | --help)
-    sed -n '2,22p' "$0"
+    sed -n '2,24p' "$0"
     ;;
   *) die "unknown command $COMMAND" ;;
 esac

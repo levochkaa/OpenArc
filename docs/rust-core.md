@@ -218,8 +218,10 @@ Calls that read every tab in a window do not resend the full tab list each time.
 ## Building
 
 `script/rust_core.sh` finds cargo the way `script/build_sync_server.sh` does and installs a missing Rust target with
-rustup. Install Rust with [rustup](https://rustup.rs); the script adds `aarch64-apple-darwin`, `aarch64-apple-ios` and
-`aarch64-apple-ios-sim` itself.
+rustup. Install Rust with [rustup](https://rustup.rs); the script adds `aarch64-apple-darwin`, `x86_64-apple-darwin`,
+`aarch64-apple-ios` and `aarch64-apple-ios-sim` itself. On macOS it builds every architecture in Xcode's `ARCHS` (a
+Release build of the universal Mac app: arm64 and x86_64; a Debug build: this Mac's) and merges each library and the
+plugin host with `lipo`; the bindings come from the arm64 library, as they are the same for every architecture.
 
 - Xcode: every target with the `OpenArcCore` template in `project.yml` (the Mac app, the iOS app, both test bundles)
   runs the "Build Rust Core" phase, `script/rust_core.sh xcode`. It builds the release library for `PLATFORM_NAME`

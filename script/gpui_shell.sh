@@ -20,6 +20,8 @@ Actions:
                the engine smoke test does (docs/smoke-test.md): its own bundle id, name, defaults and
                profile (--runtime-suffix=gpui-shell), --no-activate, the mock keychain. Prints the copy's
                main process id. Arguments after -- go to the app. --fresh starts from an empty profile.
+               --arch x86_64 starts the universal app's Intel slice (under Rosetta on Apple silicon); with
+               --release, whose library is universal.
   stop         Stop the copy `run` started.
   windows-build  Cross-build the Windows shell on the Linux build host (OPENARC_DESKTOP_HOST, default wsl) with
                cargo-xwin and lay it out with the Chrome engine and Ladybird on the Windows disk (OPENARC_WINDOWS_DIR,
@@ -45,7 +47,9 @@ and run here. OPENARC_GPUI_BUILD_HOST=local builds on the Mac; OPENARC_GPUI_BUIL
   credits      Rewrite the shell's Rust crates section of Sources/Browser/Resources/Credits.html (after a crate
                update or a new GPUI).
 
---release builds optimized; the default is Cargo's dev profile, which optimizes GPUI anyway.
+--release builds optimized; the default is Cargo's dev profile, which optimizes GPUI anyway. On macOS a --release
+build is universal (arm64 and x86_64, merged with lipo), a dev one for this Mac; OPENARC_MAC_ARCHS ("arm64",
+"arm64 x86_64") picks the architectures.
 EOF
 }
 
@@ -59,10 +63,15 @@ app=""
 profile="debug"
 cargo_profile=()
 fresh=0
+run_arch=""
 app_arguments=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --fresh) fresh=1 ;;
+    --arch)
+      run_arch="${2:-}"
+      shift
+      ;;
     --)
       shift
       app_arguments=("$@")
@@ -89,15 +98,34 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
+# The oldest macOS the library runs on.
+MACOS_MINIMUM="13.0"
+
 # Cargo runs without Xcode's environment, as script/rust_core.sh does.
 run_cargo() {
-  (cd "$DESKTOP_DIR" && env -u SDKROOT -u IPHONEOS_DEPLOYMENT_TARGET MACOSX_DEPLOYMENT_TARGET=13.0 cargo "$@")
+  (cd "$DESKTOP_DIR" && env -u SDKROOT -u IPHONEOS_DEPLOYMENT_TARGET MACOSX_DEPLOYMENT_TARGET=$MACOS_MINIMUM cargo "$@")
 }
 
 DESKTOP_HOST="${OPENARC_DESKTOP_HOST:-wsl}"
 MAC_BUILD_HOST="${OPENARC_GPUI_BUILD_HOST:-$DESKTOP_HOST}"
 MAC_TARGET="aarch64-apple-darwin"
+if [[ "$(uname -m)" == "x86_64" ]]; then MAC_TARGET="x86_64-apple-darwin"; fi
+# The Mac architectures a build makes: a release's is universal, as the app's (project.yml ARCHS); a dev build is
+# for this Mac only.
+mac_targets() {
+  case "${OPENARC_MAC_ARCHS:-}" in
+    "")
+      if [[ "$profile" != release ]]; then echo "$MAC_TARGET"; return; fi
+      echo "aarch64-apple-darwin x86_64-apple-darwin"
+      ;;
+    "arm64 x86_64" | "x86_64 arm64") echo "aarch64-apple-darwin x86_64-apple-darwin" ;;
+    arm64) echo aarch64-apple-darwin ;;
+    x86_64) echo x86_64-apple-darwin ;;
+    *) echo "error: OPENARC_MAC_ARCHS takes arm64 and x86_64, not $OPENARC_MAC_ARCHS" >&2; return 2 ;;
+  esac
+}
 REMOTE_LIBRARY_DIR="$DESKTOP_DIR/target/remote"
+UNIVERSAL_LIBRARY_DIR="$DESKTOP_DIR/target/universal"
 
 # The checkout's files the shell's build reads, for the build hosts.
 SYNC_PATHS=(Desktop ThirdParty/gpui Core Sources/Shared Sources/Browser/ChromeEngine/BrowserChromeEngine.h
@@ -115,8 +143,26 @@ remote_mac_build() {
 }
 
 # Runs Cargo for the Mac on the build host, in a tree at this checkout's own path: the paths compiled in
-# (`CARGO_MANIFEST_DIR`, debug info) stay the Mac's. One build at a time there.
+# (`CARGO_MANIFEST_DIR`, debug info) stay the Mac's. One build at a time there. MAC_CARGO_TARGETS (native by default)
+# names the Rust targets.
 remote_mac_cargo() {
+  local targets="${MAC_CARGO_TARGETS:-$MAC_TARGET}" target_setup="" target_flags="" target variable lower clang_arch
+  for target in $targets; do
+    variable="$(printf '%s' "$target" | tr 'a-z-' 'A-Z_')"
+    lower="$(printf '%s' "$target" | tr '-' '_')"
+    clang_arch="${target%%-*}"
+    [[ "$clang_arch" == aarch64 ]] && clang_arch=arm64
+    # Each target's C compiler and linker flags: RUSTFLAGS would give every target the same --target.
+    target_setup+="
+    rustup target list --installed | grep -qx $target || rustup target add $target
+    export CC_$lower=clang CXX_$lower=clang++ AR_$lower=llvm-ar
+    export CFLAGS_$lower=\"--target=$clang_arch-apple-macos$MACOS_MINIMUM -isysroot \$sdk\"
+    export CXXFLAGS_$lower=\"--target=$clang_arch-apple-macos$MACOS_MINIMUM -isysroot \$sdk\"
+    export CARGO_TARGET_${variable}_LINKER=clang
+    # Warnings fail every build here, so build and check share one set of compiled crates.
+    export CARGO_TARGET_${variable}_RUSTFLAGS=\"-D warnings -C link-arg=--target=$clang_arch-apple-macos$MACOS_MINIMUM -C link-arg=-isysroot -C link-arg=\$sdk -C link-arg=-fuse-ld=lld\""
+    target_flags+=" --target $target"
+  done
   (cd "$ROOT_DIR" && rsync -az --delete --exclude target --exclude .git -R "${SYNC_PATHS[@]}" \
     --rsync-path="mkdir -p '$ROOT_DIR' && rsync" "$MAC_BUILD_HOST:$ROOT_DIR/")
   # shellcheck disable=SC2029 # expanded here on purpose
@@ -131,30 +177,63 @@ remote_mac_cargo() {
     sdk=\$HOME/chrome-engine-tools/xcode_binaries/\$sdks
     [ -d \$sdk ] || sdk=\$HOME/cef-mac/xcode_binaries/\$sdks
     [ -d \$sdk ] || { echo 'no Mac SDK at '\$sdk' (script/chrome_engine.sh sets it up)' >&2; exit 1; }
-    rustup target list --installed | grep -qx $MAC_TARGET || rustup target add $MAC_TARGET
-    flags=\"--target=arm64-apple-macos13.0 -isysroot \$sdk\"
-    export SDKROOT=\$sdk MACOSX_DEPLOYMENT_TARGET=13.0
-    export CC_aarch64_apple_darwin=clang CXX_aarch64_apple_darwin=clang++ AR_aarch64_apple_darwin=llvm-ar
-    export CFLAGS_aarch64_apple_darwin=\"\$flags\" CXXFLAGS_aarch64_apple_darwin=\"\$flags\"
-    export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=clang
-    # Warnings fail every build here, so build and check share one set of compiled crates.
-    export RUSTFLAGS=\"-D warnings -C link-arg=--target=arm64-apple-macos13.0 -C link-arg=-isysroot -C link-arg=\$sdk -C link-arg=-fuse-ld=lld\"
+    export SDKROOT=\$sdk MACOSX_DEPLOYMENT_TARGET=$MACOS_MINIMUM
+    unset RUSTFLAGS
+    $target_setup
     cd '$DESKTOP_DIR' && mkdir -p target
     exec 9>target/.openarc-mac-build
     flock 9
     # Every rebuild leaves its old crates behind, and the build host's disk image only grows on the laptop: past
     # 30 GB the Mac target starts over.
-    size=\$(du -sk target/$MAC_TARGET 2>/dev/null | cut -f1)
-    [ \"\${size:-0}\" -lt 31457280 ] || rm -rf target/$MAC_TARGET
-    exec nice cargo $* --target $MAC_TARGET"
+    for target in $targets; do
+      size=\$(du -sk target/\$target 2>/dev/null | cut -f1)
+      [ \"\${size:-0}\" -lt 31457280 ] || rm -rf target/\$target
+    done
+    exec nice cargo $*$target_flags"
+}
+
+# Merges the libraries of several Mac targets (target/<target>/<profile> under $1) into one universal library.
+merge_mac_library() {
+  local root="$1" target slices=()
+  shift
+  for target in "$@"; do
+    slices+=("$root/$target/$profile/$LIBRARY_NAME")
+  done
+  mkdir -p "$UNIVERSAL_LIBRARY_DIR/$profile"
+  lipo -create "${slices[@]}" -output "$UNIVERSAL_LIBRARY_DIR/$profile/$LIBRARY_NAME.tmp"
+  mv -f "$UNIVERSAL_LIBRARY_DIR/$profile/$LIBRARY_NAME.tmp" "$UNIVERSAL_LIBRARY_DIR/$profile/$LIBRARY_NAME"
 }
 
 build() {
+  local targets=()
+  if [[ "$(uname)" == "Darwin" ]]; then
+    local selected
+    selected="$(mac_targets)"
+    read -r -a targets <<< "$selected"
+  fi
   if remote_mac_build; then
-    echo "Building on $MAC_BUILD_HOST (OPENARC_GPUI_BUILD_HOST=local builds here)" >&2
-    remote_mac_cargo build -p openarc-desktop --lib ${cargo_profile[@]+"${cargo_profile[@]}"}
-    mkdir -p "$REMOTE_LIBRARY_DIR/$profile"
-    rsync -a "$MAC_BUILD_HOST:$DESKTOP_DIR/target/$MAC_TARGET/$profile/$LIBRARY_NAME" "$REMOTE_LIBRARY_DIR/$profile/"
+    echo "Building on $MAC_BUILD_HOST for ${targets[*]} (OPENARC_GPUI_BUILD_HOST=local builds here)" >&2
+    MAC_CARGO_TARGETS="${targets[*]}" remote_mac_cargo build -p openarc-desktop --lib \
+      ${cargo_profile[@]+"${cargo_profile[@]}"}
+    local target
+    for target in "${targets[@]}"; do
+      mkdir -p "$REMOTE_LIBRARY_DIR/$target/$profile"
+      rsync -a "$MAC_BUILD_HOST:$DESKTOP_DIR/target/$target/$profile/$LIBRARY_NAME" "$REMOTE_LIBRARY_DIR/$target/$profile/"
+    done
+    if [[ ${#targets[@]} -gt 1 ]]; then
+      merge_mac_library "$REMOTE_LIBRARY_DIR" "${targets[@]}"
+    elif [[ "${targets[0]}" == "$MAC_TARGET" ]]; then
+      mkdir -p "$REMOTE_LIBRARY_DIR/$profile"
+      cp "$REMOTE_LIBRARY_DIR/${targets[0]}/$profile/$LIBRARY_NAME" "$REMOTE_LIBRARY_DIR/$profile/"
+    fi
+  elif [[ "$(uname)" == "Darwin" && ( ${#targets[@]} -gt 1 || "${targets[0]}" != "$MAC_TARGET" ) ]]; then
+    local target target_flags=()
+    for target in "${targets[@]}"; do
+      rustup target list --installed | grep -qx "$target" || rustup target add "$target"
+      target_flags+=(--target "$target")
+    done
+    run_cargo build -p openarc-desktop --lib "${target_flags[@]}" ${cargo_profile[@]+"${cargo_profile[@]}"}
+    if [[ ${#targets[@]} -gt 1 ]]; then merge_mac_library "$DESKTOP_DIR/target" "${targets[@]}"; fi
   elif [[ "$(uname)" == "Darwin" ]]; then
     run_cargo build -p openarc-desktop --lib ${cargo_profile[@]+"${cargo_profile[@]}"}
   else
@@ -162,11 +241,21 @@ build() {
   fi
 }
 
-# The library the last build made: the build host's when it is newer than one built here.
+# The library the last build made: a universal one when the build was for several architectures, else the build
+# host's when it is newer than one built here.
 library_path() {
   local local_library="$DESKTOP_DIR/target/$profile/$LIBRARY_NAME"
   local remote_library="$REMOTE_LIBRARY_DIR/$profile/$LIBRARY_NAME"
-  if [[ -f "$remote_library" && (! -f "$local_library" || "$remote_library" -nt "$local_library") ]]; then
+  local universal_library="$UNIVERSAL_LIBRARY_DIR/$profile/$LIBRARY_NAME"
+  local selected
+  selected="$(mac_targets)"
+  if [[ "$selected" != "$MAC_TARGET" ]]; then
+    local_library="$DESKTOP_DIR/target/$selected/$profile/$LIBRARY_NAME"
+    remote_library="$REMOTE_LIBRARY_DIR/$selected/$profile/$LIBRARY_NAME"
+  fi
+  if [[ "$selected" == *" "* ]]; then
+    printf '%s\n' "$universal_library"
+  elif [[ -f "$remote_library" && (! -f "$local_library" || "$remote_library" -nt "$local_library") ]]; then
     printf '%s\n' "$remote_library"
   else
     printf '%s\n' "$local_library"
@@ -294,7 +383,9 @@ PLIST
   local log="$COPY_DIR/app.log"
   : > "$log"
   # LaunchServices with -g keeps the copy in the background; started from a shell it would come to the front.
-  open -g -n -a "$COPY_APP" --stdout "$log" --stderr "$log" --args --openarc-ui=gpui \
+  local arch=()
+  [[ -z "$run_arch" ]] || arch=(--arch "$run_arch")
+  open -g -n -a "$COPY_APP" ${arch[@]+"${arch[@]}"} --stdout "$log" --stderr "$log" --args --openarc-ui=gpui \
     "--runtime-suffix=$COPY_SUFFIX" --no-activate --use-mock-keychain ${app_arguments[@]+"${app_arguments[@]}"}
   local pid=""
   for _ in $(seq 1 100); do

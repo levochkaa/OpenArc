@@ -1,6 +1,6 @@
 ---
 name: engine-update
-description: Move OpenArc to a new release of an engine it builds itself - Chromium (the Chrome engine; the automation builds it for mac, linux and win on the Linux build host) or Ladybird (built on the Mac) - port OpenArc's changes, fix pipeline, build and API breaks, verify, publish a Beta and report to the owner. Use when a thread says a Chromium or Ladybird update started or is ready, or when asked to update Chromium, Chrome or Ladybird.
+description: Move OpenArc to a new release of an engine it builds itself - Chromium (the Chrome engine; the automation builds it for mac (arm64 and x86_64), linux and win on the Linux build host) or Ladybird (built on the Mac) - port OpenArc's changes, fix pipeline, build and API breaks, verify, publish a Beta and report to the owner. Use when a thread says a Chromium or Ladybird update started or is ready, or when asked to update Chromium, Chrome or Ladybird.
 ---
 
 # Engine update

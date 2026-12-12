@@ -41,7 +41,7 @@ runs. The log is `~/chrome-engine/logs/update-<version>.log` (`logs/latest-updat
 | `resolve` | The old and the new tag in the engine checkout's repository (a shallow fetch of the tag's objects when the checkout lacks it; the working tree stays as it is). |
 | `merge` | Each override in `Chromium/chromium_src` three ways with `git merge-file --diff3`: the file at the old tag, OpenArc's override, the file at the new tag. `merged/` is the new `Chromium/chromium_src`, conflicts with markers; `build/` holds what merged cleanly. Each patch of `Chromium/engine/patches` replayed on the new tag in series order (per target, since a patch may be for some targets only): its files at the old tag before and after it, merged onto the new tag's files after the patches before it, then diffed again. `patches/` is the new patch set; a patch that conflicts keeps its old text there and `patch-conflicts/<patch>/` holds its files with markers. |
 | `fetch-mac`, `fetch-linux` | `engine_build.sh fetch` at the new tag for the Mac checkout and the Linux checkout, which Windows shares. `out/` is kept, so the builds are incremental where they can be. |
-| `prepare-`, `build-`, `package-<target>` | `engine_build.sh` for mac, linux and win with `build/` and `patches/`. A conflicting override is left out, so the build keeps the upstream file and finishes; a conflicting patch stops here, since the layer needs its patches. |
+| `prepare-`, `build-`, `package-<target>` | `engine_build.sh` for mac, mac-x64, linux and win with `build/` and `patches/`. A conflicting override is left out, so the build keeps the upstream file and finishes; a conflicting patch stops here, since the layer needs its patches. |
 
 The merge runs before the fetch, so the agent gets the conflicts within minutes while the checkouts sync.
 
@@ -113,6 +113,6 @@ Its `resolve` phase may fetch a tag's objects into `refs/openarc/base` or `refs/
 
 `OPENARC_BUILD_HOST` (default `wsl`) picks the host and `OPENARC_ENGINE_UPDATE_ROOT` (default `~/chrome-engine`) the
 root that holds main's copy and the logs; `OPENARC_ENGINE_ROOT_<MAC|LINUX|WIN>` move a target's root,
-`OPENARC_ENGINE_TARGETS` (default `mac linux win`) limits the targets, `OPENARC_ENGINE_NINJA_JOBS` caps the build's
+`OPENARC_ENGINE_TARGETS` (default `mac mac-x64 linux win`; `mac-x64` is the Mac framework's x86_64 build, which `pull` merges into the universal framework) limits the targets, `OPENARC_ENGINE_NINJA_JOBS` caps the build's
 jobs. `OPENARC_AUTOMATION_STATE_DIR` moves the state directory, `OPENARC_AUTOMATION_INTERVAL` sets the Mac's interval
 at install.

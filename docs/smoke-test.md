@@ -19,6 +19,16 @@ for the other.
     ./script/ladybird_engine.sh all && ./build.sh build
     script/smoke_test.sh .build/xcode/Build/Products/Debug/OpenArc.app --engine ladybird
 
+`--arch x86_64` starts a universal build's Intel slice (`open --arch x86_64`), under Rosetta on Apple silicon, so the
+checks run against the x86_64 app, engines and GPUI shell ([releasing.md](releasing.md#architectures)); the
+architecture check confirms that every process of the copy runs as x86_64. A Release build is universal; a Debug build
+uses this Mac's architecture.
+
+    CONFIGURATION=Release ./build.sh build
+    script/smoke_test.sh .build/xcode/Build/Products/Release/OpenArc.app --arch x86_64
+
+When set, the smoke test passes `OPENARC_SYSTEM_VERSION=13.0` to its isolated copy with `open --env`. On a newer Mac, this tests the app's feature checks for macOS 13. The copy still uses the installed operating system and frameworks.
+
 `--only CHECK` (repeatable) runs just that check, for example `--only find-in-page`.
 
 It prints a report and a JSON summary, and writes `report.json`, `app.log`, `notification-log.txt` and screenshots to the report folder (`--out DIR`, by default a new folder in `$TMPDIR`). Exit status: 0 when no check failed, 1 when one did, 2 when the copy did not start. A check is PASS, WARN (works, with a note on what it could not prove), FAIL or SKIP (with the reason). `--help` lists the options.
@@ -62,6 +72,7 @@ when esbuild is found (`OPENARC_ESBUILD` or `PATH`).
 
 | Check | How |
 | --- | --- |
+| architecture | Every process running from the copy runs as `--arch` asks (this Mac's by default): x86_64 when the kernel marks it translated by Rosetta (`P_TRANSLATED`), else the host's. |
 | chromium-engine | The copy's renderer processes run from the helpers inside `OpenArc Framework.framework`. |
 | sandbox | `sandbox_check()` returns 1 for every renderer, GPU and utility process of the copy, and none has `--no-sandbox`: a page that breaks the engine stays inside the macOS sandbox. Chromium starts `VideoCaptureService` without a sandbox on macOS, so it is left out. On WebKit, every `com.apple.WebKit.*` process macOS counts as the copy's (`responsibility_get_pid_responsible_for_pid`); on Ladybird, its helpers. |
 | no-notification-request-at-launch | `Notification.permission` is `default` and `permissions.query` is `prompt` on a page; the system log, streamed from before launch, has no `Requesting authorization` from the copy and no `Sending request for permission` from `usernoted` for its bundle ids; no NotificationCenter banner names "OpenArc Smoke" in the first 10 s. |

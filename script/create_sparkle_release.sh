@@ -124,6 +124,7 @@ for edition in "${editions[@]}"; do
   openarc_check_edition_parts "$app_bundle" "$edition"
 done
 openarc_check_gpui_shell "$app_bundle"
+openarc_check_architectures "$app_bundle"
 
 info_plist="$app_bundle/Contents/Info.plist"
 short_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$info_plist")"

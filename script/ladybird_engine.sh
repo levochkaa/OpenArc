@@ -6,12 +6,15 @@
 #   prepare  apply OpenArc's layer and patches (Ladybird/engine/apply.sh)
 #   build    prepare, then build the layer and Ladybird's helpers (Meta/ladybird.py, Release)
 #   package  put "OpenArc Ladybird.framework" together in the build root's dist/
-#   pull     copy the framework to ThirdParty/ladybird-engine/export of the primary checkout
+#   pull     copy the framework to ThirdParty/ladybird-engine/export of the primary checkout, universal when the
+#            x86_64 build is of the same commit and layer
 #   all      fetch, build, package and pull
 #   status   the build root's commit and the exported framework's version
 #
 # Ladybird builds natively on macOS only (its vcpkg ports and Metal code), so this runs on the Mac, at low
-# priority: OPENARC_LADYBIRD_JOBS caps the compile jobs (default: half the cores).
+# priority: OPENARC_LADYBIRD_JOBS caps the compile jobs (default: half the cores). OPENARC_LADYBIRD_ARCH=x86_64
+# builds and packages the Intel one in its own tree (ladybird-x86_64, a worktree of the arm64 clone, and dist-x86_64),
+# with an x86_64 Python, so Ladybird's build picks the x64-osx triplet; its build tools run under Rosetta.
 set -euo pipefail
 
 COMMAND="${1:-help}"
@@ -20,9 +23,15 @@ COMMAND="${1:-help}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENGINE_DIR="$ROOT_DIR/Ladybird/engine"
 BUILD_ROOT="${OPENARC_LADYBIRD_ROOT:-$HOME/ladybird-engine}"
-SOURCE="$BUILD_ROOT/ladybird"
+ARCH="${OPENARC_LADYBIRD_ARCH:-arm64}"
+CLONE="$BUILD_ROOT/ladybird"
+case "$ARCH" in
+  arm64) SOURCE="$CLONE" DIST="$BUILD_ROOT/dist" TRIPLET=arm64-osx-dynamic ;;
+  x86_64) SOURCE="$BUILD_ROOT/ladybird-x86_64" DIST="$BUILD_ROOT/dist-x86_64" TRIPLET=x64-osx-dynamic ;;
+  *) echo "error: OPENARC_LADYBIRD_ARCH is arm64 or x86_64, not $ARCH" >&2; exit 2 ;;
+esac
+X86_64_DIST="$BUILD_ROOT/dist-x86_64"
 BUILD_DIR="$SOURCE/Build/release"
-DIST="$BUILD_ROOT/dist"
 FRAMEWORK_NAME="OpenArc Ladybird"
 FRAMEWORK="$FRAMEWORK_NAME.framework"
 COMMIT="$(tr -d '[:space:]' < "$ENGINE_DIR/LADYBIRD_COMMIT")"
@@ -42,12 +51,16 @@ log() { printf '==> %s\n' "$*"; }
 
 fetch() {
   mkdir -p "$BUILD_ROOT"
-  if [[ ! -d "$SOURCE/.git" ]]; then
-    log "cloning Ladybird into $SOURCE"
-    git clone --filter=blob:none https://github.com/LadybirdBrowser/ladybird.git "$SOURCE"
+  if [[ ! -d "$CLONE/.git" ]]; then
+    log "cloning Ladybird into $CLONE"
+    git clone --filter=blob:none https://github.com/LadybirdBrowser/ladybird.git "$CLONE"
   fi
-  if ! git -C "$SOURCE" cat-file -e "$COMMIT^{commit}" 2>/dev/null; then
-    git -C "$SOURCE" fetch origin
+  if ! git -C "$CLONE" cat-file -e "$COMMIT^{commit}" 2>/dev/null; then
+    git -C "$CLONE" fetch origin
+  fi
+  if [[ ! -e "$SOURCE/.git" ]]; then
+    log "adding the $ARCH tree $SOURCE"
+    git -C "$CLONE" worktree add --detach "$SOURCE" "$COMMIT"
   fi
   if [[ "$(git -C "$SOURCE" rev-parse HEAD)" != "$COMMIT" ]]; then
     log "checking out $COMMIT"
@@ -59,7 +72,7 @@ fetch() {
 }
 
 prepare() {
-  [[ -d "$SOURCE/.git" ]] || fetch
+  [[ -e "$SOURCE/.git" ]] || fetch
   if [[ "$(git -C "$SOURCE" rev-parse HEAD)" != "$COMMIT" ]]; then
     echo "error: $SOURCE is at $(git -C "$SOURCE" rev-parse --short HEAD), not $COMMIT; run fetch" >&2
     exit 1
@@ -67,17 +80,45 @@ prepare() {
   "$ENGINE_DIR/apply.sh" "$SOURCE"
 }
 
+# What the layer is built from (Ladybird/engine): pull merges an arm64 and an x86_64 build only of the same.
+layer_hash() {
+  (cd "$ROOT_DIR" && find Ladybird/engine -type f ! -name .DS_Store -print0 | sort -z | xargs -0 shasum -a 256) |
+    shasum -a 256 | cut -c1-16
+}
+
 build() {
   prepare
-  log "building Ladybird and OpenArc's layer ($JOBS jobs)"
+  log "building Ladybird and OpenArc's layer for $ARCH ($JOBS jobs)"
+  local layer
+  layer="$(layer_hash)"
   # GNU make for vcpkg's autotools ports and rustup's cargo for LibJS's Rust parts (rust-toolchain.toml picks the
   # version); the build runs at low priority so the Mac stays usable.
   (
     cd "$SOURCE"
     export PATH="/opt/homebrew/opt/make/libexec/gnubin:/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
     rustup install >/dev/null
-    nice -n 10 ./Meta/ladybird.py build --preset Release -j "$JOBS" openarc_ladybird
+    local python=(python3)
+    if [[ "$ARCH" == x86_64 ]]; then
+      rustup target add x86_64-apple-darwin >/dev/null
+      # Ladybird's build takes the vcpkg triplet from Python's architecture and CMake the one it compiles for from
+      # CMAKE_OSX_ARCHITECTURES; the tools it builds and runs are x86_64 too, under Rosetta. vcpkg then takes the
+      # x64 triplet for the host's, so it passes no architecture to the ports it builds with Meson or autotools:
+      # Meson takes the machine from its Python, and autotools leave it to the compiler. An x86_64 python3 and
+      # compilers that add -arch x86_64, first in PATH, give both the Intel one.
+      python=(arch -x86_64 /usr/bin/python3)
+      export CMAKE_OSX_ARCHITECTURES=x86_64
+      local wrappers="$BUILD_ROOT/x86_64-bin" tool
+      mkdir -p "$wrappers"
+      printf '#!/bin/sh\nexec /usr/bin/arch -x86_64 /usr/bin/python3 "$@"\n' > "$wrappers/python3"
+      for tool in cc c++ clang clang++ gcc g++; do
+        printf '#!/bin/sh\nexec /usr/bin/%s -arch x86_64 "$@"\n' "$tool" > "$wrappers/$tool"
+      done
+      chmod 755 "$wrappers"/*
+      export PATH="$wrappers:$PATH"
+    fi
+    nice -n 10 "${python[@]}" ./Meta/ladybird.py build --preset Release -j "$JOBS" openarc_ladybird
   )
+  printf '%s\n' "$layer" > "$BUILD_DIR/.openarc-layer"
 }
 
 package() {
@@ -100,7 +141,7 @@ package() {
 
   # The build's binaries find their libraries through absolute rpaths into the build tree; the framework carries the
   # whole closure of @rpath libraries under the names they are loaded by.
-  local search=("$BUILD_DIR/lib" "$BUILD_DIR/vcpkg_installed/arm64-osx-dynamic/lib")
+  local search=("$BUILD_DIR/lib" "$BUILD_DIR/vcpkg_installed/$TRIPLET/lib")
   local queue=("$version/$FRAMEWORK_NAME" "$version/Helpers/"*)
   local seen=" "
   while ((${#queue[@]})); do
@@ -136,7 +177,7 @@ package() {
   mkdir -p "$version/Resources/Licenses"
   cp "$SOURCE/LICENSE" "$version/Resources/Licenses/Ladybird.txt"
   local copyright
-  for copyright in "$BUILD_DIR"/vcpkg_installed/arm64-osx-dynamic/share/*/copyright; do
+  for copyright in "$BUILD_DIR"/vcpkg_installed/$TRIPLET/share/*/copyright; do
     [[ -f "$copyright" ]] || continue
     cp "$copyright" "$version/Resources/Licenses/$(basename "$(dirname "$copyright")").txt"
   done
@@ -186,8 +227,15 @@ PLIST
   ln -sfn Versions/Current/Helpers "$out/Helpers"
   ln -sfn Versions/Current/Libraries "$out/Libraries"
   printf '%s\n' "$COMMIT" > "$DIST/.ladybird-commit"
+  cp "$BUILD_DIR/.openarc-layer" "$DIST/.openarc-layer" 2>/dev/null || rm -f "$DIST/.openarc-layer"
 
-  # Ad hoc signatures, as the app build re-signs it with its own identity.
+  sign_ad_hoc "$out"
+  du -sh "$out"
+}
+
+# Ad hoc signatures, as the app build re-signs the framework with its own identity.
+sign_ad_hoc() {
+  local out="$1" version="$1/Versions/A" file
   for file in "$version/Libraries/"*.dylib; do
     codesign --force --sign - "$file" 2>/dev/null
   done
@@ -195,17 +243,47 @@ PLIST
     codesign --force --sign - --options runtime --entitlements "$version/Resources/Entitlements/$(basename "$file").entitlements" "$file" 2>/dev/null
   done
   codesign --force --sign - "$out" 2>/dev/null
-  du -sh "$out"
+}
+
+# Whether the x86_64 package is of the arm64 one's commit and layer, so pull merges it in. OPENARC_LADYBIRD_ARCHS=arm64
+# skips it; =universal fails without it.
+x86_64_matches() {
+  local wanted="${OPENARC_LADYBIRD_ARCHS:-auto}" reason=""
+  [[ "$wanted" != arm64 ]] || return 1
+  if [[ ! -d "$X86_64_DIST/$FRAMEWORK" ]]; then
+    reason="there is none at $X86_64_DIST"
+  elif [[ "$(cat "$X86_64_DIST/.ladybird-commit" 2>/dev/null)" != "$(cat "$DIST/.ladybird-commit")" ]]; then
+    reason="it is of another Ladybird commit"
+  elif [[ ! -s "$X86_64_DIST/.openarc-layer" || ! -s "$DIST/.openarc-layer" ]]; then
+    reason="a package has no layer hash"
+  elif [[ "$(cat "$X86_64_DIST/.openarc-layer" 2>/dev/null)" != "$(cat "$DIST/.openarc-layer" 2>/dev/null)" ]]; then
+    reason="it was built from another layer"
+  fi
+  [[ -n "$reason" ]] || return 0
+  if [[ "$wanted" == universal ]]; then
+    echo "error: no matching x86_64 Ladybird: $reason" >&2
+    exit 1
+  fi
+  log "the export is arm64 only: no matching x86_64 Ladybird ($reason)"
+  return 1
 }
 
 pull() {
+  [[ "$ARCH" == arm64 ]] || { echo "error: pull takes the arm64 package and merges the x86_64 one in" >&2; exit 2; }
   local source="$DIST/$FRAMEWORK"
   [[ -d "$source" ]] || { echo "error: no framework at $source; run package" >&2; exit 1; }
   log "copying to $EXPORT_DIR"
   mkdir -p "$EXPORT_DIR"
   rm -rf "${EXPORT_DIR:?}/$FRAMEWORK"
-  ditto "$source" "$EXPORT_DIR/$FRAMEWORK"
+  if x86_64_matches; then
+    log "merging the x86_64 framework in (universal)"
+    python3 -I "$ROOT_DIR/script/universal_merge.py" "$source" "$X86_64_DIST/$FRAMEWORK" "$EXPORT_DIR/$FRAMEWORK"
+    sign_ad_hoc "$EXPORT_DIR/$FRAMEWORK"
+  else
+    ditto "$source" "$EXPORT_DIR/$FRAMEWORK"
+  fi
   cp "$DIST/.ladybird-commit" "$EXPORT_DIR/.ladybird-commit"
+  lipo -archs "$EXPORT_DIR/$FRAMEWORK/Versions/A/$FRAMEWORK_NAME"
 }
 
 status() {
@@ -227,10 +305,10 @@ case "$COMMAND" in
   build) build ;;
   package) package ;;
   pull) pull ;;
-  all) fetch; build; package; pull ;;
+  all) fetch; build; package; if [[ "$ARCH" == arm64 ]]; then pull; fi ;;
   status) status ;;
   *)
-    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
     [[ "$COMMAND" == "help" ]] || exit 2
     ;;
 esac

@@ -103,3 +103,31 @@ openarc_check_gpui_shell() {
     return 1
   fi
 }
+
+# The architectures a release bundle carries in every Mach-O file: the Mac app is universal (docs/releasing.md,
+# Architectures). OPENARC_RELEASE_ARCHS overrides it, for example arm64 for a test release built without the Intel
+# engines.
+OPENARC_RELEASE_ARCHS="${OPENARC_RELEASE_ARCHS:-arm64 x86_64}"
+
+# Fails when a Mach-O file in APP lacks one of OPENARC_RELEASE_ARCHS, and lists such files.
+openarc_check_architectures() {
+  local app="$1" file archs arch missing=0 count=0
+  while IFS= read -r -d '' file; do
+    file -b "$file" | grep -q '^Mach-O' || continue
+    count=$((count + 1))
+    archs=" $(lipo -archs "$file" 2>/dev/null) "
+    for arch in $OPENARC_RELEASE_ARCHS; do
+      if [[ "$archs" != *" $arch "* ]]; then
+        missing=$((missing + 1))
+        [[ $missing -le 20 ]] && echo "error: ${file#"$app/"} has no $arch (it has${archs% })" >&2
+        break
+      fi
+    done
+  done < <(find "$app" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' -o -name '*.a' \) -print0)
+  if [[ $missing -gt 0 ]]; then
+    echo "error: $missing of $count Mach-O files in $app lack an architecture of '$OPENARC_RELEASE_ARCHS': build" \
+      "the Intel engines (docs/releasing.md, Architectures) or set OPENARC_RELEASE_ARCHS" >&2
+    return 1
+  fi
+  echo "All $count Mach-O files in $(basename "$app") are $OPENARC_RELEASE_ARCHS"
+}

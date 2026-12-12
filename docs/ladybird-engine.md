@@ -163,7 +163,7 @@ The Mac's framework builds on the Mac, so `script/ladybird_engine.sh` builds the
 | Get the source | `./script/ladybird_engine.sh fetch` | Clones Ladybird and checks out `LADYBIRD_COMMIT`. |
 | Build | `./script/ladybird_engine.sh build` | Applies the layer (`apply.sh`), builds vcpkg's ports the first time (about an hour), then the layer and Ladybird's helpers. Incremental. `OPENARC_LADYBIRD_JOBS` caps the jobs (half the cores by default). |
 | Package | `./script/ladybird_engine.sh package` | Puts `OpenArc Ladybird.framework` together in `~/ladybird-engine/dist`: the layer, helpers, libraries, resources and licenses, with their load paths set for the framework, signed ad hoc. |
-| Copy | `./script/ladybird_engine.sh pull` | Copies it to `ThirdParty/ladybird-engine/export` of the primary checkout. |
+| Copy | `./script/ladybird_engine.sh pull` | Copies it to `ThirdParty/ladybird-engine/export` of the primary checkout; universal when the x86_64 package below is of the same commit and layer. |
 
 Ladybird's build sets macOS 14.4 as its minimum (`CMAKE_OSX_DEPLOYMENT_TARGET` in its `CMakeLists.txt`), above the app's 13.0. The app reads it from the framework's binary and leaves Ladybird out on older systems ([engine-switching.md](engine-switching.md)); the `ladybird` edition requires it ([releasing.md](releasing.md#editions)).
 
@@ -171,6 +171,24 @@ Ladybird's build sets macOS 14.4 as its minimum (`CMAKE_OSX_DEPLOYMENT_TARGET` i
 a bundle without Chromium, `OPENARC_STAGE_CHROMIUM=0`; `OPENARC_STAGE_LADYBIRD_ENGINE=0` leaves it out) and signs its
 libraries, helpers and the framework with the app's identity; `script/sign_release_app.sh` signs them for release.
 `script/smoke_test.sh <app> --engine ladybird` checks a build on Ladybird ([smoke-test.md](smoke-test.md)).
+
+The app is universal ([releasing.md](releasing.md#architectures)), so the framework is too. With
+`OPENARC_LADYBIRD_ARCH=x86_64`, `fetch`, `build` and `package` make the Intel one in their own tree,
+`~/ladybird-engine/ladybird-x86_64` (a worktree of the arm64 clone) and `~/ladybird-engine/dist-x86_64`. The build runs
+Ladybird's build script with an x86_64 Python (`arch -x86_64 /usr/bin/python3`), so it picks vcpkg's `x64-osx-dynamic`
+triplet, with `CMAKE_OSX_ARCHITECTURES=x86_64` and an x86_64 `python3` first in `PATH` for Meson, which takes the
+machine from its Python; the code generators it builds and runs are x86_64 and run under Rosetta. vcpkg's ports build
+from source for the new triplet the first time. Each build records a hash of `Ladybird/engine` (`.openarc-layer`);
+`pull` merges the two packages with `script/universal_merge.py` when commit and hash match (else it exports arm64 and
+says why; `OPENARC_LADYBIRD_ARCHS=universal` makes that an error, `=arm64` skips the merge) and signs the result ad
+hoc.
+
+```sh
+OPENARC_LADYBIRD_ARCH=x86_64 ./script/ladybird_engine.sh fetch
+OPENARC_LADYBIRD_ARCH=x86_64 ./script/ladybird_engine.sh build
+OPENARC_LADYBIRD_ARCH=x86_64 ./script/ladybird_engine.sh package
+./script/ladybird_engine.sh pull
+```
 
 Ladybird's own switches pass through with a `--ladybird-` prefix: `--ladybird-devtools=6000` starts its DevTools
 server on that port, `--ladybird-debug-process=WebContent` waits for a debugger.

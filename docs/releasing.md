@@ -105,6 +105,10 @@ OPENARC_WEBSITE_HOST="$SERVICES_SSH_USER@$SERVICES_SSH_HOST" OPENARC_WEBSITE_SSH
 
 In the browser the page fetches `https://api.openarc.su/v1/releases?limit=100` again and adds releases published since its upload, so a release, a promotion to stable or edited notes show within the API's minute of caching even without the upload.
 
+## Architectures
+
+A Mac Release app includes arm64 and x86_64 slices for the app, helpers, GPUI, and bundled engines. Debug defaults to the current Mac. `OPENARC_MAC_ARCHS` selects the GPUI slices. `OPENARC_CHROME_ENGINE_ARCHS=universal` and `OPENARC_LADYBIRD_ARCHS=universal` require both engine builds at pull time. See [chromium-build.md](chromium-build.md#universal-framework) and [ladybird-engine.md](ladybird-engine.md). Before signing, `script/create_sparkle_release.sh` checks the bundle with `openarc_check_architectures`. Use `OPENARC_RELEASE_ARCHS=arm64` only for a local test with arm64 engines.
+
 ## Windows
 
 The Windows app is the GPUI shell ([gpui-shell.md](gpui-shell.md)) on the Chrome engine, with Ladybird

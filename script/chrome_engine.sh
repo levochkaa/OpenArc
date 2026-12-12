@@ -8,18 +8,21 @@ COMMAND="${1:-help}"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REMOTE_HOST="${OPENARC_BUILD_HOST:-wsl}"
-# mac (the app's framework, the default), or linux or win: the GPUI shell's Chrome engine (docs/gpui-shell.md),
-# kept on the host.
+# mac (the app's framework for arm64, the default) or mac-x64 (its x86_64 build, which pull merges in), or linux or
+# win: the GPUI shell's Chrome engine (docs/gpui-shell.md), kept on the host.
 ENGINE_TARGET="${OPENARC_CHROME_ENGINE_TARGET:-mac}"
 case "$ENGINE_TARGET" in
-  mac | linux | win) ;;
-  *) echo "error: OPENARC_CHROME_ENGINE_TARGET is mac, linux or win, not $ENGINE_TARGET" >&2; exit 2 ;;
+  mac | mac-x64 | linux | win) ;;
+  *) echo "error: OPENARC_CHROME_ENGINE_TARGET is mac, mac-x64, linux or win, not $ENGINE_TARGET" >&2; exit 2 ;;
 esac
 SUFFIX=""
 [[ "$ENGINE_TARGET" == mac ]] || SUFFIX="-$ENGINE_TARGET"
 # Relative paths are taken from the remote home directory.
 REMOTE_ROOT="${OPENARC_CHROME_ENGINE_REMOTE_ROOT:-chrome-engine$SUFFIX}"
 LINUX_ROOT="${OPENARC_CHROME_ENGINE_LINUX_ROOT:-chrome-engine-linux}"
+# The arm64 root, whose checkout mac-x64 builds in, and the x86_64 root, whose package pull merges in.
+MAC_ROOT="${OPENARC_CHROME_ENGINE_MAC_ROOT:-chrome-engine}"
+MAC_X64_ROOT="${OPENARC_CHROME_ENGINE_MAC_X64_ROOT:-chrome-engine-mac-x64}"
 TOOLS_ROOT="${OPENARC_ENGINE_TOOLS_ROOT:-chrome-engine-tools}"
 TMUX_SESSION="${OPENARC_CHROME_ENGINE_REMOTE_SESSION:-openarc-chrome-engine$SUFFIX}"
 # chromium_watch.py's pipeline, which builds every target; manual steps wait for it.
@@ -91,7 +94,7 @@ run_remote() {
   local command="$1"
   local root
   root="$(remote_path_expr "$REMOTE_ROOT")"
-  local env="CHROME_ENGINE_TARGET=$ENGINE_TARGET CHROME_ENGINE_ROOT=\"$root\" CHROME_ENGINE_LINUX_ROOT=\"$(remote_path_expr "$LINUX_ROOT")\" ENGINE_TOOLS_ROOT=\"$(remote_path_expr "$TOOLS_ROOT")\" CHROMIUM_TAG=$CHROMIUM_TAG"
+  local env="CHROME_ENGINE_TARGET=$ENGINE_TARGET CHROME_ENGINE_ROOT=\"$root\" CHROME_ENGINE_LINUX_ROOT=\"$(remote_path_expr "$LINUX_ROOT")\" CHROME_ENGINE_MAC_ROOT=\"$(remote_path_expr "$MAC_ROOT")\" ENGINE_TOOLS_ROOT=\"$(remote_path_expr "$TOOLS_ROOT")\" CHROMIUM_TAG=$CHROMIUM_TAG"
   [[ -n "${EXTRA_GN_ARGS:-}" ]] && env="$env EXTRA_GN_ARGS='$EXTRA_GN_ARGS'"
   [[ -n "${NINJA_JOBS:-}" ]] && env="$env NINJA_JOBS=$NINJA_JOBS"
   [[ -n "${FORCE_FETCH:-}" ]] && env="$env FORCE_FETCH=$FORCE_FETCH"
@@ -137,8 +140,45 @@ strip_framework() {
   done < <(find "$1" -type f \( -perm -u+x -o -name '*.dylib' \) -print0)
 }
 
+# Merges the x86_64 framework in $2 into the arm64 one in $1 (script/universal_merge.py), in place of $1.
+universalize() {
+  local arm64="$1" x64="$2" merged="$1.universal"
+  rm -rf "$merged"
+  PATH="$ENGINE_XCODE/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin:$PATH" \
+    python3 -I "$ROOT_DIR/script/universal_merge.py" "$arm64" "$x64" "$merged"
+  rm -rf "$arm64"
+  mv "$merged" "$arm64"
+}
+
+# The host's x86_64 framework (mac-x64) when it is the Chromium and the layer of the arm64 one in $1, so pull makes a
+# universal framework; OPENARC_CHROME_ENGINE_ARCHS=arm64 skips it, and =universal fails without it.
+pull_x64() {
+  local tmp="$1" wanted="${OPENARC_CHROME_ENGINE_ARCHS:-auto}"
+  [[ "$wanted" != arm64 ]] || return 1
+  local x64="$tmp/x64"
+  mkdir -p "$x64"
+  if ! rsync -a "$REMOTE_HOST:$MAC_X64_ROOT/artifacts/dist/" "$x64/" 2>/dev/null || [[ ! -d "$x64/$FRAMEWORK" ]]; then
+    [[ "$wanted" == universal ]] && { echo "error: the host has no packaged x86_64 framework ($MAC_X64_ROOT)" >&2; exit 1; }
+    echo "note: no x86_64 framework on the host; the engine is arm64 only"
+    return 1
+  fi
+  local reason=""
+  [[ -s "$x64/.openarc-layer" && -s "$tmp/.openarc-layer" ]] || reason="a package has no layer hash"
+  [[ "$(cat "$x64/.chromium-version" 2>/dev/null)" == "$(cat "$tmp/.chromium-version")" ]] ||
+    reason="it is Chromium $(cat "$x64/.chromium-version" 2>/dev/null || echo ?)"
+  [[ -n "$reason" || "$(cat "$x64/.openarc-layer" 2>/dev/null)" == "$(cat "$tmp/.openarc-layer" 2>/dev/null)" ]] ||
+    reason="it was built from another layer ($(cat "$x64/.openarc-layer" 2>/dev/null || echo ?), arm64 $(cat "$tmp/.openarc-layer" 2>/dev/null || echo ?))"
+  if [[ -n "$reason" ]]; then
+    [[ "$wanted" == universal ]] && { echo "error: the host's x86_64 framework does not match: $reason" >&2; exit 1; }
+    echo "note: the engine is arm64 only; the host's x86_64 framework does not match: $reason"
+    return 1
+  fi
+  return 0
+}
+
 # Copies the host's framework, its .chromium-version and Chrome's credits page (about_credits.html) into this
-# checkout's export. The framework must be the Chromium of Chromium/VERSION.
+# checkout's export, with the x86_64 framework merged in when the host has a matching one (pull_x64). The framework
+# must be the Chromium of Chromium/VERSION.
 pull() {
   local tmp
   tmp="$(dirname "$EXPORT_DIR")/.export-pull.tmp"
@@ -153,6 +193,11 @@ pull() {
     echo "error: the host's engine is Chromium ${built:-?}, Chromium/VERSION is $pinned" >&2
     exit 1
   fi
+  if pull_x64 "$tmp"; then
+    echo "Merging the x86_64 framework into a universal one"
+    universalize "$tmp/$FRAMEWORK" "$tmp/x64/$FRAMEWORK"
+  fi
+  rm -rf "$tmp/x64"
   DEVELOPER_DIR="$ENGINE_XCODE/Contents/Developer" strip_framework "$tmp/$FRAMEWORK"
   # The host's umask leaves group-writable files, which Sparkle's appcast tool flags in a release.
   chmod -R go-w "$tmp"
@@ -164,7 +209,7 @@ pull() {
     cp "$tmp/about_credits.html" "$EXPORT_DIR/about_credits.html"
   fi
   rm -rf "$tmp"
-  echo "Pulled the Chrome engine (Chromium $built) into $EXPORT_DIR"
+  echo "Pulled the Chrome engine (Chromium $built, $(lipo -archs "$EXPORT_DIR/$FRAMEWORK/Versions/Current/OpenArc Framework")) into $EXPORT_DIR"
   du -sh "$EXPORT_DIR/$FRAMEWORK"
 }
 
@@ -187,7 +232,7 @@ case "$COMMAND" in
     wait_remote
     ;;
   pull)
-    [[ "$ENGINE_TARGET" == mac ]] || { echo "error: a $ENGINE_TARGET engine stays on the host: $REMOTE_ROOT/artifacts/dist" >&2; exit 1; }
+    [[ "$ENGINE_TARGET" == mac ]] || { echo "error: a $ENGINE_TARGET engine stays on the host: $REMOTE_ROOT/artifacts/dist (pull with the default target merges mac-x64 in)" >&2; exit 1; }
     pull
     ;;
   help | -h | --help)
@@ -196,7 +241,9 @@ Usage: ./script/chrome_engine.sh <command>
 
 Builds the Chrome engine from a plain Chromium checkout on the Linux build host,
 at the Chromium of Chromium/VERSION: the framework for macOS arm64 (default),
-or with OPENARC_CHROME_ENGINE_TARGET=linux or win the GPUI shell's engine.
+with OPENARC_CHROME_ENGINE_TARGET=mac-x64 for macOS x86_64 (in the arm64
+checkout, out dir out/OpenArc_x64), or with linux or win the GPUI shell's
+engine.
 
   xcode          copy the macOS SDK of OPENARC_ENGINE_XCODE to the host's
                  engine tools (once per Xcode; mac only)
@@ -213,18 +260,24 @@ or with OPENARC_CHROME_ENGINE_TARGET=linux or win the GPUI shell's engine.
   status         last lines of the running command's log
   wait           wait until the running command ends
   pull           mac: copy the framework to ThirdParty/chrome-engine/export in
-                 this checkout, where the app build stages it from
+                 this checkout, where the app build stages it from; universal
+                 when the host has a mac-x64 package of the same Chromium and
+                 layer
 
 Remote commands push Chromium/, script/chromium_host and the engine's headers
-first and run in tmux (openarc-chrome-engine[-linux|-win]); set WAIT=1 to wait.
+first and run in tmux (openarc-chrome-engine[-mac-x64|-linux|-win]); set
+WAIT=1 to wait.
 They refuse to start while the update pipeline (chromium_watch.py) runs.
 
 Environment:
   OPENARC_BUILD_HOST                  ssh host (default wsl)
-  OPENARC_CHROME_ENGINE_TARGET        mac (default), linux or win
+  OPENARC_CHROME_ENGINE_TARGET        mac (default), mac-x64, linux or win
   OPENARC_CHROME_ENGINE_REMOTE_ROOT   the target's root on the host (default
-                                      ~/chrome-engine, ~/chrome-engine-linux,
-                                      ~/chrome-engine-win)
+                                      ~/chrome-engine, ~/chrome-engine-mac-x64,
+                                      ~/chrome-engine-linux, ~/chrome-engine-win)
+  OPENARC_CHROME_ENGINE_ARCHS         pull: auto (default: universal when the
+                                      host's x86_64 build matches), arm64, or
+                                      universal (fail without a matching one)
   OPENARC_ENGINE_TOOLS_ROOT           depot_tools, hermetic Xcode, Windows
                                       toolchain (default ~/chrome-engine-tools)
   OPENARC_ENGINE_XCODE                Xcode with the SDK and strip (default

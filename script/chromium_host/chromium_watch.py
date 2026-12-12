@@ -51,8 +51,9 @@ from pathlib import Path
 
 # Chrome's own release record: every version each platform's stable channel shipped, newest first.
 VERSION_HISTORY_URL = "https://versionhistory.googleapis.com/v1/chrome/platforms/{platform}/channels/stable/versions?page_size=5"
-# OpenArc's engine targets and their VersionHistory platforms.
-PLATFORMS = {"mac": "mac", "linux": "linux", "win": "win64"}
+# OpenArc's engine targets and their VersionHistory platforms. mac-x64 is the Mac framework's x86_64 build, which
+# script/chrome_engine.sh pull merges into a universal framework.
+PLATFORMS = {"mac": "mac", "mac-x64": "mac", "linux": "linux", "win": "win64"}
 CHROMIUM_GIT_URL = "https://chromium.googlesource.com/chromium/src.git"
 USER_AGENT = "openarc-chromium-watch/2"
 
@@ -63,7 +64,7 @@ REMOTE_HOST = os.environ.get("OPENARC_BUILD_HOST", "wsl")
 # The Mac engine's root on the host holds the update's logs and main's copy; relative to the host's home unless
 # absolute.
 REMOTE_ROOT = os.environ.get("OPENARC_ENGINE_UPDATE_ROOT", "chrome-engine")
-ENGINE_TARGETS = os.environ.get("OPENARC_ENGINE_TARGETS", "mac linux win").split()
+ENGINE_TARGETS = os.environ.get("OPENARC_ENGINE_TARGETS", "mac mac-x64 linux win").split()
 # The branch whose committed engine the automation builds; another one only to try the automation itself.
 MAIN_REF = os.environ.get("OPENARC_AUTOMATION_REF", "main")
 # The files of the repository the host needs: the engine (Chromium/), its build tools, and the headers
@@ -105,9 +106,15 @@ def update_root() -> Path:
 
 
 def engine_root(target: str) -> Path:
-    """A target's engine root (docs/chromium-build.md): ~/chrome-engine, ~/chrome-engine-linux, ~/chrome-engine-win."""
+    """A target's engine root (docs/chromium-build.md): ~/chrome-engine, ~/chrome-engine-mac-x64, ~/chrome-engine-linux,
+    ~/chrome-engine-win."""
     default = "chrome-engine" if target == "mac" else f"chrome-engine-{target}"
-    return host_path(os.environ.get(f"OPENARC_ENGINE_ROOT_{target.upper()}", default))
+    return host_path(os.environ.get(f"OPENARC_ENGINE_ROOT_{target.upper().replace('-', '_')}", default))
+
+
+def layer_target(target: str) -> str:
+    """The target whose patches (Chromium/engine/patches/series) a target takes: both Mac builds take mac's."""
+    return "mac" if target == "mac-x64" else target
 
 
 def automation_dir() -> Path:
@@ -586,7 +593,7 @@ def rebase_patches(patches: Path, src: Path, base_rev: str, new_rev: str, out: P
     results: dict[str, dict] = {}
     groups: dict[tuple[str, ...], list[str]] = {}
     for target in ENGINE_TARGETS:
-        names = tuple(name for name, targets in series if target in targets)
+        names = tuple(name for name, targets in series if layer_target(target) in targets)
         groups.setdefault(names, []).append(target)
     for names, targets in groups.items():
         old_state: dict[str, bytes | None] = {}
@@ -721,6 +728,7 @@ def run_pipeline(work: Path, dry_run: bool) -> int:
             CHROME_ENGINE_TARGET=engine_target,
             CHROME_ENGINE_ROOT=str(engine_root(engine_target)),
             CHROME_ENGINE_LINUX_ROOT=str(engine_root("linux")),
+            CHROME_ENGINE_MAC_ROOT=str(engine_root("mac")),
             CHROMIUM_TAG=target,
             OPENARC_ENGINE_REPO=str(repo),
             OPENARC_OVERRIDES_DIR=str(work / "build"),
@@ -758,8 +766,9 @@ def run_pipeline(work: Path, dry_run: bool) -> int:
                               "merge": {f["path"]: f["state"] for f in report["files"]},
                               "patches": {p["patch"]: p["state"] for p in report["patches"]}}, indent=2))
             return 0
-        # Linux and Windows share one checkout.
-        checkouts = [t for t in ENGINE_TARGETS if not (t == "win" and "linux" in ENGINE_TARGETS)]
+        # Linux and Windows share one checkout, as do the two Mac builds.
+        checkouts = [t for t in ENGINE_TARGETS
+                     if not (t == "win" and "linux" in ENGINE_TARGETS) and not (t == "mac-x64" and "mac" in ENGINE_TARGETS)]
         for engine_target in checkouts:
             with phase(f"fetch-{engine_target}"):
                 engine("fetch", engine_target)
