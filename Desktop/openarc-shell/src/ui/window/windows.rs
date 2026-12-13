@@ -1530,7 +1530,14 @@ pub(crate) fn front_space_title(cx: &App) -> Option<String> {
 
 /// The front window's Spaces and the selected one's ID, for Settings' link rules.
 pub(crate) fn front_spaces(cx: &App) -> (Vec<openarc_core::sync::model::CoreSpaceSnapshot>, Option<String>) {
-    let Some(view) = front(cx).and_then(|front| front.read(cx).ok()) else { return (Vec::new(), None) };
+    front(cx).map(|handle| window_spaces(handle, cx)).unwrap_or_default()
+}
+
+pub(crate) fn window_spaces(
+    handle: WindowHandle<BrowserWindow>,
+    cx: &App,
+) -> (Vec<openarc_core::sync::model::CoreSpaceSnapshot>, Option<String>) {
+    let Ok(view) = handle.read(cx) else { return (Vec::new(), None) };
     (view.session.spaces().to_vec(), Some(view.session.selected_space().id.clone()))
 }
 
@@ -1547,7 +1554,7 @@ pub(crate) fn profile_in_use(directory: &str, cx: &App) -> bool {
 }
 
 /// Only a normal profile window can receive imported sites or a Space theme.
-fn onboarding_window(cx: &App) -> Option<WindowHandle<BrowserWindow>> {
+pub(crate) fn onboarding_window(cx: &App) -> Option<WindowHandle<BrowserWindow>> {
     agent_windows(cx).into_iter().find(|handle| handle.read(cx).is_ok_and(|view| !view.is_spaceless()))
 }
 
@@ -1565,9 +1572,8 @@ pub(crate) fn set_selected_space_theme(theme: &openarc_core::space_theme::CoreSp
         .ok();
 }
 
-/// The addresses the front window keeps as Favorites and pinned tabs, which the welcome's offer leaves out.
-pub(crate) fn suggestion_target(cx: &App) -> Option<(WindowHandle<BrowserWindow>, Vec<String>, u32)> {
-    let handle = onboarding_window(cx)?;
+/// Read the receiving window even if another window came forward while the import ran.
+pub(crate) fn suggestion_target(handle: WindowHandle<BrowserWindow>, cx: &App) -> Option<(Vec<String>, u32)> {
     let view = handle.read(cx).ok()?;
     let urls = view
         .session
@@ -1576,7 +1582,7 @@ pub(crate) fn suggestion_target(cx: &App) -> Option<(WindowHandle<BrowserWindow>
         .filter(|tab| tab.is_favorite() || tab.is_pinned())
         .map(|tab| tab.record.pinned_url_string.clone().unwrap_or_else(|| tab.url().to_owned()))
         .collect();
-    Some((handle, urls, view.session.available_favorites() as u32))
+    Some((urls, view.session.available_favorites() as u32))
 }
 
 /// The welcome's chosen sites as Favorites and pinned tabs of the front window's selected Space, saved at once.
@@ -1610,7 +1616,11 @@ pub(crate) fn front_session_snapshot(cx: &App) -> Option<openarc_core::sync::mod
 
 /// The front window's session storage, for the settings kept with the session.
 pub(crate) fn front_storage(cx: &App) -> Option<Rc<dyn crate::session::SessionStorage>> {
-    front(cx).and_then(|front| front.read(cx).ok()).and_then(|view| view.storage.clone())
+    window_storage(front(cx)?, cx)
+}
+
+pub(crate) fn window_storage(handle: WindowHandle<BrowserWindow>, cx: &App) -> Option<Rc<dyn SessionStorage>> {
+    handle.read(cx).ok()?.storage.clone()
 }
 
 /// The profile's windows: every browser window but the incognito and blank ones, which keep sessions of their own.
@@ -1750,6 +1760,10 @@ pub(crate) fn split_small_window(source: &SmallWindowSource, url: &str, cx: &mut
 /// An address from outside the browser windows (a small window's Open in) opens as a tab of the front window, shown.
 pub(crate) fn open_url_as_tab(url: &str, cx: &mut App) {
     let Some(front) = front(cx) else { return };
+    open_url_as_tab_in(front, url, cx);
+}
+
+pub(crate) fn open_url_as_tab_in(front: WindowHandle<BrowserWindow>, url: &str, cx: &mut App) -> bool {
     front
         .update(cx, |view, window, cx| {
             view.session.open_tab(url);
@@ -1757,7 +1771,7 @@ pub(crate) fn open_url_as_tab(url: &str, cx: &mut App) {
             view.schedule_save(cx);
             cx.notify();
         })
-        .ok();
+        .is_ok()
 }
 
 impl BrowserWindow {

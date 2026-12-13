@@ -22,6 +22,7 @@ use super::{
     t, tf,
 };
 use crate::session::{ProfileChoice, SidebarImportCounts};
+use crate::ui::window::{BrowserWindow, windows};
 use openarc_core::import::sealed::ChromiumKeys;
 
 /// The most pages of history one profile brings (`BrowserProfileImporter.history(limit:)`).
@@ -67,7 +68,7 @@ pub fn import_bookmarks_html(window: &mut gpui::Window, cx: &mut App) {
 
 /// Settings' exported Easels row: File ▸ Import Easel… in the front browser window, whose current Space takes them.
 pub fn import_easels(cx: &mut App) {
-    let Some(front) = crate::ui::window::windows::agent_windows(cx).first().copied() else { return };
+    let Some(front) = windows::onboarding_window(cx) else { return };
     front
         .update(cx, |view, window, cx| {
             view.import_easel(&crate::ui::window::menu_commands::ImportEasel, window, cx);
@@ -163,7 +164,7 @@ struct Read {
 #[derive(Default)]
 pub struct ImportResult {
     pub line: String,
-    pub target: Option<gpui::WindowHandle<crate::ui::window::BrowserWindow>>,
+    pub target: Option<gpui::WindowHandle<BrowserWindow>>,
     pub sites: openarc_core::top_sites::CoreTopSiteSuggestions,
 }
 
@@ -200,6 +201,8 @@ async fn run_in(
     let Some(first) = chosen.first().cloned() else {
         return ImportResult { line: t("browser.onboarding.import_nothing_done"), ..Default::default() };
     };
+    // A file read or a prompt can outlast the front window. Never redirect its data to a different one.
+    let front = cx.update(|cx| windows::onboarding_window(cx));
     let source = request.found.source;
     let folder = |profile: &CoreImportProfile| folder_name(&profile.directory);
     let main = chosen.iter().find(|profile| folder(profile) == "Default").cloned().unwrap_or(first);
@@ -224,7 +227,7 @@ async fn run_in(
         .collect();
     let choice = ProfileChoice { skipped, targets: targets.clone(), main: Some(folder(&main)) };
     if request.wants(CoreImportItem::Spaces) {
-        parts.push(cx.update(|cx| import_sidebar(source, &choice, &locations, cx)));
+        parts.push(cx.update(|cx| import_sidebar(source, &choice, &locations, front, cx)));
     }
     let profile_spaces: Vec<(String, String)> = chosen
         .iter()
@@ -232,7 +235,7 @@ async fn run_in(
         .collect();
     if !profile_spaces.is_empty() {
         cx.update(|cx| {
-            if let Some(front) = crate::ui::window::windows::agent_windows(cx).first() {
+            if let Some(front) = front {
                 front.update(cx, |view, _, cx| view.import_profile_spaces(&profile_spaces, cx)).ok();
             }
         });
@@ -291,10 +294,10 @@ async fn run_in(
     let mut result = ImportResult::default();
     if history && !read.history.is_empty() {
         let count = read.history.len();
-        let target = cx.update(|cx| crate::ui::window::windows::suggestion_target(cx));
+        let target = front.and_then(|window| cx.update(|cx| windows::suggestion_target(window, cx)));
         let documents = read.history;
-        if let Some((window, kept, available)) = target {
-            result.target = Some(window);
+        if let Some((kept, available)) = target {
+            result.target = front;
             result.sites = cx
                 .background_executor()
                 .spawn(async move {
@@ -317,7 +320,6 @@ async fn run_in(
         parts.push(tf("browser.onboarding.import_primary_password", &[source.browser_name()]));
     }
     if sign_ins {
-        let front = cx.update(|cx| crate::ui::window::windows::agent_windows(cx).first().copied());
         let mut set = 0;
         if let Some(front) = front {
             for (profile, cookies) in &read.cookies {
@@ -336,15 +338,17 @@ async fn run_in(
             parts.push(count_part(set, "browser.onboarding.item_signins"));
         }
     }
-    if extensions && !read.extensions.is_empty() {
-        cx.update(|cx| {
-            for url in &read.extensions {
-                crate::ui::window::windows::open_url_as_tab(url, cx);
-            }
-        });
-        parts.push(count_part(read.extensions.len(), "browser.onboarding.item_extensions"));
+    if extensions
+        && !read.extensions.is_empty()
+        && let Some(front) = front
+    {
+        let opened =
+            cx.update(|cx| read.extensions.iter().filter(|url| windows::open_url_as_tab_in(front, url, cx)).count());
+        if opened > 0 {
+            parts.push(count_part(opened, "browser.onboarding.item_extensions"));
+        }
     }
-    parts.extend(import_browser_files(&request, locations, &choice, cx).await);
+    parts.extend(import_browser_files(&request, locations, &choice, front, cx).await);
     // What the browser locks to itself is said after what came, and alone when nothing did.
     if read.app_bound > 0 {
         parts.push(tf("browser.onboarding.import_app_bound", &[source.browser_name(), &read.app_bound.to_string()]));
@@ -399,6 +403,7 @@ async fn import_browser_files(
     request: &Request,
     locations: CoreImportLocations,
     profiles: &ProfileChoice,
+    front: Option<gpui::WindowHandle<BrowserWindow>>,
     cx: &mut AsyncApp,
 ) -> Vec<String> {
     use openarc_core::import::arc;
@@ -454,7 +459,7 @@ async fn import_browser_files(
             }
         }
         if let Some(imported) = read.link_rules {
-            let (spaces, _) = crate::ui::window::windows::front_spaces(cx);
+            let (spaces, _) = front.map(|window| windows::window_spaces(window, cx)).unwrap_or_default();
             let (added, unplaced) = super::links::import_rules(&imported.rules, &spaces, profiles);
             if added > 0 {
                 parts.push(count_part(added, "browser.onboarding.item_link_rules"));
@@ -477,7 +482,8 @@ async fn import_browser_files(
             }
         }
         if !read.archive.is_empty()
-            && let Some(store) = crate::ui::window::windows::front_storage(cx).and_then(|storage| storage.core_store())
+            && let Some(store) =
+                front.and_then(|window| windows::window_storage(window, cx)).and_then(|storage| storage.core_store())
             && let Ok(added) = store.import_archive_entries(read.archive)
             && added > 0
         {
@@ -633,10 +639,11 @@ fn import_sidebar(
     source: CoreImportSource,
     choice: &ProfileChoice,
     locations: &CoreImportLocations,
+    front: Option<gpui::WindowHandle<BrowserWindow>>,
     cx: &mut App,
 ) -> String {
     let name = source.browser_name();
-    let Some(front) = crate::ui::window::windows::agent_windows(cx).first().copied() else {
+    let Some(front) = front else {
         return t("browser.sidebar_import.unavailable");
     };
     let sidebar = match openarc_core::import::sidebar::load_with(source, locations, &ShellSymbols) {
