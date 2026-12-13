@@ -4417,6 +4417,11 @@ uint32_t uniffi_openarc_core_fn_func_core_split_maximum_panes(RustCallStatus *_N
 RustBuffer uniffi_openarc_core_fn_func_core_split_moving_pane(RustBuffer group, uint32_t from, uint32_t to, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SPLIT_PROMPT
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SPLIT_PROMPT
+RustBuffer uniffi_openarc_core_fn_func_core_split_prompt(uint32_t pane_count, uint32_t focused_index, RustBuffer insertion, int8_t empty_space, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SPLIT_REMOVING
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SPLIT_REMOVING
 RustBuffer uniffi_openarc_core_fn_func_core_split_removing(RustBuffer groups, RustBuffer sync_id, RustCallStatus *_Nonnull out_status
@@ -8651,6 +8656,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_split_maximum_panes(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SPLIT_MOVING_PANE
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SPLIT_MOVING_PANE
 uint16_t uniffi_openarc_core_checksum_func_core_split_moving_pane(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SPLIT_PROMPT
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SPLIT_PROMPT
+uint16_t uniffi_openarc_core_checksum_func_core_split_prompt(void
     
 );
 #endif

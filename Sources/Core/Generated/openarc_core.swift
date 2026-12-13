@@ -10064,6 +10064,10 @@ public struct CoreCommandBarInput: Equatable, Hashable {
      * Delete just removed the completion of this very field, so the search comes first.
      */
     public var completionRemoved: Bool
+    /**
+     * The profile allows suggestions and the window is not private.
+     */
+    public var showKnownAddresses: Bool
     public var local: [CoreCommandSuggestion]
     public var primary: CoreCommandSuggestion?
     public var aiSearch: CoreCommandSuggestion?
@@ -10083,13 +10087,17 @@ public struct CoreCommandBarInput: Equatable, Hashable {
          */field: String, 
         /**
          * Delete just removed the completion of this very field, so the search comes first.
-         */completionRemoved: Bool, local: [CoreCommandSuggestion], primary: CoreCommandSuggestion?, aiSearch: CoreCommandSuggestion?, 
+         */completionRemoved: Bool, 
+        /**
+         * The profile allows suggestions and the window is not private.
+         */showKnownAddresses: Bool, local: [CoreCommandSuggestion], primary: CoreCommandSuggestion?, aiSearch: CoreCommandSuggestion?, 
         /**
          * The engine's suggestions as rows, already resolved.
          */remote: [CoreCommandSuggestion]) {
         self.query = query
         self.field = field
         self.completionRemoved = completionRemoved
+        self.showKnownAddresses = showKnownAddresses
         self.local = local
         self.primary = primary
         self.aiSearch = aiSearch
@@ -10115,6 +10123,7 @@ public struct FfiConverterTypeCoreCommandBarInput: FfiConverterRustBuffer {
                 query: FfiConverterString.read(from: &buf), 
                 field: FfiConverterString.read(from: &buf), 
                 completionRemoved: FfiConverterBool.read(from: &buf), 
+                showKnownAddresses: FfiConverterBool.read(from: &buf), 
                 local: FfiConverterSequenceTypeCoreCommandSuggestion.read(from: &buf), 
                 primary: FfiConverterOptionTypeCoreCommandSuggestion.read(from: &buf), 
                 aiSearch: FfiConverterOptionTypeCoreCommandSuggestion.read(from: &buf), 
@@ -10126,6 +10135,7 @@ public struct FfiConverterTypeCoreCommandBarInput: FfiConverterRustBuffer {
         FfiConverterString.write(value.query, into: &buf)
         FfiConverterString.write(value.field, into: &buf)
         FfiConverterBool.write(value.completionRemoved, into: &buf)
+        FfiConverterBool.write(value.showKnownAddresses, into: &buf)
         FfiConverterSequenceTypeCoreCommandSuggestion.write(value.local, into: &buf)
         FfiConverterOptionTypeCoreCommandSuggestion.write(value.primary, into: &buf)
         FfiConverterOptionTypeCoreCommandSuggestion.write(value.aiSearch, into: &buf)
@@ -15688,9 +15698,13 @@ public struct CoreNamedAction: Equatable, Hashable {
      */
     public var detail: String?
     /**
-     * The text names the thing itself, not only the action's verb: such rows come before the app's commands.
+     * The target matches by name and takes a slot before the app's commands.
      */
     public var namesTarget: Bool
+    /**
+     * The command to prefer for an unambiguous Space name. Passed to the ranker, never used for dispatch.
+     */
+    public var preferredCommandId: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -15712,8 +15726,11 @@ public struct CoreNamedAction: Equatable, Hashable {
          * Shown after the title: the Space of a folder elsewhere, the extension of a command.
          */detail: String?, 
         /**
-         * The text names the thing itself, not only the action's verb: such rows come before the app's commands.
-         */namesTarget: Bool) {
+         * The target matches by name and takes a slot before the app's commands.
+         */namesTarget: Bool, 
+        /**
+         * The command to prefer for an unambiguous Space name. Passed to the ranker, never used for dispatch.
+         */preferredCommandId: String?) {
         self.kind = kind
         self.target = target
         self.argument = argument
@@ -15723,6 +15740,7 @@ public struct CoreNamedAction: Equatable, Hashable {
         self.name = name
         self.detail = detail
         self.namesTarget = namesTarget
+        self.preferredCommandId = preferredCommandId
     }
 
     
@@ -15749,7 +15767,8 @@ public struct FfiConverterTypeCoreNamedAction: FfiConverterRustBuffer {
                 chipIcon: FfiConverterOptionString.read(from: &buf), 
                 name: FfiConverterString.read(from: &buf), 
                 detail: FfiConverterOptionString.read(from: &buf), 
-                namesTarget: FfiConverterBool.read(from: &buf)
+                namesTarget: FfiConverterBool.read(from: &buf), 
+                preferredCommandId: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -15763,6 +15782,7 @@ public struct FfiConverterTypeCoreNamedAction: FfiConverterRustBuffer {
         FfiConverterString.write(value.name, into: &buf)
         FfiConverterOptionString.write(value.detail, into: &buf)
         FfiConverterBool.write(value.namesTarget, into: &buf)
+        FfiConverterOptionString.write(value.preferredCommandId, into: &buf)
     }
 }
 
@@ -21427,6 +21447,64 @@ public func FfiConverterTypeCoreSpaceTheme_lift(_ buf: RustBuffer) throws -> Cor
 #endif
 @Sendable public func FfiConverterTypeCoreSpaceTheme_lower(_ value: CoreSpaceTheme) -> RustBuffer {
     return FfiConverterTypeCoreSpaceTheme.lower(value)
+}
+
+
+/**
+ * The focused blank pane and, when starting without a page, where the other pane will go
+ * relative to the first page. Neither placeholder belongs to the session.
+ */
+public struct CoreSplitPrompt: Equatable, Hashable {
+    public var placeholderIndex: UInt32
+    public var otherPane: CoreSplitInsertion?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(placeholderIndex: UInt32, otherPane: CoreSplitInsertion?) {
+        self.placeholderIndex = placeholderIndex
+        self.otherPane = otherPane
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSplitPrompt: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSplitPrompt: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSplitPrompt {
+        return
+            try CoreSplitPrompt(
+                placeholderIndex: FfiConverterUInt32.read(from: &buf), 
+                otherPane: FfiConverterOptionTypeCoreSplitInsertion.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSplitPrompt, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.placeholderIndex, into: &buf)
+        FfiConverterOptionTypeCoreSplitInsertion.write(value.otherPane, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSplitPrompt_lift(_ buf: RustBuffer) throws -> CoreSplitPrompt {
+    return try FfiConverterTypeCoreSplitPrompt.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSplitPrompt_lower(_ value: CoreSplitPrompt) -> RustBuffer {
+    return FfiConverterTypeCoreSplitPrompt.lower(value)
 }
 
 
@@ -28335,6 +28413,8 @@ public enum CoreCommandSuggestionSource: Equatable, Hashable {
     case aiSearch
     case remote(index: UInt32
     )
+    case knownAddress(displayText: String, resolvedUrl: String
+    )
 
 
 
@@ -28366,6 +28446,9 @@ public struct FfiConverterTypeCoreCommandSuggestionSource: FfiConverterRustBuffe
         case 4: return .remote(index: try FfiConverterUInt32.read(from: &buf)
         )
         
+        case 5: return .knownAddress(displayText: try FfiConverterString.read(from: &buf), resolvedUrl: try FfiConverterString.read(from: &buf)
+        )
+        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -28390,6 +28473,12 @@ public struct FfiConverterTypeCoreCommandSuggestionSource: FfiConverterRustBuffe
         case let .remote(index):
             writeInt(&buf, Int32(4))
             FfiConverterUInt32.write(index, into: &buf)
+            
+        
+        case let .knownAddress(displayText,resolvedUrl):
+            writeInt(&buf, Int32(5))
+            FfiConverterString.write(displayText, into: &buf)
+            FfiConverterString.write(resolvedUrl, into: &buf)
             
         }
     }
@@ -32521,6 +32610,10 @@ public enum CoreNamedActionKind: Equatable, Hashable {
      */
     case goToSpace
     /**
+     * Pin the temporary tab in the Space shown, using the window's Pin Tab command.
+     */
+    case pinTab
+    /**
      * The tab goes to the Space's Today (its temporary tabs).
      */
     case moveToToday
@@ -32564,23 +32657,25 @@ public struct FfiConverterTypeCoreNamedActionKind: FfiConverterRustBuffer {
         
         case 1: return .goToSpace
         
-        case 2: return .moveToToday
+        case 2: return .pinTab
         
-        case 3: return .moveToPinned
+        case 3: return .moveToToday
         
-        case 4: return .pinToFolder
+        case 4: return .moveToPinned
         
-        case 5: return .openFolder
+        case 5: return .pinToFolder
         
-        case 6: return .runExtension
+        case 6: return .openFolder
         
-        case 7: return .extensionCommand
+        case 7: return .runExtension
         
-        case 8: return .undo
+        case 8: return .extensionCommand
         
-        case 9: return .redo
+        case 9: return .undo
         
-        case 10: return .openSettingsPane
+        case 10: return .redo
+        
+        case 11: return .openSettingsPane
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -32594,40 +32689,44 @@ public struct FfiConverterTypeCoreNamedActionKind: FfiConverterRustBuffer {
             writeInt(&buf, Int32(1))
         
         
-        case .moveToToday:
+        case .pinTab:
             writeInt(&buf, Int32(2))
         
         
-        case .moveToPinned:
+        case .moveToToday:
             writeInt(&buf, Int32(3))
         
         
-        case .pinToFolder:
+        case .moveToPinned:
             writeInt(&buf, Int32(4))
         
         
-        case .openFolder:
+        case .pinToFolder:
             writeInt(&buf, Int32(5))
         
         
-        case .runExtension:
+        case .openFolder:
             writeInt(&buf, Int32(6))
         
         
-        case .extensionCommand:
+        case .runExtension:
             writeInt(&buf, Int32(7))
         
         
-        case .undo:
+        case .extensionCommand:
             writeInt(&buf, Int32(8))
         
         
-        case .redo:
+        case .undo:
             writeInt(&buf, Int32(9))
         
         
-        case .openSettingsPane:
+        case .redo:
             writeInt(&buf, Int32(10))
+        
+        
+        case .openSettingsPane:
+            writeInt(&buf, Int32(11))
         
         }
     }
@@ -35210,6 +35309,82 @@ public func FfiConverterTypeCoreSnapshotError_lift(_ buf: RustBuffer) throws -> 
 @Sendable public func FfiConverterTypeCoreSnapshotError_lower(_ value: CoreSnapshotError) -> RustBuffer {
     return FfiConverterTypeCoreSnapshotError.lower(value)
 }
+
+
+/**
+ * Where the command adds a pane relative to the focused page.
+ */
+
+public enum CoreSplitInsertion: Equatable, Hashable {
+    
+    case end
+    case before
+    case after
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreSplitInsertion: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSplitInsertion: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSplitInsertion
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSplitInsertion {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .end
+        
+        case 2: return .before
+        
+        case 3: return .after
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreSplitInsertion, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .end:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .before:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .after:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSplitInsertion_lift(_ buf: RustBuffer) throws -> CoreSplitInsertion {
+    return try FfiConverterTypeCoreSplitInsertion.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSplitInsertion_lower(_ value: CoreSplitInsertion) -> RustBuffer {
+    return FfiConverterTypeCoreSplitInsertion.lower(value)
+}
+
 
 
 /**
@@ -39726,6 +39901,30 @@ fileprivate struct FfiConverterOptionTypeCoreSpaceTheme: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreSplitPrompt: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSplitPrompt?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreSplitPrompt.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreSplitPrompt.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreSplitTab: FfiConverterRustBuffer {
     typealias SwiftType = CoreSplitTab?
 
@@ -40702,6 +40901,30 @@ fileprivate struct FfiConverterOptionTypeCoreSidebarPreviewKind: FfiConverterRus
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCoreSidebarPreviewKind.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreSplitInsertion: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSplitInsertion?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreSplitInsertion.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreSplitInsertion.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -51357,6 +51580,17 @@ public func coreSplitMovingPane(group: CoreTabSplitGroup, from: UInt32, to: UInt
     )
 })
 }
+public func coreSplitPrompt(paneCount: UInt32, focusedIndex: UInt32, insertion: CoreSplitInsertion, emptySpace: Bool) -> CoreSplitPrompt?  {
+    return try!  FfiConverterOptionTypeCoreSplitPrompt.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_split_prompt(
+        FfiConverterUInt32.lower(paneCount),
+        FfiConverterUInt32.lower(focusedIndex),
+        FfiConverterTypeCoreSplitInsertion_lower(insertion),
+        FfiConverterBool.lower(emptySpace),uniffiCallStatus
+    )
+})
+}
 public func coreSplitRemoving(groups: [CoreTabSplitGroup], syncId: String) -> [CoreTabSplitGroup]  {
     return try!  FfiConverterSequenceTypeCoreTabSplitGroup.lift(try! rustCall() {
         uniffiCallStatus in
@@ -54875,6 +55109,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_split_moving_pane() != 7363) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_split_prompt() != 38685) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_split_removing() != 20531) {
