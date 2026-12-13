@@ -95,7 +95,7 @@ index 329254e4..7a63d487 100644
 @@ -1377,6 +1398,40 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
      }
  }
- 
+
 +/// The plain text a drag carries (`CF_UNICODETEXT`): a link's address or a selection.
 +unsafe fn dropped_text(data: &IDataObject) -> Option<String> {
 +    let format = FORMATETC {
