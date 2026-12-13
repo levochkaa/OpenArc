@@ -98,8 +98,9 @@ an app started from the run's folder: one on another display is moved onto the r
 front gives the front back (both named in the step's `screen_problem`; none in a run now). The copies and their web
 apps start with `--parity-background` (only honoured beside `--runtime-suffix` or `--web-app-bundle`,
 `BrowserMain.mm`) and `OPENARC_PARITY_DISPLAY`, the display's id: for the whole process activating the app does
-nothing, AppKit's own activation requests are dropped where they all pass (`_activateWithInfo:`; the launch's open
-event makes one), an activation that still happens is undone, it is an accessory app from before it finishes launching
+nothing, the copy handles `kAEOpenApplication` without asking AppKit to activate it, other activation requests are
+blocked at `_activateWithInfo:` and reported from launch onward, any actual activation is undone, and
+it is an accessory app from before it finishes launching
 (no Dock icon after its first moment, no bouncing) whose attention requests do nothing, panels are made without
 `nonactivatingPanel` (key inside the copy, where the run's keys go, but never the system's key window while another
 app is active, so the person's typing cannot land in one) and stay shown although the app is not active,

@@ -33,6 +33,18 @@ static void BrowserUseParityPasteboards(NSString* suffix) {
                            }));
 }
 
+// The two shells open their own initial window. A background test copy has no untitled
+// document to open and must not activate in response to the launch event.
+@interface BrowserBackgroundLaunch : NSObject
++ (void)openApplication:(NSAppleEventDescriptor*)event reply:(NSAppleEventDescriptor*)reply;
+@end
+
+@implementation BrowserBackgroundLaunch
++ (void)openApplication:(NSAppleEventDescriptor*)event reply:(NSAppleEventDescriptor*)reply {
+  // Swallow only the initial open-application event. File, URL and reopen events keep their handlers.
+}
+@end
+
 /// `--parity-background`, only beside `--runtime-suffix=…` or `--web-app-bundle=…`: a copy the parity run drives behind
 /// the person's apps (docs/gpui-parity.md) never brings itself forward, never touches the person's clipboard (it has a
 /// pasteboard of its own, `BrowserUseParityPasteboards`), and none of its panels takes the keyboard from the app in
@@ -224,6 +236,19 @@ static void BrowserApplyParityBackground(int argc, char* argv[]) {
                              return policy_original(app, @selector(setActivationPolicy:),
                                                     NSApplicationActivationPolicyAccessory);
                            }));
+  if (!front_allowed) {
+    [NSNotificationCenter.defaultCenter
+        addObserverForName:NSApplicationWillFinishLaunchingNotification
+                    object:nil
+                     queue:nil
+                usingBlock:^(NSNotification*) {
+                  [NSAppleEventManager.sharedAppleEventManager
+                       setEventHandler:BrowserBackgroundLaunch.class
+                           andSelector:@selector(openApplication:reply:)
+                         forEventClass:kCoreEventClass
+                            andEventID:kAEOpenApplication];
+                }];
+  }
   Method finish = class_getInstanceMethod(NSApplication.class, @selector(finishLaunching));
   auto finish_original = reinterpret_cast<void (*)(id, SEL)>(method_getImplementation(finish));
   method_setImplementation(finish, imp_implementationWithBlock(^(NSApplication* app) {

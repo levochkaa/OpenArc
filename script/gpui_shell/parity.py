@@ -1930,6 +1930,12 @@ def someone_uses_the_mac() -> bool:
 _LOG_READ: dict[Path, os.stat_result] = {}
 
 
+def start_background_monitoring() -> None:
+    """Skip the previous run's output before either copy gets a chance to request activation."""
+    _LOG_READ.clear()
+    _LOG_READ.update((path, path.stat()) for path in WORK.glob("*.log"))
+
+
 def background_notes() -> list[str]:
     """What the copies' `--parity-background` stopped since the last call: attention requests, activations."""
     notes = []
@@ -2136,6 +2142,7 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
         person_front = frontmost_pid()
         # The person's clipboard's change count, checked after each step: the copies never touch the clipboard.
         clipboard = clipboard_count()
+        start_background_monitoring()
         for copy in copies:
             if check_frames:
                 copy.launch(env={"OPENARC_SYNC_BASE_URL": f"http://127.0.0.1:{PORT}"})
@@ -2151,7 +2158,6 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
             copy.elements("browser.sidebar.")
         if not FRONT_ALLOWED and copy_in_front():
             give_front_back(person_front)
-        background_notes()
         for index, step in enumerate(steps):
             if FRONT_ALLOWED and not mac_free and someone_uses_the_mac():
                 # Someone came back to the Mac: the copies leave the front now, the rest waits for another run.

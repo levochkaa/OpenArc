@@ -26,6 +26,22 @@ class BackgroundEvents(unittest.TestCase):
                     file.write("parity-background: activation request stopped\n")
                 self.assertEqual(parity.background_notes(), ["appkit: parity-background: activation request stopped"])
 
+    def test_activation_during_launch_reaches_first_step(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            with patch.object(parity, "WORK", out), patch.object(parity, "_LOG_READ", {}):
+                path = out / "appkit.log"
+                path.write_text("parity-background: old request\n")
+                parity.start_background_monitoring()
+                with path.open("a") as file:
+                    file.write("parity-background: activation request stopped\n")
+                (out / "gpui.log").write_text("parity-background: activated, deactivating\n")
+                result = {}
+                parity.record_screen_events(result, [], parity.background_notes())
+                self.assertEqual(result["screen_problem"], "appkit: parity-background: activation request stopped; "
+                                 "gpui: parity-background: activated, deactivating")
+                self.assertEqual(parity.background_notes(), [])
+
     def test_both_copies_report_every_intercepted_sheet_once(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
