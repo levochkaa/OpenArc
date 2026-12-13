@@ -2163,6 +2163,22 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
         answer = copy.control(step["gpui_control"])
         if answer != "ok":
             return answer
+    elif "keycode" in step:
+        # A menu press bypasses keyboard routing. Leave translation of control characters to AppKit.
+        previous, _ = frontmost()
+        if not FRONT_ALLOWED or not previous or someone_uses_the_mac():
+            return "keyboard test needs an idle desktop"
+        target = (copy.pid, str(copy.app))
+        try:
+            bring_to_front(copy)
+            if frontmost() != target or someone_uses_the_mac():
+                return "keyboard test needs the active test window"
+            moment = float(run([str(BIN / "ax"), "keycode", str(copy.pid), step["keycode"]]).stdout.split()[0])
+            note_own_input()
+            time.sleep(0.5)
+        finally:
+            if frontmost() == target and not someone_uses_the_mac():
+                give_front_back(previous)
     elif "keys" in step:
         moment = copy.keys(step["keys"], post=step.get("post", False))
     if "menubar_item" in step and not (copy.gpui and step.get("gpui_control")):
@@ -6455,6 +6471,7 @@ LIVE_CALENDAR_STEPS: list[dict] = [
      "wait": 0.3, "pointer": True},
     {"by_name": True, "name": "calendar-join", "press": "browser.sidebar.calendar-join.", "label": "Join", "settle": 3.0},
     {"by_name": True, "name": "calendar-join-shortcut", "keys": ["ctrl", "cmd", "j"], "settle": 2.0},
+    {"by_name": True, "name": "calendar-join-keycode", "front": True, "keycode": "ctrl+cmd+j", "settle": 2.0},
     # The Favorite shows the countdown to B. Join and the shortcut both open ddd-eeee-fff, never A.
     {"by_name": True, "name": "calendar-favorite", "relaunch_defaults": {
         "browser.settings.calendarFeeds":
@@ -6469,6 +6486,7 @@ LIVE_CALENDAR_STEPS: list[dict] = [
     {"by_name": True, "name": "calendar-favorite-join", "press": "browser.sidebar.calendar-join.", "label": "Join",
      "settle": 3.0},
     {"by_name": True, "name": "calendar-favorite-shortcut", "keys": ["ctrl", "cmd", "j"], "settle": 2.0},
+    {"by_name": True, "name": "calendar-favorite-keycode", "front": True, "keycode": "ctrl+cmd+j", "settle": 2.0},
 ]
 SCENARIO.extend(LIVE_CALENDAR_STEPS)
 # View ▸ Add Add-on to WebKit Pages on an AMO add-on's page (run by name after `agent-consent`; it reads AMO): the

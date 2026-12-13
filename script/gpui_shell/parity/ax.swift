@@ -12,6 +12,7 @@
 //   ax showmenu PID ID     AXShowMenu on it: its context menu, as a right click opens it
 //   ax key PID COMBO...    posts each combo (`cmd+s`, `escape`, `cmd+alt+right`) to the process; prints the time
 //                          of the first, in ms of CLOCK_UPTIME_RAW
+//   ax keycode PID COMBO   posts by physical key and modifiers alone, so AppKit translates the key equivalent
 //   ax type PID TEXT       posts TEXT key by key
 //   ax flags PID [MODS]    posts a change of the modifier keys held to MODS (`ctrl`), or to none
 //   ax menu PID TITLE...   presses the menu item at that path of titles (a trailing … may be left out)
@@ -210,6 +211,12 @@ case "menu":
         exit(1)
     }
     exit(AXUIElementPerformAction(item, kAXPressAction as CFString) == .success ? 0 : 1)
+case "keycode":
+    // An explicit Unicode string suppresses some native key equivalents (Control-Command-J, for example).
+    // The empty override leaves translation to the keyboard layout, without asking the menu to do the action.
+    guard arguments.count == 4, pid > 0 else { exit(2) }
+    print(String(format: "%.2f", milliseconds()))
+    exit(post(arguments[3], to: pid, characters: "") ? 0 : 1)
 case "key", "post", "type":
     // `post` sends the keys to the process even where a menu item has them, as a view that takes them first does.
     let combos = arguments[1] != "type"
