@@ -162,6 +162,9 @@ impl Theme {
         let mut theme = if dark { Self::dark() } else { Self::light() };
         if let Some(interface) = interface {
             theme = theme.with_interface_theme(interface);
+        } else {
+            // A Space with a custom palette builds its own sidebar from light() or dark().
+            theme.standard_sidebar = true;
         }
         if incognito {
             theme.solid_background = theme.incognito_background;
@@ -172,6 +175,15 @@ impl Theme {
 }
 
 impl Theme {
+    /// The selected row and the empty address sit on a tint. Keep custom themes' own roles.
+    pub fn new_tab_text(&self, selected: bool) -> Rgba {
+        if self.standard_sidebar && selected { self.sidebar_chrome_foreground } else { self.sidebar_dim_text }
+    }
+
+    pub fn address_prompt(&self) -> Rgba {
+        if self.standard_sidebar { self.sidebar_chrome_foreground } else { self.command_bar_placeholder }
+    }
+
     /// The field of a color role of `BrowserChromeColors`, by the name an interface theme gives it; none for a
     /// role the shell does not draw.
     fn role_mut(&mut self, role: &str) -> Option<&mut Rgba> {
@@ -312,6 +324,7 @@ pub struct Theme {
     pub row_selected: Rgba,
     pub sidebar_row_text: Rgba,
     pub sidebar_dim_text: Rgba,
+    standard_sidebar: bool,
     pub sidebar_folder_stroke: Rgba,
     pub sidebar_folder_back: Rgba,
     pub sidebar_folder_fill: Rgba,
@@ -436,6 +449,7 @@ impl Theme {
             row_selected: rgba8(0, 0, 0, 0.11),
             sidebar_row_text: rgba8(0, 0, 0, 1.),
             sidebar_dim_text: rgba8(0, 0, 0, 0.56),
+            standard_sidebar: false,
             sidebar_folder_stroke: rgba8(40, 40, 40, 1.),
             sidebar_folder_back: rgba8(150, 150, 150, 1.),
             sidebar_folder_fill: rgba8(255, 255, 255, 1.),
@@ -547,6 +561,7 @@ impl Theme {
             row_selected: rgba8(255, 255, 255, 0.2),
             sidebar_row_text: rgba8(217, 217, 217, 1.),
             sidebar_dim_text: rgba8(255, 255, 255, 0.45),
+            standard_sidebar: false,
             sidebar_folder_stroke: rgba8(240, 240, 240, 1.),
             sidebar_folder_back: rgba8(150, 150, 150, 1.),
             sidebar_folder_fill: rgba8(0, 0, 0, 1.),
@@ -650,9 +665,7 @@ impl Theme {
 mod tests {
     use super::*;
 
-    #[test]
-    fn light_sidebar_labels_are_legible_at_rest_and_on_hover() {
-        let theme = Theme::light();
+    fn contrast(background: Rgba, text: Rgba) -> f64 {
         let luminance = |color: Rgba| {
             openarc_core::space_theme::luminance(openarc_core::import::sidebar::CoreThemeColor {
                 red: color.r.into(),
@@ -660,9 +673,45 @@ mod tests {
                 blue: color.b.into(),
             })
         };
+        let ink = luminance(background.blend(text));
+        let surface = luminance(background);
+        (ink.max(surface) + 0.05) / (ink.min(surface) + 0.05)
+    }
+
+    #[test]
+    fn light_sidebar_labels_are_legible_at_rest_and_on_hover() {
+        let theme = Theme::light();
         for background in [theme.solid_background, theme.solid_background.blend(theme.row_hover)] {
-            let ink = background.blend(theme.sidebar_dim_text);
-            assert!((luminance(background) + 0.05) / (luminance(ink) + 0.05) >= 4.5);
+            assert!(contrast(background, theme.sidebar_dim_text) >= 4.5);
+        }
+    }
+
+    #[test]
+    fn empty_window_prompts_are_legible_on_their_actual_fills() {
+        for incognito in [false, true] {
+            for appearance in [WindowAppearance::Light, WindowAppearance::Dark] {
+                let theme = Theme::for_appearance(appearance, incognito, None);
+                let background = theme.solid_background;
+                assert_eq!(theme.new_tab_text(false), theme.sidebar_dim_text);
+                assert!(contrast(background.blend(theme.row_selected), theme.new_tab_text(true)) >= 4.5);
+                for fill in [theme.current_url_row, theme.current_url_row_hover] {
+                    assert!(contrast(background.blend(fill), theme.address_prompt()) >= 4.5);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn custom_sidebar_prompt_colors_keep_their_original_roles() {
+        let interface = openarc_core::chrome_theme::parse(
+            "Custom".into(),
+            r##"{"dark":{"sidebarDimText":"#aabbcc","commandBarPlaceholder":"#445566"}}"##.into(),
+        )
+        .unwrap();
+        let custom = Theme::for_appearance(WindowAppearance::Light, true, Some(&interface));
+        for theme in [custom, Theme::light(), Theme::dark()] {
+            assert_eq!(theme.new_tab_text(true), theme.sidebar_dim_text);
+            assert_eq!(theme.address_prompt(), theme.command_bar_placeholder);
         }
     }
 

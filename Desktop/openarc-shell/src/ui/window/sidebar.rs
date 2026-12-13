@@ -2655,17 +2655,18 @@ impl BrowserWindow {
         let glyph = symbol(&theme::themed_symbol("plus"), theme::NEW_TAB_SYMBOL_SIZE, Weight::Regular);
         let (motion, scale) = row_press(&key, window, cx);
         let hover_id = key.clone();
+        let selected = self.opens_new_tab();
         row_frame(
             RowLook {
                 id: key.clone(),
                 title: "New Tab".into(),
                 title_size: theme::row_font_size(),
                 semibold: false,
-                title_color: theme.sidebar_dim_text,
+                title_color: theme.new_tab_text(selected),
                 title_x: theme::row_title_x() + px(2.),
                 icon: Some(svg().path(glyph.path).size_full().text_color(theme.sidebar_dim_text).into_any_element()),
                 icon_size: glyph.size,
-                fill: if self.opens_new_tab() { Some(theme.row_selected) } else { hovered.then_some(theme.row_hover) },
+                fill: if selected { Some(theme.row_selected) } else { hovered.then_some(theme.row_hover) },
                 indent: px(0.),
                 trailing: width - theme::ROW_TRAILING_PADDING,
                 slash: None,

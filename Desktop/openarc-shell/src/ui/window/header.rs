@@ -641,7 +641,7 @@ impl BrowserWindow {
                     .whitespace_nowrap()
                     .text_size(px(13.))
                     .line_height(px(17.))
-                    .text_color(if placeholder { theme.command_bar_placeholder } else { theme.current_url_text })
+                    .text_color(if placeholder { theme.address_prompt() } else { theme.current_url_text })
                     .child(if placeholder { "Search or Enter URL...".to_owned() } else { url }),
             ))
             .when(has_page && (shows_actions || actions_opacity > 0.), |row| {
