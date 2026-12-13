@@ -54,8 +54,7 @@ pub fn calendar_site(url_string: String) -> Option<CoreCalendarSite> {
     }
 }
 
-/// A pasted calendar address as it is fetched: `webcal:` reads as `https:`, and only web addresses with a host are
-/// taken. `None` for anything else.
+/// The address itself can grant read access. Require HTTPS outside the local machine.
 #[uniffi::export(name = "core_calendar_feed_url")]
 pub fn calendar_feed_url(text: String) -> Option<String> {
     let trimmed = text.trim();
@@ -66,14 +65,27 @@ pub fn calendar_feed_url(text: String) -> Option<String> {
         trimmed.to_owned()
     };
     let components = UrlComponents::parse(&url)?;
-    let scheme = components.scheme()?.to_ascii_lowercase();
-    ((scheme == "https" || scheme == "http") && components.host().is_some_and(|host| !host.is_empty())).then_some(url)
+    let host = components.url_host()?.to_ascii_lowercase();
+    match components.scheme()?.to_ascii_lowercase().as_str() {
+        "https" if !host.is_empty() => Some(url),
+        "http" if matches!(host.as_str(), "localhost" | "127.0.0.1" | "[::1]") || host.ends_with(".localhost") => {
+            // Require an unambiguous local authority across URL parsers, including when a port is present.
+            let authority = url.split_once("://")?.1.split(['/', '?', '#']).next()?;
+            let name = authority
+                .rsplit_once(':')
+                .filter(|(_, port)| port.parse::<u16>().is_ok())
+                .map_or(authority, |(name, _)| name);
+            (name.eq_ignore_ascii_case(&host) && !name.contains(['@', '\\'])).then_some(url)
+        }
+        _ => None,
+    }
 }
 
 /// The address kept for the tab `key` in the feeds' JSON (`{"<tab>": "<address>"}`).
 #[uniffi::export(name = "core_calendar_feed")]
 pub fn calendar_feed(feeds: Option<String>, key: String) -> Option<String> {
-    feeds_object(feeds.as_deref()).get(&key).and_then(Value::as_str).map(str::to_owned)
+    let object = feeds_object(feeds.as_deref());
+    calendar_feed_url(object.get(&key)?.as_str()?.to_owned())
 }
 
 /// The feeds' JSON with the tab's address set, or taken away with `None`; `None` when no feed is left.
@@ -1411,6 +1423,33 @@ END:VCALENDAR\r
         assert_eq!(set_calendar_feed(feeds, "tab-1".into(), None), None);
         assert_eq!(parse_duration("-PT15M"), Some(-900));
         assert_eq!(parse_duration("P1DT2H"), Some(93600));
+    }
+
+    #[test]
+    fn private_feed_addresses_require_secure_transport_off_device() {
+        for address in [
+            "http://calendar.invalid/private.ics?key=fixture",
+            "http://localhost.calendar.invalid/private.ics",
+            "http://localhost@calendar.invalid/private.ics",
+            "http://calendar.invalid\\@localhost/private.ics",
+        ] {
+            assert_eq!(calendar_feed_url(address.into()), None);
+        }
+        for address in [
+            "http://127.0.0.1:47731/a.ics",
+            "http://[::1]:47731/b.ics",
+            "http://localhost/c.ics",
+            "https://intranet/calendar",
+        ] {
+            assert_eq!(calendar_feed_url(address.into()).as_deref(), Some(address));
+        }
+    }
+
+    #[test]
+    fn previously_saved_addresses_are_checked_before_polling() {
+        let feeds = r#"{"old":"http://calendar.invalid/private.ics","web":"webcal://example.org/public.ics"}"#;
+        assert_eq!(calendar_feed(Some(feeds.into()), "old".into()), None);
+        assert_eq!(calendar_feed(Some(feeds.into()), "web".into()).as_deref(), Some("https://example.org/public.ics"));
     }
 
     fn december(properties: &str) -> Vec<CoreCalendarEvent> {
