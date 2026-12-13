@@ -2211,10 +2211,9 @@ impl BrowserWindow {
 
     fn close_window(&mut self, _: &CloseWindow, window: &mut Window, cx: &mut Context<Self>) {
         // Elsewhere than on the Mac the window goes without asking its close handler.
-        if !cfg!(target_os = "macos") {
-            self.window_closing(cx);
+        if cfg!(target_os = "macos") || self.window_should_close(window, cx) {
+            crate::platform::perform_close(window, cx);
         }
-        crate::platform::perform_close(window, cx);
     }
 
     /// Copy URL: the shown page's address without its tracking parameters, as the tab menu's Copy Link.

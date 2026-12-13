@@ -19,6 +19,8 @@ use crate::{
     ui::theme::Theme,
 };
 
+mod private_close;
+
 actions!(openarc, [NewWindow, NewIncognitoWindow, NewBlankWindow]);
 
 /// The Mac app's record of the windows besides the first (`BrowserAdditionalWindowRecord`), in its defaults.
@@ -63,6 +65,7 @@ pub(super) struct WindowRole {
     pub(super) blank: bool,
     /// Full screen with the sidebar away: the page fills the screen, as AppKit's `pageFillsScreen`.
     pub(super) fills_screen: bool,
+    download_close: private_close::DownloadClose,
 }
 
 /// The Mac app's record of one window besides the first, as JSON in its defaults.
@@ -551,9 +554,8 @@ fn open(
     windows.entries.push(Entry { handle, view, events: sender, incognito, forward, key: 0 });
     handle.update(cx, |_, window, cx| {
         let view = cx.entity();
-        window.on_window_should_close(cx, move |_, cx| {
-            view.update(cx, |view, cx| view.window_closing(cx));
-            true
+        window.on_window_should_close(cx, move |window, cx| {
+            view.update(cx, |view, cx| view.window_should_close(window, cx))
         });
         // The window draws its own controls in the sidebar, its Full Screen button too.
         crate::platform::hide_system_window_buttons(window);
@@ -2259,10 +2261,68 @@ impl BrowserWindow {
         )
     }
 
+    pub(super) fn window_should_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.request_close(&[], window, cx)
+    }
+
+    fn request_close(&mut self, approved: &[u32], window: &mut Window, cx: &mut Context<Self>) -> bool {
+        use crate::ui::settings::strings::t;
+        use gpui::PromptButton;
+        use private_close::Decision;
+
+        // Entry.incognito also includes blank windows. Only a real incognito window keeps the private session.
+        let last = self.is_incognito()
+            && !cx.global::<Windows>().entries.iter().any(|entry| {
+                entry.view.entity_id() != cx.entity_id()
+                    && entry.view.upgrade().is_some_and(|view| view.read(cx).is_incognito())
+            });
+        let running = self.downloads.iter().filter(|row| row.state == crate::engine::DownloadState::InProgress);
+        match self.windows.download_close.request(last, running.map(|row| row.id), approved) {
+            Decision::Wait => false,
+            Decision::Ask => {
+                if window.has_active_prompt() {
+                    self.windows.download_close.answer(false);
+                    return false;
+                }
+                let buttons = [
+                    PromptButton::cancel(t("browser.action.cancel")),
+                    PromptButton::new(t("browser.web_app.close_window_action")),
+                ];
+                let answer = window.prompt(
+                    gpui::PromptLevel::Warning,
+                    &t("browser.incognito.close.title"),
+                    Some(&t("browser.incognito.close.message")),
+                    &buttons,
+                    cx,
+                );
+                cx.spawn_in(window, async move |this, cx| {
+                    let accepted = answer.await == Ok(1);
+                    this.update_in(cx, |this, window, cx| {
+                        if let Some(ids) = this.windows.download_close.answer(accepted)
+                            && this.request_close(&ids, window, cx)
+                        {
+                            window.remove_window();
+                        }
+                    })
+                    .ok();
+                })
+                .detach();
+                false
+            }
+            Decision::Close(ids) => {
+                for id in ids {
+                    self.cancel_download(id);
+                }
+                self.window_closing(cx);
+                true
+            }
+        }
+    }
+
     /// The window is closing. The last one saves and leaves its pages to the engine, which closes them as the app
     /// quits; any other closes its pages, and the session lives on in the windows left, the next of which saves it
     /// when this was the first.
-    pub(super) fn window_closing(&mut self, cx: &mut Context<Self>) {
+    fn window_closing(&mut self, cx: &mut Context<Self>) {
         self.close_peeks(cx);
         self.save_notes(cx);
         self.save_easels(cx);
