@@ -317,6 +317,18 @@ pub fn preset(key: CoreThemeColor, color_count: i64, wheel: CoreThemeWheel) -> C
     }
 }
 
+/// The soft gradients a new Space takes when nobody picked a theme for it, in turn: two neighboring pastel hues,
+/// lavender into pink first.
+const FALLBACK_HUES: [f64; 8] = [250.0, 320.0, 200.0, 155.0, 35.0, 280.0, 10.0, 95.0];
+
+/// The theme of the `index`th new Space nobody chose one for (counting from 0, rotating through eight pastel
+/// gradients), instead of the plain gray of no theme.
+#[uniffi::export(name = "core_space_theme_fallback")]
+pub fn fallback(index: i64) -> CoreSpaceTheme {
+    let hue = FALLBACK_HUES[index.rem_euclid(FALLBACK_HUES.len() as i64) as usize];
+    preset(from_hsl(hue, 0.6, 0.86), 2, CoreThemeWheel::Analogous)
+}
+
 /// A theme another browser keeps: the preset for its first color, with the colors, wheel, intensity, noise and
 /// texture it sets. `None` without a color.
 #[uniffi::export(name = "core_space_theme_imported")]
@@ -672,5 +684,29 @@ mod imported_tests {
             })
             .is_none()
         );
+    }
+}
+
+#[cfg(test)]
+mod fallback_tests {
+    use super::*;
+
+    #[test]
+    fn new_spaces_take_eight_soft_gradients_in_turn() {
+        let themes: Vec<CoreSpaceTheme> = (0..8).map(fallback).collect();
+        for theme in &themes {
+            assert_eq!(theme.colors.len(), 2, "a gradient of two colors");
+            assert_eq!(theme.wheel, CoreThemeWheel::Analogous);
+            for color in &theme.colors {
+                let CoreThemeHsl { lightness, .. } = hsl(color.clone());
+                assert!(lightness > 0.8, "pastel, not {lightness}");
+            }
+            assert!(palette(theme.colors[0].clone()).is_light_content);
+        }
+        for (index, theme) in themes.iter().enumerate() {
+            assert!(themes[index + 1..].iter().all(|other| other.colors != theme.colors), "eight different themes");
+        }
+        assert_eq!(fallback(8), fallback(0));
+        assert_eq!(fallback(-1), fallback(7));
     }
 }
