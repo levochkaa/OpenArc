@@ -5605,6 +5605,22 @@ enum BrowserWindowMode: Equatable {
         markWithoutPage(id, placement: placement)
     }
 
+    @discardableResult func archiveTab(id: String) -> Bool {
+        guard let tab = tabs.first(where: { $0.id == id }) else {
+            return false
+        }
+
+        if tab.placement == .app {
+            return closeAppTabProcess(id: id)
+        }
+
+        if tab.placement == .spacePinned, effectivePinnedURLString(forPinnedTab: tab) != nil {
+            return closePinnedTabProcessOrReset(id: id)
+        }
+
+        return closeTab(id: id)
+    }
+
     private func pastedNavigation() -> BrowserNavigationResolver.Resolution? {
         guard let text = pasteboard.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
               !text.isEmpty, text.count <= 8192
@@ -5967,22 +5983,6 @@ enum BrowserWindowMode: Equatable {
             return existing.id
         }
         return profileDirectories.createNamedProfile(name)
-    }
-
-    @discardableResult func archiveTab(id: String) -> Bool {
-        guard let tab = tabs.first(where: { $0.id == id }) else {
-            return false
-        }
-
-        if tab.placement == .app {
-            return closeAppTabProcess(id: id)
-        }
-
-        if tab.placement == .spacePinned, effectivePinnedURLString(forPinnedTab: tab) != nil {
-            return closePinnedTabProcessOrReset(id: id)
-        }
-
-        return closeTab(id: id)
     }
 
     /// Shows a row change at once, or with the rest of the batch it belongs to.
