@@ -169,7 +169,8 @@ final class BrowserRootView: NSView {
     }
 
     private var showsDeveloperToolbar: Bool {
-        model.isContextReady && !isPageFullscreen && model.splitPaneLayoutTabIDs.isEmpty && model.isDeveloperModeOn
+        model.isContextReady && !isPageFullscreen && model.spaceCreationDraft == nil
+            && model.splitPaneLayoutTabIDs.isEmpty && model.isDeveloperModeOn
     }
 
     private var isExtensionSidePanelPresented: Bool {

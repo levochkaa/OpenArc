@@ -183,6 +183,12 @@ import Testing
         #expect(selectedThere.syncID == syncID)
         #expect(source.showsMovedPage)
         #expect(source.movedPagePicture != nil)
+        source.beginCreatingSpace()
+        #expect(!source.showsMovedPage)
+        #expect(source.movedPagePicture == nil)
+        source.cancelCreatingSpace()
+        #expect(source.showsMovedPage)
+        #expect(source.movedPagePicture != nil)
 
         #expect(pair.secondDriver.createdTabRequests.isEmpty, "The page does not load again")
         #expect(pair.first.driver.detachedPageTabIDs == [idThere])

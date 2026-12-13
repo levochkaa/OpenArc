@@ -949,7 +949,8 @@ enum BrowserWindowMode: Equatable {
 
     /// The selected tab's page is in another window of this profile.
     var showsMovedPage: Bool {
-        selectedTabID.map { movedPageTabIDs.contains($0) && hasNoPage($0) } ?? false
+        guard spaceCreationDraft == nil, let selectedTabID else { return false }
+        return movedPageTabIDs.contains(selectedTabID) && hasNoPage(selectedTabID)
     }
 
     var movedPagePicture: NSImage? {
