@@ -199,8 +199,8 @@ impl Theme {
         if self.dark {
             rgba8(255, 255, 255, 0.55)
         } else if new_tab && self.standard_sidebar {
-            // An opaque gray keeps the placeholder independent of sidebar opacity and text blending.
-            rgba8(101, 101, 101, 1.)
+            // Lightest opaque 8-bit gray that retains 4.5:1 contrast on the standard light panel.
+            rgba8(113, 113, 113, 1.)
         } else {
             rgba8(0, 0, 0, 0.25)
         }
@@ -755,6 +755,11 @@ mod tests {
         let prompt = light.command_prompt(true);
         assert!(contrast(light.command_bar_panel_tint, prompt) >= 4.5);
         assert_eq!(prompt.a, 1.);
+        assert_eq!(prompt.r, prompt.g);
+        assert_eq!(prompt.g, prompt.b);
+        let next = prompt.r + 1. / 255.;
+        let lighter = Rgba { r: next, g: next, b: next, a: 1. };
+        assert!(contrast(light.command_bar_panel_tint, lighter) < 4.5);
         assert!(
             contrast(light.command_bar_panel_tint, prompt) < contrast(light.command_bar_panel_tint, light.primary_text)
         );
