@@ -1523,6 +1523,12 @@ impl PanelOwner {
         Self { browser: source.owner().or_else(regular), card: None, profile: profile.to_owned() }
     }
 
+    /// The download destination outlives its page while the engine is closing it.
+    /// A link, unlike a download, must still belong to a live panel.
+    fn link_browser(&self, owns_page: impl FnOnce() -> bool) -> Option<EntityId> {
+        self.browser.filter(|_| owns_page())
+    }
+
     fn accepts_link(&self, private: bool, incognito: bool, space_profile: Option<&str>) -> bool {
         private == incognito && (private || self.profile == space_profile.unwrap_or(crate::profiles::WINDOW_PROFILE))
     }
@@ -1533,11 +1539,9 @@ impl PanelOwner {
 fn open_from_panel(page: PageId, event: &PageEvent, cx: &mut App) -> bool {
     let Some(windows) = cx.try_global::<Windows>() else { return false };
     let Some(panel) = windows.panel_owners.get(&page).cloned() else { return false };
-    if panel.browser.is_none() && windows.entries.is_empty() {
-        return false;
-    }
+    let browser = panel.link_browser(|| windows.small.iter().any(|entry| (entry.owns)(page, cx)));
     let engine = windows.engine.clone();
-    let opened = panel.browser.and_then(|id| browser_handle(id, cx)).is_some_and(|handle| {
+    let opened = browser.and_then(|id| browser_handle(id, cx)).is_some_and(|handle| {
         handle
             .update(cx, |view, window, cx| {
                 let mut event = event.clone();
@@ -3046,6 +3050,20 @@ mod tests {
             assert_eq!(closed, [7]);
             assert!(unrelated.is_empty());
         }
+    }
+
+    #[test]
+    fn small_window_links_require_the_live_source_page_and_a_browser() {
+        let owner = PanelOwner::small_window(&SmallWindowSource::Detached, "Default", || Some(10u64.into()));
+        let page: PageId = 3;
+        let target = |current| owner.link_browser(|| current == Some(page));
+        assert_eq!(target(Some(page)), Some(10u64.into()));
+        assert_eq!(target(Some(4)), None); // Replaced during a profile change.
+        assert_eq!(target(None), None); // Closed before the engine acknowledged it.
+        assert_eq!(owner.browser, Some(10u64.into())); // Late downloads keep their destination.
+
+        let standalone = PanelOwner::small_window(&SmallWindowSource::Detached, "Default", || None);
+        assert_eq!(standalone.link_browser(|| true), None);
     }
 
     #[test]
