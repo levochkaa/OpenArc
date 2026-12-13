@@ -187,6 +187,13 @@ extension BrowserExtensionActionPopupController: BrowserTabControllerDelegate {
 
     nonisolated func browserTabController(
         _: BrowserTabController,
+        didUpdateSecurityLevelForTabWithID _: String,
+        urlString _: String,
+        level _: Int,
+    ) {}
+
+    nonisolated func browserTabController(
+        _: BrowserTabController,
         didUpdateLoadingStateForTabWithID _: String,
         isLoading _: Bool,
     ) {}
@@ -259,6 +266,13 @@ extension BrowserExtensionSidePanelController: BrowserTabControllerDelegate {
         didUpdateNavigationStateForTabWithID _: String,
         canGoBack _: Bool,
         canGoForward _: Bool,
+    ) {}
+
+    nonisolated func browserTabController(
+        _: BrowserTabController,
+        didUpdateSecurityLevelForTabWithID _: String,
+        urlString _: String,
+        level _: Int,
     ) {}
 
     nonisolated func browserTabController(
