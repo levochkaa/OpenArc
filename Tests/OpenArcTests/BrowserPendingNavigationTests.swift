@@ -4,6 +4,51 @@ import Foundation
 import GRDB
 import Testing
 
+// MARK: - FileLaunchTests
+
+@MainActor private struct FileLaunchTests {
+    enum Start: CaseIterable {
+        case fresh, restored, explicitHome, firstTab, webLink
+    }
+
+    @Test(arguments: Start.allCases) func onlyAFileReplacesTheImplicitStarterTab(_ start: Start) throws {
+        let suite = BrowserTestDefaults.suiteName("FileLaunchTests")
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let driver = FakeBrowserTabDriver()
+        let home = BrowserChromeModel.defaultNewTabURLString
+        let snapshot = start == .restored ? BrowserTabSessionSnapshot(tabURLStrings: [home]) : nil
+        let model = BrowserChromeModel(
+            tabDriver: driver,
+            sessionSnapshotStore: InMemorySessionSnapshotStore(loadedSnapshot: snapshot),
+            sessionPreferencesStore: InMemorySessionPreferencesStore(),
+            newTabURLString: start == .explicitHome ? home : nil,
+            commandBarSuggestionProvider: FakeSuggestionProvider(),
+            userPreferencesStore: BrowserUserPreferencesStore(userDefaults: defaults),
+            shortcutStore: BrowserShortcutStore(userDefaults: defaults),
+            extensionManager: FakeBrowserExtensionManager(),
+            windowTitleHandler: { _ in }, allTabsClosedHandler: {},
+        )
+        defer { model.prepareForTermination() }
+        if start == .firstTab {
+            model.firstTabURLString = home
+        }
+        let file = URL(fileURLWithPath: "/tmp/Заметка 01.html")
+        let urls = try start == .webLink
+            ? [#require(URL(string: "https://example.com/"))]
+            : [file, URL(fileURLWithPath: "/tmp/Документ 03.pdf")]
+        model.handleContextReady(pendingNavigationURLs: urls)
+        for url in urls {
+            model.openURLInNewTab(url)
+        }
+        driver.flushPendingCreateEvents()
+        let expected = (start == .fresh ? [] : [home]) + urls.map(\.absoluteString)
+        #expect(driver.createdTabRequests.map(\.urlString) == expected)
+        #expect(model.tabs.map(\.urlString) == expected)
+        #expect(model.selectedTabID == model.tabs.last?.id)
+    }
+}
+
 @Test @MainActor func localPendingNavigationPersistsEveryAcceptedURLBeforeCallbacksAndRestart() async throws {
     let h = try PendingNavigationHarness()
     defer { h.cleanup() }

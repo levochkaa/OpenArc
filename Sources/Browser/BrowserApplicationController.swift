@@ -687,8 +687,11 @@ NSMenuDelegate, NSUserInterfaceValidations {
         if webAppConfiguration == nil {
             defaultBrowserPrompter.start()
         }
+        let navigationTarget = (activeProfileWindowSession ?? profileWindowSessions.first)?.chromeModel
         for chromeModel in allChromeModels {
-            chromeModel.handleContextReady()
+            chromeModel.handleContextReady(pendingNavigationURLs: chromeModel === navigationTarget
+                ? pendingNavigationURLs
+                : [])
         }
         restoreAdditionalWindows()
         openPendingNavigationURLsIfPossible()

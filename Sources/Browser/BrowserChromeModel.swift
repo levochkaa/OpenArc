@@ -727,7 +727,7 @@ enum BrowserWindowMode: Equatable {
 
     private let tabDriver: BrowserTabDriving
     private let sessionPreferencesStore: BrowserSessionPreferencesStoring
-    private let newTabURLString: String
+    private let newTabURLString: String?
     private let commandBarSuggestionProvider: BrowserSuggestionProviding
     private let navigationResolver: BrowserNavigationResolver
     private let historyStore: BrowserHistorySearching
@@ -1197,7 +1197,7 @@ enum BrowserWindowMode: Equatable {
         tabDriver: BrowserTabDriving,
         sessionSnapshotStore: BrowserTabSessionSnapshotStoring,
         sessionPreferencesStore: BrowserSessionPreferencesStoring,
-        newTabURLString: String = BrowserChromeModel.defaultNewTabURLString,
+        newTabURLString: String? = nil,
         commandBarSuggestionProvider: BrowserSuggestionProviding = BrowserGoogleSuggestionService(),
         navigationResolver: BrowserNavigationResolver? = nil,
         userPreferencesStore: BrowserUserPreferencesStore = BrowserUserPreferencesStore(),
@@ -1666,7 +1666,7 @@ enum BrowserWindowMode: Equatable {
         await webAppManifestLoadTask?.value
     }
 
-    func handleContextReady() {
+    func handleContextReady(pendingNavigationURLs: [URL] = []) {
         guard !isContextReady else {
             return
         }
@@ -1689,7 +1689,7 @@ enum BrowserWindowMode: Equatable {
         }
 
         ensureDefaultSpace()
-        ensureInitialTab()
+        ensureInitialTab(openingFile: pendingNavigationURLs.contains(where: \.isFileURL))
         archiveExpiredTemporaryTabs()
         syncCoordinator?.schedulePull()
     }
@@ -1728,7 +1728,7 @@ enum BrowserWindowMode: Equatable {
     }
 
     func createNewTab() {
-        createTab(withURLString: newTabURLString, placesAtTop: true)
+        createTab(withURLString: newTabURLString ?? Self.defaultNewTabURLString, placesAtTop: true)
     }
 
     /// A new Today tab; `atTop` puts it at the top of Today, with the other
@@ -6531,13 +6531,19 @@ enum BrowserWindowMode: Equatable {
         userPreferencesStore.pinnedExtensionIDs = normalizedIDs
     }
 
-    private func ensureInitialTab() {
+    private func ensureInitialTab(openingFile: Bool) {
         guard canCreateTab, !hasCreatedInitialTab else {
             return
         }
 
         ensureDefaultSpace()
         hasCreatedInitialTab = true
+        // The controller opens queued files after session restoration. Only skip the implicit starter page.
+        if openingFile, windowMode == .normal, newTabURLString == nil, firstTabURLString == nil,
+           additionalTabURLStrings.isEmpty, initialTabPages.isEmpty
+        {
+            return
+        }
         // Blank and incognito windows start with no page and ask where to go.
         guard (windowMode != .blank && windowMode != .incognito) || firstTabURLString != nil || !initialTabPages.isEmpty
         else { return }
@@ -6545,7 +6551,10 @@ enum BrowserWindowMode: Equatable {
         initialTabPages.removeAll()
         let page = { (index: Int) in index < pages.count ? pages[index] : nil }
         if page(0).flatMap({ adoptPageAsNewTab($0, makeActive: true) }) == nil {
-            createTab(withURLString: firstTabURLString ?? newTabURLString, registersUndo: false)
+            createTab(
+                withURLString: firstTabURLString ?? newTabURLString ?? Self.defaultNewTabURLString,
+                registersUndo: false,
+            )
         }
         let first = selectedTabID
         for (offset, urlString) in additionalTabURLStrings.enumerated()
