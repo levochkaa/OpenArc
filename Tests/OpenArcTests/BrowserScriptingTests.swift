@@ -81,6 +81,10 @@ import Testing
         #expect(tab.location == "unpinned")
         tab.location = "pinned"
         #expect(tab.location == "pinned")
+        for location in ["pinned", "topApp", "", "unknown"] {
+            tab.location = location
+            #expect(tab.location == "pinned")
+        }
         tab.location = "unpinned"
         #expect(tab.location == "unpinned")
     }

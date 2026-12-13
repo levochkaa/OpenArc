@@ -357,9 +357,12 @@ extension BrowserChromeModel: BrowserScriptModel {
     @objc var location: String {
         get { tab?.location ?? "unpinned" }
         set {
-            guard let model, let tabID, let tab, tab.location != "topApp" else { return }
-            if (newValue == "pinned") != (tab.location == "pinned") {
+            guard let model, let tabID, let tab else { return }
+            // Only move tabs between Pinned and Today. A different location must never unpin a tab.
+            switch (tab.location, newValue) {
+            case ("pinned", "unpinned"), ("unpinned", "pinned"):
                 model.scriptAction(.togglePin, id: tabID)
+            default: break
             }
         }
     }
