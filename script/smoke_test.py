@@ -883,6 +883,7 @@ class SmokeTest:
         self.system_log = LogWatch(self.out_dir)
         self.window: dict | None = None
         self.facts: dict = {}
+        self.waited_for_ladybird = False
 
     # Recording
 
@@ -1133,6 +1134,8 @@ class SmokeTest:
 
     def check_architecture(self) -> dict:
         """The copy and every process it started run as --arch asks: x86_64 under Rosetta on Apple silicon."""
+        if self.options.engine == "ladybird" and not self.ladybird_renderers():
+            raise CheckFailed("no WebContent process from the Ladybird framework")
         app = str(self.instance.app) + "/"
         native = platform.machine()
         wanted = native if self.options.arch == "native" else self.options.arch
@@ -1254,17 +1257,26 @@ class SmokeTest:
         return {"evidence": "no helper process from the bundle; the Chrome engine is not loaded",
                 **details}
 
-    def check_ladybird_processes(self, frameworks: Path) -> dict:
-        """On Ladybird, pages run in WebContent helpers (ladybird-render) from Ladybird's framework, and no Chromium
-        loads."""
-        helpers_dir = str(frameworks / LADYBIRD_ENGINE_FRAMEWORK) + "/"
+    def ladybird_renderers(self) -> list[str]:
+        """Wait once for this copy's first WebContent, then take a fresh snapshot for each check."""
+        framework = self.instance.app / "Contents" / "Frameworks" / LADYBIRD_ENGINE_FRAMEWORK
+        executable = re.compile(rf"^\d+\s+{re.escape(str(framework))}/(?:Versions/[^/]+/)?Helpers/ladybird-render(?: |$)")
 
         def web_content():
             lines = run(["/usr/bin/pgrep", "-fl", "--", "ladybird-render"], check=False).stdout.splitlines()
-            ours = [line for line in lines if helpers_dir in line]
-            return ours or None
+            return [line for line in lines if executable.match(line.strip())]
 
-        found = wait_until(web_content, 20, 0.5) or []
+        if self.waited_for_ladybird:
+            return web_content()
+        self.waited_for_ladybird = True
+        # A cold Rosetta translation can take longer than the agent socket and window to become ready.
+        timeout = 60 if self.options.arch == "x86_64" and platform.machine() == "arm64" else 20
+        return wait_until(web_content, timeout, 0.5) or []
+
+    def check_ladybird_processes(self, frameworks: Path) -> dict:
+        """On Ladybird, pages run in WebContent helpers (ladybird-render) from Ladybird's framework, and no Chromium
+        loads."""
+        found = self.ladybird_renderers()
         chromium = [line for line in run(["/usr/bin/pgrep", "-fl", "--", "--type=renderer"], check=False)
                     .stdout.splitlines() if str(frameworks) in line]
         mapped = run(["/usr/sbin/lsof", "-p", str(self.instance.pid), "-Fn"], check=False, timeout=30).stdout
@@ -1283,6 +1295,8 @@ class SmokeTest:
 
     def check_ladybird_sandbox(self, sandbox_check) -> dict:
         """Ladybird's helpers that handle pages, images, requests and drawing run inside the macOS sandbox."""
+        if not self.ladybird_renderers():
+            raise CheckFailed("no WebContent process from the Ladybird framework")
         helpers = str(self.instance.app / "Contents" / "Frameworks" / LADYBIRD_ENGINE_FRAMEWORK) + "/"
         # The helpers' executables: WebContent, ImageDecoder, RequestServer, Compositor, MediaServer, AudioServer,
         # VideoDecoderServer, WebRTCClient and CameraServer.
