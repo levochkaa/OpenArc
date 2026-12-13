@@ -849,6 +849,9 @@ final class BrowserUserPreferencesStore: ObservableObject {
 
     /// Drops a deleted profile's own settings and the sites that opened in it.
     func removeProfileSettings(for profileID: String) {
+        if adBlockerOffProfiles.contains(profileID) {
+            adBlockerOffProfiles.removeAll { $0 == profileID }
+        }
         if profileID == activeProfileID {
             activeProfileID = BrowserProfile.defaultDirectoryName
         }

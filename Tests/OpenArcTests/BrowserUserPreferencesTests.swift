@@ -254,7 +254,10 @@ import Testing
     #expect(store.profileSettings(for: "Profile 2").newDocumentsApp == .word)
     #expect(store.profileSettings(for: BrowserProfile.defaultDirectoryName).newDocumentsApp == .notion)
 
+    store.adBlockerOffProfiles = ["Profile 2", "Default"]
     store.removeProfileSettings(for: "Profile 2")
+    #expect(store.adBlockerOffProfiles == ["Default"])
+    #expect(BrowserUserPreferencesStore(userDefaults: userDefaults).adBlockerOffProfiles == ["Default"])
     #expect(store.activeProfileID == BrowserProfile.defaultDirectoryName)
     #expect(store.profileSettings(for: "Profile 2").searchEngine == .duckDuckGo)
 }
