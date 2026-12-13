@@ -15,6 +15,7 @@ struct BrowserScriptState: Decodable {
         let location: String
         let isLoading: Bool
         let hasPage: Bool
+        var pageID: UInt64?
     }
 
     struct Space: Decodable {

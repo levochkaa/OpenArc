@@ -5318,21 +5318,30 @@ NSMenuDelegate, NSUserInterfaceValidations {
                         continue
                     }
                     seen.insert(tab.id)
-                    let page = BrowserAppIntentsBridge.Page(tabID: tab.id, title: tab.displayTitle, url: url)
+                    let page = BrowserAppIntentsBridge.Page(
+                        tabID: tab.id, title: tab.displayTitle, url: url, source: model,
+                        profile: tab.placement == .app ? nil : model.profileDirectory(forSpaceID: tab.spaceID),
+                    )
                     if tab.id == model.selectedTabID { shown.append(page) } else { others.append(page) }
                 }
             }
             return shown + others
         }
-        bridge.readText = { [weak self] tabID, completion in
-            let model = self?.profileWindowSessions.map(\.chromeModel).first {
-                !$0.isIncognito && $0.tabs.contains { $0.id == tabID } && !$0.hasNoPage(tabID)
-            }
-            guard let model else { return completion(nil) }
+        bridge.readText = { [weak self] page, completion in
+            guard let model = page.source as? BrowserChromeModel, !model.isIncognito,
+                  self?.profileWindowSessions.contains(where: { $0.chromeModel === model }) == true,
+                  let tab = model.tabs.first(where: { $0.id == page.tabID }), !model.hasNoPage(page.tabID),
+                  (tab.placement == .app ? nil : model.profileDirectory(forSpaceID: tab.spaceID)) == page.profile,
+                  BrowserHandoff.offeredURL(urlString: tab.urlString, isIncognito: false) == page.url
+            else { return completion(nil) }
+            let expected = BrowserPageToolsScript.literal(page.url.absoluteString)
             // The article as Reader finds it, or the whole of it a paywall hides when the page carries it.
             model.evaluateJavaScript(
-                BrowserPageToolsScript.call("window.__openArcMacTools.readerText()", readability: true),
-                inTabWithID: tabID,
+                BrowserPageToolsScript.call(
+                    "location.href === \(expected) ? window.__openArcMacTools.readerText() : null",
+                    readability: true,
+                ),
+                inTabWithID: page.tabID,
             ) { answer in
                 struct Article: Decodable { var text: String }
                 let article = answer?.data(using: .utf8).flatMap { try? JSONDecoder().decode(Article.self, from: $0) }

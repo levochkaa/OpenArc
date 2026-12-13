@@ -259,14 +259,26 @@ import WebKit
         bridge.pages = {
             [.init(tabID: "shown", title: "Recipe", url: shown), .init(tabID: "other", title: "News", url: other)]
         }
-        bridge.readText = { tabID, completion in completion(tabID == "shown" ? "Flour, water, salt." : nil) }
+        bridge.readText = { page, completion in completion(page.tabID == "shown" ? "Flour, water, salt." : nil) }
 
-        let pages = try await BrowserPageQuery().entities(for: ["other", "gone"])
+        let pages = await BrowserPageQuery().entities(for: ["other", "gone"])
         #expect(pages.map(\.id) == ["other"])
-        let suggested = try await BrowserPageQuery().suggestedEntities()
+        let suggested = await BrowserPageQuery().suggestedEntities()
         #expect(suggested.first?.id == "shown")
         let recipe = try #require(suggested.first)
         #expect(await recipe.text() == "Recipe\nhttps://example.com/recipe\n\nFlour, water, salt.")
+        // An existing entity keeps the address it named. A new query resolves its stable ID again.
+        bridge.pages = { [.init(tabID: "shown", title: "News", url: other)] }
+        var requested = [URL]()
+        bridge.readText = { page, completion in
+            requested.append(page.url)
+            completion(nil)
+        }
+        #expect(await recipe.text() == "Recipe\nhttps://example.com/recipe")
+        let refreshed = await BrowserPageQuery().entities(for: ["shown"])
+        let news = try #require(refreshed.first)
+        #expect(await news.text() == "News\nhttps://example.com/news")
+        #expect(requested == [shown, other])
         // A page without loaded text still names itself.
         #expect(await pages[0].text() == "News\nhttps://example.com/news")
     }

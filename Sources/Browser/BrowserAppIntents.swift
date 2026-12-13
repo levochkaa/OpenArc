@@ -10,10 +10,16 @@ import UniformTypeIdentifiers
 /// What Siri and Shortcuts see of OpenArc: the pages open in its windows,
 /// their text, and a way to open one. Incognito windows show nothing.
 @MainActor final class BrowserAppIntentsBridge {
-    struct Page: Sendable {
+    struct Page {
         let tabID: String
         let title: String
         let url: URL
+
+        // A tab ID can also exist in another window. This binding is local to the
+        // resolved entity. A query after relaunch resolves the stable ID again.
+        weak var source: (any BrowserScriptModel & Sendable)?
+        var profile: String?
+        var pageID: UInt64?
     }
 
     static let shared = BrowserAppIntentsBridge()
@@ -21,7 +27,7 @@ import UniformTypeIdentifiers
     /// The pages open in OpenArc's windows, the shown ones first.
     var pages: () -> [Page] = { [] }
     /// Reads the text of a tab's page; nil when it has none loaded.
-    var readText: (String, @escaping (String?) -> Void) -> Void = { $1(nil) }
+    var readText: (Page, @escaping (String?) -> Void) -> Void = { $1(nil) }
     /// Opens an address in a new tab of the front window.
     var open: (URL) -> Void = { _ in }
 
@@ -29,10 +35,10 @@ import UniformTypeIdentifiers
         await MainActor.run { shared.pages() }
     }
 
-    nonisolated static func text(ofTab tabID: String) async -> String? {
+    nonisolated static func text(of page: Page) async -> String? {
         await withCheckedContinuation { continuation in
             Task { @MainActor in
-                shared.readText(tabID) { continuation.resume(returning: $0) }
+                shared.readText(page) { continuation.resume(returning: $0) }
             }
         }
     }
@@ -50,11 +56,14 @@ struct BrowserPageEntity: AppEntity {
     @Property(title: "Title") var title: String
     @Property(title: "Address") var url: URL
 
+    private let source: BrowserAppIntentsBridge.Page
+
     var displayRepresentation: DisplayRepresentation {
         DisplayRepresentation(title: "\(title)", subtitle: "\(url.host() ?? url.absoluteString)")
     }
 
     init(_ page: BrowserAppIntentsBridge.Page) {
+        self.source = page
         self.id = page.tabID
         self.title = page.title
         self.url = page.url
@@ -62,8 +71,7 @@ struct BrowserPageEntity: AppEntity {
 
     /// The page's text as it is now, or its address when it has none.
     func text() async -> String {
-        let id = id
-        let text = await BrowserAppIntentsBridge.text(ofTab: id)
+        let text = await BrowserAppIntentsBridge.text(of: source)
         guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return "\(title)\n\(url.absoluteString)"
         }
@@ -71,10 +79,12 @@ struct BrowserPageEntity: AppEntity {
     }
 }
 
+// MARK: Transferable
+
 extension BrowserPageEntity: Transferable {
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .plainText) { page in
-            Data(await page.text().utf8)
+            await Data(page.text().utf8)
         }
         ProxyRepresentation(exporting: \.url)
     }
@@ -83,12 +93,12 @@ extension BrowserPageEntity: Transferable {
 // MARK: - BrowserPageQuery
 
 struct BrowserPageQuery: EntityQuery {
-    func entities(for identifiers: [String]) async throws -> [BrowserPageEntity] {
+    func entities(for identifiers: [String]) async -> [BrowserPageEntity] {
         let pages = await BrowserAppIntentsBridge.currentPages()
         return pages.filter { identifiers.contains($0.tabID) }.map(BrowserPageEntity.init)
     }
 
-    func suggestedEntities() async throws -> [BrowserPageEntity] {
+    func suggestedEntities() async -> [BrowserPageEntity] {
         await BrowserAppIntentsBridge.currentPages().prefix(20).map(BrowserPageEntity.init)
     }
 }
@@ -103,7 +113,7 @@ struct BrowserOpenPageIntent: AppIntent {
 
     @Parameter(title: "Address") var url: URL
 
-    @MainActor func perform() async throws -> some IntentResult {
+    @MainActor func perform() -> some IntentResult {
         BrowserAppIntentsBridge.shared.open(url)
         return .result()
     }
@@ -116,7 +126,7 @@ struct BrowserGetShownPageIntent: AppIntent {
     static let title: LocalizedStringResource = "Get Shown Page"
     static let description = IntentDescription("Gives the page shown in OpenArc's front window.")
 
-    @MainActor func perform() async throws -> some IntentResult & ReturnsValue<BrowserPageEntity?> {
+    @MainActor func perform() -> some IntentResult & ReturnsValue<BrowserPageEntity?> {
         .result(value: BrowserAppIntentsBridge.shared.pages().first.map(BrowserPageEntity.init))
     }
 }
@@ -131,14 +141,14 @@ struct BrowserGetPageTextIntent: AppIntent {
 
     @Parameter(title: "Page") var page: BrowserPageEntity?
 
-    func perform() async throws -> some IntentResult & ReturnsValue<String> {
+    func perform() async -> some IntentResult & ReturnsValue<String> {
         if let page {
-            return .result(value: await page.text())
+            return await .result(value: page.text())
         }
         guard let shown = await BrowserAppIntentsBridge.currentPages().first else {
             return .result(value: "")
         }
-        return .result(value: await BrowserPageEntity(shown).text())
+        return await .result(value: BrowserPageEntity(shown).text())
     }
 }
 

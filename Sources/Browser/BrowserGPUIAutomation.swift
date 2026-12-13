@@ -40,7 +40,9 @@ import AppKit
             for tab in state.tabs where tab.hasPage {
                 guard let url = BrowserHandoff.offeredURL(urlString: tab.urlString, isIncognito: false),
                       seen.insert(tab.id).inserted else { continue }
-                let page = BrowserAppIntentsBridge.Page(tabID: tab.id, title: tab.displayTitle, url: url)
+                let page = BrowserAppIntentsBridge.Page(
+                    tabID: tab.id, title: tab.displayTitle, url: url, source: window, pageID: tab.pageID,
+                )
                 if state.selectedTabID == tab.id { shown.append((page, window)) }
                 else { others.append((page, window)) }
             }
@@ -48,11 +50,17 @@ import AppKit
         return shown + others
     }
 
-    static func readText(id: String, in windows: [BrowserGPUIScriptModel], completion: @escaping (String?) -> Void) {
-        guard let (page, window) = pages(in: windows).first(where: { $0.0.tabID == id }) else {
-            return completion(nil)
-        }
-        window.request("reader", id, page.url.absoluteString, completion)
+    static func readText(
+        _ page: BrowserAppIntentsBridge.Page,
+        in windows: [BrowserGPUIScriptModel],
+        completion: @escaping (String?) -> Void,
+    ) {
+        guard let window = page.source as? BrowserGPUIScriptModel, !window.isIncognito,
+              windows.contains(where: { $0 === window }), let pageID = page.pageID,
+              let tab = window.scriptTab(id: page.tabID), tab.id == page.tabID, tab.hasPage, tab.pageID == pageID,
+              BrowserHandoff.offeredURL(urlString: tab.urlString, isIncognito: false) == page.url
+        else { return completion(nil) }
+        window.request("reader", page.tabID, page.url.absoluteString, completion)
     }
 
     func send(_ operation: String, id: String = "", value: String = "") -> String? {
@@ -111,8 +119,8 @@ import AppKit
         models.setObject(BrowserGPUIScriptModel(isIncognito: incognito, request: request), forKey: window)
         let bridge = BrowserAppIntentsBridge.shared
         bridge.pages = { BrowserGPUIScriptModel.pages(in: ordered.map(\.1)).map(\.0) }
-        bridge.readText = { id, done in
-            BrowserGPUIScriptModel.readText(id: id, in: ordered.map(\.1), completion: done)
+        bridge.readText = { page, done in
+            BrowserGPUIScriptModel.readText(page, in: ordered.map(\.1), completion: done)
         }
         bridge.open = { url in
             _ = ordered.first?.1.send("link", value: url.absoluteString)

@@ -12,7 +12,7 @@ import Testing
         "spaces":[{"id":"work","title":"Work"},{"id":"home","title":"Home"}],
         "tabs":[
             {"id":"other","spaceID":"home","displayTitle":"Other","urlString":"https://example.org/","location":"pinned","isLoading":false,"hasPage":true},
-            {"id":"shown","spaceID":"work","displayTitle":"Shown","urlString":"https://example.org/shown","location":"unpinned","isLoading":true,"hasPage":true},
+            {"id":"shown","spaceID":"work","displayTitle":"Shown","urlString":"https://example.org/shown","location":"unpinned","isLoading":true,"hasPage":true,"pageID":21},
             {"id":"file","spaceID":"work","displayTitle":"File","urlString":"file:///tmp/test","location":"unpinned","isLoading":false,"hasPage":true},
             {"id":"idle","spaceID":"work","displayTitle":"Sleeping","urlString":"https://example.org/idle","location":"topApp","isLoading":false,"hasPage":false}
         ]
@@ -41,25 +41,44 @@ import Testing
         #expect(Model.pages(in: [hidden]).isEmpty)
     }
 
-    @Test func readerRechecksTheLiveTabAndUsesItsAddress() {
+    @Test func readerRechecksTheLiveTabAndUsesItsAddress() throws {
         var reads = [String]()
-        var loaded = true
+        var current = state
         let profile = Model(isIncognito: false) { operation, id, value, reply in
-            if operation == "state" {
-                reply(loaded ? state : nil)
-            } else {
+            switch operation {
+            case "state": reply(current)
+            case "tab":
+                let json = try? JSONSerialization.jsonObject(with: Data(current.utf8)) as? [String: Any]
+                let row = (json?["tabs"] as? [[String: Any]])?.first { $0["id"] as? String == id }
+                let data = row.flatMap { try? JSONSerialization.data(withJSONObject: $0) }
+                reply(data.map { String(decoding: $0, as: UTF8.self) })
+            default:
                 reads.append("\(operation) \(id) \(value)")
                 reply("Page text")
             }
         }
+        let peer = Model(isIncognito: false) { _, _, _, _ in Issue.record("Queried a different window") }
+        let page = try #require(Model.pages(in: [profile]).first?.0)
         var answers = [String?]()
-        for id in ["file", "idle", "gone", "shown"] {
-            Model.readText(id: id, in: [profile]) { answers.append($0) }
+        func read(_ windows: [Model]) {
+            Model.readText(page, in: windows) { answers.append($0) }
         }
-        loaded = false
-        Model.readText(id: "shown", in: [profile]) { answers.append($0) }
+        read([peer, profile])
+        read([peer])
+        for url in ["https://example.org/other", "file:///synthetic"] {
+            current = state.replacingOccurrences(of: "https://example.org/shown", with: url)
+            read([profile])
+        }
+        current = state.replacingOccurrences(of: #""pageID":21"#, with: #""pageID":22"#)
+        read([profile])
+        current = state.replacingOccurrences(of: #""hasPage":true"#, with: #""hasPage":false"#)
+        read([profile])
+        current = state.replacingOccurrences(of: #""id":"shown""#, with: #""id":"gone""#)
+        read([profile])
+        current = ""
+        read([profile])
         #expect(reads == ["reader shown https://example.org/shown"])
-        #expect(answers == [nil, nil, nil, "Page text", nil])
+        #expect(answers == ["Page text", nil, nil, nil, nil, nil, nil, nil])
     }
 
     @Test func onlyThePermissionSwitchAllowsPageScripts() {

@@ -44,7 +44,8 @@ impl BrowserWindow {
         json!({
             "id": tab.id(), "spaceID": tab.space_id(), "displayTitle": tab.display_title(),
             "urlString": tab.url(), "location": location, "isLoading": tab.loading,
-            "hasPage": self.pages.contains_key(tab.id())
+            "hasPage": self.pages.contains_key(tab.id()),
+            "pageID": self.pages.get(tab.id()).map(|live| live.page)
         })
     }
 
