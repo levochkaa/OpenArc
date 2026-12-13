@@ -423,6 +423,11 @@ With the Chrome engine on macOS, clicking the address opens the editor at the le
 top toolbar field. New Tab, ⌘T and Add Split View open the command bar in the center of the window. Each pane
 in Split View uses its own Developer Mode and connection indicator.
 
+When the sidebar is narrow, the Space buttons scroll between Library and New Space to keep the selected Space
+visible. A long address in a split pane scrolls inside the field with the caret. Tab accepts the site search
+offered for a matching shortcut. Backspace in an empty site search restores the typed shortcut. Escape clears
+the site search first, then closes the command bar.
+
 In both Mac interfaces, Add Split View keeps the Library open while you choose the second page, and selecting a
 page closes the Library. The Exit command dismisses the command bar first, then the Library. Undo and Restore
 from Archive bring back the panes of a split inside a deleted folder or Space. Offline, the command bar can

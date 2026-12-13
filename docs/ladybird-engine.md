@@ -195,6 +195,12 @@ OPENARC_LADYBIRD_ARCH=x86_64 ./script/ladybird_engine.sh package
 ./script/ladybird_engine.sh pull
 ```
 
+On Apple silicon, run the Intel slice of a signed Release build with
+`script/smoke_test.sh <app> --engine ladybird --arch x86_64`. The first WebContent process can take longer
+to start than the agent socket. Under Rosetta, AudioServer loads the system code signing requirement parser before applying Seatbelt. Otherwise the
+first audio device initialization can block while Rosetta attaches the translated code signature. The helpers
+keep their sandbox profiles.
+
 Ladybird's own switches pass through with a `--ladybird-` prefix: `--ladybird-devtools=6000` starts its DevTools
 server on that port, `--ladybird-debug-process=WebContent` waits for a debugger.
 
