@@ -186,7 +186,7 @@ pub fn launch(cx: &mut App) {
             bar.shows_close_button = true;
             bar
         });
-        popup.focus(&bar.focus_handle(cx), cx);
+        crate::platform::focus_popup_field(popup, &bar.focus_handle(cx), cx);
         // The panel takes the keyboard without bringing the app forward.
         #[cfg(target_os = "macos")]
         if let Some(view) = crate::platform::native_view(popup) {

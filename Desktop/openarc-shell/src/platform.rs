@@ -439,6 +439,19 @@ pub fn reclaim_activation(window: &Window) {
     let _ = window;
 }
 
+/// A popup has no native view of its own, so focusing its field in GPUI alone can leave the keyboard with the
+/// owner's page on Windows. Ask again even when the field already has GPUI focus, without raising the app.
+pub fn focus_popup_field(popup: &mut Window, field: &FocusHandle, cx: &mut App) {
+    popup.focus(field, cx);
+    #[cfg(windows)]
+    {
+        let handle = native_window(popup);
+        if !handle.is_null() {
+            take_keyboard(handle as usize);
+        }
+    }
+}
+
 /// Gives the keyboard to the window `native` ([`native_window`]) from the message loop (Windows), as a click in it
 /// would.
 pub fn take_keyboard(native: usize) {

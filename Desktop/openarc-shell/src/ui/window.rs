@@ -2876,7 +2876,7 @@ impl BrowserWindow {
             let focus = bar.focus_handle(cx);
             match popup {
                 Some(popup) => {
-                    popup.update(cx, |_, popup, cx| popup.focus(&focus, cx)).ok();
+                    popup.update(cx, |_, popup, cx| crate::platform::focus_popup_field(popup, &focus, cx)).ok();
                 }
                 None => window.focus(&focus, cx),
             }
@@ -2960,7 +2960,7 @@ impl BrowserWindow {
                 weak.update(cx, |_, cx| cx.emit(find_bar::FindEvent::Dismissed)).ok();
                 true
             });
-            popup.focus(&root.focus_handle(cx), cx);
+            crate::platform::focus_popup_field(popup, &root.focus_handle(cx), cx);
             root
         })
         .map_err(|error| log::error!("cannot open the find bar: {error:#}"))
@@ -3058,7 +3058,7 @@ impl BrowserWindow {
             let focus = open.bar.focus_handle(cx);
             match open.popup {
                 Some(popup) => {
-                    popup.update(cx, |_, popup, cx| popup.focus(&focus, cx)).ok();
+                    popup.update(cx, |_, popup, cx| crate::platform::focus_popup_field(popup, &focus, cx)).ok();
                 }
                 None => window.focus(&focus, cx),
             }
@@ -3237,7 +3237,7 @@ impl BrowserWindow {
         let popup = cx
             .open_window(options, move |popup, cx| {
                 crate::platform::own_popup(popup, owner, x, top);
-                popup.focus(&root.focus_handle(cx), cx);
+                crate::platform::focus_popup_field(popup, &root.focus_handle(cx), cx);
                 // Leaving the pop-up, as by clicking elsewhere, dismisses it. A pop-up that never became active
                 // (an app in the background cannot take the front) stays until it is used or dismissed.
                 root.update(cx, |_, cx| {
