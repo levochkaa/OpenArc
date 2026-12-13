@@ -1586,6 +1586,10 @@ impl BrowserWindow {
             .then(|| self.session.tab(tab_id).map(|tab| tab.url().to_owned()))
             .flatten();
         self.session.set_url(tab_id, url);
+        #[cfg(not(target_os = "macos"))]
+        if self.switch_for_address(tab_id, url, window, cx) {
+            return;
+        }
         if let Some(live) = self.pages.get(tab_id) {
             self.engine.load(live.page, url);
         } else if let Some(editor_url) = leaving {

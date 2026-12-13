@@ -128,6 +128,16 @@ pub fn runs_live(launch: EngineKind, target: EngineKind, available: Availability
     }
 }
 
+fn system_site_rules(
+    launch: EngineKind,
+    active: EngineKind,
+    available: Availability,
+    private: bool,
+    failed: bool,
+) -> bool {
+    launch == EngineKind::Chrome && active == EngineKind::Chrome && available.webkit && !private && !failed
+}
+
 #[cfg(any(not(target_os = "macos"), test))]
 fn can_copy_cookies(source: Option<Option<&str>>, destination: Option<&str>, private: bool) -> bool {
     !private && source == Some(destination)
@@ -349,6 +359,21 @@ impl PageEngines {
         active
     }
 
+    /// The system view can only replace Chrome in a Chrome process. Never write a private site's address to disk.
+    pub(crate) fn supports_site_rules(&self, private: bool) -> bool {
+        if cfg!(target_os = "macos") {
+            return self.setup.available.webkit && self.active() != EngineKind::WebKit;
+        }
+        cfg!(all(target_arch = "x86_64", any(windows, target_os = "linux")))
+            && system_site_rules(
+                self.launch_kind,
+                self.active(),
+                self.setup.available,
+                private,
+                self.site_webview_failed.get(),
+            )
+    }
+
     /// The engine a tab's page at `url` opens on, in a private window or another: the engine pages open on, or WebKit
     /// for a site the person's rules or the streaming settings send there (`site_engines`), as the Mac app's
     /// `engineForURLString` picks it. While WebKit is the active engine every page is WebKit's.
@@ -360,7 +385,11 @@ impl PageEngines {
         {
             return active;
         }
-        if super::site_engines::opens_in_webkit(url) { EngineKind::WebKit } else { active }
+        if super::site_engines::opens_in_webkit(url, self.supports_site_rules(private)) {
+            EngineKind::WebKit
+        } else {
+            active
+        }
     }
 
     /// A tab's page at `url` on the engine its site opens on ([`Self::kind_for_url`]), keeping no data in a private
@@ -1096,7 +1125,7 @@ pub fn apply_preferred_engine(cx: &mut gpui::App) -> bool {
         log::info!("{} needs a relaunch from {}", target.key(), engines.launch_kind().key());
         return false;
     }
-    crate::ui::window::windows::move_pages_to_active_engine(cx);
+    crate::ui::window::windows::move_pages_to_active_engine(None, cx);
     true
 }
 
@@ -1212,6 +1241,19 @@ mod tests {
         assert!(!can_copy_cookies(Some(None), Some("Work"), false));
         assert!(!can_copy_cookies(Some(None), None, true));
         assert!(!can_copy_cookies(None, None, false));
+    }
+
+    #[test]
+    fn system_site_rules_need_a_regular_chrome_window_and_an_available_view() {
+        use EngineKind::*;
+        assert!(system_site_rules(Chrome, Chrome, ALL, false, false));
+        assert!(!system_site_rules(Chrome, Chrome, Availability { webkit: false, ..ALL }, false, false));
+        assert!(!system_site_rules(Chrome, Chrome, ALL, true, false));
+        assert!(!system_site_rules(Chrome, Chrome, ALL, false, true));
+        assert!(!system_site_rules(WebKit, Chrome, ALL, false, false));
+        assert!(!system_site_rules(Chrome, WebKit, ALL, false, false));
+        assert!(!system_site_rules(Chrome, Ladybird, ALL, false, false));
+        assert!(!system_site_rules(None, None, ALL, false, false));
     }
 
     #[test]

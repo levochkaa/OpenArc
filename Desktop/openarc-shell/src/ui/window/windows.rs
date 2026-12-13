@@ -1247,13 +1247,13 @@ fn run_loaded_userscripts(event: &PageEvent, cx: &App) {
 }
 
 /// After an engine switch: every browser window's tabs move to the engine pages open on now.
-pub(crate) fn move_pages_to_active_engine(cx: &mut App) {
+pub(crate) fn move_pages_to_active_engine(only_site: Option<&str>, cx: &mut App) {
     let handles: Vec<WindowHandle<BrowserWindow>> = cx
         .try_global::<Windows>()
         .map(|windows| windows.entries.iter().map(|entry| entry.handle).collect())
         .unwrap_or_default();
     for handle in handles {
-        handle.update(cx, |view, window, cx| view.move_pages_to_active_engine(window, cx)).ok();
+        handle.update(cx, |view, window, cx| view.move_pages_to_active_engine(only_site, window, cx)).ok();
     }
 }
 

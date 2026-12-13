@@ -3027,6 +3027,8 @@ enum TabMenuAction {
     CustomizePage,
     MoveToNewSpace,
     CopyLink,
+    #[cfg(not(target_os = "macos"))]
+    SwitchEngine(String, bool),
     /// Show Hover Preview for this pinned tab or Favorite.
     SetSidebarPreview(bool),
     CopyMarkdown,
@@ -3113,6 +3115,12 @@ impl BrowserWindow {
         }
         items.push((copy, TabMenuAction::CopyLink));
         items.push((share_item(&tab), TabMenuAction::Share));
+        // GPUI stores the app menu on Windows and Linux but does not display a menu bar there.
+        #[cfg(not(target_os = "macos"))]
+        if selected && let Some(on_webkit) = self.page_engine_switch() {
+            let title = crate::ui::app_menu::page_engine_title(on_webkit);
+            items.push((MenuItem::new(title, true), TabMenuAction::SwitchEngine(tab.url().to_owned(), on_webkit)));
+        }
         // Commands the plugins that are on add to a tab's menu; each gets the tab.
         let plugin_commands = crate::plugins::tab_menu_commands(cx);
         if !plugin_commands.is_empty() {
@@ -3434,6 +3442,15 @@ impl BrowserWindow {
                 crate::ui::settings::prefs::set_sidebar_preview(&address, Some(tab_id), Some(shows));
                 self.refresh_mail_previews(window, cx);
                 cx.notify();
+                return;
+            }
+            #[cfg(not(target_os = "macos"))]
+            TabMenuAction::SwitchEngine(url, on_webkit) => {
+                if self.session.shown_tab().is_some_and(|shown| shown.id() == tab_id && shown.url() == url)
+                    && self.page_engine_switch() == Some(on_webkit)
+                {
+                    self.open_page_in_other_engine(&super::OpenPageInOtherEngine, window, cx);
+                }
                 return;
             }
             TabMenuAction::CopyLink | TabMenuAction::CopyMarkdown => {

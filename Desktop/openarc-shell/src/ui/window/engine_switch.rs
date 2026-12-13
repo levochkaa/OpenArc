@@ -6,7 +6,7 @@
 use std::time::Duration;
 
 use gpui::{App, Context, Focusable as _, Window};
-use openarc_core::page_engine::CorePageEngine;
+use openarc_core::page_engine::{CorePageEngine, site};
 
 use super::BrowserWindow;
 use crate::engine::{EngineKind, PageId};
@@ -26,18 +26,53 @@ fn moves_on_navigation(current: EngineKind, wanted: EngineKind, app_load: bool) 
 }
 
 impl BrowserWindow {
+    /// The address bar already knows the destination. Avoid loading it in the wrong profile first or copying
+    /// cookies from the site being left. Links and redirects still arrive through AddressChanged.
+    #[cfg(not(target_os = "macos"))]
+    pub(super) fn switch_for_address(
+        &mut self,
+        tab: &str,
+        url: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let (Some(engines), Some(live)) = (crate::engine::engines(), self.pages.get(tab)) else { return false };
+        if !engines.supports_site_rules(self.windows.incognito) {
+            return false;
+        }
+        let wanted = engines.kind_for_url(url, self.windows.incognito);
+        if !moves_on_navigation(engines.kind_of(live.page), wanted, true)
+            || (wanted == EngineKind::WebKit && !engines.prepare_site_webview())
+        {
+            return false;
+        }
+        let previous = live.page;
+        self.create_tab_page(tab, url, true, window, cx);
+        self.pages.get(tab).is_some_and(|live| live.page != previous)
+    }
+
     /// Each tab whose page another engine draws than the one its address opens on gets a page there at its address:
     /// the old page closes, and the new one loads shown or in the background as the old one was. Tabs without a page
     /// get one when they wake.
-    pub(crate) fn move_pages_to_active_engine(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn move_pages_to_active_engine(
+        &mut self,
+        only_site: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(engines) = crate::engine::engines() else { return };
         let incognito = self.windows.incognito;
+        if only_site.is_some() && !engines.supports_site_rules(incognito) {
+            return;
+        }
         let moving: Vec<String> = self
             .pages
             .iter()
             .filter(|(tab, live)| {
                 let url = self.session.tab(tab).map(|tab| tab.url().to_owned()).unwrap_or_default();
-                engines.kind_of(live.page) != engines.kind_for_url(&url, incognito)
+                // A link may deliberately have stayed on the system view. Leave unrelated tabs there.
+                only_site.is_none_or(|wanted| site(url.clone()).as_deref() == Some(wanted))
+                    && engines.kind_of(live.page) != engines.kind_for_url(&url, incognito)
             })
             .map(|(tab, _)| tab.clone())
             .collect();
@@ -181,11 +216,8 @@ impl BrowserWindow {
         let engines = crate::engine::engines()?;
         let tab = self.session.shown_tab()?;
         let page = self.pages.get(tab.id())?.page;
-        let lower = tab.url().to_ascii_lowercase();
-        let web = lower.starts_with("https://") || lower.starts_with("http://");
-        let active = engines.kind_for_new_page(self.windows.incognito);
-        let webkit_runs = engines.available().webkit && cfg!(target_os = "macos");
-        (web && webkit_runs && active != EngineKind::WebKit).then(|| engines.kind_of(page) == EngineKind::WebKit)
+        site(tab.url().to_owned())?;
+        engines.supports_site_rules(self.windows.incognito).then(|| engines.kind_of(page) == EngineKind::WebKit)
     }
 
     /// Opens the shown page on the other engine and keeps that engine for its site, as the Mac app's
@@ -197,14 +229,20 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) {
         let Some(on_webkit) = self.page_engine_switch() else { return };
-        let Some(tab) = self.session.shown_tab().map(|tab| (tab.id().to_owned(), tab.url().to_owned())) else {
+        let Some(url) = self.session.shown_tab().map(|tab| tab.url().to_owned()) else {
             return;
         };
-        crate::engine::set_site_engine(&tab.1, if on_webkit { CorePageEngine::Chromium } else { CorePageEngine::WebKit });
-        self.move_pages_to_active_engine(window, cx);
+        #[cfg(not(target_os = "macos"))]
+        if !on_webkit && !crate::engine::engines().is_some_and(|engines| engines.prepare_site_webview()) {
+            cx.notify();
+            return;
+        }
+        crate::engine::set_site_engine(&url, if on_webkit { CorePageEngine::Chromium } else { CorePageEngine::WebKit });
+        let only_site = if cfg!(target_os = "macos") { None } else { site(url) };
+        self.move_pages_to_active_engine(only_site.as_deref(), window, cx);
         // The site's other tabs, in every window.
-        cx.defer(|cx| {
-            reapply_site_engines(cx);
+        cx.defer(move |cx| {
+            super::windows::move_pages_to_active_engine(only_site.as_deref(), cx);
             crate::ui::app_menu::refresh(cx);
         });
     }
@@ -213,7 +251,7 @@ impl BrowserWindow {
 /// A site's engine rule or the streaming settings changed: every window's tabs move to the engines their sites open
 /// on now.
 pub(crate) fn reapply_site_engines(cx: &mut App) {
-    super::windows::move_pages_to_active_engine(cx);
+    super::windows::move_pages_to_active_engine(None, cx);
 }
 
 #[cfg(test)]

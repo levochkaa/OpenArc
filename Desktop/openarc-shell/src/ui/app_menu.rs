@@ -244,6 +244,14 @@ pub fn set(state: &MenuState, cx: &gpui::App) {
     openarc_native::place_writing_tools();
 }
 
+pub(crate) fn page_engine_title(on_webkit: bool) -> String {
+    if on_webkit {
+        "Open Page in Chromium".to_owned()
+    } else {
+        format!("Open Page in {}", crate::engine::webkit::display_name())
+    }
+}
+
 /// The app menus for the window's state.
 pub fn menus(state: &MenuState) -> Vec<Menu> {
     use super::{text_services, window::menu_commands as commands};
@@ -431,11 +439,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                     .disabled(!extra.can_join_meeting),
                 MenuItem::action("Cast", commands::CastPage).disabled(!extra.has_tab),
                 MenuItem::action(
-                    if extra.page_engine_switch == Some(true) {
-                        "Open Page in Chromium"
-                    } else {
-                        "Open Page in WebKit"
-                    },
+                    page_engine_title(extra.page_engine_switch == Some(true)),
                     crate::ui::window::OpenPageInOtherEngine,
                 )
                 .disabled(extra.page_engine_switch.is_none()),

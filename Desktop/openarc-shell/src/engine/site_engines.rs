@@ -4,8 +4,6 @@
 //! `browser.settings.opensStreamingSitesInWebKit` is on, unless the FairPlay bridge plays them in Chromium.
 //! "chromium" is the engine pages open on otherwise (the launch's Chromium, or Ladybird while it is active).
 
-use std::sync::Arc;
-
 use openarc_core::page_engine::{
     CorePageEngine, CorePageEnginePolicy, CorePageEngineSettings, CoreSiteEngine, site as site_of,
 };
@@ -40,10 +38,6 @@ fn settings() -> CorePageEngineSettings {
     }
 }
 
-fn policy() -> Arc<CorePageEnginePolicy> {
-    CorePageEnginePolicy::new(settings())
-}
-
 fn is_web(url: &str) -> bool {
     let lower = url.trim_start().to_ascii_lowercase();
     lower.starts_with("https://") || lower.starts_with("http://")
@@ -51,8 +45,15 @@ fn is_web(url: &str) -> bool {
 
 /// Whether a page at `url` opens on WebKit rather than on the engine pages open on otherwise: only web addresses
 /// have a site to decide by.
-pub fn opens_in_webkit(url: &str) -> bool {
-    is_web(url) && policy().engine(url.to_owned()) == CorePageEngine::WebKit
+pub fn opens_in_webkit(url: &str, include_rules: bool) -> bool {
+    if !is_web(url) {
+        return false;
+    }
+    let mut settings = settings();
+    if !include_rules {
+        settings.site_engines.clear();
+    }
+    CorePageEnginePolicy::new(settings).engine(url.to_owned()) == CorePageEngine::WebKit
 }
 
 /// Keeps `engine` for the site of `url` (View ▸ Open Page in WebKit, or in Chromium), as
