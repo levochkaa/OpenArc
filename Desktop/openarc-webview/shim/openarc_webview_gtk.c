@@ -157,7 +157,6 @@ GtkPageSetup* gtk_print_unix_dialog_get_page_setup(GtkPrintUnixDialog* dialog);
   X(webkit_permission_request_deny)                    \
   X(webkit_policy_decision_download)                   \
   X(webkit_policy_decision_ignore)                     \
-  X(webkit_policy_decision_use)                        \
   X(webkit_print_operation_new)                        \
   X(webkit_response_policy_decision_get_request)       \
   X(webkit_response_policy_decision_is_main_frame_main_resource) \
@@ -1145,11 +1144,11 @@ static void OnShareClick(GObject* source, GAsyncResult* result, gpointer data) {
       F(webkit_navigation_policy_decision_get_navigation_action)((WebKitNavigationPolicyDecision*)click->decision);
   const char* uri = F(webkit_uri_request_get_uri)(F(webkit_navigation_action_get_request)(action));
   if (page && page->view == view && !page->ephemeral && !page->closed && href && uri && !strcmp(href, uri) &&
-      g_callbacks.app_link && g_callbacks.app_link(page->id, uri)) {
-    F(webkit_policy_decision_ignore)(click->decision);
-  } else {
-    F(webkit_policy_decision_use)(click->decision);
+      g_callbacks.app_link) {
+    g_callbacks.app_link(page->id, uri);
   }
+  // A share URL is an instruction to the shell, never a document to load.
+  F(webkit_policy_decision_ignore)(click->decision);
   if (value) {
     F(g_object_unref)(value);
   }
@@ -1183,11 +1182,13 @@ static gboolean OnDecidePolicy(WebKitWebView* view, WebKitPolicyDecision* decisi
     if (type != WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION || page->ephemeral ||
         F(webkit_navigation_action_get_navigation_type)(action) != WEBKIT_NAVIGATION_TYPE_LINK_CLICKED ||
         !F(webkit_navigation_action_is_user_gesture)(action)) {
-      return FALSE;
+      F(webkit_policy_decision_ignore)(decision);
+      return TRUE;
     }
     ShareClick* click = malloc(sizeof(*click));
     if (!click) {
-      return FALSE;
+      F(webkit_policy_decision_ignore)(decision);
+      return TRUE;
     }
     click->page = page->id;
     click->decision = F(g_object_ref)(decision);

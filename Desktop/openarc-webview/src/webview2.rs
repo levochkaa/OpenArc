@@ -733,12 +733,23 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
         };
         let loading = Rc::new(Cell::new(false));
         let starting_loading = loading.clone();
+        let _ = webview.add_FrameNavigationStarting(
+            &NavigationStartingEventHandler::create(live_event!(move |_, args| {
+                if let Some(args) = args
+                    && crate::is_share_navigation(&take(|value| args.Uri(value)))
+                {
+                    args.SetCancel(true)?;
+                }
+                Ok(())
+            })),
+            &mut token,
+        );
         let _ = webview.add_NavigationStarting(
             &NavigationStartingEventHandler::create(live_event!(move |sender, args| {
                 let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
                 let url = take(|value| args.Uri(value));
                 // NavigationStarting is the top-level event, not FrameNavigationStarting.
-                if crate::take_navigation(id, &url, || {
+                if crate::cancel_navigation(id, &url, || {
                     let mut user = BOOL(0);
                     let mut redirected = BOOL(1);
                     args.IsUserInitiated(&mut user).is_ok()
@@ -1191,6 +1202,10 @@ fn new_window(opener: PageId, args: ICoreWebView2NewWindowRequestedEventArgs) {
     // SAFETY: COM calls on the live request.
     unsafe {
         let url = take(|value| args.Uri(value));
+        if crate::is_share_navigation(&url) {
+            let _ = args.SetHandled(true);
+            return;
+        }
         let flags = modifiers();
         let mut user = BOOL(0);
         let _ = args.IsUserInitiated(&mut user);

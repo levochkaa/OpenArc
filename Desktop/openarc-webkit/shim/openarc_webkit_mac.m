@@ -793,9 +793,9 @@ static void WithdrawPrompts(OpenArcShellWebKitPage* page) {
   }
   NSString* scheme = url.scheme.lowercaseString ?: @"";
   const BOOL mainFrame = action.targetFrame == nil || action.targetFrame.isMainFrame;
-  if (mainFrame && action.sourceFrame.isMainFrame && [scheme isEqualToString:@"openarc"] &&
-      [url.host.lowercaseString isEqualToString:@"share"]) {
-    if (!self.isEphemeral && action.navigationType == WKNavigationTypeLinkActivated && g_callbacks.app_link) {
+  if ([scheme isEqualToString:@"openarc"] && [url.host.lowercaseString isEqualToString:@"share"]) {
+    if (mainFrame && action.sourceFrame.isMainFrame && !self.isEphemeral &&
+        action.navigationType == WKNavigationTypeLinkActivated && g_callbacks.app_link) {
       g_callbacks.app_link(self.pageID, Text(url.absoluteString));
     }
     decisionHandler(WKNavigationActionPolicyCancel);

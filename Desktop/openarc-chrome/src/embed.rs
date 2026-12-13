@@ -580,12 +580,20 @@ thread_local! {
 /// A web sign-in's callback (`openarc-auth:`, in any frame) or a shared page's Add to OpenArc link
 /// (`openarc://share/<id>`, in the main frame), which go to [`set_sign_in_callback`]'s handler.
 fn is_sign_in_or_share(url: &str, main_frame: bool) -> bool {
-    let lower = url.to_ascii_lowercase();
-    lower.starts_with("openarc-auth:") || (main_frame && lower.starts_with("openarc://share/"))
+    url.to_ascii_lowercase().starts_with("openarc-auth:") || (main_frame && is_share(url))
+}
+
+fn is_share(url: &str) -> bool {
+    const PREFIX: &str = "openarc://share/";
+    url.get(..PREFIX.len()).is_some_and(|prefix| prefix.eq_ignore_ascii_case(PREFIX))
 }
 
 extern "C" fn hands_over(_context: *mut c_void, page: PageId, url: *const c_char, main_frame: bool) -> bool {
     let url = text(url);
+    // Consume a subframe share without passing it to the shell or loading an internal error page.
+    if !main_frame && is_share(&url) {
+        return true;
+    }
     if is_sign_in_or_share(&url, main_frame)
         && let Some(callback) = SIGN_IN_CALLBACK.with_borrow(Clone::clone)
     {
@@ -1175,11 +1183,23 @@ mod tests {
     }
 
     #[test]
+    fn a_subframe_share_is_cancelled_without_opening_or_loading_it() {
+        let called = Rc::new(std::cell::Cell::new(false));
+        let observed = Rc::clone(&called);
+        let saved = SIGN_IN_CALLBACK.replace(Some(Rc::new(move |_, _| observed.set(true))));
+        let link = c"OpenArc://Share/0123456789";
+        assert!(hands_over(std::ptr::null_mut(), 17, link.as_ptr(), false));
+        assert!(!called.get());
+        assert!(hands_over(std::ptr::null_mut(), 17, link.as_ptr(), true));
+        assert!(called.get());
+        SIGN_IN_CALLBACK.set(saved);
+    }
+
+    #[test]
     fn sign_in_callbacks_and_share_links_are_handed_over() {
         assert!(is_sign_in_or_share("openarc-auth://callback?code=1", false));
         assert!(is_sign_in_or_share("OpenArc-Auth:callback", true));
         assert!(is_sign_in_or_share("openarc://share/abc", true));
-        // A frame's share link stays with the frame, as the Mac app decides.
         assert!(!is_sign_in_or_share("openarc://share/abc", false));
         assert!(!is_sign_in_or_share("openarc://settings", true));
         assert!(!is_sign_in_or_share("https://openarc.su/share/abc", true));

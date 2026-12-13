@@ -185,29 +185,48 @@ fn take_app_link(page: PageId, url: &str) -> bool {
     APP_LINK_HANDLER.get().is_some_and(|handler| handler(page, url))
 }
 
-/// WebView2 asks for every top-level navigation. Internal pages are never external
-/// app links. Only an explicitly clicked share link can go to the shell.
 #[cfg(any(windows, test))]
-fn take_navigation(page: PageId, url: &str, regular_user_action: impl FnOnce() -> bool) -> bool {
-    if url.split_once(':').is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("openarc")) {
-        const SHARE: &str = "openarc://share/";
-        if !url.get(..SHARE.len()).is_some_and(|prefix| prefix.eq_ignore_ascii_case(SHARE)) || !regular_user_action() {
-            return false;
+fn is_share_navigation(url: &str) -> bool {
+    const SHARE: &str = "openarc://share/";
+    url.get(..SHARE.len()).is_some_and(|prefix| prefix.eq_ignore_ascii_case(SHARE))
+}
+
+/// Share links are commands, never documents. A rejected click must leave the current page intact.
+#[cfg(any(windows, test))]
+fn cancel_navigation(page: PageId, url: &str, regular_user_action: impl FnOnce() -> bool) -> bool {
+    if is_share_navigation(url) {
+        if regular_user_action() {
+            take_app_link(page, url);
         }
+        return true;
+    }
+    if url.split_once(':').is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("openarc")) {
+        return false;
     }
     take_app_link(page, url)
 }
 
 #[test]
-fn webview2_requires_the_original_user_navigation_for_share_links() {
-    let saved = APP_LINK_HANDLER.replace(Some(|page, _| page == 42));
+fn webview2_cancels_share_navigations_even_when_the_shell_must_not_import() {
+    thread_local! {
+        static CALLS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    }
+    let saved = APP_LINK_HANDLER.replace(Some(|page, _| {
+        CALLS.set(CALLS.get() + 1);
+        page == 42
+    }));
     let share = "openarc://share/AbCdEf1234";
-    assert!(take_navigation(42, share, || true));
-    assert!(!take_navigation(41, share, || true));
-    assert!(!take_navigation(42, share, || false));
-    assert!(!take_navigation(42, "openarc://x@share/AbCdEf1234", || true));
-    assert!(!take_navigation(42, "openarc://settings", || true));
-    assert!(take_navigation(42, "mailto:a@example.org", || panic!("external scheme")));
+    assert!(cancel_navigation(42, share, || false));
+    assert_eq!(CALLS.get(), 0);
+    assert!(cancel_navigation(42, share, || true));
+    assert!(cancel_navigation(41, share, || true));
+    assert_eq!(CALLS.get(), 2);
+    assert!(!cancel_navigation(42, "openarc://x@share/AbCdEf1234", || true));
+    assert!(!cancel_navigation(42, "openarc://settings", || true));
+    assert_eq!(CALLS.get(), 2);
+    assert!(cancel_navigation(42, "mailto:a@example.org", || panic!("external scheme")));
+    assert!(!cancel_navigation(41, "mailto:a@example.org", || panic!("external scheme")));
+    assert_eq!(CALLS.get(), 4);
     APP_LINK_HANDLER.set(saved);
 }
 

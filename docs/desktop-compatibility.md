@@ -38,6 +38,8 @@ Start with the shared steps in `script/gpui_shell/checks.py`. Select a favorite,
 
 On macOS, run `address-edit`, `address-submit`, `address-library`, `address-split`, `address-split-submit`, `address-split-click`, `address-split-closed`, and `address-split-page-key` in order. After Escape, B must reach only the newly opened pane. Check each interface's titles in `results.json` to confirm they read `Address Blue` and `Address Orange B`. Repeat with the sidebar on each side and with the toolbar. After submitting a new address, confirm the new page receives keyboard input and the other pane stays unchanged.
 
+Check shared links against an isolated local API. Click a real `openarc://share/<id>` anchor in the main document, cancel, then repeat and open a Split View. Verify both URLs, the divider position, and the focused pane after relaunch. Repeat in an iframe and a private window, record a trusted click in the source document, and expect no API read, no dialog, and no navigation. Test `target="_top"` separately. Delay the response for an Easel and change Space or account, then confirm the new destination receives no tab.
+
 On WebView2 and WebKitGTK, run `download`, `download-library`, and `download-library-closed` in order. Verify the downloaded file on disk, and inspect the Library screenshot for `paper.pdf` without the directory. Next, run `zoom-page`, `zoom-in`, and `zoom-reset`. At 100%, the engine must report `0.000` or `-0.000`.
 
 The `check` column preserves the exact runner name. Related checks share a `scenario`, including `find-in-page`, `find-matches` and `ladybird-find`. Their assertions can differ. Desktop steps follow the engine under test, including switches back.
