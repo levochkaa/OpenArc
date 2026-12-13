@@ -199,7 +199,8 @@ impl Theme {
         if self.dark {
             rgba8(255, 255, 255, 0.55)
         } else if new_tab && self.standard_sidebar {
-            self.sidebar_chrome_foreground
+            // An opaque gray keeps the placeholder independent of sidebar opacity and text blending.
+            rgba8(101, 101, 101, 1.)
         } else {
             rgba8(0, 0, 0, 0.25)
         }
@@ -751,7 +752,12 @@ mod tests {
     #[test]
     fn new_tab_prompt_contrasts_with_the_panel_in_both_appearances() {
         let light = Theme::for_appearance(WindowAppearance::Light, false, None);
-        assert!(contrast(light.command_bar_panel_tint, light.command_prompt(true)) >= 4.5);
+        let prompt = light.command_prompt(true);
+        assert!(contrast(light.command_bar_panel_tint, prompt) >= 4.5);
+        assert_eq!(prompt.a, 1.);
+        assert!(
+            contrast(light.command_bar_panel_tint, prompt) < contrast(light.command_bar_panel_tint, light.primary_text)
+        );
         let dark = Theme::for_appearance(WindowAppearance::Dark, false, None);
         assert!(contrast(dark.command_bar_panel_tint, dark.command_prompt(true)) >= 4.5);
         assert_eq!(light.command_prompt(false).a, 0.25);
