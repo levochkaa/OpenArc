@@ -349,11 +349,12 @@ case "list":
     for window in windows {
         _ = walk(window) { element in
             if let id = attribute(element, kAXIdentifierAttribute) as? String, id.hasPrefix(prefix) {
+                // An image-only NSButton can have an empty AXTitle and its label in AXDescription.
+                let title = attribute(element, kAXTitleAttribute) as? String ?? ""
                 let entry: [String: Any] = [
                     "id": id,
                     "role": attribute(element, kAXRoleAttribute) as? String ?? "",
-                    "label": (attribute(element, kAXTitleAttribute) as? String)
-                        ?? (attribute(element, kAXDescriptionAttribute) as? String) ?? "",
+                    "label": title.isEmpty ? (attribute(element, kAXDescriptionAttribute) as? String ?? "") : title,
                     "frame": frame(element) ?? [],
                 ]
                 let data = try! JSONSerialization.data(withJSONObject: entry, options: [.sortedKeys])
