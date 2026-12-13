@@ -1080,6 +1080,14 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   scripts as its document commits (`document_scripts`: the hiding styles, the site's Boost, the userscripts), with the
   lists the build lays out beside the engine (`blocker`). Left: list downloads stay with the Mac app, which shares the
   folder (Windows and Linux use the lists the build ships). Neither interface counts what it blocked.
+  An ad blocker per profile (Settings ▸ Profiles, both interfaces): a profile with an ad-blocking extension (the
+  core's list of known ones, `content_blocking::profiles`) shows an Ad Blocker pop-up (the built-in blocker, each
+  such extension, None), and its row says when several run there. Choosing one turns the profile's other
+  ad-blocking extensions off (the Chrome engine's `OpenArcSetExtensionEnabled`) and, for an extension or None, keeps
+  the built-in blocker off that profile's pages: the engines' blocker is one for every profile, so it leaves alone
+  the sites only such profiles show (`exempt_hosts`, looked at each second, `adBlockerOffProfiles`). Windows and
+  Linux have one profile and no call to turn an extension off, so there the choice keeps the built-in blocker on or
+  off for it only. WebKit pages keep the app-wide rules.
 - Chrome button press spring (0.23 s / 0.72), hover ease-out 0.1 s. GPUI: both, with AppKit's press effects
   (compress, turn, nudge) and Reload and Stop dissolving into each other; Copy Link's link turns into a check (0.4 s,
   the check arriving after a pause), held 1.2 s, and back (0.3 s), as AppKit's.

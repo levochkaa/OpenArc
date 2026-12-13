@@ -2989,7 +2989,11 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             icon.widthAnchor.constraint(equalToConstant: 24).isActive = true
             icon.heightAnchor.constraint(equalToConstant: 24).isActive = true
             // The folder keeps the name it was made with; the profile's own name can change.
-            let title = titleDetail(profile.displayName)
+            let adBlockers = adBlockerState(profile)
+            let title = titleDetail(
+                profile.displayName,
+                detail: adBlockers.count > 1 ? BrowserStrings.settingsProfileAdBlockerSeveral : nil,
+            )
             title.toolTip = BrowserStrings.settingsProfileDirectory(profile.directoryName)
             var items = [NSView]()
             if profile.id == currentProfileID {
@@ -3030,12 +3034,79 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                 delete.toolTip = BrowserStrings.sessionRecoveryCloseProfileBeforeDeleting
             }
             items += [backup, delete]
+            if let picker = adBlockerPicker(profile, state: adBlockers) {
+                items.insert(picker, at: 0)
+            }
             let label = BrowserNativeControls.stack([icon, title], orientation: .horizontal, spacing: 10)
             let actions = BrowserNativeControls.stack(items, orientation: .horizontal, spacing: 16)
             return row(label: label, control: actions)
         }
         replaceRows(rows, in: profilesBody)
         deleteUnusedProfilesButton.isEnabled = !unusedProfiles().isEmpty
+    }
+
+    /// The profile's extensions, which of them block ads, and how many ad blockers run there.
+    private func adBlockerState(_ profile: BrowserProfile)
+        -> (extensions: [BrowserExtension], core: [CoreProfileExtension], count: Int, builtInOn: Bool)
+    {
+        let manager = BrowserChromiumExtensionManager(
+            profileDirectoryURL: profileStore.rootCacheURL.appendingPathComponent(profile.directoryName),
+        )
+        let extensions = manager.installedExtensions().filter { coreIsAdBlockingExtension(id: $0.id) }
+        let core = extensions.map { CoreProfileExtension(id: $0.id, enabled: $0.isEnabled) }
+        let builtInOn = preferences.contentBlocking.blocksAds
+            && !preferences.adBlockerOffProfiles.contains(profile.directoryName)
+        return (extensions, core, Int(coreProfileAdBlockerCount(builtinOn: builtInOn, extensions: core)), builtInOn)
+    }
+
+    /// Ad Blocker: the built-in blocker, one of the profile's ad-blocking extensions, or none; shown once the
+    /// profile has such an extension.
+    private func adBlockerPicker(
+        _ profile: BrowserProfile,
+        state: (extensions: [BrowserExtension], core: [CoreProfileExtension], count: Int, builtInOn: Bool),
+    ) -> NSView? {
+        guard !state.extensions.isEmpty else { return nil }
+        let choices = [CoreProfileAdBlocker(extensionId: nil, none: false)]
+            + state.extensions.map { CoreProfileAdBlocker(extensionId: $0.id, none: false) }
+            + [CoreProfileAdBlocker(extensionId: nil, none: true)]
+        let titles = [BrowserStrings.settingsProfileAdBlockerBuiltIn] + state.extensions.map(\.name)
+            + [BrowserStrings.settingsProfileAdBlockerNone]
+        let popup = BrowserActionPopUpButton(titles: titles)
+        let current = coreProfileAdBlockerCurrent(builtinOn: state.builtInOn, extensions: state.core)
+        popup.selectItem(at: current.flatMap { choices.firstIndex(of: $0) } ?? -1)
+        popup.toolTip = BrowserStrings.settingsProfileAdBlocker
+        popup.setAccessibilityLabel(BrowserStrings.settingsProfileAdBlocker)
+        popup.setAccessibilityIdentifier("browser.settings.profile.ad-blocker.\(profile.id)")
+        popup.onChange = { [weak self] index in
+            guard let self, choices.indices.contains(index) else { return }
+            chooseAdBlocker(choices[index], for: profile, extensions: state.core)
+        }
+        return popup
+    }
+
+    /// Keeps one ad blocker in the profile: the profile's other ad-blocking extensions go off, and the built-in
+    /// blocker leaves its pages alone unless it is the one kept.
+    private func chooseAdBlocker(
+        _ choice: CoreProfileAdBlocker,
+        for profile: BrowserProfile,
+        extensions: [CoreProfileExtension],
+    ) {
+        let change = coreProfileAdBlockerChoose(choice: choice, extensions: extensions)
+        let manager = BrowserChromiumExtensionManager(
+            profileDirectoryURL: profileStore.rootCacheURL.appendingPathComponent(profile.directoryName),
+        )
+        for id in change.enable {
+            _ = manager.setExtension(id: id, isEnabled: true)
+        }
+        for id in change.disable {
+            _ = manager.setExtension(id: id, isEnabled: false)
+        }
+        var off = preferences.adBlockerOffProfiles.filter { $0 != profile.directoryName }
+        if !change.builtinOn {
+            off.append(profile.directoryName)
+        }
+        preferences.adBlockerOffProfiles = off
+        refreshProfiles()
     }
 
     private func promptRenaming(_ profile: BrowserProfile) {

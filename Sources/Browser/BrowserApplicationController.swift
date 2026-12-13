@@ -121,6 +121,9 @@ NSMenuDelegate, NSUserInterfaceValidations {
     /// Boosts are app-wide; they sync through the default profile's account.
     private var boostSyncBridge: BrowserBoostSyncBridge?
     private var contentBlockingCancellable: AnyCancellable?
+    /// Keeps the built-in blocker off the pages of profiles that keep another ad blocker, while there are any.
+    private var adBlockerProfilesCancellable: AnyCancellable?
+    private var adBlockerExemptionTimer: Timer?
     private var littleWindowHotKeyCancellable: AnyCancellable?
     private weak var lastKeyProfileWindow: NSWindow?
     /// Option-Command-N from any app, when turned on in Settings.
@@ -5315,6 +5318,37 @@ NSMenuDelegate, NSUserInterfaceValidations {
         contentBlockingCancellable = userPreferencesStore.$contentBlocking.dropFirst().sink { settings in
             BrowserFilterListUpdater.shared.apply(settings)
         }
+        adBlockerProfilesCancellable = userPreferencesStore.$adBlockerOffProfiles.sink { [weak self] profiles in
+            self?.adBlockerExemptionTimer?.invalidate()
+            self?.adBlockerExemptionTimer = nil
+            BrowserContentBlocker.shared.core.setExemptHosts(hosts: [])
+            guard !profiles.isEmpty else { return }
+            // Pages come and go in every window; their sites are looked at again each second.
+            let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refreshAdBlockerExemptions() }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            self?.adBlockerExemptionTimer = timer
+            DispatchQueue.main.async { self?.refreshAdBlockerExemptions() }
+        }
+    }
+
+    /// The sites only profiles that keep another ad blocker show, which the built-in blocker leaves alone.
+    private func refreshAdBlockerExemptions() {
+        let pages = allChromeModels.flatMap { model in
+            model.tabs.map { tab in
+                CoreProfilePage(
+                    profile: model.profileDirectory(forSpaceID: tab.spaceID) ?? BrowserProfile.defaultDirectoryName,
+                    url: tab.urlString,
+                )
+            }
+        }
+        BrowserContentBlocker.shared.core.setExemptHosts(
+            hosts: coreProfileAdBlockerExemptHosts(
+                pages: pages,
+                offProfiles: userPreferencesStore.adBlockerOffProfiles,
+            ),
+        )
     }
 
     private func observeAppearancePreference() {

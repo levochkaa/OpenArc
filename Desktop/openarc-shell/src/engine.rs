@@ -535,6 +535,11 @@ pub trait PageEngine {
         let _ = (profile_path, extension_id);
         false
     }
+    /// Turns an extension on or off: whether it did. Engines that cannot leave it as it is.
+    fn set_extension_enabled(&self, profile_path: &str, extension_id: &str, enabled: bool) -> bool {
+        let _ = (profile_path, extension_id, enabled);
+        false
+    }
     /// Runs an extension's toolbar action: what it did, as JSON.
     fn run_extension_action(&self, profile_path: &str, extension_id: &str) -> Option<String> {
         let _ = (profile_path, extension_id);
@@ -959,6 +964,9 @@ impl PageEngine for ChromeEngine {
     }
     fn remove_extension(&self, profile_path: &str, extension_id: &str) -> bool {
         openarc_chrome::remove_extension(profile_path, extension_id)
+    }
+    fn set_extension_enabled(&self, profile_path: &str, extension_id: &str, enabled: bool) -> bool {
+        openarc_chrome::set_extension_enabled(profile_path, extension_id, enabled)
     }
     fn set_muted(&self, page: PageId, muted: bool) {
         openarc_chrome::set_muted(page, muted);

@@ -103,6 +103,19 @@ pub fn should_block(url: &str, source_url: Option<&str>, document_url: &str, res
     BLOCKER.should_block(url.to_owned(), source_url.map(str::to_owned), document_url.to_owned(), kind)
 }
 
+/// The sites only profiles that keep another ad blocker show: the blocker leaves their pages alone.
+pub fn set_exempt_hosts(hosts: Vec<String>) {
+    BLOCKER.set_exempt_hosts(hosts);
+}
+
+/// The profiles that keep an ad-blocking extension instead of the built-in blocker, by folder (the Mac app's
+/// `adBlockerOffProfiles`).
+pub const AD_BLOCKER_OFF_PROFILES: &str = "browser.settings.adBlockerOffProfiles";
+
+pub fn ad_blocker_off_profiles() -> Vec<String> {
+    openarc_native::defaults_strings(AD_BLOCKER_OFF_PROFILES)
+}
+
 /// The script that hides the lists' elements in a frame's new document, or `None` when it hides nothing.
 pub fn hiding_script(frame_url: &str, document_url: &str, main_frame: bool) -> Option<String> {
     BLOCKER.hiding_script(frame_url.to_owned(), document_url.to_owned(), main_frame)

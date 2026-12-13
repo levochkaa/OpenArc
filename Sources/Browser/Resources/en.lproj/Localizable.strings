@@ -1798,6 +1798,10 @@
 "browser.chat.sign_in_denied" = "ChatGPT did not connect: %@";
 "browser.settings.chat.signed_in" = "Signed in to ChatGPT as %@";
 "browser.menu.exit" = "Exit";
+"browser.settings.profiles.ad_blocker" = "Ad Blocker";
+"browser.settings.profiles.ad_blocker.built_in" = "Built-in Blocker";
+"browser.settings.profiles.ad_blocker.none" = "None";
+"browser.settings.profiles.ad_blocker.several" = "Several ad blockers run in this profile. Keep one to load pages faster.";
 
 /* Websites that open a scheme's links. */
 "browser.protocol_handler.prompt_message" = "Its page will open %1$@ links on websites and, if you allow it in Settings, from other apps. You can remove %2$@ in Settings ▸ Links.";

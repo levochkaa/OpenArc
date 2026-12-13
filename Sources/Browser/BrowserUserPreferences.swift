@@ -183,6 +183,7 @@ final class BrowserUserPreferencesStore: ObservableObject {
         static let blurredChromeBackgroundEnabled = "browser.settings.blurredChromeBackgroundEnabled"
         static let batterySaverEnabled = "browser.settings.batterySaverEnabled"
         static let pinnedExtensionIDs = "browser.extensions.pinnedExtensionIDs"
+        static let adBlockerOffProfiles = "browser.settings.adBlockerOffProfiles"
         static let littleArcEnabled = "browser.settings.littleArcEnabled"
         static let linkRoutes = "browser.settings.linkRoutes"
         static let siteSearches = "browser.settings.siteSearches"
@@ -427,6 +428,12 @@ final class BrowserUserPreferencesStore: ObservableObject {
 
     @Published var batterySaverEnabled: Bool {
         didSet { userDefaults.set(batterySaverEnabled, forKey: Key.batterySaverEnabled) }
+    }
+
+    /// Profiles that keep an ad-blocking extension instead of the built-in blocker, by folder: the built-in blocker
+    /// leaves their pages alone (`content_blocking::profiles`).
+    @Published var adBlockerOffProfiles: [String] {
+        didSet { userDefaults.set(adBlockerOffProfiles, forKey: Key.adBlockerOffProfiles) }
     }
 
     @Published var pinnedExtensionIDs: [String] {
@@ -683,6 +690,7 @@ final class BrowserUserPreferencesStore: ObservableObject {
             defaultValue: true,
         )
         self.pinnedExtensionIDs = Self.loadStringArray(userDefaults, key: Key.pinnedExtensionIDs)
+        self.adBlockerOffProfiles = Self.loadStringArray(userDefaults, key: Key.adBlockerOffProfiles)
         self.hiddenTrayDownloadPaths = Self.loadStringArray(userDefaults, key: Self.hiddenTrayDownloadsKey)
         self.peekEnabled = Self.loadBool(userDefaults, key: Self.peekEnabledKey, defaultValue: true)
         self.littleArcEnabled = Self.loadBool(userDefaults, key: Key.littleArcEnabled, defaultValue: true)

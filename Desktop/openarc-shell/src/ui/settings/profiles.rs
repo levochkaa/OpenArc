@@ -52,7 +52,7 @@ pub(super) fn render(
             .into_any_element(),
         controls::section(
             t("browser.settings.profiles"),
-            profile_rows(colors, &unused, backing_up(cx).is_none()),
+            profile_rows(colors, &unused, backing_up(cx).is_none(), window, cx),
             colors,
         )
         .into_any_element(),
@@ -280,7 +280,79 @@ fn confirm_deleting_unused_profiles(window: &mut Window, cx: &mut App) {
         .detach();
 }
 
-fn profile_rows(colors: &Colors, unused: &[openarc_core::profiles::CoreProfile], can_back_up: bool) -> Vec<AnyElement> {
+/// A profile's ad-blocking extensions as the engine lists them, by id and name, with whether each is on.
+fn ad_blocking_extensions(directory: &str, cx: &App) -> Vec<(String, String, bool)> {
+    let Some((engine, _)) = crate::ui::window::windows::engine(cx) else { return Vec::new() };
+    crate::profiles::directory(directory)
+        .and_then(|path| engine.installed_extensions(&path))
+        .map(|json| crate::extensions::parse(&json))
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|extension| openarc_core::content_blocking::profiles::is_ad_blocking_extension(extension.id.clone()))
+        .map(|extension| (extension.id, extension.name, extension.enabled))
+        .collect()
+}
+
+/// Ad Blocker, as the Mac app's `adBlockerPicker`: the built-in blocker, one of the profile's ad-blocking extensions,
+/// or none, once the profile has such an extension; and whether several run there.
+fn ad_blocker_picker(directory: &str, colors: &Colors, window: &Window, cx: &App) -> (Option<AnyElement>, bool) {
+    use openarc_core::content_blocking::profiles::{
+        CoreProfileAdBlocker, CoreProfileExtension, ad_blocker_count, choose_ad_blocker, current_ad_blocker,
+    };
+    let extensions = ad_blocking_extensions(directory, cx);
+    let core: Vec<CoreProfileExtension> =
+        extensions.iter().map(|(id, _, enabled)| CoreProfileExtension { id: id.clone(), enabled: *enabled }).collect();
+    let builtin_on = crate::content_blocking::stored_settings().blocks_ads
+        && !crate::content_blocking::ad_blocker_off_profiles().iter().any(|off| off == directory);
+    let several = ad_blocker_count(builtin_on, core.clone()) > 1;
+    if extensions.is_empty() {
+        return (None, several);
+    }
+    let choices: Vec<CoreProfileAdBlocker> = std::iter::once(CoreProfileAdBlocker { extension_id: None, none: false })
+        .chain(extensions.iter().map(|(id, ..)| CoreProfileAdBlocker { extension_id: Some(id.clone()), none: false }))
+        .chain(std::iter::once(CoreProfileAdBlocker { extension_id: None, none: true }))
+        .collect();
+    let titles: Vec<String> = std::iter::once(t("browser.settings.profiles.ad_blocker.built_in"))
+        .chain(extensions.iter().map(|(_, name, _)| name.clone()))
+        .chain(std::iter::once(t("browser.settings.profiles.ad_blocker.none")))
+        .collect();
+    let selected =
+        current_ad_blocker(builtin_on, core.clone()).and_then(|current| choices.iter().position(|c| *c == current));
+    let profile = directory.to_owned();
+    let popup = controls::popup(
+        format!("browser.settings.profile.ad-blocker.{directory}"),
+        t("browser.settings.profiles.ad_blocker"),
+        titles,
+        selected,
+        true,
+        colors,
+        window,
+        move |index, _, cx| {
+            let Some(choice) = choices.get(index).cloned() else { return };
+            let change = choose_ad_blocker(choice, core.clone());
+            if let (Some((engine, _)), Some(path)) =
+                (crate::ui::window::windows::engine(cx), crate::profiles::directory(&profile))
+            {
+                for id in &change.enable {
+                    engine.set_extension_enabled(&path, id, true);
+                }
+                for id in &change.disable {
+                    engine.set_extension_enabled(&path, id, false);
+                }
+            }
+            let mut off: Vec<String> =
+                crate::content_blocking::ad_blocker_off_profiles().into_iter().filter(|off| *off != profile).collect();
+            if !change.builtin_on {
+                off.push(profile.clone());
+            }
+            openarc_native::set_defaults_strings(crate::content_blocking::AD_BLOCKER_OFF_PROFILES, &off);
+            refresh(cx);
+        },
+    );
+    (Some(popup.into_any_element()), several)
+}
+
+fn profile_rows(colors: &Colors, unused: &[openarc_core::profiles::CoreProfile], can_back_up: bool, window: &Window, cx: &App) -> Vec<AnyElement> {
     let icon = symbols::symbol("person.crop.circle", 13., Weight::Regular);
     crate::profiles::profiles()
         .into_iter()
@@ -288,6 +360,7 @@ fn profile_rows(colors: &Colors, unused: &[openarc_core::profiles::CoreProfile],
             let directory = profile.directory_name.clone();
             let name = crate::profiles::name(&profile);
             let current = directory == crate::profiles::WINDOW_PROFILE;
+            let (ad_blocker, several) = ad_blocker_picker(&directory, colors, window, cx);
             let label = div()
                 .flex()
                 .flex_row()
@@ -296,8 +369,12 @@ fn profile_rows(colors: &Colors, unused: &[openarc_core::profiles::CoreProfile],
                 .child(div().size(px(24.)).flex().items_center().justify_center().child(
                     svg().path(icon.path.clone()).w(icon.size.width).h(icon.size.height).text_color(colors.label),
                 ))
-                .child(controls::title_detail(name.clone(), None, colors));
-            let mut actions = div().flex().flex_row().items_center().gap(px(16.));
+                .child(controls::title_detail(
+                    name.clone(),
+                    several.then(|| t("browser.settings.profiles.ad_blocker.several")),
+                    colors,
+                ));
+            let mut actions = div().flex().flex_row().items_center().gap(px(16.)).children(ad_blocker);
             actions = if current {
                 actions.child(controls::text(
                     t("browser.settings.profiles.current_profile"),

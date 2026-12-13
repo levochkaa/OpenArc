@@ -2499,6 +2499,26 @@ enum BrowserStrings {
         "browser.menu.developer_mode_off",
         comment: "Developer menu item.",
     )
+    static let settingsProfileAdBlocker = NSLocalizedString(
+        "browser.settings.profiles.ad_blocker",
+        comment: "Settings, Profiles: the pop-up that keeps one ad blocker in a profile.",
+    )
+    static let settingsProfileAdBlockerBuiltIn = NSLocalizedString(
+        "browser.settings.profiles.ad_blocker.built_in",
+        comment: "Settings, Profiles, Ad Blocker: the browser's own blocker.",
+    )
+    static let settingsProfileAdBlockerNone = NSLocalizedString(
+        "browser.settings.profiles.ad_blocker.none",
+        comment: "Settings, Profiles, Ad Blocker: no blocker in this profile.",
+    )
+    static let settingsProfileAdBlockerSeveral = NSLocalizedString(
+        "browser.settings.profiles.ad_blocker.several",
+        comment: "Settings, Profiles: shown when more than one ad blocker runs in a profile.",
+    )
+    static let developerFormatJSON = NSLocalizedString(
+        "browser.developer.format_json",
+        comment: "Site control center menu item that shows JSON documents of a site in Developer Mode as a tree.",
+    )
     static let developerReloadOptions = NSLocalizedString(
         "browser.developer.reload_options",
         comment: "Tooltip of the reload options button.",

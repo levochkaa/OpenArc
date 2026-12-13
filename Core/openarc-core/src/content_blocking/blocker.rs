@@ -289,9 +289,17 @@ struct State {
     hiding_scripts: FastMap<String, String>,
     /// Counts the times the scripts were dropped, so a key names the settings and lists it was made for.
     generation: u64,
+    /// Sites whose pages the blocker leaves alone: only profiles that keep another ad blocker show them
+    /// (`profiles::exempt_hosts`).
+    exempt_hosts: Vec<String>,
 }
 
 impl State {
+    fn is_exempt(&self, document_url: &str) -> bool {
+        !self.exempt_hosts.is_empty()
+            && url_host(document_url).is_some_and(|host| self.exempt_hosts.contains(&lowercased(&host)))
+    }
+
     fn drop_scripts(&mut self) {
         self.hiding_scripts.clear();
         self.generation += 1;
@@ -312,6 +320,9 @@ impl CoreContentBlocker {
     /// The engines of the lists that apply to the page.
     fn engines(&self, document_url: &str) -> Vec<Arc<CoreFilterEngine>> {
         let state = self.state();
+        if state.is_exempt(document_url) {
+            return Vec::new();
+        }
         state
             .settings
             .kinds_for(document_url)
@@ -350,6 +361,15 @@ impl CoreContentBlocker {
         state.drop_scripts();
     }
 
+    /// The sites of pages open only in profiles that keep another ad blocker: the blocker leaves them alone.
+    pub fn set_exempt_hosts(&self, hosts: Vec<String>) {
+        let mut state = self.state();
+        if state.exempt_hosts != hosts {
+            state.exempt_hosts = hosts;
+            state.drop_scripts();
+        }
+    }
+
     pub fn has_engine(&self, kind: CoreFilterListKind) -> bool {
         self.state().engines.contains_key(&kind)
     }
@@ -381,6 +401,9 @@ impl CoreContentBlocker {
     /// scripts by this key instead of asking for them again.
     pub fn hiding_script_key(&self, frame_url: String, document_url: String, is_main_frame: bool) -> Option<String> {
         let state = self.state();
+        if state.is_exempt(&document_url) {
+            return None;
+        }
         let kinds = state.settings.kinds_for(&document_url);
         let host = url_host(&frame_url)?;
         if kinds.is_empty() {

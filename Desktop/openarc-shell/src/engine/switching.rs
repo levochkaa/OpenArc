@@ -753,6 +753,10 @@ impl PageEngine for PageEngines {
         self.launch.remove_extension(profile_path, extension_id)
     }
 
+    fn set_extension_enabled(&self, profile_path: &str, extension_id: &str, enabled: bool) -> bool {
+        self.launch.set_extension_enabled(profile_path, extension_id, enabled)
+    }
+
     fn run_extension_action(&self, profile_path: &str, extension_id: &str) -> Option<String> {
         self.launch.run_extension_action(profile_path, extension_id)
     }
