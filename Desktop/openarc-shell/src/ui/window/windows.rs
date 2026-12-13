@@ -1721,6 +1721,29 @@ pub(crate) fn quit_on_request(cx: &mut App) {
     }
 }
 
+/// Whether a tab of any window plays media, has a video in Picture in Picture or records (`TabMedia::active`).
+pub(crate) fn media_active(cx: &App) -> bool {
+    browser_windows(cx).into_iter().any(|handle| handle.read(cx).is_ok_and(|view| view.tab_media.active()))
+}
+
+/// Whether a window has a download under way (`BrowserWindow::has_active_downloads`).
+pub(crate) fn downloads_active(cx: &App) -> bool {
+    browser_windows(cx).into_iter().any(|handle| handle.read(cx).is_ok_and(|view| view.has_active_downloads()))
+}
+
+/// Quits for an update that installs while the computer is idle: as Quit, without Warn Before Quitting's question,
+/// since nobody is there to answer it. Every window saves its session as the app quits.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn quit_for_update(cx: &mut App) {
+    let front = front(cx).or_else(|| browser_windows(cx).first().copied());
+    match front {
+        Some(handle) => {
+            handle.update(cx, |view, _, cx| view.quit_now(cx)).ok();
+        }
+        None => cx.quit(),
+    }
+}
+
 fn record_additional(cx: &mut App) {
     let handles: Vec<WindowHandle<BrowserWindow>> = cx
         .try_global::<Windows>()

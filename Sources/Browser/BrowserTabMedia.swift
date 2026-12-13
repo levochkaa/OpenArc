@@ -69,6 +69,12 @@ enum BrowserMediaAction: String {
 /// pause, and mute. It stays while the media is paused; its close button
 /// hides it until the media plays again.
 extension BrowserChromeModel {
+    /// A tab plays media, has a video in Picture in Picture or records the camera or microphone: an update waits
+    /// for it before installing while the computer is idle.
+    var hasActiveMedia: Bool {
+        tabMediaStates.values.contains { $0.isPlaying || $0.inPictureInPicture } || !recordingTabIDs.isEmpty
+    }
+
     /// Tabs playing media with sound.
     var audibleTabIDs: Set<String> {
         Set(tabMediaStates.filter { _, state in state.isPlaying && state.audible }.map(\.key))

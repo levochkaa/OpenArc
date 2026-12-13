@@ -6,6 +6,17 @@ Releases are GitHub releases of `levochkaa/OpenArc`, served to the app by the se
 
 Sparkle compares build numbers, so every release needs a higher `CURRENT_PROJECT_VERSION` in `project.yml` than any earlier release.
 
+A downloaded update installs when the app quits, from the update toast's Restart, or on its own while the computer
+is idle: once the screen saver has run, the screen has been locked or the displays have slept for a minute
+(`idle_install` in the core), and no tab plays media, has a video in Picture in Picture or records the camera,
+microphone, screen or a tab, and no download is under way, the app installs it and relaunches. On the Mac `BrowserIdleMonitor` watches the screen saver, the lock and
+display sleep and `BrowserUpdateController` calls Sparkle's install-now handler; the GPUI shell there reports whether
+its tabs play to the same controller. The Windows and Linux updaters ask every 15 seconds while an update waits
+([Updates](#updates) below). Checks of the flow: `OPENARC_TEST_IDLE_NOTIFICATIONS=1` lets a Mac copy take the
+distributed notifications `com.levochkaa.OpenArc.test.idleDidStart` and `idleDidStop` as idle,
+`OPENARC_TEST_UPDATES_ANY_NETWORK=1` lets it update automatically off Wi-Fi, and the shell's control file has
+`idle on|off` and `media` on Windows and Linux.
+
 `MARKETING_VERSION` names the next stable release. The first pre-release after a stable release raises it once (`0.5.8` → `0.5.9`), and later pre-releases raise only `CURRENT_PROJECT_VERSION`. The stable release keeps that version and takes the next build number: for example, pre-releases `0.5.9` (23) and `0.5.9` (24), then release `0.5.9` (25), followed by pre-release `0.5.10`. A stable release here is a GitHub release that is not a pre-release, or the iOS version released on the App Store. The iOS app shares both numbers: once a version is released on the App Store, App Store Connect closes its train and TestFlight accepts no more builds of it. Beta App Review also fully reviews the first build of each version, while later builds of the same version usually skip it, so fewer versions mean fewer waits for external testers.
 
 ## Editions
@@ -183,7 +194,8 @@ The app reads `https://api.openarc.su/v1/desktop/windows/<channel>.json` (the ne
 `desktop-windows.json`, served by `Backend`) at launch and every six hours while Automatic Updates is on, downloads
 the installer for its own processor into `%LOCALAPPDATA%\OpenArc\Updates`, and checks its size, SHA-256 and signature against the key the
 build trusts (`OPENARC_SPARKLE_PUBLIC_KEY` in `project.yml`). Then the update toast offers Restart and Update; the app
-also installs it when it quits. Settings ▸ General shows Automatic Updates and the channel, as on the Mac; editions
+also installs it when it quits, and while the computer is idle (the screen saver runs or Windows reports the
+current session locked) with nothing playing, quitting without Warn Before Quitting's question and starting the new build. Settings ▸ General shows Automatic Updates and the channel, as on the Mac; editions
 are the Mac's. A build run from where it was built (`script/gpui_shell.sh windows-build`) has no updater.
 `OPENARC_UPDATE_FEED_URL` (with `{os}` and `{channel}`) points an app at a test server.
 
@@ -311,7 +323,8 @@ while Automatic Updates is on. What it does depends on how it was installed (`in
   checks its size, SHA-256 and signature, and offers Restart and Update; at quit it copies the image beside the
   running one and renames it over it (`Desktop/openarc-update/src/linux.rs`), so the file is whole at every moment
   and the running process keeps its open copy. Restart and Update starts the new image once the old process has
-  ended. The `.zsync` lets AppImageUpdate and other tools update it too, downloading only the changed blocks.
+  ended; while the computer is idle (GNOME's or the freedesktop screen saver is active, or logind marks the session
+  locked) and nothing plays, the app does the same on its own. The `.zsync` lets AppImageUpdate and other tools update it too, downloading only the changed blocks.
 - **.deb, .rpm**, or an AppImage in a folder it cannot write: the toast says a new version is out and opens the
   download page; for a package, apt or dnf installs it from the package repository (below) with the system's other
   updates.

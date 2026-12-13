@@ -3,6 +3,9 @@
 //! answer OpenArc ▸ Check for Updates…. On Windows and Linux the shell runs the updater itself (`openarc_update`):
 //! it reads the platform's release feed at launch and every six hours while Automatic Updates is on, downloads and
 //! checks the update, shows the same toast, and installs on quit (Restart and Update quits and starts the new build).
+//! Both also install a downloaded update while the computer is idle (the screen saver runs or the screen is locked)
+//! and no tab plays media, as the core's `idle_install` decides: the Mac's Sparkle in the app, which hears from the
+//! shell whether media plays; here by quitting without asking and starting the new build.
 //! A build that was not installed (run from where it was built) has no updater; one that cannot replace itself (a
 //! system package) only offers the download.
 
@@ -19,6 +22,12 @@ struct Updates {
 
 impl Global for Updates {}
 
+#[cfg(target_os = "macos")]
+pub(crate) fn report_activity(cx: &mut App) {
+    openarc_native::updates::set_media_active(crate::ui::window::windows::media_active(cx));
+    openarc_native::updates::set_downloading(crate::ui::window::windows::downloads_active(cx));
+}
+
 /// Starts the updater, as the Mac app does once its first window shows.
 pub fn start(cx: &mut App) {
     #[cfg(target_os = "macos")]
@@ -34,6 +43,15 @@ pub fn start(cx: &mut App) {
         cx.spawn(async move |cx| {
             while let Ok(toast) = receiver.recv().await {
                 cx.update(|cx| set_toast(toast, cx));
+            }
+        })
+        .detach();
+        // Events publish changes immediately. Also refresh after a window or an unloaded page went away
+        // without a final event.
+        cx.spawn(async move |cx| {
+            loop {
+                cx.update(report_activity);
+                cx.background_executor().timer(std::time::Duration::from_secs(3)).await;
             }
         })
         .detach();
@@ -87,6 +105,16 @@ pub fn set_automatic(enabled: bool, cx: &mut App) {
     }
 }
 
+/// Checks only (the control file's `idle`): the computer counts as idle, as with the screen saver running, without
+/// locking the machine the check runs on. Windows and Linux; the Mac app takes a distributed notification instead
+/// (`BrowserIdleMonitor`).
+pub fn set_simulated_idle(idle: bool) {
+    #[cfg(not(target_os = "macos"))]
+    desktop::SIMULATED_IDLE.store(idle, std::sync::atomic::Ordering::Relaxed);
+    #[cfg(target_os = "macos")]
+    let _ = idle;
+}
+
 /// Whether this build updates itself: Settings shows the update rows only then.
 pub fn available() -> bool {
     #[cfg(target_os = "macos")]
@@ -103,7 +131,7 @@ mod desktop {
             Arc,
             atomic::{AtomicBool, Ordering},
         },
-        time::Duration,
+        time::{Duration, Instant},
     };
 
     use anyhow::{Context as _, Result, bail};
@@ -182,6 +210,7 @@ mod desktop {
             async {}
         })
         .detach();
+        cx.spawn(async move |cx| watch_idle(cx).await).detach();
         cx.spawn(async move |cx| {
             cx.background_executor().timer(FIRST_CHECK).await;
             loop {
@@ -327,6 +356,51 @@ mod desktop {
             }
             State::Failed => check(true, cx),
             State::Idle | State::Checking => {}
+        }
+    }
+
+    /// Checks only: the computer counts as idle (`super::set_simulated_idle`).
+    pub(super) static SIMULATED_IDLE: AtomicBool = AtomicBool::new(false);
+
+    /// While an update waits, asks every few seconds whether the computer is idle (on a background thread: Linux asks
+    /// the desktop over D-Bus) and whether a tab plays media; once the core says the update is due, quits without
+    /// asking and starts the new build, as Restart and Update does.
+    async fn watch_idle(cx: &mut gpui::AsyncApp) {
+        let interval = Duration::from_secs_f64(openarc_core::idle_install::IDLE_INSTALL_CHECK_SECONDS);
+        let mut idle_since: Option<Instant> = None;
+        loop {
+            cx.background_executor().timer(interval).await;
+            let ready = cx.update(|cx| {
+                cx.try_global::<Desktop>().is_some_and(|desktop| matches!(desktop.state, State::Ready(_)))
+            });
+            if !ready {
+                idle_since = None;
+                continue;
+            }
+            let idle = SIMULATED_IDLE.load(Ordering::Relaxed)
+                || cx.background_executor().spawn(async { openarc_native::idle::computer_idle() }).await;
+            idle_since = if idle { idle_since.or_else(|| Some(Instant::now())) } else { None };
+            let installed = cx.update(|cx| {
+                let state = openarc_core::idle_install::CoreIdleInstallState {
+                    // A manual check can replace the staged update during the background idle query.
+                    update_ready: cx
+                        .try_global::<Desktop>()
+                        .is_some_and(|desktop| matches!(desktop.state, State::Ready(_))),
+                    idle_seconds: idle_since.map(|since| since.elapsed().as_secs_f64()),
+                    media_active: crate::ui::window::windows::media_active(cx),
+                    downloads_active: crate::ui::window::windows::downloads_active(cx),
+                };
+                if !openarc_core::idle_install::idle_install_due(state) {
+                    return false;
+                }
+                log::info!("installing the downloaded update while the computer is idle");
+                cx.global_mut::<Desktop>().relaunch = true;
+                crate::ui::window::windows::quit_for_update(cx);
+                true
+            });
+            if installed {
+                return;
+            }
         }
     }
 

@@ -1672,6 +1672,20 @@ impl BrowserWindow {
 
     fn handle_page_event(&mut self, event: PageEvent, window: &mut Window, cx: &mut Context<Self>) {
         log::debug!("page event {event:?}");
+        #[cfg(target_os = "macos")]
+        if matches!(
+            &event,
+            PageEvent::MediaChanged { .. }
+                | PageEvent::PictureInPictureChanged { .. }
+                | PageEvent::CaptureChanged { .. }
+                | PageEvent::TabShareChanged { .. }
+                | PageEvent::DownloadUpdated(_)
+                | PageEvent::Closed(_)
+                | PageEvent::RenderProcessGone { .. }
+        ) {
+            // Sparkle can ask immediately after this event. Read all windows once this borrow ends.
+            cx.defer(crate::ui::updates::report_activity);
+        }
         let tab_of = |page: &PageId| self.tabs_by_page.get(page).cloned();
         match event {
             PageEvent::AddressChanged(page, url) => {
@@ -2620,7 +2634,7 @@ impl BrowserWindow {
         self.quit_now(cx);
     }
 
-    fn quit_now(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn quit_now(&mut self, cx: &mut Context<Self>) {
         self.save_notes(cx);
         self.save_easels(cx);
         self.save_now();

@@ -221,6 +221,14 @@ impl TabMedia {
         self.volumes.remove(tab);
     }
 
+    /// A tab plays media, has a video in Picture in Picture or records the camera or microphone: a downloaded update
+    /// waits for it before installing while the computer is idle.
+    pub fn active(&self) -> bool {
+        self.states.values().any(|state| state.playing || state.in_picture_in_picture)
+            || !self.capturing.is_empty()
+            || !self.picture_in_picture.is_empty()
+    }
+
     /// Tabs playing media with sound.
     pub fn audible(&self, tab: &str) -> bool {
         self.states.get(tab).is_some_and(|state| state.playing && state.audible)

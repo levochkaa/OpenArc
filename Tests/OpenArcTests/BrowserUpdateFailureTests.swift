@@ -3,6 +3,8 @@
 import Foundation
 import Testing
 
+// MARK: - BrowserUpdateFailureTests
+
 struct BrowserUpdateFailureTests {
     private static let archive = URL(string: "https://api.openarc.su/downloads/OpenArc-0.3.1-4.zip")!
 
@@ -50,5 +52,21 @@ struct BrowserUpdateFailureTests {
         let cancelled = state.updateFailed(sparkleErrorCode: 4007)
         #expect(!cancelled)
         #expect(state.toast?.action == .restart)
+    }
+}
+
+// MARK: - BrowserIdleInstallTests
+
+struct BrowserIdleInstallTests {
+    @Test func idleInstallWaitsForDownloadsAndMediaAcrossTheCoreBridge() {
+        var state = CoreIdleInstallState(updateReady: true, idleSeconds: 59, mediaActive: false, downloadsActive: false)
+        #expect(!coreIdleInstallDue(state: state))
+        state.idleSeconds = 60
+        #expect(coreIdleInstallDue(state: state))
+        state.downloadsActive = true
+        #expect(!coreIdleInstallDue(state: state))
+        state.downloadsActive = false
+        state.mediaActive = true
+        #expect(!coreIdleInstallDue(state: state))
     }
 }

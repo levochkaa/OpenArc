@@ -57,6 +57,9 @@
 //!                              a row of the capture card's Send To menu (`library`, `copy`, `save`, `retake`,
 //!                              `easel`), as its click runs it, or its picture written to a PNG at the path
 //!   update-action              the update toast's button (Restart and Update, Download Update), as its click runs it
+//!   idle on|off                the computer counts as idle for a downloaded update (Windows, Linux), as with the
+//!                              screen saver running, without locking the machine; `media` answers whether a tab
+//!                              plays, which keeps the update waiting
 //!   download-click <name>      a click on the finished download of this name (the Library's, else the download
 //!                              folder's file): `viewer` when the file viewer shows it, `system` when the app the
 //!                              system has for it opens it (`OPENARC_SYSTEM_OPEN_LOG` takes the path instead)
@@ -449,6 +452,11 @@ impl BrowserWindow {
                 crate::ui::updates::perform_toast_action(cx);
                 "ok".to_owned()
             }
+            "idle" => {
+                crate::ui::updates::set_simulated_idle(argument == "on");
+                "ok".to_owned()
+            }
+            "media" => if self.tab_media.active() { "playing" } else { "none" }.to_owned(),
             // The chat's Settings commands ("installAgent", "signIn", …), as its buttons run them.
             "chat" => {
                 crate::ui::chat::command(argument, cx);

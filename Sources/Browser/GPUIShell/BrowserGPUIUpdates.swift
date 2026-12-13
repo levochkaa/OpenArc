@@ -12,6 +12,12 @@ import Foundation
 /// `BrowserUpdateController`: the same feed, channel, edition and Wi-Fi
 /// policy, and the same toast, which the shell draws above its dock.
 @MainActor @objc(OpenArcUpdates) final class BrowserGPUIUpdates: NSObject {
+    /// Whether a tab of the shell plays media or records, which the shell reports every few seconds: a downloaded
+    /// update waits for it before installing while the computer is idle.
+    @objc static var mediaActive = false
+    /// Whether a download of the shell is under way, which the relaunch would cut off.
+    @objc static var downloading = false
+
     private static var controller: BrowserUpdateController?
     private static var observation: AnyCancellable?
 
@@ -37,6 +43,8 @@ import Foundation
         guard controller == nil else { return }
         let controller = BrowserUpdateController(preferencesStore: BrowserUserPreferencesStore())
         Self.controller = controller
+        controller.isMediaActive = { Self.mediaActive }
+        controller.hasActiveDownloads = { Self.downloading }
         // objectWillChange comes before the change: the toast is read after it.
         observation = controller.objectWillChange
             .receive(on: DispatchQueue.main)

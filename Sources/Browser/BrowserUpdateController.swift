@@ -14,6 +14,12 @@ import Sparkle
     /// Sparkle is quitting the app to put the update in place; nothing should ask to stay.
     private(set) var isInstallingUpdate = false
 
+    /// Whether a tab plays media, records the camera, microphone or screen, or has a video in Picture in Picture:
+    /// a downloaded update waits for it to stop before it installs while the computer is idle.
+    var isMediaActive: () -> Bool = { false }
+    /// Whether a download is under way, which the relaunch would cut off: the update waits for it too.
+    var hasActiveDownloads: () -> Bool = { false }
+
     // MARK: Private
 
     private let preferencesStore: BrowserUserPreferencesStore
@@ -25,7 +31,12 @@ import Sparkle
     private var hasAppliedAutomaticUpdatePolicy = false
     private var isWiFiAvailable = false
     private var isAutomaticUpdatePolicyActive = false
-    private var immediateInstallHandler: (() -> Void)?
+    private var immediateInstallHandler: (() -> Void)? {
+        didSet { scheduleIdleInstall() }
+    }
+
+    private let idleMonitor = BrowserIdleMonitor()
+    private var idleInstallTimer: Timer?
     @Published private var toastState = BrowserUpdateToastState()
 
     var toast: BrowserUpdateToast? { toastState.toast }
@@ -97,6 +108,7 @@ import Sparkle
             updaterDelegate: self,
             userDriverDelegate: nil,
         )
+        idleMonitor.onChange = { [weak self] in self?.scheduleIdleInstall() }
     }
 
     deinit {
@@ -140,10 +152,48 @@ import Sparkle
                 updaterController?.checkForUpdates(nil)
                 return
             }
+            self.immediateInstallHandler = nil
             immediateInstallHandler()
         case .download(let url):
             NSWorkspace.shared.open(url)
         }
+    }
+
+    /// A downloaded update installs and relaunches the app while the computer is idle (the screen saver, a locked
+    /// screen, sleeping displays) and nothing plays, as its toast's Restart would; otherwise it waits for the quit.
+    /// The core decides (`idle_install`); while an update waits and the computer is idle, it asks again every few
+    /// seconds, so media that stops lets the install go.
+    private func scheduleIdleInstall() {
+        guard immediateInstallHandler != nil, idleMonitor.idleSince != nil, !isInstallingUpdate else {
+            idleInstallTimer?.invalidate()
+            idleInstallTimer = nil
+            return
+        }
+        installIfIdle()
+        guard immediateInstallHandler != nil, idleInstallTimer == nil else { return }
+        let timer = Timer(timeInterval: coreIdleInstallCheckSeconds(), repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.installIfIdle() }
+        }
+        timer.tolerance = 2
+        RunLoop.main.add(timer, forMode: .common)
+        idleInstallTimer = timer
+    }
+
+    private func installIfIdle() {
+        guard let immediateInstallHandler, !isInstallingUpdate else { return }
+        let state = CoreIdleInstallState(
+            updateReady: true,
+            idleSeconds: idleMonitor.idleSince.map { Date().timeIntervalSince($0) },
+            mediaActive: isMediaActive(),
+            downloadsActive: hasActiveDownloads(),
+        )
+        guard coreIdleInstallDue(state: state) else { return }
+        NSLog("OpenArc installs the downloaded update while the computer is idle.")
+        idleInstallTimer?.invalidate()
+        idleInstallTimer = nil
+        toastState.dismiss()
+        self.immediateInstallHandler = nil
+        immediateInstallHandler()
     }
 
     private func startNetworkPathMonitor() {
@@ -186,7 +236,9 @@ import Sparkle
     }
 
     private func handleNetworkPathChange(_ path: NWPath) {
-        let isWiFiAvailable = path.status == .satisfied && path.usesInterfaceType(.wifi)
+        // Checks of the update flow on a wired machine (`OPENARC_TEST_UPDATES_ANY_NETWORK`) take any network.
+        let anyNetwork = ProcessInfo.processInfo.environment["OPENARC_TEST_UPDATES_ANY_NETWORK"] == "1"
+        let isWiFiAvailable = path.status == .satisfied && (anyNetwork || path.usesInterfaceType(.wifi))
         guard self.isWiFiAvailable != isWiFiAvailable else {
             return
         }
@@ -304,8 +356,8 @@ extension BrowserUpdateController: SPUUpdaterDelegate {
         willInstallUpdateOnQuit item: SUAppcastItem,
         immediateInstallationBlock immediateInstallHandler: @escaping () -> Void,
     ) -> Bool {
-        self.immediateInstallHandler = immediateInstallHandler
         showDownloadedUpdateToast(for: item)
+        self.immediateInstallHandler = immediateInstallHandler
         return true
     }
 }

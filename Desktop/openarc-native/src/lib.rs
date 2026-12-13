@@ -30,6 +30,7 @@ pub mod devtools;
 #[cfg(not(target_os = "macos"))]
 #[path = "devtools_other.rs"]
 pub mod devtools;
+pub mod idle;
 pub mod intelligence;
 pub mod microphone;
 pub mod page_tools;

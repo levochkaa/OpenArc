@@ -14,6 +14,9 @@
 + (BOOL)isInstallingUpdate;
 + (BOOL)automaticUpdatesEnabled;
 + (void)setAutomaticUpdatesEnabled:(BOOL)enabled;
+@optional
++ (void)setMediaActive:(BOOL)active;
++ (void)setDownloading:(BOOL)downloading;
 @end
 
 static Class<OpenArcUpdatesBridge> OpenArcUpdatesClass(void) {
@@ -54,4 +57,21 @@ bool oa_updates_installing(void) {
 
 void oa_updates_set_automatic(bool enabled) {
   [OpenArcUpdatesClass() setAutomaticUpdatesEnabled:enabled];
+}
+
+/// Whether a tab of the shell plays media or records: a downloaded update waits for it before installing while the
+/// computer is idle.
+void oa_updates_set_media_active(bool active) {
+  Class<OpenArcUpdatesBridge> bridge = OpenArcUpdatesClass();
+  if ([(Class)bridge respondsToSelector:@selector(setMediaActive:)]) {
+    [bridge setMediaActive:active];
+  }
+}
+
+/// Whether a download of the shell is under way: the update waits for it too.
+void oa_updates_set_downloading(bool downloading) {
+  Class<OpenArcUpdatesBridge> bridge = OpenArcUpdatesClass();
+  if ([(Class)bridge respondsToSelector:@selector(setDownloading:)]) {
+    [bridge setDownloading:downloading];
+  }
 }

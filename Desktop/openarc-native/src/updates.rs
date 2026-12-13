@@ -23,6 +23,8 @@ mod mac {
         pub fn oa_updates_can_check() -> bool;
         pub fn oa_updates_installing() -> bool;
         pub fn oa_updates_set_automatic(enabled: bool);
+        pub fn oa_updates_set_media_active(active: bool);
+        pub fn oa_updates_set_downloading(downloading: bool);
     }
 }
 
@@ -106,4 +108,27 @@ pub fn set_automatic(enabled: bool) {
     };
     #[cfg(not(target_os = "macos"))]
     let _ = enabled;
+}
+
+/// Whether a tab plays media, has a video in Picture in Picture or records: Sparkle's downloaded update waits for it to
+/// stop before it installs while the computer is idle (`BrowserUpdateController`).
+pub fn set_media_active(active: bool) {
+    #[cfg(target_os = "macos")]
+    // SAFETY: on the main thread.
+    unsafe {
+        mac::oa_updates_set_media_active(active)
+    };
+    #[cfg(not(target_os = "macos"))]
+    let _ = active;
+}
+
+/// Whether a download is under way: the update waits for it too, since the relaunch would cut it off.
+pub fn set_downloading(downloading: bool) {
+    #[cfg(target_os = "macos")]
+    // SAFETY: on the main thread.
+    unsafe {
+        mac::oa_updates_set_downloading(downloading)
+    };
+    #[cfg(not(target_os = "macos"))]
+    let _ = downloading;
 }

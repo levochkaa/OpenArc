@@ -4182,6 +4182,12 @@ NSMenuDelegate, NSUserInterfaceValidations {
         }
 
         updateController = BrowserUpdateController(preferencesStore: userPreferencesStore)
+        updateController?.isMediaActive = { [weak self] in
+            self?.allChromeModels.contains(where: \.hasActiveMedia) ?? false
+        }
+        updateController?.hasActiveDownloads = { [weak self] in
+            self?.allChromeModels.contains { $0.downloadsModel.hasActiveDownloads } ?? false
+        }
     }
 
     /// What a page's context menu needs from the application.
