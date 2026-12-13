@@ -9864,17 +9864,33 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
         recentlySelectedTabIDs.removeAll { $0 == tabID }
         tabPreviewImagesByID.removeValue(forKey: tabID)
 
-        guard var state = tabSwitcherState else {
-            return
-        }
+        guard var state = tabSwitcherState,
+              let index = state.entries.firstIndex(where: { entry in
+                  entry.id == tabID || entry.splitPanes.contains { $0.tab.id == tabID }
+              })
+        else { return }
 
-        state.entries.removeAll { $0.id == tabID }
-        if state.entries.isEmpty {
-            clearTabSwitcherState()
-        } else if !state.entries.contains(where: { $0.id == state.selectedTabID }) {
-            state.selectedTabID = state.entries.first?.id ?? state.selectedTabID
-            tabSwitcherState = state
+        var entry = state.entries[index]
+        var panes = entry.splitPanes
+        if panes.count > 1, let paneIndex = panes.firstIndex(where: { $0.tab.id == tabID }) {
+            panes.remove(at: paneIndex)
+            if entry.id == tabID {
+                // Keep the card in place. As when closing a focused pane, prefer the next pane, then the previous one.
+                let sibling = panes[min(paneIndex, panes.count - 1)]
+                entry = TabSwitcherEntry(tab: sibling.tab, previewImage: sibling.previewImage)
+                if state.selectedTabID == tabID { state.selectedTabID = sibling.tab.id }
+            }
+            entry.splitPanes = panes.count > 1 ? panes : []
+            state.entries[index] = entry
+        } else {
+            state.entries.remove(at: index)
+            guard let first = state.entries.first else {
+                clearTabSwitcherState()
+                return
+            }
+            if state.selectedTabID == tabID { state.selectedTabID = first.id }
         }
+        tabSwitcherState = state
     }
 
     func pruneTabSwitcherTracking() {
