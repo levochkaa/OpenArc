@@ -130,9 +130,22 @@ build_installer() {
 
   # 2. Authenticode signatures on every program and library without one (Microsoft's redistributables keep theirs),
   # then the installer and its uninstaller as NSIS writes them.
+  # The first signed build needs osslsigncode before visiting the layout, even with a custom signer: it checks
+  # existing signatures. A host may already have NSIS alone. Prepare the tools before transferring any certificate.
   tools="\$HOME/openarc-desktop/tools/root/usr"
-  sign_setup=""
+  local signing=0
   if [[ -n "${OPENARC_WINDOWS_SIGN_PKCS12:-}" || -n "${OPENARC_WINDOWS_SIGN_COMMAND:-}" ]]; then
+    signing=1
+  fi
+  ssh "$HOST" "set -e
+    if [ ! -x $tools/bin/makensis ] || { [ $signing = 1 ] && [ ! -x $tools/bin/osslsigncode ]; }; then
+      mkdir -p \$HOME/openarc-desktop/tools/debs && cd \$HOME/openarc-desktop/tools/debs
+      apt-get download nsis nsis-common osslsigncode >/dev/null
+      for deb in *.deb; do dpkg -x \"\$deb\" ../root; done
+    fi
+    test -x $tools/bin/makensis
+    [ $signing = 0 ] || test -x $tools/bin/osslsigncode"
+  if [[ "$signing" == 1 ]]; then
     timestamp="${OPENARC_WINDOWS_TIMESTAMP_URL:-http://timestamp.digicert.com}"
     sign_script="\$HOME/$HOST_ROOT/sign.sh"
     if [[ -n "${OPENARC_WINDOWS_SIGN_PKCS12:-}" ]]; then
@@ -169,13 +182,8 @@ chmod +x $sign_script"
     "$HOST:$HOST_ROOT/$app_id/share/icons/hicolor/256x256/apps/openarc.png"
 
   # 3. The installer: installed-files.txt lists what it puts in place, for the next version's installer and the
-  # uninstaller; makensis from Debian's package, unpacked into the tools folder when the host has none.
+  # uninstaller.
   ssh "$HOST" "set -e
-    if [ ! -x $tools/bin/makensis ]; then
-      mkdir -p \$HOME/openarc-desktop/tools/debs && cd \$HOME/openarc-desktop/tools/debs
-      apt-get download nsis nsis-common osslsigncode >/dev/null
-      for deb in *.deb; do dpkg -x \"\$deb\" ../root; done
-    fi
     cd $LAYOUT
     { find . -mindepth 1 -type f | sed 's|^\\./|F |'; find . -mindepth 1 -type d | sort -r | sed 's|^\\./|D |'; } |
       sed 's|/|\\\\|g' > ../installed-files.txt

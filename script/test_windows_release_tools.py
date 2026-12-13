@@ -1,0 +1,78 @@
+"""Exercise the Windows release's layout and signing order on a local, disposable host."""
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+
+RELEASE = Path(__file__).with_name("release_windows.sh")
+# Run the actual layout and signing steps, stopping before the version resources and installer.
+PREPARE = RELEASE.read_text().split("build_installer() {", 1)[1].split("  # About's version", 1)[0]
+
+
+class WindowsReleaseTools(unittest.TestCase):
+    def prepare(self, arch, signing, cached):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            tools = root / "openarc-desktop/tools/root/usr/bin"
+            tools.mkdir(parents=True)
+            (root / "script").mkdir()
+
+            def stub(name, script):
+                path = root / name
+                path.write_text("#!/bin/bash\nset -eu\n" + script + "\n")
+                path.chmod(0o700)
+
+            stub("script/gpui_shell.sh", 'mkdir -p "$2/chrome-engine"; touch "$2/chrome-engine/chrome.exe" "$2/app.dll"')
+            stub("apt-get", 'echo install >> "$HOME/log"; touch tools.deb')
+            stub("dpkg", "exit 0" if cached == "incomplete" else
+                 'touch "$TOOLS/makensis"; chmod +x "$TOOLS/makensis"; cp "$HOME/check" "$TOOLS/osslsigncode"')
+            stub("check", """
+if [[ $1 == verify ]]; then [[ $3 == */chrome.exe ]]; exit; fi
+echo "signed ${!#}" >> "$HOME/log"
+touch "${!#}"
+""")
+            stub("custom", 'echo "custom $1" >> "$HOME/log"')
+            if cached:
+                stub(tools / "makensis", "exit 0")
+            if cached == "both":
+                stub(tools / "osslsigncode", (root / "check").read_text())
+            env = dict(HOME=temp, TOOLS=str(tools), PATH=f"{temp}:/usr/bin:/bin")
+            if signing == "pfx":
+                env.update(OPENARC_WINDOWS_SIGN_PKCS12="fixture", OPENARC_WINDOWS_SIGN_PASSWORD="fixture")
+            elif signing == "custom":
+                env.update(OPENARC_WINDOWS_SIGN_COMMAND="custom")
+            prefix = """
+set -euo pipefail
+ROOT_DIR=$HOME host_home=$HOME HOST=fixture app_id=App app_name=App version=1.0.0 build=1
+ssh() { bash -c "$2"; }
+scp() { echo transfer >> "$HOME/log"; }
+build_installer() {
+"""
+            result = subprocess.run(["bash", "-c", prefix + PREPARE + "\n}\nbuild_installer " + arch],
+                                    env=env, cwd=temp, text=True, capture_output=True)
+            if cached == "incomplete":
+                self.assertNotEqual(result.returncode, 0)
+            else:
+                self.assertEqual(result.returncode, 0, result.stderr)
+            log = root / "log"
+            return log.read_text().splitlines() if log.exists() else []
+
+    def test_signing_prepares_verifier_before_first_use_and_keeps_signed_files(self):
+        for arch in ("arm64", "x64"):
+            for cached in ("", "nsis", "both"):
+                setup = [] if cached == "both" else ["install"]
+                with self.subTest(arch=arch, cached=cached, signer="pfx"):
+                    self.assertEqual(self.prepare(arch, "pfx", cached), setup + ["transfer", "signed ./app.dll.signed"])
+                with self.subTest(arch=arch, cached=cached, signer="custom"):
+                    self.assertEqual(self.prepare(arch, "custom", cached), setup + ["custom ./app.dll"])
+
+    def test_no_certificate_transfer_if_verifier_is_still_missing(self):
+        self.assertEqual(self.prepare("arm64", "pfx", "incomplete"), ["install"])
+
+    def test_unsigned_with_nsis_needs_no_download(self):
+        self.assertEqual(self.prepare("arm64", "", "nsis"), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
