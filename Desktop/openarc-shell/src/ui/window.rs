@@ -4028,8 +4028,8 @@ impl BrowserWindow {
 
     /// Whether the window shows Settings' blurred background (on by default as in the Mac app): an incognito window
     /// keeps its slate, and Linux the solid background unless its compositor blurs (Windows shows Mica).
-    fn blurred_background(&self) -> bool {
-        crate::platform::window_blur()
+    fn blurred_background(&self, window: &Window, dark: bool) -> bool {
+        crate::platform::window_blur(window, dark)
             && !self.windows.incognito
             && crate::ui::settings::prefs::flag(crate::ui::settings::prefs::key::BLURRED_BACKGROUND, true)
     }
@@ -4040,7 +4040,7 @@ impl BrowserWindow {
     fn floating_fill(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
         let fill = div().absolute().inset_0();
         #[cfg(target_os = "macos")]
-        if self.blurred_background() {
+        if self.blurred_background(window, theme.dark) {
             if self.floating_material.is_none() {
                 let material = openarc_native::MaterialView::new();
                 // SAFETY: a new view in no hierarchy, which GPUI keeps while the handle lives.
@@ -4488,7 +4488,7 @@ impl Render for BrowserWindow {
         // Settings' blurred background, on by default as in the Mac app: what lies behind the window shows blurred
         // under the theme, as `BrowserChromeBackgroundNSView` draws it; an incognito window keeps its slate. Linux
         // keeps the solid background unless its compositor blurs.
-        let blurred = self.blurred_background();
+        let blurred = self.blurred_background(window, theme.dark);
         // Over the blur on the Mac, what GPUI draws in the page's frame is cut to its corners (erased outside them)
         // and the theme alone is laid in them, over the blur.
         let erases_corners = cfg!(target_os = "macos") && blurred;

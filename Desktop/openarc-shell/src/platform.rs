@@ -620,13 +620,19 @@ pub fn set_app_appearance(preference: &str, cx: &mut gpui::App) {
 /// Whether popovers show the system's material behind their cards, so they leave their own fill out.
 pub const POPOVER_MATERIAL: bool = cfg!(target_os = "macos");
 
+/// Both acrylic and Mica use DWMWA_SYSTEMBACKDROP_TYPE, available from Windows 11 22H2.
+#[cfg(target_os = "windows")]
+fn windows_backdrops() -> bool {
+    static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *AVAILABLE.get_or_init(|| openarc_native::commands::windows_build().is_some_and(|build| build >= 22621))
+}
+
 /// Whether popovers stand on Windows' acrylic (Windows 11 22H2 and later), as its flyouts do: without an arrow, the
 /// system rounding their window, their cards tinting the material ([`popover_material`]).
 pub fn popover_acrylic() -> bool {
     #[cfg(target_os = "windows")]
     {
-        static ACRYLIC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        *ACRYLIC.get_or_init(|| openarc_native::commands::windows_build().is_some_and(|build| build >= 22621))
+        windows_backdrops()
     }
     #[cfg(not(target_os = "windows"))]
     false
@@ -1044,13 +1050,37 @@ fn linux_blur() -> Option<openarc_native::BlurBehind> {
 /// Whether the window can blur what lies behind it ([`set_window_blur`]): on Linux only under a compositor that
 /// offers it (KWin, or GNOME Shell with Blur my Shell's application blur), asked once. Where it can't, the window
 /// draws its solid color whatever the setting says.
-pub fn window_blur() -> bool {
+pub fn window_blur(window: &Window, dark: bool) -> bool {
+    #[cfg(not(target_os = "windows"))]
+    let _ = (window, dark);
     #[cfg(target_os = "linux")]
     {
         linux_blur().is_some()
     }
-    #[cfg(not(target_os = "linux"))]
-    cfg!(any(target_os = "macos", target_os = "windows"))
+    #[cfg(target_os = "windows")]
+    {
+        use_mica(windows_backdrops(), window.system_appearance(), dark)
+    }
+    #[cfg(target_os = "macos")]
+    true
+}
+
+// GPUI tints the Mica backdrop with the system appearance. An app override can put dark text on
+// dark Mica or light text on light Mica. Use the theme's own opaque color in either case.
+#[cfg(any(target_os = "windows", test))]
+fn use_mica(available: bool, system: gpui::WindowAppearance, dark: bool) -> bool {
+    use gpui::WindowAppearance::{Dark, VibrantDark};
+    available && matches!(system, Dark | VibrantDark) == dark
+}
+
+#[test]
+fn mica_requires_a_backdrop_matching_the_chrome() {
+    use gpui::WindowAppearance::{Dark, Light, VibrantDark, VibrantLight};
+    for (system, dark) in [(Light, false), (VibrantLight, false), (Dark, true), (VibrantDark, true)] {
+        assert!(!use_mica(false, system, dark));
+        assert!(!use_mica(true, system, !dark));
+        assert!(use_mica(true, system, dark));
+    }
 }
 
 /// Windows: gives a pop-up window (made with a transparent background) the system's acrylic backdrop, as Windows'

@@ -3662,6 +3662,12 @@ impl Window {
         appearance_override().unwrap_or(self.appearance)
     }
 
+    /// The appearance of the Windows backdrop before the app overrides its own colors.
+    #[cfg(target_os = "windows")]
+    pub fn system_appearance(&self) -> WindowAppearance {
+        self.appearance
+    }
+
     /// Returns the size of the drawable area within the window.
     pub fn viewport_size(&self) -> Size<Pixels> {
         self.viewport_size
