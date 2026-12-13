@@ -309,6 +309,64 @@ pub fn collection(share: &Share, url: &str) -> String {
     )
 }
 
+/// A link per pane in the saved order. Nothing opens or loads the sites until a reader chooses a link.
+pub fn split(share: &Share, url: &str) -> String {
+    if !super::is_share_id(&share.id) {
+        return missing();
+    }
+    const SPLIT_STYLE: &str = r#"
+main.wide { max-width: 960px; }
+.split { display: grid; gap: 8px; }
+.split a { display: flex; flex-direction: column; gap: 6px; justify-content: center; padding: 16px;
+  min-width: 0; border-radius: 9px; overflow-wrap: anywhere; text-decoration: none; }
+.split a[aria-current=true] { background: var(--tile); }
+.split a:hover strong { text-decoration: underline; }
+.split small { color: var(--muted); }
+@media (min-width: 641px) { .wide .split a { min-width: 136px; } }
+@media (max-width: 640px) { .wide .split { display: flex; flex-direction: column; } }
+@media (max-width: 520px) { .split { display: flex; flex-direction: column; } }
+"#;
+    let content = &share.content;
+    let title = str_field(content, "title").unwrap_or("Split View");
+    let axis = if str_field(content, "orientation") == Some("vertical") { "rows" } else { "columns" };
+    let focus = content["focusedIndex"].as_u64();
+    let panes = content["panes"].as_array().map_or(&[][..], Vec::as_slice);
+    let mut tracks = String::new();
+    let mut links = String::new();
+    for (index, pane) in panes.iter().enumerate() {
+        let Some(link) = str_field(pane, "url").and_then(super::content::split_url) else { continue };
+        let weight = content["fractions"][index].as_f64().unwrap_or(1.0);
+        let _ = write!(tracks, " minmax(min-content, {weight}fr)");
+        let current = if focus == Some(index as u64) { " aria-current=\"true\"" } else { "" };
+        let label = str_field(pane, "title").unwrap_or(link.as_str());
+        let _ = write!(
+            links,
+            r#"<a href="{}" rel="noreferrer noopener"{current}><strong dir="auto">{}</strong><small dir="ltr">{}</small></a>"#,
+            escape(link.as_str()),
+            escape(label),
+            escape(link.host_str().unwrap_or_default())
+        );
+    }
+    let main = if axis == "columns" && panes.len() > 2 { r#"<main class="wide">"# } else { "<main>" };
+    let body = format!(
+        r#"{main}<section class="intro"><p>Split View</p><h1>{}</h1>
+<div class="actions"><a class="action" href="openarc://share/{}">Add to OpenArc</a></div></section>
+<section class="card split" aria-label="Split View" style="grid-template-{axis}:{tracks}">{links}</section></main>{}"#,
+        escape(title),
+        escape(&share.id),
+        footer(Some(url))
+    );
+    document(
+        &Head {
+            title: &format!("{title} · OpenArc"),
+            description: "Open each page separately.",
+            url: Some(url),
+            style: SPLIT_STYLE,
+        },
+        &body,
+    )
+}
+
 fn badge(content: &Value, title: &str) -> String {
     let color =
         content.get("colors").and_then(Value::as_array).and_then(|colors| colors.first()).and_then(Value::as_str);
@@ -687,6 +745,42 @@ mod tests {
             "u",
         );
         assert!(!plain.contains("JavaScript"));
+    }
+
+    #[test]
+    fn split_links_follow_the_panes_without_embedding_or_opening_any_page() {
+        let mut snapshot = share(
+            Kind::Split,
+            json!({
+              "title":"Pair <title>", "orientation":"horizontal", "focusedIndex":1, "fractions":[0.7,0.3],
+              "panes":[{"url":"https://one.example/?a=1&b=2","title":"First <script>"},{"url":"https://two.example/"}]
+            }),
+        );
+        let url = "https://openarc.su/s/AbCdEfGh12";
+        let html = split(&snapshot, url);
+        assert!(html.contains("Pair &lt;title&gt;") && html.contains("First &lt;script&gt;"));
+        assert!(html.contains("grid-template-columns: minmax(min-content, 0.7fr) minmax(min-content, 0.3fr)"));
+        let first = html.find(r#"href="https://one.example/?a=1&amp;b=2""#).unwrap();
+        let second = html.find(r#"href="https://two.example/""#).unwrap();
+        assert!(first < second && second < html.find(r#"aria-current="true""#).unwrap());
+        assert_eq!(html.matches("openarc://").count(), 1);
+        assert!(html.contains(r#"<a class="action" href="openarc://share/AbCdEfGh12">Add to OpenArc</a>"#));
+        for value in ["<script", "<iframe", "http-equiv", "javascript:"] {
+            assert!(!html.contains(value));
+        }
+        assert!(!html.contains(r#"<main class="wide">"#));
+        snapshot.content["panes"].as_array_mut().unwrap().push(json!({"url":"https://third.example/"}));
+        snapshot.content["fractions"] = json!([0.4, 0.4, 0.2]);
+        assert!(split(&snapshot, url).contains(r#"<main class="wide">"#));
+        snapshot.content["orientation"] = json!("vertical");
+        snapshot.content["panes"][0]["url"] = json!("openarc://share/OtherID123");
+        let vertical = split(&snapshot, url);
+        assert!(vertical.contains("grid-template-rows:"));
+        assert!(!vertical.contains(r#"<main class="wide">"#));
+        assert_eq!(vertical.matches("openarc://").count(), 1);
+        assert!(!vertical.contains("OtherID123"));
+        snapshot.id = "bad/id?test".to_string();
+        assert!(!split(&snapshot, url).contains("openarc://"));
     }
 
     #[test]

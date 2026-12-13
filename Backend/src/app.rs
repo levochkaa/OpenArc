@@ -11,7 +11,7 @@ use crate::requests::{
     AUTH_WEB_EXCHANGE_REQUEST, REGISTER_DEVICE_REQUEST, SHARE_PUBLISH_REQUEST, SYNC_PULL_REQUEST, SYNC_PUSH_REQUEST,
 };
 use crate::schema::{Schema, format_issues};
-use crate::shares::{Kind, ShareService, page};
+use crate::shares::{Kind, ShareService, ShareVersion, page};
 use crate::signin::{SignInService, WebProvider};
 use crate::sync::{SyncService, parse_uuid};
 use crate::updates::{
@@ -245,17 +245,30 @@ async fn publish_share(
 ) -> ApiResult<Response> {
     let request = parse(&SHARE_PUBLISH_REQUEST, body)?;
     let user_id = authorized_user(&state, &headers)?;
-    if !state.config.publish_easels_and_boosts && matches!(request["kind"].as_str(), Some("easel" | "boost")) {
-        return Err(ApiError::status(503, "Sharing Easels and Boosts is temporarily unavailable"));
+    let kind = request["kind"].as_str().unwrap_or_default();
+    if !state.config.share_publish_version.allows(kind) {
+        let message = if kind == "split" {
+            "Sharing Split Views is temporarily unavailable"
+        } else {
+            "Sharing Easels and Boosts is temporarily unavailable"
+        };
+        return Err(ApiError::status(503, message));
     }
     Ok(no_store(created(&state.shares.publish(user_id, &request).await?)))
 }
 
 async fn list_shares(State(state): State<AppState>, request: Request) -> ApiResult<Response> {
     let user_id = authorized_user(&state, request.headers())?;
-    // Older clients reject the whole list or show unknown kinds as quotes.
-    let extended = matches!(query_values(&request).get("shareVersion").map(Vec::as_slice), Some([v]) if v == "2");
-    Ok(no_store(json_response(StatusCode::OK, &state.shares.list(user_id, extended).await?)))
+    // A single opt-in keeps new clients compatible with servers that only understand version 2.
+    // Older clients reject a list containing a kind they cannot read.
+    let query = query_values(&request);
+    let include_splits = matches!(query.get("includeSplits").map(Vec::as_slice), Some([flag]) if flag == "true");
+    let version = match query.get("shareVersion").map(Vec::as_slice) {
+        Some([value]) if value == "2" && include_splits => ShareVersion::V3,
+        Some([value]) => ShareVersion::parse(value).unwrap_or(ShareVersion::V1),
+        _ => ShareVersion::V1,
+    };
+    Ok(no_store(json_response(StatusCode::OK, &state.shares.list(user_id, version).await?)))
 }
 
 async fn delete_share(
@@ -284,7 +297,7 @@ async fn quote_page(State(state): State<AppState>, id: Result<Path<String>, Path
     public_page(&state, Kind::Quote, id).await
 }
 
-/// `/s/` shows Spaces and folders, `/q/` quotes; the other path redirects.
+/// Quotes live under `/q/` and other shares under `/s/`. The other path redirects.
 async fn public_page(
     state: &AppState,
     path_kind: Kind,
@@ -306,6 +319,7 @@ async fn public_page(
         Kind::Quote => page::quote(&share, &url),
         Kind::Space | Kind::Folder => page::collection(&share, &url),
         Kind::Boost => page::boost(&share, &url),
+        Kind::Split => page::split(&share, &url),
         Kind::Easel => {
             let mut response = html_response(StatusCode::OK, page::easel(&share, &url));
             response

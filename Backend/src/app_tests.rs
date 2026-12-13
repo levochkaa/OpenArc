@@ -114,6 +114,11 @@ async fn serves_openapi_yaml_json_and_docs() {
     let document: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(document["info"]["title"], "OpenArc Sync API");
     assert!(document["paths"]["/health"].is_object());
+    let parameters = document["paths"]["/v1/shares"]["get"]["parameters"].as_array().unwrap();
+    let splits = parameters.iter().find(|p| p["name"] == "includeSplits").unwrap();
+    assert_eq!(splits["in"], "query");
+    assert_eq!(splits["required"], false);
+    assert_eq!(splits["schema"], json!({"type":"boolean","default":false}));
     assert_eq!(document["paths"]["/v1/sync/push"]["post"]["security"], json!([{"bearerAuth": []}]));
 
     let (status, headers, body) = send(app(), Request::get("/openapi.yaml").body(Body::empty()).unwrap()).await;

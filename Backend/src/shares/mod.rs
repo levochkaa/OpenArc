@@ -1,7 +1,6 @@
-//! Shared links: a snapshot of a Space's or folder's pinned tabs, a quote from
-//! a page, an Easel with its pictures or a Boost, published by a signed-in
-//! account and readable by anyone with the link. Sharing the same Space,
-//! folder, quote, Easel or Boost again updates its link.
+//! Signed-in accounts can share a Space's or folder's pinned tabs, a Split View's ordered panes,
+//! a quote, an Easel or a Boost. Anyone with the link can read its snapshot. Republishing the
+//! same source and kind updates the link.
 
 mod content;
 pub mod page;
@@ -30,6 +29,38 @@ pub const MAX_SHARES: i64 = 1000;
 pub const ID_LENGTH: usize = 10;
 const ID_ALPHABET: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
+/// Which kinds a client can list or a server accepts for publication.
+/// Reading a public page and removing an owned link work across versions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShareVersion {
+    V1,
+    V2,
+    V3,
+}
+
+impl ShareVersion {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "1" => Some(Self::V1),
+            "2" => Some(Self::V2),
+            "3" => Some(Self::V3),
+            _ => None,
+        }
+    }
+
+    fn kinds(self) -> &'static [&'static str] {
+        match self {
+            Self::V1 => &["space", "folder", "quote"],
+            Self::V2 => &["space", "folder", "quote", "easel", "boost"],
+            Self::V3 => &["space", "folder", "quote", "easel", "boost", "split"],
+        }
+    }
+
+    pub fn allows(self, kind: &str) -> bool {
+        self.kinds().contains(&kind)
+    }
+}
+
 /// A share as anyone with its link reads it.
 pub struct Share {
     pub id: String,
@@ -57,7 +88,7 @@ impl ShareService {
         format!("{}/{}/{id}", self.base_url, kind.path())
     }
 
-    /// Creates the link, or updates the one this Space, folder or quote has.
+    /// Only an explicit publish for the same owner, kind and source updates a link.
     pub async fn publish(&self, user_id: Uuid, body: &Value) -> ApiResult<Value> {
         let share = normalize(body).map_err(ApiError::BadRequest)?;
         let mut client = self.pool.get().await?;
@@ -216,15 +247,14 @@ impl ShareService {
     }
 
     /// The account's links, the most recently shared first.
-    pub async fn list(&self, user_id: Uuid, extended: bool) -> ApiResult<Value> {
+    pub async fn list(&self, user_id: Uuid, version: ShareVersion) -> ApiResult<Value> {
         let client = self.pool.get().await?;
         let rows = client
             .query(
                 "SELECT id, kind, source_id, title, excerpt, item_count, created_at, updated_at
-                 FROM shares WHERE user_id = $1
-                   AND (kind IN ('space', 'folder', 'quote') OR ($2 AND kind IN ('easel', 'boost')))
+                 FROM shares WHERE user_id = $1 AND kind = ANY($2)
                  ORDER BY updated_at DESC, id",
-                &[&user_id, &extended],
+                &[&user_id, &version.kinds()],
             )
             .await?;
         Ok(json!({"shares": rows.iter().map(|row| self.summary(row)).collect::<Vec<_>>()}))

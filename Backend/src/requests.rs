@@ -771,6 +771,25 @@ pub static SHARE_PUBLISH_REQUEST: LazyLock<Schema> = LazyLock::new(|| Schema::Di
     options: vec![
         share_collection("space"),
         share_collection("folder"),
+        strict(vec![
+            ("kind", literal(json!("split"))),
+            ("sourceID", string_between(Some(1), Some(200))),
+            ("title", string_between(Some(1), Some(300))),
+            ("orientation", options(&["horizontal", "vertical"])),
+            ("focusedIndex", integer(Some((0.0, true)), Some((3.0, true)))),
+            ("fractions", optional(array(number(), Some(2), Some(4)))),
+            (
+                "panes",
+                array(
+                    strict(vec![
+                        ("url", string_between(Some(1), Some(8192))),
+                        ("title", optional(string_between(Some(1), Some(300)))),
+                    ]),
+                    Some(2),
+                    Some(4),
+                ),
+            ),
+        ]),
         object(vec![
             ("kind", literal(json!("easel"))),
             ("sourceID", string_between(Some(1), Some(200))),

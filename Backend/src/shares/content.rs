@@ -19,6 +19,7 @@ const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 pub enum Kind {
     Space,
     Folder,
+    Split,
     Quote,
     Easel,
     Boost,
@@ -29,6 +30,7 @@ impl Kind {
         match name {
             "space" => Some(Self::Space),
             "folder" => Some(Self::Folder),
+            "split" => Some(Self::Split),
             "quote" => Some(Self::Quote),
             "easel" => Some(Self::Easel),
             "boost" => Some(Self::Boost),
@@ -40,6 +42,7 @@ impl Kind {
         match self {
             Self::Space => "space",
             Self::Folder => "folder",
+            Self::Split => "split",
             Self::Quote => "quote",
             Self::Easel => "easel",
             Self::Boost => "boost",
@@ -49,7 +52,7 @@ impl Kind {
     /// The page's path segment: `/q/` for quotes, `/s/` for the rest.
     pub fn path(self) -> &'static str {
         match self {
-            Self::Space | Self::Folder | Self::Easel | Self::Boost => "s",
+            Self::Space | Self::Folder | Self::Split | Self::Easel | Self::Boost => "s",
             Self::Quote => "q",
         }
     }
@@ -82,6 +85,7 @@ pub fn normalize(request: &Value) -> Result<Normalized, String> {
     let normalized = match kind {
         Kind::Quote => quote(request)?,
         Kind::Space | Kind::Folder => collection(kind, request)?,
+        Kind::Split => split(request)?,
         Kind::Easel => easel(request)?,
         Kind::Boost => boost(request)?,
     };
@@ -89,6 +93,97 @@ pub fn normalize(request: &Value) -> Result<Normalized, String> {
         return Err("body: Shared content is too large".to_string());
     }
     Ok(normalized)
+}
+
+/// Split snapshots contain links, not the sidebar's tab IDs, parent IDs or metadata.
+fn split(request: &Value) -> Result<Normalized, String> {
+    let source_id = text(request, "sourceID")
+        .filter(|id| !id.is_empty() && id.trim() == *id && !id.chars().any(char::is_control))
+        .ok_or("sourceID: Expected a Split View identifier")?;
+    let title = split_title(text(request, "title")).ok_or("title: Expected a title")?;
+    let orientation = text(request, "orientation").ok_or("orientation: Required")?;
+    let panes = request["panes"].as_array().ok_or("panes: Required")?;
+    let count = panes.len();
+    let focused = request["focusedIndex"]
+        .as_f64()
+        .filter(|&index| index < count as f64)
+        .ok_or("focusedIndex: Expected a pane in this Split View")? as usize;
+    let fractions = match request.get("fractions") {
+        None => vec![1.0 / count as f64; count],
+        Some(values) => split_fractions(values, count).ok_or("fractions: Expected one positive size per pane")?,
+    };
+    let mut stored = Vec::with_capacity(count);
+    for (index, pane) in panes.iter().enumerate() {
+        let url = text(pane, "url")
+            .and_then(split_url)
+            .ok_or_else(|| format!("panes.{index}.url: Expected an HTTP or HTTPS URL without credentials"))?;
+        let mut entry = json!({"url": url.as_str()});
+        if pane.get("title").is_some() {
+            let name =
+                split_title(text(pane, "title")).ok_or_else(|| format!("panes.{index}.title: Expected a title"))?;
+            entry["title"] = json!(name);
+        }
+        stored.push(entry);
+    }
+    let content = json!({
+        "title": title, "orientation": orientation, "focusedIndex": focused,
+        "fractions": fractions, "panes": stored
+    });
+    Ok(Normalized {
+        kind: Kind::Split,
+        source_id: source_id.to_owned(),
+        title: title.to_owned(),
+        excerpt: None,
+        item_count: count as i32,
+        content,
+        images: Vec::new(),
+    })
+}
+
+fn split_title(value: Option<&str>) -> Option<&str> {
+    let value = value?;
+    (!value.trim().is_empty() && !value.chars().any(char::is_control)).then_some(value.trim())
+}
+
+fn split_fractions(values: &Value, count: usize) -> Option<Vec<f64>> {
+    let mut sizes = values.as_array()?.iter().map(Value::as_f64).collect::<Option<Vec<_>>>()?;
+    if sizes.len() != count || sizes.iter().any(|n| !n.is_finite() || *n <= 0.0) {
+        return None;
+    }
+    let total: f64 = sizes.iter().sum();
+    if !total.is_finite() {
+        return None;
+    }
+    for size in &mut sizes {
+        *size /= total;
+        // Even finite positive values can round to zero after division.
+        if !size.is_finite() || *size <= 0.0 {
+            return None;
+        }
+    }
+    Some(sizes)
+}
+
+/// Do not let URL parsing silently discard whitespace, backslashes or empty credentials.
+pub(super) fn split_url(value: &str) -> Option<url::Url> {
+    if value.chars().any(|c| c.is_whitespace() || c.is_control() || c == '\\') {
+        return None;
+    }
+    let (scheme, rest) = value.split_once("://")?;
+    if !scheme.eq_ignore_ascii_case("https") && !scheme.eq_ignore_ascii_case("http") {
+        return None;
+    }
+    let authority = rest.split(['/', '?', '#']).next()?;
+    if authority.is_empty() || authority.contains('@') {
+        return None;
+    }
+    let url = url::Url::parse(value).ok()?;
+    (matches!(url.scheme(), "http" | "https")
+        && url.host_str().is_some()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.as_str().len() <= 8192)
+        .then_some(url)
 }
 
 fn collection(kind: Kind, request: &Value) -> Result<Normalized, String> {
@@ -447,6 +542,126 @@ fn png(value: &str) -> Option<String> {
 mod tests {
     use super::*;
     use crate::requests::SHARE_PUBLISH_REQUEST;
+
+    fn split_request() -> Value {
+        json!({"kind":"split", "sourceID":"private-group", "title":"Pair", "orientation":"horizontal",
+            "focusedIndex":1, "panes":[{"title":"One","url":"https://one.example"},{"url":"http://two.example/"}]})
+    }
+
+    #[test]
+    fn split_snapshot_keeps_only_the_ordered_panes_and_layout() {
+        let mut request = split_request();
+        let first = parse(request.clone()).unwrap();
+        assert_eq!(first.kind, Kind::Split);
+        assert_eq!(first.source_id, "private-group");
+        assert_eq!(first.item_count, 2);
+        assert_eq!(
+            first.content,
+            json!({"title":"Pair","orientation":"horizontal","focusedIndex":1,
+            "fractions":[0.5,0.5], "panes":[{"title":"One","url":"https://one.example/"},{"url":"http://two.example/"}]})
+        );
+        request["orientation"] = json!("vertical");
+        request["panes"]
+            .as_array_mut()
+            .unwrap()
+            .extend([json!({"url":"https://one.example"}), json!({"url":"https://two.example"})]);
+        request["fractions"] = json!([1, 2, 3, 4]);
+        request["focusedIndex"] = json!(3);
+        let four = parse(request).unwrap();
+        assert_eq!(four.content["fractions"], json!([0.1, 0.2, 0.3, 0.4]));
+        assert_eq!(four.item_count, 4);
+        assert_eq!(four.content["focusedIndex"], 3);
+    }
+
+    #[test]
+    fn split_requires_its_own_group_and_all_layout_fields_except_fractions() {
+        for key in ["sourceID", "title", "orientation", "focusedIndex", "panes"] {
+            let mut body = split_request();
+            body.as_object_mut().unwrap().remove(key);
+            assert!(parse(body).is_err(), "{key}");
+        }
+        let mut three = split_request();
+        three["panes"].as_array_mut().unwrap().push(json!({"url": "https://third.example/"}));
+        three["focusedIndex"] = json!(2);
+        let content = parse(three).unwrap().content;
+        assert_eq!(content["fractions"], json!(vec![1.0 / 3.0; 3]));
+    }
+
+    #[test]
+    fn split_rejects_extra_data_bad_pane_counts_and_unsafe_links() {
+        let pane = json!({"url":"https://one.example"});
+        for (key, value) in [
+            ("sourceID", json!(" ")),
+            ("sourceID", json!("a\u{0}b")),
+            ("title", json!("\t")),
+            ("title", json!("a".repeat(301))),
+            ("orientation", json!("both")),
+            ("focusedIndex", json!(2)),
+            ("focusedIndex", json!(-1)),
+            ("focusedIndex", json!(0.5)),
+            ("panes", json!([pane])),
+            ("panes", json!([pane, pane, pane, pane, pane])),
+            ("items", json!([pane])),
+            ("boost", json!({"javaScript":"void 0"})),
+        ] {
+            let mut body = split_request();
+            body[key] = value;
+            assert!(parse(body).is_err(), "{key}");
+        }
+        for (key, value) in [
+            ("title", " "),
+            ("title", "Line\nBreak"),
+            ("tabID", "local"),
+            ("parent", "other"),
+            ("command", "Open"),
+            ("favicon", "data:"),
+        ] {
+            let mut body = split_request();
+            body["panes"][0][key] = json!(value);
+            assert!(parse(body).is_err(), "{key}");
+        }
+        for url in [
+            "file:///home",
+            "openarc://share/abcdefghij",
+            "javascript:void(0)",
+            "data:text/plain,hello",
+            "https://example.com/a b",
+            "https://a\nb/",
+            "https:///example.com",
+            "https://@example.com",
+            "https://user@example.com",
+            "https://name:pass@example.com/",
+            "https://example.com\\x",
+            "//example.com",
+            "https:example.com",
+            "https:example.com/path://other",
+            "https://",
+            &format!("https://example.com/{}", "x".repeat(8192)),
+        ] {
+            let mut body = split_request();
+            body["panes"][0]["url"] = json!(url);
+            assert!(parse(body).is_err());
+        }
+    }
+
+    #[test]
+    fn split_rejects_lost_or_invalid_sizes_instead_of_dropping_a_pane() {
+        for sizes in [
+            json!([1]),
+            json!([1, 2, 3]),
+            json!([0, 1]),
+            json!([-1, 2]),
+            json!([null, 1]),
+            json!(["2", 1]),
+            json!([1e308, 1e308]),
+            json!([1e-300, 1e308]),
+            json!(null),
+        ] {
+            let mut body = split_request();
+            body["fractions"] = sizes.clone();
+            assert!(parse(body).is_err(), "{sizes}");
+        }
+    }
 
     fn png_url() -> String {
         format!("{PNG_PREFIX}{}", STANDARD.encode(b"\x89PNG\r\n\x1a\nrest"))

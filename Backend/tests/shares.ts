@@ -99,7 +99,7 @@ export function registerShareTests({ pool, baseURL, bucket, startServer, account
       assert.deepEqual((await list(owner.token)).map((share) => share.id), [other.id, first.id]);
     });
 
-    it("lists Easels and Boosts only for owners who request shareVersion 2", async () => {
+    it("lists Easels and Boosts only for owners who request shareVersion 2 or 3", async () => {
       const { token } = (await account()).devices[0];
       const stranger = (await account()).devices[0];
       const first = await publish(token, space("first"));
@@ -110,12 +110,15 @@ export function registerShareTests({ pool, baseURL, bucket, startServer, account
         boost: { host: "example.com", isEnabled: true, css: "", javaScript: "void 0", zappedSelectors: [] }
       });
       const quote = await publish(token, { kind: "quote", text: "Words", url: "https://example.com/" });
-      for (const query of ["", "?shareVersion=1", "?shareVersion=3", "?shareVersion=2&shareVersion=2"]) {
+      for (const query of ["", "?shareVersion=1", "?shareVersion=4", "?shareVersion=2&shareVersion=2"]) {
         assert.deepEqual(await list(token, query), [quote, folder, first]);
       }
       const query = "?shareVersion=2";
       const all = await list(token, query);
       assert.deepEqual(all, [quote, boost, folder, easel, first]);
+      assert.deepEqual(await list(token, "?shareVersion=3"), all);
+      assert.deepEqual(await list(token, "?shareVersion=2&includeSplits=true"), all);
+      assert.deepEqual(await list(token, "?shareVersion=2&includeSplits=true&includeSplits=true"), all);
       for (const link of all) {
         assert.deepEqual(Object.keys(link).sort(),
           ["createdAt", "excerpt", "id", "itemCount", "kind", "sourceID", "title", "updatedAt", "url"]);
@@ -126,6 +129,69 @@ export function registerShareTests({ pool, baseURL, bucket, startServer, account
       assert.equal((await request(`/s/${easel.id}`)).status, 200);
       assert.equal((await remove(token, boost.id)).status, 204);
       assert.deepEqual(await list(token, query), [quote, folder, easel, first]);
+    });
+
+    it("keeps a Split View scoped to its owner, kind and explicit share version", async () => {
+      const owner = (await account()).devices[0];
+      const stranger = (await account()).devices[0];
+      const sourceID = randomUUID();
+      const body = {
+        kind: "split", sourceID, title: "Reading <pair>", orientation: "horizontal", focusedIndex: 1,
+        fractions: [2, 3], panes: [{ title: "First", url: "https://first.example/" }, { url: "https://second.example/" }]
+      };
+      const folder = await publish(owner.token, { ...space(sourceID), kind: "folder" });
+      await publish(owner.token, body, 503);
+      const server = await startServer({ OPENARC_SHARE_PUBLISH_VERSION: "3" });
+      try {
+        const create = (token: string, value: unknown, status = 201) =>
+          post<Summary>("/v1/shares", token, value, status, server.url);
+        const saved = await create(owner.token, body);
+        const other = await create(stranger.token, body);
+        assert.notEqual(saved.id, folder.id);
+        assert.notEqual(saved.id, other.id);
+        assert.equal(saved.url, `https://openarc.su/s/${saved.id}`);
+        assert.deepEqual([saved.kind, saved.sourceID, saved.itemCount], ["split", sourceID, 2]);
+        for (const query of ["", "?shareVersion=1", "?shareVersion=2", "?shareVersion=4",
+          "?shareVersion=3&shareVersion=3", "?shareVersion=2&shareVersion=3", "?includeSplits=true",
+          "?shareVersion=1&includeSplits=true", "?shareVersion=2&includeSplits=false", "?shareVersion=2&includeSplits=1",
+          "?shareVersion=2&includeSplits=TRUE", "?shareVersion=2&includeSplits=true&includeSplits=true",
+          "?shareVersion=2&includeSplits=true&includeSplits=false", "?shareVersion=2&shareVersion=2&includeSplits=true"]) {
+          assert.deepEqual(await list(owner.token, query), [folder]);
+        }
+        const v3 = "?shareVersion=3";
+        const compatible = "?shareVersion=2&includeSplits=true";
+        assert.deepEqual(await list(owner.token, compatible), [saved, folder]);
+        assert.deepEqual(await list(stranger.token, compatible), [other]);
+        assert.deepEqual(await list(owner.token, "?includeSplits=true&shareVersion=2"), [saved, folder]);
+        assert.deepEqual(await list(owner.token, v3), [saved, folder]);
+        assert.deepEqual(await list(stranger.token, v3), [other]);
+        const read = () => request(`/v1/shares/${saved.id}`);
+        const content = await (await read()).json() as Record<string, unknown>;
+        assert.deepEqual(content, {
+          id: saved.id, kind: "split", title: body.title, shareURL: saved.url, orientation: "horizontal",
+          focusedIndex: 1, fractions: [0.4, 0.6], panes: body.panes, createdAt: saved.createdAt, updatedAt: saved.updatedAt
+        });
+        const page = await (await request(`/s/${saved.id}`)).text();
+        assert.match(page, /Reading &lt;pair&gt;/);
+        assert.doesNotMatch(page, /http-equiv|<iframe|<script|javascript:/i);
+        assert.equal(page.match(/openarc:\/\//g)?.length, 1);
+        assert.ok(page.includes(`<a class="action" href="openarc://share/${saved.id}">Add to OpenArc</a>`));
+        assert.ok(!page.includes(sourceID));
+        await create(owner.token, { ...body, fractions: [0, 1] }, 400);
+        await create(owner.token, { ...body, items: space("unexpected").items }, 400);
+        await publish(owner.token, { ...body, title: "Paused" }, 503);
+        assert.deepEqual(await (await read()).json(), content);
+        const changed = await create(owner.token, { ...body, orientation: "vertical", title: "Updated" });
+        assert.equal(changed.id, saved.id);
+        assert.equal(changed.createdAt, saved.createdAt);
+        assert.deepEqual(await list(owner.token, v3), [changed, folder]);
+        assert.equal((await remove(stranger.token, saved.id)).status, 404);
+        assert.equal((await remove(owner.token, saved.id)).status, 204);
+        assert.equal((await read()).status, 404);
+        assert.deepEqual(await list(stranger.token, v3), [other]);
+      } finally {
+        await server.stop();
+      }
     });
 
     it("gives the same quote one link and a different quote another", async () => {
