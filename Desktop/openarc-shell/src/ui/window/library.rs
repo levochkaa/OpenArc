@@ -210,8 +210,8 @@ pub struct LibraryState {
     /// The section whose icon plays its motion, from the first frame that draws it (`None` until then), as a layer's
     /// animation starts when the change that adds it is drawn.
     icon_motion: Option<(LibrarySection, Option<std::time::Instant>)>,
-    /// Finder's icons for downloaded files, by name extension.
-    file_icons: HashMap<String, Option<std::sync::Arc<gpui::RenderImage>>>,
+    /// System icons by extension, point size and display scale. A pending or missing icon uses the document symbol.
+    file_icons: HashMap<(String, u32, u32), Option<std::sync::Arc<gpui::RenderImage>>>,
 }
 
 impl Default for LibraryState {
@@ -1284,7 +1284,7 @@ impl BrowserWindow {
         // thread; a file gone from the folder makes none and keeps the icon.
         let thumbnail =
             complete.then(|| self.download_thumbnail(std::path::Path::new(&path), 24., window, cx)).flatten();
-        let icon = thumbnail.unwrap_or_else(|| self.file_icon(&download.file_name, window, theme));
+        let icon = thumbnail.unwrap_or_else(|| self.file_icon(&download.file_name, 24., window, theme, cx));
         let hover_id = id.clone();
         let row_width = width - 17.;
         // A download row keeps room for its "…" button, which shows while the pointer is over it.
@@ -1395,18 +1395,42 @@ impl BrowserWindow {
             .collect()
     }
 
-    /// The icon Finder shows for a file of this name, 24 pt, made once per extension; a document symbol elsewhere.
-    fn file_icon(&mut self, file_name: &str, window: &Window, theme: &Theme) -> AnyElement {
+    /// The Library, tray and download animation share icon requests, including misses.
+    pub(super) fn file_icon(
+        &mut self,
+        file_name: &str,
+        side: f32,
+        window: &Window,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let extension =
             file_name.rsplit_once('.').map(|(_, extension)| extension.to_ascii_lowercase()).unwrap_or_default();
         let scale = window.scale_factor();
+        let key = (extension.clone(), side.to_bits(), scale.to_bits());
         let image = self
             .library
             .file_icons
-            .entry(extension.clone())
+            .entry(key.clone())
             .or_insert_with(|| {
-                openarc_native::file_icon_png(&extension, 24., f64::from(scale))
-                    .and_then(|png| crate::ui::favicons::decode(&png))
+                let load = move || {
+                    openarc_native::file_icon_png(&extension, f64::from(side), f64::from(scale))
+                        .and_then(|png| crate::ui::favicons::decode(&png))
+                };
+                if cfg!(target_os = "macos") {
+                    // The AppKit shim draws through NSGraphicsContext on the main thread.
+                    return load();
+                }
+                cx.spawn(async move |this, cx| {
+                    let image = cx.background_executor().spawn(async move { load() }).await;
+                    this.update(cx, |this, cx| {
+                        this.library.file_icons.insert(key, image);
+                        cx.notify();
+                    })
+                    .ok();
+                })
+                .detach();
+                None
             })
             .clone();
         match image {

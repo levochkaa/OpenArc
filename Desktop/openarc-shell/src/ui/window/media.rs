@@ -91,13 +91,25 @@ pub fn is_picture(path: &Path) -> bool {
         .is_some_and(|extension| PICTURES.contains(&extension.to_lowercase().as_str()))
 }
 
-/// A picture made small for its tile, at most 400 pixels a side: by ImageIO on macOS, as the Mac app's
-/// `BrowserImageThumbnailer` makes it (HEIC and JPEG included), by the image crate elsewhere.
+/// Media includes Downloads. The tray and Media must apply the same read and decode limits.
+pub(super) fn small_picture(path: &Path, pixels: u32) -> Option<image::DynamicImage> {
+    #[cfg(target_os = "macos")]
+    {
+        match openarc_native::thumbnail_png(&path.to_string_lossy(), pixels as i32) {
+            Some(png) => image::load_from_memory(&png).ok(),
+            None => Some(image::load_from_memory(&std::fs::read(path).ok()?).ok()?.thumbnail(pixels, pixels)),
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let png = openarc_native::quick_look_thumbnail_png(path.to_str()?, f64::from(pixels), 1.)?;
+        image::load_from_memory_with_format(&png, image::ImageFormat::Png).ok()
+    }
+}
+
+/// A picture made small for its tile, at most 400 pixels a side.
 pub fn thumbnail(path: &Path) -> Option<Arc<RenderImage>> {
-    let image = match openarc_native::thumbnail_png(&path.to_string_lossy(), 400) {
-        Some(png) => image::load_from_memory(&png).ok()?,
-        None => image::load_from_memory(&std::fs::read(path).ok()?).ok()?.thumbnail(400, 400),
-    };
+    let image = small_picture(path, 400)?;
     let mut pixels = image.into_rgba8();
     // GPUI takes BGRA.
     for pixel in pixels.chunks_exact_mut(4) {

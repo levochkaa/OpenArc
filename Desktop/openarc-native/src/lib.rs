@@ -14,6 +14,8 @@ mod credentials_windows;
 mod default_browser_linux;
 #[cfg(windows)]
 mod default_browser_windows;
+#[cfg(any(windows, target_os = "linux", test))]
+mod file_previews;
 #[cfg(windows)]
 mod files_windows;
 #[cfg(windows)]
@@ -1597,8 +1599,7 @@ pub fn thumbnail_png(path: &str, max_pixels: i32) -> Option<Vec<u8>> {
     }
 }
 
-/// macOS: the icon Finder shows for files with this name extension, `points` a side at `scale` pixels a point, as
-/// PNG; none elsewhere.
+/// A system icon by extension, without consulting the file. On Windows and Linux call off the UI thread.
 pub fn file_icon_png(extension: &str, points: f64, scale: f64) -> Option<Vec<u8>> {
     #[cfg(target_os = "macos")]
     {
@@ -1615,16 +1616,17 @@ pub fn file_icon_png(extension: &str, points: f64, scale: f64) -> Option<Vec<u8>
         unsafe { ffi::oa_native_free(bytes.cast()) };
         Some(data)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(any(windows, target_os = "linux"))]
+    return file_previews::icon_png(extension, points, scale);
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     {
         let _ = (extension, points, scale);
         None
     }
 }
 
-/// macOS: a file's QuickLook thumbnail (a document's first page, a movie's frame), `points` a side at `scale` pixels a
-/// point, as PNG, as the Mac app's `BrowserDownloadThumbnail`; none when QuickLook has none, and none elsewhere. It
-/// waits for QuickLook: call it off the main thread.
+/// Quick Look on macOS, a bounded local raster preview on Windows and Linux. Call off the UI thread.
+/// On failure show the file icon. Do not retry through a system handler or an unrestricted file read.
 pub fn quick_look_thumbnail_png(path: &str, points: f64, scale: f64) -> Option<Vec<u8>> {
     #[cfg(target_os = "macos")]
     {
@@ -1641,7 +1643,9 @@ pub fn quick_look_thumbnail_png(path: &str, points: f64, scale: f64) -> Option<V
         unsafe { ffi::oa_native_free(bytes.cast()) };
         Some(data)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(any(windows, target_os = "linux"))]
+    return file_previews::thumbnail_png(path, points, scale);
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     {
         let _ = (path, points, scale);
         None

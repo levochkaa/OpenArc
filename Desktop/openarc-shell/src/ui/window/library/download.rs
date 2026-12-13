@@ -96,6 +96,7 @@ impl BrowserWindow {
         &mut self,
         theme: &Theme,
         window: &mut Window,
+        cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let mut flight = self.library.flight.take()?;
         let download = self.downloads.iter().find(|item| item.id == flight.id)?;
@@ -172,7 +173,7 @@ impl BrowserWindow {
                 .top(px(y - side / 2.))
                 .size(px(side))
                 .opacity(((0.4 - time) / 0.1).min(1.))
-                .child(self.file_icon(&name, window, theme))
+                .child(self.file_icon(&name, 24., window, theme, cx))
                 .into_any_element(),
         )
     }

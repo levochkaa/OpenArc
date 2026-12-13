@@ -4988,7 +4988,7 @@ impl Render for BrowserWindow {
                 deferred(anchored().position(point(x, y)).child(bar.clone())).with_priority(1)
             }))
             .children(self.render_link_status(content_left, content_width, window))
-            .children(self.render_download_flight(&theme, window))
+            .children(self.render_download_flight(&theme, window, cx))
             .children(self.render_max_overlays(content_left, content_width, window, cx))
             .children(command_bar)
             .children(tab_switcher)

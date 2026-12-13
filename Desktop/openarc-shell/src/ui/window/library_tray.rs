@@ -481,17 +481,17 @@ impl BrowserWindow {
         let id: SharedString = format!("browser.sidebar.downloads-tray.{}", entry.path.display()).into();
         let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && window.is_window_active();
         let running = entry.progress.is_some() && !entry.canceled;
-        let thumbnail =
-            entry.is_file().then(|| self.download_thumbnail(&entry.path, THUMBNAIL_SIZE, window, cx)).flatten().map(
-                |image| {
-                    div()
-                        .absolute()
-                        .left(px(8.))
-                        .top(px((ROW_HEIGHT - THUMBNAIL_SIZE) / 2.))
-                        .size(px(THUMBNAIL_SIZE))
-                        .child(image)
-                },
-            );
+        let thumbnail = entry.is_file().then(|| {
+            let image = self
+                .download_thumbnail(&entry.path, THUMBNAIL_SIZE, window, cx)
+                .unwrap_or_else(|| self.file_icon(&entry.title, THUMBNAIL_SIZE, window, theme, cx));
+            div()
+                .absolute()
+                .left(px(8.))
+                .top(px((ROW_HEIGHT - THUMBNAIL_SIZE) / 2.))
+                .size(px(THUMBNAIL_SIZE))
+                .child(image)
+        });
         let detail = entry.progress.clone().unwrap_or_else(|| relative_date(entry.date, SystemTime::now()));
         let cancel_size = 24.;
         // The labels' frames start at 60 pt; their text keeps a text cell's 2 pt inset on each side.
@@ -679,6 +679,10 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let picture = super::media::is_picture(path);
+        if !picture && !cfg!(target_os = "macos") {
+            // Only Quick Look can preview documents and movies. Keep their system icons elsewhere.
+            return None;
+        }
         let scale = window.scale_factor();
         let made = match self.library_tray.thumbnails.get(path) {
             Some(made) => made.clone(),
@@ -713,16 +717,7 @@ impl BrowserWindow {
                 None
             }
         };
-        let image = match made {
-            Some(image) => image,
-            None if picture => return None,
-            None => {
-                let extension =
-                    path.extension().map(|extension| extension.to_string_lossy().to_lowercase()).unwrap_or_default();
-                openarc_native::file_icon_png(&extension, f64::from(side), f64::from(scale))
-                    .and_then(|png| crate::ui::favicons::decode(&png))?
-            }
-        };
+        let image = made?;
         // Sized outright: a thumbnail not square, made for the tray, would take its own height in a smaller frame.
         Some(if picture {
             gpui::img(image).size(px(side)).rounded(px(6.)).into_any_element()
@@ -822,10 +817,7 @@ impl BrowserWindow {
 
 /// A picture made small and cut to a square about its middle, as a layer's aspect fill shows it.
 fn square_thumbnail(path: &Path) -> Option<std::sync::Arc<gpui::RenderImage>> {
-    let image = match openarc_native::thumbnail_png(&path.to_string_lossy(), 200) {
-        Some(png) => image::load_from_memory(&png).ok()?,
-        None => image::load_from_memory(&std::fs::read(path).ok()?).ok()?.thumbnail(200, 200),
-    };
+    let image = super::media::small_picture(path, 200)?;
     let side = image.width().min(image.height());
     let mut pixels = image.crop_imm((image.width() - side) / 2, (image.height() - side) / 2, side, side).into_rgba8();
     // GPUI takes BGRA.
