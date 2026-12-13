@@ -198,6 +198,7 @@ location location
 lock.fill lock!
 lock.open lock-open
 lock.shield.fill shield-lock!
+lock.slash.fill lock-off
 macwindow app-window
 macwindow.badge.plus app-window
 macwindow.on.rectangle app-window
