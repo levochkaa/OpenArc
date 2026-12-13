@@ -245,6 +245,9 @@ async fn publish_share(
 ) -> ApiResult<Response> {
     let request = parse(&SHARE_PUBLISH_REQUEST, body)?;
     let user_id = authorized_user(&state, &headers)?;
+    if !state.config.publish_easels_and_boosts && matches!(request["kind"].as_str(), Some("easel" | "boost")) {
+        return Err(ApiError::status(503, "Sharing Easels and Boosts is temporarily unavailable"));
+    }
     Ok(no_store(created(&state.shares.publish(user_id, &request).await?)))
 }
 

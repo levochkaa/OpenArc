@@ -230,6 +230,37 @@ export function registerShareTests({ pool, baseURL, bucket, startServer, account
       await waitFor(() => !bucket().objects.has(key), "picture removed on republish without images");
     });
 
+    it("can pause Easel and Boost publishing without losing existing pages or the ability to unshare", async () => {
+      const { token } = (await account()).devices[0];
+      const easel = await publish(token, pictures("drawing", "old.png"));
+      const body = {
+        kind: "boost", sourceID: "style",
+        boost: { host: "example.com", isEnabled: true, css: "", javaScript: "void 0", zappedSelectors: [] }
+      };
+      const boost = await publish(token, body);
+      const server = await startServer({ OPENARC_SHARE_PUBLISH_VERSION: "1" });
+      const headers = { authorization: `Bearer ${token}` };
+      const paused = (path: string, init: RequestInit = {}) =>
+        fetch(new URL(path, server.url), { redirect: "manual", signal: AbortSignal.timeout(15_000), ...init });
+      try {
+        await post("/v1/shares", token, pictures("drawing", "new.png"), 503, server.url);
+        await post("/v1/shares", token, { ...body, sourceID: "new" }, 503, server.url);
+        await post("/v1/shares", token, { ...body, boost: { ...body.boost, css: "a{}" } }, 503, server.url);
+        const legacy = await post<Summary>("/v1/shares", token, space("space"), 201, server.url);
+        const listed = await paused("/v1/shares?shareVersion=2", { headers });
+        assert.deepEqual(await listed.json(), { shares: [legacy, boost, easel] });
+        for (const path of [`/s/${easel.id}`, `/s/${easel.id}/images/old.png`, `/s/${boost.id}`]) {
+          assert.equal((await paused(path)).status, 200);
+        }
+        assert.equal((await paused(`/s/${easel.id}/images/new.png`)).status, 404);
+        assert.equal((await paused(`/v1/shares/${boost.id}`, { method: "DELETE", headers })).status, 204);
+        assert.equal((await paused(`/s/${boost.id}`)).status, 404);
+      } finally {
+        await server.stop();
+        await remove(token, easel.id);
+      }
+    });
+
     it("refuses pictures without storage and leaves the previous link intact", async () => {
       const { token } = (await account()).devices[0];
       const { id } = await publish(token, pictures("disabled", "old.png"));

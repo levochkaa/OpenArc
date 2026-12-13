@@ -22,6 +22,8 @@ pub struct Config {
     pub public_base_url: Option<String>,
     /// Where the pages of shared links live, without a trailing slash.
     pub share_base_url: String,
+    /// A rollback can pause creating or updating Easel and Boost links while existing links remain available.
+    pub publish_easels_and_boosts: bool,
     pub update_appcast_asset: String,
     pub sign_in: SignInConfig,
     /// The bucket a shared Easel's pictures go to; without it Easels share without pictures.
@@ -242,6 +244,14 @@ impl Config {
 
         let sign_in = sign_in_config(&value, public_base_url.is_some(), &mut issues);
         let shares_storage = shares_storage_config(&value, &mut issues);
+        let publish_easels_and_boosts = match value("OPENARC_SHARE_PUBLISH_VERSION").as_deref() {
+            None | Some("2") => true,
+            Some("1") => false,
+            Some(_) => {
+                issues.push("OPENARC_SHARE_PUBLISH_VERSION: expected 1 or 2".to_string());
+                false
+            }
+        };
 
         if !issues.is_empty() {
             return Err(issues.join("; "));
@@ -259,6 +269,7 @@ impl Config {
             github_release_token: value("GITHUB_RELEASE_TOKEN").unwrap_or_default(),
             public_base_url,
             share_base_url,
+            publish_easels_and_boosts,
             update_appcast_asset,
             sign_in,
             shares_storage,
@@ -484,6 +495,19 @@ mod tests {
             environment.insert((*key).to_string(), (*value).to_string());
         }
         environment
+    }
+
+    #[test]
+    fn share_publish_version_controls_easels_and_boosts() {
+        let mut env = with(&[("APPLE_CLIENT_ID", DESKTOP)]);
+        assert!(Config::parse(&env).unwrap().publish_easels_and_boosts);
+        let key = "OPENARC_SHARE_PUBLISH_VERSION";
+        env.insert(key.into(), "1".into());
+        assert!(!Config::parse(&env).unwrap().publish_easels_and_boosts);
+        env.insert(key.into(), "2".into());
+        assert!(Config::parse(&env).unwrap().publish_easels_and_boosts);
+        env.insert(key.into(), "3".into());
+        assert!(Config::parse(&env).unwrap_err().contains(key));
     }
 
     #[test]
