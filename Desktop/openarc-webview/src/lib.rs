@@ -191,13 +191,26 @@ fn is_share_navigation(url: &str) -> bool {
     url.get(..SHARE.len()).is_some_and(|prefix| prefix.eq_ignore_ascii_case(SHARE))
 }
 
-/// Share links are commands, never documents. A rejected click must leave the current page intact.
+/// A user gesture alone does not identify a source frame. It only permits checking the top document.
 #[cfg(any(windows, test))]
-fn cancel_navigation(page: PageId, url: &str, regular_user_action: impl FnOnce() -> bool) -> bool {
+fn can_check_share_click(user: Option<bool>, redirected: Option<bool>, private: Option<bool>) -> bool {
+    user == Some(true) && redirected == Some(false) && private == Some(false)
+}
+
+/// One answer from the original document, carrying the actual clicked URL.
+#[cfg(any(windows, test))]
+type ShareClick = Box<dyn FnOnce(&str)>;
+
+/// Share links are commands, never documents. Cancel even if no proof of a top-level click arrives.
+#[cfg(any(windows, test))]
+fn cancel_navigation(page: PageId, url: &str, check_click: impl FnOnce(ShareClick)) -> bool {
     if is_share_navigation(url) {
-        if regular_user_action() {
-            take_app_link(page, url);
-        }
+        let requested = url.to_owned();
+        check_click(Box::new(move |clicked| {
+            if requested == clicked {
+                take_app_link(page, clicked);
+            }
+        }));
         return true;
     }
     if url.split_once(':').is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("openarc")) {
@@ -207,25 +220,46 @@ fn cancel_navigation(page: PageId, url: &str, regular_user_action: impl FnOnce()
 }
 
 #[test]
+fn only_a_regular_user_navigation_can_check_the_share_click() {
+    assert!(can_check_share_click(Some(true), Some(false), Some(false)));
+    for no in [Some(false), None] {
+        assert!(!can_check_share_click(no, Some(false), Some(false)));
+    }
+    for denied in [Some(true), None] {
+        assert!(!can_check_share_click(Some(true), denied, Some(false)));
+        assert!(!can_check_share_click(Some(true), Some(false), denied));
+    }
+}
+
+#[test]
 fn webview2_cancels_share_navigations_even_when_the_shell_must_not_import() {
     thread_local! {
         static CALLS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     }
-    let saved = APP_LINK_HANDLER.replace(Some(|page, _| {
+    let saved = APP_LINK_HANDLER.replace(Some(|page, url| {
+        if url.starts_with("https://") {
+            return false;
+        }
         CALLS.set(CALLS.get() + 1);
         page == 42
     }));
     let share = "openarc://share/AbCdEf1234";
-    assert!(cancel_navigation(42, share, || false));
+    assert!(cancel_navigation(42, share, |_| {}));
+    assert!(cancel_navigation(42, share, |accept| accept("")));
+    assert!(cancel_navigation(42, share, |accept| accept("openarc://share/OtherId123")));
     assert_eq!(CALLS.get(), 0);
-    assert!(cancel_navigation(42, share, || true));
-    assert!(cancel_navigation(41, share, || true));
+    let mut pending = None;
+    assert!(cancel_navigation(42, share, |accept| pending = Some(accept)));
+    assert_eq!(CALLS.get(), 0);
+    pending.unwrap()(share);
+    assert!(cancel_navigation(41, share, |accept| accept(share)));
     assert_eq!(CALLS.get(), 2);
-    assert!(!cancel_navigation(42, "openarc://x@share/AbCdEf1234", || true));
-    assert!(!cancel_navigation(42, "openarc://settings", || true));
+    assert!(!cancel_navigation(42, "openarc://x@share/AbCdEf1234", |_| panic!("not a share")));
+    assert!(!cancel_navigation(42, "openarc://settings", |_| panic!("not a share")));
+    assert!(!cancel_navigation(42, "https://example.org/", |_| panic!("not a share")));
     assert_eq!(CALLS.get(), 2);
-    assert!(cancel_navigation(42, "mailto:a@example.org", || panic!("external scheme")));
-    assert!(!cancel_navigation(41, "mailto:a@example.org", || panic!("external scheme")));
+    assert!(cancel_navigation(42, "mailto:a@example.org", |_| panic!("external scheme")));
+    assert!(!cancel_navigation(41, "mailto:a@example.org", |_| panic!("external scheme")));
     assert_eq!(CALLS.get(), 4);
     APP_LINK_HANDLER.set(saved);
 }

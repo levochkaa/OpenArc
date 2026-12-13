@@ -642,6 +642,110 @@ fn current(id: PageId, generation: u64) -> bool {
         .unwrap_or(false)
 }
 
+// Cancelling a child navigation in WebView2 can replace the frame with a blank document.
+// Stop the default action earlier. This script grants no authority; keep cancelling at the native boundary.
+const BLOCK_CHILD_SHARE: &str = r#"(() => {
+  if (window === window.top) return;
+  addEventListener('click', e => {
+    const a = e.composedPath().find(n => n instanceof HTMLAnchorElement);
+    if (a && a.href.toLowerCase().startsWith('openarc://share/')) e.preventDefault();
+  }, true);
+})();"#;
+
+const SHARE_CLICKS: &str = r#"(() => {
+  if (window !== window.top) return;
+  let click;
+  const clear = () => { click = null; };
+  addEventListener('blur', clear);
+  addEventListener('pagehide', clear);
+  addEventListener('pointerdown', clear, true);
+  addEventListener('keydown', clear, true);
+  addEventListener('click', e => {
+    if (!e.isTrusted) return;
+    clear();
+    // WebView2 can consume activation during navigation, before the native callback reads the click.
+    if (!navigator.userActivation.isActive || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey || e.button !== 0) return;
+    const a = e.composedPath().find(n => n instanceof HTMLAnchorElement);
+    const target = a?.getAttribute('target') ?? document.querySelector('base[target]')?.target ?? '';
+    click = a && !a.hasAttribute('download') && a.href.toLowerCase().startsWith('openarc://share/')
+      && ['', '_self', '_top', '_parent'].includes(target.toLowerCase()) ? {e, a, href: a.href, time: performance.now()} : null;
+  }, true);
+  return () => {
+    const c = click;
+    click = null;
+    // Also expire a click that did not produce a navigation event.
+    return c && performance.now() - c.time < 1000 && c.a.href === c.href && !c.e.defaultPrevented ? c.href : '';
+  };
+})()"#;
+
+/// NavigationStarting identifies the target frame, not the initiator. An iframe can target the
+/// main window. Verify a trusted click in the top document's isolated world before handing it off.
+struct ShareClicks {
+    page: PageId,
+    generation: u64,
+    document: Cell<u64>,
+    reader: RefCell<Option<String>>,
+}
+
+impl ShareClicks {
+    fn request(
+        self: &Rc<Self>,
+        method: &str,
+        params: serde_json::Value,
+        done: impl FnOnce(&Rc<Self>, serde_json::Value) + 'static,
+    ) {
+        let clicks = self.clone();
+        let document = self.document.get();
+        devtools(
+            self.page,
+            method,
+            &params.to_string(),
+            Box::new(move |result| {
+                if clicks.document.get() != document || !current(clicks.page, clicks.generation) {
+                    return;
+                }
+                if let Some(json) = result.and_then(|s| serde_json::from_str(&s).ok()) {
+                    done(&clicks, json);
+                }
+            }),
+        );
+    }
+
+    fn install(self: &Rc<Self>) {
+        self.reader.take();
+        self.document.set(self.document.get().wrapping_add(1));
+        if !with_state(|state| state.pages.get(&self.page).is_some_and(|page| !page.private)) {
+            return;
+        }
+        self.request("Page.getFrameTree", serde_json::json!({}), |clicks, tree| {
+            let Some(frame) = tree["frameTree"]["frame"]["id"].as_str() else { return };
+            let params = serde_json::json!({"frameId":frame, "worldName":"OpenArcShareLinks"});
+            clicks.request("Page.createIsolatedWorld", params, |clicks, world| {
+                let Some(context) = world["executionContextId"].as_u64() else { return };
+                let params = serde_json::json!({"contextId":context, "expression":SHARE_CLICKS, "silent":true});
+                clicks.request("Runtime.evaluate", params, |clicks, answer| {
+                    if answer["result"]["type"] == "function" {
+                        clicks.reader.replace(answer["result"]["objectId"].as_str().map(str::to_owned));
+                    }
+                });
+            });
+        });
+    }
+
+    fn verify(self: &Rc<Self>, accept: crate::ShareClick) {
+        let Some(reader) = self.reader.borrow().clone() else { return };
+        let params = serde_json::json!({
+            "objectId":reader, "functionDeclaration":"function(){return this()}",
+            "returnByValue":true, "silent":true
+        });
+        self.request("Runtime.callFunctionOn", params, move |_, answer| {
+            if let Some(href) = answer["result"]["value"].as_str() {
+                accept(href);
+            }
+        });
+    }
+}
+
 /// Hooks up a page's new controller: its settings, events and scripts, the cookies its profile waits for, and the
 /// work queued for it.
 fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWindow>, generation: u64) {
@@ -677,7 +781,7 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
             }
         }
         let _ = webview.AddScriptToExecuteOnDocumentCreated(
-            &HSTRING::from(scripts::media_observer()),
+            &HSTRING::from(format!("{BLOCK_CHILD_SHARE}\n{}", scripts::media_observer())),
             &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(()))),
         );
         let _ = webview.add_SourceChanged(
@@ -744,21 +848,28 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
             })),
             &mut token,
         );
+        let clicks = Rc::new(ShareClicks { page: id, generation, document: Cell::new(0), reader: RefCell::new(None) });
+        let install_clicks = clicks.clone();
         let _ = webview.add_NavigationStarting(
             &NavigationStartingEventHandler::create(live_event!(move |sender, args| {
                 let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
                 let url = take(|value| args.Uri(value));
-                // NavigationStarting is the top-level event, not FrameNavigationStarting.
-                if crate::cancel_navigation(id, &url, || {
+                let mut pending = None;
+                if crate::cancel_navigation(id, &url, |accept| {
                     let mut user = BOOL(0);
                     let mut redirected = BOOL(1);
-                    args.IsUserInitiated(&mut user).is_ok()
-                        && args.IsRedirected(&mut redirected).is_ok()
-                        && user.as_bool()
-                        && !redirected.as_bool()
-                        && with_state(|state| state.pages.get(&id).is_some_and(|page| !page.private))
+                    if crate::can_check_share_click(
+                        args.IsUserInitiated(&mut user).ok().map(|_| user.as_bool()),
+                        args.IsRedirected(&mut redirected).ok().map(|_| redirected.as_bool()),
+                        with_state(|state| state.pages.get(&id).map(|page| page.private)),
+                    ) {
+                        pending = Some(accept);
+                    }
                 }) {
                     args.SetCancel(true)?;
+                    if let Some(accept) = pending {
+                        clicks.verify(accept);
+                    }
                     return Ok(());
                 }
                 log::debug!("web view page {id} starts navigating to {url}");
@@ -792,6 +903,7 @@ fn set_up(id: PageId, controller: ICoreWebView2Controller, opened: Option<NewWin
                         page.recovery.committed();
                     }
                 });
+                install_clicks.install();
                 log::debug!("web view page {id} content loading");
                 focus_after_navigation(id);
                 let sources = with_state(|state| state.pages.get(&id).map(|page| page.sources.clone()));

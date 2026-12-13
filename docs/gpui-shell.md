@@ -425,6 +425,13 @@ On Mac, [Raycast Script Commands](../script/raycast/README.md) use Apple Events 
 
 On Windows and Linux, file previews use system icons and background thumbnails for supported raster images. On Windows, opening Find or editing an address can temporarily defer unloading hidden WebView2 pages in the same window. The shell checks popup ownership before and after the asynchronous capture.
 
+On Windows, an iframe targeting `_top` reaches WebView2's main navigation handler. For `openarc://share/<id>`,
+the handler cancels navigation before asking the shell to import. It requires a matching trusted click on a
+link in the top document, recorded once in an isolated script world. Private tabs and redirects never
+authorize an import. The click expires after one second, and requests stay cancelled until the listener is
+ready. WebView2 158 on x64 passed 14 checks of this handler, including dynamic frames, ordinary links, and
+history navigation. This test stopped at the shell callback.
+
 The Windows sidebar uses the same file URL conversion for dropped files and launch arguments. Windows x64
 tests cover drive letters, UNC shares, verbatim paths, and escaping. These checks exercise path conversion
 only, and dragging a file from Explorer still needs an interactive check.
