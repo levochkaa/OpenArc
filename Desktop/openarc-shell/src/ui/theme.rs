@@ -144,14 +144,30 @@ fn rgba8(red: u8, green: u8, blue: u8, alpha: f32) -> Rgba {
 impl Theme {
     /// The colors for the window's appearance, with the picked interface theme's over them.
     pub fn for_window(window: &Window) -> Self {
-        let theme = match window.appearance() {
-            WindowAppearance::Dark | WindowAppearance::VibrantDark => Self::dark(),
-            WindowAppearance::Light | WindowAppearance::VibrantLight => Self::light(),
-        };
-        match super::interface_theme::current() {
-            Some(interface) => theme.with_interface_theme(&interface),
-            None => theme,
+        Self::for_browser_window(window, false)
+    }
+
+    pub fn for_browser_window(window: &Window, incognito: bool) -> Self {
+        Self::for_appearance(window.appearance(), incognito, super::interface_theme::current().as_deref())
+    }
+
+    /// Incognito draws on dark slate even when the system is light. Resolve the foregrounds and
+    /// interface theme overrides for that same appearance before applying the two special fills.
+    fn for_appearance(
+        appearance: WindowAppearance,
+        incognito: bool,
+        interface: Option<&openarc_core::chrome_theme::CoreChromeTheme>,
+    ) -> Self {
+        let dark = incognito || matches!(appearance, WindowAppearance::Dark | WindowAppearance::VibrantDark);
+        let mut theme = if dark { Self::dark() } else { Self::light() };
+        if let Some(interface) = interface {
+            theme = theme.with_interface_theme(interface);
         }
+        if incognito {
+            theme.solid_background = theme.incognito_background;
+            theme.content_background = theme.incognito_empty_page;
+        }
+        theme
     }
 }
 
@@ -627,6 +643,31 @@ impl Theme {
             library_search_icon: rgba8(255, 255, 255, 0.3),
             library_search_prompt: rgba8(255, 255, 255, 0.52),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn incognito_chrome_keeps_dark_foregrounds_on_slate_in_both_appearances() {
+        let dark = Theme::dark();
+        for appearance in [WindowAppearance::Light, WindowAppearance::Dark] {
+            let theme = Theme::for_appearance(appearance, true, None);
+            assert!(theme.dark);
+            assert_eq!(theme.solid_background, dark.incognito_background);
+            assert_eq!(theme.content_background, dark.incognito_empty_page);
+            assert_eq!(theme.sidebar_row_text, dark.sidebar_row_text);
+            assert_eq!(theme.sidebar_dim_text, dark.sidebar_dim_text);
+            assert_eq!(theme.secondary_text, dark.secondary_text);
+            assert_eq!(theme.current_url_text, dark.current_url_text);
+            assert_eq!(theme.sidebar_chrome_foreground, dark.sidebar_chrome_foreground);
+        }
+        let regular = Theme::for_appearance(WindowAppearance::Light, false, None);
+        assert!(!regular.dark);
+        assert_eq!(regular.solid_background, Theme::light().solid_background);
+        assert_eq!(regular.sidebar_row_text, Theme::light().sidebar_row_text);
     }
 }
 

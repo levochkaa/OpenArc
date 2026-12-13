@@ -3650,7 +3650,7 @@ impl BrowserWindow {
         }
         self.finish_rename(true, window, cx);
         let tab_id = id;
-        let theme = Theme::for_window(window);
+        let theme = Theme::for_browser_window(window, self.is_incognito());
         let input = cx.new(|cx| {
             let mut input = TextInput::new("", cx);
             input.text_color = if theme.dark { gpui::hsla(0., 0., 1., 0.92) } else { gpui::hsla(0., 0., 0., 0.85) };

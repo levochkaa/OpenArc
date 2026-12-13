@@ -4355,7 +4355,7 @@ impl Render for BrowserWindow {
             log::debug!("rendering the window ({} times)", self.renders);
         }
         // An incognito window is a dark slate, set apart from the profile's windows.
-        let theme = self.window_theme(Theme::for_window(window));
+        let theme = Theme::for_browser_window(window, self.is_incognito());
         // The window takes the shown page's title, or the Space's without one, as the AppKit window does (the Window
         // menu lists it so).
         let title = self.session.shown_tab().map_or_else(|| self.title_without_tab(), |tab| tab.display_title());

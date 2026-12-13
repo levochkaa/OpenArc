@@ -2410,18 +2410,6 @@ impl BrowserWindow {
         self.windows.incognito || self.windows.blank
     }
 
-    /// The window's colors: an incognito window's background is a dark slate, and its empty page too.
-    pub(super) fn window_theme(&self, theme: crate::ui::theme::Theme) -> crate::ui::theme::Theme {
-        if !self.windows.incognito {
-            return theme;
-        }
-        crate::ui::theme::Theme {
-            solid_background: theme.incognito_background,
-            content_background: theme.incognito_empty_page,
-            ..theme
-        }
-    }
-
     /// The window's title while it shows no tab: the Space's, or an incognito window's own.
     pub(super) fn title_without_tab(&self) -> String {
         if self.windows.blank {
