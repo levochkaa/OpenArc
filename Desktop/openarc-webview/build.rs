@@ -13,7 +13,9 @@ fn main() {
         return;
     };
     if !output.status.success() {
-        println!("cargo:warning=WebKitGTK 4.1's headers are missing (libwebkit2gtk-4.1-dev): the shell builds without it");
+        println!(
+            "cargo:warning=WebKitGTK 4.1's headers are missing (libwebkit2gtk-4.1-dev): the shell builds without it"
+        );
         return;
     }
     let mut build = cc::Build::new();

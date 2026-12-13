@@ -231,10 +231,7 @@ impl FileViewer {
     fn card(&self) -> Bounds<Pixels> {
         Bounds::new(
             point(px(INSET), px(INSET)),
-            size(
-                (self.area.width - px(2. * INSET)).max(px(0.)),
-                (self.area.height - px(2. * INSET)).max(px(0.)),
-            ),
+            size((self.area.width - px(2. * INSET)).max(px(0.)), (self.area.height - px(2. * INSET)).max(px(0.))),
         )
     }
 
@@ -362,10 +359,7 @@ impl FileViewer {
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
         let picture = kind(&file, self.engine.as_ref()) == Some(CoreFileViewerKind::Image);
         let items = vec![
-            MenuItem::new(
-                if picture { "Copy Image" } else { "Copy File" },
-                crate::platform::can_copy_file(picture),
-            ),
+            MenuItem::new(if picture { "Copy Image" } else { "Copy File" }, crate::platform::can_copy_file(picture)),
             MenuItem::new(if cfg!(target_os = "macos") { "Show in Finder" } else { "Show in Folder" }, true),
             MenuItem::separator(),
             MenuItem::new(crate::ui::window::TRASH_TITLE, true),
@@ -469,9 +463,7 @@ impl Render for FileViewer {
         let background = if theme.dark { gpui::rgba(0x1b1b1bff) } else { gpui::rgba(0xececebff) };
         let (title, age) = self
             .shown()
-            .map(|file| {
-                (file.title.clone(), crate::ui::window::relative_date(file.date, SystemTime::now()))
-            })
+            .map(|file| (file.title.clone(), crate::ui::window::relative_date(file.date, SystemTime::now())))
             .unwrap_or_default();
         let close = self.bar_button(
             "browser.file-viewer.close",
@@ -504,7 +496,9 @@ impl Render for FileViewer {
             cx,
         );
         let open_title = match &self.application {
-            Some(application) => crate::ui::settings::strings::tf("browser.downloads.open_in_app", &[application.as_str()]),
+            Some(application) => {
+                crate::ui::settings::strings::tf("browser.downloads.open_in_app", &[application.as_str()])
+            }
             None => "Open".to_owned(),
         };
         let arrow = symbol("arrow.up.right", 11., Weight::Semibold);
@@ -556,7 +550,9 @@ impl Render for FileViewer {
             );
         let label_x = 8. + BUTTON * 3. + 10. + 10.;
         let page: AnyElement = match &self.page {
-            Some((_, surface)) => div().size_full().bg(theme.content_background).child(surface.element()).into_any_element(),
+            Some((_, surface)) => {
+                div().size_full().bg(theme.content_background).child(surface.element()).into_any_element()
+            }
             None => div().size_full().bg(theme.content_background).into_any_element(),
         };
         div()

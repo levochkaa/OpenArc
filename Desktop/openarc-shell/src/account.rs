@@ -133,9 +133,8 @@ pub fn load_session() -> Option<AuthSession> {
         return session;
     }
     if let Some(file) = session_file() {
-        let session = std::fs::read(file)
-            .ok()
-            .and_then(|data| AuthSession::from_json(&serde_json::from_slice(&data).ok()?));
+        let session =
+            std::fs::read(file).ok().and_then(|data| AuthSession::from_json(&serde_json::from_slice(&data).ok()?));
         *cached_session() = Some(session.clone());
         return session;
     }

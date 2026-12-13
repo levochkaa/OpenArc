@@ -1293,10 +1293,7 @@ async fn script_outline(
         run(
             cx,
             page,
-            &format!(
-                "window[{store}] ??= {{byRef: new Map(), refOf: new WeakMap(), next: {}}}; true",
-                floor + 1
-            ),
+            &format!("window[{store}] ??= {{byRef: new Map(), refOf: new WeakMap(), next: {}}}; true", floor + 1),
         )
         .await
         .ok();
@@ -1999,7 +1996,10 @@ async fn show_ref_labels(cx: &AsyncApp, target: &Target, page: PageId) -> Result
         .await?;
         let boxes = boxes.as_array().cloned().unwrap_or_default();
         run(cx, page, &core::show_labels_script(Value::from(boxes.clone()).to_string())).await?;
-        return Ok(boxes.iter().filter_map(|item| item.get("ref").and_then(Value::as_str).map(str::to_owned)).collect());
+        return Ok(boxes
+            .iter()
+            .filter_map(|item| item.get("ref").and_then(Value::as_str).map(str::to_owned))
+            .collect());
     }
     let mut refs = cx
         .update_global::<Agents, _>(|agents, _| agents.service.refs.get(&target.tab.id).map(|(_, refs)| refs.clone()))

@@ -155,7 +155,10 @@ impl TextEdit {
     }
 
     pub fn next_grapheme(&self, offset: usize) -> usize {
-        self.text.grapheme_indices(true).find_map(|(index, _)| (index > offset).then_some(index)).unwrap_or(self.text.len())
+        self.text
+            .grapheme_indices(true)
+            .find_map(|(index, _)| (index > offset).then_some(index))
+            .unwrap_or(self.text.len())
     }
 
     /// The text's words (UAX #29 segments with a letter or digit), as start and end offsets.

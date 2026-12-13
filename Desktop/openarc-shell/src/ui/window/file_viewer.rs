@@ -25,7 +25,13 @@ pub(super) struct FileViewerState {
 impl BrowserWindow {
     /// A click on a finished download: the viewer shows it among the files of `among` it shows, or the system's app
     /// opens it.
-    pub(super) fn open_download(&mut self, path: &Path, among: &[ViewerFile], window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_download(
+        &mut self,
+        path: &Path,
+        among: &[ViewerFile],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !path.exists() {
             return;
         }

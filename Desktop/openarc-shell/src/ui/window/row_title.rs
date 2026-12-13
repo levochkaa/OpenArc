@@ -3,8 +3,8 @@
 //! another character and its end would jump while the row is held.
 
 use gpui::{
-    App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, LayoutId, Pixels, SharedString,
-    ShapedLine, Style, TextRun, TruncateFrom, Window, px, relative,
+    App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, LayoutId, Pixels, ShapedLine, SharedString,
+    Style, TextRun, TruncateFrom, Window, px, relative,
 };
 
 /// The title `text` (its first line), cut with an ellipsis to `width` at the inherited text style's size, then drawn `scale` times as

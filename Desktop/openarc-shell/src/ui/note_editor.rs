@@ -1059,16 +1059,9 @@ impl NoteEditor {
         let remove = if current.is_some() { RemoveButton::Last } else { RemoveButton::Hidden };
         let current = current.unwrap_or_default();
         cx.spawn_in(window, async move |this, cx| {
-            let answer = crate::ui::dialogs::link_prompt(
-                cx,
-                "Link to",
-                &current,
-                "https://",
-                "Add Link",
-                "Remove Link",
-                remove,
-            )
-            .await;
+            let answer =
+                crate::ui::dialogs::link_prompt(cx, "Link to", &current, "https://", "Add Link", "Remove Link", remove)
+                    .await;
             let link = match answer {
                 Some(LinkAnswer::Link(typed)) if typed.is_empty() => return,
                 Some(LinkAnswer::Link(typed)) if typed.contains("://") || typed.starts_with("mailto:") => Some(typed),

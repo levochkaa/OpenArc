@@ -38,9 +38,17 @@ fn items(rows: &[SelectRow]) -> Vec<MenuItem> {
 
 /// Shows `rows` for `page` in the browser window that shows it, at (`x`, `y`) points from the page's top left; `done`
 /// gets the chosen option's id, `None` when the menu closed without one or no window shows the page.
-pub(crate) fn show(page: PageId, x: f32, y: f32, rows: Vec<SelectRow>, done: Box<dyn FnOnce(Option<u32>)>, cx: &mut App) {
+pub(crate) fn show(
+    page: PageId,
+    x: f32,
+    y: f32,
+    rows: Vec<SelectRow>,
+    done: Box<dyn FnOnce(Option<u32>)>,
+    cx: &mut App,
+) {
     let windows = super::windows::browser_windows(cx);
-    let handle = windows.into_iter().find(|handle| handle.read(cx).is_ok_and(|view| view.tabs_by_page.contains_key(&page)));
+    let handle =
+        windows.into_iter().find(|handle| handle.read(cx).is_ok_and(|view| view.tabs_by_page.contains_key(&page)));
     let Some(handle) = handle else {
         done(None);
         return;

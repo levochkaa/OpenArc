@@ -182,7 +182,13 @@ impl Render for TaskManager {
         let black = |alpha: f32| Rgba { r: 0., g: 0., b: 0., a: alpha };
         let background = colors.toolbar;
         let (stripe, selection, header_text, header_line, divider) = if colors.dark {
-            (Rgba { r: 38. / 255., g: 38. / 255., b: 38. / 255., a: 1. }, white(0.1), white(1.), white(0.21), white(0.158))
+            (
+                Rgba { r: 38. / 255., g: 38. / 255., b: 38. / 255., a: 1. },
+                white(0.1),
+                white(1.),
+                white(0.21),
+                white(0.158),
+            )
         } else {
             (black(0.03), black(0.08), black(0.85), black(0.1), black(0.1))
         };
@@ -222,15 +228,7 @@ impl Render for TaskManager {
             .children(titles.into_iter().enumerate().map(|(index, title)| {
                 // The header sets its titles half a point lower than the middle.
                 cell(title, index, header_text, FontWeight::NORMAL, 11.).pt(px(1.)).relative().when(index > 0, |cell| {
-                    cell.child(
-                        div()
-                            .absolute()
-                            .left(px(0.))
-                            .top(px(6.))
-                            .w(px(1.))
-                            .h(px(16.))
-                            .bg(divider),
-                    )
+                    cell.child(div().absolute().left(px(0.)).top(px(6.)).w(px(1.)).h(px(16.)).bg(divider))
                 })
             }));
         let rows = self.rows.iter().enumerate().map(|(index, row)| {
