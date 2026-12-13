@@ -44,29 +44,38 @@ struct BrowserAgentApproval: Codable, Equatable {
         self.ask = ask
     }
 
+    /// Return and Escape both refuse access. Only an explicit choice can grant it.
+    static func approvalAlert(allow: String, once: String? = nil, deny: String) -> BrowserAlert {
+        let alert = BrowserAlert()
+        alert.addButton(withTitle: deny, role: .cancel)
+        if let once { alert.addButton(withTitle: once) }
+        alert.addButton(withTitle: allow)
+        return alert
+    }
+
     /// The question as an alert in front of every app, since the person is usually in their terminal or editor.
     static func askWithAlert(_ caller: BrowserAgentCaller) -> Answer {
         // A copy an automated check runs stays behind the person's apps.
         if BrowserWindowPresentation.current.activatesApplication {
             NSApp.activate(ignoringOtherApps: true)
         }
-        let alert = BrowserAlert()
+        let alert = approvalAlert(
+            allow: BrowserStrings.agentConsentAllow,
+            once: BrowserStrings.agentConsentAllowOnce,
+            deny: BrowserStrings.agentConsentDeny,
+        )
         alert.messageText = BrowserStrings.agentConsentTitle(caller.title)
         alert.informativeText = BrowserStrings.agentConsentDetail
         if let icon = caller.icon {
             alert.icon = icon
         }
-        alert.addButton(withTitle: BrowserStrings.agentConsentAllow)
-        alert.addButton(withTitle: BrowserStrings.agentConsentAllowOnce)
-        alert.addButton(withTitle: BrowserStrings.agentConsentDeny)
-        alert.buttons.last?.keyEquivalent = "\u{1b}"
         let timeout = Timer(timeInterval: answerTimeout, repeats: false) { _ in
             MainActor.assumeIsolated { NSApp.abortModal() }
         }
         RunLoop.main.add(timeout, forMode: .modalPanel)
         defer { timeout.invalidate() }
         switch alert.runModal() {
-        case .alertFirstButtonReturn: return .always
+        case .alertThirdButtonReturn: return .always
         case .alertSecondButtonReturn: return .once
         case .abort: return .unanswered
         default: return .deny

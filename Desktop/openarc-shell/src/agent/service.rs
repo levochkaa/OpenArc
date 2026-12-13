@@ -381,8 +381,19 @@ async fn admit(caller: &Caller, pid: i32, cx: &AsyncApp) -> bool {
     receiver.recv().await.unwrap_or(false)
 }
 
-/// Windows and Linux: the consent question in the shell's own dialog over the front browser window (Allow, Allow
-/// Once, Don't Allow; Escape is Don't Allow). Unanswered after `timeout_seconds`, or with no window to ask over, the
+#[cfg(any(test, not(target_os = "macos")))]
+fn consent_answer(choice: Option<usize>) -> openarc_native::agent::Answer {
+    use openarc_native::agent::Answer;
+    match choice {
+        Some(2) => Answer::Always,
+        Some(1) => Answer::Once,
+        Some(_) => Answer::Deny,
+        None => Answer::Unanswered,
+    }
+}
+
+/// Windows and Linux: the consent question in the shell's own dialog over the front browser window.
+/// Return and Escape both refuse access. Unanswered after `timeout_seconds`, or with no window to ask over, the
 /// request is refused for now, as the Mac's alert times out; the question then stays up for the next request.
 #[cfg(not(target_os = "macos"))]
 fn ask_in_front_window(
@@ -409,20 +420,16 @@ fn ask_in_front_window(
         return;
     };
     let (title, detail) = (title.to_owned(), detail.to_owned());
-    let buttons = buttons.map(str::to_owned);
+    let [allow, once, deny] = buttons;
+    let buttons = [deny, once, allow].map(str::to_owned);
     let ask = {
         let finish = finish.clone();
         move |_: &mut BrowserWindow, window: &mut gpui::Window, cx: &mut gpui::Context<BrowserWindow>| {
             window
                 .spawn(cx, async move |cx| {
                     let labels: Vec<&str> = buttons.iter().map(String::as_str).collect();
-                    let choice = crate::ui::dialogs::choose(cx, &title, &detail, &labels, 2).await;
-                    finish(match choice {
-                        Some(0) => Answer::Always,
-                        Some(1) => Answer::Once,
-                        Some(_) => Answer::Deny,
-                        None => Answer::Unanswered,
-                    });
+                    let choice = crate::ui::dialogs::choose(cx, &title, &detail, &labels, 0).await;
+                    finish(consent_answer(choice));
                 })
                 .detach();
         }
@@ -2237,6 +2244,16 @@ async fn settle(cx: &AsyncApp, tab: &str, page: PageId, url: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn agent_access_requires_an_explicit_choice() {
+        use openarc_native::agent::Answer;
+        assert_eq!(consent_answer(Some(0)), Answer::Deny);
+        assert_eq!(consent_answer(None), Answer::Unanswered);
+        assert_eq!(consent_answer(Some(3)), Answer::Deny);
+        assert_eq!(consent_answer(Some(1)), Answer::Once);
+        assert_eq!(consent_answer(Some(2)), Answer::Always);
+    }
 
     #[test]
     fn an_isolated_copy_serves_a_socket_of_its_own() {

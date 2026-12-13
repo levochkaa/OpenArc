@@ -53,6 +53,17 @@ import Testing
         #expect(try answer(alert, code: 36, characters: "\r") == 0)
     }
 
+    @Test func agentAccessAndSavedSignInRequireAnExplicitChoice() throws {
+        for once in [nil, "Allow Once"] {
+            let alert = BrowserAgentGate.approvalAlert(allow: "Allow", once: once, deny: "Refuse")
+            alert.layout()
+            #expect(alert.buttons.map(\.title) == ["Refuse", once, "Allow"].compactMap(\.self))
+            #expect(try answer(alert, code: 53, characters: "\u{1b}") == 0)
+            #expect(try answer(alert, code: 36, characters: "\r") == 0)
+            #expect(try answer(alert, code: 76, characters: "\u{3}", flags: .numericPad) == 0)
+        }
+    }
+
     @Test func aPromptPutsItsFieldUnderTheTitle() {
         let alert = BrowserAlert()
         alert.messageText = "Rename"

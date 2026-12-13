@@ -167,12 +167,13 @@ NSMenuDelegate, NSUserInterfaceValidations {
             },
             approveSignIn: { username, host in
                 NSApp.activate(ignoringOtherApps: true)
-                let alert = BrowserAlert()
+                let alert = BrowserAgentGate.approvalAlert(
+                    allow: BrowserStrings.agentSignInAllow,
+                    deny: BrowserStrings.agentSignInDeny,
+                )
                 alert.messageText = BrowserStrings.agentSignInPrompt(username: username, host: host)
                 alert.informativeText = BrowserStrings.agentSignInDetail
-                alert.addButton(withTitle: BrowserStrings.agentSignInAllow)
-                alert.addButton(withTitle: BrowserStrings.agentSignInDeny, role: .cancel)
-                return alert.runModal() == .alertFirstButtonReturn
+                return alert.runModal() == .alertSecondButtonReturn
             },
         )
         let gate = agentGate

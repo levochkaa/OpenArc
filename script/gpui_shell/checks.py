@@ -1065,7 +1065,7 @@ def agent_steps(driver: Driver) -> list[Step]:
     return [
         ("agent-off", lambda: driver.command(f"pref-flag {AGENT_ACCESS} 0"), unreachable),
         ("agent-asked", ask, dict(dialog=lambda title: "OpenArc" in (title or ""))),
-        ("agent-allowed", lambda: driver.key("Return"), allowed),
+        ("agent-allowed", lambda: driver.command("dialog-press Allow"), allowed),
         # An action in its tab shows the agent's pill (reading and opening show none).
         ("agent-opened", open_and_act, opened),
         # The page commands, through the engine's DevTools call (on Windows and Linux its table's page_devtools): an

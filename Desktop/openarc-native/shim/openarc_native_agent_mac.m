@@ -144,15 +144,19 @@ void oa_agent_ask(const char* title,
       if (path.length) {
         alert.icon = [NSWorkspace.sharedWorkspace iconForFile:path];
       }
-      // A button without a title is left out; the answer still names the place it had.
-      NSMutableArray<NSNumber*>* places = [NSMutableArray array];
-      [buttons enumerateObjectsUsingBlock:^(NSString* button, NSUInteger place, BOOL* __unused stop) {
-        if (button.length) {
-          [alert addButtonWithTitle:button];
+      // Return and Escape both refuse access. Keep the caller's indices when Allow Once is absent.
+      if (!buttons[2].length) {
+        done(context, 2);
+        return;
+      }
+      [alert addCancelButtonWithTitle:buttons[2]];
+      NSMutableArray<NSNumber*>* places = [NSMutableArray arrayWithObject:@2];
+      for (NSInteger place = 1; place >= 0; --place) {
+        if (buttons[place].length) {
+          [alert addButtonWithTitle:buttons[place]];
           [places addObject:@(place)];
         }
-      }];
-      alert.buttons.lastObject.keyEquivalent = @"\e";
+      }
       NSTimer* timer = [NSTimer timerWithTimeInterval:timeout
                                               repeats:NO
                                                 block:^(NSTimer* __unused fired) {
