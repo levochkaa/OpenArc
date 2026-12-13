@@ -129,14 +129,25 @@ public static class ShellWindow {
     return bitmap;
   }
 
-  // The shell's window and, on top, its other visible windows (pop-ups) where they are. Only the shell's own
-  // windows are drawn, never what else is on the screen.
+  [DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr hwnd, int index);
+
+  // A sibling browser and pop-ups it owns stay out of this picture. A GPUI pop-up can be unowned:
+  // its WS_EX_TOOLWINDOW distinguishes it from the browser's WS_EX_APPWINDOW (gpui_windows/src/window.rs).
+  static bool OtherBrowser(IntPtr window, IntPtr target) {
+    var root = GetAncestor(window, 3);  // GA_ROOTOWNER
+    if (root == target || root == IntPtr.Zero) return false;
+    var name = new System.Text.StringBuilder(64); GetClassName(root, name, 64);
+    return name.ToString() == "Zed::Window" && (GetWindowLongW(root, -20) & 0x40000) != 0;  // GWL_EXSTYLE, WS_EX_APPWINDOW
+  }
+
+  // The shell's window and its pop-ups, never what else is on the screen.
   public static void Capture(IntPtr hwnd, string path) {
     uint pid; GetWindowThreadProcessId(hwnd, out pid);
     var others = new System.Collections.Generic.List<IntPtr>();
     EnumWindows((window, data) => {
       uint owner; GetWindowThreadProcessId(window, out owner);
-      if (owner == pid && window != hwnd && IsWindowVisible(window)) others.Add(window);
+      if (owner == pid && window != hwnd && IsWindowVisible(window) && !OtherBrowser(window, hwnd))
+        others.Add(window);
       return true;
     }, IntPtr.Zero);
     others.Reverse();  // bottom first
