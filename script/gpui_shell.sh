@@ -133,7 +133,7 @@ UNIVERSAL_LIBRARY_DIR="$DESKTOP_DIR/target/universal"
 # (Desktop/openarc-update/build.rs, the Windows program's resources); without it a build there reports 0.0.0.
 SYNC_PATHS=(project.yml Desktop ThirdParty/gpui Core Sources/Shared Sources/Browser/ChromeEngine/BrowserChromeEngine.h
   Support/ChatAgent/extensions/openarc-chat.ts
-  Sources/Browser/LadybirdEngine/BrowserLadybirdEngine.h
+  Sources/Browser/BrowserPageHistory.h Sources/Browser/LadybirdEngine/BrowserLadybirdEngine.h
   Sources/Browser/Resources/OpenArcPageTools.js Sources/Browser/Resources/OpenArcJSONViewer.js
   Sources/Browser/Resources/en.lproj/Localizable.strings
   Sources/BrowseriOS/Resources/Reader/Readability.js Sources/BrowseriOS/Resources/Reader/Readability-readerable.js
