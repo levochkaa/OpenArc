@@ -11,6 +11,49 @@ use crate::sync::text::canonical;
 
 pub const MAXIMUM_PANES: usize = 4;
 
+/// Where the command adds a pane relative to the focused page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum CoreSplitInsertion {
+    End,
+    Before,
+    After,
+}
+
+/// The focused blank pane and, when starting without a page, where the other pane will go
+/// relative to the first page. Neither placeholder belongs to the session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct CoreSplitPrompt {
+    pub placeholder_index: u32,
+    pub other_pane: Option<CoreSplitInsertion>,
+}
+
+#[uniffi::export(name = "core_split_prompt")]
+pub fn split_prompt(
+    pane_count: u32,
+    focused_index: u32,
+    insertion: CoreSplitInsertion,
+    empty_space: bool,
+) -> Option<CoreSplitPrompt> {
+    use CoreSplitInsertion::*;
+    if pane_count == 0 {
+        // Add Split View needs an anchor. Only a direction can start a pair in an empty Space.
+        return match insertion {
+            Before if empty_space => Some(CoreSplitPrompt { placeholder_index: 0, other_pane: Some(After) }),
+            After if empty_space => Some(CoreSplitPrompt { placeholder_index: 1, other_pane: Some(Before) }),
+            _ => None,
+        };
+    }
+    if pane_count as usize >= MAXIMUM_PANES || focused_index >= pane_count {
+        return None;
+    }
+    let placeholder_index = match insertion {
+        End => pane_count,
+        Before => focused_index,
+        After => focused_index + 1,
+    };
+    Some(CoreSplitPrompt { placeholder_index, other_pane: None })
+}
+
 /// What the rules read of a tab.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct CoreSplitTab {
@@ -228,6 +271,32 @@ mod tests {
 
     use super::*;
     use crate::sync::model::CoreTabSplitOrientation;
+
+    #[test]
+    fn empty_space_prompts_for_two_pages_in_pane_order() {
+        use CoreSplitInsertion::*;
+        for (direction, first, second) in [(Before, 0, After), (After, 1, Before)] {
+            assert_eq!(split_prompt(0, 0, direction, false), None);
+            let prompt = split_prompt(0, 0, direction, true).unwrap();
+            assert_eq!(prompt.placeholder_index, first);
+            let next = split_prompt(1, 0, prompt.other_pane.unwrap(), false).unwrap();
+            assert_eq!(prompt.other_pane, Some(second));
+            assert_eq!(next.placeholder_index, 1 - first);
+            assert_eq!(next.other_pane, None);
+        }
+        assert_eq!(split_prompt(0, 0, End, true), None);
+    }
+
+    #[test]
+    fn existing_split_prompts_beside_focus_or_at_end_until_full() {
+        use CoreSplitInsertion::*;
+        for (direction, index) in [(Before, 1), (After, 2), (End, 3)] {
+            let prompt = split_prompt(3, 1, direction, false).unwrap();
+            assert_eq!(prompt, CoreSplitPrompt { placeholder_index: index, other_pane: None });
+            assert_eq!(split_prompt(4, 1, direction, true), None);
+            assert_eq!(split_prompt(2, 2, direction, false), None);
+        }
+    }
 
     fn group(value: &Value) -> CoreTabSplitGroup {
         CoreTabSplitGroup {

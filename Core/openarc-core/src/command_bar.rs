@@ -904,31 +904,37 @@ mod tests {
             ("addBottomSplit", "Add Bottom Split"),
         ];
         for (native, order) in [(true, [3, 0, 2, 1]), (false, [0, 1, 2, 3])] {
-            let mut local = vec![command("New Note in Split View"), command("Add Split View")];
-            for i in order {
-                let (id, title) = directions[i];
-                local.push(CoreCommandSuggestion {
-                    command_id: native.then(|| id.to_owned()),
-                    resolved_url: if native { String::new() } else { format!("openarc-command:{id}") },
-                    ..command(title)
-                });
-            }
-            let input = CoreCommandBarInput {
+            let action = |id: &str, title: &str| CoreCommandSuggestion {
+                command_id: native.then(|| id.to_owned()),
+                resolved_url: if native { String::new() } else { format!("openarc-command:{id}") },
+                ..command(title)
+            };
+            let mut input = CoreCommandBarInput {
                 query: "split".into(),
                 field: "split".into(),
                 completion_removed: false,
-                local,
+                local: order.map(|i| action(directions[i].0, directions[i].1)).to_vec(),
                 primary: Some(CoreCommandSuggestion { kind: CoreCommandSuggestionKind::Search, ..command("split") }),
                 ai_search: None,
                 remote: vec![],
             };
-            let rows = assemble(&input);
-            assert_eq!(rows[0].source, Primary);
-            for (row, (_, title)) in rows[1..5].iter().zip(directions) {
-                let Local { index } = row.source else { panic!("expected a direction") };
-                assert_eq!(input.local[index as usize].display_text, title);
+            for has_page in [false, true] {
+                if has_page {
+                    input.local.insert(0, action("newNoteInSplitView", "New Note in Split View"));
+                    input.local.insert(1, action("addSplitView", "Add Split View"));
+                }
+                let rows = assemble(&input);
+                if has_page {
+                    assert_eq!(rows[0].source, Local { index: 1 });
+                }
+                let search = usize::from(has_page);
+                assert_eq!(rows[search].source, Primary);
+                for (row, (_, title)) in rows[search + 1..search + 5].iter().zip(directions) {
+                    let Local { index } = row.source else { panic!("expected a direction") };
+                    assert_eq!(input.local[index as usize].display_text, title);
+                }
+                assert_eq!(rows.len(), if has_page { 7 } else { 5 });
             }
-            assert_eq!(rows.len(), 7);
         }
     }
 
