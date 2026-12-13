@@ -812,7 +812,7 @@ BOOL CloseChromePageRunningUnloadHandlers(const TabRecord &record) {
              frameURLString:(NSString *)frameURLString
                   mainFrame:(BOOL)mainFrame
                    forTabID:(NSString *)tabID;
-- (nullable NSString *)peekProfileCachePathForSessionID:(int)sessionID;
+- (BOOL)canOpenTabFromPeekPage:(id)page sessionID:(int)sessionID;
 - (nullable id<BrowserChromePage>)chromePageForCredentialTabID:(NSString *)tabID;
 - (void)startChromePeekPageForSession:(BrowserPeekSession *)session
                             sessionID:(int)sessionID
@@ -1290,7 +1290,10 @@ NSArray<NSDictionary<NSString *, id> *> *PageContextMenuItems(NSDictionary<NSStr
 }
 
 - (void)webKitPage:(id)page openURLStringInNewTab:(NSString *)urlString inBackground:(BOOL)inBackground {
-  [_controller createTabWithURLString:urlString makeActive:!inBackground];
+  BrowserTabController *controller = _controller;
+  if ([controller canOpenTabFromPeekPage:page sessionID:_sessionID]) {
+    [controller createTabWithURLString:urlString makeActive:!inBackground];
+  }
 }
 
 - (void)webKitPageDidRequestClose:(id)page {
@@ -1319,13 +1322,13 @@ NSArray<NSDictionary<NSString *, id> *> *PageContextMenuItems(NSDictionary<NSStr
 
 - (void)chromePage:(id)page didOpenPage:(id<BrowserPeerPage>)opened inBackground:(BOOL)inBackground {
   BrowserTabController *controller = _controller;
-  if (controller == nil) {
+  if (![controller canOpenTabFromPeekPage:page sessionID:_sessionID]) {
     [opened close];
     return;
   }
   [controller adoptOpenedChromePage:opened
                         openerTabID:nil
-                   profileCachePath:[controller peekProfileCachePathForSessionID:_sessionID]
+                   profileCachePath:controller.profileCachePathForNewTabs
                        inBackground:inBackground];
 }
 
@@ -5044,8 +5047,16 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   }
 }
 
-- (nullable NSString *)peekProfileCachePathForSessionID:(int)sessionID {
-  return _peekSessions[@(sessionID)].profileCachePath ?: _profileCachePath;
+/// The engine keeps the opener's profile, but a new tab belongs to the selected Space.
+/// Only attach a live panel's child when these describe the same profile.
+- (BOOL)canOpenTabFromPeekPage:(id)page sessionID:(int)sessionID {
+  BrowserPeekSession *session = _peekSessions[@(sessionID)];
+  if (session == nil || session.closing || session.hiddenWithTab || session.chromePage != page) {
+    return NO;
+  }
+  NSString *source = session.profileCachePath ?: _profileCachePath;
+  NSString *target = self.profileCachePathForNewTabs ?: _profileCachePath;
+  return source == target || [source isEqualToString:target];
 }
 
 /// Close, Escape, Command-W or a click behind: the window can reopen it.
