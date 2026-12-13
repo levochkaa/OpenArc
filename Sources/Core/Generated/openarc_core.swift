@@ -25016,6 +25016,10 @@ public struct CoreTabArchiveGroup: Equatable, Hashable {
      * Its tabs in session order: pinned ones with their folders and ranks, and a Space's Today tabs.
      */
     public var tabs: [CoreTabSnapshot]
+    /**
+     * Local Split Views wholly inside the deleted container. Absent in older entries.
+     */
+    public var splitGroups: [CoreTabSplitGroup]?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -25028,7 +25032,10 @@ public struct CoreTabArchiveGroup: Equatable, Hashable {
          */folders: [CoreFolderSnapshot], 
         /**
          * Its tabs in session order: pinned ones with their folders and ranks, and a Space's Today tabs.
-         */tabs: [CoreTabSnapshot]) {
+         */tabs: [CoreTabSnapshot], 
+        /**
+         * Local Split Views wholly inside the deleted container. Absent in older entries.
+         */splitGroups: [CoreTabSplitGroup]? = nil) {
         self.kind = kind
         self.title = title
         self.systemImageName = systemImageName
@@ -25036,6 +25043,7 @@ public struct CoreTabArchiveGroup: Equatable, Hashable {
         self.spaceIndex = spaceIndex
         self.folders = folders
         self.tabs = tabs
+        self.splitGroups = splitGroups
     }
 
     
@@ -25060,7 +25068,8 @@ public struct FfiConverterTypeCoreTabArchiveGroup: FfiConverterRustBuffer {
                 space: FfiConverterOptionTypeCoreSpaceSnapshot.read(from: &buf), 
                 spaceIndex: FfiConverterOptionUInt32.read(from: &buf), 
                 folders: FfiConverterSequenceTypeCoreFolderSnapshot.read(from: &buf), 
-                tabs: FfiConverterSequenceTypeCoreTabSnapshot.read(from: &buf)
+                tabs: FfiConverterSequenceTypeCoreTabSnapshot.read(from: &buf), 
+                splitGroups: FfiConverterOptionSequenceTypeCoreTabSplitGroup.read(from: &buf)
         )
     }
 
@@ -25072,6 +25081,7 @@ public struct FfiConverterTypeCoreTabArchiveGroup: FfiConverterRustBuffer {
         FfiConverterOptionUInt32.write(value.spaceIndex, into: &buf)
         FfiConverterSequenceTypeCoreFolderSnapshot.write(value.folders, into: &buf)
         FfiConverterSequenceTypeCoreTabSnapshot.write(value.tabs, into: &buf)
+        FfiConverterOptionSequenceTypeCoreTabSplitGroup.write(value.splitGroups, into: &buf)
     }
 }
 
@@ -25098,13 +25108,23 @@ public struct CoreTabArchiveGroupRestore: Equatable, Hashable {
     public var space: CoreSpaceSnapshot?
     public var folders: [CoreFolderSnapshot]
     public var tabs: [CoreTabSnapshot]
+    public var splitGroups: [CoreTabSplitGroup]
+    /**
+     * When the first Today row is a split, show its remembered pane on opening the restored Space.
+     */
+    public var focusedTodayTabId: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(space: CoreSpaceSnapshot?, folders: [CoreFolderSnapshot], tabs: [CoreTabSnapshot]) {
+    public init(space: CoreSpaceSnapshot?, folders: [CoreFolderSnapshot], tabs: [CoreTabSnapshot], splitGroups: [CoreTabSplitGroup], 
+        /**
+         * When the first Today row is a split, show its remembered pane on opening the restored Space.
+         */focusedTodayTabId: String?) {
         self.space = space
         self.folders = folders
         self.tabs = tabs
+        self.splitGroups = splitGroups
+        self.focusedTodayTabId = focusedTodayTabId
     }
 
     
@@ -25125,7 +25145,9 @@ public struct FfiConverterTypeCoreTabArchiveGroupRestore: FfiConverterRustBuffer
             try CoreTabArchiveGroupRestore(
                 space: FfiConverterOptionTypeCoreSpaceSnapshot.read(from: &buf), 
                 folders: FfiConverterSequenceTypeCoreFolderSnapshot.read(from: &buf), 
-                tabs: FfiConverterSequenceTypeCoreTabSnapshot.read(from: &buf)
+                tabs: FfiConverterSequenceTypeCoreTabSnapshot.read(from: &buf), 
+                splitGroups: FfiConverterSequenceTypeCoreTabSplitGroup.read(from: &buf), 
+                focusedTodayTabId: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -25133,6 +25155,8 @@ public struct FfiConverterTypeCoreTabArchiveGroupRestore: FfiConverterRustBuffer
         FfiConverterOptionTypeCoreSpaceSnapshot.write(value.space, into: &buf)
         FfiConverterSequenceTypeCoreFolderSnapshot.write(value.folders, into: &buf)
         FfiConverterSequenceTypeCoreTabSnapshot.write(value.tabs, into: &buf)
+        FfiConverterSequenceTypeCoreTabSplitGroup.write(value.splitGroups, into: &buf)
+        FfiConverterOptionString.write(value.focusedTodayTabId, into: &buf)
     }
 }
 
@@ -46712,6 +46736,17 @@ public func coreConfigWithTheme(configJson: String, name: String?)throws  -> Str
 })
 }
 /**
+ * When browsing Spaces, reserve rows for search and Ask, and let the destinations use the rest.
+ */
+public func coreCommandBarActionLimit(query: String) -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_command_bar_action_limit(
+        FfiConverterString.lower(query),uniffiCallStatus
+    )
+})
+}
+/**
  * Selection survives a refresh by target, not by the temporary slot in the current list.
  */
 public func coreCommandBarNamedActionIdentity(action: CoreNamedAction) -> String  {
@@ -51729,8 +51764,8 @@ public func coreTabArchiveGroupEntry(snapshot: CoreSessionSnapshot, kind: CoreTa
 }
 /**
  * Restore or Undo of a deleted Space or folder. `fresh_ids` gives new ids in order: the Space's (a Space only),
- * then one per folder, then one per tab. A Space comes back as itself; a folder comes back in `space_id`, inside
- * `parent_folder_id` when that is given, else at the Space's top level. Folders and tabs keep their order, ranks
+ * then one per folder, one per tab and one per split. A Space comes back as itself. A folder comes back in
+ * `space_id`, inside `parent_folder_id` if given, else at the top level. Folders and tabs keep their order, ranks
  * and titles; Today tabs come back as just used, so they are not archived again at once. `None` without enough
  * ids, or for a folder without a Space to go to.
  */
@@ -53567,6 +53602,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_config_with_theme() != 17816) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_command_bar_action_limit() != 60637) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_command_bar_named_action_identity() != 57505) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -54929,7 +54967,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_tab_archive_group_entry() != 52228) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_tab_archive_group_restore() != 15314) {
+    if (uniffi_openarc_core_checksum_func_core_tab_archive_group_restore() != 42024) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_tab_split_valid_fractions() != 24574) {
