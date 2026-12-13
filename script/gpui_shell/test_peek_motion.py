@@ -131,6 +131,7 @@ class PeekMotionTests(unittest.TestCase):
         folder.mkdir()
         for name, color, page in (("peek-second-closed", "blue", "#e8822a"),
                                   ("peek-restored-closed", "blue", "#e8822a"),
+                                  ("peek-from-page-closed", "green", "#d8e4f0"),
                                   ("peek-closed", "green", "#d8e4f0")):
             card = runner.PEEK_COLORS[color]
 

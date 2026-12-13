@@ -4471,6 +4471,11 @@ PEEK_STEPS: list[dict] = [
     {"name": "peek-card-zoom-reset", "peek": "keys", "keys": ["cmd", "0"], "front": True, "record": 0.6,
      "settle": 5.5, "pointer": True, "zoom": (125, 100)},
     {"name": "peek-closed", "peek": "keys", "keys": ["escape"], "record": 1.0, "settle": 1.0, "no_card": True},
+    # The native page now has the keyboard. Restore must still reach its browser window.
+    {"name": "peek-restore-from-page", "peek": "keys", "keys": ["cmd", "shift", "t"], "post_gpui": True,
+     "record": 1.0, "settle": 1.5, "card_color": "green", "reopen": True},
+    {"name": "peek-from-page-closed", "peek": "keys", "keys": ["escape"], "record": 1.0, "settle": 1.0,
+     "no_card": True},
     {"name": "peek-page-back", "keys": ["cmd", "["], "settle": 1.5},
 ]
 SCENARIO.extend(PEEK_STEPS)
@@ -6243,7 +6248,7 @@ def analyse_motion(name: str, frames_dir: Path, copies: tuple[Copy, Copy], sent:
             if "zoom" in peek:
                 check_peek_zoom(facts, peek["zoom"], copy.peek_label_width, times, widths)
             # In background GPUI the first Escape dismisses Find and can leave the card open.
-            if name in ("peek-closed", "peek-second-closed", "peek-restored-closed") or (
+            if name in ("peek-closed", "peek-from-page-closed", "peek-second-closed", "peek-restored-closed") or (
                     name == "peek-find-closed" and (FRONT_ALLOWED or not copy.gpui)):
                 check_peek_closing(facts, files, before, name in ("peek-second-closed", "peek-restored-closed"))
             if color := peek.get("card_color"):

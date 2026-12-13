@@ -191,6 +191,8 @@ fn reserve_shortcuts(view: &NativeView) {
     view.reserve_action::<NewTab>();
     view.reserve_action::<OpenLocation>();
     view.reserve_action::<CloseTab>();
+    // After Peek closes, the underlying page gets the next key, including Restore.
+    view.reserve_action::<menu_commands::RestoreLastClosedTab>();
     view.reserve_action::<Reload>();
     view.reserve_action::<GoBack>();
     view.reserve_action::<GoForward>();
@@ -214,7 +216,6 @@ fn reserve_shortcuts(view: &NativeView) {
     crate::ui::zoom::reserve(view);
     // Windows: the keys other browsers keep from pages there too (`standard_keys`).
     if cfg!(target_os = "windows") {
-        view.reserve_action::<menu_commands::RestoreLastClosedTab>();
         view.reserve_action::<windows::NewWindow>();
         view.reserve_action::<windows::NewIncognitoWindow>();
     }
