@@ -353,6 +353,11 @@ impl SiteControlsHost for WebApp {
         self.shown().map(|page| page.id)
     }
 
+    fn site_profile(&self) -> Option<String> {
+        // The installed app opens its pages in its own data directory's default store.
+        Some(crate::profiles::WINDOW_PROFILE.to_owned())
+    }
+
     fn site_snapshot(&self, window: &Window) -> Snapshot {
         let url = self.site_url().unwrap_or_default();
         let web = url.starts_with("http://") || url.starts_with("https://");
@@ -410,7 +415,7 @@ impl SiteControlsHost for WebApp {
             lit,
             tiles,
             boosts,
-            settings: panel::site_setting_rows(self.engine.as_ref(), self.site_page(), &url),
+            settings: panel::site_setting_rows(self, &url),
             security: openarc_core::web::security::page_security(url, level),
             can_open_more: self.site_page().is_some(),
             dark: Theme::for_window(window).dark,

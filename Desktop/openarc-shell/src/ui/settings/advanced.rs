@@ -123,7 +123,12 @@ pub(super) fn render(
             colors,
         )
         .into_any_element(),
-        controls::section(t("browser.settings.site_permissions"), site_permissions(colors), colors).into_any_element(),
+        controls::section(
+            t("browser.settings.site_permissions"),
+            site_permissions(&view.window_profile, colors),
+            colors,
+        )
+        .into_any_element(),
         controls::section(t("browser.settings.performance"), performance, colors).into_any_element(),
         controls::section(
             t("browser.settings.boosts"),
@@ -424,13 +429,13 @@ pub(crate) fn short_date(seconds_since_epoch: f64) -> String {
 }
 
 /// The window profile's remembered camera and microphone answers, one row per site with Forget.
-fn site_permissions(colors: &Colors) -> Vec<AnyElement> {
+fn site_permissions(profile: &str, colors: &Colors) -> Vec<AnyElement> {
     use openarc_core::site_permissions::CoreSitePermissionKind;
     let decisions: Vec<_> = prefs::data(key::SITE_PERMISSIONS)
         .map(|data| openarc_core::preferences::site_permission_decisions_read(data.into()))
         .unwrap_or_default()
         .into_iter()
-        .filter(|decision| decision.profile_id == crate::profiles::WINDOW_PROFILE)
+        .filter(|decision| decision.profile_id == profile)
         .collect();
     let mut rows = vec![controls::note(t("browser.settings.site_permissions.detail"), colors)];
     let mut origins: Vec<String> = Vec::new();
@@ -463,19 +468,17 @@ fn site_permissions(colors: &Colors) -> Vec<AnyElement> {
         .collect::<Vec<_>>()
         .join(", ");
         let host = origin.split_once("://").map_or(origin.as_str(), |(_, host)| host).to_owned();
-        let forgotten = origin.clone();
+        let profile = profile.to_owned();
         let forget = controls::button(
             "browser.settings.site-permissions.forget",
             t("browser.settings.site_permissions.forget"),
             true,
             colors,
             move |_, cx| {
-                let mut decisions = prefs::data(key::SITE_PERMISSIONS)
+                let decisions = prefs::data(key::SITE_PERMISSIONS)
                     .map(|data| openarc_core::preferences::site_permission_decisions_read(data.into()))
                     .unwrap_or_default();
-                decisions.retain(|decision| {
-                    !(decision.origin == forgotten && decision.profile_id == crate::profiles::WINDOW_PROFILE)
-                });
+                let decisions = openarc_core::site_permissions::forgetting(decisions, profile.clone(), origin.clone());
                 let data = openarc_core::preferences::site_permission_decisions_write(decisions);
                 prefs::set_data(key::SITE_PERMISSIONS, Some(&data));
                 refresh(cx);

@@ -191,7 +191,9 @@ impl BrowserWindow {
                     .collect::<Vec<_>>()
                     .join("\n")
             }
-            "extension-action" => crate::profiles::directory(crate::profiles::WINDOW_PROFILE)
+            "extension-action" => (!self.is_incognito())
+                .then(|| self.session.shown_page_profile())
+                .and_then(|directory| crate::profiles::directory(&directory))
                 .and_then(|profile| self.engine.run_extension_action(&profile, argument))
                 .unwrap_or_else(|| "error: no answer".to_owned()),
             "open-extension" => {
@@ -556,7 +558,7 @@ impl BrowserWindow {
             "devtools-frame" => self.docked_devtools_frame(window),
             "site-settings" => {
                 let url = self.session.shown_tab().map(|tab| tab.url().to_owned()).unwrap_or_default();
-                super::site_controls::site_setting_rows(self.engine.as_ref(), self.shown_page_id(), &url)
+                super::site_controls::site_setting_rows(self, &url)
                     .iter()
                     .map(|(kind, value)| format!("{} {value:?}", kind.name()).to_lowercase())
                     .collect::<Vec<_>>()
@@ -575,13 +577,7 @@ impl BrowserWindow {
                 match (kind, value) {
                     (Some(kind), Some(value)) => {
                         let url = self.session.shown_tab().map(|tab| tab.url().to_owned()).unwrap_or_default();
-                        super::site_controls::set_site_setting(
-                            self.engine.as_ref(),
-                            self.shown_page_id(),
-                            kind,
-                            value,
-                            &url,
-                        );
+                        super::site_controls::set_site_setting(self, kind, value, &url);
                         "ok".to_owned()
                     }
                     _ => format!("error: no setting {argument:?}"),
@@ -699,6 +695,9 @@ impl BrowserWindow {
                     return format!("error: chrome, webkit or ladybird, not {argument}");
                 };
                 let Some(engines) = crate::engine::engines() else { return "error: no engines".to_owned() };
+                if !crate::ui::window::windows::can_switch_engine(kind, cx) {
+                    return "error: engine does not support the open profiles".to_owned();
+                }
                 switching::set_preferred_engine(kind);
                 let target = switching::preferred_engine(&switching::EnginePrefs::read(), engines.available());
                 let live = switching::runs_live(engines.launch_kind(), target, engines.available());

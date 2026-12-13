@@ -13,6 +13,7 @@ use gpui::{
     prelude::*, px, size, svg,
 };
 use openarc_core::site_controls::{self as rules, SiteSettingKind, SiteSettingValue, SiteSettingsInput};
+use openarc_core::site_permissions::{CoreSitePermissionDecision, CoreSitePermissionKind};
 use openarc_core::web::security::CorePageSecurity;
 
 use super::{
@@ -852,6 +853,8 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
     fn site_url(&self) -> Option<String>;
     /// The engine's page in use, once it has one.
     fn site_page(&self) -> Option<PageId>;
+    /// Which profile remembers this page's permission decisions. None for private browsing.
+    fn site_profile(&self) -> Option<String>;
     /// What the panel shows now.
     fn site_snapshot(&self, window: &Window) -> Snapshot;
     /// The card's top left in the window, and where its arrow's tip is from the card's leading edge.
@@ -1022,11 +1025,20 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
             .collect();
         menu.push(MenuItem::separator());
         menu.push(MenuItem::new("All Site Settings…", true));
+        let page = self.site_page();
+        let profile = self.site_profile();
         cx.spawn_in(window, async move |this, cx| {
             let Some(chosen) = anchor.show(cx, position, &menu).await else { return };
             this.update_in(cx, |this, window, cx| {
+                // A menu left open over a tab switch must not change another profile's answer.
+                if this.site_page() != page
+                    || this.site_profile() != profile
+                    || this.site_url().as_deref() != Some(url.as_str())
+                {
+                    return;
+                }
                 if let Some(&value) = choices.get(chosen) {
-                    set_site_setting(this.site_engine().as_ref(), this.site_page(), kind, value, &url);
+                    set_site_setting(this, kind, value, &url);
                     if kind == SiteSettingKind::SidebarPreview {
                         cx.defer(|cx| {
                             for handle in super::windows::handles(cx) {
@@ -1099,29 +1111,19 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
 }
 
 /// The site's own settings, as the Mac app's `siteSettingRows(forURLString:)` lists them.
-pub(crate) fn site_setting_rows(
-    engine: &dyn PageEngine,
-    page: Option<PageId>,
-    url: &str,
-) -> Vec<(SiteSettingKind, SiteSettingValue)> {
+pub(crate) fn site_setting_rows(host: &impl SiteControlsHost, url: &str) -> Vec<(SiteSettingKind, SiteSettingValue)> {
+    let page = host.site_page();
+    let engine = host.site_engine();
+    let engine = engine.as_ref();
+    let profile = host.site_profile();
     let Some(origin) = openarc_core::site_permissions::origin(url.to_owned()).filter(|o| o.starts_with("http")) else {
         return Vec::new();
     };
     let developer_host = rules::developer_mode_host(url);
     let blocking = content_blocking();
     let blocks = blocking.blocks_ads || blocking.blocks_trackers || blocking.blocks_cookie_banners;
-    let decisions = permission_decisions();
-    let remembered = |kind: openarc_core::site_permissions::CoreSitePermissionKind| {
-        decisions
-            .iter()
-            .rev()
-            .find(|decision| {
-                decision.origin == origin
-                    && decision.kind == kind
-                    && decision.profile_id == crate::profiles::WINDOW_PROFILE
-            })
-            .map(|decision| decision.allowed)
-    };
+    let decisions = profile.as_ref().map(|_| permission_decisions()).unwrap_or_default();
+    let remembered = |kind| media_answer(&decisions, profile.as_deref(), &origin, kind);
     let engine_values = page
         .map(|page| {
             SiteSettingKind::ALL
@@ -1176,13 +1178,13 @@ fn engine_media_value(
 
 /// Changes one of the site's settings, as the Mac app's `setSiteSetting(_:value:forURLString:)`.
 pub(crate) fn set_site_setting(
-    engine: &dyn PageEngine,
-    page: Option<PageId>,
+    host: &impl SiteControlsHost,
     kind: SiteSettingKind,
     value: SiteSettingValue,
     url: &str,
 ) {
-    use openarc_core::site_permissions::{CoreSitePermissionDecision, CoreSitePermissionKind};
+    let page = host.site_page();
+    let engine = host.site_engine();
     match kind {
         SiteSettingKind::ContentBlocking => {
             let settings = openarc_core::content_blocking::content_blocking_set_allowed(
@@ -1216,19 +1218,8 @@ pub(crate) fn set_site_setting(
             } else {
                 CoreSitePermissionKind::Microphone
             };
-            let profile = crate::profiles::WINDOW_PROFILE;
-            let mut decisions: Vec<CoreSitePermissionDecision> = permission_decisions()
-                .into_iter()
-                .filter(|d| !(d.profile_id == profile && d.origin == origin && d.kind == permission))
-                .collect();
-            if matches!(value, SiteSettingValue::Allow | SiteSettingValue::Block) {
-                decisions.push(CoreSitePermissionDecision {
-                    profile_id: profile.to_owned(),
-                    origin,
-                    kind: permission,
-                    allowed: value == SiteSettingValue::Allow,
-                });
-            }
+            let Some(profile) = host.site_profile() else { return };
+            let decisions = change_media_answer(permission_decisions(), profile, origin, permission, value);
             let data = openarc_core::preferences::site_permission_decisions_write(decisions);
             openarc_native::set_defaults_data(PERMISSION_DECISIONS, Some(&data));
         }
@@ -1322,7 +1313,37 @@ fn developer_mode_hosts() -> openarc_core::preferences::CoreDeveloperModeHosts {
         .unwrap_or_default()
 }
 
-fn permission_decisions() -> Vec<openarc_core::site_permissions::CoreSitePermissionDecision> {
+fn media_answer(
+    decisions: &[CoreSitePermissionDecision],
+    profile: Option<&str>,
+    origin: &str,
+    kind: CoreSitePermissionKind,
+) -> Option<bool> {
+    let profile = profile?;
+    decisions.iter().rev().find(|d| d.profile_id == profile && d.origin == origin && d.kind == kind).map(|d| d.allowed)
+}
+
+fn change_media_answer(
+    mut decisions: Vec<CoreSitePermissionDecision>,
+    profile: String,
+    origin: String,
+    kind: CoreSitePermissionKind,
+    value: SiteSettingValue,
+) -> Vec<CoreSitePermissionDecision> {
+    if matches!(value, SiteSettingValue::Allow | SiteSettingValue::Block) {
+        return openarc_core::site_permissions::recording(
+            value == SiteSettingValue::Allow,
+            origin,
+            vec![kind],
+            profile,
+            decisions,
+        );
+    }
+    decisions.retain(|d| !(d.profile_id == profile && d.origin == origin && d.kind == kind));
+    decisions
+}
+
+fn permission_decisions() -> Vec<CoreSitePermissionDecision> {
     openarc_native::defaults_data(PERMISSION_DECISIONS)
         .map(|data| openarc_core::preferences::site_permission_decisions_read(data.into()))
         .unwrap_or_default()
@@ -1502,6 +1523,10 @@ impl SiteControlsHost for BrowserWindow {
         self.shown_page()
     }
 
+    fn site_profile(&self) -> Option<String> {
+        (!self.is_incognito()).then(|| self.session.shown_page_profile())
+    }
+
     /// The popover's place: its card centered under the site button, the arrow's tip below it, kept in the window.
     fn site_controls_place(&self, height: f32, window: &Window, cx: &gpui::App) -> (gpui::Point<Pixels>, f32) {
         let viewport = window.viewport_size();
@@ -1593,7 +1618,7 @@ impl SiteControlsHost for BrowserWindow {
             lit,
             tiles,
             boosts,
-            settings: site_setting_rows(self.engine.as_ref(), self.shown_page(), &url),
+            settings: site_setting_rows(self, &url),
             security,
             can_open_more: tab.is_some(),
             dark: Theme::for_window(window).dark,
@@ -1694,8 +1719,25 @@ impl SiteControlsHost for BrowserWindow {
 
 #[cfg(test)]
 mod tests {
-    use super::SiteControlsState;
+    use super::{SiteControlsState, change_media_answer, media_answer};
+    use openarc_core::site_controls::SiteSettingValue::{Allow, Ask, Block};
+    use openarc_core::site_permissions::CoreSitePermissionKind::{Camera, Microphone};
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn changing_one_media_answer_keeps_the_other_profile_and_permission() {
+        let origin = "https://example.org";
+        let decisions = change_media_answer(vec![], "Default".into(), origin.into(), Camera, Block);
+        let decisions = change_media_answer(decisions, "Profile 1".into(), origin.into(), Camera, Allow);
+        let decisions = change_media_answer(decisions, "Profile 1".into(), origin.into(), Microphone, Block);
+        assert_eq!(media_answer(&decisions, Some("Default"), origin, Camera), Some(false));
+        assert_eq!(media_answer(&decisions, Some("Profile 1"), origin, Camera), Some(true));
+        assert_eq!(media_answer(&decisions, None, origin, Camera), None);
+        let decisions = change_media_answer(decisions, "Profile 1".into(), origin.into(), Camera, Ask);
+        assert_eq!(media_answer(&decisions, Some("Profile 1"), origin, Camera), None);
+        assert_eq!(media_answer(&decisions, Some("Profile 1"), origin, Microphone), Some(false));
+        assert_eq!(media_answer(&decisions, Some("Default"), origin, Camera), Some(false));
+    }
 
     #[test]
     fn the_button_press_that_dismissed_it_counts_once() {
