@@ -1917,18 +1917,8 @@ NSMenuDelegate, NSUserInterfaceValidations {
     }
 
     private func presentSmallWindowSearch(in panel: BrowserPeekPanel, initialQuery: String = "") -> Bool {
-        guard
-            panel.isStandalone,
-            let chromeModel = activeProfileWindowSession?.chromeModel ?? profileWindowSessions.first?.chromeModel
-        else {
-            return false
-        }
-        panel.presentSearch(
-            model: chromeModel.makeLittleWindowSearchModel(profile: panel.searchProfile) { [weak panel] urlString in
-                panel?.onNavigate?(urlString)
-            },
-            initialQuery: initialQuery,
-        )
+        guard panel.isStandalone else { return false }
+        panel.presentSearch(model: panel.makeSearchModel(), initialQuery: initialQuery)
         return true
     }
 

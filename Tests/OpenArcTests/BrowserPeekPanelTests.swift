@@ -354,6 +354,42 @@ import Testing
         #expect(closes == 1)
     }
 
+    @Test func smallWindowSearchUsesOnlyItsOwningBrowserAndProfile() throws {
+        let regular = SidebarDragFixture(pinned: [], temporary: ["regular"])
+        let incognito = SidebarDragFixture(windowMode: .incognito)
+        let panel = BrowserPeekPanel.presentStandalone()
+        defer { panel.dismiss() }
+        let configure = try #require(regular.driver.configureSmallWindow)
+        configure(panel)
+        let home = panel.makeSearchModel()
+        home.present()
+        #expect(home.suggestions.contains { $0.resolvedURLString.contains("regular.example") })
+        home.dismiss()
+
+        panel.profileCachePath = "/test/Work"
+        let work = panel.makeSearchModel()
+        work.present()
+        #expect(work.suggestions.isEmpty)
+        work.dismiss()
+
+        let privatePanel = BrowserPeekPanel.presentStandalone()
+        defer { privatePanel.dismiss() }
+        let configurePrivate = try #require(incognito.driver.configureSmallWindow)
+        configurePrivate(privatePanel)
+        #expect(privatePanel.searchOwner === incognito.model)
+        let search = privatePanel.makeSearchModel()
+        let page = "https://private.example/"
+        search.present(initialQuery: page, pageTitle: "Private")
+        #expect(search.suggestions.map(\.resolvedURLString) == [page])
+        search.query = ""
+        #expect(search.suggestions.isEmpty)
+        var submitted: String?
+        privatePanel.onNavigate = { submitted = $0 }
+        search.query = "example.com"
+        search.submitSelection()
+        #expect(submitted?.contains("example.com") == true)
+    }
+
     @Test func aSmallWindowSearchesWithItsOwnProfile() {
         let f = SidebarDragFixture(temporary: ["x"])
         let preferences = f.model.userPreferencesStore

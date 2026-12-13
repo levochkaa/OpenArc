@@ -98,12 +98,17 @@ private final class BrowserPeekCardView: NSVisualEffectView {
     @objc var spacesProvider: (() -> [BrowserPeekSpace])?
     /// Open In: the page becomes a tab of the chosen Space.
     @objc var onOpenInSpace: ((String) -> Void)?
+    /// The browser that opened the panel can lose focus while the panel is still open.
+    weak var searchOwner: BrowserChromeModel?
     /// The profiles a small window's page can move to.
     weak var profilePreferences: BrowserUserPreferencesStore?
     var profilesProvider: (() -> [BrowserPeekProfile])?
     /// The profile the page keeps its data in, by its folder's path.
     @objc var profileCachePath: String? {
-        didSet { refreshProfileButton() }
+        didSet {
+            if oldValue != profileCachePath { dismissSearch() }
+            refreshProfileButton()
+        }
     }
 
     /// The page moves to another profile, which its site then opens in.
@@ -504,6 +509,26 @@ private final class BrowserPeekCardView: NSVisualEffectView {
         alert.showsSuppressionButton = true
         alert.suppressionButton?.title = BrowserStrings.profileMoveDontAsk
         return alert
+    }
+
+    func makeSearchModel() -> BrowserCommandBarModel {
+        let navigate: (String) -> Void = { [weak self] in self?.onNavigate?($0) }
+        if let owner = searchOwner, !owner.isIncognito,
+           owner.profileDirectories?.cachePath(owner.activeProfileID) == profileCachePath
+        {
+            return owner.makeLittleWindowSearchModel(profile: searchProfile, navigate: navigate)
+        }
+        // Private, sign-in and detached pages can navigate without consulting another
+        // profile's history, recent tabs, removal handler or search suggestions.
+        let engine = searchProfile?.searchEngine ?? BrowserUserPreferencesStore().searchEngine
+        return BrowserCommandBarModel(
+            suggestionProvider: BrowserGoogleSuggestionService(),
+            navigationResolver: BrowserNavigationResolver(searchEngineProvider: { engine }),
+            remoteSuggestionsEnabledProvider: { false },
+            instantAnswersEnabledProvider: { false },
+            aiSearchEnabledProvider: { false },
+            submitHandler: navigate,
+        )
     }
 
     /// Typed text becomes a URL or a search with the chosen search engine.

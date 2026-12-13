@@ -1392,6 +1392,7 @@ enum BrowserWindowMode: Equatable {
             }
         }
         tabDriver.configureSmallWindow = { [weak self] panel in
+            panel.searchOwner = self
             guard let self, !isIncognito else { return }
             panel.profilePreferences = userPreferencesStore
             panel.profilesProvider = { [weak self] in
