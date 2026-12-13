@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset=utf-8>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Loading video</title>
+<style>body{font:24px system-ui;background:#f3f1ed;padding:5%}video{width:55%}</style>
+<video src="video.webm" muted autoplay loop playsinline></video>
+<pre></pre>
+<script>
+const video = document.querySelector("video");
+const mode = location.search.slice(1);
+let stage = "loading";
+function mark() {
+  const state = video.paused ? "paused" : "playing";
+  document.title = mode + " " + stage + " " + state;
+  document.querySelector("pre").textContent += document.title + "\n";
+}
+video.addEventListener("playing", () => {
+  if (stage === "loading") {
+    stage = "ready";
+    if (mode === "paused") setTimeout(() => video.pause(), 600);
+  }
+  mark();
+});
+video.addEventListener("pause", mark);
+video.addEventListener("enterpictureinpicture", () => {
+  stage = document.pictureInPictureElement === video ? "entered" : "wrong";
+  mark();
+});
+video.addEventListener("leavepictureinpicture", () => {
+  stage = document.pictureInPictureElement ? "wrong" : "left";
+  mark();
+});
+video.addEventListener("error", () => { stage = "error"; mark(); });
+</script>

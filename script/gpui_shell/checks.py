@@ -341,6 +341,7 @@ def scenario(driver: Driver) -> list[Step]:
         *engine_steps(driver, open_location, find),
         *input_method_steps(driver, open_location),
         *capture_steps(driver, open_location),
+        *manual_pip_steps(driver, open_location),
         *pip_controls_steps(driver, open_location),
         *agent_steps(driver),
         *import_steps(driver),
@@ -1640,6 +1641,55 @@ def capture_steps(driver: Driver, open_location) -> list[Step]:
          dict(capture_overlay=True)),
         ("capture-cancelled", lambda: (driver.key("Escape"), time.sleep(1)), dict(capture_overlay=False, capture_card=False)),
     ]
+
+
+def manual_pip_steps(driver: Driver, open_location) -> list[Step]:
+    """Use the menu command on the shown tab. The page observes events but never requests Picture in Picture."""
+    def case(mode: str) -> list[Step]:
+        prefix = f"pip-manual-{mode}"
+        url = f"{driver.site}/pip-manual.html?{mode}"
+        sent = set()
+
+        def check(stage: str, state: dict) -> list[str]:
+            active = stage == "entered"
+            problems = expect(state, shown=f"{mode} {stage} {mode}", url=f"http://{url}", command_bar=False)
+            if stage != "ready" and stage not in sent:
+                problems.append(f"{stage} skipped: prior state was not confirmed")
+            status = driver.command("picture-in-picture")
+            if status != ("yes" if active else "no"):
+                problems.append(f"picture-in-picture: {status!r}")
+            rows = state.get("pip_controls")
+            if active:
+                if not rows or len(rows) != 1 or rows[0].split()[-2:] != [mode, "attached"]:
+                    problems.append(f"expected one attached {mode} window, saw {rows!r}")
+                frame = driver.command("pip-frame")
+                if not re.fullmatch(r"-?\d+ -?\d+ [1-9]\d* [1-9]\d*", frame):
+                    problems.append(f"no visible video frame: {frame!r}")
+            elif rows != []:
+                problems.append(f"unexpected controls: {rows!r}")
+            return problems
+
+        def enter():
+            # As in pip-controls-shown, give the page a real gesture. Stay on this tab for the whole case.
+            if not check("ready", driver.state()):
+                driver.click_page(0.6, 0.5)
+                if not check("ready", driver.state()):
+                    driver.command("action openarc::TogglePictureInPicture")
+                    sent.add("entered")
+
+        def leave():
+            # Back to Tab cannot open a second window if the original request failed.
+            if "entered" in sent and driver.command("picture-in-picture") == "yes":
+                driver.command("pip-press backToTab")
+                sent.add("left")
+
+        return [
+            (f"{prefix}-ready", open_location(url), lambda state: check("ready", state)),
+            (f"{prefix}-enter", enter, lambda state: check("entered", state)),
+            (f"{prefix}-back", leave, lambda state: check("left", state)),
+        ]
+
+    return case("playing") + case("paused")
 
 
 def pip_controls_steps(driver: Driver, open_location) -> list[Step]:
