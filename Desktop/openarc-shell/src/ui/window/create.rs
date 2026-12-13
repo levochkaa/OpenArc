@@ -672,7 +672,10 @@ impl BrowserWindow {
                 row("browser.sidebar.create-space-name-row").top(px(190.)).child(icon_button).child(
                     div()
                         .id("browser.sidebar.create-space-name")
+                        .role(Role::TextInput)
                         .accessibility_id("browser.sidebar.create-space-name")
+                        .aria_label("Space name…")
+                        .aria_value(name.read(cx).text().to_owned())
                         .absolute()
                         .left(px(34.))
                         .top(px(7.5))

@@ -1187,6 +1187,8 @@ final class BrowserNativeSidebarNSView: NSView {
         reportSpacePagerProgress(selectedIndex: selectedIndex, pageStride: pageStride)
         layoutCreationPull(pageWidth: width, inset: inset)
         for page in pages.values {
+            // Clipping alone leaves the old tabs in the accessibility tree. Keep them drawn during a slide or swipe.
+            page.isHidden = isCreatingSpace && !frameTransitionsAreRunning && !state.isSpacePagerDragging
             page.frame = NSRect(
                 x: leavingPageX[ObjectIdentifier(page)] ?? CGFloat(page.index) * pageStride + inset,
                 y: 0,

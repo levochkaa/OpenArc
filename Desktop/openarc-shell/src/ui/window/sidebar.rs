@@ -1010,7 +1010,8 @@ impl BrowserWindow {
         // Pages out of sight are left out, unless assistive technology reads the window: AppKit keeps every Space's
         // page laid out beside the shown one, so their rows stay in its accessibility tree. The sidebar's edges clip
         // them from sight and from the pointer.
-        let lays_out_all = window.is_a11y_active();
+        // During creation only the draft is usable. Keep the outgoing page for the slide, then retire its rows.
+        let lays_out_all = self.space_draft.is_none() && window.is_a11y_active();
         for (index, space) in spaces.into_iter().enumerate() {
             let distance = index as f32 - position;
             if distance.abs() >= 1. && !lays_out_all {
