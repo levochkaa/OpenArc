@@ -6,3 +6,44 @@
 +        return;
      if (on_hand_over_url && on_hand_over_url(url))
          return;
+--- a/Libraries/LibWeb/HTML/Navigable.cpp
++++ b/Libraries/LibWeb/HTML/Navigable.cpp
+@@ -234,4 +234,9 @@
+         auto source_navigable = source_document->navigable();
+         if (!source_navigable)
++            return {};
++
++        // An external request carries the page ID, not the frame that initiated the navigation.
++        if (params.url.scheme() == "openarc"sv && params.url.serialized_host().equals_ignoring_ascii_case("share"sv)
++            && (!source_navigable->is_top_level_traversable() || !is_top_level_traversable()))
+             return {};
+
+--- a/Libraries/LibWeb/Page/EventHandler.cpp
++++ b/Libraries/LibWeb/Page/EventHandler.cpp
+@@ -4118,4 +4118,8 @@
+
+         if (auto url = document->encoding_parse_url(href); url.has_value()) {
++            // Modified and middle clicks go straight to the UI process instead of Navigable::navigate.
++            if (url->scheme() == "openarc"sv && url->serialized_host().equals_ignoring_ascii_case("share"sv) && !m_navigable->is_top_level_traversable())
++                return;
++
+             // The UI process opens the link in a new tab, but navigates to it from this document — as following it
+             // would, so the request carries the page's origin and referrer.
+--- a/Libraries/LibWeb/HTML/LocalNavigable.cpp
++++ b/Libraries/LibWeb/HTML/LocalNavigable.cpp
+@@ -2928,10 +2928,13 @@
+             // - navigation timing type: navTimingType
+             // - user involvement: userInvolvement
++            auto const& location = state_holder->location_url.value().value();
++            // A redirect is not a direct click on the share link.
++            bool const share_redirect = location.scheme() == "openarc"sv && location.serialized_host().equals_ignoring_ascii_case("share"sv);
+             result->navigation_params = GC::Heap::the().allocate<NonFetchSchemeNavigationParams>(
+                 state_holder->navigation_id,
+                 state_holder->navigable,
+-                state_holder->location_url.value().value(),
++                location,
+                 state_holder->target_snapshot_params.sandboxing_flags,
+-                state_holder->source_snapshot_params->has_transient_activation,
++                !share_redirect && state_holder->source_snapshot_params->has_transient_activation,
+                 *state_holder->response_origin,
+                 state_holder->navigation_timing_type,
