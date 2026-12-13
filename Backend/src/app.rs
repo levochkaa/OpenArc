@@ -248,9 +248,11 @@ async fn publish_share(
     Ok(no_store(created(&state.shares.publish(user_id, &request).await?)))
 }
 
-async fn list_shares(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Response> {
-    let user_id = authorized_user(&state, &headers)?;
-    Ok(no_store(json_response(StatusCode::OK, &state.shares.list(user_id).await?)))
+async fn list_shares(State(state): State<AppState>, request: Request) -> ApiResult<Response> {
+    let user_id = authorized_user(&state, request.headers())?;
+    // Older clients reject the whole list or show unknown kinds as quotes.
+    let extended = matches!(query_values(&request).get("shareVersion").map(Vec::as_slice), Some([v]) if v == "2");
+    Ok(no_store(json_response(StatusCode::OK, &state.shares.list(user_id, extended).await?)))
 }
 
 async fn delete_share(

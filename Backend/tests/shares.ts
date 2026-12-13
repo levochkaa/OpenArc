@@ -54,8 +54,8 @@ export function registerShareTests({ pool, baseURL, bucket, startServer, account
   const request = (path: string, init: RequestInit = {}) =>
     fetch(new URL(path, baseURL()), { redirect: "manual", signal: AbortSignal.timeout(15_000), ...init });
   const publish = (token: string, body: unknown, status = 201) => post<Summary>("/v1/shares", token, body, status);
-  const list = async (token: string) => {
-    const response = await request("/v1/shares", { headers: { authorization: `Bearer ${token}` } });
+  const list = async (token: string, query = "") => {
+    const response = await request("/v1/shares" + query, { headers: { authorization: `Bearer ${token}` } });
     assert.equal(response.status, 200);
     return (await response.json() as { shares: Summary[] }).shares;
   };
@@ -97,6 +97,35 @@ export function registerShareTests({ pool, baseURL, bucket, startServer, account
       const other = await publish(owner.token, { ...space("folder-1", "News"), kind: "folder" });
       assert.notEqual(other.id, first.id);
       assert.deepEqual((await list(owner.token)).map((share) => share.id), [other.id, first.id]);
+    });
+
+    it("lists Easels and Boosts only for owners who request shareVersion 2", async () => {
+      const { token } = (await account()).devices[0];
+      const stranger = (await account()).devices[0];
+      const first = await publish(token, space("first"));
+      const easel = await publish(token, pictures("drawing"));
+      const folder = await publish(token, { ...space("folder"), kind: "folder" });
+      const boost = await publish(token, {
+        kind: "boost", sourceID: "style",
+        boost: { host: "example.com", isEnabled: true, css: "", javaScript: "void 0", zappedSelectors: [] }
+      });
+      const quote = await publish(token, { kind: "quote", text: "Words", url: "https://example.com/" });
+      for (const query of ["", "?shareVersion=1", "?shareVersion=3", "?shareVersion=2&shareVersion=2"]) {
+        assert.deepEqual(await list(token, query), [quote, folder, first]);
+      }
+      const query = "?shareVersion=2";
+      const all = await list(token, query);
+      assert.deepEqual(all, [quote, boost, folder, easel, first]);
+      for (const link of all) {
+        assert.deepEqual(Object.keys(link).sort(),
+          ["createdAt", "excerpt", "id", "itemCount", "kind", "sourceID", "title", "updatedAt", "url"]);
+      }
+      assert.deepEqual(await list(stranger.token, query), []);
+      assert.equal((await request("/v1/shares" + query)).status, 401);
+      assert.equal((await remove(stranger.token, easel.id)).status, 404);
+      assert.equal((await request(`/s/${easel.id}`)).status, 200);
+      assert.equal((await remove(token, boost.id)).status, 204);
+      assert.deepEqual(await list(token, query), [quote, folder, easel, first]);
     });
 
     it("gives the same quote one link and a different quote another", async () => {

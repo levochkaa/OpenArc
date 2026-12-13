@@ -1255,7 +1255,8 @@ extension BrowserRemoteSyncClient: BrowserShareTransport {
     func listShares(authSession: BrowserAuthSession) async throws -> [BrowserSharedLink] {
         guard authSession.belongs(to: baseURL) else { throw BrowserSyncAccountError.serverChanged }
         let output = try await authorized(authSession) {
-            let output = try await openAPIClient(accessToken: $0.accessToken).listShares()
+            let output = try await openAPIClient(accessToken: $0.accessToken)
+                .listShares(.init(query: .init(shareVersion: "2")))
             if case .default(401, _) = output { throw BrowserShareError.signedOut }
             return output
         }

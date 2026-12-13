@@ -315,6 +315,14 @@ paths:
     get:
       operationId: listShares
       description: The account's links, the most recently shared first.
+      parameters:
+        - name: shareVersion
+          in: query
+          description: >-
+            Pass `2` once to include Easels and Boosts. A missing, repeated or other value
+            lists only Spaces, folders and quotes.
+          schema:
+            type: string
       tags: [Shares]
       security:
         - bearerAuth: []

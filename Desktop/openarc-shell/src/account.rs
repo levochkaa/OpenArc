@@ -216,6 +216,8 @@ pub struct SharedLink {
 }
 
 impl SharedLink {
+    pub(crate) const LIST_PATH: &'static str = "/v1/shares?shareVersion=2";
+
     /// A link as the server lists it (`ShareSummary`).
     pub(crate) fn from_json(share: &Value) -> Option<Self> {
         let text = |key: &str| share.get(key).and_then(Value::as_str).map(str::to_owned);
@@ -389,7 +391,7 @@ impl AccountServer for HttpAccountServer {
 
     fn shared_links(&self, session: &AuthSession) -> Result<Vec<SharedLink>, AccountError> {
         let (status, body) =
-            self.send("GET", "/v1/shares", None, Some(&session.access_token)).ok_or_else(Self::unreachable)?;
+            self.send("GET", SharedLink::LIST_PATH, None, Some(&session.access_token)).ok_or_else(Self::unreachable)?;
         if status != 200 {
             return Err(Self::sign_in_error(status, &body, "browser.sync.account.sign_in_again"));
         }

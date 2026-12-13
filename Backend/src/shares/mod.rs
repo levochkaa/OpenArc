@@ -216,13 +216,15 @@ impl ShareService {
     }
 
     /// The account's links, the most recently shared first.
-    pub async fn list(&self, user_id: Uuid) -> ApiResult<Value> {
+    pub async fn list(&self, user_id: Uuid, extended: bool) -> ApiResult<Value> {
         let client = self.pool.get().await?;
         let rows = client
             .query(
                 "SELECT id, kind, source_id, title, excerpt, item_count, created_at, updated_at
-                 FROM shares WHERE user_id = $1 ORDER BY updated_at DESC, id",
-                &[&user_id],
+                 FROM shares WHERE user_id = $1
+                   AND (kind IN ('space', 'folder', 'quote') OR ($2 AND kind IN ('easel', 'boost')))
+                 ORDER BY updated_at DESC, id",
+                &[&user_id, &extended],
             )
             .await?;
         Ok(json!({"shares": rows.iter().map(|row| self.summary(row)).collect::<Vec<_>>()}))

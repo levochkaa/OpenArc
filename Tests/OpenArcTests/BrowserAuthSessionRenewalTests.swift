@@ -140,6 +140,7 @@ import Testing
 
         let requests = RenewalURLProtocol.requests
         #expect(requests.map(\.path) == ["/v1/auth/refresh", "/v1/shares"])
+        #expect(requests[1].query == "shareVersion=2")
         #expect(try JSONSerialization.jsonObject(with: #require(requests[0].body)) as? [String: String]
             == ["accessToken": legacyToken, "deviceID": legacy.deviceID])
         #expect(requests[1].authorization == "Bearer \(new)")
@@ -219,6 +220,7 @@ private final class RenewalURLProtocol: URLProtocol, @unchecked Sendable {
 
     struct Recorded {
         let path: String?
+        let query: String?
         let authorization: String?
         let body: Data?
     }
@@ -242,6 +244,7 @@ private final class RenewalURLProtocol: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         let recorded = Recorded(
             path: request.url?.path,
+            query: request.url?.query,
             authorization: request.value(forHTTPHeaderField: "Authorization"),
             body: request.readTestBody(),
         )

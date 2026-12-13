@@ -167,7 +167,7 @@ impl ShareServer {
     /// The account's links, the most recently shared first.
     pub fn list(&self, session: &AuthSession) -> Result<Vec<SharedLink>, ShareError> {
         let token = self.checked(session)?;
-        let answer = self.call("GET", "/v1/shares", None, Some(token))?;
+        let answer = self.call("GET", SharedLink::LIST_PATH, None, Some(token))?;
         Ok(answer
             .get("shares")
             .and_then(Value::as_array)
