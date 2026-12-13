@@ -3299,6 +3299,7 @@ enum BrowserWindowMode: Equatable {
     @discardableResult func commitSidebarDrop(
         payload: BrowserSidebarDragPayload,
         destination: BrowserSidebarDropDestination,
+        selecting tabID: String? = nil,
     ) -> Bool {
         guard let plan = sidebarMovePlan(payload: payload, destination: destination) else { return false }
         let oldTabs = tabs
@@ -3347,6 +3348,12 @@ enum BrowserWindowMode: Equatable {
                     setSelectedTabID(id, forSpaceID: moved.spaceID)
                 }
             }
+        }
+        // A background split has a focused pane even when another row is active in its source Space.
+        if let tabID, payload.tabIDs.contains(tabID), let spaceID = destination.container.spaceID,
+           tabs.contains(where: { $0.id == tabID && $0.spaceID == spaceID })
+        {
+            setSelectedTabID(tabID, forSpaceID: spaceID)
         }
         if activeMovedID != nil {
             selectActiveTabForSelectedSpace()
@@ -5132,6 +5139,16 @@ enum BrowserWindowMode: Equatable {
     /// them out of sync because sync payloads never include split groups.
     func persistSplitGroupChange() {
         persistCurrentSessionIfAllowed()
+    }
+
+    func restoreMovedSplitFocus(paneID: String, inSpace spaceID: String, laterSelection: String?) {
+        recordSplitFocus(tabID: paneID)
+        let choice = laterSelection ?? paneID
+        setSelectedTabID(choice, forSpaceID: spaceID)
+        if selectedSpaceID == spaceID, selectedTabID != choice {
+            selectActiveTabForSelectedSpace()
+        }
+        persistSplitGroupChange()
     }
 
     func sendVisibleTabLayout(_ layout: BrowserTabVisibleLayout?) {

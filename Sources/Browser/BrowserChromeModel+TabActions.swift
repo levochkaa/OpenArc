@@ -287,7 +287,8 @@ extension BrowserChromeModel {
     /// Move to: the tab goes to the top of the same section in another Space.
     @discardableResult func moveTabToSpace(id: String, spaceID: String) -> Bool {
         confirmingProfileMove(tabIDs: [id], toSpaceID: spaceID) { [weak self] in
-            guard let self, moveToTopOfSpace(tabIDs: [id], primaryID: id, spaceID: spaceID) else { return false }
+            let payload = BrowserSidebarDragPayload(primary: .tab(id), tabIDs: [id])
+            guard let self, moveSidebarItems(payload, toTopOfSpace: spaceID) else { return false }
             noteTabMoved(id: id, toSpaceID: spaceID)
             return true
         }
@@ -296,13 +297,22 @@ extension BrowserChromeModel {
     /// Move to on a Split View row: every pane moves together, so the
     /// split stays whole in the other Space.
     @discardableResult func moveSplitToSpace(containingTabID tabID: String, spaceID: String) -> Bool {
-        let panes = splitPaneTabIDs(forTabID: tabID)
+        let panes = Set(splitPaneTabIDs(forTabID: tabID))
         guard panes.count > 1 else { return false }
-        return confirmingProfileMove(tabIDs: Set(panes), toSpaceID: spaceID) { [weak self] in
-            guard let self, moveToTopOfSpace(tabIDs: Set(panes), primaryID: tabID, spaceID: spaceID) else {
-                return false
+        return confirmingProfileMove(tabIDs: panes, toSpaceID: spaceID) { [weak self] in
+            guard let self, let group = splitGroup(containingTabID: tabID),
+                  Set(splitPaneTabIDs(of: group)) == panes
+            else { return false }
+            let focused = tabs.first {
+                $0.syncID == group.focusedTabSyncID && panes.contains($0.id) && !hasNoPage($0.id)
             }
-            noteTabMoved(id: tabID, toSpaceID: spaceID)
+            let payload = BrowserSidebarDragPayload(primary: .tab(tabID), tabIDs: panes)
+            guard moveSidebarItems(payload, toTopOfSpace: spaceID, selecting: focused?.id) else { return false }
+            // Moving between profiles can replace the page and its runtime ID.
+            let moved = focused.flatMap { pane in
+                tabs.first { $0.syncID == pane.syncID && $0.spaceID == spaceID }
+            }
+            noteTabMoved(id: moved?.id ?? tabID, toSpaceID: spaceID)
             return true
         }
     }
@@ -357,12 +367,13 @@ extension BrowserChromeModel {
     @discardableResult func moveSidebarItems(
         _ payload: BrowserSidebarDragPayload,
         toTopOfSpace spaceID: String,
+        selecting tabID: String? = nil,
     ) -> Bool {
         withArrangementUndo(BrowserStrings.undoMoveAction) {
             guard let destination = topOfSpaceDestination(for: payload, spaceID: spaceID),
                   destination.container.spaceID != spaceOfSidebarItem(payload.primary)
             else { return false }
-            return commitSidebarDrop(payload: payload, destination: destination)
+            return commitSidebarDrop(payload: payload, destination: destination, selecting: tabID)
         }
     }
 
@@ -392,12 +403,6 @@ extension BrowserChromeModel {
         case .tab(let id): tabs.first { $0.id == id }?.spaceID
         case .folder(let id): pinnedTabFolders.first { $0.id == id }?.spaceID
         }
-    }
-
-    /// Moves tabs through the sidebar drop path, which keeps their order, a
-    /// split's grouping, persistence and sync, to the top of their section.
-    private func moveToTopOfSpace(tabIDs: Set<String>, primaryID: String, spaceID: String) -> Bool {
-        moveSidebarItems(.init(primary: .tab(primaryID), tabIDs: tabIDs), toTopOfSpace: spaceID)
     }
 
     private func temporaryTabIDs(inSpaceOf id: String) -> [String] {

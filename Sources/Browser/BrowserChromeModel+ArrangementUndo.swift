@@ -97,27 +97,40 @@ extension BrowserChromeModel {
         from current: SidebarArrangement,
         to target: SidebarArrangement,
     ) -> BrowserTabUndoManager.Action {
-        .init(name: actionName) { [weak self] completion in
+        let selections = arrangementSelections()
+        return .init(name: actionName) { [weak self] completion in
             guard let self else {
                 completion(.cancelled)
                 return
             }
-            applySidebarArrangement(target, changedFrom: current)
+            applySidebarArrangement(target, changedFrom: current, selections: selections)
             completion(.committed(inverse: arrangementAction(actionName, from: target, to: current)))
         }
     }
 
+    /// A profile change can replace the page while keeping the tab's sync ID.
+    private func arrangementSelections() -> [String: String] {
+        guard !splitGroups.isEmpty else { return [:] }
+        let ids = Dictionary(tabs.map { ($0.id, $0.syncID) }, uniquingKeysWith: { first, _ in first })
+        var choices = [String: String]()
+        for space in spaces {
+            choices[space.id] = space.selectedTabID.flatMap { ids[$0] }
+        }
+        return choices
+    }
+
     /// Restores what differs between `changed` and `target`, leaving later,
     /// unrelated edits alone.
-    private func applySidebarArrangement(_ target: SidebarArrangement, changedFrom changed: SidebarArrangement) {
+    private func applySidebarArrangement(
+        _ target: SidebarArrangement, changedFrom changed: SidebarArrangement, selections: [String: String],
+    ) {
         isApplyingArrangementUndo = true
         defer { isApplyingArrangementUndo = false }
 
         restoreSpaceOrder(target.spaceOrder, changedFrom: changed.spaceOrder)
-        restoreSidebarPositions(
-            of: Self.movedItems(from: target, to: changed).union(Self.movedItems(from: changed, to: target)),
-            to: target,
-        )
+        let moved = Self.movedItems(from: target, to: changed).union(Self.movedItems(from: changed, to: target))
+        let before = arrangementSelections()
+        restoreSidebarPositions(of: moved, to: target)
 
         for (syncID, title) in target.tabTitles where changed.tabTitles[syncID] != title {
             guard let id = tabs.first(where: { $0.syncID == syncID })?.id else { continue }
@@ -131,6 +144,21 @@ extension BrowserChromeModel {
         }
         restoreSplitGroups(target.splitGroups, changedFrom: changed.splitGroups)
         pruneSplitGroupsIfNeeded()
+
+        // Restoring one pane at a time can temporarily select its neighbour. Keep the pane that
+        // was showing before Undo, unless the person chose a different row in the other Space.
+        for (source, syncID) in before where moved.contains(.tab(syncID: syncID)) {
+            guard let pane = tabs.first(where: { $0.syncID == syncID }),
+                  pane.spaceID != source, !hasNoPage(pane.id),
+                  let group = splitGroup(containingTabID: pane.id),
+                  group.tabSyncIDs.allSatisfy({ moved.contains(.tab(syncID: $0)) })
+            else { continue }
+            let destination = pane.spaceID
+            let laterChoice = before[destination].flatMap { id in
+                tabs.first { $0.spaceID == destination && $0.syncID == id && id != selections[destination] }
+            }
+            restoreMovedSplitFocus(paneID: pane.id, inSpace: destination, laterSelection: laterChoice?.id)
+        }
     }
 
     private func restoreSpaceOrder(_ target: [String], changedFrom changed: [String]) {

@@ -422,6 +422,88 @@ import Testing
         #expect(f.model.splitPaneTabIDs(forTabID: x) == [x, y])
     }
 
+    @Test(arguments: [false, true]) func goToSpaceReturnsToTheFocusedPaneOfAMovedSplit(inBackground: Bool) throws {
+        let f = SidebarDragFixture(temporary: ["x", "y", "z"])
+        let x = f.id("x")
+        let y = f.id("y")
+        let focus = try #require(f.model.tabs.first { $0.id == y }?.syncID)
+        let z = f.id("z")
+        f.model.selectTab(id: x)
+        #expect(f.model.openInSplitView(tabID: y))
+        #expect(f.model.selectedTabID == y)
+        if inBackground {
+            f.model.selectTab(id: z)
+        }
+        var toast: BrowserActionToast?
+        f.model.onActionToast = { toast = $0 }
+        #expect(f.model.moveSplitToSpace(containingTabID: x, spaceID: "t"))
+        #expect(f.model.spaces.first { $0.id == "t" }?.selectedTabID == y)
+        #expect(f.model.selectedSpaceID == "s")
+        if inBackground {
+            #expect(f.model.selectedTabID == z)
+        }
+        #expect(toast?.actionTitle == BrowserStrings.toastGoToSpace)
+        let follow = try #require(toast?.action)
+        follow()
+        #expect(f.model.selectedSpaceID == "t")
+        #expect(f.model.selectedTabID == y)
+        #expect(f.model.selectedSplitGroup?.focusedTabSyncID == focus)
+        f.model.undoManager.undo()
+        #expect(f.model.selectedSpaceID == "t")
+        f.model.selectSpace(id: "s")
+        #expect(f.model.selectedTabID == y)
+        #expect(f.model.splitPaneTabIDs(forTabID: x) == [x, y])
+        #expect(f.model.splitGroup(containingTabID: x)?.focusedTabSyncID == focus)
+        f.model.undoManager.redo()
+        f.model.selectSpace(id: "t")
+        #expect(f.model.selectedTabID == y)
+        #expect(f.model.selectedSplitGroup?.focusedTabSyncID == focus)
+    }
+
+    @Test(arguments: [false, true]) func undoingAMovedSplitInTheCurrentSpace(followMove: Bool) throws {
+        let f = SidebarDragFixture(temporary: ["x", "y", "z"])
+        let x = f.id("x")
+        let y = f.id("y")
+        f.model.selectTab(id: x)
+        #expect(f.model.openInSplitView(tabID: y))
+        f.model.selectTab(id: f.id("z"))
+        var toast: BrowserActionToast?
+        f.model.onActionToast = { toast = $0 }
+        #expect(f.model.moveSplitToSpace(containingTabID: x, spaceID: "t"))
+        if followMove {
+            let follow = try #require(toast?.action)
+            follow()
+        }
+        f.model.undoManager.undo()
+        if followMove {
+            f.model.undoManager.redo()
+        }
+        #expect(f.model.selectedSpaceID == (followMove ? "t" : "s"))
+        #expect(f.model.selectedTabID == y)
+        #expect(f.model.selectedSplitGroup?.focusedTabSyncID == f.model.tabs.first { $0.id == y }?.syncID)
+    }
+
+    @Test func undoingAMovedSplitPreservesALaterSelectionInItsOriginalSpace() throws {
+        let f = SidebarDragFixture(temporary: ["x", "y", "z", "w"])
+        let x = f.id("x")
+        let y = f.id("y")
+        let w = f.id("w")
+        f.model.selectTab(id: x)
+        #expect(f.model.openInSplitView(tabID: y))
+        f.model.selectTab(id: f.id("z"))
+        var toast: BrowserActionToast?
+        f.model.onActionToast = { toast = $0 }
+        #expect(f.model.moveSplitToSpace(containingTabID: x, spaceID: "t"))
+        f.model.selectTab(id: w)
+        let follow = try #require(toast?.action)
+        follow()
+        #expect(f.model.selectedTabID == y)
+        f.model.undoManager.undo()
+        f.model.selectSpace(id: "s")
+        #expect(f.model.selectedTabID == w)
+        #expect(f.model.splitPaneTabIDs(forTabID: x) == [x, y])
+    }
+
     @Test func aSplitMovesToAnotherSpaceWholeAndArchivesAsOneItem() throws {
         let f = SidebarDragFixture(temporary: ["x", "y", "z"])
         let x = f.id("x")
