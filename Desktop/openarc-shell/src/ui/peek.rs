@@ -858,8 +858,7 @@ impl Render for PeekPanel {
         if self.zoom_note.is_some_and(|note| note.fading()) {
             window.request_animation_frame();
         }
-        let (note_fill, note_ink) = zoom::panel_colors(theme.dark);
-        let zoom_note = self.zoom_note.and_then(|note| note.render(note_fill, note_ink));
+        let zoom_note = self.zoom_note.and_then(|note| note.render_panel(theme.dark));
         if zoom_note.is_none() {
             self.zoom_note = None;
         }
@@ -1011,9 +1010,7 @@ impl Render for PeekPanel {
                     .children(self.find_bar.as_ref().filter(|_| settled).map(|(bar, _)| {
                         div().absolute().top(px(page_top) + find_bar::INSET).right(find_bar::INSET).child(bar.clone())
                     }))
-                    .children(zoom_note.filter(|_| settled).map(|note| {
-                        div().absolute().top(px(page_top + zoom::NOTE_TOP)).right(px(zoom::NOTE_TRAILING)).child(note)
-                    })),
+                    .children(zoom_note.filter(|_| settled)),
             )
             .when(settled && !self.hidden, |root| {
                 root.children(self.link_status.render(card.left(), card.size.width, card.bottom(), window))

@@ -1567,10 +1567,7 @@ impl Render for SmallWindow {
         if self.zoom_note.is_some_and(|note| note.fading()) {
             window.request_animation_frame();
         }
-        let (fill, ink) = zoom::panel_colors(theme.dark);
-        let zoom_note = self.zoom_note.and_then(|note| note.render(fill, ink)).map(|note| {
-            div().absolute().top(BAR_HEIGHT + px(zoom::NOTE_TOP)).right(px(zoom::NOTE_TRAILING)).child(note)
-        });
+        let zoom_note = self.zoom_note.and_then(|note| note.render_panel(theme.dark));
         if zoom_note.is_none() {
             self.zoom_note = None;
         }

@@ -96,6 +96,13 @@ impl ZoomNote {
         NOTE_HOLD
     }
 
+    /// The panel owns the note, including the space above its page.
+    pub fn render_panel(&self, dark: bool) -> Option<Div> {
+        let (fill, ink) = panel_colors(dark);
+        let note = self.render(fill, ink)?;
+        Some(div().absolute().top(px(NOTE_TOP)).right(px(NOTE_TRAILING)).child(note))
+    }
+
     /// The note: "110%" in a rounded card of `fill`, its text in `ink`, absolutely placed by the caller.
     pub fn render(&self, fill: Rgba, ink: Rgba) -> Option<Div> {
         let opacity = self.opacity()?;
