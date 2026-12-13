@@ -4559,10 +4559,15 @@ NSMenuDelegate, NSUserInterfaceValidations {
             return
         }
 
-        if let settingsWindowController {
-            settingsWindowController.show(pane: pane.map { Settings.PaneIdentifier($0.rawValue) })
-            NSApp.activate(ignoringOtherApps: true)
-            return
+        if let controller = settingsWindowController, let settings = controller.window {
+            if profileWindowSession(containing: settings)?.profile.id == profileSession.profile.id {
+                controller.show(pane: pane.map { Settings.PaneIdentifier($0.rawValue) })
+                activateApplication()
+                return
+            }
+            // Panes hold the original model, account and password state. Do not reuse them for another profile.
+            guard settings.attachedSheet == nil else { return }
+            settings.close()
         }
 
         let settingsWindowController = SettingsWindowController(
@@ -4779,7 +4784,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
     private func openProfile(_ profile: BrowserProfile) {
         if let session = profileWindowSessions.first(where: { $0.profile.id == profile.id }) {
             session.window.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            activateApplication()
             return
         }
 
