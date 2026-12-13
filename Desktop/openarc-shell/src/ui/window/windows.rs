@@ -806,6 +806,7 @@ enum PageReply {
     Dialog(u64),
     SignIn(u64),
     Permission(u64),
+    DisplayMedia(PageId, u64),
     Withdrawn,
 }
 
@@ -817,6 +818,7 @@ impl PageReply {
             }
             PageEvent::DialogRequested { dialog, .. } => Some(Self::Dialog(*dialog)),
             PageEvent::PermissionRequested { prompt, .. } => Some(Self::Permission(*prompt)),
+            PageEvent::DisplayMediaRequested { page, request, .. } => Some(Self::DisplayMedia(*page, *request)),
             PageEvent::PermissionWithdrawn { .. } | PageEvent::DialogClosed { .. } => Some(Self::Withdrawn),
             _ => None,
         }
@@ -827,6 +829,7 @@ impl PageReply {
             Self::Dialog(dialog) => engine.answer_dialog(dialog, false, None),
             Self::SignIn(dialog) => engine.answer_sign_in(dialog, None),
             Self::Permission(prompt) => engine.answer_permission(prompt, None),
+            Self::DisplayMedia(page, request) => engine.answer_display_media(page, request, None),
             Self::Withdrawn => {}
         }
     }
@@ -2455,6 +2458,10 @@ mod request_tests {
             assert_eq!(allowed, None);
             self.0.borrow_mut().push(PageReply::Permission(prompt));
         }
+        fn answer_display_media(&self, page: PageId, request: u64, source: Option<crate::engine::DisplaySource>) {
+            assert!(source.is_none());
+            self.0.borrow_mut().push(PageReply::DisplayMedia(page, request));
+        }
     }
 
     fn dialog(kind: PageDialogKind) -> PageEvent {
@@ -2514,6 +2521,17 @@ mod request_tests {
         assert!(!dismiss_stale(&permission(), &recorder, |page| page == 17));
         dismiss_stale(&PageEvent::PermissionWithdrawn { page: 17, prompt: 5 }, &recorder, |_| false);
         assert_eq!(*recorder.0.borrow(), [PageReply::Dialog(3), PageReply::SignIn(3), PageReply::Permission(5)]);
+    }
+
+    #[test]
+    fn lost_display_requests_never_open_a_picker_in_another_window() {
+        let recorder = Recorder::default();
+        let request =
+            |request| PageEvent::DisplayMediaRequested { page: 17, request, origin: "https://example.test".into() };
+        assert!(!dismiss_stale(&request(22), &recorder, |page| page == 17));
+        assert!(dismiss_stale(&request(23), &recorder, |page| page == 19));
+        deliver_request(request(24), None, |reply| reply.dismiss(&recorder));
+        assert_eq!(*recorder.0.borrow(), [PageReply::DisplayMedia(17, 23), PageReply::DisplayMedia(17, 24)]);
     }
 
     #[test]
