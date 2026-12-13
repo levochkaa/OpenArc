@@ -1606,14 +1606,41 @@ class DownloadsObserver final : public WebView::FileDownloaderObserver {
 public:
     AK_ALLOC_WITH_KMALLOC;
 
+    static RefPtr<WebView::FileDownloader::DownloadSource> source_for_view(WebView::ViewImplementation& view)
+    {
+        auto source = make_ref_counted<WebView::FileDownloader::DownloadSource>();
+        auto* page = page_with_view(view);
+        if (!page) {
+            source->destination = [](ByteString const&) -> ErrorOr<LexicalPath> { return Error::from_errno(ECANCELED); };
+            return source;
+        }
+
+        source->destination = [](ByteString const& file) {
+            return WebView::Application::the().default_path_for_downloaded_file(file);
+        };
+        // A transfer can outlive the view. Never retain a page pointer or ask which page has focus later.
+        source->report = [id = page->id, is_private = page->is_private](WebView::FileDownloader::Download const& download) {
+            if (is_private == (download.is_private == WebView::IsPrivate::Yes))
+                send_update(download, id, is_private);
+        };
+        return source;
+    }
+
     virtual void download_added(WebView::FileDownloader::Download const& download) override { report(download); }
     virtual void download_updated(WebView::FileDownloader::Download const& download) override { report(download); }
 
 private:
     static void report(WebView::FileDownloader::Download const& download)
     {
+        if (download.source && download.source->report)
+            download.source->report(download);
+    }
+
+    static void send_update(WebView::FileDownloader::Download const& download, u64 page, bool is_private)
+    {
         JsonObject object;
-        object.set("page"sv, id_value(s_last_focused_page));
+        object.set("page"sv, id_value(page));
+        object.set("private"sv, is_private);
         object.set("id"sv, id_value(download.id));
         object.set("name"sv, download.destination.basename());
         object.set("url"sv, download.url.serialize());
@@ -2371,6 +2398,7 @@ int main(int argc, char** argv)
         warnln("openarc-ladybird: Ladybird did not start: {}", application.error());
         return 1;
     }
+    WebView::Application::the().file_downloader().source_for_view = DownloadsObserver::source_for_view;
     auto downloads_observer = make<DownloadsObserver>();
     // Each site's answer to a permission request comes from the shell's prompt, so Ladybird asks rather than deciding.
     for (auto name : Web::Permissions::PERMISSION_NAMES) {

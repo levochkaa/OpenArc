@@ -88,6 +88,7 @@ struct Host {
     next_page: Cell<u64>,
     next_request: Cell<u64>,
     history_supported: Cell<bool>,
+    created_private_page: Cell<bool>,
     texts: RefCell<HashMap<u64, TextDone>>,
     pictures: RefCell<HashMap<u64, BytesDone>>,
     pages: RefCell<HashMap<PageId, PageState>>,
@@ -211,6 +212,7 @@ pub fn start(data: &Path, args: &[String], events: async_channel::Sender<PageEve
         next_page: Cell::new(0),
         next_request: Cell::new(0),
         history_supported: Cell::new(false),
+        created_private_page: Cell::new(false),
         texts: RefCell::new(HashMap::new()),
         pictures: RefCell::new(HashMap::new()),
         pages: RefCell::new(HashMap::new()),
@@ -621,6 +623,17 @@ fn report_sign_in(page: PageId, leaving: bool) {
     host.event(PageEvent::PasswordSubmitted { page, url, username, password });
 }
 
+/// An earlier host used the last focused page, even after a private page closed. Before this
+/// host process has seen any private page its only possible owner is the regular Default store.
+/// Discard the unreliable page number too, so changing focus cannot split one transfer into two.
+fn download_owner(page: PageId, private: Option<bool>, created_private_page: bool) -> Option<(PageId, bool)> {
+    match private {
+        None if !created_private_page => Some((0, false)),
+        Some(private) if page & PAGE_TAG != 0 && page != PAGE_TAG => Some((page, private)),
+        _ => None,
+    }
+}
+
 /// What the host reported, on the main thread.
 pub fn dispatch(message: Value, cx: &mut gpui::App) {
     let Some(host) = host() else { return };
@@ -717,6 +730,9 @@ pub fn dispatch(message: Value, cx: &mut gpui::App) {
             let opened = message.get("page").and_then(Value::as_u64).unwrap_or_default();
             let opener = message.get("opener").and_then(Value::as_u64).unwrap_or_default();
             let private = host.pages.borrow().get(&opener).is_some_and(|state| state.private);
+            if private {
+                crate::userscripts::note_private_page(opened);
+            }
             host.pages.borrow_mut().insert(opened, PageState { private, ..PageState::default() });
             host.opened.borrow_mut().push(opened);
             host.event(PageEvent::Opened { opener, page: opened, url: text("url"), foreground: !flag("background") });
@@ -772,6 +788,22 @@ pub fn dispatch(message: Value, cx: &mut gpui::App) {
             host.event(PageEvent::DialogClosed { page, dialog });
         }
         "download" => {
+            let private = match message.get("private") {
+                None => None,
+                Some(Value::Bool(value)) => Some(*value),
+                Some(_) => return,
+            };
+            let Some((page, private)) = download_owner(page, private, host.created_private_page.get()) else { return };
+            let profile_path = if private {
+                // After the last private window closes there must be no route to a public window.
+                if !crate::userscripts::is_private_page(page) {
+                    return;
+                }
+                None
+            } else {
+                let Some(path) = crate::profiles::directory(crate::profiles::WINDOW_PROFILE) else { return };
+                Some(path)
+            };
             let state = match number("state") as i32 {
                 1 => DownloadState::Complete,
                 2 => DownloadState::Canceled,
@@ -779,7 +811,7 @@ pub fn dispatch(message: Value, cx: &mut gpui::App) {
                 _ => DownloadState::InProgress,
             };
             host.event(PageEvent::DownloadUpdated(Download {
-                profile_path: None,
+                profile_path,
                 page,
                 id: (number("id") as u32) | DOWNLOAD_TAG,
                 file_name: text("name"),
@@ -1110,6 +1142,9 @@ pub struct LadybirdHostEngine;
 impl LadybirdHostEngine {
     fn create(&self, parent: *mut c_void, size: (i32, i32), url: &str, hidden: bool, private: bool) -> Option<PageId> {
         let host = host()?;
+        if private {
+            host.created_private_page.set(true);
+        }
         let page = PAGE_TAG | (host.next_page.get() + 1);
         host.next_page.set(host.next_page.get() + 1);
         host.pages.borrow_mut().insert(page, PageState { private, ..PageState::default() });
@@ -1447,6 +1482,26 @@ mod tests {
         let easel = load_command(page, "openarc://easel/E1").unwrap();
         assert_eq!(easel["c"], "html");
         assert!(easel["html"].as_str().unwrap().contains("<title>Easel</title>"));
+    }
+
+    #[test]
+    fn a_legacy_host_can_report_only_the_regular_store_before_its_first_private_page() {
+        let a = PAGE_TAG | 3;
+        let b = PAGE_TAG | 4;
+        assert_eq!(download_owner(a, None, false), Some((0, false)));
+        assert_eq!(download_owner(b, None, false), Some((0, false)));
+        assert_eq!(download_owner(b, None, true), None);
+        assert_eq!(download_owner(0, None, true), None);
+    }
+
+    #[test]
+    fn downloads_keep_the_explicit_page_and_privacy_even_after_the_view_closes() {
+        let a = PAGE_TAG | 3;
+        let b = PAGE_TAG | 4;
+        assert_eq!(download_owner(a, Some(true), true), Some((a, true)));
+        assert_eq!(download_owner(b, Some(false), true), Some((b, false)));
+        assert_eq!(download_owner(0, Some(true), true), None);
+        assert_eq!(download_owner(PAGE_TAG, Some(false), false), None);
     }
 
     #[test]
