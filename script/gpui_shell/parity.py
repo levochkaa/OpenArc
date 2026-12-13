@@ -2276,8 +2276,8 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
             if frontmost() == target and not someone_uses_the_mac():
                 give_front_back(previous)
     elif "keys" in step:
-        if step.get("address_page_key"):
-            if address_editor_open(copy) or address_pane_titles(copy) != ["Address Blue", "Address Orange"]:
+        if before := step.get("address_page_key"):
+            if address_editor_open(copy) or address_pane_titles(copy) != ["Address Blue", before]:
                 return "expected the two local split pages and a closed address editor before typing"
         moment = copy.keys(step["keys"], post=step.get("post", False))
     if "menubar_item" in step and not (copy.gpui and step.get("gpui_control")):
@@ -5626,11 +5626,11 @@ def check_address_field(step: dict, copies: tuple[Copy, Copy], result: dict) -> 
         for copy in copies:
             if address_editor_open(copy):
                 result[f"{copy.kind}_field_problem"] = "address field still visible after Escape"
-    if step.get("address_page_key"):
+    if before := step.get("address_page_key"):
         for copy in copies:
             titles = address_pane_titles(copy)
             result[f"{copy.kind}_pane_titles"] = titles
-            if titles != ["Address Blue", "Address Orange B"]:
+            if titles != ["Address Blue", before + " B"]:
                 result[f"{copy.kind}_page_key_problem"] = "only the new split pane should receive B after Escape"
 
 
@@ -5674,7 +5674,14 @@ ADDRESS_STEPS = [
     {"name": "address-split-click", "press": "browser.sidebar.url",
      "address_field": "browser.command.current-page-query", "settle": 0.6},
     {"name": "address-split-closed", "keys": ["escape"], "address_closed": True, "settle": 0.4},
-    {"name": "address-split-page-key", "keys": ["b"], "post": True, "address_page_key": True, "settle": 0.7},
+    {"name": "address-split-page-key", "keys": ["b"], "post": True, "address_page_key": "Address Orange", "settle": 0.7},
+    # A click used to give the window root the keyboard. Reopen with the shortcut so both panes' titles
+    # are accessible again, without clicking a page or selecting a tab to restore focus.
+    {"name": "address-split-toggle", "press": "browser.sidebar.toggle", "settle": 1.5},
+    *address_steps("split-hidden", None),
+    {"name": "address-split-reveal", "keys": ["cmd", "s"], "settle": 1.5},
+    {"name": "address-split-toggle-key", "keys": ["b"], "post": True, "address_page_key": "Address Orange B",
+     "settle": 0.7},
 ]
 SCENARIO.extend({**step, "by_name": True} for step in ADDRESS_STEPS)
 

@@ -50,6 +50,19 @@ class AddressFocusTests(unittest.TestCase):
         runner.check_address_field(self.step, copies, result)
         self.assertEqual(runner.outcome(result), "wrong keyboard focus in gpui")
 
+    def test_sidebar_toggle_requires_a_second_key_in_the_same_pane(self):
+        step = next(s for s in runner.ADDRESS_STEPS if s["name"] == "address-split-toggle-key")
+        copies = (self.copy("appkit", ["Address Blue", "Address Orange B"]),
+                  self.copy("gpui", ["Address Blue", "Address Orange B"]))
+        for copy in copies:
+            self.assertIsNone(runner.act(step, copy))
+            copy.keys.assert_called_once_with(["b"], post=True)
+        copies[0].elements = self.copy("appkit", ["Address Blue", "Address Orange B B"]).elements
+        result = {}
+        runner.check_address_field(step, copies, result)
+        self.assertNotIn("appkit_page_key_problem", result)
+        self.assertIn("gpui_page_key_problem", result)
+
 
 if __name__ == "__main__":
     unittest.main()

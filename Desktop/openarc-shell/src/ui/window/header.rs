@@ -290,6 +290,8 @@ impl BrowserWindow {
         .absolute()
         .map(|button| if mirrored { button.right(toggle_x) } else { button.left(toggle_x) })
         .top(button_y)
+        // Keep the current pane or field focused when the press bubbles up to the window.
+        .on_mouse_down(gpui::MouseButton::Left, |_, window, _| window.prevent_default())
         .on_click(cx.listener(|this, _, window, cx| this.toggle_sidebar(&ToggleSidebar, window, cx)));
         let back_tip = self.button_tooltip(
             "browser.site.back",
