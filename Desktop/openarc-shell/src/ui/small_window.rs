@@ -509,6 +509,7 @@ pub struct SmallWindow {
     find_bar: Option<(Entity<FindBar>, Subscription)>,
     /// The note showing the page's new zoom, and the timer that draws it again as it starts to fade.
     zoom_note: Option<ZoomNote>,
+    link_status: crate::ui::window::link_status::LinkStatus,
     zoom_note_task: Option<Task<()>>,
     /// When the window was last in front: an unused one closes after the person's chosen time.
     last_used: std::time::Instant,
@@ -565,6 +566,7 @@ impl SmallWindow {
             link_copied: None,
             find_bar: None,
             zoom_note: None,
+            link_status: Default::default(),
             zoom_note_task: None,
             last_used: std::time::Instant::now(),
             handed_over: false,
@@ -611,6 +613,7 @@ impl SmallWindow {
         if let Some(page) = page {
             crate::ui::window::windows::note_small_window_owner(page, &self.source, &self.profile, cx);
             surface.set_page(page, self.engine.clone());
+            self.link_status = Default::default();
             self.page = Some((page, surface));
         }
     }
@@ -814,6 +817,9 @@ impl SmallWindow {
     fn page_event(&mut self, event: PageEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.permissions.event(&event, &self.engine);
         match event {
+            PageEvent::StatusChanged(page, status) if self.owns_page(page) => {
+                self.link_status.update(&status, cx, |panel| &mut panel.link_status);
+            }
             PageEvent::AddressChanged(page, url)
                 if self.owns_page(page) && (url != "about:blank" || self.url.is_empty()) =>
             {
@@ -833,6 +839,7 @@ impl SmallWindow {
             }
             PageEvent::Closed(page) => {
                 if self.owns_page(page) {
+                    self.link_status = Default::default();
                     self.page = None;
                 }
             }
@@ -1633,6 +1640,12 @@ impl Render for SmallWindow {
             .children(self.find_bar.as_ref().map(|(bar, _)| {
                 div().absolute().top(BAR_HEIGHT + find_bar::INSET).right(find_bar::INSET).child(bar.clone())
             }))
+            .children(self.link_status.render(
+                px(0.),
+                window.viewport_size().width,
+                window.viewport_size().height,
+                window,
+            ))
             .children(zoom_note)
             .children(self.permissions.overlay(px(0.), BAR_HEIGHT))
             .children(picker)

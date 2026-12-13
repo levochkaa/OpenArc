@@ -350,7 +350,7 @@ mod library_tray;
 pub(crate) use library::TRASH_TITLE;
 pub(crate) use library_tray::relative_date;
 mod file_viewer;
-mod link_status;
+pub(super) mod link_status;
 mod live;
 mod mail;
 mod max;
@@ -1118,6 +1118,7 @@ impl BrowserWindow {
         self.update_picture_in_picture(leaving, cx);
         let Some(tab) = self.session.shown_tab().cloned() else {
             self.dismiss_find_bar(cx);
+            self.clear_link_status(cx);
             if let Some(previous) = self.shown_page.take() {
                 self.engine.set_hidden(previous, true);
             }
@@ -1134,6 +1135,7 @@ impl BrowserWindow {
             self.dismiss_find_bar(cx);
         }
         if self.shown_page != page {
+            self.clear_link_status(cx);
             // A pane of the same Split View stays shown when focus moves to another.
             if let Some(previous) = self.shown_page.filter(|previous| !self.pane_pages.contains(previous)) {
                 self.engine.set_hidden(previous, true);

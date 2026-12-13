@@ -30,7 +30,7 @@ const EXTRA_WIDTH: f32 = 24.;
 const SHOW_DELAY: Duration = Duration::from_millis(450);
 
 #[derive(Default)]
-pub(super) struct LinkStatus {
+pub(in crate::ui) struct LinkStatus {
     /// The address shown, kept while the pill fades out.
     text: SharedString,
     wanted: bool,
@@ -76,18 +76,40 @@ impl BrowserWindow {
         if self.shown_page != Some(page) {
             return;
         }
-        let state = &mut self.link_status;
+        self.link_status.update(status, cx, |owner| &mut owner.link_status);
+    }
+
+    /// The address the pill shows or is about to, for the control file's `state`.
+    pub(super) fn link_status_text(&self) -> Option<String> {
+        self.link_status.wanted.then(|| self.link_status.text.to_string())
+    }
+
+    /// The pill over the page area starting at `left`, `width` wide.
+    pub(super) fn render_link_status(&self, left: Pixels, width: Pixels, window: &mut Window) -> Option<AnyElement> {
+        self.link_status.render(left, width, window.viewport_size().height - theme::CONTENT_EDGE_INSET, window)
+    }
+}
+
+impl LinkStatus {
+    /// A delayed show belongs to the view that received the hover. Dropping its status cancels both tasks.
+    pub(in crate::ui) fn update<T: 'static>(
+        &mut self,
+        status: &str,
+        cx: &mut Context<T>,
+        status_of: fn(&mut T) -> &mut Self,
+    ) {
         if !status.is_empty() {
-            state.text = display_text(status).into();
+            self.text = display_text(status).into();
+            cx.notify();
         }
         let wanted = !status.is_empty();
-        if wanted == state.wanted {
+        if wanted == self.wanted {
             return;
         }
-        state.wanted = wanted;
-        state.show = None;
+        self.wanted = wanted;
+        self.show = None;
         // While wanted, the pill is drawn anew as the pointer moves, to keep away from it.
-        state.follow = wanted.then(|| {
+        self.follow = wanted.then(|| {
             cx.spawn(async move |this, cx| {
                 loop {
                     cx.background_executor().timer(FOLLOW_INTERVAL).await;
@@ -98,10 +120,10 @@ impl BrowserWindow {
             })
         });
         if wanted {
-            state.show = Some(cx.spawn(async move |this, cx| {
+            self.show = Some(cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(SHOW_DELAY).await;
                 this.update(cx, |this, cx| {
-                    let state = &mut this.link_status;
+                    let state = status_of(this);
                     state.show = None;
                     match &mut state.opacity {
                         Some(opacity) => opacity.set(1., Curve::LINK_STATUS),
@@ -111,26 +133,26 @@ impl BrowserWindow {
                 })
                 .ok();
             }));
-        } else if let Some(opacity) = &mut state.opacity {
+        } else if let Some(opacity) = &mut self.opacity {
             opacity.set(0., Curve::HOVER);
         }
     }
 
-    /// The address the pill shows or is about to, for the control file's `state`.
-    pub(super) fn link_status_text(&self) -> Option<String> {
-        self.link_status.wanted.then(|| self.link_status.text.to_string())
-    }
-
-    /// The pill over the page area starting at `left`, `width` wide.
-    pub(super) fn render_link_status(&self, left: Pixels, width: Pixels, window: &mut Window) -> Option<AnyElement> {
-        let opacity = self.link_status.opacity.as_ref()?;
+    pub(in crate::ui) fn render(
+        &self,
+        left: Pixels,
+        width: Pixels,
+        bottom: Pixels,
+        window: &mut Window,
+    ) -> Option<AnyElement> {
+        let opacity = self.opacity.as_ref()?;
         let value = opacity.value();
         if opacity.is_running() {
             window.request_animation_frame();
         } else if value == 0. {
             return None;
         }
-        let text = self.link_status.text.clone();
+        let text = self.text.clone();
         let font = gpui::font(theme::ui_font_family());
         let run = gpui::TextRun {
             len: text.len(),
@@ -144,7 +166,6 @@ impl BrowserWindow {
         // The label's width is its text's, rounded up; its 2 pt insets lie within the pill's 24 pt.
         let label_width = text_width.ceil();
         let pill_width = (label_width + EXTRA_WIDTH).min(f32::from(width * 0.6).max(1.));
-        let bottom = window.viewport_size().height - theme::CONTENT_EDGE_INSET;
         let white = |alpha: f32| gpui::Rgba { r: 1., g: 1., b: 1., a: alpha };
         let trailing = pointer_in(window).is_some_and(|pointer| {
             openarc_core::link_status::on_trailing_side(

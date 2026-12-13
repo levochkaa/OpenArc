@@ -145,6 +145,7 @@ pub struct PeekPanel {
     find_bar: Option<(gpui::Entity<FindBar>, gpui::Subscription)>,
     /// The note showing the page's new zoom, and the timer that draws it again as it starts to fade.
     zoom_note: Option<ZoomNote>,
+    link_status: crate::ui::window::link_status::LinkStatus,
     zoom_note_task: Option<Task<()>>,
     _opening: Option<Task<()>>,
     focus_handle: FocusHandle,
@@ -199,6 +200,7 @@ impl PeekPanel {
             spaces,
             find_bar: None,
             zoom_note: None,
+            link_status: Default::default(),
             zoom_note_task: None,
             _opening: None,
             focus_handle: cx.focus_handle(),
@@ -342,6 +344,7 @@ impl PeekPanel {
     ) {
         self.hidden = !visible;
         if self.hidden {
+            self.link_status = Default::default();
             crate::platform::put_away_child_window(window);
             if !self.closing {
                 self.waiting = false;
@@ -393,6 +396,9 @@ impl PeekPanel {
     fn page_event(&mut self, event: PageEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.permissions.event(&event, &self.engine);
         match event {
+            PageEvent::StatusChanged(page, status) if self.owns_page(page) && !self.closing && !self.hidden => {
+                self.link_status.update(&status, cx, |panel| &mut panel.link_status);
+            }
             PageEvent::TitleChanged(page, title) if self.owns_page(page) => self.title = title,
             PageEvent::AddressChanged(page, url) if self.owns_page(page) && url != "about:blank" => {
                 self.url = url;
@@ -1009,6 +1015,9 @@ impl Render for PeekPanel {
                         div().absolute().top(px(page_top + zoom::NOTE_TOP)).right(px(zoom::NOTE_TRAILING)).child(note)
                     })),
             )
+            .when(settled && !self.hidden, |root| {
+                root.children(self.link_status.render(card.left(), card.size.width, card.bottom(), window))
+            })
     }
 }
 

@@ -414,7 +414,7 @@ impl BrowserWindow {
                 window.request_animation_frame();
             }
             // The parent link no longer has the pointer. Cancel its delayed pill too.
-            self.link_status = Default::default();
+            self.clear_link_status(cx);
         }
     }
 

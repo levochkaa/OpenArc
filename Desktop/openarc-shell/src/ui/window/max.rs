@@ -754,6 +754,14 @@ impl BrowserWindow {
 
     // MARK: 5-Second Previews
 
+    /// A covered or deselected page can no longer offer a link preview.
+    pub(super) fn clear_link_status(&mut self, cx: &mut Context<Self>) {
+        self.link_status = Default::default();
+        if self.max.hovered_link.take().is_some() {
+            self.schedule_preview(cx);
+        }
+    }
+
     /// The pointer is on a link of the shown page now, or on none.
     pub(super) fn max_link_status(&mut self, page: PageId, url: &str, cx: &mut Context<Self>) {
         let shown = self.shown_page == Some(page) || self.pane_pages.contains(&page);
